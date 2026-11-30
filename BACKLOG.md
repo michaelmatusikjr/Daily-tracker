@@ -14,7 +14,12 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
   - **After the account is deleted (user, 2026-11-25):** the next time the friend opens the app, it tells them once: their account was removed from this server; their data stays on this device (kept as device-only profiles, never wiped); closed-app reminders and sync are off. To get sign-in, sync and closed-app reminders back they need to **connect their own free server**, with a link to step-by-step instructions (friend-friendly self-hosting guide: free Cloudflare account, deploy the Worker + D1, VAPID keys, then enter the server URL/public key/register key in the app; needs a "use my own server" setting in Settings › Reminders › Advanced / Account if one doesn't exist).
   - **Sign-in stays available (user, 2026-11-25).** Anyone without an account on this server – a deleted friend, or someone who never had an invite – who tries to sign in is pointed to **connecting their own free server**, so they can sign in to their own server and run the app that way. To avoid revealing which usernames exist, every failed sign-in shows the same "wrong username or password" error plus: "No account here? You need an invite from this server's owner, or connect your own free server" with a link to the guide. Creating an account on this server still needs an invite code (or the register key).
   - **Running your own server must actually work end to end:** a "Use my own server" setting (server URL + public VAPID key; register key entered as today) that switches reminders, account and sync to that server, per device, with a clear way back; plus a friend-friendly step-by-step guide (in the app or a page in the repo, linked from the app): create a free Cloudflare account, deploy the Worker + D1 (ideally a one-click/copy-paste path), generate VAPID keys, set the secrets, enter the values in the app, create the first account. Test the guide end to end before shipping.
-- **Size:** medium–large (server delete endpoint + owner UI + friend-side messaging + self-hosting guide/custom server setting). Needs QA (security/data).
+- **Decided (user, 2026-11-30) – replaces the own-server parts above:**
+  - **Keep** the friend list (username, last sync, storage, inactive after 60 days) and the owner's **Delete account** button, as described above.
+  - **Own server = backup → new server → import.** No live switching of sync between servers. Settings › Advanced gets a **"Use your own server"** walkthrough: (1) back up your data (the existing export), (2) create your own free server – with a **copy-AI-prompt** button that walks them through Cloudflare, the Worker + D1, VAPID keys and secrets, (3) enter the server URL + public key (the existing fields), create an account there, (4) import the backup. A way back to the default server stays. No real-Cloudflare end-to-end test needed; the prompt is checked against `server/README.md`.
+  - The deleted-friend notice and the failed-sign-in hint link to that walkthrough.
+  - **Mockup first:** friend list, delete confirm (active warning), deleted-friend notice.
+- **Size:** medium (server delete + stats endpoint, owner UI, friend notice, walkthrough + AI prompt). Needs QA (security/data).
 - **Added:** 2026-11-25
 
 ## Done
@@ -591,7 +596,7 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ### 69. Clean up sign-in, sync and reminders setup
 - **What:** Tidy the sign-in settings. Staying on device only is fine. Explain how sign-in, sync and reminders-with-server work. A person who gets the app link should be walked through setting it all up for themselves, with an option to copy an AI prompt that guides them. As simple as possible.
-- **Decided (2026-11-30):** one server (the owner's) for everyone invited, via invite codes. Walkthrough covers install, account (invite → Google or password) and reminders. Connecting your own server shrinks to a short advanced note (existing URL fields stay).
+- **Decided (2026-11-30):** one server (the owner's) for everyone invited, via invite codes. Walkthrough covers install, account (invite → Google or password) and reminders. Connecting your own server shrinks to a short advanced note (existing URL fields stay). **Updated 2026-11-30:** it becomes the Settings › Advanced "Use your own server" walkthrough described in #46 (backup → own server via AI prompt → import).
 - **Added:** 2026-11-30 (feedback #23)
 
 ### 70. Pinch-to-scale and two-finger rotate for images
