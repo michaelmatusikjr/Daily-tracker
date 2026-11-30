@@ -154,8 +154,8 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await undo(p);
     assert((await stored(p)).logs.h1[TODAY] === 3, 'H3 Undo restores the count');
     await p.tap('.habit-row:has-text("Drink water") .habit-count'); await p.waitForTimeout(200);
-    await p.tap('.habit-row:has-text("Drink water") .minus-btn'); await p.waitForTimeout(200);
-    assert((await stored(p)).logs.h1[TODAY] === 3, 'H4 tap +1 and the visible − button still work');
+    await p.locator('.habit-row:has-text("Drink water") .habit-count').focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
+    assert((await stored(p)).logs.h1[TODAY] === 3, 'H4 tap +1 and ArrowDown (no minus button) still work');
     await hold(p, cdp, '.habit-row:has-text("Stretch") .habit-row-main');
     items = await menuItems(p);
     assert(!items.includes('Add one') && items.includes('Mark done today'), 'H5 check habit: Mark done, no ±1');

@@ -50,7 +50,7 @@ const names = (p, sel) => p.locator(sel).evaluateAll((els) => els.map((e) => (e.
     const sched = await p.locator('ol.timeline > li').evaluateAll((els) => els.map((e) => e.classList.contains('now-line') ? 'NOW' : (e.querySelector('.task-title, .habit-name')?.textContent || '').trim()));
     assert(JSON.stringify(sched) === JSON.stringify(['Floss', 'Standup', 'NOW', 'Lunch', 'Dentist', 'Run', 'Swim']), 'S2 Schedule interleaves tasks+habits by time, tasks first on ties, Now line placed (' + sched.join(',') + ')');
     const floss = await p.textContent('ol.timeline .habit-row:has-text("Floss")');
-    assert(/by 8 AM/.test(floss), 'S3 timed habit labelled "by 8 AM"');
+    assert(/by\s*8 AM/.test(floss) && !/by 8 AM/.test(await p.textContent('ol.timeline .habit-row:has-text("Floss") .sub-text').catch(() => '')), 'S3 timed habit labelled "by 8 AM" in the rail only (no repeat under the title)');
     assert(await p.locator('ol.timeline .habit-row:has-text("Swim")').textContent().then((t) => /2 left this week/.test(t)), 'S4 weekly habit with a target sits in the timeline and keeps "N left this week"');
     const any = await names(p, 'section:has(h2:text("Anytime")) ul.tasks > li');
     assert(JSON.stringify(any) === JSON.stringify(['Buy milk', 'Call mom', 'Water', 'Read', 'Gym']), 'S5 Anytime: tasks, then habits by order (weekly last) (' + any.join(',') + ')');

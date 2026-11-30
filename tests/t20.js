@@ -157,7 +157,7 @@ const openMissed = async (p) => { if ((await p.getAttribute('.missed-section .co
     const other = seed();
     const { ctx: c, p: q } = await open(browser, { data: d, second: other });
     await go(q, '#habit/h1');
-    assert((await q.getAttribute('.mc-day.missed', 'aria-label')).includes('missed'), 'C1 habit month calendar marks the missed day subtly');
+    assert(await q.locator('.mc-day.missed').count() === 0 && !(await q.getAttribute('.mc-day:has-text("12")', 'aria-label')).includes('missed'), 'C1 habit month calendar shows no mark for missed days');
     const imp = await q.evaluate(async () => {
       const S = await import('./js/store.js');
       const r = S.validateImport({ version: 4, tasks: [{ id: 'a', title: 'A', date: '2026-11-18', missedDates: { '2026-11-18': true, '2026-02-31': true, bad: true, '2026-11-17': 'yes' } }, { id: 'b', title: 'B', date: '2026-11-18', missedDates: 'nope' }],

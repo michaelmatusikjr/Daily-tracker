@@ -13,6 +13,9 @@ const KB_MIN = 120;   // px of lost height that counts as a keyboard (browser to
 const MARGIN = 16;    // px kept clear around the field
 const isField = (el) => !!(el && el.nodeType === 1 && el.matches?.(FIELD));
 
+let reset = () => {};
+export const resetKeyboardState = () => reset();
+
 let installed = false;
 export function initKeyboard() {
   if (installed) return;
@@ -61,6 +64,7 @@ export function initKeyboard() {
     else { if (savedY === null) savedY = window.scrollY; window.scrollBy(0, delta); }
   };
   const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => reveal()); };
+  reset = () => { if (isField(document.activeElement)) return; open = false; savedY = null; root.classList.remove('kb-open'); root.style.removeProperty('--vv-top'); root.style.removeProperty('--vv-h'); };
 
   document.addEventListener('focusin', (e) => {
     if (!isField(e.target)) return;

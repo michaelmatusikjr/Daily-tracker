@@ -64,7 +64,7 @@ export function attachRowSwipe(li, kind, id, k) {
  */
 export function makeSwipeable(li, actionsFor) {
   li.classList.add('swipe-row');
-  let sx = 0, sy = 0, base = 0, active = false, lock = null, dx = 0, side = null, acts = [], layer = null, dragged = false;
+  let sx = 0, sy = 0, base = 0, active = false, lock = null, dx = 0, side = null, acts = [], layer = null, dragged = false, wasOpen = false, lastMx = 0;
 
   const setDx = (v, animate = false) => {
     dx = v;
@@ -115,6 +115,7 @@ export function makeSwipeable(li, actionsFor) {
     if (e.touches.length !== 1 || (document.body.classList.contains('sheet-open') && !li.closest('.sheet'))) return;
     if (e.target.closest('.drag-handle, input, textarea, select, .swipe-under')) return;
     if (openRow && openRow.li !== li) openRow.close(true);
+    wasOpen = openRow?.li === li; lastMx = 0;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; active = true;
     if (!(openRow?.li === li)) base = 0;
   }, { passive: true });
@@ -123,6 +124,7 @@ export function makeSwipeable(li, actionsFor) {
     if (!active) return;
     const t = e.touches[0];
     const mx = t.clientX - sx, my = t.clientY - sy;
+    lastMx = mx;
     if (lock === null) {
       if (Math.abs(mx) < START && Math.abs(my) < START) return;
       if (Math.abs(mx) > Math.abs(my) * 1.3) lock = 'h'; else { lock = 'v'; active = false; return; }
@@ -143,6 +145,8 @@ export function makeSwipeable(li, actionsFor) {
   const end = () => {
     if (!active || lock !== 'h' || !dragged || !layer) { active = false; return; }
     active = false;
+    // Row was open and the finger moved back toward the closed side (any distance past the swipe threshold): just close it.
+    if (wasOpen && ((side === 'right' && lastMx < -START) || (side === 'left' && lastMx > START))) { close(true); return; }
     const abs = Math.abs(dx);
     const w = li.offsetWidth;
     const full = abs >= Math.max(acts.length * BTN_W + 24, w * 0.5);

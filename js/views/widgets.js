@@ -27,7 +27,7 @@ export function habitControl(hb, k, { big = false } = {}) {
   const style = { '--c': hb.color };
   const future = k > todayKey();
   if (hb.goal.type !== 'count') {
-    return h(`button.habit-check${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
+    return h(`button.habit-check${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}${!done && ctx.anim.has('u-' + hb.id) ? '.uncheck' : ''}`, {
       type: 'button', style, 'aria-pressed': String(done), 'data-fk': 'hc-' + hb.id, disabled: future,
       title: future ? 'You can check this off on the day' : null,
       'aria-label': future ? `${hb.name}: upcoming` : done ? `${hb.name}: done. Tap to undo` : `Mark ${hb.name} done`,
@@ -130,7 +130,7 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
       t.priority ? h('span.prio-flag', { title: PRIORITIES[t.priority].label + ' priority' }, icon('flag', { size: 14 }), h('span.sr-only', PRIORITIES[t.priority].label + ' priority')) : null),
     meta.length ? h('span.task-meta', meta) : null),
   // Same round check button as a habit's (on the right); `.check` stays as a stable hook for tests.
-  h(`button.habit-check.check${done ? '.done' : ''}`, {
+  h(`button.habit-check.check${done ? '.done' : ''}${!done && ctx.anim.has('u-' + t.id) ? '.uncheck' : ''}`, {
     type: 'button', style: { '--c': 'var(--accent)' }, 'aria-pressed': String(done), 'data-fk': 'tc-' + t.id,
     'aria-label': done ? `Mark “${t.title}” as not done` : `Complete “${t.title}”`,
     onclick: () => (onCheck ? onCheck() : toggleTask(t.id, k)),

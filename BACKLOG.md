@@ -159,6 +159,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
   - **Own server = backup → new server → import.** No live switching of sync between servers. Settings › Advanced gets a **"Use your own server"** walkthrough: (1) back up your data (the existing export), (2) create your own free server – with a **copy-AI-prompt** button that walks them through Cloudflare, the Worker + D1, VAPID keys and secrets, (3) enter the server URL + public key (the existing fields), create an account there, (4) import the backup. A way back to the default server stays. No real-Cloudflare end-to-end test needed; the prompt is checked against `server/README.md`.
   - The deleted-friend notice and the failed-sign-in hint link to that walkthrough.
   - **Mockup first:** friend list, delete confirm (active warning), deleted-friend notice.
+- **Decided (user, 2026-11-30, mockup review):** no type-the-username step on delete. Mockup approved: friend list above invites, delete confirm with the exact list and the active warning, one-time notice on the friend's phone, Use your own server walkthrough.
 - **Size:** medium (server delete + stats endpoint, owner UI, friend notice, walkthrough + AI prompt). Needs QA (security/data).
 - **Added:** 2026-11-25
 
@@ -646,11 +647,13 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ### 47. Habits with no goal ('no goal habits')
 - **What:** Habits can be added just to record when they happen: no day count or target. All no-goal habits are grouped together at the bottom of the Today page.
+- **Decided (user, 2026-11-30, mockup review):** no "+ Log" button. Each no-goal habit shows a plus sign in the circle's place that fills with that day's count; tap = +1; press and hold opens the same −/+ pad counted habits use.
 - **Added:** 2026-11-30 (feedback #1)
 
 ### 48. Dropdowns don't close after choosing
 - **What:** Choosing a swipe action from the dropdown in Settings leaves the menu open. Same for other dropdowns in the app. Fix them all.
 - **Added:** 2026-11-30 (feedback #2)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 49. Dropdowns match the app's look and feel
 - **What:** Every dropdown/select in the app should be styled like the rest of the app.
@@ -662,20 +665,25 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ### 51. Settings sheet overhaul
 - **What:** Rearrange Settings to be more usable: tabs, collapsible sections, sub-sheets behind buttons or compact layouts. Put settings where they make sense (e.g. workout settings linked from the Workouts page). Things needed only once should not sit prominently at the top. Settings that aren't obvious get a small tappable ⓘ that opens an explanation modal.
+- **Decided (user, 2026-11-30, mockup review):** workout settings stay in Settings only (no link from the Workouts tab; Settings is reachable from every tab). Mockup layout approved: category list → sub-pages, Advanced / Your data at the bottom, ⓘ info popups.
 - **Added:** 2026-11-30 (feedback #5)
 
 ### 52. Today button collapses an expanded calendar
 - **What:** Tapping the Today button while the calendar is expanded should collapse it.
 - **Added:** 2026-11-30 (feedback #6)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 53. Sleep tracking (with the journal)
 - **What:** Off by default. Journal tab gets a Stats tab for sleep and journaling stats. Settings: a daily reminder to record sleep and/or one to journal (each on/off). Another option: an in-app pop-up modal (not a phone notification) the first time the app is opened each day, with a time (e.g. first open after 6 am); it can be snoozed until the next app open. Sleep asks 'How did you sleep?' with 5 options (1 worst to 5 best); optional estimated time to sleep, time woke up, and number of interruptions. Every field is optional each day. 'How did you sleep?' replaces the journal's mood option; the journal is just the journal.
+- **Decided (user, 2026-11-30, mockup review):** mockup approved.
 - **Decided (2026-11-30):** the old mood options are deleted from the code altogether (no migration, nothing kept).
 - **Added:** 2026-11-30 (feedback #7)
 
 ### 54. Welcome-tour habits
 - **What:** In the optional preloaded habits: remove Morning stretch; add Morning prayer and Evening prayer.
+- **Decided (user, 2026-11-30):** Morning prayer complete-by 9:00 AM; Evening prayer complete-by 11:59 PM.
 - **Added:** 2026-11-30 (feedback #8)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 55. Delete a profile and its data
 - **What:** Add a way in Settings to delete a profile and all its data. Not recoverable.
@@ -688,15 +696,18 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ### 57. Swipe-action settings mockup and new defaults
 - **What:** Show a mockup of a line item with the two swipe actions on each side; tapping one lets you change its action. Defaults: outer swipe right = mark missed; outer swipe left = complete. Remove swipe actions from the Habits page.
+- **Decided (user, 2026-11-30, mockup review):** inner swipe defaults: swipe right inner = Edit, swipe left inner = Details (outer: right = Missed, left = Complete).
 - **Added:** 2026-11-30 (feedback #11)
 
 ### 58. Pull down at top does nothing
 - **What:** Swiping down from the top of the page should do nothing; nothing moves.
 - **Added:** 2026-11-30 (feedback #12)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 59. Remove the duplicate time under the title
 - **What:** Habits and tasks already show their time/'by time' on the left; don't repeat it under the title.
 - **Added:** 2026-11-30 (feedback #13)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 60. Avatar photo gets habit-icon features
 - **What:** Avatar photos allow Genmoji etc. like habit icons. For both avatars and habit icons, scale, rotate and position emoji/Genmoji the way an uploaded image can be.
@@ -705,22 +716,28 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 61. Counted-habit circle fill is wrong
 - **What:** On counted habits the circles fill oddly: sharp edges sometimes go outside the circle, it doesn't look like a pie slice, and part of the border is filled while another part is dimmed.
 - **Added:** 2026-11-30 (feedback #15)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 62. Stray dash on first tap of a counted habit
 - **What:** Tapping a counted habit the first time shows a dash to the left of the large circle. Find out what it is and fix it.
+- **Decided (user, 2026-11-30):** remove the − button; press and hold for the −/+ pad.
 - **Added:** 2026-11-30 (feedback #16)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 63. Dim checkmark remains after un-completing a habit
 - **What:** After completing and then un-completing a habit, a dim checkmark stays. It should animate out and fade away.
 - **Added:** 2026-11-30 (feedback #17)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 64. Habit cards must wrap all fields
 - **What:** Task items wrap fine on Today but habits do not. Every field on the cards should wrap.
 - **Added:** 2026-11-30 (feedback #18)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 65. Swipe actions close with any opposite swipe
 - **What:** When swipe actions are open, any swipe in the opposite direction closes them, not only a full swipe back.
 - **Added:** 2026-11-30 (feedback #19)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 66. Page-peel swipe animation
 - **What:** Replace the slide animation with a page peel, like turning a page, that reveals the swipe actions.
@@ -749,9 +766,11 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 71. Sticky tab menu scrolls after the app stays open all night
 - **What:** After the app was open overnight, the sticky tab menu began scrolling with the page when reopened (user has a screenshot).
 - **Added:** 2026-11-30 (feedback #25)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 72. Missed and Completed section on Today
 - **What:** Move completed habits and tasks into the Missed section and rename it 'Missed and completed'. Place that section above the schedule but below missed tasks from previous days.
+- **Decided (user, 2026-11-30, mockup review):** mockup approved.
 - **Added:** 2026-11-30 (feedback #26)
 
 ### 73. Late-completed tasks count on the day completed
@@ -762,8 +781,10 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 74. Missed habits show tick marks on habit details
 - **What:** Habit details show little tick marks on days marked missed. Marking missed should do nothing different except hide the item in the Missed section of Today.
 - **Added:** 2026-11-30 (feedback #28)
+- **Shipped:** v1.20.0 (2026-11-30)
 
 ### 75. Bible reading plan habit
 - **What:** If a habit is added that looks like Bible reading (Bible reading, read the Bible, Bible…), ask whether to add a Bible-in-a-year plan. This makes a special habit type: instead of the completion circle, a button opens the plan sheet. First time: a form for which plan and the start date. Offer the 10 most-used plans (Bible in a year, twice a year, and more intensive plans suited to Reformed Baptists). Setting: the habit counts complete for the day on either 'any Bible reading' or 'must complete the day's plan readings'. Missed day: the plan moves out one day and shows '[#] days behind' (none when on time); more misses keep pushing the end date and the count. Example: miss a day with Matt 1–3 → that day is missed; next day reading those chapters completes the next day's habit and the plan is 1 day behind; reading both days' readings completes the habit and catches the plan up, but the missed day stays missed. The sheet shows only that day's reading, each passage its own line to tick, plus a 'show me tomorrow's readings' button to get ahead or catch up. Reading a whole next day moves the end date left one day, and the next day shows the next readings. Partial reading of the next day: that day shows the same plan again with finished passages ticked, and the end date doesn't change; a full day plus a partial moves the end date left one day and the partial day shows its ticked passages.
+- **Decided (user, 2026-11-30, mockup review):** passages are checked off with the same marker as habits on Today (tap to complete, tap again to uncomplete), not tick boxes. Mockup otherwise approved.
 - **Decided (user, 2026-11-30):** launch with **3 plans**: M'Cheyne, a straight (canonical) Bible in a year, and a chronological plan. More can be added later.
 - **Added:** 2026-11-30 (feedback #29)

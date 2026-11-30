@@ -30,8 +30,8 @@ import { openHabitView } from './habitSheet.js';
 import { renderCompleted } from './views/completed.js';
 import { collectGarbage } from './attachments.js';
 import { goToStorage } from './clearCompleted.js';
-import { initNoZoom } from './noZoom.js';
-import { initKeyboard } from './keyboard.js';
+import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
+import { initKeyboard, resetKeyboardState } from './keyboard.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable } from './sync.js';
 import { refreshWeather } from './weather.js';
 
@@ -326,6 +326,8 @@ ctx.go = (route) => {
 function init() {
   initNoZoom();
   initKeyboard();
+  // A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
+  document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
   // The household (Google) redirect sign-in coming back: "#signin=CODE" is read and removed first, too.
   const googleReturn = householdAvailable() ? captureSignInFromUrl() : null;
   const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
@@ -380,8 +382,20 @@ function init() {
     if (rollover()) reschedule();
     if (parseRoute().name === 'today' && !document.body.classList.contains('sheet-open') && !document.activeElement?.matches?.('textarea, input')) render();
   }, 60000);
+  /** After the app comes back (overnight, screen lock): undo stale viewport/keyboard/scroll-lock state so the sticky header and tab bar stay pinned. */
+  function resumeSafety() {
+    resetKeyboardState();
+    resetZoomIfStuck();
+    if (!document.querySelector('.sheet-root')) document.body.classList.remove('sheet-open'); // a stuck lock also blocks re-renders
+    const head = document.querySelector('.app-head');
+    if (head) { head.style.position = 'relative'; void head.offsetHeight; head.style.position = ''; trackHeaderHeight(head); } // forces WebKit to recompute sticky
+    if (nav) { nav.style.display = 'none'; void nav.offsetHeight; nav.style.display = ''; } // same for the fixed bar
+    window.scrollTo(0, window.scrollY); // drops any horizontal offset, keeps the vertical position
+  }
+  window.addEventListener('pageshow', resumeSafety);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
+    resumeSafety();
     rollover();
     forceWeather(); // first, so the render below doesn't start a second forecast request
     if (!document.body.classList.contains('sheet-open')) render();

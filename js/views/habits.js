@@ -8,7 +8,7 @@ import { todayKey, weekdayLabels, fmtTime, nowMin } from '../dates.js';
 import { habitControl, weekDots, streakBadge, reminderWarnBadge } from './widgets.js';
 import { canFire } from '../reminders.js';
 import { habitWarns, habitShownTime } from '../logic.js';
-import { reorderHabits, setArchived, seedExamples, bumpHabit } from '../actions.js';
+import { reorderHabits, setArchived, seedExamples } from '../actions.js';
 import { openHabitForm } from '../forms.js';
 import { attachMenu, habitMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
@@ -65,7 +65,6 @@ export function renderHabits() {
         reorder
           ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 20 }))
           : h('div.habit-actions',
-            hb.goal.type === 'count' && v > 0 ? iconBtn('minus', `Remove one from ${hb.name}`, () => bumpHabit(hb.id, today, -1), 'minus-btn') : null,
             habitControl(hb, today))));
     if (!reorder) {
       attachRowSwipe(li, 'habit', hb.id, today); // swipe actions apply to today

@@ -78,9 +78,9 @@ async function swipe(p, sel, dx) {
   assert((await p.locator('.cal-nav-title').textContent()) !== m0, '4 calendar swipe changes month');
   await p.click('a[data-tab="today"]'); await p.waitForTimeout(300);
 
-  // 20. minus button on today
-  assert(await p.locator('.habit-row .minus-btn').count() === 1, '20 minus button shown for count habit');
-  await p.click('.habit-row .minus-btn'); await p.waitForTimeout(200);
+  // 20. no stray minus button on today; ArrowDown removes one
+  assert(await p.locator('.habit-row .minus-btn').count() === 0, '20 no stray minus button');
+  await p.locator('.habit-count').focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
   assert(JSON.parse(await stored()).logs.w['2026-11-10'] === undefined, '20 minus decrements');
   await p.locator('.habit-count').focus(); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown');
   assert(JSON.parse(await stored()).logs.w['2026-11-10'] === 1, '20 keyboard up/down on count');

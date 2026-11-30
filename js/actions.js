@@ -76,7 +76,7 @@ export function toggleTask(id, k) {
   const was = isTaskDone(t, k);
   if (was && t.earlyOf && !isRecurring(t)) { giveBackEarly(t); return; }
   const before = dayProgress(st, k);
-  if (!was) ctx.anim.add('t-' + id);
+  if (!was) ctx.anim.add('t-' + id); else ctx.anim.add('u-' + id);
   setTaskDone(id, k, !was);
   haptic(was ? 5 : 12);
   if (was) return;
@@ -341,6 +341,8 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   const prev = habitVal(st, h, k);
   const wasDone = prev >= habitTarget(h);
   const value = Math.max(0, Math.min(9999, v));
+  // Before update(): its render clears ctx.anim, so an add made after it would never animate (1.20.0 item 63).
+  if (wasDone && value < habitTarget(h)) ctx.anim.add('u-' + id);
   update((s) => {
     s.logs[id] = s.logs[id] || {};
     if (value > 0) s.logs[id][k] = value; else delete s.logs[id][k];
@@ -564,8 +566,9 @@ export function seedExamples() {
   const today = todayKey();
   const examples = [
     { name: 'Drink water', emoji: '💧', color: '#0ea5e9', goal: { type: 'count', target: 8, unit: 'glasses' }, target: null, schedule: { type: 'daily', days: [], times: 3 } },
-    { name: 'Morning stretch', emoji: '🧘', color: '#8b5cf6', goal: { type: 'check', target: 1, unit: '' }, target: '12:00', schedule: { type: 'daily', days: [], times: 3 } },
+    { name: 'Morning prayer', emoji: '🙏', color: '#8b5cf6', goal: { type: 'check', target: 1, unit: '' }, target: '09:00', schedule: { type: 'daily', days: [], times: 3 } },
     { name: 'Read 20 minutes', emoji: '📚', color: '#f59e0b', goal: { type: 'check', target: 1, unit: '' }, target: '21:00', schedule: { type: 'daily', days: [], times: 3 } },
+    { name: 'Evening prayer', emoji: '🙏', color: '#6366f1', goal: { type: 'check', target: 1, unit: '' }, target: '23:59', schedule: { type: 'daily', days: [], times: 3 } },
     { name: 'Workout', emoji: '🏃', color: '#ef4444', goal: { type: 'check', target: 1, unit: '' }, target: null, schedule: { type: 'perWeek', days: [], times: 3 } },
   ];
   update((s) => {

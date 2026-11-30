@@ -8,7 +8,7 @@ import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, mo
 import { habitControl } from './widgets.js';
 import { attachMenu, habitMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
-import { setArchived, deleteHabit, toggleHabitDay, bumpHabit } from '../actions.js';
+import { setArchived, deleteHabit, toggleHabitDay } from '../actions.js';
 import { openHabitForm } from '../forms.js';
 
 const pct = (r) => (r === null ? '—' : Math.round(r * 100) + '%');
@@ -41,8 +41,7 @@ export function renderHabitDetail(id) {
     h('div',
       h('p.progress-big', status),
       h('p.progress-sub', hb.goal.type === 'count' ? 'Tap to add one · hold for more options' : 'Tap to toggle today'),
-      hb.target ? h('p.progress-break', h('span', icon('clock', { size: 13 }), 'Complete by ' + fmtTime(hb.target, st.settings.timeFormat))) : null),
-    hb.goal.type === 'count' && v > 0 && !hb.archived ? iconBtn('minus', `Remove one from ${hb.name}`, () => bumpHabit(hb.id, today, -1), 'minus-btn') : null);
+      hb.target ? h('p.progress-break', h('span', icon('clock', { size: 13 }), 'Complete by ' + fmtTime(hb.target, st.settings.timeFormat))) : null));
   attachMenu(hero, () => habitMenu(hb.id, today), hero.querySelector('button'));
   root.append(hero);
 
@@ -135,10 +134,9 @@ function monthCalendar(hb) {
     const v = habitVal(st, hb, k);
     const done = v >= target;
     const off = hb.schedule.type === 'days' && !isScheduled(hb, k);
-    const missed = !done && !!hb.missed?.[k];
-    grid.append(h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${missed ? '.missed' : ''}${k === today ? '.today' : ''}`, {
+    grid.append(h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}`, {
       type: 'button', disabled: k > today, style: { '--c': hb.color },
-      'aria-pressed': String(done), 'aria-label': `${fmtDateShort(k)}: ${done ? 'done' : missed ? 'missed' : 'not done'}`,
+      'aria-pressed': String(done), 'aria-label': `${fmtDateShort(k)}: ${done ? 'done' : 'not done'}`,
       onclick: () => toggleHabitDay(hb.id, k),
     }, String(Number(k.slice(8)))));
   }

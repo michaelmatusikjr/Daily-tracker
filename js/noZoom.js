@@ -52,3 +52,9 @@ export function resetZoom() {
   meta.setAttribute('content', orig + ', maximum-scale=1, minimum-scale=1');
   setTimeout(() => meta.setAttribute('content', orig), 250);
 }
+
+/** On resume: undo a zoom left behind by the OS (not by an open photo viewer). */
+export function resetZoomIfStuck() {
+  const vv = window.visualViewport;
+  if (vv && vv.scale > 1.02 && !document.body.classList.contains('viewer-open') && !document.querySelector('.photo-viewer')) resetZoom();
+}

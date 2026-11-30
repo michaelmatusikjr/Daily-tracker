@@ -7,7 +7,7 @@ import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabi
 import { fmt as fmtDate, addDays, todayKey, startOfWeek, fromKey, fmtDateLong, fmtDateShort, nowMin, timeToMin, fmtTime, weekdayNarrow, weekdayLabels } from '../dates.js';
 import { taskRow, habitControl, streakBadge, timeRange, reminderWarnBadge } from './widgets.js';
 import { canFire } from '../reminders.js';
-import { moveToToday, reorderToday, bumpHabit, completeTaskEarly } from '../actions.js';
+import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
 import { openQuickAdd } from '../forms.js';
 import { attachMenu, habitMenu, taskMenu, showMenu, journalMenu } from '../itemMenu.js';
 import { openJournalForm, entryBody } from '../journalForm.js';
@@ -31,7 +31,7 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false } = {}) {
   }
   if (hb.goal.type === 'count') sub.push(`${v}/${habitTarget(hb)}${hb.goal.unit ? ' ' + hb.goal.unit : ''}`);
   const shown = habitShownTime(hb, v, k === today ? nowMin() : k < today ? 1440 : null);
-  if (hb.target) sub.push(`by ${fmtTime(shown, fmt)}`);
+  if (hb.target && !timed) sub.push(`by ${fmtTime(shown, fmt)}`);
   const warnBadge = habitWarns(st, hb).length > 0 && !canFire();
   // A daily habit missed 2+ days in a row (ending yesterday): warning text + colour until it's done.
   const missRun = k === today ? missedDaysRun(st, hb, today) : 0;
@@ -41,7 +41,6 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false } = {}) {
     h('button.habit-row-main', { type: 'button', onclick: () => ctx.go('habit/' + hb.id), 'aria-label': `${hb.name} details` },
       h('span.emoji-bubble', { 'aria-hidden': 'true' }, habitIcon(hb)),
       h('span.habit-row-text', h('span.habit-name', hb.name), sub.length || s.current || warnBadge || missWarn ? h('span.habit-sub', missWarn ? h('span.miss-text', `Missed ${missRun} days`) : null, streakBadge(s, hb.id), warnBadge ? reminderWarnBadge() : null, h('span.sub-text', sub.join(' · '))) : null)),
-    hb.goal.type === 'count' && v > 0 && k <= today ? iconBtn('minus', `Remove one from ${hb.name}`, () => bumpHabit(hb.id, k, -1), 'minus-btn') : null,
     habitControl(hb, k),
     draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   return attachRowSwipe(typeBar(attachLi(li, () => habitMenu(hb.id, k)), 'Habit'), 'habit', hb.id, k);
@@ -141,7 +140,7 @@ export function renderToday() {
     const m = ctx.ui.calMonth || monthStart(k);
     const shift = (n) => { ctx.ui.calMonth = addMonths(m, n); fillCal(); };
     calPanel.replaceChildren(
-      monthNav(m, { onMonth: shift, onToday: () => { ctx.ui.calMonth = monthStart(today); fillCal(); } }),
+      monthNav(m, { onMonth: shift, onToday: () => { ctx.ui.calOpen = false; ctx.ui.calMonth = monthStart(today); ctx.setDate(today); } }),
       // A tapped day closes the calendar; the strip then shows that day's week with the day selected.
       monthGrid(st, m, { selected: k, onPick: (d) => { ctx.ui.calOpen = false; ctx.setDate(d); }, onMonth: shift }));
   };
@@ -176,7 +175,7 @@ export function renderToday() {
     // With the "Today" chip showing, narrow screens get a short date (swapped in CSS).
     title: [h('span.title-long', fmtDateLong(k)), !isToday ? h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' })) : null],
     actions: [
-      !isToday ? h('button.chip-btn', { type: 'button', onclick: () => ctx.setDate(today) }, 'Today') : null,
+      !isToday ? h('button.chip-btn', { type: 'button', onclick: () => { ctx.ui.calOpen = false; ctx.setDate(today); } }, 'Today') : null,
       iconBtn('chevronLeft', 'Previous day', () => ctx.setDate(addDays(k, -1))),
       iconBtn('chevronRight', 'Next day', () => ctx.setDate(addDays(k, 1))),
     ],

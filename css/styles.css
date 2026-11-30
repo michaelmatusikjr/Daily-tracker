@@ -416,9 +416,9 @@ p { margin: 0; }
 }
 .emoji-bubble.small { width: 34px; height: 34px; border-radius: 11px; font-size: 17px; }
 .habit-row-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-.habit-name { font-weight: 630; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.habit-sub { font-size: 12.5px; color: var(--text-3); display: flex; align-items: center; gap: 6px; min-width: 0; }
-.sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.habit-name { font-weight: 630; overflow-wrap: anywhere; }
+.habit-sub { font-size: 12.5px; color: var(--text-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.sub-text { min-width: 0; overflow-wrap: anywhere; }
 .streak { color: var(--streak); font-weight: 650; font-size: 12.5px; white-space: nowrap; }
 .streak b { font-weight: 780; }
 .streak.zero { color: var(--text-3); font-weight: 550; filter: grayscale(1); opacity: .8; }
@@ -428,10 +428,14 @@ p { margin: 0; }
   border: 2.5px solid color-mix(in srgb, var(--c) 55%, transparent); background: transparent; color: transparent;
   display: grid; place-items: center; transition: background-color .2s, border-color .2s, color .2s;
 }
-.habit-check:hover { background: color-mix(in srgb, var(--c) 10%, transparent); color: color-mix(in srgb, var(--c) 50%, transparent); }
+@media (hover: hover) {
+  .habit-check:hover { background: color-mix(in srgb, var(--c) 10%, transparent); color: color-mix(in srgb, var(--c) 50%, transparent); }
+}
 .habit-check.done { background: var(--c); border-color: var(--c); color: #fff; }
 .habit-check:disabled, .habit-count:disabled { opacity: .4; cursor: default; }
-.habit-check:disabled:hover { background: transparent; color: transparent; }
+@media (hover: hover) {
+  .habit-check:disabled:hover { background: transparent; color: transparent; }
+}
 .habit-check.big { width: 76px; height: 76px; }
 .habit-count {
   position: relative; width: 46px; height: 46px; flex: none; border: none; background: none; padding: 0;
@@ -451,7 +455,6 @@ p { margin: 0; }
 .habit-card { padding: var(--s3); }
 .habit-card-top { display: flex; align-items: center; gap: var(--s2); }
 .habit-actions { display: flex; align-items: center; gap: 2px; }
-.minus-btn { width: 36px; height: 44px; color: var(--text-3); }
 .habit-card-bottom {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s2);
   margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--border);
@@ -468,8 +471,8 @@ p { margin: 0; }
 .wd:active .wd-dot { transform: scale(.88); }
 .wd.done .wd-dot { background: var(--c); border-color: var(--c); }
 .wd.partial .wd-dot {
-  border-color: color-mix(in srgb, var(--c) 45%, transparent);
-  background: conic-gradient(var(--c) calc(var(--p) * 360deg), transparent 0);
+  border-color: color-mix(in srgb, var(--c) 45%, var(--surface)); /* opaque, so the pie never shows through the ring */
+  background: conic-gradient(var(--c) calc(var(--p) * 360deg), transparent 0) border-box; /* origin + clip = border box: centred, no tiling into the border */
 }
 .wd.off .wd-dot { border-style: dashed; opacity: .55; }
 .wd.today .wd-letter { color: var(--text); font-weight: 800; }
@@ -1192,7 +1195,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .sheet-root.pop .sheet-title { font-size: 14px; color: var(--text-2); font-weight: 650; }
 .sheet-root.pop .sheet-body { padding: 4px 12px 8px; }
 .sheet-root.pop .menu-item { min-height: 40px; font-size: 15px; }
-.detail-hero .minus-btn { margin-left: auto; }
 
 /* ---------- 1.6.0: closed-app reminders (push) ---------- */
 .push-status { margin: 0; padding: 4px 0 12px; }
@@ -1240,8 +1242,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .missed-item .emoji-bubble { opacity: .6; }
 .missed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-3) 60%, transparent); }
 .missed-dash { width: 34px; text-align: center; color: var(--text-3); font-weight: 700; flex: none; }
-.mc-day.missed { position: relative; color: var(--text-3); }
-.mc-day.missed::after { content: '–'; position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 10px; line-height: 1; color: var(--text-3); }
 
 /* ---------- 1.7.2: View task sheet ---------- */
 .task-view-sheet .sheet-title { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; outline: none; }
@@ -1714,3 +1714,13 @@ html.kb-open .ob-panel { max-height: var(--vv-h, 100dvh); min-height: 0; }
 .hh-body { display: flex; flex-direction: column; gap: 8px; }
 .hh-linked { display: flex; align-items: center; gap: 4px; color: var(--success); }
 .hh-linked svg { flex: none; }
+
+/* ---- 1.20.0 ---- */
+/* No iOS rubber-band / pull-to-refresh at the very top (the week-strip pull-down is JS and unaffected). */
+html, body { overscroll-behavior-y: none; }
+/* Un-completing a habit or task animates the check out (the class is only present for one render). */
+.habit-check.uncheck { animation: uncheckFill .3s ease-out; }
+.habit-check.uncheck svg { animation: checkOut .3s ease-out forwards; }
+@keyframes uncheckFill { from { background: var(--c); border-color: var(--c); } to { background: transparent; } }
+@keyframes checkOut { from { opacity: 1; transform: scale(1); color: #fff; } to { opacity: 0; transform: scale(.4); } }
+@media (prefers-reduced-motion: reduce) { .habit-check.uncheck, .habit-check.uncheck svg { animation: none; } }
