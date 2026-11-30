@@ -282,7 +282,10 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     // completedAt recorded from now on
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('a4', '2026-11-18'); A.toggleTask('a3', '2026-11-15'); });
     const st = await stored(p);
-    assert(st.tasks.find((x) => x.id === 'a4').completedAt > 0 && st.tasks.find((x) => x.id === 'a3').doneAt['2026-11-15'] > 0, 'T3 completedAt / doneAt recorded');
+    // Since v1.21.0 (#73) ticking a past day is a late completion: the one-off keeps completedAt (+ doneOn),
+    // a repeating task's occurrence gets a done copy dated today instead of doneAt on the old day.
+    const lateCopy = st.tasks.find((x) => x.id === 'late-a3-2026-11-15');
+    assert(st.tasks.find((x) => x.id === 'a4').completedAt > 0 && lateCopy && lateCopy.done && lateCopy.completedAt > 0 && lateCopy.lateOf.date === '2026-11-15', 'T3 completedAt recorded (late completion for past days)');
     await go(p, '#calendar');
     await p.click('.avatar-btn'); await p.waitForTimeout(300); await p.click('.menu-item:has-text("Completed tasks")'); await p.waitForTimeout(400);
     assert(await p.evaluate(() => location.hash) === '#completed', 'H5 reachable from Calendar');

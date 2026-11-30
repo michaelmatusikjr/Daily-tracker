@@ -128,6 +128,7 @@ const toasts = (p) => (p.__toasts || []).join(' | ');
     assert(await waitFor(async () => (await B.p.locator('.ob-first').count()) === 1), 'K1 fresh install shows the first screen');
     await B.p.click('.ob-first button:has-text("Sign in to your account")');
     await waitSheet(B.p, 'Sign in');
+    await waitFor(async () => (await B.p.locator('.sheet-root.open .hh-signin .fake-gsi').count()) === 1, 5000); // the button renders on the next frame
     assert(await B.p.locator('.sheet-root.open .hh-signin .fake-gsi').count() === 1, 'K2 the sign-in sheet offers Google first');
     await B.p.click('.sheet-root.open .hh-signin .fake-gsi');
     assert(await waitSheet(B.p, 'Which profile is yours?', 20000), 'K3 signed in with Google; asked which profile is Kay’s');

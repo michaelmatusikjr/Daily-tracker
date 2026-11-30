@@ -663,6 +663,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (user, 2026-11-30):** No-goal group stays above Future tasks.
 - **Built (v1.21.0):** goal type `none`; Today group "No goal" (after Anytime, above Future tasks); plus circle fills with the day's count; tap +1, hold = − / + pad (no target shown); habit detail "History" list; Habits tab shows "N this week" instead of a streak.
 - **Added:** 2026-11-30 (feedback #1)
+- **Shipped:** v1.21.0 (2026-11-30)
 
 ### 48. Dropdowns don't close after choosing
 - **What:** Choosing a swipe action from the dropdown in Settings leaves the menu open. Same for other dropdowns in the app. Fix them all.
@@ -762,7 +763,9 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (main session, 2026-11-30):** investigate (suspected: items/rules created before reminder text was encrypted have no encrypted text and are never re-uploaded); fix client-side so every existing reminder gets its detailed text, one-time re-upload of rules on update; no server secret or device changes.
 - **Built (v1.21.0):** root cause: a server rule without readable `enc` (rules stored before 1.18.0 and stripped by migration 0003, or sealed under another device key) makes the service worker show the generic "Reminder / Open Daily Tracker to see it"; the app re-sent only when the schedule hash changed (or on open), and a key mismatch was never flagged. Fix: `push.js` re-sends the whole schedule once per device after this update (`sealedV` / `RESEAL_VERSION`), and the service worker now flags a push sealed under another key so the app re-sends.
 - **QA round (v1.21.0):** live data showed the phone's last schedule upload was days old although the app opens daily, so the upload was not landing. A realistic schedule is accepted by the real Worker (t60), so the likely cause is client-side: an exception while building/sealing the rules rejected silently (no error, no retry, Settings still "On"), or a hung request/lock blocking every later sync. Now: failures before the upload are recorded, warned about and retried; a hung sync is abandoned after 20 s / 60 s; requests time out after 30 s; an upload older than 36 h stops counting as "covered" (local timers resume) and Settings says so; a push with no `enc` also flags the app to re-send.
+- **Update (QA, v1.21.0):** live D1 showed the phone's schedule last uploaded Nov 27 while the app synced daily; the server accepts the schedule (t60), so the cause is client-side: `syncNow` errors were swallowed and requests could hang. Fixed with error state + retry/backoff, timeouts, and a 36 h "not reached the server" fallback to local timers. Confirm on the phone after the update.
 - **Added:** 2026-11-30 (feedback #21)
+- **Shipped:** v1.21.0 (2026-11-30)
 
 ### 68. Decide about 'Sign in with Google' (household)
 - **What:** Help decide whether to keep the household Google sign-in (set up with another bot, shared with other apps).
@@ -790,6 +793,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (user, 2026-11-30, mockup review):** mockup approved.
 - **Decided (main session, 2026-11-30):** everything marked complete or missed today leaves the Schedule/Anytime and appears in "Missed and completed"; un-completing returns it to the Schedule. Hidden when empty. The old "Unfinished from earlier" card is now "Missed earlier". The section is not collapsible.
 - **Added:** 2026-11-30 (feedback #26)
+- **Shipped:** v1.21.0 (2026-11-30)
 
 ### 73. Late-completed tasks count on the day completed
 - **What:** A task from an earlier day that is completed later is marked complete for the day it was completed, and shows in that day's Missed and completed section.
@@ -797,6 +801,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (main session, 2026-11-30):** completing an overdue task from an earlier day records it as completed on the day it was actually completed (today's local date key): it shows in today's "Missed and completed" with "· from <original short date>", counts toward today's completion, and its original day shows it as missed (not completed) in history/calendar/stats. The original due date stays stored. Recurring tasks: the late completion is credited to the completion day the same way. Undo restores exactly.
 - **Built (v1.21.0):** one-off: `done` + `doneOn` (the day finished, later than `date`); `occursOn`/`isTaskDone` put it on both days (done only on `doneOn`). Repeating: ticking a past occurrence leaves it not done on its day and adds a done one-off copy dated today with `lateOf` = {series id, occurrence date} (un-check removes the copy). Applies to any not-done task ticked on a day before today. Server (`server/src/recur.js`) needs no change.
 - **Added:** 2026-11-30 (feedback #27)
+- **Shipped:** v1.21.0 (2026-11-30)
 
 ### 74. Missed habits show tick marks on habit details
 - **What:** Habit details show little tick marks on days marked missed. Marking missed should do nothing different except hide the item in the Missed section of Today.
