@@ -1766,3 +1766,20 @@ html, body { overscroll-behavior-y: none; }
 .wn-rel-text { margin: 0; color: var(--text-2); }
 .wn-rel-list { margin: var(--s1) 0 0; padding-left: 1.2em; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
 .wn-rel-sub { margin: var(--s3) 0 0; font-weight: 700; font-size: 13px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+
+/* ---------- 1.21.0: Missed and completed, no-goal habits, late-finished tasks ---------- */
+.mc-list { display: grid; gap: 6px; }
+.mc-list .missed-row { list-style: none; opacity: .72; }
+.meta.done-at { color: var(--success); font-weight: 650; }
+.habit-sub .sub-text { min-width: 0; }
+/* A no-goal habit's plus fills with the day's count (tap = +1, press and hold = the − / + pad). */
+.habit-check.nogoal { color: var(--c); font-variant-numeric: tabular-nums; }
+.habit-check.nogoal .count-label { font-size: 15px; color: #fff; }
+.habit-check.nogoal.big .count-label { font-size: 26px; }
+.habit-check.nogoal.done { color: #fff; }
+.no-goal-section { margin-top: var(--s2); }
+.nogoal-n { font-size: 11px; font-weight: 780; }
+.hist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.hist-row { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.hist-row:last-child { border-bottom: 0; }
+.mc-day { position: relative; }

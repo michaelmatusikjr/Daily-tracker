@@ -1,6 +1,6 @@
 // Habits tab › Stats: all-time check-ins, longest active streak and each habit's completion rate.
 import { h, emptyState } from '../ui.js';
-import { activeHabits, streaks, completionRate, totalCompletions, isWeekly, weeklyRate } from '../logic.js';
+import { activeHabits as allHabits, isNoGoal, streaks, completionRate, totalCompletions, isWeekly, weeklyRate } from '../logic.js';
 import { todayKey } from '../dates.js';
 import { habitIcon, habitTitle } from '../habitIcon.js';
 
@@ -12,7 +12,7 @@ export function tile(value, label, sub) {
 
 export function habitStatsPanel(st) {
   const today = todayKey();
-  const habits = activeHabits(st);
+  const habits = allHabits(st).filter((hb) => !isNoGoal(hb)); // no-goal habits have no streak or rate
   const root = h('div.habit-stats');
   if (!habits.length) {
     root.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Create a habit and check it off to see your streaks and completion rates here.')));

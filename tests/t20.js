@@ -44,7 +44,7 @@ const menu = async (p, sel) => { await p.click(sel, { button: 'right' }); await 
 const pick = async (p, label) => { await p.click(`.sheet.action-menu .menu-item:has-text("${label}")`); await p.waitForTimeout(300); };
 const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(300); };
 const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(300); };
-const openMissed = async (p) => { if ((await p.getAttribute('.missed-section .collapse-btn', 'aria-expanded')) !== 'true') { await p.click('.missed-section .collapse-btn'); await p.waitForTimeout(250); } };
+const openMissed = async () => { /* 1.21.0: "Missed and completed" is always open */ };
 
 (async () => {
   const browser = await chromium.launch();
@@ -54,7 +54,7 @@ const openMissed = async (p) => { if ((await p.getAttribute('.missed-section .co
   let items = await menu(p, '.habit-row[data-id="h1"] .habit-row-main');
   assert(items.includes('Mark as missed'), 'M1 habit menu offers Mark as missed');
   await pick(p, 'Mark as missed');
-  assert(await p.locator('.habit-row[data-id="h1"]').count() === 0 && (await p.textContent('.missed-section .collapse-btn')).includes('Missed (1)'), 'M2 habit hidden from Today, Missed (1) shown');
+  assert(await p.locator('.habit-row[data-id="h1"]').count() === 0 && (await p.textContent('.missed-section .section-head')).includes('Missed and completed'), 'M2 habit hidden from Today, listed in Missed and completed');
   assert((await stored(p)).habits.find((x) => x.id === 'h1').missed[TODAY] === true, 'M2 stored as habit.missed[date]');
   await undo(p);
   assert(await p.locator('.habit-row[data-id="h1"]').count() === 1 && await p.locator('.missed-section').count() === 0 && !(await stored(p)).habits.find((x) => x.id === 'h1').missed, 'M3 Undo brings it back');
@@ -66,9 +66,9 @@ const openMissed = async (p) => { if ((await p.getAttribute('.missed-section .co
   await menu(p, '.task:has-text("Water plants") .task-main'); await pick(p, 'Mark as missed');
   let st = await stored(p);
   assert(st.tasks.find((x) => x.id === 't1').missedDates[TODAY] && st.tasks.find((x) => x.id === 't2').missedDates[TODAY], 'M5 tasks store missedDates[date] (one-off and recurring)');
-  assert(await p.locator('.task:has-text("Buy milk")').count() === 0 && await p.locator('section:not(.future-section) .task:has-text("Water plants")').count() === 0 && (await p.textContent('.missed-section .collapse-btn')).includes('Missed (3)'), 'M6 both tasks hidden; Missed (3)');
+  assert(await p.locator('.task:has-text("Buy milk")').count() === 0 && await p.locator('section:not(.future-section) .task:has-text("Water plants")').count() === 0 && (await p.textContent('.missed-section .section-head')).includes('3'), 'M6 both tasks hidden; the section counts 3');
   await openMissed(p);
-  const listed = await p.$$eval('.missed-list .missed-name', (e) => e.map((x) => x.textContent));
+  const listed = await p.$$eval('.missed-section .missed-name', (e) => e.map((x) => x.textContent));
   assert(JSON.stringify(listed) === JSON.stringify(['Water', 'Buy milk', 'Water plants']), 'M7 Missed list: ' + listed.join(', '));
   // Tap → Unmark missed
   // 1.7.2: tapping a missed task opens View task (Mark done + More › Unmark missed)
@@ -91,7 +91,7 @@ const openMissed = async (p) => { if ((await p.getAttribute('.missed-section .co
   mi = await p.$$eval('.sheet.action-menu .menu-item', (e) => e.map((x) => x.textContent.trim()));
   await pick(p, 'Mark done today');
   st = await stored(p);
-  assert(st.logs.h2[TODAY] === 8 && !st.habits.find((x) => x.id === 'h2').missed && await p.locator('.missed-section').count() === 0, 'D2 count habit marked done → missed cleared, section gone');
+  assert(st.logs.h2[TODAY] === 8 && !st.habits.find((x) => x.id === 'h2').missed && await p.locator('.missed-row').count() === 0, 'D2 count habit marked done → missed cleared (it now sits in Missed and completed as done)');
   // Not offered: done item, future date
   items = await menu(p, '.task:has-text("Buy milk") .task-main'); await esc(p);
   assert(!items.includes('Mark as missed') && !items.includes('Unmark missed'), 'N1 not offered on a done item');
@@ -109,7 +109,7 @@ const openMissed = async (p) => { if ((await p.getAttribute('.missed-section .co
   assert(await p.locator('.overdue-card').count() === 0, 'O2 missed one-off is gone from the rollover list');
   await p.evaluate(() => { location.hash = '#today'; }); await p.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); ctx.setDate('2026-11-15'); }); await p.waitForTimeout(300);
   await openMissed(p);
-  assert((await p.textContent('.missed-list')).includes('Old errand'), 'O3 still found under its own day (Missed)');
+  assert((await p.textContent('.missed-section')).includes('Old errand'), 'O3 still found under its own day (Missed)');
   await p.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); ctx.setDate('2026-11-18'); }); await p.waitForTimeout(300);
 
   // ===== Reminders =====

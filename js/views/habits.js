@@ -3,8 +3,8 @@ import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { activeHabits, streaks, scheduleLabel, habitVal, habitTarget } from '../logic.js';
-import { todayKey, weekdayLabels, fmtTime, nowMin } from '../dates.js';
+import { activeHabits, streaks, scheduleLabel, habitVal, habitTarget, isNoGoal } from '../logic.js';
+import { todayKey, addDays, weekdayLabels, fmtTime, nowMin } from '../dates.js';
 import { habitControl, weekDots, streakBadge, reminderWarnBadge } from './widgets.js';
 import { canFire } from '../reminders.js';
 import { habitWarns, habitShownTime } from '../logic.js';
@@ -17,6 +17,9 @@ import { attachRowSwipe } from '../rowSwipe.js';
 
 
 const withMenu = (hb, li) => { attachMenu(li, () => habitMenu(hb.id), li.querySelector('.habit-open')); return li; };
+
+/** Times logged over the 7 days ending today. */
+const weekTotal = (st, hb, today) => { let n = 0; for (let i = 0; i < 7; i++) n += habitVal(st, hb, addDays(today, -i)); return n; };
 
 export function renderHabits() {
   const st = getState();
@@ -71,9 +74,11 @@ export function renderHabits() {
       attachMenu(li, () => habitMenu(hb.id, today), li.querySelector('.habit-open'));
       li.append(h('div.habit-card-bottom',
         weekDots(hb, today),
-        h('div.streaks',
-          streakBadge(s, hb.id) || h('span.streak.zero', '🔥 0'),
-          h('span.best', { title: 'Best streak' }, icon('trophy', { size: 13 }), String(s.best), s.unit === 'week' ? ' wk' : ''))));
+        isNoGoal(hb)
+          ? h('div.streaks', h('span.best', { title: 'Logged in the last 7 days' }, `${weekTotal(st, hb, today)} this week`)) // no streak without a goal
+          : h('div.streaks',
+            streakBadge(s, hb.id) || h('span.streak.zero', '🔥 0'),
+            h('span.best', { title: 'Best streak' }, icon('trophy', { size: 13 }), String(s.best), s.unit === 'week' ? ' wk' : ''))));
     }
     return li;
   };

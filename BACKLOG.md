@@ -659,6 +659,8 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 47. Habits with no goal ('no goal habits')
 - **What:** Habits can be added just to record when they happen: no day count or target. All no-goal habits are grouped together at the bottom of the Today page.
 - **Decided (user, 2026-11-30, mockup review):** no "+ Log" button. Each no-goal habit shows a plus sign in the circle's place that fills with that day's count; tap = +1; press and hold opens the same −/+ pad counted habits use.
+- **Decided (main session, 2026-11-30):** no-goal habits have no target, no streak, no "missed" warnings, and do not count toward day progress/percentages or stats completion rates; habit detail shows the per-day counts (history). They can't be marked missed. Creating one: a "No goal" option in the habit form. Schema change: goal type `none` (migration 8 → 9, import validation and sync normalizers accept it; old data loads unchanged).
+- **Built (v1.21.0):** goal type `none`; Today group "No goal" (after Anytime, above Future tasks); plus circle fills with the day's count; tap +1, hold = − / + pad (no target shown); habit detail "History" list; Habits tab shows "N this week" instead of a streak.
 - **Added:** 2026-11-30 (feedback #1)
 
 ### 48. Dropdowns don't close after choosing
@@ -756,6 +758,8 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ### 67. Some reminders show generic text
 - **What:** Some notifications still arrive with generic reminder text instead of the detailed text, even without 'hide reminder text'. Probably habits made before reminders were encrypted. Investigate and fix.
+- **Decided (main session, 2026-11-30):** investigate (suspected: items/rules created before reminder text was encrypted have no encrypted text and are never re-uploaded); fix client-side so every existing reminder gets its detailed text, one-time re-upload of rules on update; no server secret or device changes.
+- **Built (v1.21.0):** root cause: a server rule without readable `enc` (rules stored before 1.18.0 and stripped by migration 0003, or sealed under another device key) makes the service worker show the generic "Reminder / Open Daily Tracker to see it"; the app re-sent only when the schedule hash changed (or on open), and a key mismatch was never flagged. Fix: `push.js` re-sends the whole schedule once per device after this update (`sealedV` / `RESEAL_VERSION`), and the service worker now flags a push sealed under another key so the app re-sends.
 - **Added:** 2026-11-30 (feedback #21)
 
 ### 68. Decide about 'Sign in with Google' (household)
@@ -782,11 +786,14 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 72. Missed and Completed section on Today
 - **What:** Move completed habits and tasks into the Missed section and rename it 'Missed and completed'. Place that section above the schedule but below missed tasks from previous days.
 - **Decided (user, 2026-11-30, mockup review):** mockup approved.
+- **Decided (main session, 2026-11-30):** everything marked complete or missed today leaves the Schedule/Anytime and appears in "Missed and completed"; un-completing returns it to the Schedule. Hidden when empty. The old "Unfinished from earlier" card is now "Missed earlier". The section is not collapsible.
 - **Added:** 2026-11-30 (feedback #26)
 
 ### 73. Late-completed tasks count on the day completed
 - **What:** A task from an earlier day that is completed later is marked complete for the day it was completed, and shows in that day's Missed and completed section.
 - **Decided (2026-11-30).**
+- **Decided (main session, 2026-11-30):** completing an overdue task from an earlier day records it as completed on the day it was actually completed (today's local date key): it shows in today's "Missed and completed" with "· from <original short date>", counts toward today's completion, and its original day shows it as missed (not completed) in history/calendar/stats. The original due date stays stored. Recurring tasks: the late completion is credited to the completion day the same way. Undo restores exactly.
+- **Built (v1.21.0):** one-off: `done` + `doneOn` (the day finished, later than `date`); `occursOn`/`isTaskDone` put it on both days (done only on `doneOn`). Repeating: ticking a past occurrence leaves it not done on its day and adds a done one-off copy dated today with `lateOf` = {series id, occurrence date} (un-check removes the copy). Applies to any not-done task ticked on a day before today. Server (`server/src/recur.js`) needs no change.
 - **Added:** 2026-11-30 (feedback #27)
 
 ### 74. Missed habits show tick marks on habit details

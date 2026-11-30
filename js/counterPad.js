@@ -3,7 +3,7 @@ import { h, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { bumpHabit } from './actions.js';
-import { habitVal, habitTarget } from './logic.js';
+import { habitVal, habitTarget, isNoGoal } from './logic.js';
 
 let open = null; // { el, close }
 
@@ -27,7 +27,7 @@ export function openCounterPad(id, k, anchor) {
     const cur = getState().habits.find((x) => x.id === id);
     if (!cur) { close(); return; }
     const v = habitVal(getState(), cur, k);
-    value.textContent = `${v}/${target}`;
+    value.textContent = isNoGoal(cur) ? String(v) : `${v}/${target}`;
     minus.disabled = v <= 0;
   };
   const place = () => {

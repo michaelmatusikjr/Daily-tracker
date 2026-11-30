@@ -6,6 +6,8 @@ export const isRecurring = (t) => (t.recur?.type || 'none') !== 'none';
 
 export function occursOn(t, k) {
   if (k < t.date) return false;
+  // A one-off finished late (#73) also lives on the day it was finished: it counts there, and stays "not done" on its due date.
+  if (t.doneOn && k === t.doneOn && !isRecurring(t)) return true;
   if (t.clearedBefore && k < t.clearedBefore) return false; // history cleared (Settings › Storage): those days no longer exist
   if (t.exceptions?.includes(k)) return false;
   const r = t.recur || { type: 'none' };
@@ -29,7 +31,12 @@ export function occursOn(t, k) {
   }
 }
 
-export const isTaskDone = (t, k) => (isRecurring(t) ? !!t.doneDates?.[k] : !!t.done);
+export const isTaskDone = (t, k) => (isRecurring(t) ? !!t.doneDates?.[k] : !!t.done && (!t.doneOn || k === t.doneOn));
+/** The due date a task was finished late from, when `t` counts as completed on day k instead (#73); else null. */
+export const lateFrom = (t, k) => {
+  if (t.lateOf && k === t.date) return t.lateOf.date; // a repeating task's occurrence finished late: this done copy is today's record
+  return !isRecurring(t) && t.done && t.doneOn && k === t.doneOn ? t.date : null;
+};
 /** Marked "missed" for day k (and not done: done always wins). Only hides it from Today's lists. */
 export const isTaskMissed = (t, k) => !!t.missedDates?.[k] && !isTaskDone(t, k);
 
@@ -209,8 +216,18 @@ export const activeHabits = (state) => state.habits.filter((h) => !h.archived).s
 
 export const habitTarget = (h) => (h.goal?.type === 'count' ? Math.max(1, h.goal.target || 1) : 1);
 export const habitVal = (state, h, k) => state.logs[h.id]?.[k] || 0;
-export const habitDone = (state, h, k) => habitVal(state, h, k) >= habitTarget(h);
-export const isHabitMissed = (state, h, k) => !!h.missed?.[k] && !habitDone(state, h, k);
+/** A "no goal" habit (#47) only records when something happens: no target, streak, "missed" or completion. */
+export const isNoGoal = (h) => h?.goal?.type === 'none';
+export const habitDone = (state, h, k) => !isNoGoal(h) && habitVal(state, h, k) >= habitTarget(h);
+export const isHabitMissed = (state, h, k) => !isNoGoal(h) && !!h.missed?.[k] && !habitDone(state, h, k);
+
+/** Most recent day (up to `today`) a no-goal habit was logged, with its count: { date, count } or null. */
+export function lastLogged(state, h, today = todayKey()) {
+  const logs = state.logs[h.id] || {};
+  let best = null;
+  for (const k in logs) if (logs[k] > 0 && k <= today && (!best || k > best)) best = k;
+  return best ? { date: best, count: logs[best] } : null;
+}
 
 /** A habit scheduled every single day (the "Every day" schedule, or all seven weekdays picked). */
 export const isDailyHabit = (h) => !h.schedule || h.schedule.type === 'daily' || (h.schedule.type === 'days' && new Set(h.schedule.days || []).size === 7);
@@ -221,7 +238,7 @@ export const isDailyHabit = (h) => !h.schedule || h.schedule.type === 'daily' ||
  * existed aren't counted. Archived and non-daily habits give 0.
  */
 export function missedDaysRun(state, h, today = todayKey()) {
-  if (h.archived || !isDailyHabit(h) || habitDone(state, h, today)) return 0;
+  if (h.archived || isNoGoal(h) || !isDailyHabit(h) || habitDone(state, h, today)) return 0;
   const start = habitStart(state, h);
   let n = 0;
   for (let k = addDays(today, -1); k >= start && n < 3650; k = addDays(k, -1)) {
@@ -269,6 +286,7 @@ export function isDueOn(state, h, k) {
  * consecutive weeks (per the week-start setting) where the weekly target was met.
  */
 export function streaks(state, h, today = todayKey()) {
+  if (isNoGoal(h)) return { current: 0, best: 0, unit: 'day' };
   const start = habitStart(state, h);
   if (start > today) return { current: 0, best: 0, unit: h.schedule?.type === 'perWeek' ? 'week' : 'day' };
   if (h.schedule?.type === 'perWeek') {
@@ -323,6 +341,7 @@ export function weeklyRate(state, h, days = null, today = todayKey()) {
 
 /** Completion rate over the last `days` days (or all time when null). Returns 0..1 or null. */
 export function completionRate(state, h, days = null, today = todayKey()) {
+  if (isNoGoal(h)) return null;
   const start = habitStart(state, h);
   if (start > today) return null;
   const from = days ? (addDays(today, -(days - 1)) > start ? addDays(today, -(days - 1)) : start) : start;
@@ -340,6 +359,7 @@ export function completionRate(state, h, days = null, today = todayKey()) {
 }
 
 export function totalCompletions(state, h) {
+  if (isNoGoal(h)) return 0;
   const logs = state.logs[h.id] || {};
   let n = 0;
   for (const k in logs) if (logs[k] >= habitTarget(h)) n++;
@@ -347,6 +367,7 @@ export function totalCompletions(state, h) {
 }
 
 export function scheduleLabel(h, dayNames) {
+  if (isNoGoal(h)) return 'No goal';
   const s = h.schedule || {};
   if (s.type === 'days') {
     const d = [...(s.days || [])].sort();
@@ -363,8 +384,8 @@ export function scheduleLabel(h, dayNames) {
 export function dayProgress(state, k) {
   const tasks = tasksOn(state, k);
   const tDone = tasks.filter((t) => isTaskDone(t, k)).length;
-  // Weekly (X per week) habits are judged by their weekly target, never per day: not in the day's numbers.
-  const habits = activeHabits(state).filter((h) => !isWeekly(h) && habitStart(state, h) <= k && isDueOn(state, h, k));
+  // Weekly (X per week) habits are judged by their weekly target, never per day, and no-goal habits have nothing to complete: not in the day's numbers.
+  const habits = activeHabits(state).filter((h) => !isWeekly(h) && !isNoGoal(h) && habitStart(state, h) <= k && isDueOn(state, h, k));
   const hDone = habits.filter((h) => habitDone(state, h, k)).length;
   const total = tasks.length + habits.length;
   const done = tDone + hDone;

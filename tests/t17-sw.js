@@ -69,7 +69,7 @@ const clickEvent = (url) => { const n = { closed: false, data: { url }, close() 
     assert(log.shown[1].title === 'Reminder' && log.shown[1].opts.body === 'Open Daily Tracker to see it' && kv.has('decryptFailed'), 'wrong rule id (AAD) → generic notification + failure flag');
     kv.delete('decryptFailed');
     await fire('push', pushEvent({ enc: await seal(key, 'p:t:t1', { title: 'Old', body: 'x' }, 'BBBBBBBBBBB'), id: 'p:t:t1', url: './#today' }));
-    assert(log.shown[log.shown.length - 1].title === 'Reminder' && !kv.has('decryptFailed'), 'a push made under an older key label: generic notification, no flag (the app already re-sent its rules)');
+    assert(log.shown[log.shown.length - 1].title === 'Reminder' && kv.has('decryptFailed'), 'a push made under an older key label: generic notification + flag, so the app sends its rules again (1.21.0 #67)');
     await fire('push', pushEvent({ enc, id: 'p:t:t1', url: 'https://evil.example/#x' }));
     assert(log.shown[log.shown.length - 1].opts.data.url === SCOPE, 'foreign URLs are replaced by the app scope');
     await fire('push', { data: null });

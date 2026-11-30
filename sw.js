@@ -1,6 +1,6 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache.
 // Bump VERSION whenever any app file changes so clients get the update.
-const VERSION = '1.20.0';
+const VERSION = '1.21.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -164,7 +164,7 @@ async function decryptReminder(enc, id) {
   const rec = await pushKv('readonly', (s) => s.get('reminder'));
   if (!rec || !rec.key) return { text: null, flag: true }; // no key at all: the app makes a new one
   const kid = String(enc).slice(0, 11);
-  if (rec.kid !== kid) return { text: null, flag: false }; // made under an older key: the app has already re-sent its rules under the current one
+  if (rec.kid !== kid) return { text: null, flag: true }; // made under another key: the app re-sends its rules under the current one (#67)
   try {
     const raw = unb64(String(enc).slice(11));
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: new TextEncoder().encode(String(id)) }, rec.key, raw.slice(12));

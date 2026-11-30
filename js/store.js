@@ -2,8 +2,8 @@
 // Several profiles: an index key plus one data key per profile.
 import { todayKey, isValidKey } from './dates.js';
 
-export const APP_VERSION = '1.20.0';
-export const SCHEMA_VERSION = 8;
+export const APP_VERSION = '1.21.0';
+export const SCHEMA_VERSION = 9;
 const LEGACY_KEY = 'dailyTracker:data'; // single-profile data before 1.3.0
 const PROFILES_KEY = 'dailyTracker:profiles';
 // Copy of the pre-1.3 data as it was when it was moved, so a later merge can tell what an
@@ -114,6 +114,11 @@ const migrations = {
   // `swipe` (row swipe actions). Nothing to convert; the bump makes older apps (which would drop `targets` and
   // re-upload the habit with a single time) pause syncing instead.
   7: (data) => data,
+  // v8 → v9: habit goal type 'none' ("no goal" habits, #47) and the task fields `doneOn` (a one-off finished late counts
+  // on the day it was finished, #73) and `lateOf` (the done copy of a repeating task's occurrence finished late). Nothing
+  // to convert; the bump makes older apps (which would turn a no-goal habit into a check-off one and drop the late-done
+  // fields) pause syncing instead of re-uploading the records.
+  8: (data) => data,
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -169,6 +174,10 @@ function normTask(t, i) {
     ...(t.fixedDay === true ? { fixedDay: true } : {}),
     // A repeating task's occurrence completed early (#26): this done copy records it; un-checking or deleting it gives the occurrence back.
     ...(isObj(t.earlyOf) && typeof t.earlyOf.id === 'string' && isValidKey(t.earlyOf.date) ? { earlyOf: { id: t.earlyOf.id.slice(0, 100), date: t.earlyOf.date } } : {}),
+    // A one-off finished after its due date (#73) counts on the day it was finished (`doneOn`, later than `date`).
+    ...(t.done && isValidKey(t.doneOn) && t.doneOn > (isValidKey(t.date) ? t.date : todayKey()) && type === 'none' ? { doneOn: t.doneOn } : {}),
+    // The done copy of a repeating task's occurrence finished late (#73): `lateOf` = { id: the series, date: the occurrence's day }.
+    ...(isObj(t.lateOf) && typeof t.lateOf.id === 'string' && isValidKey(t.lateOf.date) ? { lateOf: { id: t.lateOf.id.slice(0, 100), date: t.lateOf.date } } : {}),
     ...(isValidKey(t.clearedBefore) ? { clearedBefore: t.clearedBefore } : {}),
     doneDates: isObj(t.doneDates) ? t.doneDates : {},
     exceptions: Array.isArray(t.exceptions) ? t.exceptions.filter(isValidKey) : [],
@@ -204,6 +213,8 @@ function normHabit(hb, i) {
   const days = Array.isArray(sc.days) ? [...new Set(sc.days.filter((d) => Number.isInteger(d) && d >= 0 && d < 7))] : [];
   let type = ['daily', 'days', 'perWeek'].includes(sc.type) ? sc.type : 'daily';
   if (type === 'days' && !days.length) type = 'daily';
+  const noGoal = goal.type === 'none'; // "no goal" habit (#47): only records when it happens, so every day, no time, no warning
+  if (noGoal) type = 'daily';
   return {
     id: str(hb.id, 40) || uid(),
     name: str(hb.name, 100).trim(),
@@ -217,11 +228,11 @@ function normHabit(hb, i) {
     // Keep what was stored: days only matter for "some days", times only for "X per week".
     schedule: {
       type,
-      days,
+      days: noGoal ? [] : days,
       ...(Number.isInteger(sc.times) && sc.times > 0 && sc.times < 7 ? { times: sc.times } : type === 'perWeek' ? { times: 3 } : {}),
     },
     goal: {
-      type: goal.type === 'count' ? 'count' : 'check',
+      type: noGoal ? 'none' : goal.type === 'count' ? 'count' : 'check',
       target: Number.isInteger(goal.target) && goal.target > 0 ? Math.min(goal.target, 999) : 1,
       unit: str(goal.unit, 24),
     },
@@ -229,12 +240,13 @@ function normHabit(hb, i) {
     // "Complete by" time ('HH:MM'), or null = Anytime.
     // With a count goal above 1, one time per instance (ascending; `target` is the first). See habitEach() in logic.js.
     ...(() => {
+      if (noGoal) return { target: null };
       const ts = habitTimes(hb, goal);
       return ts ? { target: ts[0], targets: ts } : { target: TIME_RE.test(hb.target) ? hb.target : null };
     })(),
     // "Time running out" warning, minutes before the target. Absent = follow the profile default
     // (settings.habitWarnDefault); a positive integer = that many minutes; 0 = explicitly off.
-    ...((TIME_RE.test(hb.target) || habitTimes(hb, goal)) && Number.isInteger(hb.warn) && hb.warn >= 0 && hb.warn <= 1439 ? { warn: hb.warn } : {}),
+    ...(!noGoal && (TIME_RE.test(hb.target) || habitTimes(hb, goal)) && Number.isInteger(hb.warn) && hb.warn >= 0 && hb.warn <= 1439 ? { warn: hb.warn } : {}),
     archived: !!hb.archived,
     order: Number.isFinite(hb.order) ? hb.order : i,
     ...(Number.isFinite(hb.todayOrder) ? { todayOrder: hb.todayOrder } : {}),

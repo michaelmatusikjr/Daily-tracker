@@ -22,6 +22,15 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '1.21.0', date: '2026-11-30',
+    items: [
+      { kind: 'change', title: 'Missed and completed', text: 'Everything you finish or mark missed today now sits in one section above your Schedule. Un-check something and it goes back to the Schedule.', snip: 'missedDone' },
+      { kind: 'feature', title: 'Habits with no goal', text: 'Make a habit that just records when it happens (coffee, a headache). Tap its plus to add one; press and hold for − and +. It has no streak and never counts as missed.', snip: 'noGoal' },
+      { kind: 'change', title: 'Late tasks count on the day you finish them', text: 'Finish a task from an earlier day and it counts for today, marked “from” its old date. The old day still shows it as not done.', snip: 'lateDone' },
+    ],
+    fixes: [
+      'Every reminder now arrives with its full text. Your phone sends all its reminders to the server once more after this update, so older ones that showed a generic “Reminder” are fixed.',
+    ] },
   { version: '1.20.0', date: '2026-11-30',
     items: [
       { kind: 'change', title: 'Counted habits: press and hold', text: 'Press and hold the circle of a counted habit (like glasses of water) to get − and + buttons. The small − button is gone from the row.', snip: 'holdPad' },
@@ -55,6 +64,17 @@ export const SNIPS = {
     habitRow('💧', 'Water', '3 of 8 glasses', h('span.habit-check.snip-circle', h('span.snip-finger')), '#0ea5e9'),
     h('div.counter-pad.snip-pad', { style: { '--c': '#0ea5e9' } },
       h('span.cp-btn.snip-minus', '−'), h('span.cp-value', '3'), h('span.cp-btn.snip-plus', '+'))),
+  missedDone: () => h('div.snip.snip-mc', { 'aria-hidden': 'true' },
+    h('div.section-head.snip-in', h('h2.section-title', icon('check', { size: 16 }), 'Missed and completed'), h('span.muted.small', '2')),
+    h('div.snip-in', habitRow('🙏', 'Morning prayer', 'Done 6:40 AM', h('span.habit-check.done', icon('check', { size: 22 })), '#8b5cf6')),
+    h('div.snip-in.d2', { style: { opacity: '.7' } }, habitRow('🤸', 'Stretch 10 min', 'Marked missed', h('span.habit-check'), '#0ea5e9')),
+    h('div.section-head.snip-in.d2', h('h2.section-title', icon('clock', { size: 16 }), 'Schedule'))),
+  noGoal: () => h('div.snip.snip-nogoal', { 'aria-hidden': 'true' },
+    habitRow('☕', 'Coffee', '2 today', h('span.habit-check.nogoal.snip-plus', icon('plus', { size: 22 })), '#b45309'),
+    habitRow('🤕', 'Headache', 'Last: Nov 24', h('span.habit-check.nogoal', icon('plus', { size: 22 })), '#ef4444')),
+  lateDone: () => h('div.snip.snip-late', { 'aria-hidden': 'true' },
+    h('div.section-head.snip-in', h('h2.section-title', icon('check', { size: 16 }), 'Missed and completed'), h('span.muted.small', '1')),
+    h('div.snip-in.d2', habitRow('🧾', 'Pay the water bill', `Done 8:15 AM · from ${fmtDateShort('2026-11-27')}`, h('span.habit-check.done', icon('check', { size: 22 })), 'var(--accent)'))),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),

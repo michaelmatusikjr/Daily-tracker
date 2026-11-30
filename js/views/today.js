@@ -3,9 +3,9 @@ import { icon } from '../icons.js';
 import { getState, getActiveProfile } from '../store.js';
 import { appHeader } from '../header.js';
 import { ctx } from '../ctx.js';
-import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, weekCount, isTaskMissed, isTaskDone, habitWarns, isHabitMissed, missedDaysRun, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime } from '../logic.js';
+import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, weekCount, isTaskMissed, isTaskDone, habitWarns, isHabitMissed, missedDaysRun, isRecurring, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
 import { fmt as fmtDate, addDays, todayKey, startOfWeek, fromKey, fmtDateLong, fmtDateShort, nowMin, timeToMin, fmtTime, weekdayNarrow, weekdayLabels } from '../dates.js';
-import { taskRow, habitControl, streakBadge, timeRange, reminderWarnBadge } from './widgets.js';
+import { taskRow, habitControl, streakBadge, timeRange, reminderWarnBadge, doneText } from './widgets.js';
 import { canFire } from '../reminders.js';
 import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
 import { openQuickAdd } from '../forms.js';
@@ -18,13 +18,19 @@ import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, addMonths, monthStart } from '../monthGrid.js';
 
 /** One habit row (check/count control, long-press menu). `timed`: shows its "by" time in a rail like timed tasks. */
-function habitRow(st, hb, k, today, { timed = false, draggable = false } = {}) {
+function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabel = false } = {}) {
   const fmt = st.settings.timeFormat;
   const weekMet = isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, k), today).met && !habitDone(st, hb, k);
   const s = streaks(st, hb, today);
   const v = habitVal(st, hb, k);
   // Most useful info first, since the line is truncated with an ellipsis.
   const sub = [];
+  if (doneLabel) sub.push(doneText(hb.doneAt?.[k], fmt));
+  if (isNoGoal(hb)) {
+    // No goal (#47): how many times that day, else when it last happened.
+    const last = v ? null : lastLogged(st, hb, today);
+    sub.push(v ? `${v} ${k === today ? 'today' : 'that day'}` : last ? `Last: ${fmtDateShort(last.date)}` : 'Not yet');
+  }
   if (isWeekly(hb)) {
     const ws = weekStatus(st, hb, habitWeekStart(st, k), today);
     sub.push(ws.met ? 'Done for this week ✓' : `${ws.left} left this week`);
@@ -198,8 +204,8 @@ export function renderToday() {
         row.querySelector('.check').before(h('button.btn.small.secondary.move-btn', { type: 'button', onclick: () => moveToToday([t.id]), 'aria-label': `Move “${t.title}” to today` }, icon('arrowRight', { size: 16 }), h('span.hide-xs', 'Today')));
         list.append(row);
       }
-      root.append(h('section.card.overdue-card', { 'aria-label': 'Unfinished from earlier days' },
-        sectionHead(`Unfinished from earlier · ${overdue.length}`,
+      root.append(h('section.card.overdue-card', { 'aria-label': 'Missed earlier' },
+        sectionHead(`Missed earlier · ${overdue.length}`,
           overdue.length > 1 ? h('button.link-btn', { type: 'button', onclick: () => moveToToday(overdue.map((t) => t.id)) }, 'Move all to today') : null, 'alert'),
         list));
     }
@@ -211,20 +217,29 @@ export function renderToday() {
   const weekMet = (hb) => isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, k), today).met && !habitDone(st, hb, k);
   const dueHabits = activeHabits(st)
     .filter((hb) => habitStart(st, hb) <= k || k >= hb.createdAt)
-    .filter((hb) => isWeekly(hb) || isDueOn(st, hb, k));
-  // "Mark as missed" only hides an item from these lists (it still counts as not done).
-  const habits = dueHabits.filter((hb) => !isHabitMissed(st, hb, k));
+    .filter((hb) => !isNoGoal(hb) && (isWeekly(hb) || isDueOn(st, hb, k)));
+  // No-goal habits (#47) sit together at the bottom, every day.
+  const noGoalHabits = activeHabits(st).filter((hb) => isNoGoal(hb) && (habitStart(st, hb) <= k || k >= hb.createdAt));
+  // "Mark as missed" hides an item from the lists and files it under "Missed and completed" (it still counts as not done);
+  // so does completing one (#72): it leaves the Schedule and comes back if un-completed.
+  const habits = dueHabits.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k));
+  const doneHabits = dueHabits.filter((hb) => habitDone(st, hb, k));
   const missedHabits = dueHabits.filter((hb) => isHabitMissed(st, hb, k));
 
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
   const dayTasks = tasksOn(st, k);
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
-  const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k)));
-  if (!dayTasks.length && !dueHabits.length) {
+  const doneTasks = dayTasks.filter((t) => isTaskDone(t, k));
+  const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)));
+  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length) {
     root.append(h('section.card', emptyState(isToday ? '🌤️' : '🗓️', 'Nothing scheduled',
       'Tap + and type something like “Gym 6pm” or “Call mom tomorrow 14:30”.',
       h('button.btn.primary', { type: 'button', onclick: () => openQuickAdd() }, icon('plus', { size: 18 }), 'Add a task'))));
   }
+  // Missed and completed (#72): what was marked missed or completed that day, above the Schedule; hidden when empty.
+  const mc = missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTasks, missedHabits });
+  if (mc) root.append(mc);
+
   // Schedule: timed tasks and habits with a "complete by" time, in time order (tasks before habits at the same time).
   const entries = [
     ...timed.map((t) => ({ kind: 'task', t, min: timeToMin(t.time) })),
@@ -260,14 +275,19 @@ export function renderToday() {
     const drag = anyItems.length > 1;
     for (const x of anyItems) list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
     makeSortable(list, { onReorder: (ids) => reorderToday(ids) });
-    const doneCount = anyItems.filter((x) => (x.kind === 'task' ? isTaskDone(x.item, k) : habitDone(st, x.item, k))).length;
-    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneCount}/${anyItems.length}`), 'list'), list));
+    // Finished ones moved up to "Missed and completed": the count still reads done/total.
+    const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length;
+    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), list));
+  }
+
+  // No-goal habits (#47), together at the bottom: a plus that fills with the day's count.
+  if (noGoalHabits.length) {
+    const list = h('ul.tasks.no-goal-list');
+    for (const hb of noGoalHabits) list.append(habitRow(st, hb, k, today));
+    root.append(h('section.section.no-goal-section', { 'aria-label': 'Habits with no goal' }, sectionHead('No goal', h('span.muted.small', 'tap + to add one'), 'plus'), list));
   }
 
   menuHint(habits.length + timed.length + anytime.length > 0);
-
-  // ---- Missed (collapsed) ----
-  if (missedHabits.length || missedTasks.length) root.append(missedSection(k, missedHabits, missedTasks));
 
   // ---- Future tasks (today's view only) ----
   if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
@@ -301,33 +321,39 @@ function futureSection(st, today) {
   return sec;
 }
 
-/** Collapsed "Missed (n)": items given up on for this day. Tap one for Unmark missed / Mark done. */
-function missedSection(k, habits, tasks) {
-  const n = habits.length + tasks.length;
-  const open = !!ctx.ui.missedOpen;
-  const head = h('button.collapse-btn', { type: 'button', 'aria-expanded': String(open), onclick: () => { ctx.ui.missedOpen = !open; ctx.rerender(); } },
-    icon('skip', { size: 16 }), `Missed (${n})`, h('span.chev', icon('chevronDown', { size: 16 })));
-  const sec = h('section.section.missed-section', head);
-  if (open) {
-    const rows = [
-      ...habits.map((hb) => {
-        const btn = h('button.missed-item', { type: 'button', style: { '--c': hb.color }, onclick: () => { const m = habitMenu(hb.id, k); if (m) showMenu(m.title, m.items, { mode: 'touch' }); } },
-          h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)), h('span.missed-name', hb.name), h('span.muted.small', 'Habit'));
-        const li = h('li', { dataset: { id: hb.id } }, btn);
-        attachMenu(li, () => habitMenu(hb.id, k), btn);
-        return li;
-      }),
-      ...tasks.map((t) => {
-        const btn = h('button.missed-item', { type: 'button', onclick: () => openTaskView(t.id, k) },
-          h('span.missed-dash', { 'aria-hidden': 'true' }, '–'), h('span.missed-name', t.title), h('span.muted.small', t.time ? fmtTime(t.time, getState().settings.timeFormat) : 'Task'));
-        const li = h('li', { dataset: { id: t.id } }, btn);
-        attachMenu(li, () => taskMenu(t.id, k), btn);
-        return li;
-      }),
-    ];
-    sec.append(h('ul.missed-list', rows), h('p.hint-line', 'Missed items still count as not done. Tap one to bring it back or mark it done.'));
+/**
+ * "Missed and completed" (#72): everything completed or marked missed on day k, above the Schedule (below "Missed earlier").
+ * Completed rows keep their check (un-check sends the item back to the Schedule) and show "Done <time>", late-finished
+ * tasks also "· from <short date>" (#73); missed rows are dimmed "Marked missed" (tap for Unmark missed / Mark done).
+ */
+function missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTasks, missedHabits }) {
+  const n = doneTasks.length + doneHabits.length + missedTasks.length + missedHabits.length;
+  if (!n) return null;
+  const at = (x) => (x.kind === 'task' ? (isRecurring(x.item) ? x.item.doneAt?.[k] : x.item.completedAt) : x.item.doneAt?.[k]) || 0;
+  const done = [...doneTasks.map((t) => ({ kind: 'task', item: t })), ...doneHabits.map((hb) => ({ kind: 'habit', item: hb }))]
+    .sort((a, b) => at(a) - at(b) || (a.item.order || 0) - (b.item.order || 0));
+  const list = h('ul.tasks.mc-list');
+  for (const x of done) {
+    list.append(x.kind === 'task'
+      ? attachRowSwipe(typeBar(taskRow(x.item, k, { doneLabel: true }), 'Task'), 'task', x.item.id, k)
+      : habitRow(st, x.item, k, today, { doneLabel: true }));
   }
-  return sec;
+  const fmt = st.settings.timeFormat;
+  for (const hb of missedHabits) {
+    const btn = h('button.missed-item', { type: 'button', style: { '--c': hb.color }, onclick: () => { const m = habitMenu(hb.id, k); if (m) showMenu(m.title, m.items, { mode: 'touch' }); } },
+      h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)), h('span.missed-name', hb.name), h('span.muted.small', 'Marked missed'));
+    const li = h('li.missed-row', { dataset: { id: hb.id, kind: 'habit' } }, btn);
+    attachMenu(li, () => habitMenu(hb.id, k), btn);
+    list.append(li);
+  }
+  for (const t of missedTasks) {
+    const btn = h('button.missed-item', { type: 'button', onclick: () => openTaskView(t.id, k) },
+      h('span.missed-dash', { 'aria-hidden': 'true' }, '–'), h('span.missed-name', t.title), h('span.muted.small', 'Marked missed' + (t.time ? ' · ' + fmtTime(t.time, fmt) : '')));
+    const li = h('li.missed-row', { dataset: { id: t.id, kind: 'task' } }, btn);
+    attachMenu(li, () => taskMenu(t.id, k), btn);
+    list.append(li);
+  }
+  return h('section.section.missed-section', { 'aria-label': 'Missed and completed' }, sectionHead('Missed and completed', h('span.muted.small', String(n)), 'check'), list);
 }
 
 /** The day's journal entry, read-only. Tap opens it for editing (like tapping a task opens it); long-press: Edit / Delete. */

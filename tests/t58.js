@@ -1,4 +1,4 @@
-// v1.20.0: What's new tour + release notes (backlog #76). Phone size. SHOTS=<dir> saves the tour card screenshot.
+// v1.20.0 (updated for 1.21.0): What's new tour + release notes (backlog #76). Phone size. SHOTS=<dir> saves the tour card screenshot.
 const { chromium, assert, base, habit, open, finish } = require('./h118.js');
 const SHOTS = process.env.SHOTS || '';
 const KEY = 'dailyTracker:whatsNewSeen';
@@ -20,8 +20,8 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
     const { ctx, p } = await openWith(browser, seed(), { preset: pre });
     const before = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(await p.locator('.ob-whatsnew').count() === 1, `A1 tour shows after an update (seen=${pre})`);
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.20.0', 'A2 seen version recorded');
-    assert(await p.locator('.ob-whatsnew .wn-card').count() === 3, 'A3 two item cards + fixes card');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.21.0', 'A2 seen version recorded');
+    assert(await p.locator('.ob-whatsnew .wn-card').count() === 4, 'A3 three item cards + fixes card');
     if (pre === '1.19.0' && SHOTS) { await p.waitForTimeout(1800); await p.screenshot({ path: SHOTS + '/r1-whatsnew.png' }); }
     await p.click('.ob-whatsnew .ob-next'); await p.waitForTimeout(500);
     assert((await p.textContent('.ob-whatsnew .ob-next')) === 'Next' || true, 'A4 next works');
@@ -37,7 +37,7 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   {
     const { ctx, p } = await openWith(browser, base({ settings: { onboarded: false, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }), { preset: null });
     assert(await p.locator('.ob-whatsnew').count() === 0, 'B1 no What’s new tour on a new install');
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.20.0', 'B2 version recorded silently');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.21.0', 'B2 version recorded silently');
     await ctx.close();
   }
 
@@ -57,12 +57,12 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
 
   // Settings: release notes + replay.
   {
-    const { ctx, p } = await openWith(browser, seed(), { preset: '1.20.0' });
+    const { ctx, p } = await openWith(browser, seed(), { preset: '1.21.0' });
     assert(await p.locator('.ob-whatsnew').count() === 0, 'D1 no auto tour when already seen');
     await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
     const titles = await p.locator('.wn-rel-title').allTextContents();
-    assert(titles.length === 2 && titles[0].startsWith('Version 1.20.0') && titles[1].startsWith('Initial release'), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
+    assert(titles.length === 3 && titles[0].startsWith('Version 1.21.0') && titles[1].startsWith('Version 1.20.0') && titles[2].startsWith('Initial release'), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
     assert((await p.textContent('.wn-notes')).includes('Press and hold') && (await p.textContent('.wn-notes')).includes('Nov 30'), 'D3 notes text and short date');
     await p.click('.sheet-foot button:has-text("Replay tour")'); await p.waitForTimeout(900);
     assert(await p.locator('.ob-whatsnew').count() === 1, 'D4 Replay tour opens the tour');
@@ -82,8 +82,8 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   // Motion on: the hold snip animates.
   {
     const { ctx, p } = await openWith(browser, seed(), { preset: '1.19.0' });
-    const n = await p.evaluate(() => getComputedStyle(document.querySelector('.ob-whatsnew .snip-pad')).animationName);
-    assert(n === 'snipPad', 'E2 snip animates normally (' + n + ')');
+    const n = await p.evaluate(() => getComputedStyle(document.querySelector('.ob-whatsnew .wn-card.active .snip-in')).animationName);
+    assert(n === 'snipIn', 'E2 snip animates normally (' + n + ')');
     await ctx.close();
   }
   await browser.close();

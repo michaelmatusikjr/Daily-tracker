@@ -205,6 +205,8 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     }
     let status = null;
     if (isTaskMissed(t, k)) status = h('p.tv-status.missed', icon('skip', { size: 15 }), 'Marked as missed for this day – it still counts as not done.');
+    else if (!rec && t.done && t.doneOn && k !== t.doneOn) status = h('p.tv-status', icon('check', { size: 15 }), `Finished ${fmtDateShort(t.doneOn)}, after its due day. It counts on the day it was finished.`);
+    else if (!rec && done && t.doneOn) status = h('p.tv-status', icon('clock', { size: 15 }), `Finished late – it was due ${fmtDateShort(t.date)}.`);
     else if (!done && !rec && t.date < today) status = h('p.tv-status.overdue', icon('alert', { size: 15 }), `Overdue – it was due ${relativeLabel(t.date, today).toLowerCase()}.`);
     const doneAt = rec ? t.doneAt?.[k] : t.completedAt;
     const quick = fromNotification ? notifyActions({

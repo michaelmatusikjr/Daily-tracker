@@ -13,7 +13,7 @@ const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-t
   {
     const { ctx, p } = await open(browser, { data: base({ habits: [one()], logs: { h2: { '2026-11-17': 2 } } }) }); // schema 7, no targets
     const st = await stored(p);
-    assert(st.version === 8 && st.habits[0].target === '20:00' && !('targets' in st.habits[0]) && st.logs.h2['2026-11-17'] === 2, 'A1 schema 7 data upgrades to 8 and keeps the habit (one time for all)');
+    assert(st.version === 9 && st.habits[0].target === '20:00' && !('targets' in st.habits[0]) && st.logs.h2['2026-11-17'] === 2, 'A1 schema 7 data upgrades to 9 and keeps the habit (one time for all)');
     assert(st.settings.swipe.right.outer === 'details' && st.settings.swipe.left.outer === 'missed', 'A2 swipe settings default in');
     const r = await p.evaluate(async () => {
       const S = await import('./js/store.js');
@@ -36,7 +36,7 @@ const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-t
     assert(JSON.stringify(r.m.d) === '["09:00",null]' || (r.m.d[0] === '09:00' && !r.m.d[1]), 'B4 invalid times ignored: ' + JSON.stringify(r.m.d));
     assert(!r.m.e[1] && !r.m.g[1], 'B5 check habits / goal 1 carry no per-instance times');
     assert(JSON.stringify(r.m.f) === '["11:00",["11:00","13:00","14:00"]]' && r.warn === 15, 'B6 times without a single time: first becomes the target, warn kept');
-    assert(r.version === 8 && r.sv === 8 && r.swipe.right.inner === 'complete' && r.swipe.right.outer === 'delete' && r.swipe.left.outer === 'missed', 'B7 imports at schema 8; bad swipe settings fall back per field: ' + JSON.stringify(r.swipe));
+    assert(r.version === 9 && r.sv === 9 && r.swipe.right.inner === 'complete' && r.swipe.right.outer === 'delete' && r.swipe.left.outer === 'missed', 'B7 imports at schema 9; bad swipe settings fall back per field: ' + JSON.stringify(r.swipe));
     await ctx.close();
   }
   // ===== form =====
@@ -92,7 +92,7 @@ const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-t
     await p.locator('.habit-row[data-id="h1"] .habit-count').click(); await p.waitForTimeout(250);
     assert((await rowTime(p)) === '3 PM', 'E4 2nd done: the 3rd time');
     await p.locator('.habit-row[data-id="h1"] .habit-count').click(); await p.waitForTimeout(250);
-    assert((await rowTime(p)) === '3 PM' && (await p.locator('.habit-row[data-id="h1"] .habit-count.done').count()) === 1, 'E5 all done: last time stays');
+    assert((await p.locator('.missed-section .habit-row[data-id="h1"] .habit-count.done').count()) === 1 && (await p.locator('.timeline .habit-row[data-id="h1"]').count()) === 0, 'E5 all done: the row moves to Missed and completed (1.21.0)');
     await p.clock.setSystemTime(new Date(2026, 10, 18, 16, 0));
     await go(p, '#habits'); await go(p, '#today');
     assert((await p.locator('.habit-row').count()) >= 2, 'E6 still one row per habit');

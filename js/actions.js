@@ -5,7 +5,7 @@ import { ctx } from './ctx.js';
 import { toast, haptic, choose } from './ui.js';
 import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
-import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress } from './logic.js';
+import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal } from './logic.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { syncHabitLink, computeRecords, exerciseById, recordToast } from './workouts.js';
 
@@ -32,7 +32,7 @@ export function setTaskDone(id, k, value) {
       else { delete x.doneDates[k]; if (x.doneAt) { delete x.doneAt[k]; if (!Object.keys(x.doneAt).length) delete x.doneAt; } }
     } else {
       x.done = !!value;
-      if (value) x.completedAt = Date.now(); else delete x.completedAt;
+      if (value) x.completedAt = Date.now(); else { delete x.completedAt; delete x.doneOn; }
     }
     if (value) clearFlag(x, 'missedDates', isRecurring(x) ? k : null); // done wins over "missed"
     x.updatedAt = Date.now();
@@ -75,12 +75,62 @@ export function toggleTask(id, k) {
   if (!t) return;
   const was = isTaskDone(t, k);
   if (was && t.earlyOf && !isRecurring(t)) { giveBackEarly(t); return; }
+  if (was && t.lateOf && !isRecurring(t)) { giveBackLate(t); return; }
+  // Finished after its day (#73): it counts on the day it is finished, not on its own day.
+  if (!was && !isRecurring(t) && t.done && t.doneOn && k !== t.doneOn) { toast(`“${t.title}” was finished on ${fmtDateShort(t.doneOn)}`); return; }
+  if (!was && k < todayKey()) { completeTaskLate(t, k); return; }
   const before = dayProgress(st, k);
   if (!was) ctx.anim.add('t-' + id); else ctx.anim.add('u-' + id);
   setTaskDone(id, k, !was);
   haptic(was ? 5 : 12);
   if (was) return;
   celebrateIfDone(k, before);
+}
+
+/**
+ * Finish a task from an earlier day (#73): it is completed on the day it is actually finished (today), keeping its due date.
+ * One-off: marked done with `doneOn` = today, so its own day still shows it as not done and today counts it
+ * (Undo restores every touched field exactly). Repeating: the occurrence stays not done on its day, and a done
+ * one-off copy dated today (`lateOf` = the occurrence) carries today's completion; un-checking or deleting the copy removes it.
+ */
+function completeTaskLate(t, k) {
+  const today = todayKey();
+  const before = dayProgress(getState(), today);
+  ctx.anim.add('t-' + t.id);
+  let undo;
+  if (isRecurring(t)) {
+    if (getState().tasks.some((y) => y.lateOf && y.lateOf.id === t.id && y.lateOf.date === k)) { toast(`“${t.title}” was already finished late for ${fmtDateShort(k)}`); return; }
+    const copyId = uid();
+    const copy = JSON.parse(JSON.stringify(t));
+    for (const f of ['attachments', 'doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt', 'clearedBefore', 'earlyOf', 'lateOf', 'doneOn']) delete copy[f];
+    Object.assign(copy, { id: copyId, reminder: null, lateOf: { id: t.id, date: k }, date: today, recur: { type: 'none', days: [], interval: 2 }, exceptions: [], doneDates: {}, done: true, completedAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 });
+    update((s) => { s.tasks.push(copy); });
+    undo = () => update((s) => { s.tasks = s.tasks.filter((y) => y.id !== copyId); });
+  } else {
+    const prev = JSON.parse(JSON.stringify({ done: t.done, doneOn: t.doneOn, completedAt: t.completedAt, missedDates: t.missedDates, updatedAt: t.updatedAt }));
+    update((s) => {
+      const x = s.tasks.find((y) => y.id === t.id);
+      if (!x) return;
+      x.done = true; x.doneOn = today; x.completedAt = Date.now(); x.updatedAt = Date.now();
+      delete x.missedDates; // done wins over "missed"
+    });
+    undo = () => update((s) => {
+      const x = s.tasks.find((y) => y.id === t.id);
+      if (!x) return;
+      for (const f of ['doneOn', 'completedAt', 'missedDates', 'updatedAt']) { if (prev[f] === undefined) delete x[f]; else x[f] = prev[f]; }
+      x.done = !!prev.done;
+    });
+  }
+  haptic(12);
+  if (!celebrateIfDone(today, before, undo)) toast(`Done today: “${t.title}” (was due ${fmtDateShort(k)})`, { action: 'Undo', onAction: undo });
+}
+
+/** Un-checking a repeating task's late-finished copy: remove it (the occurrence was never marked done), with Undo. */
+function giveBackLate(copy) {
+  const snap = JSON.parse(JSON.stringify(copy));
+  update((s) => { s.tasks = s.tasks.filter((y) => y.id !== copy.id); });
+  haptic(5);
+  toast(`“${copy.title}” is not done for ${fmtDateShort(copy.lateOf.date)}`, { action: 'Undo', onAction: () => update((s) => { if (!s.tasks.some((y) => y.id === snap.id)) s.tasks.push(snap); }) });
 }
 
 /**
@@ -169,6 +219,7 @@ export function saveTask(data) {
   update((s) => {
     const existing = data.id && s.tasks.find((t) => t.id === data.id);
     if (existing) {
+      if ('date' in data && data.date !== existing.date) delete existing.doneOn; // finished late from a day that is no longer its due date
       Object.assign(existing, data, { updatedAt: Date.now() });
       if ('attachments' in data && !data.attachments?.length) delete existing.attachments;
     } else {
@@ -258,12 +309,12 @@ export function skipTaskDay(id, k, msg = `Skipped ${fmtDateShort(k)}`) {
 export function moveTask(id, date) {
   const t = getState().tasks.find((x) => x.id === id);
   if (!t || !date || t.date === date) return;
-  const prev = t.date;
-  update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) { x.date = date; x.updatedAt = Date.now(); } });
+  const prev = t.date, prevOn = t.doneOn;
+  update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) { x.date = date; delete x.doneOn; x.updatedAt = Date.now(); } });
   const label = date === todayKey() ? 'today' : date === addDays(todayKey(), 1) ? 'tomorrow' : fmtDateShort(date);
   toast(`Moved “${t.title}” to ${label}`, {
     action: 'Undo',
-    onAction: () => update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) x.date = prev; }),
+    onAction: () => update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) { x.date = prev; if (prevOn) x.doneOn = prevOn; } }),
   });
 }
 
@@ -339,8 +390,16 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
   const prev = habitVal(st, h, k);
-  const wasDone = prev >= habitTarget(h);
   const value = Math.max(0, Math.min(9999, v));
+  if (isNoGoal(h)) { // no goal (#47): just the day's count; nothing to complete, celebrate or clear
+    update((s) => {
+      s.logs[id] = s.logs[id] || {};
+      if (value > 0) s.logs[id][k] = value; else delete s.logs[id][k];
+    });
+    haptic(value > prev ? 10 : 6);
+    return;
+  }
+  const wasDone = prev >= habitTarget(h);
   // Before update(): its render clears ctx.anim, so an add made after it would never animate (1.20.0 item 63).
   if (wasDone && value < habitTarget(h)) ctx.anim.add('u-' + id);
   update((s) => {
@@ -369,7 +428,7 @@ export function bumpHabit(id, k, delta) {
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
   const cur = habitVal(st, h, k);
-  if (h.goal.type !== 'count') {
+  if (h.goal.type === 'check') {
     setHabitValue(id, k, cur >= 1 ? 0 : 1);
   } else {
     if (delta < 0 && cur === 0) return;
@@ -393,6 +452,7 @@ export function toggleHabitDay(id, k) {
   const st = getState();
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
+  if (isNoGoal(h)) { bumpHabit(id, k, 1); return; } // no goal: a tap adds one
   setHabitValue(id, k, habitVal(st, h, k) >= habitTarget(h) ? 0 : habitTarget(h));
 }
 

@@ -635,9 +635,15 @@ export function openHabitForm(habit) {
   const target = h('input.input.narrow', { type: 'number', min: 1, max: 999, value: d.goal.target, inputmode: 'numeric', 'aria-label': 'Daily target' });
   const unit = h('input.input', { type: 'text', value: d.goal.unit || '', placeholder: 'unit (glasses, pages…)', maxlength: 24, 'aria-label': 'Unit' });
   const countRow = h('div.recur-extra.inline', h('span', 'Target'), target, unit);
-  const syncGoal = () => { countRow.hidden = d.goal.type !== 'count'; syncEach(); };
+  const noGoalOnly = []; // sections that don't apply to a "no goal" habit (every day, no time); filled below
+  const syncGoal = () => {
+    countRow.hidden = d.goal.type !== 'count';
+    const none = d.goal.type === 'none';
+    for (const el of noGoalOnly) el.hidden = none;
+    syncEach(); syncBy();
+  };
   const goal = segmented([
-    { value: 'check', label: 'Check off' }, { value: 'count', label: 'Count' },
+    { value: 'check', label: 'Check off' }, { value: 'count', label: 'Count' }, { value: 'none', label: 'No goal' },
   ], d.goal.type, (v) => { d.goal.type = v; syncGoal(); }, { label: 'Goal' });
 
   // Complete by: Anytime, or a target time. A target enables the "N minutes left" warning.
@@ -673,7 +679,7 @@ export function openHabitForm(habit) {
   // Stored: warn undefined = follow the default; a number of minutes; 0 = explicitly none.
   const warn = select(warnOptions, Number.isInteger(d.warn) ? (d.warn > 0 ? String(d.warn) : 'none') : 'default');
   const warnField = field('Warn me before', warn, 'Alerts you “N minutes left” if it isn’t done yet.');
-  const syncBy = () => { warnField.hidden = !d.target; syncEach(); };
+  const syncBy = () => { warnField.hidden = !d.target || d.goal.type === 'none'; syncEach(); };
   const by = segmented([{ value: 'anytime', label: 'Anytime' }, { value: 'by', label: 'By a time' }],
     d.target ? 'by' : 'anytime', (v) => {
       if (v === 'by') { if (!/^\d{2}:\d{2}$/.test(byTime.value)) byTime.value = '09:00'; d.target = byTime.value; } else d.target = null;
@@ -681,7 +687,7 @@ export function openHabitForm(habit) {
     }, { label: 'Complete by', small: true });
   byTime.addEventListener('input', () => { if (/^\d{2}:\d{2}$/.test(byTime.value)) d.target = byTime.value; habitNotice.refresh(); });
   target.addEventListener('input', () => syncEach());
-  const warnActive = () => d.target && warn.value !== 'none' && (warn.value !== 'default' || defWarn > 0);
+  const warnActive = () => d.target && d.goal.type !== 'none' && warn.value !== 'none' && (warn.value !== 'default' || defWarn > 0);
 
   const habitNotice = reminderNotice(() => !!warnActive());
   warn.addEventListener('change', () => {
@@ -689,17 +695,20 @@ export function openHabitForm(habit) {
     if (warnActive()) ensureReminderPermission().then(habitNotice.refresh);
   });
   const err = h('p.form-error', { role: 'alert' });
+  const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
+  const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
     h('div.habit-name-row', preview, field('Name', name)),
     groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), imgRow, imageToggle, imagePanel)),
     groupField('Color', colors),
-    groupField('Schedule', h('div', sched, daysRow, timesRow)),
-    groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one.'),
-    groupField('Complete by', h('div', by, byRow, eachRow)),
+    schedField,
+    groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).'),
+    completeByField,
     warnField,
     habitNotice.el,
     err);
+  noGoalOnly.push(schedField, completeByField);
   syncSched(); syncGoal(); syncBy();
 
   function submit() {
@@ -707,12 +716,12 @@ export function openHabitForm(habit) {
     if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
     const data = {
       name: n, emoji: d.emoji || '✅', icon: d.icon ? { type: 'image', data: d.icon.data } : undefined, color: d.color,
-      schedule: scheduleFor(habit?.schedule, d.schedule),
+      schedule: d.goal.type === 'none' ? { type: 'daily', days: [] } : scheduleFor(habit?.schedule, d.schedule),
       goal: { type: d.goal.type, target: d.goal.type === 'count' ? Math.max(1, Math.min(999, parseInt(target.value, 10) || 1)) : 1, unit: unit.value.trim() },
-      target: d.target || null,
+      target: d.goal.type === 'none' ? null : d.target || null,
       targets: undefined,
       // undefined = follow the profile default, 0 = none, else minutes (only with a target).
-      warn: d.target && warn.value !== 'default' ? (warn.value === 'none' ? 0 : Number(warn.value)) : undefined,
+      warn: d.target && d.goal.type !== 'none' && warn.value !== 'default' ? (warn.value === 'none' ? 0 : Number(warn.value)) : undefined,
       reminder: null, // habits no longer have a time-of-day reminder (only the "N minutes left" warning)
     };
     if (d.target && d.goal.type === 'count' && countN() > 1 && eachBox.checked && d.targets?.length) {

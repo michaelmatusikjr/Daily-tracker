@@ -110,7 +110,8 @@ export function habitMenu(id, k = todayKey()) {
   const done = v >= habitTarget(hb);
   const can = k <= todayKey() && !hb.archived;
   const dayWord = k === todayKey() ? 'today' : fmtDateShort(k);
-  const count = hb.goal.type === 'count';
+  const none = hb.goal.type === 'none'; // no goal (#47): only counts; can't be done or missed
+  const count = hb.goal.type === 'count' || none;
   return {
     title: habitTitle(hb),
     items: [
@@ -118,9 +119,9 @@ export function habitMenu(id, k = todayKey()) {
       { label: 'View details', icon: 'stats', run: () => ctx.go('habit/' + id) },
       can && count ? { label: 'Add one', icon: 'plus', run: () => bumpHabit(id, k, 1) } : null,
       can && count && v > 0 ? { label: 'Remove one', icon: 'minus', run: () => bumpHabit(id, k, -1) } : null,
-      can ? { label: done ? `Mark not done ${dayWord}` : `Mark done ${dayWord}`, icon: done ? 'undo' : 'check', run: () => toggleHabitDay(id, k) } : null,
+      can && !none ? { label: done ? `Mark not done ${dayWord}` : `Mark done ${dayWord}`, icon: done ? 'undo' : 'check', run: () => toggleHabitDay(id, k) } : null,
       can && count && v > 0 ? { label: `Reset ${dayWord}`, icon: 'undo', run: () => resetHabitDay(id, k) } : null,
-      can && !done ? (hb.missed?.[k]
+      can && !done && !none ? (hb.missed?.[k]
         ? { label: 'Unmark missed', icon: 'undo', run: () => setMissed('habit', id, k, false) }
         : { label: 'Mark as missed', icon: 'skip', run: () => setMissed('habit', id, k, true) }) : null,
       { label: hb.archived ? 'Unarchive' : 'Archive', icon: 'archive', run: () => setArchived(id, !hb.archived) },

@@ -72,10 +72,10 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   // Today desktop
   await p.click('a[href="#today"]'); await p.waitForTimeout(400);
   // keyboard reorder anytime
-  const before = await p.locator('.tasks:not(.compact) .task-title').allTextContents();
-  await p.locator('.tasks:not(.compact) .drag-handle').first().focus();
+  const before = await p.locator('.tasks:not(.compact):not(.mc-list) .task-title').allTextContents();
+  await p.locator('.tasks:not(.compact):not(.mc-list) .drag-handle').first().focus();
   await p.keyboard.press('ArrowDown'); await p.waitForTimeout(300);
-  const after = await p.locator('.tasks:not(.compact) .task-title').allTextContents();
+  const after = await p.locator('.tasks:not(.compact):not(.mc-list) .task-title').allTextContents();
   assert(before[0] === after[1], 'keyboard reorder');
   await p.click('.fab'); await p.waitForTimeout(300);
   await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(300);

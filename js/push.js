@@ -22,6 +22,10 @@ const BACKOFF = [5000, 30000, 120000, 600000, 1800000];
 const RESYNC_AFTER = 12 * 3600000; // re-send at least twice a day (near-term skip dates roll forward)
 const HEALTH_EVERY = 3600000;       // check the server's timer hourly (and on open / when shown)
 const HEALTH_MAX_AGE = 2 * 3600000; // a health result older than this no longer counts
+// Bump to make every device send its whole schedule again (encrypted) the next time it syncs, even when nothing changed (#67):
+// rules stored on the server before the reminder text was encrypted (1.18.0) have no readable text and fire a generic
+// "Reminder"; the server only fixes them when the device sends the schedule again.
+const RESEAL_VERSION = 1;
 
 // ---------- persisted state ----------
 function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } }
@@ -433,6 +437,7 @@ export async function syncNow({ keepalive = false, force = false } = {}) {
       try { if (await takeDecryptFailure()) force = true; keyRec = await ensureKey({ fresh: true }); } catch { keyRec = null; }
     }
     if (!keyRec) { saveState({ pending: true, error: 'This browser can’t keep the reminder key' }); changed(); reschedule(); return false; }
+    if ((loadState().sealedV || 0) < RESEAL_VERSION) force = true; // one-time re-upload after an update (#67)
     const schedule = { tz, rules };
     const hash = hashOf({ schedule, kid: keyRec.kid });
     // What goes to the server: each rule's title + body encrypted (fresh IV, AAD = rule id, capped by bytes so it always fits the
@@ -465,7 +470,7 @@ export async function syncNow({ keepalive = false, force = false } = {}) {
       }
       attempt = 0;
       clearTimeout(retryTimer);
-      s = saveState({ lastOk: Date.now(), pending: false, error: null, hash });
+      s = saveState({ lastOk: Date.now(), pending: false, error: null, hash, sealedV: RESEAL_VERSION });
       changed(); reschedule();
       return true;
     } catch (e) {

@@ -6,7 +6,7 @@ import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { bumpHabit, toggleHabitDay, toggleTask } from '../actions.js';
 import { onCounterHold } from '../counterPad.js';
-import { habitVal, habitTarget, isScheduled, habitStart, isTaskDone, isRecurring, PRIORITIES, weekCount, recurrenceLabel } from '../logic.js';
+import { habitVal, habitTarget, isScheduled, habitStart, isTaskDone, isRecurring, PRIORITIES, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
 import { addDays, fmtTime, fmtDuration, weekdayNarrow, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime } from '../dates.js';
 import { openTaskView } from '../taskView.js';
 import { canFire, reminderProblem } from '../reminders.js';
@@ -26,6 +26,18 @@ export function habitControl(hb, k, { big = false } = {}) {
   const anim = ctx.anim.has('h-' + hb.id);
   const style = { '--c': hb.color };
   const future = k > todayKey();
+  // A no-goal habit (#47): a plus sign in the circle that fills with the day's count. Tap = +1; press and hold = the − / + pad.
+  if (isNoGoal(hb)) {
+    const btn = h(`button.habit-check.nogoal${v > 0 ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
+      type: 'button', style, 'data-fk': 'hc-' + hb.id, disabled: future,
+      title: future ? 'You can log this on the day' : null,
+      'aria-label': future ? `${hb.name}: upcoming` : `${hb.name}: ${v} ${v === 1 ? 'time' : 'times'}. Tap to add one; press and hold for − and +.`,
+      onclick: () => bumpHabit(hb.id, k, 1),
+      onkeydown: (e) => { if (['ArrowDown', '-', 'Subtract'].includes(e.key)) { e.preventDefault(); bumpHabit(hb.id, k, -1); } },
+    }, v > 0 ? h('span.count-label', h('b', String(v))) : icon('plus', { size: big ? 28 : 22 }));
+    if (!future) onCounterHold(btn, hb.id, k);
+    return btn;
+  }
   if (hb.goal.type !== 'count') {
     return h(`button.habit-check${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}${!done && ctx.anim.has('u-' + hb.id) ? '.uncheck' : ''}`, {
       type: 'button', style, 'aria-pressed': String(done), 'data-fk': 'hc-' + hb.id, disabled: future,
@@ -63,19 +75,20 @@ export function weekDots(hb, end = todayKey()) {
   for (let i = 6; i >= 0; i--) {
     const k = addDays(end, -i);
     const v = habitVal(st, hb, k);
-    const done = v >= target;
-    const partial = !done && v > 0;
+    const none = isNoGoal(hb); // no goal: a dot is filled when anything was logged that day
+    const done = none ? v > 0 : v >= target;
+    const partial = !none && !done && v > 0;
     const sched = hb.schedule.type === 'perWeek' || isScheduled(hb, k);
     const future = k > today;
     const cls = ['wd', done && 'done', partial && 'partial', !sched && 'off', k === today && 'today', k < start && !v && 'pre'].filter(Boolean).join('.');
-    const count = hb.goal.type === 'count';
+    const count = hb.goal.type === 'count' || none;
     const dot = h(`button.${cls}`, {
       type: 'button', style: { '--c': hb.color, '--p': partial ? v / target : 0 }, disabled: future,
       'aria-pressed': String(done),
-      'aria-label': `${fmtDateShort(k)}: ${done ? (v > target ? `${v} of ${target}, ${v - target} over` : 'done') : partial ? `${v} of ${target}` : sched ? 'not done' : 'not scheduled'}${count ? '. Tap to add one; press and hold for − / +.' : ''}`,
+      'aria-label': `${fmtDateShort(k)}: ${none ? (v ? `${v} logged` : 'none logged') : done ? (v > target ? `${v} of ${target}, ${v - target} over` : 'done') : partial ? `${v} of ${target}` : sched ? 'not done' : 'not scheduled'}${count ? '. Tap to add one; press and hold for − / +.' : ''}`,
       // A count habit's dot adds one per tap (past days too, and past the target); a check habit's toggles the day.
       onclick: () => (count ? bumpHabit(hb.id, k, 1) : toggleHabitDay(hb.id, k)),
-    }, h('span.wd-letter', weekdayNarrow(k)), h('span.wd-dot', done ? icon('check', { size: 12 }) : null, v > target ? h('span.over-badge.tiny', `+${v - target}`) : null));
+    }, h('span.wd-letter', weekdayNarrow(k)), h('span.wd-dot', done ? (none ? h('span.nogoal-n', String(v)) : icon('check', { size: 12 })) : null, !none && v > target ? h('span.over-badge.tiny', `+${v - target}`) : null));
     if (count && !future) onCounterHold(dot, hb.id, k);
     wrap.append(dot);
   }
@@ -92,14 +105,21 @@ export function streakBadge(s, id = null) {
     h('span.flame', '🔥'), ' ', h('b', String(s.current)), s.unit === 'week' ? ' wk' : '');
 }
 
+/** "Done 8:15 AM · from Nov 27" for the Missed and completed section (time omitted when it wasn't recorded). */
+export function doneText(at, fmt, from = null) {
+  const time = at ? fmtTime(`${String(new Date(at).getHours()).padStart(2, '0')}:${String(new Date(at).getMinutes()).padStart(2, '0')}`, fmt) : '';
+  return ['Done' + (time ? ' ' + time : ''), from ? `from ${fmtDateShort(from)}` : ''].filter(Boolean).join(' · ');
+}
+
 /** Task row with one-tap completion. */
-export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null } = {}) {
+export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null, doneLabel = false } = {}) {
   const st = getState();
   const done = isTaskDone(t, k);
   const cat = t.category ? st.categories.find((c) => c.id === t.category) : null;
   const fmt = st.settings.timeFormat;
   const anim = ctx.anim.has('t-' + t.id);
   const meta = [];
+  if (doneLabel && done) meta.push(h('span.meta.done-at', doneText(t.completedAt && !isRecurring(t) ? t.completedAt : t.doneAt?.[k], fmt, lateFrom(t, k))));
   if (dateLabel) meta.unshift(h('span.meta.future-date', icon('calendar', { size: 13 }), dateLabel));
   if (showDate) meta.push(h('span.meta', icon('calendar', { size: 13 }), fmtDateShort(t.date)));
   if (t.time && !showDate) {

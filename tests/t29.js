@@ -90,8 +90,7 @@ const names = (p, sel) => p.locator(sel).evaluateAll((els) => els.map((e) => (e.
     await p.waitForTimeout(300);
     assert((await names(p, 'section:has(h2:text("Anytime")) ul.tasks > li')).includes('Fresh'), 'R8 newly added task appears in the list');
     // Missed section
-    await p.click('.collapse-btn:has-text("Missed")'); await p.waitForTimeout(300);
-    assert(await p.locator('.missed-list:has-text("Skipped")').count() === 1, 'R9 missed habit stays in the collapsed Missed section');
+    assert(await p.locator('.missed-section:has-text("Skipped")').count() === 1, 'R9 missed habit sits in the Missed and completed section');
     await ctx.close();
   }
   // Reordering one day must not scramble another day's order (todayOrder is global per item)

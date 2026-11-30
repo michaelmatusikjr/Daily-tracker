@@ -65,7 +65,6 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
   assert(await viewOpen(p) && (await viewTitle(p)) === 'Second anytime', 'V7 Anytime tap opens the view'); await esc(p);
   await p.click('.overdue-card .task-main'); await p.waitForTimeout(400);
   assert(await viewOpen(p) && (await viewTitle(p)) === 'Old errand' && (await p.textContent('.task-view')).includes('Overdue'), 'V8 overdue row opens the view (with an Overdue line)'); await esc(p);
-  await p.click('.missed-section .collapse-btn'); await p.waitForTimeout(250);
   await p.click('.missed-item:has-text("Gave up")'); await p.waitForTimeout(400);
   assert(await viewOpen(p) && (await p.textContent('.task-view')).includes('Marked as missed'), 'V9 Missed list opens the view (Missed line)'); await esc(p);
   // Keyboard
