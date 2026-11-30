@@ -1,8 +1,11 @@
 // v1.18.0 #39: swipe actions on task/habit rows (Today and Habits): partial reveals two buttons, tap either, a full swipe
 // runs the outer action, cancel animates back, vertical scroll untouched, day swipe elsewhere still works; Settings choose actions.
 const { chromium, assert, task, habit, base, open, stored, go, swipe, finish } = require('./h118.js');
+// These checks drive the swipe mechanics with the v1.18-1.21 button set (set explicitly: v1.22 changed the defaults, see t61).
+const OLD_SWIPE = { right: { inner: 'complete', outer: 'details' }, left: { inner: 'edit', outer: 'missed' } };
 const mk = (swipeCfg) => base({
-  settings: { onboarded: true, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false, ...(swipeCfg ? { swipe: swipeCfg } : {}) },
+  version: 10,
+  settings: { onboarded: true, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false, swipe: swipeCfg || OLD_SWIPE },
   tasks: [task('t1', 'Alpha'), task('t2', 'Beta'), task('t3', 'Gamma'), task('t4', 'Delta')],
   habits: [habit('h1', 'Stretch')],
 });
@@ -16,7 +19,7 @@ const dateOf = (p) => p.evaluate(() => document.querySelector('.title-long')?.te
     await swipe(p, t1 + ' .task-main', 100);
     const labels = await p.locator(t1 + ' .swipe-under.side-right .sw-btn').allInnerTexts();
     assert(labels.length === 2 && labels[0] === 'Details' && labels[1] === 'Complete', 'A1 right partial reveals [Details (outer), Complete (inner)]: ' + labels);
-    assert(await p.locator(t1).evaluate((e) => e.style.transform) === 'translateX(152px)', 'A2 row settles open');
+    assert(/^translateX\(158px\) scale\(1\.07\)/.test(await p.locator(t1).evaluate((e) => e.style.transform)), 'A2 row settles open, lifted (1.07x) and 158px over');
     assert((await dateOf(p)) === 'Wednesday, Nov 18' || /Nov 18/.test(await dateOf(p)), 'A3 the day did not change');
     await p.locator(t1 + ' .sw-complete').click(); await p.waitForTimeout(300);
     assert((await stored(p)).tasks.find((t) => t.id === 't1').done === true, 'A4 tapping the inner button completes');
@@ -68,12 +71,7 @@ const dateOf = (p) => p.evaluate(() => document.querySelector('.title-long')?.te
     assert(/Nov 18/.test(await dateOf(p)), 'G2 day unchanged');
     await go(p, '#habits');
     await swipe(p, '.habit-card[data-id="h1"] .habit-open', 100);
-    const lab = await p.locator('.habit-card[data-id="h1"] .sw-btn').allInnerTexts();
-    assert(lab[1] === 'Not done', 'G3 Habits tab: done habit offers "Not done" for the inner action: ' + lab);
-    await p.locator('.habit-card[data-id="h1"] .sw-complete').click(); await p.waitForTimeout(300);
-    assert(!(await stored(p)).logs.h1?.['2026-11-18'], 'G4 Habits tab swipe acts on today');
-    await swipe(p, '.habit-card[data-id="h1"] .habit-open', 260);
-    assert(/#habit\/h1/.test(await p.evaluate(() => location.hash)), 'G5 full right swipe on a habit card: View details');
+    assert((await p.locator('.swipe-under').count()) === 0 && (await p.locator('.habit-card.swipe-row').count()) === 0, 'G3 Habits tab: rows have no swipe actions any more (v1.22 #57)');
     await ctx.close();
   }
   {

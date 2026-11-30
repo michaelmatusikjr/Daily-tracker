@@ -15,11 +15,48 @@ import { reminderStatus, reminderProblem, activeReminders, blockedHelp } from '.
 import { setWorkoutHabit, setWeatherUnits } from '../actions.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
+import { setCustomAccentVars } from '../theme.js';
 import { pushCoversReminders, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, hideTextOn, setHideText, afterDataRemoved } from '../push.js';
 import { accountSection, profilesSection } from '../account.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
 import { hasAccount, isSynced, syncedIds, forgetKept } from '../sync.js';
 import { profileUsage, fmtBytes, storageMessage, exportSize, exportFiles, importFiles, deleteFiles, deleteProfileFiles, reIdPhotos } from '../attachments.js';
+
+/** The free colour picker next to the ready-made swatches: previews live while dragging, saves when the picker closes. */
+function customAccent(set) {
+  const on = set.accent === 'custom';
+  const input = h('input.swatch-color', { type: 'color', value: set.accentCustom, 'aria-label': 'Custom accent colour' });
+  const label = h('label.swatch.swatch-custom', { title: 'Custom colour', 'data-checked': String(on), style: { '--c': set.accentCustom } }, input, h('span.swatch-custom-name', 'Custom'));
+  input.addEventListener('input', () => { label.style.setProperty('--c', input.value); setCustomAccentVars(input.value); });
+  input.addEventListener('change', () => update((s) => { s.settings.accent = 'custom'; s.settings.accentCustom = input.value; }));
+  return label;
+}
+
+/**
+ * The swipe-actions mockup: a sample row with its four buttons. Each button holds a real <select> laid over it
+ * (data-side / data-pos, the value is the action), so a tap opens the action list and keyboard / screen readers work.
+ * Swiping right shows the buttons on the left of the row (outer at the screen edge), swiping left those on the right.
+ */
+function swipeMockup(set) {
+  const btn = (side, pos, edge) => {
+    const val = set.swipe[side][pos];
+    const sel = h('select.input.swipe-select', {
+      'aria-label': `Swipe ${side}, ${pos === 'outer' ? 'outer action (full swipe)' : 'inner action'}`, dataset: { side, pos },
+      onchange: (e) => update((s) => { s.settings.swipe = { ...s.settings.swipe, [side]: { ...s.settings.swipe[side], [pos]: e.target.value } }; }),
+    }, ['details', 'missed', 'complete', 'edit', 'delete', 'off'].map((a) => h('option', { value: a, selected: val === a }, SWIPE_LABELS[a])));
+    return h(`div.swm-btn.sw-${val}${edge}`, { 'data-pos': pos }, icon(SWIPE_ICONS[val], { size: 20 }), h('span.swm-label', SWIPE_SHORT[val]), sel);
+  };
+  return h('div.swipe-mock',
+    h('p.set-desc.pad', 'Swipe a row partway to show two buttons; swipe all the way to run the outer one. Tap a button below to change what it does.'),
+    h('div.swm-labels', h('span', 'Swipe right'), h('span', 'Swipe left')),
+    h('div.swm-line',
+      h('div.swm-side.right', btn('right', 'outer', '.outer'), btn('right', 'inner', '')),
+      h('div.swm-row', { 'aria-hidden': 'true' }, h('span.swm-check'), h('span.swm-lines', h('i'), h('i.short'))),
+      h('div.swm-side.left', btn('left', 'inner', ''), btn('left', 'outer', '.outer'))),
+    h('p.set-desc.pad', 'Outer = runs on a full swipe. Delete can be undone from the message that appears. Swipe actions work on Today; swiping anywhere else still changes the day.'));
+}
+const SWIPE_ICONS = { details: 'list', missed: 'skip', complete: 'check', edit: 'edit', delete: 'trash', off: 'x' };
+const SWIPE_SHORT = { details: 'Details', missed: 'Missed', complete: 'Complete', edit: 'Edit', delete: 'Delete', off: 'Off' };
 
 const setSetting = (key, value, silent = false) => update((s) => { s.settings[key] = value; }, { silent });
 
@@ -50,30 +87,22 @@ export function renderSettings() {
     ACCENTS.map((a) => h('button.swatch', {
       type: 'button', role: 'radio', 'aria-checked': String(set.accent === a.id), 'aria-label': a.name, title: a.name,
       style: { '--c': a.color }, onclick: () => setSetting('accent', a.id),
-    })));
+    })),
+    customAccent(set));
   root.append(group('Appearance',
     row('Theme', null, segmented([
       { value: 'system', label: 'Auto', icon: 'monitor' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' },
     ], set.theme, (v) => setSetting('theme', v), { label: 'Theme', small: true })),
-    row('Accent color', null, accents, '.col')));
+    row('Accent color', null, accents, '.col'),
+    set.accent === 'custom' ? h('p.set-desc.pad', 'Your colour is lightened or darkened automatically in light and dark mode so text on it stays readable.') : null));
 
   // Preferences
   root.append(group('Preferences',
     row('Week starts on', null, segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], set.weekStart, (v) => setSetting('weekStart', v), { label: 'Week starts on', small: true })),
     row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))));
 
-  // Swipe actions on Today and Habits rows (v1.18): two per side, like iOS Mail.
-  const swipeSel = (side, pos, label) => h('select.input.swipe-select', {
-    'aria-label': label, dataset: { side, pos },
-    onchange: (e) => update((s) => { s.settings.swipe = { ...s.settings.swipe, [side]: { ...s.settings.swipe[side], [pos]: e.target.value } }; }),
-  }, ['details', 'missed', 'complete', 'edit', 'delete', 'off'].map((a) => h('option', { value: a, selected: set.swipe[side][pos] === a }, SWIPE_LABELS[a])));
-  root.append(group('Swipe actions',
-    h('p.set-desc.pad', 'Swipe a task or habit row partway to show two buttons; swipe all the way to run the outer one. On Habits, they apply to today. Swiping anywhere else still changes the day.'),
-    row('Swipe right: outer', 'Runs when you swipe all the way', swipeSel('right', 'outer', 'Swipe right, outer action (full swipe)')),
-    row('Swipe right: inner', null, swipeSel('right', 'inner', 'Swipe right, inner action')),
-    row('Swipe left: outer', 'Runs when you swipe all the way', swipeSel('left', 'outer', 'Swipe left, outer action (full swipe)')),
-    row('Swipe left: inner', null, swipeSel('left', 'inner', 'Swipe left, inner action')),
-    h('p.set-desc.pad', 'Delete can be undone from the message that appears.')));
+  // Swipe actions on Today rows (v1.22: a mockup row; tap a button to choose its action).
+  root.append(group('Swipe actions', swipeMockup(set)));
 
   // Weather line on Today
   root.append(group('Weather',

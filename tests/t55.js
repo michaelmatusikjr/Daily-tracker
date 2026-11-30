@@ -20,8 +20,8 @@ const data = base({
   if (SHOTS) await p.screenshot({ path: SHOTS + '/today-calendar-open.png' });
   await p.locator('.cal-grab').click(); await p.waitForTimeout(300);
   await swipe(p, '.task[data-id="t2"] .task-main', 110, { end: false });
-  const b = await p.evaluate(() => { const l = document.querySelector('.swipe-under').getBoundingClientRect(); const li = document.querySelector('.task[data-id="t2"]').getBoundingClientRect(); return { l: Math.round(l.left), r: Math.round(l.right), liL: Math.round(li.left), w: innerWidth }; });
-  assert(b.l >= 0 && b.r <= b.liL + 1 && (await overflow()) <= 0, `B1 mid-swipe the buttons fill the space the row left (${b.l}..${b.r}, row starts at ${b.liL})`);
+  const b = await p.evaluate(() => { const l = document.querySelector('.swipe-under .sw-shaft').getBoundingClientRect(); const li = document.querySelector('.task[data-id="t2"]').getBoundingClientRect(); return { l: Math.round(l.left), r: Math.round(l.right), liL: Math.round(li.left), w: innerWidth }; });
+  assert(b.l >= 0 && b.r <= b.w && (await overflow()) <= 0, `B1 mid-swipe the action wells sit inside the screen (${b.l}..${b.r}, row starts at ${b.liL})`);
   if (SHOTS) await p.screenshot({ path: SHOTS + '/today-row-mid-swipe.png' });
   await p.evaluate(() => { const el = document.querySelector('.task[data-id="t2"] .task-main'); el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [new Touch({ identifier: 7, target: el, clientX: 200, clientY: 300 })] })); });
   await p.waitForTimeout(400);

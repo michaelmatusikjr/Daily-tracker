@@ -182,3 +182,76 @@ export async function processIcon(input) {
     throw new Error('That image is too detailed to use as an icon.');
   } finally { img.done(); }
 }
+
+// ---------- Where an icon image can come from (shared by the habit form and the avatar editor) ----------
+/** First user-perceived character (keeps ZWJ emoji like 👩‍💻 intact). */
+export function firstGrapheme(str) {
+  if (!str) return '';
+  try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      const first = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)[Symbol.iterator]().next().value;
+      return first ? first.segment : '';
+    }
+  } catch { /* fall through */ }
+  const m = str.match(/^(?:\p{RI}\p{RI}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?)*|.)/su);
+  return m ? m[0] : [...str][0];
+}
+
+
+/**
+ * A paste / Genmoji target plus a file input. Nothing pasted or dropped is ever inserted live: we read the data ourselves
+ * (HTML through an inert DOMParser document, so no handlers or loads run) and keep only an image or an emoji.
+ * onImage(src | File, label) gets an image; onEmoji(char) a single emoji; onMessage(text) a problem to show.
+ */
+export function imageSources({ onImage, onEmoji, onMessage }) {
+  const pasteBox = h('div.input.genmoji-box', {
+    contenteditable: 'true', role: 'textbox', tabindex: '0', 'aria-multiline': 'false',
+    'aria-label': 'Tap here, then pick a Genmoji from the emoji keyboard (or paste an image)',
+    'data-placeholder': 'Tap here, then pick a Genmoji from the emoji keyboard (or paste an image)',
+  });
+  const takeText = (text) => {
+    const v = firstGrapheme(String(text || '').trim());
+    if (v && /\p{Extended_Pictographic}|\p{RI}/u.test(v)) onEmoji(v);
+    else if (String(text || '').trim()) onMessage('Only an emoji, Genmoji or image works here.');
+  };
+  const takeTransfer = (dt, label) => {
+    if (!dt) return false;
+    const file = [...(dt.files || [])].find((f) => /^image\//.test(f.type))
+      || [...(dt.items || [])].filter((i) => i.kind === 'file' && /^image\//.test(i.type)).map((i) => i.getAsFile()).find(Boolean);
+    if (file) { onImage(file, label); return true; }
+    const html = dt.getData?.('text/html');
+    if (html) {
+      const img = new DOMParser().parseFromString(html, 'text/html').querySelector('img[src]');
+      if (img) { onImage(img.getAttribute('src'), label === 'Pasted image' ? 'Genmoji' : label); return true; }
+    }
+    takeText(dt.getData?.('text/plain'));
+    return true;
+  };
+  pasteBox.addEventListener('paste', (e) => { e.preventDefault(); pasteBox.replaceChildren(); takeTransfer(e.clipboardData, 'Pasted image'); });
+  pasteBox.addEventListener('drop', (e) => { e.preventDefault(); pasteBox.replaceChildren(); takeTransfer(e.dataTransfer, 'Dropped image'); });
+  pasteBox.addEventListener('beforeinput', (e) => {
+    if (e.dataTransfer && /^insertFrom(Paste|Drop)|insertReplacementText/.test(e.inputType)) {
+      e.preventDefault();
+      takeTransfer(e.dataTransfer, 'Pasted image');
+    }
+  });
+  // Anything that still lands in the box (the iOS emoji keyboard inserting a Genmoji <img>, typing,
+  // or script-driven insertion): neutralise it synchronously, before any image load/error event can
+  // fire: strip every element's event-handler attributes, keep only an <img> src, then empty the box.
+  const neutralise = () => {
+    if (!pasteBox.firstChild) return;
+    let src = null;
+    for (const el of pasteBox.querySelectorAll('*')) {
+      for (const attr of [...el.attributes]) if (/^on/i.test(attr.name) || attr.name === 'srcset') el.removeAttribute(attr.name);
+      if (!src && el.tagName === 'IMG') src = el.getAttribute('src');
+      if (el.tagName === 'IMG') el.removeAttribute('src');
+    }
+    const text = pasteBox.textContent;
+    pasteBox.replaceChildren();
+    if (src) onImage(src, 'Genmoji');
+    else takeText(text);
+  };
+  new MutationObserver(neutralise).observe(pasteBox, { childList: true, subtree: true, characterData: true, attributes: true });
+  const fileInput = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { const f = fileInput.files?.[0]; fileInput.value = ''; if (f) onImage(f, 'Image'); } });
+  return { pasteBox, fileInput };
+}

@@ -1663,18 +1663,22 @@ html.kb-open .ob-panel { max-height: var(--vv-h, 100dvh); min-height: 0; }
 
 /* Swipe actions (js/rowSwipe.js): the row slides; the buttons sit in the space it leaves. */
 .main { overflow-x: clip; }
-.swipe-row { touch-action: pan-y; }
-.swipe-row.swiping { z-index: 2; }
-.swipe-under {
-  position: absolute; top: 0; bottom: 0; width: 0; display: flex; overflow: hidden; border-radius: 16px;
+.swipe-row { touch-action: pan-y; position: relative; }
+/* Lift-out (js/rowSwipe.js render()): the row's own card look moves to ::after so the recessed slot can sit behind it. */
+.swipe-row.swiping { z-index: 2; isolation: isolate; will-change: transform; background: transparent !important; border-color: transparent !important; box-shadow: none !important; transition: none !important; }
+.swipe-row.swiping::after {
+  content: ""; position: absolute; inset: calc(-1 * var(--sw-bw, 0px)); z-index: -1; pointer-events: none;
+  background-color: var(--sw-bg); background-image: var(--sw-bg-img); border: var(--sw-border); border-radius: var(--sw-radius); box-shadow: var(--sw-shadow);
 }
-.swipe-under.side-left { left: 100%; justify-content: flex-start; margin-left: 4px; }
-.swipe-under.side-right { right: 100%; justify-content: flex-end; margin-right: 4px; }
+.swipe-under { position: absolute; inset: calc(-1 * var(--sw-bw, 0px)); z-index: -1; border-radius: var(--sw-radius, 16px); will-change: transform; }
+.sw-slot { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--text) 9%, var(--bg)); box-shadow: inset 0 3px 7px rgba(0,0,0,.22), inset 0 0 0 1px rgba(0,0,0,.06); opacity: 0; }
+.sw-lift { position: absolute; inset: 0; border-radius: inherit; opacity: 0; box-shadow: 0 14px 30px rgba(20,24,40,.26), 0 3px 8px rgba(20,24,40,.16); will-change: transform, opacity; }
+.sw-shaft { position: absolute; top: 4px; bottom: 4px; border-radius: 12px; background: color-mix(in srgb, #000 55%, var(--bg)); box-shadow: inset 0 3px 8px rgba(0,0,0,.35); opacity: 0; pointer-events: none; }
 .sw-btn {
-  flex: 0 0 76px; border: none; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  color: #fff; font-size: 12px; font-weight: 700; background: #64748b; white-space: nowrap;
+  position: absolute; inset: 0; width: 100%; border: none; padding: 0 4px; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: #fff; font-size: 12px; font-weight: 700; background: #64748b; white-space: nowrap; transform-origin: 50% 50%; box-shadow: 0 4px 10px rgba(0,0,0,.25);
 }
-.sw-btn.sw-outer { flex: 1 0 76px; }
+.sw-dim { position: absolute; inset: 0; background: #000; pointer-events: none; opacity: 0; }
 .sw-details { background: var(--accent); color: var(--on-accent); }
 .sw-complete { background: #12924a; }
 .sw-missed { background: #64748b; }
@@ -1783,3 +1787,131 @@ html, body { overscroll-behavior-y: none; }
 .hist-row { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .hist-row:last-child { border-bottom: 0; }
 .mc-day { position: relative; }
+
+/* ---------- 1.22.0: dropdowns, custom accent, swipe mockup, icon editor ---------- */
+/* #49 Dropdowns: the app's input look with an accent caret; on touch screens a tap opens the in-app list (js/picker.js). */
+select.input {
+  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%), linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+  background-position: calc(100% - 21px) 50%, calc(100% - 15px) 50%;
+  background-size: 6px 6px, 6px 6px; background-repeat: no-repeat;
+  font-weight: 560; cursor: pointer; text-overflow: ellipsis;
+}
+select.input:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+select.input:disabled { opacity: .55; cursor: default; }
+select.input option { background: var(--surface); color: var(--text); }
+.pick-list { display: grid; gap: 4px; }
+.pick-item {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 50px; padding: 0 14px; text-align: left;
+  border: 1.5px solid transparent; border-radius: 14px; background: var(--surface-2); color: var(--text); font-size: 16.5px; font-weight: 560;
+}
+.pick-item:active { transform: scale(.98); }
+.pick-item[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.pick-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pick-gap { width: 20px; flex: none; }
+.pick-item svg { flex: none; }
+
+/* #56 Custom accent colour: a rainbow swatch with the native colour input inside it. */
+.swatch-custom {
+  position: relative; display: inline-grid; place-items: center; overflow: hidden; cursor: pointer;
+  background: conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #6366f1, #d946ef, #ef4444);
+}
+.swatch-custom[data-checked="true"] { background: var(--c); box-shadow: 0 0 0 2.5px var(--c); }
+.swatch-custom:focus-within { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+.swatch-color { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.swatch-custom-name { display: none; }
+.swatch-custom::after { content: "+"; color: #fff; font-weight: 800; font-size: 20px; line-height: 1; text-shadow: 0 1px 2px rgba(0,0,0,.45); pointer-events: none; }
+.swatch-custom[data-checked="true"]::after { content: ""; }
+
+/* #57 Swipe-actions mockup in Settings */
+.swipe-mock { display: grid; gap: var(--s2); }
+.swm-labels { display: flex; justify-content: space-between; padding: 0 var(--s3); font-size: 12px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.swm-labels span:first-child::after { content: " →"; } .swm-labels span:last-child::before { content: "← "; }
+.swm-line { display: flex; align-items: stretch; gap: 4px; padding: 0 var(--s3) var(--s2); }
+.swm-side { display: flex; gap: 2px; flex: none; }
+.swm-btn {
+  position: relative; width: 58px; min-height: 64px; padding: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  color: #fff; font-size: 11px; font-weight: 700; background: #64748b;
+}
+.swm-btn.sw-details { background: var(--accent); color: var(--on-accent); }
+.swm-btn.sw-complete { background: #12924a; }
+.swm-btn.sw-missed { background: #64748b; }
+.swm-btn.sw-edit { background: #d97706; }
+.swm-btn.sw-delete { background: #d92d20; }
+.swm-btn.sw-off { background: var(--surface-3); color: var(--text-2); }
+.swm-btn select.swipe-select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; opacity: 0; padding: 0; cursor: pointer; }
+.swm-btn:focus-within { outline: 2.5px solid var(--accent); outline-offset: 2px; z-index: 1; }
+.swm-side.right .swm-btn:first-child { border-radius: 14px 0 0 14px; } .swm-side.right .swm-btn:last-child { border-radius: 0; }
+.swm-side.left .swm-btn:first-child { border-radius: 0; } .swm-side.left .swm-btn:last-child { border-radius: 0 14px 14px 0; }
+.swm-row { flex: 1; min-width: 56px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 12px; background: var(--surface-2); border: 1.5px dashed var(--border); }
+.swm-check { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--surface-3); }
+.swm-lines { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.swm-lines i { display: block; height: 7px; border-radius: 4px; background: var(--surface-3); }
+.swm-lines i.short { width: 60%; }
+@media (max-width: 360px) { .swm-btn { width: 50px; } .swm-btn .swm-label { font-size: 10.5px; } }
+
+/* #50 Calendar open/close: the header height animates in JS (views/today.js); only the reduced-motion rule lives here. */
+@media (prefers-reduced-motion: reduce) { .cal-open .cal-panel { animation: none; } }
+
+/* #60/#70 Icon editor (cropper sheet): angle slider, transparent preview, emoji source */
+.cropper-stage.transparent { background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface-3) 0 50%) 0 0 / 20px 20px; }
+.cropper-angle { display: flex; align-items: center; gap: var(--s2); width: min(100%, 320px); }
+.cropper-angle input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.cropper-angle-val { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-2); }
+.icon-adjust-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s2); }
+.avatar-image-panel { display: grid; gap: var(--s2); margin-top: var(--s2); }
+
+/* What's new snips, v1.22.0 */
+.snip-select { display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.snip-caret { width: 12px; height: 6px; background: linear-gradient(45deg, transparent 50%, var(--accent) 50%) 0 0 / 6px 6px no-repeat, linear-gradient(135deg, var(--accent) 50%, transparent 50%) 6px 0 / 6px 6px no-repeat; }
+.snip-list { display: grid; gap: 4px; padding: var(--s2); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.snip-list .pick-item { min-height: 40px; font-size: 15px; }
+.wn-card.active .snip-pick-on { animation: snipPickOn 3.2s ease-in-out infinite; }
+@keyframes snipPickOn { 0%, 30% { background: var(--surface-2); border-color: transparent; color: var(--text); } 45%, 100% { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); } }
+.snip-calbox { position: relative; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-sm); padding: 10px 10px 18px; overflow: hidden; }
+.snip-strip, .snip-month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 13px; font-weight: 650; }
+.snip-day.on, .snip-cell.on { background: var(--accent); color: var(--on-accent); border-radius: 10px; }
+.snip-day, .snip-cell { padding: 5px 0; }
+.snip-month { overflow: hidden; max-height: 0; opacity: 0; }
+.snip-grab { position: absolute; left: 50%; bottom: 6px; margin-left: -19px; }
+.wn-card.active .snip-month { animation: snipMonth 4s var(--ease) infinite; }
+@keyframes snipMonth { 0%, 15% { max-height: 0; opacity: 0; } 40%, 70% { max-height: 180px; opacity: 1; } 95%, 100% { max-height: 0; opacity: 0; } }
+.snip-accent .swatch { width: 30px; height: 30px; }
+.snip-accent-demo { display: flex; gap: var(--s3); align-items: center; justify-content: center; }
+.snip-custom { animation: none; }
+.wn-card.active .snip-custom { animation: snipHue 5s linear infinite; }
+.wn-card.active .snip-accent-demo { animation: snipHueAccent 5s linear infinite; }
+@keyframes snipHue { 0%, 100% { --c: #7c3aed; } 33% { --c: #db2777; } 66% { --c: #0891b2; } }
+@keyframes snipHueAccent { 0%, 100% { --accent: #7c3aed; } 33% { --accent: #db2777; } 66% { --accent: #0891b2; } }
+.snip-swm .swm-line { padding: 0; }
+.snip-swm .swm-btn { width: 50px; }
+.snip-swm .swm-btn.outer { width: 56px; }
+.wn-card.active .snip-swm .swm-row { animation: snipSwm 4.4s var(--ease) infinite; }
+@keyframes snipSwm { 0%, 10%, 100% { transform: none; } 30%, 45% { transform: translateX(12px); } 60%, 75% { transform: translateX(-12px); } }
+.snip-icontw { align-items: center; }
+.snip-frame { position: relative; width: 120px; height: 120px; border-radius: 26px; background: var(--surface); box-shadow: var(--shadow-sm); display: grid; place-items: center; overflow: hidden; }
+.snip-emoji { font-size: 56px; line-height: 1; }
+.snip-twofinger { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--text) 25%, transparent); opacity: 0; }
+.snip-twofinger.a { left: 22px; top: 80px; } .snip-twofinger.b { right: 22px; top: 22px; }
+.wn-card.active .snip-emoji { animation: snipTwist 4s ease-in-out infinite; }
+.wn-card.active .snip-twofinger { animation: snipFinger 4s ease-in-out infinite; }
+@keyframes snipTwist { 0%, 15% { transform: none; } 45%, 70% { transform: rotate(28deg) scale(1.45); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .wn-card .snip-pick-on, .wn-card .snip-month, .wn-card .snip-custom, .wn-card .snip-accent-demo, .wn-card .snip-swm .swm-row, .wn-card .snip-emoji, .wn-card .snip-twofinger { animation: none !important; }
+  .snip-pick-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .snip-month { max-height: 180px; opacity: 1; }
+  .snip-emoji { transform: rotate(28deg) scale(1.3); }
+}
+.snip-liftbox { position: relative; height: 70px; }
+.snip-liftslot { position: absolute; inset: 0; border-radius: 14px; background: color-mix(in srgb, var(--text) 9%, var(--bg)); box-shadow: inset 0 3px 7px rgba(0,0,0,.22); display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 0 6px; }
+.snip-liftslot .swm-btn { width: 74px; min-height: 56px; border-radius: 12px; }
+.snip-liftrow { position: absolute; inset: 0; border-radius: 14px; background: var(--surface); border: 0; will-change: transform; }
+.wn-card.active .snip-liftrow { animation: snipLift 4.4s var(--ease) infinite; }
+.wn-card.active .snip-well.w1 { animation: snipWell 4.4s var(--ease) infinite; }
+.wn-card.active .snip-well.w2 { animation: snipWell 4.4s var(--ease) .25s infinite; }
+.snip-well { transform: scale(.5); opacity: 0; }
+@keyframes snipLift { 0%, 8% { transform: none; box-shadow: none; } 20% { transform: translateX(-30px) scale(1.07); box-shadow: 0 12px 26px rgba(20,24,40,.28); } 45%, 75% { transform: translateX(-170px) scale(1.07); box-shadow: 0 12px 26px rgba(20,24,40,.28); } 92%, 100% { transform: none; box-shadow: none; } }
+@keyframes snipWell { 0%, 18% { transform: scale(.5); opacity: 0; } 38%, 75% { transform: scale(1); opacity: 1; } 92%, 100% { transform: scale(.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .wn-card .snip-liftrow, .wn-card .snip-well { animation: none !important; }
+  .snip-liftrow { transform: translateX(-170px); } .snip-well { transform: none; opacity: 1; }
+}

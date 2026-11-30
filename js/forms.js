@@ -11,8 +11,8 @@ import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets } from './ui.js';
 import { dow, fmtTime, fmtDuration, relativeLabel, weekdayLabels, isValidKey, todayKey } from './dates.js';
-import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES } from './habitIcon.js';
-import { openCropper } from './cropper.js';
+import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
+import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { pushCoversReminders, onPushChange } from './push.js';
 import { getActiveProfile } from './store.js';
 import { addPhoto, fileUrl, deleteFiles, assignFiles, MAX_PER_TASK } from './attachments.js';
@@ -21,19 +21,6 @@ import { photoStatus as syncedPhotoStatus } from './fileSync.js';
 export const HABIT_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#f59e0b', '#10b981', '#14b8a6', '#0ea5e9', '#64748b'];
 const CATEGORY_COLORS = ['#3b82f6', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#64748b'];
 export const EMOJIS = ['✅', '💧', '🏃', '🧘', '📚', '✍️', '🥗', '🍎', '😴', '🛏️', '🦷', '💊', '🧠', '🎯', '💪', '🚶', '🚴', '🏊', '🎸', '🎨', '🧹', '🌱', '☀️', '🌙', '📵', '💰', '🙏', '❤️', '📝', '🗣️', '☕', '🚭'];
-
-/** First user-perceived character (keeps ZWJ emoji like 👩‍💻 intact). */
-function firstGrapheme(str) {
-  if (!str) return '';
-  try {
-    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-      const first = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)[Symbol.iterator]().next().value;
-      return first ? first.segment : '';
-    }
-  } catch { /* fall through */ }
-  const m = str.match(/^(?:\p{RI}\p{RI}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?)*|.)/su);
-  return m ? m[0] : [...str][0];
-}
 
 /** Live note under a reminder field: explains if the reminder can't fire and how to fix it. */
 function reminderNotice(hasReminder) {
@@ -557,59 +544,29 @@ export function openHabitForm(habit) {
       iconStatus.textContent = e.message || 'That image couldn’t be used.';
     }
   };
-  // 1) Paste / Genmoji target. iOS 18 inserts a Genmoji as an inline <img>; plain inputs drop it.
-  const pasteBox = h('div.input.genmoji-box', {
-    contenteditable: 'true', role: 'textbox', tabindex: '0', 'aria-multiline': 'false',
-    'aria-label': 'Tap here, then pick a Genmoji from the emoji keyboard (or paste an image)',
-    'data-placeholder': 'Tap here, then pick a Genmoji from the emoji keyboard (or paste an image)',
+  // Adjust: scale, rotate and position the current icon (emoji, Genmoji or photo) in the editor (#60, #70). An emoji
+  // becomes a small transparent image icon (its emoji text stays as the fallback); an image is edited from what's stored.
+  const adjustIcon = async () => {
+    iconStatus.textContent = '';
+    try {
+      const photo = !!d.icon && d.icon.data.startsWith('data:image/jpeg');
+      const src = d.icon ? await srcToCanvas(d.icon.data) : emojiCanvas(d.emoji || '✅');
+      const data = await openCropper(src, photo
+        ? { size: 160, quality: 0.85, title: 'Adjust icon', shape: 'square', maxBytes: ICON_MAX_BYTES }
+        : { size: 128, title: 'Adjust icon', shape: 'square', maxBytes: ICON_MAX_BYTES, transparent: true });
+      if (!data) return;
+      d.icon = { type: 'image', data };
+      renderEmojis();
+      iconStatus.textContent = 'Icon adjusted.';
+    } catch (e) { iconStatus.textContent = e.message || 'That image couldn’t be used.'; }
+  };
+  const adjustBtn = h('button.btn.secondary.small.icon-adjust', { type: 'button', onclick: adjustIcon }, icon('rotate', { size: 16 }), 'Scale / rotate');
+  // 1) Paste / Genmoji target + 2) file picker (shared with the avatar editor)
+  const { pasteBox, fileInput } = imageSources({
+    onImage: (src, label) => useImage(src, label),
+    onEmoji: (v) => { custom.value = v; setEmoji(v); iconStatus.textContent = `${v} set as the icon.`; },
+    onMessage: (m) => { iconStatus.textContent = m; },
   });
-  // Nothing pasted or dropped is ever inserted live: we read the data ourselves (HTML through an
-  // inert DOMParser document, so no handlers or loads run) and keep only an image or an emoji.
-  const takeText = (text) => {
-    const v = firstGrapheme(String(text || '').trim());
-    if (v && /\p{Extended_Pictographic}|\p{RI}/u.test(v)) { custom.value = v; setEmoji(v); iconStatus.textContent = `${v} set as the icon.`; }
-    else if (String(text || '').trim()) iconStatus.textContent = 'Only an emoji, Genmoji or image works here.';
-  };
-  const takeTransfer = (dt, label) => {
-    if (!dt) return false;
-    const file = [...(dt.files || [])].find((f) => /^image\//.test(f.type))
-      || [...(dt.items || [])].filter((i) => i.kind === 'file' && /^image\//.test(i.type)).map((i) => i.getAsFile()).find(Boolean);
-    if (file) { useImage(file, label); return true; }
-    const html = dt.getData?.('text/html');
-    if (html) {
-      const img = new DOMParser().parseFromString(html, 'text/html').querySelector('img[src]');
-      if (img) { useImage(img.getAttribute('src'), label === 'Pasted image' ? 'Genmoji' : label); return true; }
-    }
-    takeText(dt.getData?.('text/plain'));
-    return true;
-  };
-  pasteBox.addEventListener('paste', (e) => { e.preventDefault(); pasteBox.replaceChildren(); takeTransfer(e.clipboardData, 'Pasted image'); });
-  pasteBox.addEventListener('drop', (e) => { e.preventDefault(); pasteBox.replaceChildren(); takeTransfer(e.dataTransfer, 'Dropped image'); });
-  pasteBox.addEventListener('beforeinput', (e) => {
-    if (e.dataTransfer && /^insertFrom(Paste|Drop)|insertReplacementText/.test(e.inputType)) {
-      e.preventDefault();
-      takeTransfer(e.dataTransfer, 'Pasted image');
-    }
-  });
-  // Anything that still lands in the box (the iOS emoji keyboard inserting a Genmoji <img>, typing,
-  // or script-driven insertion): neutralise it synchronously, before any image load/error event can
-  // fire — strip every element's event-handler attributes, keep only an <img> src, then empty the box.
-  const neutralise = () => {
-    if (!pasteBox.firstChild) return;
-    let src = null;
-    for (const el of pasteBox.querySelectorAll('*')) {
-      for (const attr of [...el.attributes]) if (/^on/i.test(attr.name) || attr.name === 'srcset') el.removeAttribute(attr.name);
-      if (!src && el.tagName === 'IMG') src = el.getAttribute('src');
-      if (el.tagName === 'IMG') el.removeAttribute('src');
-    }
-    const text = pasteBox.textContent;
-    pasteBox.replaceChildren();
-    if (src) useImage(src, 'Genmoji');
-    else takeText(text);
-  };
-  new MutationObserver(neutralise).observe(pasteBox, { childList: true, subtree: true, characterData: true, attributes: true });
-  // 2) File picker
-  const fileInput = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { const f = fileInput.files?.[0]; fileInput.value = ''; if (f) useImage(f, 'Image'); } });
   const imagePanel = h('div.icon-image-panel', { hidden: !d.icon },
     pasteBox,
     h('div.recur-extra.inline', h('button.btn.secondary.small', { type: 'button', onclick: () => fileInput.click() }, icon('upload', { size: 16 }), 'Choose image…'), fileInput),
@@ -700,7 +657,7 @@ export function openHabitForm(habit) {
 
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
     h('div.habit-name-row', preview, field('Name', name)),
-    groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), imgRow, imageToggle, imagePanel)),
+    groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), h('div.icon-adjust-row', adjustBtn, imageToggle), imgRow, imagePanel)),
     groupField('Color', colors),
     schedField,
     groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).'),

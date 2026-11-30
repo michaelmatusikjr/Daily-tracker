@@ -170,7 +170,7 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
     await p.waitForSelector('.cropper-sheet .cropper-stage');
     await p.waitForTimeout(300);
     assert(await p.locator('.cropper-mask.round').count() === 1 && await p.locator('input.cropper-zoom').count() === 1 && await p.locator('.cropper-rotate').count() === 1 && await p.locator('.cropper-save').count() === 1 && await p.locator('.cropper-cancel').count() === 1, 'K1 crop sheet: round preview, zoom slider, rotate, Save, Cancel');
-    assert(await p.locator('.cropper-sheet input[type=range]').getAttribute('min') === '1', 'K1 slider starts at fit (1×)');
+    assert(await p.locator('.cropper-sheet input.cropper-zoom').getAttribute('min') === '1', 'K1 slider starts at fit (1×)');
     // Cancel keeps the avatar
     await p.click('.cropper-cancel'); await p.waitForTimeout(400);
     assert(await p.locator('.cropper-sheet').count() === 0 && (await idx(p)).profiles[0].avatar.type === 'emoji', 'K2 Cancel closes the crop sheet and sets nothing');

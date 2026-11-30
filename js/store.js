@@ -2,8 +2,8 @@
 // Several profiles: an index key plus one data key per profile.
 import { todayKey, isValidKey } from './dates.js';
 
-export const APP_VERSION = '1.21.0';
-export const SCHEMA_VERSION = 9;
+export const APP_VERSION = '1.22.0';
+export const SCHEMA_VERSION = 10;
 const LEGACY_KEY = 'dailyTracker:data'; // single-profile data before 1.3.0
 const PROFILES_KEY = 'dailyTracker:profiles';
 // Copy of the pre-1.3 data as it was when it was moved, so a later merge can tell what an
@@ -11,7 +11,8 @@ const PROFILES_KEY = 'dailyTracker:profiles';
 const BASELINE_KEY = 'dailyTracker:legacyBaseline';
 const BASELINE_TTL = 14 * 86400000;
 export const dataKey = (id) => `${LEGACY_KEY}:${id}`;
-const ACCENT_IDS = ['indigo', 'teal', 'rose', 'amber', 'green', 'blue'];
+export const ACCENT_IDS = ['indigo', 'teal', 'rose', 'amber', 'green', 'blue', 'violet', 'cyan', 'graphite', 'custom'];
+export const DEFAULT_CUSTOM_ACCENT = '#7c3aed';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -34,6 +35,7 @@ export function defaultSettings() {
   return {
     theme: 'system',
     accent: 'indigo',
+    accentCustom: DEFAULT_CUSTOM_ACCENT, // the free colour picked in Settings (used when accent === 'custom')
     weekStart: 1,
     timeFormat: prefers12h() ? '12' : '24',
     notifications: false,
@@ -55,9 +57,11 @@ export function defaultSettings() {
 }
 
 export const SWIPE_ACTIONS = ['details', 'missed', 'complete', 'edit', 'delete', 'off'];
+// v1.22.0 defaults: swipe right = Missed (outer) / Edit (inner), swipe left = Complete (outer) / Details (inner).
 export function defaultSwipe() {
-  return { right: { inner: 'complete', outer: 'details' }, left: { inner: 'edit', outer: 'missed' } };
+  return { right: { inner: 'edit', outer: 'missed' }, left: { inner: 'details', outer: 'complete' } };
 }
+const OLD_SWIPE = { right: { inner: 'complete', outer: 'details' }, left: { inner: 'edit', outer: 'missed' } }; // defaults up to v1.21.0
 /** Row swipe settings: each side's inner/outer action must be a known one, else the default. */
 export function normSwipe(v) {
   const def = defaultSwipe();
@@ -119,6 +123,14 @@ const migrations = {
   // to convert; the bump makes older apps (which would turn a no-goal habit into a check-off one and drop the late-done
   // fields) pause syncing instead of re-uploading the records.
   8: (data) => data,
+  // v9 → v10: profile setting `accentCustom` (the free accent colour, accent 'custom'; older apps would drop it, so
+  // syncing pauses on them) and new swipe-action defaults (#57). Swipe settings that are still exactly the old defaults
+  // (never changed) move to the new ones; anything the person changed stays.
+  9: (data) => {
+    const sw = data.settings?.swipe;
+    const same = isObj(sw) && ['right', 'left'].every((side) => isObj(sw[side]) && ['inner', 'outer'].every((pos) => sw[side][pos] === OLD_SWIPE[side][pos]));
+    return same ? { ...data, settings: { ...data.settings, swipe: defaultSwipe() } } : data;
+  },
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -400,6 +412,10 @@ export function normalize(data) {
   out.settings = { ...def.settings, ...(isObj(data.settings) ? data.settings : {}) };
   if (!['system', 'light', 'dark'].includes(out.settings.theme)) out.settings.theme = 'system';
   if (!ACCENT_IDS.includes(out.settings.accent)) out.settings.accent = 'indigo';
+  // The custom accent is a #rrggbb colour; a bad one falls back to the default colour (and 'custom' to Indigo).
+  const customOk = typeof out.settings.accentCustom === 'string' && /^#[0-9a-f]{6}$/i.test(out.settings.accentCustom);
+  out.settings.accentCustom = customOk ? out.settings.accentCustom.toLowerCase() : DEFAULT_CUSTOM_ACCENT;
+  if (out.settings.accent === 'custom' && !customOk) out.settings.accent = 'indigo';
   out.settings.notifications = !!out.settings.notifications;
   out.settings.onboarded = !!out.settings.onboarded;
   if (![0, 1].includes(out.settings.weekStart)) out.settings.weekStart = 1;

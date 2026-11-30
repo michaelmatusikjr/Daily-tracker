@@ -1,4 +1,5 @@
 // App bootstrap: routing, rendering, timers, PWA wiring.
+import { initSelectPickers } from './picker.js';
 import { load, subscribe, getState, getLoadFailure, resolveLoadFailure, onSaveError, onSaveOk, getActiveProfile, handleStorageEvent, pendingLegacy, resolveLegacy, legacyTargetProfile, isStorageOk } from './store.js';
 import { ctx } from './ctx.js';
 import { h, closeAllSheets, isSheetOpen, confirmDialog, toast, choose } from './ui.js';
@@ -327,6 +328,7 @@ ctx.go = (route) => {
 function init() {
   initNoZoom();
   initKeyboard();
+  initSelectPickers(); // #49: dropdowns open an app-styled list on touch screens
   // A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
   // The household (Google) redirect sign-in coming back: "#signin=CODE" is read and removed first, too.

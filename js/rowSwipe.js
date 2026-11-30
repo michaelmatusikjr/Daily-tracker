@@ -1,5 +1,6 @@
-// Swipe actions on task and habit rows (Today and Habits), like iOS Mail: swiping partway reveals the side's
-// two actions (inner, outer) as buttons; swiping all the way through runs the outermost one.
+// Swipe actions on task rows and Today's habit rows, a "lift-out" (v1.22): swiping lifts the row out of its slot toward you
+// and slides it level to the side; the side's two actions (inner, outer) rise like elevators in the slot, outer first.
+// A partial swipe holds them open; swiping all the way through runs the outermost one.
 // Which actions each side has is a profile setting (Settings › Swipe actions; settings.swipe).
 import { h, haptic, claimSwipe } from './ui.js';
 import { icon } from './icons.js';
@@ -12,7 +13,10 @@ import { openTaskForm, openHabitForm } from './forms.js';
 import { openTaskView } from './taskView.js';
 
 export const SWIPE_LABELS = { details: 'View details', missed: 'Mark missed', complete: 'Complete', edit: 'Edit', delete: 'Delete', off: 'Off' };
-const BTN_W = 76;       // one revealed button
+const SLOT_W = 74;      // one action well
+const GAP = 6;          // between wells
+const POP_PX = 28;      // the row has popped out after this much movement
+const LIFT = 0.07;      // ...to 1.07x size
 const START = 8;        // px before a touch counts as a swipe (or a scroll)
 const OPEN_AT = 40;     // px: letting go beyond this keeps the buttons open
 let openRow = null;     // { li, close(animate) }
@@ -65,27 +69,95 @@ export function attachRowSwipe(li, kind, id, k) {
  */
 export function makeSwipeable(li, actionsFor) {
   li.classList.add('swipe-row');
-  let sx = 0, sy = 0, base = 0, active = false, lock = null, dx = 0, side = null, acts = [], layer = null, dragged = false, wasOpen = false, lastMx = 0;
+  let sx = 0, sy = 0, base = 0, active = false, lock = null, dx = 0, side = null, acts = [], layer = null, dragged = false, wasOpen = false, lastMx = 0, raf = 0;
+  const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const back = (t) => { const c = 1.9; t -= 1; return 1 + t * t * ((c + 1) * t + c); }; // ease out with a small overshoot: the elevator settles
+  const openW = () => acts.length * SLOT_W + (acts.length - 1) * GAP + 4;
 
-  const setDx = (v, animate = false) => {
-    dx = v;
-    li.style.transition = animate ? 'transform .24s cubic-bezier(.2,.8,.2,1)' : 'none';
-    li.style.transform = v ? `translateX(${v}px)` : '';
-    if (layer) { layer.style.transition = animate ? 'width .24s cubic-bezier(.2,.8,.2,1)' : 'none'; layer.style.width = Math.abs(v) + 'px'; }
+  /** One elevator: its well rises (e 0 -> 1) from small and dark to full size, with a small overshoot. */
+  const rise = (w, e, x, wd) => {
+    if (!w) return;
+    w.shaft.style.left = x + 'px'; w.shaft.style.width = wd + 'px';
+    w.shaft.style.opacity = e > 0 ? clamp01(e * 4).toFixed(3) : '0';
+    w.shaft.style.pointerEvents = e >= 0.9 ? 'auto' : 'none';
+    const k = e <= 0 ? 0 : back(clamp01(e));
+    w.cell.style.transform = `scale(${(0.5 + 0.5 * k).toFixed(3)})`;
+    w.dim.style.opacity = (0.55 * (1 - clamp01(k))).toFixed(3);
   };
-  const dropLayer = () => { layer?.remove(); layer = null; li.classList.remove('swiping'); };
+  /**
+   * THE reveal animation (re-skin it here): v = signed offset of the row (negative = moved left).
+   * Lift-out: the row pops out in the first POP_PX (scale up, deep shadow), slides level; a recessed slot shows behind it
+   * and the wells rise outer first, then inner. Reduced motion: a plain slide with the wells already in place.
+   */
+  const render = (v) => {
+    dx = v;
+    if (!layer) return;
+    const W = li.offsetWidth, r = Math.abs(v), dir = v < 0 ? 1 : -1;
+    const calm = reduced();
+    const outerW = layer.wells[layer.wells.length - 1], innerW = layer.wells.length > 1 ? layer.wells[0] : null;
+    const commit = r > W * 0.55;
+    const pos = (i) => (dir === 1 ? W - (i + 1) * SLOT_W - i * GAP : i * (SLOT_W + GAP));
+    const pop = calm ? 0 : clamp01(r / POP_PX);
+    const scale = 1 + LIFT * pop;
+    li.style.transform = v ? `translateX(${v.toFixed(1)}px)${pop ? ` scale(${scale.toFixed(3)})` : ''}` : '';
+    // The slot and wells live inside the row but are counter-transformed so they stay put while it moves.
+    layer.el.style.transform = v ? `${pop ? `scale(${(1 / scale).toFixed(4)}) ` : ''}translateX(${(-v).toFixed(1)}px)` : '';
+    layer.lift.style.transform = `translateX(${v.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+    layer.lift.style.opacity = pop.toFixed(3);
+    layer.slot.style.opacity = calm ? '1' : pop.toFixed(3);
+    for (const w of layer.wells) rise(w, 0, 0, 0);
+    if (calm) { // plain slide: wells in place at full size
+      rise(innerW, commit ? 0 : 1, pos(1), SLOT_W);
+      if (commit) rise(outerW, 1, dir === 1 ? W - r : 0, r); else rise(outerW, 1, pos(0), SLOT_W);
+      return;
+    }
+    const eOut = (r - 14) / (SLOT_W * 0.9), eIn = (r - SLOT_W - GAP - 8) / (SLOT_W * 0.9);
+    rise(innerW, commit ? 0 : eIn, pos(1), SLOT_W);
+    if (commit) rise(outerW, 1, dir === 1 ? W - r : 0, r); else rise(outerW, eOut, pos(0), SLOT_W);
+  };
+  /** Move to `to` (signed px) with an eased tween; `done` runs at the end. */
+  const tweenTo = (to, ms, done) => {
+    cancelAnimationFrame(raf);
+    const from = dx, t0 = performance.now();
+    if (!li.isConnected || from === to) { render(to); done?.(); return; }
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / ms), e = 1 - (1 - k) ** 3;
+      render(from + (to - from) * e);
+      if (k < 1) raf = requestAnimationFrame(step); else done?.();
+    };
+    raf = requestAnimationFrame(step);
+  };
+  const dropLayer = () => {
+    cancelAnimationFrame(raf);
+    layer?.el.remove(); layer = null;
+    li.classList.remove('swiping');
+    li.style.transform = '';
+    for (const p of ['--sw-bg', '--sw-bg-img', '--sw-border', '--sw-bw', '--sw-radius', '--sw-shadow']) li.style.removeProperty(p);
+  };
   const buildLayer = (s) => {
     dropLayer();
     side = s; acts = actionsFor(s);
     if (!acts.length) return false;
-    // The outermost action sits at the row's far edge: last in [inner, outer] order on the right side of the row.
-    const order = s === 'left' ? acts : [...acts].reverse();
-    layer = h(`div.swipe-under.side-${s}`, order.map((a) => h(`button.sw-btn.sw-${a.name}${a === acts[acts.length - 1] ? '.sw-outer' : ''}`, {
-      type: 'button', 'aria-label': `${a.label}`,
-      onclick: (e) => { e.stopPropagation(); finish(a); },
-    }, icon(a.icon, { size: 22 }), h('span', a.label))));
+    // The row's own card look moves to li::after while swiping (css), so the slot can sit behind it.
+    const cs = getComputedStyle(li);
+    li.style.setProperty('--sw-bg', cs.backgroundColor); li.style.setProperty('--sw-bg-img', cs.backgroundImage);
+    li.style.setProperty('--sw-border', `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`); li.style.setProperty('--sw-bw', cs.borderTopWidth);
+    li.style.setProperty('--sw-radius', cs.borderRadius); li.style.setProperty('--sw-shadow', cs.boxShadow);
+    const slot = h('div.sw-slot'), lift = h('div.sw-lift');
+    const wells = acts.map((a) => {
+      const dim = h('span.sw-dim');
+      const cell = h(`button.sw-btn.sw-${a.name}${a === acts[acts.length - 1] ? '.sw-outer' : ''}`, {
+        type: 'button', 'aria-label': `${a.label}`,
+        onclick: (e) => { e.stopPropagation(); finish(a); },
+      }, icon(a.icon, { size: 22 }), h('span', a.label), dim);
+      return { shaft: h('div.sw-shaft', cell), cell, dim, act: a };
+    });
+    // DOM order = left-to-right order on screen (outermost at the row's far edge)
+    const el = h(`div.swipe-under.side-${s}`, slot, lift, (s === 'left' ? wells : [...wells].reverse()).map((w) => w.shaft));
+    layer = { el, slot, lift, wells };
     li.classList.add('swiping');
-    li.append(layer);
+    li.append(el);
     return true;
   };
   /** Run an action and put the row back. */
@@ -97,15 +169,15 @@ export function makeSwipeable(li, actionsFor) {
     if (openRow?.li === li) openRow = null;
     document.removeEventListener('touchstart', outside, true);
     window.removeEventListener('scroll', onScroll);
-    if (!li.isConnected || !animate) { setDx(0); dropLayer(); base = 0; return; }
-    setDx(0, true); base = 0;
-    setTimeout(() => { if (dx === 0) dropLayer(); }, 260);
+    base = 0;
+    if (!li.isConnected || !animate || !layer) { cancelAnimationFrame(raf); dx = 0; dropLayer(); return; }
+    tweenTo(0, 240, () => { if (dx === 0) dropLayer(); });
   }
   const outside = (e) => { if (!li.contains(e.target)) close(true); };
   const onScroll = () => close(true);
   const settleOpen = () => {
-    const w = acts.length * BTN_W * (dx < 0 ? -1 : 1);
-    setDx(w, true); base = w;
+    const w = openW() * (dx < 0 ? -1 : 1);
+    tweenTo(w, 240); base = w;
     openRow = { li, close };
     document.addEventListener('touchstart', outside, { capture: true, passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -119,6 +191,7 @@ export function makeSwipeable(li, actionsFor) {
     wasOpen = openRow?.li === li; lastMx = 0;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; active = true;
     if (!(openRow?.li === li)) base = 0;
+    cancelAnimationFrame(raf);
   }, { passive: true });
 
   li.addEventListener('touchmove', (e) => {
@@ -133,14 +206,14 @@ export function makeSwipeable(li, actionsFor) {
     const want = base + mx;
     const s = want > 0 ? 'right' : want < 0 ? 'left' : side;
     if (s !== side || !layer) {
-      if (!s || !buildLayer(s)) { setDx(0); dropLayer(); side = null; return; } // no actions that way: leave the gesture to the page
+      if (!s || !buildLayer(s)) { dx = 0; dropLayer(); side = null; return; } // no actions that way: leave the gesture to the page
     }
     claimSwipe();
     dragged = true;
     if (e.cancelable) e.preventDefault();
     const max = li.offsetWidth - 4;
     // Dragging back across the middle switches sides (or none).
-    setDx(Math.max(-max, Math.min(max, want)));
+    render(Math.max(-max, Math.min(max, want)));
   }, { passive: false });
 
   const end = () => {
@@ -150,12 +223,11 @@ export function makeSwipeable(li, actionsFor) {
     if (wasOpen && ((side === 'right' && lastMx < -START) || (side === 'left' && lastMx > START))) { close(true); return; }
     const abs = Math.abs(dx);
     const w = li.offsetWidth;
-    const full = abs >= Math.max(acts.length * BTN_W + 24, w * 0.5);
+    const full = abs >= Math.max(openW() + 24, w * 0.5);
     if (full) {
       const a = acts[acts.length - 1]; // the outermost action
       haptic(12);
-      setDx(dx < 0 ? -w : w, true);
-      setTimeout(() => finish(a), 200);
+      tweenTo(dx < 0 ? -w : w, 220, () => finish(a));
     } else if (abs >= OPEN_AT) settleOpen();
     else close(true);
   };

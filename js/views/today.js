@@ -70,6 +70,23 @@ export function markTipSeen() {
  * Only one watch exists at a time (each render replaces the previous one); null stops watching.
  */
 let stopWatch = null;
+/**
+ * Smooth open/close of the pull-down calendar (#50): the header's height eases between its old and new size
+ * (~250 ms) while the new contents fade in; skipped under prefers-reduced-motion.
+ */
+const CAL_MS = 250;
+function animateHead(head, from) {
+  try {
+    if (!from || !head.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = head.offsetHeight;
+    if (Math.abs(to - from) < 4) return;
+    head.style.overflow = 'hidden';
+    const done = () => { head.style.overflow = ''; };
+    const a = head.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: CAL_MS, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    a.onfinish = done; a.oncancel = done;
+  } catch { /* animation is cosmetic */ }
+}
+
 function watchCal(close) {
   stopWatch?.(); stopWatch = null;
   if (!close) return;
@@ -146,9 +163,9 @@ export function renderToday() {
     const m = ctx.ui.calMonth || monthStart(k);
     const shift = (n) => { ctx.ui.calMonth = addMonths(m, n); fillCal(); };
     calPanel.replaceChildren(
-      monthNav(m, { onMonth: shift, onToday: () => { ctx.ui.calOpen = false; ctx.ui.calMonth = monthStart(today); ctx.setDate(today); } }),
+      monthNav(m, { onMonth: shift, onToday: () => { ctx.ui.calMonth = monthStart(today); closeAndGo(today); } }),
       // A tapped day closes the calendar; the strip then shows that day's week with the day selected.
-      monthGrid(st, m, { selected: k, onPick: (d) => { ctx.ui.calOpen = false; ctx.setDate(d); }, onMonth: shift }));
+      monthGrid(st, m, { selected: k, onPick: (d) => closeAndGo(d), onMonth: shift }));
   };
   const applyCal = () => {
     const open = !!ctx.ui.calOpen;
@@ -160,9 +177,13 @@ export function renderToday() {
   const setCal = (open) => {
     if (!!ctx.ui.calOpen === open) return;
     ctx.ui.calOpen = open;
+    const from = head.offsetHeight;
     if (open) { ctx.ui.calMonth = monthStart(k); fillCal(); }
     applyCal();
+    animateHead(head, from);
   };
+  // Closing that re-renders the page (a picked day, the Today chips): the new header animates from the old height.
+  const closeAndGo = (d) => { ctx.ui.calAnimFrom = head.offsetHeight; ctx.ui.calOpen = false; ctx.setDate(d); };
   // Pull down on the strip (or its handle) to open; pull up on the calendar to close.
   const pull = (el, onPull) => {
     let y0 = null, x0 = 0;
@@ -181,7 +202,7 @@ export function renderToday() {
     // With the "Today" chip showing, narrow screens get a short date (swapped in CSS).
     title: [h('span.title-long', fmtDateLong(k)), !isToday ? h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' })) : null],
     actions: [
-      !isToday ? h('button.chip-btn', { type: 'button', onclick: () => { ctx.ui.calOpen = false; ctx.setDate(today); } }, 'Today') : null,
+      !isToday ? h('button.chip-btn', { type: 'button', onclick: () => closeAndGo(today) }, 'Today') : null,
       iconBtn('chevronLeft', 'Previous day', () => ctx.setDate(addDays(k, -1))),
       iconBtn('chevronRight', 'Next day', () => ctx.setDate(addDays(k, 1))),
     ],
@@ -190,6 +211,7 @@ export function renderToday() {
   root.append(head);
   if (ctx.ui.calOpen) fillCal();
   applyCal();
+  if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
   const tip = settingsTip();
   if (tip) root.append(tip);
   root.append(weatherSlot(k));

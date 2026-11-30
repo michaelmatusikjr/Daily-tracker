@@ -673,10 +673,12 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 49. Dropdowns match the app's look and feel
 - **What:** Every dropdown/select in the app should be styled like the rest of the app.
 - **Added:** 2026-11-30 (feedback #3)
+- **Shipped:** v1.22.0 (2026-11-30). Every `select.input` has an accent caret and the app's input look; on touch screens a tap opens an app-styled list in a sheet (`js/picker.js`, `initSelectPickers`), while the native `<select>` stays the source of truth (keyboard, screen readers, desktop mouse, existing handlers; #48 blur kept).
 
 ### 50. Smooth calendar expand/collapse
 - **What:** Animate the calendar expansion in and out smoothly.
 - **Added:** 2026-11-30 (feedback #4)
+- **Shipped:** v1.22.0 (2026-11-30). The header's height eases between sizes (~250 ms, `animateHead` in `js/views/today.js`); closing through a re-render (picked day, Today chips) animates the new header from the old height; no animation under `prefers-reduced-motion`.
 
 ### 51. Settings sheet overhaul
 - **What:** Rearrange Settings to be more usable: tabs, collapsible sections, sub-sheets behind buttons or compact layouts. Put settings where they make sense (e.g. workout settings linked from the Workouts page). Things needed only once should not sit prominently at the top. Settings that aren't obvious get a small tappable ⓘ that opens an explanation modal.
@@ -708,11 +710,13 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **What:** Add an option for a custom accent colour.
 - **Decided (user, 2026-11-30):** ready-made colours (checked for light and dark mode) **plus** a free colour picker.
 - **Added:** 2026-11-30 (feedback #10)
+- **Shipped:** v1.22.0 (2026-11-30). Settings › Appearance: 9 ready-made colours (added Violet, Cyan, Graphite, all readable in light and dark) plus a free colour picker. `settings.accent = 'custom'` + `settings.accentCustom` (`#rrggbb`); light/dark shades derived in `js/theme.js` `deriveAccent` (>= 4.5:1 for white text on the light accent, >= 5:1 against the dark surface for the dark accent). Bad hex/ids fall back safely. Schema 10 (migration 9→10).
 
 ### 57. Swipe-action settings mockup and new defaults
 - **What:** Show a mockup of a line item with the two swipe actions on each side; tapping one lets you change its action. Defaults: outer swipe right = mark missed; outer swipe left = complete. Remove swipe actions from the Habits page.
 - **Decided (user, 2026-11-30, mockup review):** inner swipe defaults: swipe right inner = Edit, swipe left inner = Details (outer: right = Missed, left = Complete).
 - **Added:** 2026-11-30 (feedback #11)
+- **Shipped:** v1.22.0 (2026-11-30). Settings › Swipe actions is a mockup row with the four buttons (a native select laid over each, so a tap opens the action list); swipe actions removed from the Habits tab (Today rows only). Migration 9→10: swipe settings still exactly the old defaults become the new ones; changed ones are kept.
 
 ### 58. Pull down at top does nothing
 - **What:** Swiping down from the top of the page should do nothing; nothing moves.
@@ -727,6 +731,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 60. Avatar photo gets habit-icon features
 - **What:** Avatar photos allow Genmoji etc. like habit icons. For both avatars and habit icons, scale, rotate and position emoji/Genmoji the way an uploaded image can be.
 - **Added:** 2026-11-30 (feedback #14)
+- **Shipped:** v1.22.0 (2026-11-30). Avatars: a "Use image / Genmoji" panel (paste Genmoji, emoji or image) like habit icons, plus Scale / rotate for an emoji or photo avatar. Habit form: Scale / rotate for emoji, Genmoji and photo icons. An adjusted emoji is stored as a small PNG icon (the emoji text stays as the fallback) and an adjusted avatar emoji is baked onto its colour as a JPEG photo avatar. One editor: `js/cropper.js`.
 
 ### 61. Counted-habit circle fill is wrong
 - **What:** On counted habits the circles fill oddly: sharp edges sometimes go outside the circle, it doesn't look like a pie slice, and part of the border is filled while another part is dimmed.
@@ -757,6 +762,8 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 66. Page-peel swipe animation
 - **What:** Replace the slide animation with a page peel, like turning a page, that reveals the swipe actions.
 - **Added:** 2026-11-30 (feedback #20)
+- **Decided (user, 2026-11-30, prototype review) – replaces the "page peel" idea:** a **lift-out** swipe. The row pops toward you (scale 1.07 over the first ~28 px, deeper shadow) and slides level sideways (no rotation, no arc). A recessed slot shows behind it; the two actions sit in darker wells and rise like elevators (scale 0.5 → 1 with a small overshoot, dark overlay fading), outer first, then inner. A short swipe holds open; past halfway the outer action widens to fill the slot and the row slides away, then it fires. `prefers-reduced-motion`: plain slide.
+- **Shipped:** v1.22.0 (2026-11-30). One `render()` in `js/rowSwipe.js` holds the whole reveal (transform/opacity only; the row's card look moves to `li::after` while swiping, the slot/wells are counter-transformed so they stay put). Open width 158 px, wells 74 px.
 
 ### 67. Some reminders show generic text
 - **What:** Some notifications still arrive with generic reminder text instead of the detailed text, even without 'hide reminder text'. Probably habits made before reminders were encrypted. Investigate and fix.
@@ -782,6 +789,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 70. Pinch-to-scale and two-finger rotate for images
 - **What:** Avatar and habit-icon images shouldn't rotate in 90° steps only. Support pinch to scale and two-finger rotate, also when editing an existing image.
 - **Added:** 2026-11-30 (feedback #24)
+- **Shipped:** v1.22.0 (2026-11-30). The editor takes any rotation (two-finger twist, Angle slider, shift+wheel, plus the 90° button) and pinch scale, for new and for existing images (a stored icon/avatar is edited again from its stored image). Transparent images/emoji can be scaled below the frame (min 0.4×).
 
 ### 71. Sticky tab menu scrolls after the app stays open all night
 - **What:** After the app was open overnight, the sticky tab menu began scrolling with the page when reopened (user has a screenshot).
