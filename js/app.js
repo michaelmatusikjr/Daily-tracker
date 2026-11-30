@@ -14,6 +14,7 @@ import { renderJournal } from './views/journal.js';
 import { renderSettings } from './views/settings.js';
 import { openQuickAdd, openHabitForm } from './forms.js';
 import { showOnboarding, startFirstRun, startInviteFlow } from './onboarding.js';
+import { initWhatsNew } from './whatsNew.js';
 import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
 import { captureSignInFromUrl, householdAvailable } from './household.js';
 import { resumeGoogleRedirect } from './account.js';
@@ -470,6 +471,7 @@ function init() {
   else if (!getState().settings.onboarded) startFirstRun();
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
+  initWhatsNew();
   registerSW();
   initPush();
   initSync();

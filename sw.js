@@ -16,6 +16,7 @@ const SHELL = [
   './js/logic.js',
   './js/notify.js',
   './js/onboarding.js',
+  './js/whatsNew.js',
   './js/invites.js',
   './js/setup.js',
   './js/platform.js',

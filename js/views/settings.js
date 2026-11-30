@@ -9,6 +9,7 @@ import { todayKey } from '../dates.js';
 import { notifySupported, requestPermission, showNotification, reschedule } from '../notify.js';
 import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
 import { showOnboarding } from '../onboarding.js';
+import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, activeReminders, blockedHelp } from '../reminders.js';
 import { setWorkoutHabit, setWeatherUnits } from '../actions.js';
@@ -203,6 +204,10 @@ export function renderSettings() {
     h('div.set-actions',
       h('button.btn.ghost', { type: 'button', onclick: () => showOnboarding() }, icon('sparkles', { size: 18 }), 'Show welcome tour'),
       h('button.btn.danger-ghost.wrap', { type: 'button', onclick: resetAll }, icon('trash', { size: 18 }), `Reset ${profile.name}’s data`))));
+
+  root.append(group('What’s new',
+    h('p.set-desc.pad', 'What changed in each version of Daily Tracker.'),
+    h('div.set-actions', h('button.btn.secondary', { id: 'whatsnew-open', type: 'button', onclick: () => openReleaseNotes() }, icon('sparkles', { size: 18 }), 'What’s new'))));
 
   root.append(h('footer.about',
     h('p', h('b', 'Daily Tracker'), ` · version ${APP_VERSION}`),

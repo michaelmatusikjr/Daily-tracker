@@ -1724,3 +1724,41 @@ html, body { overscroll-behavior-y: none; }
 @keyframes uncheckFill { from { background: var(--c); border-color: var(--c); } to { background: transparent; } }
 @keyframes checkOut { from { opacity: 1; transform: scale(1); color: #fff; } to { opacity: 0; transform: scale(.4); } }
 @media (prefers-reduced-motion: reduce) { .habit-check.uncheck, .habit-check.uncheck svg { animation: none; } }
+
+/* What's new tour + snips (js/whatsNew.js). Snips use the app's own classes, so light/dark and the accent follow. */
+.wn-card { justify-content: flex-start; gap: var(--s2); }
+.wn-badge { align-self: center; font-size: 12px; font-weight: 760; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text, var(--accent)); }
+.wn-badge.k-change { background: color-mix(in srgb, var(--warn, #f59e0b) 18%, transparent); color: var(--text-2); }
+.wn-badge.k-fixes { background: var(--surface-3); color: var(--text-2); }
+.wn-badge.small { margin-left: 6px; font-size: 10px; padding: 1px 7px; vertical-align: 1px; }
+.snip { position: relative; width: min(320px, 100%); min-height: 150px; margin: var(--s3) auto var(--s3); display: flex; flex-direction: column; justify-content: center; gap: var(--s2); text-align: left; pointer-events: none; }
+.snip-icon { align-items: center; color: var(--accent); }
+.snip .habit-row { box-shadow: var(--shadow-sm); }
+.snip .habit-sub { white-space: nowrap; }
+.snip .counter-pad.snip-pad { position: absolute; right: 0; top: 88px; z-index: 1; animation: none; }
+.snip-circle { display: grid; place-items: center; }
+.snip-finger { width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--text) 25%, transparent); opacity: 0; }
+.snip-pad { opacity: 0; transform: translateY(-6px) scale(.96); }
+.wn-fixes { text-align: left; margin: var(--s2) 0 0; padding-left: 1.2em; max-width: 34ch; color: var(--text-2); font-size: 15px; display: flex; flex-direction: column; gap: 6px; }
+/* animations run only while their card is the visible one */
+.wn-card.active .snip-finger { animation: snipFinger 4s ease-in-out infinite; }
+.wn-card.active .snip-pad { animation: snipPad 4s ease-in-out infinite; }
+.wn-card.active .snip-plus { animation: snipPlus 4s ease-in-out infinite; }
+.wn-card.active .snip-in { animation: snipIn .6s var(--ease) both; }
+.wn-card.active .snip-in.d2 { animation-delay: .35s; }
+@keyframes snipFinger { 0%, 12% { opacity: 0; transform: scale(1.6); } 25%, 55% { opacity: 1; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes snipPad { 0%, 35% { opacity: 0; transform: translateY(-6px) scale(.96); } 45%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px) scale(.96); } }
+@keyframes snipPlus { 0%, 60% { background: color-mix(in srgb, var(--c) 16%, transparent); } 68%, 78% { background: var(--c); color: #fff; } 90%, 100% { background: color-mix(in srgb, var(--c) 16%, transparent); } }
+@keyframes snipIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* Without motion: the final state, no animation (the pad is simply shown next to the circle). */
+@media (prefers-reduced-motion: reduce) {
+  .wn-card .snip-finger, .wn-card .snip-pad, .wn-card .snip-plus, .wn-card .snip-in { animation: none !important; }
+  .snip-pad { opacity: 1; transform: none; }
+}
+/* Settings > What's new */
+.wn-notes { display: flex; flex-direction: column; gap: var(--s5); padding-bottom: var(--s3); }
+.wn-rel-title { font-size: 17px; font-weight: 760; margin: 0 0 var(--s1); display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
+.wn-rel-date { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.wn-rel-text { margin: 0; color: var(--text-2); }
+.wn-rel-list { margin: var(--s1) 0 0; padding-left: 1.2em; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
+.wn-rel-sub { margin: var(--s3) 0 0; font-weight: 700; font-size: 13px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }

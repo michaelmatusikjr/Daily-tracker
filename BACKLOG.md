@@ -172,6 +172,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
   - Each release from now on adds its entries + snips (release-workflow step in CLAUDE.md); older releases stay as text only in Settings.
 - **v1.20.0 content:** snips for (1) counted habits: press and hold the circle for the −/+ pad (the − button is gone), (2) new tour habits Morning prayer (by 9 AM) and Evening prayer (by 11:59 PM). Fixes list: the other Release 1 items (48, 52, 58, 59, 61, 63, 64, 65, 71, 74) in plain words.
 - **Added:** 2026-11-30
+- **Shipped:** v1.20.0 (2026-11-30). Data and "How to add a release" in `js/whatsNew.js`; seen version in localStorage `dailyTracker:whatsNewSeen` (per device); tests `t58`. Browser automation skips the automatic tour unless localStorage `dailyTracker:whatsNewTest` is set.
 
 ## Done
 

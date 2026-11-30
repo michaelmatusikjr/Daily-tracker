@@ -1,0 +1,163 @@
+// What's new: the release list (data), the snip builders (small animated illustrations) and the tour.
+//
+// ============ HOW TO ADD A RELEASE (do this in every release; it is only a data edit) ============
+// 1. Add a new object at the TOP of RELEASES below (newest first):
+//      { version: '1.21.0', date: '2026-12-05',
+//        items: [ { kind: 'feature', title: 'Short title', text: 'One plain sentence, no jargon.', snip: 'holdPad' } ],
+//        fixes: [ 'Plain-words bug fix.', 'Another fix.' ] }
+//    - kind is 'feature' (brand new), 'change' (works differently now) or 'look' (new look). Label shown automatically.
+//    - snip is optional: the id of a builder in SNIPS (see below). No snip = card with an icon only.
+//    - items may be [] and fixes may be [] (a release with neither is silent: no tour, notes still listed).
+//    - Only the NEWEST release is toured automatically; older ones stay as text in Settings > What's new.
+// 2. Need a new illustration? Add one function to SNIPS: it returns a DOM element built with h(), using the
+//    app's own classes (.habit-row, .emoji-bubble, .habit-check ...) and `--c` for colours (never hard-coded
+//    colours, so light/dark and the accent follow). Put its keyframes in css/styles.css under "What's new snips",
+//    and make them stop under `@media (prefers-reduced-motion: reduce)` (show the final state instead).
+// 3. Bump VERSION in sw.js and APP_VERSION in js/store.js as usual. The tour shows once per device when
+//    APP_VERSION is newer than the version stored in localStorage `dailyTracker:whatsNewSeen`.
+// =======================================================================================================
+import { h, openSheet, reducedMotion, isSheetOpen } from './ui.js';
+import { icon } from './icons.js';
+import { APP_VERSION, getState } from './store.js';
+import { fmtDateShort } from './dates.js';
+
+export const RELEASES = [
+  { version: '1.20.0', date: '2026-11-30',
+    items: [
+      { kind: 'change', title: 'Counted habits: press and hold', text: 'Press and hold the circle of a counted habit (like glasses of water) to get − and + buttons. The small − button is gone from the row.', snip: 'holdPad' },
+      { kind: 'change', title: 'New tour habits', text: 'The example habits are now Morning prayer (by 9 AM) and Evening prayer (by 11:59 PM).', snip: 'prayers' },
+    ],
+    fixes: [
+      'Habits with a time show it once, not twice.',
+      'Long habit names and units wrap instead of being cut off.',
+      'Dots on the ring and other small layout polish on Today and Habits.',
+      'The tour no longer adds a Morning stretch habit.',
+    ] },
+  { version: '1.0.0', date: null, label: 'Initial release', summary: 'Everything from the first version up to 1.19.0: tasks, habits, workouts and records, journal, calendar, stats, profiles, reminders, accounts with end-to-end encrypted sync, and photos on tasks.', items: [], fixes: [] },
+];
+
+const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
+const SEEN_KEY = 'dailyTracker:whatsNewSeen';
+
+// ---- Snips: tiny live illustrations from the app's own pieces. Animated by CSS (styles.css, "What's new snips"). ----
+const habitRow = (emoji, name, sub, right, c = 'var(--accent)') =>
+  h('div.habit-row', { style: { '--c': c } },
+    h('div.habit-row-main', h('span.emoji-bubble', emoji), h('div.habit-row-text', h('span.habit-name', name), h('span.habit-sub', sub))),
+    right);
+export const SNIPS = {
+  holdPad: () => h('div.snip.snip-hold', { 'aria-hidden': 'true' },
+    habitRow('💧', 'Water', '3 of 8 glasses', h('span.habit-check.snip-circle', h('span.snip-finger')), '#0ea5e9'),
+    h('div.counter-pad.snip-pad', { style: { '--c': '#0ea5e9' } },
+      h('span.cp-btn.snip-minus', '−'), h('span.cp-value', '3'), h('span.cp-btn.snip-plus', '+'))),
+  prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
+    h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
+    h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),
+};
+
+const cardArt = (it) => (it.snip && SNIPS[it.snip] ? SNIPS[it.snip]() : h('div.snip.snip-icon', { 'aria-hidden': 'true' }, icon('sparkles', { size: 40 })));
+
+/** The release the tour is about (newest with something to show), or null. */
+export const tourRelease = () => RELEASES.find((r) => r.version === APP_VERSION && (r.items.length || r.fixes.length)) || null;
+
+/** The What's new tour for one release: swipeable cards (one per item, then the fixes), skippable. */
+export function showWhatsNewTour(release = tourRelease(), { onClose = null } = {}) {
+  if (!release || document.querySelector('.onboarding')) return;
+  const prevFocus = document.activeElement;
+  const cards = release.items.map((it) => ({ badge: KINDS[it.kind] || 'New', badgeKind: it.kind, art: cardArt(it), title: it.title, text: it.text }));
+  if (release.fixes.length) cards.push({ badge: 'Fixes', badgeKind: 'fixes', art: h('div.snip.snip-icon', { 'aria-hidden': 'true' }, icon('check', { size: 40 })), title: 'Bug fixes', list: release.fixes });
+  const track = h('div.ob-track', { tabindex: '-1' });
+  const dots = h('div.ob-dots', { role: 'tablist', 'aria-label': 'Tour steps' });
+  cards.forEach((c, i) => {
+    track.append(h('section.ob-slide.wn-card', { 'aria-roledescription': 'slide', 'aria-label': `${i + 1} of ${cards.length}` },
+      h('span.wn-badge', { class: 'k-' + c.badgeKind }, c.badge),
+      c.art,
+      h('h2.ob-title', c.title),
+      c.text ? h('p.ob-text', c.text) : null,
+      c.list ? h('ul.wn-fixes', c.list.map((f) => h('li', f))) : null));
+    dots.append(h('button.ob-dot', { type: 'button', role: 'tab', 'aria-label': `Go to card ${i + 1}`, onclick: () => goTo(i) }));
+  });
+  const current = () => Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+  const goTo = (i) => track.scrollTo({ left: i * track.clientWidth, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const next = h('button.btn.primary.ob-next', { type: 'button', onclick: () => (current() < cards.length - 1 ? goTo(current() + 1) : close()) }, 'Next');
+  const skip = h('button.btn.ghost.ob-skip', { type: 'button', onclick: () => close() }, 'Skip');
+  const root = h('div.onboarding.ob-whatsnew', { role: 'dialog', 'aria-modal': 'true', 'aria-label': `What’s new in ${release.version}` },
+    h('div.ob-panel',
+      h('div.ob-top', h('span.ob-brand', icon('sparkles', { size: 16 }), `What’s new in ${release.version}`), skip),
+      track,
+      h('div.ob-foot', dots, next)));
+  function sync() {
+    const c = current();
+    [...dots.children].forEach((d, i) => d.setAttribute('aria-selected', String(i === c)));
+    next.textContent = c === cards.length - 1 ? 'Done' : 'Next';
+    [...track.children].forEach((s, i) => s.classList.toggle('active', i === c)); // snips restart their animation when shown
+  }
+  track.addEventListener('scroll', () => requestAnimationFrame(sync), { passive: true });
+  function onKey(e) {
+    if (e.key === 'Tab') {
+      const f = [...root.querySelectorAll('button')].filter((x) => x.offsetParent !== null);
+      const first = f[0], last = f[f.length - 1];
+      if (!root.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      return;
+    }
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowRight') goTo(Math.min(cards.length - 1, current() + 1));
+    if (e.key === 'ArrowLeft') goTo(Math.max(0, current() - 1));
+  }
+  document.addEventListener('keydown', onKey);
+  const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
+  behind.forEach((el) => el.setAttribute('inert', ''));
+  function close() {
+    behind.forEach((el) => el.removeAttribute('inert'));
+    document.removeEventListener('keydown', onKey);
+    root.classList.remove('show');
+    setTimeout(() => root.remove(), 250);
+    if (prevFocus && document.contains(prevFocus)) prevFocus.focus?.();
+    onClose?.();
+  }
+  document.body.append(root);
+  requestAnimationFrame(() => { root.classList.add('show'); sync(); next.focus(); });
+}
+
+/** Settings › What's new: every release's text, newest first, plus Replay tour. */
+export function openReleaseNotes() {
+  const entry = (r) => h('section.wn-rel',
+    h('h3.wn-rel-title', r.label || `Version ${r.version}`, r.date ? h('span.wn-rel-date', fmtDateShort(r.date)) : null),
+    r.summary ? h('p.wn-rel-text', r.summary) : null,
+    r.items.length ? h('ul.wn-rel-list', r.items.map((it) => h('li', h('b', it.title), ' – ', it.text, h('span.wn-badge.small', { class: 'k-' + it.kind }, KINDS[it.kind] || 'New')))) : null,
+    r.fixes.length ? h('div.wn-rel-fixes', h('p.wn-rel-sub', 'Fixes'), h('ul.wn-rel-list', r.fixes.map((f) => h('li', f)))) : null);
+  const tour = tourRelease();
+  const sheet = openSheet({
+    title: 'What’s new', cls: 'wn-sheet',
+    content: h('div.wn-notes', RELEASES.map(entry)),
+    footer: tour ? h('button.btn.primary.block', { type: 'button', onclick: () => { sheet.close(); setTimeout(() => showWhatsNewTour(tour), 300); } }, icon('sparkles', { size: 18 }), 'Replay tour') : null,
+  });
+  return sheet;
+}
+
+// ---- Automatic showing: once per device after an update ----
+const readSeen = () => { try { return localStorage.getItem(SEEN_KEY); } catch { return null; } };
+const writeSeen = (v) => { try { localStorage.setItem(SEEN_KEY, v); } catch { /* ignore */ } };
+
+/**
+ * Called once at app start. A brand-new install (onboarding not done) just records the version, silently.
+ * An update shows the tour once the app is idle (no welcome tour, sign-in/setup gate or sheet open), then records it.
+ * Browser automation (navigator.webdriver) skips it unless localStorage `dailyTracker:whatsNewTest` is set, so
+ * older test suites that seed data without the key are not covered by the tour.
+ */
+export function initWhatsNew() {
+  if (readSeen() === APP_VERSION) return;
+  if (!getState().settings.onboarded) { if (readSeen() === null) writeSeen(APP_VERSION); return; }
+  const tour = tourRelease();
+  if (!tour) { writeSeen(APP_VERSION); return; }
+  try { if (navigator.webdriver && !localStorage.getItem('dailyTracker:whatsNewTest')) return; } catch { /* ignore */ }
+  const tick = () => {
+    if (readSeen() === APP_VERSION) return;
+    if (!getState().settings.onboarded) { writeSeen(APP_VERSION); return; } // reset/sign-in flow in between: treat as fresh
+    if (document.querySelector('.onboarding') || isSheetOpen() || document.hidden || document.querySelector('.counter-pad')) { setTimeout(tick, 1000); return; }
+    writeSeen(APP_VERSION);
+    showWhatsNewTour(tour);
+  };
+  setTimeout(tick, 1200);
+}
