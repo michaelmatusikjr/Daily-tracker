@@ -166,7 +166,10 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     assert(lab.join() === 'missed,edit,details,complete', 'D1 new defaults: right = Missed (outer) + Edit, left = Complete (outer) + Details: ' + lab.join());
     const order = await p.evaluate(() => [...document.querySelectorAll('.swm-line .swm-btn')].map((b) => b.querySelector('.swm-label').textContent));
     assert(order.join() === 'Missed,Edit,Details,Complete' && await p.locator('.swm-row').count() === 1, 'D2 mockup shows the four buttons around a sample row: ' + order.join());
-    await shot(p, 'r3-swipe-mockup-light');
+    if (SHOTS) {
+      await p.evaluate(() => document.querySelector('.swipe-mock').scrollIntoView({ block: 'center' })); await p.waitForTimeout(200);
+      await shot(p, 'r3-swipe-mockup-light');
+    }
     await p.selectOption('.swm-btn select[data-side="right"][data-pos="inner"]', 'delete'); await p.waitForTimeout(400);
     assert((await stored(p)).settings.swipe.right.inner === 'delete' && (await p.textContent('.swm-line .swm-btn:nth-child(2) .swm-label')) === 'Delete' || (await p.textContent('.swm-side.right .swm-btn:nth-child(2) .swm-label')) === 'Delete', 'D3 choosing an action saves it and updates the mockup');
     await p.selectOption('.swm-btn select[data-side="right"][data-pos="inner"]', 'edit'); await p.waitForTimeout(300);
