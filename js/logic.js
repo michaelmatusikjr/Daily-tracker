@@ -135,7 +135,7 @@ export function taskDefaultReminder(state, time) {
 
 /** Minutes before the target to warn about a habit (0 = no warning): its own setting, else the profile default. */
 export function habitWarnMinutes(state, h) {
-  if (!h.target) return 0;
+  if (!h.target || isNoGoal(h)) return 0;
   const w = Number.isInteger(h.warn) ? h.warn : (state.settings?.habitWarnDefault ?? 30);
   return w > 0 ? w : 0;
 }

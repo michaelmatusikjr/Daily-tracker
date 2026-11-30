@@ -26,6 +26,8 @@ const HEALTH_MAX_AGE = 2 * 3600000; // a health result older than this no longer
 // rules stored on the server before the reminder text was encrypted (1.18.0) have no readable text and fire a generic
 // "Reminder"; the server only fixes them when the device sends the schedule again.
 const RESEAL_VERSION = 1;
+const SYNC_WAIT_MS = 20000, SYNC_TIMEOUT_MS = 60000;
+const STALE_AFTER = 36 * 3600000; // an upload older than this no longer counts as "the server has my schedule"
 
 // ---------- persisted state ----------
 function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } }
@@ -156,7 +158,7 @@ export function pushCoversReminders() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   const s = loadState();
   const h = s.health;
-  return !!(s.on && pushConfigured() && s.lastOk && !s.pending && !s.error && !s.overLimit
+  return !!(s.on && pushConfigured() && s.lastOk && Date.now() - s.lastOk < STALE_AFTER && !s.pending && !s.error && !s.overLimit
     && h && Date.now() - h.at < HEALTH_MAX_AGE && !healthProblem(h));
 }
 
@@ -173,6 +175,7 @@ export function pushStatus() {
   if (Notification.permission === 'denied') return { kind: 'blocked', text: `Notifications are blocked – closed-app reminders can’t appear. ${blockedHelp()}` };
   if (s.pending && !navigator.onLine) return { kind: 'offline', text: 'Waiting to sync (offline). Your latest changes will be sent when you’re back online. Reminders come from this device meanwhile.' };
   if (s.error) return { kind: 'error', text: `Couldn’t sync: ${s.error}. Retrying automatically; reminders come from this device meanwhile.` };
+  if (s.lastOk && Date.now() - s.lastOk > STALE_AFTER) return { kind: 'error', text: `Your reminders haven’t reached the server since ${new Date(s.lastOk).toLocaleDateString([], { month: 'short', day: 'numeric' })}. Reminders come from this device meanwhile; trying again.` };
   const hp = healthProblem(s.health);
   if (hp) return { kind: 'server', text: `${hp} Reminders come from this device meanwhile (only while it’s open or recently used).` };
   if (s.pending || !s.lastOk) return { kind: 'pending', text: 'Syncing reminders with your server…' };
@@ -299,7 +302,7 @@ async function api(method, path, body, { auth = true, keepalive = false, state =
   const text = body === undefined ? undefined : JSON.stringify(body);
   let res;
   try {
-    res = await fetch((state.serverUrl || cfg.serverUrl) + path, { method, headers, body: text, keepalive: keepalive && (text?.length || 0) < 60000, mode: 'cors', credentials: 'omit' });
+    res = await fetch((state.serverUrl || cfg.serverUrl) + path, { method, headers, body: text, keepalive: keepalive && (text?.length || 0) < 60000, mode: 'cors', credentials: 'omit', signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined }); // never hang forever
   } catch {
     throw new ApiError(0, navigator.onLine ? 'network error' : 'offline');
   }
@@ -427,8 +430,31 @@ let sealedCache = null; // { hash, payload }
 export async function syncNow({ keepalive = false, force = false } = {}) {
   if (!pushEnabled()) return false;
   clearTimeout(debounceTimer);
-  if (inflight) { await inflight.catch(() => {}); }
-  inflight = (async () => {
+  // A sync that hangs (e.g. a stuck IndexedDB / key lock) must never block every later one: wait for it at most 20 s.
+  if (inflight) { await Promise.race([inflight.catch(() => {}), new Promise((r) => setTimeout(r, SYNC_WAIT_MS))]); }
+  // Anything that goes wrong before the upload (building or sealing the rules, the device key) used to reject quietly
+  // (nothing retried, Settings still said "On"). Now it is recorded, warned about and retried like a failed upload (#67).
+  const guarded = (async () => {
+    try { return await syncCore({ keepalive, force }); } catch (e) {
+      console.warn('Daily Tracker: reminder sync failed:', e);
+      saveState({ pending: true, error: 'Couldn’t prepare the reminders (' + String(e?.message || e).slice(0, 80) + ')' });
+      changed(); reschedule();
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => syncNow(), BACKOFF[Math.min(attempt++, BACKOFF.length - 1)]);
+      return false;
+    }
+  })();
+  inflight = Promise.race([guarded, new Promise((r) => setTimeout(() => {
+    console.warn('Daily Tracker: reminder sync is taking too long; trying again');
+    saveState({ pending: true, error: 'Reminder sync timed out' }); changed(); reschedule();
+    clearTimeout(retryTimer); retryTimer = setTimeout(() => syncNow({ force: true }), BACKOFF[Math.min(attempt++, BACKOFF.length - 1)]);
+    r(false);
+  }, SYNC_TIMEOUT_MS))]);
+  try { return await inflight; } finally { inflight = null; }
+}
+
+async function syncCore({ keepalive, force }) {
+  return (async () => {
     const { tz, rules, total } = buildRules();
     // The device key. The normal path re-reads IndexedDB (a cleared key is made again: new kid, so everything is re-sent) and notices
     // the service worker's "couldn't decrypt" flag (re-send everything with the existing key). The hide path just uses the cached key.
@@ -475,6 +501,7 @@ export async function syncNow({ keepalive = false, force = false } = {}) {
       return true;
     } catch (e) {
       const offline = e.status === 0 && !navigator.onLine;
+      if (!offline) console.warn('Daily Tracker: reminder upload failed:', e?.status, e?.message);
       saveState({ pending: true, error: offline ? null : plainError(e) });
       changed(); reschedule(); // fall back to local timers meanwhile
       clearTimeout(retryTimer);
@@ -482,7 +509,6 @@ export async function syncNow({ keepalive = false, force = false } = {}) {
       return false;
     }
   })();
-  try { return await inflight; } finally { inflight = null; }
 }
 
 async function reRegister() {

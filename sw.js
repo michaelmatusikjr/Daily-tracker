@@ -185,6 +185,9 @@ async function onPush(event) {
       if (r.text) { title = r.text.title || title; body = r.text.body; }
       else if (r.flag) await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed'));
     } catch { /* storage unavailable: generic notification */ }
+  } else {
+    // A rule with no encrypted text at all (stored before 1.18.0): the app sends its schedule again (#67).
+    try { await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed')); } catch { /* ignore */ }
   }
   const opts = { body, data: { url: appUrl(d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
   if (d.tag) opts.tag = String(d.tag); // same tag as an in-app reminder for the same occurrence: no duplicates

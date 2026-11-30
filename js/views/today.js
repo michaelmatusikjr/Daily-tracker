@@ -37,7 +37,7 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   }
   if (hb.goal.type === 'count') sub.push(`${v}/${habitTarget(hb)}${hb.goal.unit ? ' ' + hb.goal.unit : ''}`);
   const shown = habitShownTime(hb, v, k === today ? nowMin() : k < today ? 1440 : null);
-  if (hb.target && !timed) sub.push(`by ${fmtTime(shown, fmt)}`);
+  if (hb.target && !timed && !isNoGoal(hb)) sub.push(`by ${fmtTime(shown, fmt)}`);
   const warnBadge = habitWarns(st, hb).length > 0 && !canFire();
   // A daily habit missed 2+ days in a row (ending yesterday): warning text + colour until it's done.
   const missRun = k === today ? missedDaysRun(st, hb, today) : 0;

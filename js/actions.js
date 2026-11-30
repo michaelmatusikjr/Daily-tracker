@@ -78,13 +78,50 @@ export function toggleTask(id, k) {
   if (was && t.lateOf && !isRecurring(t)) { giveBackLate(t); return; }
   // Finished after its day (#73): it counts on the day it is finished, not on its own day.
   if (!was && !isRecurring(t) && t.done && t.doneOn && k !== t.doneOn) { toast(`“${t.title}” was finished on ${fmtDateShort(t.doneOn)}`); return; }
-  if (!was && k < todayKey()) { completeTaskLate(t, k); return; }
+  if (k < todayKey()) {
+    // Past day, completed on time: un-checking is undoable, and re-checking the same day in this session restores the
+    // original completion instead of counting it as late (history is never rewritten by an un-check + re-check).
+    if (was) { uncheckPastDay(t, k); return; }
+    const mark = removedOnTime.get(id + '|' + k);
+    if (mark) { removedOnTime.delete(id + '|' + k); restoreCompletion(id, k, mark); haptic(12); return; }
+    completeTaskLate(t, k); return;
+  }
   const before = dayProgress(st, k);
   if (!was) ctx.anim.add('t-' + id); else ctx.anim.add('u-' + id);
   setTaskDone(id, k, !was);
   haptic(was ? 5 : 12);
   if (was) return;
   celebrateIfDone(k, before);
+}
+
+/** Completions un-checked on a past day: `id|day` -> the removed completion (this session only). */
+const removedOnTime = new Map();
+const snapCompletion = (t, k) => JSON.parse(JSON.stringify(isRecurring(t)
+  ? { rec: true, done: !!t.doneDates?.[k], at: t.doneAt?.[k] }
+  : { rec: false, done: t.done, at: t.completedAt, missed: t.missedDates, doneOn: t.doneOn })) ;
+/** Put a snapshot from snapCompletion back exactly. */
+function restoreCompletion(id, k, snap) {
+  update((s) => {
+    const x = s.tasks.find((y) => y.id === id);
+    if (!x) return;
+    if (snap.rec) {
+      if (snap.done) x.doneDates[k] = true; else delete x.doneDates[k];
+      if (snap.at !== undefined) x.doneAt = { ...(x.doneAt || {}), [k]: snap.at };
+      else if (x.doneAt) { delete x.doneAt[k]; if (!Object.keys(x.doneAt).length) delete x.doneAt; }
+    } else {
+      x.done = !!snap.done;
+      for (const [f, v] of [['completedAt', snap.at], ['missedDates', snap.missed], ['doneOn', snap.doneOn]]) { if (v === undefined) delete x[f]; else x[f] = v; }
+    }
+    x.updatedAt = Date.now();
+  });
+}
+function uncheckPastDay(t, k) {
+  const snap = snapCompletion(t, k), key = t.id + '|' + k;
+  ctx.anim.add('u-' + t.id);
+  setTaskDone(t.id, k, false);
+  removedOnTime.set(key, snap);
+  haptic(5);
+  toast(`“${t.title}” is not done for ${fmtDateShort(k)}`, { action: 'Undo', onAction: () => { removedOnTime.delete(key); restoreCompletion(t.id, k, snap); } });
 }
 
 /**
@@ -100,11 +137,11 @@ function completeTaskLate(t, k) {
   let undo;
   if (isRecurring(t)) {
     if (getState().tasks.some((y) => y.lateOf && y.lateOf.id === t.id && y.lateOf.date === k)) { toast(`“${t.title}” was already finished late for ${fmtDateShort(k)}`); return; }
-    const copyId = uid();
+    const copyId = `late-${t.id}-${k}`; // the same on every device: two devices finishing it late write one record
     const copy = JSON.parse(JSON.stringify(t));
     for (const f of ['attachments', 'doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt', 'clearedBefore', 'earlyOf', 'lateOf', 'doneOn']) delete copy[f];
     Object.assign(copy, { id: copyId, reminder: null, lateOf: { id: t.id, date: k }, date: today, recur: { type: 'none', days: [], interval: 2 }, exceptions: [], doneDates: {}, done: true, completedAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 });
-    update((s) => { s.tasks.push(copy); });
+    update((s) => { if (!s.tasks.some((y) => y.id === copyId)) s.tasks.push(copy); });
     undo = () => update((s) => { s.tasks = s.tasks.filter((y) => y.id !== copyId); });
   } else {
     const prev = JSON.parse(JSON.stringify({ done: t.done, doneOn: t.doneOn, completedAt: t.completedAt, missedDates: t.missedDates, updatedAt: t.updatedAt }));
@@ -149,7 +186,7 @@ export function completeTaskEarly(id, k) {
   ctx.anim.add('t-' + id);
   let undo;
   if (isRecurring(t)) {
-    const copyId = uid();
+    const copyId = `early-${id}-${k}`; // deterministic: two devices completing the same occurrence early write one record
     const copy = JSON.parse(JSON.stringify(t));
     // Photos stay with the series; the copy is just the record of today's completion.
     for (const f of ['attachments', 'doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt']) delete copy[f];
@@ -159,7 +196,7 @@ export function completeTaskEarly(id, k) {
       if (!x) return;
       if (!x.exceptions.includes(k)) x.exceptions.push(k);
       x.updatedAt = Date.now();
-      s.tasks.push(copy);
+      if (!s.tasks.some((y) => y.id === copyId)) s.tasks.push(copy);
     });
     undo = () => update((s) => {
       s.tasks = s.tasks.filter((y) => y.id !== copyId);
@@ -220,6 +257,10 @@ export function saveTask(data) {
     const existing = data.id && s.tasks.find((t) => t.id === data.id);
     if (existing) {
       if ('date' in data && data.date !== existing.date) delete existing.doneOn; // finished late from a day that is no longer its due date
+      // Becoming a repeating task: a late-finished one-off's day-finished marker (and the done it carried) no longer applies.
+      if (data.recur && data.recur.type && data.recur.type !== 'none' && (existing.recur?.type || 'none') === 'none') {
+        if (existing.doneOn) { delete existing.doneOn; existing.done = false; delete existing.completedAt; }
+      }
       Object.assign(existing, data, { updatedAt: Date.now() });
       if ('attachments' in data && !data.attachments?.length) delete existing.attachments;
     } else {

@@ -198,7 +198,7 @@ function normTask(t, i) {
 
 /** The per-instance "complete by" times of a count habit (sorted, exactly `goal.target` long), or null. */
 function habitTimes(hb, goal) {
-  const n = goal.type === 'count' && Number.isInteger(goal.target) ? Math.min(goal.target, 999) : 1;
+  const n = (goal.type === 'count' || goal.type === 'none') && Number.isInteger(goal.target) ? Math.min(goal.target, 999) : 1;
   if (n < 2 || !Array.isArray(hb.targets)) return null;
   const ts = hb.targets.filter((t) => typeof t === 'string' && TIME_RE.test(t)).sort();
   if (!ts.length) return null;
@@ -213,8 +213,8 @@ function normHabit(hb, i) {
   const days = Array.isArray(sc.days) ? [...new Set(sc.days.filter((d) => Number.isInteger(d) && d >= 0 && d < 7))] : [];
   let type = ['daily', 'days', 'perWeek'].includes(sc.type) ? sc.type : 'daily';
   if (type === 'days' && !days.length) type = 'daily';
-  const noGoal = goal.type === 'none'; // "no goal" habit (#47): only records when it happens, so every day, no time, no warning
-  if (noGoal) type = 'daily';
+  // "No goal" habit (#47): only records when it happens. Its schedule, times and warning stay stored (switching back restores them) but are ignored.
+  const noGoal = goal.type === 'none';
   return {
     id: str(hb.id, 40) || uid(),
     name: str(hb.name, 100).trim(),
@@ -228,7 +228,7 @@ function normHabit(hb, i) {
     // Keep what was stored: days only matter for "some days", times only for "X per week".
     schedule: {
       type,
-      days: noGoal ? [] : days,
+      days,
       ...(Number.isInteger(sc.times) && sc.times > 0 && sc.times < 7 ? { times: sc.times } : type === 'perWeek' ? { times: 3 } : {}),
     },
     goal: {
@@ -240,13 +240,12 @@ function normHabit(hb, i) {
     // "Complete by" time ('HH:MM'), or null = Anytime.
     // With a count goal above 1, one time per instance (ascending; `target` is the first). See habitEach() in logic.js.
     ...(() => {
-      if (noGoal) return { target: null };
       const ts = habitTimes(hb, goal);
       return ts ? { target: ts[0], targets: ts } : { target: TIME_RE.test(hb.target) ? hb.target : null };
     })(),
     // "Time running out" warning, minutes before the target. Absent = follow the profile default
     // (settings.habitWarnDefault); a positive integer = that many minutes; 0 = explicitly off.
-    ...(!noGoal && (TIME_RE.test(hb.target) || habitTimes(hb, goal)) && Number.isInteger(hb.warn) && hb.warn >= 0 && hb.warn <= 1439 ? { warn: hb.warn } : {}),
+    ...((TIME_RE.test(hb.target) || habitTimes(hb, goal)) && Number.isInteger(hb.warn) && hb.warn >= 0 && hb.warn <= 1439 ? { warn: hb.warn } : {}),
     archived: !!hb.archived,
     order: Number.isFinite(hb.order) ? hb.order : i,
     ...(Number.isFinite(hb.todayOrder) ? { todayOrder: hb.todayOrder } : {}),

@@ -56,7 +56,7 @@ export function renderHabits() {
     const v = habitVal(st, hb, today);
     const target = habitTarget(hb);
     const sub = [scheduleLabel(hb, dayNames)];
-    if (hb.target) sub.push(`by ${fmtTime(habitShownTime(hb, v, nowMin()), st.settings.timeFormat)}`);
+    if (hb.target && !isNoGoal(hb)) sub.push(`by ${fmtTime(habitShownTime(hb, v, nowMin()), st.settings.timeFormat)}`);
     if (hb.goal.type === 'count') sub.push(`${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} a day`);
     const li = h('li.habit-card', { dataset: { id: hb.id }, style: { '--c': hb.color } },
       h('div.habit-card-top',
@@ -91,10 +91,11 @@ export function renderHabits() {
       body.append(h('p.hint-line', 'Drag the handles (or focus one and use arrow keys) to reorder.'), list);
     } else {
       // Habits with a "complete by" time come first (earliest target first), then Anytime ones.
-      const useGroups = habits.some((x) => x.target);
+      const timedOf = (x) => x.target && !isNoGoal(x); // a no-goal habit ignores its stored time
+      const useGroups = habits.some(timedOf);
       const groups = [
-        ['timed', '⏰ By a set time', habits.filter((x) => x.target).sort((a, b) => a.target.localeCompare(b.target) || a.order - b.order)],
-        ['anytime', '✨ Anytime', habits.filter((x) => !x.target)],
+        ['timed', '⏰ By a set time', habits.filter(timedOf).sort((a, b) => a.target.localeCompare(b.target) || a.order - b.order)],
+        ['anytime', '✨ Anytime', habits.filter((x) => !timedOf(x))],
       ];
       for (const [, label, items] of groups) {
         if (!items.length) continue;

@@ -654,7 +654,7 @@ export function openHabitForm(habit) {
   const eachBox = h('input', { type: 'checkbox', checked: Array.isArray(d.targets) && d.targets.length > 1, 'aria-label': 'Complete each by a time' });
   const eachFields = h('div.each-times');
   const eachRow = h('div.recur-extra', h('label.check-row', eachBox, h('span', 'Complete each by a time')), eachFields);
-  const countN = () => (d.goal.type === 'count' ? Math.max(1, Math.min(999, parseInt(target.value, 10) || 1)) : 1);
+  const countN = () => (d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(999, parseInt(target.value, 10) || 1)) : 1);
   const syncEach = () => {
     const n = countN();
     const can = !!d.target && n > 1;
@@ -716,15 +716,15 @@ export function openHabitForm(habit) {
     if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
     const data = {
       name: n, emoji: d.emoji || '✅', icon: d.icon ? { type: 'image', data: d.icon.data } : undefined, color: d.color,
-      schedule: d.goal.type === 'none' ? { type: 'daily', days: [] } : scheduleFor(habit?.schedule, d.schedule),
-      goal: { type: d.goal.type, target: d.goal.type === 'count' ? Math.max(1, Math.min(999, parseInt(target.value, 10) || 1)) : 1, unit: unit.value.trim() },
-      target: d.goal.type === 'none' ? null : d.target || null,
+      schedule: scheduleFor(habit?.schedule, d.schedule), // kept (and ignored) for a no-goal habit
+      goal: { type: d.goal.type, target: d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(999, parseInt(target.value, 10) || 1)) : 1, unit: unit.value.trim() },
+      target: d.target || null,
       targets: undefined,
       // undefined = follow the profile default, 0 = none, else minutes (only with a target).
-      warn: d.target && d.goal.type !== 'none' && warn.value !== 'default' ? (warn.value === 'none' ? 0 : Number(warn.value)) : undefined,
+      warn: d.target && warn.value !== 'default' ? (warn.value === 'none' ? 0 : Number(warn.value)) : undefined,
       reminder: null, // habits no longer have a time-of-day reminder (only the "N minutes left" warning)
     };
-    if (d.target && d.goal.type === 'count' && countN() > 1 && eachBox.checked && d.targets?.length) {
+    if (d.target && (d.goal.type === 'count' || d.goal.type === 'none') && countN() > 1 && eachBox.checked && d.targets?.length) {
       const ts = d.targets.slice(0, countN()); // the target went down: the extra times are dropped now
       while (ts.length < countN()) ts.push(ts[ts.length - 1]);
       data.targets = ts.sort(); data.target = data.targets[0]; // `target` = the earliest time

@@ -43,7 +43,7 @@ export function renderHabitDetail(id) {
     h('div',
       h('p.progress-big', status),
       h('p.progress-sub', hb.goal.type === 'count' || none ? 'Tap to add one · hold for more options' : 'Tap to toggle today'),
-      hb.target ? h('p.progress-break', h('span', icon('clock', { size: 13 }), 'Complete by ' + fmtTime(hb.target, st.settings.timeFormat))) : null));
+      hb.target && !none ? h('p.progress-break', h('span', icon('clock', { size: 13 }), 'Complete by ' + fmtTime(hb.target, st.settings.timeFormat))) : null));
   attachMenu(hero, () => habitMenu(hb.id, today), hero.querySelector('button'));
   root.append(hero);
 

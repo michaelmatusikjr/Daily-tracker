@@ -30,7 +30,7 @@ export function completedEntries(state) {
     if (!isRecurring(t)) {
       if (!t.done) continue;
       const at = t.completedAt || noon(t.date);
-      out.push({ t, k: t.date, day: t.completedAt ? toKey(new Date(at)) : t.date, at });
+      out.push({ t, k: t.doneOn || t.date, day: t.completedAt ? toKey(new Date(at)) : t.date, at });
     } else {
       for (const k of Object.keys(t.doneDates || {})) {
         if (!t.doneDates[k] || (t.clearedBefore && k < t.clearedBefore)) continue;

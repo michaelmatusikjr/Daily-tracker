@@ -234,7 +234,7 @@ const mc = '.missed-section';
       const d = r[v];
       const [a, b, c, dd, e] = d.tasks;
       assert(d.version === 9 && a.doneOn === '2026-11-12' && !('doneOn' in b) && !('doneOn' in c) && dd.lateOf.id === 'a' && dd.lateOf.date === '2026-11-11' && !('lateOf' in e), `E1 ${v}: doneOn / lateOf validated on import`);
-      assert(d.habits[0].goal.type === 'none' && d.habits[0].target === null && !('warn' in d.habits[0]) && d.habits[0].schedule.type === 'daily' && d.habits[1].goal.type === 'check' && d.logs.h['2026-11-12'] === 3 && !d.logs.h['2026-11-13'], `E2 ${v}: no-goal habit kept (no time, daily), unknown goal types fall back, logs validated`);
+      assert(d.habits[0].goal.type === 'none' && d.habits[0].target === '09:00' && d.habits[0].warn === 10 && d.habits[0].schedule.type === 'days' && d.habits[0].schedule.days.join() === '1' && d.habits[1].goal.type === 'check' && d.logs.h['2026-11-12'] === 3 && !d.logs.h['2026-11-13'], `E2 ${v}: no-goal habit kept with its schedule, time and warning (ignored while no goal), unknown goal types fall back, logs validated`);
     }
     // old data loads unchanged
     const same = await p.evaluate(async () => { const S = await import('./js/store.js'); const o = { version: 8, settings: {}, tasks: [{ id: 'q', title: 'Q', date: '2026-11-10', done: true, completedAt: 9 }], habits: [{ id: 'k', name: 'K', goal: { type: 'count', target: 4, unit: 'x' }, schedule: { type: 'days', days: [1, 3] }, target: '08:00', warn: 5 }], logs: { k: { '2026-11-10': 4 } } }; const d = S.migrate(o); return { t: d.tasks[0], h: d.habits[0], v: d.version }; });
@@ -243,6 +243,87 @@ const mc = '.missed-section';
     const rec = await p.evaluate(async () => { const S = await import('./js/store.js'); const n = S.normalizers; return Object.keys(n || {}); });
     assert(rec.length > 0, 'E4 the sync normalizers exist (' + rec.join(',') + ')');
     await ctx.close();
+  }
+
+
+  // ===================== QA fix round =====================
+  {
+    const { ctx, p } = await open(browser, { data: seed() });
+    const tk = (id) => stored(p).then((st) => { const t = st.tasks.find((x) => x.id === id); delete t.updatedAt; return t; }); // updatedAt moves on purpose (sync)
+    // 1. un-check on a past day is undoable and a re-check restores the original completion (not "late")
+    await p.evaluate(async () => { const S = await import('./js/store.js'); S.update((s) => { Object.assign(s.tasks.find((x) => x.id === 't3'), { done: true, completedAt: 1795000000000 }); const w = s.tasks.find((x) => x.id === 't4'); w.doneDates = { '2026-11-17': true }; w.doneAt = { '2026-11-17': 1794990000000 }; }); });
+    const snap3 = JSON.stringify(await tk('t3')), snap4 = JSON.stringify(await tk('t4'));
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t3', '2026-11-15'); });
+    await p.waitForTimeout(300);
+    assert(!(await tk('t3')).done && !('completedAt' in await tk('t3')), 'G1 un-checking a past-day completion un-completes it');
+    await undo(p);
+    assert(JSON.stringify(await tk('t3')) === snap3, 'G2 its Undo restores done and completedAt exactly');
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t3', '2026-11-15'); A.toggleTask('t3', '2026-11-15'); });
+    await p.waitForTimeout(300);
+    assert(JSON.stringify(await tk('t3')) === snap3 && !('doneOn' in await tk('t3')), 'G3 un-check then re-check the same past day restores the original (never goes late)');
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t4', '2026-11-17'); });
+    await p.waitForTimeout(300);
+    assert(!(await tk('t4')).doneDates['2026-11-17'] && !(await stored(p)).tasks.some((x) => x.lateOf), 'G4 repeating: un-check removes doneDates/doneAt');
+    await undo(p);
+    assert(JSON.stringify(await tk('t4')) === snap4, 'G5 repeating: Undo restores doneDates[k] and doneAt[k] exactly');
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t4', '2026-11-17'); A.toggleTask('t4', '2026-11-17'); });
+    await p.waitForTimeout(300);
+    assert(JSON.stringify(await tk('t4')) === snap4 && !(await stored(p)).tasks.some((x) => x.lateOf), 'G6 repeating: un-check + re-check restores the original, no late copy');
+    // 3. deterministic ids for late and early copies
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t4', '2026-11-16'); });
+    await p.waitForTimeout(300);
+    assert((await stored(p)).tasks.some((x) => x.id === 'late-t4-2026-11-16' && x.lateOf), 'G7 the late copy has the deterministic id late-<series>-<date>');
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.completeTaskEarly('t4', '2026-11-19'); });
+    await p.waitForTimeout(300);
+    assert((await stored(p)).tasks.some((x) => x.id === 'early-t4-2026-11-19' && x.earlyOf), 'G8 the early copy has the deterministic id early-<series>-<date>');
+    // 4. Completed list: a late one-off is opened on the day it was finished
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t5', '2026-11-18'); const S = await import('./js/store.js'); S.update((s) => { Object.assign(s.tasks.find((x) => x.id === 't5'), { date: '2026-11-14' }); }); });
+    await p.evaluate(async () => { const S = await import('./js/store.js'); S.update((s) => { s.tasks.find((x) => x.id === 't5').doneOn = '2026-11-18'; }); });
+    const ent = await p.evaluate(async () => { const C = await import('./js/views/completed.js'); const S = await import('./js/store.js'); return C.completedEntries(S.getState()).filter((e) => e.t.id === 't5').map((e) => e.k); });
+    assert(ent.join() === '2026-11-18', 'G9 Completed entry for a late one-off uses the day finished (' + ent + ')');
+    // 7. becoming repeating clears the late marker
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.saveTask({ id: 't5', recur: { type: 'daily', days: [], interval: 2 } }); });
+    const t5 = await tk('t5');
+    assert(!('doneOn' in t5) && !t5.done && !('completedAt' in t5) && t5.recur.type === 'daily', 'G10 a late-finished one-off turned repeating drops doneOn and the done it carried');
+    await ctx.close();
+  }
+  {
+    // 6. switching to no goal and back keeps schedule / times / warning; import round-trip too
+    const d = base({ habits: [habit('h1', 'Water', { goal: { type: 'count', target: 3, unit: 'glasses' }, schedule: { type: 'days', days: [1, 3] }, target: '12:00', targets: ['09:00', '12:00', '15:00'].slice(0, 3), warn: 15 })] });
+    d.habits[0].target = '09:00';
+    const { ctx, p } = await open(browser, { data: d });
+    const keep = JSON.stringify((await stored(p)).habits[0]);
+    const r = await p.evaluate(async () => {
+      const S = await import('./js/store.js'); const A = await import('./js/actions.js'); const L = await import('./js/logic.js');
+      const h0 = S.getState().habits[0];
+      A.saveHabit({ id: 'h1', name: h0.name, emoji: h0.emoji, color: h0.color, schedule: h0.schedule, goal: { type: 'none', target: 3, unit: 'glasses' }, target: h0.target, targets: h0.targets, warn: h0.warn, reminder: null });
+      const none = JSON.parse(JSON.stringify(S.getState().habits[0]));
+      const ignored = { warns: L.habitWarns(S.getState(), none).length, each: L.habitEach(none) };
+      const rt = S.validateImport({ app: 'daily-tracker', profiles: [{ id: 'z', name: 'Z', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: { version: 9, habits: [none], tasks: [] } }] }).profiles[0].data.habits[0];
+      A.saveHabit({ id: 'h1', name: h0.name, emoji: h0.emoji, color: h0.color, schedule: none.schedule, goal: { type: 'count', target: 3, unit: 'glasses' }, target: none.target, targets: none.targets, warn: none.warn, reminder: null });
+      return { none, ignored, rt, back: S.getState().habits[0] };
+    });
+    assert(r.none.goal.type === 'none' && r.none.target === '09:00' && r.none.targets?.length === 3 && r.none.warn === 15 && r.none.schedule.type === 'days' && r.none.schedule.days.join() === '1,3', 'H1 switching to no goal keeps schedule, times and warning stored');
+    assert(r.ignored.warns === 0 && !r.ignored.each, 'H2 while no goal they are ignored (no warnings)');
+    assert(JSON.stringify(r.rt) === JSON.stringify(r.none), 'H3 an import round-trip keeps them');
+    assert(r.back.goal.type === 'count' && r.back.target === '09:00' && r.back.targets.length === 3 && r.back.warn === 15 && r.back.schedule.days.join() === '1,3', 'H4 switching back restores them');
+    await ctx.close();
+  }
+  {
+    // 5. notification sheet for a no-goal habit: count and +1 only
+    const d = base({ habits: [habit('h1', 'Coffee', { goal: { type: 'none', target: 1, unit: '' } })], logs: { h1: { [TODAY]: 2 } } });
+    const { ctx, p } = await open(browser, { data: d });
+    await p.evaluate(async () => { const H = await import('./js/habitSheet.js'); H.openHabitView('h1', '2026-11-18', { fromNotification: true }); });
+    await p.waitForTimeout(500);
+    const sheet = await p.textContent('.task-view-sheet');
+    assert(sheet.includes('2 times today') && sheet.includes('Add one') && !/Complete|Missed|Mark done/.test(sheet), 'I1 the notification sheet shows the count and Add one only');
+    await p.click('.task-view-sheet button:has-text("Add one")'); await p.waitForTimeout(300);
+    assert((await stored(p)).logs.h1[TODAY] === 3, 'I2 Add one adds one');
+    await ctx.close();
+  }
+  {
+    const sw = require('fs').readFileSync(require('path').resolve(__dirname, '..', 'sw.js'), 'utf8');
+    assert(/else \{\s*\/\/ A rule with no encrypted text[\s\S]*decryptFailed/.test(sw), 'I3 a push with no enc at all also flags the app to re-send');
   }
 
   // ===================== #67 reminders keep their text: one-time re-upload =====================

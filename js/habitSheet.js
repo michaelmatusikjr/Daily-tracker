@@ -5,9 +5,9 @@
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
-import { habitVal, habitTarget, isHabitMissed, scheduleLabel } from './logic.js';
+import { habitVal, habitTarget, isHabitMissed, scheduleLabel, isNoGoal } from './logic.js';
 import { todayKey, relativeLabel, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
-import { setHabitValue, setMissed, resetHabitDay } from './actions.js';
+import { setHabitValue, setMissed, resetHabitDay, bumpHabit } from './actions.js';
 import { habitMenu, showMenu } from './itemMenu.js';
 import { habitTitle } from './habitIcon.js';
 import { notifyActions } from './taskView.js';
@@ -26,9 +26,10 @@ export function openHabitView(id, k = todayKey(), { fromNotification = true } = 
     const done = v >= target;
     const missed = isHabitMissed(st, hb, k);
     const can = k <= today && !hb.archived;
+    const none = isNoGoal(hb);
     const count = hb.goal.type === 'count';
     const unit = hb.goal.unit ? ` ${hb.goal.unit}` : '';
-    const quick = fromNotification && can ? notifyActions({
+    const quick = fromNotification && can && !none ? notifyActions({
       state: done ? 'done' : missed ? 'missed' : 'open', at: hb.doneAt?.[k], fmt: st.settings.timeFormat,
       onDone: () => { before = v; setHabitValue(id, k, target); },
       onMissed: () => setMissed('habit', id, k, true),
@@ -42,11 +43,14 @@ export function openHabitView(id, k = todayKey(), { fromNotification = true } = 
     }) : null;
     body.replaceChildren(...[
       quick,
-      h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : 'Not done', count ? ` · ${Math.min(v, 9999)} of ${target}${unit}` : ''),
+      none
+        ? h('div.tv-state', `${v} ${v === 1 ? 'time' : 'times'} ${k === today ? 'today' : 'that day'}`)
+        : h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : 'Not done', count ? ` · ${Math.min(v, 9999)} of ${target}${unit}` : ''),
+      none && can ? h('button.btn.primary.block', { type: 'button', onclick: () => bumpHabit(id, k, 1) }, icon('plus', { size: 18 }), 'Add one') : null,
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'),
         h('div.tv-line', icon('calendar', { size: 16 }), h('span', `${relativeLabel(k, today)} · ${fmtDateLong(k)}`)),
         h('div.tv-line', icon('repeat', { size: 16 }), h('span', scheduleLabel(hb, weekdayLabels('short')))),
-        hb.target ? h('div.tv-line', icon('clock', { size: 16 }), h('span', `Complete by ${fmtTime(hb.target, st.settings.timeFormat)}`)) : null),
+        hb.target && !none ? h('div.tv-line', icon('clock', { size: 16 }), h('span', `Complete by ${fmtTime(hb.target, st.settings.timeFormat)}`)) : null),
       h('div.tv-actions',
         h('button.btn.secondary', { type: 'button', onclick: () => { sheet.close(); ctx.go('habit/' + id); } }, icon('stats', { size: 16 }), 'Details'),
         h('button.btn.secondary', {
