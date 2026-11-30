@@ -2,6 +2,14 @@
 
 Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipped.
 
+## Release plan (2026-11-30)
+One builder per release (sonnet); one opus QA per release that needs it; mockups (one page, made directly) before releases 2–5.
+1. **Quick fixes** (no QA, suites + screenshots): 48, 52, 54, 58, 59, 61, 62, 63, 64, 65, 71, 74.
+2. **Today and habit logic** (QA): 47, 72, 73, 67. Mockup: 47/72.
+3. **Look and feel** (no QA, screenshots): 49, 50, 56, 57, 66, 60 + 70. Mockup: 57, 66 prototype.
+4. **Settings and accounts** (QA): 51, 55 (profile delete exists; surface it in Settings), 46, 68, 69. Mockup: 51, 46.
+5. **New tracking** (QA): 53, 75. Mockup: 53, 75.
+
 ## Open
 
 ### 46. Owner can see friends' activity and delete their accounts
@@ -543,6 +551,7 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ### 56. Custom accent colour
 - **What:** Add an option for a custom accent colour.
+- **Decided (user, 2026-11-30):** ready-made colours (checked for light and dark mode) **plus** a free colour picker.
 - **Added:** 2026-11-30 (feedback #10)
 
 ### 57. Swipe-action settings mockup and new defaults
@@ -592,11 +601,13 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 ### 68. Decide about 'Sign in with Google' (household)
 - **What:** Help decide whether to keep the household Google sign-in (set up with another bot, shared with other apps).
 - **Decided (2026-11-30):** remove the ToozBudgeting connection (`js/household.js`, `js/householdConfig.js`, the toozbudgeting-bank Worker use, `tests/t56.js`, `tests/household-server.js`, the SYNC.md section). Keep a standalone Google sign-in for Daily Tracker: **Google plus a passphrase, staying end-to-end encrypted** (Google proves who they are, a passphrase unlocks the data key on each new device, the recovery key stays; the server holds nothing that can decrypt). The Google OAuth client belongs to the owner's one server.
+- **Decided (user, 2026-11-30, later):** **no connection to ToozBudgeting at all**. Google sign-in is an **optional** way in, alongside username + password (which stays; **no switch to email**). Google + passphrase as above, with Daily Tracker's **own** Google OAuth client (the owner creates it in Google Cloud when Release 4 is built).
 - **Added:** 2026-11-30 (feedback #22)
 
 ### 69. Clean up sign-in, sync and reminders setup
 - **What:** Tidy the sign-in settings. Staying on device only is fine. Explain how sign-in, sync and reminders-with-server work. A person who gets the app link should be walked through setting it all up for themselves, with an option to copy an AI prompt that guides them. As simple as possible.
 - **Decided (2026-11-30):** one server (the owner's) for everyone invited, via invite codes. Walkthrough covers install, account (invite → Google or password) and reminders. Connecting your own server shrinks to a short advanced note (existing URL fields stay). **Updated 2026-11-30:** it becomes the Settings › Advanced "Use your own server" walkthrough described in #46 (backup → own server via AI prompt → import).
+- **Decided (user, 2026-11-30, later): strongly encourage, never require, an account.** The first screen leads with sign-in (Google or username/password); "Use without an account" sits behind a warning (data lives only on this phone; closed-app reminders are off), plus an occasional "back up or sign in" reminder. Deleted friends (#46) keep using the app on their device.
 - **Added:** 2026-11-30 (feedback #23)
 
 ### 70. Pinch-to-scale and two-finger rotate for images
@@ -622,4 +633,5 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ### 75. Bible reading plan habit
 - **What:** If a habit is added that looks like Bible reading (Bible reading, read the Bible, Bible…), ask whether to add a Bible-in-a-year plan. This makes a special habit type: instead of the completion circle, a button opens the plan sheet. First time: a form for which plan and the start date. Offer the 10 most-used plans (Bible in a year, twice a year, and more intensive plans suited to Reformed Baptists). Setting: the habit counts complete for the day on either 'any Bible reading' or 'must complete the day's plan readings'. Missed day: the plan moves out one day and shows '[#] days behind' (none when on time); more misses keep pushing the end date and the count. Example: miss a day with Matt 1–3 → that day is missed; next day reading those chapters completes the next day's habit and the plan is 1 day behind; reading both days' readings completes the habit and catches the plan up, but the missed day stays missed. The sheet shows only that day's reading, each passage its own line to tick, plus a 'show me tomorrow's readings' button to get ahead or catch up. Reading a whole next day moves the end date left one day, and the next day shows the next readings. Partial reading of the next day: that day shows the same plan again with finished passages ticked, and the end date doesn't change; a full day plus a partial moves the end date left one day and the partial day shows its ticked passages.
+- **Decided (user, 2026-11-30):** launch with **3 plans**: M'Cheyne, a straight (canonical) Bible in a year, and a chronological plan. More can be added later.
 - **Added:** 2026-11-30 (feedback #29)
