@@ -10,6 +10,138 @@ One builder per release (sonnet); one opus QA per release that needs it; mockups
 4. **Settings and accounts** (QA): 51, 55 (profile delete exists; surface it in Settings), 46, 68, 69. Mockup: 51, 46.
 5. **New tracking** (QA): 53, 75. Mockup: 53, 75.
 
+### Release 1 build instructions (for the builder)
+Written 2026-11-30 by the investigator. Do the edits exactly as listed; no design decisions are left. Work on the feature branch. Run only the suites named in "Tests" (via `tests/run-all.sh t5 t16 ...`), then report. Line numbers are for v1.19.0 and may drift a few lines.
+
+**0. Version bump:** `sw.js` line 3 `const VERSION = '1.19.0'` and `js/store.js` line 5 `APP_VERSION = '1.19.0'` both become `'1.20.0'`. No new app files, so no precache change. Nothing in tests/server contains "1.19.0".
+
+**48. Dropdowns don't close after choosing** (cause not reproducible here: iOS keeps the native picker open when the change handler re-renders and replaces the `<select>`; the fix is to blur the select before the handler runs).
+- Every `<select>` in the app (all need the fix): `js/views/settings.js` `swipeSel` (4 swipe-action selects, `.swipe-select`), `habitSel` (workout habit), `warnSel` (`#set-habit-warn`); `js/account.js` ~line 921 `select.hh-mine`; `js/forms.js` helper `select()` (line 88) used for task duration, task reminder, recurrence, habit warn. There are no other `<select>` elements and no custom dropdowns. Action menus (`showMenu` in `js/itemMenu.js`, the weather location menu in `js/weatherUi.js`) already close themselves on choose; leave them.
+- Single edit covering all of them: in `js/app.js`, next to `initNoZoom(); initKeyboard();` (line ~327) add:
+```js
+// A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
+document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
+```
+(capture phase on document runs before the select's own `onchange`, so the blur happens before any re-render).
+- Verify (t57 K): focus a `.swipe-select`, `selectOption('edit')`, `document.activeElement.tagName !== 'SELECT'` and the setting saved.
+
+**52. Today button collapses an expanded calendar.** `js/views/today.js` `renderToday()`:
+- Header chip (line ~169): change `onclick: () => ctx.setDate(today)` to `onclick: () => { ctx.ui.calOpen = false; ctx.setDate(today); }`.
+- Calendar's own "Today" chip (`fillCal`, line ~144): change `onToday: () => { ctx.ui.calMonth = monthStart(today); fillCal(); }` to `onToday: () => { ctx.ui.calOpen = false; ctx.ui.calMonth = monthStart(today); ctx.setDate(today); }`. (`ctx.setDate` re-renders Today, and `applyCal()` then collapses it.)
+- Verify (t57 H): open calendar, go to another day, click the header Today chip: `.cal-grab[aria-expanded="false"]`, title shows Wed Nov 18; also click month "next" then the `.cal-nav .chip-btn` Today: collapsed.
+
+**54. Welcome-tour habits.** `js/actions.js` `seedExamples()` (line ~563). Replace the `Morning stretch` line with these two (keep the others, keep order: water, Morning prayer, Read, Evening prayer, Workout is fine, but simply put Morning prayer where stretch was and Evening prayer after "Read 20 minutes"):
+```js
+{ name: 'Morning prayer', emoji: '🙏', color: '#8b5cf6', goal: { type: 'check', target: 1, unit: '' }, target: '12:00', schedule: { type: 'daily', days: [], times: 3 } },
+...
+{ name: 'Evening prayer', emoji: '🙏', color: '#6366f1', goal: { type: 'check', target: 1, unit: '' }, target: null, schedule: { type: 'daily', days: [], times: 3 } },
+```
+No test references "Morning stretch". Verify (t57 A): after `seedExamples()` habits include Morning prayer + Evening prayer, not Morning stretch.
+
+**58. Pull down at top does nothing.** Add to `css/styles.css` (end of file, new block "1.20.0"): `html, body { overscroll-behavior-y: none; }`. (Kills the iOS rubber-band/pull-to-refresh at the top; the week-strip pull-down that opens the calendar is JS and unaffected; sheets already use `overscroll-behavior: contain`.) Verify (t57 I): computed `overscrollBehaviorY === 'none'` on `html`. Can't be seen in headless; iPhone check by the user.
+
+**59. Duplicate time under the title.** Only Today's timed habit rows repeat it (rail shows "by 9:00 AM" and `habit-sub` says "by 9:00 AM" again). `js/views/today.js` `habitRow` (line ~34): `if (hb.target) sub.push(...)` becomes `if (hb.target && !timed) sub.push(...)`. Do NOT change `js/views/habits.js` (cards have no rail) or `taskRow` (already shows duration only when the rail has the time). Update `tests/t29.js` S3 (line 53): `/by 8 AM/.test(floss)` becomes `/by\s*8 AM/.test(floss)` (the rail text is "by8 AM" with no space) and add `&& !/by 8 AM/.test(await p.textContent('ol.timeline .habit-row:has-text("Floss") .sub-text').catch(() => ''))` or simply assert `.habit-row:has-text("Floss") .sub-text` count is 0 or lacks "by". Also check `tests/t6.js` line 32 still passes (it reads `.sub-text` of an untimed weekly habit).
+
+**61. Counted-habit circle fill wrong.** Cause (reproduced with Playwright, 3x screenshot): it is the 7-day week dots on the Habits tab (`.wd.partial .wd-dot`, `css/styles.css` line ~470), not the big ring. The 22px dot has a 2px border and a `conic-gradient` background; by default the gradient is sized to the padding box but painted under the border (background-origin padding-box, clip border-box), so it tiles into the border strip as rectangular wedges (the "sharp edges outside the circle"), the pie is offset, and the semi-transparent border (`color-mix(... 45%, transparent)`) shows the fill through it (part of the border filled, part dim). Fix, tested: replace the whole `.wd.partial .wd-dot { ... }` rule with
+```css
+.wd.partial .wd-dot {
+  border-color: color-mix(in srgb, var(--c) 45%, var(--surface)); /* opaque, so the pie never shows through the ring */
+  background: conic-gradient(var(--c) calc(var(--p) * 360deg), transparent 0) border-box; /* origin + clip = border box: centred, no tiling into the border */
+}
+```
+Result in the test render: uniform light ring, clean pie slice inside, no corners. Verify (t57 C): computed `backgroundOrigin` and `backgroundClip` of `.wd.partial .wd-dot` are `border-box`; screenshot with `SHOTS`. Dark mode needs no change (`--surface` is themed). The ring on the big/small circles (`ring()` in `js/ui.js`) is fine, leave it.
+
+**62. Stray dash on first tap of a counted habit.** Cause: it is the "−" remove-one button (`iconBtn('minus', ..., 'minus-btn')`) that is only rendered when the count is above 0, so the first tap makes a bare dash pop in left of the circle (it also shifts the layout). Seen in the 3x screenshots on Today and the Habits cards; on the habit detail it sits left of the large 76px circle. Fix (decided: remove it; − is still available by long-press on the counter pad, the "Remove one" item menu, ArrowDown/minus keys):
+- `js/views/today.js` line ~44: delete the `hb.goal.type === 'count' && v > 0 && k <= today ? iconBtn('minus', ...) : null,` line.
+- `js/views/habits.js` line ~68: delete the same `iconBtn('minus' ...)` line in `.habit-actions`.
+- `js/views/habitDetail.js` line ~45: remove the minus `iconBtn(...)` argument (keep what precedes it; check the surrounding `h(...)` call still has valid arguments).
+- Remove now-unused imports (`iconBtn`, `bumpHabit`) from a file only if nothing else in it uses them (`grep -n iconBtn file`); `tests/parse-test.mjs` (`t parse`) catches syntax errors.
+- CSS: delete `.minus-btn { width: 36px; height: 44px; color: var(--text-3); }` (line ~456).
+- Update tests: `tests/t5.js` lines 81-85: replace the minus-button steps with `assert(await p.locator('.habit-row .minus-btn').count() === 0, '20 no stray minus button')`, then `await p.locator('.habit-count').focus(); await p.keyboard.press('ArrowDown');` and keep the assertion that the log is gone (`logs.w['2026-11-10'] === undefined`); the following ArrowUp x2 / ArrowDown line then still yields 1. `tests/t16.js` line ~157 (H4): replace `p.tap('... .minus-btn')` with `p.locator('.habit-row:has-text("Drink water") .habit-count').focus(); await p.keyboard.press('ArrowDown')`, and keep the assertion (value back to 3). `grep -n minus-btn tests/*.js` must be empty afterwards.
+- Verify (t57 D): tap a counted habit once on Today, Habits and the detail page: no `.minus-btn` in the DOM; long-press the counter (use `hold` from `tests/h118.js`) then click `.cp-minus` decrements.
+
+**63. Dim checkmark remains after un-completing.** Cause: `.habit-check:hover { color: color-mix(in srgb, var(--c) 50%, transparent) }` (styles.css line ~431). On iPhone `:hover` sticks to the last tapped button, so after un-completing, the check icon (`color: transparent` normally) stays dim. Fix:
+1. Wrap the two hover rules in `@media (hover: hover) { ... }`: `.habit-check:hover {...}` and `.habit-check:disabled:hover {...}` (keep their content).
+2. Animate the check out on un-complete: in `js/actions.js` `setHabitValue` (line ~358 block): after `if (nowDone && !wasDone) {...} else haptic(6);` change to `else { haptic(6); if (wasDone && !nowDone) ctx.anim.add('u-' + id); }`. In `toggleTask` (line ~79): `if (!was) ctx.anim.add('t-' + id); else ctx.anim.add('u-' + id);`. In `js/views/widgets.js` `habitControl` check branch add the class `${!done && ctx.anim.has('u-' + hb.id) ? '.uncheck' : ''}` to the button selector; in `taskRow` add `${!done && ctx.anim.has('u-' + t.id) ? '.uncheck' : ''}` to the `habit-check.check` selector. (`ctx.anim` is cleared after each render in app.js, so it plays once.)
+3. CSS (new 1.20.0 block): 
+```css
+.habit-check.uncheck { animation: uncheckFill .3s ease-out; }
+.habit-check.uncheck svg { animation: checkOut .3s ease-out forwards; }
+@keyframes uncheckFill { from { background: var(--c); border-color: var(--c); } to { background: transparent; } }
+@keyframes checkOut { from { opacity: 1; transform: scale(1); color: #fff; } to { opacity: 0; transform: scale(.4); } }
+@media (prefers-reduced-motion: reduce) { .habit-check.uncheck, .habit-check.uncheck svg { animation: none; } }
+```
+(`.habit-check.uncheck` must keep `color: transparent` for the final state; the keyframe `color` on the svg only animates the fading mark. Check the svg uses `currentColor`; if its stroke is not currentColor, drop the `color` line and fade opacity only.)
+- Verify (t57 E, in a touch/mobile context so `(hover: hover)` is false): tap a check habit twice; right after the second tap `.habit-check.uncheck` exists; after 600 ms its `svg` computed opacity is `0` (or button `color` is `rgba(0, 0, 0, 0)`).
+
+**64. Habit cards must wrap all fields.** `css/styles.css` lines ~419-421, replace with:
+```css
+.habit-name { font-weight: 630; overflow-wrap: anywhere; }
+.habit-sub { font-size: 12.5px; color: var(--text-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.sub-text { min-width: 0; overflow-wrap: anywhere; }
+```
+(i.e. drop `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` from `.habit-name` and `.sub-text`; `.habit-sub` gets `flex-wrap: wrap`.) Leave `.streak { white-space: nowrap }`. Applies to Today rows, Habits cards, archived items. The card bottom row (`.habit-card-bottom`) already has `flex-wrap`. Re-check the Today screenshot at 390px with a very long habit name and unit that no row overflows horizontally. Verify (t57 F): long name + 40-char unit: `.habit-name` and `.sub-text` computed `whiteSpace !== 'nowrap'`, `textOverflow !== 'ellipsis'`, height > 1.6 x line height, `scrollWidth <= clientWidth` of the document. Pattern for the wrap assertion: `tests/t36.js` lines 112-118.
+
+**65. Swipe actions close with any opposite swipe.** `js/rowSwipe.js` `makeSwipeable`:
+- Add `wasOpen = false, lastMx = 0` to the `let` list at the top.
+- In the `touchstart` handler, after the guard returns and before `active = true` is used: `wasOpen = openRow?.li === li; lastMx = 0;`.
+- In `touchmove`, after `const mx = ...`: `lastMx = mx;`.
+- In `end()`, right after `active = false;` (after the early-return guard line), insert:
+```js
+// Row was open and the finger moved back toward the closed side (any distance past the swipe threshold): just close it.
+if (wasOpen && ((side === 'right' && lastMx < -START) || (side === 'left' && lastMx > START))) { close(true); return; }
+```
+(`close()` already clears `openRow`, listeners and the layer; the existing click-swallowing via `dragged`/`swipedAt` still applies.) Verify (t57 G): swipe a task row right by 90 (settles open: transform `translateX(152px)`-ish), then swipe it left by 40: within 400 ms `style.transform` is empty and `.swipe-under` gone; swiping right again 40 on an open row stays open. Re-run `t51`, `t5`.
+
+**71. Sticky tab menu scrolls after overnight.** Cannot be reproduced here; reasoning from code (confidence about 35 percent; the fix is a defensive reset, safe even if the cause differs):
+- `.app-head` is `position: sticky; top: 0` inside `.view` in `.main` (with `backdrop-filter`); the bottom `.nav` and `.fab` are `position: fixed`. Both are tied to the layout viewport, so the classic iOS Home Screen failure applies: after the app has been suspended (screen lock, overnight) the visual viewport is left panned or zoomed (a keyboard pan or pinch that was never undone, or a rubber-band overscroll at the top) and sticky/fixed bars no longer look pinned: they travel with the page.
+- Nothing in the code resets that state on resume: `js/noZoom.js` safety net runs only on a `visualViewport` `resize` event with `scale > 1.02` (a resume that restores a shifted viewport fires no resize), and `js/keyboard.js` keeps `open`/`savedY`/`kb-open`/`--vv-*` in module state that is only recalculated on focus/resize/scroll events (a stale `open = true` means `kb-open` is never re-applied correctly). The `visibilitychange` handler in `js/app.js` (line ~383) only re-renders (and skips even that if `body.sheet-open` is stuck).
+- Likely contributors also fixed here: rubber-banding at the very top (item 58's `overscroll-behavior-y: none` removes it) and a stale `sticky` layer in WebKit (forced by the re-layout below).
+Fix (all three parts):
+1. `js/keyboard.js`: add module-level `let reset = () => {}; export const resetKeyboardState = () => reset();` and, inside `initKeyboard()` after the `apply`/state helpers, `reset = () => { if (isField(document.activeElement)) return; open = false; savedY = null; root.classList.remove('kb-open'); root.style.removeProperty('--vv-top'); root.style.removeProperty('--vv-h'); };` (must be placed after `const root` and the `let open, savedY` declarations; the early `if (!vv) return;` leaves `reset` as a no-op, fine).
+2. `js/noZoom.js`: add `export function resetZoomIfStuck() { const vv = window.visualViewport; if (vv && vv.scale > 1.02 && !document.body.classList.contains('viewer-open') && !document.querySelector('.photo-viewer')) resetZoom(); }`.
+3. `js/app.js`: import both (`import { initKeyboard, resetKeyboardState } from './keyboard.js'; import { initNoZoom, resetZoomIfStuck } from './noZoom.js';` - extend the existing import lines), and add above the `visibilitychange` listener:
+```js
+/** After the app comes back (overnight, screen lock): undo stale viewport/keyboard/scroll-lock state so the sticky header and tab bar stay pinned. */
+function resumeSafety() {
+  resetKeyboardState();
+  resetZoomIfStuck();
+  if (!document.querySelector('.sheet-root')) document.body.classList.remove('sheet-open'); // a stuck lock also blocks re-renders
+  const head = document.querySelector('.app-head');
+  if (head) { head.style.position = 'relative'; void head.offsetHeight; head.style.position = ''; trackHeaderHeight(head); } // forces WebKit to recompute sticky
+  const navEl = document.getElementById('nav');
+  if (navEl) { navEl.style.display = 'none'; void navEl.offsetHeight; navEl.style.display = ''; } // same for the fixed bar
+  window.scrollTo(window.scrollX ? 0 : window.scrollX, window.scrollY); // drops any horizontal offset, keeps the vertical position
+}
+```
+Call `resumeSafety()` as the first statement of the `visibilitychange` visible branch (before `rollover()`), and also register `window.addEventListener('pageshow', resumeSafety);`. Note `navEl`: `nav` is already a const in app.js (`nav.querySelectorAll`); reuse that variable instead of `getElementById` if it is in scope at that point.
+- Verify (t57 L): add `kb-open` to `<html>` and `sheet-open` to `<body>` with no sheet, dispatch `document.dispatchEvent(new Event('visibilitychange'))` (visibility is "visible" in the test), after 300 ms both classes are gone and `.app-head` computed position is `sticky`; scroll the page 300px and assert `.app-head` top is 0.
+- Judgement left for the main session: none to code; but tell the user this is a best-effort fix: if it recurs, ask for a screenshot of the header plus `Settings` version, and consider switching `.app-head` to a fixed header with a spacer.
+
+**74. Missed habits show tick marks on habit details.** `js/views/habitDetail.js` (month calendar, lines ~138-141): delete `const missed = ...`, remove `${missed ? '.missed' : ''}` from the class template, and change the aria-label to `` `${fmtDateShort(k)}: ${done ? 'done' : 'not done'}` ``. `css/styles.css`: delete the two rules `.mc-day.missed {...}` and `.mc-day.missed::after {...}` (lines ~1243-1244). Update `tests/t20.js` C1 (line ~160): replace the assertion with `assert(await q.locator('.mc-day.missed').count() === 0 && !(await q.getAttribute('.mc-day:has-text("12")', 'aria-label')).includes('missed'), 'C1 habit month calendar shows no mark for missed days')` (select the Nov 12 day button; Today-section behaviour is unchanged). The Habit data field `missed` and the Today "Missed" section stay as they are.
+
+### New suite tests/t57.js (v1.20.0 checks)
+- Copy the harness of `tests/t55.js` (it uses `tests/h118.js`: `base`, `habit`, `task`, `open`, `go`, `swipe`, `hold`, `stored`, `assert`, `finish`; fixed clock Wed 2026-11-18 10:00, viewport 390x844, touch + mobile so `(hover: hover)` is false). Static server is the run-all.sh one on 127.0.0.1:8080. End with `finish('t57')`. Each assertion message starts with a letter code below. If a check needs a different seed, call `open()` again with its own `data` (one browser, new contexts, close each).
+- Seed: tasks t1..t3 (Nov 18, t2 with a time '09:00' not needed), habits: `h1` check "Floss" with `target: '08:00'`, `h2` count "Water" (`goal {type:'count', target:3, unit:'glasses'}`), `h3` count with a 60-char name and unit "a very long unit name for wrapping", `h4` check "Stretch"; logs h2 `{[TODAY]:1, '2026-11-17':2}` (partial dots), `h4` log on 2026-11-17 and `missed: {'2026-11-12': true}` on h4.
+- A (54): `await import('./js/actions.js')` then `seedExamples()` on a fresh base; names include Morning prayer, Evening prayer, not Morning stretch.
+- B (59): Today: `.habit-row.timed:has-text("Floss") .task-time` text contains "by" and `.sub-text` text does not match /by\s*\d/.
+- C (61): `#habits`: `.wd.partial .wd-dot` computed `backgroundOrigin` and `backgroundClip` contain `border-box`; with `process.env.SHOTS` save a screenshot.
+- D (62): tap `.habit-count` for Water once on Today, `#habits`, `#habit/h2`: `.minus-btn` count 0; `hold(p, '.habit-row:has-text("Water") .habit-count')` opens `.counter-pad`; click `.cp-minus`; stored log decreased.
+- E (63): tap `.habit-check` on Stretch twice (Today); right after the second tap `.habit-check.uncheck` exists; after 600 ms its `svg` computed opacity is '0'.
+- F (64): long habit name wraps on Today and on `#habits` (see item 64), no horizontal page overflow (`scrollWidth - clientWidth <= 0`).
+- G (65): swipe `.task[data-id="t1"] .task-main` by +90 (open), assert it is open (inline transform not empty, `.swipe-under` present); swipe -40 on the same selector; after settle transform empty and `.swipe-under` gone. Then swipe +90, +40 (same direction): stays open.
+- H (52): swipe strip down (`swipe(p, '.week-strip', 0, { dy: 70 })`), `ctx.setDate('2026-11-20')` via `import('./js/ctx.js')`, click `.app-head .head-actions .chip-btn:has-text("Today")`: `.cal-grab[aria-expanded="false"]` and `.app-head` lacks `cal-open`. Repeat for the in-calendar chip (open, click `[aria-label="Next month"]`, click `.cal-nav .chip-btn`).
+- I (58): `getComputedStyle(document.documentElement).overscrollBehaviorY === 'none'`.
+- J (74): `#habit/h4` (Nov 2026 month): no `.mc-day.missed`; the Nov 12 button aria-label has no "missed".
+- K (48): `#settings`: focus `.swipe-select[data-side="right"][data-pos="outer"]`, `selectOption('edit')`, activeElement is not a SELECT, `stored().settings.swipe.right.outer === 'edit'`. Same for `#set-habit-warn`.
+- L (71): described in item 71 above.
+- Register: in `tests/run-all.sh` append ` t57` after `t56` in the default `SUITES=(...)` list (before `nullcheck`).
+
+### Older suites to run/update after Release 1
+- Must update (edits described above): `t5` (minus button, step 20), `t16` (H4 minus button), `t20` (C1 missed tick), `t29` (S3 "by 8 AM").
+- Likely affected, run them: `t6` (habit-row sub text), `t3`, `t32`, `t36`, `t37` (Today chip and calendar), `t28` (habit card text), `t35`, `t51`, `t52`, `t53`, `t55` (swipe, rows and layout), `t19`, `t33` (settings selects), `t12` or any suite using seeded onboarding (`t5` step 31 checks the example checkbox), `parse`, `nullcheck`. Finally `tests/run-all.sh | tail` once for the whole set (main session).
+- Screenshots to eyeball at 390px (SHOTS): Habits tab with partial dots (item 61), Today with a long-named habit (64), a habit mid-uncheck is not needed.
+
 ## Open
 
 ### 46. Owner can see friends' activity and delete their accounts
