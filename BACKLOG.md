@@ -498,19 +498,123 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 - **Decided (2026-11-25):** invites of any status (unused, expired, used) can be revoked; Delete only once revoked. Revoking a used invite only marks the list entry ("Revoked · used by <username>"); the friend's account and devices are untouched.
 - **Shipped:** v1.18.0 (2026-11-26)
 
-## Feedback round 2026-11-30 (29 items; plan by release)
-Item numbers below are the user's feedback numbers (F#), not backlog numbers.
-- **Release A (v1.20, haiku):** F2 dropdown stays open after choosing; F6 Today button collapses an expanded calendar; F12 pull-down at top of page moves nothing; F13 drop the time under the title (the left column already shows it); F16 stray dash left of the big circle on counted habits first tap; F17 un-completing a habit leaves a dim checkmark (animate out and fade); F18 habit cards wrap all fields like task cards; F25 sticky tab menu scrolls with the page after the app stays open overnight; F28 marking missed must not draw tick marks on habit details (it only hides the item in the Missed section); F8 welcome-tour habits: remove Morning stretch, add Morning prayer + Evening prayer.
-- **Release B (v1.21, sonnet):** F15 counted-habit circle is a true pie slice; F19 any opposite swipe closes open swipe actions; F20 page-peel swipe animation; F24 + F14 shared image editor (pinch scale, two-finger rotate, position; for existing images too; avatars get Genmoji like habit icons); F3 styled dropdowns everywhere; F4 smooth calendar expand/collapse; F10 custom accent colour.
-- **Release C (v1.22, sonnet):** F1 no-goal habits (grouped at the bottom of Today; migration); F26 Missed and Completed section (above the schedule, below earlier-day missed tasks); F27.
-- **Release D (v1.23, sonnet):** F5 Settings overhaul (tabs/collapsibles, info popups, workout settings linked from Workouts); F11 swipe mockup (defaults: right outer = mark missed, left outer = complete; no swipes on the Habits page); F9 delete profile; F23 sign-in cleanup, plain-language explainer, guided setup for invited people, "copy AI setup prompt" (also covers setting up their own server); F21 old reminders still show generic text; Google + passphrase sign-in (below).
-- **Release E (v1.24, sonnet):** F7 sleep tracking.
-- **Release F (v1.25, sonnet):** F29 Bible plan habit.
-- **QA (opus, fresh, diff-scoped):** C (habit migration/logic), D (delete profile, reminders/server, Google), E (sleep + journal), F (plan logic). A and B: suites + screenshots.
 
-### Decisions (user, 2026-11-30)
-- **F27:** a task completed on a later day stays on its own date, but the completion counts on the day it was completed: it appears in that day's Missed and Completed section.
-- **F7:** the old journal mood options are deleted from the code altogether (no migration, nothing kept). Mood is replaced by "How did you sleep?" (1–5).
-- **Remove the ToozBudgeting connection** (household sign-in via the toozbudgeting-bank Worker: `js/household.js`, `js/householdConfig.js`, `/apps/daily-tracker/*` use, `tests/t56.js`, `tests/household-server.js`, SYNC.md section) in Release D.
-- **Standalone Google sign-in for Daily Tracker (revised 2026-11-30, replaces option A): Google + passphrase, stays end-to-end encrypted.** Google proves who the person is (linked to their account on the Daily Tracker Worker); a passphrase they choose unlocks the data key on each new device (same derivation as the password kek; the recovery key stays). The server never holds anything that can decrypt data, and nothing is sealed server-side. No ToozBudgeting link. The Google OAuth client belongs to the one server (the owner's), so invited people need no Google Cloud setup.
-- **One server for everyone invited (user, 2026-11-30):** invited people use the owner's server through invite codes; no per-person server. The copy-AI-prompt walkthrough guides them through install, account creation (invite → Google or password) and reminders. Connecting your own server drops from a feature to a short advanced note in Settings (the existing URL fields stay; no setup guide to build).
+### 47. Habits with no goal ('no goal habits')
+- **What:** Habits can be added just to record when they happen: no day count or target. All no-goal habits are grouped together at the bottom of the Today page.
+- **Added:** 2026-11-30 (feedback #1)
+
+### 48. Dropdowns don't close after choosing
+- **What:** Choosing a swipe action from the dropdown in Settings leaves the menu open. Same for other dropdowns in the app. Fix them all.
+- **Added:** 2026-11-30 (feedback #2)
+
+### 49. Dropdowns match the app's look and feel
+- **What:** Every dropdown/select in the app should be styled like the rest of the app.
+- **Added:** 2026-11-30 (feedback #3)
+
+### 50. Smooth calendar expand/collapse
+- **What:** Animate the calendar expansion in and out smoothly.
+- **Added:** 2026-11-30 (feedback #4)
+
+### 51. Settings sheet overhaul
+- **What:** Rearrange Settings to be more usable: tabs, collapsible sections, sub-sheets behind buttons or compact layouts. Put settings where they make sense (e.g. workout settings linked from the Workouts page). Things needed only once should not sit prominently at the top. Settings that aren't obvious get a small tappable ⓘ that opens an explanation modal.
+- **Added:** 2026-11-30 (feedback #5)
+
+### 52. Today button collapses an expanded calendar
+- **What:** Tapping the Today button while the calendar is expanded should collapse it.
+- **Added:** 2026-11-30 (feedback #6)
+
+### 53. Sleep tracking (with the journal)
+- **What:** Off by default. Journal tab gets a Stats tab for sleep and journaling stats. Settings: a daily reminder to record sleep and/or one to journal (each on/off). Another option: an in-app pop-up modal (not a phone notification) the first time the app is opened each day, with a time (e.g. first open after 6 am); it can be snoozed until the next app open. Sleep asks 'How did you sleep?' with 5 options (1 worst to 5 best); optional estimated time to sleep, time woke up, and number of interruptions. Every field is optional each day. 'How did you sleep?' replaces the journal's mood option; the journal is just the journal.
+- **Decided (2026-11-30):** the old mood options are deleted from the code altogether (no migration, nothing kept).
+- **Added:** 2026-11-30 (feedback #7)
+
+### 54. Welcome-tour habits
+- **What:** In the optional preloaded habits: remove Morning stretch; add Morning prayer and Evening prayer.
+- **Added:** 2026-11-30 (feedback #8)
+
+### 55. Delete a profile and its data
+- **What:** Add a way in Settings to delete a profile and all its data. Not recoverable.
+- **Added:** 2026-11-30 (feedback #9)
+
+### 56. Custom accent colour
+- **What:** Add an option for a custom accent colour.
+- **Added:** 2026-11-30 (feedback #10)
+
+### 57. Swipe-action settings mockup and new defaults
+- **What:** Show a mockup of a line item with the two swipe actions on each side; tapping one lets you change its action. Defaults: outer swipe right = mark missed; outer swipe left = complete. Remove swipe actions from the Habits page.
+- **Added:** 2026-11-30 (feedback #11)
+
+### 58. Pull down at top does nothing
+- **What:** Swiping down from the top of the page should do nothing; nothing moves.
+- **Added:** 2026-11-30 (feedback #12)
+
+### 59. Remove the duplicate time under the title
+- **What:** Habits and tasks already show their time/'by time' on the left; don't repeat it under the title.
+- **Added:** 2026-11-30 (feedback #13)
+
+### 60. Avatar photo gets habit-icon features
+- **What:** Avatar photos allow Genmoji etc. like habit icons. For both avatars and habit icons, scale, rotate and position emoji/Genmoji the way an uploaded image can be.
+- **Added:** 2026-11-30 (feedback #14)
+
+### 61. Counted-habit circle fill is wrong
+- **What:** On counted habits the circles fill oddly: sharp edges sometimes go outside the circle, it doesn't look like a pie slice, and part of the border is filled while another part is dimmed.
+- **Added:** 2026-11-30 (feedback #15)
+
+### 62. Stray dash on first tap of a counted habit
+- **What:** Tapping a counted habit the first time shows a dash to the left of the large circle. Find out what it is and fix it.
+- **Added:** 2026-11-30 (feedback #16)
+
+### 63. Dim checkmark remains after un-completing a habit
+- **What:** After completing and then un-completing a habit, a dim checkmark stays. It should animate out and fade away.
+- **Added:** 2026-11-30 (feedback #17)
+
+### 64. Habit cards must wrap all fields
+- **What:** Task items wrap fine on Today but habits do not. Every field on the cards should wrap.
+- **Added:** 2026-11-30 (feedback #18)
+
+### 65. Swipe actions close with any opposite swipe
+- **What:** When swipe actions are open, any swipe in the opposite direction closes them, not only a full swipe back.
+- **Added:** 2026-11-30 (feedback #19)
+
+### 66. Page-peel swipe animation
+- **What:** Replace the slide animation with a page peel, like turning a page, that reveals the swipe actions.
+- **Added:** 2026-11-30 (feedback #20)
+
+### 67. Some reminders show generic text
+- **What:** Some notifications still arrive with generic reminder text instead of the detailed text, even without 'hide reminder text'. Probably habits made before reminders were encrypted. Investigate and fix.
+- **Added:** 2026-11-30 (feedback #21)
+
+### 68. Decide about 'Sign in with Google' (household)
+- **What:** Help decide whether to keep the household Google sign-in (set up with another bot, shared with other apps).
+- **Decided (2026-11-30):** remove the ToozBudgeting connection (`js/household.js`, `js/householdConfig.js`, the toozbudgeting-bank Worker use, `tests/t56.js`, `tests/household-server.js`, the SYNC.md section). Keep a standalone Google sign-in for Daily Tracker: **Google plus a passphrase, staying end-to-end encrypted** (Google proves who they are, a passphrase unlocks the data key on each new device, the recovery key stays; the server holds nothing that can decrypt). The Google OAuth client belongs to the owner's one server.
+- **Added:** 2026-11-30 (feedback #22)
+
+### 69. Clean up sign-in, sync and reminders setup
+- **What:** Tidy the sign-in settings. Staying on device only is fine. Explain how sign-in, sync and reminders-with-server work. A person who gets the app link should be walked through setting it all up for themselves, with an option to copy an AI prompt that guides them. As simple as possible.
+- **Decided (2026-11-30):** one server (the owner's) for everyone invited, via invite codes. Walkthrough covers install, account (invite → Google or password) and reminders. Connecting your own server shrinks to a short advanced note (existing URL fields stay).
+- **Added:** 2026-11-30 (feedback #23)
+
+### 70. Pinch-to-scale and two-finger rotate for images
+- **What:** Avatar and habit-icon images shouldn't rotate in 90° steps only. Support pinch to scale and two-finger rotate, also when editing an existing image.
+- **Added:** 2026-11-30 (feedback #24)
+
+### 71. Sticky tab menu scrolls after the app stays open all night
+- **What:** After the app was open overnight, the sticky tab menu began scrolling with the page when reopened (user has a screenshot).
+- **Added:** 2026-11-30 (feedback #25)
+
+### 72. Missed and Completed section on Today
+- **What:** Move completed habits and tasks into the Missed section and rename it 'Missed and completed'. Place that section above the schedule but below missed tasks from previous days.
+- **Added:** 2026-11-30 (feedback #26)
+
+### 73. Late-completed tasks count on the day completed
+- **What:** A task from an earlier day that is completed later is marked complete for the day it was completed, and shows in that day's Missed and completed section.
+- **Decided (2026-11-30).**
+- **Added:** 2026-11-30 (feedback #27)
+
+### 74. Missed habits show tick marks on habit details
+- **What:** Habit details show little tick marks on days marked missed. Marking missed should do nothing different except hide the item in the Missed section of Today.
+- **Added:** 2026-11-30 (feedback #28)
+
+### 75. Bible reading plan habit
+- **What:** If a habit is added that looks like Bible reading (Bible reading, read the Bible, Bible…), ask whether to add a Bible-in-a-year plan. This makes a special habit type: instead of the completion circle, a button opens the plan sheet. First time: a form for which plan and the start date. Offer the 10 most-used plans (Bible in a year, twice a year, and more intensive plans suited to Reformed Baptists). Setting: the habit counts complete for the day on either 'any Bible reading' or 'must complete the day's plan readings'. Missed day: the plan moves out one day and shows '[#] days behind' (none when on time); more misses keep pushing the end date and the count. Example: miss a day with Matt 1–3 → that day is missed; next day reading those chapters completes the next day's habit and the plan is 1 day behind; reading both days' readings completes the habit and catches the plan up, but the missed day stays missed. The sheet shows only that day's reading, each passage its own line to tick, plus a 'show me tomorrow's readings' button to get ahead or catch up. Reading a whole next day moves the end date left one day, and the next day shows the next readings. Partial reading of the next day: that day shows the same plan again with finished passages ticked, and the end date doesn't change; a full day plus a partial moves the end date left one day and the partial day shows its ticked passages.
+- **Added:** 2026-11-30 (feedback #29)
