@@ -30,7 +30,7 @@ document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectE
 - Calendar's own "Today" chip (`fillCal`, line ~144): change `onToday: () => { ctx.ui.calMonth = monthStart(today); fillCal(); }` to `onToday: () => { ctx.ui.calOpen = false; ctx.ui.calMonth = monthStart(today); ctx.setDate(today); }`. (`ctx.setDate` re-renders Today, and `applyCal()` then collapses it.)
 - Verify (t57 H): open calendar, go to another day, click the header Today chip: `.cal-grab[aria-expanded="false"]`, title shows Wed Nov 18; also click month "next" then the `.cal-nav .chip-btn` Today: collapsed.
 
-**54. Welcome-tour habits.** `js/actions.js` `seedExamples()` (line ~563). Replace the `Morning stretch` line with these two (keep the others, keep order: water, Morning prayer, Read, Evening prayer, Workout is fine, but simply put Morning prayer where stretch was and Evening prayer after "Read 20 minutes"):
+**54. Welcome-tour habits.** `js/actions.js` `seedExamples()` (line ~563). Replace the `Morning stretch` line with these two (keep the others; put Morning prayer where stretch was and Evening prayer right after "Read 20 minutes"):
 ```js
 { name: 'Morning prayer', emoji: '🙏', color: '#8b5cf6', goal: { type: 'check', target: 1, unit: '' }, target: '12:00', schedule: { type: 'daily', days: [], times: 3 } },
 ...
@@ -111,7 +111,7 @@ function resumeSafety() {
   if (head) { head.style.position = 'relative'; void head.offsetHeight; head.style.position = ''; trackHeaderHeight(head); } // forces WebKit to recompute sticky
   const navEl = document.getElementById('nav');
   if (navEl) { navEl.style.display = 'none'; void navEl.offsetHeight; navEl.style.display = ''; } // same for the fixed bar
-  window.scrollTo(window.scrollX ? 0 : window.scrollX, window.scrollY); // drops any horizontal offset, keeps the vertical position
+  window.scrollTo(0, window.scrollY); // drops any horizontal offset, keeps the vertical position
 }
 ```
 Call `resumeSafety()` as the first statement of the `visibilitychange` visible branch (before `rollover()`), and also register `window.addEventListener('pageshow', resumeSafety);`. Note `navEl`: `nav` is already a const in app.js (`nav.querySelectorAll`); reuse that variable instead of `getElementById` if it is in scope at that point.
