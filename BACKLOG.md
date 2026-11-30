@@ -4,7 +4,7 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ## Release plan (2026-11-30)
 One builder per release (sonnet); one opus QA per release that needs it; mockups (one page, made directly) before releases 2–5.
-1. **Quick fixes** (no QA, suites + screenshots): 48, 52, 54, 58, 59, 61, 62, 63, 64, 65, 71, 74.
+1. **Quick fixes** (no QA, suites + screenshots): 48, 52, 54, 58, 59, 61, 62, 63, 64, 65, 71, 74, plus **76** (What's new tour, sonnet).
 2. **Today and habit logic** (QA): 47, 72, 73, 67. Mockup: 47/72.
 3. **Look and feel** (no QA, screenshots): 49, 50, 56, 57, 66, 60 + 70. Mockup: 57, 66 prototype.
 4. **Settings and accounts** (QA): 51, 55 (profile delete exists; surface it in Settings), 46, 68, 69. Mockup: 51, 46.
@@ -162,6 +162,16 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (user, 2026-11-30, mockup review):** no type-the-username step on delete. Mockup approved: friend list above invites, delete confirm with the exact list and the active warning, one-time notice on the friend's phone, Use your own server walkthrough.
 - **Size:** medium (server delete + stats endpoint, owner UI, friend notice, walkthrough + AI prompt). Needs QA (security/data).
 - **Added:** 2026-11-25
+
+### 76. What's new tour and release notes
+- **What:** after an update, a "What's new" tour shows each new feature, new functionality, change and new look of **that release only**, each with a **snip**: a small illustration (animated where it helps) of just the focused part of the app, showing only the new thing. Bug fixes are a plain list on a separate last card. Settings, near the bottom, gets **What's new**: the text of every release back to the initial one, plus **Replay tour** (the current release's tour).
+- **Decided (user, 2026-11-30):**
+  - Snips are **live mini-illustrations** built from the app's own pieces (cards, circles, rows) with CSS animation, so they follow light/dark mode and the accent colour; no screenshots/GIFs.
+  - Shown automatically **once per device** on the first open after an update; **not** on a brand-new install (they get the welcome tour), but replayable from Settings by anyone. Skippable.
+  - Everything up to v1.19.0 is one entry: **"Initial release"**. v1.20.0 is the first tour.
+  - Each release from now on adds its entries + snips (release-workflow step in CLAUDE.md); older releases stay as text only in Settings.
+- **v1.20.0 content:** snips for (1) counted habits: press and hold the circle for the −/+ pad (the − button is gone), (2) new tour habits Morning prayer (by 9 AM) and Evening prayer (by 11:59 PM). Fixes list: the other Release 1 items (48, 52, 58, 59, 61, 63, 64, 65, 71, 74) in plain words.
+- **Added:** 2026-11-30
 
 ## Done
 

@@ -48,6 +48,7 @@ An offline-first **PWA** (plain HTML/CSS/vanilla JS ES modules, no build step) f
    - Cosmetic/wording/layout → no QA agent; relevant suites + a screenshot check.
    - **Don't poll:** no sleep loops waiting on GitHub Pages or agents; check Pages only if the user reports a problem.
 6. **Release:** fast-forward `main` to the tested commit (`git push origin <commit>:main`). Only QA-approved/tested commits go to `main` because Pages serves it live.
+6b. **What's new (every release):** add the release's entry to the release-notes data: new features/changes/new looks each with a snip (live mini-illustration, see #76), bug fixes as a plain list. Only the current release goes in the tour; older ones stay as text in Settings › What's new. A cheap model can do this from the built items.
 7. Mark items Done in `BACKLOG.md` with the version. Tell the user briefly what changed and to tap **Reload** in the app.
 
 ## Push server (deployed)
