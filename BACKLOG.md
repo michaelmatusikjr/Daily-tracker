@@ -152,6 +152,10 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Done
 
+### 97. Profile menu: a device-only profile opens Account instead of switching (1.25.2)
+- **What:** The "On this device only" label was its own button laid over the bottom of the row, so taps there opened Account. It is now a line inside the row's button, so the whole row switches profiles. Settings › Account & sync rows: Edit/Delete stay on the name line; the tag and "Sync to account" go on a small line below (`.acct-prof-local`). Tests: `tests/t72.js`; t39 B3 updated.
+- **Done:** v1.25.2
+
 ### 94. Weather for the current location: "forecast: HTTP 503" (1.25.1)
 - **What:** Location services were fine: Open-Meteo answered `503 "The service is overloaded"` for every place, and saved cities only showed older cached forecasts. When Open-Meteo fails for US coordinates, `fetchForecast` now falls back to the National Weather Service (`api.weather.gov`, no key; `parseNws`). Days the new answer is missing keep their cached values. The location menu shows both errors. Tests: `tests/t71.js` A–C.
 - **Done:** v1.25.1

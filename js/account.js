@@ -289,12 +289,15 @@ function profileList(rerender, { signedIn = true, deletable = false } = {}) {
     const li = h('li.acct-prof');
     const err = h('p.form-error', { role: 'alert' });
     const syncBtn = h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, li, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account');
-    const tag = !S.accountsAvailable() ? null : synced ? h('span.badge.ok.small-badge', icon('cloud', { size: 13 }), 'Synced') : h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only');
+    const avail = S.accountsAvailable();
+    const canSync = signedIn && !synced && readable && S.canSyncProfiles();
     li.append(...[avatarEl(p, 32), h('div.acct-prof-text',
-      h('span.acct-prof-name', p.name, p.id === active?.id ? h('span.acct-prof-current', ' · current') : null), tag),
-    signedIn && !synced && readable && S.canSyncProfiles() ? syncBtn : null,
+      h('span.acct-prof-name', p.name, p.id === active?.id ? h('span.acct-prof-current', ' · current') : null),
+      avail && synced ? h('span.badge.ok.small-badge', icon('cloud', { size: 13 }), 'Synced') : null),
     h('button.btn.ghost.small.acct-prof-edit', { type: 'button', 'aria-label': `Edit ${p.name}`, onclick: () => openProfileEditor(p) }, icon('edit', { size: 16 }), 'Edit'),
     deletable ? h('button.btn.ghost.small.acct-prof-del', { type: 'button', 'aria-label': `Delete ${p.name}`, disabled: getProfiles().length < 2 || null, title: getProfiles().length < 2 ? 'Keep at least one profile' : null, onclick: () => confirmDeleteProfile(p) }, icon('trash', { size: 16 }), 'Delete') : null,
+    // Not in the account: its own line under the profile (the tag, and "Sync to account" when possible).
+    avail && !synced ? h('div.acct-prof-local', h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only'), canSync ? syncBtn : null) : null,
     err].filter(Boolean));
     return li;
   }));

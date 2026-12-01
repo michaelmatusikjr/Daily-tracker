@@ -82,9 +82,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.click('.avatar-btn');
   await A.p.waitForTimeout(300);
   assert(await A.p.locator('.profile-list li.device-only .device-only-label').count() === 1, 'B2 profile menu row says "On this device only"');
-  await A.p.click('.device-only-label');
-  await A.p.waitForTimeout(400);
-  assert(await sheetTitle(A.p) === 'Account' && await A.p.locator('.sheet-root.open .acct-panel button:has-text("Create account")').count() === 1, 'B3 tapping the label opens the Account sheet (signed out: Create account / Sign in)');
+  assert(await A.p.locator('.profile-item .device-only-label').count() === 1, 'B3 the label is part of the row button (1.25.2: tapping it switches profiles, it no longer opens Account)');
   await A.p.keyboard.press('Escape'); await A.p.waitForTimeout(300);
 
   // ===== Sign up on A (Settings › Account at the top) =====

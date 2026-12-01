@@ -81,16 +81,17 @@ export function openProfileMenu() {
   const list = h('ul.profile-list', { role: 'list' }, profiles.map((p) => h(`li${isDeviceOnly(p.id) ? '.device-only' : ''}`,
     h(`button.profile-item${p.id === active.id ? '.active' : ''}`, {
       type: 'button', 'aria-current': p.id === active.id ? 'true' : null,
-      'aria-label': p.id === active.id ? `${p.name} (current profile)` : `Switch to ${p.name}`,
+      'aria-label': `${p.id === active.id ? `${p.name} (current profile)` : `Switch to ${p.name}`}${isDeviceOnly(p.id) ? ', on this device only' : ''}`,
       onclick: () => {
         if (p.id === active.id) { sheet.close(); return; }
         sheet.close();
         switchProfile(p.id);
       },
-    }, avatarEl(p, 44), h('span.profile-name', p.name), p.id === active.id ? icon('check', { size: 20, cls: 'profile-check' }) : null),
-    // Not in the account (also before anyone signed in): a persistent label that opens Account.
-    isDeviceOnly(p.id) ? h('button.device-only-label', { type: 'button', 'aria-label': `${p.name} is on this device only – open Account`, onclick: () => { sheet.close(); openAccountSheet(); } },
-      icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only')) : null)));
+    }, avatarEl(p, 44),
+    h('span.profile-text', h('span.profile-name', p.name),
+      // Not in the account (also before anyone signed in): a small line under the name. Part of the row, so tapping it switches too.
+      isDeviceOnly(p.id) ? h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only')) : null),
+    p.id === active.id ? icon('check', { size: 20, cls: 'profile-check' }) : null))));
   const action = (ic, label, onclick, cls = '') => h(`button.menu-item${cls}`, { type: 'button', onclick }, icon(ic, { size: 20 }), h('span', label));
   const content = [
     list,

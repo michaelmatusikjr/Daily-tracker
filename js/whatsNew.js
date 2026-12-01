@@ -23,6 +23,12 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.25.2', date: '2026-12-01',
+    items: [],
+    fixes: [
+      'Tapping a profile that’s on this device only now switches to it, instead of opening Account.',
+      'Account & sync: each profile keeps Edit and Delete on one line; “On this device only” and “Sync to account” sit on a small line below it.',
+    ] },
   { version: '1.25.1', date: '2026-12-01',
     items: [],
     fixes: [
