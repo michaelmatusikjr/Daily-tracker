@@ -74,7 +74,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await ctx.close();
   }
 
-  // ===== C. Behind by N, "Show me tomorrow’s readings", catching up (mode "day’s readings") =====
+  // ===== C. Behind by N, "Show me the next day’s readings", catching up (mode "day’s readings") =====
   {
     const { ctx, p } = await open(browser, { data: seed(bibleHabit({ bible: { plan: 'canonical', start: YEST, mode: 'plan' } })) });
     assert((await row(p).textContent()).includes('1 day behind'), 'C1 row says 1 day behind (missed Nov 17)');
@@ -87,7 +87,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     let s = await stored(p);
     assert(s.logs.hb?.[TODAY] === 1 && !s.logs.hb?.[YEST], 'C6 reading the missed day’s passages completes today; the missed day stays missed');
     assert((await p.textContent('.sheet.bible-plan .tag')).includes('1 day behind') && (await p.textContent('.bible-meta')).includes('Day 1 of 365') && await p.locator('.bible-reading .habit-check.done').count() === 3, 'C7 still 1 day behind; the day just read stays in view, ticked');
-    assert(await p.locator('#bible-today').count() === 0 && await p.locator('#bible-tomorrow').count() === 1, 'C8 the “Show me tomorrow’s readings” button is offered');
+    assert(await p.locator('#bible-today').count() === 0 && await p.locator('#bible-tomorrow').count() === 1, 'C8 the “Show me the next day’s readings” button is offered');
     await p.click('#bible-tomorrow'); await p.waitForTimeout(300);
     assert((await p.textContent('.bible-meta')).includes('Day 2 of 365') && await p.locator('#bible-today').count() === 1 && /ahead/.test(await p.textContent('.sheet.bible-plan .bible-sheet .sec')), 'C9 it shows the next day (read ahead), with a way back');
     await p.click('#bible-today'); await p.waitForTimeout(300);
@@ -246,7 +246,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await openPlan(p);
     const meta = await p.textContent('.bible-meta');
     assert(meta.includes('Bible in 90 days') && meta.includes('All 90 days read') && meta.includes('Plan complete'), 'I2 a finished 90-day plan shows as finished: ' + meta);
-    assert(await p.locator('#bible-tomorrow').count() === 0 && await p.locator('.sheet.bible-plan .tag.warn').count() === 0 && !/91/.test(meta), 'I3 no day 91, no “Show me tomorrow”, nothing behind');
+    assert(await p.locator('#bible-tomorrow').count() === 0 && await p.locator('.sheet.bible-plan .tag.warn').count() === 0 && !/91/.test(meta), 'I3 no day 91, no “Show me the next day’s readings”, nothing behind');
     assert(!!(await stored(p)).bible.hb[200], 'I4 a tick beyond the plan’s length is kept');
     await ctx.close();
   }

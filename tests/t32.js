@@ -39,6 +39,7 @@ async function mock(ctx, net, { forecast = 'ok', search = places, reverse = { ci
     const q = new URL(r.request().url()).searchParams.get('name');
     return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(q === 'zzz' || q === '62704' ? { generationtime_ms: 1 } : { results: search }) });
   });
+  await ctx.route(/api\.weather\.gov/, (r) => r.abort()); // the US backup source (1.25.1): unavailable in these checks
   await ctx.route(/api\.bigdatacloud\.net/, (r) => {
     if (reverse === 'fail') return r.abort();
     return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(reverse) });

@@ -425,8 +425,10 @@ export function reorderToday(ids) {
 }
 
 // ---------- Habits ----------
+/** Habits (unlike tasks) can't be done ahead of time: say so instead of silently ignoring the tap. */
+function futureHabitToast() { haptic(); toast('Habits can only be completed today or on past days.'); }
 export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
-  if (k > todayKey()) return; // can't complete habits in the future
+  if (k > todayKey()) { futureHabitToast(); return; } // can't complete habits in the future
   const st = getState();
   const before = dayProgress(st, k);
   const h = st.habits.find((x) => x.id === id);
@@ -467,6 +469,7 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
 }
 
 export function bumpHabit(id, k, delta) {
+  if (k > todayKey()) { futureHabitToast(); return; }
   const st = getState();
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
@@ -669,7 +672,7 @@ const bibleTickDates = (prog) => new Set(Object.values(prog).filter(Array.isArra
 
 /** Tap a passage on plan day n (viewed on calendar day k): tick it (stamped k) or clear the tick. */
 export function toggleBibleReading(hid, n, idx, k) {
-  if (k > todayKey()) return; // can't read ahead on a future day
+  if (k > todayKey()) { futureHabitToast(); return; } // can't read ahead on a future day
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
   if (!hb?.bible) return;

@@ -93,7 +93,7 @@ async function swipe(p, sel, dx) {
 
   // 5. future day: habit controls disabled
   await p.click('[aria-label="Next day"]'); await p.waitForTimeout(200);
-  assert(await p.locator('.habit-row .habit-check:disabled, .habit-row .habit-count:disabled').count() >= 1, '5 future habit controls disabled');
+  assert(await p.locator('.habit-row .habit-check[aria-disabled="true"], .habit-row .habit-count[aria-disabled="true"]').count() >= 1, '5 future habit controls disabled');
   const r5 = await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setHabitValue('p', '2026-11-11', 1); const S = await import('./js/store.js'); return S.getState().logs.p?.['2026-11-11']; });
   assert(r5 === undefined, '5 setHabitValue rejects future dates');
   // 10. delete this day only + undo restores done

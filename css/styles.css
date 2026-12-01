@@ -432,9 +432,9 @@ p { margin: 0; }
   .habit-check:hover { background: color-mix(in srgb, var(--c) 10%, transparent); color: color-mix(in srgb, var(--c) 50%, transparent); }
 }
 .habit-check.done { background: var(--c); border-color: var(--c); color: #fff; }
-.habit-check:disabled, .habit-count:disabled { opacity: .4; cursor: default; }
+.habit-check:disabled, .habit-count:disabled, .habit-check[aria-disabled="true"], .habit-count[aria-disabled="true"] { opacity: .4; cursor: default; }
 @media (hover: hover) {
-  .habit-check:disabled:hover { background: transparent; color: transparent; }
+  .habit-check:disabled:hover, .habit-check[aria-disabled="true"]:hover { background: transparent; color: transparent; }
 }
 .habit-check.big { width: 76px; height: 76px; }
 .habit-count {

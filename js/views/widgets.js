@@ -36,7 +36,7 @@ export function habitControl(hb, k, { big = false } = {}) {
   // A no-goal habit (#47): a plus sign in the circle that fills with the day's count. Tap = +1; press and hold = the − / + pad.
   if (isNoGoal(hb)) {
     const btn = h(`button.habit-check.nogoal${v > 0 ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
-      type: 'button', style, 'data-fk': 'hc-' + hb.id, disabled: future,
+      type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-disabled': future ? 'true' : null,
       title: future ? 'You can log this on the day' : null,
       'aria-label': future ? `${hb.name}: upcoming` : `${hb.name}: ${v} ${v === 1 ? 'time' : 'times'}. Tap to add one; press and hold for − and +.`,
       onclick: () => bumpHabit(hb.id, k, 1),
@@ -47,7 +47,7 @@ export function habitControl(hb, k, { big = false } = {}) {
   }
   if (hb.goal.type !== 'count') {
     return h(`button.habit-check${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}${!done && ctx.anim.has('u-' + hb.id) ? '.uncheck' : ''}`, {
-      type: 'button', style, 'aria-pressed': String(done), 'data-fk': 'hc-' + hb.id, disabled: future,
+      type: 'button', style, 'aria-pressed': String(done), 'data-fk': 'hc-' + hb.id, 'aria-disabled': future ? 'true' : null,
       title: future ? 'You can check this off on the day' : null,
       'aria-label': future ? `${hb.name}: upcoming` : done ? `${hb.name}: done. Tap to undo` : `Mark ${hb.name} done`,
       onclick: () => bumpHabit(hb.id, k, 1),
@@ -55,7 +55,7 @@ export function habitControl(hb, k, { big = false } = {}) {
   }
   const size = big ? 72 : 46;
   const btn = h(`button.habit-count${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
-    type: 'button', style, 'data-fk': 'hc-' + hb.id, disabled: future,
+    type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-disabled': future ? 'true' : null,
     title: future ? 'You can log this on the day' : null,
     'aria-label': future ? `${hb.name}: upcoming, target ${target}` : `${hb.name}: ${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''}. Tap or press Up to add one; Down or minus to remove one.`,
     onclick: () => bumpHabit(hb.id, k, 1),

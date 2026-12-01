@@ -43,7 +43,7 @@ export function openBibleSetup({ name, initial = null, onSave, onSkip = null }) 
 
 /**
  * The plan day the sheet opens on: the first unfinished day, or, once the habit is done for the day with whole plan days,
- * the latest of those days (so the ticks you just made stay in view; "Show me tomorrow's readings" goes on from there).
+ * the latest of those days (so the ticks you just made stay in view; "Show me the next day's readings" goes on from there).
  * A started but unfinished day always wins (it shows its ticked passages).
  */
 function baseDay(bible, prog, s, k) {
@@ -55,7 +55,7 @@ function baseDay(bible, prog, s, k) {
   return last || s.cursor;
 }
 
-/** The plan sheet: today's readings (each passage its own line with the habit check marker), behind-by-N, "Show me tomorrow's readings". */
+/** The plan sheet: today's readings (each passage its own line with the habit check marker), behind-by-N, "Show me the next day's readings". */
 export function openBiblePlan(hid, k = todayKey()) {
   const first = getState().habits.find((x) => x.id === hid);
   if (!first?.bible) return null;
@@ -107,7 +107,7 @@ export function openBiblePlan(hid, k = todayKey()) {
     }
     nodes.push(h('div.bible-actions',
       ahead ? h('button.btn.secondary', { type: 'button', id: 'bible-today', onclick: () => { shown = null; render(); } }, 'Back to today’s readings') : null,
-      !s.finished && n < len ? h('button.btn.secondary', { type: 'button', id: 'bible-tomorrow', onclick: () => { shown = n + 1; render(); } }, 'Show me tomorrow’s readings') : null,
+      !s.finished && n < len ? h('button.btn.secondary', { type: 'button', id: 'bible-tomorrow', onclick: () => { shown = n + 1; render(); } }, 'Show me the next day’s readings') : null,
       h('button.btn.ghost', { type: 'button', id: 'bible-settings', onclick: () => openBibleSetup({ name: hb.name, initial: hb.bible, onSave: (b) => saveBibleSettings(hid, b) }) }, icon('edit', { size: 16 }), 'Plan settings')));
     body.replaceChildren(...nodes);
   };

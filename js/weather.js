@@ -110,10 +110,88 @@ export async function fetchForecast(lat, lon) {
     daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code',
     timezone: 'auto', forecast_days: String(FORECAST_DAYS), temperature_unit: 'celsius',
   });
-  let j;
-  try { j = await getJson(`${FORECAST_URL}?${q}`); } catch { await new Promise((r) => setTimeout(r, 1500)); j = await getJson(`${FORECAST_URL}?${q}`); }
-  const out = parseForecast(j);
-  if (!out) throw new Error('Unexpected forecast response');
+  try {
+    let j;
+    try { j = await getJson(`${FORECAST_URL}?${q}`); } catch { await new Promise((r) => setTimeout(r, 1500)); j = await getJson(`${FORECAST_URL}?${q}`); }
+    const out = parseForecast(j);
+    if (!out) throw new Error('Unexpected forecast response');
+    return out;
+  } catch (e) {
+    // Open-Meteo down or overloaded (it answers HTTP 503 "The service is overloaded"): in the US, fall back to
+    // the National Weather Service so the line isn't empty.
+    if (!inNwsArea(lat, lon)) throw e;
+    try { return await fetchNws(lat, lon); } catch (e2) {
+      throw new Error(`${(e && e.message) || e} · backup: ${(e2 && e2.message) || e2}`);
+    }
+  }
+}
+
+// ---------- backup: US National Weather Service (api.weather.gov, no key, CORS) ----------
+const NWS_URL = 'https://api.weather.gov';
+/** Rough NWS coverage: US states and territories (incl. Alaska, Hawaii, Puerto Rico, Guam). */
+export const inNwsArea = (lat, lon) => validCoord(lat, lon) && lat >= 13 && lat <= 72 && ((lon >= -180 && lon <= -64) || (lon >= 144 && lon <= 146));
+
+/** NWS short forecast text → WMO-style code (as describeCode() expects), or null. */
+export function nwsCode(text) {
+  const t = String(text || '').toLowerCase();
+  if (!t) return null;
+  if (t.includes('thunder')) return 95;
+  if (/snow|flurr|sleet|blizzard|ice|freezing/.test(t)) return 71;
+  if (t.includes('drizzle')) return 51;
+  if (t.includes('shower')) return 80;
+  if (t.includes('rain')) return 61;
+  if (/fog|haze|smoke|mist/.test(t)) return 45;
+  if (/partly (sunny|cloudy)/.test(t)) return 2;
+  if (/mostly cloudy|cloudy|overcast/.test(t)) return 3;
+  if (/mostly (sunny|clear)/.test(t)) return 1;
+  if (/sunny|clear|fair/.test(t)) return 0;
+  return null;
+}
+
+/**
+ * NWS forecast periods (12 h, day/night, local times with offset) → the same shape as parseForecast().
+ * A day's high comes from its daytime period, its low from the night that ends that morning (as a calendar-day
+ * minimum would); when that night isn't in the list (fetched during the day), the night starting that evening.
+ */
+export function parseNws(periods, tz = '') {
+  if (!Array.isArray(periods)) return null;
+  const toC = (p) => { const v = Number(p.temperature); return !Number.isFinite(v) ? NaN : (p.temperatureUnit === 'C' ? v : ((v - 32) * 5) / 9); };
+  const pops = (p) => { const v = p?.probabilityOfPrecipitation?.value; return Number.isFinite(v) ? v : null; };
+  const by = {};
+  const slot = (k) => (by[k] = by[k] || { hi: NaN, loEnd: NaN, loStart: NaN, pop: null, code: null, nightCode: null });
+  for (const p of periods.slice(0, 32)) {
+    if (!p || typeof p.startTime !== 'string') continue;
+    const c = toC(p);
+    if (!Number.isFinite(c)) continue;
+    const start = p.startTime.slice(0, 10);
+    const pop = pops(p);
+    if (p.isDaytime) {
+      if (!isValidKey(start)) continue;
+      const d = slot(start); d.hi = c; d.code = nwsCode(p.shortForecast);
+      if (pop != null) d.pop = Math.max(d.pop ?? 0, pop);
+    } else {
+      const end = typeof p.endTime === 'string' ? p.endTime.slice(0, 10) : '';
+      if (isValidKey(end)) { const d = slot(end); d.loEnd = c; if (pop != null) d.pop = Math.max(d.pop ?? 0, pop); if (d.nightCode == null) d.nightCode = nwsCode(p.shortForecast); }
+      if (isValidKey(start)) { const d = slot(start); d.loStart = c; if (d.nightCode == null) d.nightCode = nwsCode(p.shortForecast); }
+    }
+  }
+  const days = {};
+  for (const k of Object.keys(by).sort().slice(0, 16)) {
+    const d = by[k];
+    const lo = Number.isFinite(d.loEnd) ? d.loEnd : d.loStart;
+    if (!Number.isFinite(d.hi) || !Number.isFinite(lo)) continue;
+    days[k] = { hi: Math.round(d.hi * 10) / 10, lo: Math.round(Math.min(lo, d.hi) * 10) / 10, pop: d.pop == null ? null : Math.max(0, Math.min(100, Math.round(d.pop))), code: d.code ?? d.nightCode };
+  }
+  return Object.keys(days).length ? { tz: typeof tz === 'string' ? tz.slice(0, 64) : '', days } : null;
+}
+
+async function fetchNws(lat, lon) {
+  const pt = await getJson(`${NWS_URL}/points/${round2(lat)},${round2(lon)}`);
+  const url = pt?.properties?.forecast;
+  if (typeof url !== 'string' || !url.startsWith(NWS_URL + '/')) throw new Error('No NWS forecast here');
+  const f = await getJson(url);
+  const out = parseNws(f?.properties?.periods, pt.properties.timeZone);
+  if (!out) throw new Error('Unexpected NWS response');
   return out;
 }
 
@@ -350,7 +428,10 @@ async function loadForecast(t) {
   try {
     const f = await fetchForecast(t.lat, t.lon);
     const cache = readCache();
-    cache[key] = { fetchedAt: Date.now(), tz: f.tz, days: f.days };
+    // Keep days the new answer lacks (the backup source has no daytime high for today once evening comes).
+    const prev = cache[key];
+    const keepOld = prev && prev.days && Date.now() - (prev.fetchedAt || 0) <= MAX_AGE_MS ? prev.days : {};
+    cache[key] = { fetchedAt: Date.now(), tz: f.tz, days: { ...keepOld, ...f.days } };
     writeCache(cache);
     failedAt.delete(key); lastError.delete('forecast');
   } catch (e) { failedAt.set(key, Date.now()); noteError('forecast', e); }

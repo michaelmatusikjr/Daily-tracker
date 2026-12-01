@@ -23,6 +23,13 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.25.1', date: '2026-12-01',
+    items: [],
+    fixes: [
+      'Weather for your current location works again when the main weather service is overloaded: in the US the app now falls back to the National Weather Service.',
+      'Tapping a habit on a future day now says that habits can only be completed on the day (or later), instead of doing nothing.',
+      'The Bible plan button now reads “Show me the next day’s readings”, since you can keep reading ahead.',
+    ] },
   { version: '1.25.0', date: '2026-12-01',
     items: [
       { kind: 'change', title: 'Sign in with Face ID', text: 'Face ID (or your phone’s fingerprint or face unlock) is now the first way to sign in. After you sign in with Google or a password, one tap turns it on. It unlocks your encrypted data on your devices, and your Apple devices share it through iCloud Keychain, so a new account with Google no longer needs a passphrase. The passphrase stays as a backup in Settings › Account & sync, and your recovery key still works.', snip: 'faceIdSignIn' },
@@ -37,7 +44,7 @@ export const RELEASES = [
   { version: '1.24.0', date: '2026-12-01',
     items: [
       { kind: 'feature', title: 'Sleep tracking', text: 'Turn it on in Settings › Journal & sleep. The first time you open the app each morning it asks “How did you sleep?” (1 to 5, and optionally when you fell asleep, woke up and how often you woke). Journal now has Entries and Stats, with your sleep for the last 14 days and your journaling streaks. The journal’s mood picker is gone.', snip: 'sleepCheckin' },
-      { kind: 'feature', title: 'Bible reading plan', text: 'Add a habit like “Bible reading” and the app offers a reading plan (Bible in a year, or Chronological). The habit gets a Plan button: tick each passage as you read it, and see how many days behind or ahead you are. “Show me tomorrow’s readings” lets you read ahead.', snip: 'biblePlan' },
+      { kind: 'feature', title: 'Bible reading plan', text: 'Add a habit like “Bible reading” and the app offers a reading plan (Bible in a year, or Chronological). The habit gets a Plan button: tick each passage as you read it, and see how many days behind or ahead you are. “Show me the next day’s readings” lets you read ahead.', snip: 'biblePlan' },
       { kind: 'feature', title: 'Choose your workout records', text: 'Settings › Workouts now lets you pick which strength bests to track (1-rep max, 3×5, 5×5 and more) and add any cardio distances and times you like. You can also check off a habit when you log a workout.', snip: 'workoutRecords' },
       { kind: 'feature', title: 'A quick setup on a new phone', text: 'On a brand-new install, a short, skippable form asks about habit reminders, workout settings, week start and appearance before the welcome tour. Everything can still be changed in Settings.', snip: 'firstSetup' },
     ],

@@ -152,6 +152,18 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Done
 
+### 94. Weather for the current location: "forecast: HTTP 503" (1.25.1)
+- **What:** Location services were fine: Open-Meteo answered `503 "The service is overloaded"` for every place, and saved cities only showed older cached forecasts. When Open-Meteo fails for US coordinates, `fetchForecast` now falls back to the National Weather Service (`api.weather.gov`, no key; `parseNws`). Days the new answer is missing keep their cached values. The location menu shows both errors. Tests: `tests/t71.js` A–C.
+- **Done:** v1.25.1
+
+### 95. Habit tapped on a future day → toast (1.25.1)
+- **What:** Future habit controls use `aria-disabled` (not `disabled`) so the tap reaches `bumpHabit`/`setHabitValue`, which shows "Habits can only be completed today or on past days." Tests: t71 D, t5.
+- **Done:** v1.25.1
+
+### 96. Bible plan: "Show me the next day’s readings" (1.25.1)
+- **What:** Renamed from "Show me tomorrow’s readings" (you can read several days ahead). t65 updated.
+- **Done:** v1.25.1
+
 ### 89. Workout check-off: fix #84 (it was built backwards)
 - **What:** the user wanted **one** habit and a **multi-select of the workout types** that trigger it (any / strength / bodyweight / cardio), arranged more clearly; not several habits. The settings UI picks a single habit again. The types become a multi-select (stored e.g. `workoutHabit.types: ['strength','cardio']`; "any" = all). Migrate the v1.24.0 data: `habitIds` with several ids → keep the first as the linked habit and tell the user once in a toast; old `filter` → `types`. Sync validation and import accept both the old and new shapes. Undo-safe: clearing the link removes only the checks the workout made.
 - **Added:** 2026-12-01 (user feedback). Planned for Release 6.
