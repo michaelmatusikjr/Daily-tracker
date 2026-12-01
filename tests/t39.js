@@ -88,7 +88,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.keyboard.press('Escape'); await A.p.waitForTimeout(300);
 
   // ===== Sign up on A (Settings › Account at the top) =====
-  await go(A.p, '#settings');
+  await go(A.p, '#settings/all');
   assert(await A.p.locator('.view-settings .set-group').first().locator('.set-title').textContent() === 'Account', 'S1 Account is the first section in Settings');
   await A.p.click('.acct-panel button:has-text("Create account")');
   await A.p.waitForTimeout(300);
@@ -125,7 +125,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   // ===== B: own profiles "Kid" and a different "Mick" (name clash). Sign in with the password. =====
   const dB = data({ tasks: [task('kt1', 'Homework')], habits: [habit('kh1', 'Read', { emoji: '📚' })] });
   const B = await openApp(browser, { profiles: [['pk', 'Kid', dB], ['pb', 'mick ', data({ tasks: [task('bt', 'B Mick task')] })]], authenticator: { prf: false } });
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   await B.p.click('.acct-panel button:has-text("Sign in")');
   await B.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', 'wrong password!!');
@@ -177,7 +177,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await mutate(B.p, 'pm', `s.tasks.push({ id: 'off1', title: 'Offline task', notes: '', date: '${TODAY}', recur: { type: 'none' }, done: false, doneDates: {}, exceptions: [], order: 9, createdAt: 1 });`);
   assert(await syncNow(B.p) === false, 'O1 sync fails while offline');
   await B.p.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   assert(/Offline – changes will sync/.test(await B.p.locator('.acct-status').textContent()), 'O2 status: "Offline – changes will sync"');
   await B.ctx.setOffline(false);
   await B.p.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -185,7 +185,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.waitForTimeout(1500);
   await syncNow(A.p);
   assert((await profData(A.p, 'pm')).tasks.some((t) => t.id === 'off1'), 'O3 the offline edit syncs after reconnecting (persisted queue)');
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   assert(/Synced just now/.test(await B.p.locator('.acct-status').textContent()), 'O4 status: "Synced just now"');
 
   // ===== Latest edit wins (both offline, B edits later; B pushes first, then A) =====
@@ -282,7 +282,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(!(await profiles(B.p)).some((x) => x.id === 'pb') && (await profData(B.p, 'pb')) === null && !(await syncSt(B.p)).synced.includes('pb'), 'D3 the profile is gone on B too (explicit tombstone)');
 
   // ===== Import while signed in =====
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   const backup = { app: 'daily-tracker', format: 'profiles', activeId: 'pm', profiles: [
     { id: 'pm', name: 'Mick (backup)', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: { ...(await profData(B.p, 'pm')), tasks: [task('imp1', 'Imported task')] } },
     { id: 'pnew', name: 'Imported one', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: data() },
@@ -349,7 +349,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await syncNow(B.p) === true && (await profData(B.p, gma.id)).tasks.length === 1300, 'G2 …and downloaded completely');
 
   // ===== Passkey sign-in with PRF (A): sign out, removing the account's profiles, then sign back in =====
-  await go(A.p, '#settings');
+  await go(A.p, '#settings/all');
   await A.p.click('.acct-bottom button:has-text("Sign out")');
   await A.p.waitForTimeout(300);
   assert(await A.p.locator('.dialog-actions .btn').first().textContent() === 'Keep copies on this device', 'X1 sign out: "Keep copies on this device" is the default');
@@ -370,7 +370,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(!(await syncSt(A.p)).synced.includes(guest.id), 'X7 "Not now": Guest stays device-only');
 
   // ===== Sign out keeping copies (B), then sign in again: the copies stay as separate device profiles =====
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   await B.p.click('.acct-bottom button:has-text("Sign out")');
   await B.p.waitForTimeout(300);
   await B.p.click('.dialog-actions button:has-text("Keep copies on this device")'); await B.p.waitForTimeout(800);
@@ -378,7 +378,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(keptB.some((x) => x.id === 'pm') && keptB.some((x) => x.id === 'pk') && !(await syncSt(B.p)).accountId, 'K1 "Keep copies": the account’s profiles stay on B as device-only profiles');
   await go(B.p, '#today');
   assert(await B.p.locator('.avatar-btn .device-badge').count() === 1, 'K2 …marked "On this device only"');
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   const shadowsLeft = await B.p.evaluate(async () => (await (await import('./js/syncCrypto.js')).idb('shadow', 'readonly', (s) => s.getAllKeys())));
   assert(shadowsLeft.length > 0 && shadowsLeft.every((k) => k.startsWith('kept:')), 'K3 live shadows cleared (each kept copy’s shadow is preserved for this account)');
   await mutate(B.p, 'pm', `s.tasks.push({ id: 'signedout1', title: 'Edited while signed out', date: '${TODAY}', recur: { type: 'none' }, doneDates: {}, exceptions: [], order: 5, createdAt: 1 });`);
@@ -398,7 +398,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await syncNow(B.p); await syncNow(A.p);
   assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K6 nothing edited while signed out is lost: it is uploaded on sign-in');
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(300);
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   await waitFor(async () => (await B.p.locator('.acct-panel button:has-text("Add a passkey")').count()) === 1, 8000);
   await B.p.click('.acct-panel button:has-text("Add a passkey")');
   await B.p.waitForTimeout(300);
@@ -427,7 +427,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
 
   // ===== Change password (A), then sign in with the new one (C) =====
   const NEWPW = 'a brand new password 2';
-  await go(A.p, '#settings');
+  await go(A.p, '#settings/all');
   await A.p.click('.acct-panel button:has-text("Change password")'); await A.p.waitForTimeout(300);
   await A.p.fill('.sheet-root.open [aria-label="Current password"]', PW);
   await A.p.fill('.sheet-root.open [aria-label="New password"]', NEWPW);
@@ -440,7 +440,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.evaluate(async (pw) => (await import('./js/sync.js')).signIn({ username: 'family', password: pw }), NEWPW);
   assert((await syncSt(B.p)).token && (await syncSt(B.p)).synced.includes('pm'), 'C1c …and they sign in again with the new password, carrying on');
   const C = await openApp(browser, { profiles: [['pc', 'Tablet', data()]] });
-  await go(C.p, '#settings');
+  await go(C.p, '#settings/all');
   await C.p.click('.acct-panel button:has-text("Sign in")');
   await C.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await C.p.fill('.sheet-root.open [aria-label="Password"]', NEWPW);
@@ -450,7 +450,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await C.p.waitForTimeout(300);
   if (await sheetTitle(C.p) === 'Sync this device’s profiles?') { await C.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await C.p.waitForTimeout(300); }
   // Devices list + sign out another device (C signs B out) → B treats the 401 as signed out.
-  await go(C.p, '#settings');
+  await go(C.p, '#settings/all');
   await waitFor(async () => (await C.p.locator('.acct-list li').count()) >= 3, 8000);
   assert(await C.p.locator('.acct-list li:has-text("This device")').count() === 1, 'C3 signed-in devices listed (this one marked)');
   const sessions = await C.p.evaluate(async () => (await (await import('./js/sync.js')).accountInfo()).sessions);
@@ -459,7 +459,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   void sessions;
   await mutate(B.p, 'pm', `s.tasks.push({ id: 'afterkick', title: 'After being signed out', date: '${TODAY}', recur: { type: 'none' }, doneDates: {}, exceptions: [], order: 6, createdAt: 1 });`);
   await syncNow(B.p);
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   assert(/You were signed out of your account/.test(await B.p.locator('.acct-status').textContent()) && (await profiles(B.p)).some((x) => x.id === 'pm'), 'Z1 401: treated as signed out, local data kept, message shown');
   await B.p.click('.acct-panel button:has-text("Sign in again")'); await B.p.waitForTimeout(300);
   await B.p.fill('.sheet-root.open [aria-label="Password"]', NEWPW);
@@ -472,7 +472,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
 
   // ===== Recovery key (D): new password, every other device signed out =====
   const D = await openApp(browser, { profiles: [['pd', 'Laptop', data()]] });
-  await go(D.p, '#settings');
+  await go(D.p, '#settings/all');
   await D.p.click('.acct-panel button:has-text("Forgot password? Use recovery key")'); await D.p.waitForTimeout(300);
   await D.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await D.p.fill('.sheet-root.open [aria-label="Recovery key"]', recText.toLowerCase().replace(/ /g, '-'));
@@ -501,7 +501,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   }, [TODAY]);
   assert(pushed === 200, 'Y0 (a newer app version pushed a record)');
   await syncNow(D.p);
-  await go(D.p, '#settings');
+  await go(D.p, '#settings/all');
   assert(/Update the app to keep syncing/.test(await D.p.locator('.acct-status').textContent()) && await D.p.locator('.acct-status button:has-text("Reload")').count() === 1, 'Y1 newer sv: "Update the app to keep syncing" with Reload');
   assert(!(await profData(D.p, 'pm')).tasks.some((t) => t.id === 'fromfuture') && (await syncSt(D.p)).paused.sv === 99, 'Y2 nothing from it is applied; sync is paused');
   const cur0 = (await syncSt(D.p)).cursor;
@@ -511,7 +511,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
 
   // ===== Delete account (D): server data wiped, local copies stay =====
   await D.p.evaluate(async () => { const s = JSON.parse(localStorage.getItem('dailyTracker:sync')); s.paused = null; localStorage.setItem('dailyTracker:sync', JSON.stringify(s)); });
-  await go(D.p, '#today'); await go(D.p, '#settings');
+  await go(D.p, '#today'); await go(D.p, '#settings/all');
   await D.p.click('.acct-panel button:has-text("Delete account")'); await D.p.waitForTimeout(300);
   await D.p.click('.dialog-actions .btn.danger'); await D.p.waitForTimeout(300);
   await D.p.fill('.sheet-root.open [aria-label="Password"]', 'wrong one here');

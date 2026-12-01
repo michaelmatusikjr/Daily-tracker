@@ -91,7 +91,7 @@ const dateOf = (p) => p.evaluate(() => document.querySelector('.title-long')?.te
     assert((await stored(p)).tasks.some((t) => t.id === 't2'), 'H4 Undo restores it');
     await swipe(p, '.task[data-id="t3"] .task-main', -120, { startX: 0.5 });
     assert(/Nov 19/.test(await dateOf(p)), 'H5 a side set to Off: the swipe changes the day instead');
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const sel = p.locator('select[data-side="left"][data-pos="outer"]');
     assert((await sel.inputValue()) === 'off' && (await p.locator('select.swipe-select').count()) === 4, 'I1 Settings shows four swipe selects');
     await sel.selectOption('details'); await p.waitForTimeout(300);

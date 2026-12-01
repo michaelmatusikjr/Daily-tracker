@@ -169,7 +169,7 @@ const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]
     i = q.locator('.wo-line input'); await i.nth(1).fill('3'); await i.nth(2).fill('20');
     await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     assert((await stored(q)).logs.hb?.['2026-11-13'] === 1, 'H bodyweight workout checks the linked habit');
-    await go(q, '#settings');
+    await go(q, '#settings/all');
     assert(await q.locator('.segmented button:has-text("Bodyweight")').count() >= 1, 'H Settings filter offers Bodyweight');
     // Bodyweight detail
     await go(q, '#exercise/pu');
@@ -190,10 +190,10 @@ const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]
     const hist = [W('w1', '2026-11-03', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-04', 'sq', { lines: [L(235, 3, 5)] }), W('w3', '2026-11-05', 'run', { distance: 3.1, time: 1500 }), W('w4', '2026-11-06', 'run', { distance: 3.1, time: 1490 }), W('w5', '2026-11-12', 'pu', { lines: [L(null, 3, 20)], time: 60 })];
     const { ctx: c4, p: q } = await open(browser, { workouts: hist, width, dark });
     let ok = true;
-    for (const h of ['#exercise/sq', '#exercise/pu', '#exercise/run', '#journal', '#workouts', '#settings']) {
+    for (const h of ['#exercise/sq', '#exercise/pu', '#exercise/run', '#journal', '#workouts', '#settings/all']) {
       await go(q, h);
       if (!(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))) { ok = false; console.log('  overflow', width, h); }
-      if (width === 320 && h !== '#settings') await q.screenshot({ path: `${__dirname}/l14-${h.replace(/\W/g, '')}-${dark ? 'dark' : 'light'}.png`, fullPage: true });
+      if (width === 320 && h !== '#settings/all') await q.screenshot({ path: `${__dirname}/l14-${h.replace(/\W/g, '')}-${dark ? 'dark' : 'light'}.png`, fullPage: true });
     }
     await go(q, '#workouts'); await q.click('[role=tab]:has-text("Stats")'); await q.waitForTimeout(250);
     if (!(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))) { ok = false; console.log('  overflow', width, 'workouts stats'); }

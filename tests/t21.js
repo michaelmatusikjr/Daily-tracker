@@ -48,7 +48,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
   const { ctx, p } = await open(browser);
 
   // ===== Tap opens the view (timeline, Anytime, overdue, Missed) =====
-  await p.click('.task:has-text("Dentist") .task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Dentist") .task-main'); await p.waitForTimeout(400);
   assert(await viewOpen(p) && (await viewTitle(p)) === 'Dentist' && await p.locator('.sheet-title:has-text("Edit task")').count() === 0, 'V1 timeline tap opens View task (not the edit form)');
   const txt = await p.textContent('.task-view');
   assert(txt.includes('Not done') && txt.includes('Today · Wednesday, Nov 18') && txt.includes('3 PM – 3:30 PM') && !txt.includes('null'), 'V2 when: date + time range (app time format), no stray text');
@@ -61,11 +61,11 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
   assert(await p.evaluate(() => document.activeElement?.classList.contains('sheet-title')) && (await p.getAttribute('.task-view-sheet', 'aria-labelledby')) !== null, 'V6 dialog labelled by the title; focus on the title');
   await esc(p);
   assert(await p.evaluate(() => document.activeElement?.closest('.task')?.textContent.includes('Dentist')), 'V6 focus returns to the row');
-  await p.click('.task:has-text("Second anytime") .task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Second anytime") .task-main'); await p.waitForTimeout(400);
   assert(await viewOpen(p) && (await viewTitle(p)) === 'Second anytime', 'V7 Anytime tap opens the view'); await esc(p);
   await p.click('.overdue-card .task-main'); await p.waitForTimeout(400);
   assert(await viewOpen(p) && (await viewTitle(p)) === 'Old errand' && (await p.textContent('.task-view')).includes('Overdue'), 'V8 overdue row opens the view (with an Overdue line)'); await esc(p);
-  await p.click('.missed-item:has-text("Gave up")'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.missed-item:has-text("Gave up")'); await p.waitForTimeout(400);
   assert(await viewOpen(p) && (await p.textContent('.task-view')).includes('Marked as missed'), 'V9 Missed list opens the view (Missed line)'); await esc(p);
   // Keyboard
   await p.locator('.task:has-text("Second anytime") .task-main').focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
@@ -74,14 +74,14 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
   assert(await viewOpen(p), 'V10 Space too'); await esc(p);
 
   // ===== Checkbox and long-press unchanged =====
-  await p.click('.task:has-text("Second anytime") .check'); await p.waitForTimeout(300);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Second anytime") .check'); await p.waitForTimeout(300);
   assert((await stored(p)).tasks.find((x) => x.id === 't5').done && !(await viewOpen(p)), 'K1 checkbox still toggles directly');
-  await p.click('.task:has-text("Second anytime") .check'); await p.waitForTimeout(300);
-  await p.click('.task:has-text("Dentist") .task-main', { button: 'right' }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Second anytime") .check'); await p.waitForTimeout(300);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Dentist") .task-main', { button: 'right' }); await p.waitForTimeout(300);
   assert(await p.locator('.sheet.action-menu').count() === 1 && !(await viewOpen(p)), 'K2 long-press/right-click still opens the menu'); await esc(p);
 
   // ===== Mark done in place; recurring: only that occurrence =====
-  await p.click('.task:has-text("Water plants") .task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Water plants") .task-main'); await p.waitForTimeout(400);
   await p.click('.tv-done'); await p.waitForTimeout(300);
   let st = await stored(p);
   const wp = st.tasks.find((x) => x.id === 't2');
@@ -92,7 +92,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
   await esc(p);
 
   // ===== Edit → save returns to the view =====
-  await p.click('.task:has-text("Dentist") .task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Dentist") .task-main'); await p.waitForTimeout(400);
   await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(400);
   assert((await p.textContent('.sheet-root:last-child .sheet-title')) === 'Edit task', 'E1 Edit opens the edit form');
   await p.fill('.sheet-root:last-child input[placeholder="What do you need to do?"]', 'Dentist (moved)');
@@ -113,20 +113,20 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
   assert(!(await viewOpen(p)) && (await p.textContent('#toasts')).includes('Deleted') && !(await stored(p)).tasks.some((x) => x.id === 't1'), 'M5 More › Delete closes the view with the usual Undo toast');
   await p.click('#toasts .toast-action'); await p.waitForTimeout(300);
   // Skip this day for recurring
-  await p.click('.task:has-text("Water plants") .task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Water plants") .task-main'); await p.waitForTimeout(400);
   await more('Skip this day');
   assert((await stored(p)).tasks.find((x) => x.id === 't2').exceptions.includes(TODAY), 'M6 More › Skip this day (recurring)');
   await esc(p);
 
   // ===== Delete from the edit form opened from the view: view closes, Undo toast kept =====
-  await p.click('.task:has-text("Old errand") .task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Old errand") .task-main'); await p.waitForTimeout(400);
   await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(400);
   await p.click('.sheet-root:last-child .sheet-foot .danger-ghost'); await p.waitForTimeout(500);
   assert(!(await viewOpen(p)) && await p.locator('.sheet-root').count() === 0 && (await p.textContent('#toasts')).includes('Deleted “Old errand”') && await p.locator('#toasts .toast-action').count() === 1, 'X0 deleting from the edit form closes both sheets and keeps the Undo toast');
   await p.click('#toasts .toast-action'); await p.waitForTimeout(300);
 
   // ===== Deleted in another tab closes the sheet =====
-  await p.click('.task:has-text("Second anytime") .task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task:has-text("Second anytime") .task-main'); await p.waitForTimeout(400);
   const p2 = await ctx.newPage(); await p2.goto(URL + 'icons/icon.svg');
   await p2.evaluate(() => { const d = JSON.parse(localStorage.getItem('dailyTracker:data:p')); d.tasks = d.tasks.filter((x) => x.id !== 't5'); localStorage.setItem('dailyTracker:data:p', JSON.stringify(d)); });
   await p.waitForTimeout(800);

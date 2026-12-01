@@ -97,7 +97,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
   }
   {
     const { ctx, p } = await open(browser);
-    await p.click('.ob-first button:has-text("Get started on this device")'); await p.waitForTimeout(300); // first screen (1.15.1)
+    await p.click('.ob-first button:has-text("Use without an account")'); await p.waitForTimeout(450); await p.click('.dialog-actions button:has-text("Use without an account")'); await p.waitForTimeout(300); // first screen (1.15.1)
     assert(await p.locator('.onboarding input.ob-name').count() === 1, 'P1 new user: name step in onboarding');
     await p.click('.ob-next'); await p.waitForTimeout(600); await p.click('.ob-next'); await p.waitForTimeout(600);
     await p.fill('.ob-name', 'Jo'); await p.click('.ob-next'); await p.waitForTimeout(400);
@@ -117,7 +117,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert(await p.locator('.avatar-btn').count() === 1, 'N avatar on Today');
     await go(p, '#habits');
     assert(await p.locator('.avatar-btn').count() === 1, 'N avatar on every tab (v1.14 fixed header)');
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     assert((await p.textContent('.page-title')) === 'Settings', 'N #settings route still works');
     await go(p, '#today');
     await p.click('.avatar-btn'); await p.waitForTimeout(250);
@@ -129,7 +129,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
     assert((await toastText(p)).includes('Switched to Alex'), 'P2 adding switches to the new profile');
     assert(await p.locator('.task').count() === 0 && await S(p, () => document.documentElement.dataset.theme) === undefined, 'P2 Alex has separate data and default theme');
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.click('.segmented button:has-text("Light")'); await p.click('.swatch[aria-label="Rose"]'); await p.waitForTimeout(200);
     await go(p, '#today');
     await p.click('.avatar-btn'); await p.waitForTimeout(250);
@@ -170,7 +170,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const { ctx, p } = await open(browser, { legacy: v3({ tasks: [{ id: 'a', title: 'Sam task', date: '2026-11-12' }] }) });
     await p.click('.sheet-foot .btn.ghost'); await p.waitForTimeout(200);
     await p.evaluate(async () => { const S2 = await import('./js/store.js'); S2.addProfile({ name: 'Kim', avatar: { type: 'emoji', emoji: '🐼', color: '#10b981' } }); });
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Export JSON')]);
     await dl.saveAs(SP + '/multi.json');
     const backup = JSON.parse(fs.readFileSync(SP + '/multi.json', 'utf8'));
@@ -182,14 +182,14 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.sheet .btn:has-text("Add as new profile")'); await p.waitForTimeout(400);
     let i = await idx(p);
     assert(i.profiles.length === 3 && i.profiles.find((x) => x.id === i.activeId).name === 'Imported' && (await stored(p)).tasks[0].title === 'From v3', 'E2 added as new profile');
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/single.json'); await p.waitForTimeout(300);
     await p.click('.sheet .btn:has-text("Replace")'); await p.waitForTimeout(300);
     assert((await idx(p)).profiles.length === 3, 'E2 replace current keeps profile count');
     // Multi backup replaces everything (with a bad avatar sanitised)
     backup.profiles[1].avatar = { type: 'photo', data: 'data:image/svg+xml;base64,PHN2Zz4=' };
     fs.writeFileSync(SP + '/multi2.json', JSON.stringify(backup));
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/multi2.json'); await p.waitForTimeout(300);
     assert((await p.textContent('.sheet .dialog-msg')).includes('2 profiles'), 'E3 multi backup: replace-all confirmation');
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
@@ -256,11 +256,11 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.filter-chip:has-text("All")');
     await p.screenshot({ path: SP + '/w-history.png', fullPage: true });
     // Units
-    await go(p, '#settings'); await p.click('.segmented button:has-text("kg")'); await p.waitForTimeout(150);
+    await go(p, '#settings/all'); await p.click('.segmented button:has-text("kg")'); await p.waitForTimeout(150);
     await go(p, '#workouts');
     assert((await p.textContent('.wo-list')).includes('102 kg'), 'W6 converted to kg for display');
     assert((await stored(p)).workouts.every((w) => w.weightUnit === 'lb'), 'W6 stored units unchanged');
-    await go(p, '#settings'); await p.click('.segmented button:has-text("lbs")'); await p.waitForTimeout(150);
+    await go(p, '#settings/all'); await p.click('.segmented button:has-text("lbs")'); await p.waitForTimeout(150);
     // Exercise detail
     const sq = (await stored(p)).exercises.find((e) => e.name === 'Squats');
     await go(p, '#exercise/' + sq.id);
@@ -289,7 +289,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
 
     // ===== Workout → habit link =====
     const hv = async (d) => { const s = await stored(p); return [s.logs.hx?.[d] || 0, !!s.autoHabit.hx?.[d]]; };
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.selectOption('select[aria-label="Habit to check off when you log a workout"]', 'hx'); await p.waitForTimeout(200);
     assert((await stored(p)).settings.workoutHabit.habitId === 'hx', 'L0 link set in Settings');
     await logWorkout(p, { name: 'Walk', time: '20' });
@@ -321,7 +321,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.evaluate(async () => (await import('./js/actions.js')).setHabitValue('hx', '2026-11-05', 0));
     assert(JSON.stringify(await hv('2026-11-05')) === '[0,false]', 'L8 manual uncheck clears the auto marker');
     // Filter: cardio only → strength doesn't check
-    await go(p, '#settings'); await p.click('.segmented button:has-text("Cardio")'); await p.waitForTimeout(200);
+    await go(p, '#settings/all'); await p.click('.segmented button:has-text("Cardio")'); await p.waitForTimeout(200);
     await logWorkout(p, { name: 'Plank', time: '30', date: '2026-11-02' });
     assert(JSON.stringify(await hv('2026-11-02')) === '[0,false]', 'L9 Cardio-only filter ignores strength');
     // Archive habit → setting falls back to None

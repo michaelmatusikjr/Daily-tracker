@@ -233,5 +233,5 @@ export function storageSection(wrapGroup) {
 /** Take the user to Settings › Storage (used by the "storage full" messages). */
 export function goToStorage() {
   ctx.ui.scrollTo = 'set-storage';
-  ctx.go('settings');
+  ctx.go('settings/data');
 }

@@ -14,11 +14,11 @@ import { renderStats } from './views/allStats.js';
 import { renderJournal } from './views/journal.js';
 import { renderSettings } from './views/settings.js';
 import { openQuickAdd, openHabitForm } from './forms.js';
+import { maybeNudge } from './nudge.js';
+import { maybeShowRemovedNotice } from './ownServer.js';
 import { showOnboarding, startFirstRun, startInviteFlow } from './onboarding.js';
 import { initWhatsNew } from './whatsNew.js';
 import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
-import { captureSignInFromUrl, householdAvailable } from './household.js';
-import { resumeGoogleRedirect } from './account.js';
 import { registerSW, onInstallChange, safeReload } from './pwa.js';
 import { reschedule } from './notify.js';
 import { initPush, scheduleSync, onPushChange } from './push.js';
@@ -175,6 +175,7 @@ function render() {
   }
   const routeKey = name + '/' + (arg || '');
   const changedRoute = routeKey !== lastRoute;
+  if (changedRoute) ctx.ui.mcOpen = false; // #80: leaving a screen collapses "Missed and completed"
   // Remember which control had focus so keyboard users keep their place.
   const fk = document.activeElement?.closest?.('[data-fk]')?.dataset.fk;
   // A same-screen re-render caused by the user's own tap/keyboard in the view (focus is inside main)
@@ -192,7 +193,7 @@ function render() {
     case 'stats': view = renderStats(); break;
     case 'journal': view = renderJournal(); break;
     case 'completed': view = renderCompleted(); break;
-    case 'settings': view = renderSettings(); break;
+    case 'settings': view = renderSettings(arg); break;
     case 'workouts': view = renderWorkouts(); break;
     case 'exercise': view = renderExercise(arg); break;
     default: view = renderToday();
@@ -331,8 +332,6 @@ function init() {
   initSelectPickers(); // #49: dropdowns open an app-styled list on touch screens
   // A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
-  // The household (Google) redirect sign-in coming back: "#signin=CODE" is read and removed first, too.
-  const googleReturn = householdAvailable() ? captureSignInFromUrl() : null;
   const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
   load();
   applyTheme(getState().settings);
@@ -461,19 +460,22 @@ function init() {
   // Account changes (signed in/out, a profile now syncing) change the "On this device only" marks.
   let syncSig = null;
   onSyncChange(() => {
+    if (!hasAccount()) setTimeout(() => maybeShowRemovedNotice(), 300); // the owner removed this account: one-time notice
     const s = syncState();
     const sig = JSON.stringify([!!s.accountId, s.synced || []]);
     if (sig === syncSig) return;
     syncSig = sig;
     if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
   });
-  if (googleReturn && accountsAvailable()) { if (!getState().settings.onboarded) startFirstRun({ google: googleReturn }); else resumeGoogleRedirect(googleReturn); }
-  else if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
+  if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
   else if (invite.present || invite.code) { clearPendingInvite(); if (!getState().settings.onboarded) startFirstRun(); }
   else if (!getState().settings.onboarded) startFirstRun();
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
   initWhatsNew();
+  // #80: sending the app to the background collapses Today's "Missed and completed" (not remembered across a reload either).
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.ui.mcOpen) { ctx.ui.mcOpen = false; if (parseRoute().name === 'today') render(); } });
+  setTimeout(() => { if (!getActiveProfile()?.introPending && !maybeShowRemovedNotice()) maybeNudge(); }, 2500);
   registerSW();
   initPush();
   initSync();

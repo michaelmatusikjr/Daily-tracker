@@ -41,7 +41,7 @@ const png = async (p, color = '#e11') => Buffer.from(await p.evaluate(async (c) 
     await p.setInputFiles('.photo-field input[type=file]', { name: 'a.png', mimeType: 'image/png', buffer: await png(p) }); await p.waitForTimeout(1200);
     await p.click('.sheet-root:last-child .sheet-foot .btn.primary'); await p.waitForTimeout(500);
     const aliceId = (await stored(p, 'pa')).tasks[0].attachments[0].id;
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Export JSON")')]);
     const full = path.join(__dirname, 'b191-full.json'); await dl.saveAs(full);
     const bk = JSON.parse(fs.readFileSync(full, 'utf8'));
@@ -49,7 +49,7 @@ const png = async (p, color = '#e11') => Buffer.from(await p.evaluate(async (c) 
     const single = path.join(__dirname, 'b191-single.json');
     fs.writeFileSync(single, JSON.stringify({ app: 'daily-tracker', data: bk.profiles.find((x) => x.id === 'pa').data, attachments: bk.attachments }));
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.switchProfile('pb'); }); await p.waitForTimeout(300);
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.setInputFiles('input[type=file][accept^="application/json"]', single); await p.waitForTimeout(400);
     await p.click('.sheet.dialog button:has-text("Replace Bob")'); await p.waitForTimeout(1500);
     const bobId = (await stored(p, 'pb')).tasks[0].attachments[0].id;
@@ -71,7 +71,7 @@ const png = async (p, color = '#e11') => Buffer.from(await p.evaluate(async (c) 
     }, bobId);
     assert(r.renamed.length === 1 && r.bobOwner === 'pb' && r.newRec.profileId === 'pa' && r.newRec.w === 10000 && r.newRec.h === 0, 'I3 importFiles never adopts another profile’s file id (re-id’d; w/h clamped)');
     // Full "Replace all" round trip still keeps ids and photos
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.setInputFiles('input[type=file][accept^="application/json"]', full); await p.waitForTimeout(400);
     await p.click('.sheet.dialog .btn.danger'); await p.waitForTimeout(1500);
     const a2 = (await stored(p, 'pa')).tasks[0].attachments[0].id;

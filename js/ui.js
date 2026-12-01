@@ -2,6 +2,7 @@
 // textContent / attributes (never innerHTML) to prevent XSS.
 import { icon } from './icons.js';
 import { isStorageOk } from './store.js';
+import { ctx } from './ctx.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -188,6 +189,8 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
     h('div.sheet-head', h('h2.sheet-title', { id: titleId }, title), closeBtn),
     h('div.sheet-body', content),
     footer ? h('div.sheet-foot', footer) : null);
+  ctx.ui.mcOpen = false; // #80: opening a sheet collapses Today's "Missed and completed" (done in place: no re-render)
+  { const l = document.getElementById('mc-list'); if (l) { l.hidden = true; document.getElementById('mc-toggle')?.setAttribute('aria-expanded', 'false'); } }
   const openedAt = Date.now();
   // Ignore backdrop clicks right after opening (e.g. a double-tap on the button that opened it).
   const backdrop = h('div.sheet-backdrop', { onclick: () => { if (Date.now() - openedAt > 350) close(); } });

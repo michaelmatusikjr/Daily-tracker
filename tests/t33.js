@@ -51,7 +51,7 @@ const touch = async (cdp, type, x, y) => cdp.send('Input.dispatchTouchEvent', { 
   // ===== 1. Settings Defaults layout =====
   {
     const { ctx, p } = await open(browser);
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const r = await p.evaluate(() => {
       const out = {};
       for (const id of ['set-anytime-reminder', 'set-habit-warn']) {

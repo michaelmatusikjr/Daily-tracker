@@ -109,11 +109,13 @@ export function openProfileMenu() {
   const sheet = openSheet({ title: 'Profiles', content });
 }
 
-async function confirmDeleteProfile(p) {
+/** Two confirms (it can't be recovered); only this profile's data is removed. Used by the profile menu and Settings › Profiles. */
+export async function confirmDeleteProfile(p) {
+  if (getProfiles().length < 2) { toast('Keep at least one profile', { force: true }); return; }
   const synced = isSynced(p.id);
   const where = synced ? 'from your account and every signed-in device' : 'from this device';
   if (!(await confirmDialog(`Delete ${p.name}?`, `All of ${p.name}’s tasks, habits, workouts, journal and settings will be removed ${where}.`, { ok: 'Continue', danger: true }))) return;
-  if (!(await confirmDialog('Are you absolutely sure?', `This cannot be undone${synced ? `: ${p.name} is deleted from your account and every device` : ''}. Export a backup first if you might need it.`, { ok: `Delete ${p.name}`, danger: true }))) return;
+  if (!(await confirmDialog('Are you absolutely sure?', `This cannot be undone and is not recoverable${synced ? `: ${p.name} is deleted from your account and every device` : ''}. Export a backup first if you might need it.`, { ok: `Delete ${p.name}`, danger: true }))) return;
   performDeleteProfile(p);
 }
 

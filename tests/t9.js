@@ -67,7 +67,7 @@ async function openTaskFormWithTime(p) {
   // ---- Imports v1 / v2 / v3, with and without alarms ----
   {
     const { ctx, p } = await open(browser, { data: base({ tasks: [{ id: 'x', title: 'Current', date: '2026-11-10' }] }) });
-    await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(200);
+    await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(200);
     const files = {
       v1: { version: 1, settings: { onboarded: true }, tasks: [{ id: 'a', title: 'From v1', date: '2026-11-10' }], habits: [], logs: {}, journal: {} },
       v2: { app: 'daily-tracker', appVersion: '1.1.2', data: { version: 2, tasks: [{ id: 'b', title: 'From v2', date: '2026-11-10' }], habits: [{ id: 'h', name: 'Read' }], alarms: [{ id: 'q', time: '06:00' }], codes: [{ id: 'c', value: 'V' }] } },
@@ -111,7 +111,7 @@ async function openTaskFormWithTime(p) {
     await p.selectOption('.sheet select >> nth=1', '10'); await p.waitForTimeout(200);
     assert((await p.locator('.reminder-note.warn').textContent()).includes("Notifications are blocked for this app – reminders won't appear"), 'R3 blocked warning on form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-    await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(300);
+    await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
     assert((await p.locator('.reminder-banner').textContent()).includes('2 reminders won’t appear'), 'R3 Settings banner');
     assert(!(await p.locator('a[href="#alarms"]').count()) && !(await p.textContent('.view')).includes('Alarm'), 'X Settings has no Alarms row');
     await ctx.close();
@@ -128,7 +128,7 @@ async function openTaskFormWithTime(p) {
   {
     const data = base({ settings: { onboarded: true, notifications: true }, tasks: [{ id: 't', title: 'Dentist', date: '2026-11-20', time: '15:00', reminder: 10 }] });
     const { ctx, p } = await open(browser, { init: notifStub('granted', 'granted'), data });
-    await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(300);
+    await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
     await p.click('button.switch[aria-label="Notifications"]'); await p.waitForTimeout(300);
     assert((await p.textContent('.sheet .dialog-msg')).includes('1 reminder won’t fire'), 'R5 turn-off warning');
     await ctx.close();

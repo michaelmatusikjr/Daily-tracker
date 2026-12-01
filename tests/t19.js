@@ -80,7 +80,7 @@ const discPng = (p) => p.evaluate(() => { const c = document.createElement('canv
   {
     const { ctx, p } = await open(browser);
     const def = await p.evaluate(async () => { const C = await import('./js/pushConfig.js'); return { url: C.PUSH_SERVER_URL, key: C.VAPID_PUBLIC_KEY }; });
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.click('details.push-advanced summary');
     assert(await p.inputValue('[aria-label="Push server URL"]') === def.url, 'A0 Advanced shows the bundled URL');
     await p.fill('[aria-label="Register key"]', 'my-register-key');
@@ -110,7 +110,7 @@ const discPng = (p) => p.evaluate(() => { const c = document.createElement('canv
     const g2 = await p.evaluate(() => { const t = document.querySelector('.sheet.action-menu .sheet-title .habit-title'); const img = t.querySelector('img').getBoundingClientRect(); const r = document.createRange(); const txt = [...t.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); r.selectNodeContents(txt); return r.getBoundingClientRect().left - img.right; });
     assert(g2 >= 3, `G2 item-menu title: ${g2.toFixed(1)}px between image and name`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const seg = await p.evaluate(() => { const s = document.querySelector('.segmented[aria-label="Which workouts count"]'); const card = s.closest('.set-card').getBoundingClientRect(); const r = s.getBoundingClientRect(); return { over: r.right - card.right, sw: s.scrollWidth - s.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
     assert(seg.over <= 0 && seg.sw <= 0 && seg.page <= 0, `W1 320 ${dark ? 'dark' : 'light'}: workout filter fits (${JSON.stringify(seg)})`);
     await p.locator('.segmented[aria-label="Which workouts count"]').scrollIntoViewIfNeeded();

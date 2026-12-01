@@ -144,6 +144,20 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
+
+### 76. What's new tour and release notes
+- **What:** after an update, a "What's new" tour shows each new feature, new functionality, change and new look of **that release only**, each with a **snip**: a small illustration (animated where it helps) of just the focused part of the app, showing only the new thing. Bug fixes are a plain list on a separate last card. Settings, near the bottom, gets **What's new**: the text of every release back to the initial one, plus **Replay tour** (the current release's tour).
+- **Decided (user, 2026-11-30):**
+  - Snips are **live mini-illustrations** built from the app's own pieces (cards, circles, rows) with CSS animation, so they follow light/dark mode and the accent colour; no screenshots/GIFs.
+  - Shown automatically **once per device** on the first open after an update; **not** on a brand-new install (they get the welcome tour), but replayable from Settings by anyone. Skippable.
+  - Everything up to v1.19.0 is one entry: **"Initial release"**. v1.20.0 is the first tour.
+  - Each release from now on adds its entries + snips (release-workflow step in CLAUDE.md); older releases stay as text only in Settings.
+- **v1.20.0 content:** snips for (1) counted habits: press and hold the circle for the −/+ pad (the − button is gone), (2) new tour habits Morning prayer (by 9 AM) and Evening prayer (by 11:59 PM). Fixes list: the other Release 1 items (48, 52, 58, 59, 61, 63, 64, 65, 71, 74) in plain words.
+- **Added:** 2026-11-30
+- **Shipped:** v1.20.0 (2026-11-30). Data and "How to add a release" in `js/whatsNew.js`; seen version in localStorage `dailyTracker:whatsNewSeen` (per device); tests `t58`. Browser automation skips the automatic tour unless localStorage `dailyTracker:whatsNewTest` is set.
+
+## Done
+
 ### 46. Owner can see friends' activity and delete their accounts
 - **What:** in Settings › Account's invite list, each **used** invite shows the friend's username, last sync, and storage used. Accounts with no sync for **60 days** are marked "inactive". The owner can **delete any friend's account** with a "Delete account" button: it removes the account, its encrypted records, photos, sessions, passkeys, push devices and reminder rules from the server and cuts off access. The confirm lists exactly what goes; for an account that is still active it shows an extra warning ("<name> synced <n> days ago – they're still using it"). The owner's own account can never be deleted this way.
 - **Revoking a used invite** does not delete or lock the account (replaces the earlier "revoke locks the friend out" idea); deleting the account is the separate, explicit action.
@@ -162,19 +176,38 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (user, 2026-11-30, mockup review):** no type-the-username step on delete. Mockup approved: friend list above invites, delete confirm with the exact list and the active warning, one-time notice on the friend's phone, Use your own server walkthrough.
 - **Size:** medium (server delete + stats endpoint, owner UI, friend notice, walkthrough + AI prompt). Needs QA (security/data).
 - **Added:** 2026-11-25
+- **Shipped:** v1.23.0 (2026-11-30). Server: owner-only `GET /api/invites/friends`, `GET|DELETE /api/invites/friends/:id`, tombstone table `removed_sessions` (410 `ACCOUNT_REMOVED`), migration `0004` (run `npm run db:migrate:0004` before deploying). Client: friend list above the invites (Settings › Account & sync), delete confirm with the exact list (only what the server knows: sign-ins, passkeys, encrypted items, photos, push devices, reminder schedules; it can't see profiles) and the active warning, one-time notice on the friend's phone (`js/ownServer.js`), Settings › Advanced › Use your own server (backup → AI prompt → connect → create account → import; go back to the default server), the failed-sign-in hint. Decision: "Go back to the default server" also clears the register key entered on the device (it belonged to the other server); signed-in devices are signed out first with copies kept. Tests `server/test/friends.test.mjs`, `tests/t63.js`.
 
-### 76. What's new tour and release notes
-- **What:** after an update, a "What's new" tour shows each new feature, new functionality, change and new look of **that release only**, each with a **snip**: a small illustration (animated where it helps) of just the focused part of the app, showing only the new thing. Bug fixes are a plain list on a separate last card. Settings, near the bottom, gets **What's new**: the text of every release back to the initial one, plus **Replay tour** (the current release's tour).
-- **Decided (user, 2026-11-30):**
-  - Snips are **live mini-illustrations** built from the app's own pieces (cards, circles, rows) with CSS animation, so they follow light/dark mode and the accent colour; no screenshots/GIFs.
-  - Shown automatically **once per device** on the first open after an update; **not** on a brand-new install (they get the welcome tour), but replayable from Settings by anyone. Skippable.
-  - Everything up to v1.19.0 is one entry: **"Initial release"**. v1.20.0 is the first tour.
-  - Each release from now on adds its entries + snips (release-workflow step in CLAUDE.md); older releases stay as text only in Settings.
-- **v1.20.0 content:** snips for (1) counted habits: press and hold the circle for the −/+ pad (the − button is gone), (2) new tour habits Morning prayer (by 9 AM) and Evening prayer (by 11:59 PM). Fixes list: the other Release 1 items (48, 52, 58, 59, 61, 63, 64, 65, 71, 74) in plain words.
-- **Added:** 2026-11-30
-- **Shipped:** v1.20.0 (2026-11-30). Data and "How to add a release" in `js/whatsNew.js`; seen version in localStorage `dailyTracker:whatsNewSeen` (per device); tests `t58`. Browser automation skips the automatic tour unless localStorage `dailyTracker:whatsNewTest` is set.
+### 77. No visible scroll bar on the tab screens
+- **What:** hide the scroll bar on the tab screens (scrolling still works).
+- **Added:** 2026-11-30 (feedback)
+- **Shipped:** v1.23.0.
 
-## Done
+### 78. Counted-habit −/+ pad: no zoom on rapid taps, − at 0 does nothing
+- **What:** tapping − when the count is already 0 made people double-tap and iOS zoomed the page for a moment. No zoom on rapid taps on the pad (`touch-action: manipulation`), and − at 0 does nothing (disabled look) instead of seeming dead.
+- **Added:** 2026-11-30 (feedback)
+- **Shipped:** v1.23.0.
+
+### 79. Calendar drawer animation a hair slower
+- **What:** the expand/collapse animation (#50) takes about 20-25% longer.
+- **Added:** 2026-11-30 (feedback)
+- **Shipped:** v1.23.0.
+
+### 80. "Missed and completed" collapsed by default
+- **What:** Today's "Missed and completed" section is collapsed until tapped, and collapses again when the user leaves (tab switch, another screen or sheet, app to background, reload). The expanded state is never saved.
+- **Added:** 2026-11-30 (feedback)
+- **Shipped:** v1.23.0.
+
+### 81. Colour picker: try colours, save only on Done
+- **What:** the custom-colour picker (#56) previews live but only saves on Done; Cancel or closing restores the previous colour.
+- **Added:** 2026-11-30 (feedback)
+- **Shipped:** v1.23.0.
+
+### 82. Custom colour for habits
+- **What:** habit background colours get a custom colour next to the preset swatches, using the same picker (and behaviour of #81). Stored as the existing `color` hex (the import validation already accepts any `#rrggbb`), so no schema change.
+- **Added:** 2026-11-30 (feedback)
+- **Shipped:** v1.23.0.
+
 
 ### 1. Mark a habit or task as "missed"
 - **What:** an option (in the long-press menu) to mark today's habit or task as missed, which takes it off the Today list because there's no chance to do it anymore. Example: "Morning prayer" was missed this morning.
@@ -684,6 +717,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **What:** Rearrange Settings to be more usable: tabs, collapsible sections, sub-sheets behind buttons or compact layouts. Put settings where they make sense (e.g. workout settings linked from the Workouts page). Things needed only once should not sit prominently at the top. Settings that aren't obvious get a small tappable ⓘ that opens an explanation modal.
 - **Decided (user, 2026-11-30, mockup review):** workout settings stay in Settings only (no link from the Workouts tab; Settings is reachable from every tab). Mockup layout approved: category list → sub-pages, Advanced / Your data at the bottom, ⓘ info popups.
 - **Added:** 2026-11-30 (feedback #5)
+- **Shipped:** v1.23.0. Settings home = category list + account card + version line; pages `#settings/<general|today|reminders|weather|workouts|journal|account|profiles|data|advanced>` and `#settings/ownserver`; `#settings/all` is the old single long page (not linked in the UI; older test suites use it). Journal & sleep has no settings yet (a note). ⓘ via `js/info.js`. Tests `tests/t62.js`.
 
 ### 52. Today button collapses an expanded calendar
 - **What:** Tapping the Today button while the calendar is expanded should collapse it.
@@ -705,6 +739,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 55. Delete a profile and its data
 - **What:** Add a way in Settings to delete a profile and all its data. Not recoverable.
 - **Added:** 2026-11-30 (feedback #9)
+- **Shipped:** v1.23.0. Settings › Profiles: a Delete button per profile (two confirms, "not recoverable"; the last profile can't be deleted), the same path as the profile menu (`confirmDeleteProfile`, synced profiles are removed from the account via `profileDeleted`).
 
 ### 56. Custom accent colour
 - **What:** Add an option for a custom accent colour.
@@ -779,12 +814,14 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (2026-11-30):** remove the ToozBudgeting connection (`js/household.js`, `js/householdConfig.js`, the toozbudgeting-bank Worker use, `tests/t56.js`, `tests/household-server.js`, the SYNC.md section). Keep a standalone Google sign-in for Daily Tracker: **Google plus a passphrase, staying end-to-end encrypted** (Google proves who they are, a passphrase unlocks the data key on each new device, the recovery key stays; the server holds nothing that can decrypt). The Google OAuth client belongs to the owner's one server.
 - **Decided (user, 2026-11-30, later):** **no connection to ToozBudgeting at all**. Google sign-in is an **optional** way in, alongside username + password (which stays; **no switch to email**). Google + passphrase as above, with Daily Tracker's **own** Google OAuth client (the owner creates it in Google Cloud when Release 4 is built).
 - **Added:** 2026-11-30 (feedback #22)
+- **Removal shipped:** v1.23.0: `js/household.js`, `js/householdConfig.js`, `S.signInWithLink`, `tests/t56.js`, `tests/household-server.js` and the docs are gone; accounts with `via: 'google'` stay normal signed-in accounts. **Still to come:** Google + passphrase sign-in (hidden slots `#google-slot-first` on the first screen and `#google-slot-signin` in the sign-in sheet).
 
 ### 69. Clean up sign-in, sync and reminders setup
 - **What:** Tidy the sign-in settings. Staying on device only is fine. Explain how sign-in, sync and reminders-with-server work. A person who gets the app link should be walked through setting it all up for themselves, with an option to copy an AI prompt that guides them. As simple as possible.
 - **Decided (2026-11-30):** one server (the owner's) for everyone invited, via invite codes. Walkthrough covers install, account (invite → Google or password) and reminders. Connecting your own server shrinks to a short advanced note (existing URL fields stay). **Updated 2026-11-30:** it becomes the Settings › Advanced "Use your own server" walkthrough described in #46 (backup → own server via AI prompt → import).
 - **Decided (user, 2026-11-30, later): strongly encourage, never require, an account.** The first screen leads with sign-in (Google or username/password); "Use without an account" sits behind a warning (data lives only on this phone; closed-app reminders are off), plus an occasional "back up or sign in" reminder. Deleted friends (#46) keep using the app on their device.
 - **Added:** 2026-11-30 (feedback #23)
+- **Shipped:** v1.23.0. First screen: Sign in / I have an invite / Use without an account (behind a warning); backup nudge for device-only users with data (`js/nudge.js`, every 14 days, local date in `dailyTracker:backupNudge`; automation skips it unless `dailyTracker:nudgeTest` is set); ⓘ explanations for sign-in, sync and reminders.
 
 ### 70. Pinch-to-scale and two-finger rotate for images
 - **What:** Avatar and habit-icon images shouldn't rotate in 90° steps only. Support pinch to scale and two-finger rotate, also when editing an existing image.

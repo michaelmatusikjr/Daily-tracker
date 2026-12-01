@@ -109,7 +109,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
     await p.click('.head-actions .chip-btn:has-text("Today")'); await p.waitForTimeout(350);
     await prev(p, 1);
     assert(await p.locator('.weather-line').count() === 0, 'A11 yesterday: nothing');
-    for (const route of ['#habits', '#workouts', '#calendar', '#journal', '#settings']) { await go(p, route); assert(await p.locator('.weather-line').count() === 0, `A12 no weather line on ${route}`); }
+    for (const route of ['#habits', '#workouts', '#calendar', '#journal', '#settings/all']) { await go(p, route); assert(await p.locator('.weather-line').count() === 0, `A12 no weather line on ${route}`); }
     await go(p, '#today'); await p.click('.head-actions .chip-btn:has-text("Today")'); await p.waitForTimeout(400);
     assert(await p.locator('.weather-line').count() === 1, 'A12b back on today the line is shown');
     assert(net.forecast.length === 1, 'A13 re-rendering Today reuses the cache (no refetch within 30 min): ' + net.forecast.length);
@@ -126,7 +126,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
   {
     const { ctx, p } = await open(browser);
     assert((await line(p)).includes('72° / 51°'), 'B1 default °F');
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const sect = await p.locator('.set-group:has-text("Temperature")').textContent();
     assert(/Approximate location is sent to the weather service \(about 1 km for the forecast, about 100 m to look up the city name\)\./.test(sect), 'B3 privacy note next to the units option');
     await p.click('.set-group:has-text("Temperature") [role=radio]:has-text("°C")'); await p.waitForTimeout(300);

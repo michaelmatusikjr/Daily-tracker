@@ -41,7 +41,7 @@ const CAVEAT = /open or was recently used/;
   // ===== Push off: caveat shown =====
   {
     const { ctx, p } = await open(browser, false);
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const s = await p.textContent('.set-group:has-text("Reminders")');
     assert(CAVEAT.test(s) && !s.includes('Reminders arrive even when the app is closed.') && !s.includes('They arrive even when the app is closed.'), 'A1 push off: Settings keeps the caveat: ' + s.slice(0, 200));
     await p.evaluate(async () => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits[0]); }); await p.waitForTimeout(300);
@@ -59,7 +59,7 @@ const CAVEAT = /open or was recently used/;
     // (Opening waits for the service worker, which tests block: sync + health check directly.)
     await p.evaluate(async () => { const P = await import('./js/push.js'); await Promise.all([P.syncNow({ force: true }), P.checkHealth()]); });
     assert(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders()), 'B0 push on and healthy');
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const s = await p.textContent('.set-group:has-text("Reminders")');
     assert(!CAVEAT.test(s) && !/Reminders arrive even when the app is closed\.|They arrive even when the app is closed\./.test(s), 'B1 healthy push: Settings shows no caveat and no positive message (1.9.0)');
     await p.evaluate(async () => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits[0]); }); await p.waitForTimeout(300);
@@ -81,7 +81,7 @@ const CAVEAT = /open or was recently used/;
     // Unhealthy: Settings shows the caveat again with the reason
     healthy = false;
     await p.evaluate(async () => (await import('./js/push.js')).checkHealth()); await p.waitForTimeout(300);
-    await go(p, '#calendar'); await go(p, '#settings');
+    await go(p, '#calendar'); await go(p, '#settings/all');
     const s2 = await p.textContent('.set-group:has-text("Reminders")');
     assert(CAVEAT.test(s2) && s2.includes('timer isn’t running'), 'B6 unhealthy: caveat back in Settings, with the reason');
     // Notifications denied: coverage needs permission; one note only, the blocked one

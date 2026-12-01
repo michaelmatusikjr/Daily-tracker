@@ -58,14 +58,14 @@ const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() 
     // Import a backup that only contains Ann → must ask before touching Ben
     const onlyAnn = { ...exp, profiles: exp.profiles.filter((x) => x.id === 'pA') };
     fs.writeFileSync(SP + '/b1-ann.json', JSON.stringify(onlyAnn));
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/b1-ann.json'); await p.waitForTimeout(250);
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(300); // Replace all
     assert((await p.textContent('.sheet .dialog-msg')).includes('Ben can’t be read'), '1 separate confirmation for the unreadable profile');
     await p.click('.sheet .btn:has-text("Keep")'); await p.waitForTimeout(350);
     assert((await idx(p)).profiles.some((x) => x.id === 'pB') && await ls(p, dk('pB')) === '{broken' && await ls(p, dk('pB') + ':backup-1') === '{broken', '1 "Keep": Ben, its data key and backup survive');
     // Restore the full export (with Ben's raw text): the guard stays intact
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/b1-full.json'); await p.waitForTimeout(250);
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(350);
     assert(await ls(p, dk('pB')) === '{broken', '1 import restores raw text of unreadable profile');
@@ -248,7 +248,7 @@ const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() 
       logs: { hA: { '2026-11-10': 1, '2026-11-09': 1 } }, autoHabit: { hA: { '2026-11-10': true } } });
     const ctx = await context(browser, { seed: { [IDX]: JSON.stringify({ version: 1, activeId: 'p', profiles: [meta('p', 'Me')] }), [dk('p')]: JSON.stringify(data) } });
     const p = await page(ctx);
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.selectOption('select[aria-label="Habit to check off when you log a workout"]', 'hB'); await p.waitForTimeout(200);
     let s = await active(p);
     assert(!s.logs.hA['2026-11-10'] && s.logs.hA['2026-11-09'] === 1 && !s.autoHabit.hA, '8 changing the linked habit removes the old habit’s auto checks only');

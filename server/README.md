@@ -76,7 +76,7 @@ You need a computer with a terminal. These steps also work from a phone with a c
    - `vapidPrivate`: step 9
    - `registerKey`: step 9
    - `db`: step 6
-10. **In the app**, open **Settings › Reminders › Advanced: push server**. Paste the Worker URL, the VAPID public key and the register key, then tap **Save**. Turn on **Remind me even when the app is closed**. Do this on each device.
+10. **In the app**, open **Settings › Advanced** (the *Reminder server* box). Paste the Worker URL, the VAPID public key and the register key, then tap **Save**. Turn on **Remind me even when the app is closed**. Do this on each device.
 
    You can also put the URL and public key (not the register key) into `js/pushConfig.js` before publishing the app.
 

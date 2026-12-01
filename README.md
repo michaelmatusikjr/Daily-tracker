@@ -187,7 +187,7 @@ By default there is no server: reminders are scheduled **while the app is open o
 If you deploy the small free server in [`server/`](server/README.md) (a Cloudflare Worker with a D1 database), reminders arrive even when the app is closed.
 
 **Setting it up**
-- Put the server URL and public key in `js/pushConfig.js` or in **Settings › Reminders › Advanced: push server**.
+- Put the server URL and public key in `js/pushConfig.js` or in **Settings › Advanced › Reminder server**.
 - Enter the server's **register key** in Advanced on each device. It is never stored in the code. Only devices with this key can sign up with your server.
 - Then turn on **Settings › Reminders › Remind me even when the app is closed**.
 - One subscription per device covers every profile.
@@ -211,10 +211,6 @@ If you deploy the small free server in [`server/`](server/README.md) (a Cloudfla
 - Links only contain random ids and a date.
 - Turning the feature off, or resetting the data when no profile needs reminders any more, deletes the device and its rules from the server. Devices the push service reports as gone are deleted too, and so are devices not seen for 180 days.
 - Exports never include the device token.
-
-## Household sign-in (Sign in with Google)
-
-Settings › Account › **Sign in with Google** uses the same Google account, household and people as ToozBudgeting. An owner links the household's Daily Tracker account once by entering its password. After that, owners and members sign in on any device with Google, without a Daily Tracker password, and their own profile opens. View-only people can't open Daily Tracker with Google. Your Daily Tracker data stays end-to-end encrypted on the Daily Tracker server, and the household server only keeps the sign-in keys, encrypted. Details are in `SYNC.md` › Household sign-in.
 
 ## Your data
 

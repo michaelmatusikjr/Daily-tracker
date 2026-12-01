@@ -31,6 +31,8 @@ async function open(browser, { width = 390, dark = false, data = seed(), second 
     // Headless reports notifications as denied: allow them so reminder planning runs.
     if (window.Notification) { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' }); }
   }, [JSON.stringify(data), second && JSON.stringify(second)]);
+  // v1.23.0 (#80): "Missed and completed" starts collapsed; these older checks use its rows, so keep it open in this suite.
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage();
   await p.clock.install({ time: NOW });
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
@@ -72,7 +74,7 @@ const openMissed = async () => { /* 1.21.0: "Missed and completed" is always ope
   assert(JSON.stringify(listed) === JSON.stringify(['Water', 'Buy milk', 'Water plants']), 'M7 Missed list: ' + listed.join(', '));
   // Tap → Unmark missed
   // 1.7.2: tapping a missed task opens View task (Mark done + More › Unmark missed)
-  await p.click('.missed-item:has-text("Water plants")'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.missed-item:has-text("Water plants")'); await p.waitForTimeout(400);
   await p.click('.tv-actions button:has-text("More")'); await p.waitForTimeout(300);
   let mi = await p.$$eval('.sheet.action-menu .menu-item', (e) => e.map((x) => x.textContent.trim()));
   assert(mi.includes('Unmark missed') && (await p.textContent('.task-view-sheet')).includes('Mark done'), 'M8 tapping a missed task opens View task: Mark done, and More › Unmark missed');
@@ -81,13 +83,13 @@ const openMissed = async () => { /* 1.21.0: "Missed and completed" is always ope
   assert(await p.locator('section:not(.future-section) .task:has-text("Water plants")').count() === 1 && !(await stored(p)).tasks.find((x) => x.id === 't2').missedDates, 'M9 Unmark missed puts it back');
   // Mark done from the Missed list clears missed (done wins)
   await openMissed(p);
-  await p.click('.missed-item:has-text("Buy milk")'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.missed-item:has-text("Buy milk")'); await p.waitForTimeout(400);
   await p.click('.tv-done'); await p.waitForTimeout(300);
   await p.keyboard.press('Escape'); await p.waitForTimeout(350);
   st = await stored(p);
   assert(st.tasks.find((x) => x.id === 't1').done && !st.tasks.find((x) => x.id === 't1').missedDates && await p.locator('.task.done:has-text("Buy milk")').count() === 1, 'D1 Mark done clears missed; task shows done on Today');
   await openMissed(p);
-  await p.click('.missed-item:has-text("Water")'); await p.waitForTimeout(300);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.missed-item:has-text("Water")'); await p.waitForTimeout(300);
   mi = await p.$$eval('.sheet.action-menu .menu-item', (e) => e.map((x) => x.textContent.trim()));
   await pick(p, 'Mark done today');
   st = await stored(p);
@@ -190,7 +192,7 @@ const openMissed = async () => { /* 1.21.0: "Missed and completed" is always ope
     // Never contact the real (bundled) server from tests.
     await q.route(/workers\.dev|other\.example\.org/, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }));
     await q.evaluate(() => localStorage.setItem('dailyTracker:push', JSON.stringify({ on: true, deviceId: 'd'.repeat(22), token: 't'.repeat(43), lastOk: Date.now() })));
-    await go(q, '#settings');
+    await go(q, '#settings/all');
     await q.click('details.push-advanced summary');
     await q.click('.push-advanced .btn.secondary'); await q.waitForTimeout(400);
     const t = await q.textContent('#toasts');

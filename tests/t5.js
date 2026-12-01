@@ -19,6 +19,8 @@ async function swipe(p, sel, dx) {
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, acceptDownloads: true });
+  // v1.23.0 (#80): "Missed and completed" starts collapsed; these older checks use its rows, so keep it open in this suite.
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage(); await p.clock.install({ time: new Date(2026, 10, 10, 15, 0) }); // tests assume "today" is Tue 2026-11-10
   const errs = [];
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
@@ -95,7 +97,7 @@ async function swipe(p, sel, dx) {
   const r5 = await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setHabitValue('p', '2026-11-11', 1); const S = await import('./js/store.js'); return S.getState().logs.p?.['2026-11-11']; });
   assert(r5 === undefined, '5 setHabitValue rejects future dates');
   // 10. delete this day only + undo restores done
-  await p.locator('.task', { hasText: 'Daily standup' }).locator('.task-main').click(); await p.waitForTimeout(300); await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(300); // 1.7.2: tap opens View task; Edit from there
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.locator('.task', { hasText: 'Daily standup' }).locator('.task-main').click(); await p.waitForTimeout(300); await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(300); // 1.7.2: tap opens View task; Edit from there
   await p.click('.sheet-foot .danger-ghost'); await p.waitForTimeout(300);
   await p.click('text=This day only'); await p.waitForTimeout(400);
   await p.click('.toast-action'); await p.waitForTimeout(300);
@@ -177,7 +179,7 @@ async function swipe(p, sel, dx) {
   assert((await p.locator('.journal-item').first().textContent()).includes('hello'), '25 journal tab lists the entry');
 
   // 31 + 7 onboarding replay
-  await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(300);
+  await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
   await p.click('text=Show welcome tour'); await p.waitForTimeout(400);
   assert(await p.evaluate(() => document.querySelector('.app').hasAttribute('inert')), '7 background inert during onboarding');
   for (let i = 0; i < 6; i++) await p.keyboard.press('Tab');

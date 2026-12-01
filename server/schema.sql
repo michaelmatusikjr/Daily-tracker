@@ -148,3 +148,11 @@ CREATE TABLE IF NOT EXISTS invites (
   revoked    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS invites_created ON invites (created_at);
+
+-- ===== Friends removed by the owner (backlog #46). Additive only: safe to re-run on the live database. =====
+-- The SHA-256 of each session token of a deleted friend's account. Only used to answer that device's next
+-- request with 410 ACCOUNT_REMOVED instead of 401; a hash of a token can't sign anyone in. Purged after 400 days.
+CREATE TABLE IF NOT EXISTS removed_sessions (
+  token_hash TEXT PRIMARY KEY,
+  removed_at INTEGER NOT NULL
+);

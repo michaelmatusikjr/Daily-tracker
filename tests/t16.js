@@ -30,6 +30,8 @@ async function open(browser, { width = 390, dark = false, touch = true, tips = {
     localStorage.setItem('dailyTracker:data:p', d);
     localStorage.setItem('dailyTracker:tips', t);
   }, [JSON.stringify(data), JSON.stringify(tips), second && JSON.stringify(second)]);
+  // v1.23.0 (#80): "Missed and completed" starts collapsed; keep it open in this older suite.
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage();
   await p.clock.install({ time: NOW });
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));

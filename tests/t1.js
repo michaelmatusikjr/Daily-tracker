@@ -10,7 +10,7 @@ const SP = __dirname;
   await p.goto('http://127.0.0.1:8080/');
   await p.waitForTimeout(700);
   await p.screenshot({ path: SP + '/m-onboard.png' });
-  await p.click('.ob-first button:has-text("Get started on this device")'); await p.waitForTimeout(500); // first screen of a fresh install (1.15.1)
+  await p.click('.ob-first button:has-text("Use without an account")'); await p.waitForTimeout(450); await p.click('.dialog-actions button:has-text("Use without an account")'); await p.waitForTimeout(500); // first screen of a fresh install (1.15.1)
   await p.click('.ob-next'); await p.waitForTimeout(500);
   await p.click('.ob-next'); await p.waitForTimeout(500);
   await p.screenshot({ path: SP + '/m-onboard3.png' });
@@ -35,7 +35,7 @@ const SP = __dirname;
   await p.screenshot({ path: SP + '/m-calendar.png', fullPage: true });
   await p.click('a[href="#journal"]'); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/m-journal.png', fullPage: true });
-  await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(400);
+  await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/m-settings.png', fullPage: true });
   await p.click('.segmented button:has-text("Dark")'); await p.waitForTimeout(400);
   await p.click('a[href="#today"]'); await p.waitForTimeout(400);
@@ -49,7 +49,7 @@ const SP = __dirname;
   }));
   console.log(JSON.stringify(info));
   // open edit form
-  await p.click('.task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task-main'); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/m-edit-dark.png' });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await p.click('a[href="#habits"].nav-item'); await p.waitForTimeout(300);

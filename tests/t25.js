@@ -139,9 +139,9 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert(foc.includes('Third task'), '#8 F1 after deleting from View task, focus moves to the next row: ' + foc);
     await p.click('#toasts .toast-action'); await p.waitForTimeout(300);
     // Usage in Settings (per profile) + isolation
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     assert((await p.textContent('.photo-usage')).includes('Photos (Me): 2'), 'S1 Settings › Data shows this profile’s photo usage');
-    await p.evaluate(async () => { const S = await import('./js/store.js'); S.switchProfile('q'); }); await p.waitForTimeout(300); await go(p, '#settings');
+    await p.evaluate(async () => { const S = await import('./js/store.js'); S.switchProfile('q'); }); await p.waitForTimeout(300); await go(p, '#settings/all');
     assert((await p.textContent('.photo-usage')).includes('Photos (Sam): none'), 'S2 isolation: Sam has none');
     await go(p, '#today');
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.switchProfile('p'); }); await p.waitForTimeout(300);
@@ -154,7 +154,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await p.evaluate(() => window.__restorePut());
     await esc(p); await esc(p);
     // Export with photos → import into a fresh device
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     assert((await p.textContent('.set-check')).includes('Include photos') && /adds about \d/.test(await p.textContent('.set-check')), 'E1 “Include photos” with approximate size');
     const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Export JSON")')]);
     const file = path.join(__dirname, 'b19-photos.json'); await dl.saveAs(file);
@@ -170,7 +170,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     files = await idb(p);
     assert(!files.some((f) => f.id === 'orphanOld') && files.some((f) => f.id === 'orphanNew') && files.length === 3, 'G1 start-up clean-up removes old orphans only');
     // Reset profile deletes its photos
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.click('button:has-text("Reset Me")'); await p.waitForTimeout(300);
     await p.click('.sheet.dialog .btn.danger'); await p.waitForTimeout(300);
     await p.click('.sheet.dialog .btn.danger'); await p.waitForTimeout(800);
@@ -179,7 +179,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
 
     // Import into a fresh device: photos restored and viewable, also offline
     const { ctx: c2, p: q } = await open(browser, { data: base() });
-    await go(q, '#settings');
+    await go(q, '#settings/all');
     await q.setInputFiles('input[type=file][accept^="application/json"]', file); await q.waitForTimeout(400);
     await q.click('.sheet.dialog .btn.danger'); await q.waitForTimeout(1500);
     const f2 = await idb(q);

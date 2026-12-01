@@ -102,7 +102,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   // UI: a sign-in whose download fails shows the reason and Retry, not the profile picker.
   await S(A.p, `await S.signOut({ remove: false });`);
   await A.ctx.route('**/api/sync/pull**', (r) => r.abort());
-  await go(A.p, '#settings');
+  await go(A.p, '#settings/all');
   await A.p.click('.acct-panel button:has-text("Sign in")');
   await A.p.fill('.sheet-root.open [aria-label="Username"]', 'fam');
   await A.p.fill('.sheet-root.open [aria-label="Password"]', PW);
@@ -122,7 +122,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const rr = await S(B.p, `return await S.signOut({ remove: true });`);
   assert(rr.ok === false && /n’t been uploaded/.test(rr.reason), 'U1 Remove is refused while an edit is pending: ' + rr.reason);
   assert((await syncSt(B.p)).token && (await profData(B.p, 'pm')).tasks.some((t) => t.id === 'off9'), 'U2 …still signed in, the edit is still here');
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   await B.p.click('.acct-bottom button:has-text("Sign out")'); await B.p.waitForTimeout(300);
   await B.p.click('.dialog-actions button:has-text("Remove from this device")');
   await waitFor(async () => (await sheetTitle(B.p)) === 'Can’t remove yet', 15000);

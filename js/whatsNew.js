@@ -22,6 +22,21 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '1.23.0', date: '2026-11-30',
+    items: [
+      { kind: 'look', title: 'Settings in categories', text: 'Settings is now a short list: General, Today & tasks, Reminders, Weather, Workouts and more. Tap one to open its page. A small ⓘ next to the less obvious settings explains them.', snip: 'setCats' },
+      { kind: 'feature', title: 'Your friends, and deleting an account', text: 'If you run the server: Settings › Account & sync lists the friends you invited, when they last synced and how much space they use. You can delete an account; their data stays on their own phone, and their app tells them once.', snip: 'friendList' },
+      { kind: 'feature', title: 'Use your own server', text: 'Settings › Advanced › Use your own server walks you through moving to a free server of your own: back up, copy a ready-made prompt for an AI assistant that guides you, connect, create your account and import.', snip: 'ownServer' },
+      { kind: 'change', title: 'A clearer first screen', text: 'The first screen leads with Sign in. Using the app without an account is still fine, but it comes after a short warning, and now and then the app offers to back up or sign in.', snip: 'firstScreen' },
+      { kind: 'change', title: 'Try colours before you keep them', text: 'The custom colour picker shows your choice right away, but only saves when you tap Done. Cancel puts the old colour back.', snip: 'colorTry' },
+      { kind: 'feature', title: 'Your own colour for habits', text: 'A habit’s colour can now be any colour you like: use the rainbow swatch next to the ready-made ones.', snip: 'habitColor' },
+    ],
+    fixes: [
+      'The scroll bar no longer shows on the main screens (scrolling still works).',
+      'The − and + buttons for counted habits no longer zoom the page when you tap fast, and − at zero simply does nothing.',
+      'The month calendar opens and closes a little slower, which looks smoother.',
+      'Missed and completed on Today starts closed; tap it to open. It closes again when you leave the screen.',
+    ] },
   { version: '1.22.0', date: '2026-11-30',
     items: [
       { kind: 'look', title: 'Dropdowns match the app', text: 'Every dropdown now looks like the rest of the app. On your phone, tapping one opens a clean list in the app’s colours with your choice ticked.', snip: 'picker' },
@@ -110,6 +125,20 @@ export const SNIPS = {
       h('div.swm-row.snip-liftrow', h('span.swm-check'), h('span.swm-lines', h('i'), h('i.short'))))),
   iconTwist: () => h('div.snip.snip-icontw', { 'aria-hidden': 'true' },
     h('div.snip-frame', h('span.snip-emoji', '🦊'), h('span.snip-twofinger.a'), h('span.snip-twofinger.b'))),
+  setCats: () => h('div.snip.snip-cats', { 'aria-hidden': 'true' },
+    h('div.card.set-cat-list', [['Reminders', 'bell'], ['Weather', 'cloud'], ['Workouts', 'dumbbell']].map(([t, ic], i) => h(`div.set-cat.snip-cat${i === 0 ? '.on' : ''}`, h('span.set-cat-ic', icon(ic, { size: 18 })), h('span.set-text', h('span.set-label', t)), icon('chevronRight', { size: 18 }))))),
+  friendList: () => h('div.snip.snip-friends', { 'aria-hidden': 'true' },
+    h('div.card', h('ul.friend-list', [['J', 'jake_r', 'Synced 2 days ago'], ['S', 'sarah.m', 'Inactive · 74 days ago']].map(([c, n, t], i) => h(`li${i === 1 ? '.snip-friend-gone' : ''}`, h('span.friend-ic', c), h('div.set-text', h('span.set-label', n), h('span.set-desc', t)), h('span.btn.danger-ghost.small', 'Delete account')))))),
+  ownServer: () => h('div.snip.snip-own', { 'aria-hidden': 'true' },
+    h('div.card', h('ol.own-steps', ['Back up your data', 'Create your free server', 'Connect this app', 'Create account, then import'].map((t, i) => h(`li.snip-step${i === 0 ? '.done' : ''}`, h('span.set-label', t)))))),
+  firstScreen: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
+    h('span.btn.primary.block', 'Sign in'), h('span.btn.secondary.block', 'I have an invite'), h('span.btn.ghost.block.snip-small', 'Use without an account')),
+  colorTry: () => h('div.snip.snip-accent', { 'aria-hidden': 'true' },
+    h('div.swatches', ['#5b5bd6', '#0f9488', '#e11d63'].map((c) => h('span.swatch', { style: { '--c': c } })), h('span.swatch.swatch-custom.snip-custom', { 'data-checked': 'true' })),
+    h('div.snip-accent-demo', h('span.btn.ghost.small', 'Cancel'), h('span.btn.primary.small', 'Done'))),
+  habitColor: () => h('div.snip.snip-accent', { 'aria-hidden': 'true' },
+    habitRow('🧘', 'Stretch', 'Every day', h('span.habit-check'), '#12ab34'),
+    h('div.swatches', ['#0ea5e9', '#f43f5e', '#f59e0b'].map((c) => h('span.swatch', { style: { '--c': c } })), h('span.swatch.swatch-custom.snip-custom', { 'data-checked': 'true' }))),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),

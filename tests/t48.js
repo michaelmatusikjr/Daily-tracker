@@ -65,7 +65,7 @@ const clickSheet = (p, text) => p.click(`.sheet-root.open .sheet-foot button:has
 const idxOf = (p) => lsJSON(p, 'dailyTracker:profiles');
 
 async function createAccount(p, name) {
-  await go(p, '#settings');
+  await go(p, '#settings/all');
   await p.click('.acct-panel button:has-text("Create account")');
   await p.waitForTimeout(300);
   await p.fill('[aria-label="Username"]', name);
@@ -97,7 +97,7 @@ async function dismissPasskeyOffer(p) {
 
   // ===== Signed out: profiles listed in Account with Edit; no Profile group, no Switch =====
   const A = await openApp(browser, { profiles: [['pm', 'Mick', data()], ['ps', 'Sam', data()]] });
-  await go(A.p, '#settings'); await A.p.waitForTimeout(300);
+  await go(A.p, '#settings/all'); await A.p.waitForTimeout(300);
   if (process.env.T48_SHOT) await A.p.screenshot({ path: process.env.T48_SHOT.replace('.png', '-out.png') });
   const titles = await A.p.locator('.set-title').allTextContents();
   assert(!titles.includes('Profile') && titles[0] === 'Account', 'P1 no Profile group; Account is first: ' + titles.slice(0, 3).join(', '));
@@ -121,7 +121,7 @@ async function dismissPasskeyOffer(p) {
   await A.p.check('.picker-row input[value=sync]').catch(() => {});
   await clickSheet(A.p, 'Done');
   await dismissPasskeyOffer(A.p);
-  await go(A.p, '#settings');
+  await go(A.p, '#settings/all');
   await waitFor(() => A.p.locator('.acct-details .acct-list').count(), 8000);
   assert(await A.p.locator('.acct-panel .acct-prof-edit').count() === 2, 'S1 signed in: Edit buttons on both profile rows');
   // Scroll so the Appearance controls are on screen, then watch the account block while toggling.

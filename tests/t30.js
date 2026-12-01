@@ -15,7 +15,6 @@ async function open(browser, data) {
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:householdConfig', '{"serverUrl":""}'); // no household (Google) sign-in: this suite runs without network
   }, JSON.stringify(data));
   const p = await ctx.newPage();
   await p.clock.install({ time: NOW });
@@ -51,7 +50,7 @@ const S = '.sheet-root:last-child';
     assert(t && t.time === '18:00' && t.reminder === 0 && !t.reminderAt, 'Q2 timed task → reminder at the time of the event (lead 0)');
     assert((await byTitle(p, 'Old task')).reminder === null && !(await byTitle(p, 'Old task')).reminderAt, 'Q3 existing tasks not changed');
     // Settings: change the time, then turn off
-    await go(p, 'settings');
+    await go(p, 'settings/all');
     assert(await p.locator('#set-anytime-reminder').inputValue() === '06:00', 'Q4 Settings shows the Anytime reminder time');
     await p.fill('#set-anytime-reminder', '07:15'); await p.locator('#set-anytime-reminder').dispatchEvent('change'); await p.waitForTimeout(300);
     assert((await stored(p)).settings.taskDefaults.anytimeReminderTime === '07:15', 'Q5 time saved per profile');
@@ -59,7 +58,7 @@ const S = '.sheet-root:last-child';
     await quickAdd(p, 'Pay rent');
     assert((await byTitle(p, 'Pay rent')).reminderAt === '07:15', 'Q6 new Anytime task uses the new time');
     assert((await byTitle(p, 'Dentist')).reminderAt === '06:00', 'Q7 earlier tasks keep theirs');
-    await go(p, 'settings');
+    await go(p, 'settings/all');
     await p.click('.set-row:has-text("Default reminders for new tasks") .switch'); await p.waitForTimeout(300);
     assert((await stored(p)).settings.taskDefaults.on === false && await p.locator('#set-anytime-reminder').count() === 0, 'Q8 toggle off hides the time picker');
     await go(p, 'today');

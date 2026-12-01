@@ -1,10 +1,11 @@
 // First-run welcome tour: swipeable cards (scroll-snap), skippable.
-import { h } from './ui.js';
+import { h, confirmDialog } from './ui.js';
+import { infoBtn } from './info.js';
 import { icon } from './icons.js';
 import { update, getState, getActiveProfile, updateProfile, isFreshInstall } from './store.js';
 import { seedExamples } from './actions.js';
 import { accountsAvailable, hasAccount } from './sync.js';
-import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker, resumeGoogleRedirect } from './account.js';
+import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker } from './account.js';
 import { ctx } from './ctx.js';
 import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js';
 
@@ -12,8 +13,8 @@ import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js
  * App start with nothing onboarded: a brand-new install (only the untouched placeholder profile) first
  * asks whether to sign in to an account; everything else goes straight to the tour.
  */
-export function startFirstRun({ google = null } = {}) {
-  if (!(isFreshInstall() && accountsAvailable())) { showOnboarding(); if (google) resumeGoogleRedirect(google); return; }
+export function startFirstRun() {
+  if (!(isFreshInstall() && accountsAvailable())) { showOnboarding(); return; }
   if (document.querySelector('.onboarding')) return;
   const finish = ({ offerPicker }) => {
     document.querySelector('.ob-first')?.remove();
@@ -26,25 +27,36 @@ export function startFirstRun({ google = null } = {}) {
   const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
   // Removed at once: the tour (or the next sheet) takes over and showOnboarding() refuses to open beside another .onboarding.
   const close = () => { behind.forEach((el) => el.removeAttribute('inert')); root.remove(); };
-  const signIn = h('button.btn.primary.ob-choice', { type: 'button', onclick: () => {
+  const signIn = h('button.btn.primary.ob-choice', { type: 'button', id: 'ob-signin', onclick: () => {
     const onDone = ({ offerPicker }) => { close(); finish({ offerPicker }); };
     if (hasAccount()) resumeFirstSignIn({ onDone }); else openFirstSignIn({ onDone });
-  } }, 'Sign in to your account');
+  } }, 'Sign in');
   const invite = h('button.btn.secondary.ob-choice', { type: 'button', id: 'ob-invite', onclick: () => { cancelFirstSignIn(); close(); startInviteFlow({}); } }, 'I have an invite');
-  const start = h('button.btn.ghost.ob-choice', { type: 'button', onclick: () => { cancelFirstSignIn(); close(); showOnboarding(); } }, 'Get started on this device');
+  // Staying on this device only is fine, but it comes after a warning: the data lives only here and closed-app reminders are off.
+  const start = h('button.btn.ghost.ob-choice.ob-small', { type: 'button', id: 'ob-device-only', onclick: async () => {
+    const ok = await confirmDialog('Use without an account?', 'Your data will live only on this phone: if you lose or reset the phone, it is gone. Reminders only arrive while the app is open or was used recently; closed-app reminders are off. You can sign in or make an account later in Settings.', { ok: 'Use without an account' });
+    if (!ok) return;
+    cancelFirstSignIn(); close(); showOnboarding();
+  } }, 'Use without an account');
   const root = h('div.onboarding.ob-first', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to Daily Tracker' },
     h('div.ob-panel',
       h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'Daily Tracker')),
       h('div.ob-first-body',
         h('div.ob-art', { 'aria-hidden': 'true' }, '👋'),
         h('h2.ob-title', 'Welcome'),
-        h('p.ob-text', 'Already use Daily Tracker on another device? Sign in to bring your profiles here. Got an invite from a friend? Use it to get set up. Or start fresh on this device.')),
-      h('div.ob-first-actions', signIn, invite, start)));
+        h('p.ob-text', 'Sign in to bring your profiles and reminders to this phone, or use an invite from a friend to get set up. An account keeps your data safe if you lose the phone and keeps your devices in sync.',
+          infoBtn('How sign-in and sync work', [
+            'An account stores your tasks, habits and journal on a server so your devices stay the same and a lost phone doesn’t lose anything.',
+            'Your data is encrypted on your phone before it is uploaded, so the server can’t read it. Closed-app reminders also need an account on a server.',
+            'You can also use Daily Tracker with no account at all: it then lives only on this phone.',
+          ]))),
+      h('div.ob-first-actions',
+        // PLACEHOLDER for the "Continue with Google" button (a separate release adds Google + passphrase sign-in): keep this hidden slot.
+        h('div.ob-google-slot', { id: 'google-slot-first', hidden: true, 'data-google-slot': 'first' }),
+        signIn, invite, start)));
   behind.forEach((el) => el.setAttribute('inert', ''));
   document.body.append(root);
   requestAnimationFrame(() => { root.classList.add('show'); signIn.focus(); });
-  // Came back from Google's redirect sign-in (installed iPhone app): carry on as if "Sign in" was used.
-  if (google) resumeGoogleRedirect(google, { onFirstDone: ({ offerPicker }) => { close(); finish({ offerPicker }); } });
 }
 
 /**

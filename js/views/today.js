@@ -72,9 +72,9 @@ export function markTipSeen() {
 let stopWatch = null;
 /**
  * Smooth open/close of the pull-down calendar (#50): the header's height eases between its old and new size
- * (~250 ms) while the new contents fade in; skipped under prefers-reduced-motion.
+ * (~310 ms) while the new contents fade in; skipped under prefers-reduced-motion.
  */
-const CAL_MS = 250;
+const CAL_MS = 310;
 function animateHead(head, from) {
   try {
     if (!from || !head.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -375,7 +375,17 @@ function missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTas
     attachMenu(li, () => taskMenu(t.id, k), btn);
     list.append(li);
   }
-  return h('section.section.missed-section', { 'aria-label': 'Missed and completed' }, sectionHead('Missed and completed', h('span.muted.small', String(n)), 'check'), list);
+  // Collapsed by default; ctx.ui.mcOpen is reset whenever you leave (tab/screen change, a sheet opening, app to background, reload).
+  const open = !!ctx.ui.mcOpen;
+  list.hidden = !open;
+  const chev = h('span.mc-chev', { 'aria-hidden': 'true' }, icon('chevronDown', { size: 16 }));
+  const toggle = h('button.mc-toggle', { type: 'button', id: 'mc-toggle', 'aria-expanded': String(open), 'aria-controls': 'mc-list', onclick: () => {
+    ctx.ui.mcOpen = list.hidden; // what the screen shows now decides (a sheet may have collapsed it)
+    list.hidden = !ctx.ui.mcOpen;
+    toggle.setAttribute('aria-expanded', String(ctx.ui.mcOpen));
+  } }, sectionHead('Missed and completed', h('span.muted.small', String(n), ' ', chev), 'check'));
+  list.id = 'mc-list';
+  return h('section.section.missed-section', { 'aria-label': 'Missed and completed' }, toggle, list);
 }
 
 /** The day's journal entry, read-only. Tap opens it for editing (like tapping a task opens it); long-press: Edit / Delete. */

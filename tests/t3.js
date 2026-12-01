@@ -87,7 +87,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.click('a[href="#journal"]'); await p.waitForTimeout(300);
   await p.screenshot({ path: SP + '/d-journal.png', fullPage: true });
   // export
-  await p.evaluate(() => { location.hash = '#settings'; }); await p.waitForTimeout(300);
+  await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Export JSON')]);
   const path = SP + '/backup.json'; await dl.saveAs(path);
   const data = require(path);

@@ -107,7 +107,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   // ===== Not configured: nothing push-related, app unchanged =====
   {
     const { ctx, p } = await openApp(browser, { config: null, emptyBundled: true });
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     assert(await p.locator(toggleSel).count() === 0 && await p.locator('details.push-advanced').count() === 1, 'N1 not configured: no push toggle (Advanced field available)');
     assert(await p.evaluate(async () => (await import('./js/push.js')).pushEnabled()) === false, 'N1 push inactive');
     // Configure through Settings › Advanced
@@ -126,7 +126,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   const { ctx, p } = await openApp(browser, { profiles: [['p', 'Me', d1]] });
   const calls = [];
   p.on('request', (r) => { if (r.url().startsWith(PUSH)) calls.push(r.method() + ' ' + new URL(r.url()).pathname); });
-  await go(p, '#settings');
+  await go(p, '#settings/all');
   assert(await p.locator(toggleSel).count() === 1, 'E1 configured: toggle shown');
   await cron(Date.now()); // the server's timer has run (heartbeat)
   await p.click(toggleSel); await p.waitForTimeout(1500);
@@ -169,7 +169,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   void later;
 
   // ===== Hide text =====
-  await go(p, '#settings');
+  await go(p, '#settings/all');
   await p.click('[aria-label="Hide reminder text"]'); await p.waitForTimeout(1200);
   r = await rules();
   assert(r.length && r.every((x) => x.def.title === 'Daily Tracker' && x.def.body === 'You have a reminder – tap to open' && /^\.\/#open\/task\/p\/[^/]+\/\{date\}$/.test(x.def.url)), 'H1 hide text: generic text, same deep link, no names reach the server');
@@ -180,7 +180,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   await ctx.setOffline(true);
   await p.evaluate(async ([k, tm]) => { const A = await import('./js/actions.js'); A.saveTask({ title: 'Offline task', date: k, time: tm, reminder: 0 }); }, [soonKey, hm(soon)]);
   await p.waitForTimeout(2600);
-  await go(p, '#settings');
+  await go(p, '#settings/all');
   assert((await p.textContent('.push-status')).startsWith('Waiting to sync (offline)'), 'O1 status: Waiting to sync (offline)');
   assert(!(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O2 local timers take over while unsynced');
   await ctx.setOffline(false); await p.waitForTimeout(1500);
@@ -257,7 +257,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
 
   // ===== Turning it off =====
   calls.length = 0;
-  await go(p, '#settings');
+  await go(p, '#settings/all');
   await p.click(toggleSel); await p.waitForTimeout(1200);
   st = await pushState(p);
   assert(calls.includes('DELETE /api/device') && await devices() === 0, 'F1 off: DELETE /api/device, server forgot the device');
@@ -369,7 +369,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     const pH = data({ tasks: [task('t1', 'Dentist', { date: soonKey, time: hm(soon), reminder: 0 })] });
     const { ctx: c7, p: q } = await openApp(browser, { profiles: [['p', 'Me', pH]] });
     await cron(Date.now());
-    await go(q, '#settings');
+    await go(q, '#settings/all');
     await q.click(toggleSel); await q.waitForTimeout(1500);
     const covers = () => q.evaluate(async () => (await import('./js/push.js')).pushCoversReminders());
     const timers = () => q.evaluate(async () => { const N = await import('./js/notify.js'); return N.reminderOccurrences(Date.now(), Date.now() + 36 * 3600000).length; });
@@ -394,7 +394,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     assert(await covers() && (await q.textContent('.push-status')).startsWith('On'), 'Z9 healthy again → server covers again');
     // Blocked permission
     await q.evaluate(() => { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' }); });
-    await go(q, '#calendar'); await go(q, '#settings');
+    await go(q, '#calendar'); await go(q, '#settings/all');
     assert((await q.textContent('.push-status')).startsWith('Notifications are blocked – closed-app reminders can’t appear.'), 'B1 permission denied → blocked status with help');
     await q.evaluate(() => { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' }); });
     // Wrong register key → plain wording
@@ -410,7 +410,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     const many = Array.from({ length: 503 }, (_, i) => task('m' + i, 'Task ' + i, { date: soonKey, time: hm(soon), reminder: 0, recur: { type: 'daily', days: [], interval: 2 } }));
     const { ctx: c8, p: q } = await openApp(browser, { profiles: [['p', 'Me', data({ tasks: many })]] });
     await cron(Date.now());
-    await go(q, '#settings');
+    await go(q, '#settings/all');
     await q.click(toggleSel); await q.waitForTimeout(2500);
     assert((await q.textContent('.push-status')).includes('You have 503 reminders; your server takes 500') && !(await q.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O4 >500 rules: status says so; local timers stay on for the rest');
     await q.click(toggleSel); await q.waitForTimeout(800);
@@ -439,7 +439,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   // ===== iOS Safari tab (not installed) =====
   {
     const { ctx: c4, p: q } = await openApp(browser, { ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', sw: false });
-    await go(q, '#settings');
+    await go(q, '#settings/all');
     assert((await q.textContent('.push-status')).includes('Home Screen') && (await q.textContent('.push-status')).includes('iOS 16.4'), 'I1 iOS not installed: explains Home Screen + iOS 16.4');
     const res = await q.evaluate(async () => (await import('./js/push.js')).enablePush());
     assert(!res.ok && /Home Screen/.test(res.message), 'I2 enabling is refused with that explanation');
@@ -451,7 +451,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     const { ctx: c5, p: q } = await openApp(browser, { sw: false });
     await q.setViewportSize({ width: 320, height: 800 });
     await q.evaluate((d) => { document.documentElement.dataset.theme = d ? 'dark' : 'light'; }, dark);
-    await go(q, '#settings');
+    await go(q, '#settings/all');
     await q.click('details.push-advanced summary');
     await q.locator('.push-advanced').scrollIntoViewIfNeeded();
     assert(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `Y 320 ${dark ? 'dark' : 'light'}: no overflow`);

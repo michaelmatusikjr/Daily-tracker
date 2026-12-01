@@ -315,7 +315,7 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
       IDBObjectStore.prototype.put = function (v, k) { if (v && v.id === 'second') throw new DOMException('full', 'QuotaExceededError'); return window.__orig.call(this, v, k); };
     }, png);
     require('fs').writeFileSync(path.join(require('os').tmpdir(), 't27-backup.json'), JSON.stringify(backup));
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     await p.setInputFiles('input[type=file][accept^="application/json"]', path.join(require('os').tmpdir(), 't27-backup.json')); await p.waitForTimeout(400);
     if (await p.locator('.sheet.dialog .btn.danger').count()) { await p.click('.sheet.dialog .btn.danger'); await p.waitForTimeout(1500); }
     const refs = (await stored(p, 'p')).tasks[0]?.attachments?.map((a) => a.id);

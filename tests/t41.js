@@ -181,7 +181,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(shB['pm/task/rf1'] && shB['pm/task/rf1'][3] === 3, 'R1 a record refused twice is set aside as can’t sync');
   const note = await S(B.p, `return S.cantSyncNote();`);
   assert(/refused by the server/.test(note || ''), 'R2 Settings › Account says so: ' + note);
-  await go(B.p, '#settings');
+  await go(B.p, '#settings/all');
   assert(/refused/.test(await B.p.locator('.acct-cantsync').textContent().catch(() => '')), 'R3 UI: the note is shown under the status');
   const why = await S(B.p, `return await S.checkRemove();`);
   assert(/refused by the server/.test(why || '') && !/hasn’t been uploaded/.test(why || ''), 'R4 Remove explains it (not "pending"): ' + why);

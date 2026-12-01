@@ -70,7 +70,7 @@ const count = (p, sel) => p.locator(sel).count();
 
 /** Owner: make an invite in the Settings sheet. Returns { code, link }. */
 async function makeInvite(p, name) {
-  await go(p, '#settings');
+  await go(p, '#settings/all');
   await p.click('#acct-invite');
   await waitFor(async () => (await sheetTitle(p)) === 'Invite someone');
   await p.fill('.sheet-root.open [aria-label="Friend’s name"]', name);
@@ -126,7 +126,7 @@ let passkeyOffers = 0;
 
   // ===== O: the owner =====
   const O = await openApp(browser, { profiles: [['po', 'Owner', data()]], rkey: RKEY });
-  await go(O.p, '#settings');
+  await go(O.p, '#settings/all');
   assert(await count(O.p, '#acct-invite') === 1, 'O1 the owner (has the register key) sees Invite someone, also signed out');
   const sam = await makeInvite(O.p, 'Sam');
   assert(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(sam.code), 'O2 the code is short and unambiguous: ' + sam.code);
@@ -231,13 +231,13 @@ let passkeyOffers = 0;
   // no code is left behind: reload shows nothing
   await L.p.reload(); await L.p.waitForTimeout(700);
   assert(await wizard(L.p) === 0, 'L22 a reload does not reopen the wizard');
-  await go(L.p, '#settings');
+  await go(L.p, '#settings/all');
   assert(await count(L.p, '#acct-invite') === 0, 'L23 the friend does not see Invite someone (no register key)');
   assert(await count(L.p, '#acct-setup') === 0, 'L24 notifications are on: no "Set up notifications" row');
 
   // the owner's list now says who used it
   await O.p.reload(); await O.p.waitForTimeout(600);
-  await go(O.p, '#settings');
+  await go(O.p, '#settings/all');
   await O.p.click('#acct-invite');
   await waitFor(async () => (await O.p.locator('.invite-list li').count()) === 2);
   const samRow = await O.p.locator('.invite-list li', { hasText: 'Sam' }).textContent();
@@ -259,7 +259,7 @@ let passkeyOffers = 0;
   await R.p.click('#setup-finish'); await R.p.waitForTimeout(600);
   assert(await wizard(R.p) === 0 && await count(R.p, '.onboarding') === 1, 'R5 → the welcome tour');
   await R.p.click('.ob-skip'); await R.p.waitForTimeout(500);
-  await go(R.p, '#settings');
+  await go(R.p, '#settings/all');
   assert(await count(R.p, '#acct-have-invite') === 1, 'R6 Settings › Account has "I have an invite code" while signed out');
   await R.p.click('#acct-have-invite');
   await R.p.waitForTimeout(400);
@@ -275,7 +275,7 @@ let passkeyOffers = 0;
   assert(await wizTitle(R.p) === 'Get reminders', 'R8 on a device with a profile the flow goes: account → profile picker → notifications');
   await R.p.click('#setup-notify-next'); // Skip for now
   await R.p.click('#setup-finish'); await R.p.waitForTimeout(500);
-  await go(R.p, '#settings');
+  await go(R.p, '#settings/all');
   assert(await count(R.p, '#acct-setup') === 1, 'R9 notifications skipped: Settings › Account offers "Set up notifications"');
   await R.p.click('#acct-setup'); await R.p.waitForTimeout(400);
   assert(await wizard(R.p) === 1 && await wizTitle(R.p) === 'Get reminders', 'R10 …which opens the wizard at the notifications step');
@@ -307,7 +307,7 @@ let passkeyOffers = 0;
   await I.ctx.close();
   // iPhone, fresh install, plain link: first screen → I have an invite → Install first (no code)
   const I2 = await openApp(browser, { ua: IPHONE });
-  assert(await count(I2.p, '.ob-first') === 1 && await count(I2.p, '.ob-first button:has-text("I have an invite")') === 1 && await count(I2.p, '.ob-first button:has-text("Sign in to your account")') === 1 && await count(I2.p, '.ob-first button:has-text("Get started on this device")') === 1, 'I7 the first screen: Sign in / I have an invite / Get started');
+  assert(await count(I2.p, '.ob-first') === 1 && await count(I2.p, '.ob-first button:has-text("I have an invite")') === 1 && await count(I2.p, '.ob-first button:has-text("Sign in")') === 1 && await count(I2.p, '.ob-first button:has-text("Use without an account")') === 1, 'I7 the first screen: Sign in / I have an invite / Get started');
   await I2.p.click('#ob-invite'); await I2.p.waitForTimeout(400);
   assert(await count(I2.p, '.ob-first') === 0 && await count(I2.p, '.ob-install') === 1 && await count(I2.p, '.ob-install .setup-code') === 0, 'I8 I have an invite (iPhone browser) → Install first, without a code');
   await I2.ctx.close();
@@ -426,12 +426,12 @@ let passkeyOffers = 0;
   // ===== E: other first-screen paths still work =====
   const E = await openApp(browser, {});
   assert(await count(E.p, '.ob-first') === 1, 'E1 a plain fresh install shows the first screen');
-  await E.p.click('.ob-first button:has-text("Get started on this device")'); await E.p.waitForTimeout(500);
+  await E.p.click('.ob-first button:has-text("Use without an account")'); await E.p.waitForTimeout(450); await E.p.click('.dialog-actions button:has-text("Use without an account")'); await E.p.waitForTimeout(500);
   assert(await count(E.p, '.onboarding') === 1 && await count(E.p, '.ob-setup') === 0 && await count(E.p, '.ob-name') === 1, 'E2 Get started → the welcome tour as before');
   await E.ctx.close();
   // an invite link on a device that is already signed in: ignored (and removed)
   const S2 = await openApp(browser, { profiles: [['px', 'Pat', data()]], rkey: RKEY });
-  await go(S2.p, '#settings');
+  await go(S2.p, '#settings/all');
   await S2.p.click('.acct-panel button:has-text("Create account")');
   await S2.p.waitForTimeout(300);
   assert(await count(S2.p, '.sheet-root.open [aria-label="Register key"]') === 1, 'E3 the owner\'s own sign-up still asks for the register key (prefilled)');
@@ -497,7 +497,7 @@ let passkeyOffers = 0;
     // #2: invited accounts never take part in the register key sync.
     const rowsOf = async (u) => (await db.prepare('SELECT COUNT(*) n FROM records WHERE account_id = (SELECT id FROM accounts WHERE username = ?)').bind(u).first()).n;
     const signInFresh = async (a, user) => {
-      await a.p.click('.ob-first button:has-text("Sign in to your account")');
+      await a.p.click('.ob-first button:has-text("Sign in")');
       await waitFor(async () => (await sheetTitle(a.p)) === 'Sign in');
       await a.p.fill('.sheet-root.open [aria-label="Username"]', user);
       await a.p.fill('.sheet-root.open [aria-label="Password"]', PW);
@@ -510,7 +510,7 @@ let passkeyOffers = 0;
     await signInFresh(a, 'dee');
     const st = await syncSt(a.p);
     assert(st.invited === true && !st.rk && (await rowsOf('dee')) === before && (await lsJSON(a.p, 'dailyTracker:pushConfig')).registerKey === RKEY, 'F5 a device holding the owner\'s key signs into an invited account: invited stored, no key record uploaded (' + before + ' → ' + (await rowsOf('dee')) + ')');
-    await go(a.p, '#settings');
+    await go(a.p, '#settings/all');
     assert(await count(a.p, '#acct-invite') === 0, 'F6 …and the owner\'s Invite someone is hidden for the invited account');
     await a.ctx.close();
     // control: the same device on a register-key account does upload the key

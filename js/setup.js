@@ -80,7 +80,7 @@ export function showInstallFirst({ code = '', onContinue = null } = {}) {
       h('div.ob-first-actions',
         h('button.btn.ghost.ob-choice', { type: 'button', id: 'setup-continue-browser', onclick: async () => {
           // iPhone/iPad Safari: this tab's storage isn't the Home Screen app's, so a code spent here is gone there.
-          if (kind === 'ios-safari' && code && !(await confirmDialog('Use the invite here?', 'The invite code is used up as soon as you create your account here, and the Home Screen app doesn’t share this browser’s data. Later, in the Home Screen app, choose “Sign in to your account” (not “I have an invite”) and use the username and password you pick now.', { ok: 'Continue here' }))) return;
+          if (kind === 'ios-safari' && code && !(await confirmDialog('Use the invite here?', 'The invite code is used up as soon as you create your account here, and the Home Screen app doesn’t share this browser’s data. Later, in the Home Screen app, choose “Sign in” (not “I have an invite”) and use the username and password you pick now.', { ok: 'Continue here' }))) return;
           unmount(); onContinue?.();
         } }, kind === 'inapp' ? 'Continue here anyway' : 'Continue in this browser anyway'))));
   unmount = mount(root, code ? '#setup-copy' : kind === 'ios-safari' ? '#setup-continue-browser' : '#setup-copy-link');
@@ -256,7 +256,7 @@ export function openSetupWizard({ code = '', start = null, onDone = null } = {})
     const line = (ok, label, text) => h('li.setup-sum', h('span.setup-sum-icon' + (ok ? '.ok' : ''), { 'aria-hidden': 'true' }, icon(ok ? 'check' : 'x', { size: 16 })), h('span', h('strong', label), ' ', text));
     const acct = S.hasAccount();
     // iPhone/iPad browser tab: the Home Screen app keeps its own data, and an invite code works only once.
-    const tabNote = acct && pc.needsInstallForPush ? h('p.setup-note', { id: 'setup-tab-note' }, 'This account lives in this browser tab. In the Home Screen app, choose “Sign in to your account” (not “I have an invite”: the code is used up) with your username and password.') : null;
+    const tabNote = acct && pc.needsInstallForPush ? h('p.setup-note', { id: 'setup-tab-note' }, 'This account lives in this browser tab. In the Home Screen app, choose “Sign in” (not “I have an invite”: the code is used up) with your username and password.') : null;
     return {
       art: '🎉', title: 'You’re all set',
       text: '',

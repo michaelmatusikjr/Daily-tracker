@@ -21,7 +21,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // A (54): welcome-tour habits.
   {
-    const { ctx, p } = await open(browser, { data: base() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: base() });
     const names = await p.evaluate(async () => { (await import('./js/actions.js')).seedExamples(); await new Promise((r) => setTimeout(r, 200)); return JSON.parse(localStorage.getItem('dailyTracker:data:p')).habits.map((x) => x.name); });
     const tg = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')).habits.reduce((o, x) => ({ ...o, [x.name]: x.target }), {}));
     assert(names.includes('Morning prayer') && names.includes('Evening prayer') && !names.includes('Morning stretch'), 'A1 welcome habits: Morning prayer + Evening prayer, no Morning stretch (' + names.join(', ') + ')');
@@ -31,7 +31,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // B (59): a timed habit shows its time once (in the rail), not again under the title.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     const rail = await p.textContent('.habit-row.timed:has-text("Floss") .task-time');
     const sub = await p.locator('.habit-row:has-text("Floss") .sub-text').allTextContents();
     assert(rail.includes('by') && sub.every((t) => !/by\s*\d/.test(t)), `B1 timed habit time only in the rail (rail "${rail.trim()}", sub "${sub.join('|')}")`);
@@ -40,7 +40,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // C (61): the partial week dot is clipped and painted inside its border box.
   {
-    const { ctx, p } = await open(browser, { data: seed(), hash: '#habits' });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed(), hash: '#habits' });
     const cs = await p.evaluate(() => { const el = document.querySelector('.wd.partial .wd-dot'); const s = getComputedStyle(el); return { o: s.backgroundOrigin, c: s.backgroundClip }; });
     assert(cs.o.includes('border-box') && cs.c.includes('border-box'), `C1 partial dot painted in its border box (origin ${cs.o}, clip ${cs.c})`);
     if (SHOTS) await p.locator('.wd.partial').first().screenshot({ path: SHOTS + '/habits-partial-dots.png' });
@@ -49,7 +49,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // D (62): no stray minus button on a counted habit; press and hold opens the -/+ pad, whose minus removes one.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     const routes = [['#today', '.habit-row:has-text("Water") .habit-count'], ['#habits', '.habit-card:has-text("Water") .habit-count'], ['#habit/h2', '.habit-count']];
     for (const [hash, sel] of routes) {
       await go(p, hash);
@@ -69,7 +69,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // E (63): un-completing a check habit animates the check out (touch: no sticky hover).
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     const sel = '.habit-row:has-text("Stretch") .habit-check';
     await p.tap(sel); await p.waitForTimeout(300);
     await p.tap(sel);
@@ -83,7 +83,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // F (64): long habit name and unit wrap on Today and Habits; no sideways scroll.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     const name = p.locator('.habit-row .habit-name', { hasText: 'Drink a very long' });
     const r = await name.evaluate((e) => { const s = getComputedStyle(e); return { ws: s.whiteSpace, to: s.textOverflow, h: e.getBoundingClientRect().height }; });
     const lineH = await lh(name);
@@ -102,7 +102,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // G (65): an open task row closes with an opposite swipe; a same-direction nudge keeps it open.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     const row = '.task[data-id="t1"]';
     await swipe(p, row + ' .task-main', 90, { end: true });
     const open1 = await p.evaluate((s) => ({ t: document.querySelector(s).style.transform, under: !!document.querySelector(s + ' .swipe-under') }), row);
@@ -120,7 +120,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // H (52): the Today chip and the calendar's Today chip collapse an expanded calendar.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     await swipe(p, '.week-strip', 0, { dy: 70 });
     await p.evaluate(async () => (await import('./js/ctx.js')).ctx.setDate('2026-11-20'));
     await p.waitForTimeout(300);
@@ -137,7 +137,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // I (58): no rubber-band pull at the very top.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     const ob = await p.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY);
     assert(ob === 'none', `I1 overscroll-behavior-y is none on html (${ob})`);
     await ctx.close();
@@ -145,7 +145,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // J (74): the habit month calendar shows no missed mark.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
     await go(p, '#habit/h4');
     const marks = await p.locator('.mc-day.missed').count();
     const nov12 = await p.getAttribute('.mc-day:has-text("12")', 'aria-label');
@@ -155,8 +155,8 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
 
   // K (48): a select keeps no focus after a choice, and the choice is saved.
   {
-    const { ctx, p } = await open(browser, { data: seed() });
-    await go(p, '#settings');
+    const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
+    await go(p, '#settings/all');
     const sel = '.swipe-select[data-side="right"][data-pos="outer"]';
     await p.focus(sel);
     await p.selectOption(sel, 'edit'); await p.waitForTimeout(300);
@@ -174,7 +174,7 @@ const lh = (el) => el.evaluate((e) => { const cs = getComputedStyle(e); return p
   {
     const data = seed();
     for (let i = 0; i < 25; i++) data.tasks.push(task('x' + i, 'Filler task ' + i));
-    const { ctx, p } = await open(browser, { data });
+    const { ctx, p } = await open(browser, { expandMc: true, data });
     await p.evaluate(() => { document.documentElement.classList.add('kb-open'); document.body.classList.add('sheet-open'); document.dispatchEvent(new Event('visibilitychange')); });
     await p.waitForTimeout(300);
     const st = await p.evaluate(() => ({ kb: document.documentElement.classList.contains('kb-open'), sheet: document.body.classList.contains('sheet-open'), pos: getComputedStyle(document.querySelector('.app-head')).position }));

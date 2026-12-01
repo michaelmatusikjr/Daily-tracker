@@ -12,7 +12,7 @@
 //  - Local edits are diffed (synchronously) right before remote records are applied, so an edit is
 //    never folded into the shadow without being queued for upload.
 import { PUSH_SERVER_URL } from './pushConfig.js';
-import { pushConfig, scheduleSync as schedulePush, registerKeyMeta, applyRegisterKey, restampRegisterKey, setRegisterKeyStamper, validRegisterKey, setRegisterKey } from './push.js';
+import { pushConfig, disablePush, scheduleSync as schedulePush, registerKeyMeta, applyRegisterKey, restampRegisterKey, setRegisterKeyStamper, validRegisterKey, setRegisterKey } from './push.js';
 import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
@@ -102,7 +102,7 @@ export function accountNameClash(name, exceptId = null) {
 export const canSyncProfiles = () => { const s = readState(); return !!s.token && !s.locked && !s.paused && !!s.pulled; };
 
 // ---------- server calls ----------
-export class SyncError extends Error { constructor(status, message) { super(message); this.status = status; } }
+export class SyncError extends Error { constructor(status, message, code = null) { super(message); this.status = status; this.code = code; } }
 let clockOffset = Number(readState().offset) || 0;
 const serverNow = () => Date.now() + clockOffset;
 function noteNow(now) {
@@ -131,7 +131,7 @@ async function api(method, path, body, { token = null, headers = {}, url = null,
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (data && Number.isFinite(data.now)) noteNow(data.now);
-  if (!res.ok) throw new SyncError(res.status, data?.error || `HTTP ${res.status}`);
+  if (!res.ok) throw new SyncError(res.status, data?.error || `HTTP ${res.status}`, typeof data?.code === 'string' ? data.code : null);
   return data || {};
 }
 /** Signed-in call; a 401 means the session is gone: signed out, local data kept. */
@@ -140,6 +140,8 @@ async function authed(method, path, body, opts = {}) {
   if (!s.token) throw new SyncError(401, 'Not signed in');
   try { return await api(method, path, body, { ...opts, token: s.token }); } catch (e) {
     if (e.status === 401 && readState().token === s.token) sessionEnded();
+    // The owner removed this account from the server (#46): handled once, after whatever is running lets go of the sync lock.
+    if (e.status === 410 && e.code === 'ACCOUNT_REMOVED' && readState().token === s.token) accountRemoved();
     throw e;
   }
 }
@@ -416,7 +418,7 @@ async function cycle() {
     progress = null;
     if (e instanceof Aborted) return false;
     if (e?.paused) { changed(); return false; }
-    if (e?.status === 401) { changed(); return false; }
+    if (e?.status === 401 || (e?.status === 410 && e.code === 'ACCOUNT_REMOVED')) { changed(); return false; }
     const offline = e?.status === 0;
     lastError = plainError(e);
     if (readState().token === token) patchState({ error: offline ? null : plainError(e), offline, offset: clockOffset });
@@ -1216,7 +1218,7 @@ function startSession(r, username, { created = false } = {}) {
   patchState({
     accountId: r.accountId, username: r.username || username, token: r.token, sessionId: r.sessionId,
     serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null,
-    via: null, // 'google' when this session came from the household (Google) sign-in
+    via: null, // how this session started; 'google' on sessions made by the earlier Google sign-in (kept as a normal account)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
     // The same account again (e.g. after the session ended): carry on where it stopped.
     // A brand-new account is empty: nothing to download before profiles can be added.
@@ -1274,40 +1276,6 @@ export async function signIn({ username, password }) {
   await storeKeys(r.accountId, dk, r.wrappedPw);
   startSession(r, uname);
   return firstSync();
-}
-
-/**
- * Household (Google) sign-in: the household server handed back this account's linked keys
- * ({ username, authKey, kek } from C.linkKeys), so no password is typed. Same as signIn otherwise.
- * Throws an Error whose `stale` is true when the account's password changed since it was linked.
- */
-export async function signInWithLink({ username, authKey, kek }) {
-  const uname = C.normUsername(username);
-  const kekKey = await C.importKek(kek);
-  if (!uname || !kekKey || !/^[A-Za-z0-9_-]{43}$/.test(String(authKey || ''))) throw new Error('The household link looks damaged. An owner needs to link Daily Tracker again.');
-  let r;
-  try { r = await api('POST', '/api/account/login', { username: uname, authKey, deviceName: deviceName() }); } catch (e) {
-    if (e.status === 401) { const x = new Error('Daily Tracker’s password was changed since it was linked to your household. An owner needs to link it again (Settings › Account), or sign in with the username and password.'); x.stale = true; throw x; }
-    throw new Error(plainError(e));
-  }
-  const dk = await C.unwrap(kekKey, r.wrappedPw);
-  if (!dk) { const x = new Error('The household link can’t unlock your data any more (the password changed). An owner needs to link Daily Tracker again.'); x.stale = true; throw x; }
-  await resetForAccount(r.accountId);
-  await storeKeys(r.accountId, dk, r.wrappedPw);
-  startSession(r, uname);
-  patchState({ via: 'google' });
-  return firstSync();
-}
-
-/**
- * Keys to link this account to the household (Settings › Account › Household sign-in): checks the password
- * against this device's keys first (the same check as adding a passkey), then derives { username, authKey, kek }.
- */
-export async function linkKeysFromPassword(password) {
-  const s = readState();
-  if (!s.username || !s.token) throw new Error('Sign in to your Daily Tracker account first.');
-  await dataKeyFromPassword(password);
-  return { username: s.username, ...(await C.linkKeys(s.username, password)) };
 }
 
 /** Recovery key + new password (signs every other device out). */
@@ -1531,6 +1499,35 @@ export async function changePassword({ current, next }) {
   }
   const keys = await getKeys();
   if (keys) { keys.wrappedPw = newWrappedPw; await C.saveKeys(keys).catch(() => {}); }
+}
+
+/** localStorage: set when the owner removed this device's account; the one-time notice reads it (js/ownServer.js). */
+export const REMOVED_KEY = 'dailyTracker:accountRemoved';
+let removing = false;
+/**
+ * The server answered 410 ACCOUNT_REMOVED (the owner deleted this account). Synced profiles become plain
+ * device-only profiles: nothing local is ever deleted. Sync and closed-app reminders are switched off; local
+ * reminders keep working. A one-time notice is left for the UI.
+ */
+function accountRemoved() {
+  if (removing) return;
+  removing = true;
+  const { accountId, username } = readState();
+  patchState({ token: null, expired: true });
+  epoch++;
+  changed();
+  setTimeout(async () => {
+    try {
+      await signOut({ remove: false }); // waits for the sync lock; copies stay on this device
+      const st = readState();
+      const gone = Object.keys(st.kept || {}).filter((id) => st.kept[id] === accountId);
+      const goneDel = Object.keys(st.keptDeletes || {}).filter((id) => st.keptDeletes[id]?.a === accountId);
+      patchState({ kept: Object.fromEntries(Object.entries(st.kept || {}).filter(([id]) => !gone.includes(id))), keptDeletes: Object.fromEntries(Object.entries(st.keptDeletes || {}).filter(([id]) => !goneDel.includes(id))) });
+      for (const id of [...gone, ...goneDel]) await dropKept(id);
+      try { if (!localStorage.getItem(REMOVED_KEY)) localStorage.setItem(REMOVED_KEY, JSON.stringify({ username: username || '', at: Date.now(), shown: false })); } catch { /* ignore */ }
+      try { await disablePush(); } catch { /* closed-app reminders off; local ones keep working */ }
+    } finally { removing = false; changed(); }
+  }, 0);
 }
 
 /** The session is gone (401): signed out, everything kept so signing in again carries on. */

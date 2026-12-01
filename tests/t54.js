@@ -56,8 +56,8 @@ const measure = (p, sel) => p.evaluate((sel) => {
   await place('Create account (invite): username', imp('account.js', 'm.openCreateWithInvite({ code: "ABCD-EFGH", onDone() {}, onCancel() {} });'), '.sheet input[autocomplete="username"], .sheet input[type=text]');
   await place('Create account (invite): password', imp('account.js', 'm.openCreateWithInvite({ code: "ABCD-EFGH", onDone() {}, onCancel() {} });'), '.sheet input[type=password]');
   await place('Add weather location', imp('weatherUi.js', 'm.openAddLocation();'), '.sheet input');
-  await place('Settings: new category (page)', '0', 'input[aria-label="New category name"]', { hash: '#settings' });
-  await place('Settings: push server URL (page)', 'document.querySelector("details.push-advanced").open = true', 'details.push-advanced input', { hash: '#settings' });
+  await place('Settings: new category (page)', '0', 'input[aria-label="New category name"]', { hash: '#settings/all' });
+  await place('Settings: push server URL (page)', 'document.querySelector("details.push-advanced").open = true', 'details.push-advanced input', { hash: '#settings/all' });
   await place('Journal tab: search (header)', '0', '.journal-search', { hash: '#journal', d: { ...data, journal: { '2026-11-17': { mood: 3, note: 'hello', updatedAt: 1 } } } });
   await place('Completed: search (header)', '0', '.completed-search input, .view input[type=search], .view input', { hash: '#completed' });
   await place('First-run welcome screen', '0', '.onboarding input', { d: base({ settings: { onboarded: false, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }) });
@@ -65,7 +65,7 @@ const measure = (p, sel) => p.evaluate((sel) => {
 
   // page must not jump when the keyboard closes
   {
-    const { ctx, p } = await open(browser, { data, height: 667, hash: '#settings' });
+    const { ctx, p } = await open(browser, { data, height: 667, hash: '#settings/all' });
     await p.evaluate(() => { const e = document.querySelector('input[aria-label="New category name"]'); e.scrollIntoView({ block: 'end' }); e.focus(); });
     await p.waitForTimeout(200);
     const y1 = await p.evaluate(() => window.scrollY);
@@ -79,7 +79,7 @@ const measure = (p, sel) => p.evaluate((sel) => {
   }
   // no keyboard (desktop / hardware): nothing changes
   {
-    const { ctx, p } = await open(browser, { data, height: 667, hash: '#settings', touch: false });
+    const { ctx, p } = await open(browser, { data, height: 667, hash: '#settings/all', touch: false });
     await p.evaluate(() => document.querySelector('input[aria-label="New category name"]').focus()); await p.waitForTimeout(700);
     assert(!(await p.evaluate(() => document.documentElement.classList.contains('kb-open'))), 'K1 no keyboard: no kb-open, no layout change');
     await ctx.close();

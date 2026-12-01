@@ -8,6 +8,7 @@ const names = (p, sel) => p.$$eval(sel, (e) => e.map((x) => (x.querySelector('.t
 const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(300); };
 const prevDay = async (p, n = 1) => { for (let i = 0; i < n; i++) { await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(250); } };
 const mc = '.missed-section';
+const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); });
 
 (async () => {
   const browser = await chromium.launch();
@@ -50,15 +51,15 @@ const mc = '.missed-section';
     const order = await names(p, mc + ' li');
     assert(order[order.length - 1] === 'Gym bag', 'A11 missed items come after the completed ones (' + order + ')');
     // un-complete from the section -> back in the Schedule/Anytime
-    await p.click(`${mc} .task:has-text("Buy milk") .check`); await p.waitForTimeout(350);
+    await ex(p); await p.click(`${mc} .task:has-text("Buy milk") .check`); await p.waitForTimeout(350);
     assert(await p.locator(`${mc} .task:has-text("Buy milk")`).count() === 0 && await p.locator('section:has(h2:text("Anytime")) .task:has-text("Buy milk")').count() === 1, 'A12 un-completing returns it to Anytime');
-    await p.click(`${mc} .habit-row[data-id="h1"] .habit-check`); await p.waitForTimeout(350);
+    await ex(p); await p.click(`${mc} .habit-row[data-id="h1"] .habit-check`); await p.waitForTimeout(350);
     assert(await p.locator(`${mc} .habit-row[data-id="h1"]`).count() === 0, 'A13 un-completing a habit returns it too');
     // a completed timed task leaves the Schedule
     await p.click('.timeline .task:has-text("Standup") .check'); await p.waitForTimeout(350);
     assert(await p.locator('.timeline .task:has-text("Standup")').count() === 0 && await p.locator(`${mc} .task:has-text("Standup")`).count() === 1, 'A14 a completed timed task leaves the Schedule');
     // Unmark missed via its menu: back to the list
-    await p.click(`${mc} .missed-row:has-text("Gym bag") .missed-item`); await p.waitForTimeout(400);
+    await ex(p); await p.click(`${mc} .missed-row:has-text("Gym bag") .missed-item`); await p.waitForTimeout(400);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     // other days list their items too
     await prevDay(p, 2);
@@ -96,7 +97,7 @@ const mc = '.missed-section';
     t = (await stored(p)).tasks.find((x) => x.id === 't3');
     assert(t.doneOn === TODAY && await p.locator(`${mc} .task:has-text("Old errand")`).count() === 1, 'B8 survives a reload');
     // un-complete from today: back to Missed earlier, exactly as before
-    await p.click(`${mc} .task:has-text("Old errand") .check`); await p.waitForTimeout(400);
+    await ex(p); await p.click(`${mc} .task:has-text("Old errand") .check`); await p.waitForTimeout(400);
     t = (await stored(p)).tasks.find((x) => x.id === 't3');
     assert(!t.done && !('doneOn' in t) && !('completedAt' in t) && await p.locator('.overdue-card .task:has-text("Old errand")').count() === 1, 'B9 un-completing puts it back in Missed earlier with doneOn removed');
     // Undo restores exactly
@@ -135,7 +136,7 @@ const mc = '.missed-section';
     const row = await p.textContent(`${mc} .task:has-text("Water plants")`);
     assert(/from Nov 17/.test(row), 'C4 today lists it "from Nov 17" (' + row.trim() + ')');
     // un-check the copy: it goes, the series is untouched
-    await p.click(`${mc} .task:has-text("Water plants") .check`); await p.waitForTimeout(350);
+    await ex(p); await p.click(`${mc} .task:has-text("Water plants") .check`); await p.waitForTimeout(350);
     st = await stored(p);
     assert(!st.tasks.some((x) => x.lateOf) && Object.keys(st.tasks.find((x) => x.id === 't4').doneDates).length === 0, 'C5 un-checking removes the copy');
     await undo(p);

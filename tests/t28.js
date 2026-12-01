@@ -15,7 +15,6 @@ async function open(browser, { data = base(), clock = true } = {}) {
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:householdConfig', '{"serverUrl":""}'); // no household (Google) sign-in: this suite runs without network
   }, JSON.stringify(data));
   const p = await ctx.newPage();
   if (clock) await p.clock.install({ time: NOW });
@@ -165,7 +164,7 @@ const rules = (p) => p.evaluate(async (today) => (await import('./js/push.js')).
   // ===== Settings: default warning =====
   {
     const { ctx, p } = await open(browser, { data: base({ habits: [habit('h1', 'Floss', { target: '08:00' })] }) });
-    await go(p, 'settings');
+    await go(p, 'settings/all');
     assert(await p.inputValue('#set-habit-warn') === '30', 'S1 Settings shows the default warning (30 min)');
     await p.selectOption('#set-habit-warn', '0');
     assert((await stored(p)).settings.habitWarnDefault === 0, 'S2 Off stored as 0');

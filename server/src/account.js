@@ -100,7 +100,11 @@ export async function authSession(request, env, now) {
   const row = await env.DB.prepare(
     `SELECT s.id AS session_id, s.last_seen, a.* FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?1`,
   ).bind(tokenHash).first();
-  if (!row) throw new HttpError(401, 'Not signed in');
+  if (!row) {
+    // A friend the owner removed: say so once, distinctly (the session rows are gone, only the token hash is remembered).
+    if (await env.DB.prepare('SELECT 1 FROM removed_sessions WHERE token_hash = ?1').bind(tokenHash).first()) throw new HttpError(410, 'This account was removed from the server', { code: 'ACCOUNT_REMOVED' });
+    throw new HttpError(401, 'Not signed in');
+  }
   if (row.last_seen < now - L.sessionTtlMs) {
     await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(tokenHash).run();
     throw new HttpError(401, 'Not signed in');
@@ -382,24 +386,35 @@ export async function accountRoute(request, env, now, path, ip) {
 
   if (path === '/api/account' && M === 'DELETE') {
     await confirm(await readObject(request, L.smallBody));
-    await env.DB.batch([
-      // The devices this account added for notifications go with it (register-key devices have account_id NULL).
-      env.DB.prepare('DELETE FROM rules WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
-      env.DB.prepare('DELETE FROM fired WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
-      env.DB.prepare('DELETE FROM devices WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM records WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM file_chunks WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM file_uploads WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM files WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM passkeys WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM challenges WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('DELETE FROM accounts WHERE id = ?1').bind(aid),
-    ]);
+    await env.DB.batch(deleteAccountStatements(env, aid));
     return ok({ ok: true });
   }
 
   return null;
+}
+
+/**
+ * Every statement that removes an account and all its rows (records, files and their chunks, sessions, passkeys,
+ * push devices and their reminder rules). Invites it used stay as history. With `tombstone` the account's
+ * session token hashes are first copied to `removed_sessions`, so a removed friend's next request gets
+ * 410 ACCOUNT_REMOVED instead of a plain 401 (nothing in that table can sign anyone in).
+ */
+export function deleteAccountStatements(env, aid, { tombstone = false, now = 0 } = {}) {
+  return [
+    ...(tombstone ? [env.DB.prepare('INSERT OR IGNORE INTO removed_sessions (token_hash, removed_at) SELECT token_hash, ?2 FROM sessions WHERE account_id = ?1').bind(aid, now)] : []),
+    // The devices this account added for notifications go with it (register-key devices have account_id NULL).
+    env.DB.prepare('DELETE FROM rules WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
+    env.DB.prepare('DELETE FROM fired WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
+    env.DB.prepare('DELETE FROM devices WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM records WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM file_chunks WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM file_uploads WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM files WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM passkeys WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM challenges WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM accounts WHERE id = ?1').bind(aid),
+  ];
 }
 
 /** Daily purge: expired challenges, sessions unused for 400 days. */
@@ -407,5 +422,6 @@ export async function purgeAccounts(env, now) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM challenges WHERE expires_at < ?1').bind(now),
     env.DB.prepare('DELETE FROM sessions WHERE last_seen < ?1').bind(now - L.sessionTtlMs),
+    env.DB.prepare('DELETE FROM removed_sessions WHERE removed_at < ?1').bind(now - L.sessionTtlMs),
   ]);
 }

@@ -65,7 +65,7 @@ const clickSheet = (p, text) => p.click(`.sheet-root.open .sheet-foot button:has
 const idxOf = (p) => lsJSON(p, 'dailyTracker:profiles');
 
 async function createAccount(p, name) {
-  await go(p, '#settings');
+  await go(p, '#settings/all');
   await p.click('.acct-panel button:has-text("Create account")');
   await p.waitForTimeout(300);
   await p.fill('[aria-label="Username"]', name);
@@ -127,14 +127,14 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   {
     const F = await openApp(browser, {});
     assert(await firstScreen(F.p) === 1 && await tour(F.p) === 0, 'F1 fresh install: the first screen shows (no tour yet)');
-    assert(await F.p.locator('.ob-first button:has-text("Sign in to your account")').count() === 1 && await F.p.locator('.ob-first button:has-text("Get started on this device")').count() === 1, 'F2 two choices: sign in / get started on this device');
+    assert(await F.p.locator('.ob-first button:has-text("Sign in")').count() === 1 && await F.p.locator('.ob-first button:has-text("Use without an account")').count() === 1, 'F2 two choices: sign in / get started on this device');
     const ix = await idxOf(F.p);
     assert(ix.profiles.length === 1 && ix.profiles[0].name === 'Me' && ix.profiles[0].placeholder === true, 'F3 the default "Me" is marked as a placeholder');
     await F.p.waitForTimeout(800);
     assert((await idxOf(F.p)).profiles[0].placeholder === true, 'F4 the mark stays while nothing is edited');
     await F.p.reload(); await F.p.waitForTimeout(600);
     assert(await firstScreen(F.p) === 1, 'F5 a reload before choosing shows the first screen again');
-    await F.p.click('.ob-first button:has-text("Get started on this device")');
+    await F.p.click('.ob-first button:has-text("Use without an account")'); await F.p.waitForTimeout(450); await F.p.click('.dialog-actions button:has-text("Use without an account")');
     await F.p.waitForTimeout(500);
     assert(await firstScreen(F.p) === 0 && await tour(F.p) === 1 && await F.p.locator('.onboarding input.ob-name').count() === 1, 'F6 Get started → the welcome tour as before');
     await F.p.click('.ob-skip'); await F.p.waitForTimeout(500);
@@ -157,7 +157,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   {
     const S = await openApp(browser, {});
     const ph = (await idxOf(S.p)).profiles[0].id;
-    await S.p.click('.ob-first button:has-text("Sign in to your account")');
+    await S.p.click('.ob-first button:has-text("Sign in")');
     await S.p.waitForTimeout(400);
     assert(await sheetTitle(S.p) === 'Sign in' && await firstScreen(S.p) === 1, 'S1 Sign in opens the sign-in sheet over the first screen');
     assert(await S.p.locator('.sheet-root.open button:has-text("Use recovery key")').count() === 1, 'S2 the sheet offers recovery too');
@@ -167,9 +167,9 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     assert(await S.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong username or password', 'S3 wrong password: message, still on the sheet');
     await S.p.click('.sheet-root.open .sheet-head button[aria-label="Close"]');
     await S.p.waitForTimeout(500);
-    assert(await S.p.locator('.sheet-root.open').count() === 0 && await firstScreen(S.p) === 1 && await S.p.locator('.ob-first button:has-text("Sign in to your account")').isVisible(), 'S4 cancel → back on the first screen');
+    assert(await S.p.locator('.sheet-root.open').count() === 0 && await firstScreen(S.p) === 1 && await S.p.locator('.ob-first button:has-text("Sign in")').isVisible(), 'S4 cancel → back on the first screen');
     assert(!(await syncSt(S.p))?.accountId && (await idxOf(S.p)).profiles.length === 1, 'S5 nothing changed by the failed/cancelled sign-in');
-    await S.p.click('.ob-first button:has-text("Sign in to your account")');
+    await S.p.click('.ob-first button:has-text("Sign in")');
     await S.p.waitForTimeout(400);
     await signInSheet(S.p, 'family');
     await waitFor(async () => (await firstScreen(S.p)) === 0 && (await idxOf(S.p)).profiles.some((x) => x.id === 'pm'), 20000);
@@ -191,7 +191,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   {
     const S = await openApp(browser, {});
     const ph = (await idxOf(S.p)).profiles[0].id;
-    await S.p.click('.ob-first button:has-text("Sign in to your account")');
+    await S.p.click('.ob-first button:has-text("Sign in")');
     await S.p.waitForTimeout(400);
     await signInSheet(S.p, 'empty');
     await waitFor(async () => (await tour(S.p)) === 1, 20000);
@@ -212,7 +212,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     const S = await openApp(browser, {});
     const ph = (await idxOf(S.p)).profiles[0].id;
     await S.p.evaluate(([id, d]) => localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d)), [ph, data({ settings: { onboarded: false, theme: 'light', notifications: false }, tasks: [task('mine', 'My own task')] })]);
-    await S.p.click('.ob-first button:has-text("Sign in to your account")');
+    await S.p.click('.ob-first button:has-text("Sign in")');
     await S.p.waitForTimeout(400);
     await signInSheet(S.p, 'family');
     await waitFor(async () => (await sheetTitle(S.p)) === 'Sync this device’s profiles?', 20000);
@@ -256,7 +256,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   {
     const mk = (t) => data({ tasks: [task('x' + t, t + ' task')] });
     const P = await openApp(browser, { profiles: [['k1', 'Keeper', mk('Keeper')], ['s1', 'Syncer', mk('Syncer')], ['d1', 'Doomed', mk('Doomed')]] });
-    await go(P.p, '#settings');
+    await go(P.p, '#settings/all');
     await P.p.click('.acct-panel button:has-text("Sign in")');
     await P.p.waitForTimeout(300);
     await signInSheet(P.p, 'family');
@@ -302,7 +302,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   // ===== P2: at least one profile always stays =====
   {
     const Q = await openApp(browser, { profiles: [['q1', 'Solo', data({ tasks: [task('qq', 'q')] })]] });
-    await go(Q.p, '#settings');
+    await go(Q.p, '#settings/all');
     await Q.p.click('.acct-panel button:has-text("Sign in")');
     await Q.p.waitForTimeout(300);
     await signInSheet(Q.p, 'void');
@@ -316,7 +316,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await Q.ctx.close();
     // account has profiles: deleting all of this device's profiles is fine (Mick remains)
     const Q2 = await openApp(browser, { profiles: [['q2', 'Gone', data({ tasks: [task('qq', 'q')] })]] });
-    await go(Q2.p, '#settings');
+    await go(Q2.p, '#settings/all');
     await Q2.p.click('.acct-panel button:has-text("Sign in")');
     await Q2.p.waitForTimeout(300);
     await signInSheet(Q2.p, 'family');
@@ -331,7 +331,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await Q2.ctx.close();
     // name clash still needs the rename for Sync
     const Q3 = await openApp(browser, { profiles: [['q3', 'mick', data({ tasks: [task('qq', 'q')] })]] });
-    await go(Q3.p, '#settings');
+    await go(Q3.p, '#settings/all');
     await Q3.p.click('.acct-panel button:has-text("Sign in")');
     await Q3.p.waitForTimeout(300);
     await signInSheet(Q3.p, 'family');
@@ -359,7 +359,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     const sheetOver = await T.p.evaluate(() => { const b = document.querySelector('.sheet-root.open .sheet-body'); return b.scrollWidth - b.clientWidth; });
     assert(sheetOver <= 0, `T3 (${scheme}) no horizontal overflow in the profile menu`);
     await T.p.keyboard.press('Escape'); await T.p.waitForTimeout(300);
-    await go(T.p, '#settings');
+    await go(T.p, '#settings/all');
     await T.p.waitForTimeout(400);
     const acct = await T.p.evaluate(() => [...document.querySelectorAll('.acct-prof')].map((li) => {
       const r = li.getBoundingClientRect(), g = li.querySelector('.device-only-tag').getBoundingClientRect();
@@ -390,7 +390,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   // R2 a profile that got synced (another tab) while the picker was open is not deleted from the account.
   {
     const Y = await openApp(browser, { profiles: [['y1', 'Keeper', data({ tasks: [task('a', 'a')] })], ['y2', 'Racer', data({ tasks: [task('b', 'b')] })]] });
-    await go(Y.p, '#settings');
+    await go(Y.p, '#settings/all');
     await Y.p.click('.acct-panel button:has-text("Sign in")');
     await Y.p.waitForTimeout(300);
     await signInSheet(Y.p, 'family');
@@ -410,7 +410,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   {
     const L = await openApp(browser, {});
     await L.ctx.route('**/api/sync/pull**', (r) => r.abort());
-    await L.p.click('.ob-first button:has-text("Sign in to your account")');
+    await L.p.click('.ob-first button:has-text("Sign in")');
     await L.p.waitForTimeout(400);
     await signInSheet(L.p, 'family');
     await waitFor(async () => (await sheetTitle(L.p)) === 'Download didn’t finish', 20000);
@@ -428,7 +428,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   {
     const L = await openApp(browser, {});
     await L.ctx.route('**/api/sync/pull**', (r) => r.abort());
-    await L.p.click('.ob-first button:has-text("Sign in to your account")');
+    await L.p.click('.ob-first button:has-text("Sign in")');
     await L.p.waitForTimeout(400);
     await signInSheet(L.p, 'family');
     await waitFor(async () => (await sheetTitle(L.p)) === 'Download didn’t finish', 20000);

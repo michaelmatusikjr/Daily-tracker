@@ -1,4 +1,5 @@
 // Bottom-sheet forms: quick add, task editor, habit editor.
+import { colorSwatch } from './colorPick.js';
 import { openJournalForm } from './journalForm.js';
 import { h, openSheet, segmented, toast, iconBtn } from './ui.js';
 import { icon } from './icons.js';
@@ -41,7 +42,7 @@ function reminderNotice(hasReminder) {
     el.className = 'reminder-note warn';
     el.replaceChildren(icon('bellOff', { size: 15 }), h('span', problem,
       status === 'needs-install' ? h('button.link-btn.inline', {
-        type: 'button', onclick: () => { closeAllSheets(); ctx.go('settings'); setTimeout(() => document.getElementById('set-install')?.scrollIntoView({ block: 'center' }), 350); },
+        type: 'button', onclick: () => { closeAllSheets(); ctx.go('settings/general'); setTimeout(() => document.getElementById('set-install')?.scrollIntoView({ block: 'center' }), 350); },
       }, 'How to add it') : null));
   };
   refresh();
@@ -107,16 +108,24 @@ function stepper(value, min, max, onChange, label) {
     iconBtn('minus', 'Decrease', () => set(v - 1)), out, iconBtn('plus', 'Increase', () => set(v + 1)));
 }
 
-function swatches(colors, value, onChange, label) {
+function swatches(colors, value, onChange, label, { custom = false, onPreview = null, onRestore = null } = {}) {
   const wrap = h('div.swatches', { role: 'radiogroup', 'aria-label': label });
   const btns = colors.map((c) => {
     const b = h('button.swatch', {
       type: 'button', role: 'radio', 'aria-checked': String(c === value), 'aria-label': c, style: { '--c': c },
-      onclick: () => { btns.forEach((x) => x.setAttribute('aria-checked', String(x === b))); onChange(c); },
+      onclick: () => { all().forEach((x) => x.setAttribute('aria-checked', String(x === b))); if (cus) cus.dataset.checked = 'false'; onChange(c); },
     });
     return b;
   });
-  wrap.append(...btns);
+  // A custom colour (#82): the same picker as the accent colour (preview live, saved on Done). Stored as a plain #rrggbb.
+  const isCustom = custom && !colors.includes(value);
+  const cus = custom ? colorSwatch({
+    value, checked: isCustom, label: 'Custom colour',
+    onPreview, onRestore,
+    onCommit: (c) => { all().forEach((x) => x.setAttribute('aria-checked', String(x === cus))); cus.dataset.checked = 'true'; onChange(c); },
+  }) : null;
+  const all = () => (cus ? [...btns, cus] : btns);
+  wrap.append(...all());
   return wrap;
 }
 
@@ -577,7 +586,7 @@ export function openHabitForm(habit) {
   }, 'Use image / Genmoji');
   renderEmojis();
 
-  const colors = swatches(HABIT_COLORS, d.color, (c) => { d.color = c; preview.style.setProperty('--c', c); }, 'Color');
+  const colors = swatches(HABIT_COLORS, d.color, (c) => { d.color = c; preview.style.setProperty('--c', c); }, 'Color', { custom: true, onPreview: (c) => preview.style.setProperty('--c', c), onRestore: () => preview.style.setProperty('--c', d.color) });
 
   // Schedule
   const daysRow = h('div.recur-extra', dayChips(d.schedule.days?.length ? d.schedule.days : [1, 2, 3, 4, 5], (v) => { d.schedule.days = v; }));

@@ -84,13 +84,13 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
     const B = await openApp(browser, { profiles: [['pz', 'Zed', data()]] });
     await S(B.p, `await S.signIn({ username: 'qar1', password: '${PW}' });`); await syncNow(B.p);
     assert((await titlesOf(B.p, 'pm')).length === 3, 'R1 setup: B has 3 tasks');
-    await go(A.p, '#settings');
+    await go(A.p, '#settings/all');
     await A.p.click('.acct-bottom button:has-text("Sign out")'); await A.p.waitForTimeout(300);
     assert(/edits you make to them while signed out \(deleted tasks and other items too\) sync to your account when you sign in again\. Deleting a whole kept profile only removes it from this device/.test(await A.p.locator('.sheet-root.open').last().textContent()), 'R0 the sign-out confirm says kept copies’ changes sync when signing in again');
     await A.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await A.p.waitForTimeout(300);
     await S(A.p, `return await S.signOut({ remove: false });`);
     assert((await syncSt(A.p)).kept?.pm, 'R1 setup: A keeps a copy');
-    await go(A.p, '#settings');
+    await go(A.p, '#settings/all');
     await A.p.click('button:has-text("Reset Mick’s data")'); await A.p.waitForTimeout(300);
     assert(/on this device\./.test(await A.p.locator('.sheet-root.open').last().textContent()), 'R1 the confirm says "on this device"');
     await A.p.click('.sheet-root.open .dialog-actions button:has-text("Yes, continue")'); await A.p.waitForTimeout(300);

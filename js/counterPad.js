@@ -19,7 +19,7 @@ export function openCounterPad(id, k, anchor) {
   if (!hb) return;
   const target = habitTarget(hb);
   const value = h('span.cp-value', { 'aria-live': 'polite' });
-  const minus = h('button.cp-btn.cp-minus', { type: 'button', 'aria-label': `Remove one from ${hb.name}`, onclick: () => bumpHabit(id, k, -1) }, icon('minus', { size: 20 }));
+  const minus = h('button.cp-btn.cp-minus', { type: 'button', 'aria-label': `Remove one from ${hb.name}`, onclick: () => { if (minus.getAttribute('aria-disabled') === 'true') return; bumpHabit(id, k, -1); } }, icon('minus', { size: 20 }));
   const plus = h('button.cp-btn.cp-plus', { type: 'button', 'aria-label': `Add one to ${hb.name}`, onclick: () => bumpHabit(id, k, 1) }, icon('plus', { size: 20 }));
   const done = h('button.cp-done', { type: 'button', onclick: () => close() }, 'Done');
   const el = h('div.counter-pad', { role: 'group', 'aria-label': `${hb.name}: quick count`, style: { '--c': hb.color } }, minus, value, plus, done);
@@ -28,7 +28,7 @@ export function openCounterPad(id, k, anchor) {
     if (!cur) { close(); return; }
     const v = habitVal(getState(), cur, k);
     value.textContent = isNoGoal(cur) ? String(v) : `${v}/${target}`;
-    minus.disabled = v <= 0;
+    minus.setAttribute('aria-disabled', String(v <= 0)); // stays tappable-looking-off but does nothing at 0 (a disabled button made people double-tap, which zoomed)
   };
   const place = () => {
     const r = anchor.getBoundingClientRect();

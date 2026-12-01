@@ -16,7 +16,7 @@ const errs = [];
   });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
-  await p.goto(APP + '#settings'); await p.waitForTimeout(800);
+  await p.goto(APP + '#settings/all'); await p.waitForTimeout(800);
 
   const steps = [
     ['accent swatch', '.swatches[aria-label="Accent color"] .swatch[aria-label="Teal"]', () => p.evaluate(() => document.documentElement.dataset.accent || getComputedStyle(document.documentElement).getPropertyValue('--accent'))],

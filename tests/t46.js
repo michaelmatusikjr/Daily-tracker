@@ -54,7 +54,7 @@ const files = (p) => p.evaluate(async () => (await (await import('./js/attachmen
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(500));
 const sheetText = (p) => p.locator('.sheet-root.open .sheet').last().innerText();
 const preview = async (p) => { await p.waitForTimeout(400); return (await p.locator('.clear-preview').innerText()).replace(/\s+/g, ' '); };
-async function openSheet(p) { await go(p, 'settings'); await p.getByRole('button', { name: /Clear completed tasks…/ }).click(); await p.waitForTimeout(500); }
+async function openSheet(p) { await go(p, 'settings/all'); await p.getByRole('button', { name: /Clear completed tasks…/ }).click(); await p.waitForTimeout(500); }
 const pickSeg = async (p, name) => { await p.locator('.clear-sheet [role=radio], .clear-sheet .seg button').filter({ hasText: name }).first().click(); };
 
 (async () => {
@@ -62,7 +62,7 @@ const pickSeg = async (p, name) => { await p.locator('.clear-sheet [role=radio],
   try {
     let { ctx, p } = await open(browser);
     const before = await stored(p);
-    await go(p, 'settings');
+    await go(p, 'settings/all');
     const sec = await p.locator('#set-storage').innerText();
     assert(/storage/i.test(sec) && /App data/i.test(sec) && /Photos/i.test(sec) && /KB|MB/.test(sec), 'Settings has a Storage section with sizes');
     assert(/in Mick/.test(sec) && /\d photo/.test(sec) || /photos? ·/.test(sec), 'photos line shows this profile');
@@ -123,7 +123,7 @@ const pickSeg = async (p, name) => { await p.locator('.clear-sheet [role=radio],
     await go(p, 'today');
     await p.evaluate(() => { document.getElementById('save-banner').hidden = false; });
     await p.evaluate(() => document.querySelector('#toasts').replaceChildren()); await p.locator('#save-banner [data-action=storage]').dispatchEvent('click'); await p.waitForTimeout(700);
-    assert((await p.evaluate(() => location.hash)) === '#settings' && await p.locator('#set-storage').isVisible(), 'storage-full banner links to Settings › Storage');
+    assert((await p.evaluate(() => location.hash)) === '#settings/data' && await p.locator('#set-storage').isVisible(), 'storage-full banner links to Settings › Storage');
     assert(await p.evaluate(() => { const r = document.getElementById('set-storage').getBoundingClientRect(); return r.top < 300; }), 'and scrolls to it');
     await ctx.close();
 
@@ -200,7 +200,7 @@ const pickSeg = async (p, name) => { await p.locator('.clear-sheet [role=radio],
     // Dark screenshots
     if (SHOTS) {
       ({ ctx, p } = await open(browser, { scheme: 'dark', data: { ...mkData(), settings: { ...mkData().settings, theme: 'dark' } } }));
-      await go(p, 'settings'); await p.locator('#set-storage').screenshot({ path: SHOTS + '/storage-dark.png' });
+      await go(p, 'settings/all'); await p.locator('#set-storage').screenshot({ path: SHOTS + '/storage-dark.png' });
       await p.getByRole('button', { name: /Clear completed tasks…/ }).click(); await p.waitForTimeout(500); await pickSeg(p, '3 months'); await preview(p);
       await p.locator('.sheet-root.open .sheet').last().screenshot({ path: SHOTS + '/sheet-dark.png' });
       await ctx.close();

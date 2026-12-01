@@ -77,7 +77,7 @@ export async function checkInvite(code) {
 }
 const ownerKey = () => registerKeyMeta().key;
 export const isOwner = () => S.accountsAvailable() && !!ownerKey() && !S.isInvitedAccount();
-function ownerError(e) {
+export function ownerError(e) {
   if (e?.status === 403) return 'The server didn’t accept this device’s register key.';
   if (e?.status === 429) return 'Too many attempts – try again later';
   return S.plainError(e);
@@ -85,6 +85,10 @@ function ownerError(e) {
 export const createInvite = (name) => call('POST', '/api/invites', { name: String(name || '').trim() }, { key: ownerKey() });
 export const listInvites = async () => (await call('GET', '/api/invites', undefined, { key: ownerKey() })).invites || [];
 export const purgeInvite = (id) => call('DELETE', '/api/invites/' + encodeURIComponent(id) + '?purge=1', undefined, { key: ownerKey() });
+// Friends (backlog #46): accounts made from this owner's invites. Owner only (the register key).
+export const listFriends = () => call('GET', '/api/invites/friends', undefined, { key: ownerKey() });
+export const friendDetail = (id) => call('GET', '/api/invites/friends/' + encodeURIComponent(id), undefined, { key: ownerKey() });
+export const deleteFriend = (id) => call('DELETE', '/api/invites/friends/' + encodeURIComponent(id), undefined, { key: ownerKey() });
 export const revokeInvite = (id) => call('DELETE', '/api/invites/' + encodeURIComponent(id), undefined, { key: ownerKey() });
 
 // ---------- owner UI ----------

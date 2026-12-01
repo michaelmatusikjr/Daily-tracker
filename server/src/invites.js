@@ -1,6 +1,7 @@
 // Invite codes (backlog #35): the owner hands a friend a single-use code instead of the register key.
 // The code is only ever shown once, at creation; the server keeps HMAC-SHA-256(REGISTER_KEY, code), so a
 // copy of the database can't be used to guess codes offline (rotating the register key voids open codes).
+import { deleteAccountStatements } from './account.js';
 import { HttpError, json, readObject, sha256Hex, timingSafeEqual, randomId, rateLimit, rateBump, rateCheck } from './util.js';
 
 export const INVITE_LIMITS = {
@@ -45,7 +46,7 @@ export async function findInvite(env, raw, now) {
 }
 
 /** Owner calls need X-Register-Key. Failures are counted separately (10/hour/IP) so the key can't be guessed. */
-async function requireOwner(request, env, now, ip) {
+export async function requireOwner(request, env, now, ip) {
   if (!env.REGISTER_KEY) throw new HttpError(503, 'Server not set up: REGISTER_KEY is missing');
   await rateCheck(env, 'invf:' + ip, L.rate.ownerFail, now);
   await rateLimit(env, 'invo:' + ip, L.rate.owner, now);
@@ -55,6 +56,14 @@ async function requireOwner(request, env, now, ip) {
     throw new HttpError(403, 'Wrong register key');
   }
 }
+
+// ---- Friends (backlog #46): the accounts made from this owner's invites. Owner-only (X-Register-Key). ----
+export const INACTIVE_AFTER_MS = 60 * 86400000;
+const friendRow = (a, now) => ({
+  id: a.id, username: a.username, createdAt: a.created_at, lastSync: a.updated_at,
+  bytes: a.bytes, records: a.records, active: now - a.updated_at < INACTIVE_AFTER_MS,
+  inactive: now - a.updated_at >= INACTIVE_AFTER_MS, daysSinceSync: Math.max(0, Math.floor((now - a.updated_at) / 86400000)),
+});
 
 // Revoked wins (a used invite can be revoked too: it only changes the list, the friend's account is untouched); usedAt/username stay.
 const statusOf = (r, now) => (r.revoked ? 'revoked' : r.used_at ? 'used' : r.expires_at <= now ? 'expired' : 'unused');
@@ -75,6 +84,35 @@ export async function invitesRoute(request, env, now, path, ip) {
     const b = await readObject(request, L.smallBody);
     try { await findInvite(env, b.code, now); } catch (e) { if (e.status === 403) return ok({ valid: false }); throw e; }
     return ok({ valid: true });
+  }
+
+  // The owner's friend list: accounts created with an invite (invited = 1). The owner's own account (made with the
+  // register key) is never listed and can never be deleted here.
+  if (path === '/api/invites/friends' && M === 'GET') {
+    await requireOwner(request, env, now, ip);
+    const { results } = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
+    return ok({ friends: results.map((a) => friendRow(a, now)), inactiveAfterDays: 60 });
+  }
+  const fm = /^\/api\/invites\/friends\/([A-Za-z0-9_-]{22})$/.exec(path);
+  if (fm && (M === 'GET' || M === 'DELETE')) {
+    await requireOwner(request, env, now, ip);
+    const aid = fm[1];
+    const a = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records, invited FROM accounts WHERE id = ?1').bind(aid).first();
+    if (!a) throw new HttpError(404, 'No such account');
+    if (!a.invited) throw new HttpError(403, 'This is not a friend’s account: the owner’s own account can’t be removed here', { code: 'NOT_A_FRIEND' });
+    if (M === 'GET') {
+      // Everything the delete confirm lists. The server can't see profiles or task names: they are inside encrypted records.
+      const [pk, ss, fl, dv, rl] = await env.DB.batch([
+        env.DB.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE account_id = ?1').bind(aid),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1').bind(aid),
+        env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM files WHERE account_id = ?1').bind(aid),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM devices WHERE account_id = ?1').bind(aid),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM rules WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
+      ]);
+      return ok({ friend: { ...friendRow(a, now), passkeys: pk.results[0].n, signIns: ss.results[0].n, photos: fl.results[0].n, photoBytes: fl.results[0].bytes, pushDevices: dv.results[0].n, reminderRules: rl.results[0].n } });
+    }
+    await env.DB.batch(deleteAccountStatements(env, aid, { tombstone: true, now }));
+    return ok({ ok: true, removed: a.username });
   }
 
   if (path === '/api/invites' && M === 'POST') {

@@ -38,7 +38,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
   // ===== 49: dropdowns =====
   {
     const { ctx, p } = await open(browser, { data: seed() });
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const st = await p.evaluate(() => { const s = document.querySelector('#set-habit-warn'); const c = getComputedStyle(s); return { img: c.backgroundImage, appearance: c.appearance, radius: c.borderRadius, h: s.offsetHeight }; });
     assert(/linear-gradient/.test(st.img) && st.appearance === 'none' && parseFloat(st.radius) >= 10 && st.h >= 44, 'A1 select looks like the app: custom caret, own radius, 44px+ tall');
     // a tap on a select (touch) opens the in-app list instead of the system picker
@@ -110,9 +110,9 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
   // ===== 56: custom accent =====
   {
     const { ctx, p } = await open(browser, { data: seed() });
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const ids = await p.evaluate(async () => (await import('./js/theme.js')).ACCENTS.map((a) => a.id));
-    assert(ids.length >= 9 && await p.locator('.swatches .swatch[role=radio]').count() === ids.length && await p.locator('.swatch-custom input[type=color]').count() === 1, `C1 ${ids.length} ready-made swatches plus a custom colour picker`);
+    assert(ids.length >= 9 && await p.locator('.swatches .swatch[role=radio]:not(.swatch-custom)').count() === ids.length && await p.locator('button.swatch-custom').count() === 1, `C1 ${ids.length} ready-made swatches plus a custom colour picker`);
     // every ready-made accent is readable in light and dark
     const res = await p.evaluate(async (ids) => {
       const out = [];
@@ -127,7 +127,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     const bad = res.filter(([, l, d]) => contrast(l, '#ffffff') < 4.5 || contrast(d, '#0e1016') < 7);
     assert(bad.length === 0, 'C2 ready-made accents readable (white on light accent >= 4.5, accent on dark >= 7): ' + JSON.stringify(bad));
     // pick a custom colour
-    await p.fill('.swatch-custom input', '#e11d9a'); await p.waitForTimeout(400);
+    await p.click('.swatch-custom'); await p.waitForTimeout(500); await p.fill('.sheet-root.open input[type=color]', '#e11d9a'); await p.click('#color-done'); await p.waitForTimeout(500); // v1.23.0: the picker sheet saves on Done (#81)
     let sv = await stored(p);
     const vars = await p.evaluate(() => { const r = document.documentElement; return { acc: r.dataset.accent, l: r.style.getPropertyValue('--accent-l'), d: r.style.getPropertyValue('--accent-d') }; });
     assert(sv.settings.accent === 'custom' && sv.settings.accentCustom === '#e11d9a' && vars.acc === 'custom', 'C3 custom colour saved and applied: ' + JSON.stringify(sv.settings.accentCustom));
@@ -139,7 +139,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     await p.reload(); await p.waitForTimeout(800);
     assert(await p.evaluate(() => document.documentElement.dataset.accent === 'custom' && !!document.documentElement.style.getPropertyValue('--accent-l')), 'C6 custom accent survives a reload');
     // a ready-made swatch takes the custom shades away again
-    await go(p, '#settings'); await p.click('.swatch[aria-label="Teal"]'); await p.waitForTimeout(300);
+    await go(p, '#settings/all'); await p.click('.swatch[aria-label="Teal"]'); await p.waitForTimeout(300);
     assert(await p.evaluate(() => !document.documentElement.style.getPropertyValue('--accent-l')) && (await stored(p)).settings.accent === 'teal', 'C7 choosing a ready-made colour clears the custom shades');
     // validation / migration
     const val = await p.evaluate(async () => {
@@ -153,7 +153,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     const imp = await p.evaluate(async () => { const S = await import('./js/store.js'); try { const r = S.validateImport({ version: 9, settings: { accent: 'custom', accentCustom: '<img src=x onerror=1>' }, tasks: [], habits: [], categories: [], logs: {}, journal: {}, exercises: [], workouts: [] }); return { acc: r.data?.settings?.accent, hex: r.data?.settings?.accentCustom, v: r.data?.version }; } catch (e) { return { err: e.message }; } });
     assert(!imp.err && imp.acc === 'indigo' && /^#[0-9a-f]{6}$/.test(imp.hex) && imp.v === 10, 'C11 import with a malicious accent value is sanitised and migrated to v10: ' + JSON.stringify(imp));
     await p.emulateMedia({ colorScheme: 'dark' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
-    await p.click('.swatch-custom input', { force: true }).catch(() => {});
+    await p.click('.swatch-custom').catch(() => {});
     await shot(p, 'r3-accent-dark');
     await ctx.close();
   }
@@ -161,7 +161,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
   // ===== 57: swipe settings mockup + defaults =====
   {
     const { ctx, p } = await open(browser, { data: seed() });
-    await go(p, '#settings');
+    await go(p, '#settings/all');
     const lab = await p.evaluate(() => ['right outer', 'right inner', 'left inner', 'left outer'].map((k) => { const [s, pos] = k.split(' '); return document.querySelector(`.swm-btn select[data-side="${s}"][data-pos="${pos}"]`).value; }));
     assert(lab.join() === 'missed,edit,details,complete', 'D1 new defaults: right = Missed (outer) + Edit, left = Complete (outer) + Details: ' + lab.join());
     const order = await p.evaluate(() => [...document.querySelectorAll('.swm-line .swm-btn')].map((b) => b.querySelector('.swm-label').textContent));
