@@ -521,8 +521,9 @@ export function saveHabit(data) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
   if ((st.settings.workoutHabit?.habitIds || []).includes(id) && (hb?.goal.type !== 'check' || hb?.bible)) {
+    const why = hb?.bible ? 'has a reading plan' : 'is now a count habit';
     update((s) => { clearAutoChecks(s, id); unlinkWorkoutHabit(s, id); });
-    setTimeout(() => toast(`Workout link removed: “${hb.name}” is now a count habit`, { duration: 6000 }), 60);
+    setTimeout(() => toast(`Workout link removed: “${hb.name}” ${why}`, { duration: 6000 }), 60);
   }
   return id;
 }
@@ -692,6 +693,9 @@ export function saveBibleSettings(hid, { plan, start, mode }) {
     const hb = s.habits.find((x) => x.id === hid);
     if (!hb) return;
     hb.bible = b; hb.updatedAt = Date.now();
+    // A plan habit is a plain check-off habit and is never linked to workouts.
+    hb.goal = { type: 'check', target: 1, unit: '' }; delete hb.targets;
+    clearAutoChecks(s, hid); unlinkWorkoutHabit(s, hid);
     syncBibleLog(s, hid, bibleTickDates(s.bible[hid] || {}));
   });
 }

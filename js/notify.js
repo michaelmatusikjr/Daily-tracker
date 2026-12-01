@@ -64,7 +64,7 @@ export function reminderOccurrences(from, until, { profiles = getProfiles() } = 
       // Daily sleep / journal reminders (#53): skipped on days the entry already exists.
       for (const d of daily) {
         if (d.done(st, k)) continue;
-        add(`dr:${d.id}:${k}`, dateAt(k, d.time).getTime(), { title: d.title, body: d.body }, k, (s2) => !d.done(s2, k), './#journal');
+        add(`dr:${d.id}:${k}`, dateAt(k, d.time).getTime(), { title: d.title, body: d.body }, k, (s2) => !d.done(s2, k), deepLink('journal', profile.id, d.id, k));
       }
       for (const t of tasksOn(st, k)) {
         const timedRem = !!t.time && t.reminder !== null;

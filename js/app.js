@@ -80,14 +80,14 @@ function buildNav() {
  * "#today" first, so back/reload don't trigger it again.
  */
 function openDeepLink(hash = location.hash) {
-  const m = /^#open\/(task|habit)\/([^/]+)\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
+  const m = /^#open\/(task|habit|journal)\/([^/]+)\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
   try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
   closeAllSheets();
   let kind, pid, id, date;
   try { [, kind, pid, id, date] = m.map((x) => decodeURIComponent(x)); } catch { m && (m.length = 0); }
   const profile = m && getProfiles().find((p) => p.id === pid);
   const data = profile && readProfileState(pid);
-  const exists = data && (kind === 'task' ? data.tasks.some((t) => t.id === id) : data.habits.some((x) => x.id === id));
+  const exists = data && (kind === 'journal' ? true : kind === 'task' ? data.tasks.some((t) => t.id === id) : data.habits.some((x) => x.id === id));
   if (!exists) {
     ctx.ui.date = todayKey();
     render();
@@ -104,6 +104,14 @@ function openDeepLink(hash = location.hash) {
     switchProfile(pid); // re-renders with fresh view state
     syncTheme(); // always that profile's theme + accent (also on a cold launch, before subscribe() runs)
     toast(`Switched to ${profile.name}`, { force: true });
+  }
+  if (kind === 'journal') { // the daily sleep / journal reminders (#53): open the Journal tab (the sleep one asks right away)
+    ctx.ui.journalTab = id === 'sr' ? 'stats' : 'entries';
+    try { history.replaceState(null, '', '#journal'); } catch { /* ignore */ }
+    render();
+    if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
+    else if (id === 'jr') setTimeout(() => openJournalForm(todayKey()), 300);
+    return;
   }
   ctx.ui.date = date;
   render();

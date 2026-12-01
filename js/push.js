@@ -268,7 +268,7 @@ export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {})
       rules.push({
         id: safeId(`${profile.id}:dr:${d.id}`).slice(0, 128), kind: 'task',
         ...(hideText ? { title: HIDDEN_TITLE, body: HIDDEN_BODY } : { title: d.title.slice(0, 120), body: d.body.slice(0, 240) }),
-        url: './#journal', tag: `${profile.id}:dr:${d.id}:{date}`.slice(0, 128),
+        url: deepLink('journal', profile.id, d.id), tag: `${profile.id}:dr:${d.id}:{date}`.slice(0, 128),
         time: d.time, offsetDays: 0, recur: { type: 'daily', start: from }, exceptions: [], skipDates: nearDates(skip, from, to),
       });
     }

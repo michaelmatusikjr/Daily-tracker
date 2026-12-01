@@ -62,16 +62,18 @@ export function planStatus(bible, prog, k) {
   const cursor = cursorDay(prog, bible.plan);
   const completed = Math.min(PLAN_DAYS, cursor - 1);
   const finished = cursor > PLAN_DAYS;
+  const notStarted = k < bible.start;
   const scheduled = Math.max(1, scheduledDay(bible.start, k));
   const done = doneOn(prog, bible.plan, bible.mode, k);
   // The plan counts today's reading as done only when a whole plan day was finished today (a partial day, even in "any reading" mode, is not yet).
   const dayRead = done && bible.mode === 'plan' ? true : doneOn(prog, bible.plan, 'plan', k);
-  const delta = finished ? 0 : scheduled - completed - (dayRead ? 0 : 1);
+  // Before the start date nothing is due: reading ahead is simply "days ahead" (no 0-then-1 jump).
+  const delta = finished ? 0 : notStarted ? -completed : scheduled - completed - (dayRead ? 0 : 1);
   const onTimeEnd = addDays(bible.start, PLAN_DAYS - 1);
   return {
     cursor, completed, finished, scheduled, done, delta,
     behind: Math.max(0, delta), ahead: Math.max(0, -delta),
-    notStarted: k < bible.start,
+    notStarted,
     onTimeEnd, endDate: finished ? onTimeEnd : addDays(onTimeEnd, delta),
   };
 }
@@ -81,8 +83,11 @@ export const aheadText = (n) => (n > 0 ? `${n} day${n === 1 ? '' : 's'} ahead` :
 
 /** New progress after tapping a passage on plan day n, as seen on calendar day k: ticks it (stamped k), or clears the tick. */
 export function toggleReading(prog, planId, n, idx, k) {
-  const t = dayTicks(prog, planId, n);
-  if (idx < 0 || idx >= t.length) return prog;
+  const count = readingsOf(planId, n).length;
+  if (idx < 0 || idx >= count) return prog;
+  // Keep what is stored (pad to the reading count, never cut): switching plans and back must not lose ticks.
+  const t = ((prog && prog[n]) || []).map((x) => x || null);
+  while (t.length < count) t.push(null);
   t[idx] = t[idx] ? null : k;
   const next = { ...prog };
   if (t.some(Boolean)) next[n] = t; else delete next[n];
