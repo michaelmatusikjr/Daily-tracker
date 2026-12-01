@@ -49,7 +49,7 @@ async function showMeTooz(item, version) {
     ctx.go('today');
     await new Promise((r) => setTimeout(r, 400));
     const { default: Tooz } = await import('../vendor/tooz/tooz.js');
-    await Tooz.tour(item.tooz(), { id: `dt-whatsnew-${version}`, once: false, size: 96 });
+    await Tooz.tour(item.tooz(), { id: `dt-whatsnew-${version}`, once: false, size: 96, skipAbove: '.nav', skipSide: 'left' });
   } catch { /* Tooz is a nicety: never an error for the person */ }
 }
 
