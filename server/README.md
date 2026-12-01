@@ -199,3 +199,12 @@ Upgrading an existing database: **deploy the Worker first, then run `npm run db:
 What stays in plaintext on the server: fire times, recurrence, skip/exception dates, and the ids that appear in `id`, `url` and `tag` (ids only, no names). `url` and `tag` are not covered by the encryption's authenticated data (only the rule id is), so the server could change them; it cannot read or forge the text.
 
 **No rollback to the 1.17 Worker** once 1.18 apps have uploaded their encrypted-only rules: the 1.17 Worker requires a plaintext `title`, so those devices' schedules could not be updated and their stored rules would fire without text.
+
+## Google sign-in (release 1.23.1)
+
+Optional "Continue with Google" next to username + password (details: `SYNC.md` › Google sign-in). Google only proves who someone is; their data stays end-to-end encrypted with a passphrase they choose. The server stores a SHA-256 hash of the Google account's `sub` and the passphrase-wrapped key (ciphertext), never the email.
+
+- **`GOOGLE_CLIENT_ID`** (`wrangler.toml` `[vars]`, public, not a secret): the OAuth client ID of a Google Cloud "Web application" client whose **Authorized JavaScript origins** list the app's origin (`https://michaelmatusikjr.github.io`). No redirect URI and no client secret are needed (popup mode). The app has the same ID in `js/pushConfig.js` (`GOOGLE_CLIENT_ID`, `GOOGLE_ORIGINS`). Leave the var empty to turn Google sign-in off: the `/api/google/*` calls answer 404 and the app hides the button.
+- The Worker verifies ID tokens itself (RS256 against `https://www.googleapis.com/oauth2/v3/certs`, cached; `iss`, `aud`, `azp`, `exp`, `iat`, and a single-use server challenge as the `nonce`).
+- **Upgrading an existing database:** run `npm run db:migrate:0005` **once, before deploying the 1.23.1 Worker** (adds `accounts.google_sub` and `accounts.wrapped_gp` and the unique index `accounts_google`; it is not repeatable, and fresh installs skip it: `schema.sql` has the columns). Then `npx wrangler deploy`, then publish the app. Run the migration before re-running `npm run db:init`, because `schema.sql` now creates the index on the new column.
+- Endpoints: `POST /api/google/options`, `/api/google/login`, `/api/google/create` (register key or invite code), `/api/google/link`, `/api/google/passphrase`, `DELETE /api/google`; `POST /api/account/password` and `DELETE /api/account` also accept a Google confirmation. Tests: `test/google.test.mjs`.

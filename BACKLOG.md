@@ -8,7 +8,7 @@ One builder per release (sonnet); one opus QA per release that needs it; mockups
 2. **Today and habit logic** (QA): 47, 72, 73, 67. Mockup: 47/72.
 3. **Look and feel** (no QA, screenshots): 49, 50, 56, 57, 66, 60 + 70. Mockup: 57, 66 prototype.
 4. **Settings and accounts** (QA): 51, 55 (profile delete exists; surface it in Settings), 46, 68, 69. Mockup: 51, 46.
-5. **New tracking** (QA): 53, 75. Mockup: 53, 75.
+5. **New tracking** (QA): 53, 75, 83, 84, 85, 86, 87. Mockup: 53, 75, 83, 85.
 
 ### Release 1 build instructions (for the builder)
 Written 2026-11-30 by the investigator. Do the edits exactly as listed; no design decisions are left. Work on the feature branch. Run only the suites named in "Tests" (via `tests/run-all.sh t5 t16 ...`), then report. Line numbers are for v1.19.0 and may drift a few lines.
@@ -143,6 +143,26 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - Screenshots to eyeball at 390px (SHOTS): Habits tab with partial dots (item 61), Today with a long-named habit (64), a habit mid-uncheck is not needed.
 
 ## Open
+
+### 83. Workout settings: what to track as records
+- **What:** Strength: a multi-select of which bests to track (best 1-rep max, best 3×5, best 5×5, …). Cardio: best distance for a time and/or best time for a distance; the user can add any number of distances and times to track.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+
+### 84. Workout → habit check-off: several habits
+- **What:** the "check off a habit when I log a workout" setting allows choosing several habits (multi-select), with the options laid out more clearly.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+
+### 85. First-run setup questions
+- **What:** the first time someone uses the app, a short form asks a few questions up front to set defaults: habit reminders, workout settings (#83), week start, appearance. Each step can be skipped; everything stays changeable in Settings.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+
+### 86. Calendar drawer animation
+- **What:** the calendar drawer eases in and out in both directions (open and close).
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+
+### 87. Settings: Profiles inside Account & sync
+- **What:** fold Profiles into Account & sync (no separate Profiles category); keep profile delete (#55) there.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
 
 
 ### 76. What's new tour and release notes
@@ -814,7 +834,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (2026-11-30):** remove the ToozBudgeting connection (`js/household.js`, `js/householdConfig.js`, the toozbudgeting-bank Worker use, `tests/t56.js`, `tests/household-server.js`, the SYNC.md section). Keep a standalone Google sign-in for Daily Tracker: **Google plus a passphrase, staying end-to-end encrypted** (Google proves who they are, a passphrase unlocks the data key on each new device, the recovery key stays; the server holds nothing that can decrypt). The Google OAuth client belongs to the owner's one server.
 - **Decided (user, 2026-11-30, later):** **no connection to ToozBudgeting at all**. Google sign-in is an **optional** way in, alongside username + password (which stays; **no switch to email**). Google + passphrase as above, with Daily Tracker's **own** Google OAuth client (the owner creates it in Google Cloud when Release 4 is built).
 - **Added:** 2026-11-30 (feedback #22)
-- **Removal shipped:** v1.23.0: `js/household.js`, `js/householdConfig.js`, `S.signInWithLink`, `tests/t56.js`, `tests/household-server.js` and the docs are gone; accounts with `via: 'google'` stay normal signed-in accounts. **Still to come:** Google + passphrase sign-in (hidden slots `#google-slot-first` on the first screen and `#google-slot-signin` in the sign-in sheet).
+- **Removal shipped:** v1.23.0: `js/household.js`, `js/householdConfig.js`, `S.signInWithLink`, `tests/t56.js`, `tests/household-server.js` and the docs are gone; accounts with `via: 'google'` stay normal signed-in accounts. Google + passphrase sign-in **Shipped v1.23.1** (#68 fully done): optional "Continue with Google" on the first screen, the sign-in sheet and Create account; Settings › Account & sync › Add/Remove Google sign-in, Change passphrase, Add a password (Google-made accounts have none until added); popup mode, no redirect URI; server stores only a hash of `sub` + the passphrase wrap (migration 0005, var `GOOGLE_CLIENT_ID`). See SYNC.md › Google sign-in; tests `t64`, `server/test/google.test.mjs`.
 
 ### 69. Clean up sign-in, sync and reminders setup
 - **What:** Tidy the sign-in settings. Staying on device only is fine. Explain how sign-in, sync and reminders-with-server work. A person who gets the app link should be walked through setting it all up for themselves, with an option to copy an AI prompt that guides them. As simple as possible.

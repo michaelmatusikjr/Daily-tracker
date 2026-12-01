@@ -146,7 +146,7 @@ async function authDevice(request, env) {
 
 // ---------- Routes ----------
 /** Paths of the account/sync API, whose responses (errors too) include the server time `now`. */
-const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || /^\/api\/(account|passkey|sync|files|invites)\//.test(path);
+const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || /^\/api\/(account|passkey|sync|files|invites|google)\//.test(path);
 
 async function route(request, env, now) {
   const url = new URL(request.url);

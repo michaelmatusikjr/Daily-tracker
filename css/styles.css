@@ -1941,6 +1941,16 @@ select.input option { background: var(--surface); color: var(--text); }
 .ob-first-actions .ob-small { font-size: 14px; }
 .ob-first-actions .ob-warn { text-align: center; color: var(--text-2); font-size: 13px; margin: 4px 0 0; }
 .ob-google-slot[hidden], .acct-google-slot[hidden] { display: none; }
+/* "Continue with Google" (1.23.1): Google draws the button itself (an iframe); we only centre it. */
+.ob-google-slot, .acct-google-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.google-btn { display: flex; justify-content: center; width: 100%; min-height: 44px; }
+.google-msg:empty, .google-note:empty { display: none; }
+.google-msg { text-align: center; margin: 0; }
+.google-or { display: flex; align-items: center; gap: var(--s2); width: 100%; margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
+.google-or::before, .google-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.acct-secret-links { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.acct-pp-fields, .acct-pw-fields { display: flex; flex-direction: column; gap: inherit; }
+.acct-pp-fields[hidden], .acct-pw-fields[hidden] { display: none; }
 .nudge { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3) var(--s4); margin: var(--s3) var(--s4); }
 .nudge .set-text { gap: 2px; }
 .nudge-actions { display: flex; gap: var(--s2); margin-top: 6px; flex-wrap: wrap; }
@@ -1975,4 +1985,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 @keyframes snipStep { 0%, 20% { opacity: .45; } 40%, 100% { opacity: 1; } }
 .snip-first { display: flex; flex-direction: column; gap: var(--s2); width: 100%; max-width: 260px; margin: 0 auto; }
 .snip-small { font-size: 13px; }
+.snip-g { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-weight: 700; font-size: 13px; color: var(--accent); border: 1px solid var(--border); margin-right: 8px; }
+.snip-pass { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, transparent); font-size: 14px; }
+.snip-pass-label { color: var(--text-2); }
+.snip-dots { letter-spacing: 2px; }
+.wn-card.active .snip-google .snip-gbtn { animation: snipGPress 3.6s ease-in-out infinite; }
+.wn-card.active .snip-google .snip-pass { animation: snipGIn 3.6s ease-in-out infinite; }
+.wn-card.active .snip-google .snip-unlock { animation: snipGIn2 3.6s ease-in-out infinite; }
+@keyframes snipGPress { 0%, 8%, 22%, 100% { transform: scale(1); } 14% { transform: scale(0.96); } }
+@keyframes snipGIn { 0%, 22% { opacity: 0; transform: translateY(6px); } 34%, 100% { opacity: 1; transform: none; } }
+@keyframes snipGIn2 { 0%, 55% { opacity: 0; transform: translateY(6px); } 68%, 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-google .snip-gbtn, .wn-card.active .snip-google .snip-pass, .wn-card.active .snip-google .snip-unlock { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .wn-card.active .snip-cat.on, .wn-card.active .snip-friend-gone, .wn-card.active .snip-step { animation: none; } }

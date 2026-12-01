@@ -9,6 +9,7 @@ import * as S from './sync.js';
 import { pushConfigured, pushEnabled, enablePush, registerKeyMeta } from './push.js';
 import { showNotification } from './notify.js';
 import { openCreateWithInvite, openSignInSheet, openFirstSignIn } from './account.js';
+import { googleOffered } from './google.js';
 import { isFreshInstall } from './store.js';
 import { normalizeCode, formatCode, extractCode, checkInvite, clearPendingInvite, copyText, inviteLink } from './invites.js';
 
@@ -186,9 +187,10 @@ export function openSetupWizard({ code = '', start = null, onDone = null } = {})
         onCancel: () => {},
       });
     }, 'setup-create');
+    const g = googleOffered() ? ' (or continue with Google)' : '';
     return {
       art: '🔐', title: 'Create your account',
-      text: codeOk ? 'Choose a username and password. Everything is encrypted on this device, so nobody else can read it. You’ll get a recovery key to save.' : 'Choose a username and password. Without an invite code you’ll also need the server’s register key.',
+      text: codeOk ? `Choose a username and a password${g}. Everything is encrypted on this device, so nobody else can read it. You’ll get a recovery key to save.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
       content: [err],
       actions: [create, secondary('I already have an account', () => {
         // A brand-new install replaces its untouched placeholder profile, like the first screen's sign-in.

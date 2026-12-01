@@ -22,6 +22,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '1.23.1', date: '2026-12-01',
+    items: [
+      { kind: 'feature', title: 'Continue with Google', text: 'Sign in with your Google account as well as your username and password. Your data stays end-to-end encrypted: a passphrase you choose unlocks it on a new device, and your recovery key still works. Add it in Settings › Account & sync.', snip: 'googleSignIn' },
+    ],
+    fixes: [] },
   { version: '1.23.0', date: '2026-11-30',
     items: [
       { kind: 'look', title: 'Settings in categories', text: 'Settings is now a short list: General, Today & tasks, Reminders, Weather, Workouts and more. Tap one to open its page. A small ⓘ next to the less obvious settings explains them.', snip: 'setCats' },
@@ -131,6 +136,10 @@ export const SNIPS = {
     h('div.card', h('ul.friend-list', [['J', 'jake_r', 'Synced 2 days ago'], ['S', 'sarah.m', 'Inactive · 74 days ago']].map(([c, n, t], i) => h(`li${i === 1 ? '.snip-friend-gone' : ''}`, h('span.friend-ic', c), h('div.set-text', h('span.set-label', n), h('span.set-desc', t)), h('span.btn.danger-ghost.small', 'Delete account')))))),
   ownServer: () => h('div.snip.snip-own', { 'aria-hidden': 'true' },
     h('div.card', h('ol.own-steps', ['Back up your data', 'Create your free server', 'Connect this app', 'Create account, then import'].map((t, i) => h(`li.snip-step${i === 0 ? '.done' : ''}`, h('span.set-label', t)))))),
+  googleSignIn: () => h('div.snip.snip-first.snip-google', { 'aria-hidden': 'true' },
+    h('span.btn.secondary.block.snip-gbtn', h('span.snip-g', 'G'), 'Continue with Google'),
+    h('span.snip-pass', h('span.snip-pass-label', 'Passphrase'), h('span.snip-dots', '••••••••••')),
+    h('span.btn.primary.block.snip-unlock', icon('check', { size: 16 }), 'Unlocked on this device')),
   firstScreen: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
     h('span.btn.primary.block', 'Sign in'), h('span.btn.secondary.block', 'I have an invite'), h('span.btn.ghost.block.snip-small', 'Use without an account')),
   colorTry: () => h('div.snip.snip-accent', { 'aria-hidden': 'true' },

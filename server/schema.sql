@@ -56,8 +56,14 @@ CREATE TABLE IF NOT EXISTS accounts (
   bytes       INTEGER NOT NULL DEFAULT 0, -- total blob length in records
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL,
-  invited     INTEGER NOT NULL DEFAULT 0 -- 1: created with an invite code (never gets the owner's register key)
+  invited     INTEGER NOT NULL DEFAULT 0, -- 1: created with an invite code (never gets the owner's register key)
+  -- Google sign-in (migration 0005). A Google-created account has no password until one is added:
+  -- auth_hash = '' and wrapped_pw = '' then (a password login can never match an empty verifier).
+  google_sub  TEXT,                  -- SHA-256 of "daily-tracker/google-sub/" + the Google account's sub (never the email)
+  wrapped_gp  TEXT                   -- dataKey wrapped with the passphrase key (opaque to the server)
 );
+-- One account per Google account (NULLs, i.e. accounts without Google, don't clash).
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts (google_sub);
 -- Signed-in devices. Only the SHA-256 of the session token is stored.
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash  TEXT PRIMARY KEY,

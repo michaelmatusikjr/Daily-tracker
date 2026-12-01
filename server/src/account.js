@@ -5,11 +5,13 @@ import { b64urlDecode } from './b64.js';
 import { HttpError, json, readObject, sha256Hex, timingSafeEqual, randomId, hex, rateLimit, rateBump, rateCheck } from './util.js';
 import { findInvite } from './invites.js';
 import { verifyRegistration, verifyAssertion, WebAuthnError } from './webauthn.js';
+import { verifyGoogleIdToken, googleSubHash, GoogleTokenError } from './google.js';
 
 export const ACCOUNT_LIMITS = {
   sessionTtlMs: 400 * 86400000,      // a session unused for 400 days ends
   lastSeenEveryMs: 3600000,          // last_seen is written at most hourly
   challengeTtlMs: 5 * 60000,
+  googleChallengeTtlMs: 10 * 60000, // time to pick a username and passphrase after Google answered (create)
   maxAccountsDefault: 10,            // override with the MAX_ACCOUNTS var
   maxPasskeys: 20,
   smallBody: 8 * 1024,
@@ -19,11 +21,20 @@ export const ACCOUNT_LIMITS = {
     failUser: 10, failIp: 30,        // failed password / recovery checks
     passkeyLogin: 30,                // per IP (options and sign-in each)
     passkeyRegister: 30,             // per account
+    googleOptions: 60,               // per IP (a challenge for each Google button shown)
+    googleLogin: 30,                 // per IP (Google sign-ins, failed ones also count as failures)
+    googleLink: 30,                  // per account (link, passphrase change)
     account: 600,                    // other account calls, per account
   },
 };
 const L = ACCOUNT_LIMITS;
 const WRONG_LOGIN = 'Wrong username or password';
+// One answer for every failed Google sign-in (bad token, or no account linked to that Google account),
+// so the server never says whether a Google account has an account here.
+const GOOGLE_FAIL = 'Couldn’t sign in with that Google account';
+const GOOGLE_RETRY = 'Google sign-in didn’t work – try again';
+/** A Google-created account has no password until one is added (empty verifier: no authKey can match). */
+const hasPassword = (row) => !!(row && row.auth_hash);
 
 // ---------- Validation ----------
 const bad = (m) => new HttpError(400, m);
@@ -123,12 +134,12 @@ function rpOf(request) {
   try { rpId = new URL(origin).hostname; } catch { throw new HttpError(403, 'Origin not allowed'); }
   return { origin, rpId };
 }
-async function newChallenge(env, purpose, accountId, now) {
+async function newChallenge(env, purpose, accountId, now, ttl = L.challengeTtlMs) {
   const id = randomId(16), challenge = randomId(32);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM challenges WHERE expires_at < ?1').bind(now),
     env.DB.prepare('INSERT INTO challenges (id, challenge, purpose, account_id, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)')
-      .bind(id, challenge, purpose, accountId, now + L.challengeTtlMs),
+      .bind(id, challenge, purpose, accountId, now + ttl),
   ]);
   return { id, challenge };
 }
@@ -141,41 +152,61 @@ async function takeChallenge(env, id, purpose, accountId, now) {
   return row.challenge;
 }
 
+/**
+ * The Google account behind `{ challengeId, idToken }`: the challenge (purpose 'google') is used up first and must be
+ * the token's nonce, so a token can't be replayed. Returns the stored hash of its `sub`, or null when the token is wrong.
+ */
+async function googleIdentity(env, b, now) {
+  const clientId = String(env.GOOGLE_CLIENT_ID || '').trim();
+  if (!clientId) throw new HttpError(404, 'Google sign-in isn’t set up on this server');
+  if (!b || typeof b !== 'object') throw bad('Invalid Google sign-in');
+  const nonce = await takeChallenge(env, b.challengeId, 'google', null, now);
+  try {
+    const { sub } = await verifyGoogleIdToken(b.idToken, { clientId, nonce, now });
+    return await googleSubHash(sub);
+  } catch (e) {
+    if (e instanceof GoogleTokenError) return null;
+    console.error('Google keys unavailable', e?.message);
+    throw new HttpError(503, 'Can’t reach Google right now – try again');
+  }
+}
+const GOOGLE_PATH = (path) => path === '/api/google' || path.startsWith('/api/google/');
+
 // ---------- Routes ----------
 /** Handle /api/account*, /api/passkey/*. Returns a Response, or null for an unknown route. */
 export async function accountRoute(request, env, now, path, ip) {
   const M = request.method;
   const ok = (data, status = 200) => json({ ...data, now }, status);
 
-  if (path === '/api/account/create' && M === 'POST') {
-    // Authorised by the register key (the server owner's) or by a single-use invite code (X-Invite-Code).
+  // Account creation is authorised by the register key (the server owner's) or by a single-use invite code (X-Invite-Code).
+  const authorizeCreate = async () => {
     if (!env.REGISTER_KEY) throw new HttpError(503, 'Server not set up: REGISTER_KEY is missing');
     await rateLimit(env, 'acr:' + ip, L.rate.create, now);
     const givenKey = request.headers.get('X-Register-Key') || '';
     const givenInvite = request.headers.get('X-Invite-Code') || '';
-    let inviteHash = null;
     if (givenKey || !givenInvite) {
       if (!timingSafeEqual(await sha256Hex(givenKey), await sha256Hex(env.REGISTER_KEY))) throw new HttpError(403, 'Wrong register key');
-    } else {
-      inviteHash = await findInvite(env, givenInvite, now);
+      return null;
     }
-    const b = await readObject(request, L.smallBody);
-    const username = normUsername(b.username);
-    const authKey = key32(b.authKey, 'authKey'), recAuth = key32(b.recAuth, 'recAuth');
-    const wrappedPw = wrapped(b.wrappedPw, 'wrappedPw'), wrappedRec = wrapped(b.wrappedRec, 'wrappedRec');
-    const deviceName = label(b.deviceName, 'deviceName');
+    return findInvite(env, givenInvite, now);
+  };
+  const accountCap = async (username) => {
     const max = Number(env.MAX_ACCOUNTS) > 0 ? Number(env.MAX_ACCOUNTS) : L.maxAccountsDefault;
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM accounts').first();
     if (n >= max) throw new HttpError(503, 'Account limit reached');
     if (await env.DB.prepare('SELECT 1 FROM accounts WHERE username = ?1').bind(username).first()) throw new HttpError(409, 'Username is taken');
-    const auth = await makeVerifier(authKey), rec = await makeVerifier(recAuth);
+  };
+  /** Insert the account (cols: column → value) and its first session; with an invite, spend the code in the same batch. */
+  const insertAccount = async (cols, inviteHash, deviceName) => {
     const accountId = randomId(16);
     const s = await newSession(env, accountId, deviceName, now);
-    const insertAccount = 'INSERT INTO accounts (id, username, auth_salt, auth_hash, rec_salt, rec_hash, wrapped_pw, wrapped_rec, created_at, updated_at, invited)';
-    const accountArgs = [accountId, username, auth.salt, auth.hash, rec.salt, rec.hash, wrappedPw, wrappedRec, now];
+    const all = { id: accountId, ...cols, created_at: now, updated_at: now, invited: inviteHash ? 1 : 0 };
+    const names = Object.keys(all), args = Object.values(all);
+    const marks = names.map((_, i) => `?${i + 1}`).join(', ');
+    const insert = `INSERT INTO accounts (${names.join(', ')})`;
     try {
       if (!inviteHash) {
-        await env.DB.batch([env.DB.prepare(`${insertAccount} VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, 0)`).bind(...accountArgs), s.stmt]);
+        await env.DB.batch([env.DB.prepare(`${insert} VALUES (${marks})`).bind(...args), s.stmt]);
       } else {
         // One atomic batch: the conditional UPDATE spends the code (only if still unused, unrevoked and
         // unexpired); the account and session are only inserted when this request won it. Any failure
@@ -183,8 +214,8 @@ export async function accountRoute(request, env, now, path, ip) {
         const res = await env.DB.batch([
           env.DB.prepare('UPDATE invites SET used_at = ?2, account_id = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND revoked = 0 AND expires_at > ?2')
             .bind(inviteHash, now, accountId),
-          env.DB.prepare(`${insertAccount} SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, 1 WHERE EXISTS (SELECT 1 FROM invites WHERE code_hash = ?10 AND account_id = ?1)`)
-            .bind(...accountArgs, inviteHash),
+          env.DB.prepare(`${insert} SELECT ${marks} WHERE EXISTS (SELECT 1 FROM invites WHERE code_hash = ?${args.length + 1} AND account_id = ?1)`)
+            .bind(...args, inviteHash),
           env.DB.prepare('INSERT INTO sessions (token_hash, id, account_id, device_name, created_at, last_seen) SELECT ?1, ?2, ?3, ?4, ?5, ?5 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?3)')
             .bind(await sha256Hex(s.token), s.id, accountId, deviceName, now),
         ]);
@@ -192,10 +223,65 @@ export async function accountRoute(request, env, now, path, ip) {
       }
     } catch (e) {
       if (e instanceof HttpError) throw e;
-      if (/UNIQUE/i.test(String(e?.message))) throw new HttpError(409, 'Username is taken');
+      if (/UNIQUE/i.test(String(e?.message))) {
+        if (/google/i.test(String(e?.message))) throw new HttpError(409, 'This Google account is already linked to an account');
+        throw new HttpError(409, 'Username is taken');
+      }
       throw e;
     }
-    return ok({ accountId, username, token: s.token, sessionId: s.id, invited: !!inviteHash }, 201);
+    return { accountId, username: cols.username, token: s.token, sessionId: s.id, invited: !!inviteHash };
+  };
+
+  if (path === '/api/account/create' && M === 'POST') {
+    const inviteHash = await authorizeCreate();
+    const b = await readObject(request, L.smallBody);
+    const username = normUsername(b.username);
+    const authKey = key32(b.authKey, 'authKey'), recAuth = key32(b.recAuth, 'recAuth');
+    const wrappedPw = wrapped(b.wrappedPw, 'wrappedPw'), wrappedRec = wrapped(b.wrappedRec, 'wrappedRec');
+    const deviceName = label(b.deviceName, 'deviceName');
+    await accountCap(username);
+    const auth = await makeVerifier(authKey), rec = await makeVerifier(recAuth);
+    const r = await insertAccount({ username, auth_salt: auth.salt, auth_hash: auth.hash, rec_salt: rec.salt, rec_hash: rec.hash, wrapped_pw: wrappedPw, wrapped_rec: wrappedRec }, inviteHash, deviceName);
+    return ok(r, 201);
+  }
+
+  // ----- Google sign-in (SYNC.md › Google sign-in) -----
+  if (path === '/api/google/options' && M === 'POST') {
+    if (!String(env.GOOGLE_CLIENT_ID || '').trim()) throw new HttpError(404, 'Google sign-in isn’t set up on this server');
+    await rateLimit(env, 'gko:' + ip, L.rate.googleOptions, now);
+    const c = await newChallenge(env, 'google', null, now, L.googleChallengeTtlMs);
+    return ok({ challengeId: c.id, nonce: c.challenge, clientId: String(env.GOOGLE_CLIENT_ID).trim() });
+  }
+
+  if (path === '/api/google/create' && M === 'POST') {
+    // Like /api/account/create, but Google proves who it is and the passphrase wrap replaces the password:
+    // the account has no password until one is added (auth_hash / wrapped_pw empty).
+    const inviteHash = await authorizeCreate();
+    const b = await readObject(request, L.smallBody);
+    const username = normUsername(b.username);
+    const recAuth = key32(b.recAuth, 'recAuth');
+    const wrappedGp = wrapped(b.wrappedGp, 'wrappedGp'), wrappedRec = wrapped(b.wrappedRec, 'wrappedRec');
+    const deviceName = label(b.deviceName, 'deviceName');
+    const subHash = await googleIdentity(env, b, now);
+    if (!subHash) throw bad(GOOGLE_RETRY);
+    await accountCap(username);
+    if (await env.DB.prepare('SELECT 1 FROM accounts WHERE google_sub = ?1').bind(subHash).first()) throw new HttpError(409, 'This Google account is already linked to an account');
+    const rec = await makeVerifier(recAuth);
+    const r = await insertAccount({ username, auth_salt: DUMMY_SALT, auth_hash: '', rec_salt: rec.salt, rec_hash: rec.hash, wrapped_pw: '', wrapped_rec: wrappedRec, google_sub: subHash, wrapped_gp: wrappedGp }, inviteHash, deviceName);
+    return ok(r, 201);
+  }
+
+  if (path === '/api/google/login' && M === 'POST') {
+    const b = await readObject(request, L.smallBody);
+    const deviceName = label(b.deviceName, 'deviceName');
+    await rateCheck(env, 'lfi:' + ip, L.rate.failIp, now);
+    await rateLimit(env, 'gkl:' + ip, L.rate.googleLogin, now);
+    const subHash = await googleIdentity(env, b, now);
+    const row = subHash ? await env.DB.prepare('SELECT * FROM accounts WHERE google_sub = ?1').bind(subHash).first() : null;
+    if (!row || !row.wrapped_gp) { await rateBump(env, 'lfi:' + ip, now); throw new HttpError(401, GOOGLE_FAIL); }
+    const s = await newSession(env, row.id, deviceName, now);
+    await s.stmt.run();
+    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, wrappedGp: row.wrapped_gp, wrappedPw: row.wrapped_pw || null, hasPassword: hasPassword(row), invited: !!row.invited });
   }
 
   if (path === '/api/account/login' && M === 'POST') {
@@ -254,7 +340,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const { origin, rpId } = rpOf(request);
     const challenge = await takeChallenge(env, b.challengeId, 'login', null, now);
     const pk = await env.DB.prepare(
-      'SELECT p.alg, p.jwk, p.sign_count, p.wrapped_prf, a.id AS account_id, a.username, a.wrapped_pw, a.invited FROM passkeys p JOIN accounts a ON a.id = p.account_id WHERE p.id = ?1',
+      'SELECT p.alg, p.jwk, p.sign_count, p.wrapped_prf, a.id AS account_id, a.username, a.wrapped_pw, a.wrapped_gp, a.auth_hash, a.invited FROM passkeys p JOIN accounts a ON a.id = p.account_id WHERE p.id = ?1',
     ).bind(id).first();
     if (!pk) throw new HttpError(401, 'Unknown passkey');
     const uh = cred.response && cred.response.userHandle;
@@ -271,11 +357,11 @@ export async function accountRoute(request, env, now, path, ip) {
       env.DB.prepare('UPDATE passkeys SET sign_count = ?2, last_used = ?3 WHERE id = ?1').bind(id, res.signCount, now),
       s.stmt,
     ]);
-    return ok({ accountId: pk.account_id, username: pk.username, token: s.token, sessionId: s.id, wrappedPw: pk.wrapped_pw, wrappedPrf: pk.wrapped_prf || null, invited: !!pk.invited });
+    return ok({ accountId: pk.account_id, username: pk.username, token: s.token, sessionId: s.id, wrappedPw: pk.wrapped_pw || null, wrappedPrf: pk.wrapped_prf || null, wrappedGp: pk.wrapped_gp || null, hasPassword: hasPassword(pk), invited: !!pk.invited });
   }
 
   // ----- Everything below needs a session -----
-  const isAuthed = path === '/api/account' || path.startsWith('/api/account/') || path.startsWith('/api/passkey/');
+  const isAuthed = path === '/api/account' || path.startsWith('/api/account/') || path.startsWith('/api/passkey/') || GOOGLE_PATH(path);
   if (!isAuthed) return null;
   const { tokenHash, sessionId, account } = await authSession(request, env, now);
   const aid = account.id;
@@ -323,7 +409,43 @@ export async function accountRoute(request, env, now, path, ip) {
     return ok({ ok: true, id: reg.id });
   }
 
+  if (path === '/api/google/link' && M === 'POST') {
+    // Attach Google + the passphrase wrap to this account (or replace the wrap when it's the same Google account).
+    await rateLimit(env, 'gkr:' + aid, L.rate.googleLink, now);
+    const b = await readObject(request, L.smallBody);
+    const wrappedGp = wrapped(b.wrappedGp, 'wrappedGp');
+    const subHash = await googleIdentity(env, b, now);
+    if (!subHash) throw new HttpError(403, GOOGLE_RETRY);
+    if (account.google_sub && account.google_sub !== subHash) throw new HttpError(409, 'Another Google account is linked. Remove it first.');
+    let r;
+    try {
+      r = await env.DB.prepare('UPDATE accounts SET google_sub = ?2, wrapped_gp = ?3 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM accounts WHERE google_sub = ?2 AND id != ?1)')
+        .bind(aid, subHash, wrappedGp).run();
+    } catch (e) {
+      if (/UNIQUE/i.test(String(e?.message))) r = { meta: { changes: 0 } }; else throw e;
+    }
+    if (!r.meta.changes) throw new HttpError(409, 'This Google account is already linked to another account');
+    return ok({ ok: true });
+  }
+
+  if (path === '/api/google/passphrase' && M === 'POST') {
+    await rateLimit(env, 'gkr:' + aid, L.rate.googleLink, now);
+    const b = await readObject(request, L.smallBody);
+    const wrappedGp = wrapped(b.wrappedGp, 'wrappedGp');
+    const r = await env.DB.prepare('UPDATE accounts SET wrapped_gp = ?2 WHERE id = ?1 AND google_sub IS NOT NULL').bind(aid, wrappedGp).run();
+    if (!r.meta.changes) throw new HttpError(404, 'Google sign-in isn’t on for this account');
+    return ok({ ok: true });
+  }
+
   await rateLimit(env, 'acc:' + aid, L.rate.account, now);
+
+  if (path === '/api/google' && M === 'DELETE') {
+    if (!account.google_sub) throw new HttpError(404, 'Google sign-in isn’t on for this account');
+    // Without a password, Google is the only way in (besides the recovery key): add a password first.
+    if (!hasPassword(account)) throw new HttpError(409, 'Add a password first');
+    await env.DB.prepare('UPDATE accounts SET google_sub = NULL, wrapped_gp = NULL WHERE id = ?1').bind(aid).run();
+    return ok({ ok: true });
+  }
 
   if (path === '/api/passkey/prf' && M === 'POST') {
     const b = await readObject(request, L.smallBody);
@@ -347,7 +469,7 @@ export async function accountRoute(request, env, now, path, ip) {
       env.DB.prepare('SELECT COUNT(*) AS n FROM files WHERE account_id = ?1').bind(aid),
     ]);
     return ok({
-      accountId: aid, username: account.username, invited: !!account.invited, records: account.records, bytes: account.bytes, files: files.results[0]?.n ?? 0,
+      accountId: aid, username: account.username, invited: !!account.invited, google: !!account.google_sub, hasPassword: hasPassword(account), records: account.records, bytes: account.bytes, files: files.results[0]?.n ?? 0,
       passkeys: pks.results.map((p) => ({ id: p.id, name: p.name, createdAt: p.created_at, lastUsed: p.last_used ?? null, prf: !!p.prf })),
       sessions: sess.results.map((s) => ({ id: s.id, deviceName: s.device_name, createdAt: s.created_at, lastSeen: s.last_seen, current: s.id === sessionId })),
     });
@@ -367,7 +489,15 @@ export async function accountRoute(request, env, now, path, ip) {
   }
 
   // Password-confirmed changes. A wrong password is 403 (the session itself is still fine).
+  // An account with Google linked may confirm with a fresh Google sign-in instead: `google: { challengeId, idToken }`
+  // (the only way for an account without a password).
   const confirm = async (b) => {
+    if (b.authKey === undefined && b.google !== undefined) {
+      await failGuard(env, account.username, ip, now);
+      const subHash = await googleIdentity(env, b.google, now);
+      if (!subHash || !account.google_sub || !timingSafeEqual(subHash, account.google_sub)) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'That Google account isn’t linked to this account'); }
+      return;
+    }
     const authKey = key32(b.authKey, 'authKey');
     await failGuard(env, account.username, ip, now);
     if (!(await checkSecret(account, 'auth', authKey))) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'Wrong password'); }

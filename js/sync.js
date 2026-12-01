@@ -1184,10 +1184,10 @@ function holdKey(dk) {
 }
 export const hasFlowKey = () => !!flowKey;
 
-async function storeKeys(accountId, dataKey, wrappedPw) {
+async function storeKeys(accountId, dataKey, wrappedPw, wrappedGp = null) {
   const { encKey, macKey } = await C.dataKeys(dataKey);
   const check = await C.keyCheck(macKey);
-  const rec = { accountId, encKey, macKey, check, ...(wrappedPw ? { wrappedPw } : {}) };
+  const rec = { accountId, encKey, macKey, check, ...(wrappedPw ? { wrappedPw } : {}), ...(wrappedGp ? { wrappedGp } : {}) };
   await C.saveKeys(rec);
   keysMem = rec;
   holdKey(dataKey);
@@ -1212,13 +1212,14 @@ async function resetForAccount(accountId) {
   if (s.accountId && s.accountId === accountId) return; // same account again: carry on where it stopped
 }
 
-function startSession(r, username, { created = false } = {}) {
+function startSession(r, username, { created = false, via = null } = {}) {
   const prev = readState();
   const same = prev.accountId === r.accountId;
   patchState({
     accountId: r.accountId, username: r.username || username, token: r.token, sessionId: r.sessionId,
     serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null,
-    via: null, // how this session started; 'google' on sessions made by the earlier Google sign-in (kept as a normal account)
+    via, // how this session started: 'google' for Google sign-in (1.23.1; also on sessions of the earlier, removed Google sign-in)
+    lockWith: null, lockGp: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
     // The same account again (e.g. after the session ended): carry on where it stopped.
     // A brand-new account is empty: nothing to download before profiles can be added.
@@ -1361,19 +1362,28 @@ export async function passkeySignIn() {
   if (prf && r.wrappedPrf) dk = await C.unwrap(await C.fromPrf(uname, prf), r.wrappedPrf);
   if (dk) { await storeKeys(r.accountId, dk, r.wrappedPw); startSession(r, uname); return firstSync(); }
   if (have && have.accountId === r.accountId) { keysMem = have; startSession(r, uname); return firstSync(); }
-  pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw, credId: cred.id, prf };
+  pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw, wrappedGp: r.wrappedGp || null, credId: cred.id, prf };
   startSession(r, uname);
-  patchState({ locked: true });
+  patchState({ locked: true, lockWith: lockWithOf(r), lockGp: r.wrappedGp || null });
   changed();
   return { needsUnlock: true, username: uname };
 }
 
-/** Finish a passkey sign-in with the password (or the recovery key). */
-export async function unlock({ password = null, recovery = null }) {
+/** What can unlock this sign-in: { pw, gp } (an account made with Google has no password until one is added). */
+const lockWithOf = (r) => ({ pw: r.hasPassword !== false && !!r.wrappedPw, gp: !!r.wrappedGp });
+
+/** Finish a passkey or Google sign-in with the password, the Google passphrase, or the recovery key. */
+export async function unlock({ password = null, passphrase = null, recovery = null }) {
   const s = readState();
   const uname = s.username;
-  let dk = null, wrappedPw = pendingUnlock?.accountId === s.accountId ? pendingUnlock.wrappedPw : null;
-  if (password !== null) {
+  const mine = pendingUnlock?.accountId === s.accountId;
+  let dk = null, wrappedPw = mine ? pendingUnlock.wrappedPw : null;
+  const wrappedGp = (mine ? pendingUnlock.wrappedGp : null) || s.lockGp || null;
+  if (passphrase !== null) {
+    if (!wrappedGp) throw new Error('Sign in with Google again to use your passphrase.');
+    dk = await C.unwrap(await C.fromPassphrase(uname, passphrase), wrappedGp);
+    if (!dk) throw new Error('Wrong passphrase');
+  } else if (password !== null) {
     if (!wrappedPw) {
       // e.g. after a reload: fetch it with a short sign-in.
       return relogin(password);
@@ -1390,14 +1400,15 @@ export async function unlock({ password = null, recovery = null }) {
     dk = await C.unwrap(recKek, start.wrappedRec);
     if (!dk) throw new Error('Wrong recovery key');
   }
-  await storeKeys(s.accountId, dk, wrappedPw);
+  await storeKeys(s.accountId, dk, wrappedPw, wrappedGp);
   // This passkey can unlock by itself next time, when it supports PRF.
   const pu = pendingUnlock;
   pendingUnlock = null;
   if (pu?.prf && pu.credId) { try { await authed('POST', '/api/passkey/prf', { id: pu.credId, wrappedPrf: await C.wrap(await C.fromPrf(uname, pu.prf), dk) }); } catch { /* optional */ } }
-  patchState({ locked: false });
+  patchState({ locked: false, lockWith: null, lockGp: null });
   changed();
-  return firstSync();
+  const r = await firstSync();
+  return { ...r, recovered: recovery !== null && passphrase === null && password === null };
 }
 async function relogin(password) {
   const s = readState();
@@ -1476,6 +1487,144 @@ export async function addPasskey({ name = deviceName(), password = null } = {}) 
 }
 export async function removePasskey(id) {
   try { await authed('DELETE', '/api/passkey/' + encodeURIComponent(id)); } catch (e) { throw new Error(plainError(e)); }
+}
+
+// ---------- Google sign-in (SYNC.md › Google sign-in) ----------
+// Google proves who the person is; the data key stays end-to-end encrypted: on a new device it is unwrapped
+// with the passphrase (wrappedGp), or the recovery key. The server never holds anything that can decrypt.
+export const GOOGLE_NO_ACCOUNT = 'Couldn’t sign in with that Google account. If it isn’t linked yet, sign in with your username and password, then add Google sign-in in Settings › Account.';
+export const PASSPHRASE_MIN = 10;
+function googleError(e) {
+  if (e?.status === 400 && /challenge/i.test(e.message)) return 'Google sign-in took too long – try again.';
+  return plainError(e);
+}
+/** A single-use challenge for the next Google button: { challengeId, nonce, clientId }. */
+export function googleOptions() { return api('POST', '/api/google/options', {}); }
+
+/** Sign in with a Google ID token. Resolves like passkeySignIn: { ok, … } or { needsUnlock: true, username, google: true }. */
+export async function googleSignIn({ challengeId, idToken }) {
+  let r;
+  try { r = await api('POST', '/api/google/login', { challengeId, idToken, deviceName: deviceName() }); } catch (e) {
+    throw new Error(e.status === 401 ? GOOGLE_NO_ACCOUNT : googleError(e));
+  }
+  const uname = r.username;
+  await resetForAccount(r.accountId);
+  // A device that already has this account's keys needs no passphrase.
+  const have = await C.loadKeys();
+  if (have && have.accountId === r.accountId) {
+    if (r.wrappedGp && have.wrappedGp !== r.wrappedGp) { have.wrappedGp = r.wrappedGp; await C.saveKeys(have).catch(() => {}); }
+    keysMem = have; startSession(r, uname, { via: 'google' }); return firstSync();
+  }
+  pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw || null, wrappedGp: r.wrappedGp || null, google: true };
+  startSession(r, uname, { via: 'google' });
+  patchState({ locked: true, lockWith: lockWithOf(r), lockGp: r.wrappedGp || null });
+  changed();
+  return { needsUnlock: true, username: uname, google: true };
+}
+
+/** Create an account with Google + passphrase (no password until one is added). Returns { recovery }. */
+export async function createAccountWithGoogle({ challengeId, idToken, username, passphrase, registerKey = '', inviteCode = '' }) {
+  const uname = C.normUsername(username);
+  if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
+  if (String(passphrase).length < PASSPHRASE_MIN) throw new Error(`The passphrase needs at least ${PASSPHRASE_MIN} characters.`);
+  const dataKey = C.randomBytes(32), rec = C.randomBytes(32);
+  const gpKek = await C.fromPassphrase(uname, passphrase);
+  const { recAuth, recKek } = await C.fromRecovery(uname, rec);
+  const wrappedGp = await C.wrap(gpKek, dataKey), wrappedRec = await C.wrap(recKek, dataKey);
+  let r;
+  try {
+    r = await api('POST', '/api/google/create', { challengeId, idToken, username: uname, wrappedGp, wrappedRec, recAuth, deviceName: deviceName() }, { headers: inviteCode ? { 'X-Invite-Code': String(inviteCode).trim() } : { 'X-Register-Key': String(registerKey || '').trim() } });
+  } catch (e) {
+    if (e.status === 403) throw new Error(inviteCode ? 'That invite code isn’t valid any more (it may have been used, revoked or expired). Ask for a new one.' : 'The register key doesn’t match the server’s.');
+    if (e.status === 409) throw new Error(/Google/.test(e.message) ? 'This Google account already has an account here. Sign in with Google instead.' : 'That username is taken.');
+    if (/Account limit/.test(e.message)) throw new Error('The server has its maximum number of accounts.');
+    throw new Error(googleError(e));
+  }
+  await resetForAccount(r.accountId);
+  await storeKeys(r.accountId, dataKey, null, wrappedGp);
+  startSession(r, uname, { created: true, via: 'google' });
+  if (!inviteCode && registerKey && !registerKeyMeta().key) setRegisterKey(registerKey);
+  const text = C.formatRecovery(rec);
+  rec.fill(0);
+  return { recovery: text };
+}
+
+/**
+ * This account's dataKey for wrapping it again, checked against this device's keys (`check`), so a wrong key can
+ * never be wrapped into the account. From memory (just signed in), the password, the passphrase or the recovery key.
+ */
+async function verifiedDataKey({ password = null, passphrase = null, recovery = null } = {}) {
+  if (flowKey) return flowKey;
+  if (password) return (await dataKeyFromPassword(password)).dk;
+  const s = readState();
+  const keys = await getKeys();
+  if (!keys) throw new Error('This device can’t unlock your data yet.');
+  let dk = null;
+  if (passphrase) {
+    if (!keys.wrappedGp) throw new Error('Use your password or recovery key here.');
+    dk = await C.unwrap(await C.fromPassphrase(s.username, passphrase), keys.wrappedGp);
+    if (!dk) throw new Error('Wrong passphrase');
+  } else if (recovery) {
+    const recBytes = C.parseRecovery(recovery);
+    if (!recBytes) throw new Error('That doesn’t look like a recovery key (52 letters and digits).');
+    const { recAuth, recKek } = await C.fromRecovery(s.username, recBytes);
+    let start;
+    try { start = await api('POST', '/api/account/recover/start', { username: s.username, recAuth }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong recovery key' : plainError(e)); }
+    dk = await C.unwrap(recKek, start.wrappedRec);
+    if (!dk) throw new Error('Wrong recovery key');
+  } else throw new Error('Enter your password, passphrase or recovery key.');
+  const { macKey } = await C.dataKeys(dk);
+  if ((await C.keyCheck(macKey)) !== keys.check) throw new Error('That unlocks a different key than this device uses.');
+  return dk;
+}
+/** True when adding Google / a password needs no password or recovery key right now (just signed in). */
+export const canWrapWithoutSecret = () => !!flowKey;
+/** Can this device check a passphrase locally (it knows the passphrase wrap)? */
+export async function knowsPassphraseWrap() { return !!(await getKeys())?.wrappedGp; }
+
+async function wrapPassphrase(passphrase, unlockWith) {
+  if (String(passphrase).length < PASSPHRASE_MIN) throw new Error(`The passphrase needs at least ${PASSPHRASE_MIN} characters.`);
+  const dk = await verifiedDataKey(unlockWith);
+  return C.wrap(await C.fromPassphrase(readState().username, passphrase), dk);
+}
+async function saveWrap(field, value) {
+  const keys = await getKeys();
+  if (keys) { keys[field] = value; await C.saveKeys(keys).catch(() => {}); }
+}
+
+/** Settings › Add Google sign-in: link the Google account of the token and its passphrase wrap. */
+export async function linkGoogle({ challengeId, idToken, passphrase, unlockWith = {} }) {
+  const wrappedGp = await wrapPassphrase(passphrase, unlockWith);
+  try { await authed('POST', '/api/google/link', { challengeId, idToken, wrappedGp }); } catch (e) {
+    if (e.status === 409) throw new Error(/Another Google/.test(e.message) ? 'Another Google account is linked. Remove it first.' : 'That Google account is already linked to another account.');
+    if (e.status === 403) throw new Error('Google sign-in didn’t work – try again.');
+    throw new Error(googleError(e));
+  }
+  await saveWrap('wrappedGp', wrappedGp);
+}
+/** A new passphrase (Google stays linked). */
+export async function setGooglePassphrase({ passphrase, unlockWith = {} }) {
+  const wrappedGp = await wrapPassphrase(passphrase, unlockWith);
+  try { await authed('POST', '/api/google/passphrase', { wrappedGp }); } catch (e) { throw new Error(plainError(e)); }
+  await saveWrap('wrappedGp', wrappedGp);
+}
+/** Remove Google sign-in (refused while the account has no password). */
+export async function unlinkGoogle() {
+  try { await authed('DELETE', '/api/google'); } catch (e) {
+    throw new Error(e.status === 409 ? 'Add a password first: without Google, it’s how you sign in.' : plainError(e));
+  }
+  await saveWrap('wrappedGp', undefined);
+}
+/** Add a password to an account made with Google (confirmed with a fresh Google sign-in). */
+export async function addPassword({ next, google, unlockWith = {} }) {
+  if (String(next).length < 10) throw new Error('The password needs at least 10 characters.');
+  const dk = await verifiedDataKey(unlockWith);
+  const n = await C.fromPassword(readState().username, next);
+  const newWrappedPw = await C.wrap(n.kek, dk);
+  try { await authed('POST', '/api/account/password', { newAuthKey: n.authKey, newWrappedPw, google: { challengeId: google.challengeId, idToken: google.idToken } }); } catch (e) {
+    throw new Error(e.status === 403 ? 'That Google account isn’t linked to this account.' : googleError(e));
+  }
+  await saveWrap('wrappedPw', newWrappedPw);
 }
 
 // ---------- account management ----------
@@ -1645,10 +1794,12 @@ export async function signOut({ remove = false } = {}) {
 }
 
 /** Delete the account (needs the password). Local copies stay as device-only profiles. */
-export async function deleteAccount(password) {
+export async function deleteAccount(password, { google = null } = {}) {
   const s = readState();
-  const { authKey } = await C.fromPassword(s.username, password);
-  try { await authed('DELETE', '/api/account', { authKey }); } catch (e) { throw new Error(e.status === 403 ? 'Wrong password' : plainError(e)); }
+  let body;
+  if (google) body = { google: { challengeId: google.challengeId, idToken: google.idToken } };
+  else body = { authKey: (await C.fromPassword(s.username, password)).authKey };
+  try { await authed('DELETE', '/api/account', body); } catch (e) { throw new Error(e.status === 403 ? (google ? 'That Google account isn’t linked to this account.' : 'Wrong password') : googleError(e)); }
   await signOut({ remove: false });
   // The account is gone: its copies are plain device-only profiles (nothing to resume).
   const st = readState();

@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { update, getState, getActiveProfile, updateProfile, isFreshInstall } from './store.js';
 import { seedExamples } from './actions.js';
 import { accountsAvailable, hasAccount } from './sync.js';
-import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker } from './account.js';
+import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker, mountFirstGoogle } from './account.js';
 import { ctx } from './ctx.js';
 import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js';
 
@@ -38,6 +38,7 @@ export function startFirstRun() {
     if (!ok) return;
     cancelFirstSignIn(); close(); showOnboarding();
   } }, 'Use without an account');
+  const gslot = h('div.ob-google-slot', { id: 'google-slot-first', hidden: true, 'data-google-slot': 'first' });
   const root = h('div.onboarding.ob-first', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to Daily Tracker' },
     h('div.ob-panel',
       h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'Daily Tracker')),
@@ -51,11 +52,12 @@ export function startFirstRun() {
             'You can also use Daily Tracker with no account at all: it then lives only on this phone.',
           ]))),
       h('div.ob-first-actions',
-        // PLACEHOLDER for the "Continue with Google" button (a separate release adds Google + passphrase sign-in): keep this hidden slot.
-        h('div.ob-google-slot', { id: 'google-slot-first', hidden: true, 'data-google-slot': 'first' }),
+        // "Continue with Google": shown only when Google sign-in is set up for this address and the device is online.
+        gslot,
         signIn, invite, start)));
   behind.forEach((el) => el.setAttribute('inert', ''));
   document.body.append(root);
+  mountFirstGoogle(gslot, { onDone: ({ offerPicker }) => { close(); finish({ offerPicker }); } });
   requestAnimationFrame(() => { root.classList.add('show'); signIn.focus(); });
 }
 

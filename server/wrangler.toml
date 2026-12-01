@@ -24,6 +24,8 @@ ALLOWED_ORIGINS = "https://michaelmatusikjr.github.io"
 MAX_DEVICES = "60"
 # Most sync accounts that may be created (each needs the register key or an invite code). Default 10.
 MAX_ACCOUNTS = "25"
+# Google sign-in (optional): the OAuth client ID of the app (public, not a secret). Leave empty to turn Google sign-in off.
+GOOGLE_CLIENT_ID = "553538116985-845ndc6n2f9uq8nefmc6klh1hgd4hdt0.apps.googleusercontent.com"
 # Secrets (never put them here), set after the first deploy:
 #   npx wrangler secret put VAPID_PRIVATE_KEY
 #   npx wrangler secret put REGISTER_KEY

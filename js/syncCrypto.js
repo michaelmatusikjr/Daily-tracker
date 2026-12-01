@@ -82,6 +82,19 @@ export async function fromPassword(uname, password, iterations = PBKDF2_ITERATIO
   return out;
 }
 
+/**
+ * Google sign-in passphrase → gpKek (CryptoKey). The same KDF as the password (PBKDF2-SHA-256, 600 000
+ * iterations) with its own salt label, so even a passphrase equal to the password gives a different key.
+ */
+export async function fromPassphrase(uname, passphrase, iterations = PBKDF2_ITERATIONS) {
+  const salt = new Uint8Array(await subtle().digest('SHA-256', enc.encode('daily-tracker/v1/google-passphrase/' + uname)));
+  const base = await subtle().importKey('raw', enc.encode(String(passphrase)), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, base, 256));
+  const k = await aesKey(bits);
+  bits.fill(0);
+  return k;
+}
+
 /** Recovery key bytes → { recAuth (b64url), recKek (CryptoKey) }. */
 export async function fromRecovery(uname, recBytes) {
   const bits = await hkdfBits(recBytes, await usernameSalt(uname), INFO.recovery, 512);
