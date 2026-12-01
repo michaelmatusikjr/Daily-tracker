@@ -69,7 +69,7 @@ const friendRow = (a, now) => ({
 const statusOf = (r, now) => (r.revoked ? 'revoked' : r.used_at ? 'used' : r.expires_at <= now ? 'expired' : 'unused');
 const publicRow = (r, now) => ({
   id: r.id, name: r.name, createdAt: r.created_at, expiresAt: r.expires_at, usedAt: r.used_at || null,
-  username: r.used_at ? r.username || null : null, status: statusOf(r, now),
+  username: r.used_at ? r.username || r.kept_name || null : null, accountDeleted: !!(r.used_at && !r.username && r.kept_name), status: statusOf(r, now),
 });
 
 /** /api/invites*. Returns a Response or null. */
@@ -131,7 +131,7 @@ export async function invitesRoute(request, env, now, path, ip) {
   if (path === '/api/invites' && M === 'GET') {
     await requireOwner(request, env, now, ip);
     const { results } = await env.DB.prepare(
-      `SELECT i.*, a.username FROM invites i LEFT JOIN accounts a ON a.id = i.account_id ORDER BY i.created_at DESC LIMIT 200`,
+      `SELECT i.*, i.username AS kept_name, a.username FROM invites i LEFT JOIN accounts a ON a.id = i.account_id ORDER BY i.created_at DESC LIMIT 200`,
     ).all();
     return ok({ invites: results.map((r) => publicRow(r, now)) });
   }

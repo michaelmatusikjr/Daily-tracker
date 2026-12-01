@@ -5,3 +5,5 @@ CREATE TABLE IF NOT EXISTS removed_sessions (
   token_hash TEXT PRIMARY KEY,
   removed_at INTEGER NOT NULL
 );
+-- The owner's invite list keeps the username of a deleted friend (run once; SQLite has no IF NOT EXISTS for columns).
+ALTER TABLE invites ADD COLUMN username TEXT;

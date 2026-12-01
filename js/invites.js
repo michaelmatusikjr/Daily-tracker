@@ -109,8 +109,9 @@ export function inviteRow() {
 }
 
 function describe(inv) {
-  if (inv.status === 'used') return `Used by ${inv.username || 'a friend'}${inv.usedAt ? ` on ${dateOf(inv.usedAt)}` : ''}`;
-  if (inv.status === 'revoked') return inv.usedAt ? `Revoked · used by ${inv.username || 'a friend'}${inv.usedAt ? ` on ${dateOf(inv.usedAt)}` : ''}` : 'Revoked';
+  const who = `${inv.username || 'a friend'}${inv.accountDeleted ? ' (account deleted)' : ''}`;
+  if (inv.status === 'used') return `Used by ${who}${inv.usedAt ? ` on ${dateOf(inv.usedAt)}` : ''}`;
+  if (inv.status === 'revoked') return inv.usedAt ? `Revoked · used by ${who}${inv.usedAt ? ` on ${dateOf(inv.usedAt)}` : ''}` : 'Revoked';
   if (inv.status === 'expired') return `Expired ${dateOf(inv.expiresAt)}`;
   return `Unused · expires ${dateOf(inv.expiresAt)}`;
 }

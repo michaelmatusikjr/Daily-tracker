@@ -4,7 +4,7 @@
 // All text goes through h() / text nodes (never innerHTML).
 import { h, openSheet, toast, confirmDialog } from './ui.js';
 import { icon } from './icons.js';
-import { pushConfig, setPushConfig, disablePush, pushEnabled } from './push.js';
+import { pushConfig, setPushServer, disablePush, pushEnabled } from './push.js';
 import { fmtDateShort, toKey } from './dates.js';
 import * as S from './sync.js';
 import { openCreateSheet } from './account.js';
@@ -69,11 +69,10 @@ export function ownServerPage({ exportData, importFile }) {
     if (!url.value.trim() || !key.value.trim()) { err.textContent = 'Enter both the server address and the public key.'; return; }
     try {
       // Validate before signing anything out.
-      const probe = pushConfig();
-      const next = { serverUrl: url.value, publicKey: key.value, registerKey: probe.overridden ? probe.registerKey : '' };
+      const next = { serverUrl: url.value, publicKey: key.value }; // the old server's register key is never carried over
       if (!(await leaveAccountFirst())) return;
       const was = pushEnabled();
-      setPushConfig(next);
+      setPushServer(next);
       if (was) await disablePush();
       toast('Connected. Next: create your account on your server (step 4).', { force: true, duration: 6000 });
       ctx.rerender?.();
@@ -83,7 +82,7 @@ export function ownServerPage({ exportData, importFile }) {
     if (!(await confirmDialog('Go back to the default server?', 'This device stops using your own server and uses the app’s default server again. If you are signed in to an account on your own server, you are signed out first (your profiles stay on this device). The register key entered on this device is removed.', { ok: 'Go back', danger: true }))) return;
     if (!(await leaveAccountFirst())) return;
     const was = pushEnabled();
-    setPushConfig({});
+    setPushServer({});
     if (was) await disablePush();
     toast('Using the default server again', { force: true });
     ctx.rerender?.();

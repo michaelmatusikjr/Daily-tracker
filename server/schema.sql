@@ -145,7 +145,8 @@ CREATE TABLE IF NOT EXISTS invites (
   expires_at INTEGER NOT NULL,       -- created_at + 30 days
   used_at    INTEGER,                -- set atomically when an account is created with it
   account_id TEXT,                   -- the account it created
-  revoked    INTEGER NOT NULL DEFAULT 0
+  revoked    INTEGER NOT NULL DEFAULT 0,
+  username   TEXT                    -- kept when the friend's account is deleted, so the owner's list can still say who used it
 );
 CREATE INDEX IF NOT EXISTS invites_created ON invites (created_at);
 

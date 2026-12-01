@@ -185,9 +185,11 @@ async function route(request, env, now) {
     const sub = validateSubscription(body.subscription);
     const deviceId = randomId(16); // 128-bit
     const token = randomId(32);
-    await env.DB.prepare(
-      'INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, tz, created_at, updated_at, last_seen, account_id) VALUES (?1, ?2, ?3, ?4, ?5, \'UTC\', ?6, ?6, ?6, ?7)',
+    // An account deleted a moment ago must not get a device row back (the guard also holds for a register-key device: no account).
+    const ins = await env.DB.prepare(
+      'INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, tz, created_at, updated_at, last_seen, account_id) SELECT ?1, ?2, ?3, ?4, ?5, \'UTC\', ?6, ?6, ?6, ?7 WHERE ?7 IS NULL OR EXISTS (SELECT 1 FROM accounts WHERE id = ?7)',
     ).bind(deviceId, await sha256Hex(token), sub.endpoint, sub.p256dh, sub.auth, now, sessionAccount).run();
+    if (!ins.meta.changes) throw new HttpError(401, 'Not signed in');
     return json({ deviceId, token }, 201);
   }
 

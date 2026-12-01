@@ -6,7 +6,9 @@ import { h, openSheet, toast } from './ui.js';
 import { fmtBytes } from './attachments.js';
 import { isOwner, listFriends, friendDetail, deleteFriend, ownerError } from './invites.js';
 
-let cache = null; // last answer: Settings re-renders on every toggle, and "Loading…" would make everything below jump
+let cache = null; // last answer, kept at most a minute (the owner's calls share a 120/hour limit)
+let cacheAt = 0;
+const FRESH_MS = 60000; // Settings re-renders on every toggle: reuse the answer instead of asking again
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 /** "just now", "2 min ago", "2 days ago" from the server's clock. */
@@ -39,14 +41,15 @@ export function friendsBlock(rerender = () => {}) {
       h('button.btn.danger-ghost.small', { type: 'button', 'aria-label': `Delete ${f.username}’s account`, onclick: (e) => confirmDelete(f, r.now, e.currentTarget, rerender) }, 'Delete account'))));
   };
   if (cache) fill(cache); else note.textContent = 'Loading…';
-  listFriends().then((r) => { cache = r; fill(r); }).catch((e) => { if (!cache) note.textContent = `Couldn’t load your friends: ${ownerError(e)}`; });
+  if (cache && Date.now() - cacheAt < FRESH_MS) return box;
+  listFriends().then((r) => { cache = r; cacheAt = Date.now(); fill(r); }).catch((e) => { if (!cache) note.textContent = `Couldn’t load your friends: ${ownerError(e)}`; });
   return box;
 }
 
 /** What the delete removes, as plain lines (only what the server really knows). */
 export function removalLines(d) {
   const lines = [`The account and its sign-ins (${plural(d.signIns, 'signed-in device')}${d.passkeys ? `, ${plural(d.passkeys, 'passkey')}` : ''})`];
-  lines.push(`All synced data (${plural(d.records, 'encrypted item')}, ${fmtBytes(d.bytes || 0)})`);
+  lines.push(`All synced data (${plural(d.records, 'encrypted item')}, ${fmtBytes(Math.max(0, (d.bytes || 0) - (d.photoBytes || 0)))})`); // accounts.bytes already counts the photos
   if (d.photos) lines.push(`${plural(d.photos, 'photo')} (${fmtBytes(d.photoBytes || 0)})`);
   if (d.pushDevices || d.reminderRules) lines.push(`${plural(d.pushDevices, 'device')}’ closed-app reminders and ${plural(d.reminderRules, 'reminder schedule')}`);
   return lines;
@@ -62,13 +65,13 @@ async function confirmDelete(f, now, btn, rerender) {
     go.disabled = true; go.textContent = 'Deleting…';
     try {
       await deleteFriend(f.id);
-      cache = null;
+      cache = null; cacheAt = 0;
       sheet.close();
       toast(`${f.username}’s account was deleted`, { force: true });
       rerender();
     } catch (e) {
       go.disabled = false; go.textContent = `Delete ${f.username}’s account`;
-      if (e?.status === 404) { cache = null; sheet.close(); rerender(); return; }
+      if (e?.status === 404) { cache = null; cacheAt = 0; sheet.close(); rerender(); return; }
       err.textContent = ownerError(e);
     }
   } }, `Delete ${f.username}’s account`);

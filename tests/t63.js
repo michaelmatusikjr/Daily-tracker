@@ -134,7 +134,9 @@ async function joinAs(p, username, code) {
   assert((await J.p.evaluate(() => location.hash)) === '#settings/ownserver', 'D3 the hint opens the own-server walkthrough');
 
   // ===== E: Use your own server =====
-  const G = await openApp(browser, { name: 'Walk', grant: true });
+  const G = await openApp(browser, { name: 'Walk', grant: true, rkey: 'old-server-register-key-9' });
+  const sentKeys = [];
+  G.p.on('request', (r) => { if (r.headers()['x-register-key']) sentKeys.push(r.url()); });
   await go(G.p, '#settings/advanced');
   await G.p.click('#own-server-open'); await G.p.waitForTimeout(500);
   assert((await G.p.evaluate(() => location.hash)) === '#settings/ownserver' && (await G.p.textContent('.page-title')) === 'Use your own server', 'E1 Advanced opens the walkthrough');
@@ -158,6 +160,8 @@ async function joinAs(p, username, code) {
   await G.p.click('#own-connect'); await G.p.waitForTimeout(600);
   const cfg = await G.p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:pushConfig')));
   assert(cfg.serverUrl === 'https://my-own.example.workers.dev' && cfg.publicKey === vapid.publicKey, 'E8 Connect stores the server address and public key');
+  assert(!cfg.registerKey && cfg.registerKeyT === undefined && cfg.registerKeyDev === undefined, 'E8b Connect drops the old register key completely (no key, no edit time): ' + JSON.stringify(cfg));
+  assert(sentKeys.length === 0, 'E8c no request carried X-Register-Key after Connect');
   assert(await count(G.p, '#own-default') === 1 && await count(G.p, '#own-create') === 1 && await count(G.p, '#own-import') === 1, 'E9 step 4 has Create account + Import backup; a way back exists');
   await G.p.click('#own-create'); await G.p.waitForTimeout(500);
   assert(/Create account/.test(await sheetText(G.p)) && await count(G.p, '.sheet-root.open [aria-label="Register key"]') === 1, 'E10 Create account asks for the server’s register key');
@@ -165,7 +169,7 @@ async function joinAs(p, username, code) {
   await G.p.click('#own-default'); await G.p.waitForTimeout(500);
   await G.p.click('.sheet-root.open button:has-text("Go back")'); await G.p.waitForTimeout(700);
   const cfg2 = await G.p.evaluate(() => localStorage.getItem('dailyTracker:pushConfig'));
-  assert(!cfg2 || !/my-own/.test(cfg2), 'E11 Go back to the default server clears the override');
+  assert(!cfg2 || (!/my-own/.test(cfg2) && !/registerKey/.test(cfg2)), 'E11 Go back to the default server clears the override');
 
   // household is gone from the server list too
   assert(!fs.existsSync(__ROOT + '/tests/t56.js') && !fs.existsSync(__ROOT + '/tests/household-server.js'), 'F1 household tests removed');

@@ -130,7 +130,7 @@ export async function syncRoute(request, env, now, path, url) {
         `INSERT INTO records (account_id, rid, seq, t, dev, blob)
          SELECT ?1, json_extract(value, '$.rid'), (SELECT seq FROM accounts WHERE id = ?1) + ?3 + key + 1,
                 json_extract(value, '$.t'), json_extract(value, '$.dev'), json_extract(value, '$.blob')
-           FROM json_each(?2) WHERE true
+           FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?1)
          ON CONFLICT (account_id, rid) DO UPDATE SET seq = excluded.seq, t = excluded.t, dev = excluded.dev, blob = excluded.blob
            WHERE excluded.t > records.t OR (excluded.t = records.t AND excluded.dev > records.dev)
          RETURNING rid`,

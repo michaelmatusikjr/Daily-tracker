@@ -134,3 +134,27 @@ test('the removed friend gets 410 ACCOUNT_REMOVED; sign-in errors stay the same 
   // the username is free again
   assert.equal((await send('POST', '/api/account/create', { body: { ...f.user }, key: KEY })).status, 201);
 });
+
+test('a push after the delete inserts nothing; the invite keeps the friend\'s name', async () => {
+  const f = await makeFriend();
+  const rec = { rid: rnd(32), t: 5, dev: 'd', blob: 'x' };
+  assert.equal((await send('POST', '/api/sync/push', { token: f.token, body: { records: [rec] } })).status < 500, true);
+  assert.equal((await send('DELETE', `/api/invites/friends/${f.accountId}`, { key: KEY })).status, 200);
+  const before = (await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1').bind(f.accountId).first()).n;
+  await send('POST', '/api/sync/push', { token: f.token, body: { records: [rec] } });
+  const reg = await send('POST', '/api/register', { token: f.token, body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) } } } });
+  assert.equal(before, 0);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1').bind(f.accountId).first()).n, 0, 'nothing re-created');
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM devices WHERE account_id = ?1').bind(f.accountId).first()).n, 0, 'no device row for the deleted account');
+  assert.ok(reg.status === 401 || reg.status === 410);
+  const l = await send('GET', '/api/invites', { key: KEY });
+  const inv = l.body.invites.find((x) => x.username === f.username);
+  assert.ok(inv && inv.accountDeleted === true && inv.status === 'used', 'the list says who used it and that the account is deleted');
+});
+
+test('without migration 0004 the removed-friend lookup falls back to a plain 401', async () => {
+  await db.prepare('DROP TABLE removed_sessions').run();
+  const r = await send('GET', '/api/account', { token: rnd(32) });
+  assert.equal(r.status, 401);
+  await db.prepare('CREATE TABLE removed_sessions (token_hash TEXT PRIMARY KEY, removed_at INTEGER NOT NULL)').run();
+});

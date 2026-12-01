@@ -100,6 +100,19 @@ export function setRegisterKey(key) {
   return true;
 }
 
+/**
+ * Switch to another server (own-server walkthrough, "go back to the default"): sets only the address and public key and
+ * drops the register key entirely, with its edit time (t = 0), so it never goes to the new server and a later sign-in
+ * can take the account's key back (sync.js applyAcct).
+ */
+export function setPushServer({ serverUrl = '', publicKey = '' } = {}) {
+  setPushConfig({ serverUrl, publicKey, registerKey: '' }); // validates
+  const o = readJSON(CONFIG_KEY) || {};
+  delete o.registerKey; delete o.registerKeyT; delete o.registerKeyDev;
+  writeJSON(CONFIG_KEY, Object.keys(o).length ? o : null);
+  changed();
+}
+
 export function setPushConfig({ serverUrl = '', publicKey = '', registerKey = '' }) {
   serverUrl = serverUrl.trim().replace(/\/+$/, '');
   publicKey = publicKey.trim();
