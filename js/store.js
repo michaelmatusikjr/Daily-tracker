@@ -9,8 +9,9 @@ export const APP_VERSION = '1.25.0';
 export const SCHEMA_VERSION = 12;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
-let workoutHabitNote = 0; // how many extra linked habits the 1.24.0 → 1.25.0 conversion dropped (shown once as a toast)
-export function takeWorkoutHabitNote() { const n = workoutHabitNote; workoutHabitNote = 0; return n; }
+let lastDropped = 0; // set by normalize(): how many extra linked habits the 1.24.0 → 1.25.0 conversion dropped
+const workoutHabitNotes = {}; // profileId → that count, only for a profile loaded as the active one (shown once as a toast)
+export function takeWorkoutHabitNote(id) { const n = workoutHabitNotes[id] || 0; delete workoutHabitNotes[id]; return n; }
 /** Normalise a stored workout-habit link from any shape (new, 1.24.0 habitIds + filter, older habitId + filter). Shape only. */
 export function normWorkoutHabit(wh) {
   wh = isObj(wh) ? wh : {};
@@ -294,10 +295,12 @@ function normBibleProgress(data, habits) {
     for (const [n, v] of Object.entries(days)) {
       const day = Number(n);
       const okDay = Number.isInteger(day) && day >= 1 && day <= 365 && String(day) === n;
-      // `{ legacy: [...] }` = ticks per passage (before schema 12): expanded to rows with the habit's plan; with no plan they are kept as they are.
-      const arr = !okDay ? null : isObj(v) && Array.isArray(v.legacy)
-        ? (planOf.has(hid) ? normBibleDay(expandLegacyTicks(planOf.get(hid), day, normBibleDay(v.legacy) || [])) : normBibleDay(v.legacy))
-        : normBibleDay(v);
+      if (!okDay) continue;
+      // `{ legacy: [...] }` = ticks per passage (before schema 12). With the habit's plan they are expanded to chapter rows; with no plan the
+      // wrapper is kept (the plan is needed to expand them, e.g. when one is added later: see saveBibleSettings).
+      const isLegacy = isObj(v) && Array.isArray(v.legacy);
+      if (isLegacy && !planOf.has(hid)) { const l = normBibleDay(v.legacy); if (l) clean[n] = { legacy: l }; continue; }
+      const arr = isLegacy ? normBibleDay(expandLegacyTicks(planOf.get(hid), day, normBibleDay(v.legacy) || [])) : normBibleDay(v);
       if (arr) clean[n] = arr;
     }
     if (Object.keys(clean).length) out[hid] = clean;
@@ -462,7 +465,7 @@ function normWorkoutData(data, out) {
   const usable = (id) => out.habits.some((x) => x.id === id && !x.archived && x.goal.type === 'check' && !x.bible);
   const usableIds = wh.candidates.filter(usable);
   const dropped = wh.fromList ? usableIds.slice(1) : []; // 1.24.0 allowed several: keep the first (the others keep their checks as ordinary checks)
-  if (dropped.length) workoutHabitNote = dropped.length;
+  lastDropped = dropped.length;
   s.workoutHabit = { habitId: usableIds[0] || null, types: wh.types };
   const habitIds = new Set(out.habits.map((x) => x.id));
   out.autoHabit = {};
@@ -764,13 +767,37 @@ function loadIndex() {
   if (saveIndex() && legacy !== null) { try { localStorage.removeItem(LEGACY_KEY); } catch { /* ignore */ } }
 }
 
+// The parts of a profile that the 1.25.0 migration rewrites and that sync records carry (set/workoutHabit, bible/…, auto/…), as they
+// were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
+const preMigKey = (id) => 'dailyTracker:premig:' + id;
+function preMigBits(parsed) {
+  return { workoutHabit: parsed.settings?.workoutHabit, bible: parsed.bible, autoHabit: parsed.autoHabit };
+}
+function stashPreMigration(id, parsed) {
+  try { if (lsGet(preMigKey(id)) === null) localStorage.setItem(preMigKey(id), JSON.stringify(preMigBits(parsed))); } catch { /* optional */ }
+}
+/** The pre-migration bits of a profile (or null): the stash from when it was migrated, else its still-unmigrated stored data. */
+export function readPreMigration(id) {
+  try {
+    const s = lsGet(preMigKey(id));
+    if (s) return JSON.parse(s);
+    const raw = lsGet(dataKey(id));
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && isObj(parsed) && parsed.version < SCHEMA_VERSION ? preMigBits(parsed) : null;
+  } catch { return null; }
+}
+export function clearPreMigration(id) { try { localStorage.removeItem(preMigKey(id)); } catch { /* ignore */ } }
+
 function loadProfileData(id) {
   loadFailure = null;
   let raw = null;
   try { raw = lsGet(dataKey(id)); } catch { storageOk = false; state = defaultState(); return; }
   try {
     const parsed = raw ? JSON.parse(raw) : null;
+    lastDropped = 0;
+    if (parsed && parsed.version !== SCHEMA_VERSION) stashPreMigration(id, parsed);
     state = parsed ? migrate(parsed) : defaultState();
+    if (lastDropped) workoutHabitNotes[id] = lastDropped;
     // Write migrated data straight back so old fields don't linger in storage.
     if (parsed && parsed.version !== SCHEMA_VERSION) save();
   } catch (e) {

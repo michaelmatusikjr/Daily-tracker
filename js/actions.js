@@ -1,6 +1,6 @@
 // State mutations used by views and forms (with undo where it matters).
-import { WORKOUT_TYPES, update, getState, uid, getActiveProfile, normSleepEntry, normBible } from './store.js';
-import { toggleReading, doneDates as bibleDoneDates } from './bibleLogic.js';
+import { WORKOUT_TYPES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay } from './store.js';
+import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks } from './bibleLogic.js';
 import { deleteFiles, copyFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { toast, haptic, choose } from './ui.js';
@@ -665,7 +665,7 @@ function syncBibleLog(s, hid, touched = []) {
     }
   }
 }
-const bibleTickDates = (prog) => new Set(Object.values(prog).flat().filter(Boolean));
+const bibleTickDates = (prog) => new Set(Object.values(prog).filter(Array.isArray).flat().filter(Boolean)); // `{ legacy }` wrappers (no plan yet) are skipped
 
 /** Tap a passage on plan day n (viewed on calendar day k): tick it (stamped k) or clear the tick. */
 export function toggleBibleReading(hid, n, idx, k) {
@@ -698,7 +698,42 @@ export function saveBibleSettings(hid, { plan, start, mode }) {
     // A plan habit is a plain check-off habit and is never linked to workouts.
     hb.goal = { type: 'check', target: 1, unit: '' }; delete hb.targets;
     clearAutoChecks(s, hid); unlinkWorkoutHabit(s, hid);
+    // Ticks kept from before schema 12 (one per passage) wait as `{ legacy }` while a habit has no plan: expand them with this plan now,
+    // or they would be read as chapter rows and the history logged from them would be lost.
+    const days = s.bible[hid];
+    if (days) {
+      for (const [n, v] of Object.entries(days)) {
+        if (!v || !Array.isArray(v.legacy)) continue;
+        const rows = normBibleDay(expandLegacyTicks(b.plan, Number(n), normBibleDay(v.legacy) || []));
+        if (rows) days[n] = rows; else delete days[n];
+      }
+      if (!Object.keys(days).length) delete s.bible[hid];
+    }
     syncBibleLog(s, hid, bibleTickDates(s.bible[hid] || {}));
+  });
+}
+
+/**
+ * Add a reading plan to a habit that has none (#91). It forces check-off, clears workout auto-checks, unlinks the workout link and
+ * rewrites the day logs from the ticks, so everything it touches is kept for an Undo (restored per day, so later edits stay).
+ */
+export function addBiblePlan(hid, b) {
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  if (!hb || hb.bible) { saveBibleSettings(hid, b); return; }
+  const snap = JSON.parse(JSON.stringify({ habit: hb, logs: st.logs[hid] || null, auto: st.autoHabit[hid] || null, bible: st.bible[hid] || null, wh: st.settings.workoutHabit }));
+  saveBibleSettings(hid, b);
+  toast(`Reading plan added to “${hb.name}”`, {
+    action: 'Undo',
+    onAction: () => update((s) => {
+      const i = s.habits.findIndex((x) => x.id === hid);
+      if (i < 0) return;
+      s.habits[i] = { ...snap.habit, updatedAt: Date.now() };
+      if (snap.logs) s.logs[hid] = { ...snap.logs, ...(s.logs[hid] || {}) };
+      if (snap.auto) s.autoHabit[hid] = { ...snap.auto, ...(s.autoHabit[hid] || {}) };
+      if (snap.bible) s.bible[hid] = { ...(s.bible[hid] || {}), ...snap.bible }; else if (s.bible[hid] && !Object.keys(s.bible[hid]).length) delete s.bible[hid];
+      if (snap.wh?.habitId === hid && !s.settings.workoutHabit?.habitId) s.settings.workoutHabit = snap.wh;
+    }),
   });
 }
 

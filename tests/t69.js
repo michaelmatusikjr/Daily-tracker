@@ -115,7 +115,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
         impNew: imp({ habitId: 'a', types: ['bodyweight'] }), impOld: imp({ habitIds: ['b', 'a'], filter: 'cardio' }) };
     });
     assert(r.nw === '{"habitId":"hc","types":["cardio"]}', 'D1 sync validation: the new shape: ' + r.nw);
-    assert(r.old === '{"habitId":"hc","types":["strength"]}' && r.older === '{"habitId":"h2","types":["cardio"]}', 'D2 sync validation: both old shapes convert: ' + r.old + ' ' + r.older);
+    assert(r.old === '{"habitIds":["hc","h2"],"types":["strength"]}' && r.older === '{"habitId":"h2","types":["cardio"]}', 'D2 sync validation: both old shapes convert: ' + r.old + ' ' + r.older);
     assert(r.junk === '{"habitId":null,"types":["strength","bodyweight","cardio"]}' && r.bad === false, 'D3 junk falls back safely; a non-object is rejected: ' + r.junk);
     assert(r.impNew === '{"habitId":"a","types":["bodyweight"]}' && r.impOld === '{"habitId":"b","types":["cardio"]}', 'D4 import accepts both shapes: ' + r.impNew + ' ' + r.impOld);
     await ctx.close();
@@ -155,7 +155,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     const { ctx, p } = await open(browser, { data });
     let s = await stored(p);
     assert(s.version === 12 && JSON.stringify(s.bible.hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F1 a ticked old passage ticks all its chapters: ' + JSON.stringify(s.bible.hb));
-    assert(!s.bible.hb[3] && JSON.stringify(s.bible.hn[5]) === '["2026-11-03"]', 'F2 unticked stays unticked (dropped); a habit with no plan keeps its ticks as they are');
+    assert(!s.bible.hb[3] && JSON.stringify(s.bible.hn[5]) === '{"legacy":["2026-11-03"]}', 'F2 unticked stays unticked (dropped); a habit with no plan keeps its per-passage ticks marked as such');
     assert(s.logs.hb['2026-11-02'] === 1, 'F3 the log is kept');
     const idem = await p.evaluate(async () => { const S = await import('./js/store.js'); const st = JSON.parse(JSON.stringify(S.getState())); return [JSON.stringify(S.normalize(st).bible), JSON.stringify(S.normalize(S.normalize(st)).bible)]; });
     assert(idem[0] === idem[1] && JSON.stringify(JSON.parse(idem[0]).hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F4 normalize is idempotent (ticks not expanded twice)');
@@ -214,6 +214,50 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     s = await stored(o2.p);
     assert(s.habits[0].bible?.plan === 'canonical', 'G7 saving the form keeps the new plan');
     await o2.ctx.close();
+  }
+
+  // ===== H. QA fixes: F1 per-passage ticks of a plan-less habit, F3 Undo / form Cancel, F5 list-shaped sync record =====
+  {
+    const data1 = base({ habits: [habit('hn', 'Bible reading', {})], settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false },
+      bible: { hn: { 1: ['2026-11-01'] } }, logs: { hn: { '2026-11-01': 1, '2026-11-05': 1 } } });
+    data1.version = 11;
+    const { ctx, p } = await open(browser, { data: data1 });
+    let s = await stored(p);
+    assert(JSON.stringify(s.bible.hn[1]) === '{"legacy":["2026-11-01"]}', 'H1 a plan-less habit keeps its old ticks marked as per-passage: ' + JSON.stringify(s.bible.hn));
+    await p.evaluate(async () => (await import('./js/actions.js')).addBiblePlan('hn', { plan: 'canonical', start: '2026-11-01', mode: 'any' }));
+    s = await stored(p);
+    assert(JSON.stringify(s.bible.hn[1]) === '["2026-11-01","2026-11-01","2026-11-01"]' && s.logs.hn['2026-11-01'] === 1, 'H2 adding a plan later expands the old ticks and keeps the day logged: ' + JSON.stringify([s.bible.hn, s.logs.hn]));
+    assert(s.logs.hn['2026-11-05'] === 1, 'H3 other history days are kept');
+    await p.click('.toast-action'); await p.waitForTimeout(300);
+    s = await stored(p);
+    assert(!s.habits[0].bible && s.logs.hn['2026-11-01'] === 1 && s.logs.hn['2026-11-05'] === 1 && JSON.stringify(s.bible.hn[1]) === '{"legacy":["2026-11-01"]}', 'H4 Undo takes the plan off again and restores the ticks and logs: ' + JSON.stringify([s.habits[0].bible, s.bible.hn]));
+    await ctx.close();
+    // Cancel leaves the habit alone; archived habits offer nothing
+    const o2 = await open(browser, { data: base({ habits: [habit('hn', 'Daily Bible', { goal: { type: 'count', target: 3, unit: '' } }), habit('ha', 'Bible study', { archived: true })] }) });
+    await go(o2.p, '#habit/hn');
+    await o2.p.click('[aria-label="Edit habit"]'); await o2.p.waitForTimeout(400);
+    await o2.p.click('#bible-form-add'); await o2.p.waitForTimeout(400);
+    await o2.p.click('.bible-plan-row[data-plan="canonical"]'); await o2.p.waitForTimeout(100);
+    await o2.p.locator('.sheet .btn.primary').last().click(); await o2.p.waitForTimeout(400);
+    s = await stored(o2.p);
+    assert(!s.habits.find((x) => x.id === 'hn').bible, 'H5 in the edit form the plan is not saved until Save');
+    await o2.p.keyboard.press('Escape'); await o2.p.waitForTimeout(400);
+    s = await stored(o2.p);
+    assert(!s.habits.find((x) => x.id === 'hn').bible && s.habits.find((x) => x.id === 'hn').goal.type === 'count', 'H6 Cancel leaves the habit as it was');
+    await o2.p.evaluate(async () => { const F = await import('./js/forms.js'); const S = await import('./js/store.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'ha')); });
+    await o2.p.waitForTimeout(400);
+    assert(await o2.p.locator('#bible-form-add').count() === 0, 'H7 an archived habit is not offered a plan in the form');
+    await o2.ctx.close();
+    // F5: a list-shaped record from a 1.24.0 device keeps the first habit that exists
+    const o3 = await open(browser, { data: wk({ habits: hx() }) });
+    const r = await o3.p.evaluate(async () => {
+      const Y = await import('./js/sync.js'); const S = await import('./js/store.js');
+      const v = Y.validateValue({ pid: 'p', kind: 'set', id: 'workoutHabit' }, { habitIds: ['gone', 'h3', 'h2'], filter: 'cardio' }, 11).v;
+      const st = JSON.parse(JSON.stringify(S.getState())); st.settings.workoutHabit = v;
+      return { v, after: S.normalize(st).settings.workoutHabit };
+    });
+    assert(Array.isArray(r.v.habitIds) && r.after.habitId === 'h2' && JSON.stringify(r.after.types) === '["cardio"]', 'H8 a list-shaped sync record resolves to the first usable habit (not a missing or count habit): ' + JSON.stringify(r));
+    await o3.ctx.close();
   }
 
   await browser.close();
