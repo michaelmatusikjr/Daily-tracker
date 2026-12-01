@@ -56,10 +56,10 @@ function baseDay(bible, prog, s, k) {
 }
 
 /** The plan sheet: today's readings (each passage its own line with the habit check marker), behind-by-N, "Show me the next day's readings". */
-export function openBiblePlan(hid, k = todayKey()) {
+export function openBiblePlan(hid, k = todayKey(), { show = null } = {}) {
   const first = getState().habits.find((x) => x.id === hid);
   if (!first?.bible) return null;
-  let shown = null; // the plan day on screen; null = the day the plan is on (see baseDay)
+  let shown = show; // the plan day on screen; null = the day the plan is on (see baseDay)
   const body = h('div.bible-sheet');
   const render = () => {
     const st = getState();
@@ -91,9 +91,10 @@ export function openBiblePlan(hid, k = todayKey()) {
           const label = formatRow(r);
           return h('li.bible-reading', { dataset: { idx: String(i) }, style: { '--c': hb.color } },
             h(`button.habit-check${done ? '.done' : ''}`, {
-              type: 'button', 'aria-pressed': String(done), disabled: !can, 'data-fk': 'br-' + i,
-              'aria-label': done ? `${label}: read. Tap to undo` : `Mark ${label} read`,
-              onclick: () => toggleBibleReading(hid, n, i, k),
+              type: 'button', 'aria-pressed': String(done), 'data-fk': 'br-' + i,
+              'aria-label': !can ? `Mark ${label} read today` : done ? `${label}: read. Tap to undo` : `Mark ${label} read`,
+              // A future day can't be completed: jump to today and tick the passage there instead.
+              onclick: () => (can ? toggleBibleReading(hid, n, i, k) : readOnToday(n, i)),
             }, icon('check', { size: 22 })),
             h('span.bible-ref', label));
         })));
@@ -110,6 +111,22 @@ export function openBiblePlan(hid, k = todayKey()) {
       !s.finished && n < len ? h('button.btn.secondary', { type: 'button', id: 'bible-tomorrow', onclick: () => { shown = n + 1; render(); } }, 'Show me the next day’s readings') : null,
       h('button.btn.ghost', { type: 'button', id: 'bible-settings', onclick: () => openBibleSetup({ name: hb.name, initial: hb.bible, onSave: (b) => saveBibleSettings(hid, b) }) }, icon('edit', { size: 16 }), 'Plan settings')));
     body.replaceChildren(...nodes);
+  };
+  /** Tapped a passage on a future day: switch the Today tab to today and open the plan there with that passage ticked. */
+  const readOnToday = (n, i) => {
+    sheet.close();
+    const t = todayKey();
+    const finish = () => {
+      const hb = getState().habits.find((x) => x.id === hid);
+      if (!hb?.bible) return;
+      if (!dayTicks(getState().bible[hid] || {}, hb.bible.plan, n)[i]) toggleBibleReading(hid, n, i, t);
+      openBiblePlan(hid, t, { show: n });
+    };
+    const onToday = ['', '#', '#today', '#calendar'].includes(location.hash);
+    if (onToday) { ctx.setDate(t); finish(); return; }
+    ctx.ui.date = t;
+    window.addEventListener('hashchange', () => setTimeout(finish, 0), { once: true }); // after the route change closes sheets
+    ctx.go('today');
   };
   const sheet = openSheet({
     title: 'Bible reading', cls: 'bible-plan', content: body,

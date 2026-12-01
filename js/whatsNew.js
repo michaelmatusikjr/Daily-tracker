@@ -23,6 +23,11 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.25.3', date: '2026-12-01',
+    items: [],
+    fixes: [
+      'Tapping a passage in the Bible plan on a future day now jumps to today and marks that passage read there.',
+    ] },
   { version: '1.25.2', date: '2026-12-01',
     items: [],
     fixes: [

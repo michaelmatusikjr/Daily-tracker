@@ -152,6 +152,10 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Done
 
+### 98. Bible plan: tapping a passage on a future day jumps to today (1.25.3)
+- **What:** On a future day the plan sheet's passage circles were disabled (habits can't be completed ahead). Tapping one now closes the sheet, switches the Today tab to today (navigating there from other tabs) and reopens the plan on that plan day with the passage ticked as read today; a passage already read stays read. `readOnToday` in `js/biblePlan.js`; `openBiblePlan(hid, k, { show })`. Tests: `tests/t73.js`.
+- **Done:** v1.25.3
+
 ### 97. Profile menu: a device-only profile opens Account instead of switching (1.25.2)
 - **What:** The "On this device only" label was its own button laid over the bottom of the row, so taps there opened Account. It is now a line inside the row's button, so the whole row switches profiles. Settings › Account & sync rows: Edit/Delete stay on the name line; the tag and "Sync to account" go on a small line below (`.acct-prof-local`). Tests: `tests/t72.js`; t39 B3 updated.
 - **Done:** v1.25.2
