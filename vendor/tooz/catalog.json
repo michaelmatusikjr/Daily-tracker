@@ -1,0 +1,602 @@
+{
+  "version": "1.2.0",
+  "animations": [
+    {
+      "name": "blink",
+      "category": "idle",
+      "desc": "Blinks (the automatic blink also runs all the time).",
+      "target": null,
+      "variants": [
+        "single",
+        "double",
+        "slow"
+      ]
+    },
+    {
+      "name": "lookAround",
+      "category": "idle",
+      "desc": "Looks around.",
+      "target": null,
+      "variants": [
+        "sides",
+        "up",
+        "atYou",
+        "behind"
+      ]
+    },
+    {
+      "name": "bored",
+      "category": "idle",
+      "desc": "Gets bored waiting.",
+      "target": null,
+      "variants": [
+        "sigh",
+        "drum",
+        "tapFoot",
+        "slump"
+      ]
+    },
+    {
+      "name": "yawn",
+      "category": "idle",
+      "desc": "Yawns, maybe stretches or nods off.",
+      "target": null,
+      "variants": [
+        "stretch",
+        "small",
+        "nodOff"
+      ]
+    },
+    {
+      "name": "sleep",
+      "category": "idle",
+      "desc": "Dozes with floating Z's. opts.ms sets how long.",
+      "target": null,
+      "variants": [
+        "doze",
+        "curl"
+      ]
+    },
+    {
+      "name": "distracted",
+      "category": "idle",
+      "desc": "Gets distracted by something.",
+      "target": null,
+      "variants": [
+        "butterfly",
+        "phone",
+        "yoyo",
+        "watch",
+        "coffee",
+        "read",
+        "ball",
+        "whistle",
+        "scratch"
+      ]
+    },
+    {
+      "name": "wave",
+      "category": "idle",
+      "desc": "Waves hello or goodbye.",
+      "target": null,
+      "variants": [
+        "hello",
+        "big",
+        "shy"
+      ]
+    },
+    {
+      "name": "celebrate",
+      "category": "idle",
+      "desc": "Celebrates (great after finishing a step).",
+      "target": null,
+      "variants": [
+        "confetti",
+        "jump",
+        "clap",
+        "dance",
+        "flip"
+      ]
+    },
+    {
+      "name": "think",
+      "category": "idle",
+      "desc": "Thinks; can end with an idea.",
+      "target": null,
+      "variants": [
+        "chin",
+        "idea",
+        "confused"
+      ]
+    },
+    {
+      "name": "react",
+      "category": "idle",
+      "desc": "Quick reactions: surprised, love, sad, oops.",
+      "target": null,
+      "variants": [
+        "surprised",
+        "love",
+        "sad",
+        "oops",
+        "proud"
+      ]
+    },
+    {
+      "name": "sitDown",
+      "category": "idle",
+      "desc": "Sits down (his resting pose) or stands up.",
+      "target": null,
+      "variants": [
+        "plop",
+        "stand"
+      ]
+    },
+    {
+      "name": "walk",
+      "category": "move",
+      "desc": "Walks to a place.",
+      "target": "where to go",
+      "variants": [
+        "waddle",
+        "sneak",
+        "march",
+        "run",
+        "away"
+      ]
+    },
+    {
+      "name": "jump",
+      "category": "move",
+      "desc": "Jumps to a place.",
+      "target": "where to land",
+      "variants": [
+        "hop",
+        "leap",
+        "flip",
+        "spring"
+      ]
+    },
+    {
+      "name": "crawl",
+      "category": "move",
+      "desc": "Crawls (good for squeezing under things).",
+      "target": "where to go",
+      "variants": [
+        "paws",
+        "belly"
+      ]
+    },
+    {
+      "name": "climb",
+      "category": "move",
+      "desc": "Gets up high: ladder, rope or balloon.",
+      "target": "where to get up to",
+      "variants": [
+        "ladder",
+        "balloon",
+        "spring"
+      ]
+    },
+    {
+      "name": "go",
+      "category": "move",
+      "desc": "Picks the best way there (walk, jump, ladder, parachute). opts.via forces one.",
+      "target": "where to go",
+      "variants": [
+        "auto"
+      ]
+    },
+    {
+      "name": "float",
+      "category": "move",
+      "desc": "Drifts down or across.",
+      "target": "where to drift to",
+      "variants": [
+        "parachute",
+        "umbrella",
+        "balloon"
+      ]
+    },
+    {
+      "name": "teleport",
+      "category": "move",
+      "desc": "Vanishes in a puff and reappears.",
+      "target": "where to appear",
+      "variants": [
+        "poof"
+      ]
+    },
+    {
+      "name": "enter",
+      "category": "enter",
+      "desc": "Comes onto the screen.",
+      "target": "where to end up",
+      "variants": [
+        "walkIn",
+        "runIn",
+        "parachute",
+        "drop",
+        "popUp",
+        "peekIn",
+        "poof",
+        "rope",
+        "balloon"
+      ]
+    },
+    {
+      "name": "exit",
+      "category": "exit",
+      "desc": "Leaves the screen. opts.to: \"left\" | \"right\".",
+      "target": null,
+      "variants": [
+        "walkOff",
+        "runOff",
+        "jumpDown",
+        "balloon",
+        "poof",
+        "dive",
+        "duckBehind"
+      ]
+    },
+    {
+      "name": "peek",
+      "category": "move",
+      "desc": "Hides behind something and peeks out.",
+      "target": "an element to peek out from behind",
+      "variants": [
+        "over",
+        "side"
+      ]
+    },
+    {
+      "name": "tap",
+      "category": "gesture",
+      "desc": "Taps something.",
+      "target": "what to tap",
+      "variants": [
+        "poke",
+        "stomp",
+        "stick"
+      ]
+    },
+    {
+      "name": "doubleTap",
+      "category": "gesture",
+      "desc": "Double-taps something.",
+      "target": "what to double-tap",
+      "variants": [
+        "poke",
+        "bounce",
+        "stick",
+        "drums"
+      ]
+    },
+    {
+      "name": "longPress",
+      "category": "gesture",
+      "desc": "Presses and holds (a ring fills while he holds).",
+      "target": "what to press and hold",
+      "variants": [
+        "press",
+        "sit",
+        "stick"
+      ]
+    },
+    {
+      "name": "drag",
+      "category": "gesture",
+      "desc": "Presses, holds and drags something somewhere.",
+      "target": "what to drag (opts.to: where to, or opts.dir)",
+      "variants": [
+        "push",
+        "rope",
+        "carry",
+        "chain"
+      ]
+    },
+    {
+      "name": "swipe",
+      "category": "gesture",
+      "desc": "Swipes something (a card, a row, a page).",
+      "target": "what to swipe (opts.dir: left/right/up/down)",
+      "variants": [
+        "paw",
+        "chain",
+        "backPush",
+        "kick",
+        "broom"
+      ]
+    },
+    {
+      "name": "scroll",
+      "category": "gesture",
+      "desc": "Scrolls a list or page.",
+      "target": "the scrolling area (opts.dir: up = swipe up to see more)",
+      "variants": [
+        "flick",
+        "treadmill",
+        "rope"
+      ]
+    },
+    {
+      "name": "pinch",
+      "category": "gesture",
+      "desc": "Pinches to zoom.",
+      "target": "what to zoom (opts.dir: out = zoom in, in = zoom out)",
+      "variants": [
+        "arms",
+        "stretch"
+      ]
+    },
+    {
+      "name": "type",
+      "category": "gesture",
+      "desc": "Types into a field (opts.text is typed into a fake caret overlay, not the real field).",
+      "target": "a text field",
+      "variants": [
+        "paws",
+        "stick"
+      ]
+    },
+    {
+      "name": "point",
+      "category": "point",
+      "desc": "Draws attention to something.",
+      "target": "what to point at (opts.say: a line to say while pointing)",
+      "variants": [
+        "paw",
+        "stick",
+        "magnifier",
+        "flashlight",
+        "sign",
+        "spotlight",
+        "megaphone"
+      ]
+    },
+    {
+      "name": "standOn",
+      "category": "interact",
+      "desc": "Gets on top of an element.",
+      "target": "an element to stand on",
+      "variants": [
+        "jump",
+        "climb",
+        "balloon"
+      ]
+    },
+    {
+      "name": "sitOn",
+      "category": "interact",
+      "desc": "Sits on the top edge of an element, feet dangling.",
+      "target": "an element to sit on the edge of",
+      "variants": [
+        "dangle",
+        "lounge"
+      ]
+    },
+    {
+      "name": "leanOn",
+      "category": "interact",
+      "desc": "Leans casually against the side of an element.",
+      "target": "an element to lean against",
+      "variants": [
+        "casual",
+        "tired"
+      ]
+    },
+    {
+      "name": "knock",
+      "category": "interact",
+      "desc": "Knocks on an element like a door, then listens.",
+      "target": "an element to knock on",
+      "variants": [
+        "door"
+      ]
+    },
+    {
+      "name": "lift",
+      "category": "interact",
+      "desc": "Lifts the edge of an element to look underneath.",
+      "target": "an element to lift a corner of",
+      "variants": [
+        "corner"
+      ]
+    },
+    {
+      "name": "hide",
+      "category": "interact",
+      "desc": "Hides behind an element; peeks out if opts.peek.",
+      "target": "an element (or word) to hide behind",
+      "variants": [
+        "duck"
+      ]
+    },
+    {
+      "name": "push",
+      "category": "interact",
+      "desc": "Shoves an element a little to show it moves.",
+      "target": "an element to shove",
+      "variants": [
+        "shove",
+        "shoulder"
+      ]
+    },
+    {
+      "name": "carry",
+      "category": "interact",
+      "desc": "Same as drag › carry: lifts something over his head and walks it over.",
+      "target": "an element to pick up and move (opts.to)",
+      "variants": [
+        "overhead"
+      ]
+    },
+    {
+      "name": "present",
+      "category": "point",
+      "desc": "Unveils a new feature with a flourish (great for “What’s new”).",
+      "target": "something new to show off",
+      "variants": [
+        "tada",
+        "curtain"
+      ]
+    },
+    {
+      "name": "reveal",
+      "category": "point",
+      "desc": "Moves out of the way of an element, then shows it off. Use after a gesture when he ends up on top of what was revealed.",
+      "target": "the element he should stop covering and show off (opts.say, opts.prefer: left/right/below/above)",
+      "variants": [
+        "stepAside",
+        "hopAside",
+        "oops",
+        "duck",
+        "poof",
+        "slideOff"
+      ]
+    },
+    {
+      "name": "highlight",
+      "category": "point",
+      "desc": "Draws an accent ring around an element while standing clear of it.",
+      "target": "what to circle",
+      "variants": [
+        "circle",
+        "pulse",
+        "arrows"
+      ]
+    }
+  ],
+  "props": [
+    {
+      "name": "stick",
+      "kind": "held",
+      "label": "Pointer stick"
+    },
+    {
+      "name": "broom",
+      "kind": "held",
+      "label": "Broom"
+    },
+    {
+      "name": "drumstick",
+      "kind": "held",
+      "label": "Drumstick"
+    },
+    {
+      "name": "hook",
+      "kind": "held",
+      "label": "Chain hook (in paw)"
+    },
+    {
+      "name": "balloon",
+      "kind": "held",
+      "label": "Balloon"
+    },
+    {
+      "name": "umbrella",
+      "kind": "held",
+      "label": "Umbrella"
+    },
+    {
+      "name": "mug",
+      "kind": "held",
+      "label": "Mug"
+    },
+    {
+      "name": "watch",
+      "kind": "held",
+      "label": "Pocket watch"
+    },
+    {
+      "name": "sign",
+      "kind": "held",
+      "label": "Sign (with text)"
+    },
+    {
+      "name": "megaphone",
+      "kind": "held",
+      "label": "Megaphone"
+    },
+    {
+      "name": "phone",
+      "kind": "held",
+      "label": "Tiny phone"
+    },
+    {
+      "name": "book",
+      "kind": "held",
+      "label": "Book"
+    },
+    {
+      "name": "magnifier",
+      "kind": "held",
+      "label": "Magnifying glass"
+    },
+    {
+      "name": "flashlight",
+      "kind": "held",
+      "label": "Flashlight"
+    },
+    {
+      "name": "yoyo",
+      "kind": "held",
+      "label": "Yo-yo"
+    },
+    {
+      "name": "confettiPopper",
+      "kind": "held",
+      "label": "Party popper"
+    },
+    {
+      "name": "parachute",
+      "kind": "body",
+      "label": "Parachute"
+    },
+    {
+      "name": "partyHat",
+      "kind": "body",
+      "label": "Party hat"
+    },
+    {
+      "name": "sunglasses",
+      "kind": "body",
+      "label": "Sunglasses"
+    },
+    {
+      "name": "headlamp",
+      "kind": "body",
+      "label": "Headlamp"
+    },
+    {
+      "name": "ladder",
+      "kind": "world",
+      "label": "Ladder"
+    },
+    {
+      "name": "spring",
+      "kind": "world",
+      "label": "Spring pad"
+    },
+    {
+      "name": "ball",
+      "kind": "world",
+      "label": "Ball"
+    },
+    {
+      "name": "butterfly",
+      "kind": "world",
+      "label": "Butterfly"
+    },
+    {
+      "name": "trampoline",
+      "kind": "world",
+      "label": "Trampoline"
+    },
+    {
+      "name": "box",
+      "kind": "world",
+      "label": "Step box"
+    }
+  ]
+}

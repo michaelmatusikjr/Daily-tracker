@@ -2077,3 +2077,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .wn-card.active .snip-faceid .snip-fbtn { animation: snipGPress 3.2s ease-in-out infinite; }
 .wn-card.active .snip-faceid .snip-unlock { animation: snipGIn2 3.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .wn-card.active .snip-faceid .snip-fbtn, .wn-card.active .snip-faceid .snip-unlock { animation: none; } }
+/* 1.26.0: Tooz the bear */
+.snip-tooz { display: flex; align-items: center; justify-content: center; }
+.wn-showme { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: var(--s3, 12px); }
+.wn-rel-list .wn-showme { display: flex; margin-top: 6px; }

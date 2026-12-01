@@ -152,6 +152,11 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Done
 
+### 100. Tooz the bear in What's new (1.26.0)
+- **What:** Tooz (animated bear from tooz-kit, vendored in `vendor/tooz/`) acts out gestures on the real app screen. A release item can carry an optional `tooz` function (returns Tour steps, a function so targets are looked up when it runs). Its card in the What's new tour, and its row in Settings › What's new, get a "Show me" button.
+- **Decided (user, 2026-12-01):** Tooz never starts on his own; only "Show me" starts him. "Show me" closes the tour or sheet, goes to Today (today's date), waits ~400 ms, loads `../vendor/tooz/tooz.js` by dynamic import (relative, so the GitHub Pages sub-path works) and runs `Tooz.tour(item.tooz(), { id: 'dt-whatsnew-<version>', once: false, size: 96 })`. Steps whose target is missing are dropped. Gestures are acted out only; Tooz never changes data. Tooz follows `--accent`. The module is in the service-worker precache (`./vendor/tooz/tooz.js`). The 1.26.0 card "Meet Tooz" has a portrait snip (`SNIPS.tooz`, shows nothing if the import fails). Skill: `.claude/skills/tooz-walkthrough/`. Test: `tests/t75.js` (stepped Tooz clock).
+- **Done:** v1.26.0
+
 ### 99. Bible plan starting in the future: a plain habit until then; setup order (1.25.4)
 - **What:** Before `bible.start` the habit is a plain check-off habit (circle, no plan line; `planOn(hb, k)` in `js/bibleLogic.js`, used by `habitControl`, `setHabitValue`, `resetHabitDay` and the Today row). The plan button appears from the start date. A future-day passage tap before the plan has started shows "Your reading plan starts …" instead of ticking. Setup sheet order: counts as done when → start date → plans. Tests: `tests/t74.js`.
 - **Done:** v1.25.4
