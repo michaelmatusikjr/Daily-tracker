@@ -290,7 +290,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     // ===== Workout → habit link =====
     const hv = async (d) => { const s = await stored(p); return [s.logs.hx?.[d] || 0, !!s.autoHabit.hx?.[d]]; };
     await go(p, '#settings/all');
-    await p.click('.set-check[data-habit="hx"]'); await p.waitForTimeout(200);
+    await p.click('.set-pick[data-habit="hx"]'); await p.waitForTimeout(200);
     assert(JSON.stringify((await stored(p)).settings.workoutHabit.habitIds) === '["hx"]', 'L0 link set in Settings');
     await logWorkout(p, { name: 'Walk', time: '20' });
     assert(JSON.stringify(await hv('2026-11-12')) === '[1,true]', 'L1 logging checks the habit (auto)');

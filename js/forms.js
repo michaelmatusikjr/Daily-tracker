@@ -664,16 +664,20 @@ export function openHabitForm(habit) {
     if (warnActive()) ensureReminderPermission().then(habitNotice.refresh);
   });
   const err = h('p.form-error', { role: 'alert' });
+  // A plan habit is always check-off: the Goal field is hidden while a plan is attached (F2).
+  const goalField = groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).');
   // A Bible reading-plan habit (#75): its plan is changed in the plan sheet; here it can be opened or taken off.
   let keepBible = !!habit?.bible;
   const bibleField = habit?.bible ? (() => {
     const box = h('div.bible-form-row');
-    const draw = () => box.replaceChildren(keepBible
+    let draw = () => box.replaceChildren(keepBible
       ? h('div.set-row', h('div.set-text', h('span.set-label', planById(habit.bible.plan)?.name || 'Reading plan'), h('span.set-desc', 'This habit has a plan button instead of a circle.')),
         h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'bible-form-settings', onclick: () => openBibleSetup({ name: habit.name, initial: habit.bible, onSave: (b) => saveBibleSettings(habit.id, b) }) }, 'Plan settings'),
           h('button.btn.danger-ghost.small', { type: 'button', id: 'bible-form-remove', onclick: () => { keepBible = false; draw(); } }, 'Remove plan')))
       : h('p.set-desc', 'The plan will be removed when you save; the habit becomes a plain check-off habit. Your reading progress is kept.',
         h('button.link-btn', { type: 'button', onclick: () => { keepBible = true; draw(); } }, ' Keep it')));
+    const origDraw = draw;
+    draw = () => { origDraw(); goalField.hidden = keepBible; };
     draw();
     return groupField('Reading plan', box);
   })() : null;
@@ -686,7 +690,7 @@ export function openHabitForm(habit) {
     groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), h('div.icon-adjust-row', adjustBtn, imageToggle), imgRow, imagePanel)),
     groupField('Color', colors),
     schedField,
-    groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).'),
+    goalField,
     completeByField,
     warnField,
     habitNotice.el,
@@ -714,7 +718,8 @@ export function openHabitForm(habit) {
     }
     if ((data.target && warnActive()) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     if (!isNew) data.id = habit.id;
-    if (keepBible && habit?.bible) data.bible = habit.bible;
+    const curBible = isNew ? null : getState().habits.find((x) => x.id === habit.id)?.bible;
+    if (keepBible && curBible) { data.bible = curBible; data.goal = { type: 'check', target: 1, unit: '' }; data.targets = undefined; }
     const savedId = saveHabit(data);
     sheet.close();
     // A new habit that looks like Bible reading: offer a reading plan (#75).

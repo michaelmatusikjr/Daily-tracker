@@ -227,10 +227,10 @@ export function taskEndTime(t) {
 // ---------- Habits ----------
 export const activeHabits = (state) => state.habits.filter((h) => !h.archived).sort((a, b) => a.order - b.order);
 
-export const habitTarget = (h) => (h.goal?.type === 'count' ? Math.max(1, h.goal.target || 1) : 1);
+export const habitTarget = (h) => (h.goal?.type === 'count' && !h.bible ? Math.max(1, h.goal.target || 1) : 1);
 export const habitVal = (state, h, k) => state.logs[h.id]?.[k] || 0;
 /** A "no goal" habit (#47) only records when something happens: no target, streak, "missed" or completion. */
-export const isNoGoal = (h) => h?.goal?.type === 'none';
+export const isNoGoal = (h) => h?.goal?.type === 'none' && !h.bible; // a plan habit is always check-off
 export const habitDone = (state, h, k) => !isNoGoal(h) && habitVal(state, h, k) >= habitTarget(h);
 export const isHabitMissed = (state, h, k) => !isNoGoal(h) && !!h.missed?.[k] && !habitDone(state, h, k);
 

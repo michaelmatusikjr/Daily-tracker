@@ -191,6 +191,40 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await ctx.close();
   }
 
+  // ===== H. QA fixes: plan habits are check-off, workout link survives sync, mood-only records, ticks kept =====
+  {
+    const { ctx, p } = await open(browser, { data: seed(habit('hc', 'Bible count', { goal: { type: 'count', target: 3, unit: 'ch' }, target: '09:00', targets: ['09:00', '10:00', '11:00'] }), { settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false, workoutHabit: { habitIds: ['hc', 'h2'], filter: 'cardio' } } }), expandMc: true });
+    const r = await p.evaluate(async (TODAY) => {
+      const A = await import('./js/actions.js'); const S = await import('./js/store.js'); const L = await import('./js/logic.js'); const B = await import('./js/bibleLogic.js'); const Y = await import('./js/sync.js');
+      A.saveBibleSettings('hc', { plan: 'canonical', start: TODAY, mode: 'any' });
+      A.toggleBibleReading('hc', 1, 0, TODAY);
+      const st = S.getState(); const hb = st.habits.find((x) => x.id === 'hc');
+      const wl = st.settings.workoutHabit.habitIds.join();
+      // ticks kept when a plan day's stored array is longer than the plan's readings (switching plans back and forth)
+      const kept = B.toggleReading({ 1: [TODAY, null, TODAY] }, 'canonical', 1, 0, TODAY);
+      const early = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, {}, TODAY);
+      const early1 = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, B.toggleReading({}, 'canonical', 1, 0, TODAY), TODAY);
+      // sync: the workout link survives validation and normalize; a mood-only journal record becomes a tombstone
+      const wh = Y.validateValue({ pid: 'p', kind: 'set', id: 'workoutHabit' }, { habitIds: ['hc', 'h2', 'bad id!'], filter: 'zzz' }, 11);
+      const legacy = Y.validateValue({ pid: 'p', kind: 'set', id: 'workoutHabit' }, { habitId: 'h2', filter: 'cardio' }, 10);
+      const mood = Y.validateValue({ pid: 'p', kind: 'journal', date: '2026-11-10' }, { mood: 4, note: '' }, 10);
+      const moodNote = Y.validateValue({ pid: 'p', kind: 'journal', date: '2026-11-10' }, { mood: 4, note: 'hi' }, 10);
+      const after = S.normalize({ version: 11, settings: { workoutHabit: wh.v }, habits: [{ id: 'h2', name: 'Water' }, { id: 'h3', name: 'Move' }], tasks: [] }).settings.workoutHabit;
+      return { goal: hb.goal.type, targets: hb.targets, done: L.habitVal(st, hb, TODAY) >= L.habitTarget(hb), nogoal: L.isNoGoal({ ...hb, goal: { type: 'none' } }), wl, kept: kept[1], early: early.delta, early1: early1.delta, wh: wh.v, legacy: legacy.v, mood, moodNote: !!moodNote.v, after };
+    }, TODAY);
+    assert(r.goal === 'check' && r.targets === undefined && r.done && !r.nogoal, 'H1 a plan habit is always check-off (a count habit becomes one) and counts as done: ' + JSON.stringify([r.goal, r.targets, r.done, r.nogoal]));
+    assert(r.wl === 'h2', 'H2 attaching a plan unlinks it from the workout link: ' + r.wl);
+    assert(JSON.stringify(r.kept) === JSON.stringify([null, null, TODAY]), 'H3 un-ticking keeps the tail of a longer stored array: ' + JSON.stringify(r.kept));
+    assert(r.early === 0 && r.early1 === -1, 'H4 before the start date: nothing behind; reading ahead is 1 ahead at once: ' + r.early + '/' + r.early1);
+    assert(JSON.stringify(r.wh) === '{"habitIds":["hc","h2"],"filter":"any"}' && JSON.stringify(r.legacy) === '{"habitIds":["h2"],"filter":"cardio"}', 'H5 a remote workoutHabit record keeps its habit ids (shape check only): ' + JSON.stringify(r.wh));
+    assert(JSON.stringify(r.after.habitIds) === '["h2"]', 'H6 normalize() drops ids of habits that do not exist: ' + JSON.stringify(r.after));
+    assert(r.mood.ok && r.mood.v === null && r.moodNote, 'H7 a mood-only journal record from an older app is a tombstone (sync settles); one with a note is kept');
+    await p.evaluate(async () => { const F = await import('./js/forms.js'); const S = await import('./js/store.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'hc')); });
+    await p.waitForTimeout(500);
+    assert(await p.locator('.sheet .field[aria-label="Goal"]').isHidden(), 'H8 the habit form hides Goal while a plan is attached');
+    await ctx.close();
+  }
+
   await browser.close();
   finish('t65');
 })();

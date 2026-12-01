@@ -249,7 +249,7 @@ const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() 
     const ctx = await context(browser, { seed: { [IDX]: JSON.stringify({ version: 1, activeId: 'p', profiles: [meta('p', 'Me')] }), [dk('p')]: JSON.stringify(data) } });
     const p = await page(ctx);
     await go(p, '#settings/all');
-    await p.click('.set-check[data-habit="hA"]'); await p.waitForTimeout(200); await p.click('.set-check[data-habit="hB"]'); await p.waitForTimeout(200);
+    await p.click('.set-pick[data-habit="hA"]'); await p.waitForTimeout(200); await p.click('.set-pick[data-habit="hB"]'); await p.waitForTimeout(200);
     let s = await active(p);
     assert(!s.logs.hA['2026-11-10'] && s.logs.hA['2026-11-09'] === 1 && !s.autoHabit.hA, '8 changing the linked habit removes the old habit’s auto checks only');
     // Cardio-only filter, then Plank becomes cardio → re-sync checks hB on its date

@@ -57,7 +57,7 @@ const openReal = (browser, data, hash = '') => open(browser, { data, clock: fals
       return { keys: [...new Set(occ.map((o) => o.key.split(':dr:')[1].split(':')[0]))].sort(), n: occ.length, ids: rules.map((x) => x.id.split(':dr:')[1]).sort(), kinds: [...new Set(rules.map((x) => x.kind))], urls: [...new Set(rules.map((x) => x.url))], times: Object.fromEntries(rules.map((x) => [x.id.split(':dr:')[1], x.time])), skip: rules2[0].skipDates.includes(today) };
     }, TODAY);
     assert(r.keys.join() === 'jr,sr' && r.n >= 4, 'B8 local reminder occurrences for both: ' + JSON.stringify(r.keys) + ' ' + r.n);
-    assert(r.ids.join() === 'jr,sr' && r.kinds.join() === 'task' && r.urls.join() === './#journal' && r.times.jr === '20:30' && r.times.sr === '07:30', 'B9 closed-app rules for both at their times: ' + JSON.stringify(r));
+    assert(r.ids.join() === 'jr,sr' && r.kinds.join() === 'task' && r.urls.every((u) => /^\.\/#open\/journal\/p\/(jr|sr)\/\{date\}$/.test(u)) && r.times.jr === '20:30' && r.times.sr === '07:30', 'B9 closed-app rules for both at their times: ' + JSON.stringify(r));
     assert(r.skip, 'B10 a day that already has a journal entry is skipped in the push rule');
     await ctx.close();
   }

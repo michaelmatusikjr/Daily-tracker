@@ -242,11 +242,20 @@ export function validateValue(p, v, sv) {
       case 'auto': return v === true ? { ok: true, v: true } : { ok: false };
       case 'journal': {
         const j = migrate({ version, journal: { [p.date]: v } }).journal[p.date];
+        // An older app's mood-only entry has nothing left once the mood is gone: treat it as deleted so sync settles.
+        if (!j && version < 11) return { ok: true, v: null };
         return j ? { ok: true, v: j } : { ok: false };
       }
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'bible': { const e = normBibleDay(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'set': {
+        if (p.id === 'workoutHabit') {
+          // Shape only: whether the habits exist is checked by normalize() after the records are applied (no habits are known here).
+          if (!isObj(v)) return { ok: false };
+          const ids = Array.isArray(v.habitIds) ? v.habitIds : typeof v.habitId === 'string' ? [v.habitId] : [];
+          const habitIds = [...new Set(ids.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x)))].slice(0, 50);
+          return { ok: true, v: { habitIds, filter: ['strength', 'bodyweight', 'cardio'].includes(v.filter) ? v.filter : 'any' } };
+        }
         if (DEVICE_ONLY_SETTINGS.has(p.id) || !(p.id in defaultSettings())) return { ok: false };
         const s = migrate({ version, settings: { [p.id]: v } }).settings[p.id];
         return s === undefined ? { ok: false } : { ok: true, v: s };

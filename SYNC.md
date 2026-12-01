@@ -47,7 +47,7 @@ A synced profile is flattened into records. Record keys (`k`), `<pid>` = profile
 | `<pid>/auto/<habitId>/<date>` | `true` |
 | `<pid>/journal/<date>` | journal entry (`{ note, updatedAt }`; a `mood` in an older record is dropped) |
 | `<pid>/sleep/<date>` | sleep entry `{ rating, asleep, woke, wakeups, skipped? }` (schema 11, 1.24.0) |
-| `<pid>/bible/<habitId>/<planDay>` | Bible-plan progress for one plan day: an array with the date each passage was ticked, or `null` (schema 11, 1.24.0). The plan itself is the habit's `bible` field, which travels in the habit record. |
+| `<pid>/bible/<habitId>/<planDay>` | Bible-plan progress for one plan day: an array with the date each passage was ticked, or `null` (schema 11, 1.24.0). The plan itself is the habit's `bible` field, which travels in the habit record. Each plan day is one record, so ticks made on the same plan day on two offline devices are last-write-wins (the later edit replaces the other's ticks); ticks on different plan days merge. |
 | `<pid>/set/<key>` | one top-level settings key (skip device-only keys: `notifications` and `onboarded`, `DEVICE_ONLY_SETTINGS` in `js/sync.js`) |
 | `acct/registerKey` | phase 2, account-level (not part of a profile): the reminders register key, a string (see "Register key") |
 
