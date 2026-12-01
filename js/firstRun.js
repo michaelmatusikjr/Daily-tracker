@@ -66,8 +66,7 @@ export function openFirstRunSetup({ onDone = null } = {}) {
         h('div.swatches', { role: 'radiogroup', 'aria-label': 'Accent color' }, ACCENTS.map((a) => h('button.swatch', {
           type: 'button', role: 'radio', 'aria-checked': String(st0().accent === a.id), 'aria-label': a.name, title: a.name, style: { '--c': a.color },
           onclick: (e) => { set('accent', a.id); e.currentTarget.parentElement.querySelectorAll('.swatch').forEach((x) => x.setAttribute('aria-checked', String(x === e.currentTarget))); },
-        })))];
-      } },
+        })))] },
   ];
 
   const title = h('h2.ob-title');

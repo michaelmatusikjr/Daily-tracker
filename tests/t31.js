@@ -114,7 +114,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     const { ctx, p } = await open(browser);
     await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(350);
     const t = await p.textContent('.journal-entry');
-    assert(t.includes('Quiet day with <b>bold</b> plans') && t.includes('🙂'), 'B1 yesterday’s entry shown read-only (HTML shown as text)');
+    assert(t.includes('Quiet day with <b>bold</b> plans'), 'B1 yesterday’s entry shown read-only (HTML shown as text)');
     assert(await p.locator('.journal-entry b').count() === 0, 'B2 note text is never parsed as HTML');
     await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(350);
     assert(await p.locator('.journal-entry').count() === 0, 'B3 a day without an entry shows nothing');
@@ -148,9 +148,9 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     await hold(p, cdp, '.journal-item[data-date="2026-10-02"] .journal-open');
     assert((await menuItems(p)).join('|') === 'Edit|Delete', 'C11 long-press menu on a row');
     await pick(p, 'Delete');
-    assert(!(await stored(p)).journal['2026-10-02'] && await p.locator('.journal-item').count() === 3, 'C12 delete removes the row');
+    assert(!(await stored(p)).journal['2026-10-02'] && await p.locator('.journal-item').count() === 2, 'C12 delete removes the row');
     await undo(p);
-    assert((await stored(p)).journal['2026-10-02']?.note === 'Rainy morning' && await p.locator('.journal-item').count() === 4, 'C13 Undo restores it');
+    assert((await stored(p)).journal['2026-10-02']?.note === 'Rainy morning' && await p.locator('.journal-item').count() === 3, 'C13 Undo restores it');
     // + on the Journal tab adds an entry for today
     await p.click('.fab'); await p.waitForTimeout(350);
     assert(await p.locator('.sheet textarea').count() === 1 && (await p.textContent('.sheet-title')).includes('Nov 18'), 'C14 + on Journal opens a journal sheet for today');

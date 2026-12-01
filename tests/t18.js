@@ -125,8 +125,8 @@ const openForm = async (p, id) => {
   await go(p, '#habits'); await p.click('[role=tab]:has-text("Stats")'); await p.waitForTimeout(250);
   assert(await p.locator('.rate-row:has-text("Stretch") img.habit-img').count() === 1 && await p.locator('.stat-sub img.habit-img').count() === 1, 'R7 Habits › Stats list and longest-streak tile');
   await go(p, '#settings/all');
-  const opts = await p.$$eval('select[aria-label="Habit to check off when you log a workout"] option', (o) => o.map((x) => x.textContent));
-  assert(opts.includes('Stretch') && opts.includes('🦊 Water'), 'R8 workout-link select: text only (image icons left out)');
+  const opts = await p.$$eval('#wh-block .set-check .set-label', (o) => o.map((x) => x.textContent));
+  assert(opts.includes('Stretch') && opts.includes('🦊 Water'), 'R8 workout-link list: text only (image icons left out)');
   const titles = await p.evaluate(async () => {
     const N = await import('./js/notify.js'); const P = await import('./js/push.js');
     const occ = N.reminderOccurrences(Date.now() - 86400000, Date.now() + 3 * 86400000).filter((o) => o.key.includes(':hw:h2:')).map((o) => o.title);

@@ -234,12 +234,12 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     for (const v of ['v8', 'v9']) {
       const d = r[v];
       const [a, b, c, dd, e] = d.tasks;
-      assert(d.version === 10 && a.doneOn === '2026-11-12' && !('doneOn' in b) && !('doneOn' in c) && dd.lateOf.id === 'a' && dd.lateOf.date === '2026-11-11' && !('lateOf' in e), `E1 ${v}: doneOn / lateOf validated on import`);
+      assert(d.version === 11 && a.doneOn === '2026-11-12' && !('doneOn' in b) && !('doneOn' in c) && dd.lateOf.id === 'a' && dd.lateOf.date === '2026-11-11' && !('lateOf' in e), `E1 ${v}: doneOn / lateOf validated on import`);
       assert(d.habits[0].goal.type === 'none' && d.habits[0].target === '09:00' && d.habits[0].warn === 10 && d.habits[0].schedule.type === 'days' && d.habits[0].schedule.days.join() === '1' && d.habits[1].goal.type === 'check' && d.logs.h['2026-11-12'] === 3 && !d.logs.h['2026-11-13'], `E2 ${v}: no-goal habit kept with its schedule, time and warning (ignored while no goal), unknown goal types fall back, logs validated`);
     }
     // old data loads unchanged
     const same = await p.evaluate(async () => { const S = await import('./js/store.js'); const o = { version: 8, settings: {}, tasks: [{ id: 'q', title: 'Q', date: '2026-11-10', done: true, completedAt: 9 }], habits: [{ id: 'k', name: 'K', goal: { type: 'count', target: 4, unit: 'x' }, schedule: { type: 'days', days: [1, 3] }, target: '08:00', warn: 5 }], logs: { k: { '2026-11-10': 4 } } }; const d = S.migrate(o); return { t: d.tasks[0], h: d.habits[0], v: d.version }; });
-    assert(same.v === 10 && same.t.done && same.t.completedAt === 9 && !('doneOn' in same.t) && same.h.goal.type === 'count' && same.h.goal.target === 4 && same.h.target === '08:00' && same.h.warn === 5 && same.h.schedule.days.join() === '1,3', 'E3 version-8 data migrates unchanged');
+    assert(same.v === 11 && same.t.done && same.t.completedAt === 9 && !('doneOn' in same.t) && same.h.goal.type === 'count' && same.h.goal.target === 4 && same.h.target === '08:00' && same.h.warn === 5 && same.h.schedule.days.join() === '1,3', 'E3 version-8 data migrates unchanged');
     // sync records: the same normalizers accept the new shapes
     const rec = await p.evaluate(async () => { const S = await import('./js/store.js'); const n = S.normalizers; return Object.keys(n || {}); });
     assert(rec.length > 0, 'E4 the sync normalizers exist (' + rec.join(',') + ')');

@@ -155,7 +155,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     await p.reload(); await p.waitForTimeout(1500);
     assert(await p.locator('.ob-firstrun').count() === 0, 'C12 an existing (onboarded) profile never gets the form');
     const r = await p.evaluate(async () => { const F = await import('./js/firstRun.js'); const S = await import('./js/store.js'); let called = 0; F.runFirstSetup(() => { called++; }); const a = called; S.update((s) => { s.settings.onboarded = false; }); F.runFirstSetup(() => { called++; }); return { a, called, shown: !!document.querySelector('.ob-firstrun') }; });
-    assert(r.a === 1 && r.called === 1 && !r.shown, 'C13 a profile that already has data is skipped even when not onboarded (a sign-in that downloaded profiles)');
+    assert(r.a === 1 && r.called === 2 && !r.shown, 'C13 a profile that already has data is skipped even when not onboarded (a sign-in that downloaded profiles)');
     await ctx.close();
   }
 

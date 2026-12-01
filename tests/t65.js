@@ -69,7 +69,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await closeSheet(p);
     // The other ways to "complete" it open the plan instead
     await p.evaluate(async () => (await import('./js/actions.js')).setHabitValue('hb', '2026-11-18', 1)); await p.waitForTimeout(500);
-    assert(await p.locator('.sheet.bible-plan').count() === 1 && !(await stored(p)).logs.hb, 'B11 a plan habit can’t be checked off directly: its plan opens');
+    assert(await p.locator('.sheet.bible-plan').count() === 1 && !(await stored(p)).logs.hb?.[TODAY], 'B11 a plan habit can’t be checked off directly: its plan opens');
     await ctx.close();
   }
 
@@ -126,7 +126,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
 
   // ===== E. Plan settings, edit form (remove the plan), undo of delete =====
   {
-    const { ctx, p } = await open(browser, { data: seed(bibleHabit(), { bible: { hb: { 1: [TODAY] } }, logs: { hb: { [TODAY]: 1 } } }) });
+    const { ctx, p } = await open(browser, { data: seed(bibleHabit(), { bible: { hb: { 1: [TODAY] } }, logs: { hb: { [TODAY]: 1 } } }), expandMc: true });
     await openPlan(p);
     await p.click('#bible-settings'); await p.waitForTimeout(450);
     assert(await p.locator('.sheet.bible-setup .sheet-title:has-text("Reading plan")').count() === 1 && await p.getAttribute('.bible-plan-row[data-plan="canonical"]', 'aria-checked') === 'true', 'E1 plan settings open with the current plan');
@@ -156,7 +156,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
   // ===== G. Migration, import validation, sync records =====
   {
     const { ctx, p } = await open(browser, { data: seed() });
-    const r = await p.evaluate(async () => {
+    const r = await p.evaluate(async (TODAY) => {
       const S = await import('./js/store.js');
       const sync = await import('./js/sync.js');
       const old = S.validateImport({ version: 10, settings: { onboarded: true }, tasks: [], habits: [{ id: 'a', name: 'Old' }], journal: { '2026-11-10': { mood: 4, note: 'kept' }, '2026-11-11': { mood: 3, note: '' } } });
@@ -178,7 +178,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
         habits: Object.fromEntries(d.habits.map((x) => [x.id, x.bible || null])), bible: d.bible, sleep: d.sleep, keys, pk: pk.map((x) => x && x.kind + ':' + (x.day || x.date || '')), ok, badv, sl, slBad,
         exported: Object.keys(S.exportPayload().profiles[0].data),
       };
-    });
+    }, TODAY);
     assert(r.oldV === 11 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
     assert(r.journal['2026-11-10'].note === 'kept' && r.journal['2026-11-10'].mood === undefined && !r.journal['2026-11-11'], 'G2 old journal entries load (note kept, mood dropped; a mood-only entry has nothing left)');
     assert(r.habits.b.plan === 'chronological' && r.habits.b.mode === 'plan' && !r.habits.c && !r.habits.d && r.habits.e.mode === 'any' && !r.habits.f, 'G3 import keeps a valid plan; an unknown plan or bad date makes a plain habit; a bad mode becomes “any”: ' + JSON.stringify(r.habits));

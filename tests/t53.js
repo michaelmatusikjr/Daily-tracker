@@ -13,7 +13,7 @@ const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-t
   {
     const { ctx, p } = await open(browser, { data: base({ habits: [one()], logs: { h2: { '2026-11-17': 2 } } }) }); // schema 7, no targets
     const st = await stored(p);
-    assert(st.version === 10 && st.habits[0].target === '20:00' && !('targets' in st.habits[0]) && st.logs.h2['2026-11-17'] === 2, 'A1 schema 7 data upgrades to 10 and keeps the habit (one time for all)');
+    assert(st.version === 11 && st.habits[0].target === '20:00' && !('targets' in st.habits[0]) && st.logs.h2['2026-11-17'] === 2, 'A1 schema 7 data upgrades to 11 and keeps the habit (one time for all)');
     assert(st.settings.swipe.right.outer === 'missed' && st.settings.swipe.left.outer === 'complete', 'A2 swipe settings default in (v1.22 defaults)');
     const r = await p.evaluate(async () => {
       const S = await import('./js/store.js');

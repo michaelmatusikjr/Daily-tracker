@@ -16,9 +16,9 @@ const count = (p, sel) => p.locator(sel).count();
     const { ctx, p } = await open(browser, { data: seed() });
     await go(p, '#settings');
     const cats = await p.$$eval('.set-home .set-cat', (e) => e.map((x) => x.dataset.cat));
-    assert(cats.join() === 'general,today,reminders,weather,workouts,journal,account,profiles,data,advanced', 'A1 Settings home lists the categories: ' + cats.join());
+    assert(cats.join() === 'general,today,reminders,weather,workouts,journal,account,data,advanced', 'A1 Settings home lists the categories: ' + cats.join());
     assert(await count(p, '#set-home-account') === 1 && /Mick/.test(await p.textContent('#set-home-account')), 'A2 account card at the top shows the profile');
-    assert(await count(p, '.set-home .set-group') === 0 && /Daily Tracker 1\.23\.1/.test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
+    assert(await count(p, '.set-home .set-group') === 0 && /Daily Tracker 1\.24\.0/.test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
     assert((await p.textContent('.page-title')) === 'Settings' && /Back to Today/.test(await p.getAttribute('.head-back', 'aria-label')), 'A4 home title and back to Today');
     await shot(p, 'r4-settings-home');
     await p.click('.set-cat[data-cat="reminders"]'); await p.waitForTimeout(500);
@@ -27,7 +27,7 @@ const count = (p, sel) => p.locator(sel).count();
     await p.click('.head-back'); await p.waitForTimeout(500);
     assert((await p.evaluate(() => location.hash)) === '#settings' && await count(p, '.set-home') === 1, 'A7 back returns to the list');
     // where things live
-    const where = { general: ['.swatches[aria-label="Accent color"]', '#set-install', '#whatsnew-open'], today: ['.swipe-mock', '#set-habit-warn', 'input[aria-label="New category name"]'], weather: ['.segmented[aria-label="Temperature unit"]'], workouts: ['.segmented[aria-label="Weight unit"]', 'select[aria-label^="Habit to check off"]'], data: ['#set-storage', 'button:has-text("Export JSON")'], advanced: ['details.push-advanced', '#own-server-open'], profiles: ['.acct-prof', '#prof-add'], account: ['.acct-block'], journal: ['.set-note-card'] };
+    const where = { general: ['.swatches[aria-label="Accent color"]', '#set-install', '#whatsnew-open'], today: ['.swipe-mock', '#set-habit-warn', 'input[aria-label="New category name"]'], weather: ['.segmented[aria-label="Temperature unit"]'], workouts: ['.segmented[aria-label="Weight unit"]', '#wh-block', '#rec-strength'], data: ['#set-storage', 'button:has-text("Export JSON")'], advanced: ['details.push-advanced', '#own-server-open'], account: ['.acct-block', '.acct-prof', '#prof-add'], journal: ['button.switch[aria-label="Track my sleep"]'] };
     for (const [c, sels] of Object.entries(where)) {
       await go(p, '#settings/' + c);
       for (const s of sels) assert(await count(p, s) >= 1, `B1 ${c} page has ${s}`);
