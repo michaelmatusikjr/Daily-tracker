@@ -26,6 +26,7 @@ export const RELEASES = [
   { version: '1.25.0', date: '2026-12-01',
     items: [
       { kind: 'change', title: 'Sign in with Face ID', text: 'Face ID (or your phone’s fingerprint or face unlock) is now the first way to sign in. After you sign in with Google or a password, one tap turns it on. It unlocks your encrypted data on your devices, and your Apple devices share it through iCloud Keychain, so a new account with Google no longer needs a passphrase. The passphrase stays as a backup in Settings › Account & sync, and your recovery key still works.', snip: 'faceIdSignIn' },
+      { kind: 'feature', title: 'M’Cheyne and 90-day Bible plans', text: 'Robert Murray M’Cheyne’s calendar is now a reading plan: 4 readings a day, the Old Testament once and the New Testament and Psalms twice a year. It is the first choice when you add a plan. There is also a new Bible in 90 days plan: the whole Bible, about 13 chapters a day.', snip: 'biblePlan' },
     ],
     fixes: [
       'Checking off a habit when you log a workout is how you asked for it: you choose one habit, then tick which kinds of workout check it (strength, bodyweight, cardio). If you had linked several habits, the first one is kept.',

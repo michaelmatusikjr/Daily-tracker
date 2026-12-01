@@ -21,7 +21,8 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
     const before = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(await p.locator('.ob-whatsnew').count() === 1, `A1 tour shows after an update (seen=${pre})`);
     assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.25.0', 'A2 seen version recorded');
-    assert(await p.locator('.ob-whatsnew .wn-card').count() === 1, 'A3 v1.25.0: one item card (Sign in with Face ID), no fixes card');
+    const titles = await p.$$eval('.ob-whatsnew .wn-card h2, .ob-whatsnew .wn-card h3, .ob-whatsnew .wn-card .wn-title', (e) => e.map((x) => x.textContent));
+    assert(await p.locator('.ob-whatsnew .wn-card').count() === 3 && await p.locator('.ob-whatsnew .wn-card .wn-fixes').count() === 1 && await p.locator('.ob-whatsnew .wn-card .wn-fixes li').count() >= 4, 'A3 v1.25.0: two item cards (Sign in with Face ID, M’Cheyne and 90-day plans) and one Bug fixes card: ' + titles.join(' / '));
     if (pre === '1.19.0' && SHOTS) { await p.waitForTimeout(1800); await p.screenshot({ path: SHOTS + '/r1-whatsnew.png' }); }
     await p.click('.ob-whatsnew .ob-skip'); await p.waitForTimeout(400);
     assert(await p.locator('.ob-whatsnew').count() === 0, 'A5 skip closes the tour');

@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { todayKey, fmtDateShort, fmt } from './dates.js';
 import { PLANS, planById, formatRow } from './biblePlans.js';
-import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, PLAN_DAYS } from './bibleLogic.js';
+import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, planLength } from './bibleLogic.js';
 import { toggleBibleReading, saveBibleSettings } from './actions.js';
 import { ctx } from './ctx.js';
 
@@ -48,7 +48,7 @@ export function openBibleSetup({ name, initial = null, onSave, onSkip = null }) 
  */
 function baseDay(bible, prog, s, k) {
   const cur = prog[s.cursor];
-  if (s.finished) return PLAN_DAYS;
+  if (s.finished) return planLength(bible.plan);
   if (cur && cur.some(Boolean)) return s.cursor;
   let last = 0;
   for (const n of Object.keys(prog)) if (completedOn(prog, bible.plan, Number(n)) === k) last = Math.max(last, Number(n));
@@ -69,14 +69,15 @@ export function openBiblePlan(hid, k = todayKey()) {
     const prog = st.bible[hid] || {};
     const s = planStatus(hb.bible, prog, k);
     const base = baseDay(hb.bible, prog, s, k);
-    const n = Math.min(PLAN_DAYS, shown ?? base);
+    const len = planLength(hb.bible.plan);
+    const n = Math.min(len, shown ?? base);
     const ahead = n > base;
     const can = k <= todayKey();
     const tag = s.behind > 0 ? h('span.tag.warn', behindText(s.behind)) : s.ahead > 0 ? h('span.tag.ok', aheadText(s.ahead)) : null;
     const endLine = s.finished ? 'Plan complete' : `Ends ${dateLabel(s.endDate)}${s.endDate !== s.onTimeEnd ? ` (was ${fmtDateShort(s.onTimeEnd)}${s.endDate.slice(0, 4) !== s.onTimeEnd.slice(0, 4) ? ', ' + s.onTimeEnd.slice(0, 4) : ''})` : ''}`;
     const nodes = [
       h('div.bible-head', h('h3.bible-title', hb.name), tag),
-      h('p.set-desc.bible-meta', `${plan.name} · ${s.finished ? `All ${PLAN_DAYS} days read` : `Day ${n} of ${PLAN_DAYS}`} · ${endLine}`),
+      h('p.set-desc.bible-meta', `${plan.name} · ${s.finished ? `All ${len} days read` : `Day ${n} of ${len}`} · ${endLine}`),
     ];
     if (s.notStarted) nodes.push(h('p.set-desc', `The plan starts ${dateLabel(hb.bible.start)}. You can read ahead now.`));
     {
@@ -106,7 +107,7 @@ export function openBiblePlan(hid, k = todayKey()) {
     }
     nodes.push(h('div.bible-actions',
       ahead ? h('button.btn.secondary', { type: 'button', id: 'bible-today', onclick: () => { shown = null; render(); } }, 'Back to today’s readings') : null,
-      !s.finished && n < PLAN_DAYS ? h('button.btn.secondary', { type: 'button', id: 'bible-tomorrow', onclick: () => { shown = n + 1; render(); } }, 'Show me tomorrow’s readings') : null,
+      !s.finished && n < len ? h('button.btn.secondary', { type: 'button', id: 'bible-tomorrow', onclick: () => { shown = n + 1; render(); } }, 'Show me tomorrow’s readings') : null,
       h('button.btn.ghost', { type: 'button', id: 'bible-settings', onclick: () => openBibleSetup({ name: hb.name, initial: hb.bible, onSave: (b) => saveBibleSettings(hid, b) }) }, icon('edit', { size: 16 }), 'Plan settings')));
     body.replaceChildren(...nodes);
   };

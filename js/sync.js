@@ -19,6 +19,7 @@ import {
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
   readPreMigration, clearPreMigration, normalizers, normWorkoutHabit, normSleepEntry, normBibleDay, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
+import { PLAN_DAYS } from './bibleLogic.js';
 import { isValidKey } from './dates.js';
 import * as C from './syncCrypto.js';
 import { deleteProfileFiles, copyProfileFiles, deleteFiles } from './attachments.js';
@@ -208,7 +209,7 @@ export function parseKey(k) {
     return d && isValidKey(d[2]) ? { pid, kind, id: d[1], date: d[2] } : null;
   }
   if (kind === 'journal' || kind === 'sleep') return isValidKey(rest) ? { pid, kind, date: rest } : null;
-  if (kind === 'bible') { const b = /^(.+)\/(\d{1,3})$/.exec(rest); return b && Number(b[2]) >= 1 && Number(b[2]) <= 365 && String(Number(b[2])) === b[2] ? { pid, kind, id: b[1], day: b[2] } : null; }
+  if (kind === 'bible') { const b = /^(.+)\/(\d{1,3})$/.exec(rest); return b && Number(b[2]) >= 1 && Number(b[2]) <= PLAN_DAYS && String(Number(b[2])) === b[2] ? { pid, kind, id: b[1], day: b[2] } : null; }
   return { pid, kind, id: rest };
 }
 

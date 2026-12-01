@@ -1,5 +1,5 @@
 // Node checks for js/bibleLogic.js (backlog #75): the behind / catch-up maths from the backlog example. Run: node tests/bibleLogicCheck.mjs
-import { expandLegacyTicks, passagesOf, isDayComplete, planStatus, toggleReading, dayTicks, cursorDay, doneDates, looksLikeBibleReading, behindText, PLAN_DAYS, readingsOf } from '../js/bibleLogic.js';
+import { planLength, expandLegacyTicks, passagesOf, isDayComplete, planStatus, toggleReading, dayTicks, cursorDay, doneDates, looksLikeBibleReading, behindText, PLAN_DAYS, readingsOf } from '../js/bibleLogic.js';
 let failed = 0;
 const ok = (c, m) => { if (!c) { failed++; console.log('FAIL: ' + m); } };
 const B = { plan: 'canonical', start: '2027-01-04', mode: 'plan' };
@@ -87,6 +87,37 @@ for (const n of ['Read', 'Reading', 'Biblical studies', 'Bible school pickup', '
   ok(expandLegacyTicks('canonical', 1, [MON, TUE]).length === 4 && expandLegacyTicks('canonical', 1, [MON, TUE])[3] === TUE, 'ticks beyond the plan day are kept, never cut');
   const again = expandLegacyTicks('canonical', 1, []);
   ok(again.length === 3, 'no ticks: just rows');
+}
+// A 90-day plan (Bible in 90 days): end date, behind, catch-up, reading ahead and finishing, with the 365-day behaviour unchanged.
+{
+  const N = { plan: 'days90', start: MON, mode: 'plan' };
+  ok(planLength('days90') === 90 && planLength('canonical') === 365 && planLength('mcheyne') === 365 && PLAN_DAYS === 365, 'plan lengths');
+  const rd = (prog, n, k) => { let q = prog; readingsOf(N.plan, n).forEach((_, i) => { if (!dayTicks(q, N.plan, n)[i]) q = toggleReading(q, N.plan, n, i, k); }); return q; };
+  let q = {};
+  let st = planStatus(N, q, MON);
+  ok(st.delta === 0 && st.onTimeEnd === '2027-04-03' && st.endDate === '2027-04-03', 'days90 ends start + 89 (got ' + st.endDate + ')');
+  st = planStatus(N, q, TUE);
+  ok(st.delta === 1 && behindText(st.delta) === '1 day behind' && st.endDate === '2027-04-04', 'days90: a missed day = 1 day behind');
+  q = rd(rd(q, 1, TUE), 2, TUE);
+  st = planStatus(N, q, TUE);
+  ok(st.delta === 0 && st.cursor === 3, 'days90: both days on Tuesday = caught up');
+  q = rd({}, 1, MON); q = rd(q, 2, MON);
+  st = planStatus(N, q, MON);
+  ok(st.delta === -1 && st.ahead === 1 && st.endDate === '2027-04-02', 'days90: reading a day ahead moves the end one day earlier');
+  // Read all 90 days over 90 calendar days: finished on day 90, never "behind", no day 91.
+  let all90 = {}; for (let n = 1; n <= 90; n++) all90 = rd(all90, n, MON);
+  st = planStatus(N, all90, '2027-04-03');
+  ok(st.finished && st.cursor === 91 && st.completed === 90 && st.delta === 0 && st.behind === 0 && st.endDate === st.onTimeEnd, 'days90: finished after day 90');
+  ok(cursorDay(all90, N.plan) === 91 && !isDayComplete(all90, N.plan, 91) && readingsOf(N.plan, 91).length === 0, 'days90: there is no day 91');
+  st = planStatus(N, all90, '2027-06-30');
+  ok(st.finished && st.delta === 0, 'days90: still finished long after the end');
+  // A day on the last day of the plan: one before the end, not finished.
+  let n89 = {}; for (let n = 1; n <= 89; n++) n89 = rd(n89, n, MON);
+  st = planStatus(N, n89, '2027-04-03');
+  ok(!st.finished && st.cursor === 90 && st.delta === 0, 'days90: day 90 still to read on its day = on time');
+  // Ticks of a longer plan survive a switch: day 200 stays stored; it is simply not part of the 90-day plan.
+  const kept = toggleReading({ 200: [MON] }, 'days90', 1, 0, MON);
+  ok(kept[200] && kept[200][0] === MON && cursorDay(kept, 'days90') === 1, 'ticks beyond the plan length are kept and ignored');
 }
 console.log(failed ? `\n${failed} check(s) FAILED` : 'All Bible logic checks passed');
 process.exit(failed ? 1 : 0);

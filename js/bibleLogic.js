@@ -1,15 +1,18 @@
-// Bible reading-plan habit maths (#75): pure functions, no DOM. Progress is `prog`: { [planDay 1–365]: [date|null per reading] },
+// Bible reading-plan habit maths (#75): pure functions, no DOM. Progress is `prog`: { [planDay 1 to the plan's length]: [date|null per reading] },
 // the calendar day each passage was ticked (null = not read). A plan day is complete when every one of its passages is ticked.
 //
 // The plan is "behind" by how far the end date has moved. Reading one plan day per calendar day ends the plan on
-// start + 364 days. With C = whole days read from the start (the first unfinished plan day is C + 1) and S = the plan
-// day scheduled for the calendar day k (day 1 on the start date), the end date is start + 364 + delta, where
+// start + (plan length - 1) days. With C = whole days read from the start (the first unfinished plan day is C + 1) and S = the plan
+// day scheduled for the calendar day k (day 1 on the start date), the end date is start + (length - 1) + delta, where
 //   delta = S - C - (a whole plan day was finished on k ? 0 : 1)
 // (today's own reading is still to come until a whole day is read). delta > 0: that many days behind; < 0: ahead.
 import { PLANS, planById, expandRows, rowCount } from './biblePlans.js';
 import { addDays, diffDays } from './dates.js';
 
-export const PLAN_DAYS = 365;
+/** The longest plan (365): the cap for stored plan days, so switching plans never drops ticks. A plan's own length is planLength(). */
+export const PLAN_DAYS = Math.max(...PLANS.map((p) => p.days.length));
+/** How many days the plan has (365, or 90 for Bible in 90 days); the longest plan's length for an unknown plan. */
+export const planLength = (planId) => { const p = planById(planId); return p ? p.days.length : PLAN_DAYS; };
 
 /** The passages of plan day n as written in the plan ("Gen 1–3"). */
 export function passagesOf(planId, n) {
@@ -48,8 +51,9 @@ export function completedOn(prog, planId, n) {
 }
 /** The first plan day that isn't complete (366 once all are). */
 export function cursorDay(prog, planId) {
-  for (let n = 1; n <= PLAN_DAYS; n++) if (!isDayComplete(prog, planId, n)) return n;
-  return PLAN_DAYS + 1;
+  const len = planLength(planId);
+  for (let n = 1; n <= len; n++) if (!isDayComplete(prog, planId, n)) return n;
+  return len + 1;
 }
 /** The plan day scheduled for calendar day k (day 1 on the start date; 0 or less before it). */
 export const scheduledDay = (start, k) => diffDays(start, k) + 1;
@@ -76,8 +80,9 @@ export function doneDates(prog, planId, mode) {
 /** Where the plan stands on calendar day k. */
 export function planStatus(bible, prog, k) {
   const cursor = cursorDay(prog, bible.plan);
-  const completed = Math.min(PLAN_DAYS, cursor - 1);
-  const finished = cursor > PLAN_DAYS;
+  const len = planLength(bible.plan);
+  const completed = Math.min(len, cursor - 1);
+  const finished = cursor > len;
   const notStarted = k < bible.start;
   const scheduled = Math.max(1, scheduledDay(bible.start, k));
   const done = doneOn(prog, bible.plan, bible.mode, k);
@@ -85,7 +90,7 @@ export function planStatus(bible, prog, k) {
   const dayRead = done && bible.mode === 'plan' ? true : doneOn(prog, bible.plan, 'plan', k);
   // Before the start date nothing is due: reading ahead is simply "days ahead" (no 0-then-1 jump).
   const delta = finished ? 0 : notStarted ? -completed : scheduled - completed - (dayRead ? 0 : 1);
-  const onTimeEnd = addDays(bible.start, PLAN_DAYS - 1);
+  const onTimeEnd = addDays(bible.start, len - 1);
   return {
     cursor, completed, finished, scheduled, done, delta,
     behind: Math.max(0, delta), ahead: Math.max(0, -delta),

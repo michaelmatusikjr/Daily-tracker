@@ -2,7 +2,7 @@
 // Several profiles: an index key plus one data key per profile.
 import { todayKey, isValidKey } from './dates.js';
 import { PLANS } from './biblePlans.js';
-import { expandLegacyTicks } from './bibleLogic.js';
+import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
 export const APP_VERSION = '1.25.0';
@@ -283,7 +283,7 @@ export function normBibleDay(v) {
   const out = v.slice(0, 40).map((d) => (typeof d === 'string' && isValidKey(d) ? d : null));
   return out.some(Boolean) ? out : null;
 }
-/** { [habitId]: { [planDay 1–365]: [...] } } for habits that exist. */
+/** { [habitId]: { [planDay 1 to PLAN_DAYS]: [...] } } for habits that exist. */
 function normBibleProgress(data, habits) {
   const planOf = new Map(habits.filter((x) => x.bible).map((x) => [x.id, x.bible.plan]));
   const out = {};
@@ -294,7 +294,7 @@ function normBibleProgress(data, habits) {
     const clean = {};
     for (const [n, v] of Object.entries(days)) {
       const day = Number(n);
-      const okDay = Number.isInteger(day) && day >= 1 && day <= 365 && String(day) === n;
+      const okDay = Number.isInteger(day) && day >= 1 && day <= PLAN_DAYS && String(day) === n; // the longest plan: ticks of a plan with fewer days are kept when the plan changes (F6)
       if (!okDay) continue;
       // `{ legacy: [...] }` = ticks per passage (before schema 12). With the habit's plan they are expanded to chapter rows; with no plan the
       // wrapper is kept (the plan is needed to expand them, e.g. when one is added later: see saveBibleSettings).

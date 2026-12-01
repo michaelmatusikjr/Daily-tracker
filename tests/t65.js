@@ -26,15 +26,15 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await create('Bible reading');
     assert(await p.locator('.sheet.bible-setup').count() === 1 && /Add a reading plan to “Bible reading”\?/.test(await p.textContent('.sheet.bible-setup .sheet-title')), 'A2 “Bible reading” offers a reading plan');
     const plans = await p.$$eval('.bible-plan-row', (r) => r.map((x) => x.dataset.plan));
-    assert(plans.join() === 'canonical,chronological', 'A3 two plans offered, M’Cheyne is not among them: ' + plans.join());
-    assert(await p.getAttribute('.bible-plan-row[data-plan="canonical"]', 'aria-checked') === 'true', 'A4 Bible in a year is selected by default');
-    assert((await p.textContent('.bible-plans')).includes('Bible in a year') && (await p.textContent('.bible-plans')).includes('Chronological'), 'A5 plan names shown');
+    assert(plans.join() === 'mcheyne,canonical,days90,chronological', 'A3 four plans offered, M’Cheyne first: ' + plans.join());
+    assert(await p.getAttribute('.bible-plan-row[data-plan="mcheyne"]', 'aria-checked') === 'true', 'A4 M’Cheyne is selected by default');
+    assert((await p.textContent('.bible-plans')).includes('M’Cheyne') && (await p.textContent('.bible-plans')).includes('Bible in a year') && (await p.textContent('.bible-plans')).includes('Bible in 90 days') && (await p.textContent('.bible-plans')).includes('Chronological'), 'A5 plan names shown');
     assert(await p.inputValue('#bible-start') === TODAY, 'A6 start date defaults to today');
     assert((await p.textContent('.sheet.bible-setup')).includes('Any Bible reading') && (await p.textContent('.sheet.bible-setup')).includes('Day’s readings done'), 'A7 what counts as done: two choices');
     await p.click('#bible-add'); await p.waitForTimeout(500);
     const s1 = await stored(p);
     const hb = s1.habits.find((x) => x.name === 'Bible reading');
-    assert(hb && hb.bible && hb.bible.plan === 'canonical' && hb.bible.start === TODAY && hb.bible.mode === 'any', 'A8 plan saved on the habit: ' + JSON.stringify(hb?.bible));
+    assert(hb && hb.bible && hb.bible.plan === 'mcheyne' && hb.bible.start === TODAY && hb.bible.mode === 'any', 'A8 plan saved on the habit: ' + JSON.stringify(hb?.bible));
     assert(!s1.habits.find((x) => x.name === 'Water').bible, 'A9 other habits untouched');
     // "No thanks" keeps a plain habit
     await create('Read the Bible');
@@ -163,7 +163,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
       const sync = await import('./js/sync.js');
       const old = S.validateImport({ version: 10, settings: { onboarded: true }, tasks: [], habits: [{ id: 'a', name: 'Old' }], journal: { '2026-11-10': { mood: 4, note: 'kept' }, '2026-11-11': { mood: 3, note: '' } } });
       const good = { id: 'b', name: 'Bible', bible: { plan: 'chronological', start: '2026-12-01', mode: 'plan' } };
-      const bad1 = { id: 'c', name: 'Bad plan', bible: { plan: 'mcheyne', start: '2026-12-01', mode: 'any' } };
+      const bad1 = { id: 'c', name: 'Bad plan', bible: { plan: 'nosuchplan', start: '2026-12-01', mode: 'any' } };
       const bad2 = { id: 'd', name: 'Bad date', bible: { plan: 'canonical', start: '2026-13-45', mode: 'any' } };
       const bad3 = { id: 'e', name: 'Odd mode', bible: { plan: 'canonical', start: '2026-12-01', mode: 'zzz' } };
       const imp = S.validateImport({ version: 11, settings: { onboarded: true }, tasks: [], habits: [good, bad1, bad2, bad3, { id: 'f', name: 'No plan' }],
@@ -224,6 +224,30 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await p.evaluate(async () => { const F = await import('./js/forms.js'); const S = await import('./js/store.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'hc')); });
     await p.waitForTimeout(500);
     assert(await p.locator('.sheet .field[aria-label="Goal"]').isHidden(), 'H8 the habit form hides Goal while a plan is attached');
+    await ctx.close();
+  }
+
+  // ===== I. Bible in 90 days: chosen in the setup sheet; a finished 90-day plan =====
+  {
+    const { ctx, p } = await open(browser, { data: base() });
+    await p.evaluate(async () => (await import('./js/forms.js')).openHabitForm());
+    await p.waitForTimeout(400);
+    await p.fill('.sheet input[placeholder^="e.g. Drink water"]', 'Bible in ninety');
+    await p.click('.sheet .btn.primary:has-text("Create habit")'); await p.waitForTimeout(900);
+    await p.click('.bible-plan-row[data-plan="days90"]'); await p.click('#bible-add'); await p.waitForTimeout(500);
+    const hb90 = (await stored(p)).habits.find((x) => x.name === 'Bible in ninety');
+    assert(hb90?.bible?.plan === 'days90', 'I1 Bible in 90 days can be chosen and is saved: ' + JSON.stringify(hb90?.bible));
+    await ctx.close();
+  }
+  {
+    const prog = {}; for (let n = 1; n <= 90; n++) prog[n] = new Array(20).fill(YEST); // a day has at most 18 chapter rows; extra entries are ignored
+    prog[200] = [YEST]; // a tick from a longer plan: kept, not shown
+    const { ctx, p } = await open(browser, { data: seed(bibleHabit({ bible: { plan: 'days90', start: '2026-09-01', mode: 'plan' } }), { bible: { hb: prog }, logs: { hb: { [YEST]: 1 } } }) });
+    await openPlan(p);
+    const meta = await p.textContent('.bible-meta');
+    assert(meta.includes('Bible in 90 days') && meta.includes('All 90 days read') && meta.includes('Plan complete'), 'I2 a finished 90-day plan shows as finished: ' + meta);
+    assert(await p.locator('#bible-tomorrow').count() === 0 && await p.locator('.sheet.bible-plan .tag.warn').count() === 0 && !/91/.test(meta), 'I3 no day 91, no “Show me tomorrow”, nothing behind');
+    assert(!!(await stored(p)).bible.hb[200], 'I4 a tick beyond the plan’s length is kept');
     await ctx.close();
   }
 
