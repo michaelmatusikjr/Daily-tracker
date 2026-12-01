@@ -98,9 +98,75 @@ export function planStatus(bible, prog, k) {
     onTimeEnd, endDate: finished ? onTimeEnd : addDays(onTimeEnd, delta),
   };
 }
+/** The calendar day a finished plan was finished (the day its last plan day was completed), or null while it isn't finished (#100). */
+export function finishedOn(prog, planId) {
+  const len = planLength(planId);
+  let last = null;
+  for (let n = 1; n <= len; n++) { const d = completedOn(prog, planId, n); if (!d) return null; if (!last || d > last) last = d; }
+  return last;
+}
+/**
+ * A plan habit is a plain habit before its plan's start date (or `from`, the day a picked-up plan comes back, #100) and from the day
+ * after its plan was finished (#100); in between the plan button replaces its circle. `prog` = the current run's ticks.
+ */
+export const planOn = (hb, k, prog = null) => {
+  if (!hb?.bible || k < (hb.bible.from || hb.bible.start)) return false;
+  if (!prog) return true;
+  const fin = finishedOn(prog, hb.bible.plan);
+  return !fin || k <= fin;
+};
+
+// ---------- Plan runs (#100) ----------
+// Each plan a habit has run is a run: the current one is `habit.bible` ({ plan, start, mode, run }) with its ticks in `state.bible[hid]`;
+// ended ones are listed in `habit.bibleHistory` ({ run, plan, start, mode, end, finished }) with their ticks in `state.bibleRuns[hid][run]`.
+/** Pick up an ended run on `chosen`: the start date moves so that its first unread plan day (`cursor`) is due on `chosen`. */
+export const pickUpStart = (cursor, chosen) => addDays(chosen, -(Math.max(1, cursor) - 1));
+/** Where an ended run stood: { cursor, len, finished } (cursor = the first unread plan day). */
+export function runSummary(planId, prog) {
+  const len = planLength(planId);
+  const cursor = cursorDay(prog || {}, planId);
+  return { cursor: Math.min(cursor, len), len, finished: cursor > len };
+}
+/** A run's ticks with 1.24 per-passage ticks (`{ legacy }`, kept while no plan was known) expanded with plan `planId`. */
+export function expandRun(days, planId) {
+  const out = {};
+  for (const [n, v] of Object.entries(days || {})) {
+    const arr = Array.isArray(v) ? v : Array.isArray(v?.legacy) ? expandLegacyTicks(planId, Number(n), v.legacy) : null;
+    if (arr && arr.some(Boolean)) out[n] = arr.map((x) => x || null);
+  }
+  return out;
+}
+/**
+ * Starting plan `planId` on habit `hb` (#100): the ended run to offer picking up, as { run, cursor, len }, or null for a fresh run.
+ * Only the most recent run of that plan counts, and only when it isn't finished and has ticks. The habit's current run (being ended
+ * now) is the most recent of all. Ticks a habit kept from 1.24–1.25 after its plan was removed (run 'r0', plan unknown) are offered
+ * when the habit has no run of that plan.
+ */
+export function resumeCandidate(hb, runs, planId) {
+  if (!hb) return null;
+  if (hb.bible?.plan === planId) return null;
+  const hist = hb.bibleHistory || [];
+  const same = hist.filter((r) => r.plan === planId);
+  const pick = (run) => {
+    const prog = expandRun(runs?.[run], planId);
+    if (!Object.keys(prog).length) return null;
+    const sum = runSummary(planId, prog);
+    return sum.finished ? null : { run, cursor: sum.cursor, len: sum.len };
+  };
+  if (same.length) { const last = same[same.length - 1]; return last.finished ? null : pick(last.run); }
+  if (hb.bible?.run !== 'r0' && !hist.some((r) => r.run === 'r0')) return pick('r0');
+  return null;
+}
+/** Every calendar day any of the habit's ended runs has a tick on: syncing the log for the current run never clears these (#100). */
+export function oldRunDates(runs) {
+  const out = new Set();
+  for (const days of Object.values(runs || {})) for (const v of Object.values(days || {})) {
+    for (const d of Array.isArray(v) ? v : Array.isArray(v?.legacy) ? v.legacy : []) if (d) out.add(d);
+  }
+  return out;
+}
+
 /** "1 day behind" / "3 days behind" / "" when on time. */
-/** A plan habit is a plain habit before its plan's start date; from then on the plan button replaces its circle. */
-export const planOn = (hb, k) => !!hb?.bible && k >= hb.bible.start;
 
 export const behindText = (n) => (n > 0 ? `${n} day${n === 1 ? '' : 's'} behind` : '');
 export const aheadText = (n) => (n > 0 ? `${n} day${n === 1 ? '' : 's'} ahead` : '');

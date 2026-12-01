@@ -2065,6 +2065,13 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .wn-card.active .snip-box-on { animation: snipBox 3.6s ease-in-out infinite; }
 @keyframes snipBox { 0%, 25% { background: transparent; } 45%, 100% { background: var(--accent); border-color: var(--accent); } }
 @media (prefers-reduced-motion: reduce) { .wn-card.active .snip-rate-on, .wn-card.active .snip-bible-tick, .wn-card.active .snip-box-on { animation: none; } .snip-rate-on { background: var(--accent); color: var(--on-accent, #fff); } .snip-bible-tick { background: var(--c); color: #fff; } }
+/* Bible plan runs (1.26.0, #100): past plans list and the What's new snip. */
+.bible-past { list-style: none; margin: 0; padding: 0; }
+.bible-past-row { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px; }
+.bible-past-row + .bible-past-row { border-top: 1px solid var(--border); }
+.wn-card.active .snip-newplan { animation: snipNewPlan 3.6s ease-in-out infinite; }
+@keyframes snipNewPlan { 0%, 20% { opacity: 0; transform: translateY(8px); } 35%, 80% { opacity: 1; transform: none; } 92%, 100% { opacity: 1; transform: scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-newplan { animation: none; } }
 /* Face ID first (1.25.0, #88): the biometric sign-in is the first and biggest option. */
 .acct-faceid { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .acct-faceid-big, .ob-faceid { width: 100%; min-height: 52px; font-size: 17px; font-weight: 600; }

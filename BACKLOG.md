@@ -146,24 +146,17 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
-### 100. Bible plan: start a new plan, end a plan early, pick up where you left off (planned for 1.26.0)
-- **Asked (user, 2026-12-01):** when a plan is finished, offer to start another. Also allow leaving a plan unfinished: the plan ends, its history is kept, and a new plan can be started. Starting a plan of the same type as an unfinished ended one asks whether to pick up where you left off or start over.
-- **Problem today:** progress `st.bible[hid]` is keyed by plan-day number, not by plan, so switching plans in Plan settings re-applies the old ticks to the new plan; "Remove plan" keeps the ticks and re-adding a plan re-applies them. After finishing, the habit keeps a Plan button with nothing to tick and is missed every day.
-- **Decisions (main session, 2026-12-01):**
-  - Each plan the habit has run is a *run* (plan, start, mode, its ticks). Ended runs are kept as history; only the current run's ticks drive the plan sheet.
-  - **Finished:** the plan sheet offers **Start a new plan** (opens the setup sheet). From the day *after* the day the plan was finished, the habit is a plain check-off habit (like before a start date, `planOn`) until a new plan starts. The finish day itself still shows the plan.
-  - **End this plan** (unfinished plan): in the plan sheet's Plan settings (editing) as a danger button, with a confirm and Undo. The run moves to history; the habit becomes a plain check-off habit; then the setup sheet is offered to start a new plan (its "No thanks"/close leaves the habit plain). The habit form's **Remove plan** does the same (ends the run, history kept) instead of keeping loose ticks.
-  - **Start a plan** (from a finished plan, an ended plan, the habit form, habit detail): if the chosen plan matches an *unfinished* ended run (the most recent one), ask **Pick up where you left off (Day X of Y)** or **Start over**. Pick up: that run's ticks come back; its start date is shifted so the next unread day is due on the chosen start date (no "behind" from the gap). Start over: a fresh run; the old one stays in history. A *finished* run of the same plan is never resumed (fresh run, no question).
-  - Changing plan type in Plan settings of a *running* plan with ticks = end the current run and start the new one (same pick-up/start-over rule); with no ticks it is just a settings change.
-  - **History kept:** days logged/done from old runs (logs, doneAt, streaks, calendar) never change when runs end, start or resume; ticking/unticking in the new run must not clear a day that an old run made done. Plan settings shows **Past plans**: plan name, start – end dates, "Finished" or "Ended at day X of Y".
-  - Data safety: schema bump + migration (existing progress becomes the current run), import/export validation, sync records (mixed-version devices must not lose or corrupt data; see SYNC.md), Undo for ending/starting, profiles isolated.
-- **Tests:** new `tests/t75.js`; update t65/t67/t73/t74 where behaviour changes on purpose.
-
 ### 93. Test t33 fails (pre-existing)
 - **What:** `tests/t33.js` F1 "pill | temps | pop in order, no overlap" has failed on every full run since before Release 4 (v1.23.0). Not caused by this round; look into it next round (test or layout).
 - **Added:** 2026-12-01 (feedback round close-out)
 
 ## Done
+
+### 100. Bible plan: start a new plan, end a plan early, pick up where you left off (1.26.0)
+- **Asked (user, 2026-12-01):** offer a new plan when one is finished; end a plan early (history kept); starting a plan of the same type as an unfinished ended one asks pick up or start over. Decisions as recorded on 2026-12-01 (runs; finished → plain from the next day; End this plan with confirm + Undo + setup offered; Remove plan ends the run; pick-up shifts the start; finished runs never resumed; history never changes; Past plans).
+- **What:** schema 13. `habit.bible.run` = the current run (the run that existed before is `r0`), `habit.bibleHistory` = ended runs `{ run, plan, start, mode, end, finished }`, `state.bibleRuns[hid][run]` = their ticks; `state.bible[hid]` stays the current run's ticks. A plan-less habit's leftover 1.24–1.25 ticks become run `r0` with no history entry (offered for pick-up when a plan is added). `planOn(hb, k, prog)` is false from the day after `finishedOn`; a picked-up run gets `start` moved back and `from` (plan button from the chosen date). Actions `startBiblePlan` / `endBiblePlan` (Undo restores only the plan fields; ticks never dropped), `saveBibleSettings` (a different plan with ticks = new run); UI `beginBiblePlan` (pick up / start over question), `confirmEndPlan`, `openNewPlan`, Past plans in the setup sheet (`.bible-past`), `#bible-new` on a finished plan, `#bible-end` in Plan settings, habit details offer a new plan when finished or after an ended one. `syncBibleLog` only touches the days a tick changed and never clears a day an ended run ticked. Sync: ticks are `btick/<hid>/<run>/<day>` (ending/starting/picking up only changes the habit record); 1.25's `bible/<hid>/<day>` records are read as run `r0` and shadow entries renamed (SYNC.md).
+- **Tests:** `tests/t75.js` (incl. a Miniflare round trip); t65 E4/G1/G4/G6/I, t69 F1/F2/H1–H4, t58, t62 updated.
+- **Done:** v1.26.0
 
 ### 99. Bible plan starting in the future: a plain habit until then; setup order (1.25.4)
 - **What:** Before `bible.start` the habit is a plain check-off habit (circle, no plan line; `planOn(hb, k)` in `js/bibleLogic.js`, used by `habitControl`, `setHabitValue`, `resetHabitDay` and the Today row). The plan button appears from the start date. A future-day passage tap before the plan has started shows "Your reading plan starts …" instead of ticking. Setup sheet order: counts as done when → start date → plans. Tests: `tests/t74.js`.

@@ -23,6 +23,13 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.26.0', date: '2026-12-01',
+    items: [
+      { kind: 'feature', title: 'New, ended and picked-up Bible plans', text: 'When you finish a reading plan, the plan offers to start another; from the next day the habit is a normal check-off habit until you do. You can also end a plan before it’s finished in Plan settings. The days you read stay in your history, and Plan settings lists your past plans. Starting a plan you stopped earlier asks whether to pick up where you left off or start over.', snip: 'biblePlanRuns' },
+    ],
+    fixes: [
+      'Changing to a different plan, or taking a plan off and adding one again, no longer carries the old plan’s ticks over to the new one.',
+    ] },
   { version: '1.25.4', date: '2026-12-01',
     items: [],
     fixes: [
@@ -205,6 +212,11 @@ export const SNIPS = {
   biblePlan: () => h('div.snip.snip-bible', { 'aria-hidden': 'true' },
     h('div.bible-head', h('h3.bible-title', 'Bible reading'), h('span.tag.warn', '1 day behind')),
     h('ul.card.bible-readings', [['Gen 4–6', true], ['Ps 1–3', false]].map(([t, on], i) => h('li.bible-reading', { style: { '--c': '#8b5cf6' } }, h(`span.habit-check${on ? '.done' : ''}${i === 1 ? '.snip-bible-tick' : ''}`, icon('check', { size: 22 })), h('span.bible-ref', t))))),
+  biblePlanRuns: () => h('div.snip.snip-bible', { 'aria-hidden': 'true' },
+    h('div.bible-head', h('h3.bible-title', 'Bible reading')),
+    h('div.bible-note', 'You have read the whole plan. Well done!'),
+    h('span.btn.primary.block.snip-newplan', 'Start a new plan'),
+    h('div.card.bible-past', h('div.bible-past-row', h('span.set-text', h('span.set-label', 'Chronological'), h('span.set-desc', 'Jan 5 – Mar 2 · Ended at day 57 of 365'))))),
   workoutRecords: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
     h('div.card', ['1-rep max', '3×5 max', '5×5 max'].map((t, i) => h('div.set-pick', { 'aria-checked': i === 2 ? 'false' : 'true' }, h(`span.set-box${i === 2 ? '.snip-box-on' : ''}`, i === 2 ? null : icon('check', { size: 16 })), h('span.set-label', t))))),
   firstSetup: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
