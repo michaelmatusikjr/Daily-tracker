@@ -47,7 +47,7 @@ export function openFirstRunSetup({ onDone = null } = {}) {
         const box = h('div.set-checks');
         const draw = () => {
           const p = recordPrefs(getState());
-          box.replaceChildren(...STRENGTH_BESTS.filter((b) => ['1rm', '3x5', '5x5'].includes(b.id)).map((b) => h('button.set-check', {
+          box.replaceChildren(...STRENGTH_BESTS.filter((b) => ['1rm', '3x5', '5x5'].includes(b.id)).map((b) => h('button.set-pick', {
             type: 'button', role: 'checkbox', 'aria-checked': String(p.strength.includes(b.id)), dataset: { best: b.id },
             onclick: () => { const on = !p.strength.includes(b.id); set('workoutRecords', { ...p, strength: STRENGTH_BESTS.map((x) => x.id).filter((id) => (id === b.id ? on : p.strength.includes(id))) }); draw(); },
           }, h('span.set-box', { 'aria-hidden': 'true' }, p.strength.includes(b.id) ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', b.label)))));

@@ -227,7 +227,7 @@ function secWeather() {
 
 /** A multi-select row: a checkbox on the left, label + optional description (#83, #84). */
 function checkRow(label, desc, checked, onChange, attrs = {}) {
-  return h('button.set-check', { type: 'button', role: 'checkbox', 'aria-checked': String(checked), ...attrs, onclick: () => onChange(!checked) },
+  return h('button.set-pick', { type: 'button', role: 'checkbox', 'aria-checked': String(checked), ...attrs, onclick: () => onChange(!checked) },
     h('span.set-box', { 'aria-hidden': 'true' }, checked ? icon('check', { size: 16 }) : null),
     h('span.set-text', h('span.set-label', label), desc ? h('span.set-desc', desc) : null));
 }

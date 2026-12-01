@@ -166,7 +166,7 @@ export const SNIPS = {
     h('div.bible-head', h('h3.bible-title', 'Bible reading'), h('span.tag.warn', '1 day behind')),
     h('ul.card.bible-readings', [['Gen 4–6', true], ['Ps 1–3', false]].map(([t, on], i) => h('li.bible-reading', { style: { '--c': '#8b5cf6' } }, h(`span.habit-check${on ? '.done' : ''}${i === 1 ? '.snip-bible-tick' : ''}`, icon('check', { size: 22 })), h('span.bible-ref', t))))),
   workoutRecords: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
-    h('div.card', ['1-rep max', '3×5 max', '5×5 max'].map((t, i) => h('div.set-check', { 'aria-checked': i === 2 ? 'false' : 'true' }, h(`span.set-box${i === 2 ? '.snip-box-on' : ''}`, i === 2 ? null : icon('check', { size: 16 })), h('span.set-label', t))))),
+    h('div.card', ['1-rep max', '3×5 max', '5×5 max'].map((t, i) => h('div.set-pick', { 'aria-checked': i === 2 ? 'false' : 'true' }, h(`span.set-box${i === 2 ? '.snip-box-on' : ''}`, i === 2 ? null : icon('check', { size: 16 })), h('span.set-label', t))))),
   firstSetup: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
     h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
