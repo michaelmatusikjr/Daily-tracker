@@ -96,7 +96,7 @@ const count = (p, sel) => p.locator(sel).count();
     await ctx.close();
     assert(!fs.existsSync(__dirname + '/../js/household.js') && !fs.existsSync(__dirname + '/../js/householdConfig.js'), 'E6 the ToozBudgeting household files are gone');
     const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-    assert(!/household/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /1\.23\.1/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js too), version 1.23.1');
+    assert(!/household/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /1\.24\.0/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js too), version 1.24.0');
   }
   {
     // nudge: browser automation skips it unless dailyTracker:nudgeTest is set

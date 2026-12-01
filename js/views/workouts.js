@@ -8,7 +8,7 @@ import { ctx } from '../ctx.js';
 import { fmt, fmtDateShort, relativeLabel } from '../dates.js';
 import {
   computeRecords, exerciseById, workoutSummary, periodStats, recentRecords, exerciseTotals, chartSeries,
-  fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, STD_DISTANCES,
+  fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor,
 } from '../workouts.js';
 import { openWorkoutForm } from '../workoutForm.js';
 import { deleteWorkout, deleteExercise, resyncExerciseDates, setExerciseArchived } from '../actions.js';
@@ -300,9 +300,10 @@ function recordsCard(ex, sum, s) {
   const cell = (value, label, sub) => statCard(value ?? '—', label, sub);
   const card = h('section.section', h('div.section-head', h('h2.section-title', '🏆 Records')));
   if (sum.type === 'strength') {
-    card.append(h('div.stat-grid',
-      cell(sum.oneRm && wt(sum.oneRm.v), '1-rep max', sum.oneRm ? fmtDateShort(sum.oneRm.date) : 'Log a lift'),
-      cell(sum.threeByFive && wt(sum.threeByFive.v), '3×5 max', sum.threeByFive ? fmtDateShort(sum.threeByFive.date) : '3 sets of 5+ reps at one weight')));
+    // Only the bests chosen in Settings › Workouts (#83); the default is 1-rep max and 3×5.
+    if (!sum.bests.length) { card.append(h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.')); return card; }
+    card.append(h('div.stat-grid', sum.bests.map((b) => cell(b.best && wt(b.best.v), b.label,
+      b.best ? fmtDateShort(b.best.date) : b.id === '1rm' ? 'Log a lift' : `${b.sets} sets of ${b.reps}+ reps at one weight`))));
     return card;
   }
   if (sum.type === 'bodyweight') {
@@ -315,15 +316,22 @@ function recordsCard(ex, sum, s) {
       sum.hold ? cell(fmtClock(sum.hold.v), 'Longest hold', fmtDateShort(sum.hold.date)) : null));
     return card;
   }
-  // Cardio: fastest time per standard distance
-  const rows = STD_DISTANCES.filter((d) => sum.distances[d.id]);
-  const missing = STD_DISTANCES.find((d) => !sum.distances[d.id]);
+  // Cardio: the tracked distances (fastest time) and times (farthest distance), from Settings › Workouts (#83).
+  const tracked = sum.tracked;
+  const dkm = tracked.distances.filter((km) => sum.distances[distKind(km)]);
+  const missing = tracked.distances.find((km) => !sum.distances[distKind(km)]);
+  const tkm = tracked.times.filter((t) => sum.farthest[timeKind(t)]);
   card.append(h('div.card.dist-records',
-    rows.length ? h('table.dist-table',
+    dkm.length ? h('table.dist-table',
       h('thead', h('tr', h('th', { scope: 'col' }, 'Distance'), h('th', { scope: 'col' }, 'Time'), h('th', { scope: 'col' }, 'Pace'), h('th', { scope: 'col' }, 'Date'))),
-      h('tbody', rows.map((d) => { const b = sum.distances[d.id]; return h('tr', h('th', { scope: 'row' }, d.label), h('td', fmtClock(b.time)), h('td', paceText(b.w, s)), h('td', fmtDateShort(b.date))); })))
+      h('tbody', dkm.map((km) => { const b = sum.distances[distKind(km)]; return h('tr', h('th', { scope: 'row' }, distanceName(km, s.distanceUnit)), h('td', fmtClock(b.time)), h('td', paceText(b.w, s)), h('td', fmtDateShort(b.date))); })))
       : null,
-    missing ? h('p.muted.small', `Log a ${missing.hint} to set a record.`) : null));
+    tkm.length ? h('table.dist-table.time-records',
+      h('thead', h('tr', h('th', { scope: 'col' }, 'Time'), h('th', { scope: 'col' }, 'Distance'), h('th', { scope: 'col' }, 'Pace'), h('th', { scope: 'col' }, 'Date'))),
+      h('tbody', tkm.map((t) => { const b = sum.farthest[timeKind(t)]; return h('tr', h('th', { scope: 'row' }, describeTime(t)), h('td', `${trimNum(b.dist)} ${distLabel(s.distanceUnit)}`), h('td', paceText(b.w, s)), h('td', fmtDateShort(b.date))); })))
+      : null,
+    missing !== undefined ? h('p.muted.small', `Log a ${stdDistanceFor(missing)?.hint || distanceName(missing, s.distanceUnit)} to set a record.`) : null,
+    !tracked.distances.length && !tracked.times.length ? h('p.muted.small', 'No cardio records are being tracked. Add distances or times in Settings › Workouts.') : null));
   return card;
 }
 

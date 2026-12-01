@@ -62,6 +62,7 @@ ok(s.delta === -1 && s.ahead === 1 && s.endDate === '2028-01-02' && s.cursor ===
   p = toggleReading({}, Cm.plan, day, 0, MON);
   ok(planStatus({ ...Cm, mode: 'plan' }, p, MON).done === false, 'plan mode: a partial day is not done');
   ok(planStatus({ ...Cm, mode: 'any' }, p, MON).done === true, 'any mode: any passage counts');
+  ok(planStatus({ ...Cm, mode: 'any' }, p, MON).delta === planStatus({ ...Cm, mode: 'plan' }, p, MON).delta, 'a partial day moves the end date the same in both modes');
   ok(Object.keys(toggleReading(p, Cm.plan, day, 0, MON)).length === 0, 'tapping a ticked passage again clears it');
 }
 s = planStatus(B, {}, '2026-12-30');

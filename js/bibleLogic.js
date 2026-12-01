@@ -4,8 +4,8 @@
 // The plan is "behind" by how far the end date has moved. Reading one plan day per calendar day ends the plan on
 // start + 364 days. With C = whole days read from the start (the first unfinished plan day is C + 1) and S = the plan
 // day scheduled for the calendar day k (day 1 on the start date), the end date is start + 364 + delta, where
-//   delta = S - C - (the habit counts as done on k ? 0 : 1)
-// (today's own reading is still to come until the habit is done). delta > 0: that many days behind; < 0: ahead.
+//   delta = S - C - (a whole plan day was finished on k ? 0 : 1)
+// (today's own reading is still to come until a whole day is read). delta > 0: that many days behind; < 0: ahead.
 import { PLANS, planById } from './biblePlans.js';
 import { addDays, diffDays } from './dates.js';
 
@@ -64,7 +64,9 @@ export function planStatus(bible, prog, k) {
   const finished = cursor > PLAN_DAYS;
   const scheduled = Math.max(1, scheduledDay(bible.start, k));
   const done = doneOn(prog, bible.plan, bible.mode, k);
-  const delta = finished ? 0 : scheduled - completed - (done ? 0 : 1);
+  // The plan counts today's reading as done only when a whole plan day was finished today (a partial day, even in "any reading" mode, is not yet).
+  const dayRead = done && bible.mode === 'plan' ? true : doneOn(prog, bible.plan, 'plan', k);
+  const delta = finished ? 0 : scheduled - completed - (dayRead ? 0 : 1);
   const onTimeEnd = addDays(bible.start, PLAN_DAYS - 1);
   return {
     cursor, completed, finished, scheduled, done, delta,
