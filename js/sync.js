@@ -1208,16 +1208,24 @@ export const hasFlowKey = () => !!flowKey;
 // passphrase is attached. Until then this device keeps the dataKey wrapped with a NON-extractable local key
 // (keys record › setup), so the step can be finished later (app killed, Face ID cancelled, PRF attach failed)
 // without the recovery key. It is dropped as soon as another wrap is in the account, or the person accepts the
-// recovery key alone, or on sign-out. The device can already decrypt everything with encKey; this adds nothing a
-// thief of the device couldn't read anyway, and nothing ever leaves the device.
-async function setupWrapOf(dk) {
+// recovery key alone, on sign-out, or after SETUP_TTL (7 days; Settings then asks for the recovery key). The wrap
+// lets whoever holds the unlocked device attach new unlock methods (their own passkey, a passphrase) without any
+// secret, which is more than the device's encKey allows (that only reads data), so it is time-limited. Nothing leaves the device.
+const SETUP_TTL = 7 * 24 * 3600 * 1000;
+async function setupWrapOf(dk, at = Date.now()) {
   const kek = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  return { kek, wrap: await C.wrap(kek, dk) };
+  return { kek, wrap: await C.wrap(kek, dk), at };
 }
-async function holdSetupKey(dk) {
+// A Face ID-first Google account is saved here BEFORE the create request goes out (IndexedDB dailyTracker-sync › keys › pendingSetup),
+// so a lost response can't leave an account nobody can unlock: the next Google sign-in to that username adopts it.
+const PENDING_KEY = 'pendingSetup';
+const loadPending = () => C.idb('keys', 'readonly', (st) => st.get(PENDING_KEY)).catch(() => null);
+const savePending = (rec) => C.idb('keys', 'readwrite', (st) => st.put(rec, PENDING_KEY));
+const clearPending = () => C.idb('keys', 'readwrite', (st) => st.delete(PENDING_KEY)).catch(() => {});
+async function holdSetupKey(dk, at = Date.now()) {
   patchState({ setupPending: true });
   const keys = await getKeys();
-  if (keys) { keys.setup = await setupWrapOf(dk); await C.saveKeys(keys).catch(() => {}); }
+  if (keys) { keys.setup = await setupWrapOf(dk, at); await C.saveKeys(keys).catch(() => {}); }
   changed();
 }
 /** The dataKey from the local setup wrap (checked against this device's key), or null. */
@@ -1225,6 +1233,8 @@ async function setupKey() {
   if (!readState().setupPending) return null;
   const keys = await getKeys();
   if (!keys?.setup) return null;
+  if (!keys.setup.at) { keys.setup.at = Date.now(); await C.saveKeys(keys).catch(() => {}); } // a wrap from 1.25.0: its age starts now
+  if (Date.now() - keys.setup.at > SETUP_TTL) { delete keys.setup; await C.saveKeys(keys).catch(() => {}); return null; }
   const dk = await C.unwrap(keys.setup.kek, keys.setup.wrap).catch(() => null);
   if (!dk) return null;
   const { macKey } = await C.dataKeys(dk);
@@ -1233,6 +1243,7 @@ async function setupKey() {
 async function finishSetup() {
   const keys = await getKeys();
   if (keys?.setup) { delete keys.setup; await C.saveKeys(keys).catch(() => {}); }
+  await clearPending();
   if (readState().setupPending) { patchState({ setupPending: false }); changed(); }
 }
 /** Signed in to an account whose only unlock besides the recovery key isn't set up yet. */
@@ -1263,7 +1274,7 @@ async function storeKeys(accountId, dataKey, wrappedPw, wrappedGp = null) {
   const rec = { accountId, encKey, macKey, check, ...(wrappedPw ? { wrappedPw } : {}), ...(wrappedGp ? { wrappedGp } : {}) };
   // Unlock setup still unfinished for this account (see holdSetupKey): keep the local wrap.
   const st = readState();
-  if (st.setupPending && st.accountId === accountId) rec.setup = await setupWrapOf(dataKey);
+  if (st.setupPending && st.accountId === accountId) rec.setup = await setupWrapOf(dataKey, keysMem?.setup?.at || Date.now());
   await C.saveKeys(rec);
   keysMem = rec;
   holdKey(dataKey);
@@ -1581,8 +1592,17 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
   let prf = prfOut(cred);
   let wrappedPrf = prf && dk ? await C.wrap(await C.fromPrf(uname, prf), dk) : undefined;
   let r;
-  try { r = await authed('POST', '/api/passkey/register', { challengeId: o.challengeId, credential: credJSON(cred), name: String(name).slice(0, 60), ...(wrappedPrf ? { wrappedPrf } : {}) }); } catch (e) { throw new Error(plainError(e)); }
+  const regBody = { challengeId: o.challengeId, credential: credJSON(cred), name: String(name).slice(0, 60) };
+  // The server accepts a passkey with an unlock wrap only on a young session (or with a proof). Otherwise register it
+  // plain and attach the first wrap right after (the server allows a first wrap on its own), see below.
+  let lateWrap = null;
+  try { r = await authed('POST', '/api/passkey/register', { ...regBody, ...(wrappedPrf ? { wrappedPrf } : {}) }); } catch (e) {
+    if (e.status !== 403 || !wrappedPrf) throw new Error(plainError(e));
+    lateWrap = wrappedPrf; wrappedPrf = undefined;
+    try { r = await authed('POST', '/api/passkey/register', regBody); } catch (e2) { throw new Error(plainError(e2)); }
+  }
   let usesPrf = !!wrappedPrf;
+  if (lateWrap) { try { await authed('POST', '/api/passkey/prf', { id: r.id || cred.id, wrappedPrf: lateWrap }); usesPrf = true; } catch { /* the password / passphrase unlocks new devices instead */ } }
   // Some authenticators only give PRF output when signing in: ask once more to set it up.
   if (!usesPrf && dk && prfEnabled(cred)) {
     try {
@@ -1599,9 +1619,11 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
   return { ok: true, prf: usesPrf };
 }
 /** Remove a passkey. The last way to unlock besides the recovery key needs recoveryOnly (after a warning). */
-export async function removePasskey(id, { recoveryOnly = false } = {}) {
-  try { await authed('DELETE', '/api/passkey/' + encodeURIComponent(id) + (recoveryOnly ? '?recoveryOnly=1' : '')); } catch (e) {
+export async function removePasskey(id, { recoveryOnly = false, password = null, google = null } = {}) {
+  // A passkey that unlocks the data needs a proof (a session under 15 minutes needs none): the password, or a fresh Google sign-in.
+  try { await authed('DELETE', '/api/passkey/' + encodeURIComponent(id) + (recoveryOnly ? '?recoveryOnly=1' : ''), await proofFor({ password }, google)); } catch (e) {
     if (e.status === 409) throw new SyncError(409, 'This passkey is the last way to unlock your data besides your recovery key.', 'LAST_UNLOCK');
+    if (e.status === 403) throw new SyncError(403, google ? 'That Google account isn’t linked to this account.' : password ? 'Wrong password' : 'Confirm it’s you first.', 'NEED_PROOF');
     throw new Error(plainError(e));
   }
 }
@@ -1626,6 +1648,9 @@ export async function googleSignIn({ challengeId, idToken }) {
   }
   const uname = r.username;
   await resetForAccount(r.accountId);
+  // An account made here whose create answer never arrived (or whose keys weren't saved): adopt its pending setup.
+  const adopted = await adoptPendingSetup(r, uname);
+  if (adopted) return adopted;
   // A device that already has this account's keys needs no passphrase.
   const have = await C.loadKeys();
   if (have && have.accountId === r.accountId) {
@@ -1641,6 +1666,26 @@ export async function googleSignIn({ challengeId, idToken }) {
   return { needsUnlock: true, username: uname, google: true, faceId: prfKeys.length > 0 && passkeysSupported() };
 }
 
+/** Resume a Face ID-first sign-up that didn't finish here (see PENDING_KEY): { ok, resumed, recovery, setup } or null. */
+async function adoptPendingSetup(r, uname) {
+  const pend = await loadPending();
+  if (!pend || pend.username !== C.normUsername(r.username || uname)) return null;
+  if (!(Date.now() - pend.createdAt < SETUP_TTL)) { await clearPending(); return null; }
+  // Only an account that still has no way to unlock besides the recovery key.
+  if (r.hasPassword !== false || r.wrappedGp || (Array.isArray(r.prfKeys) && r.prfKeys.length)) return null;
+  const dk = await C.unwrap(pend.kek, pend.wrap).catch(() => null);
+  const rec = await C.unwrap(pend.kek, pend.wrapRec).catch(() => null);
+  if (!dk || !rec) return null;
+  const { macKey } = await C.dataKeys(dk);
+  if ((await C.keyCheck(macKey)) !== pend.check) return null;
+  await storeKeys(r.accountId, dk, null, null);
+  startSession(r, r.username || uname, { created: true, via: 'google' });
+  await holdSetupKey(dk, pend.createdAt);
+  const text = C.formatRecovery(rec);
+  rec.fill(0);
+  return { ok: true, resumed: true, recovery: text, setup: true };
+}
+
 /**
  * Create an account with Google (no password until one is added). With a passphrase, as before; with
  * passphrase null (Face ID first) the account starts with only the recovery wrap and this device holds the
@@ -1654,10 +1699,18 @@ export async function createAccountWithGoogle({ challengeId, idToken, username, 
   const { recAuth, recKek } = await C.fromRecovery(uname, rec);
   const wrappedGp = passphrase !== null ? await C.wrap(await C.fromPassphrase(uname, passphrase), dataKey) : null;
   const wrappedRec = await C.wrap(recKek, dataKey);
+  if (passphrase === null) {
+    // Face ID first: keep the way in on this device before the account exists on the server.
+    const { macKey } = await C.dataKeys(dataKey);
+    const sw = await setupWrapOf(dataKey);
+    try { await savePending({ username: uname, check: await C.keyCheck(macKey), kek: sw.kek, wrap: sw.wrap, wrapRec: await C.wrap(sw.kek, rec), createdAt: Date.now() }); } catch { throw new Error('This device can’t save its setup (is storage full or blocked?). Nothing was created.'); }
+  }
   let r;
   try {
     r = await api('POST', '/api/google/create', { challengeId, idToken, username: uname, ...(wrappedGp ? { wrappedGp } : {}), wrappedRec, recAuth, deviceName: deviceName() }, { headers: inviteCode ? { 'X-Invite-Code': String(inviteCode).trim() } : { 'X-Register-Key': String(registerKey || '').trim() } });
   } catch (e) {
+    // An answer from the server that says "no" means nothing was created; a lost answer (no status, 5xx) keeps the pending setup.
+    if (e.status >= 400 && e.status < 500) await clearPending();
     if (e.status === 403) throw new Error(inviteCode ? 'That invite code isn’t valid any more (it may have been used, revoked or expired). Ask for a new one.' : 'The register key doesn’t match the server’s.');
     if (e.status === 409) throw new Error(/Google/.test(e.message) ? 'This Google account already has an account here. Sign in with Google instead.' : 'That username is taken.');
     if (/Account limit/.test(e.message)) throw new Error('The server has its maximum number of accounts.');
@@ -1752,7 +1805,7 @@ export async function setGooglePassphrase({ passphrase, unlockWith = {}, google 
 export async function removePassphrase({ password = null, google = null } = {}) {
   try { await authed('DELETE', '/api/google/passphrase', await proofFor({ password }, google)); } catch (e) {
     if (e.status === 409) throw new Error('Turn on Face ID sign-in first: without a passphrase, it’s how a new device unlocks your data.');
-    if (e.status === 403) throw new Error(google ? 'That Google account isn’t linked to this account.' : password ? 'Wrong password' : 'Confirm it’s you first.');
+    if (e.status === 403) throw google || password ? new Error(google ? 'That Google account isn’t linked to this account.' : 'Wrong password') : new SyncError(403, 'Confirm it’s you first.', 'NEED_PROOF');
     if (e.status === 404) { await saveWrap('wrappedGp', undefined); return; }
     throw new Error(plainError(e));
   }
@@ -1782,6 +1835,8 @@ export async function accountInfo() {
   let r;
   try { r = await authed('GET', '/api/account'); } catch (e) { throw new Error(plainError(e)); }
   if (r && typeof r.invited === 'boolean' && r.invited !== !!readState().invited) patchState({ invited: r.invited });
+  // Finished on another device (a passphrase or a Face ID unlock is in the account): nothing is pending here any more.
+  if (r && readState().setupPending && (r.passphrase === true || r.hasPassword === true || (r.passkeys || []).some((k) => k.prf))) await finishSetup();
   return r;
 }
 export async function signOutDevice(id) {

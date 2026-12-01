@@ -67,6 +67,8 @@ function openFaceIdSheet({ required = false, onDone = () => {} } = {}) {
   const end = (then) => { finished = true; sheet.close(); then(); };
   const go = h('button.btn.primary.acct-faceid', { type: 'button', id: 'acct-faceid-on' }, icon('key', { size: 16 }), b.turnOn);
   go.onclick = async () => {
+    // The device's setup key ran out (7 days): the recovery key (or passphrase) is asked for, then the passkey is added.
+    if (!(await S.hasLocalKey())) { end(() => { openAddPasskey(() => onDone()); }); return; }
     const r = await busy(go, 'Waiting…', err, () => S.addPasskey({}));
     if (!r) return;
     rememberOffer();
@@ -369,21 +371,37 @@ async function removePassphraseFlow(btn, info, rerender) {
   }
   if (!(await confirmDialog('Remove the passphrase?', `A new device then unlocks your data with ${b.name}${info.hasPassword === false ? '' : ' or your password'}. A device that can’t use ${b.name} needs your recovery key.`, { ok: 'Remove', danger: true }))) return;
   const done = () => { toast('Passphrase removed', { force: true }); rerender(); };
-  if (S.canWrapWithoutSecret()) { if (await busy(btn, 'Removing…', null, async () => { await S.removePassphrase({}); return true; })) done(); return; }
-  if (info.hasPassword !== false) {
-    const password = await askPassword('Enter your password to remove the passphrase.');
-    if (!password) return;
-    if (await busy(btn, 'Removing…', null, async () => { await S.removePassphrase({ password }); return true; })) done();
-    return;
-  }
-  // No password: confirm with the linked Google account.
-  const gslot = h('div.acct-google-slot', { id: 'google-slot-confirm', hidden: true, 'data-google-slot': 'confirm' });
-  const sheet = openSheet({
-    title: 'Confirm it’s you', cls: 'acct',
-    content: [h('p.set-desc', 'Continue with Google to remove the passphrase.'), gslot],
-    footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel')],
+  // No proof first (a session under 15 minutes needs none); when the server wants one, the password or Google.
+  if (await withProof(btn, info, 'Removing…', 'Enter your password to remove the passphrase.', 'Continue with Google to remove the passphrase.', async (proof) => { await S.removePassphrase(proof); return true; })) done();
+}
+
+/**
+ * Run `run(proof)` with no proof first; when the server answers "confirm it's you" (code NEED_PROOF), ask for the
+ * password, or for an account without a password a fresh Google sign-in, and run it again with that.
+ * Resolves true when `run` finished (returned true).
+ */
+async function withProof(btn, info, label, passwordText, googleText, run) {
+  let need = false;
+  const first = await busy(btn, label, null, async () => {
+    try { return await run({}); } catch (e) { if (e?.code === 'NEED_PROOF') { need = true; return false; } throw e; }
   });
-  mountGoogle(gslot, { onToken: async (t) => { await S.removePassphrase({ google: t }); sheet.close(); done(); } });
+  if (first || !need) return !!first;
+  if (info.hasPassword !== false) {
+    const password = await askPassword(passwordText);
+    if (!password) return false;
+    return !!(await busy(btn, label, null, () => run({ password })));
+  }
+  return new Promise((resolve) => {
+    let ok = false;
+    const gslot = h('div.acct-google-slot', { id: 'google-slot-confirm', hidden: true, 'data-google-slot': 'confirm' });
+    const sheet = openSheet({
+      title: 'Confirm it’s you', cls: 'acct',
+      content: [h('p.set-desc', googleText), gslot],
+      footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel')],
+      onClose: () => resolve(ok),
+    });
+    mountGoogle(gslot, { onToken: async (t) => { ok = !!(await run({ google: t })); sheet.close(); } });
+  });
 }
 
 /** A small password prompt (resolves with the password, or null when cancelled). */
@@ -555,11 +573,11 @@ function detailsBlock(rerender) {
           const last = k.prf && prfCount === 1 && info.hasPassword === false && info.passphrase === false;
           const lastText = `“${k.name}” is the only way besides your recovery key to unlock your data on a new device. Without it, a new device needs your recovery key; if you lose that too, your data can’t be recovered. Add a passphrase first to keep a backup.`;
           if (!(await confirmDialog(last ? 'Remove your only passkey?' : 'Remove this passkey?', last ? lastText : `“${k.name}” won’t sign in to your account any more.`, { ok: last ? 'Remove anyway' : 'Remove', danger: true }))) return;
-          let ok = await busy(b, 'Removing…', null, async () => {
-            try { await S.removePasskey(k.id, { recoveryOnly: last }); } catch (x) {
+          const ok = await withProof(b, info, 'Removing…', 'Enter your password to remove this passkey.', 'Continue with Google to remove this passkey.', async (proof) => {
+            try { await S.removePasskey(k.id, { recoveryOnly: last, ...proof }); } catch (x) {
               if (x?.code !== 'LAST_UNLOCK') throw x;
               if (!(await confirmDialog('Remove your only passkey?', lastText, { ok: 'Remove anyway', danger: true }))) return false;
-              await S.removePasskey(k.id, { recoveryOnly: true });
+              await S.removePasskey(k.id, { recoveryOnly: true, ...proof });
             }
             return true;
           });
@@ -784,6 +802,7 @@ function openSignIn({ username = '', first = false, onInvite = null } = {}) {
   mountGoogle(gslot, { divider: true, onToken: async (t) => {
     const r = await S.googleSignIn(t);
     sheet.close();
+    if (r.resumed) { showRecovery(r.recovery, { google: true, setup: true }); return; }
     if (r.needsUnlock) openUnlock(); else afterSignIn({ created: false, error: r.error });
   } });
 }
@@ -794,6 +813,7 @@ export function mountFirstGoogle(slot, { onDone }) {
     firstFlow = { onDone };
     let r;
     try { r = await S.googleSignIn(t); } catch (e) { firstFlow = null; throw e; }
+    if (r.resumed) { showRecovery(r.recovery, { google: true, setup: true }); return; }
     if (r.needsUnlock) openUnlock(); else afterSignIn({ created: false, error: r.error });
   } });
 }

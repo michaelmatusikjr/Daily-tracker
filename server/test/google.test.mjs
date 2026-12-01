@@ -464,3 +464,61 @@ test('Face ID first: the last way to unlock (a PRF passkey) is only removed with
   const gp = await addPrfPasskey(g.accountId);
   assert.equal((await send('DELETE', '/api/passkey/' + gp, { token: g.token })).status, 200);
 });
+
+// ----- 1.25.0 QA round: a stolen / old session can't strip or replace unlock wraps -----
+test('aged session: removing the last PRF passkey (recoveryOnly) needs a proof', async () => {
+  const u = await createGoogleNoGp();
+  const p = await addPrfPasskey(u.accountId);
+  await age(u.accountId);
+  let r = await send('DELETE', '/api/passkey/' + p + '?recoveryOnly=1', { token: u.token });
+  assert.equal(r.status, 403, 'no proof');
+  r = await send('DELETE', '/api/passkey/' + p + '?recoveryOnly=1', { token: u.token, body: { google: await signed({ sub: 'someone-else-3' }) } });
+  assert.equal(r.status, 403, 'another Google account');
+  assert.ok(await db.prepare('SELECT 1 FROM passkeys WHERE id = ?1').bind(p).first(), 'still there');
+  r = await send('DELETE', '/api/passkey/' + p + '?recoveryOnly=1', { token: u.token, body: { google: await signed({ sub: u.sub }) } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await send('DELETE', '/api/passkey/' + p, { token: u.token })).status, 404);
+});
+
+test('aged session: any passkey with a PRF wrap needs a proof to be removed; one without a wrap does not', async () => {
+  const a = await createPassword();
+  const p1 = await addPrfPasskey(a.accountId), plain = await addPrfPasskey(a.accountId, { prf: false });
+  await age(a.accountId);
+  assert.equal((await send('DELETE', '/api/passkey/' + p1, { token: a.token })).status, 403, 'a password account too: no proof');
+  assert.equal((await send('DELETE', '/api/passkey/' + p1, { token: a.token, body: { authKey: rnd(32) } })).status, 403, 'wrong password');
+  assert.equal((await send('DELETE', '/api/passkey/' + plain, { token: a.token })).status, 200, 'no wrap, nothing to strip');
+  assert.equal((await send('DELETE', '/api/passkey/' + p1, { token: a.token, body: { authKey: a.authKey } })).status, 200, 'with the password');
+  assert.equal((await send('DELETE', '/api/passkey/' + rnd(32), { token: a.token })).status, 404);
+});
+
+test('aged session: a PRF wrap is set once for free but replaced only with a proof', async () => {
+  const u = await createGoogleNoGp();
+  const fresh = await addPrfPasskey(u.accountId, { prf: false });
+  await age(u.accountId);
+  const w1 = rnd(60), w2 = rnd(60);
+  let r = await send('POST', '/api/passkey/prf', { token: u.token, body: { id: fresh, wrappedPrf: w1 } });
+  assert.equal(r.status, 200, 'the first wrap needs no proof: ' + JSON.stringify(r.body));
+  r = await send('POST', '/api/passkey/prf', { token: u.token, body: { id: fresh, wrappedPrf: w2 } });
+  assert.equal(r.status, 403, 'replacing it needs one');
+  assert.equal((await db.prepare('SELECT wrapped_prf FROM passkeys WHERE id = ?1').bind(fresh).first()).wrapped_prf, w1, 'unchanged');
+  r = await send('POST', '/api/passkey/prf', { token: u.token, body: { id: fresh, wrappedPrf: w2, google: await signed({ sub: u.sub }) } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await db.prepare('SELECT wrapped_prf FROM passkeys WHERE id = ?1').bind(fresh).first()).wrapped_prf, w2);
+  assert.equal((await send('POST', '/api/passkey/prf', { token: u.token, body: { id: rnd(32), wrappedPrf: w1 } })).status, 404);
+  // A fresh session replaces it directly (the repair right after signing in).
+  const g = await createGoogleNoGp();
+  const pk = await addPrfPasskey(g.accountId);
+  assert.equal((await send('POST', '/api/passkey/prf', { token: g.token, body: { id: pk, wrappedPrf: w1 } })).status, 200, 'fresh session');
+});
+
+test('aged session: registering a passkey that carries a PRF wrap needs a proof', async () => {
+  const u = await createGoogleNoGp();
+  await age(u.accountId);
+  let r = await send('POST', '/api/passkey/register', { token: u.token, body: { challengeId: rnd(22), name: 'Mine', wrappedPrf: rnd(60), credential: {} } });
+  assert.equal(r.status, 403, 'no proof: ' + JSON.stringify(r.body));
+  r = await send('POST', '/api/passkey/register', { token: u.token, body: { challengeId: rnd(22), name: 'Mine', wrappedPrf: rnd(60), credential: {}, google: await signed({ sub: u.sub }) } });
+  assert.notEqual(r.status, 403, 'with the proof it goes on to check the credential (and fails there)');
+  // Without a wrap there's no proof to ask for: it reaches the credential check.
+  r = await send('POST', '/api/passkey/register', { token: u.token, body: { challengeId: rnd(22), name: 'Mine', credential: {} } });
+  assert.notEqual(r.status, 403);
+});

@@ -331,6 +331,58 @@ async function finishPicker(p) {
     assert((await passkeysOf('bea')).length === 1, 'R6 cancelled: the passkey stays');
   }
 
+  // ===== L: the create answer is lost (the server made the account): the next Google sign-in resumes the setup =====
+  {
+    const L = await openApp(browser, { profiles: [['pl', 'Lou', data({ tasks: [task('l1', 'Water plants')] })]], prf: true, sub: 'sub-lou' });
+    await db.prepare('DELETE FROM rate').run(); // the per-IP create limit (5) is used up by the sections above
+    let dropped = 0;
+    await L.ctx.route('**/api/google/create', async (route) => { if (route.request().method() !== 'POST') return route.continue(); dropped++; await route.fetch(); await route.abort(); });
+    await go(L.p, '#settings/all');
+    await L.p.click('.acct-panel button:has-text("Create account")');
+    await waitFor(() => stub(L.p, '#google-slot-create').count());
+    await L.p.fill('[aria-label="Username"]', 'lou');
+    await L.p.click('#google-slot-create .gsi-stub');
+    await waitFor(() => L.p.locator('.acct-face-fields:not([hidden])').count());
+    await clickSheet(L.p, 'Create account');
+    await waitFor(() => acct('lou'), 10000);
+    await L.p.waitForTimeout(800);
+    assert(dropped === 1 && !!(await acct('lou')), 'L1 the server made the account but the answer was lost');
+    assert((await acct('lou')).wrapped_gp === null && (await passkeysOf('lou')).length === 0, 'L2 nothing the person knows can unlock it yet');
+    const pend = await L.p.evaluate(async () => { const m = await import('./js/syncCrypto.js'); const r = await m.idb('keys', 'readonly', (st) => st.get('pendingSetup')); return r ? { u: r.username, hasKek: !!r.kek, hasRec: !!r.wrapRec } : null; });
+    assert(pend && pend.u === 'lou' && pend.hasKek && pend.hasRec, 'L3 the device saved a pending setup before the request went out');
+    assert(!(await syncSt(L.p)).token, 'L4 this device is not signed in');
+    // Close the create sheet, sign in with Google again.
+    await L.p.keyboard.press('Escape'); await L.p.waitForTimeout(400);
+    if (await L.p.locator('.sheet-root.open').count()) await L.p.click('.sheet-root.open .sheet-foot button:has-text("Cancel")').catch(() => {});
+    await L.ctx.unroute('**/api/google/create');
+    await go(L.p, '#settings/all');
+    await L.p.click('.acct-panel button:text-is("Sign in")'); await L.p.waitForTimeout(400);
+    await waitFor(() => stub(L.p, '#google-slot-signin').count());
+    await L.p.click('#google-slot-signin .gsi-stub');
+    await waitFor(async () => (await sheetTitle(L.p)) === 'Your recovery key', 15000);
+    assert(await sheetTitle(L.p) === 'Your recovery key', 'L5 the setup resumes with the recovery key shown again');
+    const rk = (await L.p.locator('.recovery-key').textContent()).trim().replace(/[\s-]/g, '');
+    assert(/^[A-Z2-7]{52}$/.test(rk), 'L6 a real recovery key (52 characters): ' + rk.length);
+    // That key really opens the account: the server accepts its auth half.
+    const ok = await L.p.evaluate(async ([text, api]) => {
+      const C = await import('./js/syncCrypto.js');
+      const { recAuth } = await C.fromRecovery('lou', C.parseRecovery(text));
+      const r = await fetch(api + '/api/account/recover/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'lou', recAuth }) });
+      return r.status;
+    }, [(await L.p.locator('.recovery-key').textContent()).trim(), API]);
+    assert(ok === 200, 'L7 the shown recovery key is the account\'s: ' + ok);
+    await L.p.check('#rec-saved');
+    await L.p.click('.sheet-root.open .sheet-foot .btn.primary');
+    await waitFor(async () => /Turn on/.test((await sheetTitle(L.p)) || ''), 8000);
+    await L.p.click('#acct-faceid-on');
+    await waitFor(async () => (await passkeysOf('lou')).length === 1 && !(await syncSt(L.p)).setupPending, 12000);
+    const pk = await passkeysOf('lou');
+    assert(pk.length === 1 && pk[0].wrapped_prf && !(await syncSt(L.p)).setupPending, 'L8 Face ID attached: the setup is finished');
+    const left = await L.p.evaluate(async () => { const m = await import('./js/syncCrypto.js'); return !!(await m.idb('keys', 'readonly', (st) => st.get('pendingSetup'))); });
+    assert(!left, 'L9 the pending setup is deleted');
+    await L.ctx.close();
+  }
+
   await B.ctx.close();
   await browser.close();
   await mf.dispose();

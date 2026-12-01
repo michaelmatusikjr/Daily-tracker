@@ -420,6 +420,8 @@ export async function accountRoute(request, env, now, path, ip) {
     const b = await readObject(request, L.passkeyBody);
     const name = label(b.name, 'name');
     const wrappedPrf = b.wrappedPrf === undefined || b.wrappedPrf === null ? null : wrapped(b.wrappedPrf, 'wrappedPrf');
+    // A new passkey that carries an unlock wrap is a new way to read the data: only a fresh session or a proof may add it.
+    if (wrappedPrf) await confirm(b, { fresh: true });
     if (!b.credential || typeof b.credential !== 'object') throw bad('credential is required');
     const { origin, rpId } = rpOf(request);
     const challenge = await takeChallenge(env, b.challengeId, 'register', aid, now);
@@ -500,8 +502,14 @@ export async function accountRoute(request, env, now, path, ip) {
   if (path === '/api/passkey/prf' && M === 'POST') {
     const b = await readObject(request, L.smallBody);
     const id = credId(b.id), wrappedPrf = wrapped(b.wrappedPrf, 'wrappedPrf');
-    const r = await env.DB.prepare('UPDATE passkeys SET wrapped_prf = ?3 WHERE id = ?1 AND account_id = ?2').bind(id, aid, wrappedPrf).run();
-    if (!r.meta.changes) throw new HttpError(404, 'Passkey not found');
+    // Setting a first wrap is free; replacing an existing one (or any wrap on a fresh-less session) needs a fresh session or a proof.
+    let r = await env.DB.prepare('UPDATE passkeys SET wrapped_prf = ?3 WHERE id = ?1 AND account_id = ?2 AND wrapped_prf IS NULL').bind(id, aid, wrappedPrf).run();
+    if (!r.meta.changes) {
+      if (!(await env.DB.prepare('SELECT 1 FROM passkeys WHERE id = ?1 AND account_id = ?2').bind(id, aid).first())) throw new HttpError(404, 'Passkey not found');
+      await confirm(b, { fresh: true });
+      r = await env.DB.prepare('UPDATE passkeys SET wrapped_prf = ?3 WHERE id = ?1 AND account_id = ?2').bind(id, aid, wrappedPrf).run();
+      if (!r.meta.changes) throw new HttpError(404, 'Passkey not found');
+    }
     return ok({ ok: true });
   }
 
@@ -510,6 +518,14 @@ export async function accountRoute(request, env, now, path, ip) {
     // The last way to unlock besides the recovery key (no password, no passphrase, no other PRF passkey) is only
     // removed when the app says the person accepted that (?recoveryOnly=1, after a clear warning).
     const recoveryOnly = new URL(request.url).searchParams.get('recoveryOnly') === '1' ? 1 : 0;
+    // Removing a passkey that holds an unlock wrap needs a fresh session or a proof in the body (a stolen/old session can't strip Face ID).
+    const pk = await env.DB.prepare('SELECT wrapped_prf IS NOT NULL AS prf FROM passkeys WHERE id = ?1 AND account_id = ?2').bind(id, aid).first();
+    if (!pk) throw new HttpError(404, 'Passkey not found');
+    if (pk.prf) {
+      let b = {};
+      try { b = await readObject(request, L.smallBody); } catch { b = {}; }
+      await confirm(b, { fresh: true });
+    }
     const r = await env.DB.prepare(`DELETE FROM passkeys WHERE id = ?1 AND account_id = ?2 AND (?3 = 1 OR wrapped_prf IS NULL
       OR EXISTS (SELECT 1 FROM accounts WHERE id = ?2 AND (auth_hash != '' OR wrapped_gp IS NOT NULL))
       OR EXISTS (SELECT 1 FROM passkeys WHERE account_id = ?2 AND id != ?1 AND wrapped_prf IS NOT NULL))`).bind(id, aid, recoveryOnly).run();
