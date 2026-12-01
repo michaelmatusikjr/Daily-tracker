@@ -144,27 +144,6 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
-### 83. Workout settings: what to track as records
-- **What:** Strength: a multi-select of which bests to track (best 1-rep max, best 3×5, best 5×5, …). Cardio: best distance for a time and/or best time for a distance; the user can add any number of distances and times to track.
-- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
-
-### 84. Workout → habit check-off: several habits
-- **What:** the "check off a habit when I log a workout" setting allows choosing several habits (multi-select), with the options laid out more clearly.
-- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
-
-### 85. First-run setup questions
-- **What:** the first time someone uses the app, a short form asks a few questions up front to set defaults: habit reminders, workout settings (#83), week start, appearance. Each step can be skipped; everything stays changeable in Settings.
-- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
-
-### 86. Calendar drawer animation
-- **What:** the calendar drawer eases in and out in both directions (open and close).
-- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
-
-### 87. Settings: Profiles inside Account & sync
-- **What:** fold Profiles into Account & sync (no separate Profiles category); keep profile delete (#55) there.
-- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
-
-
 ### 76. What's new tour and release notes
 - **What:** after an update, a "What's new" tour shows each new feature, new functionality, change and new look of **that release only**, each with a **snip**: a small illustration (animated where it helps) of just the focused part of the app, showing only the new thing. Bug fixes are a plain list on a separate last card. Settings, near the bottom, gets **What's new**: the text of every release back to the initial one, plus **Replay tour** (the current release's tour).
 - **Decided (user, 2026-11-30):**
@@ -177,6 +156,31 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Shipped:** v1.20.0 (2026-11-30). Data and "How to add a release" in `js/whatsNew.js`; seen version in localStorage `dailyTracker:whatsNewSeen` (per device); tests `t58`. Browser automation skips the automatic tour unless localStorage `dailyTracker:whatsNewTest` is set.
 
 ## Done
+
+### 83. Workout settings: what to track as records
+- **What:** Strength: a multi-select of which bests to track (best 1-rep max, best 3×5, best 5×5, …). Cardio: best distance for a time and/or best time for a distance; the user can add any number of distances and times to track.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+- **Shipped:** v1.24.0 (2026-12-01). Settings › Workouts › Records to track: strength bests (1-rep max, 3×3, 3×5, 5×5, 3×8, 3×10; default 1-rep max + 3×5), cardio distances (default the 7 standard ones) and times (default none), any number of each (up to 30). Setting `workoutRecords` = `{ strength, distances (km), times (s) }`; the exercise page's Records card, the 🏆 takeover and the recent-records list follow it. A workout counts toward a distance or time within ±2%. The Progress table keeps its 1-rep max and 3×5 columns. Built without a mockup (user, 2026-12-01: don't wait for one). Tests `t67`.
+
+### 84. Workout → habit check-off: several habits
+- **What:** the "check off a habit when I log a workout" setting allows choosing several habits (multi-select), with the options laid out more clearly.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+- **Shipped:** v1.24.0. Settings › Workouts › Check off habits: a tick list of check-off habits (not count or plan habits). `workoutHabit.habitId` became `habitIds` (normalize() converts an old single habit, schema 11). Un-ticking a habit removes only the checks the workout made. Tests `t67`, `t10`.
+
+### 85. First-run setup questions
+- **What:** the first time someone uses the app, a short form asks a few questions up front to set defaults: habit reminders, workout settings (#83), week start, appearance. Each step can be skipped; everything stays changeable in Settings.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+- **Shipped:** v1.24.0. `js/firstRun.js`: a four-step skippable form (habit reminders, workouts incl. strength bests, week start, appearance) shown before the welcome tour after "Use without an account", a sign-in, or an invite, only for a profile that is not onboarded and has no data (so a sign-in that downloads profiles never shows it). Browser automation skips it unless localStorage `dailyTracker:firstRunTest` is set. Built without a mockup (user, 2026-12-01). Tests `t67`.
+
+### 86. Calendar drawer animation
+- **What:** the calendar drawer eases in and out in both directions (open and close).
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+- **Shipped:** v1.24.0. One ease-in-out curve (`CAL_EASE` in `js/views/today.js`) for the drawer header height and the panel fade, opening and closing; closing fades a copy of the panel while the header shrinks. Tests `t67`.
+
+### 87. Settings: Profiles inside Account & sync
+- **What:** fold Profiles into Account & sync (no separate Profiles category); keep profile delete (#55) there.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 5.
+- **Shipped:** v1.24.0. The Profiles category is gone; the profile list, Add profile and Delete profile (#55) are inside Settings › Account & sync (`accountSection({ deletable: true })`; without an account server the profiles card shows there). Tests `t62`, `t67`.
 
 ### 46. Owner can see friends' activity and delete their accounts
 - **What:** in Settings › Account's invite list, each **used** invite shows the friend's username, last sync, and storage used. Accounts with no sync for **60 days** are marked "inactive". The owner can **delete any friend's account** with a "Delete account" button: it removes the account, its encrypted records, photos, sessions, passkeys, push devices and reminder rules from the server and cuts off access. The confirm lists exactly what goes; for an account that is still active it shows an extra warning ("<name> synced <n> days ago – they're still using it"). The owner's own account can never be deleted this way.
@@ -749,6 +753,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (user, 2026-11-30, mockup review):** mockup approved.
 - **Decided (2026-11-30):** the old mood options are deleted from the code altogether (no migration, nothing kept).
 - **Added:** 2026-11-30 (feedback #7)
+- **Shipped:** v1.24.0 (2026-12-01). Settings › Journal & sleep (`settings.sleep`: on, askTime, sleepReminder, journalReminder), the morning check-in (`js/sleep.js`, first open after the set time; Later = ask again next open; Skip today stores `skipped: true`), Journal tabs Entries / Stats (`js/views/journalStats.js`), daily reminders through the local timers and the closed-app push rules (kind `task`, url `./#journal`, no server change). New data `sleep: { date: { rating, asleep, woke, wakeups } }` (schema 11, import validation, sync records `sleep/<date>`). The journal mood is removed from the code; old entries keep their note (a mood-only entry has nothing left). Tests `t66`.
 
 ### 54. Welcome-tour habits
 - **What:** In the optional preloaded habits: remove Morning stretch; add Morning prayer and Evening prayer.
@@ -878,3 +883,4 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Decided (user, 2026-11-30, mockup review):** passages are checked off with the same marker as habits on Today (tap to complete, tap again to uncomplete), not tick boxes. Mockup otherwise approved.
 - **Decided (user, 2026-11-30):** launch with **3 plans**: M'Cheyne, a straight (canonical) Bible in a year, and a chronological plan. More can be added later.
 - **Added:** 2026-11-30 (feedback #29)
+- **Shipped:** v1.24.0 (2026-12-01), **M'Cheyne pending.** Launched with **Bible in a year** and **Chronological** (default Bible in a year). `js/biblePlans.js` still holds the M'Cheyne data but it is a reconstruction of the 1842 calendar, not the real one, so it is not in `PLANS` and not offered; add it to `PLANS` once the real calendar is checked. Habit field `bible: { plan, start, mode: 'any' | 'plan' }`, progress `state.bible = { habitId: { planDay: [date|null per passage] } }` (schema 11, import validation, sync records `bible/<habitId>/<day>`), maths in `js/bibleLogic.js` (end date = start + 364 + (scheduled day - days read - 0 or 1); see the header comment), UI in `js/biblePlan.js`. Detection: a new habit whose name has the word Bible (not school, class, club, app, store, memorise). The sheet opens on the first unfinished day (or the day just finished today) and "Show me tomorrow's readings" goes on from there. A partial day never moves the end date. Tests `bibleLogic` (node), `t65`.
