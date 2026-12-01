@@ -35,7 +35,7 @@ const data = (o = {}) => ({ version: 4, settings: { onboarded: true, theme: 'lig
 async function openApp(browser, { profiles = [['p', 'Me', data()]], config = { serverUrl: PUSH, publicKey: vapid.publicKey, registerKey: RKEY }, ua: userAgent, tz, clock, sw = true, emptyBundled = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 820 }, serviceWorkers: sw ? 'allow' : 'block', userAgent, timezoneId: tz });
   // The app now ships with a real server in js/pushConfig.js; tests that need the 'not configured' state serve an empty one.
-  if (emptyBundled) await ctx.route('**/js/pushConfig.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const PUSH_SERVER_URL = '';\nexport const VAPID_PUBLIC_KEY = '';\n" }));
+  if (emptyBundled) await ctx.route('**/js/pushConfig.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const PUSH_SERVER_URL = '';\nexport const VAPID_PUBLIC_KEY = '';\nexport const GOOGLE_CLIENT_ID = '';\nexport const GOOGLE_ORIGINS = [];\n" }));
   await ctx.grantPermissions(['notifications']);
   await ctx.addInitScript(([profs, cfg, sub]) => {
     // Fake PushManager (headless Chromium has no push service).
