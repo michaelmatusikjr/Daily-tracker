@@ -31,7 +31,7 @@ export const RELEASES = [
     ],
     fixes: [
       'The month calendar now eases in and out smoothly, both when it opens and when it closes.',
-      'Profiles are no longer a separate Settings category; they moved into Account & sync.',
+      'Account, sync and profiles now open from your picture at the top of Settings, instead of separate Settings categories.',
     ] },
   { version: '1.23.1', date: '2026-12-01',
     items: [

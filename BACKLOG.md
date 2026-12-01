@@ -180,7 +180,8 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 87. Settings: Profiles inside Account & sync
 - **What:** fold Profiles into Account & sync (no separate Profiles category); keep profile delete (#55) there.
 - **Added:** 2026-12-01 (user feedback). Planned for Release 5.
-- **Shipped:** v1.24.0. The Profiles category is gone; the profile list, Add profile and Delete profile (#55) are inside Settings › Account & sync (`accountSection({ deletable: true })`; without an account server the profiles card shows there). Tests `t62`, `t67`.
+- **Decided (user, 2026-12-01, later):** Account & sync is not listed as a category either: it opens only from the avatar card at the top of Settings (which already led there), with the profiles inside it.
+- **Shipped:** v1.24.0. The Profiles and Account & sync categories are gone from the list; the avatar card opens Account & sync; the profile list, Add profile and Delete profile (#55) are inside Settings › Account & sync (`accountSection({ deletable: true })`; without an account server the profiles card shows there). Tests `t62`, `t67`.
 
 ### 46. Owner can see friends' activity and delete their accounts
 - **What:** in Settings › Account's invite list, each **used** invite shows the friend's username, last sync, and storage used. Accounts with no sync for **60 days** are marked "inactive". The owner can **delete any friend's account** with a "Delete account" button: it removes the account, its encrypted records, photos, sessions, passkeys, push devices and reminder rules from the server and cuts off access. The confirm lists exactly what goes; for an account that is still active it shows an extra warning ("<name> synced <n> days ago – they're still using it"). The owner's own account can never be deleted this way.

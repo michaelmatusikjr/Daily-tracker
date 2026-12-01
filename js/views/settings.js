@@ -86,12 +86,13 @@ const CATS = [
   { id: 'workouts', title: 'Workouts', sub: 'Units, linked habit', ic: 'dumbbell' },
   { id: 'journal', title: 'Journal & sleep', sub: 'Sleep tracking, reminders', ic: 'book' },
 ];
+// Account & sync (with profiles, #87) opens from the avatar card at the top of the home, so it isn't listed again (v1.24.0).
+const CAT_ACCOUNT = { id: 'account', title: 'Account & sync', sub: 'Sign in, profiles, invites', ic: 'user' };
 const CATS_2 = [
-  { id: 'account', title: 'Account & sync', sub: 'Sign in, profiles, invites', ic: 'user' },
   { id: 'data', title: 'Your data', sub: 'Backup, storage', ic: 'download' },
 ];
 const CAT_ADV = { id: 'advanced', title: 'Advanced', sub: 'Server, keys', ic: 'key' };
-const ALL_CATS = [...CATS, ...CATS_2, CAT_ADV];
+const ALL_CATS = [...CATS, CAT_ACCOUNT, ...CATS_2, CAT_ADV];
 
 export function renderSettings(arg = null) {
   const root = h('div.view.view-settings');
@@ -124,8 +125,8 @@ function settingsHome() {
   const cat = (c) => h('button.set-cat', { type: 'button', 'data-cat': c.id, onclick: () => ctx.go('settings/' + c.id) },
     h('span.set-cat-ic', icon(c.ic, { size: 18 })), h('span.set-text', h('span.set-label', c.title), h('span.set-desc', c.sub)), icon('chevronRight', { size: 18 }));
   return h('div.set-home',
-    h('button.card.set-acct-card', { type: 'button', id: 'set-home-account', onclick: () => ctx.go('settings/account') },
-      avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line)), icon('chevronRight', { size: 18 })),
+    h('button.card.set-acct-card', { type: 'button', id: 'set-home-account', 'aria-label': `${profile.name}: account, sync and profiles`, onclick: () => ctx.go('settings/account') },
+      avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line), h('span.set-desc', 'Account, sync and profiles')), icon('chevronRight', { size: 18 })),
     h('div.card.set-cat-list', CATS.map(cat)),
     h('div.card.set-cat-list', CATS_2.map(cat)),
     h('div.card.set-cat-list', cat(CAT_ADV)),

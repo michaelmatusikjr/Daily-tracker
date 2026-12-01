@@ -187,7 +187,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     const { ctx, p } = await open(browser, { data: base() });
     await go(p, '#settings');
     const cats = await p.$$eval('.set-cat', (c) => c.map((x) => x.dataset.cat));
-    assert(!cats.includes('profiles') && cats.includes('account'), 'E1 no Profiles category on the Settings home: ' + cats.join());
+    assert(!cats.includes('profiles') && !cats.includes('account') && await p.locator('#set-home-account').count() === 1, 'E1 no Profiles or Account category on the Settings home (the avatar card opens them): ' + cats.join());
     await go(p, '#settings/account');
     assert(await p.locator('.acct-prof').count() >= 1 && await p.locator('#prof-add').count() === 1 && (await p.textContent('.view-settings')).includes('Keep at least one profile'), 'E2 Account & sync lists the profiles with Add profile and the delete note');
     assert(await p.locator('.acct-prof-del').count() === 1, 'E3 each profile has a Delete button (disabled for the last one)');
