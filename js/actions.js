@@ -1,6 +1,6 @@
 // State mutations used by views and forms (with undo where it matters).
-import { update, getState, uid, getActiveProfile, normSleepEntry, normBible } from './store.js';
-import { toggleReading, doneDates as bibleDoneDates } from './bibleLogic.js';
+import { WORKOUT_TYPES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay } from './store.js';
+import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks } from './bibleLogic.js';
 import { deleteFiles, copyFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { toast, haptic, choose } from './ui.js';
@@ -520,7 +520,7 @@ export function saveHabit(data) {
   // The workout link only works with check-off habits.
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
-  if ((st.settings.workoutHabit?.habitIds || []).includes(id) && (hb?.goal.type !== 'check' || hb?.bible)) {
+  if (st.settings.workoutHabit?.habitId === id && (hb?.goal.type !== 'check' || hb?.bible)) {
     const why = hb?.bible ? 'has a reading plan' : 'is now a count habit';
     update((s) => { clearAutoChecks(s, id); unlinkWorkoutHabit(s, id); });
     setTimeout(() => toast(`Workout link removed: “${hb.name}” ${why}`, { duration: 6000 }), 60);
@@ -541,12 +541,14 @@ function clearAutoChecks(s, hid) {
   delete s.autoHabit[hid];
 }
 
-/** Change the workout → habit links (#84): any number of habits. A habit taken off the list loses its automatic checks. */
-export function setWorkoutHabits(habitIds, filter) {
+/** Change the workout → habit link (#89): one habit (or null) and the workout types that check it. Taking the link off a habit removes only the checks a workout made. */
+export function setWorkoutHabit(habitId, types) {
   update((s) => {
-    const keep = [...new Set(habitIds || [])];
-    for (const old of s.settings.workoutHabit?.habitIds || []) if (!keep.includes(old)) clearAutoChecks(s, old);
-    s.settings.workoutHabit = { habitIds: keep, filter: filter || s.settings.workoutHabit?.filter || 'any' };
+    const cur = s.settings.workoutHabit || {};
+    const next = habitId === undefined ? cur.habitId || null : habitId || null;
+    if (cur.habitId && cur.habitId !== next) clearAutoChecks(s, cur.habitId);
+    const t = WORKOUT_TYPES.filter((x) => (types || cur.types || WORKOUT_TYPES).includes(x));
+    s.settings.workoutHabit = { habitId: next, types: t.length ? t : [...WORKOUT_TYPES] };
   });
 }
 
@@ -558,7 +560,7 @@ export function resyncExerciseDates(s, exerciseId) {
 
 function unlinkWorkoutHabit(s, id) {
   const wh = s.settings.workoutHabit;
-  if (wh?.habitIds?.includes(id)) s.settings.workoutHabit = { habitIds: wh.habitIds.filter((x) => x !== id), filter: wh.filter || 'any' };
+  if (wh?.habitId === id) s.settings.workoutHabit = { habitId: null, types: wh.types || [...WORKOUT_TYPES] };
 }
 
 export function setArchived(id, archived) {
@@ -663,7 +665,7 @@ function syncBibleLog(s, hid, touched = []) {
     }
   }
 }
-const bibleTickDates = (prog) => new Set(Object.values(prog).flat().filter(Boolean));
+const bibleTickDates = (prog) => new Set(Object.values(prog).filter(Array.isArray).flat().filter(Boolean)); // `{ legacy }` wrappers (no plan yet) are skipped
 
 /** Tap a passage on plan day n (viewed on calendar day k): tick it (stamped k) or clear the tick. */
 export function toggleBibleReading(hid, n, idx, k) {
@@ -696,7 +698,42 @@ export function saveBibleSettings(hid, { plan, start, mode }) {
     // A plan habit is a plain check-off habit and is never linked to workouts.
     hb.goal = { type: 'check', target: 1, unit: '' }; delete hb.targets;
     clearAutoChecks(s, hid); unlinkWorkoutHabit(s, hid);
+    // Ticks kept from before schema 12 (one per passage) wait as `{ legacy }` while a habit has no plan: expand them with this plan now,
+    // or they would be read as chapter rows and the history logged from them would be lost.
+    const days = s.bible[hid];
+    if (days) {
+      for (const [n, v] of Object.entries(days)) {
+        if (!v || !Array.isArray(v.legacy)) continue;
+        const rows = normBibleDay(expandLegacyTicks(b.plan, Number(n), normBibleDay(v.legacy) || []));
+        if (rows) days[n] = rows; else delete days[n];
+      }
+      if (!Object.keys(days).length) delete s.bible[hid];
+    }
     syncBibleLog(s, hid, bibleTickDates(s.bible[hid] || {}));
+  });
+}
+
+/**
+ * Add a reading plan to a habit that has none (#91). It forces check-off, clears workout auto-checks, unlinks the workout link and
+ * rewrites the day logs from the ticks, so everything it touches is kept for an Undo (restored per day, so later edits stay).
+ */
+export function addBiblePlan(hid, b) {
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  if (!hb || hb.bible) { saveBibleSettings(hid, b); return; }
+  const snap = JSON.parse(JSON.stringify({ habit: hb, logs: st.logs[hid] || null, auto: st.autoHabit[hid] || null, bible: st.bible[hid] || null, wh: st.settings.workoutHabit }));
+  saveBibleSettings(hid, b);
+  toast(`Reading plan added to “${hb.name}”`, {
+    action: 'Undo',
+    onAction: () => update((s) => {
+      const i = s.habits.findIndex((x) => x.id === hid);
+      if (i < 0) return;
+      s.habits[i] = { ...snap.habit, updatedAt: Date.now() };
+      if (snap.logs) s.logs[hid] = { ...snap.logs, ...(s.logs[hid] || {}) };
+      if (snap.auto) s.autoHabit[hid] = { ...snap.auto, ...(s.autoHabit[hid] || {}) };
+      if (snap.bible) s.bible[hid] = { ...(s.bible[hid] || {}), ...snap.bible }; else if (s.bible[hid] && !Object.keys(s.bible[hid]).length) delete s.bible[hid];
+      if (snap.wh?.habitId === hid && !s.settings.workoutHabit?.habitId) s.settings.workoutHabit = snap.wh;
+    }),
   });
 }
 
@@ -773,7 +810,7 @@ export function seedExamples() {
  * edits that arrived meanwhile (another device via sync) are kept.
  */
 function workoutSnapshot(s, { workoutIds = [], exerciseId = null } = {}) {
-  const hids = s.settings.workoutHabit?.habitIds || [];
+  const hids = s.settings.workoutHabit?.habitId ? [s.settings.workoutHabit.habitId] : [];
   const workouts = s.workouts.filter((w) => workoutIds.includes(w.id));
   const dates = [...new Set(workouts.map((w) => w.date))];
   return JSON.parse(JSON.stringify({

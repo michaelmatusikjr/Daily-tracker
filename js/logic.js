@@ -242,6 +242,22 @@ export function lastLogged(state, h, today = todayKey()) {
   return best ? { date: best, count: logs[best] } : null;
 }
 
+/** A no-goal habit's numbers (#90): days logged, total logged, and the current/longest run of consecutive logged days (today still in progress never breaks the current run). */
+export function noGoalStats(state, h, today = todayKey()) {
+  const logs = state.logs[h.id] || {};
+  const days = Object.keys(logs).filter((k) => logs[k] > 0 && k <= today).sort();
+  let total = 0, best = 0, run = 0, prev = null;
+  for (const k of days) {
+    total += logs[k];
+    run = prev && addDays(prev, 1) === k ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = k;
+  }
+  // The run counts as current when it ends today or yesterday.
+  const current = prev && (prev === today || addDays(prev, 1) === today) ? run : 0;
+  return { days: days.length, total, current, best };
+}
+
 /** A habit scheduled every single day (the "Every day" schedule, or all seven weekdays picked). */
 export const isDailyHabit = (h) => !h.schedule || h.schedule.type === 'daily' || (h.schedule.type === 'days' && new Set(h.schedule.days || []).size === 7);
 

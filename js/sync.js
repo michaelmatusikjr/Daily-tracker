@@ -17,7 +17,7 @@ import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  normalizers, normSleepEntry, normBibleDay, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
+  readPreMigration, clearPreMigration, normalizers, normWorkoutHabit, normSleepEntry, normBibleDay, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
 import { isValidKey } from './dates.js';
 import * as C from './syncCrypto.js';
@@ -170,7 +170,7 @@ function canon(v) {
   if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
   return JSON.stringify(v === undefined ? null : v);
 }
-const hashOf = (v) => hashStr(canon(v));
+export const hashOf = (v) => hashStr(canon(v));
 
 /**
  * A profile as records: Map k → v. The meta record holds only the name and avatar: the profile list's
@@ -247,14 +247,19 @@ export function validateValue(p, v, sv) {
         return j ? { ok: true, v: j } : { ok: false };
       }
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
-      case 'bible': { const e = normBibleDay(v); return e ? { ok: true, v: e } : { ok: false }; }
+      case 'bible': {
+        // A record from a v1.24.0 device (sv < 12) has one tick per passage: marked, and expanded to chapter rows by normalize() once the habit's plan is known.
+        const e = normBibleDay(isObj(v) && Array.isArray(v.legacy) ? v.legacy : v);
+        return e ? { ok: true, v: version < 12 || (isObj(v) && v.legacy) ? { legacy: e } : e } : { ok: false };
+      }
       case 'set': {
         if (p.id === 'workoutHabit') {
           // Shape only: whether the habits exist is checked by normalize() after the records are applied (no habits are known here).
           if (!isObj(v)) return { ok: false };
-          const ids = Array.isArray(v.habitIds) ? v.habitIds : typeof v.habitId === 'string' ? [v.habitId] : [];
-          const habitIds = [...new Set(ids.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x)))].slice(0, 50);
-          return { ok: true, v: { habitIds, filter: ['strength', 'bodyweight', 'cardio'].includes(v.filter) ? v.filter : 'any' } };
+          // Accepts the new shape { habitId, types } and 1.24.0's { habitIds, filter } (the first id is kept).
+          // A list (1.24.0) is passed on as a list: normalize() keeps the first habit that exists, like the local conversion.
+          const w = normWorkoutHabit(v);
+          return { ok: true, v: w.fromList ? { habitIds: w.candidates, types: w.types } : { habitId: w.habitId, types: w.types } };
         }
         if (DEVICE_ONLY_SETTINGS.has(p.id) || !(p.id in defaultSettings())) return { ok: false };
         const s = migrate({ version, settings: { [p.id]: v } }).settings[p.id];
@@ -631,9 +636,23 @@ function nextT(e) {
 // Register key edits are stamped with this clock and device id (push.js keeps the key).
 setRegisterKeyStamper((prevT) => ({ t: nextT([null, prevT || 0]), dev: deviceId() }));
 
+/**
+ * Hashes of the records the schema 11 → 12 migration rewrites, as they were before it (set/workoutHabit, bible/…, auto/…), or null.
+ * When the shadow still holds exactly that hash, a different value now comes from the migration, not from an edit.
+ */
+function preMigHashes(pid) {
+  const b = readPreMigration(pid);
+  if (!b) return null;
+  const m = new Map();
+  if (isObj(b.workoutHabit)) m.set(`${pid}/set/workoutHabit`, hashOf(b.workoutHabit));
+  if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/bible/${hid}/${n}`, hashOf(v));
+  if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));
+  return m;
+}
 /** Record local edits of one profile in its shadow (new/changed → pending, gone → pending tombstone). */
 function diffProfile(pid, meta, data, sh, dev) {
   const pre = flatten(pid, meta, data);
+  const old = preMigHashes(pid);
   let changedHere = false;
   // A recovered profile (index rebuilt with placeholder name/avatar) never produces a meta record
   // while the account's copy is known (its shadow): the account's name/avatar must not be overwritten.
@@ -641,9 +660,14 @@ function diffProfile(pid, meta, data, sh, dev) {
   for (const [k, v] of pre) {
     if (skipMeta && k === mk) continue;
     const h = hashOf(v), e = sh[k];
-    if (!e || e[0] !== h) { sh[k] = [h, nextT(e), dev, 1]; changedHere = true; }
+    if (!e || e[0] !== h) {
+      // Changed only by the migration: keep the old time (still pending), so a newer remote edit wins instead of being overwritten.
+      sh[k] = old && e && old.get(k) === e[0] ? [h, e[1], e[2], 1] : [h, nextT(e), dev, 1];
+      changedHere = true;
+    }
   }
-  for (const k of Object.keys(sh)) if (!(skipMeta && k === mk) && !pre.has(k) && sh[k][0] !== null) { sh[k] = [null, nextT(sh[k]), dev, 1]; changedHere = true; }
+  for (const k of Object.keys(sh)) if (!(skipMeta && k === mk) && !pre.has(k) && sh[k][0] !== null) { sh[k] = [null, old && old.get(k) === sh[k][0] ? sh[k][1] : nextT(sh[k]), old && old.get(k) === sh[k][0] ? sh[k][2] : dev, 1]; changedHere = true; }
+  if (old) clearPreMigration(pid); // its job is done once the shadow has seen the migrated values
   return changedHere;
 }
 /** Diff every readable synced profile (never an unreadable or to-be-downloaded one). Returns the pids changed. */
@@ -748,7 +772,7 @@ async function decryptAll(my, token, keys, records, full) {
     const val = validateValue(p, rec.v === undefined ? null : rec.v, rec.sv);
     if (!val.ok) { console.warn('Sync: skipped a record that failed validation', p.kind); skipped++; continue; }
     const prev = out.get(rec.k);
-    if (!prev || newer(rec.t, rec.dev, prev.t, prev.dev)) out.set(rec.k, { p, v: val.v, t: rec.t, dev: rec.dev });
+    if (!prev || newer(rec.t, rec.dev, prev.t, prev.dev)) out.set(rec.k, { p, v: val.v, t: rec.t, dev: rec.dev, sv: rec.sv });
     if (out.size % 500 === 0) checkAlive(my, token);
   }
   if (maxSv) {
@@ -804,7 +828,9 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   const settle = (sh, post, applied) => {
     for (const [k, v] of post) {
       const h = hashOf(v), a = applied.get(k), e = sh[k];
-      if (a) sh[k] = [h, a.t, a.dev, 0];
+      // A bible record from a pre-schema-12 device was expanded here with this device's plan: send the expanded form once (as sv 12), so every device converges on it.
+      if (a && a.p.kind === 'bible' && Number.isInteger(a.sv) && a.sv < 12) sh[k] = [h, nextT([null, a.t]), dev, 1];
+      else if (a) sh[k] = [h, a.t, a.dev, 0];
       else if (!e) sh[k] = [h, 0, '', 0];
       else if (e[0] !== h) sh[k] = [h, e[1], e[2], e[3]];
     }

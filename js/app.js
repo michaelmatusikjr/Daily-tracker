@@ -28,7 +28,7 @@ import { openWorkoutForm } from './workoutForm.js';
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
 import { resumeUnlockSetup } from './account.js';
-import { APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile } from './store.js';
+import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
 import { renderCompleted } from './views/completed.js';
@@ -483,6 +483,9 @@ function init() {
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
   initWhatsNew();
+  // 1.24.0 let several habits be linked to workouts; now there is one. Say so once (the data was already converted when loaded).
+  const dropped = takeWorkoutHabitNote(getActiveProfile()?.id);
+  if (dropped) { save(); setTimeout(() => toast('Workouts now check off one habit. We kept the first one you had linked; the other checks stay as ordinary checks. You can change it in Settings › Workouts.', { force: true, duration: 9000 }), 400); }
   initSleepPrompt();
   // #80: sending the app to the background collapses Today's "Missed and completed" (not remembered across a reload either).
   document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.ui.mcOpen) { ctx.ui.mcOpen = false; if (parseRoute().name === 'today') render(); } });

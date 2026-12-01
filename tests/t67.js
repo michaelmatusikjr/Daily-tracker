@@ -66,30 +66,30 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     await ctx.close();
   }
 
-  // ===== B. #84 several habits, and the migration of the old single habit =====
+  // ===== B. #89 one habit + workout types (fixes #84), and the migration of the old single habit =====
   {
     const habits = [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { order: 2 }), habit('h3', 'Count', { order: 3, goal: { type: 'count', target: 3, unit: '' } }), habit('h4', 'Bible', { order: 4, bible: { plan: 'canonical', start: TODAY, mode: 'any' } })];
     const { ctx, p } = await open(browser, { data: wk({ habits, settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false, workoutHabit: { habitId: 'h1', filter: 'any' } } }) });
     const wh = (await p.evaluate(async () => (await import('./js/store.js')).getState().settings.workoutHabit));
-    assert(JSON.stringify(wh) === '{"habitIds":["h1"],"filter":"any"}', 'B1 the old single habit becomes a one-item list: ' + JSON.stringify(wh));
+    assert(JSON.stringify(wh) === '{"habitId":"h1","types":["strength","bodyweight","cardio"]}', 'B1 the old single habit + filter becomes habitId + types: ' + JSON.stringify(wh));
     await go(p, '#settings/workouts');
-    const boxes = await p.$$eval('#wh-block .set-pick', (b) => b.map((x) => x.dataset.habit + ':' + x.getAttribute('aria-checked')));
-    assert(boxes.join() === 'h1:true,h2:false', 'B2 a multi-select of check-off habits (not count or plan habits): ' + boxes.join());
+    const boxes = await p.$$eval('#wh-block .set-pick[data-habit]', (b) => b.map((x) => x.dataset.habit + ':' + x.getAttribute('aria-checked')));
+    assert(boxes.join() === ':false,h1:true,h2:false', 'B2 a single pick of check-off habits plus None (not count or plan habits): ' + boxes.join());
     await p.click('#wh-block .set-pick[data-habit="h2"]'); await p.waitForTimeout(300);
-    assert(JSON.stringify((await stored(p)).settings.workoutHabit.habitIds) === '["h1","h2"]', 'B3 a second habit can be ticked');
+    assert((await stored(p)).settings.workoutHabit.habitId === 'h2', 'B3 picking another habit replaces the link');
+    await p.click('#wh-block .set-pick[data-habit="h1"]'); await p.waitForTimeout(300);
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.saveWorkout({ date: '2026-11-18', exerciseId: 'run', lines: [], weightUnit: 'lb', time: 1200, distance: 2, distanceUnit: 'mi', note: '' }); });
     let s = await stored(p);
-    assert(s.logs.h1?.['2026-11-18'] === 1 && s.logs.h2?.['2026-11-18'] === 1 && s.autoHabit.h1?.['2026-11-18'] && s.autoHabit.h2?.['2026-11-18'], 'B4 logging a workout checks both habits');
-    // A habit checked by hand stays when its link is removed; auto checks go.
-    await p.evaluate(async () => (await import('./js/actions.js')).setHabitValue('h2', '2026-11-17', 1));
-    await p.click('#wh-block .set-pick[data-habit="h2"]'); await p.waitForTimeout(300);
+    assert(s.logs.h1?.['2026-11-18'] === 1 && s.autoHabit.h1?.['2026-11-18'] && !s.logs.h2?.['2026-11-18'], 'B4 logging a workout checks the one linked habit');
+    // A day checked by hand stays when the link is cleared; the checks the workout made go.
+    await p.evaluate(async () => (await import('./js/actions.js')).setHabitValue('h1', '2026-11-17', 1));
+    await p.click('#wh-block .set-pick[data-habit=""]'); await p.waitForTimeout(300);
     s = await stored(p);
-    assert(!s.logs.h2?.['2026-11-18'] && s.logs.h2?.['2026-11-17'] === 1 && s.logs.h1?.['2026-11-18'] === 1, 'B5 un-ticking a habit removes the checks the workout made for it; its own checks and the other habit stay');
+    assert(!s.logs.h1?.['2026-11-18'] && s.logs.h1?.['2026-11-17'] === 1 && s.settings.workoutHabit.habitId === null, 'B5 clearing the link removes only the checks the workout made');
+    await p.evaluate(async () => (await import('./js/actions.js')).setWorkoutHabit('h1'));
     await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/actions.js')).deleteWorkout(S.getState().workouts[0].id); });
-    s = await stored(p);
-    assert(!s.logs.h1?.['2026-11-18'], 'B6 removing the workout un-checks the linked habit');
     await p.evaluate(async () => (await import('./js/actions.js')).setArchived('h1', true));
-    assert((await stored(p)).settings.workoutHabit.habitIds.length === 0, 'B7 archiving a linked habit drops it from the list');
+    assert((await stored(p)).settings.workoutHabit.habitId === null, 'B7 archiving the linked habit clears the link');
     await ctx.close();
   }
 

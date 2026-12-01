@@ -3,7 +3,7 @@ import { h, openSheet, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { todayKey, fmtDateShort, fmt } from './dates.js';
-import { PLANS, planById, formatReading } from './biblePlans.js';
+import { PLANS, planById, formatRow } from './biblePlans.js';
 import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, PLAN_DAYS } from './bibleLogic.js';
 import { toggleBibleReading, saveBibleSettings } from './actions.js';
 import { ctx } from './ctx.js';
@@ -87,7 +87,7 @@ export function openBiblePlan(hid, k = todayKey()) {
         nodes.push(h('div.sec', h('span', ahead ? `Day ${n} readings (ahead)` : `Day ${n} readings`)));
         nodes.push(h('ul.card.bible-readings', { 'aria-label': `Day ${n} readings` }, readings.map((r, i) => {
           const done = !!ticks[i];
-          const label = formatReading(r);
+          const label = formatRow(r);
           return h('li.bible-reading', { dataset: { idx: String(i) }, style: { '--c': hb.color } },
             h(`button.habit-check${done ? '.done' : ''}`, {
               type: 'button', 'aria-pressed': String(done), disabled: !can, 'data-fk': 'br-' + i,

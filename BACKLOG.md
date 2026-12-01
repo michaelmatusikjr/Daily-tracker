@@ -9,7 +9,7 @@ One builder per release (sonnet); one opus QA per release that needs it; mockups
 3. **Look and feel** (no QA, screenshots): 49, 50, 56, 57, 66, 60 + 70. Mockup: 57, 66 prototype.
 4. **Settings and accounts** (QA): 51, 55 (profile delete exists; surface it in Settings), 46, 68, 69. Mockup: 51, 46.
 5. **New tracking** (QA): 53, 75, 83, 84, 85, 86, 87. Mockup: 53, 75, 83, 85.
-6. **Face ID first** (QA): 88, 89, 90.
+6. **Face ID first** (QA): 88, 89, 90, 91, 92.
 
 ### Release 1 build instructions (for the builder)
 Written 2026-11-30 by the investigator. Do the edits exactly as listed; no design decisions are left. Work on the feature branch. Run only the suites named in "Tests" (via `tests/run-all.sh t5 t16 ...`), then report. Line numbers are for v1.19.0 and may drift a few lines.
@@ -148,10 +148,22 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 ### 89. Workout check-off: fix #84 (it was built backwards)
 - **What:** the user wanted **one** habit and a **multi-select of the workout types** that trigger it (any / strength / bodyweight / cardio), arranged more clearly; not several habits. The settings UI picks a single habit again. The types become a multi-select (stored e.g. `workoutHabit.types: ['strength','cardio']`; "any" = all). Migrate the v1.24.0 data: `habitIds` with several ids → keep the first as the linked habit and tell the user once in a toast; old `filter` → `types`. Sync validation and import accept both the old and new shapes. Undo-safe: clearing the link removes only the checks the workout made.
 - **Added:** 2026-12-01 (user feedback). Planned for Release 6.
+- **Shipped:** v1.25.0. `settings.workoutHabit = { habitId, types }` (types: any subset of strength/bodyweight/cardio; all = any). `normWorkoutHabit()` in `js/store.js` converts 1.24.0's `{ habitIds, filter }` (several → first kept, one toast via `takeWorkoutHabitNote()`, the dropped habits' auto marks are forgotten so their checks stay as ordinary checks) and the older `{ habitId, filter }`; no schema bump (normalize is idempotent), `validateValue` in `js/sync.js` and import accept both shapes. Settings › Workouts › Check off a habit: pick one (radio) + tick types. Tests `t69`, `t10`, `t12`, `t65`, `t67`.
 
 ### 90. No-goal habits (#47) appear in the Stats tab too
 - **What:** no-goal habits are currently excluded from Stats: show them with what makes sense for a no-goal habit (days logged, total, current/longest run of logged days), not completion %.
 - **Added:** 2026-12-01 (user feedback). Planned for Release 6.
+- **Shipped:** v1.25.0. Habits › Stats shows a "No-goal habits" card: days logged, total, current and longest run of logged days per habit (`noGoalStats` in `js/logic.js`); no completion %. Tests `t69`.
+
+### 91. Add a plan to an existing Bible habit
+- **What:** a habit that looks like Bible reading (same detection as at creation) but has no plan gets an "Add a reading plan" action in its details view and in the habit edit form; it opens the same setup sheet. Existing logs and history stay; the v1.24.0 QA rules (F2/F4: force check-off, clear workout auto-checks and unlink) still apply (`saveBibleSettings`).
+- **Added:** 2026-12-01 (user feedback). Planned for Release 6.
+- **Shipped:** v1.25.0. Habit details: button `#bible-add-plan`; edit form: `#bible-form-add` (the plan is saved at once, the rest of the form on Save). Tests `t69`.
+
+### 92. One row per chapter in the Bible plan sheet
+- **What:** a reading like "Gen 1–3" shows as three rows (Genesis 1, 2, 3), each with its own check marker; a verse-range reading ("Ps 119:1–88") stays one row. "Day's readings done" means every chapter row is ticked.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 6.
+- **Shipped:** v1.25.0 (schema 12). Ticks are stored per row (`expandRows`/`formatRow` in `js/biblePlans.js`, `readingsOf` = rows in `js/bibleLogic.js`). Migration 11 to 12 wraps every stored per-passage array as `{ legacy: [...] }` and `normalize()` expands it with the habit's plan (a ticked passage ticks all its chapters; unticked stays unticked; a habit with no plan keeps its array as is; ticks beyond the plan day are never cut). Sync: `validateValue` marks records from a v1.24.0 device (sv < 12) as legacy so normalize expands them once the plan is known; v1.24.0 devices pause syncing on sv 12 records. Tests `t69`, `t65`, `bibleLogicCheck`.
 
 ### 76. What's new tour and release notes
 - **What:** after an update, a "What's new" tour shows each new feature, new functionality, change and new look of **that release only**, each with a **snip**: a small illustration (animated where it helps) of just the focused part of the app, showing only the new thing. Bug fixes are a plain list on a separate last card. Settings, near the bottom, gets **What's new**: the text of every release back to the initial one, plus **Replay tour** (the current release's tour).

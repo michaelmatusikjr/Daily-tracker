@@ -4,6 +4,7 @@ const { chromium, assert, habit, base, open, stored, finish, TODAY } = require('
 const YEST = '2026-11-17';
 const bibleHabit = (o = {}) => habit('hb', 'Bible reading', { emoji: '📖', color: '#8b5cf6', bible: { plan: 'canonical', start: TODAY, mode: 'any' }, ...o });
 const seed = (hb = bibleHabit(), extra = {}) => base({ habits: [hb, habit('h2', 'Water')], ...extra });
+const tickAll = async (p) => { for (let i = 0; i < 12 && await p.locator('.bible-reading .habit-check:not(.done)').count(); i++) { await p.locator('.bible-reading .habit-check:not(.done)').first().click(); await p.waitForTimeout(450); } };
 const row = (p) => p.locator('li.habit-row[data-id="hb"]');
 const openPlan = async (p) => { await row(p).locator('.bible-btn').click(); await p.waitForTimeout(450); };
 const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done'); await p.waitForTimeout(450); };
@@ -56,14 +57,14 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await openPlan(p);
     assert(await p.locator('.sheet.bible-plan').count() === 1, 'B3 the button opens the plan sheet');
     assert((await p.textContent('.bible-meta')).includes('Day 1 of 365') && /Ends Nov 17, 2027/.test(await p.textContent('.bible-meta')), 'B4 shows the day and the end date: ' + await p.textContent('.bible-meta'));
-    assert(await p.locator('.bible-reading').count() === 1 && (await p.textContent('.bible-reading')).includes('Gen 1–3'), 'B5 only the day’s readings, one passage per line (Gen 1–3)');
-    assert(await p.locator('.bible-reading .habit-check').count() === 1, 'B6 each passage has the same check marker as habits on Today');
+    assert(await p.locator('.bible-reading').count() === 3 && (await p.textContent('.bible-readings')).includes('Genesis 1') && (await p.textContent('.bible-readings')).includes('Genesis 3'), 'B5 the day’s readings, one row per chapter (Genesis 1, 2, 3)');
+    assert(await p.locator('.bible-reading .habit-check').count() === 3, 'B6 each row has the same check marker as habits on Today');
     assert(await p.locator('.bible-tag, .sheet.bible-plan .tag').count() === 0, 'B7 no behind tag when on time');
-    await p.click('.bible-reading .habit-check'); await p.waitForTimeout(400);
+    await p.locator('.bible-reading .habit-check').first().click(); await p.waitForTimeout(400);
     let s = await stored(p);
-    assert(s.logs.hb?.[TODAY] === 1 && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: [TODAY] }), 'B8 ticking a passage completes the habit (any reading) and records the day: ' + JSON.stringify(s.bible));
+    assert(s.logs.hb?.[TODAY] === 1 && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: [TODAY, null, null] }), 'B8 ticking a chapter completes the habit (any reading) and records the day: ' + JSON.stringify(s.bible));
     assert(await p.locator('.bible-reading .habit-check.done').count() === 1, 'B9 the marker shows done');
-    await p.click('.bible-reading .habit-check'); await p.waitForTimeout(400);
+    await p.locator('.bible-reading .habit-check').first().click(); await p.waitForTimeout(400);
     s = await stored(p);
     assert(!s.logs.hb?.[TODAY] && !s.bible.hb, 'B10 tapping again clears the tick and the habit');
     await closeSheet(p);
@@ -80,25 +81,25 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     await openPlan(p);
     assert((await p.textContent('.sheet.bible-plan .tag')).includes('1 day behind'), 'C2 sheet tag: 1 day behind');
     assert((await p.textContent('.bible-meta')).includes('Day 1 of 365') && /Ends Nov 17, 2027 \(was Nov 16\)/.test(await p.textContent('.bible-meta')), 'C3 the end date moved out one day, with the old date: ' + await p.textContent('.bible-meta'));
-    assert((await p.textContent('.bible-reading')).includes('Gen 1–3'), 'C4 the missed day’s readings are still the ones shown');
+    assert((await p.textContent('.bible-reading')).includes('Genesis 1'), 'C4 the missed day’s readings are still the ones shown');
     assert(/catch up/.test(await p.textContent('.bible-note')), 'C5 note about catching up');
-    await p.click('.bible-reading .habit-check'); await p.waitForTimeout(450);
+    await tickAll(p);
     let s = await stored(p);
     assert(s.logs.hb?.[TODAY] === 1 && !s.logs.hb?.[YEST], 'C6 reading the missed day’s passages completes today; the missed day stays missed');
-    assert((await p.textContent('.sheet.bible-plan .tag')).includes('1 day behind') && (await p.textContent('.bible-meta')).includes('Day 1 of 365') && await p.locator('.bible-reading .habit-check.done').count() === 1, 'C7 still 1 day behind; the day just read stays in view, ticked');
+    assert((await p.textContent('.sheet.bible-plan .tag')).includes('1 day behind') && (await p.textContent('.bible-meta')).includes('Day 1 of 365') && await p.locator('.bible-reading .habit-check.done').count() === 3, 'C7 still 1 day behind; the day just read stays in view, ticked');
     assert(await p.locator('#bible-today').count() === 0 && await p.locator('#bible-tomorrow').count() === 1, 'C8 the “Show me tomorrow’s readings” button is offered');
     await p.click('#bible-tomorrow'); await p.waitForTimeout(300);
     assert((await p.textContent('.bible-meta')).includes('Day 2 of 365') && await p.locator('#bible-today').count() === 1 && /ahead/.test(await p.textContent('.sheet.bible-plan .bible-sheet .sec')), 'C9 it shows the next day (read ahead), with a way back');
     await p.click('#bible-today'); await p.waitForTimeout(300);
     assert((await p.textContent('.bible-meta')).includes('Day 1 of 365'), 'C10 back to the day in view');
     await p.click('#bible-tomorrow'); await p.waitForTimeout(300);
-    await p.click('.bible-reading .habit-check'); await p.waitForTimeout(450);
+    await tickAll(p);
     s = await stored(p);
     assert(await p.locator('.sheet.bible-plan .tag').count() === 0 && /Ends Nov 16, 2027/.test(await p.textContent('.bible-meta')), 'C11 reading both days catches the plan up: no tag, end date back: ' + await p.textContent('.bible-meta'));
     assert(!s.logs.hb?.[YEST] && s.logs.hb?.[TODAY] === 1 && Object.keys(s.bible.hb).join() === '1,2', 'C12 the missed day is still missed; both plan days are recorded');
     await p.click('#bible-tomorrow'); await p.waitForTimeout(300);
     assert((await p.textContent('.bible-meta')).includes('Day 3 of 365'), 'C12b one more day ahead');
-    await p.click('.bible-reading .habit-check'); await p.waitForTimeout(450);
+    await tickAll(p);
     assert((await p.textContent('.sheet.bible-plan .tag')).includes('1 day ahead') && /Ends Nov 15, 2027/.test(await p.textContent('.bible-meta')), 'C13 reading a whole next day moves the end date left one day: ' + await p.textContent('.bible-meta'));
     await closeSheet(p);
     assert((await row(p).textContent()).includes('Bible in a year') && await row(p).locator('.bible-btn.done').count() === 1, 'C14 the row shows the done state');
@@ -110,13 +111,14 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     const prog = { 1: [YEST], 2: [YEST], 3: [YEST] };
     const { ctx, p } = await open(browser, { data: seed(bibleHabit({ bible: { plan: 'chronological', start: '2026-11-15', mode } }), { bible: { hb: prog }, logs: { hb: { [YEST]: 1 } } }) });
     await openPlan(p);
-    assert((await p.textContent('.bible-meta')).includes('Day 4 of 365') && await p.locator('.bible-reading').count() === 2, `D1 (${mode}) day 4 has two passages, each its own line`);
+    assert((await p.textContent('.bible-meta')).includes('Day 4 of 365') && await p.locator('.bible-reading').count() === 3, `D1 (${mode}) day 4 has three rows (Gen 10, Gen 11, Job 1)`);
     await p.locator('.bible-reading .habit-check').first().click(); await p.waitForTimeout(450);
     const doneAfterOne = !!(await stored(p)).logs.hb?.[TODAY];
     assert(doneAfterOne === (mode === 'any'), `D2 (${mode}) after one passage the habit is ${mode === 'any' ? 'done' : 'not done'}`);
     assert(await p.locator('.sheet.bible-plan .tag').count() === 0, `D3 (${mode}) a partial day does not change the end date`);
     await p.locator('.bible-reading .habit-check').nth(1).click(); await p.waitForTimeout(450);
-    assert((await stored(p)).logs.hb?.[TODAY] === 1, `D4 (${mode}) both passages: done`);
+    await p.locator('.bible-reading .habit-check').nth(2).click(); await p.waitForTimeout(450);
+    assert((await stored(p)).logs.hb?.[TODAY] === 1, `D4 (${mode}) all rows: done`);
     // Un-tick one: back to the partial state for the mode
     await p.locator('.bible-reading .habit-check').first().click(); await p.waitForTimeout(450);
     assert(!!(await stored(p)).logs.hb?.[TODAY] === (mode === 'any'), `D5 (${mode}) un-ticking returns the habit to ${mode === 'any' ? 'done (one still ticked)' : 'not done'}`);
@@ -149,7 +151,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     assert(!(await stored(p)).bible.hb, 'F1 deleting the habit removes its progress');
     await p.click('#toasts .toast-action'); await p.waitForTimeout(400);
     const s = await stored(p);
-    assert(s.habits.some((x) => x.id === 'hb' && x.bible) && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: [TODAY] }), 'F2 Undo brings back the habit with its plan and progress');
+    assert(s.habits.some((x) => x.id === 'hb' && x.bible) && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: [TODAY, TODAY, TODAY] }), 'F2 Undo brings back the habit with its plan and progress');
     await ctx.close();
   }
 
@@ -179,10 +181,10 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
         exported: Object.keys(S.exportPayload().profiles[0].data),
       };
     }, TODAY);
-    assert(r.oldV === 11 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
+    assert(r.oldV === 12 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
     assert(r.journal['2026-11-10'].note === 'kept' && r.journal['2026-11-10'].mood === undefined && !r.journal['2026-11-11'], 'G2 old journal entries load (note kept, mood dropped; a mood-only entry has nothing left)');
     assert(r.habits.b.plan === 'chronological' && r.habits.b.mode === 'plan' && !r.habits.c && !r.habits.d && r.habits.e.mode === 'any' && !r.habits.f, 'G3 import keeps a valid plan; an unknown plan or bad date makes a plain habit; a bad mode becomes “any”: ' + JSON.stringify(r.habits));
-    assert(JSON.stringify(r.bible) === JSON.stringify({ b: { 1: [TODAY] }, c: { 1: [TODAY] } }), 'G4 progress validated (bad days, bad values, unknown habits dropped; kept for a habit whose plan was invalid): ' + JSON.stringify(r.bible));
+    assert(JSON.stringify(r.bible) === JSON.stringify({ b: { 1: [TODAY, TODAY, TODAY] }, c: { 1: { legacy: [TODAY] } } }), 'G4 progress validated (bad days, bad values, unknown habits dropped; kept for a habit whose plan was invalid): ' + JSON.stringify(r.bible));
     assert(JSON.stringify(r.sleep) === JSON.stringify({ '2026-11-10': { rating: 4, asleep: '22:45', woke: '06:20', wakeups: 2 } }), 'G5 sleep entries validated: ' + JSON.stringify(r.sleep));
     assert(r.keys.includes('p/bible/b/1') && r.keys.includes('p/sleep/2026-11-10'), 'G6 sync carries Bible progress and sleep records: ' + r.keys.join());
     assert(r.pk.join() === 'bible:1,null,null,sleep:2026-11-10,null' || r.pk.join() === 'bible:1,,,sleep:2026-11-10,', 'G7 record keys parse (bad day / date refused): ' + r.pk.join());
@@ -193,17 +195,17 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
 
   // ===== H. QA fixes: plan habits are check-off, workout link survives sync, mood-only records, ticks kept =====
   {
-    const { ctx, p } = await open(browser, { data: seed(habit('hc', 'Bible count', { goal: { type: 'count', target: 3, unit: 'ch' }, target: '09:00', targets: ['09:00', '10:00', '11:00'] }), { settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false, workoutHabit: { habitIds: ['hc', 'h2'], filter: 'cardio' } } }), expandMc: true });
+    const { ctx, p } = await open(browser, { data: seed(habit('hc', 'Bible count', { goal: { type: 'count', target: 3, unit: 'ch' }, target: '09:00', targets: ['09:00', '10:00', '11:00'] }), { settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false, workoutHabit: { habitId: 'hc', types: ['cardio'] } } }), expandMc: true });
     const r = await p.evaluate(async (TODAY) => {
       const A = await import('./js/actions.js'); const S = await import('./js/store.js'); const L = await import('./js/logic.js'); const B = await import('./js/bibleLogic.js'); const Y = await import('./js/sync.js');
       A.saveBibleSettings('hc', { plan: 'canonical', start: TODAY, mode: 'any' });
       A.toggleBibleReading('hc', 1, 0, TODAY);
       const st = S.getState(); const hb = st.habits.find((x) => x.id === 'hc');
-      const wl = st.settings.workoutHabit.habitIds.join();
+      const wl = String(st.settings.workoutHabit.habitId);
       // ticks kept when a plan day's stored array is longer than the plan's readings (switching plans back and forth)
       const kept = B.toggleReading({ 1: [TODAY, null, TODAY] }, 'canonical', 1, 0, TODAY);
       const early = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, {}, TODAY);
-      const early1 = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, B.toggleReading({}, 'canonical', 1, 0, TODAY), TODAY);
+      const early1 = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, [0, 1, 2].reduce((q, i) => B.toggleReading(q, 'canonical', 1, i, TODAY), {}), TODAY);
       // sync: the workout link survives validation and normalize; a mood-only journal record becomes a tombstone
       const wh = Y.validateValue({ pid: 'p', kind: 'set', id: 'workoutHabit' }, { habitIds: ['hc', 'h2', 'bad id!'], filter: 'zzz' }, 11);
       const legacy = Y.validateValue({ pid: 'p', kind: 'set', id: 'workoutHabit' }, { habitId: 'h2', filter: 'cardio' }, 10);
@@ -213,11 +215,11 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
       return { goal: hb.goal.type, targets: hb.targets, done: L.habitVal(st, hb, TODAY) >= L.habitTarget(hb), nogoal: L.isNoGoal({ ...hb, goal: { type: 'none' } }), wl, kept: kept[1], early: early.delta, early1: early1.delta, wh: wh.v, legacy: legacy.v, mood, moodNote: !!moodNote.v, after };
     }, TODAY);
     assert(r.goal === 'check' && r.targets === undefined && r.done && !r.nogoal, 'H1 a plan habit is always check-off (a count habit becomes one) and counts as done: ' + JSON.stringify([r.goal, r.targets, r.done, r.nogoal]));
-    assert(r.wl === 'h2', 'H2 attaching a plan unlinks it from the workout link: ' + r.wl);
+    assert(r.wl === 'null', 'H2 attaching a plan unlinks it from the workout link: ' + r.wl);
     assert(JSON.stringify(r.kept) === JSON.stringify([null, null, TODAY]), 'H3 un-ticking keeps the tail of a longer stored array: ' + JSON.stringify(r.kept));
     assert(r.early === 0 && r.early1 === -1, 'H4 before the start date: nothing behind; reading ahead is 1 ahead at once: ' + r.early + '/' + r.early1);
-    assert(JSON.stringify(r.wh) === '{"habitIds":["hc","h2"],"filter":"any"}' && JSON.stringify(r.legacy) === '{"habitIds":["h2"],"filter":"cardio"}', 'H5 a remote workoutHabit record keeps its habit ids (shape check only): ' + JSON.stringify(r.wh));
-    assert(JSON.stringify(r.after.habitIds) === '["h2"]', 'H6 normalize() drops ids of habits that do not exist: ' + JSON.stringify(r.after));
+    assert(JSON.stringify(r.wh) === '{"habitIds":["hc","h2"],"types":["strength","bodyweight","cardio"]}' && JSON.stringify(r.legacy) === '{"habitId":"h2","types":["cardio"]}', 'H5 a remote workoutHabit record keeps its habit id and types (shape check only): ' + JSON.stringify(r.wh));
+    assert(r.after.habitId === 'h2', 'H6 normalize() skips ids of habits that do not exist and keeps the first usable one: ' + JSON.stringify(r.after));
     assert(r.mood.ok && r.mood.v === null && r.moodNote, 'H7 a mood-only journal record from an older app is a tombstone (sync settles); one with a note is kept');
     await p.evaluate(async () => { const F = await import('./js/forms.js'); const S = await import('./js/store.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'hc')); });
     await p.waitForTimeout(500);

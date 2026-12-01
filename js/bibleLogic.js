@@ -6,16 +6,32 @@
 // day scheduled for the calendar day k (day 1 on the start date), the end date is start + 364 + delta, where
 //   delta = S - C - (a whole plan day was finished on k ? 0 : 1)
 // (today's own reading is still to come until a whole day is read). delta > 0: that many days behind; < 0: ahead.
-import { PLANS, planById } from './biblePlans.js';
+import { PLANS, planById, expandRows, rowCount } from './biblePlans.js';
 import { addDays, diffDays } from './dates.js';
 
 export const PLAN_DAYS = 365;
 
-export function readingsOf(planId, n) {
+/** The passages of plan day n as written in the plan ("Gen 1–3"). */
+export function passagesOf(planId, n) {
   const plan = planById(planId);
   return (plan && plan.days[n - 1]) || [];
 }
-/** The ticks of plan day n as an array with one entry per reading. */
+/** The rows of plan day n (#92): one per chapter ("Genesis 1", "Genesis 2", ...), a verse-range reading stays one row. Ticks are stored per row. */
+export function readingsOf(planId, n) {
+  return expandRows(passagesOf(planId, n));
+}
+/**
+ * Before v1.25.0 (schema 12) ticks were stored per passage ("Gen 1–3" = one tick). Turn such an array into per-row ticks:
+ * a ticked passage ticks all its chapters, an unticked one none. Ticks beyond the plan's passages are kept after the rows (never cut).
+ */
+export function expandLegacyTicks(planId, n, ticks) {
+  const src = passagesOf(planId, n);
+  const out = [];
+  src.forEach((r, i) => { const t = (ticks && ticks[i]) || null; for (let j = 0; j < rowCount(r); j++) out.push(t); });
+  for (let i = src.length; i < (ticks || []).length; i++) out.push(ticks[i] || null);
+  return out;
+}
+/** The ticks of plan day n as an array with one entry per row. */
 export function dayTicks(prog, planId, n) {
   const count = readingsOf(planId, n).length;
   const t = (prog && prog[n]) || [];

@@ -1,6 +1,6 @@
 // Habits tab › Stats: all-time check-ins, longest active streak and each habit's completion rate.
 import { h, emptyState } from '../ui.js';
-import { activeHabits as allHabits, isNoGoal, streaks, completionRate, totalCompletions, isWeekly, weeklyRate } from '../logic.js';
+import { activeHabits as allHabits, isNoGoal, streaks, completionRate, totalCompletions, isWeekly, weeklyRate, noGoalStats } from '../logic.js';
 import { todayKey } from '../dates.js';
 import { habitIcon, habitTitle } from '../habitIcon.js';
 
@@ -13,11 +13,13 @@ export function tile(value, label, sub) {
 export function habitStatsPanel(st) {
   const today = todayKey();
   const habits = allHabits(st).filter((hb) => !isNoGoal(hb)); // no-goal habits have no streak or rate
+  const noGoal = allHabits(st).filter((hb) => isNoGoal(hb));
   const root = h('div.habit-stats');
-  if (!habits.length) {
+  if (!habits.length && !noGoal.length) {
     root.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Create a habit and check it off to see your streaks and completion rates here.')));
     return root;
   }
+  if (!habits.length) { root.append(noGoalCard(st, noGoal, today)); return root; }
   const totalDone = habits.reduce((n, hb) => n + totalCompletions(st, hb), 0);
   let longest = null;
   for (const hb of habits) {
@@ -45,5 +47,20 @@ export function habitStatsPanel(st) {
         h('span.muted.small', sub))));
   }
   root.append(h('section.card', h('div.section-head', h('h2.section-title', 'Habits · last 30 days')), list));
+  if (noGoal.length) root.append(noGoalCard(st, noGoal, today));
   return root;
+}
+
+/** No-goal habits (#47, #90): days logged, total and runs of logged days; no completion rate. */
+function noGoalCard(st, habits, today) {
+  const list = h('ul.rate-list.nogoal-stats', { id: 'nogoal-stats' });
+  for (const hb of habits) {
+    const n = noGoalStats(st, hb, today);
+    list.append(h('li.rate-row', { style: { '--c': hb.color }, dataset: { habit: hb.id } },
+      h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)),
+      h('div.rate-main',
+        h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', `${n.total} total`)),
+        h('span.muted.small', `${n.days} day${n.days === 1 ? '' : 's'} logged · run ${n.current} · longest run ${n.best}`))));
+  }
+  return h('section.card', h('div.section-head', h('h2.section-title', 'No-goal habits')), list);
 }
