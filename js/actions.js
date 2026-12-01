@@ -1,6 +1,6 @@
 // State mutations used by views and forms (with undo where it matters).
 import { WORKOUT_TYPES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay } from './store.js';
-import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks } from './bibleLogic.js';
+import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn } from './bibleLogic.js';
 import { deleteFiles, copyFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { toast, haptic, choose } from './ui.js';
@@ -433,7 +433,7 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   const before = dayProgress(st, k);
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
-  if (h.bible && !silentUndo) { ctx.openBiblePlan?.(id, k); return; } // a plan habit is completed by reading its passages
+  if (planOn(h, k) && !silentUndo) { ctx.openBiblePlan?.(id, k); return; } // a plan habit is completed by reading its passages (a plain check before its start date)
   const prev = habitVal(st, h, k);
   const value = Math.max(0, Math.min(9999, v));
   if (isNoGoal(h)) { // no goal (#47): just the day's count; nothing to complete, celebrate or clear
@@ -487,7 +487,7 @@ export function resetHabitDay(id, k) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
   if (!hb) return;
-  if (hb.bible) { ctx.openBiblePlan?.(id, k); return; }
+  if (planOn(hb, k)) { ctx.openBiblePlan?.(id, k); return; }
   const prev = habitVal(st, hb, k);
   if (!prev) return;
   setHabitValue(id, k, 0);

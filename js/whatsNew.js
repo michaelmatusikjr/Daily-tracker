@@ -23,6 +23,12 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.25.4', date: '2026-12-01',
+    items: [],
+    fixes: [
+      'A Bible reading plan that starts later leaves the habit a normal check-off habit until its start date; the plan button appears that day.',
+      'Reading plan setup now asks what counts as done first, then the start date, then which plan.',
+    ] },
   { version: '1.25.3', date: '2026-12-01',
     items: [],
     fixes: [

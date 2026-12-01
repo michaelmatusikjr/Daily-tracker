@@ -13,7 +13,7 @@ import { attachMenu, habitMenu, taskMenu, showMenu, journalMenu } from '../itemM
 import { openJournalForm, entryBody } from '../journalForm.js';
 import { weatherSlot } from '../weatherUi.js';
 import { habitIcon } from '../habitIcon.js';
-import { planStatus, behindText } from '../bibleLogic.js';
+import { planStatus, behindText, planOn } from '../bibleLogic.js';
 import { planById } from '../biblePlans.js';
 import { openTaskView } from '../taskView.js';
 import { attachRowSwipe } from '../rowSwipe.js';
@@ -33,7 +33,7 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
     const last = v ? null : lastLogged(st, hb, today);
     sub.push(v ? `${v} ${k === today ? 'today' : 'that day'}` : last ? `Last: ${fmtDateShort(last.date)}` : 'Not yet');
   }
-  if (hb.bible) { // Bible plan (#75): which plan and how far behind (nothing when on time)
+  if (planOn(hb, k)) { // Bible plan (#75): which plan and how far behind (nothing when on time)
     const bs = planStatus(hb.bible, st.bible[hb.id] || {}, k);
     sub.push([planById(hb.bible.plan)?.name, bs.finished ? 'Plan complete' : bs.behind > 0 ? behindText(bs.behind) : ''].filter(Boolean).join(' · '));
   }

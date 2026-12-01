@@ -152,6 +152,10 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Done
 
+### 99. Bible plan starting in the future: a plain habit until then; setup order (1.25.4)
+- **What:** Before `bible.start` the habit is a plain check-off habit (circle, no plan line; `planOn(hb, k)` in `js/bibleLogic.js`, used by `habitControl`, `setHabitValue`, `resetHabitDay` and the Today row). The plan button appears from the start date. A future-day passage tap before the plan has started shows "Your reading plan starts …" instead of ticking. Setup sheet order: counts as done when → start date → plans. Tests: `tests/t74.js`.
+- **Done:** v1.25.4
+
 ### 98. Bible plan: tapping a passage on a future day jumps to today (1.25.3)
 - **What:** On a future day the plan sheet's passage circles were disabled (habits can't be completed ahead). Tapping one now closes the sheet, switches the Today tab to today (navigating there from other tabs) and reopens the plan on that plan day with the passage ticked as read today; a passage already read stays read. `readOnToday` in `js/biblePlan.js`; `openBiblePlan(hid, k, { show })`. Tests: `tests/t73.js`.
 - **Done:** v1.25.3

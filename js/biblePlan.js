@@ -1,10 +1,10 @@
 // Bible reading-plan habit UI (#75): the setup sheet ("Add a reading plan to …?") and the plan sheet that the habit's plan button opens.
-import { h, openSheet, segmented } from './ui.js';
+import { h, openSheet, segmented, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { todayKey, fmtDateShort, fmt } from './dates.js';
 import { PLANS, planById, formatRow } from './biblePlans.js';
-import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, planLength } from './bibleLogic.js';
+import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, planLength, planOn } from './bibleLogic.js';
 import { toggleBibleReading, saveBibleSettings } from './actions.js';
 import { ctx } from './ctx.js';
 
@@ -29,10 +29,10 @@ export function openBibleSetup({ name, initial = null, onSave, onSkip = null }) 
   const sheet = openSheet({
     title: editing ? 'Reading plan' : `Add a reading plan to “${name}”?`, cls: 'bible-setup',
     content: h('div.form',
-      editing ? null : h('p.set-desc', 'The habit gets a plan button instead of a circle. You can skip this and keep a plain habit.'),
-      planList,
+      editing ? null : h('p.set-desc', 'From the start date, the habit gets a plan button instead of a circle. You can skip this and keep a plain habit.'),
+      h('div.field', h('span.lb', 'The habit counts as done when'), mode),
       h('div.field', h('label.lb', { for: 'bible-start' }, 'Start date'), start),
-      h('div.field', h('span.lb', 'The habit counts as done when'), mode)),
+      planList),
     footer: [
       editing ? h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel') : h('button.btn.ghost', { type: 'button', id: 'bible-skip', onclick: () => { sheet.close(); onSkip?.(); } }, 'No thanks'),
       h('button.btn.primary', { type: 'button', id: 'bible-add', onclick: save }, editing ? 'Save' : 'Add plan'),
@@ -119,6 +119,7 @@ export function openBiblePlan(hid, k = todayKey(), { show = null } = {}) {
     const finish = () => {
       const hb = getState().habits.find((x) => x.id === hid);
       if (!hb?.bible) return;
+      if (!planOn(hb, t)) { toast(`Your reading plan starts ${dateLabel(hb.bible.start)}.`); return; } // still a plain habit today
       if (!dayTicks(getState().bible[hid] || {}, hb.bible.plan, n)[i]) toggleBibleReading(hid, n, i, t);
       openBiblePlan(hid, t, { show: n });
     };

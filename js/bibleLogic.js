@@ -99,6 +99,9 @@ export function planStatus(bible, prog, k) {
   };
 }
 /** "1 day behind" / "3 days behind" / "" when on time. */
+/** A plan habit is a plain habit before its plan's start date; from then on the plan button replaces its circle. */
+export const planOn = (hb, k) => !!hb?.bible && k >= hb.bible.start;
+
 export const behindText = (n) => (n > 0 ? `${n} day${n === 1 ? '' : 's'} behind` : '');
 export const aheadText = (n) => (n > 0 ? `${n} day${n === 1 ? '' : 's'} ahead` : '');
 

@@ -9,6 +9,7 @@ import { onCounterHold } from '../counterPad.js';
 import { habitVal, habitTarget, isScheduled, habitStart, isTaskDone, isRecurring, PRIORITIES, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
 import { addDays, fmtTime, fmtDuration, weekdayNarrow, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime } from '../dates.js';
 import { openTaskView } from '../taskView.js';
+import { planOn } from '../bibleLogic.js';
 import { canFire, reminderProblem } from '../reminders.js';
 
 /** Small bell-off badge for a reminder that can't fire right now. */
@@ -27,7 +28,7 @@ export function habitControl(hb, k, { big = false } = {}) {
   const style = { '--c': hb.color };
   const future = k > todayKey();
   // A Bible reading-plan habit (#75): a plan button instead of the circle; ticking the passages completes the day.
-  if (hb.bible) {
+  if (planOn(hb, k)) { // before the plan's start date it is a plain check-off habit
     return h(`button.bible-btn${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
       type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-label': `${hb.name}: open the reading plan${done ? ' (done)' : ''}`,
       onclick: () => ctx.openBiblePlan?.(hb.id, k),
