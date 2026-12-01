@@ -14,6 +14,8 @@ const WO = { exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }], workout
 
 async function open(browser, data, { init = null, clock = null } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+  // v1.23.0 (#80): "Missed and completed" starts collapsed; this suite uses its rows.
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   for (const re of [/open-meteo\.com/, /nominatim/, /bigdatacloud/, /zippopotam/]) await ctx.route(re, (r) => r.abort());
   await ctx.addInitScript(([d, extra]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;

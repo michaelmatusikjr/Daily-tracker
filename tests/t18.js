@@ -10,6 +10,8 @@ const seed = () => ({ version: 4, settings: { onboarded: true, theme: 'light', w
 
 async function open(browser, { width = 390, dark = false, data = seed() } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light' });
+  // v1.23.0 (#80): "Missed and completed" starts collapsed; this suite uses its rows.
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   data.settings.theme = dark ? 'dark' : 'light';
   await ctx.addInitScript(([d]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;

@@ -13,6 +13,8 @@ const WO = { exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }], workout
 
 async function open(browser, data, { reduced = false } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block', reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  // v1.23.0 (#80): "Missed and completed" starts collapsed; this suite uses its rows.
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   await ctx.addInitScript((d) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
