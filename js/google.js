@@ -70,6 +70,7 @@ function render(m) {
 function hideAll() { prune(); for (const m of mounts) m.slot.hidden = true; }
 /** New challenge (the last one was used, or is getting old), then draw every button again. */
 function refresh() {
+  if (clickedAt) return; // the popup is open: its token will carry the current challenge's nonce, so keep that challenge
   prune();
   if (!mounts.length) return;
   prepare(true).then(() => mounts.forEach(render)).catch(hideAll);
@@ -90,7 +91,7 @@ function onCredential(resp) {
 function tick() {
   prune();
   if (!mounts.length) { clearInterval(timer); timer = null; return; }
-  if (ch && Date.now() - chAt >= FRESH_MS) refresh();
+  if (ch && !clickedAt && Date.now() - chAt >= FRESH_MS) refresh();
 }
 function ensureTimer() { if (!timer) timer = setInterval(tick, 30000); }
 

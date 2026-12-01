@@ -1302,7 +1302,8 @@ export async function recoverAccount({ username, recovery, newPassword }) {
   await resetForAccount(r.accountId);
   await storeKeys(r.accountId, dk, newWrappedPw);
   startSession(r, uname);
-  return firstSync();
+  const out = await firstSync();
+  return { ...out, googleRemoved: !!r.googleRemoved }; // recovery also removes Google sign-in (a stolen session may have linked its own)
 }
 
 /**
@@ -1370,7 +1371,7 @@ export async function passkeySignIn() {
 }
 
 /** What can unlock this sign-in: { pw, gp } (an account made with Google has no password until one is added). */
-const lockWithOf = (r) => ({ pw: r.hasPassword !== false && !!r.wrappedPw, gp: !!r.wrappedGp });
+const lockWithOf = (r) => ({ pw: r.hasPassword !== false, gp: !!r.wrappedGp }); // (the password wrap itself is never sent to a Google sign-in; unlock fetches it with a short sign-in)
 
 /** Finish a passkey or Google sign-in with the password, the Google passphrase, or the recovery key. */
 export async function unlock({ password = null, passphrase = null, recovery = null }) {
@@ -1592,10 +1593,20 @@ async function saveWrap(field, value) {
   if (keys) { keys[field] = value; await C.saveKeys(keys).catch(() => {}); }
 }
 
+/**
+ * What proves this is the account's owner for link / passphrase / unlink: nothing in the 15 minutes after signing in
+ * (the server skips it for a young session), else the password's authKey, or for an account without a password a fresh Google token.
+ */
+async function proofFor({ password = null } = {}, google = null) {
+  if (google) return { google: { challengeId: google.challengeId, idToken: google.idToken } };
+  if (password) return { authKey: (await dataKeyFromPassword(password)).authKey };
+  return {};
+}
+
 /** Settings › Add Google sign-in: link the Google account of the token and its passphrase wrap. */
 export async function linkGoogle({ challengeId, idToken, passphrase, unlockWith = {} }) {
   const wrappedGp = await wrapPassphrase(passphrase, unlockWith);
-  try { await authed('POST', '/api/google/link', { challengeId, idToken, wrappedGp }); } catch (e) {
+  try { await authed('POST', '/api/google/link', { challengeId, idToken, wrappedGp, ...(await proofFor(unlockWith)) }); } catch (e) {
     if (e.status === 409) throw new Error(/Another Google/.test(e.message) ? 'Another Google account is linked. Remove it first.' : 'That Google account is already linked to another account.');
     if (e.status === 403) throw new Error('Google sign-in didn’t work – try again.');
     throw new Error(googleError(e));
@@ -1603,14 +1614,14 @@ export async function linkGoogle({ challengeId, idToken, passphrase, unlockWith 
   await saveWrap('wrappedGp', wrappedGp);
 }
 /** A new passphrase (Google stays linked). */
-export async function setGooglePassphrase({ passphrase, unlockWith = {} }) {
+export async function setGooglePassphrase({ passphrase, unlockWith = {}, google = null }) {
   const wrappedGp = await wrapPassphrase(passphrase, unlockWith);
-  try { await authed('POST', '/api/google/passphrase', { wrappedGp }); } catch (e) { throw new Error(plainError(e)); }
+  try { await authed('POST', '/api/google/passphrase', { wrappedGp, ...(await proofFor(unlockWith, google)) }); } catch (e) { throw new Error(plainError(e)); }
   await saveWrap('wrappedGp', wrappedGp);
 }
 /** Remove Google sign-in (refused while the account has no password). */
-export async function unlinkGoogle() {
-  try { await authed('DELETE', '/api/google'); } catch (e) {
+export async function unlinkGoogle({ password = null } = {}) {
+  try { await authed('DELETE', '/api/google', await proofFor({ password })); } catch (e) {
     throw new Error(e.status === 409 ? 'Add a password first: without Google, it’s how you sign in.' : plainError(e));
   }
   await saveWrap('wrappedGp', undefined);

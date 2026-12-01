@@ -18,6 +18,7 @@ let cache = null;
 /** Tests only: forget the cached keys. */
 export function resetGoogleKeys() { cache = null; }
 
+const STALE_KEYS_MS = 60 * 60000; // how long an expired key list may still be used when Google can't be reached
 async function fetchKeys(now) {
   const res = await fetch(GOOGLE_JWKS_URL, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`Google keys: HTTP ${res.status}`);
@@ -35,9 +36,14 @@ async function fetchKeys(now) {
   return cache;
 }
 async function keyFor(kid, now) {
-  if (!cache || cache.exp <= now) await fetchKeys(now);
+  if (!cache || cache.exp <= now) {
+    // If Google's key list can't be fetched, keep using the stale one for up to an hour instead of failing every sign-in.
+    try { await fetchKeys(now); } catch (e) { if (!cache || now - cache.exp > STALE_KEYS_MS) throw e; console.error('Google keys: using the stale list', e?.message); }
+  }
   let k = cache.keys.get(kid);
-  if (!k && now - cache.fetchedAt >= JWKS_MISS_REFETCH_MS) { await fetchKeys(now); k = cache.keys.get(kid); } // Google rotated its keys
+  if (!k && now - cache.fetchedAt >= JWKS_MISS_REFETCH_MS) { // Google rotated its keys
+    try { await fetchKeys(now); k = cache.keys.get(kid); } catch (e) { if (now - cache.exp > STALE_KEYS_MS) throw e; }
+  }
   return k || null;
 }
 

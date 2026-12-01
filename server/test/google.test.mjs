@@ -18,7 +18,7 @@ const rnd = (n) => b64u(crypto.randomBytes(n));
 const google = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const evil = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const KID = 'test-kid-1';
-let jwksFetches = 0;
+let jwksFetches = 0, jwksMaxAge = 3600, jwksFail = false;
 const jwks = () => ({ keys: [{ ...google.publicKey.export({ format: 'jwk' }), kid: KID, alg: 'RS256', use: 'sig' }] });
 
 let mf, db;
@@ -34,7 +34,7 @@ before(async () => {
     bindings: { ALLOWED_ORIGINS: ORIGIN, REGISTER_KEY, MAX_ACCOUNTS: '100', GOOGLE_CLIENT_ID: CLIENT_ID },
     // The Worker's only outbound request here is Google's key set: answer it locally.
     outboundService: (req) => {
-      if (req.url === 'https://www.googleapis.com/oauth2/v3/certs') { jwksFetches++; return new Response(JSON.stringify(jwks()), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } }); }
+      if (req.url === 'https://www.googleapis.com/oauth2/v3/certs') { jwksFetches++; if (jwksFail) return new Response('down', { status: 503 }); return new Response(JSON.stringify(jwks()), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${jwksMaxAge}` } }); }
       return new Response('blocked in tests', { status: 599 });
     },
   });
@@ -192,7 +192,7 @@ test('login: no enumeration (unknown Google account = bad token), wrappedGp back
   let r = await login(u.sub);
   assert.equal(r.status, 200);
   assert.equal(r.body.wrappedGp, u.wrappedGp);
-  assert.equal(r.body.wrappedPw, null);
+  assert.equal(r.body.wrappedPw, undefined);
   assert.equal(r.body.hasPassword, false);
   assert.equal(r.body.username, u.username);
   assert.equal(r.body.accountId, u.accountId);
@@ -234,7 +234,7 @@ test('link, passphrase change, unlink on a password account; refused when linked
   assert.equal(r.status, 200);
   assert.equal(r.body.accountId, a.accountId);
   assert.equal(r.body.wrappedGp, wrappedGp);
-  assert.equal(r.body.wrappedPw, a.wrappedPw, 'a password account also gets its password wrap');
+  assert.equal(r.body.wrappedPw, undefined, 'the password wrap is not handed out to a Google sign-in (the app unlocks with the password via a normal sign-in)');
   assert.equal(r.body.hasPassword, true);
   // Relinking the same Google account replaces the wrap; a different one is refused.
   const gp2 = rnd(60);
@@ -246,8 +246,8 @@ test('link, passphrase change, unlink on a password account; refused when linked
   assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: gp3 } })).status, 200);
   assert.equal((await login('sub-a')).body.wrappedGp, gp3);
   // Unlink.
-  assert.equal((await send('DELETE', '/api/google', { token: a.token })).status, 200);
-  assert.equal((await send('DELETE', '/api/google', { token: a.token })).status, 404);
+  assert.equal((await send('DELETE', '/api/google', { token: a.token, body: {} })).status, 200);
+  assert.equal((await send('DELETE', '/api/google', { token: a.token, body: {} })).status, 404);
   assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: gp3 } })).status, 404, 'no passphrase without Google');
   assert.equal((await login('sub-a')).status, 401, 'unlinked: Google no longer signs in');
   const row = await db.prepare('SELECT google_sub, wrapped_gp FROM accounts WHERE id = ?1').bind(a.accountId).first();
@@ -288,9 +288,11 @@ test('recovery on a Google account adds a password and keeps Google; Google turn
   assert.equal(r.body.wrappedRec, u.wrappedRec);
   r = await send('POST', '/api/account/recover/finish', { body: { username: u.username, recAuth: u.recAuth, newAuthKey, newWrappedPw, deviceName: 'x' } });
   assert.equal(r.status, 200);
+  assert.equal(r.body.googleRemoved, true, 'the app is told Google sign-in was removed');
   r = await login(u.sub);
-  assert.equal(r.status, 200, 'Google still signs in');
-  assert.equal(r.body.hasPassword, true);
+  assert.equal(r.status, 401, 'recovery removes Google sign-in (a stolen session may have linked its own)');
+  const gone = await db.prepare('SELECT google_sub, wrapped_gp FROM accounts WHERE id = ?1').bind(u.accountId).first();
+  assert.deepEqual({ ...gone }, { google_sub: null, wrapped_gp: null });
   // A server without GOOGLE_CLIENT_ID: the endpoints say it isn't set up.
   const m2 = new Miniflare({ modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], scriptPath: new URL('../src/index.js', import.meta.url).pathname, compatibilityDate: '2026-07-01', d1Databases: ['DB'], bindings: { ALLOWED_ORIGINS: ORIGIN, REGISTER_KEY } });
   try {
@@ -316,4 +318,57 @@ test('migration 0005 applies to a pre-1.23.1 accounts table and keeps its rows',
     await d.prepare("INSERT INTO accounts (id, username, auth_salt, auth_hash, rec_salt, rec_hash, wrapped_pw, wrapped_rec, created_at, updated_at) VALUES ('a2', 'new', 's', 'h', 's', 'h', 'w', 'w', 1, 1)").run();
     await assert.rejects(d.prepare("UPDATE accounts SET google_sub = 'x' WHERE id = 'a2'").run(), /UNIQUE/, 'one account per Google account');
   } finally { await m3.dispose(); }
+});
+
+const age = (accountId) => db.prepare('UPDATE sessions SET created_at = created_at - ?2 WHERE account_id = ?1').bind(accountId, 20 * 60000).run();
+
+test('proof for link / passphrase / unlink: a stolen session alone is not enough (older than 15 minutes)', async () => {
+  const a = await createPassword();
+  await age(a.accountId);
+  const wrappedGp = rnd(60);
+  const authKey = a.authKey;
+  let r = await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub: 'sub-proof' })), wrappedGp } });
+  assert.equal(r.status, 403, 'link without proof');
+  r = await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub: 'sub-proof' })), wrappedGp, authKey: rnd(32) } });
+  assert.equal(r.status, 403, 'link with a wrong password');
+  r = await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub: 'sub-proof' })), wrappedGp, authKey } });
+  assert.equal(r.status, 200, 'link with the password: ' + JSON.stringify(r.body));
+  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: rnd(60) } })).status, 403, 'passphrase without proof');
+  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: rnd(60), authKey } })).status, 200);
+  assert.equal((await send('DELETE', '/api/google', { token: a.token, body: {} })).status, 403, 'unlink without proof');
+  // An account with a password never accepts Google as the proof (finding 2).
+  assert.equal((await send('DELETE', '/api/google', { token: a.token, body: { google: await signed({ sub: 'sub-proof' }) } })).status, 403);
+  assert.equal((await send('POST', '/api/account/password', { token: a.token, body: { newAuthKey: rnd(32), newWrappedPw: rnd(60), google: await signed({ sub: 'sub-proof' }) } })).status, 403, 'password change by Google on a password account');
+  assert.equal((await send('DELETE', '/api/account', { token: a.token, body: { google: await signed({ sub: 'sub-proof' }) } })).status, 403, 'delete by Google on a password account');
+  assert.ok(await db.prepare('SELECT 1 FROM accounts WHERE id = ?1').bind(a.accountId).first(), 'still there');
+  assert.equal((await send('DELETE', '/api/google', { token: a.token, body: { authKey } })).status, 200, 'unlink with the password');
+});
+
+test('proof on a Google-only account: a fresh Google token for the linked account', async () => {
+  const g = await createGoogle();
+  await age(g.accountId);
+  assert.equal((await send('POST', '/api/google/passphrase', { token: g.token, body: { wrappedGp: rnd(60) } })).status, 403, 'no proof');
+  assert.equal((await send('POST', '/api/google/passphrase', { token: g.token, body: { wrappedGp: rnd(60), google: await signed({ sub: 'someone-else' }) } })).status, 403, 'another Google account');
+  assert.equal((await send('POST', '/api/google/passphrase', { token: g.token, body: { wrappedGp: rnd(60), google: await signed({ sub: g.sub }) } })).status, 200);
+  // linking a different Google account over the linked one, or re-linking without being the linked one
+  assert.equal((await send('POST', '/api/google/link', { token: g.token, body: { ...(await signed({ sub: 'sub-other-new' })), wrappedGp: rnd(60) } })).status, 403);
+  assert.equal((await send('POST', '/api/google/link', { token: g.token, body: { ...(await signed({ sub: g.sub })), wrappedGp: rnd(60) } })).status, 200, 'the linked Google account re-wraps its passphrase');
+});
+
+test('create: a taken username does not burn the one-time Google challenge', async () => {
+  const taken = await createPassword('takenname');
+  const u = newGoogleUser();
+  const g = await signed({ sub: u.sub });
+  const body = { recAuth: u.recAuth, wrappedRec: u.wrappedRec, wrappedGp: u.wrappedGp, deviceName: 'x', ...g };
+  assert.equal((await send('POST', '/api/google/create', { body: { ...body, username: taken.username }, key: REGISTER_KEY })).status, 409);
+  assert.equal((await send('POST', '/api/google/create', { body: { ...body, username: u.username }, key: REGISTER_KEY })).status, 201, 'the same challenge and token still work');
+});
+
+test('Google keys: a failing key fetch keeps using the stale list (up to an hour)', async () => {
+  const u = await createGoogle();
+  jwksMaxAge = 0; // the next fetch is cached as already expired
+  assert.equal((await login(u.sub)).status, 200); // refetch, now expired
+  jwksFail = true;
+  try { assert.equal((await login(u.sub)).status, 200, 'Google is down: the stale keys still verify'); } finally { jwksFail = false; jwksMaxAge = 3600; }
+  assert.equal((await login(u.sub)).status, 200);
 });

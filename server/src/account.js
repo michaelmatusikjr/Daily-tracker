@@ -109,7 +109,7 @@ export async function authSession(request, env, now) {
   if (!m) throw new HttpError(401, 'Not signed in');
   const tokenHash = await sha256Hex(m[1]);
   const row = await env.DB.prepare(
-    `SELECT s.id AS session_id, s.last_seen, a.* FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?1`,
+    `SELECT s.id AS session_id, s.last_seen, s.created_at AS session_created, a.* FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?1`,
   ).bind(tokenHash).first();
   if (!row) {
     // A friend the owner removed: say so once, distinctly (the session rows are gone, only the token hash is remembered).
@@ -262,9 +262,9 @@ export async function accountRoute(request, env, now, path, ip) {
     const recAuth = key32(b.recAuth, 'recAuth');
     const wrappedGp = wrapped(b.wrappedGp, 'wrappedGp'), wrappedRec = wrapped(b.wrappedRec, 'wrappedRec');
     const deviceName = label(b.deviceName, 'deviceName');
+    await accountCap(username); // "username taken" / "account limit" must not burn the one-time Google challenge
     const subHash = await googleIdentity(env, b, now);
     if (!subHash) throw bad(GOOGLE_RETRY);
-    await accountCap(username);
     if (await env.DB.prepare('SELECT 1 FROM accounts WHERE google_sub = ?1').bind(subHash).first()) throw new HttpError(409, 'This Google account is already linked to an account');
     const rec = await makeVerifier(recAuth);
     const r = await insertAccount({ username, auth_salt: DUMMY_SALT, auth_hash: '', rec_salt: rec.salt, rec_hash: rec.hash, wrapped_pw: '', wrapped_rec: wrappedRec, google_sub: subHash, wrapped_gp: wrappedGp }, inviteHash, deviceName);
@@ -281,7 +281,7 @@ export async function accountRoute(request, env, now, path, ip) {
     if (!row || !row.wrapped_gp) { await rateBump(env, 'lfi:' + ip, now); throw new HttpError(401, GOOGLE_FAIL); }
     const s = await newSession(env, row.id, deviceName, now);
     await s.stmt.run();
-    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, wrappedGp: row.wrapped_gp, wrappedPw: row.wrapped_pw || null, hasPassword: hasPassword(row), invited: !!row.invited });
+    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, wrappedGp: row.wrapped_gp, hasPassword: hasPassword(row), invited: !!row.invited });
   }
 
   if (path === '/api/account/login' && M === 'POST') {
@@ -316,11 +316,11 @@ export async function accountRoute(request, env, now, path, ip) {
     const auth = await makeVerifier(newAuthKey);
     const s = await newSession(env, row.id, deviceName, now);
     await env.DB.batch([
-      env.DB.prepare('UPDATE accounts SET auth_salt = ?2, auth_hash = ?3, wrapped_pw = ?4, updated_at = ?5 WHERE id = ?1').bind(row.id, auth.salt, auth.hash, newWrappedPw, now),
+      env.DB.prepare('UPDATE accounts SET auth_salt = ?2, auth_hash = ?3, wrapped_pw = ?4, updated_at = ?5, google_sub = NULL, wrapped_gp = NULL WHERE id = ?1').bind(row.id, auth.salt, auth.hash, newWrappedPw, now),
       env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1').bind(row.id),
       s.stmt,
     ]);
-    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, invited: !!row.invited });
+    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, invited: !!row.invited, googleRemoved: !!row.google_sub });
   }
 
   if (path === '/api/passkey/login/options' && M === 'POST') {
@@ -365,6 +365,28 @@ export async function accountRoute(request, env, now, path, ip) {
   if (!isAuthed) return null;
   const { tokenHash, sessionId, account } = await authSession(request, env, now);
   const aid = account.id;
+
+  // Password-confirmed changes. A wrong password is 403 (the session itself is still fine).
+  // An account WITHOUT a password confirms with a fresh Google sign-in for its linked Google account instead
+  // (`google: { challengeId, idToken }`); an account with a password never accepts Google as proof, so a stolen
+  // session can't link its own Google and use it to take the account over.
+  // `fresh`: link / passphrase / unlink skip the proof for 15 minutes after this session signed in (the app has the
+  // data key in memory then and asks for nothing).
+  const FRESH_MS = 15 * 60000;
+  const confirm = async (b, { fresh = false } = {}) => {
+    if (fresh && Number.isFinite(account.session_created) && now - account.session_created < FRESH_MS) return;
+    if (!hasPassword(account)) {
+      if (b.google === undefined) throw new HttpError(403, 'Confirm with Google');
+      await failGuard(env, account.username, ip, now);
+      const subHash = await googleIdentity(env, b.google, now);
+      if (!subHash || !account.google_sub || !timingSafeEqual(subHash, account.google_sub)) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'That Google account isn’t linked to this account'); }
+      return;
+    }
+    if (b.authKey === undefined && (b.google !== undefined || fresh)) throw new HttpError(403, 'This account has a password: confirm with it');
+    const authKey = key32(b.authKey, 'authKey');
+    await failGuard(env, account.username, ip, now);
+    if (!(await checkSecret(account, 'auth', authKey))) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'Wrong password'); }
+  };
 
   if (path === '/api/passkey/register/options' && M === 'POST') {
     await rateLimit(env, 'pkr:' + aid, L.rate.passkeyRegister, now);
@@ -414,8 +436,12 @@ export async function accountRoute(request, env, now, path, ip) {
     await rateLimit(env, 'gkr:' + aid, L.rate.googleLink, now);
     const b = await readObject(request, L.smallBody);
     const wrappedGp = wrapped(b.wrappedGp, 'wrappedGp');
+    const recent = Number.isFinite(account.session_created) && now - account.session_created < FRESH_MS;
+    if (!recent && hasPassword(account)) await confirm(b, { fresh: true }); // the password first: a wrong one must not use up the Google challenge
     const subHash = await googleIdentity(env, b, now);
     if (!subHash) throw new HttpError(403, GOOGLE_RETRY);
+    // An account without a password: the token being linked must be the already linked Google account (re-wrapping the passphrase).
+    if (!recent && !hasPassword(account) && (!account.google_sub || account.google_sub !== subHash)) throw new HttpError(403, 'Confirm with the Google account that is linked');
     if (account.google_sub && account.google_sub !== subHash) throw new HttpError(409, 'Another Google account is linked. Remove it first.');
     let r;
     try {
@@ -432,6 +458,8 @@ export async function accountRoute(request, env, now, path, ip) {
     await rateLimit(env, 'gkr:' + aid, L.rate.googleLink, now);
     const b = await readObject(request, L.smallBody);
     const wrappedGp = wrapped(b.wrappedGp, 'wrappedGp');
+    if (!account.google_sub) throw new HttpError(404, 'Google sign-in isn’t on for this account');
+    await confirm(b, { fresh: true });
     const r = await env.DB.prepare('UPDATE accounts SET wrapped_gp = ?2 WHERE id = ?1 AND google_sub IS NOT NULL').bind(aid, wrappedGp).run();
     if (!r.meta.changes) throw new HttpError(404, 'Google sign-in isn’t on for this account');
     return ok({ ok: true });
@@ -443,6 +471,7 @@ export async function accountRoute(request, env, now, path, ip) {
     if (!account.google_sub) throw new HttpError(404, 'Google sign-in isn’t on for this account');
     // Without a password, Google is the only way in (besides the recovery key): add a password first.
     if (!hasPassword(account)) throw new HttpError(409, 'Add a password first');
+    await confirm(await readObject(request, L.smallBody), { fresh: true });
     await env.DB.prepare('UPDATE accounts SET google_sub = NULL, wrapped_gp = NULL WHERE id = ?1').bind(aid).run();
     return ok({ ok: true });
   }
@@ -487,21 +516,6 @@ export async function accountRoute(request, env, now, path, ip) {
     if (!r.meta.changes) throw new HttpError(404, 'Session not found');
     return ok({ ok: true, current: id === sessionId });
   }
-
-  // Password-confirmed changes. A wrong password is 403 (the session itself is still fine).
-  // An account with Google linked may confirm with a fresh Google sign-in instead: `google: { challengeId, idToken }`
-  // (the only way for an account without a password).
-  const confirm = async (b) => {
-    if (b.authKey === undefined && b.google !== undefined) {
-      await failGuard(env, account.username, ip, now);
-      const subHash = await googleIdentity(env, b.google, now);
-      if (!subHash || !account.google_sub || !timingSafeEqual(subHash, account.google_sub)) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'That Google account isn’t linked to this account'); }
-      return;
-    }
-    const authKey = key32(b.authKey, 'authKey');
-    await failGuard(env, account.username, ip, now);
-    if (!(await checkSecret(account, 'auth', authKey))) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'Wrong password'); }
-  };
 
   if (path === '/api/account/password' && M === 'POST') {
     const b = await readObject(request, L.smallBody);
