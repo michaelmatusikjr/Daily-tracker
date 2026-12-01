@@ -285,24 +285,29 @@ const isRun = (v) => typeof v === 'string' && RUN_RE.test(v);
 /**
  * { plan, start, mode, run, from? } of a Bible-plan habit, or null when it isn't a valid one (the habit then stays a plain habit).
  * `run` = the current run's id (#100; 'r0' when missing: data from before 1.26.0). `from` = the day the plan button comes back for a
- * picked-up run whose start date was moved back (only kept when after `start`).
+ * picked-up run whose start date was moved back (only kept when after `start`). `firstStart` = a picked-up run's original start date
+ * (shown in Past plans if it ends again).
  */
 export function normBible(b) {
   if (!isObj(b) || !PLANS.some((p) => p.id === b.plan) || !isValidKey(b.start)) return null;
   return {
     plan: b.plan, start: b.start, mode: b.mode === 'plan' ? 'plan' : 'any', run: isRun(b.run) ? b.run : 'r0',
     ...(isValidKey(b.from) && b.from > b.start ? { from: b.from } : {}),
+    ...(isValidKey(b.firstStart) && b.firstStart !== b.start ? { firstStart: b.firstStart } : {}),
   };
 }
-/** The ended plan runs of a habit (#100): [{ run, plan, start, mode, end, finished }], oldest first, one per run id, never the current run. */
+/**
+ * The ended plan runs of a habit (#100): [{ run, plan, start, mode, end, finished }], oldest first, one per run id, never the current run.
+ * `plan: null` = ticks whose plan isn't known (1.24–1.25 leftovers, or ticks that arrived without their run's entry): "Earlier plan".
+ */
 export function normBibleHistory(list, curRun = null) {
   if (!Array.isArray(list)) return [];
   const seen = new Set(curRun ? [curRun] : []);
   const out = [];
   for (const r of list.slice(-200)) {
-    if (!isObj(r) || !isRun(r.run) || seen.has(r.run) || !PLANS.some((p) => p.id === r.plan) || !isValidKey(r.start) || !isValidKey(r.end)) continue;
+    if (!isObj(r) || !isRun(r.run) || seen.has(r.run) || !(r.plan === null || PLANS.some((p) => p.id === r.plan)) || !isValidKey(r.start) || !isValidKey(r.end)) continue;
     seen.add(r.run);
-    out.push({ run: r.run, plan: r.plan, start: r.start, mode: r.mode === 'plan' ? 'plan' : 'any', end: r.end, finished: r.finished === true });
+    out.push({ run: r.run, plan: r.plan === null ? null : r.plan, start: r.start, mode: r.mode === 'plan' ? 'plan' : 'any', end: r.end, finished: r.finished === true });
   }
   return out;
 }
@@ -355,6 +360,26 @@ function normBibleProgress(data, runsIn, habits) {
     for (const [run, days] of Object.entries(rs).slice(0, 500)) if (RUN_RE.test(run)) put(hid, run, days);
   }
   return { bible, bibleRuns: runs };
+}
+
+/**
+ * Every ended run with ticks is listed in its habit's Past plans (#100): a run with no history entry (1.24–1.25 leftover ticks, or a run
+ * whose entry was lost) gets one with an unknown plan ("Earlier plan"), dated by its ticks, at the start of the list. Idempotent.
+ */
+function listOrphanRuns(out) {
+  for (const hb of out.habits) {
+    const runs = out.bibleRuns[hb.id];
+    if (!runs) continue;
+    const known = new Set((hb.bibleHistory || []).map((r) => r.run));
+    const add = [];
+    for (const [run, days] of Object.entries(runs)) {
+      if (known.has(run) || hb.bible?.run === run) continue;
+      const dates = Object.values(days).flatMap((v) => (Array.isArray(v) ? v : Array.isArray(v?.legacy) ? v.legacy : [])).filter(Boolean).sort();
+      if (!dates.length) continue;
+      add.push({ run, plan: null, start: dates[0], mode: 'any', end: dates[dates.length - 1], finished: false });
+    }
+    if (add.length) hb.bibleHistory = [...add.sort((a, b) => (a.start < b.start ? -1 : 1)), ...(hb.bibleHistory || [])];
+  }
 }
 
 /** { 'YYYY-MM-DD': { rating, asleep, woke, wakeups } } sleep entries (#53); entries with nothing in them are dropped. */
@@ -622,6 +647,7 @@ export function normalize(data) {
     for (const [k, v] of Object.entries(data.sleep).slice(0, 20000)) { const e = isValidKey(k) ? normSleepEntry(v) : null; if (e) out.sleep[k] = e; }
   }
   ({ bible: out.bible, bibleRuns: out.bibleRuns } = normBibleProgress(data.bible, data.bibleRuns, out.habits));
+  listOrphanRuns(out);
   return out;
 }
 

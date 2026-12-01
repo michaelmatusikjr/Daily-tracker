@@ -151,10 +151,12 @@ const clickText = (p, t) => p.locator(`.sheet button:has-text("${t}")`).last().c
     assert(JSON.stringify(s.logs.hb) === logs0, 'C9 logs unchanged by ending, starting and picking up');
     // Pick up on a later date: a plain habit until then.
     await A(p, "A.endBiblePlan('hb');");
+    s = await stored(p);
+    assert(s.habits[0].bibleHistory.find((r) => r.run === 'r0')?.start === '2026-11-10', 'C9b a picked-up run that ends again keeps its first start date in Past plans: ' + JSON.stringify(s.habits[0].bibleHistory));
     const pick2 = A(p, "return P.beginBiblePlan('hb', { plan: 'canonical', start: '2026-11-25', mode: 'any' });");
     await p.waitForTimeout(500); await clickText(p, 'Pick up where you left off'); await pick2;
     s = await stored(p);
-    assert(s.habits[0].bible.start === '2026-11-20' && s.habits[0].bible.from === '2026-11-25', 'C10 a later pick-up date: start shifted, the plan comes back on that date: ' + JSON.stringify(s.habits[0].bible));
+    assert(s.habits[0].bible.start === '2026-11-20' && s.habits[0].bible.from === '2026-11-25' && s.habits[0].bible.firstStart === '2026-11-10', 'C10 a later pick-up date: start shifted, the plan comes back on that date: ' + JSON.stringify(s.habits[0].bible));
     await go(p, '#today');
     assert(await row(p).locator('.habit-check').count() === 1, 'C11 until then it is a plain check-off habit');
     await setDate(p, '2026-11-25');
@@ -182,14 +184,19 @@ const clickText = (p, t) => p.locator(`.sheet button:has-text("${t}")`).last().c
     const { ctx, p } = await open(browser, { data });
     let s = await stored(p);
     assert(s.version === 13 && s.habits[0].bible.run === 'r0' && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: ['2026-11-02', null, null] }), 'E1 a plan habit keeps its ticks as run r0');
-    assert(!s.bible.hn && JSON.stringify(s.bibleRuns.hn.r0) === JSON.stringify({ 3: ['2026-11-03'], 4: { legacy: ['2026-11-04'] } }) && !s.habits[1].bibleHistory, 'E2 a plan-less habit’s leftover ticks become an ended run with no plan (not loose ticks): ' + JSON.stringify(s.bibleRuns));
+    assert(!s.bible.hn && JSON.stringify(s.bibleRuns.hn.r0) === JSON.stringify({ 3: ['2026-11-03'], 4: { legacy: ['2026-11-04'] } }) && JSON.stringify(s.habits[1].bibleHistory) === JSON.stringify([{ run: 'r0', plan: null, start: '2026-11-03', mode: 'any', end: '2026-11-04', finished: false }]), 'E2 a plan-less habit’s leftover ticks become an ended run listed as an earlier plan (not loose ticks): ' + JSON.stringify([s.bibleRuns, s.habits[1].bibleHistory]));
+    await go(p, '#habit/hn'); await p.click('#bible-add-plan'); await p.waitForTimeout(450);
+    const past = await p.textContent('.sheet.bible-setup .bible-past');
+    assert(past.includes('Earlier plan') && past.includes('Nov 3, 2026 – Nov 4, 2026'), 'E2b Past plans shows it as “Earlier plan” with its dates: ' + past);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400); await go(p, '#today');
     const idem = await A(p, "const st = JSON.parse(JSON.stringify(S.getState())); const a = S.normalize(st); return [JSON.stringify([a.bible, a.bibleRuns, a.habits]), JSON.stringify([S.normalize(a).bible, S.normalize(a).bibleRuns, S.normalize(a).habits])];");
     assert(idem[0] === idem[1], 'E3 normalize is idempotent');
     // Adding a plan to the plan-less habit offers its leftover ticks as a run to pick up (as 1.25 re-applied them).
     const pick = A(p, "return P.beginBiblePlan('hn', { plan: 'canonical', start: '2026-11-18', mode: 'any' });");
     await p.waitForTimeout(500);
-    assert((await p.textContent('.sheet.dialog')).includes('Pick up where you left off'), 'E4 leftover ticks from 1.25 can be picked up');
-    await clickText(p, 'Pick up where you left off'); await pick;
+    const dlg = await p.textContent('.sheet.dialog');
+    assert(dlg.includes('Earlier readings (plan unknown) – pick up at day') && dlg.includes('plan isn’t known') && !dlg.includes('Pick up where you left off'), 'E4 leftover ticks from 1.25 can be picked up, called earlier ticks whose plan isn’t known: ' + dlg);
+    await clickText(p, 'Earlier readings (plan unknown)'); await pick;
     s = await stored(p);
     assert(s.habits[1].bible.run === 'r0' && s.bible.hn['4'].length > 1 && s.bible.hn['4'].every((x) => x === '2026-11-04') && !s.bibleRuns.hn, 'E5 picked up: per-passage ticks expanded with the plan: ' + JSON.stringify(s.bible.hn));
     // Import validation.
@@ -207,7 +214,8 @@ const clickText = (p, t) => p.locator(`.sheet button:has-text("${t}")`).last().c
         bible: { a: { 1: ['2026-11-02'] } },
         bibleRuns: { a: { r0: { 1: ['2026-08-01'], 999: ['2026-08-01'], 2: ['nope'] }, rX: { 2: ['2026-11-03'], 1: ['2026-11-09'] }, 'bad/run': { 1: ['2026-08-01'] } }, zz: { r0: { 1: ['2026-08-01'] } }, b: { r5: { 7: ['2026-10-10'] } } } });
       const d = imp.data;
-      return { hist: d.habits[0].bibleHistory, bible: d.bible, runs: d.bibleRuns, b: d.habits[1].bibleHistory || null, exported: Object.keys(S.exportPayload().profiles[0].data) };`);
+      return { bHist: d.habits[1].bibleHistory, hist: d.habits[0].bibleHistory, bible: d.bible, runs: d.bibleRuns, b: d.habits[1].bibleHistory || null, exported: Object.keys(S.exportPayload().profiles[0].data) };`);
+    assert(JSON.stringify(r.bHist) === JSON.stringify([{ run: 'r5', plan: null, start: '2026-10-10', mode: 'any', end: '2026-10-10', finished: false }]), 'E6b a run with ticks but no history entry is listed (plan unknown): ' + JSON.stringify(r.bHist));
     assert(JSON.stringify(r.hist.map((x) => x.run)) === '["r0","r3"]' && r.hist[1].mode === 'any' && r.hist[1].finished === false, 'E6 history validated (bad ids/plans/dates, the current run and duplicates dropped): ' + JSON.stringify(r.hist));
     assert(JSON.stringify(r.bible) === JSON.stringify({ a: { 1: ['2026-11-02'], 2: ['2026-11-03'] } }), 'E7 ticks stored under the current run id join the current run (its own days win): ' + JSON.stringify(r.bible));
     assert(JSON.stringify(r.runs) === JSON.stringify({ a: { r0: { 1: ['2026-08-01'] } }, b: { r5: { 7: ['2026-10-10'] } } }), 'E8 ended runs validated (bad days/values/run ids and unknown habits dropped, kept without history): ' + JSON.stringify(r.runs));
@@ -223,6 +231,42 @@ const clickText = (p, t) => p.locator(`.sheet button:has-text("${t}")`).last().c
     assert(y.keys.includes('p/btick/hb/r0/1') && y.keys.includes('p/btick/hb/rA/2') && y.keys.includes('p/btick/hn/r0/4') && !y.keys.some((k) => k.includes('/bible/')), 'E10 ticks sync per run (btick/<habit>/<run>/<day>), never under the old key: ' + y.keys.join());
     assert(JSON.stringify(y.pk) === JSON.stringify(['btick:hb:r0:1', 'btick:hb:rA:365', null, null, 'bible:hb::3']), 'E11 record keys parse (bad run id / day refused): ' + JSON.stringify(y.pk));
     assert(y.v.ok && JSON.stringify(y.v.v) === '["2026-11-02",null]' && !y.bad.ok && JSON.stringify(y.old.v) === '{"legacy":["2026-11-02"]}', 'E12 tick values validated');
+    await ctx.close();
+  }
+
+  // ===== H. QA round: logs kept per each old run's own rule; Undo never hides a run or reverts other edits; old-app habit records =====
+  {
+    const { ctx, p } = await open(browser, { data: base({ habits: [bib({ plan: 'canonical', start: '2026-11-18', mode: 'plan' }), habit('h2', 'Water')] }), expandMc: true });
+    // Old run (plan mode): day 1 only partly read today, so it did not count today as done.
+    await A(p, "A.toggleBibleReading('hb', 1, 0, '2026-11-18'); A.endBiblePlan('hb', { quiet: true }); A.startBiblePlan('hb', { plan: 'chronological', start: '2026-11-18', mode: 'any' }, { quiet: true }); A.toggleBibleReading('hb', 1, 0, '2026-11-18');");
+    let s = await stored(p);
+    assert(s.logs.hb?.[TODAY] === 1, 'H1 the new run (any reading) logs today');
+    await A(p, "A.toggleBibleReading('hb', 1, 0, '2026-11-18');");
+    s = await stored(p);
+    assert(!s.logs.hb?.[TODAY], 'H2 unticking clears today: the old plan-mode run had only a partial day there (it never counted it as done)');
+    // Undo of a start after ticking in the new run: that run stays listed in Past plans.
+    await A(p, "A.startBiblePlan('hb', { plan: 'days90', start: '2026-11-18', mode: 'any' });");
+    const newRun = (await stored(p)).habits[0].bible.run;
+    await A(p, "A.toggleBibleReading('hb', 1, 0, '2026-11-18');");
+    await p.click('#toasts .toast-action'); await p.waitForTimeout(500);
+    s = await stored(p);
+    const e = s.habits[0].bibleHistory.find((r) => r.run === newRun);
+    assert(s.habits[0].bible.plan === 'chronological' && e && e.plan === 'days90' && s.bibleRuns.hb[newRun]['1'][0] === TODAY, 'H3 Undo of a start keeps the undone run’s ticks listed in Past plans: ' + JSON.stringify(e));
+    // Undo after ending (as the habit form's Remove plan does with other edits saved): only the plan comes back.
+    await A(p, "A.endBiblePlan('hb'); S.update((s) => { const h = s.habits[0]; h.name = 'Scripture'; h.goal = { type: 'count', target: 2, unit: 'ch' }; });");
+    await p.click('#toasts .toast-action'); await p.waitForTimeout(500);
+    s = await stored(p);
+    assert(s.habits[0].bible?.plan === 'chronological' && s.habits[0].name === 'Scripture' && s.habits[0].goal.type === 'count' && s.habits[0].goal.target === 2, 'H4 Undo of ending brings the plan back without reverting other edits: ' + JSON.stringify([s.habits[0].name, s.habits[0].goal]));
+    // A habit record from a 1.25 app (schema 12, knows only run r0) keeps this device's run and Past plans.
+    const k = await p.evaluate(async () => {
+      const Y = await import('./js/sync.js'); const S = await import('./js/store.js');
+      const local = S.getState().habits[0];
+      const v = Y.validateValue({ pid: 'p', kind: 'habit', id: 'hb' }, { ...local, name: 'Renamed on 1.25', bible: { plan: local.bible.plan, start: local.bible.start, mode: local.bible.mode }, bibleHistory: undefined }, 12).v;
+      const other = Y.validateValue({ pid: 'p', kind: 'habit', id: 'hb' }, { ...local, bible: { plan: 'mcheyne', start: local.bible.start, mode: 'any' }, bibleHistory: undefined }, 12).v;
+      return { local: local.bible.run, kept: Y.keepLocalRuns(local, v), other: Y.keepLocalRuns(local, other) };
+    });
+    assert(k.kept.name === 'Renamed on 1.25' && k.kept.bible.run === k.local && k.kept.bibleHistory.length >= 2, 'H5 an old app’s habit record keeps the local run and history: ' + JSON.stringify(k.kept.bible));
+    assert(k.other.bible.run === 'r0' && k.other.bibleHistory.length >= 2, 'H6 a different plan from the old app: run r0, history still kept');
     await ctx.close();
   }
 
@@ -280,7 +324,7 @@ async function syncRoundTrip() {
   const putShadow = (p, sh) => p.evaluate(async (x) => (await import('./js/syncCrypto.js')).idb('shadow', 'readwrite', (s) => s.put(x, 'pa')), sh);
   try {
     const d0 = '2026-11-02';
-    const X = await openApp([['pa', 'Ann', data({ habits: [habit('hb', 'Bible reading', { bible: { plan: 'canonical', start: '2026-11-01', mode: 'any' } })], bible: { hb: { 1: [d0, d0, d0], 2: [d0] } }, logs: { hb: { [d0]: 1 } } })]]);
+    const X = await openApp([['pa', 'Ann', data({ habits: [habit('hb', 'Bible reading', { bible: { plan: 'canonical', start: '2026-11-01', mode: 'any' } }), habit('hc', 'Bible C', { order: 2, bible: { plan: 'canonical', start: '2026-11-01', mode: 'any' } }), habit('hd', 'Bible D', { order: 3, bible: { plan: 'canonical', start: '2026-11-01', mode: 'any' } })], bible: { hb: { 1: [d0, d0, d0], 2: [d0] } }, logs: { hb: { [d0]: 1 } } })]]);
     await S(X.p, `await S.createAccount({ username: 'fam', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pa']); await S.syncNow();`);
     const Y = await openApp([['pz', 'Zed', data()]]);
     await S(Y.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
@@ -311,6 +355,26 @@ async function syncRoundTrip() {
     assert(!sh2['pa/bible/hb/1'] && sh2[k1] && sh2[k1][1] === e1[1] && sh2[k1][3] === 0, 'G5 an old-key shadow entry is renamed to run r0 (same time, nothing to upload): ' + JSON.stringify(sh2[k1]) + Object.keys(sh2).filter((k) => /bible|btick/.test(k)).join());
     await S(Y.p, 'await S.syncNow();');
     assert(JSON.stringify((await prof(Y.p)).bible.hb) === JSON.stringify({ 1: [d0, d0, d0], 2: [d0] }), 'G6 both devices agree: ' + JSON.stringify((await prof(Y.p)).bible));
+    // A device that upgrades late (its shadow still holds the 1.25 habit, without a run id): the migration's `run: 'r0'` is not an edit.
+    const lateShadow = async (P, hid) => {
+      const sh = await shadowOf(P);
+      const k = 'pa/habit/' + hid;
+      sh[k] = [await P.evaluate(async (id) => { const v = JSON.parse(localStorage.getItem('dailyTracker:data:pa')).habits.find((x) => x.id === id); delete v.bible.run; return (await import('./js/sync.js')).hashOf(v); }, hid), sh[k][1] - 120000, sh[k][2], 0];
+      await putShadow(P, sh);
+    };
+    await act(X.p, "A.startBiblePlan('hc', { plan: 'days90', start: '2026-11-18', mode: 'any' });");
+    await S(X.p, 'await S.syncNow();');
+    const runC = (await prof(X.p)).habits.find((x) => x.id === 'hc').bible.run;
+    await lateShadow(Y.p, 'hc');
+    await S(Y.p, 'await S.syncNow();'); await S(X.p, 'await S.syncNow();');
+    const yc = (await prof(Y.p)).habits.find((x) => x.id === 'hc'), xc = (await prof(X.p)).habits.find((x) => x.id === 'hc');
+    assert(runC !== 'r0' && yc.bible.run === runC && xc.bible.run === runC && xc.bibleHistory?.[0]?.run === 'r0', 'G8 a late-upgrading device takes the newer run change instead of overwriting it: ' + JSON.stringify([yc.bible, xc.bible]));
+    // Reverse: an edit made on the other device (as a 1.25 device would) is not beaten by the first device to upgrade.
+    await Y.p.evaluate(async () => (await import('./js/store.js')).update((s) => { s.habits.find((x) => x.id === 'hd').name = 'Renamed elsewhere'; }));
+    await S(Y.p, 'await S.syncNow();');
+    await lateShadow(X.p, 'hd');
+    await S(X.p, 'await S.syncNow();'); await S(Y.p, 'await S.syncNow();');
+    assert((await prof(X.p)).habits.find((x) => x.id === 'hd').name === 'Renamed elsewhere' && (await prof(Y.p)).habits.find((x) => x.id === 'hd').name === 'Renamed elsewhere', 'G9 the newer edit from the other device wins over the migration-only change');
     assert(!pageErrs.length, 'G7 no page errors: ' + pageErrs.join(' | '));
   } catch (e) { console.log('FAIL: G crashed ' + (e.stack || e)); process.exitCode = 1; }
   await browser.close();

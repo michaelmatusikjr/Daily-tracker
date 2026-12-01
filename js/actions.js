@@ -664,7 +664,7 @@ function syncBibleLog(s, hid, touched = []) {
   if (!hb?.bible) return;
   const prog = s.bible[hid] || {};
   const done = bibleDoneDates(prog, hb.bible.plan, hb.bible.mode);
-  const keep = oldRunDates(s.bibleRuns?.[hid]);
+  const keep = oldRunDates(s.bibleRuns?.[hid], hb.bibleHistory);
   s.logs[hid] = s.logs[hid] || {};
   for (const d of new Set(touched)) {
     if (!d) continue;
@@ -710,7 +710,8 @@ function archiveRun(s, x, k) {
   const hid = x.id, cur = x.bible;
   const prog = s.bible[hid] || {};
   const fin = finishedOn(prog, cur.plan);
-  const meta = { run: cur.run || 'r0', plan: cur.plan, start: cur.start, mode: cur.mode, end: fin || (k < cur.start ? cur.start : k), finished: !!fin };
+  const start = cur.firstStart || cur.start; // a picked-up run shows the day it first started
+  const meta = { run: cur.run || 'r0', plan: cur.plan, start, mode: cur.mode, end: fin || (k < start ? start : k), finished: !!fin };
   x.bibleHistory = [...(x.bibleHistory || []).filter((r) => r.run !== meta.run), meta];
   if (Object.keys(prog).length) {
     s.bibleRuns = s.bibleRuns || {};
@@ -733,12 +734,12 @@ function planSnap(st, hid) {
  * Undo a plan start/end. Ticks are never dropped: the current run's ticks go back to their run, then the run that was current before
  * comes back out of the ended runs (with every tick it has now).
  */
-function restorePlan(hid, snap) {
+function restorePlan(hid, snap, keys = ['bible', 'bibleHistory', 'goal', 'targets']) {
   update((s) => {
     const x = s.habits.find((y) => y.id === hid);
     if (!x) return;
     const runs = JSON.parse(JSON.stringify(s.bibleRuns?.[hid] || {}));
-    const nowRun = x.bible?.run, snapRun = snap.fields.bible?.run;
+    const nowRun = x.bible?.run, snapRun = snap.fields.bible?.run, nowBible = x.bible ? { ...x.bible } : null;
     if (nowRun && s.bible[hid]) {
       // A picked-up run goes back as it was stored (1.24 per-passage ticks stay unexpanded) unless a day was changed meanwhile.
       const was = snap.runs?.[nowRun] || {};
@@ -751,11 +752,17 @@ function restorePlan(hid, snap) {
     }
     let cur = null;
     if (snapRun && runs[snapRun]) { cur = runs[snapRun]; delete runs[snapRun]; }
-    for (const key of ['bible', 'bibleHistory', 'goal', 'targets']) { const v = snap.fields[key]; if (v === undefined || v === null) delete x[key]; else x[key] = v; }
+    for (const key of keys) { const v = snap.fields[key]; if (v === undefined || v === null) delete x[key]; else x[key] = v; }
+    // A run the Undo takes away that has ticks stays listed in Past plans (never an invisible run).
+    if (nowRun && nowRun !== snapRun && runs[nowRun] && Object.keys(runs[nowRun]).length && !(x.bibleHistory || []).some((r) => r.run === nowRun)) {
+      const nb = nowBible;
+      x.bibleHistory = [...(x.bibleHistory || []), { run: nowRun, plan: nb.plan, start: nb.firstStart || nb.start, mode: nb.mode, end: todayKey() < nb.start ? nb.start : todayKey(), finished: !!finishedOn(runs[nowRun], nb.plan) }];
+    }
     x.updatedAt = Date.now();
     s.bibleRuns = s.bibleRuns || {};
     if (Object.keys(runs).length) s.bibleRuns[hid] = runs; else delete s.bibleRuns[hid];
     if (cur && Object.keys(cur).length) s.bible[hid] = cur; else delete s.bible[hid];
+    if (!keys.includes('goal')) return; // ending a plan changed nothing else
     if (snap.logs) s.logs[hid] = { ...snap.logs, ...(s.logs[hid] || {}) };
     if (snap.auto) s.autoHabit[hid] = { ...snap.auto, ...(s.autoHabit[hid] || {}) };
     if (snap.wh?.habitId === hid && !s.settings.workoutHabit?.habitId) s.settings.workoutHabit = snap.wh;
@@ -789,7 +796,8 @@ export function startBiblePlan(hid, b, { resume = null, quiet = false } = {}) {
         if (arr) prog[n] = arr;
       }
       const cursor = Math.min(cursorDay(prog, nb.plan), planLength(nb.plan));
-      x.bible = normBible({ ...nb, run: resume, start: pickUpStart(cursor, nb.start), from: nb.start });
+      const was = (x.bibleHistory || []).find((r) => r.run === resume);
+      x.bible = normBible({ ...nb, run: resume, start: pickUpStart(cursor, nb.start), from: nb.start, firstStart: was?.start });
       x.bibleHistory = (x.bibleHistory || []).filter((r) => r.run !== resume);
       delete runs[resume];
       if (s.bibleRuns?.[hid] && !Object.keys(s.bibleRuns[hid]).length) delete s.bibleRuns[hid];
@@ -820,7 +828,8 @@ export function endBiblePlan(hid, { quiet = false } = {}) {
   const snap = planSnap(st, hid);
   const name = planById(hb.bible.plan)?.name || 'Reading plan';
   update((s) => { const x = s.habits.find((y) => y.id === hid); if (x) archiveRun(s, x, todayKey()); });
-  if (!quiet) toast(`${name} ended. It’s kept in Past plans.`, { action: 'Undo', onAction: () => restorePlan(hid, snap) });
+  // Undo puts back only the plan (bible, bibleHistory): other edits saved with it (e.g. the habit form's goal) stay.
+  if (!quiet) toast(`${name} ended. It’s kept in Past plans.`, { action: 'Undo', onAction: () => restorePlan(hid, snap, ['bible', 'bibleHistory']) });
   return true;
 }
 
@@ -839,7 +848,8 @@ export function saveBibleSettings(hid, { plan, start, mode }) {
     const x = s.habits.find((y) => y.id === hid);
     if (!x?.bible) return;
     // Same run; a picked-up run keeps its "back from" day only while its start date is unchanged.
-    x.bible = normBible({ ...b, run: x.bible.run, from: b.start === x.bible.start ? x.bible.from : undefined }); x.updatedAt = Date.now();
+    const same = b.start === x.bible.start;
+    x.bible = normBible({ ...b, run: x.bible.run, from: same ? x.bible.from : undefined, firstStart: same ? x.bible.firstStart : undefined }); x.updatedAt = Date.now();
     x.goal = { type: 'check', target: 1, unit: '' }; delete x.targets;
     clearAutoChecks(s, hid); unlinkWorkoutHabit(s, hid);
     syncBibleLog(s, hid, bibleTickDates(s.bible[hid] || {}));

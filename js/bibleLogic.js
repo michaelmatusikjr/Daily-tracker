@@ -137,31 +137,39 @@ export function expandRun(days, planId) {
   return out;
 }
 /**
- * Starting plan `planId` on habit `hb` (#100): the ended run to offer picking up, as { run, cursor, len }, or null for a fresh run.
+ * Starting plan `planId` on habit `hb` (#100): the ended run to offer picking up, as { run, cursor, len, unknown }, or null for a fresh run.
  * Only the most recent run of that plan counts, and only when it isn't finished and has ticks. The habit's current run (being ended
- * now) is the most recent of all. Ticks a habit kept from 1.24–1.25 after its plan was removed (run 'r0', plan unknown) are offered
- * when the habit has no run of that plan.
+ * now) is the most recent of all. With no run of that plan, the most recent run whose plan isn't known (1.24–1.25 leftover ticks) is
+ * offered (`unknown: true`: its ticks are read with `planId`).
  */
 export function resumeCandidate(hb, runs, planId) {
   if (!hb) return null;
   if (hb.bible?.plan === planId) return null;
   const hist = hb.bibleHistory || [];
   const same = hist.filter((r) => r.plan === planId);
-  const pick = (run) => {
+  const pick = (run, unknown = false) => {
     const prog = expandRun(runs?.[run], planId);
     if (!Object.keys(prog).length) return null;
     const sum = runSummary(planId, prog);
-    return sum.finished ? null : { run, cursor: sum.cursor, len: sum.len };
+    return sum.finished ? null : { run, cursor: sum.cursor, len: sum.len, unknown };
   };
   if (same.length) { const last = same[same.length - 1]; return last.finished ? null : pick(last.run); }
-  if (hb.bible?.run !== 'r0' && !hist.some((r) => r.run === 'r0')) return pick('r0');
+  const unk = hist.filter((r) => r.plan === null || r.plan === undefined);
+  for (let i = unk.length - 1; i >= 0; i--) { const c = pick(unk[i].run, true); if (c) return c; }
+  if (hb.bible?.run !== 'r0' && !hist.some((r) => r.run === 'r0')) return pick('r0', true);
   return null;
 }
-/** Every calendar day any of the habit's ended runs has a tick on: syncing the log for the current run never clears these (#100). */
-export function oldRunDates(runs) {
+/**
+ * The calendar days the habit's ended runs counted as done (each by its own plan and mode); for a run whose plan isn't known (or that
+ * has no history entry) every day it has a tick on. Syncing the log for the current run never clears these (#100).
+ */
+export function oldRunDates(runs, history = []) {
   const out = new Set();
-  for (const days of Object.values(runs || {})) for (const v of Object.values(days || {})) {
-    for (const d of Array.isArray(v) ? v : Array.isArray(v?.legacy) ? v.legacy : []) if (d) out.add(d);
+  const meta = new Map((history || []).map((r) => [r.run, r]));
+  for (const [run, days] of Object.entries(runs || {})) {
+    const m = meta.get(run);
+    if (m && m.plan && planById(m.plan)) { for (const d of doneDates(expandRun(days, m.plan), m.plan, m.mode)) out.add(d); continue; }
+    for (const v of Object.values(days || {})) for (const d of Array.isArray(v) ? v : Array.isArray(v?.legacy) ? v.legacy : []) if (d) out.add(d);
   }
   return out;
 }

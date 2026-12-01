@@ -309,6 +309,21 @@ function emptyBase() {
   return s;
 }
 
+/**
+ * A habit record from a schema 11–12 app (no plan runs) over this device's habit (#100): it knows only run 'r0', so the local run id,
+ * `from`, `firstStart` (when the plan is the same) and the ended runs are kept instead of being dropped.
+ */
+export function keepLocalRuns(local, v) {
+  if (!local || (!local.bibleHistory?.length && (!local.bible || (local.bible.run === 'r0' && !local.bible.from)))) return v;
+  const out = { ...v };
+  if (local.bibleHistory?.length) out.bibleHistory = local.bibleHistory;
+  if (out.bible && local.bible && out.bible.plan === local.bible.plan) {
+    out.bible = { ...out.bible, run: local.bible.run };
+    if (local.bible.from) out.bible.from = local.bible.from;
+    if (local.bible.firstStart) out.bible.firstStart = local.bible.firstStart;
+  }
+  return out;
+}
 /** Apply validated records ({ p, v }) to a copy of state s. Returns the normalized result. */
 function applyRecords(s, recs) {
   const next = JSON.parse(JSON.stringify(s));
@@ -328,7 +343,10 @@ function applyRecords(s, recs) {
   const maps = {};
   const mapOf = (coll) => maps[coll] || (maps[coll] = new Map(next[coll].map((x, i) => [x.id, { x, i }])));
   const catOrder = new Map();
-  for (const { p, v } of recs) {
+  for (const rec of recs) {
+    const { p } = rec;
+    let { v } = rec;
+    if (p.kind === 'habit' && v && Number.isInteger(rec.sv) && rec.sv < 13) v = keepLocalRuns(mapOf('habits').get(p.id)?.x, v);
     if (COLL[p.kind] || p.kind === 'cat') {
       const coll = COLL[p.kind] || 'categories';
       const m = mapOf(coll);
@@ -695,6 +713,22 @@ function preMigHashes(pid) {
   if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));
   return m;
 }
+/**
+ * A habit record that differs from its shadow only by what the schema 12 → 13 migration adds (#100): `bible.run` 'r0' (and no other run
+ * fields, no ended runs) or a Past plans entry for 1.24–1.25 leftover ticks (run 'r0', plan unknown). Such a change is not an edit: it
+ * keeps the shadow's time, so a newer run change from another device wins over a device that upgrades late.
+ */
+function isRunMigrationOnly(k, v, shadowHash) {
+  if (!/\/habit\//.test(k) || !isObj(v)) return false;
+  const hist = v.bibleHistory || [];
+  if (v.bible && (v.bible.run !== 'r0' || v.bible.from || v.bible.firstStart)) return false;
+  if (!hist.every((r) => r.run === 'r0' && r.plan === null)) return false;
+  if (!v.bible && !hist.length) return false;
+  const pre = { ...v };
+  delete pre.bibleHistory;
+  if (v.bible) { const { run, ...b } = v.bible; pre.bible = b; } // eslint-disable-line no-unused-vars
+  return hashOf(pre) === shadowHash;
+}
 /** Record local edits of one profile in its shadow (new/changed → pending, gone → pending tombstone). */
 function diffProfile(pid, meta, data, sh, dev) {
   let changedHere = renameLegacyBible(sh); // the shadow is saved with the new keys
@@ -708,7 +742,7 @@ function diffProfile(pid, meta, data, sh, dev) {
     const h = hashOf(v), e = sh[k];
     if (!e || e[0] !== h) {
       // Changed only by the migration: keep the old time (still pending), so a newer remote edit wins instead of being overwritten.
-      sh[k] = old && e && old.get(k) === e[0] ? [h, e[1], e[2], 1] : [h, nextT(e), dev, 1];
+      sh[k] = (old && e && old.get(k) === e[0]) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : [h, nextT(e), dev, 1];
       changedHere = true;
     }
   }

@@ -18,10 +18,13 @@ function pastPlans(hid) {
   if (!hist.length) return null;
   return h('div.field', h('span.lb', 'Past plans'),
     h('ul.card.bible-past', { 'aria-label': 'Past plans' }, [...hist].reverse().map((r) => {
-      const sum = runSummary(r.plan, expandRun(st.bibleRuns?.[hid]?.[r.run], r.plan));
+      const known = !!planById(r.plan);
+      const sum = known ? runSummary(r.plan, expandRun(st.bibleRuns?.[hid]?.[r.run], r.plan)) : null;
+      // A run whose plan isn't known (ticks kept from 1.24–1.25): "Earlier plan" with the dates of its ticks.
+      const status = !known ? 'Plan not known' : r.finished || sum.finished ? 'Finished' : `Ended at day ${sum.cursor} of ${sum.len}`;
       return h('li.bible-past-row', { dataset: { run: r.run } },
-        h('span.set-text', h('span.set-label', planById(r.plan)?.name || 'Reading plan'),
-          h('span.set-desc', `${dateLabel(r.start)} – ${dateLabel(r.end)} · ${r.finished || sum.finished ? 'Finished' : `Ended at day ${sum.cursor} of ${sum.len}`}`)));
+        h('span.set-text', h('span.set-label', known ? planById(r.plan).name : 'Earlier plan'),
+          h('span.set-desc', `${dateLabel(r.start)} – ${dateLabel(r.end)} · ${status}`)));
     })));
 }
 
@@ -71,10 +74,16 @@ export async function beginBiblePlan(hid, b, opts = {}) {
   const cand = resumeCandidate(hb, st.bibleRuns?.[hid], b.plan);
   if (!cand) return startBiblePlan(hid, b, opts);
   const name = planById(b.plan)?.name || 'this plan';
-  const v = await choose(`Pick up ${name}?`, `You stopped this plan at day ${cand.cursor} of ${cand.len}. The days you read before stay in your history either way.`, [
-    { value: 'resume', label: `Pick up where you left off (Day ${cand.cursor} of ${cand.len})`, style: 'primary' },
-    { value: 'fresh', label: 'Start over', style: 'secondary' },
-  ]);
+  // Ticks whose plan isn't known (kept from 1.24–1.25) are not presented as this plan's progress.
+  const v = cand.unknown
+    ? await choose('Use your earlier readings?', `This habit has earlier ticks whose plan isn’t known. Read as ${name}, they reach day ${cand.cursor} of ${cand.len}. The days you read stay in your history either way.`, [
+      { value: 'resume', label: `Earlier readings (plan unknown) – pick up at day ${cand.cursor}?`, style: 'primary' },
+      { value: 'fresh', label: 'Start over', style: 'secondary' },
+    ])
+    : await choose(`Pick up ${name}?`, `You stopped this plan at day ${cand.cursor} of ${cand.len}. The days you read before stay in your history either way.`, [
+      { value: 'resume', label: `Pick up where you left off (Day ${cand.cursor} of ${cand.len})`, style: 'primary' },
+      { value: 'fresh', label: 'Start over', style: 'secondary' },
+    ]);
   if (v === 'resume') return startBiblePlan(hid, b, { ...opts, resume: cand.run });
   if (v === 'fresh') return startBiblePlan(hid, b, opts);
   return null;
