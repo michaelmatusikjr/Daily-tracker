@@ -126,6 +126,19 @@ export function reminderText({ kind, name, profile = '', lead = 0, left = 0, tim
   return { title: `${pre}${lead ? `in ${shortSpan(lead)}` : 'Now'}`, body: `${name} – ${at}` };
 }
 
+/**
+ * The daily sleep / journal reminders (#53) a profile has on: [{ id: 'sr' | 'jr', time, title, body, done(state, k) }].
+ * A reminder is skipped on days its entry already exists. The sleep one only exists while sleep tracking is on.
+ */
+export function dailyReminders(state, profile = '') {
+  const sl = state.settings?.sleep;
+  const pre = profile ? `${profile} · ` : '';
+  const out = [];
+  if (sl?.on && sl.sleepReminder?.on) out.push({ id: 'sr', time: sl.sleepReminder.time, title: `${pre}How did you sleep?`, body: 'Record last night’s sleep.', done: (s, k) => !!s.sleep?.[k] });
+  if (sl?.journalReminder?.on) out.push({ id: 'jr', time: sl.journalReminder.time, title: `${pre}Journal`, body: 'Write a few words about your day.', done: (s, k) => !!s.journal?.[k]?.note });
+  return out;
+}
+
 /** Reminder fields a NEW task gets from the profile's defaults (settings.taskDefaults). */
 export function taskDefaultReminder(state, time) {
   const td = state.settings?.taskDefaults;
@@ -395,17 +408,6 @@ export function dayProgress(state, k) {
     habits: { total: habits.length, done: hDone, pct: habits.length ? hDone / habits.length : 0 },
   };
 }
-
-export function moodEmoji(m) {
-  return ['', '😞', '😕', '😐', '🙂', '😄'][m] || '';
-}
-export const MOODS = [
-  { v: 1, e: '😞', label: 'Awful' },
-  { v: 2, e: '😕', label: 'Bad' },
-  { v: 3, e: '😐', label: 'Okay' },
-  { v: 4, e: '🙂', label: 'Good' },
-  { v: 5, e: '😄', label: 'Great' },
-];
 
 export const PRIORITIES = [
   { v: 0, label: 'None', color: 'var(--text-3)' },

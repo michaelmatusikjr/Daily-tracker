@@ -14,6 +14,7 @@ export const ctx = {
     habitsTab: 'active', // 'active' | 'stats'
     workoutsTab: 'workouts', // 'workouts' | 'stats'
     journalQuery: '',
+    journalTab: 'entries', // 'entries' | 'stats'
     workoutFilter: 'all',
     workoutDays: 30,
     exChart: 'primary',

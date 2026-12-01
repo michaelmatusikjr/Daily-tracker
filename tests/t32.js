@@ -285,8 +285,8 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
       return out;
     });
     const def = { units: 'F', selected: 'current', locations: [] };
-    assert(res.version === 10, 'H1 SCHEMA_VERSION is 10');
-    for (const v of [1, 2, 3, 4, 5]) assert(JSON.stringify(res['v' + v].weather) === JSON.stringify(def) && res['v' + v].version === 10 && res['v' + v].task === 'Old', `H2 v${v} backup imports with default weather settings`);
+    assert(res.version === 11, 'H1 SCHEMA_VERSION is 11');
+    for (const v of [1, 2, 3, 4, 5]) assert(JSON.stringify(res['v' + v].weather) === JSON.stringify(def) && res['v' + v].version === 11 && res['v' + v].task === 'Old', `H2 v${v} backup imports with default weather settings`);
     assert(JSON.stringify(res.multi) === JSON.stringify(def), 'H3 multi-profile backup of v5 data gets the default');
     assert(/newer version/.test(res.newer), 'H4 newer-than-supported backups are still rejected: ' + res.newer);
     assert(res.dirty.units === 'F' && res.dirty.selected === 'current' && res.dirty.n === 10, 'H5 bad units/selected sanitised, locations capped at 10: ' + JSON.stringify(res.dirty));
@@ -303,7 +303,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
     const v5 = { version: 5, settings: { onboarded: true, theme: 'light' }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [] };
     const { ctx, p } = await open(browser, { data: v5, geo: false });
     const s = await stored(p);
-    assert(s.version === 10 && JSON.stringify(s.settings.weather) === JSON.stringify({ units: 'F', selected: 'current', locations: [] }), 'H11 stored v5 profile migrates to v10 with default weather');
+    assert(s.version === 11 && JSON.stringify(s.settings.weather) === JSON.stringify({ units: 'F', selected: 'current', locations: [] }), 'H11 stored v5 profile migrates to v11 with default weather');
     await ctx.close();
   }
 

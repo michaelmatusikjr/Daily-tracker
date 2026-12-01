@@ -1,5 +1,6 @@
 // State mutations used by views and forms (with undo where it matters).
-import { update, getState, uid, getActiveProfile } from './store.js';
+import { update, getState, uid, getActiveProfile, normSleepEntry, normBible } from './store.js';
+import { toggleReading, doneDates as bibleDoneDates } from './bibleLogic.js';
 import { deleteFiles, copyFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { toast, haptic, choose } from './ui.js';
@@ -430,6 +431,7 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   const before = dayProgress(st, k);
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
+  if (h.bible && !silentUndo) { ctx.openBiblePlan?.(id, k); return; } // a plan habit is completed by reading its passages
   const prev = habitVal(st, h, k);
   const value = Math.max(0, Math.min(9999, v));
   if (isNoGoal(h)) { // no goal (#47): just the day's count; nothing to complete, celebrate or clear
@@ -482,6 +484,7 @@ export function resetHabitDay(id, k) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
   if (!hb) return;
+  if (hb.bible) { ctx.openBiblePlan?.(id, k); return; }
   const prev = habitVal(st, hb, k);
   if (!prev) return;
   setHabitValue(id, k, 0);
@@ -505,6 +508,7 @@ export function saveHabit(data) {
       Object.assign(existing, data, { updatedAt: Date.now() });
       if (data.warn === undefined) delete existing.warn; // "follow the default"
       if (data.targets === undefined) delete existing.targets; // one time for the whole habit
+      if (data.bible === undefined) delete existing.bible; // plan removed: back to a plain habit (its ticks are kept)
     } else {
       id = uid();
       if (data.warn === undefined) delete data.warn;
@@ -516,8 +520,8 @@ export function saveHabit(data) {
   // The workout link only works with check-off habits.
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
-  if (st.settings.workoutHabit?.habitId === id && hb?.goal.type !== 'check') {
-    update((s) => { clearAutoChecks(s, id); s.settings.workoutHabit = { habitId: null, filter: 'any' }; });
+  if ((st.settings.workoutHabit?.habitIds || []).includes(id) && (hb?.goal.type !== 'check' || hb?.bible)) {
+    update((s) => { clearAutoChecks(s, id); unlinkWorkoutHabit(s, id); });
     setTimeout(() => toast(`Workout link removed: “${hb.name}” is now a count habit`, { duration: 6000 }), 60);
   }
   return id;
@@ -536,12 +540,12 @@ function clearAutoChecks(s, hid) {
   delete s.autoHabit[hid];
 }
 
-/** Change the workout → habit link. Switching to another habit removes the old one's auto-only checks. */
-export function setWorkoutHabit(habitId, filter) {
+/** Change the workout → habit links (#84): any number of habits. A habit taken off the list loses its automatic checks. */
+export function setWorkoutHabits(habitIds, filter) {
   update((s) => {
-    const old = s.settings.workoutHabit?.habitId || null;
-    if (old && old !== habitId) clearAutoChecks(s, old);
-    s.settings.workoutHabit = { habitId: habitId || null, filter: filter || s.settings.workoutHabit?.filter || 'any' };
+    const keep = [...new Set(habitIds || [])];
+    for (const old of s.settings.workoutHabit?.habitIds || []) if (!keep.includes(old)) clearAutoChecks(s, old);
+    s.settings.workoutHabit = { habitIds: keep, filter: filter || s.settings.workoutHabit?.filter || 'any' };
   });
 }
 
@@ -552,7 +556,8 @@ export function resyncExerciseDates(s, exerciseId) {
 }
 
 function unlinkWorkoutHabit(s, id) {
-  if (s.settings.workoutHabit?.habitId === id) s.settings.workoutHabit = { habitId: null, filter: 'any' };
+  const wh = s.settings.workoutHabit;
+  if (wh?.habitIds?.includes(id)) s.settings.workoutHabit = { habitIds: wh.habitIds.filter((x) => x !== id), filter: wh.filter || 'any' };
 }
 
 export function setArchived(id, archived) {
@@ -570,8 +575,9 @@ export function deleteHabit(id) {
   const snap = JSON.parse(JSON.stringify(habit));
   const logs = st.logs[id] ? { ...st.logs[id] } : null;
   const auto = st.autoHabit[id] ? { ...st.autoHabit[id] } : null;
+  const bible = st.bible[id] ? JSON.parse(JSON.stringify(st.bible[id])) : null;
   const ghost = prepareGhost(document.querySelector(`li[data-id="${CSS.escape(id)}"]`));
-  update((s) => { s.habits = s.habits.filter((x) => x.id !== id); delete s.logs[id]; delete s.autoHabit[id]; unlinkWorkoutHabit(s, id); });
+  update((s) => { s.habits = s.habits.filter((x) => x.id !== id); delete s.logs[id]; delete s.autoHabit[id]; delete s.bible[id]; unlinkWorkoutHabit(s, id); });
   ghost.play();
   toast(`Deleted “${habit.name}”`, {
     action: 'Undo',
@@ -580,6 +586,7 @@ export function deleteHabit(id) {
       if (!s.habits.some((x) => x.id === id)) s.habits.push(snap);
       if (logs) s.logs[id] = { ...logs, ...(s.logs[id] || {}) };
       if (auto) s.autoHabit[id] = { ...auto, ...(s.autoHabit[id] || {}) };
+      if (bible) s.bible[id] = { ...bible, ...(s.bible[id] || {}) };
     }),
   });
 }
@@ -589,20 +596,19 @@ export function reorderHabits(ids) {
 }
 
 // ---------- Journal ----------
-/** The entry for day k ({mood, note, updatedAt}) or null. */
+/** The entry for day k ({note, updatedAt}) or null. */
 const journalEntry = (k) => getState().journal[k] || null;
 function putJournal(k, entry) {
   update((s) => { if (entry) s.journal[k] = entry; else delete s.journal[k]; });
 }
 
-/** Save the journal entry for day k. An empty entry (no mood and no note) removes it (with Undo if one existed). */
-export function saveJournal(k, { mood, note }) {
+/** Save the journal entry for day k. An empty note removes the entry (with Undo if one existed). */
+export function saveJournal(k, { note }) {
   const prev = journalEntry(k) ? { ...journalEntry(k) } : null;
   const n = String(note || '').slice(0, 1000);
-  const m = [1, 2, 3, 4, 5].includes(mood) ? mood : null;
-  const empty = !m && !n.trim();
+  const empty = !n.trim();
   if (empty && !prev) return;
-  const next = empty ? null : { mood: m, note: n, updatedAt: Date.now() };
+  const next = empty ? null : { note: n, updatedAt: Date.now() };
   putJournal(k, next);
   if (empty) toast('Journal entry deleted', { action: 'Undo', onAction: () => putJournal(k, prev) });
 }
@@ -613,6 +619,81 @@ export function deleteJournal(k) {
   if (!prev) return;
   putJournal(k, null);
   toast(`Deleted journal entry for ${fmtDateShort(k)}`, { action: 'Undo', onAction: () => putJournal(k, prev) });
+}
+
+// ---------- Sleep (#53) ----------
+/** Save the sleep entry for day k (the morning it is recorded). Every field is optional; an entry with nothing in it is removed. */
+export function saveSleep(k, { rating = null, asleep = null, woke = null, wakeups = null } = {}) {
+  const prev = getState().sleep[k] ? { ...getState().sleep[k] } : null;
+  const entry = normSleepEntry({ rating, asleep, woke, wakeups, updatedAt: Date.now() });
+  if (!entry && !prev) return;
+  update((s) => { if (entry) s.sleep[k] = entry; else delete s.sleep[k]; });
+  if (!entry) toast('Sleep entry deleted', { action: 'Undo', onAction: () => update((s) => { s.sleep[k] = prev; }) });
+}
+/** "Skip today": nothing recorded and the check-in isn't asked again that day. Never overwrites a real entry. */
+export function skipSleepToday(k) {
+  if (getState().sleep[k]) return;
+  update((s) => { s.sleep[k] = { rating: null, asleep: null, woke: null, wakeups: null, skipped: true, updatedAt: Date.now() }; });
+}
+export function deleteSleep(k) {
+  const prev = getState().sleep[k] ? { ...getState().sleep[k] } : null;
+  if (!prev) return;
+  update((s) => { delete s.sleep[k]; });
+  toast(`Deleted sleep entry for ${fmtDateShort(k)}`, { action: 'Undo', onAction: () => update((s) => { s.sleep[k] = prev; }) });
+}
+
+// ---------- Bible reading plan habit (#75) ----------
+/** Keep the habit's log in step with the plan ticks: a day counts as done per the habit's mode (any passage / the day's readings). */
+function syncBibleLog(s, hid, touched = []) {
+  const hb = s.habits.find((x) => x.id === hid);
+  if (!hb?.bible) return;
+  const prog = s.bible[hid] || {};
+  const done = bibleDoneDates(prog, hb.bible.plan, hb.bible.mode);
+  const dates = new Set([...touched, ...done]); // only days the ticks touch: other logged days (from before the plan) stay
+  s.logs[hid] = s.logs[hid] || {};
+  for (const d of dates) {
+    if (done.has(d)) {
+      s.logs[hid][d] = 1;
+      if (hb.missed?.[d]) { delete hb.missed[d]; if (!Object.keys(hb.missed).length) delete hb.missed; }
+      if (!hb.doneAt?.[d]) hb.doneAt = { ...(hb.doneAt || {}), [d]: Date.now() };
+    } else if (s.logs[hid][d]) {
+      delete s.logs[hid][d];
+      if (hb.doneAt?.[d]) { delete hb.doneAt[d]; if (!Object.keys(hb.doneAt).length) delete hb.doneAt; }
+    }
+  }
+}
+const bibleTickDates = (prog) => new Set(Object.values(prog).flat().filter(Boolean));
+
+/** Tap a passage on plan day n (viewed on calendar day k): tick it (stamped k) or clear the tick. */
+export function toggleBibleReading(hid, n, idx, k) {
+  if (k > todayKey()) return; // can't read ahead on a future day
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  if (!hb?.bible) return;
+  const before = dayProgress(st, k);
+  const wasDone = habitVal(st, hb, k) >= 1;
+  const prog = st.bible[hid] || {};
+  const next = toggleReading(prog, hb.bible.plan, n, idx, k);
+  if (next === prog) return;
+  const touched = [...bibleTickDates(prog), ...bibleTickDates(next)];
+  update((s) => {
+    if (Object.keys(next).length) s.bible[hid] = next; else delete s.bible[hid];
+    syncBibleLog(s, hid, touched);
+  });
+  const nowDone = habitVal(getState(), hb, k) >= 1;
+  if (nowDone && !wasDone) { ctx.anim.add('h-' + hid); haptic(15); celebrateIfDone(k, before); } else haptic(6);
+}
+
+/** Change a Bible habit's plan settings (plan, start date, what counts as done). The ticks stay; the log follows the new mode. */
+export function saveBibleSettings(hid, { plan, start, mode }) {
+  const b = normBible({ plan, start, mode });
+  if (!b) return;
+  update((s) => {
+    const hb = s.habits.find((x) => x.id === hid);
+    if (!hb) return;
+    hb.bible = b; hb.updatedAt = Date.now();
+    syncBibleLog(s, hid, bibleTickDates(s.bible[hid] || {}));
+  });
 }
 
 // ---------- Weather settings ----------
@@ -688,24 +769,23 @@ export function seedExamples() {
  * edits that arrived meanwhile (another device via sync) are kept.
  */
 function workoutSnapshot(s, { workoutIds = [], exerciseId = null } = {}) {
-  const hid = s.settings.workoutHabit?.habitId;
+  const hids = s.settings.workoutHabit?.habitIds || [];
   const workouts = s.workouts.filter((w) => workoutIds.includes(w.id));
   const dates = [...new Set(workouts.map((w) => w.date))];
   return JSON.parse(JSON.stringify({
-    workouts, exercise: exerciseId ? s.exercises.find((e) => e.id === exerciseId) || null : null, hid,
-    days: hid ? dates.map((d) => ({ d, log: s.logs[hid]?.[d] ?? null, auto: !!s.autoHabit[hid]?.[d] })) : [],
+    workouts, exercise: exerciseId ? s.exercises.find((e) => e.id === exerciseId) || null : null,
+    days: hids.flatMap((hid) => dates.map((d) => ({ hid, d, log: s.logs[hid]?.[d] ?? null, auto: !!s.autoHabit[hid]?.[d] }))),
   }));
 }
 function restoreSnapshot(snap) {
   update((s) => {
     if (snap.exercise && !s.exercises.some((e) => e.id === snap.exercise.id)) s.exercises.push(snap.exercise);
     for (const w of snap.workouts) if (!s.workouts.some((x) => x.id === w.id)) s.workouts.push(w);
-    if (snap.hid && s.habits.some((x) => x.id === snap.hid)) {
-      for (const { d, log, auto } of snap.days) {
-        s.logs[snap.hid] = s.logs[snap.hid] || {};
-        if (log !== null) s.logs[snap.hid][d] = log;
-        if (auto) s.autoHabit[snap.hid] = { ...(s.autoHabit[snap.hid] || {}), [d]: true };
-      }
+    for (const { hid, d, log, auto } of snap.days) {
+      if (!s.habits.some((x) => x.id === hid)) continue;
+      s.logs[hid] = s.logs[hid] || {};
+      if (log !== null) s.logs[hid][d] = log;
+      if (auto) s.autoHabit[hid] = { ...(s.autoHabit[hid] || {}), [d]: true };
     }
   });
 }

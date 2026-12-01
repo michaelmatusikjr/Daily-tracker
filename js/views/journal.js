@@ -1,11 +1,13 @@
-// Journal tab: every entry, newest first, searchable by note text. Tap an entry to edit it; long-press for Edit / Delete.
-import { h, emptyState } from '../ui.js';
+// Journal tab: Entries (every entry, newest first, searchable by note text; tap to edit, long-press for Edit / Delete)
+// and Stats (sleep and journaling, #53).
+import { h, emptyState, tabs } from '../ui.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { todayKey, fmt } from '../dates.js';
 import { attachMenu, journalMenu } from '../itemMenu.js';
 import { openJournalForm, entryBody } from '../journalForm.js';
+import { journalStatsPanel } from './journalStats.js';
 
 const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -15,7 +17,7 @@ function dateLabel(k) {
   return fmt(k, { weekday: 'short', month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
-/** [{ k, mood, note }] newest first, optionally only entries whose note contains q. */
+/** [{ k, note }] newest first, optionally only entries whose note contains q. */
 export function journalEntries(state, q = '') {
   const needle = fold(q.trim());
   return Object.entries(state.journal)
@@ -28,9 +30,17 @@ export function renderJournal() {
   const st = getState();
   const total = Object.keys(st.journal).length;
   const root = h('div.view.view-journal');
+  const onStats = ctx.ui.journalTab === 'stats';
+  const tabBar = tabs([{ value: 'entries', label: 'Entries' }, { value: 'stats', label: 'Stats' }], onStats ? 'stats' : 'entries',
+    (v) => { ctx.slide = v === 'stats' ? 'r' : 'l'; ctx.ui.journalTab = v; ctx.rerender(); }, { label: 'Journal view', idPrefix: 'journal-tab' });
+  const panelAttrs = { id: 'journal-tab-panel', role: 'tabpanel', 'aria-labelledby': `journal-tab-${onStats ? 'stats' : 'entries'}` };
+  if (onStats) {
+    root.append(appHeader({ title: 'Journal', below: [tabBar] }), h('div.tab-panel', panelAttrs, journalStatsPanel()));
+    return root;
+  }
   if (!total) {
-    root.append(appHeader({ title: 'Journal' }));
-    root.append(h('section.card', emptyState('📓', 'No journal entries yet', 'Tap + and choose Journal to write about your day.')));
+    root.append(appHeader({ title: 'Journal', below: [tabBar] }));
+    root.append(h('section.card.tab-panel', panelAttrs, emptyState('📓', 'No journal entries yet', 'Tap + and choose Journal to write about your day.')));
     return root;
   }
   const results = h('ul.journal-list', { 'aria-label': 'Journal entries' });
@@ -53,7 +63,7 @@ export function renderJournal() {
     type: 'search', value: ctx.ui.journalQuery, placeholder: 'Search your notes', 'aria-label': 'Search journal notes', 'data-fk': 'journal-search', autocomplete: 'off',
     oninput: (e) => { clearTimeout(timer); timer = setTimeout(() => { ctx.ui.journalQuery = e.target.value; draw(); }, 200); },
   });
-  root.append(appHeader({ title: 'Journal', below: [search] }), h('div.completed-tools', countEl), results, empty);
+  root.append(appHeader({ title: 'Journal', below: [tabBar, search] }), h('div.completed-tools', countEl), results, empty);
   draw();
   return root;
 }

@@ -1,9 +1,11 @@
 // Persistent app state in localStorage with a versioned schema + migrations.
 // Several profiles: an index key plus one data key per profile.
 import { todayKey, isValidKey } from './dates.js';
+import { PLANS } from './biblePlans.js';
+import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
-export const APP_VERSION = '1.23.1';
-export const SCHEMA_VERSION = 10;
+export const APP_VERSION = '1.24.0';
+export const SCHEMA_VERSION = 11;
 const LEGACY_KEY = 'dailyTracker:data'; // single-profile data before 1.3.0
 const PROFILES_KEY = 'dailyTracker:profiles';
 // Copy of the pre-1.3 data as it was when it was moved, so a later merge can tell what an
@@ -43,7 +45,12 @@ export function defaultSettings() {
     weightUnit: 'lb',
     distanceUnit: 'mi',
     // Optional: check off a (checkbox) habit automatically when a matching workout is logged.
-    workoutHabit: { habitId: null, filter: 'any' },
+    // Several habits since 1.24.0 (#84): settings.workoutHabit = { habitIds: [...], filter }.
+    workoutHabit: { habitIds: [], filter: 'any' },
+    // Which personal records to track (#83): strength bests, tracked cardio distances (km) and times (seconds). Default = the old behaviour.
+    workoutRecords: DEFAULT_RECORD_PREFS(),
+    // Sleep tracking (#53), off by default: the morning check-in sheet (first open after askTime) and the two daily reminders.
+    sleep: defaultSleep(),
     // Minutes before a habit's "complete by" time to warn "N minutes left" (0 = off). A habit can override it.
     habitWarnDefault: 30,
     // Default reminders for new tasks: Anytime tasks remind at anytimeReminderTime on their day;
@@ -54,6 +61,17 @@ export function defaultSettings() {
     // Row swipe actions on Today and Habits: swiping partway shows `inner` and `outer`; swiping all the way runs `outer`.
     swipe: defaultSwipe(),
   };
+}
+
+export function defaultSleep() {
+  return { on: false, askTime: '06:00', sleepReminder: { on: false, time: '07:30' }, journalReminder: { on: false, time: '21:00' } };
+}
+/** Sleep settings: bad values fall back to the defaults. */
+export function normSleep(v) {
+  const def = defaultSleep();
+  if (!isObj(v)) return def;
+  const rem = (r, d) => ({ on: isObj(r) && typeof r.on === 'boolean' ? r.on : d.on, time: isObj(r) && TIME_RE.test(r.time) ? r.time : d.time });
+  return { on: typeof v.on === 'boolean' ? v.on : false, askTime: TIME_RE.test(v.askTime) ? v.askTime : def.askTime, sleepReminder: rem(v.sleepReminder, def.sleepReminder), journalReminder: rem(v.journalReminder, def.journalReminder) };
 }
 
 export const SWIPE_ACTIONS = ['details', 'missed', 'complete', 'edit', 'delete', 'off'];
@@ -86,6 +104,8 @@ export function defaultState() {
     habits: [],
     logs: {},
     journal: {},
+    sleep: {}, // { [date]: { rating, asleep, woke, wakeups } } (#53)
+    bible: {}, // { [habitId]: { [planDay]: [date|null per reading] } } (#75)
     exercises: [],
     workouts: [],
     autoHabit: {}, // { [habitId]: { [date]: true } } days checked by the workout link
@@ -131,6 +151,10 @@ const migrations = {
     const same = isObj(sw) && ['right', 'left'].every((side) => isObj(sw[side]) && ['inner', 'outer'].every((pos) => sw[side][pos] === OLD_SWIPE[side][pos]));
     return same ? { ...data, settings: { ...data.settings, swipe: defaultSwipe() } } : data;
   },
+  // v10 → v11 (Release 5): sleep entries `sleep`, Bible-plan habits (habit.bible) and their progress `bible`, the settings `sleep`,
+  // `workoutRecords` and `workoutHabit.habitIds` (the single habitId becomes a list: normalize() converts it), and the journal
+  // loses its mood. Nothing to convert here; the bump makes older apps (which would drop the new fields) pause syncing instead.
+  10: (data) => data,
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -218,6 +242,47 @@ function habitTimes(hb, goal) {
   return ts.slice(0, n); // the target went down: the extra times are dropped
 }
 
+/** { plan, start, mode } of a Bible-plan habit, or null when it isn't a valid one (the habit then stays a plain habit). */
+export function normBible(b) {
+  if (!isObj(b) || !PLANS.some((p) => p.id === b.plan) || !isValidKey(b.start)) return null;
+  return { plan: b.plan, start: b.start, mode: b.mode === 'plan' ? 'plan' : 'any' };
+}
+/** One plan day's ticks: an array (at most 12) of the date each reading was ticked, or null. Null when nothing is ticked. */
+export function normBibleDay(v) {
+  if (!Array.isArray(v)) return null;
+  const out = v.slice(0, 12).map((d) => (typeof d === 'string' && isValidKey(d) ? d : null));
+  return out.some(Boolean) ? out : null;
+}
+/** { [habitId]: { [planDay 1–365]: [...] } } for habits that exist. */
+function normBibleProgress(data, habits) {
+  const out = {};
+  if (!isObj(data)) return out;
+  const ids = new Set(habits.map((x) => x.id)); // kept even when the plan is taken off a habit, so adding it back finds the progress
+  for (const [hid, days] of Object.entries(data)) {
+    if (!ids.has(hid) || !isObj(days)) continue;
+    const clean = {};
+    for (const [n, v] of Object.entries(days)) {
+      const day = Number(n);
+      const arr = Number.isInteger(day) && day >= 1 && day <= 365 && String(day) === n ? normBibleDay(v) : null;
+      if (arr) clean[n] = arr;
+    }
+    if (Object.keys(clean).length) out[hid] = clean;
+  }
+  return out;
+}
+
+/** { 'YYYY-MM-DD': { rating, asleep, woke, wakeups } } sleep entries (#53); entries with nothing in them are dropped. */
+export function normSleepEntry(v) {
+  if (!isObj(v)) return null;
+  const rating = [1, 2, 3, 4, 5].includes(v.rating) ? v.rating : null;
+  const asleep = TIME_RE.test(v.asleep) ? v.asleep : null;
+  const woke = TIME_RE.test(v.woke) ? v.woke : null;
+  const wakeups = Number.isInteger(v.wakeups) && v.wakeups >= 0 && v.wakeups <= 99 ? v.wakeups : null;
+  const skipped = v.skipped === true; // "Skip today": nothing recorded, don't ask again that day
+  if (rating === null && asleep === null && woke === null && wakeups === null && !skipped) return null;
+  return { rating, asleep, woke, wakeups, ...(skipped ? { skipped: true } : {}), ...(Number.isFinite(v.updatedAt) ? { updatedAt: v.updatedAt } : {}) };
+}
+
 function normHabit(hb, i) {
   if (!isObj(hb) || !str(hb.name).trim()) return null;
   const sc = isObj(hb.schedule) ? hb.schedule : {};
@@ -258,6 +323,8 @@ function normHabit(hb, i) {
     // "Time running out" warning, minutes before the target. Absent = follow the profile default
     // (settings.habitWarnDefault); a positive integer = that many minutes; 0 = explicitly off.
     ...((TIME_RE.test(hb.target) || habitTimes(hb, goal)) && Number.isInteger(hb.warn) && hb.warn >= 0 && hb.warn <= 1439 ? { warn: hb.warn } : {}),
+    // Bible reading-plan habit (#75): a plan button instead of the circle. `mode` = what counts as done for the day.
+    ...(normBible(hb.bible) ? { bible: normBible(hb.bible) } : {}),
     archived: !!hb.archived,
     order: Number.isFinite(hb.order) ? hb.order : i,
     ...(Number.isFinite(hb.todayOrder) ? { todayOrder: hb.todayOrder } : {}),
@@ -356,9 +423,11 @@ function normWorkoutData(data, out) {
     out.exercises.push({ id: w.exerciseId, name: 'Unknown exercise', type: w.lines.length ? 'strength' : 'cardio', archived: false, createdAt: Date.now() });
   }
   // Workout → habit link: only an active checkbox habit; anything else falls back to None.
+  // Several habits since 1.24.0: `habitIds`; an older single `habitId` becomes a one-item list.
   const wh = isObj(s.workoutHabit) ? s.workoutHabit : {};
-  const linked = out.habits.find((x) => x.id === wh.habitId && !x.archived && x.goal.type === 'check');
-  s.workoutHabit = { habitId: linked ? linked.id : null, filter: ['strength', 'bodyweight', 'cardio'].includes(wh.filter) ? wh.filter : 'any' };
+  const wantIds = Array.isArray(wh.habitIds) ? wh.habitIds : typeof wh.habitId === 'string' ? [wh.habitId] : [];
+  const linkedIds = [...new Set(wantIds)].filter((id) => out.habits.some((x) => x.id === id && !x.archived && x.goal.type === 'check' && !x.bible)).slice(0, 50);
+  s.workoutHabit = { habitIds: linkedIds, filter: ['strength', 'bodyweight', 'cardio'].includes(wh.filter) ? wh.filter : 'any' };
   const habitIds = new Set(out.habits.map((x) => x.id));
   out.autoHabit = {};
   if (isObj(data.autoHabit)) {
@@ -429,6 +498,8 @@ export function normalize(data) {
   };
   out.settings.weather = normWeather(out.settings.weather);
   out.settings.swipe = normSwipe(out.settings.swipe);
+  out.settings.sleep = normSleep(out.settings.sleep);
+  { const rp = recordPrefs({ settings: out.settings }); out.settings.workoutRecords = { strength: rp.strength, distances: rp.distances, times: rp.times }; }
   out.categories = Array.isArray(data.categories)
     ? data.categories.filter((c) => isObj(c) && str(c.name).trim()).map((c) => ({
         id: str(c.id, 40) || uid(), name: str(c.name, 40).trim(), color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#64748b',
@@ -451,11 +522,16 @@ export function normalize(data) {
   if (isObj(data.journal)) {
     for (const [k, v] of Object.entries(data.journal)) {
       if (!isValidKey(k) || !isObj(v)) continue;
-      const mood = [1, 2, 3, 4, 5].includes(v.mood) ? v.mood : null;
+      // Old entries may carry a `mood`: the mood options are gone (1.24.0); the note is what stays.
       const note = str(v.note, 1000);
-      if (mood || note) out.journal[k] = { mood, note, ...(Number.isFinite(v.updatedAt) ? { updatedAt: v.updatedAt } : {}) };
+      if (note) out.journal[k] = { note, ...(Number.isFinite(v.updatedAt) ? { updatedAt: v.updatedAt } : {}) };
     }
   }
+  out.sleep = {};
+  if (isObj(data.sleep)) {
+    for (const [k, v] of Object.entries(data.sleep).slice(0, 20000)) { const e = isValidKey(k) ? normSleepEntry(v) : null; if (e) out.sleep[k] = e; }
+  }
+  out.bible = normBibleProgress(data.bible, out.habits);
   return out;
 }
 
@@ -804,7 +880,7 @@ function clearPlaceholder(id) {
 
 const hasContent = (st) => !!st && (
   (st.tasks || []).length || (st.habits || []).length || (st.exercises || []).length || (st.workouts || []).length
-  || Object.keys(st.logs || {}).length || Object.keys(st.journal || {}).length);
+  || Object.keys(st.logs || {}).length || Object.keys(st.journal || {}).length || Object.keys(st.sleep || {}).length);
 
 /** True on a brand-new install that nothing has touched: only the untouched placeholder profile, not onboarded. */
 export function isFreshInstall() {

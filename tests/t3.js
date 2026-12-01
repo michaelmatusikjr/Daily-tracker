@@ -79,7 +79,6 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(before[0] === after[1], 'keyboard reorder');
   await p.click('.fab'); await p.waitForTimeout(300);
   await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(300);
-  await p.click('.sheet .mood >> nth=3'); await p.waitForTimeout(200);
   await p.fill('.sheet .journal-note', 'Productive day'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(500);
   await p.screenshot({ path: SP + '/d-today.png', fullPage: true });
   await p.evaluate(() => { location.hash = '#calendar'; }); await p.waitForTimeout(300);

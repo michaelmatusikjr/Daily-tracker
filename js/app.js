@@ -18,6 +18,7 @@ import { maybeNudge } from './nudge.js';
 import { maybeShowRemovedNotice } from './ownServer.js';
 import { showOnboarding, startFirstRun, startInviteFlow } from './onboarding.js';
 import { initWhatsNew } from './whatsNew.js';
+import { initSleepPrompt } from './sleep.js';
 import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
 import { registerSW, onInstallChange, safeReload } from './pwa.js';
 import { reschedule } from './notify.js';
@@ -352,7 +353,7 @@ function init() {
     if (info.profileSwitched) {
       // Fresh view state for the other person.
       closeAllSheets();
-      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsMonth: null, statsRange: 'month', detailMonth: null, habitsReorder: false, showArchived: false, habitsTab: 'active', workoutsTab: 'workouts', journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
+      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsMonth: null, statsRange: 'month', detailMonth: null, habitsReorder: false, showArchived: false, habitsTab: 'active', workoutsTab: 'workouts', journalQuery: '', journalTab: 'entries', workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
     render();
@@ -473,6 +474,7 @@ function init() {
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
   initWhatsNew();
+  initSleepPrompt();
   // #80: sending the app to the background collapses Today's "Missed and completed" (not remembered across a reload either).
   document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.ui.mcOpen) { ctx.ui.mcOpen = false; if (parseRoute().name === 'today') render(); } });
   setTimeout(() => { if (!getActiveProfile()?.introPending && !maybeShowRemovedNotice()) maybeNudge(); }, 2500);

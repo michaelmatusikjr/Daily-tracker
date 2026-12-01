@@ -13,6 +13,8 @@ import { attachMenu, habitMenu, taskMenu, showMenu, journalMenu } from '../itemM
 import { openJournalForm, entryBody } from '../journalForm.js';
 import { weatherSlot } from '../weatherUi.js';
 import { habitIcon } from '../habitIcon.js';
+import { planStatus, behindText } from '../bibleLogic.js';
+import { planById } from '../biblePlans.js';
 import { openTaskView } from '../taskView.js';
 import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, addMonths, monthStart } from '../monthGrid.js';
@@ -30,6 +32,10 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
     // No goal (#47): how many times that day, else when it last happened.
     const last = v ? null : lastLogged(st, hb, today);
     sub.push(v ? `${v} ${k === today ? 'today' : 'that day'}` : last ? `Last: ${fmtDateShort(last.date)}` : 'Not yet');
+  }
+  if (hb.bible) { // Bible plan (#75): which plan and how far behind (nothing when on time)
+    const bs = planStatus(hb.bible, st.bible[hb.id] || {}, k);
+    sub.push([planById(hb.bible.plan)?.name, bs.finished ? 'Plan complete' : bs.behind > 0 ? behindText(bs.behind) : ''].filter(Boolean).join(' · '));
   }
   if (isWeekly(hb)) {
     const ws = weekStatus(st, hb, habitWeekStart(st, k), today);
@@ -75,6 +81,27 @@ let stopWatch = null;
  * (~310 ms) while the new contents fade in; skipped under prefers-reduced-motion.
  */
 const CAL_MS = 310;
+// One ease-in-out curve for both directions (#86): the drawer starts slowly, speeds up, and settles, opening or closing.
+export const CAL_EASE = 'cubic-bezier(.45, 0, .2, 1)';
+const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+/** Closing: the calendar panel is hidden at once, so a copy of it fades and lifts away while the header shrinks. */
+function fadeGhost(head, panel) {
+  try {
+    if (!panel.animate || reduced() || !panel.firstChild) return;
+    const hr = head.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+    if (!pr.height) return;
+    const ghost = panel.cloneNode(true);
+    ghost.removeAttribute('id');
+    ghost.setAttribute('aria-hidden', 'true');
+    Object.assign(ghost.style, { display: 'block', position: 'absolute', left: '0', right: '0', top: (pr.top - hr.top) + 'px', pointerEvents: 'none' });
+    const cs = getComputedStyle(head).position;
+    if (cs === 'static') head.style.position = 'relative';
+    head.append(ghost);
+    const end = () => { ghost.remove(); if (cs === 'static') head.style.position = ''; };
+    const a = ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: CAL_MS, easing: CAL_EASE });
+    a.onfinish = end; a.oncancel = end;
+  } catch { /* cosmetic */ }
+}
 function animateHead(head, from) {
   try {
     if (!from || !head.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -82,7 +109,7 @@ function animateHead(head, from) {
     if (Math.abs(to - from) < 4) return;
     head.style.overflow = 'hidden';
     const done = () => { head.style.overflow = ''; };
-    const a = head.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: CAL_MS, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const a = head.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: CAL_MS, easing: CAL_EASE });
     a.onfinish = done; a.oncancel = done;
   } catch { /* animation is cosmetic */ }
 }
@@ -179,6 +206,7 @@ export function renderToday() {
     ctx.ui.calOpen = open;
     const from = head.offsetHeight;
     if (open) { ctx.ui.calMonth = monthStart(k); fillCal(); }
+    if (!open) fadeGhost(head, calPanel);
     applyCal();
     animateHead(head, from);
   };

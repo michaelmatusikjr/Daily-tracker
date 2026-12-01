@@ -1,0 +1,98 @@
+// Bible reading-plan habit maths (#75): pure functions, no DOM. Progress is `prog`: { [planDay 1–365]: [date|null per reading] },
+// the calendar day each passage was ticked (null = not read). A plan day is complete when every one of its passages is ticked.
+//
+// The plan is "behind" by how far the end date has moved. Reading one plan day per calendar day ends the plan on
+// start + 364 days. With C = whole days read from the start (the first unfinished plan day is C + 1) and S = the plan
+// day scheduled for the calendar day k (day 1 on the start date), the end date is start + 364 + delta, where
+//   delta = S - C - (the habit counts as done on k ? 0 : 1)
+// (today's own reading is still to come until the habit is done). delta > 0: that many days behind; < 0: ahead.
+import { PLANS, planById } from './biblePlans.js';
+import { addDays, diffDays } from './dates.js';
+
+export const PLAN_DAYS = 365;
+
+export function readingsOf(planId, n) {
+  const plan = planById(planId);
+  return (plan && plan.days[n - 1]) || [];
+}
+/** The ticks of plan day n as an array with one entry per reading. */
+export function dayTicks(prog, planId, n) {
+  const count = readingsOf(planId, n).length;
+  const t = (prog && prog[n]) || [];
+  return Array.from({ length: count }, (_, i) => t[i] || null);
+}
+export function isDayComplete(prog, planId, n) {
+  const t = dayTicks(prog, planId, n);
+  return t.length > 0 && t.every(Boolean);
+}
+/** The calendar day a complete plan day was finished (its latest tick), or null when it isn't complete. */
+export function completedOn(prog, planId, n) {
+  if (!isDayComplete(prog, planId, n)) return null;
+  return dayTicks(prog, planId, n).reduce((a, b) => (b > a ? b : a));
+}
+/** The first plan day that isn't complete (366 once all are). */
+export function cursorDay(prog, planId) {
+  for (let n = 1; n <= PLAN_DAYS; n++) if (!isDayComplete(prog, planId, n)) return n;
+  return PLAN_DAYS + 1;
+}
+/** The plan day scheduled for calendar day k (day 1 on the start date; 0 or less before it). */
+export const scheduledDay = (start, k) => diffDays(start, k) + 1;
+
+/** Does the habit count as done on calendar day k? mode 'any': any passage ticked that day; 'plan': a whole plan day finished that day. */
+export function doneOn(prog, planId, mode, k) {
+  for (const n of Object.keys(prog || {})) {
+    const day = Number(n);
+    if (mode === 'plan' ? completedOn(prog, planId, day) === k : (prog[n] || []).includes(k)) return true;
+  }
+  return false;
+}
+/** Every calendar day the habit counts as done on (to keep the habit's log in step with the ticks). */
+export function doneDates(prog, planId, mode) {
+  const out = new Set();
+  for (const n of Object.keys(prog || {})) {
+    const day = Number(n);
+    if (mode === 'plan') { const d = completedOn(prog, planId, day); if (d) out.add(d); }
+    else for (const d of prog[n] || []) if (d) out.add(d);
+  }
+  return out;
+}
+
+/** Where the plan stands on calendar day k. */
+export function planStatus(bible, prog, k) {
+  const cursor = cursorDay(prog, bible.plan);
+  const completed = Math.min(PLAN_DAYS, cursor - 1);
+  const finished = cursor > PLAN_DAYS;
+  const scheduled = Math.max(1, scheduledDay(bible.start, k));
+  const done = doneOn(prog, bible.plan, bible.mode, k);
+  const delta = finished ? 0 : scheduled - completed - (done ? 0 : 1);
+  const onTimeEnd = addDays(bible.start, PLAN_DAYS - 1);
+  return {
+    cursor, completed, finished, scheduled, done, delta,
+    behind: Math.max(0, delta), ahead: Math.max(0, -delta),
+    notStarted: k < bible.start,
+    onTimeEnd, endDate: finished ? onTimeEnd : addDays(onTimeEnd, delta),
+  };
+}
+/** "1 day behind" / "3 days behind" / "" when on time. */
+export const behindText = (n) => (n > 0 ? `${n} day${n === 1 ? '' : 's'} behind` : '');
+export const aheadText = (n) => (n > 0 ? `${n} day${n === 1 ? '' : 's'} ahead` : '');
+
+/** New progress after tapping a passage on plan day n, as seen on calendar day k: ticks it (stamped k), or clears the tick. */
+export function toggleReading(prog, planId, n, idx, k) {
+  const t = dayTicks(prog, planId, n);
+  if (idx < 0 || idx >= t.length) return prog;
+  t[idx] = t[idx] ? null : k;
+  const next = { ...prog };
+  if (t.some(Boolean)) next[n] = t; else delete next[n];
+  return next;
+}
+
+/** Detects a habit name that looks like Bible reading ("Bible reading", "Read the Bible", "Bible study"…). */
+export function looksLikeBibleReading(name) {
+  const s = String(name || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/\bbible\b/.test(s)) return false;
+  if (/\b(school|class|club|app|store|memor\w*)\b/.test(s)) return false;
+  return true;
+}
+
+export const PLAN_CHOICES = PLANS.map((p) => ({ id: p.id, name: p.name, description: p.description }));

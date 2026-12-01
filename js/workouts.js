@@ -197,6 +197,40 @@ export const STD_DISTANCES = [
 const STD_TOLERANCE = 0.02; // a logged distance within ±2% counts (no pro-rating of longer runs)
 export const stdDistanceFor = (km) => STD_DISTANCES.find((d) => Math.abs(km - d.km) / d.km <= STD_TOLERANCE) || null;
 
+// ---------- Which records to track (#83, Settings › Workouts) ----------
+/** Strength bests: heaviest weight for 1 rep, or for N sets of at least M reps at one weight on a day. */
+export const STRENGTH_BESTS = [
+  { id: '1rm', label: '1-rep max', sets: 1, reps: 1 },
+  { id: '3x3', label: '3×3 max', sets: 3, reps: 3 },
+  { id: '3x5', label: '3×5 max', sets: 3, reps: 5 },
+  { id: '5x5', label: '5×5 max', sets: 5, reps: 5 },
+  { id: '3x8', label: '3×8 max', sets: 3, reps: 8 },
+  { id: '3x10', label: '3×10 max', sets: 3, reps: 10 },
+];
+export const DEFAULT_RECORD_PREFS = () => ({ strength: ['1rm', '3x5'], distances: STD_DISTANCES.map((d) => d.km), times: [] });
+export const MAX_TRACKED = 30;
+/** The profile's record settings, with anything missing or invalid replaced by today's defaults. */
+export function recordPrefs(state) {
+  const def = DEFAULT_RECORD_PREFS();
+  const r = state?.settings?.workoutRecords;
+  if (!r || typeof r !== 'object') return def;
+  const nums = (a, max, fallback) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max).map((v) => Math.round(v * 1000) / 1000))].sort((x, y) => x - y).slice(0, MAX_TRACKED) : fallback);
+  return {
+    strength: Array.isArray(r.strength) ? STRENGTH_BESTS.map((b) => b.id).filter((id) => r.strength.includes(id)) : def.strength,
+    distances: nums(r.distances, 1000, def.distances),
+    times: nums(r.times, 24 * 3600, def.times),
+  };
+}
+/** Record kind id for a tracked distance (km) / time (seconds): standard distances keep their old ids ('5k'). */
+export const distKind = (km) => stdDistanceFor(km)?.id || `d${Math.round(km * 1000)}`;
+export const timeKind = (sec) => `t${Math.round(sec)}`;
+export function distanceName(km, unit) {
+  const std = stdDistanceFor(km);
+  if (std) return std.label;
+  const v = fromKm(km, unit);
+  return `${trimNum(v, 2)} ${distLabel(unit)}`;
+}
+
 /** Calendar period keys (week follows the profile's week-start setting). */
 function periodKeys(date, weekStart) {
   return { week: startOfWeek(date, weekStart), month: date.slice(0, 7), year: date.slice(0, 4) };
@@ -217,8 +251,13 @@ function periodKeys(date, weekStart) {
  */
 // Priority when one entry sets several records: 3×5 before 1RM; year, month, week, day, hold;
 // cardio: longest distance first.
-const REC_RANK = { '3x5': 0, '1rm': 1, year: 0, month: 1, week: 2, day: 3, hold: 4 };
-const recRank = (k) => REC_RANK[k] ?? -STD_DISTANCES.findIndex((d) => d.id === k);
+const REC_RANK = { '1rm': 1, year: 0, month: 1, week: 2, day: 3, hold: 4 };
+const recRank = (k) => {
+  if (k in REC_RANK) return REC_RANK[k];
+  if (/^\d+x\d+$/.test(k)) return 0.5; // sets × reps bests
+  const std = STD_DISTANCES.findIndex((d) => d.id === k);
+  return std >= 0 ? -std : /^d\d+$/.test(k) ? -100 - 1 / (1 + Number(k.slice(1))) : 100; // custom distances, then times
+};
 function sortRecords(records) { for (const v of records.values()) v.sort((a, b) => recRank(a.kind) - recRank(b.kind)); }
 
 /** Toast text naming every record an entry set, e.g. "🏆 New 3×5 max & 1-rep max: Squat 235 lbs". */
@@ -247,48 +286,60 @@ export function computeRecords(state, exerciseId) {
   const add = (w, rec) => { records.set(w.id, [...(records.get(w.id) || []), rec]); };
 
   if (type === 'strength') {
-    let best1 = null, best35 = null; // { v, date }
-    // date → { sets: Map(kg rounded to 0.01 → { n: sets of ≥5 reps, v: display weight }), one: max display weight }
+    const prefs = recordPrefs(state);
+    const specs = STRENGTH_BESTS.filter((b) => prefs.strength.includes(b.id));
+    const best = {}; // id → { v, date }, for the tracked bests
+    for (const b of specs) best[b.id] = null;
+    // date → { sets: Map(reps threshold → Map(kg rounded to 0.01 → { n, v })), one: max display weight }
     // Sets are grouped by the stored weight in kg (so 225 lb and 102.06 kg combine, 101.25 and 101.5 kg don't);
     // records are still compared in the display unit, so display-unit ties are not records.
     const day = new Map();
+    const THRESH = [...new Set(STRENGTH_BESTS.map((b) => b.reps))];
+    const qualifying = (d, b) => [...(d.sets.get(b.reps)?.values() || [])].filter((g) => g.n >= b.sets).map((g) => g.v);
     list.forEach((w, i) => {
-      const d = day.get(w.date) || { sets: new Map(), one: null };
+      const d = day.get(w.date) || { sets: new Map(THRESH.map((r) => [r, new Map()])), one: null };
       for (const l of w.lines) {
         if (!(l.weight > 0) || !(l.reps >= 1)) continue;
         const v = dispW(w, l);
         d.one = Math.max(d.one ?? 0, v);
-        if (l.reps >= 5) {
+        for (const r of THRESH) {
+          if (l.reps < r) continue;
           const k = Math.round(toKg(l.weight, lineUnit(l, w)) * 100);
-          const g = d.sets.get(k) || { n: 0, v };
+          const g = d.sets.get(r).get(k) || { n: 0, v };
           g.n += Math.max(1, l.sets || 1);
-          d.sets.set(k, g);
+          d.sets.get(r).set(k, g);
         }
       }
       day.set(w.date, d);
-      const q = [...d.sets.values()].filter((g) => g.n >= 3).map((g) => g.v);
-      const d35 = q.length ? Math.max(...q) : null;
-      if (d.one !== null && (best1 === null || d.one > best1.v)) {
-        if (i > 0 && best1 !== null) add(w, { kind: '1rm', title: 'New 1-rep max', value: wtxt(d.one) });
-        best1 = { v: d.one, date: w.date };
-      }
-      if (d35 !== null && (best35 === null || d35 > best35.v)) {
-        // The first 3×5 counts too, once the exercise has earlier entries.
-        if (i > 0) add(w, { kind: '3x5', title: best35 === null ? 'First 3×5' : 'New 3×5 max', value: wtxt(d35) });
-        best35 = { v: d35, date: w.date };
+      for (const b of specs) {
+        const q = b.id === '1rm' ? (d.one !== null ? [d.one] : []) : qualifying(d, b);
+        const dv = q.length ? Math.max(...q) : null;
+        if (dv === null || (best[b.id] !== null && dv <= best[b.id].v)) continue;
+        // The first sets×reps best counts too, once the exercise has earlier entries; the very first 1-rep max does not.
+        if (i > 0 && (b.id !== '1rm' || best[b.id] !== null)) {
+          add(w, b.id === '1rm' ? { kind: '1rm', title: 'New 1-rep max', value: wtxt(dv) }
+            : { kind: b.id, title: best[b.id] === null ? `First ${b.sets}×${b.reps}` : `New ${b.sets}×${b.reps} max`, value: wtxt(dv) });
+        }
+        best[b.id] = { v: dv, date: w.date };
       }
     });
     // Days that qualified as 3×5 (for chart markers).
-    const days35 = new Set([...day].filter(([, d]) => [...d.sets.values()].some((g) => g.n >= 3)).map(([k]) => k));
+    const spec35 = STRENGTH_BESTS.find((b) => b.id === '3x5');
+    const days35 = new Set([...day].filter(([, d]) => qualifying(d, spec35).length).map(([k]) => k));
     // Most recent 3×5 day and its heaviest qualifying weight (same rule as the record).
     let latest35 = null;
     for (const [k, d] of day) {
       if (latest35 && k <= latest35.date) continue;
-      const q = [...d.sets.values()].filter((g) => g.n >= 3).map((g) => g.v);
+      const q = qualifying(d, spec35);
       if (q.length) latest35 = { v: Math.max(...q), date: k };
     }
+    // The progress table always shows 1-rep max and 3×5 (it reads these two), whatever is tracked.
+    const plain = (b) => { let r = null; for (const [k, d] of [...day].sort()) { const q = b.id === '1rm' ? (d.one !== null ? [d.one] : []) : qualifying(d, b); const v = q.length ? Math.max(...q) : null; if (v !== null && (r === null || v > r.v)) r = { v, date: k }; } return r; };
+    const oneRm = best['1rm'] !== undefined ? best['1rm'] : plain(STRENGTH_BESTS[0]);
+    const threeByFive = best['3x5'] !== undefined ? best['3x5'] : plain(spec35);
+    const bests = specs.map((b) => ({ ...b, best: best[b.id] }));
     sortRecords(records);
-    return { records, list, summary: { type, oneRm: best1, threeByFive: best35, days35, latest35 } };
+    return { records, list, summary: { type, oneRm, threeByFive, bests, days35, latest35 } };
   }
 
   if (type === 'bodyweight') {
@@ -318,20 +369,33 @@ export function computeRecords(state, exerciseId) {
     return { records, list, summary: { type, ...best, current } };
   }
 
-  // Cardio: fastest time per standard distance.
-  const best = {};
+  // Cardio: fastest time at each tracked distance, and the farthest distance in each tracked time.
+  const prefs = recordPrefs(state);
+  const best = {}, farthest = {};
   list.forEach((w) => {
     if (!(w.distance > 0) || !(w.time > 0)) return;
-    const std = stdDistanceFor(toKm(w.distance, w.distanceUnit));
-    if (!std) return;
+    const km = toKm(w.distance, w.distanceUnit);
     const t = Math.round(w.time);
-    if (!best[std.id] || t < best[std.id].time) {
-      if (best[std.id]) add(w, { kind: std.id, title: `Fastest ${std.label}`, value: fmtClock(t) });
-      best[std.id] = { time: t, date: w.date, w };
+    for (const dk of prefs.distances) {
+      if (Math.abs(km - dk) / dk > STD_TOLERANCE) continue; // a logged distance within ±2% counts (no pro-rating)
+      const id = distKind(dk);
+      if (!best[id] || t < best[id].time) {
+        if (best[id]) add(w, { kind: id, title: `Fastest ${distanceName(dk, s.distanceUnit)}`, value: fmtClock(t) });
+        best[id] = { time: t, date: w.date, w, km: dk };
+      }
+    }
+    for (const tk of prefs.times) {
+      if (Math.abs(t - tk) / tk > STD_TOLERANCE) continue;
+      const id = timeKind(tk);
+      const dd = Math.round(fromKm(km, s.distanceUnit) * 100) / 100;
+      if (!farthest[id] || dd > farthest[id].dist) {
+        if (farthest[id]) add(w, { kind: id, title: `Farthest in ${describeTime(tk)}`, value: `${trimNum(dd)} ${distLabel(s.distanceUnit)}` });
+        farthest[id] = { dist: dd, date: w.date, w, sec: tk };
+      }
     }
   });
   sortRecords(records);
-  return { records, list, summary: { type, distances: best } };
+  return { records, list, summary: { type, distances: best, farthest, tracked: prefs } };
 }
 
 /** Recent records across all exercises, newest first. */
@@ -424,12 +488,13 @@ export function periodStats(state, today = todayKey()) {
 export const workoutsOn = (state, date) => state.workouts.filter((w) => w.date === date);
 export const hasWorkoutOn = (state, date) => state.workouts.some((w) => w.date === date);
 
-// ---------- Optional workout → habit link ----------
-export function linkedHabit(state) {
-  const id = state.settings.workoutHabit?.habitId;
-  const hb = id && state.habits.find((x) => x.id === id);
-  return hb && !hb.archived && hb.goal.type === 'check' ? hb : null;
+// ---------- Optional workout → habit link (several habits since #84) ----------
+/** The habits checked off when a matching workout is logged: active check-off habits in settings.workoutHabit.habitIds. */
+export function linkedHabits(state) {
+  const ids = state.settings.workoutHabit?.habitIds || [];
+  return ids.map((id) => state.habits.find((x) => x.id === id)).filter((hb) => hb && !hb.archived && hb.goal.type === 'check' && !hb.bible);
 }
+export const linkedHabit = (state) => linkedHabits(state)[0] || null;
 
 function matchesFilter(state, w) {
   const f = state.settings.workoutHabit?.filter || 'any';
@@ -439,25 +504,25 @@ function matchesFilter(state, w) {
 }
 
 /**
- * Bring the linked habit in line with the workouts on `date` (mutates state; call inside update()).
- * A matching workout checks the habit and marks the day "auto". When none remains, the habit is
+ * Bring the linked habits in line with the workouts on `date` (mutates state; call inside update()).
+ * A matching workout checks each habit and marks the day "auto". When none remains, a habit is
  * unchecked only if the link checked it. Never touches future days or manual checks.
  */
 export function syncHabitLink(state, date) {
-  const hb = linkedHabit(state);
-  if (!hb || date > todayKey()) return;
+  if (date > todayKey()) return;
   const has = state.workouts.some((w) => w.date === date && matchesFilter(state, w));
-  const logs = (state.logs[hb.id] = state.logs[hb.id] || {});
-  const auto = (state.autoHabit[hb.id] = state.autoHabit[hb.id] || {});
-  if (has) {
-    if (!(logs[date] >= 1)) { logs[date] = 1; auto[date] = true; }
-    // Done wins: an auto-check clears a "missed" mark for that day, like every other done path.
-    if (hb.missed?.[date]) { delete hb.missed[date]; if (!Object.keys(hb.missed).length) delete hb.missed; }
-  } else if (auto[date]) {
-    delete logs[date];
-    delete auto[date];
-    if (hb.doneAt?.[date]) { delete hb.doneAt[date]; if (!Object.keys(hb.doneAt).length) delete hb.doneAt; }
+  for (const hb of linkedHabits(state)) {
+    const logs = (state.logs[hb.id] = state.logs[hb.id] || {});
+    const auto = (state.autoHabit[hb.id] = state.autoHabit[hb.id] || {});
+    if (has) {
+      if (!(logs[date] >= 1)) { logs[date] = 1; auto[date] = true; }
+      // Done wins: an auto-check clears a "missed" mark for that day, like every other done path.
+      if (hb.missed?.[date]) { delete hb.missed[date]; if (!Object.keys(hb.missed).length) delete hb.missed; }
+    } else if (auto[date]) {
+      delete logs[date];
+      delete auto[date];
+      if (hb.doneAt?.[date]) { delete hb.doneAt[date]; if (!Object.keys(hb.doneAt).length) delete hb.doneAt; }
+    }
+    if (!Object.keys(auto).length) delete state.autoHabit[hb.id];
   }
-  if (!Object.keys(auto).length) delete state.autoHabit[hb.id];
 }
-

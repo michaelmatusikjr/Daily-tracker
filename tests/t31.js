@@ -65,30 +65,29 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     assert(modes.includes('Journal'), 'A3 quick add offers a Journal option: ' + modes.join(','));
     await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(350);
     assert((await p.textContent('.sheet-title')).includes('Nov 18'), 'A4 journal sheet is for the selected date');
-    assert(await p.locator('.sheet textarea[maxlength="1000"]').count() === 1 && await p.locator('.sheet .mood').count() === 5, 'A5 5-mood picker + 1000-char note');
+    assert(await p.locator('.sheet textarea[maxlength="1000"]').count() === 1 && await p.locator('.sheet .mood').count() === 0, 'A5 1000-char note, no mood picker (1.24.0)');
     // Saving an empty entry creates nothing
     await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
     assert(Object.keys((await stored(p)).journal).length === 0, 'A6 empty save creates no entry');
     await p.click('.fab'); await p.waitForTimeout(300);
     await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(350);
-    await p.click('.sheet .mood[aria-label="Good"]');
     await p.fill('.sheet textarea', 'Shipped the release');
     await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(400);
     const j = (await stored(p)).journal[TODAY];
-    assert(j && j.mood === 4 && j.note === 'Shipped the release', 'A7 entry saved for today');
-    assert((await p.textContent('.journal-entry')).includes('Shipped the release') && (await p.textContent('.journal-entry')).includes('🙂'), 'A8 Today shows the entry (mood + note)');
+    assert(j && j.mood === undefined && j.note === 'Shipped the release', 'A7 entry saved for today (note only)');
+    assert((await p.textContent('.journal-entry')).includes('Shipped the release'), 'A8 Today shows the entry');
     assert(await p.locator('.journal-entry textarea, .journal-entry input').count() === 0, 'A9 entry card is read-only');
     // + again for the same date edits the existing entry
     await p.click('.fab'); await p.waitForTimeout(300);
     await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(350);
-    assert(await p.inputValue('.sheet textarea') === 'Shipped the release' && await p.locator('.sheet .mood[aria-checked="true"]').getAttribute('aria-label') === 'Good', 'A10 + on a day with an entry edits it');
+    assert(await p.inputValue('.sheet textarea') === 'Shipped the release' , 'A10 + on a day with an entry edits it');
     await p.fill('.sheet textarea', 'Shipped it'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
     assert((await stored(p)).journal[TODAY].note === 'Shipped it' && Object.keys((await stored(p)).journal).length === 1, 'A11 edit replaces (one entry per date)');
     // Tap opens edit
     await p.click('.journal-entry .journal-open'); await p.waitForTimeout(350);
     assert(await p.inputValue('.sheet textarea') === 'Shipped it', 'A12 tapping the entry opens it for editing');
-    // Clearing both mood and note then saving deletes (with Undo)
-    await p.click('.sheet .mood[aria-checked="true"]'); await p.fill('.sheet textarea', ''); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
+    // Clearing the note then saving deletes (with Undo)
+    await p.fill('.sheet textarea', ''); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
     assert(!(await stored(p)).journal[TODAY] && await p.locator('.journal-entry').count() === 0, 'A13 saving an emptied entry deletes it');
     await undo(p);
     assert((await stored(p)).journal[TODAY]?.note === 'Shipped it', 'A14 …and Undo brings it back');
@@ -102,7 +101,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     assert(!(await stored(p)).journal[TODAY], 'A17 menu Delete removes the entry');
     assert(/Undo/.test(await p.textContent('#toasts')), 'A18 delete shows an Undo toast');
     await undo(p);
-    assert((await stored(p)).journal[TODAY]?.mood === 4, 'A19 Undo restores mood and note');
+    assert((await stored(p)).journal[TODAY]?.note === 'Shipped the release' || (await stored(p)).journal[TODAY]?.note === 'Shipped it', 'A19 Undo restores the note');
     // Delete button inside the edit sheet
     await p.click('.journal-entry .journal-open'); await p.waitForTimeout(300);
     await p.click('.sheet .btn:has-text("Delete")'); await p.waitForTimeout(350);
@@ -131,10 +130,10 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     await p.click('#nav a[href="#journal"]'); await p.waitForTimeout(350);
     assert((await p.textContent('h1.page-title')) === 'Journal', 'C3 Journal tab opens');
     const rows = await p.$$eval('.journal-item', (r) => r.map((x) => x.querySelector('.journal-date').textContent.trim()));
-    assert(rows.join('|') === 'Tue, Nov 17|Sat, Nov 14|Fri, Oct 2|Thu, Dec 25, 2025', 'C4 newest first, short month names: ' + rows.join('|'));
+    assert(rows.join('|') === 'Tue, Nov 17|Sat, Nov 14|Fri, Oct 2', 'C4 newest first, short month names; an old mood-only entry is not shown: ' + rows.join('|'));
     const first = await p.textContent('.journal-item');
-    assert(first.includes('Quiet day with <b>bold</b> plans') && first.includes('🙂') && await p.locator('.journal-item b').count() === 0, 'C5 row shows mood + note as text');
-    assert((await p.textContent('.journal-item:last-child')).includes('Feeling okay'), 'C6 mood-only entry still readable');
+    assert(first.includes('Quiet day with <b>bold</b> plans') && await p.locator('.journal-item b').count() === 0, 'C5 row shows the note as text (old entries with a mood load fine)');
+    assert((await p.evaluate(async () => (await import('./js/store.js')).getState().journal['2026-11-17'].mood)) === undefined, 'C6 the old mood field is not kept in the app state');
     await p.fill('.journal-search', 'HIKE'); await p.waitForTimeout(450);
     assert(await p.locator('.journal-item').count() === 1 && (await p.textContent('.journal-item')).includes('Great hike'), 'C7 search filters note text (case-insensitive)');
     await p.fill('.journal-search', 'nope-nothing'); await p.waitForTimeout(450);

@@ -264,7 +264,7 @@ const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() 
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.saveHabit({ id: 'hB', name: 'Move', goal: { type: 'count', target: 3, unit: '' } }); });
     await p.waitForTimeout(200);
     s = await active(p);
-    assert(s.settings.workoutHabit.habitId === null && (await p.textContent('#toasts')).includes('Workout link removed'), '8 count goal clears the link with a note');
+    assert(s.settings.workoutHabit.habitIds.length === 0 && (await p.textContent('#toasts')).includes('Workout link removed'), '8 count goal clears the link with a note');
     await ctx.close();
   }
 

@@ -1,0 +1,104 @@
+// First-run setup (#85): after "Sign in" / "Use without an account" on a fresh install, a short form asks for a few defaults:
+// habit reminders, workout settings (#83), week start and appearance. Every step can be skipped; everything stays in Settings.
+// Never shown to an existing profile (onboarded or with data), so a sign-in that downloads profiles never sees it.
+// Browser automation skips it unless localStorage `dailyTracker:firstRunTest` is set (like the What's new tour), so older suites keep working.
+import { h, segmented } from './ui.js';
+import { icon } from './icons.js';
+import { getState, update } from './store.js';
+import { ACCENTS } from './theme.js';
+import { STRENGTH_BESTS, recordPrefs } from './workouts.js';
+import { ensureReminderPermission } from './reminders.js';
+
+const KEY = 'dailyTracker:firstRunTest';
+const set = (k, v) => update((s) => { s.settings[k] = v; });
+
+/** Is this a profile that has never been set up (no tour done, nothing entered)? */
+export function needsFirstSetup() {
+  const st = getState();
+  return !st.settings.onboarded && !st.tasks.length && !st.habits.length && !st.workouts.length && !Object.keys(st.journal).length;
+}
+function automationSkips() {
+  try { return !!navigator.webdriver && !localStorage.getItem(KEY); } catch { return false; }
+}
+
+/** Show the form when it applies, then call `next` (always called exactly once, also when skipped). */
+export function runFirstSetup(next) {
+  if (!needsFirstSetup() || automationSkips() || document.querySelector('.ob-firstrun')) { next?.(); return; }
+  openFirstRunSetup({ onDone: next });
+}
+
+export function openFirstRunSetup({ onDone = null } = {}) {
+  const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
+  behind.forEach((el) => el.setAttribute('inert', ''));
+  let i = 0;
+  const st0 = () => getState().settings;
+
+  const steps = [
+    { id: 'reminders', title: 'Habit reminders', text: 'For habits with a “complete by” time, get a heads-up before it runs out. You can change or turn it off for each habit.',
+      body: () => {
+        const cur = st0().habitWarnDefault;
+        return [segmented([{ value: 0, label: 'Off' }, { value: 15, label: '15 min' }, { value: 30, label: '30 min' }, { value: 60, label: '1 hour' }],
+          [0, 15, 30, 60].includes(cur) ? cur : 30, (v) => { set('habitWarnDefault', v); if (v > 0) ensureReminderPermission(); }, { label: 'Warn me before the complete-by time' }),
+        h('p.set-desc', 'Notifications need your permission; you will be asked when you pick a time.')];
+      } },
+    { id: 'workouts', title: 'Workouts', text: 'Your units, and which strength bests to track. Cardio distances and times can be added in Settings › Workouts.',
+      body: () => {
+        const s = st0();
+        const box = h('div.set-checks');
+        const draw = () => {
+          const p = recordPrefs(getState());
+          box.replaceChildren(...STRENGTH_BESTS.filter((b) => ['1rm', '3x5', '5x5'].includes(b.id)).map((b) => h('button.set-check', {
+            type: 'button', role: 'checkbox', 'aria-checked': String(p.strength.includes(b.id)), dataset: { best: b.id },
+            onclick: () => { const on = !p.strength.includes(b.id); set('workoutRecords', { ...p, strength: STRENGTH_BESTS.map((x) => x.id).filter((id) => (id === b.id ? on : p.strength.includes(id))) }); draw(); },
+          }, h('span.set-box', { 'aria-hidden': 'true' }, p.strength.includes(b.id) ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', b.label)))));
+        };
+        draw();
+        return [
+          h('div.fr-row', h('span.set-label', 'Weight'), segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], s.weightUnit, (v) => set('weightUnit', v), { label: 'Weight unit', small: true })),
+          h('div.fr-row', h('span.set-label', 'Distance'), segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], s.distanceUnit, (v) => set('distanceUnit', v), { label: 'Distance unit', small: true })),
+          h('span.set-label', 'Strength bests to track'), box];
+      } },
+    { id: 'week', title: 'Week start', text: 'Which day your weeks begin on (calendars, weekly habits and stats).',
+      body: () => [segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], st0().weekStart, (v) => set('weekStart', v), { label: 'Week starts on' })] },
+    { id: 'look', title: 'Appearance', text: 'Light or dark, and your accent colour.',
+      body: () => [
+        segmented([{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], st0().theme, (v) => set('theme', v), { label: 'Theme' }),
+        h('div.swatches', { role: 'radiogroup', 'aria-label': 'Accent color' }, ACCENTS.map((a) => h('button.swatch', {
+          type: 'button', role: 'radio', 'aria-checked': String(st0().accent === a.id), 'aria-label': a.name, title: a.name, style: { '--c': a.color },
+          onclick: (e) => { set('accent', a.id); e.currentTarget.parentElement.querySelectorAll('.swatch').forEach((x) => x.setAttribute('aria-checked', String(x === e.currentTarget))); },
+        })))];
+      } },
+  ];
+
+  const title = h('h2.ob-title');
+  const text = h('p.ob-text');
+  const body = h('div.fr-body');
+  const dots = h('div.ob-dots', { 'aria-hidden': 'true' }, steps.map(() => h('span.ob-dot')));
+  const skipStep = h('button.btn.ghost', { type: 'button', id: 'fr-skip-step', onclick: () => go(i + 1) }, 'Skip');
+  const next = h('button.btn.primary', { type: 'button', id: 'fr-next', onclick: () => go(i + 1) }, 'Next');
+  const skipAll = h('button.btn.ghost.ob-skip', { type: 'button', id: 'fr-skip-all', onclick: () => finish() }, 'Skip all');
+  const root = h('div.onboarding.ob-firstrun', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Set up Daily Tracker' },
+    h('div.ob-panel',
+      h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'Set up'), skipAll),
+      h('div.fr-main', title, text, body),
+      h('div.ob-foot', dots, h('div.fr-foot-btns', skipStep, next))));
+  function draw() {
+    const s = steps[i];
+    title.textContent = s.title; text.textContent = s.text;
+    body.replaceChildren(...s.body());
+    [...dots.children].forEach((d, n) => d.setAttribute('aria-selected', String(n === i)));
+    next.textContent = i === steps.length - 1 ? 'Done' : 'Next';
+    skipStep.hidden = i === steps.length - 1;
+    root.dataset.step = s.id;
+  }
+  function go(n) { if (n >= steps.length) { finish(); return; } i = n; draw(); }
+  function finish() {
+    behind.forEach((el) => el.removeAttribute('inert'));
+    root.remove(); // at once: the welcome tour refuses to open beside another .onboarding
+    onDone?.();
+  }
+  draw();
+  document.body.append(root);
+  requestAnimationFrame(() => { root.classList.add('show'); next.focus(); });
+  return root;
+}

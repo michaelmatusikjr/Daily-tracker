@@ -7,7 +7,7 @@ import { PUSH_SERVER_URL, VAPID_PUBLIC_KEY } from './pushConfig.js';
 import { getProfiles, readProfileState, getState, update } from './store.js';
 import { reschedule } from './notify.js';
 import { todayKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
-import { activeHabits, habitVal, weekCount, habitWarns, reminderText } from './logic.js';
+import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders } from './logic.js';
 import { isIOS, isStandalone } from './pwa.js';
 import { blockedHelp } from './reminders.js';
 import { habitText } from './habitIcon.js';
@@ -260,6 +260,17 @@ export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {})
       };
       if (recur === 'none') r.date = t.date;
       rules.push(r);
+    }
+    // Daily sleep / journal reminders (#53): a daily rule each, skipped on days the entry exists.
+    for (const d of dailyReminders(st, pname)) {
+      const skip = [];
+      for (let k = from; k <= to; k = addDays(k, 1)) if (d.done(st, k)) skip.push(k);
+      rules.push({
+        id: safeId(`${profile.id}:dr:${d.id}`).slice(0, 128), kind: 'task',
+        ...(hideText ? { title: HIDDEN_TITLE, body: HIDDEN_BODY } : { title: d.title.slice(0, 120), body: d.body.slice(0, 240) }),
+        url: './#journal', tag: `${profile.id}:dr:${d.id}:{date}`.slice(0, 128),
+        time: d.time, offsetDays: 0, recur: { type: 'daily', start: from }, exceptions: [], skipDates: nearDates(skip, from, to),
+      });
     }
     for (const hb of activeHabits(st)) {
       const warns = habitWarns(st, hb);

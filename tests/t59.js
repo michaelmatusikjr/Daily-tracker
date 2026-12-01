@@ -28,7 +28,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
   // ===================== #72 Missed and completed =====================
   {
     const { ctx, p } = await open(browser, { data: seed() });
-    assert((await stored(p)).version === 10, 'A0 version-8 data loads and is stored as schema 10');
+    assert((await stored(p)).version === 11, 'A0 version-8 data loads and is stored as schema 11');
     assert(await p.locator(mc).count() === 0, 'A1 nothing completed or missed: the section is hidden');
     let h = await headings(p);
     assert(h[0].startsWith('Missed earlier') && h.indexOf('Schedule') > 0 && h.indexOf('Anytime') > h.indexOf('Schedule'), 'A2 order without the section: Missed earlier, Schedule, Anytime (' + h + ')');

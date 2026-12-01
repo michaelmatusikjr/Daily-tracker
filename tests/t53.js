@@ -36,7 +36,7 @@ const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-t
     assert(JSON.stringify(r.m.d) === '["09:00",null]' || (r.m.d[0] === '09:00' && !r.m.d[1]), 'B4 invalid times ignored: ' + JSON.stringify(r.m.d));
     assert(!r.m.e[1] && !r.m.g[1], 'B5 check habits / goal 1 carry no per-instance times');
     assert(JSON.stringify(r.m.f) === '["11:00",["11:00","13:00","14:00"]]' && r.warn === 15, 'B6 times without a single time: first becomes the target, warn kept');
-    assert(r.version === 10 && r.sv === 10 && r.swipe.right.inner === 'edit' && r.swipe.right.outer === 'delete' && r.swipe.left.outer === 'complete', 'B7 imports at schema 10; bad swipe settings fall back per field: ' + JSON.stringify(r.swipe));
+    assert(r.version === 11 && r.sv === 11 && r.swipe.right.inner === 'edit' && r.swipe.right.outer === 'delete' && r.swipe.left.outer === 'complete', 'B7 imports at schema 11; bad swipe settings fall back per field: ' + JSON.stringify(r.swipe));
     await ctx.close();
   }
   // ===== form =====

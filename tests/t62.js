@@ -61,7 +61,7 @@ const count = (p, sel) => p.locator(sel).count();
     });
     await p.waitForTimeout(300);
     const sam = await p.evaluate(() => window.__sam);
-    await go(p, '#settings/profiles');
+    await go(p, '#settings/account');
     assert(await count(p, '.acct-prof-del') === 2 && /not be recovered|can’t be recovered/.test(await p.textContent('.set-view, .view-settings')), 'D1 Profiles page: a Delete button per profile with a not-recoverable note');
     await p.click('.acct-prof:has-text("Sam") .acct-prof-del'); await p.waitForTimeout(500);
     assert(/Delete Sam\?/.test(await p.textContent('.sheet-root.open .sheet')), 'D2 first confirm names the profile');

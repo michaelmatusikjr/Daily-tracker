@@ -17,7 +17,7 @@ import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  normalizers, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
+  normalizers, normSleepEntry, normBibleDay, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
 import { isValidKey } from './dates.js';
 import * as C from './syncCrypto.js';
@@ -188,11 +188,13 @@ export function flatten(pid, meta, s) {
   for (const [hid, days] of Object.entries(s.logs || {})) for (const [d, v] of Object.entries(days || {})) m.set(`${pid}/log/${hid}/${d}`, v);
   for (const [hid, days] of Object.entries(s.autoHabit || {})) for (const d of Object.keys(days || {})) m.set(`${pid}/auto/${hid}/${d}`, true);
   for (const [d, e] of Object.entries(s.journal || {})) m.set(`${pid}/journal/${d}`, e);
+  for (const [d, e] of Object.entries(s.sleep || {})) m.set(`${pid}/sleep/${d}`, e);
+  for (const [hid, days] of Object.entries(s.bible || {})) for (const [n, v] of Object.entries(days || {})) m.set(`${pid}/bible/${hid}/${n}`, v);
   for (const [k, v] of Object.entries(s.settings || {})) if (!DEVICE_ONLY_SETTINGS.has(k) && v !== undefined) m.set(`${pid}/set/${k}`, v);
   return m;
 }
 
-const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|set)(?:\/(.+))?$/;
+const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|sleep|bible|set)(?:\/(.+))?$/;
 const DATED_RE = /^(.+)\/(\d{4}-\d{2}-\d{2})$/;
 /** k → { pid, kind, id, date } or null. */
 export function parseKey(k) {
@@ -205,7 +207,8 @@ export function parseKey(k) {
     const d = DATED_RE.exec(rest);
     return d && isValidKey(d[2]) ? { pid, kind, id: d[1], date: d[2] } : null;
   }
-  if (kind === 'journal') return isValidKey(rest) ? { pid, kind, date: rest } : null;
+  if (kind === 'journal' || kind === 'sleep') return isValidKey(rest) ? { pid, kind, date: rest } : null;
+  if (kind === 'bible') { const b = /^(.+)\/(\d{1,3})$/.exec(rest); return b && Number(b[2]) >= 1 && Number(b[2]) <= 365 && String(Number(b[2])) === b[2] ? { pid, kind, id: b[1], day: b[2] } : null; }
   return { pid, kind, id: rest };
 }
 
@@ -241,6 +244,8 @@ export function validateValue(p, v, sv) {
         const j = migrate({ version, journal: { [p.date]: v } }).journal[p.date];
         return j ? { ok: true, v: j } : { ok: false };
       }
+      case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
+      case 'bible': { const e = normBibleDay(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'set': {
         if (DEVICE_ONLY_SETTINGS.has(p.id) || !(p.id in defaultSettings())) return { ok: false };
         const s = migrate({ version, settings: { [p.id]: v } }).settings[p.id];
@@ -283,6 +288,11 @@ function applyRecords(s, recs) {
       else days[p.date] = v;
     } else if (p.kind === 'journal') {
       if (v === null) delete next.journal[p.date]; else next.journal[p.date] = v;
+    } else if (p.kind === 'sleep') {
+      if (v === null) delete next.sleep[p.date]; else next.sleep[p.date] = v;
+    } else if (p.kind === 'bible') {
+      const days = next.bible[p.id] || (next.bible[p.id] = {});
+      if (v === null) { delete days[p.day]; if (!Object.keys(days).length) delete next.bible[p.id]; } else days[p.day] = v;
     } else if (p.kind === 'set') {
       if (v === null) next.settings[p.id] = defaultSettings()[p.id]; else next.settings[p.id] = v;
     }

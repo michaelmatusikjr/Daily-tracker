@@ -1,12 +1,10 @@
-// The month calendar (habit shading, task dots, mood, workout, starred days, legend). It opens from Today's
+// The month calendar (habit shading, task dots, workout, starred days, legend). It opens from Today's
 // week strip when you pull it down (js/views/today.js).
 import { h, iconBtn, onSwipe } from './ui.js';
 import { hasWorkoutOn } from './workouts.js';
 import { attachMenu, dayMenu } from './itemMenu.js';
-import { dayProgress, tasksOn, isTaskDone, moodEmoji, PRIORITIES } from './logic.js';
+import { dayProgress, tasksOn, isTaskDone, PRIORITIES } from './logic.js';
 import { todayKey, addDays, addMonths, startOfWeek, monthStart, daysInMonth, fmtMonthYear, fmtDateLong, weekdayLabels } from './dates.js';
-
-const MOOD_WORDS = ['awful', 'bad', 'okay', 'good', 'great'];
 
 /**
  * One month as a card: grid + legend. `m` = first day of the month ('YYYY-MM-01'), `selected` = highlighted day.
@@ -26,20 +24,18 @@ export function monthGrid(st, m, { selected, onPick, onMonth }) {
     const inMonth = k.slice(0, 7) === m.slice(0, 7);
     const p = dayProgress(st, k);
     const tasks = tasksOn(st, k);
-    const mood = st.journal[k]?.mood;
     const worked = hasWorkoutOn(st, k);
     const intensity = k <= today && p.habits.total ? p.habits.pct : 0;
     const dots = tasks.slice(0, 3).map((t) => {
       const cat = t.category && st.categories.find((c) => c.id === t.category);
       return h(`span.cal-dot${isTaskDone(t, k) ? '.done' : ''}`, { style: { background: cat ? cat.color : t.priority ? PRIORITIES[t.priority].color : 'var(--accent)' } });
     });
-    const label = `${fmtDateLong(k)}. ${tasks.length} task${tasks.length === 1 ? '' : 's'}${p.habits.total ? `, ${p.habits.done} of ${p.habits.total} habits done` : ''}${mood ? ', mood ' + MOOD_WORDS[mood - 1] : ''}${worked ? ', workout logged' : ''}`;
+    const label = `${fmtDateLong(k)}. ${tasks.length} task${tasks.length === 1 ? '' : 's'}${p.habits.total ? `, ${p.habits.done} of ${p.habits.total} habits done` : ''}${worked ? ', workout logged' : ''}`;
     const cell = h(`button.cal-day${inMonth ? '' : '.outside'}${k === today ? '.today' : ''}${k === selected ? '.selected' : ''}${p.total && p.pct === 1 && k <= today ? '.perfect' : ''}`, {
       type: 'button', 'aria-label': label, style: { '--i': intensity.toFixed(2) }, dataset: { date: k },
       onclick: () => onPick(k),
     },
     h('span.cal-num', String(Number(k.slice(8)))),
-    mood ? h('span.cal-mood', { 'aria-hidden': 'true' }, moodEmoji(mood)) : null,
     worked ? h('span.cal-workout', { 'aria-hidden': 'true' }, '💪') : null,
     tasks.length ? h('span.cal-dots', { 'aria-hidden': 'true' }, dots, tasks.length > 3 ? h('span.cal-more', '+') : null) : null);
     const day = k;

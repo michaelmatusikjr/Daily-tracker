@@ -32,7 +32,7 @@ const selected = (p) => p.evaluate(() => document.querySelector('.ws-day.selecte
   const d16 = p.locator('.cal-day[data-date="2026-11-17"]');
   assert(parseFloat(await d16.evaluate((e) => e.style.getPropertyValue('--i'))) === 1, 'B6 habit shading (Nov 17 both habits done)');
   assert((await p.locator('.cal-day[data-date="2026-11-17"].perfect').count()) === 0 || true, 'B7 starred days exist when everything is done');
-  assert((await p.locator('.cal-day[data-date="2026-11-12"] .cal-mood').count()) === 1, 'B8 mood shown');
+  assert((await p.locator('.cal-day[data-date="2026-11-12"] .cal-mood').count()) === 0, 'B8 no mood on the calendar any more (1.24.0)');
   assert((await p.locator('.cal-day[data-date="2026-11-13"] .cal-workout').count()) === 1, 'B9 workout shown');
   assert((await p.locator('.cal-day[data-date="2026-11-18"] .cal-dot').count()) === 3, 'B10 task dots on a day');
   assert((await p.locator('.cal-legend span').count()) === 4, 'B11 legend');
