@@ -13,7 +13,7 @@ const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-t
   {
     const { ctx, p } = await open(browser, { data: base({ habits: [one()], logs: { h2: { '2026-11-17': 2 } } }) }); // schema 7, no targets
     const st = await stored(p);
-    assert(st.version === 12 && st.habits[0].target === '20:00' && !('targets' in st.habits[0]) && st.logs.h2['2026-11-17'] === 2, 'A1 schema 7 data upgrades to 12 and keeps the habit (one time for all)');
+    assert(st.version === 13 && st.habits[0].target === '20:00' && !('targets' in st.habits[0]) && st.logs.h2['2026-11-17'] === 2, 'A1 schema 7 data upgrades to 13 and keeps the habit (one time for all)');
     assert(st.settings.swipe.right.outer === 'missed' && st.settings.swipe.left.outer === 'complete', 'A2 swipe settings default in (v1.22 defaults)');
     const r = await p.evaluate(async () => {
       const S = await import('./js/store.js');
@@ -36,7 +36,7 @@ const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-t
     assert(JSON.stringify(r.m.d) === '["09:00",null]' || (r.m.d[0] === '09:00' && !r.m.d[1]), 'B4 invalid times ignored: ' + JSON.stringify(r.m.d));
     assert(!r.m.e[1] && !r.m.g[1], 'B5 check habits / goal 1 carry no per-instance times');
     assert(JSON.stringify(r.m.f) === '["11:00",["11:00","13:00","14:00"]]' && r.warn === 15, 'B6 times without a single time: first becomes the target, warn kept');
-    assert(r.version === 12 && r.sv === 12 && r.swipe.right.inner === 'edit' && r.swipe.right.outer === 'delete' && r.swipe.left.outer === 'complete', 'B7 imports at schema 12; bad swipe settings fall back per field: ' + JSON.stringify(r.swipe));
+    assert(r.version === 13 && r.sv === 13 && r.swipe.right.inner === 'edit' && r.swipe.right.outer === 'delete' && r.swipe.left.outer === 'complete', 'B7 imports at schema 13; bad swipe settings fall back per field: ' + JSON.stringify(r.swipe));
     await ctx.close();
   }
   // ===== form =====
