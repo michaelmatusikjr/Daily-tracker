@@ -40,3 +40,14 @@ export function platformContext() {
 export const needsGate = (c = platformContext()) => c.inAppBrowser || c.needsInstallForPush;
 /** Is an optional "Add to Home screen" step useful here? (iPhone/iPad people install in the gate instead.) */
 export const offersInstall = (c = platformContext()) => !c.standalone && !c.inAppBrowser && c.os !== 'ios' && (c.os === 'android' || c.canInstallPrompt);
+
+/**
+ * How this device's biometric sign-in is called (Face ID first, backlog #88): Face ID on iPhone/iPad, Touch ID on
+ * a Mac, "fingerprint or face" on Android, and plainly "passkey" everywhere else.
+ */
+export function biometric(c = platformContext()) {
+  const name = c.os === 'ios' ? 'Face ID' : c.os === 'mac' ? 'Touch ID' : c.os === 'android' ? 'fingerprint or face' : null;
+  const n = name || 'passkey';
+  const w = name || 'a passkey';
+  return { name: n, apple: c.os === 'ios' || c.os === 'mac', signIn: `Sign in with ${w}`, unlock: `Unlock with ${w}`, turnOn: `Turn on ${n} sign-in`, on: `${n[0].toUpperCase()}${n.slice(1)} sign-in is on` };
+}

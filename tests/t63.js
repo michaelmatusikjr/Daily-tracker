@@ -118,7 +118,7 @@ async function joinAs(p, username, code) {
   assert(oldTok >= 1, 'C8 the server remembers only token hashes of the removed account');
   // sign in as the removed user: the same error as a wrong password
   await go(J.p, '#settings/account');
-  await J.p.click('button:has-text("Sign in")'); await J.p.waitForTimeout(500);
+  await J.p.click('.acct-panel button:text-is("Sign in")'); await J.p.waitForTimeout(500);
   await J.p.fill('.sheet-root.open [aria-label="Username"]', 'jake_r'); await J.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await J.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
   await waitFor(async () => (await count(J.p, '.sheet-root.open .form-error')) && (await J.p.locator('.sheet-root.open .form-error').textContent()).length > 0);

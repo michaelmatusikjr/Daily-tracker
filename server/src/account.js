@@ -255,12 +255,15 @@ export async function accountRoute(request, env, now, path, ip) {
 
   if (path === '/api/google/create' && M === 'POST') {
     // Like /api/account/create, but Google proves who it is and the passphrase wrap replaces the password:
-    // the account has no password until one is added (auth_hash / wrapped_pw empty).
+    // the account has no password until one is added (auth_hash / wrapped_pw empty). Since 1.25.0 the passphrase
+    // wrap is optional: the app makes a Face ID passkey with a PRF wrap right after (SYNC.md › Face ID first) and
+    // asks for a passphrase only when that isn't possible; the recovery wrap is always there.
     const inviteHash = await authorizeCreate();
     const b = await readObject(request, L.smallBody);
     const username = normUsername(b.username);
     const recAuth = key32(b.recAuth, 'recAuth');
-    const wrappedGp = wrapped(b.wrappedGp, 'wrappedGp'), wrappedRec = wrapped(b.wrappedRec, 'wrappedRec');
+    const wrappedGp = b.wrappedGp === undefined || b.wrappedGp === null ? null : wrapped(b.wrappedGp, 'wrappedGp');
+    const wrappedRec = wrapped(b.wrappedRec, 'wrappedRec');
     const deviceName = label(b.deviceName, 'deviceName');
     await accountCap(username); // "username taken" / "account limit" must not burn the one-time Google challenge
     const subHash = await googleIdentity(env, b, now);
@@ -278,10 +281,13 @@ export async function accountRoute(request, env, now, path, ip) {
     await rateLimit(env, 'gkl:' + ip, L.rate.googleLogin, now);
     const subHash = await googleIdentity(env, b, now);
     const row = subHash ? await env.DB.prepare('SELECT * FROM accounts WHERE google_sub = ?1').bind(subHash).first() : null;
-    if (!row || !row.wrapped_gp) { await rateBump(env, 'lfi:' + ip, now); throw new HttpError(401, GOOGLE_FAIL); }
+    if (!row) { await rateBump(env, 'lfi:' + ip, now); throw new HttpError(401, GOOGLE_FAIL); }
     const s = await newSession(env, row.id, deviceName, now);
     await s.stmt.run();
-    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, wrappedGp: row.wrapped_gp, hasPassword: hasPassword(row), invited: !!row.invited });
+    // Only now (Google proved who it is): the account's Face ID passkeys with their PRF wraps, so a new device can
+    // unlock with Face ID (allowCredentials = these ids). A wrap is useless without that authenticator's PRF output.
+    const prf = (await env.DB.prepare('SELECT id, wrapped_prf FROM passkeys WHERE account_id = ?1 AND wrapped_prf IS NOT NULL ORDER BY created_at').bind(row.id).all()).results;
+    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, wrappedGp: row.wrapped_gp || null, hasPassword: hasPassword(row), invited: !!row.invited, prfKeys: prf.map((p) => ({ id: p.id, wrappedPrf: p.wrapped_prf })) });
   }
 
   if (path === '/api/account/login' && M === 'POST') {
@@ -465,6 +471,21 @@ export async function accountRoute(request, env, now, path, ip) {
     return ok({ ok: true });
   }
 
+  if (path === '/api/google/passphrase' && M === 'DELETE') {
+    // Remove the passphrase wrap (Google stays linked). Allowed only while another way to unlock exists besides
+    // the recovery key: a Face ID passkey with a PRF wrap, or a password. Same proof as changing it.
+    await rateLimit(env, 'gkr:' + aid, L.rate.googleLink, now);
+    const b = await readObject(request, L.smallBody);
+    if (!account.wrapped_gp) throw new HttpError(404, 'No passphrase is set');
+    const other = 'auth_hash != \'\' OR EXISTS (SELECT 1 FROM passkeys WHERE account_id = ?1 AND wrapped_prf IS NOT NULL)';
+    if (!(await env.DB.prepare(`SELECT 1 FROM accounts WHERE id = ?1 AND (${other})`).bind(aid).first())) throw new HttpError(409, 'Turn on Face ID sign-in first', { code: 'LAST_UNLOCK' });
+    await confirm(b, { fresh: true });
+    // Checked again in the same statement, so a passkey removed meanwhile can't leave only the recovery key.
+    const r = await env.DB.prepare(`UPDATE accounts SET wrapped_gp = NULL WHERE id = ?1 AND wrapped_gp IS NOT NULL AND (${other})`).bind(aid).run();
+    if (!r.meta.changes) throw new HttpError(409, 'Turn on Face ID sign-in first', { code: 'LAST_UNLOCK' });
+    return ok({ ok: true });
+  }
+
   await rateLimit(env, 'acc:' + aid, L.rate.account, now);
 
   if (path === '/api/google' && M === 'DELETE') {
@@ -486,8 +507,16 @@ export async function accountRoute(request, env, now, path, ip) {
 
   if (path.startsWith('/api/passkey/') && M === 'DELETE') {
     const id = credId(path.slice('/api/passkey/'.length));
-    const r = await env.DB.prepare('DELETE FROM passkeys WHERE id = ?1 AND account_id = ?2').bind(id, aid).run();
-    if (!r.meta.changes) throw new HttpError(404, 'Passkey not found');
+    // The last way to unlock besides the recovery key (no password, no passphrase, no other PRF passkey) is only
+    // removed when the app says the person accepted that (?recoveryOnly=1, after a clear warning).
+    const recoveryOnly = new URL(request.url).searchParams.get('recoveryOnly') === '1' ? 1 : 0;
+    const r = await env.DB.prepare(`DELETE FROM passkeys WHERE id = ?1 AND account_id = ?2 AND (?3 = 1 OR wrapped_prf IS NULL
+      OR EXISTS (SELECT 1 FROM accounts WHERE id = ?2 AND (auth_hash != '' OR wrapped_gp IS NOT NULL))
+      OR EXISTS (SELECT 1 FROM passkeys WHERE account_id = ?2 AND id != ?1 AND wrapped_prf IS NOT NULL))`).bind(id, aid, recoveryOnly).run();
+    if (!r.meta.changes) {
+      if (await env.DB.prepare('SELECT 1 FROM passkeys WHERE id = ?1 AND account_id = ?2').bind(id, aid).first()) throw new HttpError(409, 'This is the last way to unlock your data besides the recovery key', { code: 'LAST_UNLOCK' });
+      throw new HttpError(404, 'Passkey not found');
+    }
     return ok({ ok: true });
   }
 
@@ -498,7 +527,7 @@ export async function accountRoute(request, env, now, path, ip) {
       env.DB.prepare('SELECT COUNT(*) AS n FROM files WHERE account_id = ?1').bind(aid),
     ]);
     return ok({
-      accountId: aid, username: account.username, invited: !!account.invited, google: !!account.google_sub, hasPassword: hasPassword(account), records: account.records, bytes: account.bytes, files: files.results[0]?.n ?? 0,
+      accountId: aid, username: account.username, invited: !!account.invited, google: !!account.google_sub, passphrase: !!account.wrapped_gp, hasPassword: hasPassword(account), records: account.records, bytes: account.bytes, files: files.results[0]?.n ?? 0,
       passkeys: pks.results.map((p) => ({ id: p.id, name: p.name, createdAt: p.created_at, lastUsed: p.last_used ?? null, prf: !!p.prf })),
       sessions: sess.results.map((s) => ({ id: s.id, deviceName: s.device_name, createdAt: s.created_at, lastSeen: s.last_seen, current: s.id === sessionId })),
     });

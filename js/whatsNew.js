@@ -20,8 +20,14 @@ import { h, openSheet, reducedMotion, isSheetOpen } from './ui.js';
 import { icon } from './icons.js';
 import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
+import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.25.0', date: '2026-12-01',
+    items: [
+      { kind: 'change', title: 'Sign in with Face ID', text: 'Face ID (or your phone’s fingerprint or face unlock) is now the first way to sign in. After you sign in with Google or a password, one tap turns it on. It unlocks your encrypted data on your devices, and your Apple devices share it through iCloud Keychain, so a new account with Google no longer needs a passphrase. The passphrase stays as a backup in Settings › Account & sync, and your recovery key still works.', snip: 'faceIdSignIn' },
+    ],
+    fixes: [] },
   { version: '1.24.0', date: '2026-12-01',
     items: [
       { kind: 'feature', title: 'Sleep tracking', text: 'Turn it on in Settings › Journal & sleep. The first time you open the app each morning it asks “How did you sleep?” (1 to 5, and optionally when you fell asleep, woke up and how often you woke). Journal now has Entries and Stats, with your sleep for the last 14 days and your journaling streaks. The journal’s mood picker is gone.', snip: 'sleepCheckin' },
@@ -151,6 +157,10 @@ export const SNIPS = {
     h('span.btn.secondary.block.snip-gbtn', h('span.snip-g', 'G'), 'Continue with Google'),
     h('span.snip-pass', h('span.snip-pass-label', 'Passphrase'), h('span.snip-dots', '••••••••••')),
     h('span.btn.primary.block.snip-unlock', icon('check', { size: 16 }), 'Unlocked on this device')),
+  faceIdSignIn: () => h('div.snip.snip-first.snip-faceid', { 'aria-hidden': 'true' },
+    h('span.btn.primary.block.snip-fbtn', icon('key', { size: 16 }), biometric().signIn),
+    h('span.btn.secondary.block.snip-small', 'Continue with Google'),
+    h('span.btn.ghost.block.snip-unlock', icon('check', { size: 16 }), 'Unlocked on this device')),
   firstScreen: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
     h('span.btn.primary.block', 'Sign in'), h('span.btn.secondary.block', 'I have an invite'), h('span.btn.ghost.block.snip-small', 'Use without an account')),
   colorTry: () => h('div.snip.snip-accent', { 'aria-hidden': 'true' },

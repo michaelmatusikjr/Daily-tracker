@@ -4,8 +4,9 @@ import { infoBtn } from './info.js';
 import { icon } from './icons.js';
 import { update, getState, getActiveProfile, updateProfile, isFreshInstall } from './store.js';
 import { seedExamples } from './actions.js';
-import { accountsAvailable, hasAccount } from './sync.js';
-import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker, mountFirstGoogle } from './account.js';
+import { accountsAvailable, hasAccount, passkeysSupported } from './sync.js';
+import { biometric } from './platform.js';
+import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker, mountFirstGoogle, firstPasskeySignIn } from './account.js';
 import { ctx } from './ctx.js';
 import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js';
 import { runFirstSetup } from './firstRun.js';
@@ -29,11 +30,17 @@ export function startFirstRun() {
   const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
   // Removed at once: the tour (or the next sheet) takes over and showOnboarding() refuses to open beside another .onboarding.
   const close = () => { behind.forEach((el) => el.removeAttribute('inert')); root.remove(); };
-  const signIn = h('button.btn.primary.ob-choice', { type: 'button', id: 'ob-signin', onclick: () => {
+  const toInvite = () => { cancelFirstSignIn(); close(); startInviteFlow({}); };
+  // Face ID first (#88): the biggest option, shown when this browser has passkeys at all.
+  const faceId = passkeysSupported() ? h('button.btn.primary.ob-choice.ob-faceid', { type: 'button', id: 'ob-faceid', onclick: (e) => {
     const onDone = ({ offerPicker }) => { close(); finish({ offerPicker }); };
-    if (hasAccount()) resumeFirstSignIn({ onDone }); else openFirstSignIn({ onDone });
-  } }, 'Sign in');
-  const invite = h('button.btn.secondary.ob-choice', { type: 'button', id: 'ob-invite', onclick: () => { cancelFirstSignIn(); close(); startInviteFlow({}); } }, 'I have an invite');
+    if (hasAccount()) resumeFirstSignIn({ onDone }); else firstPasskeySignIn(e.currentTarget, { onDone });
+  } }, icon('key', { size: 18 }), biometric().signIn) : null;
+  const signIn = h(`button.btn.${faceId ? 'secondary' : 'primary'}.ob-choice`, { type: 'button', id: 'ob-signin', onclick: () => {
+    const onDone = ({ offerPicker }) => { close(); finish({ offerPicker }); };
+    if (hasAccount()) resumeFirstSignIn({ onDone }); else openFirstSignIn({ onDone, onInvite: toInvite });
+  } }, 'Sign in with password');
+  const invite = h('button.btn.secondary.ob-choice', { type: 'button', id: 'ob-invite', onclick: toInvite }, 'I have an invite');
   // Staying on this device only is fine, but it comes after a warning: the data lives only here and closed-app reminders are off.
   const start = h('button.btn.ghost.ob-choice.ob-small', { type: 'button', id: 'ob-device-only', onclick: async () => {
     const ok = await confirmDialog('Use without an account?', 'Your data will live only on this phone: if you lose or reset the phone, it is gone. Reminders only arrive while the app is open or was used recently; closed-app reminders are off. You can sign in or make an account later in Settings.', { ok: 'Use without an account' });
@@ -55,12 +62,12 @@ export function startFirstRun() {
           ]))),
       h('div.ob-first-actions',
         // "Continue with Google": shown only when Google sign-in is set up for this address and the device is online.
-        gslot,
+        faceId, gslot,
         signIn, invite, start)));
   behind.forEach((el) => el.setAttribute('inert', ''));
   document.body.append(root);
   mountFirstGoogle(gslot, { onDone: ({ offerPicker }) => { close(); finish({ offerPicker }); } });
-  requestAnimationFrame(() => { root.classList.add('show'); signIn.focus(); });
+  requestAnimationFrame(() => { root.classList.add('show'); (faceId || signIn).focus(); });
 }
 
 /**

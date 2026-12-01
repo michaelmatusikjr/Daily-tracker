@@ -9,6 +9,7 @@ One builder per release (sonnet); one opus QA per release that needs it; mockups
 3. **Look and feel** (no QA, screenshots): 49, 50, 56, 57, 66, 60 + 70. Mockup: 57, 66 prototype.
 4. **Settings and accounts** (QA): 51, 55 (profile delete exists; surface it in Settings), 46, 68, 69. Mockup: 51, 46.
 5. **New tracking** (QA): 53, 75, 83, 84, 85, 86, 87. Mockup: 53, 75, 83, 85.
+6. **Face ID first** (QA): 88, 89, 90.
 
 ### Release 1 build instructions (for the builder)
 Written 2026-11-30 by the investigator. Do the edits exactly as listed; no design decisions are left. Work on the feature branch. Run only the suites named in "Tests" (via `tests/run-all.sh t5 t16 ...`), then report. Line numbers are for v1.19.0 and may drift a few lines.
@@ -144,6 +145,14 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
+### 89. Workout check-off: fix #84 (it was built backwards)
+- **What:** the user wanted **one** habit and a **multi-select of the workout types** that trigger it (any / strength / bodyweight / cardio), arranged more clearly; not several habits. The settings UI picks a single habit again. The types become a multi-select (stored e.g. `workoutHabit.types: ['strength','cardio']`; "any" = all). Migrate the v1.24.0 data: `habitIds` with several ids → keep the first as the linked habit and tell the user once in a toast; old `filter` → `types`. Sync validation and import accept both the old and new shapes. Undo-safe: clearing the link removes only the checks the workout made.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 6.
+
+### 90. No-goal habits (#47) appear in the Stats tab too
+- **What:** no-goal habits are currently excluded from Stats: show them with what makes sense for a no-goal habit (days logged, total, current/longest run of logged days), not completion %.
+- **Added:** 2026-12-01 (user feedback). Planned for Release 6.
+
 ### 76. What's new tour and release notes
 - **What:** after an update, a "What's new" tour shows each new feature, new functionality, change and new look of **that release only**, each with a **snip**: a small illustration (animated where it helps) of just the focused part of the app, showing only the new thing. Bug fixes are a plain list on a separate last card. Settings, near the bottom, gets **What's new**: the text of every release back to the initial one, plus **Replay tour** (the current release's tour).
 - **Decided (user, 2026-11-30):**
@@ -156,6 +165,12 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Shipped:** v1.20.0 (2026-11-30). Data and "How to add a release" in `js/whatsNew.js`; seen version in localStorage `dailyTracker:whatsNewSeen` (per device); tests `t58`. Browser automation skips the automatic tour unless localStorage `dailyTracker:whatsNewTest` is set.
 
 ## Done
+
+### 88. Face ID first: biometric sign-in instead of the passphrase
+- **What:** Face ID (or whatever biometric the phone uses: passkeys with PRF) is the default way to sign in and unlock the encrypted data; the Google passphrase becomes a fallback only. Data stays end-to-end encrypted (the server never holds anything that can decrypt).
+- **Decided (user, 2026-12-01):** "Sign in with Face ID" is the first and biggest option (platform wording; "passkey" elsewhere), then Continue with Google, username + password, I have an invite. After any sign-in or account creation on a device with a platform authenticator, offer "Turn on Face ID sign-in" (one tap, skippable). Creating an account with Google asks for a passphrase only when Face ID isn't available, is declined, or gives no PRF output; Google sign-in on a new device unlocks with Face ID first, then the passphrase, then the recovery key. Existing passphrases stay; Settings shows passkeys / Face ID first and the passphrase as a secondary option (remove only while a Face ID passkey exists). Never an account whose only wrap is the recovery key unless the user explicitly accepts it.
+- **Added:** 2026-12-01
+- **Shipped:** v1.25.0 (2026-12-01). "Sign in with Face ID" (platform wording via `biometric()` in `js/platform.js`) leads the first screen, the sign-in sheet and Settings; "Turn on Face ID sign-in" after any sign-in on a device with a platform authenticator (once per account and device); Google sign-up with Face ID needs no passphrase (an unfinished setup is held on the device with a non-extractable local wrap and resumed at the next start; skipping to recovery-key-only needs an explicit warning); Google sign-in on a new device unlocks with Face ID (`prfKeys` in the login response), then the passphrase, then the recovery key; Settings: Face ID & passkeys first, passphrase add/change/remove as a backup. Server: `wrappedGp` optional on `/api/google/create`, `DELETE /api/google/passphrase`, last-unlock guard on `DELETE /api/passkey/<id>` (`?recoveryOnly=1`), `passphrase` in `GET /api/account`; no migration. See SYNC.md › Face ID first; tests `t68`, `server/test/google.test.mjs`.
 
 ### 83. Workout settings: what to track as records
 - **What:** Strength: a multi-select of which bests to track (best 1-rep max, best 3×5, best 5×5, …). Cardio: best distance for a time and/or best time for a distance; the user can add any number of distances and times to track.

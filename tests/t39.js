@@ -108,10 +108,10 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
   await A.p.waitForTimeout(300);
   // Offer a passkey (with PRF)
-  assert(await sheetTitle(A.p) === 'Add a passkey?', 'S6 a new account is offered a passkey');
-  await A.p.click('.sheet-root.open button:has-text("Add a passkey")');
-  await waitFor(async () => (await A.p.locator('.toast-msg').textContent().catch(() => '')).includes('Passkey added'), 10000);
-  assert((await A.p.locator('.toast-msg').textContent()) === 'Passkey added', 'S7 passkey added (PRF: unlocks data by itself)');
+  assert(await sheetTitle(A.p) === 'Turn on passkey sign-in', 'S6 a new account is offered passkey (Face ID) sign-in');
+  await A.p.click('#acct-faceid-on');
+  await waitFor(async () => (A.p.__toasts || []).some((m) => m.includes('Passkey sign-in is on')), 10000);
+  assert((A.p.__toasts || []).some((m) => m.startsWith('Passkey sign-in is on. It unlocks your data')), 'S7 passkey added (PRF: unlocks data by itself)');
   await waitFor(async () => (await syncSt(A.p))?.lastOk && (await serverRecords()) > 5, 10000);
   const stA = await syncSt(A.p);
   assert(stA.synced.includes('pm') && stA.username === 'family', 'S8 Mick syncs to the account');
@@ -126,7 +126,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const dB = data({ tasks: [task('kt1', 'Homework')], habits: [habit('kh1', 'Read', { emoji: '📚' })] });
   const B = await openApp(browser, { profiles: [['pk', 'Kid', dB], ['pb', 'mick ', data({ tasks: [task('bt', 'B Mick task')] })]], authenticator: { prf: false } });
   await go(B.p, '#settings/all');
-  await B.p.click('.acct-panel button:has-text("Sign in")');
+  await B.p.click('.acct-panel button:text-is("Sign in")');
   await B.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', 'wrong password!!');
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
@@ -361,7 +361,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(pA2.map((x) => x.name).sort().join() === 'Guest', 'X2 "Remove from this device": only the device-only profile is left');
   assert(!(await syncSt(A.p)).accountId && await A.p.locator('.acct-panel button:has-text("Create account")').count() === 1, 'X3 signed out');
   assert(await A.p.evaluate(async () => !(await (await import('./js/syncCrypto.js')).loadKeys())), 'X4 the keys are gone from this device');
-  await A.p.click('.acct-panel button:has-text("Sign in with passkey")');
+  await A.p.click('#acct-signin-faceid');
   await waitFor(async () => (await profiles(A.p)).some((x) => x.id === 'pm'), 15000);
   await A.p.waitForTimeout(500);
   assert((await profiles(A.p)).some((x) => x.id === 'pk') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'X5 passkey with PRF: signed in and unlocked without a password; profiles downloaded');
@@ -386,7 +386,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(!(await profData(A.p, 'pm')).tasks.some((t) => t.id === 'signedout1'), 'K4 a signed-out device doesn’t sync');
 
   // ===== Passkey without PRF (B's authenticator): password needed once =====
-  await B.p.click('.acct-panel button:has-text("Sign in")');
+  await B.p.click('.acct-panel button:text-is("Sign in")');
   await B.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
@@ -397,10 +397,11 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const copyId = impCopy.id; // the device-only import copy stays as it is
   await syncNow(B.p); await syncNow(A.p);
   assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K6 nothing edited while signed out is lost: it is uploaded on sign-in');
-  await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(300);
+  await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(500);
+  if (await sheetTitle(B.p) === 'Turn on passkey sign-in') { await B.p.click('#acct-faceid-later'); await B.p.waitForTimeout(300); }
   await go(B.p, '#settings/all');
-  await waitFor(async () => (await B.p.locator('.acct-panel button:has-text("Add a passkey")').count()) === 1, 8000);
-  await B.p.click('.acct-panel button:has-text("Add a passkey")');
+  await waitFor(async () => (await B.p.locator('#acct-faceid-add').count()) === 1, 8000);
+  await B.p.click('#acct-faceid-add');
   await B.p.waitForTimeout(300);
   if (await sheetTitle(B.p) === 'Add a passkey') { await B.p.fill('.sheet-root.open [aria-label="Password"]', PW); await B.p.click('.sheet-root.open .sheet-foot .btn.primary'); }
   await waitFor(async () => (B.p.__toasts || []).some((m) => /Passkey added/.test(m)), 15000);
@@ -411,7 +412,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await waitFor(async () => (await B.p.locator('.dialog-actions .btn.danger:has-text("Remove")').count()) === 1, 15000);
   await B.p.click('.dialog-actions .btn.danger'); await B.p.waitForTimeout(800);
   assert(!(await profiles(B.p)).some((x) => x.id === 'pm') && (await profiles(B.p)).some((x) => x.id === copyId), 'K8 "Remove": synced profiles removed, device-only copies kept');
-  await B.p.click('.acct-panel button:has-text("Sign in with passkey")');
+  await B.p.click('#acct-signin-faceid');
   await waitFor(async () => (await sheetTitle(B.p)) === 'Unlock your data', 15000);
   assert(await sheetTitle(B.p) === 'Unlock your data', 'K9 passkey without PRF: asks for the password once');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', 'not it at all');
@@ -441,7 +442,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert((await syncSt(B.p)).token && (await syncSt(B.p)).synced.includes('pm'), 'C1c …and they sign in again with the new password, carrying on');
   const C = await openApp(browser, { profiles: [['pc', 'Tablet', data()]] });
   await go(C.p, '#settings/all');
-  await C.p.click('.acct-panel button:has-text("Sign in")');
+  await C.p.click('.acct-panel button:text-is("Sign in")');
   await C.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await C.p.fill('.sheet-root.open [aria-label="Password"]', NEWPW);
   await C.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');

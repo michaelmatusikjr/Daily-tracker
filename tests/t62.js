@@ -18,7 +18,7 @@ const count = (p, sel) => p.locator(sel).count();
     const cats = await p.$$eval('.set-home .set-cat', (e) => e.map((x) => x.dataset.cat));
     assert(cats.join() === 'general,today,reminders,weather,workouts,journal,data,advanced', 'A1 Settings home lists the categories (Account & sync only behind the avatar card): ' + cats.join());
     assert(await count(p, '#set-home-account') === 1 && /Mick/.test(await p.textContent('#set-home-account')), 'A2 account card at the top shows the profile');
-    assert(await count(p, '.set-home .set-group') === 0 && /Daily Tracker 1\.24\.0/.test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
+    assert(await count(p, '.set-home .set-group') === 0 && /Daily Tracker 1\.25\.0/.test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
     assert((await p.textContent('.page-title')) === 'Settings' && /Back to Today/.test(await p.getAttribute('.head-back', 'aria-label')), 'A4 home title and back to Today');
     await shot(p, 'r4-settings-home');
     await p.click('#set-home-account'); await p.waitForTimeout(500);
@@ -85,7 +85,7 @@ const count = (p, sel) => p.locator(sel).count();
     p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
     await p.goto(URL); await p.waitForTimeout(800);
     const btns = await p.$$eval('.ob-first-actions button', (e) => e.map((x) => x.textContent.trim()));
-    assert(btns.join() === 'Sign in,I have an invite,Use without an account', 'E1 first screen leads with Sign in, then invite, then device-only: ' + btns.join());
+    assert(btns.join() === 'Sign in with a passkey,Sign in with password,I have an invite,Use without an account', 'E1 first screen leads with Face ID / passkey sign-in (1.25.0), then password, invite, device-only: ' + btns.join());
     assert(await count(p, '#google-slot-first[hidden]') === 1 && await count(p, '.ob-first .info-btn') === 1, 'E2 hidden Google slot + an ⓘ explanation on the first screen');
     await shot(p, 'r4-first-screen');
     await p.click('#ob-device-only'); await p.waitForTimeout(500);
@@ -99,7 +99,7 @@ const count = (p, sel) => p.locator(sel).count();
     await ctx.close();
     assert(!fs.existsSync(__dirname + '/../js/household.js') && !fs.existsSync(__dirname + '/../js/householdConfig.js'), 'E6 the ToozBudgeting household files are gone');
     const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-    assert(!/household/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /1\.24\.0/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js too), version 1.24.0');
+    assert(!/household/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /1\.25\.0/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js too), version 1.25.0');
   }
   {
     // nudge: browser automation skips it unless dailyTracker:nudgeTest is set

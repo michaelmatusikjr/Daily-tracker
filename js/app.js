@@ -27,6 +27,7 @@ import { renderWorkouts, renderExercise } from './views/workouts.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
+import { resumeUnlockSetup } from './account.js';
 import { APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
@@ -489,6 +490,8 @@ function init() {
   registerSW();
   initPush();
   initSync();
+  // Face ID first (#88): an account whose unlock setup didn't finish (the app was closed mid-way) is asked again.
+  setTimeout(() => { if (hasAccount()) resumeUnlockSetup(); }, 3000);
   // Photos no task refers to any more (in any profile), e.g. after a delete whose Undo window ended
   // while the app was closed: clean up a moment after start.
   setTimeout(() => {

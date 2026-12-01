@@ -2068,3 +2068,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .wn-card.active .snip-box-on { animation: snipBox 3.6s ease-in-out infinite; }
 @keyframes snipBox { 0%, 25% { background: transparent; } 45%, 100% { background: var(--accent); border-color: var(--accent); } }
 @media (prefers-reduced-motion: reduce) { .wn-card.active .snip-rate-on, .wn-card.active .snip-bible-tick, .wn-card.active .snip-box-on { animation: none; } .snip-rate-on { background: var(--accent); color: var(--on-accent, #fff); } .snip-bible-tick { background: var(--c); color: #fff; } }
+/* Face ID first (1.25.0, #88): the biometric sign-in is the first and biggest option. */
+.acct-faceid { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.acct-faceid-big, .ob-faceid { width: 100%; min-height: 52px; font-size: 17px; font-weight: 600; }
+.acct-actions .acct-faceid { flex: 1 1 100%; min-height: 48px; }
+.acct-face-fields { display: flex; flex-direction: column; gap: var(--s2); }
+.acct-face-fields[hidden] { display: none; }
+.acct-passphrase { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.acct-setup-pending { border-left: 3px solid var(--accent); }
+/* What's new 1.25.0: Sign in with Face ID */
+.wn-card.active .snip-faceid .snip-fbtn { animation: snipGPress 3.2s ease-in-out infinite; }
+.wn-card.active .snip-faceid .snip-unlock { animation: snipGIn2 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-faceid .snip-fbtn, .wn-card.active .snip-faceid .snip-unlock { animation: none; } }

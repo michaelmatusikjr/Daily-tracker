@@ -185,7 +185,7 @@ async function dismissPasskeyOffer(p) {
   {
     const R = await openApp(browser, {});
     await waitFor(() => visibleStub(R.p, '#google-slot-first'));
-    await R.p.click('.ob-first button:has-text("Sign in")');
+    await R.p.click('#ob-signin');
     await R.p.waitForTimeout(500);
     await waitFor(() => visibleStub(R.p, '#google-slot-signin'));
     assert(await visibleStub(R.p, '#google-slot-signin') === 1, 'R1 the sign-in sheet shows Continue with Google');
@@ -282,7 +282,7 @@ async function dismissPasskeyOffer(p) {
     assert((await db.prepare("SELECT auth_hash FROM accounts WHERE username = 'gail'").first()).auth_hash.length === 64, 'G10 server has a password verifier now');
     // The new password unlocks on a new device.
     const H = await openApp(browser, {});
-    await H.p.click('.ob-first button:has-text("Sign in")');
+    await H.p.click('#ob-signin');
     await H.p.waitForTimeout(400);
     await H.p.fill('.sheet-root.open [aria-label="Username"]', 'gail');
     await H.p.fill('.sheet-root.open [aria-label="Password"]', 'gail password 123');
@@ -306,7 +306,7 @@ async function dismissPasskeyOffer(p) {
     const O = await openApp(browser, { offline: true });
     await O.p.waitForTimeout(800);
     assert(await O.p.locator('#google-slot-first[hidden]').count() === 1, 'O1 offline: the first screen’s Google button stays hidden');
-    await O.p.click('.ob-first button:has-text("Sign in")');
+    await O.p.click('#ob-signin');
     await O.p.waitForTimeout(800);
     assert(await O.p.locator('#google-slot-signin[hidden]').count() === 1 && await O.p.locator('.sheet-root.open [aria-label="Password"]').count() === 1, 'O2 offline: the sign-in sheet has no Google button, password sign-in is there');
     assert(O.googleReqs.length === 0, 'O3 offline: no request to Google or the Google endpoints (' + O.googleReqs.join(', ') + ')');
@@ -315,7 +315,7 @@ async function dismissPasskeyOffer(p) {
     await X.p.waitForTimeout(1500);
     assert(await X.p.locator('#google-slot-first[hidden]').count() === 1, 'X1 the script fails to load: the button stays hidden');
     assert(!X.googleReqs.some((u) => /\/api\/google\//.test(u)), 'X2 …and no challenge was asked for');
-    await X.p.click('.ob-first button:has-text("Sign in")');
+    await X.p.click('#ob-signin');
     await X.p.waitForTimeout(400);
     await X.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
     await X.p.fill('.sheet-root.open [aria-label="Password"]', PW);

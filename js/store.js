@@ -4,7 +4,7 @@ import { todayKey, isValidKey } from './dates.js';
 import { PLANS } from './biblePlans.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
-export const APP_VERSION = '1.24.0';
+export const APP_VERSION = '1.25.0';
 export const SCHEMA_VERSION = 11;
 const LEGACY_KEY = 'dailyTracker:data'; // single-profile data before 1.3.0
 const PROFILES_KEY = 'dailyTracker:profiles';

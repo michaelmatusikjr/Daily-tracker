@@ -103,7 +103,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await S(A.p, `await S.signOut({ remove: false });`);
   await A.ctx.route('**/api/sync/pull**', (r) => r.abort());
   await go(A.p, '#settings/all');
-  await A.p.click('.acct-panel button:has-text("Sign in")');
+  await A.p.click('.acct-panel button:text-is("Sign in")');
   await A.p.fill('.sheet-root.open [aria-label="Username"]', 'fam');
   await A.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');

@@ -307,7 +307,7 @@ let passkeyOffers = 0;
   await I.ctx.close();
   // iPhone, fresh install, plain link: first screen → I have an invite → Install first (no code)
   const I2 = await openApp(browser, { ua: IPHONE });
-  assert(await count(I2.p, '.ob-first') === 1 && await count(I2.p, '.ob-first button:has-text("I have an invite")') === 1 && await count(I2.p, '.ob-first button:has-text("Sign in")') === 1 && await count(I2.p, '.ob-first button:has-text("Use without an account")') === 1, 'I7 the first screen: Sign in / I have an invite / Get started');
+  assert(await count(I2.p, '.ob-first') === 1 && await count(I2.p, '.ob-first button:has-text("I have an invite")') === 1 && await count(I2.p, '#ob-signin') === 1 && await count(I2.p, '.ob-first button:has-text("Use without an account")') === 1, 'I7 the first screen: Sign in / I have an invite / Get started');
   await I2.p.click('#ob-invite'); await I2.p.waitForTimeout(400);
   assert(await count(I2.p, '.ob-first') === 0 && await count(I2.p, '.ob-install') === 1 && await count(I2.p, '.ob-install .setup-code') === 0, 'I8 I have an invite (iPhone browser) → Install first, without a code');
   await I2.ctx.close();
@@ -497,7 +497,7 @@ let passkeyOffers = 0;
     // #2: invited accounts never take part in the register key sync.
     const rowsOf = async (u) => (await db.prepare('SELECT COUNT(*) n FROM records WHERE account_id = (SELECT id FROM accounts WHERE username = ?)').bind(u).first()).n;
     const signInFresh = async (a, user) => {
-      await a.p.click('.ob-first button:has-text("Sign in")');
+      await a.p.click('#ob-signin');
       await waitFor(async () => (await sheetTitle(a.p)) === 'Sign in');
       await a.p.fill('.sheet-root.open [aria-label="Username"]', user);
       await a.p.fill('.sheet-root.open [aria-label="Password"]', PW);

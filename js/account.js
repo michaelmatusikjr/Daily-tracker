@@ -1,6 +1,6 @@
 // Settings › Account (SYNC.md › Client flows): create / sign in / passkeys / recovery, the profile
 // picker, devices, password, sign out and delete. All text goes through h() (never innerHTML).
-import { h, openSheet, toast, confirmDialog, choose } from './ui.js';
+import { h, openSheet, toast, confirmDialog, choose, isSheetOpen } from './ui.js';
 import { icon } from './icons.js';
 import { getProfiles, getActiveProfile, updateProfile, readProfileForSync, removePlaceholderProfile, isFreshInstall, switchProfile, addProfile } from './store.js';
 import { pushConfig, pushConfigured, pushEnabled } from './push.js';
@@ -14,6 +14,7 @@ import { avatarEl, performDeleteProfile, openProfileEditor, confirmDeleteProfile
 import { photosOfProfiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { mountGoogle, googleConfigured } from './google.js';
+import { biometric } from './platform.js';
 
 const nameKey = (n) => String(n || '').trim().toLowerCase();
 const dateOf = (ms) => (Number.isFinite(ms) ? fmtDateShort(toKey(new Date(ms))) : '');
@@ -29,6 +30,80 @@ const passphraseInfo = () => infoBtn('What the passphrase is for', [
   'The passphrase unlocks your data when you sign in with Google on a new device. A device that’s already set up doesn’t ask for it.',
   'It can be the same as your password. If you forget it, your recovery key still works.',
 ]);
+
+// Face ID first (#88): one ⓘ wherever Face ID / passkey sign-in is offered.
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const faceIdInfo = () => {
+  const b = biometric();
+  return infoBtn(`About ${b.name} sign-in`, [
+    `${cap(b.name)} unlocks your data on your devices. The key to your data never leaves them: it stays end-to-end encrypted.`,
+    b.apple ? 'Your Apple devices share it through iCloud Keychain, so your other iPhone, iPad or Mac can sign in with it too.' : 'A passkey saved in your phone’s or browser’s password manager works on your other devices too.',
+    'Your recovery key is the backup.',
+  ]);
+};
+const OFFER_KEY = 'dailyTracker:faceIdOffer'; // { accountId: 1 } once the post-sign-in offer was answered on this device
+function offerAnswered(id) { try { return !!JSON.parse(localStorage.getItem(OFFER_KEY) || '{}')[id]; } catch { return false; } }
+function rememberOffer() {
+  const id = S.syncState().accountId;
+  if (!id) return;
+  try { const m = JSON.parse(localStorage.getItem(OFFER_KEY) || '{}'); m[id] = 1; localStorage.setItem(OFFER_KEY, JSON.stringify(m)); } catch { /* ignore */ }
+}
+/** The "Turn on Face ID sign-in" offer after a sign-in: a platform authenticator, the data key on hand, not unlocked by a passkey already. */
+async function shouldOfferFaceId() {
+  if (!S.passkeysSupported() || S.unlockedWithPasskey() || S.unlockSetupPending() || offerAnswered(S.syncState().accountId)) return false;
+  if (!(await S.hasLocalKey())) return false;
+  return S.platformAuthenticator();
+}
+
+/**
+ * "Turn on Face ID sign-in": one tap creates a passkey with PRF and attaches the wrap. `required` (a Google account
+ * made without a passphrase): declining, or a device that gives no PRF output, leads to choosing a passphrase.
+ * onDone() runs once, however the sheet ends.
+ */
+function openFaceIdSheet({ required = false, onDone = () => {} } = {}) {
+  const b = biometric();
+  const err = h('p.form-error', { role: 'alert' });
+  let finished = false;
+  const end = (then) => { finished = true; sheet.close(); then(); };
+  const go = h('button.btn.primary.acct-faceid', { type: 'button', id: 'acct-faceid-on' }, icon('key', { size: 16 }), b.turnOn);
+  go.onclick = async () => {
+    const r = await busy(go, 'Waiting…', err, () => S.addPasskey({}));
+    if (!r) return;
+    rememberOffer();
+    if (r.prf) { end(() => { toast(`${b.on}. It unlocks your data on your devices.`, { force: true, duration: 6000 }); onDone(); }); return; }
+    if (required) { end(() => openPassphrase({ setup: true, note: 'This device made a passkey, but it can’t unlock your data with it (that needs a newer system, such as iOS 18). Choose a passphrase instead: it unlocks your data when you sign in with Google on a new device.', onDone })); return; }
+    end(() => { toast('Passkey added. New devices will ask for your password once.', { force: true, duration: 6000 }); onDone(); });
+  };
+  const text = required
+    ? `Use ${b.name} to sign in and to unlock your data on your devices. It replaces a passphrase.`
+    : `Next time, sign in and unlock your data with ${b.name} instead of typing.`;
+  const sheet = openSheet({
+    title: b.turnOn, cls: 'acct',
+    content: [h('p.set-desc', text, faceIdInfo()), h('div.set-actions', go), err],
+    footer: required
+      ? [h('button.btn.ghost', { type: 'button', id: 'acct-faceid-passphrase', onclick: () => end(() => openPassphrase({ setup: true, onDone })) }, 'Use a passphrase instead')]
+      : [h('button.btn.ghost', { type: 'button', id: 'acct-faceid-later', onclick: () => { rememberOffer(); end(onDone); } }, 'Not now')],
+    // Dismissed: an optional offer counts as "not now"; a required one stays pending (Settings, and the next app start, offer it again).
+    onClose: () => { if (finished) return; finished = true; if (!required) rememberOffer(); onDone(); },
+  });
+}
+
+/** App start: an account whose unlock setup didn't finish (app closed mid-way) is asked again, once per start. */
+export function resumeUnlockSetup() {
+  if (!S.unlockSetupPending() || isSheetOpen() || document.querySelector('.onboarding')) return;
+  openFaceIdSheet({ required: true, onDone: () => ctx.rerender?.() });
+}
+
+/** Settings › Account & sync while the unlock setup is unfinished. */
+function setupBlock(rerender) {
+  const b = biometric();
+  return h('div.set-row.col.acct-block.acct-setup-pending',
+    h('span.set-label', `Finish setting up ${b.name}`, faceIdInfo()),
+    h('span.set-desc', `Right now only your recovery key can unlock your data on a new device. Turn on ${b.name}, or choose a passphrase.`),
+    h('div.set-actions',
+      h('button.btn.primary.small', { type: 'button', id: 'acct-setup-faceid', onclick: () => openFaceIdSheet({ required: true, onDone: rerender }) }, icon('key', { size: 16 }), b.turnOn),
+      h('button.btn.secondary.small', { type: 'button', onclick: () => openPassphrase({ setup: true, onDone: rerender }) }, 'Use a passphrase')));
+}
 
 /**
  * One secret field that can switch between ways to unlock (modes: 'password', 'passphrase', 'recovery'),
@@ -64,9 +139,21 @@ function unlockModes() {
 }
 function unlockText(modes) {
   const s = S.syncState();
+  if (s.via === 'google' && s.lockWith?.prf && S.passkeysSupported()) {
+    const alt = modes[0] === 'recovery' ? 'your recovery key' : `your ${SECRET_WORD[modes[0]]}`;
+    return `Signed in with Google as ${s.username}. Unlock your encrypted data on this device with ${biometric().name}, or enter ${alt}.`;
+  }
   if (s.via === 'google') return `Signed in with Google as ${s.username}. Enter your ${SECRET_WORD[modes[0]]} once on this device to unlock your encrypted data.`;
   if (modes[0] === 'password') return `Signed in as ${s.username}. This passkey can’t unlock your encrypted data by itself, so enter your password once on this device.`;
   return `Signed in as ${s.username}. This passkey can’t unlock your encrypted data by itself, so enter your ${SECRET_WORD[modes[0]]} once on this device.`;
+}
+/** "Unlock with Face ID" for a Google sign-in on a new device whose account has Face ID passkeys. */
+function faceIdUnlockBtn(err, onOk, id = 'acct-unlock-faceid') {
+  if (!S.syncState().lockWith?.prf || !S.passkeysSupported()) return null;
+  return h('button.btn.primary.acct-faceid', { type: 'button', id, onclick: async (e) => {
+    const r = await busy(e.currentTarget, 'Waiting…', err, () => S.unlockWithPasskey());
+    if (r) onOk(r);
+  } }, icon('key', { size: 16 }), biometric().unlock);
 }
 /** After unlocking a Google sign-in with the recovery key (passphrase forgotten): offer a new passphrase, then go on. */
 function afterUnlock(r, hadPassphrase) {
@@ -128,10 +215,11 @@ function signedOutView(deletable = false) {
       h('div.set-text',
         h('span.set-label', 'Sync across your devices', infoBtn('How sync works', ['An account keeps your profiles on a server so every device you sign in on shows the same data, and a lost phone loses nothing.', 'Your data is encrypted on your phone before it is uploaded: the server only holds scrambled data it can’t read. Your password (or recovery key) is what unlocks it, so keep your recovery key safe.', 'Creating an account on this server needs an invite from its owner. You can also use your own free server (Settings › Advanced).'])),
         h('span.set-desc', 'One account for your household holds your profiles and keeps them the same on every device. It’s end-to-end encrypted: only your devices can read it.')),
+      // Face ID first (#88): the biometric sign-in leads, when this browser has passkeys at all.
+      S.passkeysSupported() ? h('div.set-actions.acct-actions', h('button.btn.primary.acct-faceid', { type: 'button', id: 'acct-signin-faceid', onclick: (e) => passkeyFlow(e.currentTarget) }, icon('key', { size: 16 }), biometric().signIn)) : null,
       h('div.set-actions.acct-actions',
-        h('button.btn.primary', { type: 'button', onclick: () => openCreate() }, 'Create account'),
         h('button.btn.secondary', { type: 'button', onclick: () => openSignIn() }, 'Sign in'),
-        S.passkeysSupported() ? h('button.btn.secondary', { type: 'button', onclick: (e) => passkeyFlow(e.currentTarget) }, icon('key', { size: 16 }), 'Sign in with passkey') : null),
+        h('button.btn.secondary', { type: 'button', onclick: () => openCreate() }, 'Create account')),
       h('button.link-btn.acct-link', { type: 'button', onclick: () => openRecovery() }, 'Forgot password? Use recovery key'),
       h('button.link-btn.acct-link', { type: 'button', id: 'acct-have-invite', onclick: () => ctx.startInviteFlow?.({}) }, 'I have an invite code')),
     friendsBlock(() => ctx.rerender()),
@@ -170,6 +258,7 @@ function signedInView(rerender, deletable = false) {
     return out;
   }
   if (st?.kind === 'locked') { out.push(unlockForm(rerender)); return out; }
+  if (S.unlockSetupPending()) out.push(setupBlock(rerender));
   out.push(profilesBlock(rerender, deletable));
   out.push(detailsBlock(rerender));
   if (pushConfigured() && !pushEnabled()) {
@@ -239,15 +328,26 @@ const noPassword = () => infoCache?.user === S.syncState().username && infoCache
 /** Settings › Account: Google sign-in on/off and its passphrase. */
 function googleBlock(info, rerender) {
   if (!info.google && !googleConfigured()) return null;
-  const desc = info.google
-    ? 'On. Sign in with your Google account; a new device asks for your passphrase once.'
-    : 'Sign in with your Google account as well as your password. Your data stays end-to-end encrypted: a passphrase you choose unlocks it on new devices.';
+  const b = biometric();
+  const hasPrf = (info.passkeys || []).some((k) => k.prf);
+  const hasGp = info.passphrase !== false; // older servers don't say: assume one
+  const desc = !info.google
+    ? 'Sign in with your Google account as well as your password. Your data stays end-to-end encrypted: a passphrase you choose unlocks it on new devices.'
+    : hasPrf ? `On. Sign in with your Google account; a new device unlocks your data with ${b.name}${hasGp ? ' or your passphrase' : ''}.`
+      : hasGp ? 'On. Sign in with your Google account; a new device asks for your passphrase once.' : 'On. Sign in with your Google account.';
+  // The passphrase is a secondary, backup way to unlock (Face ID first).
+  const pass = !info.google ? null : h('div.acct-passphrase',
+    h('span.set-desc', hasGp ? `Passphrase: on, as a backup for devices that can’t use ${b.name}.` : `Passphrase: off. ${hasPrf ? `${cap(b.name)} unlocks your data on a new device.` : ''}`.trim()),
+    h('div.set-actions', hasGp
+      ? [h('button.btn.ghost.small', { type: 'button', id: 'acct-google-pass', onclick: () => openPassphrase({ info, onDone: rerender }) }, 'Change passphrase'),
+        h('button.btn.ghost.small', { type: 'button', id: 'acct-pass-remove', onclick: (e) => removePassphraseFlow(e.currentTarget, info, rerender) }, 'Remove passphrase')]
+      : h('button.btn.ghost.small', { type: 'button', id: 'acct-pass-add', onclick: () => openPassphrase({ info, onDone: rerender }) }, 'Add a passphrase')));
   return h('div.set-row.col.acct-block.acct-google',
     h('span.set-label', 'Google sign-in', passphraseInfo()),
     h('span.set-desc', desc),
+    pass,
     h('div.set-actions', info.google
-      ? [h('button.btn.secondary.small', { type: 'button', id: 'acct-google-pass', onclick: () => openPassphrase({ info, onDone: rerender }) }, 'Change passphrase'),
-        h('button.btn.ghost.small', { type: 'button', id: 'acct-google-remove', onclick: async (e) => {
+      ? [h('button.btn.ghost.small', { type: 'button', id: 'acct-google-remove', onclick: async (e) => {
           const b = e.currentTarget; // gone once the click event is over (after the await)
           if (info.hasPassword === false) { toast('Add a password first: without Google, it’s how you sign in.', { force: true, duration: 6000 }); return; }
           if (!(await confirmDialog('Remove Google sign-in?', 'You’ll sign in with your username and password (or a passkey). Your data isn’t changed.', { ok: 'Remove', danger: true }))) return;
@@ -258,6 +358,32 @@ function googleBlock(info, rerender) {
           rerender();
         } }, 'Remove Google sign-in')]
       : googleConfigured() ? h('button.btn.secondary.small', { type: 'button', id: 'acct-google-add', onclick: () => openPassphrase({ info, link: true, onDone: rerender }) }, 'Add Google sign-in') : null));
+}
+
+/** Remove the passphrase: only while a Face ID passkey can unlock (or a password), with a warning; proof as for changing it. */
+async function removePassphraseFlow(btn, info, rerender) {
+  const b = biometric();
+  if (!(info.passkeys || []).some((k) => k.prf) && info.hasPassword === false) {
+    toast(`Turn on ${b.name} sign-in first: without a passphrase, it’s how a new device unlocks your data.`, { force: true, duration: 6000 });
+    return;
+  }
+  if (!(await confirmDialog('Remove the passphrase?', `A new device then unlocks your data with ${b.name}${info.hasPassword === false ? '' : ' or your password'}. A device that can’t use ${b.name} needs your recovery key.`, { ok: 'Remove', danger: true }))) return;
+  const done = () => { toast('Passphrase removed', { force: true }); rerender(); };
+  if (S.canWrapWithoutSecret()) { if (await busy(btn, 'Removing…', null, async () => { await S.removePassphrase({}); return true; })) done(); return; }
+  if (info.hasPassword !== false) {
+    const password = await askPassword('Enter your password to remove the passphrase.');
+    if (!password) return;
+    if (await busy(btn, 'Removing…', null, async () => { await S.removePassphrase({ password }); return true; })) done();
+    return;
+  }
+  // No password: confirm with the linked Google account.
+  const gslot = h('div.acct-google-slot', { id: 'google-slot-confirm', hidden: true, 'data-google-slot': 'confirm' });
+  const sheet = openSheet({
+    title: 'Confirm it’s you', cls: 'acct',
+    content: [h('p.set-desc', 'Continue with Google to remove the passphrase.'), gslot],
+    footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel')],
+  });
+  mountGoogle(gslot, { onToken: async (t) => { await S.removePassphrase({ google: t }); sheet.close(); done(); } });
 }
 
 /** A small password prompt (resolves with the password, or null when cancelled). */
@@ -291,13 +417,16 @@ async function wrapModes(info) {
  * Choose a Google passphrase: link Google (link: then Continue with Google), change it, or set a new one after
  * the recovery key unlocked this device (reset). The data key is checked against this device's before wrapping.
  */
-async function openPassphrase({ info = infoCache?.info, link = false, reset = false, onDone = null } = {}) {
-  const modes = reset ? [] : await wrapModes(info);
+async function openPassphrase({ info = infoCache?.info, link = false, reset = false, setup = false, note = null, onDone = null } = {}) {
+  // setup: the step after "Use a passphrase instead" (or no PRF) for a Google account made without one; the data
+  // key is on this device (just created, or the unlock setup's local wrap), so nothing is asked to unlock it.
+  if (setup && !S.unlockSetupPending()) setup = false;
+  const modes = reset || (setup && (await S.hasLocalKey())) ? [] : await wrapModes(info);
   const pick = modes.length ? secretPicker(modes) : null;
   const pp = pwInput('New passphrase', 'new-password'), pp2 = pwInput('Confirm passphrase', 'new-password');
   const err = h('p.form-error', { role: 'alert' });
   // A Google-only account (no password) proves it with a fresh Google sign-in when it changes the passphrase.
-  const needGoogle = !link && !reset && info?.hasPassword === false && !S.canWrapWithoutSecret();
+  const needGoogle = !link && !reset && (setup ? info?.hasPassword !== true : info?.hasPassword === false) && !S.canWrapWithoutSecret();
   const btn = link || needGoogle ? null : h('button.btn.primary', { type: 'button' }, 'Save passphrase');
   let done = false;
   const check = () => {
@@ -317,9 +446,17 @@ async function openPassphrase({ info = infoCache?.info, link = false, reset = fa
   const intro = link
     ? 'Choose a passphrase, then continue with Google to link your Google account.'
     : reset ? 'You unlocked this device with your recovery key. Choose a new passphrase for signing in with Google on new devices.'
-      : 'Your new passphrase unlocks your data when you sign in with Google on a new device.';
+      : setup ? (note || 'A passphrase unlocks your data when you sign in with Google on a new device.')
+        : 'Your new passphrase unlocks your data when you sign in with Google on a new device.';
+  // Never an account whose only wrap is the recovery key, unless the person says so after a clear warning.
+  const skip = !setup ? null : h('button.btn.ghost', { type: 'button', id: 'acct-pass-skip', onclick: async () => {
+    const b = biometric();
+    if (!(await confirmDialog('Use only your recovery key?', `Without ${b.name} or a passphrase, a new device can unlock your data only with your recovery key. If you lose it, your data can’t be recovered. You can turn on ${b.name} or add a passphrase later in Settings › Account & sync.`, { ok: 'Use only the recovery key', danger: true }))) return;
+    await S.acceptRecoveryOnly();
+    done = true; sheet.close(); onDone?.();
+  } }, 'Skip');
   const sheet = openSheet({
-    title: link ? 'Add Google sign-in' : reset ? 'New passphrase' : 'Change passphrase', cls: 'acct',
+    title: link ? 'Add Google sign-in' : reset ? 'New passphrase' : setup ? 'Choose a passphrase' : (info && info.passphrase === false) ? 'Add a passphrase' : 'Change passphrase', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); btn?.click(); }, novalidate: true },
       h('p.set-desc', intro, passphraseInfo()),
       pick ? [h('p.field-hint', 'First, unlock your data on this device:'), pick.field, pick.links] : null,
@@ -327,8 +464,8 @@ async function openPassphrase({ info = infoCache?.info, link = false, reset = fa
       field('Confirm passphrase', pp2), err, gslot,
       link && !navigator.onLine ? h('p.set-desc', 'You’re offline. Linking Google needs a connection.') : null,
       h('button', { type: 'submit', hidden: true })),
-    footer: btn ? [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, reset ? 'Not now' : 'Cancel'), btn] : [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel')],
-    onClose: () => { if (!done && reset) onDone?.(); },
+    footer: setup ? [skip, btn].filter(Boolean) : btn ? [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, reset ? 'Not now' : 'Cancel'), btn] : [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel')],
+    onClose: () => { if (!done && (reset || setup)) onDone?.(); },
   });
   if (link || needGoogle) {
     mountGoogle(gslot, { onToken: async (t) => {
@@ -402,19 +539,34 @@ function detailsBlock(rerender) {
   const cached = infoCache && infoCache.user === user ? infoCache : null;
   const box = h('div.acct-details');
   const fill = (info) => {
-    const pk = h('div.set-row.col.acct-block',
-      h('span.set-label', 'Passkeys'),
-      h('span.set-desc', 'Sign in with Face ID, Touch ID or your device’s screen lock.'),
+    // Face ID first (#88): passkeys lead the account details.
+    const bio = biometric();
+    const prfCount = info.passkeys.filter((k) => k.prf).length;
+    const addBtn = S.passkeysSupported() ? h('button.btn.secondary.small', { type: 'button', id: 'acct-faceid-add', onclick: () => openAddPasskey(rerender) }, icon('key', { size: 16 }), 'Add a passkey') : null;
+    if (addBtn) S.platformAuthenticator().then((pa) => { if (pa) addBtn.replaceChildren(icon('key', { size: 16 }), bio.turnOn); });
+    const pk = h('div.set-row.col.acct-block.acct-passkeys',
+      h('span.set-label', bio.name === 'passkey' ? 'Passkeys' : `${bio.name} & passkeys`, faceIdInfo()),
+      h('span.set-desc', `Sign in and unlock your data with ${bio.name === 'passkey' ? 'Face ID, Touch ID or your device’s screen lock' : bio.name}.`),
       info.passkeys.length ? h('ul.acct-list', { role: 'list' }, info.passkeys.map((k) => h('li',
-        h('div.set-text', h('span', k.name), h('span.set-desc', `Added ${dateOf(k.createdAt)}${k.prf ? '' : ' · needs your password on a new device'}`)),
+        h('div.set-text', h('span', k.name), h('span.set-desc', `Added ${dateOf(k.createdAt)}${k.prf ? ' · unlocks your data' : info.hasPassword === false ? ' · a new device also needs your passphrase or recovery key' : ' · needs your password on a new device'}`)),
         h('button.btn.ghost.small', { type: 'button', 'aria-label': `Remove passkey ${k.name}`, onclick: async (e) => {
           const b = e.currentTarget; // gone once the click event is over (after the await)
-          if (!(await confirmDialog('Remove this passkey?', `“${k.name}” won’t sign in to your account any more.`, { ok: 'Remove', danger: true }))) return;
-          const ok = await busy(b, 'Removing…', null, async () => { await S.removePasskey(k.id); return true; });
+          // The last way to unlock besides the recovery key: say so plainly (the server refuses it otherwise).
+          const last = k.prf && prfCount === 1 && info.hasPassword === false && info.passphrase === false;
+          const lastText = `“${k.name}” is the only way besides your recovery key to unlock your data on a new device. Without it, a new device needs your recovery key; if you lose that too, your data can’t be recovered. Add a passphrase first to keep a backup.`;
+          if (!(await confirmDialog(last ? 'Remove your only passkey?' : 'Remove this passkey?', last ? lastText : `“${k.name}” won’t sign in to your account any more.`, { ok: last ? 'Remove anyway' : 'Remove', danger: true }))) return;
+          let ok = await busy(b, 'Removing…', null, async () => {
+            try { await S.removePasskey(k.id, { recoveryOnly: last }); } catch (x) {
+              if (x?.code !== 'LAST_UNLOCK') throw x;
+              if (!(await confirmDialog('Remove your only passkey?', lastText, { ok: 'Remove anyway', danger: true }))) return false;
+              await S.removePasskey(k.id, { recoveryOnly: true });
+            }
+            return true;
+          });
           if (ok) toast('Passkey removed', { force: true });
           rerender();
         } }, 'Remove')))) : null,
-      S.passkeysSupported() ? h('div.set-actions', h('button.btn.secondary.small', { type: 'button', onclick: () => openAddPasskey(rerender) }, icon('key', { size: 16 }), 'Add a passkey')) : null);
+      addBtn ? h('div.set-actions', addBtn) : null);
     const dv = h('div.set-row.col.acct-block',
       h('span.set-label', 'Signed-in devices'),
       h('ul.acct-list', { role: 'list' }, info.sessions.map((d) => h('li',
@@ -452,6 +604,7 @@ function unlockForm(rerender) {
     if (r) { rerender(); afterUnlock(r, hadGp); }
   } },
   h('span.set-desc', S.syncState().via === 'google' ? unlockText(modes) : `This passkey can’t unlock your data on this device by itself. Enter your ${SECRET_WORD[modes[0]]} once (or your recovery key).`),
+  faceIdUnlockBtn(err, (r) => { rerender(); afterSignIn({ created: false, error: r.error }); }, 'acct-unlock-faceid-inline'),
   pick.field, err, h('div.set-actions', btn, pick.links));
   return form;
 }
@@ -474,22 +627,33 @@ function openCreate({ inviteCode = '', onCancel = null } = {}) {
     h('p.set-desc.acct-google-done', 'Google sign-in is ready. Choose a passphrase: it unlocks your data when you sign in with Google on a new device.', passphraseInfo()),
     field('Passphrase', pp, `At least ${S.PASSPHRASE_MIN} characters. Use a passphrase you don’t use anywhere else; it never leaves this device.`), field('Confirm passphrase', pp2),
     h('button.link-btn', { type: 'button', onclick: () => usePassword() }, 'Use a password instead'));
+  // Face ID first (#88): with a platform authenticator, Google + Face ID replaces the passphrase (asked only as a fallback).
+  const bio = biometric();
+  let pa = false;
+  S.platformAuthenticator().then((v) => { pa = v; });
+  const faceFields = h('div.acct-face-fields', { hidden: true },
+    h('p.set-desc.acct-google-done', `Google sign-in is ready. Next, you’ll turn on ${bio.name}: it unlocks your data on your devices, so you don’t need a passphrase.`, faceIdInfo()),
+    h('button.link-btn', { type: 'button', id: 'acct-use-passphrase', onclick: () => { faceFields.hidden = true; ppFields.hidden = false; pp.focus(); } }, 'Use a passphrase instead'));
   let unmountG = () => {};
-  const usePassword = () => { google = null; ppFields.hidden = true; pwFields.hidden = false; unmountG = mountGoogle(gslot, { divider: true, onToken: useGoogle }); };
-  const useGoogle = (t) => { google = t; unmountG(); gslot.hidden = true; pwFields.hidden = true; ppFields.hidden = false; err.textContent = ''; pp.focus(); };
+  const usePassword = () => { google = null; ppFields.hidden = true; faceFields.hidden = true; pwFields.hidden = false; unmountG = mountGoogle(gslot, { divider: true, onToken: useGoogle }); };
+  const useGoogle = (t) => {
+    google = t; unmountG(); gslot.hidden = true; pwFields.hidden = true; err.textContent = '';
+    if (pa) { faceFields.hidden = false; ppFields.hidden = true; } else { ppFields.hidden = false; pp.focus(); }
+  };
   const submit = async () => {
     if (!user.value.trim()) { err.textContent = 'Choose a username.'; return; }
-    if (google) {
+    const faceFirst = !!google && !faceFields.hidden;
+    if (google && !faceFirst) {
       if (pp.value.length < S.PASSPHRASE_MIN) { err.textContent = `The passphrase needs at least ${S.PASSPHRASE_MIN} characters.`; return; }
       if (pp.value !== pp2.value) { err.textContent = 'The passphrases don’t match.'; return; }
-    } else {
+    } else if (!google) {
       if (pw.value.length < 10) { err.textContent = 'The password needs at least 10 characters.'; return; }
       if (pw.value !== pw2.value) { err.textContent = 'The passwords don’t match.'; return; }
     }
     if (reg && !reg.value.trim()) { err.textContent = 'Enter the server’s register key.'; return; }
     const viaGoogle = !!google;
     const r = await busy(btn, 'Creating…', err, () => (google
-      ? S.createAccountWithGoogle({ ...google, username: user.value, passphrase: pp.value, registerKey: reg ? reg.value : '', inviteCode })
+      ? S.createAccountWithGoogle({ ...google, username: user.value, passphrase: faceFirst ? null : pp.value, registerKey: reg ? reg.value : '', inviteCode })
       : S.createAccount({ username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode })));
     if (!r) {
       // The Google answer can be used once: a failed attempt (e.g. too slow) needs Google again.
@@ -498,7 +662,7 @@ function openCreate({ inviteCode = '', onCancel = null } = {}) {
     }
     created = true;
     sheet.close();
-    showRecovery(r.recovery, { google: viaGoogle });
+    showRecovery(r.recovery, { google: viaGoogle, setup: !!r.setup });
   };
   btn.onclick = submit;
   const sheet = openSheet({
@@ -506,7 +670,7 @@ function openCreate({ inviteCode = '', onCancel = null } = {}) {
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
       h('p.set-desc', 'Your data is encrypted on this device before it’s uploaded. Only your devices can read it.'),
       field('Username', user, '3–40 letters, digits, dots, dashes or underscores.'),
-      gslot, pwFields, ppFields,
+      gslot, pwFields, faceFields, ppFields,
       reg ? field('Register key', reg, 'The key of your server (the same one as for reminders).') : null,
       err, h('button', { type: 'submit', hidden: true })),
     footer: [h('span'), btn],
@@ -531,7 +695,7 @@ export const openCreateSheet = () => openCreate();
 export const openSignInSheet = () => openSignIn();
 
 /** The recovery key, shown once. Continuing needs the "I've saved it" box. */
-function showRecovery(text, { google = false } = {}) {
+function showRecovery(text, { google = false, setup = false } = {}) {
   const box = h('input', { type: 'checkbox', id: 'rec-saved' });
   const next = h('button.btn.primary', { type: 'button', disabled: true }, 'Continue');
   box.addEventListener('change', () => { next.disabled = !box.checked; });
@@ -540,23 +704,35 @@ function showRecovery(text, { google = false } = {}) {
     try { await navigator.clipboard.writeText(text); toast('Recovery key copied', { force: true }); } catch { toast('Couldn’t copy – select the key and copy it', { force: true }); }
   } }, icon('copy', { size: 16 }), 'Copy');
   let done = false;
-  next.onclick = () => { if (!box.checked) return; done = true; sheet.close(); afterSignIn({ created: true }); };
+  // A Google account made without a passphrase: Face ID is set up next (or a passphrase), before anything else.
+  const then = () => (setup ? openFaceIdSheet({ required: true, onDone: () => { faceIdDone = true; afterSignIn({ created: true }); } }) : afterSignIn({ created: true }));
+  next.onclick = () => { if (!box.checked) return; done = true; sheet.close(); then(); };
   const sheet = openSheet({
     title: 'Your recovery key', cls: 'acct',
     content: [
-      h('p.set-desc', `If you forget your ${google ? 'passphrase' : 'password'}, this key is the only way back into your data. Save it somewhere safe (a password manager, or on paper). It’s shown only now.`),
+      h('p.set-desc', setup
+        ? `If you can’t use ${biometric().name} or a passphrase, this key is the only way back into your data. Save it somewhere safe (a password manager, or on paper). It’s shown only now.`
+        : `If you forget your ${google ? 'passphrase' : 'password'}, this key is the only way back into your data. Save it somewhere safe (a password manager, or on paper). It’s shown only now.`),
       keyEl, h('div.set-actions', copy),
       h('label.check-row', { for: 'rec-saved' }, box, h('span', 'I’ve saved my recovery key')),
     ],
     footer: [h('span'), next],
-    onClose: () => { if (!done) setTimeout(() => afterSignIn({ created: true }), 300); },
+    onClose: () => { if (!done) setTimeout(then, 300); },
   });
 }
+let faceIdDone = false; // the unlock setup already offered Face ID in this sign-up: no second offer after the picker
 
 // First screen of a brand-new install: signing in replaces the untouched placeholder profile.
 let firstFlow = null;
 /** Open the sign-in sheet from the first screen; onDone({ offerPicker }) runs once the account is on this device. */
-export function openFirstSignIn({ onDone }) { firstFlow = { onDone }; openSignIn({ first: true }); }
+export function openFirstSignIn({ onDone, onInvite = null }) { firstFlow = { onDone }; openSignIn({ first: true, onInvite }); }
+/** The first screen's own "Sign in with Face ID". */
+export async function firstPasskeySignIn(btn, { onDone }) {
+  firstFlow = { onDone };
+  const r = await busy(btn, 'Waiting…', null, () => S.passkeySignIn());
+  if (!r) { firstFlow = null; return; }
+  if (r.needsUnlock) openUnlock(); else afterSignIn({ created: false, error: r.error });
+}
 /** The first screen was left another way (Get started): a later sign-in is an ordinary one. */
 export function cancelFirstSignIn() { firstFlow = null; stopFirstWait?.(); }
 /** Already signed in on a fresh install (e.g. after "Later" on the download dialog): continue the signed-in flow instead of asking again. */
@@ -568,7 +744,7 @@ export function offerSyncPicker() {
   if (candidates.length && S.canSyncProfiles()) openPicker(candidates, { preselect: false, onDone: () => ctx.rerender?.() });
 }
 
-function openSignIn({ username = '', first = false } = {}) {
+function openSignIn({ username = '', first = false, onInvite = null } = {}) {
   const user = h('input.input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: false, maxlength: 40, 'aria-label': 'Username', value: username, autofocus: !username });
   const pw = pwInput('Password');
   if (username) pw.setAttribute('autofocus', '');
@@ -590,15 +766,18 @@ function openSignIn({ username = '', first = false } = {}) {
   const sheet = openSheet({
     title: 'Sign in', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      gslot,
-      field('Username', user), field('Password', pw), err, hint,
-      first && S.passkeysSupported() ? h('button.btn.secondary', { type: 'button', onclick: async (e) => {
-        const r = await busy(e.currentTarget, 'Waiting for passkey…', err, () => S.passkeySignIn());
+      // Face ID first (#88), then Google, then username and password, then an invite.
+      S.passkeysSupported() ? h('button.btn.primary.acct-faceid.acct-faceid-big', { type: 'button', id: 'signin-faceid', onclick: async (e) => {
+        const r = await busy(e.currentTarget, 'Waiting…', err, () => S.passkeySignIn());
         if (!r) return;
         sheet.close();
         if (r.needsUnlock) openUnlock(); else afterSignIn({ created: false, error: r.error });
-      } }, icon('key', { size: 16 }), 'Sign in with passkey') : null,
+      } }, icon('key', { size: 16 }), biometric().signIn) : null,
+      S.passkeysSupported() ? h('p.google-or', h('span', 'or')) : null,
+      gslot,
+      field('Username', user), field('Password', pw), err, hint,
       h('button.link-btn', { type: 'button', onclick: () => { sheet.close(); openRecovery(user.value); } }, 'Forgot password? Use recovery key'),
+      ctx.startInviteFlow ? h('button.link-btn', { type: 'button', id: 'signin-invite', onclick: () => { sheet.close(); if (first) { firstFlow = null; onInvite ? onInvite() : ctx.startInviteFlow({}); } else ctx.startInviteFlow({}); } }, 'I have an invite') : null,
       h('button', { type: 'submit', hidden: true })),
     footer: [h('span'), btn],
   });
@@ -640,14 +819,16 @@ function openUnlock() {
     afterUnlock(r, hadGp);
   };
   btn.onclick = submit;
+  const faceBtn = faceIdUnlockBtn(err, (r) => { sheet.close(); afterSignIn({ created: false, error: r.error }); });
   const sheet = openSheet({
     title: 'Unlock your data', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      h('p.set-desc', unlockText(modes), modes[0] === 'passphrase' ? passphraseInfo() : null),
+      h('p.set-desc', unlockText(modes), faceBtn ? faceIdInfo() : modes[0] === 'passphrase' ? passphraseInfo() : null),
+      faceBtn, faceBtn ? h('p.google-or', h('span', 'or')) : null,
       pick.field, err, pick.links, h('button', { type: 'submit', hidden: true })),
     footer: [h('span'), btn],
   });
-  setTimeout(() => pick.focus(), 50);
+  if (faceBtn) setTimeout(() => faceBtn.focus(), 50); else setTimeout(() => pick.focus(), 50);
 }
 
 function openRecovery(username = '') {
@@ -691,7 +872,16 @@ function afterSignIn({ created, error = null }) {
   createdHook = null;
   const removed = first ? removePlaceholderProfile() : false;
   // A new account is offered a passkey in every flow (after the picker, before the first screen / wizard moves on).
-  const passkey = async () => { if (created && S.passkeysSupported()) await offerPasskey(); };
+  // Then "Turn on Face ID sign-in" after any sign-in on a device with a platform authenticator (once per account and
+  // device; not when a passkey already unlocked it, nor right after the unlock setup); a new account without one
+  // gets the plain passkey offer as before.
+  const setupDone = faceIdDone;
+  faceIdDone = false;
+  const passkey = async () => {
+    if (setupDone) return;
+    if (await shouldOfferFaceId()) { await new Promise((res) => openFaceIdSheet({ onDone: res })); return; }
+    if (created && S.passkeysSupported() && !S.unlockSetupPending()) await offerPasskey();
+  };
   if (first && !removed && getProfiles().length <= 1) { passkey().finally(() => { first.onDone({ offerPicker: true }); }); return; } // empty account: tour first
   const candidates = getProfiles().filter((p) => !S.isSynced(p.id) && readProfileForSync(p.id));
   let advanced = false; // runs once, whether the picker was finished or dismissed
@@ -819,19 +1009,21 @@ async function offerPasskey() {
   ctx.rerender?.();
 }
 
-function openAddPasskey(rerender) {
-  if (S.hasFlowKey()) {
+async function openAddPasskey(rerender) {
+  if (await S.hasLocalKey()) {
     S.addPasskey({}).then((r) => toast(r.prf ? 'Passkey added' : 'Passkey added. New devices will ask for your password once.', { force: true, duration: 6000 }))
       .catch((e) => toast(e.message, { force: true })).finally(() => rerender());
     return;
   }
-  const pw = pwInput('Password');
-  pw.setAttribute('autofocus', '');
+  // The new passkey's PRF wrap needs the data key: the password, or (an account made with Google) the passphrase or recovery key.
+  const info = infoCache?.info;
+  const modes = info?.hasPassword === false ? [...((await S.knowsPassphraseWrap()) ? ['passphrase'] : []), 'recovery'] : ['password', 'recovery'];
+  const pick = secretPicker(modes);
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, 'Add passkey');
   const submit = async () => {
-    if (!pw.value) { err.textContent = 'Enter your password.'; return; }
-    const r = await busy(btn, 'Adding…', err, () => S.addPasskey({ password: pw.value }));
+    if (pick.empty()) { err.textContent = `Enter your ${SECRET_WORD[pick.mode()]}.`; return; }
+    const r = await busy(btn, 'Adding…', err, () => S.addPasskey({ unlockWith: pick.get() }));
     if (!r) return;
     sheet.close();
     toast(r.prf ? 'Passkey added' : 'Passkey added. New devices will ask for your password once.', { force: true, duration: 6000 });
@@ -841,10 +1033,11 @@ function openAddPasskey(rerender) {
   const sheet = openSheet({
     title: 'Add a passkey', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      h('p.set-desc', 'Your password lets the new passkey unlock your encrypted data on other devices.'),
-      field('Password', pw), err, h('button', { type: 'submit', hidden: true })),
+      h('p.set-desc', `Your ${SECRET_WORD[modes[0]]} lets the new passkey unlock your encrypted data on other devices.`),
+      pick.field, pick.links, err, h('button', { type: 'submit', hidden: true })),
     footer: [h('span'), btn],
   });
+  setTimeout(() => pick.focus(), 50);
 }
 
 function openChangePassword() {
@@ -873,7 +1066,8 @@ function openChangePassword() {
 async function openSignOut() {
   const synced = S.syncedIds().map((id) => getProfiles().find((p) => p.id === id)?.name).filter(Boolean);
   const what = synced.length ? `${synced.join(', ')} ${synced.length === 1 ? 'is' : 'are'} in your account.` : '';
-  const keepNote = synced.length ? ' If you keep copies, edits you make to them while signed out (deleted tasks and other items too) sync to your account when you sign in again. Deleting a whole kept profile only removes it from this device.' : '';
+  const setupNote = S.unlockSetupPending() ? ` ${cap(biometric().name)} sign-in isn’t set up yet: after signing out, only your recovery key can unlock your data.` : '';
+  const keepNote = (synced.length ? ' If you keep copies, edits you make to them while signed out (deleted tasks and other items too) sync to your account when you sign in again. Deleting a whole kept profile only removes it from this device.' : '') + setupNote;
   let c = await choose('Sign out?', `${what} Your account isn’t changed.${keepNote}`.trim(), [
     { value: 'keep', label: 'Keep copies on this device', style: 'primary' },
     { value: 'remove', label: 'Remove from this device', style: 'danger' },

@@ -372,3 +372,95 @@ test('Google keys: a failing key fetch keeps using the stale list (up to an hour
   try { assert.equal((await login(u.sub)).status, 200, 'Google is down: the stale keys still verify'); } finally { jwksFail = false; jwksMaxAge = 3600; }
   assert.equal((await login(u.sub)).status, 200);
 });
+
+// ----- 1.25.0: Face ID first (SYNC.md › Face ID first) -----
+const addPrfPasskey = (accountId, { prf = true, id = rnd(32) } = {}) => db.prepare('INSERT INTO passkeys (id, account_id, alg, jwk, sign_count, wrapped_prf, name, created_at) VALUES (?1, ?2, -7, ?3, 0, ?4, ?5, ?6)')
+  .bind(id, accountId, '{}', prf ? rnd(60) : null, 'iPhone', Date.now()).run().then(() => id);
+async function createGoogleNoGp(u = newGoogleUser()) {
+  const g = await signed({ sub: u.sub });
+  const r = await send('POST', '/api/google/create', { body: { username: u.username, recAuth: u.recAuth, wrappedRec: u.wrappedRec, deviceName: 'iPhone', ...g }, key: REGISTER_KEY });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return { ...u, wrappedGp: null, ...r.body };
+}
+
+test('Face ID first: Google create without a passphrase wrap; login returns the PRF passkeys (only after Google)', async () => {
+  const u = await createGoogleNoGp();
+  const row = await db.prepare('SELECT * FROM accounts WHERE id = ?1').bind(u.accountId).first();
+  assert.equal(row.wrapped_gp, null, 'no passphrase wrap stored');
+  assert.ok(row.google_sub && row.wrapped_rec === u.wrappedRec);
+  // wrappedGp: null is accepted too; a malformed one is still refused.
+  const v = newGoogleUser();
+  assert.equal((await send('POST', '/api/google/create', { body: { username: v.username, recAuth: v.recAuth, wrappedRec: v.wrappedRec, wrappedGp: null, deviceName: 'x', ...(await signed({ sub: v.sub })) }, key: REGISTER_KEY })).status, 201);
+  assert.equal((await send('POST', '/api/google/create', { body: { username: 'badgp1', recAuth: rnd(32), wrappedRec: rnd(60), wrappedGp: 'xx', deviceName: 'x', ...(await signed({ sub: 'sub-badgp' })) }, key: REGISTER_KEY })).status, 400);
+  // Signing in with Google works without a passphrase wrap; no PRF passkey yet.
+  let r = await login(u.sub);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.wrappedGp, null);
+  assert.deepEqual(r.body.prfKeys, []);
+  // A PRF passkey (and one without PRF, which isn't listed).
+  const pid = await addPrfPasskey(u.accountId);
+  await addPrfPasskey(u.accountId, { prf: false });
+  r = await login(u.sub);
+  assert.equal(r.body.prfKeys.length, 1);
+  assert.equal(r.body.prfKeys[0].id, pid);
+  assert.equal(r.body.prfKeys[0].wrappedPrf.length, 80);
+  // Nothing about passkeys before authentication: a bad token / unknown account says nothing more.
+  const bad = await login('nobody-faceid');
+  assert.equal(bad.status, 401);
+  assert.equal(bad.body.prfKeys, undefined);
+  const info = await send('GET', '/api/account', { token: u.token });
+  assert.equal(info.body.passphrase, false);
+  assert.equal(info.body.passkeys.filter((p) => p.prf).length, 1);
+});
+
+test('Face ID first: removing the passphrase needs proof and a PRF passkey (or a password)', async () => {
+  const g = await createGoogle();
+  assert.equal((await send('GET', '/api/account', { token: g.token })).body.passphrase, true);
+  // No PRF passkey and no password: refused even in a fresh session.
+  let r = await send('DELETE', '/api/google/passphrase', { token: g.token, body: {} });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, 'LAST_UNLOCK');
+  const pid = await addPrfPasskey(g.accountId);
+  // An old session: needs a fresh Google token for the linked account.
+  await age(g.accountId);
+  assert.equal((await send('DELETE', '/api/google/passphrase', { token: g.token, body: {} })).status, 403, 'no proof');
+  assert.equal((await send('DELETE', '/api/google/passphrase', { token: g.token, body: { google: await signed({ sub: 'someone-else-2' }) } })).status, 403, 'another Google account');
+  r = await send('DELETE', '/api/google/passphrase', { token: g.token, body: { google: await signed({ sub: g.sub }) } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await db.prepare('SELECT wrapped_gp FROM accounts WHERE id = ?1').bind(g.accountId).first()).wrapped_gp, null);
+  assert.equal((await send('DELETE', '/api/google/passphrase', { token: g.token, body: { google: await signed({ sub: g.sub }) } })).status, 404, 'already gone');
+  // Google sign-in still works; the PRF passkey is how it unlocks.
+  const l = await login(g.sub);
+  assert.equal(l.status, 200);
+  assert.equal(l.body.prfKeys[0].id, pid);
+  // A fresh session skips the proof; a password account may remove it with its password.
+  const a = await createPassword();
+  const sub = 'sub-pw-' + crypto.randomUUID();
+  assert.equal((await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub })), wrappedGp: rnd(60) } })).status, 200);
+  await age(a.accountId);
+  assert.equal((await send('DELETE', '/api/google/passphrase', { token: a.token, body: { authKey: rnd(32) } })).status, 403, 'wrong password');
+  assert.equal((await send('DELETE', '/api/google/passphrase', { token: a.token, body: { authKey: a.authKey } })).status, 200, 'with the password');
+  const f = await createGoogle();
+  await addPrfPasskey(f.accountId);
+  assert.equal((await send('DELETE', '/api/google/passphrase', { token: f.token, body: {} })).status, 200, 'fresh session: no proof');
+});
+
+test('Face ID first: the last way to unlock (a PRF passkey) is only removed with recoveryOnly', async () => {
+  const u = await createGoogleNoGp();
+  const p1 = await addPrfPasskey(u.accountId);
+  const p2 = await addPrfPasskey(u.accountId);
+  const plain = await addPrfPasskey(u.accountId, { prf: false });
+  assert.equal((await send('DELETE', '/api/passkey/' + plain, { token: u.token })).status, 200, 'a passkey without PRF never unlocks: always removable');
+  assert.equal((await send('DELETE', '/api/passkey/' + p1, { token: u.token })).status, 200, 'another PRF passkey is left');
+  let r = await send('DELETE', '/api/passkey/' + p2, { token: u.token });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, 'LAST_UNLOCK');
+  assert.ok(await db.prepare('SELECT 1 FROM passkeys WHERE id = ?1').bind(p2).first(), 'still there');
+  r = await send('DELETE', '/api/passkey/' + p2 + '?recoveryOnly=1', { token: u.token });
+  assert.equal(r.status, 200, 'accepted with the warning');
+  assert.equal((await send('DELETE', '/api/passkey/' + p2, { token: u.token })).status, 404);
+  // An account with a passphrase (or a password) can remove its only PRF passkey.
+  const g = await createGoogle();
+  const gp = await addPrfPasskey(g.accountId);
+  assert.equal((await send('DELETE', '/api/passkey/' + gp, { token: g.token })).status, 200);
+});
