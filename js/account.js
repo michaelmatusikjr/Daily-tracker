@@ -89,9 +89,9 @@ async function busy(btn, label, errEl, fn) {
 
 // ---------------- The panel (Settings section and the Account sheet) ----------------
 /** Settings › Account. null when no server is set up (the app stays fully local). */
-export function accountSection() {
+export function accountSection({ deletable = false } = {}) {
   if (!S.accountsAvailable()) return null;
-  return h('section.set-group.acct-group', { id: 'set-account' }, h('h2.set-title', 'Account'), h('div.card.set-card.acct-card', accountPanel()));
+  return h('section.set-group.acct-group', { id: 'set-account' }, h('h2.set-title', 'Account'), h('div.card.set-card.acct-card', accountPanel({ deletable })));
 }
 
 /** "On this device only" label → this sheet. */
@@ -100,12 +100,12 @@ export function openAccountSheet() {
   return sheet;
 }
 
-function accountPanel({ onNavigate = null } = {}) {
+function accountPanel({ onNavigate = null, deletable = false } = {}) {
   const root = h('div.acct-panel');
   // Full render only when what's shown changes shape; otherwise just the status line (no refetch).
   const sig = () => { const s = S.syncState(); const st = S.syncStatus(); return JSON.stringify([S.hasAccount(), s.username, st?.kind === 'busy' ? 'ok' : st?.kind, s.synced, !!s.pulled, S.cantSyncNote(), getProfiles().map((p) => [p.id, p.name])]); };
   let last = null;
-  const render = () => { last = sig(); root.replaceChildren(...(S.hasAccount() ? signedInView(render) : signedOutView())); };
+  const render = () => { last = sig(); root.replaceChildren(...(S.hasAccount() ? signedInView(render, deletable) : signedOutView(deletable))); };
   render();
   // Keep the status fresh while it's on screen.
   const off = S.onSyncChange(() => {
@@ -121,9 +121,9 @@ function accountPanel({ onNavigate = null } = {}) {
   return root;
 }
 
-function signedOutView() {
+function signedOutView(deletable = false) {
   return [
-    h('div.set-row.col.acct-block', h('span.set-label', 'Profiles'), profileList(() => ctx.rerender(), { signedIn: false })),
+    h('div.set-row.col.acct-block', h('span.set-label', 'Profiles'), profileList(() => ctx.rerender(), { signedIn: false, deletable }), deletable ? profileFoot() : null),
     h('div.set-row.col',
       h('div.set-text',
         h('span.set-label', 'Sync across your devices', infoBtn('How sync works', ['An account keeps your profiles on a server so every device you sign in on shows the same data, and a lost phone loses nothing.', 'Your data is encrypted on your phone before it is uploaded: the server only holds scrambled data it can’t read. Your password (or recovery key) is what unlocks it, so keep your recovery key safe.', 'Creating an account on this server needs an invite from its owner. You can also use your own free server (Settings › Advanced).'])),
@@ -153,7 +153,7 @@ function cantSyncLine() {
   return t ? h('p.acct-cantsync', { role: 'status' }, t) : null;
 }
 
-function signedInView(rerender) {
+function signedInView(rerender, deletable = false) {
   const s = S.syncState();
   const st = S.syncStatus();
   const out = [];
@@ -166,11 +166,11 @@ function signedInView(rerender) {
       h('button.btn.primary.small', { type: 'button', onclick: () => openSignIn({ username: s.username }) }, 'Sign in again'),
       S.passkeysSupported() ? h('button.btn.secondary.small', { type: 'button', onclick: (e) => passkeyFlow(e.currentTarget) }, icon('key', { size: 16 }), 'Passkey') : null,
       h('button.btn.ghost.small', { type: 'button', onclick: () => openSignOut() }, 'Sign out')));
-    out.push(profilesBlock(rerender));
+    out.push(profilesBlock(rerender, deletable));
     return out;
   }
   if (st?.kind === 'locked') { out.push(unlockForm(rerender)); return out; }
-  out.push(profilesBlock(rerender));
+  out.push(profilesBlock(rerender, deletable));
   out.push(detailsBlock(rerender));
   if (pushConfigured() && !pushEnabled()) {
     out.push(h('div.set-row.col.acct-block',
@@ -218,11 +218,19 @@ export function profilesSection({ deletable = false } = {}) {
     deletable ? h('p.set-desc.pad', getProfiles().length < 2 ? 'Keep at least one profile, so this one can’t be deleted.' : 'Deleting a profile removes all of its tasks, habits, workouts, journal and settings. It can’t be recovered; export a backup first if you might need it.') : null));
 }
 
-function profilesBlock(rerender) {
-  const list = profileList(rerender);
+/** Add profile + the delete note, under the profile list on Settings › Account & sync (#87). */
+function profileFoot() {
+  return h('div.acct-prof-foot',
+    h('div.set-actions.pad', h('button.btn.secondary.small', { type: 'button', id: 'prof-add', onclick: () => openProfileEditor(null) }, icon('plus', { size: 16 }), 'Add profile')),
+    h('p.set-desc.pad', getProfiles().length < 2 ? 'Keep at least one profile, so this one can’t be deleted.' : 'Deleting a profile removes all of its tasks, habits, workouts, journal and settings. It can’t be recovered; export a backup first if you might need it.'));
+}
+
+function profilesBlock(rerender, deletable = false) {
+  const list = profileList(rerender, { deletable });
   const waiting = S.isSignedIn() && !S.syncState().locked && !S.syncState().pulled && getProfiles().some((p) => !S.isSynced(p.id));
   return h('div.set-row.col.acct-block', h('span.set-label', 'Profiles'), list,
-    waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s profiles to it.') : null);
+    waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s profiles to it.') : null,
+    deletable ? profileFoot() : null);
 }
 
 /** The last account details say this account has no password (made with Google). */

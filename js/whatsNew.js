@@ -22,6 +22,17 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '1.24.0', date: '2026-12-01',
+    items: [
+      { kind: 'feature', title: 'Sleep tracking', text: 'Turn it on in Settings › Journal & sleep. The first time you open the app each morning it asks “How did you sleep?” (1 to 5, and optionally when you fell asleep, woke up and how often you woke). Journal now has Entries and Stats, with your sleep for the last 14 days and your journaling streaks. The journal’s mood picker is gone.', snip: 'sleepCheckin' },
+      { kind: 'feature', title: 'Bible reading plan', text: 'Add a habit like “Bible reading” and the app offers a reading plan (Bible in a year, or Chronological). The habit gets a Plan button: tick each passage as you read it, and see how many days behind or ahead you are. “Show me tomorrow’s readings” lets you read ahead.', snip: 'biblePlan' },
+      { kind: 'feature', title: 'Choose your workout records', text: 'Settings › Workouts now lets you pick which strength bests to track (1-rep max, 3×5, 5×5 and more) and add any cardio distances and times you like. You can also check off several habits when you log a workout.', snip: 'workoutRecords' },
+      { kind: 'feature', title: 'A quick setup on a new phone', text: 'On a brand-new install, a short, skippable form asks about habit reminders, workout settings, week start and appearance before the welcome tour. Everything can still be changed in Settings.', snip: 'firstSetup' },
+    ],
+    fixes: [
+      'The month calendar now eases in and out smoothly, both when it opens and when it closes.',
+      'Profiles are no longer a separate Settings category; they moved into Account & sync.',
+    ] },
   { version: '1.23.1', date: '2026-12-01',
     items: [
       { kind: 'feature', title: 'Continue with Google', text: 'Sign in with your Google account as well as your username and password. Your data stays end-to-end encrypted: a passphrase you choose unlocks it on a new device, and your recovery key still works. Add it in Settings › Account & sync.', snip: 'googleSignIn' },
@@ -148,6 +159,16 @@ export const SNIPS = {
   habitColor: () => h('div.snip.snip-accent', { 'aria-hidden': 'true' },
     habitRow('🧘', 'Stretch', 'Every day', h('span.habit-check'), '#12ab34'),
     h('div.swatches', ['#0ea5e9', '#f43f5e', '#f59e0b'].map((c) => h('span.swatch', { style: { '--c': c } })), h('span.swatch.swatch-custom.snip-custom', { 'data-checked': 'true' }))),
+  sleepCheckin: () => h('div.snip.snip-sleep', { 'aria-hidden': 'true' },
+    h('div.sleep-rates', [['1', 'Awful'], ['2', 'Poor'], ['3', 'OK'], ['4', 'Good'], ['5', 'Great']].map(([n, w], i) => h(`span.sleep-rate${i === 3 ? '.snip-rate-on' : ''}`, h('span.sleep-num', n), h('span.sleep-word', w)))),
+    h('div.card.sleep-optional', h('div.set-row.sleep-row', h('span.set-label', 'Fell asleep around'), h('span.t', '10:45 PM')), h('div.set-row.sleep-row', h('span.set-label', 'Woke up'), h('span.t', '6:20 AM')))),
+  biblePlan: () => h('div.snip.snip-bible', { 'aria-hidden': 'true' },
+    h('div.bible-head', h('h3.bible-title', 'Bible reading'), h('span.tag.warn', '1 day behind')),
+    h('ul.card.bible-readings', [['Gen 4–6', true], ['Ps 1–3', false]].map(([t, on], i) => h('li.bible-reading', { style: { '--c': '#8b5cf6' } }, h(`span.habit-check${on ? '.done' : ''}${i === 1 ? '.snip-bible-tick' : ''}`, icon('check', { size: 22 })), h('span.bible-ref', t))))),
+  workoutRecords: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
+    h('div.card', ['1-rep max', '3×5 max', '5×5 max'].map((t, i) => h('div.set-check', { 'aria-checked': i === 2 ? 'false' : 'true' }, h(`span.set-box${i === 2 ? '.snip-box-on' : ''}`, i === 2 ? null : icon('check', { size: 16 })), h('span.set-label', t))))),
+  firstSetup: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
+    h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),

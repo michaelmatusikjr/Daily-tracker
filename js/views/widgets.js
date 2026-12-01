@@ -26,6 +26,13 @@ export function habitControl(hb, k, { big = false } = {}) {
   const anim = ctx.anim.has('h-' + hb.id);
   const style = { '--c': hb.color };
   const future = k > todayKey();
+  // A Bible reading-plan habit (#75): a plan button instead of the circle; ticking the passages completes the day.
+  if (hb.bible) {
+    return h(`button.bible-btn${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
+      type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-label': `${hb.name}: open the reading plan${done ? ' (done)' : ''}`,
+      onclick: () => ctx.openBiblePlan?.(hb.id, k),
+    }, done ? icon('check', { size: 16 }) : null, 'Plan');
+  }
   // A no-goal habit (#47): a plus sign in the circle that fills with the day's count. Tap = +1; press and hold = the − / + pad.
   if (isNoGoal(hb)) {
     const btn = h(`button.habit-check.nogoal${v > 0 ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {

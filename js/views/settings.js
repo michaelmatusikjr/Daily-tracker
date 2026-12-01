@@ -11,8 +11,10 @@ import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
 import { showOnboarding } from '../onboarding.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
-import { reminderStatus, reminderProblem, activeReminders, blockedHelp } from '../reminders.js';
-import { setWorkoutHabit, setWeatherUnits } from '../actions.js';
+import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
+import { setWorkoutHabits, setWeatherUnits } from '../actions.js';
+import { STRENGTH_BESTS, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
+import { CAPS } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
@@ -82,11 +84,10 @@ const CATS = [
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
   { id: 'weather', title: 'Weather', sub: 'Temperature unit', ic: 'cloud' },
   { id: 'workouts', title: 'Workouts', sub: 'Units, linked habit', ic: 'dumbbell' },
-  { id: 'journal', title: 'Journal & sleep', sub: 'Nothing to set yet', ic: 'book' },
+  { id: 'journal', title: 'Journal & sleep', sub: 'Sleep tracking, reminders', ic: 'book' },
 ];
 const CATS_2 = [
-  { id: 'account', title: 'Account & sync', sub: 'Sign in, devices, invites', ic: 'user' },
-  { id: 'profiles', title: 'Profiles', sub: 'Edit or delete a profile', ic: 'user' },
+  { id: 'account', title: 'Account & sync', sub: 'Sign in, profiles, invites', ic: 'user' },
   { id: 'data', title: 'Your data', sub: 'Backup, storage', ic: 'download' },
 ];
 const CAT_ADV = { id: 'advanced', title: 'Advanced', sub: 'Server, keys', ic: 'key' };
@@ -109,7 +110,7 @@ export function renderSettings(arg = null) {
   const nodes = sub === 'all' ? [
     ...secAccount(true), ...secGeneral(), ...secWeather(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
   ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(true), importFile })]
-    : { general: secGeneral, today: secToday, reminders: secReminders, weather: secWeather, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), profiles: secProfiles, data: secData, advanced: secAdvanced }[sub]();
+    : { general: secGeneral, today: secToday, reminders: secReminders, weather: secWeather, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
   root.append(...nodes.filter(Boolean));
   return root;
 }
@@ -224,32 +225,106 @@ function secWeather() {
     h('p.set-desc.pad', 'Approximate location is sent to the weather service (about 1 km for the forecast, about 100 m to look up the city name). Change the location from the pin on Today’s weather line.'))];
 }
 
+/** A multi-select row: a checkbox on the left, label + optional description (#83, #84). */
+function checkRow(label, desc, checked, onChange, attrs = {}) {
+  return h('button.set-check', { type: 'button', role: 'checkbox', 'aria-checked': String(checked), ...attrs, onclick: () => onChange(!checked) },
+    h('span.set-box', { 'aria-hidden': 'true' }, checked ? icon('check', { size: 16 }) : null),
+    h('span.set-text', h('span.set-label', label), desc ? h('span.set-desc', desc) : null));
+}
+
 function secWorkouts() {
   const st = getState();
   const set = st.settings;
-  // Workouts: units + optional habit link
-  const checkHabits = st.habits.filter((x) => !x.archived && x.goal.type === 'check');
-  const wh = set.workoutHabit || { habitId: null, filter: 'any' };
-  const linkedOk = checkHabits.some((x) => x.id === wh.habitId);
-  const habitSel = h('select.input', {
-    'aria-label': 'Habit to check off when you log a workout',
-    onchange: (e) => setWorkoutHabit(e.target.value || null),
-  }, h('option', { value: '', selected: !linkedOk }, 'None'), checkHabits.map((x) => h('option', { value: x.id, selected: x.id === wh.habitId }, habitText(x))));
+  const prefs = recordPrefs(st);
+  const wh = set.workoutHabit || { habitIds: [], filter: 'any' };
+  const rec = (patch) => setSetting('workoutRecords', { ...prefs, ...patch });
+  const unit = set.distanceUnit;
+  // --- cardio: distances and times the user adds ---
+  const distIn = h('input.input', { type: 'text', inputmode: 'decimal', id: 'rec-dist', placeholder: unit === 'km' ? 'e.g. 3 (km)' : 'e.g. 3 (mi)', 'aria-label': `Distance to track, in ${distLabel(unit)}` });
+  const timeIn = h('input.input', { type: 'text', id: 'rec-time', placeholder: 'e.g. 30 (minutes) or 1h', 'aria-label': 'Time to track' });
+  const distErr = h('p.form-error', { role: 'alert' });
+  const timeErr = h('p.form-error', { role: 'alert' });
+  const addDist = () => {
+    const v = parseFloat(String(distIn.value).replace(',', '.'));
+    if (!(v > 0) || v > CAPS.distance) { distErr.textContent = 'Enter a distance greater than 0.'; return; }
+    const km = Math.round(toKm(v, unit) * 1000) / 1000;
+    if (prefs.distances.some((d) => Math.abs(d - km) / km <= 0.01)) { distErr.textContent = 'That distance is already tracked.'; return; }
+    if (prefs.distances.length >= MAX_TRACKED) { distErr.textContent = `You can track up to ${MAX_TRACKED} distances.`; return; }
+    rec({ distances: [...prefs.distances, km] });
+  };
+  const addTime = () => {
+    const r = readTime(timeIn.value, 'cardio');
+    if (r.error || !(r.sec > 0)) { timeErr.textContent = r.error || 'Enter a time, like 30 or 1h15m.'; return; }
+    if (prefs.times.some((t) => Math.abs(t - r.sec) / r.sec <= 0.01)) { timeErr.textContent = 'That time is already tracked.'; return; }
+    if (prefs.times.length >= MAX_TRACKED) { timeErr.textContent = `You can track up to ${MAX_TRACKED} times.`; return; }
+    rec({ times: [...prefs.times, r.sec] });
+  };
+  const chip = (text, label, onRemove, attrs) => h('li.rec-chip', attrs, h('span', text), h('button.icon-btn', { type: 'button', 'aria-label': label, onclick: onRemove }, icon('x', { size: 14 })));
+  const checkHabits = st.habits.filter((x) => !x.archived && x.goal.type === 'check' && !x.bible);
+  const picked = new Set(wh.habitIds);
+  const setHabits = (ids) => setWorkoutHabits(ids, wh.filter);
   return [group('Workouts',
     row('Weight', null, segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], set.weightUnit, (v) => setSetting('weightUnit', v), { label: 'Weight unit', small: true })),
     row('Distance', null, segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], set.distanceUnit, (v) => setSetting('distanceUnit', v), { label: 'Distance unit', small: true })),
-    h('p.set-desc.pad', 'Each workout keeps the unit it was logged in; everything is shown converted to these units.'),
-    h('div.set-row.col',
-      h('div.set-text', h('span.set-label', 'Check off a habit when I log a workout', infoBtn('Check off a habit', ['Pick one of your check-off habits (for example “Exercise”). When you log a matching workout, that habit is checked for the day.', 'If you remove the workout, the check is removed too, unless you checked the habit yourself.'])),
-        h('span.set-desc', checkHabits.length ? 'Optional. Logging a matching workout checks the habit for that day; removing the workout un-checks it unless you checked it yourself.' : 'Optional. Create a check-off habit (e.g. “Exercise”) to use this.')),
-      habitSel,
-      linkedOk ? h('div.wrap-seg', segmented([{ value: 'any', label: 'Any workout' }, { value: 'strength', label: 'Strength' }, { value: 'bodyweight', label: 'Bodyweight' }, { value: 'cardio', label: 'Cardio' }], wh.filter,
-        (val) => setWorkoutHabit(wh.habitId, val), { label: 'Which workouts count', small: true })) : null,
-      h('p.field-hint', 'Only check-off habits can be linked. Changing the habit removes the old habit’s automatic checks; your own checks stay.')))];
+    h('p.set-desc.pad', 'Each workout keeps the unit it was logged in; everything is shown converted to these units.')),
+  group('Records to track',
+    h('div.set-row.col', { id: 'rec-strength' },
+      h('div.set-text', h('span.set-label', 'Strength', infoBtn('Strength records', ['Pick which bests you want to see for each lift. A 1-rep max is the heaviest weight you lifted for at least one rep. “3×5” is the heaviest weight you managed for 3 sets of at least 5 reps at that weight on one day, and so on.', 'Nothing is deleted when you turn one off: the workouts stay, and the record comes back if you turn it on again.'])),
+        h('span.set-desc', 'Choose any of these. Records show up on the exercise page and as a 🏆 when you beat one.')),
+      h('div.set-checks', STRENGTH_BESTS.map((b) => checkRow(b.label, b.id === '1rm' ? 'Heaviest weight for one rep' : `Heaviest weight for ${b.sets} sets of ${b.reps}+ reps`, prefs.strength.includes(b.id),
+        (on) => rec({ strength: STRENGTH_BESTS.map((x) => x.id).filter((id) => (id === b.id ? on : prefs.strength.includes(id))) }), { dataset: { best: b.id } })))),
+    h('div.set-row.col', { id: 'rec-dist-block' },
+      h('div.set-text', h('span.set-label', 'Cardio: best time for a distance', infoBtn('Distances', ['Your best time at each distance you track. A workout counts when its distance is within 2% of the distance (for example 3.1 mi counts as a 5K).'])),
+        h('span.set-desc', 'Add any distances you like.')),
+      h('ul.rec-chips', prefs.distances.map((km) => chip(distanceName(km, unit), `Stop tracking ${distanceName(km, unit)}`, () => rec({ distances: prefs.distances.filter((x) => x !== km) }), { dataset: { km: String(km) } }))),
+      h('div.inline-form', distIn, h('button.btn.secondary', { type: 'button', id: 'rec-dist-add', onclick: addDist }, icon('plus', { size: 16 }), 'Add')), distErr),
+    h('div.set-row.col', { id: 'rec-time-block' },
+      h('div.set-text', h('span.set-label', 'Cardio: best distance for a time', infoBtn('Times', ['Your farthest distance in each time you track, like 30 minutes. A workout counts when its time is within 2% of the time.'])),
+        h('span.set-desc', 'Add any times you like (none by default).')),
+      h('ul.rec-chips', prefs.times.map((sec) => chip(describeTime(sec), `Stop tracking ${describeTime(sec)}`, () => rec({ times: prefs.times.filter((x) => x !== sec) }), { dataset: { sec: String(sec) } }))),
+      h('div.inline-form', timeIn, h('button.btn.secondary', { type: 'button', id: 'rec-time-add', onclick: addTime }, icon('plus', { size: 16 }), 'Add')), timeErr)),
+  group('Check off habits',
+    h('div.set-row.col', { id: 'wh-block' },
+      h('div.set-text', h('span.set-label', 'When I log a workout, check off', infoBtn('Check off habits', ['Tick any of your check-off habits (for example “Exercise” or “Move”). When you log a matching workout, every ticked habit is checked for that day.', 'If you remove the workout, the checks are removed too, unless you checked a habit yourself. Un-ticking a habit removes the checks the workout made for it.'])),
+        h('span.set-desc', checkHabits.length ? 'Optional. Tick as many as you like.' : 'Optional. Create a check-off habit (e.g. “Exercise”) to use this.')),
+      checkHabits.length ? h('div.set-checks', checkHabits.map((x) => checkRow(habitText(x), null, picked.has(x.id),
+        (on) => setHabits(on ? [...wh.habitIds, x.id] : wh.habitIds.filter((i) => i !== x.id)), { dataset: { habit: x.id } }))) : null,
+      wh.habitIds.length ? h('div.wrap-seg', segmented([{ value: 'any', label: 'Any workout' }, { value: 'strength', label: 'Strength' }, { value: 'bodyweight', label: 'Bodyweight' }, { value: 'cardio', label: 'Cardio' }], wh.filter,
+        (val) => setWorkoutHabits(wh.habitIds, val), { label: 'Which workouts count', small: true })) : null,
+      h('p.field-hint', 'Only check-off habits can be linked.')))];
 }
 
 function secJournal() {
-  return [h('div.card.set-note-card', 'The journal and sleep tracking have no settings of their own yet. When they do, they’ll appear here.')];
+  const set = getState().settings;
+  const sl = set.sleep;
+  const patch = (p) => setSetting('sleep', { ...sl, ...p });
+  const timeInput = (id, label, value, onSet) => h('input.input', {
+    type: 'time', id, value, 'aria-label': label,
+    onchange: (e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) onSet(e.target.value); else e.target.value = value; },
+  });
+  const infoRow = (label, info, desc, control) => h('div.set-row', h('div.set-text', h('span.set-label', label, info), desc ? h('span.set-desc', desc) : null), control);
+  const remind = (key, label, desc) => {
+    const r = sl[key];
+    const turn = async (on) => {
+      patch({ [key]: { ...r, on } });
+      if (on) await ensureReminderPermission();
+      reschedule();
+    };
+    return [
+      row(label, desc, toggle(r.on, label, turn)),
+      r.on ? row('Time', null, timeInput(`set-${key}-time`, `${label} time`, r.time, (t) => { patch({ [key]: { ...r, time: t } }); reschedule(); })) : null,
+    ];
+  };
+  return [
+    group('Sleep',
+      infoRow('Track my sleep', infoBtn('Sleep tracking', ['Turns on a short morning check-in: “How did you sleep?” with a 1 to 5 rating, and optionally when you fell asleep, when you woke up and how often you woke in the night.', 'Every part is optional. Journal › Stats shows how your sleep has been.']),
+        'Off by default. Asks “How did you sleep?” the first time you open the app each morning.', toggle(sl.on, 'Track my sleep', (on) => patch({ on }))),
+      sl.on ? row('Ask after', 'The check-in shows on the first open after this time. “Later” asks again next time you open the app; “Skip today” skips the day.', timeInput('set-sleep-ask', 'Ask after', sl.askTime, (t) => patch({ askTime: t }))) : null),
+    group('Daily reminders',
+      ...(sl.on ? remind('sleepReminder', 'Remind me to record my sleep', 'A notification each morning if you haven’t recorded last night yet.') : []),
+      ...remind('journalReminder', 'Remind me to journal', 'A notification each day if you haven’t written an entry yet.'),
+      h('p.set-desc.pad', 'Like other reminders, these need notifications turned on (Settings › Reminders).')),
+  ];
 }
 
 function secReminders() {
@@ -301,12 +376,9 @@ function reminderHowItWorks() {
 }
 
 function secAccount(all) {
-  if (all) return [accountSection() || profilesSection()];
-  return [accountSection() || h('div.card.set-note-card', 'No account server is set up on this device, so everything stays on this device. To sync, you need an invite from a server’s owner, or your own free server (Settings › Advanced › Use your own server).')];
-}
-
-function secProfiles() {
-  return [profilesSection({ deletable: true })];
+  if (all) return [accountSection({ deletable: true }) || profilesSection({ deletable: true })];
+  // Profiles live here too (#87): with an account server they are inside the Account card, without one in their own card.
+  return [accountSection({ deletable: true }) || profilesSection({ deletable: true })];
 }
 
 function secData() {
@@ -552,7 +624,7 @@ async function resetAll() {
   if (!(await confirmDialog(`Reset ${name}’s data?`, `This deletes ${name}’s tasks, habits, workouts and journal ${where}. Other profiles are kept.`, { ok: 'Yes, continue', danger: true }))) return;
   if (!(await confirmDialog('Are you absolutely sure?', 'This cannot be undone. Consider exporting a backup first.', { ok: 'Delete everything', danger: true }))) return;
   const fresh = defaultState();
-  fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: { habitId: null, filter: 'any' } };
+  fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: { habitIds: [], filter: 'any' } };
   const pid = getActiveProfile().id;
   // A copy kept from an account (signed out): the reset is local only, so it must never be resumed
   // against its preserved shadow (that would tombstone everything in the account).

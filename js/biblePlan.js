@@ -1,0 +1,122 @@
+// Bible reading-plan habit UI (#75): the setup sheet ("Add a reading plan to …?") and the plan sheet that the habit's plan button opens.
+import { h, openSheet, segmented } from './ui.js';
+import { icon } from './icons.js';
+import { getState, subscribe } from './store.js';
+import { todayKey, fmtDateShort, fmt } from './dates.js';
+import { PLANS, planById, formatReading } from './biblePlans.js';
+import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, PLAN_DAYS } from './bibleLogic.js';
+import { toggleBibleReading, saveBibleSettings } from './actions.js';
+import { ctx } from './ctx.js';
+
+const dateLabel = (k) => fmt(k, { month: 'short', day: 'numeric', year: 'numeric' });
+
+/**
+ * Setup / settings sheet: which plan, the start date and what counts as done.
+ * onSave({ plan, start, mode }) runs on "Add plan"/"Save"; onSkip on "No thanks" (new plans only).
+ */
+export function openBibleSetup({ name, initial = null, onSave, onSkip = null }) {
+  const cur = { plan: initial?.plan || PLANS[0].id, start: initial?.start || todayKey(), mode: initial?.mode || 'any' };
+  const editing = !!initial;
+  const planList = h('div.bible-plans.card', { role: 'radiogroup', 'aria-label': 'Reading plan' });
+  const drawPlans = () => planList.replaceChildren(...PLANS.map((p) => h('button.bible-plan-row', {
+    type: 'button', role: 'radio', 'aria-checked': String(cur.plan === p.id), dataset: { plan: p.id },
+    onclick: () => { cur.plan = p.id; drawPlans(); },
+  }, h('span.radio', { 'aria-hidden': 'true' }), h('span.set-text', h('span.set-label', p.name), h('span.set-desc', p.description)))));
+  drawPlans();
+  const start = h('input.input', { type: 'date', id: 'bible-start', value: cur.start, 'aria-label': 'Start date', onchange: (e) => { if (e.target.value) cur.start = e.target.value; else e.target.value = cur.start; } });
+  const mode = segmented([{ value: 'any', label: 'Any Bible reading' }, { value: 'plan', label: 'Day’s readings done' }], cur.mode, (v) => { cur.mode = v; }, { label: 'The habit counts as done when' });
+  const save = () => { sheet.close(); onSave({ ...cur }); };
+  const sheet = openSheet({
+    title: editing ? 'Reading plan' : `Add a reading plan to “${name}”?`, cls: 'bible-setup',
+    content: h('div.form',
+      editing ? null : h('p.set-desc', 'The habit gets a plan button instead of a circle. You can skip this and keep a plain habit.'),
+      planList,
+      h('div.field', h('label.lb', { for: 'bible-start' }, 'Start date'), start),
+      h('div.field', h('span.lb', 'The habit counts as done when'), mode)),
+    footer: [
+      editing ? h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel') : h('button.btn.ghost', { type: 'button', id: 'bible-skip', onclick: () => { sheet.close(); onSkip?.(); } }, 'No thanks'),
+      h('button.btn.primary', { type: 'button', id: 'bible-add', onclick: save }, editing ? 'Save' : 'Add plan'),
+    ],
+  });
+  return sheet;
+}
+
+/**
+ * The plan day the sheet opens on: the first unfinished day, or, once the habit is done for the day with whole plan days,
+ * the latest of those days (so the ticks you just made stay in view; "Show me tomorrow's readings" goes on from there).
+ * A started but unfinished day always wins (it shows its ticked passages).
+ */
+function baseDay(bible, prog, s, k) {
+  const cur = prog[s.cursor];
+  if (s.finished) return PLAN_DAYS;
+  if (cur && cur.some(Boolean)) return s.cursor;
+  let last = 0;
+  for (const n of Object.keys(prog)) if (completedOn(prog, bible.plan, Number(n)) === k) last = Math.max(last, Number(n));
+  return last || s.cursor;
+}
+
+/** The plan sheet: today's readings (each passage its own line with the habit check marker), behind-by-N, "Show me tomorrow's readings". */
+export function openBiblePlan(hid, k = todayKey()) {
+  const first = getState().habits.find((x) => x.id === hid);
+  if (!first?.bible) return null;
+  let shown = null; // the plan day on screen; null = the day the plan is on (see baseDay)
+  const body = h('div.bible-sheet');
+  const render = () => {
+    const st = getState();
+    const hb = st.habits.find((x) => x.id === hid);
+    if (!hb?.bible) { sheet.close(); return; }
+    const plan = planById(hb.bible.plan);
+    const prog = st.bible[hid] || {};
+    const s = planStatus(hb.bible, prog, k);
+    const base = baseDay(hb.bible, prog, s, k);
+    const n = Math.min(PLAN_DAYS, shown ?? base);
+    const ahead = n > base;
+    const can = k <= todayKey();
+    const tag = s.behind > 0 ? h('span.tag.warn', behindText(s.behind)) : s.ahead > 0 ? h('span.tag.ok', aheadText(s.ahead)) : null;
+    const endLine = s.finished ? 'Plan complete' : `Ends ${dateLabel(s.endDate)}${s.endDate !== s.onTimeEnd ? ` (was ${fmtDateShort(s.onTimeEnd)}${s.endDate.slice(0, 4) !== s.onTimeEnd.slice(0, 4) ? ', ' + s.onTimeEnd.slice(0, 4) : ''})` : ''}`;
+    const nodes = [
+      h('div.bible-head', h('h3.bible-title', hb.name), tag),
+      h('p.set-desc.bible-meta', `${plan.name} · ${s.finished ? `All ${PLAN_DAYS} days read` : `Day ${n} of ${PLAN_DAYS}`} · ${endLine}`),
+    ];
+    if (s.notStarted) nodes.push(h('p.set-desc', `The plan starts ${dateLabel(hb.bible.start)}. You can read ahead now.`));
+    {
+      if (s.finished) nodes.push(h('div.bible-note', 'You have read the whole plan. Well done!'));
+      else {
+        const readings = readingsOf(hb.bible.plan, n);
+        const ticks = dayTicks(prog, hb.bible.plan, n);
+        nodes.push(h('div.sec', h('span', ahead ? `Day ${n} readings (ahead)` : `Day ${n} readings`)));
+        nodes.push(h('ul.card.bible-readings', { 'aria-label': `Day ${n} readings` }, readings.map((r, i) => {
+          const done = !!ticks[i];
+          const label = formatReading(r);
+          return h('li.bible-reading', { dataset: { idx: String(i) }, style: { '--c': hb.color } },
+            h(`button.habit-check${done ? '.done' : ''}`, {
+              type: 'button', 'aria-pressed': String(done), disabled: !can, 'data-fk': 'br-' + i,
+              'aria-label': done ? `${label}: read. Tap to undo` : `Mark ${label} read`,
+              onclick: () => toggleBibleReading(hid, n, i, k),
+            }, icon('check', { size: 22 })),
+            h('span.bible-ref', label));
+        })));
+        const left = ticks.filter((t) => !t).length;
+        if (!ahead && left) {
+          nodes.push(h('p.bible-note', hb.bible.mode === 'plan'
+            ? `Finish ${left === readings.length ? 'all ' + readings.length : 'the last ' + left} to complete ${k === todayKey() ? 'today' : 'that day'}${s.behind > 0 ? ' and catch up' : ''}. Skipped days stay missed.`
+            : 'Any reading counts for the habit; tick the passages as you read them. Skipped days stay missed.'));
+        }
+      }
+    }
+    nodes.push(h('div.bible-actions',
+      ahead ? h('button.btn.secondary', { type: 'button', id: 'bible-today', onclick: () => { shown = null; render(); } }, 'Back to today’s readings') : null,
+      !s.finished && n < PLAN_DAYS ? h('button.btn.secondary', { type: 'button', id: 'bible-tomorrow', onclick: () => { shown = n + 1; render(); } }, 'Show me tomorrow’s readings') : null,
+      h('button.btn.ghost', { type: 'button', id: 'bible-settings', onclick: () => openBibleSetup({ name: hb.name, initial: hb.bible, onSave: (b) => saveBibleSettings(hid, b) }) }, icon('edit', { size: 16 }), 'Plan settings')));
+    body.replaceChildren(...nodes);
+  };
+  const sheet = openSheet({
+    title: 'Bible reading', cls: 'bible-plan', content: body,
+    footer: [h('span'), h('button.btn.primary', { type: 'button', id: 'bible-done', onclick: () => sheet.close() }, 'Done')],
+    onClose: () => off(),
+  });
+  const off = subscribe(() => { if (body.isConnected) render(); });
+  render();
+  return sheet;
+}
+ctx.openBiblePlan = (id, k) => openBiblePlan(id, k);

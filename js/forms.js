@@ -6,7 +6,10 @@ import { icon } from './icons.js';
 import { getState, update, uid } from './store.js';
 import { ctx } from './ctx.js';
 import { parseQuick } from './parse.js';
-import { saveTask, deleteTask, saveHabit } from './actions.js';
+import { saveTask, deleteTask, saveHabit, saveBibleSettings } from './actions.js';
+import { looksLikeBibleReading } from './bibleLogic.js';
+import { openBibleSetup } from './biblePlan.js';
+import { planById } from './biblePlans.js';
 import { PRIORITIES, taskDefaultReminder } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
@@ -661,11 +664,25 @@ export function openHabitForm(habit) {
     if (warnActive()) ensureReminderPermission().then(habitNotice.refresh);
   });
   const err = h('p.form-error', { role: 'alert' });
+  // A Bible reading-plan habit (#75): its plan is changed in the plan sheet; here it can be opened or taken off.
+  let keepBible = !!habit?.bible;
+  const bibleField = habit?.bible ? (() => {
+    const box = h('div.bible-form-row');
+    const draw = () => box.replaceChildren(keepBible
+      ? h('div.set-row', h('div.set-text', h('span.set-label', planById(habit.bible.plan)?.name || 'Reading plan'), h('span.set-desc', 'This habit has a plan button instead of a circle.')),
+        h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'bible-form-settings', onclick: () => openBibleSetup({ name: habit.name, initial: habit.bible, onSave: (b) => saveBibleSettings(habit.id, b) }) }, 'Plan settings'),
+          h('button.btn.danger-ghost.small', { type: 'button', id: 'bible-form-remove', onclick: () => { keepBible = false; draw(); } }, 'Remove plan')))
+      : h('p.set-desc', 'The plan will be removed when you save; the habit becomes a plain check-off habit. Your reading progress is kept.',
+        h('button.link-btn', { type: 'button', onclick: () => { keepBible = true; draw(); } }, ' Keep it')));
+    draw();
+    return groupField('Reading plan', box);
+  })() : null;
   const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
     h('div.habit-name-row', preview, field('Name', name)),
+    bibleField,
     groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), h('div.icon-adjust-row', adjustBtn, imageToggle), imgRow, imagePanel)),
     groupField('Color', colors),
     schedField,
@@ -697,8 +714,11 @@ export function openHabitForm(habit) {
     }
     if ((data.target && warnActive()) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     if (!isNew) data.id = habit.id;
-    saveHabit(data);
+    if (keepBible && habit?.bible) data.bible = habit.bible;
+    const savedId = saveHabit(data);
     sheet.close();
+    // A new habit that looks like Bible reading: offer a reading plan (#75).
+    if (isNew && looksLikeBibleReading(n)) setTimeout(() => openBibleSetup({ name: n, onSave: (b) => saveBibleSettings(savedId, b) }), 320);
   }
 
   const footer = [h('span'), h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Create habit' : 'Save')];

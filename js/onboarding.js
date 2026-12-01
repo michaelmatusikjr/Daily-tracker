@@ -8,19 +8,21 @@ import { accountsAvailable, hasAccount } from './sync.js';
 import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker, mountFirstGoogle } from './account.js';
 import { ctx } from './ctx.js';
 import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js';
+import { runFirstSetup } from './firstRun.js';
 
 /**
  * App start with nothing onboarded: a brand-new install (only the untouched placeholder profile) first
  * asks whether to sign in to an account; everything else goes straight to the tour.
  */
 export function startFirstRun() {
-  if (!(isFreshInstall() && accountsAvailable())) { showOnboarding(); return; }
+  if (!(isFreshInstall() && accountsAvailable())) { runFirstSetup(() => showOnboarding()); return; }
   if (document.querySelector('.onboarding')) return;
   const finish = ({ offerPicker }) => {
     document.querySelector('.ob-first')?.remove();
     document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts').forEach((el) => el.removeAttribute('inert'));
     ctx.rerender?.();
-    if (!getState().settings.onboarded) showOnboarding({ onFinish: offerPicker ? offerSyncPicker : null });
+    // The short setup form (#85) comes first; it is skipped for a profile that already has data (a sign-in that downloaded profiles).
+    if (!getState().settings.onboarded) runFirstSetup(() => showOnboarding({ onFinish: offerPicker ? offerSyncPicker : null }));
   };
   // Signed in already (a postponed download): never ask again, continue the signed-in flow.
   if (hasAccount()) { resumeFirstSignIn({ onDone: finish }); return; }
@@ -36,7 +38,7 @@ export function startFirstRun() {
   const start = h('button.btn.ghost.ob-choice.ob-small', { type: 'button', id: 'ob-device-only', onclick: async () => {
     const ok = await confirmDialog('Use without an account?', 'Your data will live only on this phone: if you lose or reset the phone, it is gone. Reminders only arrive while the app is open or was used recently; closed-app reminders are off. You can sign in or make an account later in Settings.', { ok: 'Use without an account' });
     if (!ok) return;
-    cancelFirstSignIn(); close(); showOnboarding();
+    cancelFirstSignIn(); close(); runFirstSetup(() => showOnboarding());
   } }, 'Use without an account');
   const gslot = h('div.ob-google-slot', { id: 'google-slot-first', hidden: true, 'data-google-slot': 'first' });
   const root = h('div.onboarding.ob-first', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to Daily Tracker' },
@@ -70,7 +72,7 @@ export function startInviteFlow({ code = '', start = null } = {}) {
   if (!accountsAvailable() || document.querySelector('.ob-setup')) return;
   const after = ({ offerPicker = false } = {}) => {
     ctx.rerender?.();
-    if (!getState().settings.onboarded) showOnboarding({ onFinish: offerPicker ? offerSyncPicker : null });
+    if (!getState().settings.onboarded) runFirstSetup(() => showOnboarding({ onFinish: offerPicker ? offerSyncPicker : null }));
     else if (offerPicker) offerSyncPicker();
   };
   const go = () => openSetupWizard({ code, start, onDone: after });

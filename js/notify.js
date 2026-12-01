@@ -3,7 +3,7 @@
 // push server (js/push.js) the same occurrences are sent from the server instead.
 import { getProfiles, readProfileState } from './store.js';
 import { todayKey, addDays, dateAt, fmtTime, timeToMin, minToTime } from './dates.js';
-import { tasksOn, isTaskDone, activeHabits, isDueOn, habitVal, habitWarns, reminderText } from './logic.js';
+import { tasksOn, isTaskDone, activeHabits, isDueOn, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
 import { habitText } from './habitIcon.js';
 import { pushCoversReminders, deepLink, hideTextOn, HIDDEN_TITLE, HIDDEN_BODY } from './push.js';
 
@@ -55,11 +55,17 @@ export function reminderOccurrences(from, until, { profiles = getProfiles() } = 
     if (!st || !st.settings.notifications) continue;
     const fmt = st.settings.timeFormat;
     const pname = multi ? profile.name : '';
-    const add = (key, at, text, k, stillDue) => {
+    const add = (key, at, text, k, stillDue, url = null) => {
       if (at < from || at > until) return;
-      out.push({ key: `${profile.id}:${key}`, at, title: text.title, body: text.body, url: deepLink(key[0] === 't' ? 'task' : 'habit', profile.id, key.split(':')[1], k), profileId: profile.id, stillDue });
+      out.push({ key: `${profile.id}:${key}`, at, title: text.title, body: text.body, url: url || deepLink(key[0] === 't' ? 'task' : 'habit', profile.id, key.split(':')[1], k), profileId: profile.id, stillDue });
     };
+    const daily = dailyReminders(st, pname);
     for (const k of days) {
+      // Daily sleep / journal reminders (#53): skipped on days the entry already exists.
+      for (const d of daily) {
+        if (d.done(st, k)) continue;
+        add(`dr:${d.id}:${k}`, dateAt(k, d.time).getTime(), { title: d.title, body: d.body }, k, (s2) => !d.done(s2, k), './#journal');
+      }
       for (const t of tasksOn(st, k)) {
         const timedRem = !!t.time && t.reminder !== null;
         if ((!timedRem && !(!t.time && t.reminderAt)) || isTaskDone(t, k) || t.missedDates?.[k]) continue;
