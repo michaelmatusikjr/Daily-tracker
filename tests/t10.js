@@ -77,7 +77,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert(i && i.profiles.length === 1 && i.profiles[0].introPending === true, 'P1 legacy data became the first profile');
     assert(await S(p, () => localStorage.getItem('dailyTracker:data')) === null, 'P1 legacy key moved (removed)');
     const st = await stored(p);
-    assert(st.version === 11 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
+    assert(st.version === 12 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
     assert(await S(p, () => document.documentElement.dataset.theme) === 'dark', 'P1 theme kept');
     assert((await p.textContent('.sheet-title')) === 'Who’s this?', 'P1 friendly intro sheet on first open');
     await p.screenshot({ path: SP + '/p-intro.png' });
@@ -291,7 +291,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const hv = async (d) => { const s = await stored(p); return [s.logs.hx?.[d] || 0, !!s.autoHabit.hx?.[d]]; };
     await go(p, '#settings/all');
     await p.click('.set-pick[data-habit="hx"]'); await p.waitForTimeout(200);
-    assert(JSON.stringify((await stored(p)).settings.workoutHabit.habitIds) === '["hx"]', 'L0 link set in Settings');
+    assert((await stored(p)).settings.workoutHabit.habitId === 'hx', 'L0 link set in Settings');
     await logWorkout(p, { name: 'Walk', time: '20' });
     assert(JSON.stringify(await hv('2026-11-12')) === '[1,true]', 'L1 logging checks the habit (auto)');
     await p.click('.wo-entry .wo-del >> nth=0'); await p.waitForTimeout(200);
@@ -321,12 +321,12 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.evaluate(async () => (await import('./js/actions.js')).setHabitValue('hx', '2026-11-05', 0));
     assert(JSON.stringify(await hv('2026-11-05')) === '[0,false]', 'L8 manual uncheck clears the auto marker');
     // Filter: cardio only → strength doesn't check
-    await go(p, '#settings/all'); await p.click('.segmented button:has-text("Cardio")'); await p.waitForTimeout(200);
+    await go(p, '#settings/all'); await p.click('#wh-block .set-pick[data-type="strength"]'); await p.waitForTimeout(200); await p.click('#wh-block .set-pick[data-type="bodyweight"]'); await p.waitForTimeout(200);
     await logWorkout(p, { name: 'Plank', time: '30', date: '2026-11-02' });
     assert(JSON.stringify(await hv('2026-11-02')) === '[0,false]', 'L9 Cardio-only filter ignores strength');
     // Archive habit → setting falls back to None
     await p.evaluate(async () => (await import('./js/actions.js')).setArchived('hx', true));
-    assert((await stored(p)).settings.workoutHabit.habitIds.length === 0, 'L10 archived habit → link None');
+    assert((await stored(p)).settings.workoutHabit.habitId === null, 'L10 archived habit → link None');
     await ctx.close();
   }
 

@@ -2,10 +2,25 @@
 // Several profiles: an index key plus one data key per profile.
 import { todayKey, isValidKey } from './dates.js';
 import { PLANS } from './biblePlans.js';
+import { expandLegacyTicks } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
 export const APP_VERSION = '1.25.0';
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
+/** The workout types that can check off the linked habit (#89); all of them = "any workout". */
+export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
+let workoutHabitNote = 0; // how many extra linked habits the 1.24.0 → 1.25.0 conversion dropped (shown once as a toast)
+export function takeWorkoutHabitNote() { const n = workoutHabitNote; workoutHabitNote = 0; return n; }
+/** Normalise a stored workout-habit link from any shape (new, 1.24.0 habitIds + filter, older habitId + filter). Shape only. */
+export function normWorkoutHabit(wh) {
+  wh = isObj(wh) ? wh : {};
+  const idOk = (x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x);
+  const fromList = idOk(wh.habitId) ? [] : Array.isArray(wh.habitIds) ? [...new Set(wh.habitIds.filter(idOk))] : [];
+  const candidates = idOk(wh.habitId) ? [wh.habitId] : fromList;
+  const picked = Array.isArray(wh.types) ? WORKOUT_TYPES.filter((t) => wh.types.includes(t)) : [];
+  const types = picked.length ? picked : WORKOUT_TYPES.includes(wh.filter) ? [wh.filter] : [...WORKOUT_TYPES];
+  return { habitId: candidates[0] || null, types, candidates, fromList: fromList.length > 0 };
+}
 const LEGACY_KEY = 'dailyTracker:data'; // single-profile data before 1.3.0
 const PROFILES_KEY = 'dailyTracker:profiles';
 // Copy of the pre-1.3 data as it was when it was moved, so a later merge can tell what an
@@ -45,8 +60,9 @@ export function defaultSettings() {
     weightUnit: 'lb',
     distanceUnit: 'mi',
     // Optional: check off a (checkbox) habit automatically when a matching workout is logged.
-    // Several habits since 1.24.0 (#84): settings.workoutHabit = { habitIds: [...], filter }.
-    workoutHabit: { habitIds: [], filter: 'any' },
+    // One habit (#89, fixing #84): settings.workoutHabit = { habitId, types: ['strength','bodyweight','cardio'] }. All three = "any workout".
+    // 1.24.0 stored { habitIds: [...], filter }; normalize() converts it (and the older single habitId + filter).
+    workoutHabit: { habitId: null, types: [...WORKOUT_TYPES] },
     // Which personal records to track (#83): strength bests, tracked cardio distances (km) and times (seconds). Default = the old behaviour.
     workoutRecords: DEFAULT_RECORD_PREFS(),
     // Sleep tracking (#53), off by default: the morning check-in sheet (first open after askTime) and the two daily reminders.
@@ -155,6 +171,19 @@ const migrations = {
   // `workoutRecords` and `workoutHabit.habitIds` (the single habitId becomes a list: normalize() converts it), and the journal
   // loses its mood. Nothing to convert here; the bump makes older apps (which would drop the new fields) pause syncing instead.
   10: (data) => data,
+  // v11 → v12 (Release 6, #92): Bible-plan ticks are stored per chapter row, not per passage ("Gen 1–3" was one tick). Every stored
+  // progress array is wrapped as `{ legacy: [...] }`; normalize() expands it with the habit's plan (a ticked passage ticks all its chapters).
+  // Wrapping (instead of expanding here) lets one code path serve backups, stored data and records from a v1.24.0 device through sync.
+  11: (data) => {
+    if (!isObj(data.bible)) return data;
+    const bible = {};
+    for (const [hid, days] of Object.entries(data.bible)) {
+      if (!isObj(days)) continue;
+      bible[hid] = {};
+      for (const [n, v] of Object.entries(days)) bible[hid][n] = Array.isArray(v) ? { legacy: v } : v;
+    }
+    return { ...data, bible };
+  },
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -247,14 +276,15 @@ export function normBible(b) {
   if (!isObj(b) || !PLANS.some((p) => p.id === b.plan) || !isValidKey(b.start)) return null;
   return { plan: b.plan, start: b.start, mode: b.mode === 'plan' ? 'plan' : 'any' };
 }
-/** One plan day's ticks: an array (at most 12) of the date each reading was ticked, or null. Null when nothing is ticked. */
+/** One plan day's ticks: an array (at most 40) of the date each row (chapter) was ticked, or null. Null when nothing is ticked. */
 export function normBibleDay(v) {
   if (!Array.isArray(v)) return null;
-  const out = v.slice(0, 12).map((d) => (typeof d === 'string' && isValidKey(d) ? d : null));
+  const out = v.slice(0, 40).map((d) => (typeof d === 'string' && isValidKey(d) ? d : null));
   return out.some(Boolean) ? out : null;
 }
 /** { [habitId]: { [planDay 1–365]: [...] } } for habits that exist. */
 function normBibleProgress(data, habits) {
+  const planOf = new Map(habits.filter((x) => x.bible).map((x) => [x.id, x.bible.plan]));
   const out = {};
   if (!isObj(data)) return out;
   const ids = new Set(habits.map((x) => x.id)); // kept even when the plan is taken off a habit, so adding it back finds the progress
@@ -263,7 +293,11 @@ function normBibleProgress(data, habits) {
     const clean = {};
     for (const [n, v] of Object.entries(days)) {
       const day = Number(n);
-      const arr = Number.isInteger(day) && day >= 1 && day <= 365 && String(day) === n ? normBibleDay(v) : null;
+      const okDay = Number.isInteger(day) && day >= 1 && day <= 365 && String(day) === n;
+      // `{ legacy: [...] }` = ticks per passage (before schema 12): expanded to rows with the habit's plan; with no plan they are kept as they are.
+      const arr = !okDay ? null : isObj(v) && Array.isArray(v.legacy)
+        ? (planOf.has(hid) ? normBibleDay(expandLegacyTicks(planOf.get(hid), day, normBibleDay(v.legacy) || [])) : normBibleDay(v.legacy))
+        : normBibleDay(v);
       if (arr) clean[n] = arr;
     }
     if (Object.keys(clean).length) out[hid] = clean;
@@ -423,11 +457,13 @@ function normWorkoutData(data, out) {
     out.exercises.push({ id: w.exerciseId, name: 'Unknown exercise', type: w.lines.length ? 'strength' : 'cardio', archived: false, createdAt: Date.now() });
   }
   // Workout → habit link: only an active checkbox habit; anything else falls back to None.
-  // Several habits since 1.24.0: `habitIds`; an older single `habitId` becomes a one-item list.
-  const wh = isObj(s.workoutHabit) ? s.workoutHabit : {};
-  const wantIds = Array.isArray(wh.habitIds) ? wh.habitIds : typeof wh.habitId === 'string' ? [wh.habitId] : [];
-  const linkedIds = [...new Set(wantIds)].filter((id) => out.habits.some((x) => x.id === id && !x.archived && x.goal.type === 'check' && !x.bible)).slice(0, 50);
-  s.workoutHabit = { habitIds: linkedIds, filter: ['strength', 'bodyweight', 'cardio'].includes(wh.filter) ? wh.filter : 'any' };
+  // One habit + a multi-select of workout types (#89). 1.24.0's `habitIds` (several) keeps the first one, `filter` becomes `types`.
+  const wh = normWorkoutHabit(s.workoutHabit);
+  const usable = (id) => out.habits.some((x) => x.id === id && !x.archived && x.goal.type === 'check' && !x.bible);
+  const usableIds = wh.candidates.filter(usable);
+  const dropped = wh.fromList ? usableIds.slice(1) : []; // 1.24.0 allowed several: keep the first (the others keep their checks as ordinary checks)
+  if (dropped.length) workoutHabitNote = dropped.length;
+  s.workoutHabit = { habitId: usableIds[0] || null, types: wh.types };
   const habitIds = new Set(out.habits.map((x) => x.id));
   out.autoHabit = {};
   if (isObj(data.autoHabit)) {
@@ -435,7 +471,7 @@ function normWorkoutData(data, out) {
       if (!habitIds.has(hid) || !isObj(days)) continue;
       const clean = {};
       for (const k of Object.keys(days)) if (isValidKey(k) && days[k] === true) clean[k] = true;
-      if (Object.keys(clean).length) out.autoHabit[hid] = clean;
+      if (Object.keys(clean).length && !dropped.includes(hid)) out.autoHabit[hid] = clean;
     }
   }
 }

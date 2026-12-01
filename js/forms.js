@@ -668,16 +668,25 @@ export function openHabitForm(habit) {
   const goalField = groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).');
   // A Bible reading-plan habit (#75): its plan is changed in the plan sheet; here it can be opened or taken off.
   let keepBible = !!habit?.bible;
-  const bibleField = habit?.bible ? (() => {
+  // A habit that looks like Bible reading but has no plan can get one here (#91); the plan is saved at once, the rest of the form on Save.
+  const liveBible = () => (habit ? getState().habits.find((x) => x.id === habit.id)?.bible || null : null);
+  const bibleField = habit && (habit.bible || looksLikeBibleReading(habit.name)) ? (() => {
     const box = h('div.bible-form-row');
-    let draw = () => box.replaceChildren(keepBible
-      ? h('div.set-row', h('div.set-text', h('span.set-label', planById(habit.bible.plan)?.name || 'Reading plan'), h('span.set-desc', 'This habit has a plan button instead of a circle.')),
-        h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'bible-form-settings', onclick: () => openBibleSetup({ name: habit.name, initial: habit.bible, onSave: (b) => saveBibleSettings(habit.id, b) }) }, 'Plan settings'),
-          h('button.btn.danger-ghost.small', { type: 'button', id: 'bible-form-remove', onclick: () => { keepBible = false; draw(); } }, 'Remove plan')))
-      : h('p.set-desc', 'The plan will be removed when you save; the habit becomes a plain check-off habit. Your reading progress is kept.',
-        h('button.link-btn', { type: 'button', onclick: () => { keepBible = true; draw(); } }, ' Keep it')));
-    const origDraw = draw;
-    draw = () => { origDraw(); goalField.hidden = keepBible; };
+    const drawBox = () => {
+      const cur = liveBible();
+      if (!cur && !keepBible && !habit.bible) {
+        box.replaceChildren(h('div.set-row', h('div.set-text', h('span.set-label', 'No reading plan'), h('span.set-desc', 'Follow a plan like Bible in a year. Your past check-offs are kept.')),
+          h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'bible-form-add', onclick: () => openBibleSetup({ name: habit.name, onSave: (b) => { saveBibleSettings(habit.id, b); keepBible = true; draw(); } }) }, 'Add a reading plan'))));
+        return;
+      }
+      box.replaceChildren(keepBible
+        ? h('div.set-row', h('div.set-text', h('span.set-label', planById(cur?.plan || habit.bible?.plan)?.name || 'Reading plan'), h('span.set-desc', 'This habit has a plan button instead of a circle.')),
+          h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'bible-form-settings', onclick: () => openBibleSetup({ name: habit.name, initial: liveBible() || habit.bible, onSave: (b) => saveBibleSettings(habit.id, b) }) }, 'Plan settings'),
+            h('button.btn.danger-ghost.small', { type: 'button', id: 'bible-form-remove', onclick: () => { keepBible = false; draw(); } }, 'Remove plan')))
+        : h('p.set-desc', 'The plan will be removed when you save; the habit becomes a plain check-off habit. Your reading progress is kept.',
+          h('button.link-btn', { type: 'button', onclick: () => { keepBible = true; draw(); } }, ' Keep it')));
+    };
+    function draw() { drawBox(); goalField.hidden = keepBible; }
     draw();
     return groupField('Reading plan', box);
   })() : null;

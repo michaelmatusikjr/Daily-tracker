@@ -1,5 +1,5 @@
 // Node checks for js/bibleLogic.js (backlog #75): the behind / catch-up maths from the backlog example. Run: node tests/bibleLogicCheck.mjs
-import { planStatus, toggleReading, dayTicks, cursorDay, doneDates, looksLikeBibleReading, behindText, PLAN_DAYS, readingsOf } from '../js/bibleLogic.js';
+import { expandLegacyTicks, passagesOf, isDayComplete, planStatus, toggleReading, dayTicks, cursorDay, doneDates, looksLikeBibleReading, behindText, PLAN_DAYS, readingsOf } from '../js/bibleLogic.js';
 let failed = 0;
 const ok = (c, m) => { if (!c) { failed++; console.log('FAIL: ' + m); } };
 const B = { plan: 'canonical', start: '2027-01-04', mode: 'plan' };
@@ -73,5 +73,20 @@ s = planStatus(B, all, WED);
 ok(s.finished && s.delta === 0 && cursorDay(all, B.plan) === 366, 'all 365 days read: finished');
 for (const n of ['Bible reading', 'Read the Bible', 'Bible', 'bible study', 'Daily Bible reading', 'Read my bible!']) ok(looksLikeBibleReading(n), 'detects ' + n);
 for (const n of ['Read', 'Reading', 'Biblical studies', 'Bible school pickup', 'Water', '']) ok(!looksLikeBibleReading(n), 'does not detect ' + n);
+// One row per chapter (#92).
+{
+  const rows = readingsOf('canonical', 1);
+  ok(passagesOf('canonical', 1).length === 1 && rows.length === 3 && rows.every((r) => r.from === r.to && r.book === 'gen'), 'Gen 1–3 is three rows');
+  let q = toggleReading({}, 'canonical', 1, 0, MON);
+  ok(!isDayComplete(q, 'canonical', 1) && dayTicks(q, 'canonical', 1).filter(Boolean).length === 1, 'one chapter ticked: the day is not complete');
+  q = toggleReading(toggleReading(q, 'canonical', 1, 1, MON), 'canonical', 1, 2, MON);
+  ok(isDayComplete(q, 'canonical', 1), 'every chapter row ticked: the day is complete');
+  const lg = expandLegacyTicks('canonical', 1, [MON]);
+  ok(lg.length === 3 && lg.every((x) => x === MON), 'a ticked old passage ticks all its chapters');
+  ok(expandLegacyTicks('canonical', 1, [null]).every((x) => x === null), 'an unticked old passage stays unticked');
+  ok(expandLegacyTicks('canonical', 1, [MON, TUE]).length === 4 && expandLegacyTicks('canonical', 1, [MON, TUE])[3] === TUE, 'ticks beyond the plan day are kept, never cut');
+  const again = expandLegacyTicks('canonical', 1, []);
+  ok(again.length === 3, 'no ticks: just rows');
+}
 console.log(failed ? `\n${failed} check(s) FAILED` : 'All Bible logic checks passed');
 process.exit(failed ? 1 : 0);

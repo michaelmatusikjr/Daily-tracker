@@ -8,7 +8,9 @@ import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, mo
 import { habitControl } from './widgets.js';
 import { attachMenu, habitMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
-import { setArchived, deleteHabit, toggleHabitDay } from '../actions.js';
+import { setArchived, deleteHabit, toggleHabitDay, saveBibleSettings } from '../actions.js';
+import { looksLikeBibleReading } from '../bibleLogic.js';
+import { openBibleSetup } from '../biblePlan.js';
 import { onCounterHold } from '../counterPad.js';
 import { openHabitForm } from '../forms.js';
 
@@ -68,6 +70,8 @@ export function renderHabitDetail(id) {
   root.append(monthCalendar(hb));
 
   root.append(h('section.detail-actions',
+    !hb.bible && !hb.archived && looksLikeBibleReading(hb.name)
+      ? h('button.btn.secondary', { type: 'button', id: 'bible-add-plan', onclick: () => openBibleSetup({ name: hb.name, onSave: (b) => saveBibleSettings(hb.id, b) }) }, icon('book', { size: 18 }), 'Add a reading plan') : null,
     h('button.btn.secondary', { type: 'button', onclick: () => setArchived(hb.id, !hb.archived) }, icon('archive', { size: 18 }), hb.archived ? 'Restore habit' : 'Archive habit'),
     h('button.btn.danger-ghost', {
       type: 'button',

@@ -170,7 +170,7 @@ const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]
     await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     assert((await stored(q)).logs.hb?.['2026-11-13'] === 1, 'H bodyweight workout checks the linked habit');
     await go(q, '#settings/all');
-    assert(await q.locator('.segmented button:has-text("Bodyweight")').count() >= 1, 'H Settings filter offers Bodyweight');
+    assert(await q.locator('#wh-block .set-pick[data-type="bodyweight"]').count() >= 1, 'H Settings types offer Bodyweight');
     // Bodyweight detail
     await go(q, '#exercise/pu');
     const t = await q.textContent('.view');

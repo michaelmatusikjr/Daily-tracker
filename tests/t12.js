@@ -253,7 +253,7 @@ const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() 
     let s = await active(p);
     assert(!s.logs.hA['2026-11-10'] && s.logs.hA['2026-11-09'] === 1 && !s.autoHabit.hA, '8 changing the linked habit removes the old habit’s auto checks only');
     // Cardio-only filter, then Plank becomes cardio → re-sync checks hB on its date
-    await p.click('.segmented button:has-text("Cardio")'); await p.waitForTimeout(150);
+    await p.click('#wh-block .set-pick[data-type="strength"]'); await p.waitForTimeout(150); await p.click('#wh-block .set-pick[data-type="bodyweight"]'); await p.waitForTimeout(150);
     await p.evaluate(async () => { const A = await import('./js/actions.js'); const S = await import('./js/store.js'); S.update((st) => { st.exercises[0].type = 'cardio'; A.resyncExerciseDates(st, 'pl'); }); });
     s = await active(p);
     assert(s.logs.hB?.['2026-11-10'] === 1 && s.autoHabit.hB?.['2026-11-10'], '8 exercise type change re-syncs its dates');
@@ -264,7 +264,7 @@ const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() 
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.saveHabit({ id: 'hB', name: 'Move', goal: { type: 'count', target: 3, unit: '' } }); });
     await p.waitForTimeout(200);
     s = await active(p);
-    assert(s.settings.workoutHabit.habitIds.length === 0 && (await p.textContent('#toasts')).includes('Workout link removed'), '8 count goal clears the link with a note');
+    assert(s.settings.workoutHabit.habitId === null && (await p.textContent('#toasts')).includes('Workout link removed'), '8 count goal clears the link with a note');
     await ctx.close();
   }
 

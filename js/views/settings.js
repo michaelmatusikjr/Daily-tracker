@@ -12,9 +12,9 @@ import { showOnboarding } from '../onboarding.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
-import { setWorkoutHabits, setWeatherUnits } from '../actions.js';
+import { setWorkoutHabit, setWeatherUnits } from '../actions.js';
 import { STRENGTH_BESTS, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
-import { CAPS } from '../store.js';
+import { CAPS, WORKOUT_TYPES } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
@@ -237,7 +237,7 @@ function secWorkouts() {
   const st = getState();
   const set = st.settings;
   const prefs = recordPrefs(st);
-  const wh = set.workoutHabit || { habitIds: [], filter: 'any' };
+  const wh = set.workoutHabit || { habitId: null, types: [...WORKOUT_TYPES] };
   const rec = (patch) => setSetting('workoutRecords', { ...prefs, ...patch });
   const unit = set.distanceUnit;
   // --- cardio: distances and times the user adds ---
@@ -262,8 +262,11 @@ function secWorkouts() {
   };
   const chip = (text, label, onRemove, attrs) => h('li.rec-chip', attrs, h('span', text), h('button.icon-btn', { type: 'button', 'aria-label': label, onclick: onRemove }, icon('x', { size: 14 })));
   const checkHabits = st.habits.filter((x) => !x.archived && x.goal.type === 'check' && !x.bible);
-  const picked = new Set(wh.habitIds);
-  const setHabits = (ids) => setWorkoutHabits(ids, wh.filter);
+  const typeLabels = { strength: ['Strength', 'Lifts with weight and reps'], bodyweight: ['Bodyweight', 'Push-ups, pull-ups and the like'], cardio: ['Cardio', 'Runs, rides and other timed or distance work'] };
+  const toggleType = (t, on) => {
+    const next = WORKOUT_TYPES.filter((x) => (x === t ? on : wh.types.includes(x)));
+    if (next.length) setWorkoutHabit(undefined, next); // at least one type stays ticked
+  };
   return [group('Workouts',
     row('Weight', null, segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], set.weightUnit, (v) => setSetting('weightUnit', v), { label: 'Weight unit', small: true })),
     row('Distance', null, segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], set.distanceUnit, (v) => setSetting('distanceUnit', v), { label: 'Distance unit', small: true })),
@@ -284,14 +287,20 @@ function secWorkouts() {
         h('span.set-desc', 'Add any times you like (none by default).')),
       h('ul.rec-chips', prefs.times.map((sec) => chip(describeTime(sec), `Stop tracking ${describeTime(sec)}`, () => rec({ times: prefs.times.filter((x) => x !== sec) }), { dataset: { sec: String(sec) } }))),
       h('div.inline-form', timeIn, h('button.btn.secondary', { type: 'button', id: 'rec-time-add', onclick: addTime }, icon('plus', { size: 16 }), 'Add')), timeErr)),
-  group('Check off habits',
+  group('Check off a habit',
     h('div.set-row.col', { id: 'wh-block' },
-      h('div.set-text', h('span.set-label', 'When I log a workout, check off', infoBtn('Check off habits', ['Tick any of your check-off habits (for example “Exercise” or “Move”). When you log a matching workout, every ticked habit is checked for that day.', 'If you remove the workout, the checks are removed too, unless you checked a habit yourself. Un-ticking a habit removes the checks the workout made for it.'])),
-        h('span.set-desc', checkHabits.length ? 'Optional. Tick as many as you like.' : 'Optional. Create a check-off habit (e.g. “Exercise”) to use this.')),
-      checkHabits.length ? h('div.set-checks', checkHabits.map((x) => checkRow(habitText(x), null, picked.has(x.id),
-        (on) => setHabits(on ? [...wh.habitIds, x.id] : wh.habitIds.filter((i) => i !== x.id)), { dataset: { habit: x.id } }))) : null,
-      wh.habitIds.length ? h('div.wrap-seg', segmented([{ value: 'any', label: 'Any workout' }, { value: 'strength', label: 'Strength' }, { value: 'bodyweight', label: 'Bodyweight' }, { value: 'cardio', label: 'Cardio' }], wh.filter,
-        (val) => setWorkoutHabits(wh.habitIds, val), { label: 'Which workouts count', small: true })) : null,
+      h('div.set-text', h('span.set-label', '1. Which habit', infoBtn('Check off a habit', ['Pick one of your check-off habits (for example “Exercise” or “Move”). When you log a workout of a type ticked below, that habit is checked for the day.', 'If you remove the workout, the check is removed too, unless you checked the habit yourself. Changing or clearing the habit removes only the checks a workout made.'])),
+        h('span.set-desc', checkHabits.length ? 'Optional. Choose one, or None.' : 'Optional. Create a check-off habit (e.g. “Exercise”) to use this.')),
+      checkHabits.length ? h('div.set-checks', [
+        h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(!wh.habitId), dataset: { habit: '' }, onclick: () => setWorkoutHabit(null) },
+          h('span.set-box.radio', { 'aria-hidden': 'true' }, !wh.habitId ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', 'None'))),
+        ...checkHabits.map((x) => h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(wh.habitId === x.id), dataset: { habit: x.id }, onclick: () => setWorkoutHabit(x.id) },
+          h('span.set-box.radio', { 'aria-hidden': 'true' }, wh.habitId === x.id ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', habitText(x))))),
+      ]) : null,
+      wh.habitId ? h('div.set-text.wh-types', { id: 'wh-types' },
+        h('span.set-label', '2. Which workouts check it off'),
+        h('span.set-desc', 'Tick one or more. All three means any workout.')) : null,
+      wh.habitId ? h('div.set-checks', WORKOUT_TYPES.map((t) => checkRow(typeLabels[t][0], typeLabels[t][1], wh.types.includes(t), (on) => toggleType(t, on), { dataset: { type: t } }))) : null,
       h('p.field-hint', 'Only check-off habits can be linked.')))];
 }
 
@@ -625,7 +634,7 @@ async function resetAll() {
   if (!(await confirmDialog(`Reset ${name}’s data?`, `This deletes ${name}’s tasks, habits, workouts and journal ${where}. Other profiles are kept.`, { ok: 'Yes, continue', danger: true }))) return;
   if (!(await confirmDialog('Are you absolutely sure?', 'This cannot be undone. Consider exporting a backup first.', { ok: 'Delete everything', danger: true }))) return;
   const fresh = defaultState();
-  fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: { habitIds: [], filter: 'any' } };
+  fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: { habitId: null, types: [...WORKOUT_TYPES] } };
   const pid = getActiveProfile().id;
   // A copy kept from an account (signed out): the reset is local only, so it must never be resumed
   // against its preserved shadow (that would tombstone everything in the account).

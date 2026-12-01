@@ -488,19 +488,19 @@ export function periodStats(state, today = todayKey()) {
 export const workoutsOn = (state, date) => state.workouts.filter((w) => w.date === date);
 export const hasWorkoutOn = (state, date) => state.workouts.some((w) => w.date === date);
 
-// ---------- Optional workout → habit link (several habits since #84) ----------
-/** The habits checked off when a matching workout is logged: active check-off habits in settings.workoutHabit.habitIds. */
-export function linkedHabits(state) {
-  const ids = state.settings.workoutHabit?.habitIds || [];
-  return ids.map((id) => state.habits.find((x) => x.id === id)).filter((hb) => hb && !hb.archived && hb.goal.type === 'check' && !hb.bible);
+// ---------- Optional workout → habit link (one habit, a multi-select of workout types: #89) ----------
+/** The habit checked off when a matching workout is logged: an active check-off habit (settings.workoutHabit.habitId). */
+export function linkedHabit(state) {
+  const hb = state.habits.find((x) => x.id === state.settings.workoutHabit?.habitId);
+  return hb && !hb.archived && hb.goal.type === 'check' && !hb.bible ? hb : null;
 }
-export const linkedHabit = (state) => linkedHabits(state)[0] || null;
+export const linkedHabits = (state) => { const hb = linkedHabit(state); return hb ? [hb] : []; };
 
 function matchesFilter(state, w) {
-  const f = state.settings.workoutHabit?.filter || 'any';
-  if (f === 'any') return true;
+  const types = state.settings.workoutHabit?.types;
+  if (!Array.isArray(types) || !types.length) return true; // all types = any workout
   const ex = exerciseById(state, w.exerciseId);
-  return (ex?.type || 'strength') === f;
+  return types.includes(ex?.type || 'strength');
 }
 
 /**

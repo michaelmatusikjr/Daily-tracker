@@ -17,7 +17,7 @@ import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  normalizers, normSleepEntry, normBibleDay, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
+  normalizers, normWorkoutHabit, normSleepEntry, normBibleDay, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
 import { isValidKey } from './dates.js';
 import * as C from './syncCrypto.js';
@@ -247,14 +247,18 @@ export function validateValue(p, v, sv) {
         return j ? { ok: true, v: j } : { ok: false };
       }
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
-      case 'bible': { const e = normBibleDay(v); return e ? { ok: true, v: e } : { ok: false }; }
+      case 'bible': {
+        // A record from a v1.24.0 device (sv < 12) has one tick per passage: marked, and expanded to chapter rows by normalize() once the habit's plan is known.
+        const e = normBibleDay(isObj(v) && Array.isArray(v.legacy) ? v.legacy : v);
+        return e ? { ok: true, v: version < 12 || (isObj(v) && v.legacy) ? { legacy: e } : e } : { ok: false };
+      }
       case 'set': {
         if (p.id === 'workoutHabit') {
           // Shape only: whether the habits exist is checked by normalize() after the records are applied (no habits are known here).
           if (!isObj(v)) return { ok: false };
-          const ids = Array.isArray(v.habitIds) ? v.habitIds : typeof v.habitId === 'string' ? [v.habitId] : [];
-          const habitIds = [...new Set(ids.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x)))].slice(0, 50);
-          return { ok: true, v: { habitIds, filter: ['strength', 'bodyweight', 'cardio'].includes(v.filter) ? v.filter : 'any' } };
+          // Accepts the new shape { habitId, types } and 1.24.0's { habitIds, filter } (the first id is kept).
+          const w = normWorkoutHabit(v);
+          return { ok: true, v: { habitId: w.habitId, types: w.types } };
         }
         if (DEVICE_ONLY_SETTINGS.has(p.id) || !(p.id in defaultSettings())) return { ok: false };
         const s = migrate({ version, settings: { [p.id]: v } }).settings[p.id];

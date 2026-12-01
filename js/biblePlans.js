@@ -75,6 +75,28 @@ export const PENDING_MCHEYNE = build('mcheyne');
 
 const EN = '–';
 
+/**
+ * A plan day's readings as rows (#92): a chapter range such as Gen 1–3 becomes one row per chapter; a reading with
+ * a verse range (or a single chapter) stays one row. Each row has its own check marker.
+ */
+export function expandRows(readings) {
+  const rows = [];
+  for (const r of readings) {
+    if (r.fromVerse == null && r.to > r.from) for (let c = r.from; c <= r.to; c++) rows.push({ book: r.book, from: c, to: c });
+    else rows.push(r);
+  }
+  return rows;
+}
+/** How many rows one reading becomes. */
+export const rowCount = (r) => (r.fromVerse == null && r.to > r.from ? r.to - r.from + 1 : 1);
+/** "Genesis 2", "Psalm 23", "Jude", "Ps 119:1–88": the label of one row. */
+export function formatRow(r) {
+  const b = BY_ID[r.book];
+  if (!b) return '';
+  if (r.fromVerse != null || b.chapters === 1) return formatReading(r);
+  return (b.id === 'psa' ? 'Psalm' : b.name) + ' ' + r.from;
+}
+
 // "Gen 1–3", "Psalm 23", "Ps 119:1–88", "Jude", "1 John 2"
 export function formatReading(r) {
   const b = BY_ID[r.book];
