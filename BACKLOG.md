@@ -2,7 +2,8 @@
 
 Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipped.
 
-## Release plan (2026-11-30)
+## Release plan (2026-11-30) – complete
+Feedback round closed 2026-12-01: releases 1–6 shipped as v1.20.0–v1.25.0 (all items below are in Done). Next round: new plan here.
 One builder per release (sonnet); one opus QA per release that needs it; mockups (one page, made directly) before releases 2–5.
 1. **Quick fixes** (no QA, suites + screenshots): 48, 52, 54, 58, 59, 61, 62, 63, 64, 65, 71, 74, plus **76** (What's new tour, sonnet).
 2. **Today and habit logic** (QA): 47, 72, 73, 67. Mockup: 47/72.
@@ -145,6 +146,12 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
+### 93. Test t33 fails (pre-existing)
+- **What:** `tests/t33.js` F1 "pill | temps | pop in order, no overlap" has failed on every full run since before Release 4 (v1.23.0). Not caused by this round; look into it next round (test or layout).
+- **Added:** 2026-12-01 (feedback round close-out)
+
+## Done
+
 ### 89. Workout check-off: fix #84 (it was built backwards)
 - **What:** the user wanted **one** habit and a **multi-select of the workout types** that trigger it (any / strength / bodyweight / cardio), arranged more clearly; not several habits. The settings UI picks a single habit again. The types become a multi-select (stored e.g. `workoutHabit.types: ['strength','cardio']`; "any" = all). Migrate the v1.24.0 data: `habitIds` with several ids → keep the first as the linked habit and tell the user once in a toast; old `filter` → `types`. Sync validation and import accept both the old and new shapes. Undo-safe: clearing the link removes only the checks the workout made.
 - **Added:** 2026-12-01 (user feedback). Planned for Release 6.
@@ -176,7 +183,6 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Added:** 2026-11-30
 - **Shipped:** v1.20.0 (2026-11-30). Data and "How to add a release" in `js/whatsNew.js`; seen version in localStorage `dailyTracker:whatsNewSeen` (per device); tests `t58`. Browser automation skips the automatic tour unless localStorage `dailyTracker:whatsNewTest` is set.
 
-## Done
 
 ### 88. Face ID first: biometric sign-in instead of the passphrase
 - **What:** Face ID (or whatever biometric the phone uses: passkeys with PRF) is the default way to sign in and unlock the encrypted data; the Google passphrase becomes a fallback only. Data stays end-to-end encrypted (the server never holds anything that can decrypt).
