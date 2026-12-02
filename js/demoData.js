@@ -36,7 +36,7 @@ export function seedDemo(storage, look = {}) {
   const habits = [
     habit('dm-stretch', 'Stretch', '🧘', '#10b981'),
     habit('dm-water', 'Water', '💧', '#0ea5e9', { goal: { type: 'count', target: 8, unit: 'glasses' } }),
-    habit('dm-bible', 'Bible reading', '📖', '#f59e0b', { createdAt: bibleStart, bible: { plan: 'mcheyne', start: bibleStart, mode: 'plan' } }),
+    habit('dm-bible', 'Bible reading', '📖', '#f59e0b', { createdAt: bibleStart, bible: { plan: 'mcheyne', run: 'r0', start: bibleStart, mode: 'plan' } }),
   ];
   const logs = { 'dm-stretch': {}, 'dm-water': { [today]: 3 }, 'dm-bible': {} };
   for (let n = 1; n <= 6; n++) logs['dm-stretch'][day(-n)] = 1;
@@ -49,7 +49,7 @@ export function seedDemo(storage, look = {}) {
     .forEach(([n, rating, asleep, woke, wakeups]) => { sleep[day(-n)] = { rating, asleep, woke, wakeups }; });
 
   const data = {
-    version: 12,
+    version: 13,
     settings: {
       theme: ['light', 'dark'].includes(look.theme) ? look.theme : 'system', accent: typeof look.accent === 'string' ? look.accent : 'indigo',
       ...(typeof look.custom === 'string' ? { accentCustom: look.custom } : {}), weekStart: 0, timeFormat: '12', notifications: false, onboarded: true, weightUnit: 'lb', distanceUnit: 'mi',

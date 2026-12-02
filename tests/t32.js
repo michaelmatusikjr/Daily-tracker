@@ -204,7 +204,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
     const { ctx, p } = await open(browser, { data: a, second: b });
     assert((await p.locator('.wx-pill').textContent()).trim() === 'Austin' && (await line(p)).includes('72° / 51°'), 'E1 profile 1 shows its own city/units');
     await p.click('.avatar-btn'); await p.waitForTimeout(300);
-    await p.click('.sheet [aria-label="Switch to Sam"]'); await p.waitForTimeout(700);
+    await p.click('.sheet [aria-label^="Switch to Sam"]'); await p.waitForTimeout(700);
     assert((await p.locator('.wx-pill').textContent()).trim() === 'Boston' && (await line(p)).includes('22° / 11°'), 'E2 profile 2 shows its own city/units: ' + (await line(p)));
     await p.click('.wx-pill'); await p.waitForTimeout(300);
     const items = await p.$$eval('.sheet .menu-item', (e) => e.map((x) => { const c = x.cloneNode(true); c.querySelectorAll('small').forEach((n) => n.remove()); return c.textContent.trim(); }));
@@ -270,7 +270,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
       }
       const multi = m.validateImport({ app: 'daily-tracker', format: 'profiles', activeId: 'a', profiles: [{ id: 'a', name: 'A', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: { version: 5, settings: { onboarded: true }, tasks: [], habits: [] } }] });
       out.multi = multi.profiles[0].data.settings.weather;
-      try { m.validateImport({ version: 13, settings: {}, tasks: [], habits: [] }); out.newer = 'accepted'; } catch (e) { out.newer = e.message; }
+      try { m.validateImport({ version: 14, settings: {}, tasks: [], habits: [] }); out.newer = 'accepted'; } catch (e) { out.newer = e.message; }
       const locs = Array.from({ length: 14 }, (_, i) => ({ id: 'x' + i, name: 'N' + i, lat: 10 + i, lon: 20 }));
       const dirty = m.validateImport({ version: 6, settings: { weather: { units: 'K', selected: 'nope', locations: [
         ...locs,
@@ -286,8 +286,8 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
       return out;
     });
     const def = { units: 'F', selected: 'current', locations: [] };
-    assert(res.version === 12, 'H1 SCHEMA_VERSION is 12');
-    for (const v of [1, 2, 3, 4, 5]) assert(JSON.stringify(res['v' + v].weather) === JSON.stringify(def) && res['v' + v].version === 12 && res['v' + v].task === 'Old', `H2 v${v} backup imports with default weather settings`);
+    assert(res.version === 13, 'H1 SCHEMA_VERSION is 13');
+    for (const v of [1, 2, 3, 4, 5]) assert(JSON.stringify(res['v' + v].weather) === JSON.stringify(def) && res['v' + v].version === 13 && res['v' + v].task === 'Old', `H2 v${v} backup imports with default weather settings`);
     assert(JSON.stringify(res.multi) === JSON.stringify(def), 'H3 multi-profile backup of v5 data gets the default');
     assert(/newer version/.test(res.newer), 'H4 newer-than-supported backups are still rejected: ' + res.newer);
     assert(res.dirty.units === 'F' && res.dirty.selected === 'current' && res.dirty.n === 10, 'H5 bad units/selected sanitised, locations capped at 10: ' + JSON.stringify(res.dirty));
@@ -304,7 +304,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
     const v5 = { version: 5, settings: { onboarded: true, theme: 'light' }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [] };
     const { ctx, p } = await open(browser, { data: v5, geo: false });
     const s = await stored(p);
-    assert(s.version === 12 && JSON.stringify(s.settings.weather) === JSON.stringify({ units: 'F', selected: 'current', locations: [] }), 'H11 stored v5 profile migrates to v12 with default weather');
+    assert(s.version === 13 && JSON.stringify(s.settings.weather) === JSON.stringify({ units: 'F', selected: 'current', locations: [] }), 'H11 stored v5 profile migrates to v13 with default weather');
     await ctx.close();
   }
 

@@ -8,9 +8,9 @@ import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, mo
 import { habitControl } from './widgets.js';
 import { attachMenu, habitMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
-import { setArchived, deleteHabit, toggleHabitDay, addBiblePlan } from '../actions.js';
-import { looksLikeBibleReading } from '../bibleLogic.js';
-import { openBibleSetup } from '../biblePlan.js';
+import { setArchived, deleteHabit, toggleHabitDay } from '../actions.js';
+import { looksLikeBibleReading, finishedOn } from '../bibleLogic.js';
+import { openNewPlan } from '../biblePlan.js';
 import { onCounterHold } from '../counterPad.js';
 import { openHabitForm } from '../forms.js';
 
@@ -70,8 +70,9 @@ export function renderHabitDetail(id) {
   root.append(monthCalendar(hb));
 
   root.append(h('section.detail-actions',
-    !hb.bible && !hb.archived && looksLikeBibleReading(hb.name)
-      ? h('button.btn.secondary', { type: 'button', id: 'bible-add-plan', onclick: () => openBibleSetup({ name: hb.name, onSave: (b) => addBiblePlan(hb.id, b) }) }, icon('book', { size: 18 }), 'Add a reading plan') : null,
+    // A Bible-looking habit (or one that had a plan) without a plan can get one (#91); a finished plan offers a new one (#101).
+    !hb.archived && (!hb.bible ? looksLikeBibleReading(hb.name) || hb.bibleHistory?.length : finishedOn(getState().bible[hb.id] || {}, hb.bible.plan))
+      ? h('button.btn.secondary', { type: 'button', id: 'bible-add-plan', onclick: () => openNewPlan(hb.id) }, icon('book', { size: 18 }), hb.bible ? 'Start a new reading plan' : 'Add a reading plan') : null,
     h('button.btn.secondary', { type: 'button', onclick: () => setArchived(hb.id, !hb.archived) }, icon('archive', { size: 18 }), hb.archived ? 'Restore habit' : 'Archive habit'),
     h('button.btn.danger-ghost', {
       type: 'button',

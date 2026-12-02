@@ -18,7 +18,7 @@ import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  readPreMigration, clearPreMigration, normalizers, normWorkoutHabit, normSleepEntry, normBibleDay, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
+  readPreMigration, clearPreMigration, normalizers, normWorkoutHabit, normSleepEntry, normBibleDay, RUN_RE, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
 import { PLAN_DAYS } from './bibleLogic.js';
 import { isValidKey } from './dates.js';
@@ -191,12 +191,16 @@ export function flatten(pid, meta, s) {
   for (const [hid, days] of Object.entries(s.autoHabit || {})) for (const d of Object.keys(days || {})) m.set(`${pid}/auto/${hid}/${d}`, true);
   for (const [d, e] of Object.entries(s.journal || {})) m.set(`${pid}/journal/${d}`, e);
   for (const [d, e] of Object.entries(s.sleep || {})) m.set(`${pid}/sleep/${d}`, e);
-  for (const [hid, days] of Object.entries(s.bible || {})) for (const [n, v] of Object.entries(days || {})) m.set(`${pid}/bible/${hid}/${n}`, v);
+  // Bible plan ticks (#101): one record per run and plan day. The current run's ticks are under its run id (habit.bible.run), ended runs'
+  // under theirs, so ending, starting or picking up a run never rewrites a tick record (only the habit record changes).
+  const runOf = new Map((s.habits || []).map((x) => [x.id, x.bible?.run || 'r0']));
+  for (const [hid, days] of Object.entries(s.bible || {})) for (const [n, v] of Object.entries(days || {})) m.set(`${pid}/btick/${hid}/${runOf.get(hid) || 'r0'}/${n}`, v);
+  for (const [hid, runs] of Object.entries(s.bibleRuns || {})) for (const [run, days] of Object.entries(runs || {})) for (const [n, v] of Object.entries(days || {})) m.set(`${pid}/btick/${hid}/${run}/${n}`, v);
   for (const [k, v] of Object.entries(s.settings || {})) if (!DEVICE_ONLY_SETTINGS.has(k) && v !== undefined) m.set(`${pid}/set/${k}`, v);
   return m;
 }
 
-const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|sleep|bible|set)(?:\/(.+))?$/;
+const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|sleep|bible|btick|set)(?:\/(.+))?$/;
 const DATED_RE = /^(.+)\/(\d{4}-\d{2}-\d{2})$/;
 /** k → { pid, kind, id, date } or null. */
 export function parseKey(k) {
@@ -210,8 +214,34 @@ export function parseKey(k) {
     return d && isValidKey(d[2]) ? { pid, kind, id: d[1], date: d[2] } : null;
   }
   if (kind === 'journal' || kind === 'sleep') return isValidKey(rest) ? { pid, kind, date: rest } : null;
-  if (kind === 'bible') { const b = /^(.+)\/(\d{1,3})$/.exec(rest); return b && Number(b[2]) >= 1 && Number(b[2]) <= PLAN_DAYS && String(Number(b[2])) === b[2] ? { pid, kind, id: b[1], day: b[2] } : null; }
+  const okDay = (d) => Number(d) >= 1 && Number(d) <= PLAN_DAYS && String(Number(d)) === d;
+  // `bible/<hid>/<day>`: written by schema 11–12 apps (before plan runs); read as the ticks of run 'r0' (see legacyBibleAlias).
+  if (kind === 'bible') { const b = /^(.+)\/(\d{1,3})$/.exec(rest); return b && okDay(b[2]) ? { pid, kind, id: b[1], day: b[2] } : null; }
+  if (kind === 'btick') { const b = /^(.+)\/([A-Za-z0-9_-]{1,40})\/(\d{1,3})$/.exec(rest); return b && RUN_RE.test(b[2]) && okDay(b[3]) ? { pid, kind, id: b[1], run: b[2], day: b[3] } : null; }
   return { pid, kind, id: rest };
+}
+
+/**
+ * Bible plan ticks before plan runs (#101): apps with schema 11–12 write `<pid>/bible/<hid>/<day>`. They know no runs, so their ticks are
+ * the run that existed before 1.27.0, 'r0' (the migration gives that id to every habit's plan then). Such a record is read as
+ * `<pid>/btick/<hid>/r0/<day>` (latest edit wins across both keys); this app's shadow entries for the old key are renamed the same way.
+ */
+function legacyBibleAlias(p) {
+  const q = { pid: p.pid, kind: 'btick', id: p.id, run: 'r0', day: p.day };
+  return { k: `${p.pid}/btick/${p.id}/r0/${p.day}`, p: q };
+}
+const LEGACY_BIBLE_RE = /^([A-Za-z0-9_-]{1,40})\/bible\/(.+)\/(\d{1,3})$/;
+/** Rename a shadow's `bible/<hid>/<day>` entries to `btick/<hid>/r0/<day>` (the same value, time and pending flag). */
+function renameLegacyBible(sh) {
+  let n = 0;
+  for (const k of Object.keys(sh)) {
+    const m = LEGACY_BIBLE_RE.exec(k);
+    if (!m) continue;
+    const ak = `${m[1]}/btick/${m[2]}/r0/${m[3]}`, e = sh[k], a = sh[ak];
+    if (!a || newer(e[1], e[2], a[1], a[2])) sh[ak] = e;
+    delete sh[k]; n++;
+  }
+  return n > 0;
 }
 
 const COLL = { task: 'tasks', habit: 'habits', ex: 'exercises', wo: 'workouts' };
@@ -249,7 +279,7 @@ export function validateValue(p, v, sv) {
         return j ? { ok: true, v: j } : { ok: false };
       }
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
-      case 'bible': {
+      case 'bible': case 'btick': {
         // A record from a v1.24.0 device (sv < 12) has one tick per passage: marked, and expanded to chapter rows by normalize() once the habit's plan is known.
         const e = normBibleDay(isObj(v) && Array.isArray(v.legacy) ? v.legacy : v);
         return e ? { ok: true, v: version < 12 || (isObj(v) && v.legacy) ? { legacy: e } : e } : { ok: false };
@@ -280,13 +310,44 @@ function emptyBase() {
   return s;
 }
 
+/**
+ * A habit record from a schema 11–12 app (no plan runs) over this device's habit (#101): it knows only run 'r0', so the local run id,
+ * `from`, `firstStart` (when the plan is the same) and the ended runs are kept instead of being dropped.
+ */
+export function keepLocalRuns(local, v) {
+  if (!local || (!local.bibleHistory?.length && (!local.bible || (local.bible.run === 'r0' && !local.bible.from)))) return v;
+  const out = { ...v };
+  if (local.bibleHistory?.length) out.bibleHistory = local.bibleHistory;
+  if (out.bible && local.bible && out.bible.plan === local.bible.plan) {
+    out.bible = { ...out.bible, run: local.bible.run };
+    if (local.bible.from) out.bible.from = local.bible.from;
+    if (local.bible.firstStart) out.bible.firstStart = local.bible.firstStart;
+  }
+  return out;
+}
 /** Apply validated records ({ p, v }) to a copy of state s. Returns the normalized result. */
 function applyRecords(s, recs) {
   const next = JSON.parse(JSON.stringify(s));
+  // Bible ticks by run (#101): label this device's ticks with the runs they belong to now (before any habit record moves a habit to
+  // another run), apply the tick records by run, and let normalize() put the habit's current run (after the records) in `bible`.
+  let ticks = null;
+  if (recs.some((r) => r.p.kind === 'btick' || r.p.kind === 'habit')) {
+    ticks = {};
+    const runOf = new Map(next.habits.map((x) => [x.id, x.bible?.run || 'r0']));
+    for (const [hid, runs] of Object.entries(next.bibleRuns || {})) ticks[hid] = JSON.parse(JSON.stringify(runs || {}));
+    for (const [hid, days] of Object.entries(next.bible || {})) {
+      const run = runOf.get(hid) || 'r0';
+      ticks[hid] = ticks[hid] || {};
+      ticks[hid][run] = { ...(ticks[hid][run] || {}), ...days };
+    }
+  }
   const maps = {};
   const mapOf = (coll) => maps[coll] || (maps[coll] = new Map(next[coll].map((x, i) => [x.id, { x, i }])));
   const catOrder = new Map();
-  for (const { p, v } of recs) {
+  for (const rec of recs) {
+    const { p } = rec;
+    let { v } = rec;
+    if (p.kind === 'habit' && v && Number.isInteger(rec.sv) && rec.sv < 13) v = keepLocalRuns(mapOf('habits').get(p.id)?.x, v);
     if (COLL[p.kind] || p.kind === 'cat') {
       const coll = COLL[p.kind] || 'categories';
       const m = mapOf(coll);
@@ -306,9 +367,10 @@ function applyRecords(s, recs) {
       if (v === null) delete next.journal[p.date]; else next.journal[p.date] = v;
     } else if (p.kind === 'sleep') {
       if (v === null) delete next.sleep[p.date]; else next.sleep[p.date] = v;
-    } else if (p.kind === 'bible') {
-      const days = next.bible[p.id] || (next.bible[p.id] = {});
-      if (v === null) { delete days[p.day]; if (!Object.keys(days).length) delete next.bible[p.id]; } else days[p.day] = v;
+    } else if (p.kind === 'btick') {
+      const runs = ticks[p.id] || (ticks[p.id] = {});
+      const days = runs[p.run] || (runs[p.run] = {});
+      if (v === null) { delete days[p.day]; if (!Object.keys(days).length) delete runs[p.run]; } else days[p.day] = v;
     } else if (p.kind === 'set') {
       if (v === null) next.settings[p.id] = defaultSettings()[p.id]; else next.settings[p.id] = v;
     }
@@ -322,6 +384,7 @@ function applyRecords(s, recs) {
     const ord = (c, i) => (catOrder.has(c.id) ? catOrder.get(c.id) : i);
     next.categories = next.categories.map((c, i) => ({ c, o: ord(c, i), i })).sort((a, b) => a.o - b.o || a.i - b.i).map((x) => x.c);
   }
+  if (ticks) { next.bible = {}; next.bibleRuns = ticks; } // normalize() moves each habit's current run into `bible`
   return normalize(next);
 }
 
@@ -647,15 +710,31 @@ function preMigHashes(pid) {
   if (!b) return null;
   const m = new Map();
   if (isObj(b.workoutHabit)) m.set(`${pid}/set/workoutHabit`, hashOf(b.workoutHabit));
-  if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/bible/${hid}/${n}`, hashOf(v));
+  if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/btick/${hid}/r0/${n}`, hashOf(v)); // see legacyBibleAlias
   if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));
   return m;
 }
+/**
+ * A habit record that differs from its shadow only by what the schema 12 → 13 migration adds (#101): `bible.run` 'r0' (and no other run
+ * fields, no ended runs) or a Past plans entry for 1.24–1.25 leftover ticks (run 'r0', plan unknown). Such a change is not an edit: it
+ * keeps the shadow's time, so a newer run change from another device wins over a device that upgrades late.
+ */
+function isRunMigrationOnly(k, v, shadowHash) {
+  if (!/\/habit\//.test(k) || !isObj(v)) return false;
+  const hist = v.bibleHistory || [];
+  if (v.bible && (v.bible.run !== 'r0' || v.bible.from || v.bible.firstStart)) return false;
+  if (!hist.every((r) => r.run === 'r0' && r.plan === null)) return false;
+  if (!v.bible && !hist.length) return false;
+  const pre = { ...v };
+  delete pre.bibleHistory;
+  if (v.bible) { const { run, ...b } = v.bible; pre.bible = b; } // eslint-disable-line no-unused-vars
+  return hashOf(pre) === shadowHash;
+}
 /** Record local edits of one profile in its shadow (new/changed → pending, gone → pending tombstone). */
 function diffProfile(pid, meta, data, sh, dev) {
+  let changedHere = renameLegacyBible(sh); // the shadow is saved with the new keys
   const pre = flatten(pid, meta, data);
   const old = preMigHashes(pid);
-  let changedHere = false;
   // A recovered profile (index rebuilt with placeholder name/avatar) never produces a meta record
   // while the account's copy is known (its shadow): the account's name/avatar must not be overwritten.
   const mk = `${pid}/meta`, skipMeta = !!meta.recovered && !!sh[mk];
@@ -664,7 +743,7 @@ function diffProfile(pid, meta, data, sh, dev) {
     const h = hashOf(v), e = sh[k];
     if (!e || e[0] !== h) {
       // Changed only by the migration: keep the old time (still pending), so a newer remote edit wins instead of being overwritten.
-      sh[k] = old && e && old.get(k) === e[0] ? [h, e[1], e[2], 1] : [h, nextT(e), dev, 1];
+      sh[k] = (old && e && old.get(k) === e[0]) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : [h, nextT(e), dev, 1];
       changedHere = true;
     }
   }
@@ -769,12 +848,18 @@ async function decryptAll(my, token, keys, records, full) {
       if (v !== null && (!out.acct || newer(rec.t, rec.dev, out.acct.t, out.acct.dev))) out.acct = { v, t: rec.t, dev: rec.dev };
       continue;
     }
-    const p = parseKey(rec.k);
+    let p = parseKey(rec.k);
     if (!p) { console.warn('Sync: skipped a record with an unknown key'); skipped++; continue; }
     const val = validateValue(p, rec.v === undefined ? null : rec.v, rec.sv);
     if (!val.ok) { console.warn('Sync: skipped a record that failed validation', p.kind); skipped++; continue; }
-    const prev = out.get(rec.k);
-    if (!prev || newer(rec.t, rec.dev, prev.t, prev.dev)) out.set(rec.k, { p, v: val.v, t: rec.t, dev: rec.dev, sv: rec.sv });
+    let k = rec.k;
+    if (p.kind === 'bible') {
+      // A plan-tick record from a schema 11–12 app = run 'r0' (#101); this app never writes one (any newer one is ignored).
+      if (Number.isInteger(rec.sv) && rec.sv >= 13) continue;
+      ({ k, p } = legacyBibleAlias(p));
+    }
+    const prev = out.get(k);
+    if (!prev || newer(rec.t, rec.dev, prev.t, prev.dev)) out.set(k, { p, v: val.v, t: rec.t, dev: rec.dev, sv: rec.sv });
     if (out.size % 500 === 0) checkAlive(my, token);
   }
   if (maxSv) {
@@ -831,7 +916,7 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     for (const [k, v] of post) {
       const h = hashOf(v), a = applied.get(k), e = sh[k];
       // A bible record from a pre-schema-12 device was expanded here with this device's plan: send the expanded form once (as sv 12), so every device converges on it.
-      if (a && a.p.kind === 'bible' && Number.isInteger(a.sv) && a.sv < 12) sh[k] = [h, nextT([null, a.t]), dev, 1];
+      if (a && a.p.kind === 'btick' && Number.isInteger(a.sv) && a.sv < 12) sh[k] = [h, nextT([null, a.t]), dev, 1];
       else if (a) sh[k] = [h, a.t, a.dev, 0];
       else if (!e) sh[k] = [h, 0, '', 0];
       else if (e[0] !== h) sh[k] = [h, e[1], e[2], e[3]];
@@ -974,6 +1059,7 @@ async function pushPending(my, token, keys, dev, shadows) {
     if (!prof.data) continue; // unreadable: its pending edits wait
     const sh = shadows.get(prof.pid) || await loadShadow(prof.pid);
     shadows.set(prof.pid, sh);
+    renameLegacyBible(sh);
     const flat = flatten(prof.pid, prof.meta, prof.data);
     for (const [k, e] of Object.entries(sh)) {
       // Refused twice before (pending = 3): tried again once per app start, otherwise set aside.

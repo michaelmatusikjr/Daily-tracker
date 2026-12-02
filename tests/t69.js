@@ -154,8 +154,8 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     data.version = 11;
     const { ctx, p } = await open(browser, { data });
     let s = await stored(p);
-    assert(s.version === 12 && JSON.stringify(s.bible.hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F1 a ticked old passage ticks all its chapters: ' + JSON.stringify(s.bible.hb));
-    assert(!s.bible.hb[3] && JSON.stringify(s.bible.hn[5]) === '{"legacy":["2026-11-03"]}', 'F2 unticked stays unticked (dropped); a habit with no plan keeps its per-passage ticks marked as such');
+    assert(s.version === 13 && JSON.stringify(s.bible.hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F1 a ticked old passage ticks all its chapters: ' + JSON.stringify(s.bible.hb));
+    assert(!s.bible.hb[3] && JSON.stringify(s.bibleRuns.hn.r0[5]) === '{"legacy":["2026-11-03"]}', 'F2 unticked stays unticked (dropped); a habit with no plan keeps its per-passage ticks marked as such (1.26.0: as ended run r0)');
     assert(s.logs.hb['2026-11-02'] === 1, 'F3 the log is kept');
     const idem = await p.evaluate(async () => { const S = await import('./js/store.js'); const st = JSON.parse(JSON.stringify(S.getState())); return [JSON.stringify(S.normalize(st).bible), JSON.stringify(S.normalize(S.normalize(st)).bible)]; });
     assert(idem[0] === idem[1] && JSON.stringify(JSON.parse(idem[0]).hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F4 normalize is idempotent (ticks not expanded twice)');
@@ -223,14 +223,14 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     data1.version = 11;
     const { ctx, p } = await open(browser, { data: data1 });
     let s = await stored(p);
-    assert(JSON.stringify(s.bible.hn[1]) === '{"legacy":["2026-11-01"]}', 'H1 a plan-less habit keeps its old ticks marked as per-passage: ' + JSON.stringify(s.bible.hn));
-    await p.evaluate(async () => (await import('./js/actions.js')).addBiblePlan('hn', { plan: 'canonical', start: '2026-11-01', mode: 'any' }));
+    assert(JSON.stringify(s.bibleRuns.hn.r0[1]) === '{"legacy":["2026-11-01"]}', 'H1 a plan-less habit keeps its old ticks marked as per-passage (1.26.0: as ended run r0): ' + JSON.stringify(s.bibleRuns));
+    await p.evaluate(async () => (await import('./js/actions.js')).addBiblePlan('hn', { plan: 'canonical', start: '2026-11-01', mode: 'any' }, { resume: 'r0' })); // 1.26.0: picking the old ticks up (t75 E4)
     s = await stored(p);
     assert(JSON.stringify(s.bible.hn[1]) === '["2026-11-01","2026-11-01","2026-11-01"]' && s.logs.hn['2026-11-01'] === 1, 'H2 adding a plan later expands the old ticks and keeps the day logged: ' + JSON.stringify([s.bible.hn, s.logs.hn]));
     assert(s.logs.hn['2026-11-05'] === 1, 'H3 other history days are kept');
     await p.click('.toast-action'); await p.waitForTimeout(300);
     s = await stored(p);
-    assert(!s.habits[0].bible && s.logs.hn['2026-11-01'] === 1 && s.logs.hn['2026-11-05'] === 1 && JSON.stringify(s.bible.hn[1]) === '{"legacy":["2026-11-01"]}', 'H4 Undo takes the plan off again and restores the ticks and logs: ' + JSON.stringify([s.habits[0].bible, s.bible.hn]));
+    assert(!s.habits[0].bible && s.logs.hn['2026-11-01'] === 1 && s.logs.hn['2026-11-05'] === 1 && JSON.stringify(s.bibleRuns.hn.r0[1]) === '{"legacy":["2026-11-01"]}', 'H4 Undo takes the plan off again and restores the ticks and logs: ' + JSON.stringify([s.habits[0].bible, s.bibleRuns.hn]));
     await ctx.close();
     // Cancel leaves the habit alone; archived habits offer nothing
     const o2 = await open(browser, { data: base({ habits: [habit('hn', 'Daily Bible', { goal: { type: 'count', target: 3, unit: '' } }), habit('ha', 'Bible study', { archived: true })] }) });

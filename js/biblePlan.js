@@ -1,20 +1,39 @@
 // Bible reading-plan habit UI (#75): the setup sheet ("Add a reading plan to …?") and the plan sheet that the habit's plan button opens.
-import { h, openSheet, segmented, toast } from './ui.js';
+import { h, openSheet, segmented, toast, choose, confirmDialog } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { todayKey, fmtDateShort, fmt } from './dates.js';
 import { PLANS, planById, formatRow } from './biblePlans.js';
-import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, planLength, planOn } from './bibleLogic.js';
-import { toggleBibleReading, saveBibleSettings } from './actions.js';
+import { planStatus, behindText, aheadText, readingsOf, dayTicks, completedOn, planLength, planOn, runSummary, expandRun, resumeCandidate, finishedOn } from './bibleLogic.js';
+import { toggleBibleReading, saveBibleSettings, startBiblePlan, endBiblePlan } from './actions.js';
 import { ctx } from './ctx.js';
 
 const dateLabel = (k) => fmt(k, { month: 'short', day: 'numeric', year: 'numeric' });
 
+/** Past plans (#101): each ended run of the habit, newest first: plan, start – end, "Finished" or "Ended at day X of Y". */
+function pastPlans(hid) {
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  const hist = hb?.bibleHistory || [];
+  if (!hist.length) return null;
+  return h('div.field', h('span.lb', 'Past plans'),
+    h('ul.card.bible-past', { 'aria-label': 'Past plans' }, [...hist].reverse().map((r) => {
+      const known = !!planById(r.plan);
+      const sum = known ? runSummary(r.plan, expandRun(st.bibleRuns?.[hid]?.[r.run], r.plan)) : null;
+      // A run whose plan isn't known (ticks kept from 1.24–1.25): "Earlier plan" with the dates of its ticks.
+      const status = !known ? 'Plan not known' : r.finished || sum.finished ? 'Finished' : `Ended at day ${sum.cursor} of ${sum.len}`;
+      return h('li.bible-past-row', { dataset: { run: r.run } },
+        h('span.set-text', h('span.set-label', known ? planById(r.plan).name : 'Earlier plan'),
+          h('span.set-desc', `${dateLabel(r.start)} – ${dateLabel(r.end)} · ${status}`)));
+    })));
+}
+
 /**
  * Setup / settings sheet: which plan, the start date and what counts as done.
- * onSave({ plan, start, mode }) runs on "Add plan"/"Save"; onSkip on "No thanks" (new plans only).
+ * onSave({ plan, start, mode }) runs on "Add plan"/"Save"; onSkip on "No thanks" (new plans only). With `hid`, it lists the habit's
+ * past plans, and for a running plan (`onEnd`) offers "End this plan" (#101).
  */
-export function openBibleSetup({ name, initial = null, onSave, onSkip = null }) {
+export function openBibleSetup({ name, initial = null, onSave, onSkip = null, hid = null, onEnd = null }) {
   const cur = { plan: initial?.plan || PLANS[0].id, start: initial?.start || todayKey(), mode: initial?.mode || 'any' };
   const editing = !!initial;
   const planList = h('div.bible-plans.card', { role: 'radiogroup', 'aria-label': 'Reading plan' });
@@ -32,13 +51,68 @@ export function openBibleSetup({ name, initial = null, onSave, onSkip = null }) 
       editing ? null : h('p.set-desc', 'From the start date, the habit gets a plan button instead of a circle. You can skip this and keep a plain habit.'),
       h('div.field', h('span.lb', 'The habit counts as done when'), mode),
       h('div.field', h('label.lb', { for: 'bible-start' }, 'Start date'), start),
-      planList),
+      planList,
+      editing && onEnd ? h('div.field', h('button.btn.danger-ghost', { type: 'button', id: 'bible-end', onclick: () => { sheet.close(); onEnd(); } }, 'End this plan'),
+        h('p.set-desc', 'Stops this plan before it’s finished. The days you read stay in your history, and you can start a new plan.')) : null,
+      hid ? pastPlans(hid) : null),
     footer: [
       editing ? h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel') : h('button.btn.ghost', { type: 'button', id: 'bible-skip', onclick: () => { sheet.close(); onSkip?.(); } }, 'No thanks'),
       h('button.btn.primary', { type: 'button', id: 'bible-add', onclick: save }, editing ? 'Save' : 'Add plan'),
     ],
   });
   return sheet;
+}
+
+/**
+ * Start plan `b` on habit `hid` (#101). When the chosen plan is the habit's most recent unfinished ended run, ask: pick up where you
+ * left off, or start over (closing the question starts nothing). Resolves to the habit's new plan, or null.
+ */
+export async function beginBiblePlan(hid, b, opts = {}) {
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  if (!hb) return null;
+  const cand = resumeCandidate(hb, st.bibleRuns?.[hid], b.plan);
+  if (!cand) return startBiblePlan(hid, b, opts);
+  const name = planById(b.plan)?.name || 'this plan';
+  // Ticks whose plan isn't known (kept from 1.24–1.25) are not presented as this plan's progress.
+  const v = cand.unknown
+    ? await choose('Use your earlier readings?', `This habit has earlier ticks whose plan isn’t known. Read as ${name}, they reach day ${cand.cursor} of ${cand.len}. The days you read stay in your history either way.`, [
+      { value: 'resume', label: `Earlier readings (plan unknown) – pick up at day ${cand.cursor}?`, style: 'primary' },
+      { value: 'fresh', label: 'Start over', style: 'secondary' },
+    ])
+    : await choose(`Pick up ${name}?`, `You stopped this plan at day ${cand.cursor} of ${cand.len}. The days you read before stay in your history either way.`, [
+      { value: 'resume', label: `Pick up where you left off (Day ${cand.cursor} of ${cand.len})`, style: 'primary' },
+      { value: 'fresh', label: 'Start over', style: 'secondary' },
+    ]);
+  if (v === 'resume') return startBiblePlan(hid, b, { ...opts, resume: cand.run });
+  if (v === 'fresh') return startBiblePlan(hid, b, opts);
+  return null;
+}
+
+/** Plan settings of a habit's plan: a different plan while this one has ticks starts a new run (asking about picking up); else a settings change. */
+export function saveOrBegin(hid, b) {
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  if (hb?.bible && b.plan !== hb.bible.plan && Object.keys(st.bible[hid] || {}).length) return beginBiblePlan(hid, b);
+  return saveBibleSettings(hid, b);
+}
+
+/** The setup sheet for a new plan on a habit (no current plan, or a finished one). */
+export function openNewPlan(hid) {
+  const hb = getState().habits.find((x) => x.id === hid);
+  if (!hb) return null;
+  return openBibleSetup({ name: hb.name, hid, onSave: (b) => beginBiblePlan(hid, b) });
+}
+
+/** "End this plan" (#101): confirm, end it (Undo in the toast), then offer the setup sheet for a new plan ("No thanks" leaves the habit plain). */
+export async function confirmEndPlan(hid) {
+  const hb = getState().habits.find((x) => x.id === hid);
+  if (!hb?.bible) return false;
+  const name = planById(hb.bible.plan)?.name || 'this plan';
+  if (!await confirmDialog('End this plan?', `${name} stops here. The days you read stay in your history and in Past plans, and “${hb.name}” becomes a normal check-off habit until you start a new plan.`, { ok: 'End plan', danger: true })) return false;
+  if (!endBiblePlan(hid)) return false;
+  setTimeout(() => openNewPlan(hid), 320);
+  return true;
 }
 
 /**
@@ -80,6 +154,7 @@ export function openBiblePlan(hid, k = todayKey(), { show = null } = {}) {
       h('p.set-desc.bible-meta', `${plan.name} · ${s.finished ? `All ${len} days read` : `Day ${n} of ${len}`} · ${endLine}`),
     ];
     if (s.notStarted) nodes.push(h('p.set-desc', `The plan starts ${dateLabel(hb.bible.start)}. You can read ahead now.`));
+    else if (hb.bible.from && k < hb.bible.from) nodes.push(h('p.set-desc', `The plan picks up again ${dateLabel(hb.bible.from)}. You can read ahead now.`));
     {
       if (s.finished) nodes.push(h('div.bible-note', 'You have read the whole plan. Well done!'));
       else {
@@ -109,7 +184,8 @@ export function openBiblePlan(hid, k = todayKey(), { show = null } = {}) {
     nodes.push(h('div.bible-actions',
       ahead ? h('button.btn.secondary', { type: 'button', id: 'bible-today', onclick: () => { shown = null; render(); } }, 'Back to today’s readings') : null,
       !s.finished && n < len ? h('button.btn.secondary', { type: 'button', id: 'bible-tomorrow', onclick: () => { shown = n + 1; render(); } }, 'Show me the next day’s readings') : null,
-      h('button.btn.ghost', { type: 'button', id: 'bible-settings', onclick: () => openBibleSetup({ name: hb.name, initial: hb.bible, onSave: (b) => saveBibleSettings(hid, b) }) }, icon('edit', { size: 16 }), 'Plan settings')));
+      s.finished ? h('button.btn.primary', { type: 'button', id: 'bible-new', onclick: () => { sheet.close(); openNewPlan(hid); } }, 'Start a new plan') : null,
+      h('button.btn.ghost', { type: 'button', id: 'bible-settings', onclick: () => openBibleSetup({ name: hb.name, initial: hb.bible, hid, onSave: (b) => saveOrBegin(hid, b), onEnd: s.finished ? null : () => { sheet.close(); confirmEndPlan(hid); } }) }, icon('edit', { size: 16 }), 'Plan settings')));
     body.replaceChildren(...nodes);
   };
   /** Tapped a passage on a future day: switch the Today tab to today and open the plan there with that passage ticked. */
@@ -119,7 +195,11 @@ export function openBiblePlan(hid, k = todayKey(), { show = null } = {}) {
     const finish = () => {
       const hb = getState().habits.find((x) => x.id === hid);
       if (!hb?.bible) return;
-      if (!planOn(hb, t)) { toast(`Your reading plan starts ${dateLabel(hb.bible.start)}.`); return; } // still a plain habit today
+      const prog = getState().bible[hid] || {};
+      if (!planOn(hb, t, prog)) { // still a plain habit today (before the start, or the plan is finished)
+        toast(finishedOn(prog, hb.bible.plan) ? 'You have finished this reading plan.' : `Your reading plan starts ${dateLabel(hb.bible.from || hb.bible.start)}.`);
+        return;
+      }
       if (!dayTicks(getState().bible[hid] || {}, hb.bible.plan, n)[i]) toggleBibleReading(hid, n, i, t);
       openBiblePlan(hid, t, { show: n });
     };

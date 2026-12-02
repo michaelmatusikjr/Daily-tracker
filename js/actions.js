@@ -1,6 +1,7 @@
 // State mutations used by views and forms (with undo where it matters).
 import { WORKOUT_TYPES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay } from './store.js';
-import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn } from './bibleLogic.js';
+import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn, finishedOn, cursorDay, planLength, pickUpStart, oldRunDates, expandRun } from './bibleLogic.js';
+import { planById } from './biblePlans.js';
 import { deleteFiles, copyFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { toast, haptic, choose } from './ui.js';
@@ -433,7 +434,7 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   const before = dayProgress(st, k);
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
-  if (planOn(h, k) && !silentUndo) { ctx.openBiblePlan?.(id, k); return; } // a plan habit is completed by reading its passages (a plain check before its start date)
+  if (planOn(h, k, st.bible[id]) && !silentUndo) { ctx.openBiblePlan?.(id, k); return; } // a plan habit is completed by reading its passages (a plain check before its start date)
   const prev = habitVal(st, h, k);
   const value = Math.max(0, Math.min(9999, v));
   if (isNoGoal(h)) { // no goal (#47): just the day's count; nothing to complete, celebrate or clear
@@ -487,7 +488,7 @@ export function resetHabitDay(id, k) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
   if (!hb) return;
-  if (planOn(hb, k)) { ctx.openBiblePlan?.(id, k); return; }
+  if (planOn(hb, k, st.bible[id])) { ctx.openBiblePlan?.(id, k); return; }
   const prev = habitVal(st, hb, k);
   if (!prev) return;
   setHabitValue(id, k, 0);
@@ -508,10 +509,12 @@ export function saveHabit(data) {
   update((s) => {
     const existing = id && s.habits.find((x) => x.id === id);
     if (existing) {
+      // Plan removed (#101): the run ends and goes to the habit's past plans with its ticks (never loose ticks a new plan would re-use).
+      if (existing.bible && data.bible === undefined) archiveRun(s, existing, todayKey());
       Object.assign(existing, data, { updatedAt: Date.now() });
       if (data.warn === undefined) delete existing.warn; // "follow the default"
       if (data.targets === undefined) delete existing.targets; // one time for the whole habit
-      if (data.bible === undefined) delete existing.bible; // plan removed: back to a plain habit (its ticks are kept)
+      if (data.bible === undefined) delete existing.bible; // plan removed: back to a plain habit
     } else {
       id = uid();
       if (data.warn === undefined) delete data.warn;
@@ -582,8 +585,9 @@ export function deleteHabit(id) {
   const logs = st.logs[id] ? { ...st.logs[id] } : null;
   const auto = st.autoHabit[id] ? { ...st.autoHabit[id] } : null;
   const bible = st.bible[id] ? JSON.parse(JSON.stringify(st.bible[id])) : null;
+  const runs = st.bibleRuns?.[id] ? JSON.parse(JSON.stringify(st.bibleRuns[id])) : null;
   const ghost = prepareGhost(document.querySelector(`li[data-id="${CSS.escape(id)}"]`));
-  update((s) => { s.habits = s.habits.filter((x) => x.id !== id); delete s.logs[id]; delete s.autoHabit[id]; delete s.bible[id]; unlinkWorkoutHabit(s, id); });
+  update((s) => { s.habits = s.habits.filter((x) => x.id !== id); delete s.logs[id]; delete s.autoHabit[id]; delete s.bible[id]; delete s.bibleRuns[id]; unlinkWorkoutHabit(s, id); });
   ghost.play();
   toast(`Deleted “${habit.name}”`, {
     action: 'Undo',
@@ -593,6 +597,7 @@ export function deleteHabit(id) {
       if (logs) s.logs[id] = { ...logs, ...(s.logs[id] || {}) };
       if (auto) s.autoHabit[id] = { ...auto, ...(s.autoHabit[id] || {}) };
       if (bible) s.bible[id] = { ...bible, ...(s.bible[id] || {}) };
+      if (runs) s.bibleRuns[id] = { ...runs, ...(s.bibleRuns[id] || {}) };
     }),
   });
 }
@@ -649,20 +654,25 @@ export function deleteSleep(k) {
 }
 
 // ---------- Bible reading plan habit (#75) ----------
-/** Keep the habit's log in step with the plan ticks: a day counts as done per the habit's mode (any passage / the day's readings). */
+/**
+ * Keep the habit's log in step with the plan ticks on the calendar days `touched`: a day counts as done per the habit's mode (any
+ * passage / the day's readings). Only those days change, so other logged days (from before the plan, or an earlier run) stay; a day
+ * an ended run ticked is never cleared (#101).
+ */
 function syncBibleLog(s, hid, touched = []) {
   const hb = s.habits.find((x) => x.id === hid);
   if (!hb?.bible) return;
   const prog = s.bible[hid] || {};
   const done = bibleDoneDates(prog, hb.bible.plan, hb.bible.mode);
-  const dates = new Set([...touched, ...done]); // only days the ticks touch: other logged days (from before the plan) stay
+  const keep = oldRunDates(s.bibleRuns?.[hid], hb.bibleHistory);
   s.logs[hid] = s.logs[hid] || {};
-  for (const d of dates) {
+  for (const d of new Set(touched)) {
+    if (!d) continue;
     if (done.has(d)) {
       s.logs[hid][d] = 1;
       if (hb.missed?.[d]) { delete hb.missed[d]; if (!Object.keys(hb.missed).length) delete hb.missed; }
       if (!hb.doneAt?.[d]) hb.doneAt = { ...(hb.doneAt || {}), [d]: Date.now() };
-    } else if (s.logs[hid][d]) {
+    } else if (s.logs[hid][d] && !keep.has(d)) {
       delete s.logs[hid][d];
       if (hb.doneAt?.[d]) { delete hb.doneAt[d]; if (!Object.keys(hb.doneAt).length) delete hb.doneAt; }
     }
@@ -681,7 +691,8 @@ export function toggleBibleReading(hid, n, idx, k) {
   const prog = st.bible[hid] || {};
   const next = toggleReading(prog, hb.bible.plan, n, idx, k);
   if (next === prog) return;
-  const touched = [...bibleTickDates(prog), ...bibleTickDates(next)];
+  // Only the days this plan day's ticks are on can change (#101: other days, e.g. a picked-up run's old days, stay as logged).
+  const touched = [...(Array.isArray(prog[n]) ? prog[n] : []), ...(next[n] || [])].filter(Boolean);
   update((s) => {
     if (Object.keys(next).length) s.bible[hid] = next; else delete s.bible[hid];
     syncBibleLog(s, hid, touched);
@@ -690,54 +701,164 @@ export function toggleBibleReading(hid, n, idx, k) {
   if (nowDone && !wasDone) { ctx.anim.add('h-' + hid); haptic(15); celebrateIfDone(k, before); } else haptic(6);
 }
 
-/** Change a Bible habit's plan settings (plan, start date, what counts as done). The ticks stay; the log follows the new mode. */
-export function saveBibleSettings(hid, { plan, start, mode }) {
-  const b = normBible({ plan, start, mode });
-  if (!b) return;
+/**
+ * Move a habit's current plan run (if any) to its past plans (#101): the run's meta goes to `bibleHistory`, its ticks to
+ * `bibleRuns[hid][run]`; the habit becomes a plain habit. Logs are not touched. Runs inside update().
+ */
+function archiveRun(s, x, k) {
+  if (!x.bible) return null;
+  const hid = x.id, cur = x.bible;
+  const prog = s.bible[hid] || {};
+  const fin = finishedOn(prog, cur.plan);
+  const start = cur.firstStart || cur.start; // a picked-up run shows the day it first started
+  const meta = { run: cur.run || 'r0', plan: cur.plan, start, mode: cur.mode, end: fin || (k < start ? start : k), finished: !!fin };
+  x.bibleHistory = [...(x.bibleHistory || []).filter((r) => r.run !== meta.run), meta];
+  if (Object.keys(prog).length) {
+    s.bibleRuns = s.bibleRuns || {};
+    s.bibleRuns[hid] = { ...(s.bibleRuns[hid] || {}), [meta.run]: { ...(s.bibleRuns[hid]?.[meta.run] || {}), ...prog } };
+  }
+  delete s.bible[hid];
+  delete x.bible; x.updatedAt = Date.now();
+  return meta;
+}
+
+/** What Undo needs to put a habit's plan back as it was (only the plan's own fields; other edits made meanwhile stay). */
+function planSnap(st, hid) {
+  const hb = st.habits.find((x) => x.id === hid);
+  return JSON.parse(JSON.stringify({
+    fields: { bible: hb.bible, bibleHistory: hb.bibleHistory, goal: hb.goal, targets: hb.targets },
+    logs: st.logs[hid] || null, auto: st.autoHabit[hid] || null, wh: st.settings.workoutHabit, runs: st.bibleRuns?.[hid] || null,
+  }));
+}
+/**
+ * Undo a plan start/end. Ticks are never dropped: the current run's ticks go back to their run, then the run that was current before
+ * comes back out of the ended runs (with every tick it has now).
+ */
+function restorePlan(hid, snap, keys = ['bible', 'bibleHistory', 'goal', 'targets']) {
   update((s) => {
-    const hb = s.habits.find((x) => x.id === hid);
-    if (!hb) return;
-    hb.bible = b; hb.updatedAt = Date.now();
-    // A plan habit is a plain check-off habit and is never linked to workouts.
-    hb.goal = { type: 'check', target: 1, unit: '' }; delete hb.targets;
-    clearAutoChecks(s, hid); unlinkWorkoutHabit(s, hid);
-    // Ticks kept from before schema 12 (one per passage) wait as `{ legacy }` while a habit has no plan: expand them with this plan now,
-    // or they would be read as chapter rows and the history logged from them would be lost.
-    const days = s.bible[hid];
-    if (days) {
-      for (const [n, v] of Object.entries(days)) {
-        if (!v || !Array.isArray(v.legacy)) continue;
-        const rows = normBibleDay(expandLegacyTicks(b.plan, Number(n), normBibleDay(v.legacy) || []));
-        if (rows) days[n] = rows; else delete days[n];
+    const x = s.habits.find((y) => y.id === hid);
+    if (!x) return;
+    const runs = JSON.parse(JSON.stringify(s.bibleRuns?.[hid] || {}));
+    const nowRun = x.bible?.run, snapRun = snap.fields.bible?.run, nowBible = x.bible ? { ...x.bible } : null;
+    if (nowRun && s.bible[hid]) {
+      // A picked-up run goes back as it was stored (1.24 per-passage ticks stay unexpanded) unless a day was changed meanwhile.
+      const was = snap.runs?.[nowRun] || {};
+      const back = { ...(runs[nowRun] || {}) };
+      for (const [n, v] of Object.entries(s.bible[hid])) {
+        const same = was[n] && JSON.stringify(expandRun({ [n]: was[n] }, x.bible.plan)[n] || null) === JSON.stringify(v);
+        back[n] = same ? was[n] : v;
       }
-      if (!Object.keys(days).length) delete s.bible[hid];
+      runs[nowRun] = back;
     }
-    syncBibleLog(s, hid, bibleTickDates(s.bible[hid] || {}));
+    let cur = null;
+    if (snapRun && runs[snapRun]) { cur = runs[snapRun]; delete runs[snapRun]; }
+    for (const key of keys) { const v = snap.fields[key]; if (v === undefined || v === null) delete x[key]; else x[key] = v; }
+    // A run the Undo takes away that has ticks stays listed in Past plans (never an invisible run).
+    if (nowRun && nowRun !== snapRun && runs[nowRun] && Object.keys(runs[nowRun]).length && !(x.bibleHistory || []).some((r) => r.run === nowRun)) {
+      const nb = nowBible;
+      x.bibleHistory = [...(x.bibleHistory || []), { run: nowRun, plan: nb.plan, start: nb.firstStart || nb.start, mode: nb.mode, end: todayKey() < nb.start ? nb.start : todayKey(), finished: !!finishedOn(runs[nowRun], nb.plan) }];
+    }
+    x.updatedAt = Date.now();
+    s.bibleRuns = s.bibleRuns || {};
+    if (Object.keys(runs).length) s.bibleRuns[hid] = runs; else delete s.bibleRuns[hid];
+    if (cur && Object.keys(cur).length) s.bible[hid] = cur; else delete s.bible[hid];
+    if (!keys.includes('goal')) return; // ending a plan changed nothing else
+    if (snap.logs) s.logs[hid] = { ...snap.logs, ...(s.logs[hid] || {}) };
+    if (snap.auto) s.autoHabit[hid] = { ...snap.auto, ...(s.autoHabit[hid] || {}) };
+    if (snap.wh?.habitId === hid && !s.settings.workoutHabit?.habitId) s.settings.workoutHabit = snap.wh;
   });
 }
 
 /**
- * Add a reading plan to a habit that has none (#91). It forces check-off, clears workout auto-checks, unlinks the workout link and
- * rewrites the day logs from the ticks, so everything it touches is kept for an Undo (restored per day, so later edits stay).
+ * Start a reading plan on a habit (#101; also #91 "Add a reading plan"). A current run is ended first (kept in Past plans). With
+ * `resume` = the id of an ended run, that run comes back with its ticks and its start date moved so its first unread day is due on the
+ * chosen start date (`from` keeps the habit plain until then); else a fresh run starts. The habit becomes check-off and leaves the
+ * workout link (as before). Logs are not rewritten: days logged by any run stay as they are. Undo puts everything back.
  */
-export function addBiblePlan(hid, b) {
+export function startBiblePlan(hid, b, { resume = null, quiet = false } = {}) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
-  if (!hb || hb.bible) { saveBibleSettings(hid, b); return; }
-  const snap = JSON.parse(JSON.stringify({ habit: hb, logs: st.logs[hid] || null, auto: st.autoHabit[hid] || null, bible: st.bible[hid] || null, wh: st.settings.workoutHabit }));
-  saveBibleSettings(hid, b);
-  toast(`Reading plan added to “${hb.name}”`, {
-    action: 'Undo',
-    onAction: () => update((s) => {
-      const i = s.habits.findIndex((x) => x.id === hid);
-      if (i < 0) return;
-      s.habits[i] = { ...snap.habit, updatedAt: Date.now() };
-      if (snap.logs) s.logs[hid] = { ...snap.logs, ...(s.logs[hid] || {}) };
-      if (snap.auto) s.autoHabit[hid] = { ...snap.auto, ...(s.autoHabit[hid] || {}) };
-      if (snap.bible) s.bible[hid] = { ...(s.bible[hid] || {}), ...snap.bible }; else if (s.bible[hid] && !Object.keys(s.bible[hid]).length) delete s.bible[hid];
-      if (snap.wh?.habitId === hid && !s.settings.workoutHabit?.habitId) s.settings.workoutHabit = snap.wh;
-    }),
+  const nb = normBible({ plan: b?.plan, start: b?.start, mode: b?.mode });
+  if (!hb || !nb) return null;
+  const snap = planSnap(st, hid);
+  const had = !!hb.bible;
+  const k = todayKey();
+  let picked = null;
+  update((s) => {
+    const x = s.habits.find((y) => y.id === hid);
+    if (!x) return;
+    archiveRun(s, x, k);
+    const runs = s.bibleRuns?.[hid] || {};
+    if (resume && (runs[resume] || (x.bibleHistory || []).some((r) => r.run === resume))) {
+      const prog = {};
+      for (const [n, v] of Object.entries(runs[resume] || {})) {
+        const arr = Array.isArray(v) ? v : normBibleDay(expandLegacyTicks(nb.plan, Number(n), normBibleDay(v?.legacy) || [])); // 1.24 ticks kept without a plan
+        if (arr) prog[n] = arr;
+      }
+      const cursor = Math.min(cursorDay(prog, nb.plan), planLength(nb.plan));
+      const was = (x.bibleHistory || []).find((r) => r.run === resume);
+      x.bible = normBible({ ...nb, run: resume, start: pickUpStart(cursor, nb.start), from: nb.start, firstStart: was?.start });
+      x.bibleHistory = (x.bibleHistory || []).filter((r) => r.run !== resume);
+      delete runs[resume];
+      if (s.bibleRuns?.[hid] && !Object.keys(s.bibleRuns[hid]).length) delete s.bibleRuns[hid];
+      if (Object.keys(prog).length) s.bible[hid] = prog;
+      picked = cursor;
+    } else {
+      x.bible = normBible({ ...nb, run: 'r' + uid() });
+    }
+    if (!x.bibleHistory?.length) delete x.bibleHistory;
+    x.updatedAt = Date.now();
+    // A plan habit is a plain check-off habit and is never linked to workouts.
+    x.goal = { type: 'check', target: 1, unit: '' }; delete x.targets;
+    clearAutoChecks(s, hid); unlinkWorkoutHabit(s, hid);
   });
+  if (!quiet) {
+    const name = planById(nb.plan)?.name || 'Reading plan';
+    const msg = picked ? `Picked up ${name} at day ${picked}` : had ? `New reading plan: ${name}` : `Reading plan added to “${hb.name}”`;
+    toast(msg, { action: 'Undo', onAction: () => restorePlan(hid, snap) });
+  }
+  return getState().habits.find((x) => x.id === hid)?.bible || null;
+}
+
+/** End the habit's current plan (#101): it moves to Past plans with its ticks, the habit becomes a plain check-off habit. With Undo. */
+export function endBiblePlan(hid, { quiet = false } = {}) {
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  if (!hb?.bible) return false;
+  const snap = planSnap(st, hid);
+  const name = planById(hb.bible.plan)?.name || 'Reading plan';
+  update((s) => { const x = s.habits.find((y) => y.id === hid); if (x) archiveRun(s, x, todayKey()); });
+  // Undo puts back only the plan (bible, bibleHistory): other edits saved with it (e.g. the habit form's goal) stay.
+  if (!quiet) toast(`${name} ended. It’s kept in Past plans.`, { action: 'Undo', onAction: () => restorePlan(hid, snap, ['bible', 'bibleHistory']) });
+  return true;
+}
+
+/**
+ * Change the current plan's settings (plan, start date, what counts as done). The ticks stay; the log follows the new mode. A habit with
+ * no plan starts one; a different plan while the current one has ticks starts a new run (the current one is kept in Past plans, #101).
+ */
+export function saveBibleSettings(hid, { plan, start, mode }) {
+  const st = getState();
+  const hb = st.habits.find((x) => x.id === hid);
+  const b = normBible({ plan, start, mode });
+  if (!hb || !b) return;
+  if (!hb.bible) { startBiblePlan(hid, b, { quiet: true }); return; }
+  if (b.plan !== hb.bible.plan && Object.keys(st.bible[hid] || {}).length) { startBiblePlan(hid, b); return; }
+  update((s) => {
+    const x = s.habits.find((y) => y.id === hid);
+    if (!x?.bible) return;
+    // Same run; a picked-up run keeps its "back from" day only while its start date is unchanged.
+    const same = b.start === x.bible.start;
+    x.bible = normBible({ ...b, run: x.bible.run, from: same ? x.bible.from : undefined, firstStart: same ? x.bible.firstStart : undefined }); x.updatedAt = Date.now();
+    x.goal = { type: 'check', target: 1, unit: '' }; delete x.targets;
+    clearAutoChecks(s, hid); unlinkWorkoutHabit(s, hid);
+    syncBibleLog(s, hid, bibleTickDates(s.bible[hid] || {}));
+  });
+}
+
+/** Add a reading plan to a habit that has none (#91): see startBiblePlan (it can be undone). */
+export function addBiblePlan(hid, b, opts = {}) {
+  return startBiblePlan(hid, b, opts);
 }
 
 // ---------- Weather settings ----------

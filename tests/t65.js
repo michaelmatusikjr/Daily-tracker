@@ -142,7 +142,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     assert(await p.locator('#bible-form-settings').count() === 1, 'E3 the habit form has a Reading plan row');
     await p.click('#bible-form-remove'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(600);
     const s = await stored(p);
-    assert(!s.habits.find((x) => x.id === 'hb').bible && s.bible.hb && await row(p).locator('.habit-check').count() === 1, 'E4 plan removed: a plain habit again; the ticks are kept');
+    assert(!s.habits.find((x) => x.id === 'hb').bible && !s.bible.hb && s.bibleRuns.hb?.r0 && await row(p).locator('.habit-check').count() === 1, 'E4 plan removed: a plain habit again; the ticks are kept with the ended run (1.27.0, #101)');
     await ctx.close();
   }
   {
@@ -171,22 +171,22 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
         sleep: { '2026-11-10': { rating: 4, asleep: '22:45', woke: '06:20', wakeups: 2 }, '2026-11-11': { rating: 9, asleep: '25:00' }, 'bad': { rating: 3 }, '2026-11-12': {} } });
       const d = imp.data;
       const flat = sync.flatten('p', { name: 'x', avatar: null }, d);
-      const keys = [...flat.keys()].filter((k) => /\/(bible|sleep)\//.test(k));
+      const keys = [...flat.keys()].filter((k) => /\/(btick|sleep)\//.test(k));
       const pk = ['p/bible/b/1', 'p/bible/b/366', 'p/bible/b/x', 'p/sleep/2026-11-10', 'p/sleep/nope'].map((k) => sync.parseKey(k));
       const ok = sync.validateValue(pk[0], [TODAY, null], 11), badv = sync.validateValue(pk[0], ['x'], 11);
       const sl = sync.validateValue(pk[3], { rating: 5, asleep: '23:00' }, 11), slBad = sync.validateValue(pk[3], { rating: 8 }, 11);
       return {
         oldV: old.data.version, oldSleep: old.data.sleep, oldBible: old.data.bible, journal: old.data.journal,
-        habits: Object.fromEntries(d.habits.map((x) => [x.id, x.bible || null])), bible: d.bible, sleep: d.sleep, keys, pk: pk.map((x) => x && x.kind + ':' + (x.day || x.date || '')), ok, badv, sl, slBad,
+        habits: Object.fromEntries(d.habits.map((x) => [x.id, x.bible || null])), bible: d.bible, runs: d.bibleRuns, sleep: d.sleep, keys, pk: pk.map((x) => x && x.kind + ':' + (x.day || x.date || '')), ok, badv, sl, slBad,
         exported: Object.keys(S.exportPayload().profiles[0].data),
       };
     }, TODAY);
-    assert(r.oldV === 12 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
+    assert(r.oldV === 13 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
     assert(r.journal['2026-11-10'].note === 'kept' && r.journal['2026-11-10'].mood === undefined && !r.journal['2026-11-11'], 'G2 old journal entries load (note kept, mood dropped; a mood-only entry has nothing left)');
     assert(r.habits.b.plan === 'chronological' && r.habits.b.mode === 'plan' && !r.habits.c && !r.habits.d && r.habits.e.mode === 'any' && !r.habits.f, 'G3 import keeps a valid plan; an unknown plan or bad date makes a plain habit; a bad mode becomes “any”: ' + JSON.stringify(r.habits));
-    assert(JSON.stringify(r.bible) === JSON.stringify({ b: { 1: [TODAY, TODAY, TODAY] }, c: { 1: { legacy: [TODAY] } } }), 'G4 progress validated (bad days, bad values, unknown habits dropped; kept for a habit whose plan was invalid): ' + JSON.stringify(r.bible));
+    assert(JSON.stringify(r.bible) === JSON.stringify({ b: { 1: [TODAY, TODAY, TODAY] } }) && JSON.stringify(r.runs) === JSON.stringify({ c: { r0: { 1: { legacy: [TODAY] } } } }), 'G4 progress validated (bad days, bad values, unknown habits dropped; kept for a habit whose plan was invalid): ' + JSON.stringify(r.bible));
     assert(JSON.stringify(r.sleep) === JSON.stringify({ '2026-11-10': { rating: 4, asleep: '22:45', woke: '06:20', wakeups: 2 } }), 'G5 sleep entries validated: ' + JSON.stringify(r.sleep));
-    assert(r.keys.includes('p/bible/b/1') && r.keys.includes('p/sleep/2026-11-10'), 'G6 sync carries Bible progress and sleep records: ' + r.keys.join());
+    assert(r.keys.includes('p/btick/b/r0/1') && r.keys.includes('p/sleep/2026-11-10'), 'G6 sync carries Bible progress and sleep records: ' + r.keys.join());
     assert(r.pk.join() === 'bible:1,null,null,sleep:2026-11-10,null' || r.pk.join() === 'bible:1,,,sleep:2026-11-10,', 'G7 record keys parse (bad day / date refused): ' + r.pk.join());
     assert(r.ok.ok && !r.badv.ok && r.sl.ok && !r.slBad.ok, 'G8 remote Bible/sleep values are validated');
     assert(r.exported.includes('bible') && r.exported.includes('sleep'), 'G9 export includes the new data');
@@ -243,7 +243,9 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     const prog = {}; for (let n = 1; n <= 90; n++) prog[n] = new Array(20).fill(YEST); // a day has at most 18 chapter rows; extra entries are ignored
     prog[200] = [YEST]; // a tick from a longer plan: kept, not shown
     const { ctx, p } = await open(browser, { data: seed(bibleHabit({ bible: { plan: 'days90', start: '2026-09-01', mode: 'plan' } }), { bible: { hb: prog }, logs: { hb: { [YEST]: 1 } } }) });
-    await openPlan(p);
+    // 1.27.0 (#101): finished yesterday, so today the habit is a plain check-off habit; the plan sheet still shows the finish day.
+    assert(await row(p).locator('.bible-btn').count() === 0 && await row(p).locator('.habit-check').count() === 1, 'I1b the day after finishing: a plain circle');
+    await p.evaluate(async (k) => (await import('./js/biblePlan.js')).openBiblePlan('hb', k), YEST); await p.waitForTimeout(450);
     const meta = await p.textContent('.bible-meta');
     assert(meta.includes('Bible in 90 days') && meta.includes('All 90 days read') && meta.includes('Plan complete'), 'I2 a finished 90-day plan shows as finished: ' + meta);
     assert(await p.locator('#bible-tomorrow').count() === 0 && await p.locator('.sheet.bible-plan .tag.warn').count() === 0 && !/91/.test(meta), 'I3 no day 91, no “Show me the next day’s readings”, nothing behind');

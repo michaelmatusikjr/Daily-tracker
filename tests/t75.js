@@ -16,6 +16,11 @@ const count = (p, sel) => p.locator(sel).count();
     p.on('console', (m) => { if (/\[Tooz\]/.test(m.text())) warns.push(m.text()); });
     await p.evaluate(() => { localStorage.setItem('dailyTracker:whatsNewTest', '1'); localStorage.removeItem('dailyTracker:whatsNewSeen'); });
     await p.reload(); await p.waitForTimeout(2600);
+    // 1.27.0 is the current release now, so the auto tour is 1.27.0's; open the 1.26.0 tour (Meet Tooz) directly.
+    assert(await count(p, '.ob-whatsnew') === 1, 'A0 the auto tour shows');
+    await p.click('.ob-whatsnew .ob-skip'); await p.waitForTimeout(500);
+    await p.evaluate(async () => { const W = await import('./js/whatsNew.js'); W.showWhatsNewTour(W.RELEASES.find((r) => r.version === '1.26.0')); });
+    await p.waitForTimeout(1200);
     assert(/What’s new in 1\.26\.0/.test(await p.textContent('.ob-whatsnew .ob-brand')), 'A1 the tour shows "What’s new in 1.26.0"');
     const card = p.locator('.ob-whatsnew .wn-card', { hasText: 'Meet Tooz' });
     assert(await card.count() === 1, 'A2 a "Meet Tooz" card');
