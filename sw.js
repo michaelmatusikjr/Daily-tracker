@@ -5,6 +5,7 @@ const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
   './index.html',
+  './demo.html',
   './manifest.webmanifest',
   './css/styles.css',
   './js/app.js',
@@ -17,6 +18,11 @@ const SHELL = [
   './js/notify.js',
   './js/onboarding.js',
   './js/whatsNew.js',
+  './js/demo-boot.js',
+  './js/demo.js',
+  './js/demoData.js',
+  './js/demoApi.js',
+  './js/demos.js',
   './vendor/tooz/tooz.js',
   './js/biblePlans.js',
   './js/bibleLogic.js',
@@ -118,7 +124,8 @@ self.addEventListener('fetch', (event) => {
     // App shell: serve cached index.html (works offline), fall back to network.
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const cached = await cache.match('./index.html');
+      // The What's new practice copy (demo.html) is its own page; every other navigation gets the app shell.
+      const cached = await cache.match(url.pathname.endsWith('/demo.html') ? './demo.html' : './index.html');
       if (cached) return cached;
       try { return await fetch(req); } catch { return Response.error(); }
     })());

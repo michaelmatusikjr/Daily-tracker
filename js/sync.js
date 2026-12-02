@@ -11,6 +11,7 @@
 //  - Applying remote data saves first; when the save fails nothing else (shadow, cursor) moves on.
 //  - Local edits are diffed (synchronously) right before remote records are applied, so an edit is
 //    never folded into the shadow without being queued for upload.
+import { ls } from './demo.js';
 import { PUSH_SERVER_URL } from './pushConfig.js';
 import { pushConfig, disablePush, scheduleSync as schedulePush, registerKeyMeta, applyRegisterKey, restampRegisterKey, setRegisterKeyStamper, validRegisterKey, setRegisterKey } from './push.js';
 import { reschedule } from './notify.js';
@@ -54,8 +55,8 @@ export const ACCT_REGISTER_KEY = 'acct/registerKey';
 // Until this page has applied one complete pull, assume it's behind (a reload or another tab must not
 // forget a `behind` that couldn't be written because storage was full).
 let behindMem = true;
-function readState() { try { const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }
-function writeState(s) { try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); return true; } catch { return false; } }
+function readState() { try { const s = JSON.parse(ls.getItem(STATE_KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }
+function writeState(s) { try { ls.setItem(STATE_KEY, JSON.stringify(s)); return true; } catch { return false; } }
 /** Read-modify-write (another tab may have written in between). */
 function patchState(patch) { const s = { ...readState(), ...(typeof patch === 'function' ? patch(readState()) : patch) }; writeState(s); return s; }
 export const syncState = readState;
@@ -376,13 +377,13 @@ async function withLock(fn) {
   const me = uid();
   for (let i = 0; i < 120; i++) {
     let l = null;
-    try { l = JSON.parse(localStorage.getItem(LEASE) || 'null'); } catch { /* ignore */ }
+    try { l = JSON.parse(ls.getItem(LEASE) || 'null'); } catch { /* ignore */ }
     if (!l || l.until < Date.now() || l.id === me) {
-      try { localStorage.setItem(LEASE, JSON.stringify({ id: me, until: Date.now() + 90000 })); } catch { /* ignore */ }
+      try { ls.setItem(LEASE, JSON.stringify({ id: me, until: Date.now() + 90000 })); } catch { /* ignore */ }
       await new Promise((r) => setTimeout(r, 50));
-      try { l = JSON.parse(localStorage.getItem(LEASE) || 'null'); } catch { l = null; }
+      try { l = JSON.parse(ls.getItem(LEASE) || 'null'); } catch { l = null; }
       if (l?.id === me) {
-        try { return await fn(); } finally { try { if (JSON.parse(localStorage.getItem(LEASE) || 'null')?.id === me) localStorage.removeItem(LEASE); } catch { /* ignore */ } }
+        try { return await fn(); } finally { try { if (JSON.parse(ls.getItem(LEASE) || 'null')?.id === me) ls.removeItem(LEASE); } catch { /* ignore */ } }
       }
     }
     await new Promise((r) => setTimeout(r, 1000));
@@ -1905,7 +1906,7 @@ function accountRemoved() {
       const goneDel = Object.keys(st.keptDeletes || {}).filter((id) => st.keptDeletes[id]?.a === accountId);
       patchState({ kept: Object.fromEntries(Object.entries(st.kept || {}).filter(([id]) => !gone.includes(id))), keptDeletes: Object.fromEntries(Object.entries(st.keptDeletes || {}).filter(([id]) => !goneDel.includes(id))) });
       for (const id of [...gone, ...goneDel]) await dropKept(id);
-      try { let prev = null; try { prev = JSON.parse(localStorage.getItem(REMOVED_KEY) || 'null'); } catch { /* ignore */ } if (!prev || prev.shown) localStorage.setItem(REMOVED_KEY, JSON.stringify({ username: username || '', at: Date.now(), shown: false })); } catch { /* ignore */ }
+      try { let prev = null; try { prev = JSON.parse(ls.getItem(REMOVED_KEY) || 'null'); } catch { /* ignore */ } if (!prev || prev.shown) ls.setItem(REMOVED_KEY, JSON.stringify({ username: username || '', at: Date.now(), shown: false })); } catch { /* ignore */ }
       try { await disablePush(); } catch { /* closed-app reminders off; local ones keep working */ }
     } finally { removing = false; changed(); }
   }, 0);

@@ -1,5 +1,6 @@
 // An occasional, dismissable "back up or sign in" nudge for people who only use the app on this device and have data (#69).
-// At most every 14 days; the last-shown date (a local date key) is kept per device in localStorage. Never required.
+// At most every 14 days; the last-shown date (a local date key) is kept per device in ls. Never required.
+import { ls } from './demo.js';
 import { choose, isSheetOpen } from './ui.js';
 import { getState } from './store.js';
 import { hasAccount, accountsAvailable } from './sync.js';
@@ -8,8 +9,8 @@ import { ctx } from './ctx.js';
 
 export const NUDGE_KEY = 'dailyTracker:backupNudge';
 export const NUDGE_DAYS = 14;
-const read = () => { try { return localStorage.getItem(NUDGE_KEY) || ''; } catch { return ''; } };
-const write = (v) => { try { localStorage.setItem(NUDGE_KEY, v); } catch { /* ignore */ } };
+const read = () => { try { return ls.getItem(NUDGE_KEY) || ''; } catch { return ''; } };
+const write = (v) => { try { ls.setItem(NUDGE_KEY, v); } catch { /* ignore */ } };
 const hasData = () => { const s = getState(); return !!(s.tasks?.length || s.habits?.length || s.workouts?.length || s.exercises?.length || Object.keys(s.logs || {}).length || Object.keys(s.journal || {}).length); };
 
 /** Whole days between two local date keys (b - a). */
@@ -23,7 +24,7 @@ export function nudgeDue(today = todayKey()) {
 
 /** Shows the nudge when due (browser automation skips it unless localStorage dailyTracker:nudgeTest is set). */
 export async function maybeNudge() {
-  try { if (navigator.webdriver && !localStorage.getItem('dailyTracker:nudgeTest')) return false; } catch { /* ignore */ }
+  try { if (navigator.webdriver && !ls.getItem('dailyTracker:nudgeTest')) return false; } catch { /* ignore */ }
   if (!nudgeDue() || isSheetOpen() || document.querySelector('.onboarding') || document.hidden) return false;
   write(todayKey()); // counted as shown right away: dismissing or ignoring both wait another 14 days
   const choices = [{ value: 'backup', label: 'Back up now', style: 'primary' }];

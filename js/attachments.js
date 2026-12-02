@@ -1,5 +1,6 @@
 // Photos attached to tasks. The image data lives in IndexedDB (database "dailyTracker-files",
 // store "files"), never in localStorage; a task only keeps attachments: [{ id, w, h, type }].
+import { DEMO } from './demo.js';
 import { uid, getProfiles, readProfileState } from './store.js';
 
 export const MAX_PER_TASK = 6;
@@ -14,6 +15,7 @@ function db() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
       let req;
+      if (DEMO) { reject(new Error('blocked')); return; } // practice copy: no photo database
       try { req = indexedDB.open('dailyTracker-files', 1); } catch { reject(new Error('blocked')); return; }
       req.onupgradeneeded = () => {
         const store = req.result.createObjectStore('files', { keyPath: 'id' });

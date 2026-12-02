@@ -2,6 +2,7 @@
 // habit reminders, workout settings (#83), week start and appearance. Every step can be skipped; everything stays in Settings.
 // Never shown to an existing profile (onboarded or with data), so a sign-in that downloads profiles never sees it.
 // Browser automation skips it unless localStorage `dailyTracker:firstRunTest` is set (like the What's new tour), so older suites keep working.
+import { ls } from './demo.js';
 import { h, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update } from './store.js';
@@ -18,7 +19,7 @@ export function needsFirstSetup() {
   return !st.settings.onboarded && !st.tasks.length && !st.habits.length && !st.workouts.length && !Object.keys(st.journal).length;
 }
 function automationSkips() {
-  try { return !!navigator.webdriver && !localStorage.getItem(KEY); } catch { return false; }
+  try { return !!navigator.webdriver && !ls.getItem(KEY); } catch { return false; }
 }
 
 /** Show the form when it applies, then call `next` (always called exactly once, also when skipped). */

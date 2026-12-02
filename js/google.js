@@ -2,6 +2,7 @@
 // a button is about to be shown and the device is online; the app never needs it otherwise. If the script can't
 // load (offline, blocked, another address than the one registered in Google Cloud), the button simply stays hidden
 // and the other ways to sign in are unchanged. Popup mode needs no redirect URI.
+import { ls } from './demo.js';
 import { h } from './ui.js';
 import * as S from './sync.js';
 import { GOOGLE_CLIENT_ID, GOOGLE_ORIGINS } from './pushConfig.js';
@@ -14,7 +15,7 @@ const FRESH_MS = 4 * 60000;                 // a challenge is renewed before the
 export function googleConfigured() {
   if (!GOOGLE_CLIENT_ID || !S.accountsAvailable()) return false;
   let test = false;
-  try { test = localStorage.getItem(TEST_KEY) === '1'; } catch { /* ignore */ }
+  try { test = ls.getItem(TEST_KEY) === '1'; } catch { /* ignore */ }
   return test || GOOGLE_ORIGINS.includes(location.origin);
 }
 /** A Google button can be shown right now. */

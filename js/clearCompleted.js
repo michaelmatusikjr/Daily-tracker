@@ -1,5 +1,6 @@
 // Settings › Storage and "Clear completed tasks": bulk-delete old completed tasks (and their photos)
 // to free space. Active profile only; habits, workouts and the journal are never touched.
+import { ls } from './demo.js';
 import { h, openSheet, toast, confirmDialog, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update, getActiveProfile, getProfiles, readProfileState, mutateProfileData } from './store.js';
@@ -205,10 +206,10 @@ export function openClearSheet() {
 // ---------- Settings › Storage ----------
 const lsBytes = () => {
   let n = 0;
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('dailyTracker:')) n += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch { /* unavailable */ }
+  try { for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (k && k.startsWith('dailyTracker:')) n += (k.length + (ls.getItem(k) || '').length) * 2; } } catch { /* unavailable */ }
   return n;
 };
-const profileBytes = (id) => { try { return ((localStorage.getItem('dailyTracker:data:' + id) || '').length) * 2; } catch { return 0; } };
+const profileBytes = (id) => { try { return ((ls.getItem('dailyTracker:data:' + id) || '').length) * 2; } catch { return 0; } };
 
 /** The Storage card for Settings (rows fill in as the browser answers). */
 export function storageSection(wrapGroup) {

@@ -1,4 +1,5 @@
 // Service worker registration, update toast and install prompt handling.
+import { ss } from './demo.js';
 import { isSheetOpen, toast } from './ui.js';
 
 let deferredPrompt = null;
@@ -25,9 +26,9 @@ let userAskedToReload = false; // the user tapped "Reload" on the update toast i
 
 export function safeReload(target) {
   if (userAskedToReload) { window.location.reload(); return true; }
-  try { if (sessionStorage.getItem(RELOAD_KEY) === target) return false; } catch { /* ignore */ }
+  try { if (ss.getItem(RELOAD_KEY) === target) return false; } catch { /* ignore */ }
   const go = () => {
-    try { sessionStorage.setItem(RELOAD_KEY, target); } catch { /* ignore */ }
+    try { ss.setItem(RELOAD_KEY, target); } catch { /* ignore */ }
     window.location.reload();
   };
   if (!busy()) { go(); return true; }

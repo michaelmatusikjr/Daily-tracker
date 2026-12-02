@@ -1,5 +1,6 @@
 // Settings › Account (SYNC.md › Client flows): create / sign in / passkeys / recovery, the profile
 // picker, devices, password, sign out and delete. All text goes through h() (never innerHTML).
+import { ls } from './demo.js';
 import { h, openSheet, toast, confirmDialog, choose, isSheetOpen } from './ui.js';
 import { icon } from './icons.js';
 import { getProfiles, getActiveProfile, updateProfile, readProfileForSync, removePlaceholderProfile, isFreshInstall, switchProfile, addProfile } from './store.js';
@@ -42,11 +43,11 @@ const faceIdInfo = () => {
   ]);
 };
 const OFFER_KEY = 'dailyTracker:faceIdOffer'; // { accountId: 1 } once the post-sign-in offer was answered on this device
-function offerAnswered(id) { try { return !!JSON.parse(localStorage.getItem(OFFER_KEY) || '{}')[id]; } catch { return false; } }
+function offerAnswered(id) { try { return !!JSON.parse(ls.getItem(OFFER_KEY) || '{}')[id]; } catch { return false; } }
 function rememberOffer() {
   const id = S.syncState().accountId;
   if (!id) return;
-  try { const m = JSON.parse(localStorage.getItem(OFFER_KEY) || '{}'); m[id] = 1; localStorage.setItem(OFFER_KEY, JSON.stringify(m)); } catch { /* ignore */ }
+  try { const m = JSON.parse(ls.getItem(OFFER_KEY) || '{}'); m[id] = 1; ls.setItem(OFFER_KEY, JSON.stringify(m)); } catch { /* ignore */ }
 }
 /** The "Turn on Face ID sign-in" offer after a sign-in: a platform authenticator, the data key on hand, not unlocked by a passkey already. */
 async function shouldOfferFaceId() {

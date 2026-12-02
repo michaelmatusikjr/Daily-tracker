@@ -2,6 +2,7 @@
 // geocoding, browser geolocation, and a per-device forecast cache (localStorage, NOT in profile data).
 // Nothing here blocks rendering: callers read the cache synchronously (weatherFor) and ask for a refresh
 // (ensureFresh), which calls the listener when new data arrives. Every failure is swallowed.
+import { ls } from './demo.js';
 import { isValidKey, addDays, todayKey } from './dates.js';
 import { getProfiles, readProfileState } from './store.js';
 
@@ -26,8 +27,8 @@ export const round2 = (n) => Math.round(n * 100) / 100;
 const keyOf = (lat, lon) => `${round2(lat).toFixed(2)},${round2(lon).toFixed(2)}`;
 
 // ---------- storage (per device) ----------
-function lsRead(key) { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; } }
-function lsWrite(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage unavailable: weather just isn't cached */ } }
+function lsRead(key) { try { const v = JSON.parse(ls.getItem(key) || 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; } }
+function lsWrite(key, val) { try { ls.setItem(key, JSON.stringify(val)); } catch { /* storage unavailable: weather just isn't cached */ } }
 
 function readCache() { return lsRead(CACHE_KEY) || {}; }
 function writeCache(cache) {
@@ -318,7 +319,7 @@ async function refreshPosition(fresh = false) {
     noteError('pos', e);
     // Denied (code 1) forgets the remembered position; any other failure (unsupported, unavailable, timeout)
     // keeps an older position if there is one, otherwise it's time to ask for a city.
-    if (e && e.code === 1) { deniedThisSession = true; try { localStorage.removeItem(POS_KEY); } catch { /* ignore */ } }
+    if (e && e.code === 1) { deniedThisSession = true; try { ls.removeItem(POS_KEY); } catch { /* ignore */ } }
     geoDenied = !readPos();
     return false;
   }

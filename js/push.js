@@ -3,6 +3,7 @@
 // habit reminder (local time + recurrence + time zone) and replaces the set after every change;
 // the server works out each occurrence, so reminders keep coming even if the app isn't opened.
 // Device credentials live in their own localStorage key, so exports never include them.
+import { ls } from './demo.js';
 import { PUSH_SERVER_URL, VAPID_PUBLIC_KEY } from './pushConfig.js';
 import { getProfiles, readProfileState, getState, update } from './store.js';
 import { reschedule } from './notify.js';
@@ -30,8 +31,8 @@ const SYNC_WAIT_MS = 20000, SYNC_TIMEOUT_MS = 60000;
 const STALE_AFTER = 36 * 3600000; // an upload older than this no longer counts as "the server has my schedule"
 
 // ---------- persisted state ----------
-function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } }
-function writeJSON(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage full: next sync retries */ } }
+function readJSON(key) { try { return JSON.parse(ls.getItem(key) || 'null'); } catch { return null; } }
+function writeJSON(key, v) { try { if (v === null) ls.removeItem(key); else ls.setItem(key, JSON.stringify(v)); } catch { /* storage full: next sync retries */ } }
 const loadState = () => readJSON(STATE_KEY) || {};
 function saveState(patch) { const s = { ...loadState(), ...patch }; writeJSON(STATE_KEY, s); return s; }
 
