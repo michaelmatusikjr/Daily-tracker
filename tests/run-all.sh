@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Runs the Daily Tracker browser test suites (Playwright + Chromium).
+# Runs the Daily Tracker browser test suites (Playwright + Chromium), several at a time.
 # Usage:  tests/run-all.sh            # every suite
 #         tests/run-all.sh t21 t25    # only the named suites
+#         JOBS=2 tests/run-all.sh     # change how many run at once (default 4)
+# Output: one PASS/FAIL block per suite, always in list order (not finish order); exit code 1 if any suite failed.
 # Needs: node, python3, and `require('playwright')` with Chromium available.
 # t17 (push client) and t39–t45 (accounts and sync) also need the push server's dev dependencies: (cd server && npm ci).
+#
+# Parallel rules (keep them true when adding a suite):
+#  - every suite that starts a Miniflare Worker uses its OWN port (88xx, grep tests/ for `port:`), so they can overlap;
+#  - a suite that edits files the others read runs ALONE after the pool (EXCLUSIVE below: t4 patches sw.js);
+#  - suites only share the two static servers (8080 root, 8081 sub-path), which are read-only.
+# After a run where everything passed the state of the working tree is
+# recorded in tests/.last-pass (untracked); tests/affected.sh uses it to pick only the suites a change can affect.
 set -u
 # Suites use fixed ports (8080/8081, Miniflare ports): only one run at a time on this machine,
 # even from several checkouts/worktrees. Other runs wait here.
@@ -19,6 +28,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TESTS="$ROOT/tests"
 TMP="$(mktemp -d)"
 trap 'kill $P1 $P2 2>/dev/null; rm -rf "$TMP"' EXIT
+JOBS="${JOBS:-4}"
+EXCLUSIVE=" t4 "   # suites that modify shared files (t4 rewrites sw.js for a moment): run alone, last
 
 # 8080 serves the app at the site root; 8081 serves it under a sub-path, like GitHub Pages.
 ln -s "$ROOT" "$TMP/Daily-tracker-"
@@ -27,13 +38,13 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$ROOT" >/dev/null 2>&1
 python3 -m http.server 8081 --bind 127.0.0.1 --directory "$TMP" >/dev/null 2>&1 & P2=$!
 sleep 1
 
+ALL=(parse biblePlans bibleLogic t1 t3 t4 t5 t6 t9 t10 t12 t13 t14 t16 t17 t17-sw t18 t19 t20 t21 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t37 t38 t39 t40 t41 t42 t43 t44 t45 t46 t47 t48 t49 t51 t52 t53 t54 t57 t58 t59 t60 t61 t62 t63 t64 t65 t66 t67 t68 t69 t70 t73 t76 t77 nullcheck)
 SUITES=("$@")
-if [ ${#SUITES[@]} -eq 0 ]; then
-  SUITES=(parse biblePlans bibleLogic t1 t3 t4 t5 t6 t9 t10 t12 t13 t14 t15 t16 t17 t17-sw t18 t19 t20 t21 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36 t37 t38 t39 t40 t41 t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t54 t55 t57 t58 t59 t60 t61 t62 t63 t64 t65 t66 t67 t68 t69 t70 t71 t72 t73 t74 t76 t77 nullcheck)
-fi
+FULL=0
+if [ ${#SUITES[@]} -eq 0 ]; then SUITES=("${ALL[@]}"); FULL=1; fi
 
-fail=0
-for s in "${SUITES[@]}"; do
+run_one() { # run_one <suite>: writes $TMP/<suite>.out and $TMP/<suite>.rc, and the duration
+  local s="$1" cmd out t0 rc
   case "$s" in
     parse) cmd=(node "$TESTS/parse-test.mjs") ;;
     biblePlans) cmd=(node "$TESTS/biblePlansCheck.mjs") ;;
@@ -42,10 +53,50 @@ for s in "${SUITES[@]}"; do
   esac
   out="$TMP/$s.out"
   [ -n "${KEEP_OUT:-}" ] && out="$KEEP_OUT/$s.out"
-  if (cd "$TESTS" && timeout 600 "${cmd[@]}") >"$out" 2>&1 && ! grep -q '^FAIL' "$out"; then
-    echo "PASS $s"
-  else
-    echo "FAIL $s"; grep '^FAIL' "$out" | head -5; tail -3 "$out"; fail=1
-  fi
+  t0=$SECONDS
+  if (cd "$TESTS" && timeout 600 "${cmd[@]}") >"$out" 2>&1 && ! grep -q '^FAIL' "$out"; then rc=0; else rc=1; fi
+  echo $((SECONDS - t0)) >"$TMP/$s.dur"
+  echo "$rc" >"$TMP/$s.rc"   # written last: its existence means "finished"
+}
+
+# Slowest first (durations of the previous run, if any) so the pool finishes together; output order stays the list order.
+order=()
+if [ -f "$TESTS/.durations" ]; then
+  while read -r s; do order+=("$s"); done < <(
+    for s in "${SUITES[@]}"; do echo "$(awk -v s="$s" '$1==s{print $2}' "$TESTS/.durations" | head -1 | grep . || echo 999) $s"; done | sort -rn | awk '{print $2}')
+else order=("${SUITES[@]}"); fi
+pool=(); last=()
+for s in "${order[@]}"; do case "$EXCLUSIVE" in *" $s "*) last+=("$s") ;; *) pool+=("$s") ;; esac; done
+
+fail=0; next=0
+flush() { # print finished suites in list order
+  while [ $next -lt ${#SUITES[@]} ]; do
+    local s="${SUITES[$next]}"
+    [ -f "$TMP/$s.rc" ] || break
+    if [ "$(cat "$TMP/$s.rc")" = 0 ]; then echo "PASS $s"
+    else
+      out="$TMP/$s.out"; [ -n "${KEEP_OUT:-}" ] && out="$KEEP_OUT/$s.out"
+      echo "FAIL $s"
+      grep '^FAIL' "$out" | head -5; tail -3 "$out"; fail=1
+    fi
+    next=$((next + 1))
+  done
+}
+T0=$SECONDS
+running=0
+for s in "${pool[@]}"; do
+  while [ $running -ge "$JOBS" ]; do wait -n; running=$((running - 1)); flush; done
+  run_one "$s" & running=$((running + 1))
 done
+while [ $running -gt 0 ]; do wait -n; running=$((running - 1)); flush; done
+for s in "${last[@]+"${last[@]}"}"; do run_one "$s"; flush; done
+flush
+
+# Remember how long each suite took (for the next run's scheduling).
+{ for s in "${SUITES[@]}"; do [ -f "$TMP/$s.dur" ] && echo "$s $(cat "$TMP/$s.dur")"; done; [ -f "$TESTS/.durations" ] && cat "$TESTS/.durations"; } | awk '!seen[$1]++' >"$TESTS/.durations.new" && mv "$TESTS/.durations.new" "$TESTS/.durations"
+echo "Done: ${#SUITES[@]} suites in $((SECONDS - T0)) s ($JOBS at a time)."
+# Record the tested state (a tree hash of the working directory) when everything passed, for tests/affected.sh.
+if [ $fail -eq 0 ] && { [ $FULL -eq 1 ] || [ -n "${MARK_PASS:-}" ]; }; then
+  (cd "$ROOT" && ix="$TMP/index" && GIT_INDEX_FILE="$ix" git add -A . >/dev/null 2>&1 && GIT_INDEX_FILE="$ix" git write-tree >"$TESTS/.last-pass" 2>/dev/null) || true
+fi
 exit $fail

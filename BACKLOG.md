@@ -146,11 +146,6 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
-### 110. Faster tests: parallel runs + smart pick + one-time cleanup (user, 2026-12-02)
-- `tests/run-all.sh`: run 4 suites at once; suites that share a fixed server port (Miniflare t39–t45, t48, t64, t68, t70, and any others found) go in a serial queue.
-- A test map (which suites cover which app files); a helper picks the suites for the files changed since the last passing run. Full run still for the areas listed in CLAUDE.md › Testing, once per release.
-- One-time cleanup: delete suites that no longer guard anything and merge suites that walk the same flow (see CLAUDE.md "prune the tests").
-
 ### 103. Stats tab (decided 2026-12-02, not built yet; mock-up: https://claude.ai/artifact/Fqgrio6qwPzzHZwx99jjke)
 - New bottom tab **Stats** between Workouts and Journal: Today · Habits · Workouts · Stats · Journal. It replaces Habits › Stats, Workouts › Stats, Journal › Stats and the profile-menu Stats page.
 - Layout chosen: **section switcher**, a segmented bar with Overview · Habits · Workouts · Journal. Swipe left/right to change section (not on the insight carousel).
@@ -161,16 +156,22 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Habits:** an insight carousel at the top (one concise highlight at a time, animating in and out, swipeable), then the per-habit rate bars (30 days + all time; no-goal habits show totals and runs), then a per-habit 12-week grid with best streak. Approved insights: best day, worst day, most consistent habit (30 days), slipping habit, most improved, streak at risk, near a record, milestones, perfect days, habit pairs, weekly-goal pace.
 - **Workouts:** progress charts (records marked) + the Latest 3×5 / Best 3×5 / 1RM table up front. Workout days, cardio time/distance, type split and recent records go behind a **More stats** button.
 - **Journal:** sleep for the last 14 days (tap a bar for that night), the "Sleep vs your day" insight (e.g. after 4★+ nights you finish X% more habits), journaling streaks, days journaled.
-
-### 93. Test t33 fails (pre-existing)
-- **What:** `tests/t33.js` F1 "pill | temps | pop in order, no overlap" has failed on every full run since before Release 4 (v1.23.0). Not caused by this round; look into it next round (test or layout).
-- **Added:** 2026-12-01 (feedback round close-out)
+- Workouts table: follow 1.29.0's progress table (1RM + one 'Best N×M' column per tracked sets×reps), not the mock-up's Latest/Best 3×5 columns. Build as 1.30.0 in a new session; three-options step is already done (section switcher chosen).
 
 ### 102. What's new and welcome tour on a demo copy, shown by Tooz (1.28.0, reverted in 1.28.1)
 - Built on branch `claude/whats-new-demo` (demo mode, the shared tour viewer, Tooz demo pages, welcome tour; tests t77–t79) and released as 1.28.0 on 2026-12-02. The user tried it and asked to cancel and revert: **1.28.1 restores 1.27.0's code exactly** (only the version and an empty 1.28.1 release entry differ). The work stays on the branch if it is picked up again.
 - 1.28.2 then removed Tooz altogether (see #100); t58/t62 updated for 1.28.2.
 
 ## Done
+
+### 110. Faster tests (user, 2026-12-02) – Done (tests/docs only, no version bump)
+- `tests/run-all.sh` runs 4 suites at once (`JOBS=n`), output in list order; every Miniflare suite got its own port (t41, t48, t60, t63, t70, t76 moved to 8802–8806, 8801, 8803); t4 (patches `sw.js`) runs alone last. Full run 2705 s serial to about 710 s.
+- `tests/affected.sh [--run] [ref]` + `tests/test-map.txt` + `tests/.last-pass`: picks the suites affected by changes since the last passing run (see CLAUDE.md › Testing).
+- No known-failures list: a failing check is fixed or removed.
+- Merged (every check kept, run one after the other in one file): t71 into t32 (weather), t72 into t47 (profile menu / index), t23 into t21 (View task), t24 into t30 (reminder notes), t15 into t14 (workout records), t36 into t35 (header/menu), t50 into t53 (count habits), t55 into t52 (calendar layout), t74 into t73 (Bible plan start). 75 suites became 66.
+
+### 93. Test t33 F1 failed (pre-existing) – Done (test fix, no app bug)
+- t33's forecast fixture used fixed days (from 2026-11-18) while the app uses the real clock, so once the real date passed the fixture there was no forecast for today and the weather line had no temps/rain. The fixture now starts today. The weather line itself was fine.
 
 ### 104. Cardio record distances: preload by unit (user, 2026-12-02) – Done 1.29.0
 - Default tracked distances depend on Settings › Workouts › Distance: **mi** → 1 mi, 2 mi, 10 mi, half marathon, marathon (no 5K/10K); **km** → 5K, 10K, half marathon, marathon.
@@ -221,7 +222,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - Full run for 1.26.0: 72 suites pass; t32 and t33 (weather) fail identically on main 1.25.4 without this change, so they are pre-existing, not caused by Tooz.
 
 ### 99. Bible plan starting in the future: a plain habit until then; setup order (1.25.4)
-- **What:** Before `bible.start` the habit is a plain check-off habit (circle, no plan line; `planOn(hb, k)` in `js/bibleLogic.js`, used by `habitControl`, `setHabitValue`, `resetHabitDay` and the Today row). The plan button appears from the start date. A future-day passage tap before the plan has started shows "Your reading plan starts …" instead of ticking. Setup sheet order: counts as done when → start date → plans. Tests: `tests/t74.js`.
+- **What:** Before `bible.start` the habit is a plain check-off habit (circle, no plan line; `planOn(hb, k)` in `js/bibleLogic.js`, used by `habitControl`, `setHabitValue`, `resetHabitDay` and the Today row). The plan button appears from the start date. A future-day passage tap before the plan has started shows "Your reading plan starts …" instead of ticking. Setup sheet order: counts as done when → start date → plans. Tests: `tests/t73.js` (merged from t74 in #110).
 - **Done:** v1.25.4
 
 ### 98. Bible plan: tapping a passage on a future day jumps to today (1.25.3)

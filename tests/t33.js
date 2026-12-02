@@ -4,7 +4,8 @@ const APP = 'http://127.0.0.1:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 const errs = [];
 const NOW = new Date(2026, 10, 18, 10, 0);
-const DAYS = Array.from({ length: 8 }, (_, i) => `2026-11-${18 + i}`);
+const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAYS = Array.from({ length: 8 }, (_, i) => dkey(new Date(Date.now() + i * 86400000))); // the forecast starts today (the app uses the real clock here)
 const CORS = { 'access-control-allow-origin': '*' };
 const habit = (id, name, o = {}) => ({ id, name, emoji: '✅', color: '#6366f1', schedule: { type: 'daily', days: [] }, goal: { type: 'check', target: 1, unit: '' }, reminder: null, target: null, archived: false, order: 1, createdAt: '2026-11-01', ...o });
 const base = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: true, ...(o.settings || {}) }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o, ...(o.settings ? { settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: true, ...o.settings } } : {}) });

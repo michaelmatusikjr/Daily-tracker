@@ -1,5 +1,6 @@
 // v1.18.0 #41/#42: no Calendar tab, no progress card on Today; pulling the week strip down opens the month calendar
 // (same content as the old tab); scrolling or tapping a date closes it; all-time stats live in the avatar menu.
+// Also (merged from t55): layout checks that the open calendar and a row mid-swipe fit the phone. With SHOTS=<dir> it saves screenshots.
 const { chromium, assert, task, habit, base, open, stored, go, swipe, finish } = require('./h118.js');
 const many = Array.from({ length: 14 }, (_, i) => task('t' + (i + 1), 'Task ' + (i + 1), { time: i < 3 ? `0${8 + i}:00` : null }));
 const data = base({
@@ -10,6 +11,13 @@ const data = base({
   exercises: [{ id: 'e1', name: 'Squat', type: 'strength' }],
   workouts: [{ id: 'w1', exerciseId: 'e1', date: '2026-11-13', lines: [{ reps: 5, weight: 100, sets: 3 }] }],
 });
+const data55 = base({
+  tasks: [task('t1', 'Call the dentist', { time: '09:00' }), task('t2', 'Water the plants'), task('t3', 'Pay rent', { priority: 3 })],
+  habits: [habit('h1', 'Stretch'), habit('h2', 'Water', { goal: { type: 'count', target: 3, unit: 'glasses' }, order: 2 })],
+  logs: { h1: { '2026-11-17': 1, '2026-11-16': 1 }, h2: { '2026-11-17': 3, '2026-11-18': 4 } },
+  journal: { '2026-11-12': { mood: 4, note: 'ok', updatedAt: 1 } },
+});
+const SHOTS = process.env.SHOTS || '';
 const selected = (p) => p.evaluate(() => document.querySelector('.ws-day.selected .ws-num')?.textContent);
 (async () => {
   const browser = await chromium.launch();
@@ -81,5 +89,27 @@ const selected = (p) => p.evaluate(() => document.querySelector('.ws-day.selecte
   assert(Number(all[0]) >= Number(month[0]) && all[2] === '1', 'G4 all time: more items, 1 journaled day: ' + all);
   assert((await p.locator('.nav-item[aria-current="page"]').count()) === 0 && await p.locator('.fab').isHidden(), 'G5 no tab selected, no + button on Stats');
   await ctx.close();
+  // ===== layout checks (was t55, v1.18.0): the month calendar and a row mid-swipe fit the phone; no sideways scrolling =====
+  {
+  const { ctx, p } = await open(browser, { data: data55 });
+  const overflow = () => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await swipe(p, '.week-strip', 0, { dy: 70 });
+  await p.waitForTimeout(400);
+  const r = await p.evaluate(() => { const h = document.querySelector('.app-head').getBoundingClientRect(); const g = document.querySelector('.cal-grid').getBoundingClientRect(); return { headB: Math.round(h.bottom), gridL: Math.round(g.left), gridR: Math.round(g.right), w: innerWidth, h: innerHeight }; });
+  assert(r.gridL >= 0 && r.gridR <= r.w && r.headB < r.h, `H1 calendar fits the phone: grid ${r.gridL}..${r.gridR} of ${r.w}, header bottom ${r.headB} of ${r.h}`);
+  assert((await overflow()) <= 0, 'H2 no sideways scrolling with the calendar open');
+  if (SHOTS) await p.screenshot({ path: SHOTS + '/today-calendar-open.png' });
+  await p.locator('.cal-grab').click(); await p.waitForTimeout(300);
+  await swipe(p, '.task[data-id="t2"] .task-main', 110, { end: false });
+  const b = await p.evaluate(() => { const l = document.querySelector('.swipe-under .sw-shaft').getBoundingClientRect(); const li = document.querySelector('.task[data-id="t2"]').getBoundingClientRect(); return { l: Math.round(l.left), r: Math.round(l.right), liL: Math.round(li.left), w: innerWidth }; });
+  assert(b.l >= 0 && b.r <= b.w && (await overflow()) <= 0, `I1 mid-swipe the action wells sit inside the screen (${b.l}..${b.r}, row starts at ${b.liL})`);
+  if (SHOTS) await p.screenshot({ path: SHOTS + '/today-row-mid-swipe.png' });
+  await p.evaluate(() => { const el = document.querySelector('.task[data-id="t2"] .task-main'); el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [new Touch({ identifier: 7, target: el, clientX: 200, clientY: 300 })] })); });
+  await p.waitForTimeout(400);
+  await swipe(p, '.task[data-id="t3"] .task-main', -110, { end: false });
+  assert((await overflow()) <= 0, 'I2 no sideways scrolling mid-swipe (left)');
+  if (SHOTS) await p.screenshot({ path: SHOTS + '/today-row-mid-swipe-left.png' });
+  await ctx.close();
+  }
   await browser.close(); finish('t52');
 })();

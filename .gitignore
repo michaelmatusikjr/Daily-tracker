@@ -1,3 +1,8 @@
 # Screenshots and data written by test runs (files already tracked stay tracked)
 tests/*.png
 tests/*.json
+# Test-run bookkeeping (tests/run-all.sh, tests/affected.sh)
+tests/.last-pass
+tests/.durations
+tests/.durations.new
+tests/run-old.sh

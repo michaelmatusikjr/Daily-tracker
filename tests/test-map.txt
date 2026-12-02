@@ -1,0 +1,43 @@
+# Which suites cover which app files. Used by tests/affected.sh. One line per rule:  <glob of repo paths>: <suites>
+# A changed file matching no rule below (and not FULL/IGNORE) runs ALL suites: add a rule when you add an app file.
+# Regenerate a rough draft with `node tests/map-gen.js` (suites that name the file or its exports).
+# FULL: a change here runs every suite (data safety, storage, sync, service worker, server).
+FULL: sw.js js/store.js js/sync.js js/syncCrypto.js js/fileSync.js js/app.js index.html server/*
+# IGNORE: no suite (docs and bookkeeping).
+IGNORE: *.md docs/* .gitignore tests/run-all.sh tests/affected.sh tests/test-map.txt tests/map-gen.js
+# Version bumps (sw.js VERSION / store.js APP_VERSION only) and release notes are checked by these:
+VERSION: t58 t62
+js/whatsNew.js: t58 t62
+# Reminders / push (also run `cd server && npm test` when js/logic.js or recurrence changes)
+js/push.js js/pushKey.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66
+# Core data and rules
+js/actions.js: t5 t10 t12 t13 t14 t16 t18 t19 t20 t21 t25 t26 t27 t29 t34 t35 t37 t39 t45 t51 t53 t57 t59 t65 t67 t69 t76 t77
+js/logic.js: t3 t5 t6 t20 t28 t29 t37 t46 t53 t57 t59 t65 t66 t69 t76 t77
+js/dates.js: t17 t28 t34 t35 t45 t62 t76 t52
+js/ctx.js: t6 t20 t34 t57 t73 t76
+js/ui.js js/takeover.js js/picker.js js/motion.js: t1 t3 t5 t10 t12 t14 t19 t25 t31 t34 t35 t37 t44 t46 t58 t61 t62 t65 t67 t77
+js/parse.js: parse
+# Forms, menus, sheets
+js/forms.js js/habitIcon.js js/colorPick.js js/cropper.js js/counterPad.js: t5 t18 t19 t26 t27 t33 t53 t54 t57 t59 t61 t65 t69 t76
+js/itemMenu.js js/rowSwipe.js: t16 t51 t53
+js/taskView.js js/habitSheet.js js/attachments.js js/clearCompleted.js: t21 t25 t26 t27 t39 t40 t41 t45 t46 t47 t59
+js/keyboard.js js/noZoom.js: t27 t54
+# Bible plans
+js/bibleLogic.js js/biblePlan.js js/biblePlans.js: biblePlans bibleLogic t65 t69 t73 t76
+# Workouts
+js/workouts.js js/workoutForm.js js/views/workouts.js: t10 t12 t14 t67 t69 t77
+# Journal, sleep, stats
+js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66
+js/views/allStats.js js/views/habitStats.js: t10 t14 t32 t52 t67 t69
+# Weather
+js/weather.js js/weatherUi.js: t32 t33 t35
+# Views
+js/views/today.js js/header.js: t1 t3 t5 t6 t20 t29 t31 t34 t35 t37 t51 t52 t57 t62 t65 t73
+js/views/habits.js js/views/habitDetail.js: t5 t6 t16 t28 t37 t51 t53 t57 t59 t65 t66 t69
+js/views/completed.js: t25 t46 t59
+js/views/settings.js js/info.js: t19 t33 t39 t43 t44 t46 t48 t49 t51 t58 t61 t62 t63 t67 t77
+# Accounts, profiles, onboarding, invites
+js/account.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t42 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t70
+js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67
+js/theme.js: t37 t61
+js/pwa.js js/icons.js: t1 t58 nullcheck

@@ -8,7 +8,7 @@ const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
 const req = require('module').createRequire(SERVER_DIR + '/package.json');
 const webpush = req('web-push');
-const APP = 'http://127.0.0.1:8080/', PUSH = 'http://127.0.0.1:8799';
+const APP = 'http://127.0.0.1:8080/', PUSH = 'http://127.0.0.1:8801';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 const errs = [];
 const b64u = (b) => Buffer.from(b).toString('base64url');
@@ -46,7 +46,7 @@ const second = data({ tasks: [task('s1', 'Sam’s thing', { time: '09:00', remin
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
     modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js',
-    compatibilityDate: '2026-07-01', port: 8799, host: '127.0.0.1', d1Databases: ['DB'],
+    compatibilityDate: '2026-07-01', port: 8801, host: '127.0.0.1', d1Databases: ['DB'],
     bindings: { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://127.0.0.1:8080', REGISTER_KEY: RKEY },
     outboundService: async () => new Response(null, { status: 201 }),
   });
