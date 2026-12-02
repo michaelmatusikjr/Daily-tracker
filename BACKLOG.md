@@ -146,6 +146,11 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
+### 110. Faster tests: parallel runs + smart pick + one-time cleanup (user, 2026-12-02)
+- `tests/run-all.sh`: run 4 suites at once; suites that share a fixed server port (Miniflare t39–t45, t48, t64, t68, t70, and any others found) go in a serial queue.
+- A test map (which suites cover which app files); a helper picks the suites for the files changed since the last passing run. Full run still for the areas listed in CLAUDE.md › Testing, once per release.
+- One-time cleanup: delete suites that no longer guard anything and merge suites that walk the same flow (see CLAUDE.md "prune the tests").
+
 ### 103. Stats tab (decided 2026-12-02, not built yet; mock-up: https://claude.ai/artifact/Fqgrio6qwPzzHZwx99jjke)
 - New bottom tab **Stats** between Workouts and Journal: Today · Habits · Workouts · Stats · Journal. It replaces Habits › Stats, Workouts › Stats, Journal › Stats and the profile-menu Stats page.
 - Layout chosen: **section switcher**, a segmented bar with Overview · Habits · Workouts · Journal. Swipe left/right to change section (not on the insight carousel).
