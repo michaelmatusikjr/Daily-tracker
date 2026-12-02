@@ -235,6 +235,8 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
   - No `[Tooz]` warnings or page errors, inside or outside the iframe.
   - Reduced-motion run.
 
+- **Part 2 (1.28.0) decisions (user, 2026-12-02):** the viewer is shared (`js/tourViewer.js`) by What's new and the **welcome tour** (Tooz runs it on the practice copy: Plan your day / Build habits / Everything stays on your device; name field + example-habits box unchanged; `tests/t79.js`). The live-app Show me is gone; Settings › What's new "Show me" opens the viewer at that item. The viewer shows page text only (no iframe) when an older service worker is active but not controlling the page. Tests: t77 (isolation + QA round), t78 (viewer), t79 (welcome tour), t75/t58/t62 updated. Face ID page not built (needs an account the copy never has).
+
 ## Done
 
 ### 101. Bible plan: start a new plan, end a plan early, pick up where you left off (1.27.0)

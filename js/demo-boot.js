@@ -66,8 +66,8 @@
 
   // ---- Notifications, passkeys, service worker: stubs ----
   var N = function () { refuse('Notification'); throw new Error('Practice copy: no notifications'); };
-  N.permission = 'denied';
-  N.requestPermission = function () { return Promise.resolve('denied'); };
+  N.permission = 'granted'; // so the copy shows no "reminders won't appear" warnings; constructing one still throws and nothing is shown
+  N.requestPermission = function () { return Promise.resolve('granted'); };
   try { Object.defineProperty(w, 'Notification', { configurable: true, writable: true, value: N }); } catch (e) { /* ignore */ }
   var credStub = {
     get: function () { refuse('credentials.get'); return Promise.reject(new Error('Practice copy: no passkeys')); },

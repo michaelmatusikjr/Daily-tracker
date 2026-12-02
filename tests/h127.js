@@ -37,10 +37,14 @@ async function playPage(p, { max = 6000 } = {}) {
   }, max);
 }
 
-/** Read something from inside the practice copy: fn runs in the frame's window with its `__demo` api. */
-const inFrame = (p, fn, arg) => p.evaluate(async ({ src, arg }) => {
-  const w = document.querySelector('.wn-frame').contentWindow;
-  return new w.Function('api', 'arg', `return (${src})(api, arg)`)(w.__demo, arg);
-}, { src: fn.toString(), arg });
+/**
+ * Read something from inside the practice copy. The page's Content-Security-Policy forbids eval, so this goes through Playwright's own
+ * frame evaluate: fn receives [api, arg] (api = the copy's window.__demo) and runs in the frame's window.
+ */
+const inFrame = async (p, fn, arg) => {
+  const f = p.frames().find((x) => /\/demo\.html/.test(x.url()));
+  const api = await f.evaluateHandle(() => window.__demo);
+  return f.evaluate(fn, [api, arg]);
+};
 
 module.exports = { ...h, openApp, openViewer, stateOf, playPage, inFrame };

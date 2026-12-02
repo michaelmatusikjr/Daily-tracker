@@ -80,7 +80,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
       blocked.push(...await demo.evaluate(() => window.__DT_DEMO.blocked.slice()));
     }
     assert(blocked.length === 0, 'A4 the practice copy never even tried to reach outside: ' + blocked.join(' | '));
-    assert(await demo.evaluate(() => Notification.permission === 'denied' && (() => { try { new Notification('x'); return false; } catch { return true; } })()), 'A5 no OS notification can be made');
+    assert(await demo.evaluate(() => (() => { try { new Notification('x'); return false; } catch { return true; } })()), 'A5 no OS notification can be made');
     await demo.close();
     const after = await dump(snap);
     assert(after === before, 'A6 localStorage, sessionStorage and IndexedDB (names and records) are exactly as before');
