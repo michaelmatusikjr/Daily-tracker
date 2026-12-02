@@ -1,4 +1,4 @@
-// Helpers for the v1.27.0 suites (t75-t77): the What's new viewer and its practice copy. Not a suite itself.
+// Helpers for the v1.28.0 suites (t75, t77-t79): the What's new viewer and its practice copy. Not a suite itself.
 const h = require('./h118.js');
 
 /** Open the real app with a seeded profile and real timers; collect console warnings of the page AND its frames. */

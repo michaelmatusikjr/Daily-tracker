@@ -11,7 +11,7 @@ const row = (id) => `#main li[data-id="${id}"]`;
 const show = (api, sel) => { api.doc().querySelector(sel)?.scrollIntoView({ block: 'center' }); };
 
 export const DEMOS = {
-  // 1.27.0: what this is
+  // 1.28.0: what this is
   intro: {
     key: 'intro', title: 'What’s new, shown for real', kind: 'change',
     text: 'Tooz now acts each new thing out on a practice copy of the app. His taps and swipes really work, but nothing of yours changes.',

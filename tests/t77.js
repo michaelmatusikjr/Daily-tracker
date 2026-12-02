@@ -1,4 +1,4 @@
-// v1.27.0 (#101) part 1: the practice copy (demo.html) is isolated from the real app. Two independent layers (js/demo-boot.js in the browser,
+// v1.28.0 (#102) part 1: the practice copy (demo.html) is isolated from the real app. Two independent layers (js/demo-boot.js in the browser,
 // js/demo.js `ls` + app guards in the app): real data first, then every demo page played to its end, then each layer alone.
 // Phone size, real app timers; Tooz's clock (in the copy) is stepped by hand. Runs the demo pages directly in demo.html, and once in an iframe.
 const { chromium, assert, base, habit, task, open, finish } = require('./h118.js');
@@ -270,7 +270,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
     const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(dir + '/' + e.name) : /\.js$/.test(e.name) && files.push(dir + '/' + e.name)));
     walk(root);
     const code = (f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}()])\/\/.*$/gm, '$1');
-    // TODO(1.27.0 part 2): js/whatsNew.js is held back (another release is editing it); it moves to `ls` with the viewer.
+    // TODO(1.28.0 part 2): js/whatsNew.js is held back (another release is editing it); it moves to `ls` with the viewer.
     const exempt = /\/(demo|demo-boot|whatsNew|whatsNewViewer)\.js$/;
     const bad = files.filter((f) => !exempt.test(f) && /\b(localStorage|sessionStorage)\b/.test(code(f)));
     assert(bad.length === 0, 'E1 no js/ file but demo.js / demo-boot.js touches localStorage or sessionStorage directly: ' + bad.join(', '));
@@ -286,5 +286,5 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
 
   assert(tz.length === 0, 'F1 no [Tooz] warnings: ' + tz.join(' | '));
   await browser.close();
-  finish('t76');
+  finish('t77');
 })();

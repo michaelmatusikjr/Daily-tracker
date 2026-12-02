@@ -1,4 +1,4 @@
-// v1.27.0 (#101): the What's new viewer. Skip / swipe / Next / Done / Replay / dots / counter / keys / focus trap, the practice copy in one
+// v1.28.0 (#102): the What's new viewer. Skip / swipe / Next / Done / Replay / dots / counter / keys / focus trap, the practice copy in one
 // iframe, every page played to its end with its key UI effect really happening inside the copy, reduced motion.
 // Phone size. Real timers for the app; Tooz's clock (inside the iframe) is stepped by hand (see tests/h127.js).
 const { chromium, assert, openApp, openViewer, stateOf, playPage, inFrame, finish } = require('./h127.js');
@@ -25,7 +25,7 @@ const swipeStage = async (p, dx) => {
     const { ctx, p, warns } = await openApp(browser);
     const before = await p.evaluate(() => JSON.stringify({ ...localStorage }));
     await openViewer(p, 0);
-    assert(/What’s new in 1\.27\.0/.test(await p.textContent('.wn-viewer .ob-brand')) && await counter(p) === '1 of 7', 'A1 full-screen dialog "What’s new in 1.27.0", counter "1 of 7"');
+    assert(/What’s new in 1\.27\.0/.test(await p.textContent('.wn-viewer .ob-brand')) && await counter(p) === '1 of 7', 'A1 full-screen dialog "What’s new in 1.28.0", counter "1 of 7"');
     assert(await count(p, '.wn-viewer .ob-dot') === 7 && await count(p, '.wn-viewer iframe.wn-frame') === 1 && await count(p, '.wn-viewer .wn-catcher') === 1, 'A2 seven dots, one iframe, the swipe-catcher');
     const bx = await p.locator('.wn-viewer').boundingBox();
     assert(bx.width >= 380 && bx.height >= 800, 'A3 it fills the phone screen');

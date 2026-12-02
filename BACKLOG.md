@@ -150,7 +150,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **What:** `tests/t33.js` F1 "pill | temps | pop in order, no overlap" has failed on every full run since before Release 4 (v1.23.0). Not caused by this round; look into it next round (test or layout).
 - **Added:** 2026-12-01 (feedback round close-out)
 
-### 101. What's new on a demo copy, shown by Tooz (1.27.0)
+### 102. What's new on a demo copy, shown by Tooz (1.28.0)
 - **What (user, 2026-12-01):** What's new becomes a full-screen sheet like the old tour: **Skip** closes everything, **swipe** (or Next) goes to the next feature, plus a step count. Each feature page shows **Tooz** demonstrating it on a **demo copy of the real app**, so his taps and swipes really work but nothing real changes, and he can show screens and states that aren't on the person's live screen. Covers 1.26.0/1.27.0 plus **recent features**.
 - **Decided (user):** demo copy = the real app running in demo mode (not hand-built mock screens); include recent features; Daily Tracker first (ToozBudgeting / Tooz eReader later).
 - **Tooz:** vendor tooz-kit **1.3.0** (`/home/user/tooz-kit/tools/install.sh .`, then delete `vendor/tooz/tooz.iife.js`). New in 1.3: **act mode** (`Tooz.create({ act: true })`). Taps send finger pointer events (pointerType `touch`) + touch events + a click on the element under the paw. Holds keep the finger down. Swipes, drags and back-pushes move a finger along the path. Scrolls really scroll the list. `type` fills a field (`text`). See `.claude/skills/tooz-walkthrough/`.
@@ -206,7 +206,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Escape/keys/focus trap:** as today.
 - The 1.26.0 "Show me" on the live app goes away. "Show me" in Settings › What's new opens this viewer at that item.
 
-**Pages for the 1.27.0 tour.** Items with `kind: 'recap'` get the badge "Recently added".
+**Pages for the 1.28.0 tour.** Items with `kind: 'recap'` get the badge "Recently added".
 1. **What's new, shown for real** (1.27.0, `change`): Tooz enters and says this is a practice copy where nothing of theirs changes, then points at the page dots and Next.
 2. **Swipe a row** (from 1.22): a chain swipe or `backPush` on a task row; the real swipe buttons appear; he taps one ("Tomorrow" or the first action) and steps aside (`reveal`).
 3. **Counted habits: press and hold** (1.20): a long press on Water's circle opens the counter pad; he taps "+" a few times; Done.
@@ -216,20 +216,20 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 7. **Sign in with Face ID** (1.25): only if a signed-out screen showing Face ID can be reached without accounts, network or passkeys; he points, never presses. Otherwise leave it out and say so in the report.
 - Use real UI flows for the key action of each page. Use setup only to skip boring parts (navigate, open sheets, seed data). 3–5 steps per page, with short `say` lines in the app's voice (short month names, plain words).
 
-**Release:** 1.27.0:
+**Release:** 1.28.0:
 - Bump `sw.js` `VERSION` + `APP_VERSION`.
 - Add to the `SHELL` precache: `demo.html`, `js/demo-boot.js`, `js/demo.js`, `js/demoData.js`, `js/demos.js` (page definitions, if a separate file), `vendor/tooz/tooz.js`.
-- Mark this item Done in 1.27.0.
+- Mark this item Done in 1.28.0.
 
-**Tests** (new `t76.js` + `t77.js`, registered in `run-all.sh`; update t58/t62/t75):
-- **Isolation (t76):**
+**Tests** (new `t77.js` + `t78.js`, registered in `run-all.sh`; update t58/t62/t75):
+- **Isolation (t77):**
   1. Seed real data in the main page: localStorage profiles, and an attachment in IndexedDB `dailyTracker-files`.
   2. Snapshot all localStorage and IndexedDB database names/records.
   3. Open the viewer and play **every** page to the end (step Tooz's clock: `vendor` module inside the iframe, `clock.setManual(true)`).
   4. Assert the snapshots are unchanged, no request left the origin, and no non-GET request was made (route logging).
   5. Assert `navigator.serviceWorker.getRegistrations()` is unchanged and no `Notification` was constructed.
   6. Also open `demo.html` directly and assert `__DT_DEMO` is set and writes don't reach real `localStorage`.
-- **Viewer (t77):**
+- **Viewer (t78):**
   - Skip closes; swipe and Next move pages; Replay restarts; Done closes.
   - Each page's demo finishes with its key UI effect actually happening inside the iframe, for example the counter pad opened, a task moved to Missed and completed, a chapter ticked.
   - No `[Tooz]` warnings or page errors, inside or outside the iframe.

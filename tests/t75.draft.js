@@ -1,4 +1,4 @@
-// v1.26.0 (#100) → v1.27.0 (#101): Tooz in What's new. 1.27.0 replaced the live-app "Show me" with the viewer: Settings › What's new has a
+// v1.26.0 (#100) → v1.28.0 (#102): Tooz in What's new. 1.28.0 replaced the live-app "Show me" with the viewer: Settings › What's new has a
 // "Show me" on each item that has a demo, and it opens the viewer at that item. The 1.26.0 "Meet Tooz" card stays (portrait), with no Show me.
 // The vendored Tooz is 1.3.0 and is precached along with the practice copy. Phone size. Real timers.
 const { chromium, assert, openApp, stateOf, finish } = require('./h127.js');
@@ -13,8 +13,8 @@ const count = (p, sel) => p.locator(sel).count();
     const { ctx, p, warns } = await openApp(browser);
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
-    const rel = p.locator('.wn-rel', { hasText: 'Version 1.27.0' });
-    assert(await rel.locator('button.wn-showme').count() === 6, 'A1 1.27.0 lists six items with a Show me button');
+    const rel = p.locator('.wn-rel', { hasText: 'Version 1.28.0' });
+    assert(await rel.locator('button.wn-showme').count() === 6, 'A1 1.28.0 lists six items with a Show me button');
     assert(await p.locator('.wn-rel', { hasText: 'Version 1.26.0' }).locator('button.wn-showme').count() === 0, 'A2 1.26.0 (Meet Tooz) has no Show me any more: the live-app version is gone');
     assert(await count(p, '.wn-rel .wn-showme') === 6, 'A3 only items with a demo get one');
     assert(/Recently added/.test(await rel.textContent()), 'A4 the recap items carry the "Recently added" label');

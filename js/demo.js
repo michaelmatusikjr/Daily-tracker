@@ -1,6 +1,6 @@
 // Demo mode, layer 2 (layer 1 is js/demo-boot.js). demo.html runs the real app on a practice copy of the data:
 //   - `DEMO` is true there only; `ls` / `ss` are THE way the app reaches localStorage / sessionStorage.
-//     Never write `localStorage` or `sessionStorage` anywhere else under js/ (tests/t76.js greps for it).
+//     Never write `localStorage` or `sessionStorage` anywhere else under js/ (tests/t77.js greps for it).
 //   - In the demo they are the in-memory stores made by demo-boot.js, seeded here from js/demoData.js, so the real data
 //     is never read or written. app.js skips the start-ups that would reach outside (service worker, push, sync, weather...),
 //     and the modules that use IndexedDB refuse to open it (`DEMO` check).
