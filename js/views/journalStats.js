@@ -27,8 +27,8 @@ function sleepInsight(st, today) {
   const v = sleepVsDay(st, today);
   let text;
   if (!v.enough) text = 'Rate your sleep on a few more days (at least 3 nights of 4★+ and 3 others) to see how it shapes your habits.';
-  else if (v.diff >= 5) text = `After 4★+ nights you finish ${v.diff}% more of your habits (${Math.round(v.good * 100)}% vs ${Math.round(v.other * 100)}%).`;
-  else if (v.diff <= -5) text = `Your habits don’t follow your sleep: you finish ${-v.diff}% fewer after 4★+ nights (${Math.round(v.good * 100)}% vs ${Math.round(v.other * 100)}%).`;
+  else if (v.diff >= 5) text = `After 4★+ nights you finish ${Math.round(v.good * 100)}% of your habits, vs ${Math.round(v.other * 100)}% after other nights.`;
+  else if (v.diff <= -5) text = `Your habits don’t follow your sleep: after 4★+ nights you finish ${Math.round(v.good * 100)}% of your habits, vs ${Math.round(v.other * 100)}% after other nights.`;
   else text = `Sleep makes little difference to your habits so far (${Math.round(v.good * 100)}% after 4★+ nights, ${Math.round(v.other * 100)}% otherwise).`;
   return h('div.card.sleep-insight', { id: 'sleep-insight' }, h('b', 'Sleep vs your day'), h('p.set-desc', text));
 }

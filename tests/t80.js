@@ -124,7 +124,7 @@ const full = () => base({ habits, logs, exercises, workouts, journal, sleep, set
     assert(await p.locator('button.js-bar').count() === 14, 'E1 14 sleep bars (buttons)');
     await p.click(`.js-bar[data-date="${d(6)}"]`); await p.waitForTimeout(200);
     assert(/Nov 6.*rated 5 of 5.*slept 7h 30m.*1 wake-up/.test(await p.textContent('#sleep-detail')), 'E2 tap a bar for that night: ' + await p.textContent('#sleep-detail'));
-    assert(/After 4★\+ nights you finish 50% more of your habits/.test(await p.textContent('#sleep-insight')), 'E3 Sleep vs your day: ' + await p.textContent('#sleep-insight'));
+    assert(/After 4★\+ nights you finish 100% of your habits, vs 50% after other nights/.test(await p.textContent('#sleep-insight')), 'E3 Sleep vs your day: ' + await p.textContent('#sleep-insight'));
     assert((await p.textContent('#js-current')) === '2 days' && (await p.textContent('#js-total')) === '4', 'E4 journaling streak and days journaled');
     await ctx.close();
   }

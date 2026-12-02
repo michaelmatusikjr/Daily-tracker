@@ -384,7 +384,7 @@ await (async () => {
     const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
     assert(/url\.origin !== self\.location\.origin\) return;/.test(sw) && !/open-meteo|bigdatacloud/.test(sw), 'I1 service worker ignores cross-origin requests (weather responses are never cached)');
     for (const f of ['js/weather.js', 'js/weatherUi.js', 'js/journalForm.js', 'js/views/journal.js', 'js/views/habitStats.js']) assert(sw.includes(`'./${f}'`), `I2 ${f} is precached`);
-    assert(!/stats\.js/.test(sw), 'I3 removed stats.js is no longer precached');
+    assert(!sw.includes("'./js/views/allStats.js'"), 'I3 removed allStats.js (1.30.0) is no longer precached');
     const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
     assert(!/Content-Security-Policy/i.test(html), 'I4 no CSP that would block the three API hosts');
     const ver = /VERSION = '([^']+)'/.exec(sw)[1], appv = /APP_VERSION = '([^']+)'/.exec(fs.readFileSync(__dirname + '/../js/store.js', 'utf8'))[1];
