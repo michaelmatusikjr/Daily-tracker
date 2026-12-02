@@ -1705,9 +1705,9 @@ html, body { overscroll-behavior-y: none; }
 /* What's new tour + snips (js/whatsNew.js). Snips use the app's own classes, so light/dark and the accent follow. */
 .wn-card { justify-content: flex-start; gap: var(--s2); overflow-y: auto; overscroll-behavior: contain; }
 /* a long card (e.g. many fixes) scrolls inside the panel; the Next button stays on screen */
-.ob-whatsnew, .wn-viewer { grid-template-rows: minmax(0, 1fr); }
-.ob-whatsnew .ob-panel, .wn-viewer .ob-panel { max-height: 100%; }
-.ob-whatsnew .ob-track, .wn-viewer .ob-track { min-height: 0; }
+.ob-whatsnew { grid-template-rows: minmax(0, 1fr); }
+.ob-whatsnew .ob-panel { max-height: 100%; }
+.ob-whatsnew .ob-track { min-height: 0; }
 .wn-badge { align-self: center; font-size: 12px; font-weight: 760; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text, var(--accent)); }
 .wn-badge.k-change { background: color-mix(in srgb, var(--warn, #f59e0b) 18%, transparent); color: var(--text-2); }
 .wn-badge.k-fixes { background: var(--surface-3); color: var(--text-2); }
@@ -2088,27 +2088,3 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .snip-tooz { display: flex; align-items: center; justify-content: center; }
 .wn-showme { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: var(--s3, 12px); }
 .wn-rel-list .wn-showme { display: flex; margin-top: 6px; }
-/* 1.28.0: the What's new viewer (js/whatsNew.js): short pages over ONE practice copy of the app (demo.html in an iframe) that Tooz acts in */
-.wn-viewer .wn-count { margin: 0 var(--s2) 0 auto; color: var(--text-2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wn-viewer .wn-track { flex: none; }
-.wn-viewer.wn-nostage .wn-track { flex: 1; }
-.wn-viewer .wn-card { justify-content: flex-start; gap: 4px; padding: var(--s3) var(--s6) var(--s2); }
-.wn-viewer .ob-title { font-size: 21px; margin: 2px 0 0; }
-.wn-viewer .ob-text { font-size: 15px; }
-.wn-viewer.wn-nostage .wn-card { padding-top: var(--s6); }
-.wn-viewer.wn-nostage .ob-title { font-size: 25px; margin-bottom: var(--s2); }
-.wn-badge.k-recap { background: color-mix(in srgb, var(--accent) 9%, var(--surface-2)); color: var(--text-2); }
-.wn-stage { position: relative; flex: 1 1 0; min-height: 220px; margin: var(--s2) var(--s4) 0; border: 1px solid var(--border, var(--surface-3)); border-radius: var(--r-lg); overflow: hidden; background: var(--bg); }
-.wn-viewer.wn-nostage .wn-stage { display: none; }
-.wn-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
-.wn-viewer[data-demo="loading"] .wn-frame { opacity: .55; }
-.wn-catcher { position: absolute; inset: 0; z-index: 2; touch-action: pan-y; }
-.wn-viewer .ob-foot { gap: var(--s2); padding: var(--s3) var(--s5) calc(var(--s4) + var(--safe-b)); }
-.wn-viewer .ob-next { min-width: 110px; }
-.wn-replay { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
-.wn-replay[hidden] { display: none; }
-@media (min-width: 600px) { .wn-viewer .ob-panel { height: min(780px, calc(100dvh - 32px)); } }
-.wn-viewer:not(.wn-nostage) .wn-card.wn-nodemo { align-self: flex-start; height: 0; padding: 0; overflow: hidden; } /* a page without a demo doesn't make the others taller */
-.wn-viewer .ob-last { display: flex; flex-direction: column; align-items: center; }
-.wn-viewer .ob-last .ob-name-label { margin-top: var(--s3); }
-.wn-viewer .ob-last .ob-check { margin-top: var(--s3); }

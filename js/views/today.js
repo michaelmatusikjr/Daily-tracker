@@ -1,4 +1,3 @@
-import { ls } from '../demo.js';
 import { h, iconBtn, onSwipe, makeSortable, emptyState, sectionHead, toast, isSheetOpen } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState, getActiveProfile } from '../store.js';
@@ -67,9 +66,9 @@ function typeBar(li, label) {
 }
 
 const TIPS_KEY = 'dailyTracker:tips';
-function tipsSeen() { try { return JSON.parse(ls.getItem(TIPS_KEY) || '{}'); } catch { return {}; } }
+function tipsSeen() { try { return JSON.parse(localStorage.getItem(TIPS_KEY) || '{}'); } catch { return {}; } }
 export function markTipSeen() {
-  try { ls.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), settingsMoved: true })); } catch { /* ignore */ }
+  try { localStorage.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), settingsMoved: true })); } catch { /* ignore */ }
   document.querySelector('.coach-tip')?.remove();
 }
 /**
@@ -153,7 +152,7 @@ function menuHint(hasItems) {
   setTimeout(() => {
     // Never replace a toast that is showing (it may carry an Undo); try again on a later render.
     if (document.querySelector('#toasts .toast') || isSheetOpen() || tipsSeen().itemMenu) return;
-    try { ls.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), itemMenu: true })); } catch { return; }
+    try { localStorage.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), itemMenu: true })); } catch { return; }
     toast('Tip: press and hold any item for more options.', { duration: 6000, force: true });
   }, 600);
 }

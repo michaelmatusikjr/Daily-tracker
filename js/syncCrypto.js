@@ -2,7 +2,6 @@
 // The password never leaves the device: PBKDF2 turns it into authKey (sent to the server instead)
 // and kek (wraps the account's random dataKey). encKey/macKey are derived from dataKey and kept in
 // IndexedDB as NON-extractable CryptoKeys; dataKey itself is only held in memory while needed.
-import { DEMO } from './demo.js';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const subtle = () => {
@@ -212,7 +211,6 @@ export function syncDb() {
   if (dbp) return dbp;
   dbp = new Promise((resolve, reject) => {
     let req;
-    if (DEMO) { reject(new Error('Practice copy: no sync database')); return; }
     try { req = indexedDB.open(DB_NAME, 1); } catch (e) { reject(e); return; }
     req.onupgradeneeded = () => { for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s); };
     req.onsuccess = () => {

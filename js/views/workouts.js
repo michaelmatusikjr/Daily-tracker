@@ -1,6 +1,5 @@
 // Workouts tab (history by day + filter), exercise detail (records, totals, chart)
 // and exercise management.
-import { ls } from '../demo.js';
 import { h, s, iconBtn, segmented, emptyState, openSheet, choose, confirmDialog, toast, tabs } from '../ui.js';
 import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
@@ -55,8 +54,8 @@ function entryRow(w, st, records, { showName = true } = {}) {
 
 // ---------------- Strength progress table ----------------
 const uiKey = () => 'dailyTracker:ui:' + (getActiveProfile()?.id || '');
-function uiPrefs() { try { return JSON.parse(ls.getItem(uiKey()) || '{}'); } catch { return {}; } }
-export function setUiPref(patch) { try { ls.setItem(uiKey(), JSON.stringify({ ...uiPrefs(), ...patch })); } catch { /* per-device convenience only */ } }
+function uiPrefs() { try { return JSON.parse(localStorage.getItem(uiKey()) || '{}'); } catch { return {}; } }
+export function setUiPref(patch) { try { localStorage.setItem(uiKey(), JSON.stringify({ ...uiPrefs(), ...patch })); } catch { /* per-device convenience only */ } }
 
 /** Rows for every non-archived strength exercise, from computeRecords (one source of truth). */
 export function strengthProgress(st) {

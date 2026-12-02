@@ -1,11 +1,10 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache.
 // Bump VERSION whenever any app file changes so clients get the update.
-const VERSION = '1.28.0';
+const VERSION = '1.28.1';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
   './index.html',
-  './demo.html',
   './manifest.webmanifest',
   './css/styles.css',
   './js/app.js',
@@ -18,12 +17,6 @@ const SHELL = [
   './js/notify.js',
   './js/onboarding.js',
   './js/whatsNew.js',
-  './js/demo-boot.js',
-  './js/demo.js',
-  './js/demoData.js',
-  './js/demoApi.js',
-  './js/demos.js',
-  './js/tourViewer.js',
   './vendor/tooz/tooz.js',
   './js/biblePlans.js',
   './js/bibleLogic.js',
@@ -125,8 +118,7 @@ self.addEventListener('fetch', (event) => {
     // App shell: serve cached index.html (works offline), fall back to network.
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      // The What's new practice copy (demo.html) is its own page; every other navigation gets the app shell.
-      const cached = await cache.match(url.pathname.endsWith('/demo.html') ? './demo.html' : './index.html');
+      const cached = await cache.match('./index.html');
       if (cached) return cached;
       try { return await fetch(req); } catch { return Response.error(); }
     })());
@@ -220,8 +212,7 @@ async function onNotificationClick(event) {
   event.notification.close();
   const url = appUrl(event.notification.data && event.notification.data.url);
   const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const real = all.filter((c) => !new URL(c.url).pathname.replace(/\.html$/, '').endsWith('/demo')); // never the practice copy
-  const client = real.find((c) => c.url.startsWith(self.registration.scope)) || real[0];
+  const client = all.find((c) => c.url.startsWith(self.registration.scope)) || all[0];
   if (client && 'focus' in client) {
     client.postMessage({ type: 'OPEN_URL', url });
     return client.focus();

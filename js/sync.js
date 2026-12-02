@@ -11,7 +11,6 @@
 //  - Applying remote data saves first; when the save fails nothing else (shadow, cursor) moves on.
 //  - Local edits are diffed (synchronously) right before remote records are applied, so an edit is
 //    never folded into the shadow without being queued for upload.
-import { ls, DEMO } from './demo.js';
 import { PUSH_SERVER_URL } from './pushConfig.js';
 import { pushConfig, disablePush, scheduleSync as schedulePush, registerKeyMeta, applyRegisterKey, restampRegisterKey, setRegisterKeyStamper, validRegisterKey, setRegisterKey } from './push.js';
 import { reschedule } from './notify.js';
@@ -55,8 +54,8 @@ export const ACCT_REGISTER_KEY = 'acct/registerKey';
 // Until this page has applied one complete pull, assume it's behind (a reload or another tab must not
 // forget a `behind` that couldn't be written because storage was full).
 let behindMem = true;
-function readState() { try { const s = JSON.parse(ls.getItem(STATE_KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }
-function writeState(s) { try { ls.setItem(STATE_KEY, JSON.stringify(s)); return true; } catch { return false; } }
+function readState() { try { const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }
+function writeState(s) { try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); return true; } catch { return false; } }
 /** Read-modify-write (another tab may have written in between). */
 function patchState(patch) { const s = { ...readState(), ...(typeof patch === 'function' ? patch(readState()) : patch) }; writeState(s); return s; }
 export const syncState = readState;
@@ -440,13 +439,13 @@ async function withLock(fn) {
   const me = uid();
   for (let i = 0; i < 120; i++) {
     let l = null;
-    try { l = JSON.parse(ls.getItem(LEASE) || 'null'); } catch { /* ignore */ }
+    try { l = JSON.parse(localStorage.getItem(LEASE) || 'null'); } catch { /* ignore */ }
     if (!l || l.until < Date.now() || l.id === me) {
-      try { ls.setItem(LEASE, JSON.stringify({ id: me, until: Date.now() + 90000 })); } catch { /* ignore */ }
+      try { localStorage.setItem(LEASE, JSON.stringify({ id: me, until: Date.now() + 90000 })); } catch { /* ignore */ }
       await new Promise((r) => setTimeout(r, 50));
-      try { l = JSON.parse(ls.getItem(LEASE) || 'null'); } catch { l = null; }
+      try { l = JSON.parse(localStorage.getItem(LEASE) || 'null'); } catch { l = null; }
       if (l?.id === me) {
-        try { return await fn(); } finally { try { if (JSON.parse(ls.getItem(LEASE) || 'null')?.id === me) ls.removeItem(LEASE); } catch { /* ignore */ } }
+        try { return await fn(); } finally { try { if (JSON.parse(localStorage.getItem(LEASE) || 'null')?.id === me) localStorage.removeItem(LEASE); } catch { /* ignore */ } }
       }
     }
     await new Promise((r) => setTimeout(r, 1000));
@@ -1521,9 +1520,7 @@ async function firstSync() {
 export const retryFirstSync = () => firstSync();
 
 // ---------- passkeys ----------
-/** The browser's credentials API; never available in the practice copy. */
-const credentials = () => { if (DEMO) throw new Error('Passkeys are not available in the practice copy.'); return navigator.credentials; };
-export const passkeysSupported = () => !DEMO && !!(window.PublicKeyCredential && navigator.credentials?.create && navigator.credentials?.get);
+export const passkeysSupported = () => !!(window.PublicKeyCredential && navigator.credentials?.create && navigator.credentials?.get);
 
 /** JSON for the server: base64url fields only, and never the PRF output (it must stay on the device). */
 function credJSON(cred) {
@@ -1548,7 +1545,7 @@ export async function passkeySignIn() {
   try { o = await api('POST', '/api/passkey/login/options', {}); } catch (e) { throw new Error(plainError(e)); }
   let cred;
   try {
-    cred = await credentials().get({ publicKey: {
+    cred = await navigator.credentials.get({ publicKey: {
       challenge: C.unb64u(o.options.challenge), rpId: o.options.rpId, allowCredentials: [], userVerification: 'required', timeout: o.options.timeout,
       extensions: { prf: { eval: { first: C.PRF_INPUT } } },
     } });
@@ -1629,7 +1626,7 @@ export async function unlockWithPasskey() {
   if (!prfKeys.length || !passkeysSupported()) throw new Error(NO_PRF);
   let cred;
   try {
-    cred = await credentials().get({ publicKey: {
+    cred = await navigator.credentials.get({ publicKey: {
       challenge: C.randomBytes(32), allowCredentials: prfKeys.map((k) => ({ type: 'public-key', id: C.unb64u(k.id) })),
       userVerification: 'required', timeout: 120000, extensions: { prf: { eval: { first: C.PRF_INPUT } } },
     } });
@@ -1695,7 +1692,7 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
   const op = o.options;
   let cred;
   try {
-    cred = await credentials().create({ publicKey: {
+    cred = await navigator.credentials.create({ publicKey: {
       ...op, challenge: C.unb64u(op.challenge), user: { ...op.user, id: C.unb64u(op.user.id) },
       excludeCredentials: (op.excludeCredentials || []).map((c) => ({ ...c, id: C.unb64u(c.id) })),
       extensions: { prf: { eval: { first: C.PRF_INPUT } } },
@@ -1722,7 +1719,7 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
   // Some authenticators only give PRF output when signing in: ask once more to set it up.
   if (!usesPrf && dk && prfEnabled(cred)) {
     try {
-      const a = await credentials().get({ publicKey: {
+      const a = await navigator.credentials.get({ publicKey: {
         challenge: C.randomBytes(32), rpId: op.rp.id, allowCredentials: [{ type: 'public-key', id: cred.rawId }], userVerification: 'required',
         extensions: { prf: { eval: { first: C.PRF_INPUT } } },
       } });
@@ -1994,7 +1991,7 @@ function accountRemoved() {
       const goneDel = Object.keys(st.keptDeletes || {}).filter((id) => st.keptDeletes[id]?.a === accountId);
       patchState({ kept: Object.fromEntries(Object.entries(st.kept || {}).filter(([id]) => !gone.includes(id))), keptDeletes: Object.fromEntries(Object.entries(st.keptDeletes || {}).filter(([id]) => !goneDel.includes(id))) });
       for (const id of [...gone, ...goneDel]) await dropKept(id);
-      try { let prev = null; try { prev = JSON.parse(ls.getItem(REMOVED_KEY) || 'null'); } catch { /* ignore */ } if (!prev || prev.shown) ls.setItem(REMOVED_KEY, JSON.stringify({ username: username || '', at: Date.now(), shown: false })); } catch { /* ignore */ }
+      try { let prev = null; try { prev = JSON.parse(localStorage.getItem(REMOVED_KEY) || 'null'); } catch { /* ignore */ } if (!prev || prev.shown) localStorage.setItem(REMOVED_KEY, JSON.stringify({ username: username || '', at: Date.now(), shown: false })); } catch { /* ignore */ }
       try { await disablePush(); } catch { /* closed-app reminders off; local ones keep working */ }
     } finally { removing = false; changed(); }
   }, 0);

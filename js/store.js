@@ -1,12 +1,11 @@
 // Persistent app state in localStorage with a versioned schema + migrations.
 // Several profiles: an index key plus one data key per profile.
-import { ls } from './demo.js';
 import { todayKey, isValidKey } from './dates.js';
 import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
-export const APP_VERSION = '1.28.0';
+export const APP_VERSION = '1.28.1';
 export const SCHEMA_VERSION = 13;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
@@ -709,10 +708,10 @@ const listeners = new Set();
 const saveErrorListeners = new Set();
 const saveOkListeners = new Set();
 
-function lsGet(k) { return ls.getItem(k); }
+function lsGet(k) { return localStorage.getItem(k); }
 function lsSet(k, v) {
   try {
-    ls.setItem(k, v);
+    localStorage.setItem(k, v);
     if (!storageOk) { storageOk = true; saveOkListeners.forEach((l) => l()); }
     return true;
   } catch (e) {
@@ -770,8 +769,8 @@ const DATA_PRE = 'dailyTracker:data:';
 export function storedDataProfileIds() {
   const out = [];
   try {
-    for (let i = 0; i < ls.length; i++) {
-      const k = ls.key(i);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
       if (k && k.startsWith(DATA_PRE) && !k.slice(DATA_PRE.length).includes(':') && k.length > DATA_PRE.length) out.push(k.slice(DATA_PRE.length));
     }
   } catch { /* ignore */ }
@@ -788,11 +787,11 @@ function recoverIndex() {
   let raw = null;
   try {
     raw = lsGet(PROFILES_KEY);
-    if (raw) ls.setItem(`${PROFILES_KEY}:backup-${Date.now()}`, raw);
+    if (raw) localStorage.setItem(`${PROFILES_KEY}:backup-${Date.now()}`, raw);
   } catch { /* storage full: the recovery below still matters more */ }
   // Names the account knows (sync state survives) or that can still be read out of the broken text.
   let known = {};
-  try { const k = JSON.parse(ls.getItem('dailyTracker:sync') || 'null')?.known; if (isObj(k)) known = k; } catch { /* ignore */ }
+  try { const k = JSON.parse(localStorage.getItem('dailyTracker:sync') || 'null')?.known; if (isObj(k)) known = k; } catch { /* ignore */ }
   const parsedName = (id) => {
     if (!raw) return null;
     try {
@@ -840,9 +839,9 @@ function loadIndex() {
   };
   if (legacy !== null) {
     if (!lsSet(dataKey(id), legacy)) return; // keep the legacy key if the copy failed
-    try { ls.setItem(BASELINE_KEY, legacy); } catch { /* optional: merge falls back to two-way */ }
+    try { localStorage.setItem(BASELINE_KEY, legacy); } catch { /* optional: merge falls back to two-way */ }
   }
-  if (saveIndex() && legacy !== null) { try { ls.removeItem(LEGACY_KEY); } catch { /* ignore */ } }
+  if (saveIndex() && legacy !== null) { try { localStorage.removeItem(LEGACY_KEY); } catch { /* ignore */ } }
 }
 
 // The parts of a profile that the 1.25.0 migration rewrites and that sync records carry (set/workoutHabit, bible/…, auto/…), as they
@@ -852,7 +851,7 @@ function preMigBits(parsed) {
   return { workoutHabit: parsed.settings?.workoutHabit, bible: parsed.bible, autoHabit: parsed.autoHabit };
 }
 function stashPreMigration(id, parsed) {
-  try { if (lsGet(preMigKey(id)) === null) ls.setItem(preMigKey(id), JSON.stringify(preMigBits(parsed))); } catch { /* optional */ }
+  try { if (lsGet(preMigKey(id)) === null) localStorage.setItem(preMigKey(id), JSON.stringify(preMigBits(parsed))); } catch { /* optional */ }
 }
 /** The pre-migration bits of a profile (or null): the stash from when it was migrated, else its still-unmigrated stored data. */
 export function readPreMigration(id) {
@@ -864,7 +863,7 @@ export function readPreMigration(id) {
     return parsed && isObj(parsed) && parsed.version < SCHEMA_VERSION ? preMigBits(parsed) : null;
   } catch { return null; }
 }
-export function clearPreMigration(id) { try { ls.removeItem(preMigKey(id)); } catch { /* ignore */ } }
+export function clearPreMigration(id) { try { localStorage.removeItem(preMigKey(id)); } catch { /* ignore */ } }
 
 function loadProfileData(id) {
   loadFailure = null;
@@ -891,7 +890,7 @@ export function load() {
   try { loadIndex(); } catch { storageOk = false; }
   try {
     const at = index.migratedLegacy?.at || 0;
-    if (lsGet(BASELINE_KEY) !== null && lsGet(LEGACY_KEY) === null && Date.now() - at > BASELINE_TTL) ls.removeItem(BASELINE_KEY);
+    if (lsGet(BASELINE_KEY) !== null && lsGet(LEGACY_KEY) === null && Date.now() - at > BASELINE_TTL) localStorage.removeItem(BASELINE_KEY);
   } catch { /* ignore */ }
   if (index.activeId) loadProfileData(index.activeId); else state = defaultState();
   return state;
@@ -902,22 +901,22 @@ function backupKeys(id) {
   const keys = [];
   const prefix = backupPrefix(id);
   try {
-    for (let i = 0; i < ls.length; i++) {
-      const k = ls.key(i);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
       if (k && k.startsWith(prefix)) keys.push(k);
     }
   } catch { /* ignore */ }
   return keys.sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length))); // newest first
 }
 function pruneBackups(id, keep) {
-  backupKeys(id).slice(keep).forEach((k) => { try { ls.removeItem(k); } catch { /* ignore */ } });
+  backupKeys(id).slice(keep).forEach((k) => { try { localStorage.removeItem(k); } catch { /* ignore */ } });
 }
 /** Store the unreadable text once (no duplicate per reload) and keep only the newest 3 backups. */
 function writeBackup(id, raw) {
-  const existing = backupKeys(id).find((k) => { try { return ls.getItem(k) === raw; } catch { return false; } });
+  const existing = backupKeys(id).find((k) => { try { return localStorage.getItem(k) === raw; } catch { return false; } });
   if (existing) return existing;
   const key = backupPrefix(id) + Date.now();
-  try { ls.setItem(key, raw); } catch { /* storage full: raw is still kept in memory */ }
+  try { localStorage.setItem(key, raw); } catch { /* storage full: raw is still kept in memory */ }
   pruneBackups(id, 3);
   return key;
 }
@@ -988,7 +987,7 @@ export function addProfile({ name, avatar, data = null, raw = null }) {
   if (!data && raw === null) fresh.settings.onboarded = true;
   if (!lsSet(dataKey(id), raw !== null ? raw : JSON.stringify(fresh))) return null;
   index.profiles.push(meta);
-  if (!saveIndex()) { index.profiles = index.profiles.filter((p) => p.id !== id); try { ls.removeItem(dataKey(id)); } catch { /* ignore */ } return null; }
+  if (!saveIndex()) { index.profiles = index.profiles.filter((p) => p.id !== id); try { localStorage.removeItem(dataKey(id)); } catch { /* ignore */ } return null; }
   switchProfile(id);
   return id;
 }
@@ -1064,7 +1063,7 @@ export function deleteProfile(id, { keepBackups = false } = {}) {
   index.deleted = [...(index.deleted || []), id];
   if (wasActive) index.activeId = index.profiles[0].id;
   saveIndex();
-  try { ls.removeItem(dataKey(id)); } catch { /* ignore */ }
+  try { localStorage.removeItem(dataKey(id)); } catch { /* ignore */ }
   if (!keepBackups) pruneBackups(id, 0);
   if (wasActive) { loadProfileData(index.activeId); emit({ profileSwitched: true }); } else emit({ profileChanged: true });
   return true;
@@ -1153,7 +1152,7 @@ export function addRemoteProfile({ id, name, avatar, data, at = null }) {
     lsSet(PROFILES_KEY, JSON.stringify({ version: 1, ...stored }));
   }
   if (Number.isInteger(at) && at >= 0 && at < index.profiles.length) index.profiles.splice(at, 0, meta); else index.profiles.push(meta);
-  if (!saveIndex()) { index.profiles = index.profiles.filter((p) => p.id !== id); try { ls.removeItem(dataKey(id)); } catch { /* ignore */ } return false; }
+  if (!saveIndex()) { index.profiles = index.profiles.filter((p) => p.id !== id); try { localStorage.removeItem(dataKey(id)); } catch { /* ignore */ } return false; }
   emit({ profileChanged: true, remote: true });
   return true;
 }
@@ -1216,13 +1215,13 @@ export function reIdProfile(oldId, newId) {
   const wasActive = oldId === index.activeId;
   if (wasActive && !loadFailure) raw = JSON.stringify(state);
   if (raw !== null && !lsSet(dataKey(newId), raw)) return false;
-  for (const k of backupKeys(oldId)) { try { ls.setItem(dataKey(newId) + k.slice(dataKey(oldId).length), ls.getItem(k)); } catch { /* best effort */ } }
+  for (const k of backupKeys(oldId)) { try { localStorage.setItem(dataKey(newId) + k.slice(dataKey(oldId).length), localStorage.getItem(k)); } catch { /* best effort */ } }
   p.id = newId;
   p.updatedAt = Date.now();
   index.deleted = [...(index.deleted || []), oldId];
   if (wasActive) index.activeId = newId;
-  if (!saveIndex()) { p.id = oldId; index.activeId = wasActive ? oldId : index.activeId; try { ls.removeItem(dataKey(newId)); } catch { /* ignore */ } return false; }
-  try { ls.removeItem(dataKey(oldId)); } catch { /* ignore */ }
+  if (!saveIndex()) { p.id = oldId; index.activeId = wasActive ? oldId : index.activeId; try { localStorage.removeItem(dataKey(newId)); } catch { /* ignore */ } return false; }
+  try { localStorage.removeItem(dataKey(oldId)); } catch { /* ignore */ }
   pruneBackups(oldId, 0);
   if (wasActive && loadFailure) loadFailure.backupKey = backupKeys(newId)[0] || loadFailure.backupKey;
   emit({ profileChanged: true });
@@ -1255,11 +1254,11 @@ function orphanBackups() {
   const pre = 'dailyTracker:data:';
   const out = [];
   try {
-    for (let i = 0; i < ls.length; i++) {
-      const k = ls.key(i);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
       const m = k && k.startsWith(pre) ? /^(.+):backup-(\d+)$/.exec(k.slice(pre.length)) : null;
       if (!m || ids.has(m[1])) continue;
-      const raw = ls.getItem(k);
+      const raw = localStorage.getItem(k);
       if (typeof raw === 'string') out.push({ profileId: m[1], savedAt: new Date(Number(m[2])).toISOString(), raw });
     }
   } catch { /* ignore */ }
@@ -1282,7 +1281,7 @@ export function replaceAllProfiles({ activeId, profiles }, { deleteUnreadable = 
   }
   const keepSet = new Set([...profiles.map((p) => p.id), ...keepUnreadable.map((p) => p.id)]);
   const removed = index.profiles.map((p) => p.id).filter((id) => !keepSet.has(id));
-  removed.forEach((id) => { try { ls.removeItem(dataKey(id)); } catch { /* ignore */ } });
+  removed.forEach((id) => { try { localStorage.removeItem(dataKey(id)); } catch { /* ignore */ } });
   // Backup keys are left alone here; they only ever hold copies of unreadable data.
   index = {
     activeId,
@@ -1343,7 +1342,7 @@ export function pendingLegacy() {
   try { raw = lsGet(LEGACY_KEY); } catch { return null; }
   if (raw === null) return null;
   if (index.migratedLegacy && index.migratedLegacy.hash === hashStr(raw)) {
-    try { ls.removeItem(LEGACY_KEY); } catch { /* ignore */ } // already moved; leftover copy
+    try { localStorage.removeItem(LEGACY_KEY); } catch { /* ignore */ } // already moved; leftover copy
     return null;
   }
   return { raw };
@@ -1434,8 +1433,8 @@ export function resolveLegacy(action, targetId = legacyTargetProfile()?.id) {
     index.migratedLegacy = { ...(index.migratedLegacy || {}), hash: hashStr(pending.raw), length: pending.raw.length, at: Date.now() + 1 };
     saveIndex();
     // What we just handled becomes the new baseline, in case the old tab writes again.
-    try { ls.setItem(BASELINE_KEY, pending.raw); } catch { /* ignore */ }
-    try { ls.removeItem(LEGACY_KEY); } catch { /* ignore */ }
+    try { localStorage.setItem(BASELINE_KEY, pending.raw); } catch { /* ignore */ }
+    try { localStorage.removeItem(LEGACY_KEY); } catch { /* ignore */ }
   };
   if (action === 'discard') { done(); return 'Discarded'; }
   let leg;

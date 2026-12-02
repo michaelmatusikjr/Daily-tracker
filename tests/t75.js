@@ -1,58 +1,66 @@
-// v1.26.0 (#100) → v1.28.0 (#102): Tooz in What's new. 1.28.0 replaced the live-app "Show me" with the viewer: Settings › What's new has a
-// "Show me" on each item that has a demo, and it opens the viewer at that item. The 1.26.0 "Meet Tooz" card stays (portrait), with no Show me.
-// The vendored Tooz is 1.3.0 and is precached along with the practice copy. Phone size. Real timers.
-const { chromium, assert, openApp, stateOf, finish } = require('./h127.js');
+// v1.26.0 (#100): Tooz the bear in What's new. The "Meet Tooz" card with a portrait and a Show me button; Show me closes the tour,
+// goes to Today and runs Tooz under a stepped clock until he leaves; Settings › What's new has Show me too; sw.js precaches tooz.js.
+// Phone size. Real timers (Tooz time is stepped by hand).
+const { chromium, assert, base, habit, open, finish } = require('./h118.js');
 const fs = require('fs');
+const seed = () => base({ habits: [habit('h1', 'Floss')] });
 const count = (p, sel) => p.locator(sel).count();
 
 (async () => {
   const browser = await chromium.launch();
 
-  // ===== Settings › What's new: Show me opens the viewer at that item =====
+  // ===== The tour card + Show me =====
   {
-    const { ctx, p, warns } = await openApp(browser);
+    const { ctx, p } = await open(browser, { data: seed(), clock: false });
+    const warns = [];
+    p.on('console', (m) => { if (/\[Tooz\]/.test(m.text())) warns.push(m.text()); });
+    await p.evaluate(() => { localStorage.setItem('dailyTracker:whatsNewTest', '1'); localStorage.removeItem('dailyTracker:whatsNewSeen'); });
+    await p.reload(); await p.waitForTimeout(2600);
+    // 1.27.0 is the current release now, so the auto tour is 1.27.0's; open the 1.26.0 tour (Meet Tooz) directly.
+    assert(await count(p, '.ob-whatsnew') === 1, 'A0 the auto tour shows');
+    await p.click('.ob-whatsnew .ob-skip'); await p.waitForTimeout(500);
+    await p.evaluate(async () => { const W = await import('./js/whatsNew.js'); W.showWhatsNewTour(W.RELEASES.find((r) => r.version === '1.26.0')); });
+    await p.waitForTimeout(1200);
+    assert(/What’s new in 1\.26\.0/.test(await p.textContent('.ob-whatsnew .ob-brand')), 'A1 the tour shows "What’s new in 1.26.0"');
+    const card = p.locator('.ob-whatsnew .wn-card', { hasText: 'Meet Tooz' });
+    assert(await card.count() === 1, 'A2 a "Meet Tooz" card');
+    await card.locator('.tooz-portrait svg').waitFor({ timeout: 5000 });
+    assert(await card.locator('.snip-tooz .tooz-portrait svg').count() === 1, 'A3 the card shows the Tooz portrait');
+    assert(await card.locator('button.wn-showme').count() === 1 && /Show me/.test(await card.locator('button.wn-showme').textContent()), 'A4 the card has a Show me button');
+    assert(await count(p, '.tooz-stage') === 0, 'A5 Tooz does not start on his own');
+
+    // Load the same module instance the app will import, and step its clock by hand.
+    await p.evaluate(() => import(new URL('vendor/tooz/tooz.js', location.href).href).then((m) => { window.__T = m.default; m.default.clock.setManual(true); }));
+    await card.locator('button.wn-showme').click();
+    await p.waitForSelector('.tooz-stage', { timeout: 5000 });
+    assert(await count(p, '.ob-whatsnew') === 0 || await p.evaluate(() => !document.querySelector('.ob-whatsnew.show')), 'B1 Show me closes the tour');
+    assert(await p.evaluate(() => location.hash) === '#today' && (await count(p, '.fab')) === 1, 'B2 on the Today screen');
+    const ms = await p.evaluate(async () => {
+      let t = 0;
+      while (document.querySelector('.tooz-stage') && t < 40000) { window.__T.clock.advance(50); t += 50; await new Promise((r) => setTimeout(r, 0)); }
+      return t;
+    });
+    assert(await count(p, '.tooz-stage') === 0 && ms < 40000, `B3 the tour finished and Tooz left (after ${ms} ms of Tooz time)`);
+    assert(warns.length === 0, 'B4 no [Tooz] warnings: ' + warns.join(' | '));
+    assert(await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')).habits.length) === 1 && await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('dailyTracker:data:p')).tasks)) === '[]', 'B5 acting it out changed no data');
+    await ctx.close();
+  }
+
+  // ===== Settings › What's new =====
+  {
+    const { ctx, p } = await open(browser, { data: seed(), clock: false });
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
-    const rel = p.locator('.wn-rel', { hasText: 'Version 1.28.0' });
-    assert(await rel.locator('button.wn-showme').count() === 6, 'A1 1.28.0 lists six items with a Show me button');
-    assert(await p.locator('.wn-rel', { hasText: 'Version 1.26.0' }).locator('button.wn-showme').count() === 0, 'A2 1.26.0 (Meet Tooz) has no Show me any more: the live-app version is gone');
-    assert(await count(p, '.wn-rel .wn-showme') === 6, 'A3 only items with a demo get one');
-    assert(/Recently added/.test(await rel.textContent()), 'A4 the recap items carry the "Recently added" label');
-    await rel.locator('li', { hasText: 'Sleep tracking' }).locator('button.wn-showme').click();
-    await p.waitForSelector('.wn-viewer.show', { timeout: 5000 });
-    assert(await count(p, '.sheet-root .sheet') === 0 || await p.evaluate(() => !document.querySelector('.sheet.wn-sheet')), 'A5 Show me closes the sheet');
-    assert(await p.textContent('.wn-viewer .wn-count') === '6 of 7' && await p.textContent('.wn-viewer .wn-card.active h2') === 'Sleep tracking', 'A6 the viewer opens at that item (6 of 7, Sleep tracking)');
-    await p.waitForFunction(() => document.querySelector('.wn-viewer').dataset.demo === 'playing', null, { timeout: 20000 });
-    assert(await count(p, '.tooz-stage') === 0 && await p.evaluate(() => location.hash) === '#settings/all', 'A7 the app’s own screen is left alone: Tooz acts in the practice copy only');
-    await p.click('.wn-viewer .ob-skip'); await p.waitForTimeout(400);
-    assert(await count(p, '.wn-viewer') === 0 && await p.evaluate(() => location.hash) === '#settings/all', 'A8 Skip returns to Settings');
-    assert(warns.length === 0, 'A9 no [Tooz] warnings: ' + warns.join(' | '));
+    const rel = p.locator('.wn-rel', { hasText: 'Version 1.26.0' });
+    assert(await rel.locator('button.wn-showme').count() === 1, 'C1 Settings › What’s new has a Show me button for 1.26.0');
+    assert(await count(p, '.wn-rel .wn-showme') === 1, 'C2 only items with Tooz get one');
     await ctx.close();
   }
 
-  // ===== The 1.26.0 card =====
+  // ===== sw.js =====
   {
-    const { ctx, p } = await openApp(browser);
-    await p.evaluate(async () => { const m = await import('./js/whatsNew.js'); m.showWhatsNewTour(m.RELEASES.find((r) => r.version === '1.26.0')); });
-    await p.waitForSelector('.wn-viewer.show');
-    const card = p.locator('.wn-viewer .wn-card', { hasText: 'Meet Tooz' });
-    await card.locator('.tooz-portrait svg').waitFor({ timeout: 5000 });
-    assert(await card.locator('.snip-tooz .tooz-portrait svg').count() === 1 && await card.locator('button.wn-showme').count() === 0, 'B1 “Meet Tooz” shows the portrait and no Show me');
-    assert(await p.evaluate(() => document.querySelector('.wn-viewer').classList.contains('wn-nostage')) && await p.locator('.wn-viewer .wn-stage').isHidden(), 'B2 an item without a demo has no stage');
-    assert(await count(p, '.tooz-stage') === 0, 'B3 Tooz does not start on his own');
-    await ctx.close();
-  }
-
-  // ===== Files =====
-  {
-    const root = __dirname + '/..';
-    const sw = fs.readFileSync(root + '/sw.js', 'utf8');
-    const shell = sw.slice(sw.indexOf('SHELL = ['), sw.indexOf('];', sw.indexOf('SHELL = [')));
-    for (const f of ['./vendor/tooz/tooz.js', './demo.html', './js/demo-boot.js', './js/demo.js', './js/demoData.js', './js/demoApi.js', './js/demos.js', './js/tourViewer.js']) assert(shell.includes(`'${f}'`), `C1 sw.js SHELL precaches ${f}`);
-    assert(fs.readFileSync(root + '/vendor/tooz/VERSION', 'utf8').trim() === '1.3.0' && !fs.existsSync(root + '/vendor/tooz/tooz.iife.js'), 'C2 vendored Tooz 1.3.0, no iife build');
-    const wn = fs.readFileSync(root + '/js/whatsNew.js', 'utf8');
-    assert(!/showMeTooz|meetToozSteps/.test(wn), 'C3 the live-app Show me code is gone from whatsNew.js');
-    assert(/noindex/.test(fs.readFileSync(root + '/demo.html', 'utf8')) && /js\/demo-boot\.js/.test(fs.readFileSync(root + '/demo.html', 'utf8')), 'C4 demo.html is noindex and loads demo-boot.js');
+    const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
+    assert(/SHELL = \[[^\]]*'\.\/vendor\/tooz\/tooz\.js'/.test(sw), 'D1 sw.js SHELL precaches ./vendor/tooz/tooz.js');
   }
   await browser.close();
   finish('t75');

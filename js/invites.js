@@ -2,7 +2,6 @@
 // code per friend: Settings › Account › Invite someone. The friend's side (the link, the code input) is
 // in setup.js. The server only keeps a hash of each code, so a code is shown once, when it is made.
 // All text goes through h() (never innerHTML).
-import { ss } from './demo.js';
 import { h, openSheet, toast, confirmDialog } from './ui.js';
 import { icon } from './icons.js';
 import { registerKeyMeta } from './push.js';
@@ -42,15 +41,15 @@ export function captureInviteFromUrl() {
     let raw = m[1];
     try { raw = decodeURIComponent(raw); } catch { /* keep as is */ }
     pending = normalizeCode(raw);
-    try { if (pending) ss.setItem(KEY, pending); } catch { /* ignore */ }
+    try { if (pending) sessionStorage.setItem(KEY, pending); } catch { /* ignore */ }
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
     return { present: true, code: pending };
   }
-  if (!pending) { try { pending = normalizeCode(ss.getItem(KEY)); } catch { /* ignore */ } }
+  if (!pending) { try { pending = normalizeCode(sessionStorage.getItem(KEY)); } catch { /* ignore */ } }
   return { present: false, code: pending };
 }
 export const pendingInvite = () => pending;
-export function clearPendingInvite() { pending = ''; try { ss.removeItem(KEY); } catch { /* ignore */ } }
+export function clearPendingInvite() { pending = ''; try { sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 
 // ---------- server calls ----------
 async function call(method, path, body, { key = '' } = {}) {

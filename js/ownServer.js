@@ -2,7 +2,6 @@
 // create an account there and import the backup. No live switching of sync between servers. Also the one-time
 // "your account was removed" notice (a friend the owner removed) and the sign-in hint that link here.
 // All text goes through h() / text nodes (never innerHTML).
-import { ls } from './demo.js';
 import { h, openSheet, toast, confirmDialog } from './ui.js';
 import { icon } from './icons.js';
 import { pushConfig, setPushServer, disablePush, pushEnabled } from './push.js';
@@ -13,8 +12,8 @@ import { ctx } from './ctx.js';
 
 const LS_BACKUP = 'dailyTracker:ownServerBackup'; // per device: when the walkthrough's backup was last saved (ms)
 const LS_REMOVED = S.REMOVED_KEY; // per device: { username, at, shown } after the owner removed this account (written by sync.js)
-const lsGet = (k) => { try { return JSON.parse(ls.getItem(k) || 'null'); } catch { return null; } };
-const lsSet = (k, v) => { try { if (v === null) ls.removeItem(k); else ls.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
+const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 
 /** The text a person pastes into an AI assistant. Checked against server/README.md and server/wrangler.toml. */
 export function aiSetupPrompt(origin = location.origin) {

@@ -10,13 +10,10 @@
 //    generic notification and leaves a flag here; the next time the app syncs it re-sends every rule with the existing key (a missing
 //    key is simply made again by ensureKey, which changes the kid and so re-sends too). Pushes under an older kid are not flagged.
 
-import { DEMO } from './demo.js';
-
 const DB = 'dailyTracker-push', STORE = 'kv', KEY_ID = 'reminder', FLAG_ID = 'decryptFailed';
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    if (DEMO) { reject(new Error('Practice copy: no push database')); return; }
     const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE); };
     req.onsuccess = () => resolve(req.result);

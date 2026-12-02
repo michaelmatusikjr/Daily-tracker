@@ -1,5 +1,4 @@
 // App bootstrap: routing, rendering, timers, PWA wiring.
-import { ls, DEMO } from './demo.js';
 import { initSelectPickers } from './picker.js';
 import { load, subscribe, getState, getLoadFailure, resolveLoadFailure, onSaveError, onSaveOk, getActiveProfile, handleStorageEvent, pendingLegacy, resolveLegacy, legacyTargetProfile, isStorageOk } from './store.js';
 import { ctx } from './ctx.js';
@@ -15,15 +14,15 @@ import { renderStats } from './views/allStats.js';
 import { renderJournal } from './views/journal.js';
 import { renderSettings } from './views/settings.js';
 import { openQuickAdd, openHabitForm } from './forms.js';
-import { maybeNudge as maybeNudge0 } from './nudge.js';
-import { maybeShowRemovedNotice as maybeShowRemovedNotice0 } from './ownServer.js';
+import { maybeNudge } from './nudge.js';
+import { maybeShowRemovedNotice } from './ownServer.js';
 import { showOnboarding, startFirstRun, startInviteFlow } from './onboarding.js';
-import { initWhatsNew as initWhatsNew0 } from './whatsNew.js';
-import { initSleepPrompt as initSleepPrompt0 } from './sleep.js';
+import { initWhatsNew } from './whatsNew.js';
+import { initSleepPrompt } from './sleep.js';
 import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
-import { registerSW as registerSW0, onInstallChange, safeReload } from './pwa.js';
-import { reschedule as reschedule0 } from './notify.js';
-import { initPush as initPush0, scheduleSync as scheduleSync0, onPushChange } from './push.js';
+import { registerSW, onInstallChange, safeReload } from './pwa.js';
+import { reschedule } from './notify.js';
+import { initPush, scheduleSync, onPushChange } from './push.js';
 import { renderWorkouts, renderExercise } from './views/workouts.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { openJournalForm } from './journalForm.js';
@@ -37,22 +36,8 @@ import { collectGarbage } from './attachments.js';
 import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
-import { initSync as initSync0, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable } from './sync.js';
-import { refreshWeather as refreshWeather0 } from './weather.js';
-
-// The practice copy (demo.html, js/demo.js) skips every start-up that reaches outside it: reminders, push, sync, weather,
-// the service worker, the what's-new / nudge / sleep prompts, first-run and invites.
-const none = () => {};
-const reschedule = DEMO ? none : reschedule0;
-const scheduleSync = DEMO ? none : scheduleSync0;
-const initPush = DEMO ? none : initPush0;
-const initSync = DEMO ? none : initSync0;
-const registerSW = DEMO ? none : registerSW0;
-const refreshWeather = DEMO ? none : refreshWeather0;
-const initWhatsNew = DEMO ? none : initWhatsNew0;
-const initSleepPrompt = DEMO ? none : initSleepPrompt0;
-const maybeNudge = DEMO ? none : maybeNudge0;
-const maybeShowRemovedNotice = DEMO ? () => false : maybeShowRemovedNotice0;
+import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable } from './sync.js';
+import { refreshWeather } from './weather.js';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: 'today' },
@@ -348,9 +333,7 @@ const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick
 ctx.rerender = render;
 ctx.setDate = (k) => { ctx.ui.date = k; if (parseRoute().name === 'today') render(); };
 ctx.go = (route) => {
-  if (location.hash === '#' + route) render();
-  else if (DEMO) { const to = new URL(location.href); to.hash = route; location.replace(to.href); } // the practice copy never adds history entries
-  else location.hash = '#' + route;
+  if (location.hash === '#' + route) render(); else location.hash = '#' + route;
 };
 
 function init() {
@@ -359,7 +342,7 @@ function init() {
   initSelectPickers(); // #49: dropdowns open an app-styled list on touch screens
   // A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
-  const invite = DEMO ? { present: false, code: '' } : captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
+  const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
   load();
   applyTheme(getState().settings);
   buildNav();
@@ -389,7 +372,7 @@ function init() {
   });
   window.addEventListener('hashchange', () => {
     // An invite link opened while the app is running: take the code out of the address and open the wizard.
-    if (!DEMO && /^#invite=/i.test(location.hash)) { const inv = captureInviteFromUrl(); if (inv.present) {
+    if (/^#invite=/i.test(location.hash)) { const inv = captureInviteFromUrl(); if (inv.present) {
         if (accountsAvailable() && !hasAccount()) startInviteFlow({ code: inv.code }); else clearPendingInvite();
         return;
       } }
@@ -446,7 +429,7 @@ function init() {
     }), 300);
   }
   // Alarms were removed in 1.2.0: drop their leftover runtime state.
-  try { ls.removeItem('dailyTracker:alarmRuntime'); } catch { /* ignore */ }
+  try { localStorage.removeItem('dailyTracker:alarmRuntime'); } catch { /* ignore */ }
   // Saving can fail when the device's storage is full (e.g. many profile photos).
   // A failed save shows a banner that stays until a save works again (success toasts are muted meanwhile).
   const banner = document.getElementById('save-banner');
@@ -456,7 +439,7 @@ function init() {
   onSaveOk(() => showBanner(false));
   if (!isStorageOk()) showBanner(true);
   // Changes from other tabs: the profile list, this profile's data, or an old-version tab.
-  if (!DEMO) window.addEventListener('storage', (e) => {
+  window.addEventListener('storage', (e) => {
     const r = handleStorageEvent(e);
     if (!r) return;
     if (r.deletedElsewhere) {
@@ -472,7 +455,7 @@ function init() {
     if (r.profileChanged || r.external) reschedule();
   });
   // When another tab activates a new version, reload so we never run old code against new data.
-  if (!DEMO) navigator.serviceWorker?.addEventListener?.('message', (e) => {
+  navigator.serviceWorker?.addEventListener?.('message', (e) => {
     if (e.data?.type === 'APP_UPDATED' && e.data.version && e.data.version !== APP_VERSION_STR) safeReload(e.data.version);
     // A tapped reminder notification: show its day in this window.
     if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string') {
@@ -483,10 +466,10 @@ function init() {
       } } catch { /* ignore */ }
     }
   });
-  if (!DEMO) onPushChange(() => { if (parseRoute().name === 'settings' && !isSheetOpen()) render(); });
+  onPushChange(() => { if (parseRoute().name === 'settings' && !isSheetOpen()) render(); });
   // Account changes (signed in/out, a profile now syncing) change the "On this device only" marks.
   let syncSig = null;
-  if (!DEMO) onSyncChange(() => {
+  onSyncChange(() => {
     if (!hasAccount()) setTimeout(() => maybeShowRemovedNotice(), 300); // the owner removed this account: one-time notice
     const s = syncState();
     const sig = JSON.stringify([!!s.accountId, s.synced || []]);
@@ -494,8 +477,7 @@ function init() {
     syncSig = sig;
     if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
   });
-  if (DEMO) { /* practice copy: no first-run, invite or profile-intro flows */ }
-  else if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
+  if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
   else if (invite.present || invite.code) { clearPendingInvite(); if (!getState().settings.onboarded) startFirstRun(); }
   else if (!getState().settings.onboarded) startFirstRun();
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
@@ -512,10 +494,10 @@ function init() {
   initPush();
   initSync();
   // Face ID first (#88): an account whose unlock setup didn't finish (the app was closed mid-way) is asked again.
-  if (!DEMO) setTimeout(() => { if (hasAccount()) resumeUnlockSetup(); }, 3000);
+  setTimeout(() => { if (hasAccount()) resumeUnlockSetup(); }, 3000);
   // Photos no task refers to any more (in any profile), e.g. after a delete whose Undo window ended
   // while the app was closed: clean up a moment after start.
-  if (!DEMO) setTimeout(() => {
+  setTimeout(() => {
     const ids = new Set();
     const states = getProfiles().map((p) => readProfileState(p.id));
     if (states.some((x) => !x)) return; // a profile can't be read: don't guess what it refers to
@@ -525,8 +507,6 @@ function init() {
     const orphanDataIds = new Set(storedDataProfileIds().filter((x) => !listed.has(x)));
     collectGarbage(ids, Date.now(), orphanDataIds).catch(() => { /* storage unavailable: nothing to clean */ });
   }, 3000);
-  if (DEMO) import('./demoApi.js').then((m) => m.installDemoApi()).catch(() => {});
 }
 
-// The real app never runs framed (only the practice copy is meant to live in an iframe).
-if (DEMO || window.top === window) init();
+init();
