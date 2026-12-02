@@ -192,10 +192,10 @@ export function toggleReading(prog, planId, n, idx, k) {
   return next;
 }
 
-/** Detects a habit name that looks like Bible reading ("Bible reading", "Read the Bible", "Bible study"…). */
+/** Detects a habit name that looks like Bible reading ("Bible reading", "Read the Bible", "Bible study", "Scripture", "Time in the Word"…). */
 export function looksLikeBibleReading(name) {
   const s = String(name || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!/\bbible\b/.test(s)) return false;
+  if (!/\b(bible|scriptures?|the word)\b/.test(s)) return false;
   if (/\b(school|class|club|app|store|memor\w*)\b/.test(s)) return false;
   return true;
 }

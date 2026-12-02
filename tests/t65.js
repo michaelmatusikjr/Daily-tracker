@@ -181,7 +181,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
         exported: Object.keys(S.exportPayload().profiles[0].data),
       };
     }, TODAY);
-    assert(r.oldV === 13 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
+    assert(r.oldV === 14 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
     assert(r.journal['2026-11-10'].note === 'kept' && r.journal['2026-11-10'].mood === undefined && !r.journal['2026-11-11'], 'G2 old journal entries load (note kept, mood dropped; a mood-only entry has nothing left)');
     assert(r.habits.b.plan === 'chronological' && r.habits.b.mode === 'plan' && !r.habits.c && !r.habits.d && r.habits.e.mode === 'any' && !r.habits.f, 'G3 import keeps a valid plan; an unknown plan or bad date makes a plain habit; a bad mode becomes “any”: ' + JSON.stringify(r.habits));
     assert(JSON.stringify(r.bible) === JSON.stringify({ b: { 1: [TODAY, TODAY, TODAY] } }) && JSON.stringify(r.runs) === JSON.stringify({ c: { r0: { 1: { legacy: [TODAY] } } } }), 'G4 progress validated (bad days, bad values, unknown habits dropped; kept for a habit whose plan was invalid): ' + JSON.stringify(r.bible));
@@ -201,7 +201,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
       A.saveBibleSettings('hc', { plan: 'canonical', start: TODAY, mode: 'any' });
       A.toggleBibleReading('hc', 1, 0, TODAY);
       const st = S.getState(); const hb = st.habits.find((x) => x.id === 'hc');
-      const wl = String(st.settings.workoutHabit.habitId);
+      const wl = String(st.settings.workoutHabit.filter((l) => l.habitId).length);
       // ticks kept when a plan day's stored array is longer than the plan's readings (switching plans back and forth)
       const kept = B.toggleReading({ 1: [TODAY, null, TODAY] }, 'canonical', 1, 0, TODAY);
       const early = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, {}, TODAY);
@@ -215,11 +215,11 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
       return { goal: hb.goal.type, targets: hb.targets, done: L.habitVal(st, hb, TODAY) >= L.habitTarget(hb), nogoal: L.isNoGoal({ ...hb, goal: { type: 'none' } }), wl, kept: kept[1], early: early.delta, early1: early1.delta, wh: wh.v, legacy: legacy.v, mood, moodNote: !!moodNote.v, after };
     }, TODAY);
     assert(r.goal === 'check' && r.targets === undefined && r.done && !r.nogoal, 'H1 a plan habit is always check-off (a count habit becomes one) and counts as done: ' + JSON.stringify([r.goal, r.targets, r.done, r.nogoal]));
-    assert(r.wl === 'null', 'H2 attaching a plan unlinks it from the workout link: ' + r.wl);
+    assert(r.wl === '0', 'H2 attaching a plan unlinks it from the workout link: ' + r.wl);
     assert(JSON.stringify(r.kept) === JSON.stringify([null, null, TODAY]), 'H3 un-ticking keeps the tail of a longer stored array: ' + JSON.stringify(r.kept));
     assert(r.early === 0 && r.early1 === -1, 'H4 before the start date: nothing behind; reading ahead is 1 ahead at once: ' + r.early + '/' + r.early1);
-    assert(JSON.stringify(r.wh) === '{"habitIds":["hc","h2"],"types":["strength","bodyweight","cardio"]}' && JSON.stringify(r.legacy) === '{"habitId":"h2","types":["cardio"]}', 'H5 a remote workoutHabit record keeps its habit id and types (shape check only): ' + JSON.stringify(r.wh));
-    assert(r.after.habitId === 'h2', 'H6 normalize() skips ids of habits that do not exist and keeps the first usable one: ' + JSON.stringify(r.after));
+    assert(JSON.stringify(r.wh) === '{"habitIds":["hc","h2"],"types":["strength","bodyweight","cardio"]}' && JSON.stringify(r.legacy) === '[{"habitId":"h2","types":["cardio"]}]', 'H5 a remote workoutHabit record keeps its habit id and types (shape check only): ' + JSON.stringify(r.wh));
+    assert(r.after[0].habitId === 'h2', 'H6 normalize() skips ids of habits that do not exist and keeps the first usable one: ' + JSON.stringify(r.after));
     assert(r.mood.ok && r.mood.v === null && r.moodNote, 'H7 a mood-only journal record from an older app is a tombstone (sync settles); one with a note is kept');
     await p.evaluate(async () => { const F = await import('./js/forms.js'); const S = await import('./js/store.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'hc')); });
     await p.waitForTimeout(500);

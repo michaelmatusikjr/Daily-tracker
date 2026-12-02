@@ -6,7 +6,10 @@ import { h, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update } from './store.js';
 import { ACCENTS } from './theme.js';
-import { STRENGTH_BESTS, recordPrefs } from './workouts.js';
+import { QUICK_STRENGTH, strengthSpec, recordPrefs } from './workouts.js';
+import { setWeatherOn } from './actions.js';
+import { openAddLocation } from './weatherUi.js';
+import { refreshWeather, resetRetries } from './weather.js';
 import { ensureReminderPermission } from './reminders.js';
 
 const KEY = 'dailyTracker:firstRunTest';
@@ -41,22 +44,42 @@ export function openFirstRunSetup({ onDone = null } = {}) {
           [0, 15, 30, 60].includes(cur) ? cur : 30, (v) => { set('habitWarnDefault', v); if (v > 0) ensureReminderPermission(); }, { label: 'Warn me before the complete-by time' }),
         h('p.set-desc', 'Notifications need your permission; you will be asked when you pick a time.')];
       } },
-    { id: 'workouts', title: 'Workouts', text: 'Your units, and which strength bests to track. Cardio distances and times can be added in Settings › Workouts.',
+    { id: 'workouts', title: 'Workouts', text: 'Your units, and which strength bests to track. Cardio distances follow your distance unit; add your own sets × reps, distances and times in Settings › Workouts.',
       body: () => {
         const s = st0();
         const box = h('div.set-checks');
         const draw = () => {
           const p = recordPrefs(getState());
-          box.replaceChildren(...STRENGTH_BESTS.filter((b) => ['1rm', '3x5', '5x5'].includes(b.id)).map((b) => h('button.set-pick', {
-            type: 'button', role: 'checkbox', 'aria-checked': String(p.strength.includes(b.id)), dataset: { best: b.id },
-            onclick: () => { const on = !p.strength.includes(b.id); set('workoutRecords', { ...p, strength: STRENGTH_BESTS.map((x) => x.id).filter((id) => (id === b.id ? on : p.strength.includes(id))) }); draw(); },
-          }, h('span.set-box', { 'aria-hidden': 'true' }, p.strength.includes(b.id) ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', b.label)))));
+          // The 1-rep max switch, then quick picks for common sets × reps (any sets × reps can be added in Settings).
+          const ids = ['1rm', ...QUICK_STRENGTH];
+          box.replaceChildren(...ids.map((id) => { const b = strengthSpec(id); return h('button.set-pick', {
+            type: 'button', role: 'checkbox', 'aria-checked': String(p.strength.includes(id)), dataset: { best: id },
+            onclick: () => { const on = !p.strength.includes(id); set('workoutRecords', { ...p, strength: on ? [...p.strength, id] : p.strength.filter((x) => x !== id) }); draw(); },
+          }, h('span.set-box', { 'aria-hidden': 'true' }, p.strength.includes(id) ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', b.label))); }));
         };
         draw();
         return [
           h('div.fr-row', h('span.set-label', 'Weight'), segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], s.weightUnit, (v) => set('weightUnit', v), { label: 'Weight unit', small: true })),
           h('div.fr-row', h('span.set-label', 'Distance'), segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], s.distanceUnit, (v) => set('distanceUnit', v), { label: 'Distance unit', small: true })),
-          h('span.set-label', 'Strength bests to track'), box];
+          h('span.set-label', 'Strength bests to track'), box,
+          h('p.set-desc', 'Want 3×8 or 4×6? Add your own sets × reps in Settings › Workouts.')];
+      } },
+    { id: 'weather', title: 'Weather on Today', text: 'Show the forecast under the week strip? You can change this any time in Settings.',
+      body: () => {
+        const box = h('div.set-checks');
+        const draw = () => {
+          const w = st0().weather;
+          const city = w.locations.find((l) => l.id === w.selected);
+          const mode = !w.on ? 'off' : city ? 'city' : 'current';
+          const pick = (id, label, desc, onclick) => h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(mode === id), dataset: { weather: id }, onclick },
+            h('span.set-box.radio', { 'aria-hidden': 'true' }, mode === id ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', label), desc ? h('span.set-desc', desc) : null));
+          box.replaceChildren(
+            pick('off', 'No weather', null, () => { setWeatherOn(false); draw(); }),
+            pick('current', 'My location', 'Your device asks permission first.', () => { setWeatherOn(true, 'current'); resetRetries(); refreshWeather(st0().weather); draw(); }),
+            pick('city', city ? `A city: ${city.name}` : 'Pick a city', 'Search for a city or ZIP code.', () => { openAddLocation({ onPick: () => { setWeatherOn(true); draw(); } }); }));
+        };
+        draw();
+        return [box, h('p.set-desc', 'Rather not share your location? Pick a city instead; the forecast works the same.')];
       } },
     { id: 'week', title: 'Week start', text: 'Which day your weeks begin on (calendars, weekly habits and stats).',
       body: () => [segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], st0().weekStart, (v) => set('weekStart', v), { label: 'Week starts on' })] },

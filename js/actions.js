@@ -1,5 +1,5 @@
 // State mutations used by views and forms (with undo where it matters).
-import { WORKOUT_TYPES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay } from './store.js';
+import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay } from './store.js';
 import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn, finishedOn, cursorDay, planLength, pickUpStart, oldRunDates, expandRun } from './bibleLogic.js';
 import { planById } from './biblePlans.js';
 import { deleteFiles, copyFiles } from './attachments.js';
@@ -526,7 +526,7 @@ export function saveHabit(data) {
   // The workout link only works with check-off habits.
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
-  if (st.settings.workoutHabit?.habitId === id && (hb?.goal.type !== 'check' || hb?.bible)) {
+  if (linkedIds(st.settings).includes(id) && (hb?.goal.type !== 'check' || hb?.bible)) {
     const why = hb?.bible ? 'has a reading plan' : 'is now a count habit';
     update((s) => { clearAutoChecks(s, id); unlinkWorkoutHabit(s, id); });
     setTimeout(() => toast(`Workout link removed: “${hb.name}” ${why}`, { duration: 6000 }), 60);
@@ -547,16 +547,34 @@ function clearAutoChecks(s, hid) {
   delete s.autoHabit[hid];
 }
 
-/** Change the workout → habit link (#89): one habit (or null) and the workout types that check it. Taking the link off a habit removes only the checks a workout made. */
-export function setWorkoutHabit(habitId, types) {
+const linesOf = (s) => (Array.isArray(s.settings.workoutHabit) ? s.settings.workoutHabit : []);
+const linkedIds = (settings) => (Array.isArray(settings.workoutHabit) ? settings.workoutHabit : []).map((l) => l.habitId).filter(Boolean);
+
+/**
+ * Change the workout → habit links (#106): `edit(lines)` returns the new list of lines `{ habitId, types }` (a habit on one line only,
+ * a line needs at least one type). Taking a habit off the links removes only the checks a workout made (manual checks stay).
+ */
+export function editWorkoutLines(edit) {
   update((s) => {
-    const cur = s.settings.workoutHabit || {};
-    const next = habitId === undefined ? cur.habitId || null : habitId || null;
-    if (cur.habitId && cur.habitId !== next) clearAutoChecks(s, cur.habitId);
-    const t = WORKOUT_TYPES.filter((x) => (types || cur.types || WORKOUT_TYPES).includes(x));
-    s.settings.workoutHabit = { habitId: next, types: t.length ? t : [...WORKOUT_TYPES] };
+    const before = linesOf(s).map((l) => ({ ...l, types: [...l.types] }));
+    const seen = new Set();
+    const next = [];
+    for (const l of edit(before) || []) {
+      const habitId = l.habitId && !seen.has(l.habitId) ? l.habitId : null;
+      if (habitId) seen.add(habitId);
+      const t = WORKOUT_TYPES.filter((x) => (l.types || []).includes(x));
+      next.push({ habitId, types: t.length ? t : [...WORKOUT_TYPES] });
+    }
+    for (const l of before) if (l.habitId && !seen.has(l.habitId)) clearAutoChecks(s, l.habitId);
+    s.settings.workoutHabit = next.slice(0, MAX_WORKOUT_LINES);
   });
 }
+/** A new empty line below the others. */
+export const addWorkoutLine = () => editWorkoutLines((ls) => [...ls, { habitId: null, types: [...WORKOUT_TYPES] }]);
+export const removeWorkoutLine = (i) => editWorkoutLines((ls) => ls.filter((_, n) => n !== i));
+/** Choose the habit of line `i` (null = none). A habit used on another line moves here (it is on one line only). */
+export const setWorkoutLineHabit = (i, habitId) => editWorkoutLines((ls) => ls.map((l, n) => (n === i ? { ...l, habitId: habitId || null } : habitId && l.habitId === habitId ? { ...l, habitId: null } : l)));
+export const setWorkoutLineTypes = (i, types) => editWorkoutLines((ls) => ls.map((l, n) => (n === i ? { ...l, types } : l)));
 
 /** After an exercise's type changes, a type-filtered habit link may need re-checking on its dates. */
 export function resyncExerciseDates(s, exerciseId) {
@@ -565,8 +583,7 @@ export function resyncExerciseDates(s, exerciseId) {
 }
 
 function unlinkWorkoutHabit(s, id) {
-  const wh = s.settings.workoutHabit;
-  if (wh?.habitId === id) s.settings.workoutHabit = { habitId: null, types: wh.types || [...WORKOUT_TYPES] };
+  s.settings.workoutHabit = linesOf(s).map((l) => (l.habitId === id ? { ...l, habitId: null } : l));
 }
 
 export function setArchived(id, archived) {
@@ -765,7 +782,12 @@ function restorePlan(hid, snap, keys = ['bible', 'bibleHistory', 'goal', 'target
     if (!keys.includes('goal')) return; // ending a plan changed nothing else
     if (snap.logs) s.logs[hid] = { ...snap.logs, ...(s.logs[hid] || {}) };
     if (snap.auto) s.autoHabit[hid] = { ...snap.auto, ...(s.autoHabit[hid] || {}) };
-    if (snap.wh?.habitId === hid && !s.settings.workoutHabit?.habitId) s.settings.workoutHabit = snap.wh;
+    // The habit's workout link line comes back (in its place when that line is still empty, else at the end) unless the habit is linked again.
+    const was = (Array.isArray(snap.wh) ? snap.wh : []).findIndex((l) => l.habitId === hid);
+    const lns = linesOf(s);
+    if (was >= 0 && !lns.some((l) => l.habitId === hid)) {
+      s.settings.workoutHabit = lns[was] && !lns[was].habitId ? lns.map((l, n) => (n === was ? { ...snap.wh[was] } : l)) : [...lns, { ...snap.wh[was] }];
+    }
   });
 }
 
@@ -865,6 +887,10 @@ export function addBiblePlan(hid, b, opts = {}) {
 export function setWeatherUnits(units) {
   update((s) => { s.settings.weather.units = units === 'C' ? 'C' : 'F'; });
 }
+/** Weather on Today on/off (#107). Turning it on for "My location" selects the current location (a chosen city is selected by addWeatherLocation). */
+export function setWeatherOn(on, place = null) {
+  update((s) => { s.settings.weather.on = !!on; if (on && place === 'current') s.settings.weather.selected = 'current'; });
+}
 export function selectWeatherLocation(id) {
   update((s) => {
     const w = s.settings.weather;
@@ -914,17 +940,23 @@ export function seedExamples() {
   const examples = [
     { name: 'Drink water', emoji: '💧', color: '#0ea5e9', goal: { type: 'count', target: 8, unit: 'glasses' }, target: null, schedule: { type: 'daily', days: [], times: 3 } },
     { name: 'Morning prayer', emoji: '🙏', color: '#8b5cf6', goal: { type: 'check', target: 1, unit: '' }, target: '09:00', schedule: { type: 'daily', days: [], times: 3 } },
-    { name: 'Read 20 minutes', emoji: '📚', color: '#f59e0b', goal: { type: 'check', target: 1, unit: '' }, target: '21:00', schedule: { type: 'daily', days: [], times: 3 } },
+    { name: 'Read Bible', emoji: '📖', color: '#f59e0b', goal: { type: 'check', target: 1, unit: '' }, target: '21:00', schedule: { type: 'daily', days: [], times: 3 } },
     { name: 'Evening prayer', emoji: '🙏', color: '#6366f1', goal: { type: 'check', target: 1, unit: '' }, target: '23:59', schedule: { type: 'daily', days: [], times: 3 } },
     { name: 'Workout', emoji: '🏃', color: '#ef4444', goal: { type: 'check', target: 1, unit: '' }, target: null, schedule: { type: 'perWeek', days: [], times: 3 } },
   ];
+  let bibleId = null;
   update((s) => {
     let order = s.habits.reduce((m, x) => Math.max(m, x.order || 0), 0);
     for (const e of examples) {
       if (s.habits.some((x) => x.name === e.name)) continue;
-      s.habits.push({ id: uid(), reminder: null, archived: false, createdAt: today, order: ++order, ...e });
+      const id = uid();
+      if (e.name === 'Read Bible') bibleId = id;
+      s.habits.push({ id, reminder: null, archived: false, createdAt: today, order: ++order, ...e });
     }
   });
+  // A "Read Bible" example that was just added offers its reading plan, like a newly created Bible-like habit (skippable).
+  if (bibleId) setTimeout(() => import('./biblePlan.js').then((m) => m.openBibleSetup({ name: 'Read Bible', onSave: (b) => saveBibleSettings(bibleId, b) })), 400);
+  return bibleId;
 }
 
 // ---------- Workouts ----------
@@ -934,7 +966,7 @@ export function seedExamples() {
  * edits that arrived meanwhile (another device via sync) are kept.
  */
 function workoutSnapshot(s, { workoutIds = [], exerciseId = null } = {}) {
-  const hids = s.settings.workoutHabit?.habitId ? [s.settings.workoutHabit.habitId] : [];
+  const hids = linkedIds(s.settings);
   const workouts = s.workouts.filter((w) => workoutIds.includes(w.id));
   const dates = [...new Set(workouts.map((w) => w.date))];
   return JSON.parse(JSON.stringify({

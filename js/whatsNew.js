@@ -7,7 +7,9 @@
 //        fixes: [ 'Plain-words bug fix.', 'Another fix.' ] }
 //    - kind is 'feature' (brand new), 'change' (works differently now) or 'look' (new look). Label shown automatically.
 //    - snip is optional: the id of a builder in SNIPS (see below). No snip = card with an icon only.
-//    - items may be [] and fixes may be [] (a release with neither is silent: no tour, notes still listed).
+//    - tour: true on an item puts it in the tour (significant new features only; ask the user when unsure). Every item and fix is
+//      always listed as text in Settings > What's new. Fixes never appear in the tour.
+//    - items may be [] and fixes may be [] (a release with no `tour` items shows no tour at all, notes still listed).
 //    - Only the NEWEST release is toured automatically; older ones stay as text in Settings > What's new.
 // 2. Need a new illustration? Add one function to SNIPS: it returns a DOM element built with h(), using the
 //    app's own classes (.habit-row, .emoji-bubble, .habit-check ...) and `--c` for colours (never hard-coded
@@ -23,6 +25,15 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.29.0', date: '2026-12-02',
+    items: [
+      { kind: 'change', title: 'Cardio distances match your unit', text: 'Tracked cardio distances now start from your distance unit: in miles you get 1 mi, 2 mi, 10 mi, half marathon and marathon; in kilometers 5K, 10K, half marathon and marathon. A list you already changed by hand stays as you made it.', snip: 'distancesByUnit' },
+      { kind: 'feature', title: 'Your own sets × reps records', tour: true, text: 'In Settings › Workouts, switch the 1-rep max on or off and add any sets × reps best you like, such as 3×8 or 4×6. Your existing picks and records carry over.', snip: 'strengthOwn' },
+      { kind: 'feature', title: 'A Bible reading example', text: 'The example habit is now “Read Bible” and offers a Bible reading plan when you add the examples. Habits named like Scripture or “Time in the Word” offer a plan too.', snip: 'biblePlan' },
+      { kind: 'feature', title: 'Several habits per workout', text: 'Check off a habit now takes lines: each line links one habit to the kinds of workout that check it (strength, bodyweight, cardio). Your current link is line 1; use Add line for more.', snip: 'habitLines' },
+      { kind: 'change', title: 'Weather on Today is a choice', text: 'Settings › General has a Weather on Today switch. When it is off, no weather is shown or fetched and your location is never asked for. Turning it on asks whether to use your location or a city. Your current profiles keep weather on; new ones start with it off.', snip: 'weatherSwitch' },
+    ],
+    fixes: [] },
   // 1.28.2 removes Tooz the bear from the app (user, 2026-12-02); 1.28.1 undid 1.28.0. 1.28.1 is silent; 1.28.2 lists the change as a fix.
   { version: '1.28.2', date: '2026-12-02', items: [],
     fixes: ['Tooz the bear is gone: What’s new and the welcome tour are back to the cards they used before.'] },
@@ -224,8 +235,21 @@ export const SNIPS = {
     h('div.card.bible-past', h('div.bible-past-row', h('span.set-text', h('span.set-label', 'Chronological'), h('span.set-desc', 'Jan 5 – Mar 2 · Ended at day 57 of 365'))))),
   workoutRecords: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
     h('div.card', ['1-rep max', '3×5 max', '5×5 max'].map((t, i) => h('div.set-pick', { 'aria-checked': i === 2 ? 'false' : 'true' }, h(`span.set-box${i === 2 ? '.snip-box-on' : ''}`, i === 2 ? null : icon('check', { size: 16 })), h('span.set-label', t))))),
+  distancesByUnit: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
+    h('div.card', h('div.set-row', h('span.set-label', 'Distance'), h('div.segmented.small', h('span.seg.active', 'mi'), h('span.seg', 'km'))),
+      h('ul.rec-chips', ['1 mi', '2 mi', '10 mi', 'Half marathon', 'Marathon'].map((t) => h('li.rec-chip', h('span', t)))))),
+  strengthOwn: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
+    h('div.card', h('div.set-pick', { 'aria-checked': 'true' }, h('span.set-box', icon('check', { size: 16 })), h('span.set-label', '1-rep max')),
+      h('ul.rec-chips', ['3×5', '4×6'].map((t) => h('li.rec-chip', h('span', t)))),
+      h('div.inline-form', h('span.input', '3'), h('span.rec-x', '×'), h('span.input', '8'), h('span.btn.secondary.snip-box-on', icon('plus', { size: 16 }), 'Add')))),
+  habitLines: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
+    h('div.card', [['Exercise', 'Strength, Cardio'], ['Move', 'All workouts']].map(([a, b], i) => h('div.wh-line', h('div.wh-line-head', h('span.set-label', `Line ${i + 1}`)), h('div.wh-line-body', h('span.input', a), h(`span.input${i === 1 ? '.snip-box-on' : ''}`, b)))))),
+  weatherSwitch: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
+    h('div.card', h('div.set-row', h('span.set-label', 'Weather on Today'), h('span.switch.snip-box-on', { 'aria-checked': 'true' }, h('span.knob'))),
+      h('div.set-pick', { 'aria-checked': 'true' }, h('span.set-box.radio', icon('check', { size: 16 })), h('span.set-label', 'My location')),
+      h('div.set-pick', { 'aria-checked': 'false' }, h('span.set-box.radio'), h('span.set-label', 'Pick a city')))),
   firstSetup: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
-    h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
+    h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Weather'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),
@@ -233,15 +257,15 @@ export const SNIPS = {
 
 const cardArt = (it) => (it.snip && SNIPS[it.snip] ? SNIPS[it.snip]() : h('div.snip.snip-icon', { 'aria-hidden': 'true' }, icon('sparkles', { size: 40 })));
 
-/** The release the tour is about (newest with something to show), or null. */
-export const tourRelease = () => RELEASES.find((r) => r.version === APP_VERSION && (r.items.length || r.fixes.length)) || null;
+/** The release the tour is about: the current version's release, only when it has items marked `tour: true`; else null. */
+export const tourItems = (r) => (r ? r.items.filter((it) => it.tour) : []);
+export const tourRelease = () => RELEASES.find((r) => r.version === APP_VERSION && tourItems(r).length) || null;
 
 /** The What's new tour for one release: swipeable cards (one per item, then the fixes), skippable. */
 export function showWhatsNewTour(release = tourRelease(), { onClose = null } = {}) {
-  if (!release || document.querySelector('.onboarding')) return;
+  if (!release || !tourItems(release).length || document.querySelector('.onboarding')) return;
   const prevFocus = document.activeElement;
-  const cards = release.items.map((it) => ({ badge: KINDS[it.kind] || 'New', badgeKind: it.kind, art: cardArt(it), title: it.title, text: it.text }));
-  if (release.fixes.length) cards.push({ badge: 'Fixes', badgeKind: 'fixes', art: h('div.snip.snip-icon', { 'aria-hidden': 'true' }, icon('check', { size: 40 })), title: 'Bug fixes', list: release.fixes });
+  const cards = tourItems(release).map((it) => ({ badge: KINDS[it.kind] || 'New', badgeKind: it.kind, art: cardArt(it), title: it.title, text: it.text }));
   const track = h('div.ob-track', { tabindex: '-1' });
   const dots = h('div.ob-dots', { role: 'tablist', 'aria-label': 'Tour steps' });
   cards.forEach((c, i) => {

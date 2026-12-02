@@ -5,8 +5,8 @@ import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
-export const APP_VERSION = '1.28.2';
-export const SCHEMA_VERSION = 13;
+export const APP_VERSION = '1.29.0';
+export const SCHEMA_VERSION = 14;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 let lastDropped = 0; // set by normalize(): how many extra linked habits the 1.24.0 → 1.25.0 conversion dropped
@@ -21,6 +21,33 @@ export function normWorkoutHabit(wh) {
   const picked = Array.isArray(wh.types) ? WORKOUT_TYPES.filter((t) => wh.types.includes(t)) : [];
   const types = picked.length ? picked : WORKOUT_TYPES.includes(wh.filter) ? [wh.filter] : [...WORKOUT_TYPES];
   return { habitId: candidates[0] || null, types, candidates, fromList: fromList.length > 0 };
+}
+/** At most this many "check off a habit" lines (#106). */
+export const MAX_WORKOUT_LINES = 20;
+/**
+ * Shape-only normaliser for the workout → habit links of schema 14 (#106): `settings.workoutHabit` is a list of lines
+ * `{ habitId, types }` (a habit may appear on one line only; a line without a habit is an empty draft line). Also reads the
+ * single link of schema ≤ 13 (`{ habitId, types }`, 1.24.0's `habitIds` + `filter`), which becomes line 1.
+ * → { lines, candidates, fromList }: `candidates`/`fromList` only for 1.24.0's several-habits list (normalize keeps the first that exists).
+ */
+export function normWorkoutLines(raw) {
+  const idOk = (x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x);
+  if (Array.isArray(raw)) {
+    const seen = new Set();
+    const lines = [];
+    for (const l of raw) {
+      if (lines.length >= MAX_WORKOUT_LINES) break;
+      if (!isObj(l)) continue;
+      const habitId = idOk(l.habitId) ? l.habitId : null;
+      if (habitId && seen.has(habitId)) continue;
+      if (habitId) seen.add(habitId);
+      const picked = Array.isArray(l.types) ? WORKOUT_TYPES.filter((t) => l.types.includes(t)) : [];
+      lines.push({ habitId, types: picked.length ? picked : [...WORKOUT_TYPES] });
+    }
+    return { lines, candidates: [], fromList: false, types: [...WORKOUT_TYPES] };
+  }
+  const wh = normWorkoutHabit(raw);
+  return { lines: wh.habitId ? [{ habitId: wh.habitId, types: wh.types }] : [], candidates: wh.candidates, fromList: wh.fromList, types: wh.types };
 }
 const LEGACY_KEY = 'dailyTracker:data'; // single-profile data before 1.3.0
 const PROFILES_KEY = 'dailyTracker:profiles';
@@ -61,9 +88,9 @@ export function defaultSettings() {
     weightUnit: 'lb',
     distanceUnit: 'mi',
     // Optional: check off a (checkbox) habit automatically when a matching workout is logged.
-    // One habit (#89, fixing #84): settings.workoutHabit = { habitId, types: ['strength','bodyweight','cardio'] }. All three = "any workout".
-    // 1.24.0 stored { habitIds: [...], filter }; normalize() converts it (and the older single habitId + filter).
-    workoutHabit: { habitId: null, types: [...WORKOUT_TYPES] },
+    // Lines (#106, schema 14): settings.workoutHabit = [{ habitId, types: ['strength','bodyweight','cardio'] }, ...]; all three types = "any workout".
+    // Schema ≤ 13 stored one link { habitId, types } (1.24.0: { habitIds, filter }); normalize() converts it to line 1. The key keeps its name so sync records line up.
+    workoutHabit: [],
     // Which personal records to track (#83): strength bests, tracked cardio distances (km) and times (seconds). Default = the old behaviour.
     workoutRecords: DEFAULT_RECORD_PREFS(),
     // Sleep tracking (#53), off by default: the morning check-in sheet (first open after askTime) and the two daily reminders.
@@ -108,8 +135,9 @@ export function normSwipe(v) {
   return def;
 }
 
+/** `on`: the weather line on Today (#107). New profiles start with it off; profiles from before 1.29.0 keep it on (migration 13). */
 export function defaultWeather() {
-  return { units: 'F', selected: 'current', locations: [] };
+  return { on: false, units: 'F', selected: 'current', locations: [] };
 }
 
 export function defaultState() {
@@ -192,6 +220,14 @@ const migrations = {
   // records from older versions go through the same path; the bump makes older apps (which would see an ended run's ticks as the
   // current plan's, and drop the history) pause syncing instead.
   12: (data) => data,
+  // v13 → v14 (1.29.0): #106 `settings.workoutHabit` becomes a list of lines (the single link is line 1; normalize() converts it, as it needs
+  // the habits), #107 `settings.weather.on` (profiles that exist keep their weather line on), #104/#105 only widen what `workoutRecords` may hold.
+  // The bump makes older apps (which would read a list as "no link" and drop `on`) pause syncing instead.
+  13: (data) => {
+    const w = data.settings?.weather;
+    if (!data.settings || (isObj(w) && typeof w.on === 'boolean')) return data;
+    return { ...data, settings: { ...data.settings, weather: { ...(isObj(w) ? w : {}), on: true } } };
+  },
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -203,6 +239,7 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function normWeather(w) {
   const out = defaultWeather();
   if (!isObj(w)) return out;
+  out.on = typeof w.on === 'boolean' ? w.on : true; // a stored weather setting without `on` is from before 1.29.0: weather was on
   if (w.units === 'C') out.units = 'C';
   const seen = new Set();
   for (const l of Array.isArray(w.locations) ? w.locations : []) {
@@ -535,14 +572,19 @@ function normWorkoutData(data, out) {
     known.add(w.exerciseId);
     out.exercises.push({ id: w.exerciseId, name: 'Unknown exercise', type: w.lines.length ? 'strength' : 'cardio', archived: false, createdAt: Date.now() });
   }
-  // Workout → habit link: only an active checkbox habit; anything else falls back to None.
-  // One habit + a multi-select of workout types (#89). 1.24.0's `habitIds` (several) keeps the first one, `filter` becomes `types`.
-  const wh = normWorkoutHabit(s.workoutHabit);
+  // Workout → habit links (#106): lines of { habitId, types }; only an active checkbox habit can be linked, anything else becomes an empty line.
+  // 1.24.0's `habitIds` (several habits, one setting) keeps the first one that exists (the others keep their checks as ordinary checks).
+  const wl = normWorkoutLines(s.workoutHabit);
   const usable = (id) => out.habits.some((x) => x.id === id && !x.archived && x.goal.type === 'check' && !x.bible);
-  const usableIds = wh.candidates.filter(usable);
-  const dropped = wh.fromList ? usableIds.slice(1) : []; // 1.24.0 allowed several: keep the first (the others keep their checks as ordinary checks)
+  let lines = wl.lines;
+  let dropped = [];
+  if (wl.fromList) {
+    const usableIds = wl.candidates.filter(usable);
+    dropped = usableIds.slice(1);
+    lines = usableIds.length ? [{ habitId: usableIds[0], types: wl.types }] : [];
+  }
   lastDropped = dropped.length;
-  s.workoutHabit = { habitId: usableIds[0] || null, types: wh.types };
+  s.workoutHabit = lines.map((l) => ({ habitId: l.habitId && usable(l.habitId) ? l.habitId : null, types: l.types }));
   const habitIds = new Set(out.habits.map((x) => x.id));
   out.autoHabit = {};
   if (isObj(data.autoHabit)) {
@@ -614,7 +656,7 @@ export function normalize(data) {
   out.settings.weather = normWeather(out.settings.weather);
   out.settings.swipe = normSwipe(out.settings.swipe);
   out.settings.sleep = normSleep(out.settings.sleep);
-  { const rp = recordPrefs({ settings: out.settings }); out.settings.workoutRecords = { strength: rp.strength, distances: rp.distances, times: rp.times }; }
+  { const rp = recordPrefs({ settings: out.settings }, false); out.settings.workoutRecords = { strength: rp.strength, distances: rp.distances, times: rp.times }; }
   out.categories = Array.isArray(data.categories)
     ? data.categories.filter((c) => isObj(c) && str(c.name).trim()).map((c) => ({
         id: str(c.id, 40) || uid(), name: str(c.name, 40).trim(), color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#64748b',
@@ -848,7 +890,7 @@ function loadIndex() {
 // were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
 function preMigBits(parsed) {
-  return { workoutHabit: parsed.settings?.workoutHabit, bible: parsed.bible, autoHabit: parsed.autoHabit };
+  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, bible: parsed.bible, autoHabit: parsed.autoHabit };
 }
 function stashPreMigration(id, parsed) {
   try { if (lsGet(preMigKey(id)) === null) localStorage.setItem(preMigKey(id), JSON.stringify(preMigBits(parsed))); } catch { /* optional */ }

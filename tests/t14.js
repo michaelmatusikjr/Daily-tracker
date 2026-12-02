@@ -13,7 +13,7 @@ const L = (weight, sets, reps) => ({ weight, sets, reps });
 
 async function open(browser, { workouts = [], habits = [], settings = {}, width = 390, dark = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light' });
-  const data = { version: 4, settings: { onboarded: true, theme: dark ? 'dark' : 'light', weekStart: 1, weightUnit: 'lb', distanceUnit: 'mi', ...settings }, tasks: [], habits, logs: {}, journal: {}, exercises: EX, workouts };
+  const data = { version: 4, settings: { onboarded: true, theme: dark ? 'dark' : 'light', weekStart: 1, weightUnit: 'lb', distanceUnit: 'mi', workoutRecords: { strength: ['1rm', '3x5'], distances: [1.609344, 3.218688, 5, 10, 16.09344, 21.0975, 42.195, 7], times: [] }, ...settings }, tasks: [], habits, logs: {}, journal: {}, exercises: EX, workouts };
   await ctx.addInitScript(([d]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
@@ -32,7 +32,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
 /** Run computeRecords in the page on a given workout list. */
 const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]) => {
   const M = await import('./js/workouts.js');
-  const state = { settings: { weightUnit: 'lb', distanceUnit: 'mi', weekStart: 1, ...st }, exercises: [
+  const state = { settings: { weightUnit: 'lb', distanceUnit: 'mi', weekStart: 1, workoutRecords: { strength: ['1rm', '3x5'], distances: [1.609344, 3.218688, 5, 10, 16.09344, 21.0975, 42.195, 7], times: [] }, ...st }, exercises: [
     { id: 'sq', name: 'Squat', type: 'strength' }, { id: 'pu', name: 'Push-ups', type: 'bodyweight' }, { id: 'run', name: 'Run', type: 'cardio' }], workouts: ws };
   const r = M.computeRecords(state, id);
   const sum = { ...r.summary }; if (sum.days35) sum.days35 = [...sum.days35]; if (sum.distances) for (const k in sum.distances) delete sum.distances[k].w;
@@ -170,7 +170,7 @@ const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]
     await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     assert((await stored(q)).logs.hb?.['2026-11-13'] === 1, 'H bodyweight workout checks the linked habit');
     await go(q, '#settings/all');
-    assert(await q.locator('#wh-block .set-pick[data-type="bodyweight"]').count() >= 1, 'H Settings types offer Bodyweight');
+    assert((await q.textContent('#wh-types-0')).includes('Bodyweight'), 'H Settings line shows Bodyweight');
     // Bodyweight detail
     await go(q, '#exercise/pu');
     const t = await q.textContent('.view');

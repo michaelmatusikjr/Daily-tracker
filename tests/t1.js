@@ -15,6 +15,8 @@ const SP = __dirname;
   await p.click('.ob-next'); await p.waitForTimeout(500);
   await p.screenshot({ path: SP + '/m-onboard3.png' });
   await p.click('.ob-next'); await p.waitForTimeout(500);
+  // 1.29.0: the "Read Bible" example offers its reading plan; skip it
+  await p.click('#bible-skip'); await p.waitForTimeout(400);
   // quick add
   for (const t of ['Gym 6pm for 1h', 'Call mom tomorrow 14:30', 'Buy groceries #errands', 'Standup at 9 for 15m !!', 'Read a chapter', 'Lunch at noon']) {
     await p.click('.fab'); await p.waitForTimeout(350);

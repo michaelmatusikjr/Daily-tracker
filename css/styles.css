@@ -1256,6 +1256,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .progress-table-card { padding: var(--s3) var(--s4); }
 .progress-head { width: 100%; }
 .pt-sort { margin: var(--s2) 0; }
+.pt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .progress-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
 .progress-table th, .progress-table td { padding: 8px 4px; text-align: right; vertical-align: top; border-bottom: 1px solid var(--border); }
 .progress-table thead th { font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .03em; line-height: 1.2; vertical-align: bottom; overflow-wrap: normal; }
@@ -2084,3 +2085,19 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .wn-card.active .snip-faceid .snip-fbtn { animation: snipGPress 3.2s ease-in-out infinite; }
 .wn-card.active .snip-faceid .snip-unlock { animation: snipGIn2 3.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .wn-card.active .snip-faceid .snip-fbtn, .wn-card.active .snip-faceid .snip-unlock { animation: none; } }
+
+/* ---------- 1.29.0 ---------- */
+.onboarding.ob-firstrun { z-index: 40; } /* below sheets (z 50): the city search opens over it */
+.wx-place small { display: block; color: var(--text-2); font-weight: 400; }
+.rec-x { color: var(--text-3); align-self: center; padding: 0 2px; }
+.inline-form .input#rec-sets, .inline-form .input#rec-reps { width: 64px; flex: 0 0 64px; text-align: center; }
+.wh-lines { display: grid; gap: var(--s3); margin: var(--s2) 0; }
+.wh-line { border: 1px solid var(--border); border-radius: var(--r-md, 12px); padding: var(--s3); background: var(--surface-2); }
+.wh-line-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s2); }
+.wh-line-body { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.wh-field { display: grid; gap: 4px; min-width: 0; }
+.wh-field .input { width: 100%; min-width: 0; }
+.wh-types { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; cursor: pointer; }
+.wh-types span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wh-add { margin-top: var(--s2); align-self: flex-start; }
+@media (max-width: 400px) { .wh-line-body { grid-template-columns: 1fr; } }

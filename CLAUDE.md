@@ -60,7 +60,7 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
    - **Don't poll:** no sleep loops waiting on GitHub Pages or agents; check Pages only if the user reports a problem.
 6. **Release:** fast-forward `main` to the tested commit (`git push origin <commit>:main`). Only QA-approved/tested commits go to `main` because Pages serves it live.
    - **Standing approval (user, 2026-11-30):** when the user asks for something to be built, release it to `main` as soon as it passes the tests (and QA where required). Don't ask for an OK first; the user wants to see it live. Server deploys that the release needs are covered too. Still ask before changing server secrets or deleting user devices/data.
-6b. **What's new (every release):** add the release's entry to the release-notes data: new features/changes/new looks each with a snip (live mini-illustration, see #76), bug fixes as a plain list. Only the current release goes in the tour; older ones stay as text in Settings › What's new. A cheap model can do this from the built items.
+6b. **What's new (every release):** add the release's entry to the release-notes data. All changes go in the release notes (Settings › What's new); only significant new features get `tour: true` and a snip (live mini-illustration, see #76) in the tour — ask the user when unsure what's significant. Bug fixes never go in the tour (plain list in the notes). Only the current release can be toured; older ones stay as text in Settings › What's new. A cheap model can do this from the built items.
 7. Mark items Done in `BACKLOG.md` with the version. Tell the user briefly what changed and to tap **Reload** in the app.
 
 ## Push server (deployed)

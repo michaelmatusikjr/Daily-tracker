@@ -146,25 +146,6 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
-### 104. Cardio record distances: preload by unit (user, 2026-12-02)
-- Default tracked distances depend on Settings › Workouts › Distance: **mi** → 1 mi, 2 mi, 10 mi, half marathon, marathon (no 5K/10K); **km** → 5K, 10K, half marathon, marathon.
-- A profile whose `workoutRecords.distances` still equals the old all-standard default is treated as "untouched" and gets the unit-based default (also when the unit is switched later, as long as the list is still an untouched default). Distances the user added or removed by hand are never changed. No workout data changes.
-- First-run Workouts step and Settings follow the same rule.
-
-### 105. Strength records: 1-rep max switch + your own sets × reps (user, 2026-12-02)
-- Settings › Workouts › Records › Strength: a **1-rep max** on/off switch, then a list of the user's own **sets × reps** bests with an Add form (sets and reps inputs) and removable chips, as many as they like (cap MAX_TRACKED). Replaces the fixed STRENGTH_BESTS checklist (3×3, 3×5, 5×5, 3×8, 3×10).
-- Ids stay `${sets}x${reps}` so existing picks (`3x5` etc.) and their records carry over; normalize/import accept any valid `NxM` (sane bounds, e.g. 1–20 sets, 1–50 reps). Default stays 1RM + 3×5.
-- Records, toasts, charts (marked days), the exercise page and the progress table use the tracked list instead of the fixed one (table: 1RM if on, plus each tracked sets×reps best; scrolls sideways when wide). First-run Workouts step offers the 1RM switch + quick picks (3×5, 5×5) + "add your own in Settings".
-
-### 106. Workout → habit links: one line per link, several lines (user, 2026-12-02)
-- Settings › Workouts › Check off a habit becomes a list of **lines**. Each line: a habit dropdown (check-off habits, not archived, not Bible; a habit used on another line isn't offered) and a workouts dropdown (multi-select Strength / Bodyweight / Cardio with checkboxes; stays open until **Done**; at least one type). Remove button per line; **+ Add line** below.
-- Schema change: `settings.workoutHabit` → a list of `{ habitId, types }` (migration from the single link #89 → line 1; keep the "a workout's check is removed with the workout, unless the user checked it" rule per link; import validation; sync record shape in SYNC.md). Logging a workout checks every linked habit whose types include its type.
-
-### 107. Weather on Today: on/off setting, asked at first run (user, 2026-12-02)
-- Settings › General: **Weather on Today** toggle. First-run gets a Weather step asking the same (skip = off). New profiles: off until turned on. Existing profiles: on (no change for current users).
-- When off: no weather line on Today, no forecast fetches, **no location permission request**.
-- When turned on (in Settings or first run): ask **My location** or **Pick a city**. Only "My location" triggers the browser permission prompt. Show the note: "Rather not share your location? Pick a city instead; the forecast works the same." The existing Settings › Weather (units, privacy note) shows only when weather is on.
-
 ### 103. Stats tab (decided 2026-12-02, not built yet; mock-up: https://claude.ai/artifact/Fqgrio6qwPzzHZwx99jjke)
 - New bottom tab **Stats** between Workouts and Journal: Today · Habits · Workouts · Stats · Journal. It replaces Habits › Stats, Workouts › Stats, Journal › Stats and the profile-menu Stats page.
 - Layout chosen: **section switcher**, a segmented bar with Overview · Habits · Workouts · Journal. Swipe left/right to change section (not on the insight carousel).
@@ -185,6 +166,39 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - 1.28.2 then removed Tooz altogether (see #100); t58/t62 updated for 1.28.2.
 
 ## Done
+
+### 104. Cardio record distances: preload by unit (user, 2026-12-02) – Done 1.29.0
+- Default tracked distances depend on Settings › Workouts › Distance: **mi** → 1 mi, 2 mi, 10 mi, half marathon, marathon (no 5K/10K); **km** → 5K, 10K, half marathon, marathon.
+- A profile whose `workoutRecords.distances` still equals the old all-standard default is treated as "untouched" and gets the unit-based default (also when the unit is switched later, as long as the list is still an untouched default). Distances the user added or removed by hand are never changed. No workout data changes.
+- First-run Workouts step and Settings follow the same rule.
+
+### 105. Strength records: 1-rep max switch + your own sets × reps (user, 2026-12-02) – Done 1.29.0
+- Settings › Workouts › Records › Strength: a **1-rep max** on/off switch, then a list of the user's own **sets × reps** bests with an Add form (sets and reps inputs) and removable chips, as many as they like (cap MAX_TRACKED). Replaces the fixed STRENGTH_BESTS checklist (3×3, 3×5, 5×5, 3×8, 3×10).
+- Ids stay `${sets}x${reps}` so existing picks (`3x5` etc.) and their records carry over; normalize/import accept any valid `NxM` (sane bounds, e.g. 1–20 sets, 1–50 reps). Default stays 1RM + 3×5.
+- Records, toasts, charts (marked days), the exercise page and the progress table use the tracked list instead of the fixed one (table: 1RM if on, plus each tracked sets×reps best; scrolls sideways when wide). First-run Workouts step offers the 1RM switch + quick picks (3×5, 5×5) + "add your own in Settings".
+
+### 106. Workout → habit links: one line per link, several lines (user, 2026-12-02) – Done 1.29.0
+- Settings › Workouts › Check off a habit becomes a list of **lines**. Each line: a habit dropdown (check-off habits, not archived, not Bible; a habit used on another line isn't offered) and a workouts dropdown (multi-select Strength / Bodyweight / Cardio with checkboxes; stays open until **Done**; at least one type). Remove button per line; **+ Add line** below.
+- Schema change: `settings.workoutHabit` → a list of `{ habitId, types }` (migration from the single link #89 → line 1; keep the "a workout's check is removed with the workout, unless the user checked it" rule per link; import validation; sync record shape in SYNC.md). Logging a workout checks every linked habit whose types include its type.
+
+### 107. Weather on Today: on/off setting, asked at first run (user, 2026-12-02) – Done 1.29.0
+- Settings › General: **Weather on Today** toggle. First-run gets a Weather step asking the same (skip = off). New profiles: off until turned on. Existing profiles: on (no change for current users).
+- When off: no weather line on Today, no forecast fetches, **no location permission request**.
+- When turned on (in Settings or first run): ask **My location** or **Pick a city**. Only "My location" triggers the browser permission prompt. Show the note: "Rather not share your location? Pick a city instead; the forecast works the same." The existing Settings › Weather (units, privacy note) shows only when weather is on.
+
+### 108. Bible habit: example + wider detection (user, 2026-12-02) – Done 1.29.0
+- The example "Read 20 minutes" is now **"Read Bible"** (📖); adding the examples offers its Bible reading plan setup (skippable). `looksLikeBibleReading` also matches *scripture(s)* and the phrase *the word* (not "word" alone); existing exclusions kept. Tests: t77 section E.
+
+### 109. What's new: the tour is only for significant new features (user, 2026-12-02) – Done 1.29.0
+- Every release stays in Settings › What's new as text. The tour (and Replay tour) shows only items with `tour: true`; fixes never appear in it; a release without tour items has no tour. `tourItems()` / `tourRelease()` in `js/whatsNew.js`; CLAUDE.md step 6b updated. 1.29.0 (user decision): only #105 (your own sets × reps) is `tour: true`; #104, #106, #107, #108 are notes only. Older releases' data is untouched (they have no `tour` flags, so they cannot be toured).
+
+### 1.29.0 build notes (#104–#109)
+- **Schema 14.** Migration 13 → 14 sets `settings.weather.on = true` for every existing profile (a stored weather setting without `on` also reads as on; `defaultWeather()` and new profiles are `on: false`). `settings.workoutHabit` becomes a list of lines `{ habitId, types }` (key name kept for sync); `normalize()` converts the single link (and 1.24.0's `habitIds` + `filter`) to line 1. `SYNC.md` has the record shapes; `preMigBits` also stashes `weather` so a late upgrade is not an edit.
+- **#104** `recordPrefs(state, adapt = true)` shows an untouched distance list (old all-7, or either unit's default) as the unit default at read time only (nothing rewritten, no sync churn). `normalize()` passes `adapt = false`.
+- **#105** `strengthSpec` / `strengthSpecs` replace `STRENGTH_BESTS` (ids `1rm` or `NxM`, 1–20 sets, 1–50 reps, `1x1` refused). The progress table's columns are 1RM + each tracked sets × reps best (scrolls sideways inside its card); chart marks use the tracked list (label "3×5 day" for one, "Sets × reps day" for several). "Latest 3×5" column dropped.
+- **#106** `linkLines()` / `editWorkoutLines()` (add / remove / set habit / set types per line). Lines may be empty drafts (`habitId: null`). A habit that is archived, becomes count or gets a plan empties its line (kept); removing a line or swapping its habit clears only the checks a workout made.
+- **#107** `weather.on`; `ensureFresh` / `refreshWeather` do nothing while off (no geolocation, no fetch). Toggling on opens `askWeatherPlace` (My location | Pick a city; nothing changes until chosen). Settings › Weather page is hidden while off. First-run form has a Weather step (skip = off).
+- Tests: `tests/t77.js`.
 
 ### 101. Bible plan: start a new plan, end a plan early, pick up where you left off (1.27.0)
 - **Asked (user, 2026-12-01):** offer a new plan when one is finished; end a plan early (history kept); starting a plan of the same type as an unfinished ended one asks pick up or start over. Decisions as recorded on 2026-12-01 (runs; finished → plain from the next day; End this plan with confirm + Undo + setup offered; Remove plan ends the run; pick-up shifts the start; finished runs never resumed; history never changes; Past plans).

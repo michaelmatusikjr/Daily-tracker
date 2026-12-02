@@ -55,13 +55,13 @@ const S = (p, fn) => p.evaluate(async (src) => { const m = await import('./js/sy
   // ===== 1. F2: a device that upgrades late does not overwrite a newer edit from a 1.25 device =====
   const OLD = { habitIds: ['h1'], filter: 'any' };
   const A = await openApp(browser, [['pa', 'Ann', data({ habits: [habit('h1', 'Run'), habit('h2', 'Move', { order: 2 })], settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24', workoutHabit: OLD } })]]);
-  assert((await profData(A.p, 'pa')).settings.workoutHabit.habitId === 'h1', 'A0 the 1.24 link is migrated on load');
+  assert((await profData(A.p, 'pa')).settings.workoutHabit[0].habitId === 'h1', 'A0 the 1.24 link is migrated on load');
   assert(await A.p.evaluate(() => !!localStorage.getItem('dailyTracker:premig:pa')), 'A1 the pre-migration values are kept for sync');
   await S(A.p, `await S.createAccount({ username: 'fam', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pa']); await S.syncNow();`);
   const B = await openApp(browser, [['pz', 'Zed', data()]]);
   await S(B.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
   await syncNow(B.p);
-  await mutate(B.p, 'pa', `s.settings.workoutHabit = { habitId: 'h2', types: ['cardio'] };`);
+  await mutate(B.p, 'pa', `s.settings.workoutHabit = [{ habitId: 'h2', types: ['cardio'] }];`);
   await syncNow(B.p);
   // Make A look like a device that synced at 1.24 and upgraded afterwards: its shadow holds the old value's hash at an older time.
   const sh = await shadowOf(A.p, 'pa');
@@ -72,16 +72,16 @@ const S = (p, fn) => p.evaluate(async (src) => { const m = await import('./js/sy
   await A.p.evaluate(([o]) => localStorage.setItem('dailyTracker:premig:pa', JSON.stringify({ workoutHabit: o })), [OLD]);
   await syncNow(A.p);
   const a1 = (await profData(A.p, 'pa')).settings.workoutHabit;
-  assert(a1.habitId === 'h2' && JSON.stringify(a1.types) === '["cardio"]', 'B1 the late-upgrading device takes the newer edit instead of overwriting it: ' + JSON.stringify(a1));
+  assert(a1[0].habitId === 'h2' && JSON.stringify(a1[0].types) === '["cardio"]', 'B1 the late-upgrading device takes the newer edit instead of overwriting it: ' + JSON.stringify(a1));
   await syncNow(B.p);
   const b1 = (await profData(B.p, 'pa')).settings.workoutHabit;
-  assert(b1.habitId === 'h2', 'B2 the newer edit is still the account’s: ' + JSON.stringify(b1));
+  assert(b1[0].habitId === 'h2', 'B2 the newer edit is still the account’s: ' + JSON.stringify(b1));
   assert(!(await A.p.evaluate(() => localStorage.getItem('dailyTracker:premig:pa'))), 'B3 the pre-migration values are dropped after the first diff');
 
   // ===== 2. Control: a genuine local edit still wins (stamped now) =====
-  await mutate(A.p, 'pa', `s.settings.workoutHabit = { habitId: 'h1', types: ['strength'] };`);
+  await mutate(A.p, 'pa', `s.settings.workoutHabit = [{ habitId: 'h1', types: ['strength'] }];`);
   await syncNow(A.p); await syncNow(B.p);
-  assert((await profData(B.p, 'pa')).settings.workoutHabit.habitId === 'h1', 'C1 a real edit on the upgraded device still reaches the other device');
+  assert((await profData(B.p, 'pa')).settings.workoutHabit[0].habitId === 'h1', 'C1 a real edit on the upgraded device still reaches the other device');
 
   console.log(errs.length ? 'errors: ' + errs.join('\n') : 'no page errors');
   await browser.close();

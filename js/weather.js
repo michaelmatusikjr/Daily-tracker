@@ -367,6 +367,7 @@ export function weatherFor(w, dateKey, today = todayKey()) {
 /** Make sure the selected location has a forecast younger than ~30 min; fires the listener when something changed. */
 export function ensureFresh(w) {
   try {
+    if (!w || w.on !== true) return; // weather is off: nothing is fetched and the location is never asked for (#107)
     const t = resolveTarget(w);
     if (t.kind === 'need-city' || inFlight.has('force')) return;
     if (t.kind === 'locating' || (t.kind === 'current' && positionDue())) {
@@ -394,6 +395,7 @@ export function ensureFresh(w) {
  * Resolves when done; repeated calls while one is running share it.
  */
 export function refreshWeather(w, { auto = false } = {}) {
+  if (!w || w.on !== true) return Promise.resolve(); // weather is off (#107)
   if (inFlight.has('force')) return inFlight.get('force');
   // Coming back to the app: at most once a minute, keep the failure backoff, and don't retry a denied location.
   if (auto && (Date.now() - lastForced < AUTO_GAP_MS || (deniedThisSession && resolveTarget(w).kind === 'need-city'))) return Promise.resolve();

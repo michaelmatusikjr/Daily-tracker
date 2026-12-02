@@ -7,7 +7,7 @@ import { getState, update, getActiveProfile } from '../store.js';
 import { ctx } from '../ctx.js';
 import { fmt, fmtDateShort, relativeLabel } from '../dates.js';
 import {
-  computeRecords, exerciseById, workoutSummary, periodStats, recentRecords, exerciseTotals, chartSeries,
+  computeRecords, strengthSpecs, recordPrefs, exerciseById, workoutSummary, periodStats, recentRecords, exerciseTotals, chartSeries,
   fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor,
 } from '../workouts.js';
 import { openWorkoutForm } from '../workoutForm.js';
@@ -57,15 +57,18 @@ const uiKey = () => 'dailyTracker:ui:' + (getActiveProfile()?.id || '');
 function uiPrefs() { try { return JSON.parse(localStorage.getItem(uiKey()) || '{}'); } catch { return {}; } }
 export function setUiPref(patch) { try { localStorage.setItem(uiKey(), JSON.stringify({ ...uiPrefs(), ...patch })); } catch { /* per-device convenience only */ } }
 
-/** Rows for every non-archived strength exercise, from computeRecords (one source of truth). */
+/** The tracked strength bests that make the progress table's columns: 1RM first, then each sets × reps best (#105). */
+export const progressSpecs = (st) => strengthSpecs(recordPrefs(st).strength);
+
+/** Rows for every non-archived strength exercise, from computeRecords (one source of truth): `bests` follows `progressSpecs`. */
 export function strengthProgress(st) {
   return st.exercises.filter((e) => !e.archived && (e.type || 'strength') === 'strength').map((ex) => {
     const { summary, list } = computeRecords(st, ex.id);
-    return { ex, latest: summary.latest35, best: summary.threeByFive, one: summary.oneRm, last: list.length ? list[list.length - 1].date : '' };
+    return { ex, bests: summary.bests.map((b) => b.best), last: list.length ? list[list.length - 1].date : '' };
   });
 }
 
-/** Collapsible "Progress" card: Exercise · Latest 3×5 · Best 3×5 · 1RM (remembered per profile). */
+/** Collapsible "Progress" card: Exercise · 1RM (if tracked) · each tracked sets × reps best (remembered per profile). Scrolls sideways when wide. */
 function progressCard(st) {
   const prefs = uiPrefs();
   const open = prefs.progressOpen !== false;
@@ -78,19 +81,20 @@ function progressCard(st) {
   const card = h('section.card.progress-table-card', { id: 'progress-card' }, head);
   if (!open) return card;
   const rows = strengthProgress(st);
+  const specs = progressSpecs(st);
   if (!rows.length) { card.append(h('p.hint-line', { id: 'progress-body' }, 'Log a strength exercise to see your progress.')); return card; }
   rows.sort(sort === 'az' ? (a, b) => a.ex.name.localeCompare(b.ex.name) : (a, b) => b.last.localeCompare(a.last) || a.ex.name.localeCompare(b.ex.name));
   // Number + unit never split ("106.5 kg"); the date below may wrap instead.
   const cell = (r) => (r ? h('td', h('span.pt-val', h('b', trimNum(r.v, 1)), h('small', ` ${unit}`)), r.date ? h('span.pt-date', fmtDateShort(r.date)) : null) : h('td.muted', '—'));
-  const table = h('table.progress-table',
+  const table = h('table.progress-table', { style: { minWidth: `${130 + 84 * specs.length}px` } },
     h('caption.sr-only', `Strength progress in ${unit}, sorted ${sort === 'az' ? 'A to Z' : 'by most recently trained'}`),
-    h('thead', h('tr', h('th', { scope: 'col' }, 'Exercise'), h('th', { scope: 'col' }, 'Latest 3×5'), h('th', { scope: 'col' }, 'Best 3×5'), h('th', { scope: 'col' }, '1RM'))),
+    h('thead', h('tr', h('th', { scope: 'col' }, 'Exercise'), specs.map((b) => h('th', { scope: 'col' }, b.id === '1rm' ? '1RM' : `Best ${b.sets}×${b.reps}`)))),
     // The name is a real link (keyboard/screen readers); the whole row is also tappable.
     h('tbody', rows.map((r) => h('tr', { onclick: (e) => { if (!e.target.closest('a')) ctx.go('exercise/' + r.ex.id); } },
-      h('th', { scope: 'row' }, h('a', { href: '#exercise/' + encodeURIComponent(r.ex.id) }, r.ex.name)), cell(r.latest), cell(r.best), cell(r.one)))));
+      h('th', { scope: 'row' }, h('a', { href: '#exercise/' + encodeURIComponent(r.ex.id) }, r.ex.name)), r.bests.map(cell)))));
   card.append(h('div', { id: 'progress-body' },
     h('div.pt-sort', segmented([{ value: 'recent', label: 'Recent' }, { value: 'az', label: 'A–Z' }], sort, (v) => { setUiPref({ progressSort: v }); ctx.rerender(); }, { label: 'Sort exercises', small: true })),
-    table));
+    specs.length ? h('div.pt-scroll', table) : h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.')));
   return card;
 }
 
@@ -255,7 +259,7 @@ export function renderExercise(id) {
     { value: 'primary', label: 'Distance' }, { value: 'pace', label: 'Pace' }, { value: 'time', label: 'Time' },
   ], key, (v) => { ctx.ui.exChart = v; ctx.rerender(); }, { label: 'Chart', small: true }) : null;
   root.append(h('section.card.chart-card',
-    h('div.section-head', h('div', h('h2.section-title', cur.label), h('p.muted.small', cur.points.length ? `${cur.points.length} day${cur.points.length === 1 ? '' : 's'}${cur.markLabel && cur.points.some((p) => p.mark) ? ' · ◆ = 3×5 day' : ''}` : 'No data')), toggle),
+    h('div.section-head', h('div', h('h2.section-title', cur.label), h('p.muted.small', cur.points.length ? `${cur.points.length} day${cur.points.length === 1 ? '' : 's'}${cur.markLabel && cur.points.some((p) => p.mark) ? ` · ◆ = ${cur.markLabel}` : ''}` : 'No data')), toggle),
     cur.points.length ? lineChart(cur.points, cur.fmt, cur.markLabel) : h('p.hint-line', 'Nothing to chart yet.'),
     h('table.sr-only', h('caption', cur.label), h('tbody', cur.points.map((p) => h('tr', h('th', { scope: 'row' }, fmtDateShort(p.date)), h('td', cur.fmt(p.v))))))));
 

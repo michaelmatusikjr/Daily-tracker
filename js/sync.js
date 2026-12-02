@@ -17,7 +17,7 @@ import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  readPreMigration, clearPreMigration, normalizers, normWorkoutHabit, normSleepEntry, normBibleDay, RUN_RE, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
+  readPreMigration, clearPreMigration, normalizers, normWorkoutLines, normSleepEntry, normBibleDay, RUN_RE, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
 import { PLAN_DAYS } from './bibleLogic.js';
 import { isValidKey } from './dates.js';
@@ -286,11 +286,11 @@ export function validateValue(p, v, sv) {
       case 'set': {
         if (p.id === 'workoutHabit') {
           // Shape only: whether the habits exist is checked by normalize() after the records are applied (no habits are known here).
-          if (!isObj(v)) return { ok: false };
-          // Accepts the new shape { habitId, types } and 1.24.0's { habitIds, filter } (the first id is kept).
-          // A list (1.24.0) is passed on as a list: normalize() keeps the first habit that exists, like the local conversion.
-          const w = normWorkoutHabit(v);
-          return { ok: true, v: w.fromList ? { habitIds: w.candidates, types: w.types } : { habitId: w.habitId, types: w.types } };
+          // Schema 14: a list of lines { habitId, types }. A record from an older app is the single link { habitId, types } (line 1),
+          // or 1.24.0's { habitIds, filter }, passed on as a list of candidates: normalize() keeps the first habit that exists.
+          if (!isObj(v) && !Array.isArray(v)) return { ok: false };
+          const w = normWorkoutLines(v);
+          return { ok: true, v: w.fromList ? { habitIds: w.candidates, types: w.types } : w.lines };
         }
         if (DEVICE_ONLY_SETTINGS.has(p.id) || !(p.id in defaultSettings())) return { ok: false };
         const s = migrate({ version, settings: { [p.id]: v } }).settings[p.id];
@@ -709,6 +709,7 @@ function preMigHashes(pid) {
   if (!b) return null;
   const m = new Map();
   if (isObj(b.workoutHabit)) m.set(`${pid}/set/workoutHabit`, hashOf(b.workoutHabit));
+  if (isObj(b.weather)) m.set(`${pid}/set/weather`, hashOf(b.weather)); // schema 14 adds `on`
   if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/btick/${hid}/r0/${n}`, hashOf(v)); // see legacyBibleAlias
   if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));
   return m;

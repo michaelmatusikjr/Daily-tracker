@@ -6,6 +6,7 @@ const lift = (id, date) => ({ id, date, exerciseId: 'sq', lines: [{ weight: 100,
 const pushup = (id, date) => ({ id, date, exerciseId: 'pu', lines: [{ weight: 0, sets: 3, reps: 10 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date) });
 const exercises = [{ id: 'sq', name: 'Squat', type: 'strength' }, { id: 'run', name: 'Run', type: 'cardio' }, { id: 'pu', name: 'Push-up', type: 'bodyweight' }];
 const wk = (extra = {}) => base({ exercises, ...extra });
+const tick = async (p, t) => { await p.click('#wh-types-0'); await p.waitForTimeout(300); await p.click(`.wh-sheet .set-pick[data-type="${t}"]`); await p.waitForTimeout(150); await p.click('#wh-types-done'); await p.waitForTimeout(350); };
 const settings = (wh) => ({ onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false, workoutHabit: wh });
 const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { order: 2 }), habit('h3', 'Count', { order: 3, goal: { type: 'count', target: 3, unit: '' } })];
 
@@ -20,12 +21,12 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     const { ctx, p } = await open(browser, { data });
     await p.waitForTimeout(900);
     let s = await stored(p);
-    assert(JSON.stringify(s.settings.workoutHabit) === '{"habitId":"h1","types":["cardio"]}', 'A1 habitIds+filter -> first habit + types: ' + JSON.stringify(s.settings.workoutHabit));
+    assert(JSON.stringify(s.settings.workoutHabit) === '[{"habitId":"h1","types":["cardio"]}]', 'A1 habitIds+filter -> first habit + types: ' + JSON.stringify(s.settings.workoutHabit));
     assert(s.logs.h2['2026-11-18'] === 1 && !s.autoHabit.h2 && s.autoHabit.h1['2026-11-18'], 'A2 the dropped habit keeps its checks (as ordinary ones); the kept one keeps its auto marks');
     assert((await p.textContent('#toasts')).includes('check off one habit'), 'A3 one toast explains it');
     // Stored back in the new shape, and normalizing again changes nothing (idempotent).
     const again = await p.evaluate(async () => { const S = await import('./js/store.js'); const st = S.getState(); return JSON.stringify(S.normalize(JSON.parse(JSON.stringify(st))).settings.workoutHabit); });
-    assert(again === '{"habitId":"h1","types":["cardio"]}', 'A4 normalize is idempotent: ' + again);
+    assert(again === '[{"habitId":"h1","types":["cardio"]}]', 'A4 normalize is idempotent: ' + again);
     await p.reload(); await p.waitForTimeout(900);
     assert(!(await p.textContent('#toasts')).includes('check off one habit'), 'A5 the toast is shown once');
     await ctx.close();
@@ -33,7 +34,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
   {
     // a single old habit + filter, a missing/invalid habit, an empty selection
     const { ctx, p } = await open(browser, { data: wk({ habits: hx(), settings: settings({ habitIds: ['h2'], filter: 'any' }) }) });
-    assert(JSON.stringify((await stored(p)).settings.workoutHabit) === '{"habitId":"h2","types":["strength","bodyweight","cardio"]}', 'A6 one old habit + any -> all three types');
+    assert(JSON.stringify((await stored(p)).settings.workoutHabit) === '[{"habitId":"h2","types":["strength","bodyweight","cardio"]}]', 'A6 one old habit + any -> all three types');
     await p.waitForTimeout(700);
     assert(!(await p.textContent('#toasts')).includes('check off one habit'), 'A7 no toast when only one habit was linked');
     const r = await p.evaluate(async () => {
@@ -41,8 +42,8 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
       const n = (wh) => JSON.stringify(S.normalize({ version: 11, settings: { workoutHabit: wh }, habits: [{ id: 'h1', name: 'A' }, { id: 'h3', name: 'C', goal: { type: 'count', target: 2, unit: '' } }], tasks: [] }).settings.workoutHabit);
       return [n({ habitId: 'h1', types: ['cardio', 'strength', 'bogus'] }), n({ habitId: 'h1', types: [] }), n({ habitId: 'gone', types: ['cardio'] }), n({ habitIds: ['h3', 'h1'], filter: 'bodyweight' }), n(null)];
     });
-    assert(r[0] === '{"habitId":"h1","types":["strength","cardio"]}' && r[1] === '{"habitId":"h1","types":["strength","bodyweight","cardio"]}' && r[2] === '{"habitId":null,"types":["cardio"]}'
-      && r[3] === '{"habitId":"h1","types":["bodyweight"]}' && r[4] === '{"habitId":null,"types":["strength","bodyweight","cardio"]}', 'A8 normalize cleans types, drops unusable habits, picks the first usable old one: ' + r.join(' '));
+    assert(r[0] === '[{"habitId":"h1","types":["strength","cardio"]}]' && r[1] === '[{"habitId":"h1","types":["strength","bodyweight","cardio"]}]' && r[2] === '[{"habitId":null,"types":["cardio"]}]'
+      && r[3] === '[{"habitId":"h1","types":["bodyweight"]}]' && r[4] === '[]', 'A8 normalize cleans types, drops unusable habits, picks the first usable old one: ' + r.join(' '));
     await ctx.close();
   }
 
@@ -50,36 +51,38 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
   {
     const { ctx, p } = await open(browser, { data: wk({ habits: hx(), settings: settings({ habitId: null, types: ['strength', 'bodyweight', 'cardio'] }) }) });
     await go(p, '#settings/workouts');
-    assert(await p.locator('#wh-types').count() === 0, 'B1 the types only appear once a habit is picked');
-    await p.click('#wh-block .set-pick[data-habit="h1"]'); await p.waitForTimeout(300);
-    const boxes = await p.$$eval('#wh-block .set-pick[data-type]', (b) => b.map((x) => x.dataset.type + ':' + x.getAttribute('aria-checked')));
+    assert(await p.locator('#wh-lines .wh-line').count() === 0, 'B1 no lines until one is added');
+    await p.click('#wh-add'); await p.selectOption('#wh-habit-0', 'h1'); await p.waitForTimeout(300);
+    await p.click('#wh-types-0'); await p.waitForTimeout(300);
+    const boxes = await p.$$eval('.wh-sheet .set-pick[data-type]', (b) => b.map((x) => x.dataset.type + ':' + x.getAttribute('aria-checked')));
+    await p.click('#wh-types-done'); await p.waitForTimeout(350);
     assert(boxes.join() === 'strength:true,bodyweight:true,cardio:true', 'B2 three type checkboxes, all ticked = any workout: ' + boxes.join());
-    const radios = await p.$$eval('#wh-block .set-pick[data-habit]', (b) => b.map((x) => x.dataset.habit + ':' + x.getAttribute('role')));
-    assert(radios.join() === ':radio,h1:radio,h2:radio', 'B3 one habit (radio list with None; no count habit): ' + radios.join());
+    const radios = await p.$$eval('#wh-habit-0 option', (b) => b.map((x) => x.value));
+    assert(radios.join() === ',h1,h2', 'B3 habit dropdown (no count habit): ' + radios.join());
     // any: all three kinds check it
     await p.evaluate(async ([a, b, c]) => { const A = await import('./js/actions.js'); A.saveWorkout(a); A.saveWorkout(b); A.saveWorkout(c); },
       [{ ...lift('x', '2026-11-10'), id: undefined }, { ...pushup('y', '2026-11-11'), id: undefined }, { ...run('z', '2026-11-12'), id: undefined }]);
     let s = await stored(p);
     assert(['2026-11-10', '2026-11-11', '2026-11-12'].every((d) => s.logs.h1?.[d] === 1), 'B4 any workout checks the habit');
     // untick strength and bodyweight -> cardio only
-    await p.click('#wh-block .set-pick[data-type="strength"]'); await p.waitForTimeout(250);
-    await p.click('#wh-block .set-pick[data-type="bodyweight"]'); await p.waitForTimeout(250);
+    await tick(p, 'strength');
+    await tick(p, 'bodyweight');
     s = await stored(p);
-    assert(JSON.stringify(s.settings.workoutHabit.types) === '["cardio"]', 'B5 types multi-select stored: ' + JSON.stringify(s.settings.workoutHabit));
-    await p.click('#wh-block .set-pick[data-type="cardio"]'); await p.waitForTimeout(250);
-    assert(JSON.stringify((await stored(p)).settings.workoutHabit.types) === '["cardio"]', 'B6 the last ticked type cannot be un-ticked');
+    assert(JSON.stringify(s.settings.workoutHabit[0].types) === '["cardio"]', 'B5 types multi-select stored: ' + JSON.stringify(s.settings.workoutHabit));
+    await tick(p, 'cardio');
+    assert(JSON.stringify((await stored(p)).settings.workoutHabit[0].types) === '["cardio"]', 'B6 the last ticked type cannot be un-ticked');
     await p.evaluate(async ([a, b, c]) => { const A = await import('./js/actions.js'); A.saveWorkout(a); A.saveWorkout(b); A.saveWorkout(c); },
       [{ ...lift('x', '2026-11-13'), id: undefined }, { ...pushup('y', '2026-11-14'), id: undefined }, { ...run('z', '2026-11-15'), id: undefined }]);
     s = await stored(p);
     assert(!s.logs.h1?.['2026-11-13'] && !s.logs.h1?.['2026-11-14'] && s.logs.h1?.['2026-11-15'] === 1, 'B7 cardio only: strength and bodyweight do not check it, cardio does');
     // strength + bodyweight ticked, cardio not
-    await p.click('#wh-block .set-pick[data-type="strength"]'); await p.waitForTimeout(250);
-    await p.click('#wh-block .set-pick[data-type="bodyweight"]'); await p.waitForTimeout(250);
-    await p.click('#wh-block .set-pick[data-type="cardio"]'); await p.waitForTimeout(250);
+    await tick(p, 'strength');
+    await tick(p, 'bodyweight');
+    await tick(p, 'cardio');
     await p.evaluate(async ([a, b, c]) => { const A = await import('./js/actions.js'); A.saveWorkout(a); A.saveWorkout(b); A.saveWorkout(c); },
       [{ ...lift('x', '2026-11-16'), id: undefined }, { ...pushup('y', '2026-11-17'), id: undefined }, { ...run('z', '2026-11-18'), id: undefined }]);
     s = await stored(p);
-    assert(JSON.stringify(s.settings.workoutHabit.types) === '["strength","bodyweight"]' && s.logs.h1?.['2026-11-16'] === 1 && s.logs.h1?.['2026-11-17'] === 1 && !s.logs.h1?.['2026-11-18'], 'B8 two types ticked: both check it, cardio does not');
+    assert(JSON.stringify(s.settings.workoutHabit[0].types) === '["strength","bodyweight"]' && s.logs.h1?.['2026-11-16'] === 1 && s.logs.h1?.['2026-11-17'] === 1 && !s.logs.h1?.['2026-11-18'], 'B8 two types ticked: both check it, cardio does not');
     await p.screenshot({ path: (process.env.SHOTS || '/tmp') + '/t69-settings.png', fullPage: false });
     await ctx.close();
   }
@@ -90,16 +93,16 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
       logs: { h1: { '2026-11-18': 1, '2026-11-17': 1 } }, autoHabit: { h1: { '2026-11-18': true } } });
     const { ctx, p } = await open(browser, { data });
     await go(p, '#settings/workouts');
-    await p.click('#wh-block .set-pick[data-habit="h2"]'); await p.waitForTimeout(300);
+    await p.selectOption('#wh-habit-0', 'h2'); await p.waitForTimeout(300);
     let s = await stored(p);
-    assert(s.settings.workoutHabit.habitId === 'h2' && !s.logs.h1['2026-11-18'] && s.logs.h1['2026-11-17'] === 1 && !s.autoHabit.h1, 'C1 changing the habit removes only the old habit’s workout checks');
-    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setWorkoutHabit('h1'); A.saveWorkout({ date: '2026-11-16', exerciseId: 'run', lines: [], weightUnit: 'lb', time: 600, distance: 1, distanceUnit: 'mi', note: '' }); });
+    assert(s.settings.workoutHabit[0].habitId === 'h2' && !s.logs.h1['2026-11-18'] && s.logs.h1['2026-11-17'] === 1 && !s.autoHabit.h1, 'C1 changing the habit removes only the old habit’s workout checks');
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setWorkoutLineHabit(0, 'h1'); A.saveWorkout({ date: '2026-11-16', exerciseId: 'run', lines: [], weightUnit: 'lb', time: 600, distance: 1, distanceUnit: 'mi', note: '' }); });
     s = await stored(p);
     assert(s.logs.h1['2026-11-16'] === 1 && s.autoHabit.h1['2026-11-16'], 'C2 the new link checks on a new workout');
-    await p.click('#wh-block .set-pick[data-habit=""]'); await p.waitForTimeout(300);
+    await p.selectOption('#wh-habit-0', ''); await p.waitForTimeout(300);
     s = await stored(p);
-    assert(s.settings.workoutHabit.habitId === null && !s.logs.h1['2026-11-16'] && s.logs.h1['2026-11-17'] === 1, 'C3 clearing the link removes only the checks a workout made');
-    assert(await p.locator('#wh-types').count() === 0, 'C4 the types hide when no habit is linked');
+    assert(s.settings.workoutHabit[0].habitId === null && !s.logs.h1['2026-11-16'] && s.logs.h1['2026-11-17'] === 1, 'C3 clearing the link removes only the checks a workout made');
+    assert(await p.inputValue('#wh-habit-0') === '', 'C4 the line shows no habit');
     await ctx.close();
   }
 
@@ -114,10 +117,10 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
       return { nw: v({ habitId: 'hc', types: ['cardio', 'x'] }), old: v({ habitIds: ['hc', 'h2', 'bad id!'], filter: 'strength' }), older: v({ habitId: 'h2', filter: 'cardio' }), junk: v({ habitId: 5, types: 7 }), bad: bad.ok,
         impNew: imp({ habitId: 'a', types: ['bodyweight'] }), impOld: imp({ habitIds: ['b', 'a'], filter: 'cardio' }) };
     });
-    assert(r.nw === '{"habitId":"hc","types":["cardio"]}', 'D1 sync validation: the new shape: ' + r.nw);
-    assert(r.old === '{"habitIds":["hc","h2"],"types":["strength"]}' && r.older === '{"habitId":"h2","types":["cardio"]}', 'D2 sync validation: both old shapes convert: ' + r.old + ' ' + r.older);
-    assert(r.junk === '{"habitId":null,"types":["strength","bodyweight","cardio"]}' && r.bad === false, 'D3 junk falls back safely; a non-object is rejected: ' + r.junk);
-    assert(r.impNew === '{"habitId":"a","types":["bodyweight"]}' && r.impOld === '{"habitId":"b","types":["cardio"]}', 'D4 import accepts both shapes: ' + r.impNew + ' ' + r.impOld);
+    assert(r.nw === '[{"habitId":"hc","types":["cardio"]}]', 'D1 sync validation: the new shape: ' + r.nw);
+    assert(r.old === '{"habitIds":["hc","h2"],"types":["strength"]}' && r.older === '[{"habitId":"h2","types":["cardio"]}]', 'D2 sync validation: both old shapes convert: ' + r.old + ' ' + r.older);
+    assert(r.junk === '[]' && r.bad === false, 'D3 junk falls back safely; a non-object is rejected: ' + r.junk);
+    assert(r.impNew === '[{"habitId":"a","types":["bodyweight"]}]' && r.impOld === '[{"habitId":"b","types":["cardio"]}]', 'D4 import accepts both shapes: ' + r.impNew + ' ' + r.impOld);
     await ctx.close();
   }
 
@@ -154,7 +157,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     data.version = 11;
     const { ctx, p } = await open(browser, { data });
     let s = await stored(p);
-    assert(s.version === 13 && JSON.stringify(s.bible.hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F1 a ticked old passage ticks all its chapters: ' + JSON.stringify(s.bible.hb));
+    assert(s.version === 14 && JSON.stringify(s.bible.hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F1 a ticked old passage ticks all its chapters: ' + JSON.stringify(s.bible.hb));
     assert(!s.bible.hb[3] && JSON.stringify(s.bibleRuns.hn.r0[5]) === '{"legacy":["2026-11-03"]}', 'F2 unticked stays unticked (dropped); a habit with no plan keeps its per-passage ticks marked as such (1.26.0: as ended run r0)');
     assert(s.logs.hb['2026-11-02'] === 1, 'F3 the log is kept');
     const idem = await p.evaluate(async () => { const S = await import('./js/store.js'); const st = JSON.parse(JSON.stringify(S.getState())); return [JSON.stringify(S.normalize(st).bible), JSON.stringify(S.normalize(S.normalize(st)).bible)]; });
@@ -256,7 +259,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
       const st = JSON.parse(JSON.stringify(S.getState())); st.settings.workoutHabit = v;
       return { v, after: S.normalize(st).settings.workoutHabit };
     });
-    assert(Array.isArray(r.v.habitIds) && r.after.habitId === 'h2' && JSON.stringify(r.after.types) === '["cardio"]', 'H8 a list-shaped sync record resolves to the first usable habit (not a missing or count habit): ' + JSON.stringify(r));
+    assert(Array.isArray(r.v.habitIds) && r.after[0].habitId === 'h2' && JSON.stringify(r.after[0].types) === '["cardio"]', 'H8 a list-shaped sync record resolves to the first usable habit (not a missing or count habit): ' + JSON.stringify(r));
     await o3.ctx.close();
   }
 

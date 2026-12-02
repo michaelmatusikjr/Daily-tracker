@@ -1,5 +1,5 @@
 import { appHeader } from '../header.js';
-import { h, segmented, toast, confirmDialog, iconBtn, choose } from '../ui.js';
+import { h, segmented, toast, confirmDialog, iconBtn, choose, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, getProfiles, addProfile, replaceAllProfiles, unreadableProfiles, mutateProfileData, uid } from '../store.js';
 import { pruneWeatherCache } from '../weather.js';
@@ -12,9 +12,10 @@ import { showOnboarding } from '../onboarding.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
-import { setWorkoutHabit, setWeatherUnits } from '../actions.js';
-import { STRENGTH_BESTS, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
-import { CAPS, WORKOUT_TYPES } from '../store.js';
+import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineTypes, setWeatherUnits, setWeatherOn } from '../actions.js';
+import { askWeatherPlace } from '../weatherUi.js';
+import { strengthSpecs, MAX_SETS, MAX_REPS, linkable, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
+import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
@@ -82,7 +83,7 @@ const CATS = [
   { id: 'general', title: 'General', sub: 'Theme, units, install', ic: 'sun' },
   { id: 'today', title: 'Today & tasks', sub: 'Defaults, swipes, categories', ic: 'check' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
-  { id: 'weather', title: 'Weather', sub: 'Temperature unit', ic: 'cloud' },
+  { id: 'weather', title: 'Weather', sub: 'Temperature unit', ic: 'cloud', when: (st) => st.settings.weather.on },
   { id: 'workouts', title: 'Workouts', sub: 'Units, linked habit', ic: 'dumbbell' },
   { id: 'journal', title: 'Journal & sleep', sub: 'Sleep tracking, reminders', ic: 'book' },
 ];
@@ -127,10 +128,17 @@ function settingsHome() {
   return h('div.set-home',
     h('button.card.set-acct-card', { type: 'button', id: 'set-home-account', 'aria-label': `${profile.name}: account, sync and profiles`, onclick: () => ctx.go('settings/account') },
       avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line), h('span.set-desc', 'Account, sync and profiles')), icon('chevronRight', { size: 18 })),
-    h('div.card.set-cat-list', CATS.map(cat)),
+    h('div.card.set-cat-list', CATS.filter((c) => !c.when || c.when(getState())).map(cat)),
     h('div.card.set-cat-list', CATS_2.map(cat)),
     h('div.card.set-cat-list', cat(CAT_ADV)),
     h('p.set-version', `Daily Tracker ${APP_VERSION}`, !isStandalone() ? [' · ', h('button.link-btn', { type: 'button', onclick: () => ctx.go('settings/general') }, 'Install the app')] : null));
+}
+
+/** The Weather on Today switch (#107): on asks where first (nothing changes until a choice is made), off just turns it off. */
+function weatherToggle(on) {
+  const t = toggle(on, 'Weather on Today', (next) => (next ? askWeatherPlace() : setWeatherOn(false)));
+  t.id = 'set-weather-on';
+  return t;
 }
 
 function secGeneral() {
@@ -164,6 +172,8 @@ function secGeneral() {
     group('Preferences',
       row('Week starts on', null, segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], set.weekStart, (v) => setSetting('weekStart', v), { label: 'Week starts on', small: true })),
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
+    group('Weather',
+      row('Weather on Today', set.weather.on ? 'Shows the forecast under the week strip. Weather settings are in the Weather page.' : 'Show the forecast under the week strip. You choose where first: your location or a city.', weatherToggle(set.weather.on))),
     group('App', installCtl),
     group('What’s new',
       h('p.set-desc.pad', 'What changed in each version of Daily Tracker.'),
@@ -221,6 +231,7 @@ function secToday() {
 
 function secWeather() {
   const set = getState().settings;
+  if (!set.weather.on) return []; // the weather settings are only here while weather is on (Settings › General)
   return [group('Weather',
     row('Temperature', null, segmented([{ value: 'F', label: '°F' }, { value: 'C', label: '°C' }], set.weather.units, (v) => setWeatherUnits(v), { label: 'Temperature unit', small: true })),
     h('p.set-desc.pad', 'Approximate location is sent to the weather service (about 1 km for the forecast, about 100 m to look up the city name). Change the location from the pin on Today’s weather line.'))];
@@ -237,7 +248,7 @@ function secWorkouts() {
   const st = getState();
   const set = st.settings;
   const prefs = recordPrefs(st);
-  const wh = set.workoutHabit || { habitId: null, types: [...WORKOUT_TYPES] };
+  const lines = Array.isArray(set.workoutHabit) ? set.workoutHabit : [];
   const rec = (patch) => setSetting('workoutRecords', { ...prefs, ...patch });
   const unit = set.distanceUnit;
   // --- cardio: distances and times the user adds ---
@@ -261,11 +272,50 @@ function secWorkouts() {
     rec({ times: [...prefs.times, r.sec] });
   };
   const chip = (text, label, onRemove, attrs) => h('li.rec-chip', attrs, h('span', text), h('button.icon-btn', { type: 'button', 'aria-label': label, onclick: onRemove }, icon('x', { size: 14 })));
-  const checkHabits = st.habits.filter((x) => !x.archived && x.goal.type === 'check' && !x.bible);
+  const checkHabits = st.habits.filter(linkable);
   const typeLabels = { strength: ['Strength', 'Lifts with weight and reps'], bodyweight: ['Bodyweight', 'Push-ups, pull-ups and the like'], cardio: ['Cardio', 'Runs, rides and other timed or distance work'] };
-  const toggleType = (t, on) => {
-    const next = WORKOUT_TYPES.filter((x) => (x === t ? on : wh.types.includes(x)));
-    if (next.length) setWorkoutHabit(undefined, next); // at least one type stays ticked
+  // --- strength: the 1-rep max switch and the person's own sets × reps bests (#105) ---
+  const setsIn = h('input.input', { type: 'text', inputmode: 'numeric', id: 'rec-sets', placeholder: 'Sets', maxlength: 2, 'aria-label': 'Sets' });
+  const repsIn = h('input.input', { type: 'text', inputmode: 'numeric', id: 'rec-reps', placeholder: 'Reps', maxlength: 2, 'aria-label': 'Reps' });
+  const strErr = h('p.form-error', { role: 'alert' });
+  const addStrength = () => {
+    const n = (el) => (/^\d{1,2}$/.test(el.value.trim()) ? Number(el.value.trim()) : NaN);
+    const sets = n(setsIn), reps = n(repsIn);
+    if (!(sets >= 1 && sets <= MAX_SETS && reps >= 1 && reps <= MAX_REPS)) { strErr.textContent = `Enter sets (1 to ${MAX_SETS}) and reps (1 to ${MAX_REPS}).`; return; }
+    if (sets === 1 && reps === 1) { strErr.textContent = 'One set of one rep is the 1-rep max: use the switch above.'; return; }
+    const id = `${sets}x${reps}`;
+    if (prefs.strength.includes(id)) { strErr.textContent = 'That one is already tracked.'; return; }
+    if (prefs.strength.length >= MAX_TRACKED) { strErr.textContent = `You can track up to ${MAX_TRACKED} strength records.`; return; }
+    rec({ strength: [...prefs.strength, id] });
+  };
+  const customSets = strengthSpecs(prefs.strength).filter((b) => b.id !== '1rm');
+  // --- workout → habit lines (#106) ---
+  const typesText = (types) => (types.length === WORKOUT_TYPES.length ? 'All workouts' : WORKOUT_TYPES.filter((t) => types.includes(t)).map((t) => typeLabels[t][0]).join(', '));
+  /** The workouts dropdown of a line: a multi-select sheet that stays open for several ticks until Done (at least one type stays ticked). */
+  const openTypes = (i) => {
+    const list = h('div.set-checks');
+    const cur = () => { const l = (getState().settings.workoutHabit || [])[i]; return l ? l.types : [...WORKOUT_TYPES]; };
+    const draw = () => list.replaceChildren(...WORKOUT_TYPES.map((t) => checkRow(typeLabels[t][0], typeLabels[t][1], cur().includes(t), (on) => {
+      const next = WORKOUT_TYPES.filter((x) => (x === t ? on : cur().includes(x)));
+      if (next.length) { setWorkoutLineTypes(i, next); draw(); }
+    }, { dataset: { type: t } })));
+    draw();
+    const sheet = openSheet({ title: 'Which workouts check it off', cls: 'wh-sheet', content: list,
+      footer: [h('span'), h('button.btn.primary', { type: 'button', id: 'wh-types-done', onclick: () => sheet.close() }, 'Done')] });
+  };
+  const lineEl = (l, i) => {
+    const taken = new Set(lines.filter((x, n) => n !== i).map((x) => x.habitId).filter(Boolean));
+    const options = checkHabits.filter((x) => !taken.has(x.id));
+    const sel = h('select.input.wh-habit', { id: `wh-habit-${i}`, 'aria-label': `Habit for line ${i + 1}`, dataset: { line: String(i) }, onchange: (e) => setWorkoutLineHabit(i, e.target.value || null) },
+      h('option', { value: '', selected: !l.habitId }, 'Choose a habit'),
+      ...options.map((x) => h('option', { value: x.id, selected: l.habitId === x.id }, habitText(x))));
+    return h('div.wh-line', { dataset: { line: String(i) } },
+      h('div.wh-line-head', h('span.set-label', `Line ${i + 1}`), iconBtn('trash', `Remove line ${i + 1}`, () => removeWorkoutLine(i), 'wh-remove')),
+      h('div.wh-line-body',
+        h('label.wh-field', h('span.set-desc', 'Habit'), sel),
+        h('div.wh-field', h('span.set-desc', 'Workouts'),
+          h('button.input.wh-types', { type: 'button', id: `wh-types-${i}`, 'aria-haspopup': 'dialog', 'aria-label': `Workouts for line ${i + 1}: ${typesText(l.types)}`, onclick: () => openTypes(i) },
+            h('span', typesText(l.types)), icon('chevronDown', { size: 16 })))));
   };
   return [group('Workouts',
     row('Weight', null, segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], set.weightUnit, (v) => setSetting('weightUnit', v), { label: 'Weight unit', small: true })),
@@ -273,10 +323,13 @@ function secWorkouts() {
     h('p.set-desc.pad', 'Each workout keeps the unit it was logged in; everything is shown converted to these units.')),
   group('Records to track',
     h('div.set-row.col', { id: 'rec-strength' },
-      h('div.set-text', h('span.set-label', 'Strength', infoBtn('Strength records', ['Pick which bests you want to see for each lift. A 1-rep max is the heaviest weight you lifted for at least one rep. “3×5” is the heaviest weight you managed for 3 sets of at least 5 reps at that weight on one day, and so on.', 'Nothing is deleted when you turn one off: the workouts stay, and the record comes back if you turn it on again.'])),
-        h('span.set-desc', 'Choose any of these. Records show up on the exercise page and as a 🏆 when you beat one.')),
-      h('div.set-checks', STRENGTH_BESTS.map((b) => checkRow(b.label, b.id === '1rm' ? 'Heaviest weight for one rep' : `Heaviest weight for ${b.sets} sets of ${b.reps}+ reps`, prefs.strength.includes(b.id),
-        (on) => rec({ strength: STRENGTH_BESTS.map((x) => x.id).filter((id) => (id === b.id ? on : prefs.strength.includes(id))) }), { dataset: { best: b.id } })))),
+      h('div.set-text', h('span.set-label', 'Strength', infoBtn('Strength records', ['A 1-rep max is the heaviest weight you lifted for at least one rep. Add your own sets × reps bests too: “3×5” is the heaviest weight you managed for 3 sets of at least 5 reps at that weight on one day, and so on.', 'Nothing is deleted when you turn one off: the workouts stay, and the record comes back if you turn it on again.'])),
+        h('span.set-desc', 'Records show up on the exercise page and as a 🏆 when you beat one.')),
+      h('div.set-checks', checkRow('1-rep max', 'Heaviest weight for one rep', prefs.strength.includes('1rm'),
+        (on) => rec({ strength: on ? [...prefs.strength, '1rm'] : prefs.strength.filter((id) => id !== '1rm') }), { dataset: { best: '1rm' } })),
+      h('ul.rec-chips', customSets.map((b) => chip(`${b.sets}×${b.reps}`, `Stop tracking ${b.sets}×${b.reps}`, () => rec({ strength: prefs.strength.filter((id) => id !== b.id) }), { dataset: { best: b.id } }))),
+      h('div.inline-form', setsIn, h('span.rec-x', { 'aria-hidden': 'true' }, '×'), repsIn, h('button.btn.secondary', { type: 'button', id: 'rec-sets-add', onclick: addStrength }, icon('plus', { size: 16 }), 'Add')), strErr,
+      h('span.set-desc', 'Add your own sets × reps, like 3 × 5 or 5 × 5: the heaviest weight for that many sets of at least that many reps.')),
     h('div.set-row.col', { id: 'rec-dist-block' },
       h('div.set-text', h('span.set-label', 'Cardio: best time for a distance', infoBtn('Distances', ['Your best time at each distance you track. A workout counts when its distance is within 2% of the distance (for example 3.1 mi counts as a 5K).'])),
         h('span.set-desc', 'Add any distances you like.')),
@@ -289,19 +342,11 @@ function secWorkouts() {
       h('div.inline-form', timeIn, h('button.btn.secondary', { type: 'button', id: 'rec-time-add', onclick: addTime }, icon('plus', { size: 16 }), 'Add')), timeErr)),
   group('Check off a habit',
     h('div.set-row.col', { id: 'wh-block' },
-      h('div.set-text', h('span.set-label', '1. Which habit', infoBtn('Check off a habit', ['Pick one of your check-off habits (for example “Exercise” or “Move”). When you log a workout of a type ticked below, that habit is checked for the day.', 'If you remove the workout, the check is removed too, unless you checked the habit yourself. Changing or clearing the habit removes only the checks a workout made.'])),
-        h('span.set-desc', checkHabits.length ? 'Optional. Choose one, or None.' : 'Optional. Create a check-off habit (e.g. “Exercise”) to use this.')),
-      checkHabits.length ? h('div.set-checks', [
-        h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(!wh.habitId), dataset: { habit: '' }, onclick: () => setWorkoutHabit(null) },
-          h('span.set-box.radio', { 'aria-hidden': 'true' }, !wh.habitId ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', 'None'))),
-        ...checkHabits.map((x) => h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(wh.habitId === x.id), dataset: { habit: x.id }, onclick: () => setWorkoutHabit(x.id) },
-          h('span.set-box.radio', { 'aria-hidden': 'true' }, wh.habitId === x.id ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', habitText(x))))),
-      ]) : null,
-      wh.habitId ? h('div.set-text.wh-types', { id: 'wh-types' },
-        h('span.set-label', '2. Which workouts check it off'),
-        h('span.set-desc', 'Tick one or more. All three means any workout.')) : null,
-      wh.habitId ? h('div.set-checks', WORKOUT_TYPES.map((t) => checkRow(typeLabels[t][0], typeLabels[t][1], wh.types.includes(t), (on) => toggleType(t, on), { dataset: { type: t } }))) : null,
-      h('p.field-hint', 'Only check-off habits can be linked.')))];
+      h('div.set-text', h('span.set-label', 'Habits that workouts check off', infoBtn('Check off a habit', ['Each line links one of your check-off habits (for example “Exercise” or “Move”) to the kinds of workout that check it. When you log a matching workout, every linked habit is checked for the day.', 'If you remove the workout, the check is removed too, unless you checked the habit yourself. Removing a line or changing its habit removes only the checks a workout made.'])),
+        h('span.set-desc', checkHabits.length ? 'Optional. Add a line for each habit.' : 'Optional. Create a check-off habit (e.g. “Exercise”) to use this.')),
+      h('div.wh-lines', { id: 'wh-lines' }, lines.map(lineEl)),
+      lines.length < Math.min(MAX_WORKOUT_LINES, checkHabits.length) ? h('button.btn.secondary.wh-add', { type: 'button', id: 'wh-add', onclick: () => addWorkoutLine() }, icon('plus', { size: 16 }), 'Add line') : null,
+      h('p.field-hint', 'Only check-off habits can be linked. A habit can be on one line only.')))];
 }
 
 function secJournal() {
@@ -634,7 +679,7 @@ async function resetAll() {
   if (!(await confirmDialog(`Reset ${name}’s data?`, `This deletes ${name}’s tasks, habits, workouts and journal ${where}. Other profiles are kept.`, { ok: 'Yes, continue', danger: true }))) return;
   if (!(await confirmDialog('Are you absolutely sure?', 'This cannot be undone. Consider exporting a backup first.', { ok: 'Delete everything', danger: true }))) return;
   const fresh = defaultState();
-  fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: { habitId: null, types: [...WORKOUT_TYPES] } };
+  fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: [] };
   const pid = getActiveProfile().id;
   // A copy kept from an account (signed out): the reset is local only, so it must never be resumed
   // against its preserved shadow (that would tombstone everything in the account).

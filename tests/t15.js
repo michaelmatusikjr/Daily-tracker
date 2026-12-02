@@ -32,7 +32,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
 /** Run computeRecords in the page on a given workout list. */
 const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]) => {
   const M = await import('./js/workouts.js');
-  const state = { settings: { weightUnit: 'lb', distanceUnit: 'mi', weekStart: 1, ...st }, exercises: [
+  const state = { settings: { workoutRecords: { strength: ['1rm', '3x5'], distances: [1.609344, 3.218688, 5, 10, 16.09344, 21.0975, 42.195, 7], times: [] }, weightUnit: 'lb', distanceUnit: 'mi', weekStart: 1, ...st }, exercises: [
     { id: 'sq', name: 'Squat', type: 'strength' }, { id: 'pu', name: 'Push-ups', type: 'bodyweight' }, { id: 'run', name: 'Run', type: 'cardio' }], workouts: ws };
   const r = M.computeRecords(state, id);
   const sum = { ...r.summary }; if (sum.days35) sum.days35 = [...sum.days35]; if (sum.distances) for (const k in sum.distances) delete sum.distances[k].w;

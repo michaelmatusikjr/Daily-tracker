@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import { weatherFor, ensureFresh, onWeatherChange, searchPlaces, resetRetries, refreshWeather, weatherBusy, weatherFailed, weatherDiagnostics, noteSearchError } from './weather.js';
-import { selectWeatherLocation, addWeatherLocation, deleteWeatherLocation } from './actions.js';
+import { selectWeatherLocation, addWeatherLocation, deleteWeatherLocation, setWeatherOn } from './actions.js';
 
 /** An empty container Today always renders; fillWeather() puts the line in it (or leaves it empty). */
 export function weatherSlot(dateKey) {
@@ -18,7 +18,7 @@ function fillWeather(slot, fresh = false) {
   const st = getState();
   const w = st.settings.weather;
   const k = slot.dataset.date;
-  const info = weatherFor(w, k);
+  const info = w.on ? weatherFor(w, k) : null; // off: nothing on Today, nothing fetched
   if (!info) { slot.replaceChildren(); return; }
   // Not while the welcome screen is up: the location prompt shouldn't appear before the user has seen the app.
   if (st.settings.onboarded) ensureFresh(w); // async; fires the listener (below) when something new arrived
@@ -82,7 +82,33 @@ function currentSub() {
 }
 
 // ---------- add location ----------
-export function openAddLocation() {
+/**
+ * Turning the weather on asks where first (#107): "My location" (the only choice that makes the browser ask for location permission)
+ * or "Pick a city". Nothing is switched on until one is chosen; closing the sheet leaves weather off. `onDone` runs once it is on.
+ */
+export function askWeatherPlace(onDone) {
+  const choice = (ic, label, desc, onclick) => h('button.menu-item.wx-place', { type: 'button', onclick },
+    icon(ic, { size: 20 }), h('span', label, h('small', desc)));
+  const sheet = openSheet({
+    title: 'Weather on Today', cls: 'action-menu',
+    content: h('div.menu-list',
+      choice('pin', 'My location', 'Uses your device’s location. Your device asks first.', () => {
+        sheet.close();
+        setWeatherOn(true, 'current');
+        resetRetries();
+        refreshWeather(getState().settings.weather); // asks for permission now, not on the next visit to Today
+        onDone?.();
+      }),
+      choice('cloud', 'Pick a city', 'Search for a city or ZIP code.', () => {
+        sheet.close();
+        openAddLocation({ onPick: () => { setWeatherOn(true); onDone?.(); } });
+      }),
+      h('p.hint-line.wx-note', 'Rather not share your location? Pick a city instead; the forecast works the same.')),
+  });
+  return sheet;
+}
+
+export function openAddLocation({ onPick = null } = {}) {
   const input = h('input.input', { type: 'search', placeholder: 'City or ZIP code', 'aria-label': 'Search for a city', autofocus: true, autocomplete: 'off', maxlength: 80, enterkeyhint: 'search' });
   const results = h('ul.wx-results', { 'aria-live': 'polite' });
   const note = h('p.hint-line.wx-note');
@@ -112,6 +138,7 @@ export function openAddLocation() {
     if (!addWeatherLocation(p)) { toast('You can save up to 10 locations. Remove one first.', { force: true }); return; }
     resetRetries();
     sheet.close();
+    onPick?.();
   }
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 350); });
   const sheet = openSheet({

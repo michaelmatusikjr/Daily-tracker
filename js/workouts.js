@@ -197,29 +197,52 @@ export const STD_DISTANCES = [
 const STD_TOLERANCE = 0.02; // a logged distance within ±2% counts (no pro-rating of longer runs)
 export const stdDistanceFor = (km) => STD_DISTANCES.find((d) => Math.abs(km - d.km) / d.km <= STD_TOLERANCE) || null;
 
-// ---------- Which records to track (#83, Settings › Workouts) ----------
-/** Strength bests: heaviest weight for 1 rep, or for N sets of at least M reps at one weight on a day. */
-export const STRENGTH_BESTS = [
-  { id: '1rm', label: '1-rep max', sets: 1, reps: 1 },
-  { id: '3x3', label: '3×3 max', sets: 3, reps: 3 },
-  { id: '3x5', label: '3×5 max', sets: 3, reps: 5 },
-  { id: '5x5', label: '5×5 max', sets: 5, reps: 5 },
-  { id: '3x8', label: '3×8 max', sets: 3, reps: 8 },
-  { id: '3x10', label: '3×10 max', sets: 3, reps: 10 },
-];
-export const DEFAULT_RECORD_PREFS = () => ({ strength: ['1rm', '3x5'], distances: STD_DISTANCES.map((d) => d.km), times: [] });
+// ---------- Which records to track (#83, #104, #105; Settings › Workouts) ----------
+/** The 1-rep max: heaviest weight for one rep. Other strength bests are `${sets}x${reps}`: heaviest weight for N sets of at least M reps at one weight on a day. */
+export const ONE_RM = { id: '1rm', label: '1-rep max', sets: 1, reps: 1 };
+export const MAX_SETS = 20, MAX_REPS = 50;
+/** The best behind a strength record id ('1rm' or 'NxM' within bounds), or null. '1x1' is the 1-rep max itself, so it is not a separate id. */
+export function strengthSpec(id) {
+  if (id === '1rm') return ONE_RM;
+  const m = /^(\d{1,2})x(\d{1,2})$/.exec(typeof id === 'string' ? id : '');
+  if (!m) return null;
+  const sets = Number(m[1]), reps = Number(m[2]);
+  if (sets < 1 || sets > MAX_SETS || reps < 1 || reps > MAX_REPS || (sets === 1 && reps === 1)) return null;
+  return { id: `${sets}x${reps}`, label: `${sets}×${reps} max`, sets, reps };
+}
+/** The tracked strength bests in display order: 1-rep max first, then by sets, then reps. */
+export const strengthSpecs = (ids) => [...new Set(ids)].map(strengthSpec).filter(Boolean).sort((x, y) => (x.id === '1rm' ? -1 : y.id === '1rm' ? 1 : x.sets - y.sets || x.reps - y.reps));
+/** Offered as quick picks next to the 1-rep max (first-run setup). */
+export const QUICK_STRENGTH = ['3x5', '5x5'];
+
+const ALL_KM = STD_DISTANCES.map((d) => d.km);
+const MI_IDS = ['1mi', '2mi', '10mi', 'half', 'full'], KM_IDS = ['5k', '10k', 'half', 'full'];
+/** The distances tracked by default for a distance unit (#104): miles → 1, 2, 10 mi, half, marathon; km → 5K, 10K, half, marathon. */
+export const unitDistances = (unit) => STD_DISTANCES.filter((d) => (unit === 'km' ? KM_IDS : MI_IDS).includes(d.id)).map((d) => d.km);
+export const DEFAULT_RECORD_PREFS = (unit = 'mi') => ({ strength: ['1rm', '3x5'], distances: unitDistances(unit), times: [] });
 export const MAX_TRACKED = 30;
-/** The profile's record settings, with anything missing or invalid replaced by today's defaults. */
-export function recordPrefs(state) {
-  const def = DEFAULT_RECORD_PREFS();
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const sameList = (a, b) => a.length === b.length && a.every((v, i) => r3(v) === r3(b[i]));
+/**
+ * The profile's record settings, with anything missing or invalid replaced by today's defaults.
+ * `adapt` (default): a distance list that is still an untouched default (the old all-standard list of 1.28 and before, or either unit's
+ * default) is shown as the default for the profile's distance unit, also after the unit is switched (#104). Nothing is stored for that,
+ * so no sync record changes until the person edits the list. `adapt` false (normalize) returns the stored list as it is.
+ */
+export function recordPrefs(state, adapt = true) {
+  const unit = state?.settings?.distanceUnit === 'km' ? 'km' : 'mi';
+  const def = DEFAULT_RECORD_PREFS(unit);
   const r = state?.settings?.workoutRecords;
   if (!r || typeof r !== 'object') return def;
-  const nums = (a, max, fallback) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max).map((v) => Math.round(v * 1000) / 1000))].sort((x, y) => x - y).slice(0, MAX_TRACKED) : fallback);
-  return {
-    strength: Array.isArray(r.strength) ? STRENGTH_BESTS.map((b) => b.id).filter((id) => r.strength.includes(id)) : def.strength,
+  const nums = (a, max, fallback) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max).map(r3))].sort((x, y) => x - y).slice(0, MAX_TRACKED) : fallback);
+  const out = {
+    strength: Array.isArray(r.strength) ? [...new Set(r.strength.filter((id) => strengthSpec(id)))].slice(0, MAX_TRACKED) : def.strength,
     distances: nums(r.distances, 1000, def.distances),
     times: nums(r.times, 24 * 3600, def.times),
   };
+  const untouched = [ALL_KM, unitDistances('mi'), unitDistances('km')].some((l) => sameList(out.distances, [...l].sort((x, y) => x - y)));
+  if (adapt && untouched) out.distances = def.distances;
+  return out;
 }
 /** Record kind id for a tracked distance (km) / time (seconds): standard distances keep their old ids ('5k'). */
 export const distKind = (km) => stdDistanceFor(km)?.id || `d${Math.round(km * 1000)}`;
@@ -287,14 +310,14 @@ export function computeRecords(state, exerciseId) {
 
   if (type === 'strength') {
     const prefs = recordPrefs(state);
-    const specs = STRENGTH_BESTS.filter((b) => prefs.strength.includes(b.id));
+    const specs = strengthSpecs(prefs.strength);
     const best = {}; // id → { v, date }, for the tracked bests
     for (const b of specs) best[b.id] = null;
     // date → { sets: Map(reps threshold → Map(kg rounded to 0.01 → { n, v })), one: max display weight }
     // Sets are grouped by the stored weight in kg (so 225 lb and 102.06 kg combine, 101.25 and 101.5 kg don't);
     // records are still compared in the display unit, so display-unit ties are not records.
     const day = new Map();
-    const THRESH = [...new Set(STRENGTH_BESTS.map((b) => b.reps))];
+    const THRESH = [...new Set(specs.map((b) => b.reps))];
     const qualifying = (d, b) => [...(d.sets.get(b.reps)?.values() || [])].filter((g) => g.n >= b.sets).map((g) => g.v);
     list.forEach((w, i) => {
       const d = day.get(w.date) || { sets: new Map(THRESH.map((r) => [r, new Map()])), one: null };
@@ -323,23 +346,12 @@ export function computeRecords(state, exerciseId) {
         best[b.id] = { v: dv, date: w.date };
       }
     });
-    // Days that qualified as 3×5 (for chart markers).
-    const spec35 = STRENGTH_BESTS.find((b) => b.id === '3x5');
-    const days35 = new Set([...day].filter(([, d]) => qualifying(d, spec35).length).map(([k]) => k));
-    // Most recent 3×5 day and its heaviest qualifying weight (same rule as the record).
-    let latest35 = null;
-    for (const [k, d] of day) {
-      if (latest35 && k <= latest35.date) continue;
-      const q = qualifying(d, spec35);
-      if (q.length) latest35 = { v: Math.max(...q), date: k };
-    }
-    // The progress table always shows 1-rep max and 3×5 (it reads these two), whatever is tracked.
-    const plain = (b) => { let r = null; for (const [k, d] of [...day].sort()) { const q = b.id === '1rm' ? (d.one !== null ? [d.one] : []) : qualifying(d, b); const v = q.length ? Math.max(...q) : null; if (v !== null && (r === null || v > r.v)) r = { v, date: k }; } return r; };
-    const oneRm = best['1rm'] !== undefined ? best['1rm'] : plain(STRENGTH_BESTS[0]);
-    const threeByFive = best['3x5'] !== undefined ? best['3x5'] : plain(spec35);
+    // Days that qualified for any tracked sets × reps best (for chart markers).
+    const setSpecs = specs.filter((b) => b.id !== '1rm');
+    const marks = new Set([...day].filter(([, d]) => setSpecs.some((b) => qualifying(d, b).length)).map(([k]) => k));
     const bests = specs.map((b) => ({ ...b, best: best[b.id] }));
     sortRecords(records);
-    return { records, list, summary: { type, oneRm, threeByFive, bests, days35, latest35 } };
+    return { records, list, summary: { type, bests, oneRm: best['1rm'] ?? null, threeByFive: best['3x5'] ?? null, marks, markLabel: setSpecs.length === 1 ? `${setSpecs[0].sets}×${setSpecs[0].reps} day` : 'Sets × reps day' } };
   }
 
   if (type === 'bodyweight') {
@@ -443,9 +455,9 @@ export function chartSeries(state, exerciseId) {
   if (ex?.type === 'bodyweight') {
     return { primary: { label: 'Reps per day', points: pts((d) => d.reps || null), fmt: (v) => String(Math.round(v)) } };
   }
-  const marks = computeRecords(state, exerciseId).summary.days35;
+  const { marks, markLabel } = computeRecords(state, exerciseId).summary;
   const w = pts((d) => d.weight).map((p) => ({ ...p, mark: marks.has(p.date) }));
-  return { primary: { label: `Top weight (${weightLabel(s.weightUnit)})`, points: w, fmt: (v) => trimNum(v, 1), markLabel: '3×5 day' } };
+  return { primary: { label: `Top weight (${weightLabel(s.weightUnit)})`, points: w, fmt: (v) => trimNum(v, 1), markLabel } };
 }
 
 // ---------- Totals ----------
@@ -488,16 +500,17 @@ export function periodStats(state, today = todayKey()) {
 export const workoutsOn = (state, date) => state.workouts.filter((w) => w.date === date);
 export const hasWorkoutOn = (state, date) => state.workouts.some((w) => w.date === date);
 
-// ---------- Optional workout → habit link (one habit, a multi-select of workout types: #89) ----------
-/** The habit checked off when a matching workout is logged: an active check-off habit (settings.workoutHabit.habitId). */
-export function linkedHabit(state) {
-  const hb = state.habits.find((x) => x.id === state.settings.workoutHabit?.habitId);
-  return hb && !hb.archived && hb.goal.type === 'check' && !hb.bible ? hb : null;
+// ---------- Optional workout → habit links (#89, lines since #106) ----------
+/** A habit that can be linked: an active check-off habit without a reading plan. */
+export const linkable = (hb) => !!hb && !hb.archived && hb.goal.type === 'check' && !hb.bible;
+/** The usable lines of settings.workoutHabit: [{ hb, types }] (a line whose habit is gone, archived or not check-off links nothing). */
+export function linkLines(state) {
+  const lines = Array.isArray(state.settings.workoutHabit) ? state.settings.workoutHabit : [];
+  return lines.map((l) => ({ hb: state.habits.find((x) => x.id === l.habitId), types: l.types })).filter((l) => linkable(l.hb));
 }
-export const linkedHabits = (state) => { const hb = linkedHabit(state); return hb ? [hb] : []; };
+export const linkedHabits = (state) => [...new Map(linkLines(state).map((l) => [l.hb.id, l.hb])).values()];
 
-function matchesFilter(state, w) {
-  const types = state.settings.workoutHabit?.types;
+function matchesTypes(state, w, types) {
   if (!Array.isArray(types) || !types.length) return true; // all types = any workout
   const ex = exerciseById(state, w.exerciseId);
   return types.includes(ex?.type || 'strength');
@@ -505,13 +518,13 @@ function matchesFilter(state, w) {
 
 /**
  * Bring the linked habits in line with the workouts on `date` (mutates state; call inside update()).
- * A matching workout checks each habit and marks the day "auto". When none remains, a habit is
+ * A workout checks every habit whose line includes its type and marks the day "auto". When none remains, a habit is
  * unchecked only if the link checked it. Never touches future days or manual checks.
  */
 export function syncHabitLink(state, date) {
   if (date > todayKey()) return;
-  const has = state.workouts.some((w) => w.date === date && matchesFilter(state, w));
-  for (const hb of linkedHabits(state)) {
+  for (const { hb, types } of linkLines(state)) {
+    const has = state.workouts.some((w) => w.date === date && matchesTypes(state, w, types));
     const logs = (state.logs[hb.id] = state.logs[hb.id] || {});
     const auto = (state.autoHabit[hb.id] = state.autoHabit[hb.id] || {});
     if (has) {

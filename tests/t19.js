@@ -111,7 +111,7 @@ const discPng = (p) => p.evaluate(() => { const c = document.createElement('canv
     assert(g2 >= 3, `G2 item-menu title: ${g2.toFixed(1)}px between image and name`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await go(p, '#settings/all');
-    const seg = await p.evaluate(() => { const s = document.querySelector('#wh-types + .set-checks'); const card = s.closest('.set-card').getBoundingClientRect(); const r = s.getBoundingClientRect(); return { over: r.right - card.right, sw: s.scrollWidth - s.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+    const seg = await p.evaluate(() => { const s = document.querySelector('#wh-lines'); const card = s.closest('.set-card').getBoundingClientRect(); const r = s.getBoundingClientRect(); return { over: r.right - card.right, sw: s.scrollWidth - s.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
     assert(seg.over <= 0 && seg.sw <= 0 && seg.page <= 0, `W1 320 ${dark ? 'dark' : 'light'}: workout types list fits (${JSON.stringify(seg)})`);
     await p.locator('#wh-block').scrollIntoViewIfNeeded();
     await p.screenshot({ path: path.join(__dirname, `l19-settings-${dark ? 'dark' : 'light'}.png`) });

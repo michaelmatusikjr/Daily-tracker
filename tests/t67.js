@@ -29,16 +29,16 @@ const wk = (extra = {}) => base({ exercises, ...extra });
       const kinds = (r) => [...r.records.entries()].map(([id, l]) => id + ':' + l.map((x) => x.kind).join('+')).sort().join(' ');
       return { prefs: st.settings.workoutRecords, sq: kinds(sq), rn: kinds(rn), bests: sq.summary.bests.map((b) => b.id), dist: Object.keys(rn.summary.distances).sort().join() };
     });
-    assert(JSON.stringify(d.prefs.strength) === '["1rm","3x5"]' && d.prefs.distances.length === 7 && d.prefs.times.length === 0, 'A1 default = today’s behaviour (1-rep max, 3×5, the 7 standard distances, no times): ' + JSON.stringify(d.prefs));
+    assert(JSON.stringify(d.prefs.strength) === '["1rm","3x5"]' && d.prefs.distances.length === 5 && d.prefs.times.length === 0, 'A1 default = 1-rep max, 3×5, the miles distances (1.29.0), no times: ' + JSON.stringify(d.prefs));
     assert(d.bests.join() === '1rm,3x5' && !/5x5/.test(d.sq) && /w2:3x5/.test(d.sq) && /w3:1rm/.test(d.sq), 'A2 default strength records unchanged: ' + d.sq);
-    assert(d.dist === '5k' && /r2:5k/.test(d.rn) && !/farthest|t1800/.test(d.rn), 'A3 default cardio records: only the standard distances: ' + d.rn);
+    assert(d.dist === '' && !/5k/.test(d.rn) && !/farthest|t1800/.test(d.rn), 'A3 default cardio records (miles defaults: no 5K): ' + d.rn);
     // Settings page
     await go(p, '#settings/workouts');
     const checked = await p.$$eval('#rec-strength .set-pick', (b) => b.map((x) => x.dataset.best + ':' + x.getAttribute('aria-checked')));
-    assert(checked.join() === '1rm:true,3x3:false,3x5:true,5x5:false,3x8:false,3x10:false', 'A4 strength multi-select: ' + checked.join());
-    await p.click('#rec-strength .set-pick[data-best="5x5"]'); await p.waitForTimeout(300);
-    await p.click('#rec-strength .set-pick[data-best="3x5"]'); await p.waitForTimeout(300);
-    assert(JSON.stringify((await stored(p)).settings.workoutRecords.strength) === '["1rm","5x5"]', 'A5 choosing 5×5 and un-choosing 3×5 is saved');
+    assert(checked.join() === '1rm:true', 'A4 strength: a 1-rep max switch: ' + checked.join());
+    await p.fill('#rec-sets', '5'); await p.fill('#rec-reps', '5'); await p.click('#rec-sets-add'); await p.waitForTimeout(300);
+    await p.click('#rec-strength .rec-chip[data-best="3x5"] button'); await p.waitForTimeout(300);
+    assert(JSON.stringify((await stored(p)).settings.workoutRecords.strength) === '["1rm","5x5"]', 'A5 adding 5×5 and removing 3×5 is saved');
     // Records shown follow the settings
     await go(p, '#exercise/sq');
     const t = await p.textContent('.section:has(.section-title:has-text("Records")) .stat-grid');
@@ -55,14 +55,14 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     assert(/greater than 0/.test(await p.textContent('#rec-dist-block')), 'A10 a bad distance is refused');
     await p.fill('#rec-time', '30'); await p.click('#rec-time-add'); await p.waitForTimeout(300);
     assert(await p.locator('#rec-time-block .rec-chip:has-text("30 min")').count() === 1, 'A11 an added time shows as a chip');
-    await p.click('#rec-dist-block .rec-chip[data-km] [aria-label="Stop tracking 10K"]'); await p.waitForTimeout(300);
+    await p.click('#rec-dist-block .rec-chip[data-km] [aria-label="Stop tracking 2 mi"]'); await p.waitForTimeout(300);
     const w = (await stored(p)).settings.workoutRecords;
-    assert(w.distances.length === 7 && w.times.length === 1 && w.times[0] === 1800 && !w.distances.some((k) => Math.abs(k - 10) < 0.01), 'A12 7 distances (3 mi added, 10K removed), 1 time: ' + JSON.stringify(w));
+    assert(w.distances.length === 5 && w.times.length === 1 && w.times[0] === 1800 && !w.distances.some((k) => Math.abs(k - 3.218688) < 0.01), 'A12 5 distances (3 mi added, 2 mi removed), 1 time: ' + JSON.stringify(w));
     const c = await p.evaluate(async () => { const W = await import('./js/workouts.js'); const S = await import('./js/store.js'); const r = W.computeRecords(S.getState(), 'run'); return { kinds: [...r.records.values()].flat().map((x) => x.kind + '=' + x.value).sort().join(), farthest: Object.values(r.summary.farthest).map((f) => f.dist).join() }; });
-    assert(/d4828=26:00/.test(c.kinds) && /t1800=3\.5 mi/.test(c.kinds) && /5k=29:00/.test(c.kinds), 'A13 custom distance and time records are computed (fastest 3 mi, farthest in 30 min, 5K still there): ' + c.kinds);
+    assert(/d4828=26:00/.test(c.kinds) && /t1800=3\.5 mi/.test(c.kinds) && !/5k/.test(c.kinds), 'A13 custom distance and time records are computed (fastest 3 mi, farthest in 30 min): ' + c.kinds);
     await go(p, '#exercise/run');
     const rt = await p.textContent('.dist-records');
-    assert(rt.includes('3 mi') && rt.includes('5K') && rt.includes('30 min') && rt.includes('3.5 mi') && !rt.includes('10K'), 'A14 the cardio records card follows the settings: ' + rt.replace(/\s+/g, ' '));
+    assert(rt.includes('3 mi') && !rt.includes('5K') && rt.includes('30 min') && rt.includes('3.5 mi'), 'A14 the cardio records card follows the settings: ' + rt.replace(/\s+/g, ' '));
     await ctx.close();
   }
 
@@ -71,25 +71,25 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     const habits = [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { order: 2 }), habit('h3', 'Count', { order: 3, goal: { type: 'count', target: 3, unit: '' } }), habit('h4', 'Bible', { order: 4, bible: { plan: 'canonical', start: TODAY, mode: 'any' } })];
     const { ctx, p } = await open(browser, { data: wk({ habits, settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false, workoutHabit: { habitId: 'h1', filter: 'any' } } }) });
     const wh = (await p.evaluate(async () => (await import('./js/store.js')).getState().settings.workoutHabit));
-    assert(JSON.stringify(wh) === '{"habitId":"h1","types":["strength","bodyweight","cardio"]}', 'B1 the old single habit + filter becomes habitId + types: ' + JSON.stringify(wh));
+    assert(JSON.stringify(wh) === '[{"habitId":"h1","types":["strength","bodyweight","cardio"]}]', 'B1 the old single habit + filter becomes line 1: ' + JSON.stringify(wh));
     await go(p, '#settings/workouts');
-    const boxes = await p.$$eval('#wh-block .set-pick[data-habit]', (b) => b.map((x) => x.dataset.habit + ':' + x.getAttribute('aria-checked')));
-    assert(boxes.join() === ':false,h1:true,h2:false', 'B2 a single pick of check-off habits plus None (not count or plan habits): ' + boxes.join());
-    await p.click('#wh-block .set-pick[data-habit="h2"]'); await p.waitForTimeout(300);
-    assert((await stored(p)).settings.workoutHabit.habitId === 'h2', 'B3 picking another habit replaces the link');
-    await p.click('#wh-block .set-pick[data-habit="h1"]'); await p.waitForTimeout(300);
+    const boxes = await p.$$eval('#wh-habit-0 option', (b) => b.map((x) => x.value + ':' + x.selected));
+    assert(boxes.join() === ':false,h1:true,h2:false', 'B2 the habit dropdown offers check-off habits (not count or plan habits): ' + boxes.join());
+    await p.selectOption('#wh-habit-0', 'h2'); await p.waitForTimeout(300);
+    assert((await stored(p)).settings.workoutHabit[0].habitId === 'h2', 'B3 picking another habit replaces the link');
+    await p.selectOption('#wh-habit-0', 'h1'); await p.waitForTimeout(300);
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.saveWorkout({ date: '2026-11-18', exerciseId: 'run', lines: [], weightUnit: 'lb', time: 1200, distance: 2, distanceUnit: 'mi', note: '' }); });
     let s = await stored(p);
     assert(s.logs.h1?.['2026-11-18'] === 1 && s.autoHabit.h1?.['2026-11-18'] && !s.logs.h2?.['2026-11-18'], 'B4 logging a workout checks the one linked habit');
     // A day checked by hand stays when the link is cleared; the checks the workout made go.
     await p.evaluate(async () => (await import('./js/actions.js')).setHabitValue('h1', '2026-11-17', 1));
-    await p.click('#wh-block .set-pick[data-habit=""]'); await p.waitForTimeout(300);
+    await p.selectOption('#wh-habit-0', ''); await p.waitForTimeout(300);
     s = await stored(p);
-    assert(!s.logs.h1?.['2026-11-18'] && s.logs.h1?.['2026-11-17'] === 1 && s.settings.workoutHabit.habitId === null, 'B5 clearing the link removes only the checks the workout made');
-    await p.evaluate(async () => (await import('./js/actions.js')).setWorkoutHabit('h1'));
+    assert(!s.logs.h1?.['2026-11-18'] && s.logs.h1?.['2026-11-17'] === 1 && s.settings.workoutHabit[0].habitId === null, 'B5 clearing the link removes only the checks the workout made');
+    await p.evaluate(async () => (await import('./js/actions.js')).setWorkoutLineHabit(0, 'h1'));
     await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/actions.js')).deleteWorkout(S.getState().workouts[0].id); });
     await p.evaluate(async () => (await import('./js/actions.js')).setArchived('h1', true));
-    assert((await stored(p)).settings.workoutHabit.habitId === null, 'B7 archiving the linked habit clears the link');
+    assert((await stored(p)).settings.workoutHabit[0].habitId === null, 'B7 archiving the linked habit clears the link');
     await ctx.close();
   }
 
@@ -118,7 +118,9 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'workouts', 'C3 next step: workouts');
     await p.click('.ob-firstrun .segmented button:has-text("kg")'); await p.click('.ob-firstrun .segmented button:has-text("km")');
     await p.click('.ob-firstrun .set-pick[data-best="5x5"]'); await p.click('#fr-next'); await p.waitForTimeout(250);
-    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'week', 'C4 next step: week start');
+    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'weather', 'C4 next step: weather (1.29.0)');
+    await p.click('#fr-next'); await p.waitForTimeout(250);
+    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'week', 'C4b then week start');
     await p.click('.ob-firstrun .segmented button:has-text("Sunday")'); await p.click('#fr-next'); await p.waitForTimeout(250);
     assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'look' && await p.textContent('#fr-next') === 'Done', 'C5 last step: appearance, with Done');
     await p.click('.ob-firstrun .segmented button:has-text("Dark")'); await p.click('.ob-firstrun .swatch[aria-label="Teal"]');
@@ -142,7 +144,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
   {
     const { ctx, p } = await fresh(true);
     await deviceOnly(p);
-    for (let i = 0; i < 3; i++) { await p.click('#fr-skip-step'); await p.waitForTimeout(200); }
+    for (let i = 0; i < 4; i++) { await p.click('#fr-skip-step'); await p.waitForTimeout(200); }
     assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'look', 'C10 every step can be skipped on its own');
     await p.click('#fr-next'); await p.waitForTimeout(500);
     assert(await p.locator('.onboarding:not(.ob-firstrun)').count() === 1, 'C11 …and the last one finishes the form');
