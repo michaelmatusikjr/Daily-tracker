@@ -190,7 +190,7 @@ export function flatten(pid, meta, s) {
   for (const [hid, days] of Object.entries(s.autoHabit || {})) for (const d of Object.keys(days || {})) m.set(`${pid}/auto/${hid}/${d}`, true);
   for (const [d, e] of Object.entries(s.journal || {})) m.set(`${pid}/journal/${d}`, e);
   for (const [d, e] of Object.entries(s.sleep || {})) m.set(`${pid}/sleep/${d}`, e);
-  // Bible plan ticks (#100): one record per run and plan day. The current run's ticks are under its run id (habit.bible.run), ended runs'
+  // Bible plan ticks (#101): one record per run and plan day. The current run's ticks are under its run id (habit.bible.run), ended runs'
   // under theirs, so ending, starting or picking up a run never rewrites a tick record (only the habit record changes).
   const runOf = new Map((s.habits || []).map((x) => [x.id, x.bible?.run || 'r0']));
   for (const [hid, days] of Object.entries(s.bible || {})) for (const [n, v] of Object.entries(days || {})) m.set(`${pid}/btick/${hid}/${runOf.get(hid) || 'r0'}/${n}`, v);
@@ -221,8 +221,8 @@ export function parseKey(k) {
 }
 
 /**
- * Bible plan ticks before plan runs (#100): apps with schema 11–12 write `<pid>/bible/<hid>/<day>`. They know no runs, so their ticks are
- * the run that existed before 1.26.0, 'r0' (the migration gives that id to every habit's plan then). Such a record is read as
+ * Bible plan ticks before plan runs (#101): apps with schema 11–12 write `<pid>/bible/<hid>/<day>`. They know no runs, so their ticks are
+ * the run that existed before 1.27.0, 'r0' (the migration gives that id to every habit's plan then). Such a record is read as
  * `<pid>/btick/<hid>/r0/<day>` (latest edit wins across both keys); this app's shadow entries for the old key are renamed the same way.
  */
 function legacyBibleAlias(p) {
@@ -310,7 +310,7 @@ function emptyBase() {
 }
 
 /**
- * A habit record from a schema 11–12 app (no plan runs) over this device's habit (#100): it knows only run 'r0', so the local run id,
+ * A habit record from a schema 11–12 app (no plan runs) over this device's habit (#101): it knows only run 'r0', so the local run id,
  * `from`, `firstStart` (when the plan is the same) and the ended runs are kept instead of being dropped.
  */
 export function keepLocalRuns(local, v) {
@@ -327,7 +327,7 @@ export function keepLocalRuns(local, v) {
 /** Apply validated records ({ p, v }) to a copy of state s. Returns the normalized result. */
 function applyRecords(s, recs) {
   const next = JSON.parse(JSON.stringify(s));
-  // Bible ticks by run (#100): label this device's ticks with the runs they belong to now (before any habit record moves a habit to
+  // Bible ticks by run (#101): label this device's ticks with the runs they belong to now (before any habit record moves a habit to
   // another run), apply the tick records by run, and let normalize() put the habit's current run (after the records) in `bible`.
   let ticks = null;
   if (recs.some((r) => r.p.kind === 'btick' || r.p.kind === 'habit')) {
@@ -714,7 +714,7 @@ function preMigHashes(pid) {
   return m;
 }
 /**
- * A habit record that differs from its shadow only by what the schema 12 → 13 migration adds (#100): `bible.run` 'r0' (and no other run
+ * A habit record that differs from its shadow only by what the schema 12 → 13 migration adds (#101): `bible.run` 'r0' (and no other run
  * fields, no ended runs) or a Past plans entry for 1.24–1.25 leftover ticks (run 'r0', plan unknown). Such a change is not an edit: it
  * keeps the shadow's time, so a newer run change from another device wins over a device that upgrades late.
  */
@@ -853,7 +853,7 @@ async function decryptAll(my, token, keys, records, full) {
     if (!val.ok) { console.warn('Sync: skipped a record that failed validation', p.kind); skipped++; continue; }
     let k = rec.k;
     if (p.kind === 'bible') {
-      // A plan-tick record from a schema 11–12 app = run 'r0' (#100); this app never writes one (any newer one is ignored).
+      // A plan-tick record from a schema 11–12 app = run 'r0' (#101); this app never writes one (any newer one is ignored).
       if (Number.isInteger(rec.sv) && rec.sv >= 13) continue;
       ({ k, p } = legacyBibleAlias(p));
     }

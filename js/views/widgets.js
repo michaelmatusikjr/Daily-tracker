@@ -28,7 +28,7 @@ export function habitControl(hb, k, { big = false } = {}) {
   const style = { '--c': hb.color };
   const future = k > todayKey();
   // A Bible reading-plan habit (#75): a plan button instead of the circle; ticking the passages completes the day.
-  if (planOn(hb, k, st.bible[hb.id])) { // before the plan's start date (and after it is finished, #100) it is a plain check-off habit
+  if (planOn(hb, k, st.bible[hb.id])) { // before the plan's start date (and after it is finished, #101) it is a plain check-off habit
     return h(`button.bible-btn${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
       type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-label': `${hb.name}: open the reading plan${done ? ' (done)' : ''}`,
       onclick: () => ctx.openBiblePlan?.(hb.id, k),

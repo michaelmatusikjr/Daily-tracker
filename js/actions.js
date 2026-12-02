@@ -509,7 +509,7 @@ export function saveHabit(data) {
   update((s) => {
     const existing = id && s.habits.find((x) => x.id === id);
     if (existing) {
-      // Plan removed (#100): the run ends and goes to the habit's past plans with its ticks (never loose ticks a new plan would re-use).
+      // Plan removed (#101): the run ends and goes to the habit's past plans with its ticks (never loose ticks a new plan would re-use).
       if (existing.bible && data.bible === undefined) archiveRun(s, existing, todayKey());
       Object.assign(existing, data, { updatedAt: Date.now() });
       if (data.warn === undefined) delete existing.warn; // "follow the default"
@@ -657,7 +657,7 @@ export function deleteSleep(k) {
 /**
  * Keep the habit's log in step with the plan ticks on the calendar days `touched`: a day counts as done per the habit's mode (any
  * passage / the day's readings). Only those days change, so other logged days (from before the plan, or an earlier run) stay; a day
- * an ended run ticked is never cleared (#100).
+ * an ended run ticked is never cleared (#101).
  */
 function syncBibleLog(s, hid, touched = []) {
   const hb = s.habits.find((x) => x.id === hid);
@@ -691,7 +691,7 @@ export function toggleBibleReading(hid, n, idx, k) {
   const prog = st.bible[hid] || {};
   const next = toggleReading(prog, hb.bible.plan, n, idx, k);
   if (next === prog) return;
-  // Only the days this plan day's ticks are on can change (#100: other days, e.g. a picked-up run's old days, stay as logged).
+  // Only the days this plan day's ticks are on can change (#101: other days, e.g. a picked-up run's old days, stay as logged).
   const touched = [...(Array.isArray(prog[n]) ? prog[n] : []), ...(next[n] || [])].filter(Boolean);
   update((s) => {
     if (Object.keys(next).length) s.bible[hid] = next; else delete s.bible[hid];
@@ -702,7 +702,7 @@ export function toggleBibleReading(hid, n, idx, k) {
 }
 
 /**
- * Move a habit's current plan run (if any) to its past plans (#100): the run's meta goes to `bibleHistory`, its ticks to
+ * Move a habit's current plan run (if any) to its past plans (#101): the run's meta goes to `bibleHistory`, its ticks to
  * `bibleRuns[hid][run]`; the habit becomes a plain habit. Logs are not touched. Runs inside update().
  */
 function archiveRun(s, x, k) {
@@ -770,7 +770,7 @@ function restorePlan(hid, snap, keys = ['bible', 'bibleHistory', 'goal', 'target
 }
 
 /**
- * Start a reading plan on a habit (#100; also #91 "Add a reading plan"). A current run is ended first (kept in Past plans). With
+ * Start a reading plan on a habit (#101; also #91 "Add a reading plan"). A current run is ended first (kept in Past plans). With
  * `resume` = the id of an ended run, that run comes back with its ticks and its start date moved so its first unread day is due on the
  * chosen start date (`from` keeps the habit plain until then); else a fresh run starts. The habit becomes check-off and leaves the
  * workout link (as before). Logs are not rewritten: days logged by any run stay as they are. Undo puts everything back.
@@ -820,7 +820,7 @@ export function startBiblePlan(hid, b, { resume = null, quiet = false } = {}) {
   return getState().habits.find((x) => x.id === hid)?.bible || null;
 }
 
-/** End the habit's current plan (#100): it moves to Past plans with its ticks, the habit becomes a plain check-off habit. With Undo. */
+/** End the habit's current plan (#101): it moves to Past plans with its ticks, the habit becomes a plain check-off habit. With Undo. */
 export function endBiblePlan(hid, { quiet = false } = {}) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
@@ -835,7 +835,7 @@ export function endBiblePlan(hid, { quiet = false } = {}) {
 
 /**
  * Change the current plan's settings (plan, start date, what counts as done). The ticks stay; the log follows the new mode. A habit with
- * no plan starts one; a different plan while the current one has ticks starts a new run (the current one is kept in Past plans, #100).
+ * no plan starts one; a different plan while the current one has ticks starts a new run (the current one is kept in Past plans, #101).
  */
 export function saveBibleSettings(hid, { plan, start, mode }) {
   const st = getState();

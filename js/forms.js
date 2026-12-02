@@ -730,7 +730,7 @@ export function openHabitForm(habit) {
     if (!isNew) data.id = habit.id;
     const curBible = isNew ? null : getState().habits.find((x) => x.id === habit.id)?.bible;
     if (keepBible && curBible) { data.bible = curBible; data.goal = { type: 'check', target: 1, unit: '' }; data.targets = undefined; }
-    // Remove plan (#100): the plan ends (kept in Past plans with its ticks, with Undo), like "End this plan".
+    // Remove plan (#101): the plan ends (kept in Past plans with its ticks, with Undo), like "End this plan".
     if (!isNew && !keepBible && curBible) endBiblePlan(habit.id);
     const savedId = saveHabit(data);
     if (!isNew && keepBible && pendingPlan && !curBible) beginBiblePlan(habit.id, pendingPlan);

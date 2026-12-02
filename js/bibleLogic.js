@@ -98,7 +98,7 @@ export function planStatus(bible, prog, k) {
     onTimeEnd, endDate: finished ? onTimeEnd : addDays(onTimeEnd, delta),
   };
 }
-/** The calendar day a finished plan was finished (the day its last plan day was completed), or null while it isn't finished (#100). */
+/** The calendar day a finished plan was finished (the day its last plan day was completed), or null while it isn't finished (#101). */
 export function finishedOn(prog, planId) {
   const len = planLength(planId);
   let last = null;
@@ -106,8 +106,8 @@ export function finishedOn(prog, planId) {
   return last;
 }
 /**
- * A plan habit is a plain habit before its plan's start date (or `from`, the day a picked-up plan comes back, #100) and from the day
- * after its plan was finished (#100); in between the plan button replaces its circle. `prog` = the current run's ticks.
+ * A plan habit is a plain habit before its plan's start date (or `from`, the day a picked-up plan comes back, #101) and from the day
+ * after its plan was finished (#101); in between the plan button replaces its circle. `prog` = the current run's ticks.
  */
 export const planOn = (hb, k, prog = null) => {
   if (!hb?.bible || k < (hb.bible.from || hb.bible.start)) return false;
@@ -116,7 +116,7 @@ export const planOn = (hb, k, prog = null) => {
   return !fin || k <= fin;
 };
 
-// ---------- Plan runs (#100) ----------
+// ---------- Plan runs (#101) ----------
 // Each plan a habit has run is a run: the current one is `habit.bible` ({ plan, start, mode, run }) with its ticks in `state.bible[hid]`;
 // ended ones are listed in `habit.bibleHistory` ({ run, plan, start, mode, end, finished }) with their ticks in `state.bibleRuns[hid][run]`.
 /** Pick up an ended run on `chosen`: the start date moves so that its first unread plan day (`cursor`) is due on `chosen`. */
@@ -137,7 +137,7 @@ export function expandRun(days, planId) {
   return out;
 }
 /**
- * Starting plan `planId` on habit `hb` (#100): the ended run to offer picking up, as { run, cursor, len, unknown }, or null for a fresh run.
+ * Starting plan `planId` on habit `hb` (#101): the ended run to offer picking up, as { run, cursor, len, unknown }, or null for a fresh run.
  * Only the most recent run of that plan counts, and only when it isn't finished and has ticks. The habit's current run (being ended
  * now) is the most recent of all. With no run of that plan, the most recent run whose plan isn't known (1.24–1.25 leftover ticks) is
  * offered (`unknown: true`: its ticks are read with `planId`).
@@ -161,7 +161,7 @@ export function resumeCandidate(hb, runs, planId) {
 }
 /**
  * The calendar days the habit's ended runs counted as done (each by its own plan and mode); for a run whose plan isn't known (or that
- * has no history entry) every day it has a tick on. Syncing the log for the current run never clears these (#100).
+ * has no history entry) every day it has a tick on. Syncing the log for the current run never clears these (#101).
  */
 export function oldRunDates(runs, history = []) {
   const out = new Set();

@@ -70,7 +70,7 @@ export function renderHabitDetail(id) {
   root.append(monthCalendar(hb));
 
   root.append(h('section.detail-actions',
-    // A Bible-looking habit (or one that had a plan) without a plan can get one (#91); a finished plan offers a new one (#100).
+    // A Bible-looking habit (or one that had a plan) without a plan can get one (#91); a finished plan offers a new one (#101).
     !hb.archived && (!hb.bible ? looksLikeBibleReading(hb.name) || hb.bibleHistory?.length : finishedOn(getState().bible[hb.id] || {}, hb.bible.plan))
       ? h('button.btn.secondary', { type: 'button', id: 'bible-add-plan', onclick: () => openNewPlan(hb.id) }, icon('book', { size: 18 }), hb.bible ? 'Start a new reading plan' : 'Add a reading plan') : null,
     h('button.btn.secondary', { type: 'button', onclick: () => setArchived(hb.id, !hb.archived) }, icon('archive', { size: 18 }), hb.archived ? 'Restore habit' : 'Archive habit'),

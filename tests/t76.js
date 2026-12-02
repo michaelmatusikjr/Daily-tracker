@@ -1,4 +1,4 @@
-// v1.26.0 (#100): Bible plan runs. Finish → Start a new plan; a plain habit from the day after finishing; End this plan (confirm, Undo,
+// v1.27.0 (#101): Bible plan runs. Finish → Start a new plan; a plain habit from the day after finishing; End this plan (confirm, Undo,
 // history kept, setup offered); Remove plan in the form; pick up vs start over (start-date shift); a finished run of the same plan starts
 // fresh; old days' logs never change; Past plans; migration from schema 12; import validation; sync records (+ a Miniflare round trip).
 // Phone size, fixed clock (Wed Nov 18 2026).
@@ -284,7 +284,7 @@ const clickText = (p, t) => p.locator(`.sheet button:has-text("${t}")`).last().c
   // ===== G. Sync round trip (real Worker in Miniflare): runs and ticks reach the other device; old-key shadow entries are renamed =====
   if (!fs.existsSync(SERVER_DIR + '/node_modules/miniflare')) { console.log('FAIL: G needs `cd server && npm ci`'); process.exitCode = 1; }
   else await syncRoundTrip();
-  finish('t75');
+  finish('t76');
 })();
 
 async function syncRoundTrip() {

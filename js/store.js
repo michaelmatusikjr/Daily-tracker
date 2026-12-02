@@ -5,7 +5,7 @@ import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
-export const APP_VERSION = '1.26.0';
+export const APP_VERSION = '1.27.0';
 export const SCHEMA_VERSION = 13;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
@@ -123,7 +123,7 @@ export function defaultState() {
     journal: {},
     sleep: {}, // { [date]: { rating, asleep, woke, wakeups } } (#53)
     bible: {}, // { [habitId]: { [planDay]: [date|null per reading] } } (#75): the ticks of each habit's current plan run
-    bibleRuns: {}, // { [habitId]: { [runId]: { [planDay]: [...] } } } (#100): the ticks of ended plan runs (listed in habit.bibleHistory)
+    bibleRuns: {}, // { [habitId]: { [runId]: { [planDay]: [...] } } } (#101): the ticks of ended plan runs (listed in habit.bibleHistory)
     exercises: [],
     workouts: [],
     autoHabit: {}, // { [habitId]: { [date]: true } } days checked by the workout link
@@ -186,7 +186,7 @@ const migrations = {
     }
     return { ...data, bible };
   },
-  // v12 → v13 (1.26.0, #100): Bible plan runs. `habit.bible` gets the id of its run (`run`; the run that existed before is 'r0'),
+  // v12 → v13 (1.27.0, #101): Bible plan runs. `habit.bible` gets the id of its run (`run`; the run that existed before is 'r0'),
   // ended runs are listed in `habit.bibleHistory` with their ticks in `bibleRuns`. Ticks a plan-less habit kept (1.24–1.25 "Remove plan")
   // move to `bibleRuns[hid].r0` (an ended run with no plan known). normalize() does all of this (idempotent), so backups and sync
   // records from older versions go through the same path; the bump makes older apps (which would see an ended run's ticks as the
@@ -279,12 +279,12 @@ function habitTimes(hb, goal) {
   return ts.slice(0, n); // the target went down: the extra times are dropped
 }
 
-/** A plan run id (#100): 'r0' is the run that existed before 1.26.0; new runs get 'r' + uid(). */
+/** A plan run id (#101): 'r0' is the run that existed before 1.27.0; new runs get 'r' + uid(). */
 export const RUN_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const isRun = (v) => typeof v === 'string' && RUN_RE.test(v);
 /**
  * { plan, start, mode, run, from? } of a Bible-plan habit, or null when it isn't a valid one (the habit then stays a plain habit).
- * `run` = the current run's id (#100; 'r0' when missing: data from before 1.26.0). `from` = the day the plan button comes back for a
+ * `run` = the current run's id (#101; 'r0' when missing: data from before 1.27.0). `from` = the day the plan button comes back for a
  * picked-up run whose start date was moved back (only kept when after `start`). `firstStart` = a picked-up run's original start date
  * (shown in Past plans if it ends again).
  */
@@ -297,7 +297,7 @@ export function normBible(b) {
   };
 }
 /**
- * The ended plan runs of a habit (#100): [{ run, plan, start, mode, end, finished }], oldest first, one per run id, never the current run.
+ * The ended plan runs of a habit (#101): [{ run, plan, start, mode, end, finished }], oldest first, one per run id, never the current run.
  * `plan: null` = ticks whose plan isn't known (1.24–1.25 leftovers, or ticks that arrived without their run's entry): "Earlier plan".
  */
 export function normBibleHistory(list, curRun = null) {
@@ -363,7 +363,7 @@ function normBibleProgress(data, runsIn, habits) {
 }
 
 /**
- * Every ended run with ticks is listed in its habit's Past plans (#100): a run with no history entry (1.24–1.25 leftover ticks, or a run
+ * Every ended run with ticks is listed in its habit's Past plans (#101): a run with no history entry (1.24–1.25 leftover ticks, or a run
  * whose entry was lost) gets one with an unknown plan ("Earlier plan"), dated by its ticks, at the start of the list. Idempotent.
  */
 function listOrphanRuns(out) {
@@ -436,7 +436,7 @@ function normHabit(hb, i) {
     ...((TIME_RE.test(hb.target) || habitTimes(hb, goal)) && Number.isInteger(hb.warn) && hb.warn >= 0 && hb.warn <= 1439 ? { warn: hb.warn } : {}),
     // Bible reading-plan habit (#75): a plan button instead of the circle. `mode` = what counts as done for the day.
     ...(normBible(hb.bible) ? { bible: normBible(hb.bible) } : {}),
-    // Ended reading-plan runs (#100), oldest first.
+    // Ended reading-plan runs (#101), oldest first.
     ...(() => { const l = normBibleHistory(hb.bibleHistory, normBible(hb.bible)?.run); return l.length ? { bibleHistory: l } : {}; })(),
     archived: !!hb.archived,
     order: Number.isFinite(hb.order) ? hb.order : i,

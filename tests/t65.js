@@ -142,7 +142,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     assert(await p.locator('#bible-form-settings').count() === 1, 'E3 the habit form has a Reading plan row');
     await p.click('#bible-form-remove'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(600);
     const s = await stored(p);
-    assert(!s.habits.find((x) => x.id === 'hb').bible && !s.bible.hb && s.bibleRuns.hb?.r0 && await row(p).locator('.habit-check').count() === 1, 'E4 plan removed: a plain habit again; the ticks are kept with the ended run (1.26.0, #100)');
+    assert(!s.habits.find((x) => x.id === 'hb').bible && !s.bible.hb && s.bibleRuns.hb?.r0 && await row(p).locator('.habit-check').count() === 1, 'E4 plan removed: a plain habit again; the ticks are kept with the ended run (1.27.0, #101)');
     await ctx.close();
   }
   {
@@ -243,7 +243,7 @@ const closeSheet = async (p) => { await p.click('.sheet.bible-plan #bible-done')
     const prog = {}; for (let n = 1; n <= 90; n++) prog[n] = new Array(20).fill(YEST); // a day has at most 18 chapter rows; extra entries are ignored
     prog[200] = [YEST]; // a tick from a longer plan: kept, not shown
     const { ctx, p } = await open(browser, { data: seed(bibleHabit({ bible: { plan: 'days90', start: '2026-09-01', mode: 'plan' } }), { bible: { hb: prog }, logs: { hb: { [YEST]: 1 } } }) });
-    // 1.26.0 (#100): finished yesterday, so today the habit is a plain check-off habit; the plan sheet still shows the finish day.
+    // 1.27.0 (#101): finished yesterday, so today the habit is a plain check-off habit; the plan sheet still shows the finish day.
     assert(await row(p).locator('.bible-btn').count() === 0 && await row(p).locator('.habit-check').count() === 1, 'I1b the day after finishing: a plain circle');
     await p.evaluate(async (k) => (await import('./js/biblePlan.js')).openBiblePlan('hb', k), YEST); await p.waitForTimeout(450);
     const meta = await p.textContent('.bible-meta');
