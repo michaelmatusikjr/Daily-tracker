@@ -2101,3 +2101,56 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .wh-types span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wh-add { margin-top: var(--s2); align-self: flex-start; }
 @media (max-width: 400px) { .wh-line-body { grid-template-columns: 1fr; } }
+
+/* ---------- 1.30.0: Stats tab (#103) ---------- */
+.stat-grid.tiles-3 { grid-template-columns: repeat(3, 1fr); }
+.stat-grid.tiles-2 { grid-template-columns: repeat(2, 1fr); }
+.stat-grid.tiles-3 > :last-child, .stat-grid.tiles-2 > :last-child { grid-column: auto; }
+.stat-tile { text-align: left; cursor: pointer; font: inherit; color: inherit; width: 100%; }
+.stat-tile:active { transform: scale(.97); }
+.stat-tile .stat-sub { white-space: normal; }
+.stats-overview .hint-line { margin-top: 0; }
+.insights { padding: var(--s4); margin-bottom: var(--s4); overflow: hidden; touch-action: pan-y; }
+.insight-stage { display: grid; }
+.insight { grid-area: 1 / 1; display: flex; gap: var(--s3); align-items: flex-start; transition: opacity .28s var(--ease), transform .28s var(--ease); }
+.insight[data-pos="now"] { opacity: 1; transform: none; }
+.insight[data-pos="before"] { opacity: 0; transform: translateX(-28px); visibility: hidden; transition: opacity .28s var(--ease), transform .28s var(--ease), visibility 0s .28s; }
+.insight[data-pos="after"] { opacity: 0; transform: translateX(28px); visibility: hidden; transition: opacity .28s var(--ease), transform .28s var(--ease), visibility 0s .28s; }
+.insight-ic { font-size: 26px; line-height: 1; flex: none; }
+.insight-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.insight-title { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+.insight-text { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.insight-dots { display: flex; justify-content: center; gap: 4px; margin-top: var(--s3); }
+.insight-dot { width: 24px; height: 24px; border: 0; background: none; padding: 0; display: grid; place-items: center; cursor: pointer; }
+.insight-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong, var(--text-3)); opacity: .5; transition: width .2s, opacity .2s; }
+.insight-dot[aria-current="true"]::before { width: 18px; border-radius: 4px; background: var(--accent); opacity: 1; }
+.insights-empty { margin-bottom: var(--s4); }
+.grid-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
+.hg-row { min-width: 0; }
+.hg-grid { display: flex; gap: 3px; margin-top: 6px; }
+.hg-week { display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; flex: 1; min-width: 0; }
+.hg-cell { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--surface-3); }
+.hg-done { background: var(--c, var(--accent)); }
+.hg-miss { background: color-mix(in srgb, var(--c, var(--accent)) 16%, var(--surface-3)); }
+.hg-off { background: var(--surface-2); }
+.hg-future, .hg-before { background: transparent; border: 1px dashed var(--border); }
+.more-stats { margin: var(--s3) 0 var(--s4); }
+.ex-open { margin-top: var(--s2); display: inline-flex; text-decoration: none; }
+.js-bar { border: 0; padding: 0; cursor: pointer; }
+.js-detail { margin: 0; min-height: 1.3em; }
+.sleep-insight { padding: var(--s4); }
+.sleep-insight p { margin: 4px 0 0; }
+.snip-stats { display: flex; flex-direction: column; gap: var(--s3); width: 100%; max-width: 280px; margin: 0 auto; }
+.snip-stats .snip-seg { display: flex; gap: 4px; font-size: 12px; font-weight: 650; }
+.snip-stats .snip-seg span { flex: 1; text-align: center; padding: 5px 0; border-radius: 8px; background: var(--surface-3); color: var(--text-2); }
+.snip-stats .snip-seg span.on { background: var(--accent); color: var(--on-accent); }
+.snip-stats .snip-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.snip-stats .snip-tile { background: var(--surface); border: 1px solid var(--card-border); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.snip-stats .snip-tile b { font-size: 18px; }
+.snip-stats .snip-tile small { font-size: 10px; color: var(--text-2); }
+.wn-card.active .snip-stats .snip-tile.grow { animation: snipStatPop 3s ease-in-out infinite; }
+@keyframes snipStatPop { 0%, 12%, 100% { transform: scale(1); } 22% { transform: scale(1.06); } 34% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .insight, .insight[data-pos] { transition: none !important; }
+  .wn-card.active .snip-stats .snip-tile.grow { animation: none; }
+}

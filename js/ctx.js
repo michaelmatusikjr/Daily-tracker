@@ -6,15 +6,14 @@ export const ctx = {
     date: todayKey(),
     calMonth: monthStart(todayKey()),
     calOpen: false,       // Today's pull-down month calendar
-    statsMonth: null,
-    statsRange: 'month',  // Stats screen: 'month' | 'all'
+    statsSection: 'overview', // Stats tab: 'overview' | 'habits' | 'workouts' | 'journal'
+    statsMore: false,     // Stats › Workouts: "More stats" open
+    statsEx: null,        // Stats › Workouts: exercise on the progress chart
+    insightIdx: 0,        // Stats › Habits: insight carousel position
     detailMonth: null,
     habitsReorder: false,
     showArchived: false,
-    habitsTab: 'active', // 'active' | 'stats'
-    workoutsTab: 'workouts', // 'workouts' | 'stats'
     journalQuery: '',
-    journalTab: 'entries', // 'entries' | 'stats'
     workoutFilter: 'all',
     workoutDays: 30,
     exChart: 'primary',

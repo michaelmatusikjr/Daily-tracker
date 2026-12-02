@@ -22,8 +22,8 @@ const openReal = (browser, data, hash = '') => open(browser, { data, clock: fals
     const sl = await p.evaluate(async () => (await import('./js/store.js')).getState().settings.sleep);
     assert(sl.on === false && sl.askTime === '06:00' && sl.sleepReminder.on === false && sl.journalReminder.on === false, 'A2 defaults: off, 6:00 AM, both reminders off: ' + JSON.stringify(sl));
     await go(p, '#journal');
-    assert(await p.locator('#journal-tab-entries').count() === 1 && await p.locator('#journal-tab-stats').count() === 1, 'A3 the Journal tab has Entries and Stats');
-    await p.click('#journal-tab-stats'); await p.waitForTimeout(500);
+    assert(await p.locator('#nav a[href="#stats"]').count() === 1 && await p.locator('[role=tablist]').count() === 0, 'A3 Journal has no sub-tabs; sleep and journaling stats live in the Stats tab');
+    await go(p, '#stats'); await p.click('#st-tab-journal'); await p.waitForTimeout(500);
     assert(await p.locator('#sleep-off').count() === 1 && (await p.textContent('#journal-card')).includes('Current streak'), 'A4 Stats: sleep is off (with a way to the settings), journaling stats are there');
     await ctx.close();
   }
@@ -129,8 +129,7 @@ const openReal = (browser, data, hash = '') => open(browser, { data, clock: fals
     for (let i = 0; i < 4; i++) journal[daysAgo(i)] = { note: 'Entry ' + i };
     journal[daysAgo(6)] = { note: 'Old' }; journal[daysAgo(7)] = { note: 'Old 2' }; journal[daysAgo(8)] = { note: 'Old 3' }; journal[daysAgo(9)] = { note: 'Old 4' }; journal[daysAgo(10)] = { note: 'Old 5' };
     const { ctx, p } = await openReal(browser, seed({ sleep, journal }, on({ askTime: '23:59' })));
-    await go(p, '#journal');
-    await p.click('#journal-tab-stats'); await p.waitForTimeout(500);
+    await go(p, '#stats'); await p.click('#st-tab-journal'); await p.waitForTimeout(500);
     assert(await p.locator('.js-bar').count() === 14, 'D1 14 bars for the last 14 days');
     const heights = await p.$$eval('.js-bar', (b) => b.map((x) => x.style.height));
     assert(heights[13] === '0%' && heights[12] === '80%' && heights.filter((x) => x === '0%').length >= 7, 'D2 a bar per rating; a gap (not recorded) is empty: ' + heights.join(','));
@@ -142,7 +141,7 @@ const openReal = (browser, data, hash = '') => open(browser, { data, clock: fals
     assert(await p.locator(SHEET).count() === 1 && await p.locator('#sleep-later').count() === 0, 'D6 “Record last night’s sleep” opens the editor (no Later / Skip)');
     await p.click('.sleep-rate[data-rating="5"]'); await p.click('#sleep-save'); await p.waitForTimeout(500);
     assert((await stored(p)).sleep[TODAY].rating === 5, 'D7 recorded from the stats page');
-    await p.click('#journal-tab-entries'); await p.waitForTimeout(500);
+    await go(p, '#journal'); await p.waitForTimeout(500);
     assert(await p.locator('.journal-item').count() === 9, 'D8 Entries tab lists the journal entries (9)');
     await ctx.close();
   }

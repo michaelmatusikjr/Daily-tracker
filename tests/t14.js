@@ -136,8 +136,8 @@ await (async () => {
     const rows = await q.$$eval('.dist-table tbody tr', (e) => e.map((x) => x.textContent));
     assert(rows.length === 1 && rows[0].startsWith('5K24:50') && rows[0].includes('/mi'), 'U6 Cardio table: qualifying distances with time, pace, date');
     assert((await q.textContent('.dist-records')).includes('Log a 1 mi (1.6 km) to set a record'), 'U6 muted hint for a missing distance');
-    await go(q, '#workouts'); await q.click('[role=tab]:has-text("Stats")'); await q.waitForTimeout(250);
-    assert((await q.textContent('.view-workouts')).includes('Fastest 5K: 24:50') && (await q.textContent('.split-legend')).includes('Bodyweight'), 'U7 Stats: recent records + three-way split');
+    await go(q, '#stats'); await q.click('#st-tab-workouts'); await q.waitForTimeout(250); await q.click('#more-stats'); await q.waitForTimeout(250);
+    assert((await q.textContent('.view-stats')).includes('Fastest 5K: 24:50') && (await q.textContent('.split-legend')).includes('Bodyweight'), 'U7 Stats: recent records + three-way split');
     await c2.close();
   }
 
@@ -199,7 +199,7 @@ await (async () => {
       if (!(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))) { ok = false; console.log('  overflow', width, h); }
       if (width === 320 && h !== '#settings/all') await q.screenshot({ path: `${__dirname}/l14-${h.replace(/\W/g, '')}-${dark ? 'dark' : 'light'}.png`, fullPage: true });
     }
-    await go(q, '#workouts'); await q.click('[role=tab]:has-text("Stats")'); await q.waitForTimeout(250);
+    await go(q, '#stats'); await q.click('#st-tab-workouts'); await q.waitForTimeout(250);
     if (!(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))) { ok = false; console.log('  overflow', width, 'workouts stats'); }
     assert(ok, `L ${width}${dark ? ' dark' : ''}: no horizontal overflow`);
     await c4.close();
@@ -304,14 +304,14 @@ await (async () => {
   for (const [width, dark] of [[320, false], [320, true], [390, false], [390, true]]) {
     const hist = [W('w1', '2026-11-03', 'sq', { lines: [L(225, 3, 5)] }), W('w3', '2026-11-05', 'run', { distance: 3.1, time: 1500 }), W('w5', '2026-11-12', 'pu', { lines: [L(null, 3, 20)] })];
     const { ctx: c4, p: q } = await open(browser, { workouts: hist, width, dark });
-    await go(q, '#workouts'); await q.click('[role=tab]:has-text("Stats")'); await q.waitForTimeout(250);
+    await go(q, '#stats'); await q.click('#st-tab-workouts'); await q.waitForTimeout(250); await q.click('#more-stats'); await q.waitForTimeout(250);
     const cols = await q.$$eval('.split-bar > *', (e) => e.map((x) => getComputedStyle(x).backgroundColor));
     assert(cols.length === 3 && new Set(cols).size === 3, `P4c ${width}${dark ? ' dark' : ''} three distinct split colours ${cols.join(' ')}`);
-    await go(q, '#workouts'); await q.click('[role=tab]:has-text("Workouts")'); await q.waitForTimeout(250);
+    await go(q, '#workouts'); await q.waitForTimeout(250);
     const vis = await q.evaluate(() => { const b = [...document.querySelectorAll('.filter-chip')].find((x) => x.textContent.trim() === 'Cardio').getBoundingClientRect(); return b.right <= document.documentElement.clientWidth && b.width > 0; });
     assert(vis, `P4d ${width}${dark ? ' dark' : ''} "Cardio" chip fully visible`);
     assert(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `P4d ${width} no page overflow`);
-    if (width === 320) { await q.screenshot({ path: `${__dirname}/l15-workouts-${dark ? 'dark' : 'light'}.png` }); await q.click('[role=tab]:has-text("Stats")'); await q.waitForTimeout(250); await q.locator('.split-bar').scrollIntoViewIfNeeded(); await q.screenshot({ path: `${__dirname}/l15-stats-${dark ? 'dark' : 'light'}.png` }); }
+    if (width === 320) { await q.screenshot({ path: `${__dirname}/l15-workouts-${dark ? 'dark' : 'light'}.png` }); await go(q, '#stats'); await q.click('#st-tab-workouts'); await q.waitForTimeout(250); await q.locator('.split-bar').scrollIntoViewIfNeeded(); await q.screenshot({ path: `${__dirname}/l15-stats-${dark ? 'dark' : 'light'}.png` }); }
     await c4.close();
   }
   console.log(errs.join('\n') || 'no console errors');

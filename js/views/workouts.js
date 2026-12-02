@@ -1,6 +1,6 @@
 // Workouts tab (history by day + filter), exercise detail (records, totals, chart)
 // and exercise management.
-import { h, s, iconBtn, segmented, emptyState, openSheet, choose, confirmDialog, toast, tabs } from '../ui.js';
+import { h, s, iconBtn, segmented, emptyState, openSheet, choose, confirmDialog, toast } from '../ui.js';
 import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState, update, getActiveProfile } from '../store.js';
@@ -94,7 +94,7 @@ function progressCard(st) {
       h('th', { scope: 'row' }, h('a', { href: '#exercise/' + encodeURIComponent(r.ex.id) }, r.ex.name)), r.bests.map(cell)))));
   card.append(h('div', { id: 'progress-body' },
     h('div.pt-sort', segmented([{ value: 'recent', label: 'Recent' }, { value: 'az', label: 'A–Z' }], sort, (v) => { setUiPref({ progressSort: v }); ctx.rerender(); }, { label: 'Sort exercises', small: true })),
-    specs.length ? h('div.pt-scroll', table) : h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.')));
+    specs.length ? h('div.pt-scroll.no-swipe', table) : h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.')));
   return card;
 }
 
@@ -105,17 +105,41 @@ function matchesFilter(w, f, st) {
   return f === 'ex:' + w.exerciseId;
 }
 
-/** Workouts › Stats: days this week/month, strength vs cardio split, cardio totals, recent records, charts, progress table. */
-function workoutStatsPanel(st) {
+/** Progress chart for one exercise (exercise chips on top, records marked on the line). */
+function progressChartCard(st) {
+  const used = [...new Set(st.workouts.map((w) => w.exerciseId))].map((id) => exerciseById(st, id)).filter(Boolean)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const last = (ex) => st.workouts.filter((w) => w.exerciseId === ex.id).reduce((m, w) => (w.date > m ? w.date : m), '');
+  let ex = used.find((e) => e.id === ctx.ui.statsEx);
+  if (!ex) ex = [...used].sort((a, b) => last(b).localeCompare(last(a)))[0];
+  const card = h('section.card.chart-card.stats-card', { id: 'wo-chart-card' }, h('div.section-head', h('h2.section-title', 'Progress charts')));
+  if (!ex) return card;
+  card.append(h('div.filter-row.no-swipe', { role: 'group', 'aria-label': 'Exercise' }, used.map((e) => h('button.chip.filter-chip', {
+    type: 'button', 'aria-pressed': String(e.id === ex.id), onclick: () => { ctx.ui.statsEx = e.id; ctx.rerender(); },
+  }, e.name))));
+  const series = chartSeries(st, ex.id);
+  const cur = series.primary.points.length ? series.primary : series.pace.points.length ? series.pace : series.time;
+  card.append(h('p.muted.small', cur.points.length ? `${cur.label} · ${cur.points.length} day${cur.points.length === 1 ? '' : 's'}${cur.markLabel && cur.points.some((p) => p.mark) ? ` · ◆ = ${cur.markLabel}` : ''}` : 'No data'),
+    cur.points.length ? lineChart(cur.points, cur.fmt, cur.markLabel) : h('p.hint-line', 'Nothing to chart yet.'),
+    h('a.chip-btn.ex-open', { href: '#exercise/' + encodeURIComponent(ex.id) }, `Open ${ex.name}`));
+  return card;
+}
+
+/** Stats › Workouts: progress charts and the progress table up front; the rest behind "More stats". */
+export function workoutStatsPanel(st) {
   const out = [];
   if (!st.workouts.length) {
     out.push(h('section.card.stats-card', emptyState('📊', 'No workout stats yet', 'Log a workout to see your totals, records and progress here.')));
     return out;
   }
-  out.push(progressCard(st));
+  out.push(progressChartCard(st), progressCard(st));
+  const more = !!ctx.ui.statsMore;
+  out.push(h('button.btn.secondary.block.more-stats', { type: 'button', id: 'more-stats', 'aria-expanded': String(more), onclick: () => { ctx.ui.statsMore = !more; ctx.rerender(); } },
+    more ? 'Fewer stats' : 'More stats'));
+  if (!more) return out;
   const ps = periodStats(st);
   const set = st.settings;
-  out.push(h('div.stat-grid.stats-card',
+  out.push(h('div.stat-grid.stats-card', { id: 'wo-more' },
     statCard(String(ps.week), 'Workout days', 'This week'),
     statCard(String(ps.month), 'Workout days', 'This month'),
     statCard(ps.cardioTime ? fmtLong(ps.cardioTime) : '—', 'Cardio time', 'This month'),
@@ -137,27 +161,18 @@ function workoutStatsPanel(st) {
       h('ul.pr-list', prs.map(({ w, ex, labels }) => h('li', h('a.pr-item', { href: '#exercise/' + encodeURIComponent(ex.id) },
         h('b', ex.name), h('span', labels.map(recordText).join(' · ')), h('small', fmtDateShort(w.date))))))));
   }
-  const used = [...new Set(st.workouts.map((w) => w.exerciseId))].map((id) => exerciseById(st, id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
-  out.push(h('div.card.stats-card', h('div.section-head', h('h2.section-title', 'Progress charts')),
-    h('ul.ex-links', used.map((ex) => h('li', h('a.ex-link-row', { href: '#exercise/' + encodeURIComponent(ex.id) },
-      typeIcon(ex, 18), h('span', ex.name), icon('chevronRight', { size: 16 })))))));
   return out;
 }
 
 export function renderWorkouts() {
   const st = getState();
   const root = h('div.view.view-workouts');
-  const ps = periodStats(st);
-  const onStats = ctx.ui.workoutsTab === 'stats';
   root.append(appHeader({
     title: 'Workouts',
     actions: [iconBtn('list', 'Manage exercises', () => openExerciseManager())],
-    below: [tabs([{ value: 'workouts', label: 'Workouts' }, { value: 'stats', label: 'Stats' }], onStats ? 'stats' : 'workouts',
-      (v) => { ctx.slide = v === 'stats' ? 'r' : 'l'; ctx.ui.workoutsTab = v; ctx.rerender(); }, { label: 'Workouts view', idPrefix: 'wo-tab' })],
   }));
-  const body = h('div.tab-panel', { id: 'wo-tab-panel', role: 'tabpanel', 'aria-labelledby': `wo-tab-${onStats ? 'stats' : 'workouts'}` });
+  const body = h('div.tab-panel', { id: 'wo-tab-panel' });
   root.append(body);
-  if (onStats) { body.append(...workoutStatsPanel(st)); return root; }
 
   if (!st.workouts.length) {
     body.append(h('section.card', emptyState('💪', 'No workouts yet',

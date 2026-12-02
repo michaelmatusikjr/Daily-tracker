@@ -1,4 +1,4 @@
-import { h, iconBtn, makeSortable, emptyState, sectionHead, tabs } from '../ui.js';
+import { h, iconBtn, makeSortable, emptyState, sectionHead } from '../ui.js';
 import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';
@@ -12,7 +12,6 @@ import { reorderHabits, setArchived, seedExamples } from '../actions.js';
 import { openHabitForm } from '../forms.js';
 import { attachMenu, habitMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
-import { habitStatsPanel } from './habitStats.js';
 
 
 const withMenu = (hb, li) => { attachMenu(li, () => habitMenu(hb.id), li.querySelector('.habit-open')); return li; };
@@ -25,22 +24,18 @@ export function renderHabits() {
   const today = todayKey();
   const habits = activeHabits(st);
   const archived = st.habits.filter((x) => x.archived);
-  const onStats = ctx.ui.habitsTab === 'stats';
-  const reorder = !onStats && ctx.ui.habitsReorder && habits.length > 1;
+  const reorder = ctx.ui.habitsReorder && habits.length > 1;
   const root = h('div.view.view-habits');
   const dayNames = weekdayLabels('short');
 
   root.append(appHeader({
     title: 'Habits',
-    actions: [!onStats && habits.length > 1 ? h(`button.chip-btn${reorder ? '.active' : ''}`, {
+    actions: [habits.length > 1 ? h(`button.chip-btn${reorder ? '.active' : ''}`, {
       type: 'button', 'aria-pressed': String(reorder), onclick: () => { ctx.ui.habitsReorder = !reorder; ctx.rerender(); },
     }, icon(reorder ? 'check' : 'reorder', { size: 16 }), reorder ? 'Done' : 'Reorder') : null],
-    below: [tabs([{ value: 'active', label: 'Active habits' }, { value: 'stats', label: 'Stats' }], onStats ? 'stats' : 'active',
-      (v) => { ctx.slide = v === 'stats' ? 'r' : 'l'; ctx.ui.habitsTab = v; ctx.ui.habitsReorder = false; ctx.rerender(); }, { label: 'Habits view', idPrefix: 'habits-tab' })],
   }));
-  const body = h('div.tab-panel', { id: 'habits-tab-panel', role: 'tabpanel', 'aria-labelledby': `habits-tab-${onStats ? 'stats' : 'active'}` });
+  const body = h('div.tab-panel', { id: 'habits-tab-panel' });
   root.append(body);
-  if (onStats) { body.append(habitStatsPanel(st)); return root; }
 
   if (!habits.length) {
     body.append(h('section.card', emptyState('🌱', 'No habits yet',

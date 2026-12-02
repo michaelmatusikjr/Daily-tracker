@@ -125,8 +125,8 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
   {
     const { ctx, p, cdp } = await open(browser);
     const nav = await p.$$eval('#nav .nav-item', (a) => a.map((x) => x.textContent.trim() + ':' + getComputedStyle(x).display));
-    assert(nav.filter((x) => !x.endsWith('none')).map((x) => x.split(':')[0]).join(',') === 'Today,Habits,Workouts,Journal', 'C1 tab bar order: ' + nav.join(','));
-    assert(await p.locator('a[href="#stats"]').count() === 0, 'C2 no Stats tab / link');
+    assert(nav.filter((x) => !x.endsWith('none')).map((x) => x.split(':')[0]).join(',') === 'Today,Habits,Workouts,Stats,Journal', 'C1 tab bar order: ' + nav.join(','));
+    assert(await p.locator('#nav a[href="#stats"]').count() === 1, 'C2 Stats is a tab (1.30.0)');
     await p.click('#nav a[href="#journal"]'); await p.waitForTimeout(350);
     assert((await p.textContent('h1.page-title')) === 'Journal', 'C3 Journal tab opens');
     const rows = await p.$$eval('.journal-item', (r) => r.map((x) => x.querySelector('.journal-date').textContent.trim()));
@@ -174,25 +174,24 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     await go(p, '#habits');
     assert(await p.locator('.page-head .icon-btn[aria-label="New habit"]').count() === 0, 'D1 no "+" at the top of Habits');
     assert(await p.locator('.fab').getAttribute('aria-label') === 'New habit', 'D2 bottom + stays');
-    const tabs = await p.$$eval('[role=tablist] [role=tab]', (t) => t.map((x) => x.textContent.trim() + ':' + x.getAttribute('aria-selected')));
-    assert(tabs.join(',') === 'Active habits:true,Stats:false', 'D3 tabs: ' + tabs.join(','));
+    assert(await p.locator('[role=tablist]').count() === 0, 'D3 Habits has no sub-tabs any more (1.30.0)');
     assert(await p.locator('.habit-card').count() === 2, 'D4 Active habits lists habits');
-    await p.click('[role=tab]:has-text("Stats")'); await p.waitForTimeout(350);
-    assert(await p.locator('.habit-card').count() === 0 && /Habit check-ins/.test(await p.textContent('.view-habits')) && /Floss/.test(await p.textContent('.rate-list')), 'D5 Stats tab shows habit stats');
-    assert(!/Daily completion|Best day of the week|This week|Your progress/.test(await p.textContent('.view-habits')), 'D6 general stats are gone');
-    await go(p, '#calendar'); await go(p, '#habits');
-    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Stats', 'D7 sub-tab remembered while navigating');
+    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(350);
+    assert(await p.locator('.habit-card').count() === 0 && /Floss/.test(await p.textContent('.rate-list')), 'D5 Stats › Habits shows habit stats');
+    assert(!/Daily completion|Best day of the week|This week|Your progress/.test(await p.textContent('.view-stats')), 'D6 general stats are gone');
+    await go(p, '#calendar'); await go(p, '#stats');
+    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Habits', 'D7 section remembered while navigating');
     await p.focus('[role=tab][aria-selected=true]'); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(350);
-    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Active habits' && await p.evaluate(() => document.activeElement.getAttribute('role')) === 'tab', 'D8 arrow keys switch tabs and keep focus');
+    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Overview' && await p.evaluate(() => document.activeElement.getAttribute('role')) === 'tab', 'D8 arrow keys switch sections and keep focus');
     await p.keyboard.press('End'); await p.waitForTimeout(350);
-    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Stats', 'D9 End key selects the last tab');
+    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Journal', 'D9 End key selects the last section');
     assert(await p.locator('[role=tab][tabindex="0"]').count() === 1 && await p.locator('[role=tabpanel]').count() === 1, 'D10 roving tabindex + tabpanel');
     await ctx.close();
   }
   {
     const { ctx, p } = await open(browser, base());
-    await go(p, '#habits'); await p.click('[role=tab]:has-text("Stats")'); await p.waitForTimeout(300);
-    assert(/No habit stats yet/.test(await p.textContent('.view-habits')), 'D11 Stats empty state');
+    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(300);
+    assert(/No habit stats yet/.test(await p.textContent('.view-stats')), 'D11 Stats › Habits empty state');
     await ctx.close();
   }
 
@@ -202,17 +201,14 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     await go(p, '#workouts');
     assert(await p.locator('.log-btn').count() === 0, 'E1 no "Log workout" button at the top');
     assert(await p.locator('.fab').getAttribute('aria-label') === 'Log workout', 'E2 bottom + stays');
-    const tabs = await p.$$eval('[role=tablist] [role=tab]', (t) => t.map((x) => x.textContent.trim() + ':' + x.getAttribute('aria-selected')));
-    assert(tabs.join(',') === 'Workouts:true,Stats:false', 'E3 tabs: ' + tabs.join(','));
+    assert(await p.locator('[role=tablist]').count() === 0, 'E3 Workouts has no sub-tabs any more (1.30.0)');
     assert(await p.locator('.wo-entry').count() === 1 && await p.locator('.wo-filters').count() === 1 && await p.locator('.progress-table').count() === 0, 'E4 Workouts tab: entries + filters, no progress table');
     await p.click('.fab'); await p.waitForTimeout(300);
     assert((await p.textContent('.sheet-title')) === 'Log workout', 'E5 + opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
-    await p.click('[role=tab]:has-text("Stats")'); await p.waitForTimeout(350);
-    assert(await p.locator('.progress-table').count() === 1 && await p.locator('.stat-grid').count() === 1 && await p.locator('.wo-entry').count() === 0, 'E6 Stats tab: stats + progress table');
-    assert(await p.locator('.view-workouts .strength-link, .view-workouts .link-btn').count() === 0 && !/All workouts/.test(await p.textContent('.view-workouts')), 'E7 no links back to the old Stats page');
-    await p.click('[role=tab]:has-text("Workouts")'); await p.waitForTimeout(350);
-    assert(await p.locator('.wo-entry').count() === 1, 'E8 back to the list');
+    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(350);
+    assert(await p.locator('.progress-table').count() === 1 && await p.locator('#wo-chart-card').count() === 1 && await p.locator('.wo-entry').count() === 0, 'E6 Stats › Workouts: chart + progress table');
+    assert(await p.locator('.view-stats .strength-link, .view-stats .link-btn').count() === 0 && !/All workouts/.test(await p.textContent('.view-stats')), 'E7 no links back to the old Stats page');
     // an exercise page's own "Log" button is untouched
     await go(p, '#exercise/sq');
     assert(await p.locator('.log-btn').count() === 1, 'E9 exercise page keeps its Log button');
@@ -220,8 +216,8 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
   }
   {
     const { ctx, p } = await open(browser, base());
-    await go(p, '#workouts'); await p.click('[role=tab]:has-text("Stats")'); await p.waitForTimeout(300);
-    assert(/No workout stats yet/.test(await p.textContent('.view-workouts')), 'E10 Stats empty state');
+    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(300);
+    assert(/No workout stats yet/.test(await p.textContent('.view-stats')), 'E10 Stats › Workouts empty state');
     await ctx.close();
   }
 
@@ -229,7 +225,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
   {
     const { ctx, p } = await open(browser);
     await go(p, '#calendar');
-    assert(await p.locator('a[href="#stats"]').count() === 0 && await p.locator('.cal-completed-btn').count() === 0, 'F1 Calendar has no Completed link (moved to avatar menu in v1.14), none to Stats');
+    assert(await p.locator('.view a[href="#stats"]').count() === 0 && await p.locator('.cal-completed-btn').count() === 0, 'F1 Calendar has no Completed link (moved to avatar menu in v1.14), none to Stats');
     await ctx.close();
   }
 

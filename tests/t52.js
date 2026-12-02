@@ -76,18 +76,13 @@ const selected = (p) => p.evaluate(() => document.querySelector('.ws-day.selecte
   assert((await p.locator('.app-head.cal-open').count()) === 1 && (await p.evaluate(() => location.hash)) === '#today', 'F1 #calendar opens Today with the calendar open');
   await go(p, '#habits'); await go(p, '#today');
   assert((await p.locator('.app-head.cal-open').count()) === 0, 'F2 leaving Today closes it');
-  // ---- Stats in the avatar menu ----
+  // ---- Stats is a bottom tab (1.30.0), no longer in the avatar menu ----
   await p.locator('.avatar-btn').click(); await p.waitForTimeout(500);
   const menu = await p.locator('.sheet .menu-items .menu-item').allInnerTexts();
-  assert(menu.some((t) => t.trim() === 'Stats'), 'G1 avatar menu has Stats: ' + menu);
-  await p.locator('.sheet .menu-item', { hasText: 'Stats' }).click(); await p.waitForTimeout(600);
-  assert((await p.evaluate(() => location.hash)) === '#stats' && (await p.locator('.view-stats .stat-card').count()) === 3, 'G2 Stats screen with the three summary cards');
-  const month = await p.locator('.view-stats .stat-value').allInnerTexts();
-  assert(month.length === 3 && /^\d+$/.test(month[0]) && /%|—/.test(month[1]), 'G3 month numbers: ' + month);
-  await p.locator('.stats-range button', { hasText: 'All time' }).click(); await p.waitForTimeout(300);
-  const all = await p.locator('.view-stats .stat-value').allInnerTexts();
-  assert(Number(all[0]) >= Number(month[0]) && all[2] === '1', 'G4 all time: more items, 1 journaled day: ' + all);
-  assert((await p.locator('.nav-item[aria-current="page"]').count()) === 0 && await p.locator('.fab').isHidden(), 'G5 no tab selected, no + button on Stats');
+  assert(!menu.some((t) => t.trim() === 'Stats') && menu.some((t) => t.trim() === 'Settings'), 'G1 avatar menu no longer has Stats: ' + menu);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  await go(p, '#stats');
+  assert((await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats' && await p.locator('.fab').isHidden(), 'G5 Stats tab selected, no + button on Stats');
   await ctx.close();
   // ===== layout checks (was t55, v1.18.0): the month calendar and a row mid-swipe fit the phone; no sideways scrolling =====
   {

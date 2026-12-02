@@ -113,7 +113,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(200); // intro → "Me" (empty name)
     await p.evaluate(async () => (await import('./js/store.js')).updateProfile((await import('./js/store.js')).getActiveProfile().id, { name: 'Sam' }));
     const tabs = await p.$$eval('.nav-item', (e) => e.filter((x) => x.offsetParent !== null).map((x) => x.querySelector('.nav-label').textContent));
-    assert(JSON.stringify(tabs) === '["Today","Habits","Workouts","Journal"]', 'N tabs: Today, Habits, Workouts, Journal');
+    assert(JSON.stringify(tabs) === '["Today","Habits","Workouts","Stats","Journal"]', 'N tabs: Today, Habits, Workouts, Stats, Journal');
     assert(await p.locator('.avatar-btn').count() === 1, 'N avatar on Today');
     await go(p, '#habits');
     assert(await p.locator('.avatar-btn').count() === 1, 'N avatar on every tab (v1.14 fixed header)');
@@ -282,10 +282,9 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     // Calendar + stats
     await go(p, '#calendar');
     assert(await p.locator('.cal-workout').count() >= 3, 'W10 💪 calendar markers');
-    await go(p, '#workouts'); await p.click('[role=tab]:has-text("Stats")'); await p.waitForTimeout(300);
-    assert((await p.textContent('.view-workouts')).includes('Workout days') && (await p.textContent('.view-workouts')).includes('Recent records'), 'W10 Workouts › Stats section');
+    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(300); await p.click('#more-stats'); await p.waitForTimeout(300);
+    assert((await p.textContent('.view-stats')).includes('Workout days') && (await p.textContent('.view-stats')).includes('Recent records'), 'W10 Stats › Workouts section (More stats)');
     await p.screenshot({ path: SP + '/w-stats.png', fullPage: true });
-    await p.click('[role=tab]:has-text("Workouts")'); await p.waitForTimeout(250);
 
     // ===== Workout → habit link =====
     const hv = async (d) => { const s = await stored(p); return [s.logs.hx?.[d] || 0, !!s.autoHabit.hx?.[d]]; };

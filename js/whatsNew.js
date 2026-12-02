@@ -25,6 +25,11 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.30.0', date: '2026-12-02',
+    items: [
+      { kind: 'feature', title: 'A Stats tab', tour: true, text: 'Stats now has its own tab between Workouts and Journal. Switch between Overview, Habits, Workouts and Journal (or swipe). Overview shows your 30-day habit completion, workout days and days journaled; Habits adds an insight carousel, each habit’s rate and a 12-week grid; Workouts leads with progress charts and your progress table, with more stats behind a button; Journal has your sleep, how it shapes your day, and journaling streaks. The old Stats pages in Habits, Workouts, Journal and the profile menu are gone.', snip: 'statsTab' },
+    ],
+    fixes: [] },
   { version: '1.29.0', date: '2026-12-02',
     items: [
       { kind: 'change', title: 'Cardio distances match your unit', text: 'Tracked cardio distances now start from your distance unit: in miles you get 1 mi, 2 mi, 10 mi, half marathon and marathon; in kilometers 5K, 10K, half marathon and marathon. A list you already changed by hand stays as you made it.', snip: 'distancesByUnit' },
@@ -250,6 +255,9 @@ export const SNIPS = {
       h('div.set-pick', { 'aria-checked': 'false' }, h('span.set-box.radio'), h('span.set-label', 'Pick a city')))),
   firstSetup: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
     h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Weather'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
+  statsTab: () => h('div.snip.snip-stats', { 'aria-hidden': 'true' },
+    h('div.snip-seg', ['Overview', 'Habits', 'Workouts', 'Journal'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
+    h('div.snip-tiles', h('div.snip-tile.grow', h('b', '82%'), h('small', 'Habits')), h('div.snip-tile', h('b', '12'), h('small', 'Workouts')), h('div.snip-tile', h('b', '21/30'), h('small', 'Journal')))),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),

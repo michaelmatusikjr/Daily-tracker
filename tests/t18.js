@@ -122,8 +122,8 @@ const openForm = async (p, id) => {
   assert(await p.locator('.habit-card:has-text("Stretch") .emoji-bubble img').count() === 1, 'R5 Habits card');
   await go(p, '#habit/h2');
   assert(await p.locator('.title-emoji img.habit-img').count() === 1, 'R6 habit detail heading');
-  await go(p, '#habits'); await p.click('[role=tab]:has-text("Stats")'); await p.waitForTimeout(250);
-  assert(await p.locator('.rate-row:has-text("Stretch") img.habit-img').count() === 1 && await p.locator('.stat-sub img.habit-img').count() === 1, 'R7 Habits › Stats list and longest-streak tile');
+  await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(250);
+  assert(await p.locator('.rate-row:has-text("Stretch") img.habit-img').count() === 1, 'R7 Stats › Habits list');
   await go(p, '#settings/all');
   await p.click('#wh-add'); await p.waitForTimeout(300);
   const opts = await p.$$eval('#wh-habit-0 option', (o) => o.map((x) => x.textContent));

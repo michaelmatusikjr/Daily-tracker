@@ -10,7 +10,7 @@ import { todayKey, monthStart, isValidKey } from './dates.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabits } from './views/habits.js';
 import { renderHabitDetail } from './views/habitDetail.js';
-import { renderStats } from './views/allStats.js';
+import { renderStats } from './views/stats.js';
 import { renderJournal } from './views/journal.js';
 import { renderSettings } from './views/settings.js';
 import { openQuickAdd, openHabitForm } from './forms.js';
@@ -43,6 +43,7 @@ const TABS = [
   { id: 'today', label: 'Today', icon: 'today' },
   { id: 'habits', label: 'Habits', icon: 'habits' },
   { id: 'workouts', label: 'Workouts', icon: 'dumbbell' },
+  { id: 'stats', label: 'Stats', icon: 'stats' },
   { id: 'journal', label: 'Journal', icon: 'book' },
   { id: 'settings', label: 'Settings', icon: 'settings', desktopOnly: true },
 ];
@@ -107,8 +108,8 @@ function openDeepLink(hash = location.hash) {
     toast(`Switched to ${profile.name}`, { force: true });
   }
   if (kind === 'journal') { // the daily sleep / journal reminders (#53): open the Journal tab (the sleep one asks right away)
-    ctx.ui.journalTab = id === 'sr' ? 'stats' : 'entries';
-    try { history.replaceState(null, '', '#journal'); } catch { /* ignore */ }
+    if (id === 'sr') ctx.ui.statsSection = 'journal'; // the sleep reminder opens Stats › Journal (sleep)
+    try { history.replaceState(null, '', id === 'sr' ? '#stats' : '#journal'); } catch { /* ignore */ }
     render();
     if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
     else if (id === 'jr') setTimeout(() => openJournalForm(todayKey()), 300);
@@ -362,7 +363,7 @@ function init() {
     if (info.profileSwitched) {
       // Fresh view state for the other person.
       closeAllSheets();
-      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsMonth: null, statsRange: 'month', detailMonth: null, habitsReorder: false, showArchived: false, habitsTab: 'active', workoutsTab: 'workouts', journalQuery: '', journalTab: 'entries', workoutFilter: 'all', workoutDays: 30 });
+      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsSection: 'overview', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
     render();

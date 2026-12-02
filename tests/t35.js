@@ -234,10 +234,10 @@ await (async () => {
     assert(await p.locator('.cal-nav [aria-label="Previous month"]').count() === 1 && await p.locator('.cal-nav [aria-label="Next month"]').count() === 1, `${theme}: Calendar arrows`);
     assert(await p.locator('.cal-completed-btn, a[href="#completed"]').count() === 0, `${theme}: Calendar has no Completed button`);
     // Sub-tabs pinned
+    await go(p, 'stats');
+    assert(await p.locator('.app-head [role=tablist]').count() === 1, `${theme}: Stats section switcher pinned under the title`);
     await go(p, 'habits');
-    assert(await p.locator('.app-head [role=tablist]').count() === 1, `${theme}: Habits sub-tabs pinned under the title`);
-    await go(p, 'workouts');
-    assert(await p.locator('.app-head [role=tablist]').count() === 1, `${theme}: Workouts sub-tabs pinned under the title`);
+    assert(await p.locator('[role=tablist]').count() === 0, `${theme}: Habits has no sub-tabs`);
     await go(p, 'journal');
     assert(await p.locator('.app-head input[type=search]').count() === 1, `${theme}: Journal search pinned in the header`);
     await ctx.close();
