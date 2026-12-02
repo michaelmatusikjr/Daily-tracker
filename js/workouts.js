@@ -236,7 +236,7 @@ export function recordPrefs(state, adapt = true) {
   if (!r || typeof r !== 'object') return def;
   const nums = (a, max, fallback) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max).map(r3))].sort((x, y) => x - y).slice(0, MAX_TRACKED) : fallback);
   const out = {
-    strength: Array.isArray(r.strength) ? [...new Set(r.strength.filter((id) => strengthSpec(id)))].slice(0, MAX_TRACKED) : def.strength,
+    strength: Array.isArray(r.strength) ? [...new Set(r.strength.map((id) => strengthSpec(id)?.id).filter(Boolean))].slice(0, MAX_TRACKED) : def.strength,
     distances: nums(r.distances, 1000, def.distances),
     times: nums(r.times, 24 * 3600, def.times),
   };

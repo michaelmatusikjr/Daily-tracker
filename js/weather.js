@@ -333,6 +333,7 @@ const inFlight = new Map();
 
 /** Where to look: { kind:'current'|'saved', lat, lon, name } or { kind:'need-city' } / { kind:'locating' }. */
 export function resolveTarget(w) {
+  if (w.selected === 'none') return { kind: 'need-city' }; // the chosen city is gone: ask for one, never fall back to the device location
   const sel = w.locations.find((l) => l.id === w.selected);
   if (w.selected !== 'current' && sel) return { kind: 'saved', lat: sel.lat, lon: sel.lon, name: sel.name };
   const pos = readPos();

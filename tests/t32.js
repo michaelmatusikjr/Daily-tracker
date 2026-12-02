@@ -167,7 +167,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
     // Delete + Undo
     await p.click('.sheet .wx-del'); await p.waitForTimeout(350);
     let w2 = (await stored(p)).settings.weather;
-    assert(w2.locations.length === 0 && w2.selected === 'current', 'C13 delete removes it and falls back to Current location');
+    assert(w2.locations.length === 0 && w2.selected === 'none', 'C13 delete removes it; with no city left nothing is selected (1.29.0: never falls back to the device location on its own)');
     assert(/Undo/.test(await p.textContent('#toasts')), 'C14 delete shows an Undo toast');
     assert((await p.locator('.wx-pill').textContent()).trim() === 'Add a city', 'C15 denied + nothing saved: back to "Add a city"');
     await undo(p);
@@ -290,7 +290,7 @@ const saved = (id, name, lat, lon) => ({ id, name, lat, lon });
     for (const v of [1, 2, 3, 4, 5]) assert(JSON.stringify(res['v' + v].weather) === JSON.stringify(def) && res['v' + v].version === 14 && res['v' + v].task === 'Old', `H2 v${v} backup imports with default weather settings`);
     assert(JSON.stringify(res.multi) === JSON.stringify(def), 'H3 multi-profile backup of v5 data gets the default');
     assert(/newer version/.test(res.newer), 'H4 newer-than-supported backups are still rejected: ' + res.newer);
-    assert(res.dirty.units === 'F' && res.dirty.selected === 'current' && res.dirty.n === 10, 'H5 bad units/selected sanitised, locations capped at 10: ' + JSON.stringify(res.dirty));
+    assert(res.dirty.units === 'F' && res.dirty.selected === 'x0' && res.dirty.n === 10, 'H5 bad units sanitised, a missing selected city → the first saved one, locations capped at 10: ' + JSON.stringify(res.dirty));
     const names = res.bad.locations.map((l) => `${l.name.length > 80 ? 'long' : l.name}@${l.lat},${l.lon}`);
     assert(res.bad.units === 'C' && res.bad.locations.length === 4, 'H6 invalid entries dropped (out of range, non-strings, blank, null): ' + names.join(' ; '));
     assert(res.bad.locations[0].name.length === 80 && res.bad.selected === 'ok', 'H7 name capped at 80 chars, valid selection kept');

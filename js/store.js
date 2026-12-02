@@ -254,7 +254,8 @@ export function normWeather(w) {
     out.locations.push({ id, name, lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
   }
   const sel = str(w.selected, 40);
-  out.selected = out.locations.some((l) => l.id === sel) ? sel : 'current';
+  // 'current' = the device location; 'none' = no place chosen (needs a city; never asks for the location); a missing city → another saved one, else 'none'.
+  out.selected = out.locations.some((l) => l.id === sel) || sel === 'none' ? sel : sel === 'current' || !sel ? 'current' : out.locations[0]?.id || 'none';
   return out;
 }
 
@@ -893,7 +894,13 @@ function preMigBits(parsed) {
   return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, bible: parsed.bible, autoHabit: parsed.autoHabit };
 }
 function stashPreMigration(id, parsed) {
-  try { if (lsGet(preMigKey(id)) === null) localStorage.setItem(preMigKey(id), JSON.stringify(preMigBits(parsed))); } catch { /* optional */ }
+  try {
+    // An older stash (from an earlier migration) may lack keys this migration rewrites (e.g. `weather`): fill only the missing ones.
+    const old = lsGet(preMigKey(id));
+    const bits = preMigBits(parsed);
+    if (old === null) localStorage.setItem(preMigKey(id), JSON.stringify(bits));
+    else { const cur = JSON.parse(old); for (const [k, v] of Object.entries(bits)) if (v !== undefined && !(k in cur)) cur[k] = v; localStorage.setItem(preMigKey(id), JSON.stringify(cur)); }
+  } catch { /* optional */ }
 }
 /** The pre-migration bits of a profile (or null): the stash from when it was migrated, else its still-unmigrated stored data. */
 export function readPreMigration(id) {

@@ -555,19 +555,46 @@ const linkedIds = (settings) => (Array.isArray(settings.workoutHabit) ? settings
  * a line needs at least one type). Taking a habit off the links removes only the checks a workout made (manual checks stay).
  */
 export function editWorkoutLines(edit) {
+  let undo = null;
   update((s) => {
     const before = linesOf(s).map((l) => ({ ...l, types: [...l.types] }));
     const seen = new Set();
     const next = [];
-    for (const l of edit(before) || []) {
+    for (const l of (edit(before) || []).slice(0, MAX_WORKOUT_LINES)) {
       const habitId = l.habitId && !seen.has(l.habitId) ? l.habitId : null;
       if (habitId) seen.add(habitId);
       const t = WORKOUT_TYPES.filter((x) => (l.types || []).includes(x));
       next.push({ habitId, types: t.length ? t : [...WORKOUT_TYPES] });
     }
-    for (const l of before) if (l.habitId && !seen.has(l.habitId)) clearAutoChecks(s, l.habitId);
-    s.settings.workoutHabit = next.slice(0, MAX_WORKOUT_LINES);
+    // Habits that leave the links lose the checks a workout made: remember them for Undo.
+    const gone = before.filter((l) => l.habitId && !seen.has(l.habitId)).map((l) => l.habitId);
+    const days = gone.flatMap((hid) => {
+      const hb = s.habits.find((x) => x.id === hid);
+      return Object.keys(s.autoHabit[hid] || {}).map((d) => ({ hid, d, log: s.logs[hid]?.[d] ?? null, doneAt: hb?.doneAt?.[d] ?? null }));
+    });
+    for (const hid of gone) clearAutoChecks(s, hid);
+    if (days.length) undo = { before, days };
+    s.settings.workoutHabit = next;
+    // A habit that is linked again gets the checks of its past workouts back.
+    const had = new Set(before.map((l) => l.habitId).filter(Boolean));
+    if (next.some((l) => l.habitId && !had.has(l.habitId))) for (const d of new Set(s.workouts.map((w) => w.date))) syncHabitLink(s, d);
   });
+  if (undo) {
+    toast('Workout link removed', {
+      action: 'Undo',
+      onAction: () => update((s) => {
+        s.settings.workoutHabit = undo.before.slice(0, MAX_WORKOUT_LINES);
+        for (const { hid, d, log, doneAt } of undo.days) {
+          const hb = s.habits.find((x) => x.id === hid);
+          if (!hb) continue;
+          s.logs[hid] = s.logs[hid] || {};
+          if (log !== null && !(s.logs[hid][d] >= 1)) s.logs[hid][d] = log;
+          s.autoHabit[hid] = { ...(s.autoHabit[hid] || {}), [d]: true };
+          if (doneAt !== null && !hb.doneAt?.[d]) hb.doneAt = { ...(hb.doneAt || {}), [d]: doneAt };
+        }
+      }),
+    });
+  }
 }
 /** A new empty line below the others. */
 export const addWorkoutLine = () => editWorkoutLines((ls) => [...ls, { habitId: null, types: [...WORKOUT_TYPES] }]);
@@ -785,7 +812,7 @@ function restorePlan(hid, snap, keys = ['bible', 'bibleHistory', 'goal', 'target
     // The habit's workout link line comes back (in its place when that line is still empty, else at the end) unless the habit is linked again.
     const was = (Array.isArray(snap.wh) ? snap.wh : []).findIndex((l) => l.habitId === hid);
     const lns = linesOf(s);
-    if (was >= 0 && !lns.some((l) => l.habitId === hid)) {
+    if (was >= 0 && !lns.some((l) => l.habitId === hid) && (lns[was] || lns.length < MAX_WORKOUT_LINES)) {
       s.settings.workoutHabit = lns[was] && !lns[was].habitId ? lns.map((l, n) => (n === was ? { ...snap.wh[was] } : l)) : [...lns, { ...snap.wh[was] }];
     }
   });
@@ -921,7 +948,7 @@ export function deleteWeatherLocation(id) {
   update((s) => {
     const w = s.settings.weather;
     w.locations = w.locations.filter((l) => l.id !== id);
-    if (w.selected === id) w.selected = 'current';
+    if (w.selected === id) w.selected = w.locations[0]?.id || 'none'; // never falls back to the device location on its own
   });
   toast(`Removed ${loc.name}`, {
     action: 'Undo',

@@ -331,6 +331,68 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     await ctx.close();
   }
 
+  // ===== F. QA round: Undo + back-fill, stash fill, deleted city, strength ids, line cap =====
+  {
+    const hs = [habit('h1', 'Exercise', { order: 1 })];
+    const ws = [run('r1', '2026-11-16', 1, 600), run('r2', '2026-11-17', 1, 600)];
+    const { ctx, p } = await open(browser, { data: v13({ habits: hs, workouts: ws, logs: { h1: { '2026-11-16': 1, '2026-11-17': 1, '2026-11-10': 1 } }, autoHabit: { h1: { '2026-11-16': true, '2026-11-17': true } }, settings: settings13({ workoutHabit: { habitId: 'h1', types: ['strength', 'bodyweight', 'cardio'] } }) }) });
+    await go(p, '#settings/workouts');
+    await p.click('#wh-lines .wh-line[data-line="0"] .wh-remove'); await p.waitForTimeout(400);
+    let s = await stored(p);
+    assert(s.settings.workoutHabit.length === 0 && !s.logs.h1['2026-11-16'] && s.logs.h1['2026-11-10'] === 1, 'F1 removing a line clears the workout-made checks (manual stays)');
+    await p.click('#toasts .toast-action'); await p.waitForTimeout(400);
+    s = await stored(p);
+    assert(s.settings.workoutHabit[0]?.habitId === 'h1' && s.logs.h1['2026-11-16'] === 1 && s.autoHabit.h1['2026-11-17'] && s.logs.h1['2026-11-10'] === 1, 'F2 Undo brings back the line and its checks');
+    await evalIn(p, async () => (await import('./js/actions.js')).removeWorkoutLine(0));
+    await p.waitForTimeout(200);
+    await evalIn(p, async () => { const A = await import('./js/actions.js'); A.addWorkoutLine(); A.setWorkoutLineHabit(0, 'h1'); });
+    s = await stored(p);
+    assert(s.logs.h1['2026-11-16'] === 1 && s.autoHabit.h1['2026-11-16'], 'F3 linking the habit again back-fills the checks of past workouts');
+    await ctx.close();
+  }
+  {
+    // F4 an older stash (without weather) is completed from the data being migrated
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx.addInitScript((d) => { if (localStorage.getItem('dailyTracker:profiles')) return; localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:premig:p', JSON.stringify({ workoutHabit: { habitIds: ['h1'], filter: 'any' } })); }, JSON.stringify(v13({ settings: settings13({ weather: { units: 'C', selected: 'current', locations: [] } }) })));
+    const p = await ctx.newPage(); await p.goto(URL); await p.waitForTimeout(800);
+    const st = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:premig:p') || 'null'));
+    assert(st && st.weather && st.weather.units === 'C' && st.workoutHabit.habitIds, 'F4 the stash keeps its old keys and gains the missing weather: ' + JSON.stringify(st));
+    await ctx.close();
+  }
+  {
+    // F5 deleting the selected city never falls back to the device location
+    const wx = { on: true, units: 'F', selected: 'a', locations: [{ id: 'a', name: 'Alpha', lat: 1, lon: 1 }, { id: 'b', name: 'Beta', lat: 2, lon: 2 }] };
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx.addInitScript(geoStub); await weatherRoutes(ctx);
+    await ctx.addInitScript((d) => { if (localStorage.getItem('dailyTracker:profiles')) return; localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}'); }, JSON.stringify(base({ version: 14, settings: settings13({ weather: wx }) })));
+    const p = await ctx.newPage(); await p.goto(URL); await p.waitForTimeout(1200);
+    await evalIn(p, async () => (await import('./js/actions.js')).deleteWeatherLocation('a')); await p.waitForTimeout(300);
+    assert((await stored(p)).settings.weather.selected === 'b', 'F5 deleting the selected city selects another saved city');
+    await evalIn(p, async () => (await import('./js/actions.js')).deleteWeatherLocation('b')); await p.waitForTimeout(800);
+    const w = (await stored(p)).settings.weather;
+    assert(w.selected === 'none' && w.on === true, 'F6 with no city left: nothing selected, weather stays on');
+    assert(/Add a city/.test(await p.textContent('.weather-line')) && await p.evaluate(() => window.__geo) === 0, 'F7 Today asks for a city and never calls geolocation');
+    const n = await evalIn(p, async () => { const S = await import('./js/store.js'); const Y = await import('./js/sync.js'); return { gone: S.normWeather({ on: true, selected: 'zz', locations: [{ id: 'q', name: 'Q', lat: 1, lon: 1 }] }).selected, none: S.normWeather({ on: true, selected: 'zz', locations: [] }).selected, cur: S.normWeather({ on: true, selected: 'current', locations: [] }).selected }; });
+    assert(n.gone === 'q' && n.none === 'none' && n.cur === 'current', 'F8 a selected city that is missing (also via sync) → another saved city, else none: ' + JSON.stringify(n));
+    await ctx.close();
+  }
+  {
+    const { ctx, p } = await open(browser, { data: base() });
+    const r = await evalIn(p, async () => { const S = await import('./js/store.js'); return S.normalize({ version: 14, settings: { workoutRecords: { strength: ['03x5', '3x5', '1rm', '3x05'], distances: [5], times: [] } }, tasks: [], habits: [] }).settings.workoutRecords.strength; });
+    assert(r.join() === '3x5,1rm', 'F9 strength ids are normalised before de-duplicating: ' + r.join());
+    await ctx.close();
+  }
+  {
+    const hs = Array.from({ length: 22 }, (_, i) => habit('k' + (i + 1), 'H' + (i + 1), { order: i + 1 }));
+    const first20 = Array.from({ length: 20 }, (_, i) => ({ habitId: 'k' + (i + 1), types: ['strength', 'bodyweight', 'cardio'] }));
+    const { ctx, p } = await open(browser, { data: v13({ habits: hs, workouts: [run('r1', '2026-11-16', 1, 600)], logs: { k20: { '2026-11-16': 1 } }, autoHabit: { k20: { '2026-11-16': true } }, settings: settings13({}) }) });
+    await evalIn(p, async (l) => { const S = await import('./js/store.js'); S.update((s) => { s.settings.workoutHabit = l; }); }, first20);
+    await evalIn(p, async () => (await import('./js/actions.js')).editWorkoutLines((ls) => [{ habitId: 'k21', types: ['cardio'] }, ...ls]));
+    const s = await stored(p);
+    assert(s.settings.workoutHabit.length === 20 && s.settings.workoutHabit[0].habitId === 'k21' && !s.settings.workoutHabit.some((l) => l.habitId === 'k20') && !s.logs.k20?.['2026-11-16'], 'F10 lines are capped at 20 before habits are counted: the pushed-out habit loses its workout checks');
+    await ctx.close();
+  }
+
   finish('t77');
   await browser.close();
 })();
