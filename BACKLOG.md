@@ -146,6 +146,17 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
+### 103. Stats tab (decided 2026-12-02, not built yet; mock-up: https://claude.ai/artifact/Fqgrio6qwPzzHZwx99jjke)
+- New bottom tab **Stats** between Workouts and Journal: Today · Habits · Workouts · Stats · Journal. It replaces Habits › Stats, Workouts › Stats, Journal › Stats and the profile-menu Stats page.
+- Layout chosen: **section switcher**, a segmented bar with Overview · Habits · Workouts · Journal. Swipe left/right to change section (not on the insight carousel).
+- **Overview:** 3 headline tiles, each opening its section.
+  - Habits: completion % (last 30 days). No-goal habits are left out. A weekly habit counts once per week, complete or not. Count habits count only when fully complete (no partial credit).
+  - Workouts: workout days.
+  - Journal: days journaled out of the last 30 days (or out of the days since the first journal day, if that is fewer). **Hide the tile** if there are no journal entries in the last 30 days.
+- **Habits:** an insight carousel at the top (one concise highlight at a time, animating in and out, swipeable), then the per-habit rate bars (30 days + all time; no-goal habits show totals and runs), then a per-habit 12-week grid with best streak. Approved insights: best day, worst day, most consistent habit (30 days), slipping habit, most improved, streak at risk, near a record, milestones, perfect days, habit pairs, weekly-goal pace.
+- **Workouts:** progress charts (records marked) + the Latest 3×5 / Best 3×5 / 1RM table up front. Workout days, cardio time/distance, type split and recent records go behind a **More stats** button.
+- **Journal:** sleep for the last 14 days (tap a bar for that night), the "Sleep vs your day" insight (e.g. after 4★+ nights you finish X% more habits), journaling streaks, days journaled.
+
 ### 93. Test t33 fails (pre-existing)
 - **What:** `tests/t33.js` F1 "pill | temps | pop in order, no overlap" has failed on every full run since before Release 4 (v1.23.0). Not caused by this round; look into it next round (test or layout).
 - **Added:** 2026-12-01 (feedback round close-out)
