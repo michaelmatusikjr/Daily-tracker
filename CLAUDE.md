@@ -5,6 +5,13 @@ Read this first; read `BACKLOG.md` for what to build next and the user's recorde
 ## What it is
 An offline-first **PWA** (plain HTML/CSS/vanilla JS ES modules, no build step) for daily tasks, habits, workouts, journal, with multiple profiles. Live at **https://michaelmatusikjr.github.io/daily-tracker/** (GitHub Pages serves the `main` branch; repo `michaelmatusikjr/Daily-tracker`). The user installs it to the iPhone Home Screen and tests there.
 
+## New features: three options first (user, 2026-12-02)
+Before building anything new (a feature, a new screen, a change to how the app fundamentally behaves), propose **3 options** and ask the user to choose (AskUserQuestion, one clear question):
+- **2 solid, proven approaches** and **1 boundary-pushing idea** that hasn't been seen before.
+- For each, a few sentences: how it feels to use, what's on screen, risks and cost (small / medium / large).
+- **Recommend one.** Then ask, and build only after the user picks.
+Small things (implementation details, naming, refactors, minor polish, bug fixes) don't need options: decide and do them.
+
 ## Layout
 - `index.html`, `css/styles.css`, `manifest.webmanifest`, `icons/`
 - `sw.js` – service worker: versioned precache (`VERSION`), push + notificationclick handlers. **Every new app file must be added to its precache list.**
