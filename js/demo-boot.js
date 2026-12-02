@@ -69,18 +69,54 @@
   N.permission = 'denied';
   N.requestPermission = function () { return Promise.resolve('denied'); };
   try { Object.defineProperty(w, 'Notification', { configurable: true, writable: true, value: N }); } catch (e) { /* ignore */ }
-  define(navigator, 'credentials', {
+  var credStub = {
     get: function () { refuse('credentials.get'); return Promise.reject(new Error('Practice copy: no passkeys')); },
     create: function () { refuse('credentials.create'); return Promise.reject(new Error('Practice copy: no passkeys')); },
     store: function () { return Promise.reject(new Error('Practice copy: no passkeys')); },
-  });
+  };
+  define(navigator, 'credentials', credStub);
   var never = new Promise(function () {});
-  define(navigator, 'serviceWorker', {
+  var swStub = {
     controller: null,
     ready: never,
     register: function () { refuse('serviceWorker.register'); return never; },
     getRegistration: function () { return Promise.resolve(undefined); },
     getRegistrations: function () { return Promise.resolve([]); },
     addEventListener: function () {}, removeEventListener: function () {},
+  };
+  define(navigator, 'serviceWorker', swStub);
+
+  // ---- More browser doors: location, locks, share; links that leave the copy; history ----
+  define(navigator, 'geolocation', {
+    getCurrentPosition: function (ok, err) { if (err) setTimeout(function () { err({ code: 1, message: 'Practice copy: no location' }); }, 0); },
+    watchPosition: function (ok, err) { if (err) setTimeout(function () { err({ code: 1, message: 'Practice copy: no location' }); }, 0); return 0; },
+    clearWatch: function () {},
   });
+  define(navigator, 'locks', {
+    request: function (name, opts, cb) { cb = typeof opts === 'function' ? opts : cb; return Promise.resolve().then(function () { return cb({ name: name }); }); },
+    query: function () { return Promise.resolve({ held: [], pending: [] }); },
+  });
+  try { navigator.share = function () { refuse('share'); return Promise.reject(new Error('Practice copy: no sharing')); }; } catch (e) { /* ignore */ }
+  // Links: "#route" links replace the address (no history entries pile up in the page that holds this one); anything that leaves the copy is refused.
+  w.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (href.charAt(0) === '#' && !a.hasAttribute('download') && a.target !== '_blank') {
+      e.preventDefault();
+      var to = new URL(location.href); to.hash = href.slice(1); // absolute, built from this copy's own address
+      if (to.href !== location.href) location.replace(to.href);
+      return;
+    }
+    var leaves = a.target === '_blank' || a.hasAttribute('download') || (a.href && new URL(a.href, location.href).origin !== location.origin);
+    if (leaves) { e.preventDefault(); e.stopImmediatePropagation(); refuse('link ' + (a.href || href)); }
+  }, true);
+
+  // ---- Fail closed: if any door above could not be closed, the app must not start (js/demo.js checks this) ----
+  var ok = true;
+  try {
+    ok = w.localStorage === storage && w.sessionStorage === session && w.indexedDB === idbStub && w.caches === cachesStub
+      && navigator.serviceWorker === swStub && navigator.credentials === credStub;
+  } catch (e) { ok = false; }
+  w.__DT_DEMO.incomplete = !ok;
 })();

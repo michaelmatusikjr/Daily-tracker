@@ -31,7 +31,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
   const w = frameSel ? document.querySelector(frameSel).contentWindow : window;
   const api = w.__demo;
   await api.ready;
-  const { DEMOS } = await w.eval("import('./js/demos.js')");
+  const { DEMOS } = await api.use('demos.js');
   const def = DEMOS[key];
   await def.setup?.(api);
   const T = await api.toozModule();
@@ -73,7 +73,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
     await demo.setViewportSize({ width: 358, height: 540 });
     const blocked = [];
     for (const key of PAGES) {
-      await demo.goto(ORIGIN + 'demo.html'); // a fresh copy for every page
+      await demo.goto(ORIGIN + 'demo.html?nobanner'); // a fresh copy for every page
       const res = await play(demo, key);
       assert(res === 'done', `A2 page "${key}" plays to the end (${res})`);
       assert(await demo.evaluate(() => /\/demo\.html$/.test(location.pathname)), `A3 page "${key}": still on demo.html`);
@@ -98,7 +98,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
     const ctx = await browser.newContext({ viewport: { width: 358, height: 540 }, serviceWorkers: 'block', hasTouch: true, isMobile: true });
     const st = await ctx.newPage(); await st.goto(STATIC);
     await st.evaluate(() => { window.__se = 0; window.addEventListener('storage', () => { window.__se++; }); });
-    const d = await ctx.newPage(); await d.goto(ORIGIN + 'demo.html');
+    const d = await ctx.newPage(); await d.goto(ORIGIN + 'demo.html?nobanner');
     await d.evaluate(() => window.__demo.ready);
     await d.evaluate(() => { window.__se = 0; window.addEventListener('storage', () => { window.__se++; }); });
     assert(await d.evaluate(() => !!window.__DT_DEMO && !!window.__DT_DEMO.storage), 'B1 __DT_DEMO is set');
@@ -136,7 +136,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
     await ctx.route('**/js/demo-boot.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `(function(){function mk(){var m=new Map();return{getItem:function(k){return m.has(k)?m.get(k):null},setItem:function(k,v){m.set(k,String(v))},removeItem:function(k){m.delete(k)},clear:function(){m.clear()},key:function(i){return Array.from(m.keys())[i]||null},get length(){return m.size}}}
       window.__DT_DEMO={storage:mk(),session:mk(),blocked:[]};var r;window.__demo={ready:new Promise(function(x){r=x}),markReady:function(){r()}};})();` }));
     const st = await ctx.newPage(); await st.goto(STATIC);
-    const d = await ctx.newPage(); await d.goto(ORIGIN + 'demo.html'); await clickBill(d);
+    const d = await ctx.newPage(); await d.goto(ORIGIN + 'demo.html?nobanner'); await clickBill(d);
     assert(await d.evaluate(() => JSON.parse(window.__DT_DEMO.storage.getItem('dailyTracker:data:demo-alex')).tasks.find((t) => t.id === 'dm-bill').done) === true, 'C1 app layer alone: the app saved into the in-memory store');
     assert(await untouched(st), 'C2 app layer alone: the real storage is untouched');
     await ctx.close();
@@ -148,7 +148,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
       export const DEMO = true; if (!window.__DT_DEMO.seeded) { window.__DT_DEMO.seeded = true; seedDemo(window.__DT_DEMO.storage, {}); }
       export const ls = window.localStorage; export const ss = window.sessionStorage;` }));
     const st = await ctx.newPage(); await st.goto(STATIC);
-    const d = await ctx.newPage(); await d.goto(ORIGIN + 'demo.html'); await clickBill(d);
+    const d = await ctx.newPage(); await d.goto(ORIGIN + 'demo.html?nobanner'); await clickBill(d);
     assert(await d.evaluate(() => JSON.parse(window.__DT_DEMO.storage.getItem('dailyTracker:data:demo-alex')).tasks.find((t) => t.id === 'dm-bill').done) === true, 'C3 browser layer alone: the app’s plain localStorage went to the in-memory store');
     assert(await untouched(st), 'C4 browser layer alone: the real storage is untouched');
     await ctx.close();
@@ -160,7 +160,7 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
     const st = await ctx.newPage(); await st.goto(STATIC);
     await st.evaluate(() => { localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Real' }] })); });
     const d = await ctx.newPage(); const errs = []; d.on('pageerror', (e) => errs.push(e.message));
-    await d.goto(ORIGIN + 'demo.html'); await d.waitForTimeout(1000);
+    await d.goto(ORIGIN + 'demo.html?nobanner'); await d.waitForTimeout(1000);
     assert(errs.some((e) => /refusing to start/.test(e)) && await d.evaluate(() => !document.querySelector('#main .app-head')), 'C5 without demo-boot.js the copy refuses to start');
     assert(await st.evaluate(() => localStorage.length) === 1, 'C6 and the real data was not touched');
     await ctx.close();
@@ -178,6 +178,89 @@ const play = (p, key, { frameSel = null, max = 6000 } = {}) => p.evaluate(async 
     assert(await p.evaluate(() => /\/demo\.html/.test(document.getElementById('f').contentWindow.location.pathname)), 'D2 the iframe stays on demo.html (api.go from the outer page does not load the real app into it)');
     assert(await p.evaluate(() => document.getElementById('f').contentWindow.__demo.state().tasks.find((t) => t.id === 'dm-sam').done) === true && await untouched(p), 'D3 the swipe really completed the task in the copy; real storage untouched');
     await ctx.close();
+  }
+
+  // ===== G. QA round: Google/CSP on the live address, fail closed, framed app, history, more doors, banner =====
+  {
+    // G1 the live origin: nothing leaves it, Google is never offered, also at the extensionless address GitHub Pages serves
+    const PAGES_ORIGIN = 'https://michaelmatusikjr.github.io';
+    const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', json: 'application/json', webmanifest: 'application/manifest+json' };
+    const ctx = await browser.newContext({ viewport: { width: 358, height: 540 }, serviceWorkers: 'block' });
+    const seen = [], csp = [];
+    ctx.on('request', (r) => seen.push(r.url()));
+    await ctx.route(PAGES_ORIGIN + '/**', (route) => {
+      let path = new URL(route.request().url()).pathname.replace(/^\/daily-tracker\/?/, '') || 'index.html';
+      if (path === 'demo') path = 'demo.html';
+      const file = __dirname + '/../' + path;
+      if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+      return route.fulfill({ body: fs.readFileSync(file), contentType: types[path.split('.').pop()] || 'text/plain' });
+    });
+    for (const addr of ['demo.html?nobanner', 'demo?nobanner']) {
+      const d = await ctx.newPage();
+      d.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
+      await d.goto(PAGES_ORIGIN + '/daily-tracker/' + addr);
+      await d.evaluate(() => window.__demo.ready);
+      assert(await d.evaluate(() => !!window.__DT_DEMO), `G1 ${addr}: the copy runs in demo mode (the page says so, not its address)`);
+      const r = await d.evaluate(async () => {
+        const g = await window.__demo.use('google.js'), a = await window.__demo.use('account.js');
+        a.openCreateSheet(); await new Promise((x) => setTimeout(x, 400)); a.openSignInSheet(); await new Promise((x) => setTimeout(x, 400));
+        return { configured: g.googleConfigured(), offered: g.googleOffered(), scripts: [...document.scripts].map((s) => s.src).filter((u) => u && !u.startsWith(location.origin)), sheets: document.querySelectorAll('.sheet').length };
+      });
+      assert(r.configured === false && r.offered === false && r.scripts.length === 0 && r.sheets > 0, `G1 ${addr}: the account sheets open and Google is never offered or loaded: ` + JSON.stringify(r));
+      await d.close();
+    }
+    assert(seen.every((u) => u.startsWith(PAGES_ORIGIN + '/') || /^(data|blob):/.test(u)), 'G1 no request left the live origin: ' + seen.filter((u) => !u.startsWith(PAGES_ORIGIN + '/')).join(' | '));
+    assert(csp.length === 0, 'G1 nothing hit the Content-Security-Policy: ' + csp.join(' | '));
+    const meta = fs.readFileSync(__dirname + '/../demo.html', 'utf8');
+    assert(/Content-Security-Policy/.test(meta) && /connect-src 'self'/.test(meta) && /name="dt-practice"/.test(meta) && !/apple-mobile-web-app|rel="manifest"/.test(meta), 'G1 demo.html has the CSP and the practice marker, no manifest / apple-mobile-web-app tags');
+    await ctx.close();
+  }
+  {
+    // G2 fail closed: a browser door that cannot be closed stops the copy from starting
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    await ctx.addInitScript(() => { const o = Object.defineProperty; Object.defineProperty = function (obj, name) { if (obj === window && name === 'localStorage') throw new Error('nope'); return o.apply(this, arguments); }; });
+    const st = await ctx.newPage(); await st.goto(STATIC);
+    const d = await ctx.newPage(); const errs = []; d.on('pageerror', (e) => errs.push(e.message));
+    await d.goto(ORIGIN + 'demo.html?nobanner'); await d.waitForTimeout(1000);
+    assert(errs.some((e) => /refusing to start/.test(e)) && await d.evaluate(() => window.__DT_DEMO.incomplete === true) && await d.evaluate(() => !document.querySelector('#main .app-head')), 'G2 a failed redefine marks the boot incomplete and the copy refuses to start');
+    assert(await untouched(st), 'G2 the real storage was not touched');
+    await ctx.close();
+  }
+  {
+    // G3 the real app never runs framed; G4 no history entries; G5 doors and banner
+    const ctx = await browser.newContext({ viewport: { width: 400, height: 700 }, serviceWorkers: 'block', hasTouch: true, isMobile: true });
+    await ctx.route('**/harness.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>harness</title><body></body>' }));
+    const p = await ctx.newPage(); noteWarn(p); await p.goto(ORIGIN + 'harness.html');
+    await p.evaluate(() => { const f = document.createElement('iframe'); f.id = 'real'; f.style.cssText = 'position:fixed;left:0;top:0;width:358px;height:540px;border:0'; f.src = 'index.html'; document.body.append(f); });
+    await p.waitForTimeout(1500);
+    assert(await p.evaluate(() => { const d = document.getElementById('real').contentDocument; return !d.querySelector('.fab') && !d.querySelector('#main .app-head'); }), 'G3 the real app does not start inside a frame');
+    assert(await untouched(p), 'G3 and it wrote nothing');
+    await p.evaluate(() => document.getElementById('real').remove());
+    await p.evaluate(() => { const f = document.createElement('iframe'); f.id = 'f'; f.style.cssText = 'position:fixed;left:0;top:0;width:358px;height:540px;border:0'; f.src = 'demo.html'; document.body.append(f); });
+    await p.waitForFunction(() => document.getElementById('f').contentWindow.__demo);
+    await p.evaluate(() => document.getElementById('f').contentWindow.__demo.ready);
+    const h0 = await p.evaluate(() => history.length);
+    for (const key of ['intro', 'missed']) assert(await play(p, key, { frameSel: '#f' }) === 'done', `G4 page ${key} plays in the frame`);
+    assert(await p.evaluate(() => history.length) === h0 && await p.evaluate(() => /\/demo\.html/.test(document.getElementById('f').contentWindow.location.pathname)), 'G4 the page that holds the copy gets no new history entries (' + h0 + ' before and after)');
+    assert(await p.evaluate(() => !document.getElementById('f').contentDocument.querySelector('[role="note"]')), 'G5 no "practice copy" banner inside a frame');
+    // direct: stubs + banner
+    const d = await ctx.newPage(); await d.goto(ORIGIN + 'demo.html'); await d.evaluate(() => window.__demo.ready);
+    assert(/Practice copy – nothing here is saved/.test(await d.textContent('[role="note"]')) && await d.getAttribute('[role="note"] a', 'href') === './', 'G5 opened on its own, the copy shows a banner with a link to the app');
+    const r = await d.evaluate(async () => {
+      const o = {};
+      o.geo = await new Promise((res) => navigator.geolocation.getCurrentPosition(() => res('ok'), (e) => res('code ' + e.code)));
+      o.lock = await navigator.locks.request('x', () => 'ran');
+      o.share = await navigator.share({ title: 'x' }).then(() => 'shared', () => 'refused');
+      const a = document.createElement('a'); a.href = 'https://example.com/x'; a.target = '_blank'; a.textContent = 'x'; document.body.append(a);
+      const ev = new MouseEvent('click', { bubbles: true, cancelable: true }); a.dispatchEvent(ev); o.linkPrevented = ev.defaultPrevented;
+      o.notify = await (await window.__demo.use('notify.js')).showNotification('t', 'b', 'tag');
+      o.blocked = window.__DT_DEMO.blocked.slice();
+      return o;
+    });
+    assert(r.geo === 'code 1' && r.lock === 'ran' && r.share === 'refused' && r.linkPrevented === true && r.notify === false && r.blocked.some((b) => /link https:\/\/example\.com/.test(b)), 'G5 location, share and external links are refused, locks run without a lock, showNotification does nothing: ' + JSON.stringify(r));
+    await ctx.close();
+    const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
+    assert(/endsWith\('\/demo'\)/.test(sw.slice(sw.indexOf('async function onNotificationClick'))), 'G6 sw.js notification clicks never pick the practice copy');
   }
 
   // ===== E. Source rules =====

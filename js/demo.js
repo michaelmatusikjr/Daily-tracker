@@ -6,12 +6,23 @@
 //     and the modules that use IndexedDB refuse to open it (`DEMO` check).
 import { seedDemo } from './demoData.js';
 
-const demoPage = typeof location !== 'undefined' && /\/demo\.html$/.test(location.pathname);
-if (demoPage && !window.__DT_DEMO) {
-  // demo.html without its boot script would run on the person's REAL data: refuse to start at all.
-  throw new Error('demo-boot.js did not run: refusing to start the practice copy on real data.');
+// The page itself says it is the practice copy (demo.html has <meta name="dt-practice">): the address is not trusted (GitHub Pages
+// also serves it without ".html"). If the browser doors could not be closed (demo-boot.js missing or incomplete), nothing starts.
+const practicePage = typeof document !== 'undefined' && !!document.querySelector('meta[name="dt-practice"]');
+if (practicePage && (!window.__DT_DEMO || window.__DT_DEMO.incomplete)) {
+  throw new Error('demo-boot.js did not run completely: refusing to start the practice copy on real data.');
 }
 export const DEMO = !!window.__DT_DEMO;
+if (DEMO && window.top === window && !/[?&]nobanner\b/.test(location.search)) {
+  // Opened on its own (not inside What's new): say what it is.
+  const bar = document.createElement('div');
+  bar.setAttribute('role', 'note');
+  bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483000;padding:6px 12px;font:600 13px system-ui,sans-serif;text-align:center;background:#1d1a17;color:#fff6e6';
+  bar.append('Practice copy – nothing here is saved · ');
+  const a = document.createElement('a'); a.href = './'; a.textContent = 'Open the app'; a.style.color = 'inherit';
+  bar.append(a);
+  (document.body || document.documentElement).append(bar);
+}
 if (DEMO && !window.__DT_DEMO.seeded) { window.__DT_DEMO.seeded = true; seedDemo(window.__DT_DEMO.storage, Object.fromEntries(new URLSearchParams(location.search))); }
 
 /** A storage area that looks the real one up on every call (like the global would): in the demo it is the in-memory copy. */

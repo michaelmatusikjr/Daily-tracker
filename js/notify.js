@@ -1,7 +1,7 @@
 // In-app reminders. Without a push server, reminders are scheduled with setTimeout while the
 // app is open (or recently backgrounded) and shown via the service worker. With the optional
 // push server (js/push.js) the same occurrences are sent from the server instead.
-import { ls } from './demo.js';
+import { ls, DEMO } from './demo.js';
 import { getProfiles, readProfileState } from './store.js';
 import { todayKey, addDays, dateAt, fmtTime, timeToMin, minToTime } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, isDueOn, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
@@ -31,6 +31,7 @@ function markFired(key) {
 }
 
 export async function showNotification(title, body, tag, url = './') {
+  if (DEMO) return false; // the practice copy never shows an OS notification
   const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

@@ -11,7 +11,7 @@
 //  - Applying remote data saves first; when the save fails nothing else (shadow, cursor) moves on.
 //  - Local edits are diffed (synchronously) right before remote records are applied, so an edit is
 //    never folded into the shadow without being queued for upload.
-import { ls } from './demo.js';
+import { ls, DEMO } from './demo.js';
 import { PUSH_SERVER_URL } from './pushConfig.js';
 import { pushConfig, disablePush, scheduleSync as schedulePush, registerKeyMeta, applyRegisterKey, restampRegisterKey, setRegisterKeyStamper, validRegisterKey, setRegisterKey } from './push.js';
 import { reschedule } from './notify.js';
@@ -1435,7 +1435,9 @@ async function firstSync() {
 export const retryFirstSync = () => firstSync();
 
 // ---------- passkeys ----------
-export const passkeysSupported = () => !!(window.PublicKeyCredential && navigator.credentials?.create && navigator.credentials?.get);
+/** The browser's credentials API; never available in the practice copy. */
+const credentials = () => { if (DEMO) throw new Error('Passkeys are not available in the practice copy.'); return navigator.credentials; };
+export const passkeysSupported = () => !DEMO && !!(window.PublicKeyCredential && navigator.credentials?.create && navigator.credentials?.get);
 
 /** JSON for the server: base64url fields only, and never the PRF output (it must stay on the device). */
 function credJSON(cred) {
@@ -1460,7 +1462,7 @@ export async function passkeySignIn() {
   try { o = await api('POST', '/api/passkey/login/options', {}); } catch (e) { throw new Error(plainError(e)); }
   let cred;
   try {
-    cred = await navigator.credentials.get({ publicKey: {
+    cred = await credentials().get({ publicKey: {
       challenge: C.unb64u(o.options.challenge), rpId: o.options.rpId, allowCredentials: [], userVerification: 'required', timeout: o.options.timeout,
       extensions: { prf: { eval: { first: C.PRF_INPUT } } },
     } });
@@ -1541,7 +1543,7 @@ export async function unlockWithPasskey() {
   if (!prfKeys.length || !passkeysSupported()) throw new Error(NO_PRF);
   let cred;
   try {
-    cred = await navigator.credentials.get({ publicKey: {
+    cred = await credentials().get({ publicKey: {
       challenge: C.randomBytes(32), allowCredentials: prfKeys.map((k) => ({ type: 'public-key', id: C.unb64u(k.id) })),
       userVerification: 'required', timeout: 120000, extensions: { prf: { eval: { first: C.PRF_INPUT } } },
     } });
@@ -1607,7 +1609,7 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
   const op = o.options;
   let cred;
   try {
-    cred = await navigator.credentials.create({ publicKey: {
+    cred = await credentials().create({ publicKey: {
       ...op, challenge: C.unb64u(op.challenge), user: { ...op.user, id: C.unb64u(op.user.id) },
       excludeCredentials: (op.excludeCredentials || []).map((c) => ({ ...c, id: C.unb64u(c.id) })),
       extensions: { prf: { eval: { first: C.PRF_INPUT } } },
@@ -1634,7 +1636,7 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
   // Some authenticators only give PRF output when signing in: ask once more to set it up.
   if (!usesPrf && dk && prfEnabled(cred)) {
     try {
-      const a = await navigator.credentials.get({ publicKey: {
+      const a = await credentials().get({ publicKey: {
         challenge: C.randomBytes(32), rpId: op.rp.id, allowCredentials: [{ type: 'public-key', id: cred.rawId }], userVerification: 'required',
         extensions: { prf: { eval: { first: C.PRF_INPUT } } },
       } });

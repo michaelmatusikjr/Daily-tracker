@@ -348,7 +348,9 @@ const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick
 ctx.rerender = render;
 ctx.setDate = (k) => { ctx.ui.date = k; if (parseRoute().name === 'today') render(); };
 ctx.go = (route) => {
-  if (location.hash === '#' + route) render(); else location.hash = '#' + route;
+  if (location.hash === '#' + route) render();
+  else if (DEMO) { const to = new URL(location.href); to.hash = route; location.replace(to.href); } // the practice copy never adds history entries
+  else location.hash = '#' + route;
 };
 
 function init() {
@@ -526,4 +528,5 @@ function init() {
   if (DEMO) import('./demoApi.js').then((m) => m.installDemoApi()).catch(() => {});
 }
 
-init();
+// The real app never runs framed (only the practice copy is meant to live in an iframe).
+if (DEMO || window.top === window) init();

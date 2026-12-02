@@ -219,7 +219,8 @@ async function onNotificationClick(event) {
   event.notification.close();
   const url = appUrl(event.notification.data && event.notification.data.url);
   const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const client = all.find((c) => c.url.startsWith(self.registration.scope)) || all[0];
+  const real = all.filter((c) => !new URL(c.url).pathname.replace(/\.html$/, '').endsWith('/demo')); // never the practice copy
+  const client = real.find((c) => c.url.startsWith(self.registration.scope)) || real[0];
   if (client && 'focus' in client) {
     client.postMessage({ type: 'OPEN_URL', url });
     return client.focus();
