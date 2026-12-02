@@ -7,7 +7,6 @@
 //        fixes: [ 'Plain-words bug fix.', 'Another fix.' ] }
 //    - kind is 'feature' (brand new), 'change' (works differently now) or 'look' (new look). Label shown automatically.
 //    - snip is optional: the id of a builder in SNIPS (see below). No snip = card with an icon only.
-//    - tooz is optional: a function returning Tooz tour steps (see meetToozSteps below). It adds a "Show me" button to the card.
 //    - items may be [] and fixes may be [] (a release with neither is silent: no tour, notes still listed).
 //    - Only the NEWEST release is toured automatically; older ones stay as text in Settings > What's new.
 // 2. Need a new illustration? Add one function to SNIPS: it returns a DOM element built with h(), using the
@@ -20,41 +19,13 @@
 import { h, openSheet, reducedMotion, isSheetOpen } from './ui.js';
 import { icon } from './icons.js';
 import { APP_VERSION, getState } from './store.js';
-import { fmtDateShort, todayKey } from './dates.js';
-import { ctx } from './ctx.js';
+import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
-// ---- Tooz the bear (vendor/tooz, see .claude/skills/tooz-walkthrough) ----
-// A release item may carry `tooz`: a function returning Tooz tour steps (a function so targets are looked up when it runs).
-// Tooz only ever starts from a "Show me" button, never on his own.
-const toozStillThere = (t) => typeof t !== 'string' || !!document.querySelector(t);
-/** "Meet Tooz": runs on the Today screen; steps whose target isn't on screen are dropped. */
-function meetToozSteps() {
-  const fab = '.fab';
-  const habitRow = [...document.querySelectorAll('#main li.habit-row[data-kind="habit"]')].find((e) => e.offsetParent !== null) || null;
-  const hasFab = toozStillThere(fab);
-  return [
-    hasFab ? { do: 'enter', variant: 'parachute', target: fab, where: 'left' } : null,
-    { say: 'Hi, I’m <b>Tooz</b>! When something’s new, I’ll show you right here.' },
-    hasFab ? { do: 'tap', variant: 'poke', target: fab, say: 'Tap <b>+</b> to add a task or habit. Try “Gym 6pm”.' } : null,
-    habitRow ? { do: 'longPress', variant: 'press', target: habitRow, say: 'Press and hold any task or habit for more options.', reveal: true } : null,
-    { do: 'exit', variant: 'balloon' },
-  ].filter(Boolean);
-}
-
-/** "Show me": go to Today (the app's own navigation), let it render, then load Tooz and act the item out. */
-async function showMeTooz(item, version) {
-  try {
-    ctx.ui.date = todayKey();
-    ctx.go('today');
-    await new Promise((r) => setTimeout(r, 400));
-    const { default: Tooz } = await import('../vendor/tooz/tooz.js');
-    await Tooz.tour(item.tooz(), { id: `dt-whatsnew-${version}`, once: false, size: 96, skipAbove: '.nav', skipSide: 'left' });
-  } catch { /* Tooz is a nicety: never an error for the person */ }
-}
-
 export const RELEASES = [
-  // 1.28.1 undoes 1.28.0 (Tooz's demo-copy What's new and welcome tour, #102) at the user's request: same app as 1.27.0, no tour.
+  // 1.28.2 removes Tooz the bear from the app (user, 2026-12-02); 1.28.1 undid 1.28.0. 1.28.1 is silent; 1.28.2 lists the change as a fix.
+  { version: '1.28.2', date: '2026-12-02', items: [],
+    fixes: ['Tooz the bear is gone: What’s new and the welcome tour are back to the cards they used before.'] },
   { version: '1.28.1', date: '2026-12-02', items: [], fixes: [] },
   { version: '1.27.0', date: '2026-12-02',
     items: [
@@ -63,11 +34,7 @@ export const RELEASES = [
     fixes: [
       'Changing to a different plan, or taking a plan off and adding one again, no longer carries the old plan’s ticks over to the new one.',
     ] },
-  { version: '1.26.0', date: '2026-12-01',
-    items: [
-      { kind: 'feature', title: 'Meet Tooz', text: 'Tooz the bear can now show you things right on your screen. Tap Show me and he acts it out.', snip: 'tooz', tooz: meetToozSteps },
-    ],
-    fixes: [] },
+  { version: '1.26.0', date: '2026-12-01', items: [], fixes: [] },
   { version: '1.25.4', date: '2026-12-01',
     items: [],
     fixes: [
@@ -259,21 +226,12 @@ export const SNIPS = {
     h('div.card', ['1-rep max', '3×5 max', '5×5 max'].map((t, i) => h('div.set-pick', { 'aria-checked': i === 2 ? 'false' : 'true' }, h(`span.set-box${i === 2 ? '.snip-box-on' : ''}`, i === 2 ? null : icon('check', { size: 16 })), h('span.set-label', t))))),
   firstSetup: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
     h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
-  tooz: () => {
-    const el = h('div.snip.snip-tooz', { 'aria-hidden': 'true' });
-    import('../vendor/tooz/tooz.js').then(({ default: Tooz }) => {
-      el.append(Tooz.portrait({ size: 110, pose: { armR: 140, eyes: 'happy', mouth: 'grin', blush: .6 } }));
-    }).catch(() => { /* no Tooz (not cached yet): show nothing */ });
-    return el;
-  },
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),
 };
 
 const cardArt = (it) => (it.snip && SNIPS[it.snip] ? SNIPS[it.snip]() : h('div.snip.snip-icon', { 'aria-hidden': 'true' }, icon('sparkles', { size: 40 })));
-
-const showMeButton = (onclick) => h('button.btn.secondary.wn-showme', { type: 'button', onclick }, icon('sparkles', { size: 18 }), 'Show me');
 
 /** The release the tour is about (newest with something to show), or null. */
 export const tourRelease = () => RELEASES.find((r) => r.version === APP_VERSION && (r.items.length || r.fixes.length)) || null;
@@ -282,7 +240,7 @@ export const tourRelease = () => RELEASES.find((r) => r.version === APP_VERSION 
 export function showWhatsNewTour(release = tourRelease(), { onClose = null } = {}) {
   if (!release || document.querySelector('.onboarding')) return;
   const prevFocus = document.activeElement;
-  const cards = release.items.map((it) => ({ badge: KINDS[it.kind] || 'New', badgeKind: it.kind, art: cardArt(it), title: it.title, text: it.text, showMe: it.tooz ? it : null }));
+  const cards = release.items.map((it) => ({ badge: KINDS[it.kind] || 'New', badgeKind: it.kind, art: cardArt(it), title: it.title, text: it.text }));
   if (release.fixes.length) cards.push({ badge: 'Fixes', badgeKind: 'fixes', art: h('div.snip.snip-icon', { 'aria-hidden': 'true' }, icon('check', { size: 40 })), title: 'Bug fixes', list: release.fixes });
   const track = h('div.ob-track', { tabindex: '-1' });
   const dots = h('div.ob-dots', { role: 'tablist', 'aria-label': 'Tour steps' });
@@ -292,7 +250,6 @@ export function showWhatsNewTour(release = tourRelease(), { onClose = null } = {
       c.art,
       h('h2.ob-title', c.title),
       c.text ? h('p.ob-text', c.text) : null,
-      c.showMe ? showMeButton(() => { close(); showMeTooz(c.showMe, release.version); }) : null,
       c.list ? h('ul.wn-fixes', c.list.map((f) => h('li', f))) : null));
     dots.append(h('button.ob-dot', { type: 'button', role: 'tab', 'aria-label': `Go to card ${i + 1}`, onclick: () => goTo(i) }));
   });
@@ -345,8 +302,7 @@ export function openReleaseNotes() {
   const entry = (r) => h('section.wn-rel',
     h('h3.wn-rel-title', r.label || `Version ${r.version}`, r.date ? h('span.wn-rel-date', fmtDateShort(r.date)) : null),
     r.summary ? h('p.wn-rel-text', r.summary) : null,
-    r.items.length ? h('ul.wn-rel-list', r.items.map((it) => h('li', h('b', it.title), ' – ', it.text, h('span.wn-badge.small', { class: 'k-' + it.kind }, KINDS[it.kind] || 'New'),
-      it.tooz ? h('button.btn.secondary.small.wn-showme', { type: 'button', onclick: () => { sheet.close(); showMeTooz(it, r.version); } }, icon('sparkles', { size: 16 }), 'Show me') : null))) : null,
+    r.items.length ? h('ul.wn-rel-list', r.items.map((it) => h('li', h('b', it.title), ' – ', it.text, h('span.wn-badge.small', { class: 'k-' + it.kind }, KINDS[it.kind] || 'New')))) : null,
     r.fixes.length ? h('div.wn-rel-fixes', h('p.wn-rel-sub', 'Fixes'), h('ul.wn-rel-list', r.fixes.map((f) => h('li', f)))) : null);
   const tour = tourRelease();
   const sheet = openSheet({

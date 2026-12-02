@@ -152,7 +152,7 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ### 102. What's new and welcome tour on a demo copy, shown by Tooz (1.28.0, reverted in 1.28.1)
 - Built on branch `claude/whats-new-demo` (demo mode, the shared tour viewer, Tooz demo pages, welcome tour; tests t77–t79) and released as 1.28.0 on 2026-12-02. The user tried it and asked to cancel and revert: **1.28.1 restores 1.27.0's code exactly** (only the version and an empty 1.28.1 release entry differ). The work stays on the branch if it is picked up again.
-- Note: t58/t62 still expect 1.27.0 as the current version; update them in the next release that bumps the version.
+- 1.28.2 then removed Tooz altogether (see #100); t58/t62 updated for 1.28.2.
 
 ## Done
 
@@ -163,7 +163,8 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 - **Tests:** `tests/t76.js` (incl. a Miniflare round trip and late-upgrade cases G8/G9); t65 E4/G1/G4/G6/I, t69 F1/F2/H1–H4, t58, t62 updated.
 - **Done:** v1.27.0 (built as 1.26.0; renumbered because another session released its 1.26.0 first)
 
-### 100. Tooz the bear in What's new (1.26.0)
+### 100. Tooz the bear in What's new (1.26.0, removed in 1.28.2)
+- **Removed (user, 2026-12-02):** Tooz is taken out of the app altogether (vendor/tooz, the tooz-walkthrough skill, the Meet Tooz card, Show me, t75). What's new and the welcome tour stay as they were before Tooz: swipeable cards with animated snips. The 1.26.0 entry is kept, empty, so the release history stays in order.
 - **What:** Tooz (animated bear from tooz-kit, vendored in `vendor/tooz/`) acts out gestures on the real app screen. A release item can carry an optional `tooz` function (returns Tour steps, a function so targets are looked up when it runs). Its card in the What's new tour, and its row in Settings › What's new, get a "Show me" button.
 - **Decided (user, 2026-12-01):** Tooz never starts on his own; only "Show me" starts him. "Show me" closes the tour or sheet, goes to Today (today's date), waits ~400 ms, loads `../vendor/tooz/tooz.js` by dynamic import (relative, so the GitHub Pages sub-path works) and runs `Tooz.tour(item.tooz(), { id: 'dt-whatsnew-<version>', once: false, size: 96 })`. Steps whose target is missing are dropped. Gestures are acted out only; Tooz never changes data. Tooz follows `--accent`. The module is in the service-worker precache (`./vendor/tooz/tooz.js`). The 1.26.0 card "Meet Tooz" has a portrait snip (`SNIPS.tooz`, shows nothing if the import fails). Skill: `.claude/skills/tooz-walkthrough/`. Test: `tests/t75.js` (stepped Tooz clock).
 - **Done:** v1.26.0
