@@ -146,6 +146,9 @@ Call `resumeSafety()` as the first statement of the `visibilitychange` visible b
 
 ## Open
 
+### 111. Deeper test dedupe (follow-up to #110, user wants a clearly smaller set)
+- #110 merged 75 → 66 suites without deleting any assertion. Still to do: remove assertions that duplicate each other across the larger suites (Bible, workouts, sync, settings) and merge larger flows where it doesn't hurt parallel speed. Keep every still-meaningful check; report suites/checks/time before and after.
+
 ### 103. Stats tab (decided 2026-12-02, not built yet; mock-up: https://claude.ai/artifact/Fqgrio6qwPzzHZwx99jjke)
 - New bottom tab **Stats** between Workouts and Journal: Today · Habits · Workouts · Stats · Journal. It replaces Habits › Stats, Workouts › Stats, Journal › Stats and the profile-menu Stats page.
 - Layout chosen: **section switcher**, a segmented bar with Overview · Habits · Workouts · Journal. Swipe left/right to change section (not on the insight carousel).
