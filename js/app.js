@@ -488,7 +488,7 @@ function init() {
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
   // #137: a workout still in progress when the app starts (it was closed meanwhile) reopens its full-screen workout.
-  if (getState().settings.onboarded && !getActiveProfile()?.introPending && getActive()) setTimeout(() => { if (!isSheetOpen()) openWorkoutScreen(); }, 0);
+  if (!(invite.present || invite.code) && getState().settings.onboarded && !getActiveProfile()?.introPending && getActive()) setTimeout(() => { if (!isSheetOpen() && !document.querySelector('.onboarding')) openWorkoutScreen(); }, 0);
   initWhatsNew();
   // 1.24.0 let several habits be linked to workouts; now there is one. Say so once (the data was already converted when loaded).
   const dropped = takeWorkoutHabitNote(getActiveProfile()?.id);

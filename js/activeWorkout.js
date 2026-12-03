@@ -4,7 +4,7 @@
 import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
-import { getState, getActiveProfile } from './store.js';
+import { getState, getActiveProfile, CAPS } from './store.js';
 import { createExercise } from './actions.js';
 import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
@@ -20,7 +20,9 @@ export function getActive() {
     if (!a || typeof a.exerciseId !== 'string' || !(a.weight >= 0) || !(a.sets >= 1) || !(a.reps >= 1) || !Number.isFinite(a.startedAt)) return null;
     const ex = exerciseById(getState(), a.exerciseId);
     if (!ex || ex.type === 'cardio') return null;
-    return a.weight > 0 || implementOf(ex) === 'bodyweight' ? a : null; // only a bodyweight exercise can have no (added) weight
+    const unit = getState().settings.weightUnit === 'kg' ? 'kg' : 'lb';
+    if (a.weight > CAPS.weight[unit] || a.sets > CAPS.sets || a.reps > CAPS.reps) return null; // out of range (a typed huge weight would freeze the warm-up plan)
+    return a.weight > 0 || implementOf(ex) === 'bodyweight' || a.noWeightOk ? a : null; // only a bodyweight exercise can have no (added) weight
   } catch { return null; }
 }
 function putActive(a) { try { localStorage.setItem(key(), JSON.stringify(a)); } catch { /* storage full: the workout just isn't kept across a reload */ } }
@@ -123,6 +125,8 @@ export function openStartPicker({ exerciseId = null } = {}) {
       const w = parseNum(weight.input.value), ss = num(sets.input), rr = num(reps.input);
       if (!(ss >= 1) || !(rr >= 1)) { err.textContent = 'Pick the sets and reps.'; return; }
       if (Number.isNaN(w)) { err.textContent = parseNum.why; weight.input.focus(); return; }
+      if (w > CAPS.weight[unitOf()]) { err.textContent = `Weight looks too high (max ${CAPS.weight[unitOf()]} ${weightLabel(unitOf())}).`; weight.input.focus(); return; }
+      if (ss > CAPS.sets || rr > CAPS.reps) { err.textContent = `Sets: max ${CAPS.sets}, reps: max ${CAPS.reps}.`; return; }
       if (!(w > 0) && !isBody) { err.textContent = 'Enter the work weight.'; weight.input.focus(); return; }
       const cur = getActive();
       if (cur && !(await confirmDialog('Replace the active workout?', `${exerciseById(getState(), cur.exerciseId)?.name || 'A workout'} is still running. Starting a new one discards it.`, { ok: 'Start new', danger: true }))) return;
@@ -154,6 +158,7 @@ export function startWorkout({ exerciseId, sets, reps, weight }) {
   const ex = exerciseById(getState(), exerciseId);
   const a = { exerciseId, sets, reps, weight: weight > 0 ? roundStep(weight, unitOf()) : 0, bar: getBarPref(exerciseId, unitOf()), startedAt: Date.now(), idx: 0, workSet: 1 };
   if (implementOf(ex) !== 'barbell') delete a.bar;
+  if (!(a.weight > 0)) a.noWeightOk = true; // a weightless (bodyweight) workout stays valid if the exercise's implement is changed meanwhile
   putActive(a);
   openWorkoutScreen();
 }
@@ -179,6 +184,7 @@ export function openWorkoutScreen() {
   const impl = implementOf(ex);
   const unit = unitOf();
   const u = weightLabel(unit);
+  if (impl === 'barbell' && !barOptions(unit).includes(a.bar)) a.bar = getBarPref(a.exerciseId, unit); // implement changed to Barbell mid-workout
   let warm = planFor(a);
   const bb = createImplementArt(impl, { unit });
   const timer = h('div.aw-timer', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');

@@ -41,7 +41,7 @@ A synced profile is flattened into records. Record keys (`k`), `<pid>` = profile
 | `<pid>/task/<id>` | the task object |
 | `<pid>/habit/<id>` | the habit object (including an `image` icon's data URL, ≤ 60 KB) |
 | `<pid>/cat/<id>` | category `{ id, name, color, order }` (order = index) |
-| `<pid>/ex/<id>` | exercise |
+| `<pid>/ex/<id>` | exercise (schema 16: `type` strength or cardio plus `implement`; a record from a schema ≤ 15 app has no implement and bodyweight as a type, and is migrated on read (`validateValue`). Such an older record applied over a local strength exercise that already has a non-bodyweight implement **keeps this device's implement** (the old app can only say "barbell"). The upgrade is not an edit: `diffProfile` keeps the shadow's time only while the exercise equals its expected migrated form (`exMigrated`), so a real edit made right after upgrading still syncs.) |
 | `<pid>/wo/<id>` | workout |
 | `<pid>/log/<habitId>/<date>` | number |
 | `<pid>/auto/<habitId>/<date>` | `true` |

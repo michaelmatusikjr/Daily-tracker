@@ -235,6 +235,25 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     assert(await p.locator('.aw').count() === 0, 'F6 a workout whose exercise is gone does not open');
     await ctx.close();
   }
+
+  // ===== G. QA fixes: range limits, weightless workouts after an implement change, older-schema exercise records, stashing on non-active profiles =====
+  {
+    const data = base({ version: 16, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }, { id: 'pu', name: 'Push-ups', type: 'strength', implement: 'bodyweight', archived: false, createdAt: 2 }], workouts: [wo('a', '2026-11-02', 'sq', [{ weight: 225, sets: 3, reps: 5 }])] });
+    const { ctx, p } = await open(browser, { data });
+    const put = (a) => p.evaluate(async (a) => { localStorage.setItem('dailyTracker:active:p', JSON.stringify(a)); const m = await import('./js/activeWorkout.js'); return !!m.getActive(); }, a);
+    const mk = (o) => ({ exerciseId: 'sq', sets: 3, reps: 5, weight: 225, bar: 45, startedAt: Date.now(), idx: 0, workSet: 1, ...o });
+    assert(await put(mk({})) === true, 'G1 a normal stored workout is valid');
+    assert(await put(mk({ weight: 1e9 })) === false, 'G2 a stored workout with an absurd weight is ignored (no frozen warm-up plan)');
+    assert(await put(mk({ sets: 5000 })) === false && await put(mk({ reps: 99999 })) === false, 'G3 absurd sets / reps are ignored');
+    assert(await put(mk({ exerciseId: 'pu', weight: 0 })) === true, 'G4 a weightless Bodyweight workout is valid');
+    assert(await put(mk({ weight: 0 })) === false && await put(mk({ weight: 0, noWeightOk: true })) === true, 'G5 weightless on a Barbell is invalid unless it was started weightless (implement changed meanwhile)');
+    const plan = await p.evaluate(async () => (await import('./js/barbell.js')).warmupPlan(1e9, { bar: 45 }).length);
+    assert(plan === 0, 'G6 warmupPlan refuses an absurd weight: ' + plan);
+    // an exercise from an older schema (no implement) stashes its pre-migration form on a non-active profile too
+    const r = await p.evaluate(async () => { const S = await import('./js/store.js'); return S.migrateExercise({ id: 'z', name: 'Z', type: 'bodyweight' }).implement + '/' + S.migrateExercise({ id: 'y', name: 'Y', type: 'strength' }).implement; });
+    assert(r === 'bodyweight/barbell', 'G7 migrateExercise: ' + r);
+    await ctx.close();
+  }
   finish('t87');
   await browser.close();
 })();

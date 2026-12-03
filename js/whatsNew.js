@@ -400,7 +400,7 @@ export function initWhatsNew() {
   const tick = () => {
     if (readSeen() === APP_VERSION) return;
     if (!getState().settings.onboarded) { writeSeen(APP_VERSION); return; } // reset/sign-in flow in between: treat as fresh
-    if (document.querySelector('.onboarding') || isSheetOpen() || document.hidden || document.querySelector('.counter-pad')) { setTimeout(tick, 1000); return; }
+    if (document.querySelector('.onboarding') || isSheetOpen() || document.hidden || document.querySelector('.counter-pad') || document.body.classList.contains('aw-open')) { setTimeout(tick, 1000); return; }
     writeSeen(APP_VERSION);
     showWhatsNewTour(tour);
   };

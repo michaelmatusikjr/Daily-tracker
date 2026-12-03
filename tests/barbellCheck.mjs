@@ -85,5 +85,6 @@ ok(pl(62.5, 20, 'kg') === '20+1.25', '62.5 kg: 21.25 a side: ' + pl(62.5, 20, 'k
 ok(platesPerSide(46, 45, 'lb').rest === 0.5, 'a weight the plates cannot make leaves a remainder');
 ok(roundStep(92.5, 'lb') === 95 && roundStep(187.5, 'lb') === 190 && roundStep(61, 'kg') === 60, 'roundStep');
 ok(barOptions('lb').join() === '45,35' && barOptions('kg').join() === '20,15', 'bars');
+ok(warmupPlan(1e9, { bar: 45 }).length === 0 || warmupPlan(1e9, { bar: 45 }).length <= 5, 'absurd work weight does not hang or explode: ' + warmupPlan(1e9, { bar: 45 }).length);
 console.log(failed ? `\n${failed} check(s) FAILED` : 'All barbell checks passed');
 process.exit(failed ? 1 : 0);

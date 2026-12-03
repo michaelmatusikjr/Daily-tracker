@@ -919,6 +919,13 @@ function loadIndex() {
   if (saveIndex() && legacy !== null) { try { localStorage.removeItem(LEGACY_KEY); } catch { /* ignore */ } }
 }
 
+/** An exercise as the migrations alone leave it (schema 16: implement), or null: what sync expects of an unedited pre-migration record. */
+export function migrateExercise(e) { try { return migrate({ version: 15, exercises: [e], workouts: [] }).exercises[0] || null; } catch { return null; } }
+/** Stash the pre-migration bits of a profile stored below the current schema, before another writer rewrites it (migrated). */
+function stashStoredIfOld(id) {
+  try { const raw = lsGet(dataKey(id)); const parsed = raw ? JSON.parse(raw) : null; if (parsed && isObj(parsed) && parsed.version < SCHEMA_VERSION) stashPreMigration(id, parsed); } catch { /* optional */ }
+}
+
 // The parts of a profile that the 1.25.0 migration rewrites and that sync records carry (set/workoutHabit, bible/…, auto/…), as they
 // were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
@@ -1155,6 +1162,7 @@ export function mutateProfileData(id, fn) {
   if (id === index.activeId) { update(fn); return true; }
   const st = readProfileState(id);
   if (!st) return false;
+  stashStoredIfOld(id);
   fn(st);
   return lsSet(dataKey(id), JSON.stringify(st));
 }
@@ -1217,6 +1225,7 @@ export function applyRemoteProfile(id, next) {
     emit({ remote: true });
     return true;
   }
+  stashStoredIfOld(id);
   return lsSet(dataKey(id), JSON.stringify(next));
 }
 

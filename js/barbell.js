@@ -73,6 +73,7 @@ export function warmupPlan(work, { bar, unit = 'lb', deadlift = false } = {}) {
   const gap = work - start;
   if (gap < step - 1e-9) return [{ weight: start, reps: 5 }, { weight: start, reps: 5 }]; // less than one step to the work weight: just the two start sets
   // How many steps between the second bar set and the work weight: aim for 3, at most gap/step - 1 (every rise at least one step).
+  if (gap / u.maxJump > 50) return []; // an absurd weight: no plan (and no runaway list)
   let k = Math.max(0, Math.min(3, Math.floor(gap / step + 1e-9) - 1));
   const needed = Math.max(k, Math.ceil(gap / u.maxJump) - 1);
   const build = (n) => {
