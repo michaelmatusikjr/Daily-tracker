@@ -1,5 +1,5 @@
 // v1.30.0: #103 the Stats tab: bottom tab, section switcher + swipe, Overview tile rules, insight carousel,
-// Habits rates + 12-week grids, Workouts progress table + "More stats", Journal sleep/insight/streaks, old entry points gone. Phone size.
+// Habits rates + 12-week grids, Journal sleep/insight/streaks, old entry points gone. Phone size.
 const { chromium, assert, habit, base, open, stored, go, swipe, finish } = require('./h118.js');
 const wo = (id, date, exerciseId, weight) => ({ id, date, exerciseId, lines: [{ weight, sets: 3, reps: 5 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date) });
 const d = (k) => `2026-11-${String(k).padStart(2, '0')}`; // today is 2026-11-18 (Wed)
@@ -106,24 +106,6 @@ const full = () => base({ habits, logs, exercises, workouts, journal, sleep, set
     const grids = await p.$$eval('#habit-grids .hg-row', (r) => r.map((x) => x.dataset.habit + ':' + x.querySelectorAll('.hg-week').length + 'x' + x.querySelectorAll('.hg-week:first-child .hg-cell').length + ':' + x.querySelectorAll('.hg-done').length));
     assert(grids.join() === 'f:12x7:10,w:12x7:5,r:12x7:4', 'C3 a 12-week grid per goal habit (done cells counted): ' + grids.join());
     assert((await p.textContent('#habit-grids')).includes('Best streak'), 'C4 grid rows show the best streak');
-    await ctx.close();
-  }
-
-  // ===== D. Workouts: chart + table columns, More stats =====
-  {
-    const data = full();
-    data.settings.workoutRecords = { strength: ['1rm', '3x5', '4x6'], distances: [], times: [] };
-    const { ctx, p } = await open(browser, { data });
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
-    const heads = await p.$$eval('.progress-table thead th', (t) => t.map((x) => x.textContent));
-    assert(heads.join('|') === 'Exercise|Best 3×5|Best 4×6|1RM', 'D1 table: a Best N×M column per tracked sets × reps, 1RM last (1.31.0): ' + heads.join('|'));
-    assert(await p.locator('#wo-chart-card svg.line-chart').count() === 1 && await p.locator('#wo-more').count() === 0 && !/Cardio time/.test(await p.textContent('.view-stats')), 'D2 chart up front, the extras hidden');
-    await p.click('#wo-chart-card .filter-chip:has-text("Deadlift")'); await p.waitForTimeout(300);
-    assert(await p.locator('#wo-chart-card .filter-chip[aria-pressed=true]').textContent() === 'Deadlift', 'D3 the chart follows the exercise chips');
-    await p.click('#more-stats'); await p.waitForTimeout(300);
-    const more = await p.textContent('.view-stats');
-    assert(await p.locator('#wo-more').count() === 1 && /Workout days/.test(more) && /Cardio distance/.test(more) && !/Recent records/.test(more), 'D4 More stats: workout days, cardio, type split (no Recent records card since 1.31.0)');
-    assert((await p.locator('#more-stats').textContent()) === 'Fewer stats', 'D5 the button turns into Fewer stats');
     await ctx.close();
   }
 

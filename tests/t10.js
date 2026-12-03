@@ -287,7 +287,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await go(p, '#calendar');
     assert(await p.locator('.cal-workout').count() >= 3, 'W10 💪 calendar markers');
     await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(300); await p.click('#more-stats'); await p.waitForTimeout(300);
-    assert((await p.textContent('.view-stats')).includes('Workout days') && !(await p.textContent('.view-stats')).includes('Recent records'), 'W10 Stats › Workouts section (More stats)');
+    assert((await p.textContent('.view-stats')).includes('Workout days'), 'W10 Stats › Workouts section (More stats)');
     await p.screenshot({ path: SP + '/w-stats.png', fullPage: true });
 
     // ===== Workout → habit link =====

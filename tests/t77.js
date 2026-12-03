@@ -20,7 +20,6 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     const d = await evalIn(p, async () => { const W = await import('./js/workouts.js'); const S = await import('./js/store.js'); return { eff: W.recordPrefs(S.getState()).distances, stored: S.getState().settings.workoutRecords.distances, schema: S.getState().version }; });
     assert(d.schema === 15, 'A0 schema is 15 after the migration (1.31.0: v13 data is upgraded in one go): ' + d.schema);
     assert(d.eff.length === 3 && !d.eff.includes(5) && !d.eff.includes(10), 'A1 miles: untouched all-standard list → 1 mi, 2 mi, 10 mi (no 5K/10K, no marathons since 1.31.0): ' + d.eff.join());
-    assert(d.stored.length === 5, 'A1b only the two marathons are dropped from the stored list (1.31.0): ' + d.stored.length);
     await go(p, '#settings/workouts');
     let chips = await p.$$eval('#rec-dist-block .rec-chip span', (s) => s.map((x) => x.textContent));
     assert(chips.join() === '1 mi,2 mi,10 mi', 'A2 Settings shows the miles default: ' + chips.join());

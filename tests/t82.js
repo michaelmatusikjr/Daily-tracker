@@ -1,5 +1,5 @@
 // v1.31.0: #114 Workouts tab (category tabs, tile grid), exercise screen (latest first, "Workout history", outline vs filled trophies),
-// #115 Stats › Workouts › PRs card (tabs, columns, drag/keyboard reorder saved in the profile, no Recent records). Phone size.
+// #115 Stats › Workouts › PRs card (tabs, columns, drag/keyboard reorder saved in the profile, no Recent records), chart + More stats (moved here from t80). Phone size.
 const { chromium, assert, base, open, stored, go, finish } = require('./h118.js');
 const wo = (id, date, exerciseId, lines, extra = {}) => ({ id, date, exerciseId, lines, weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date), ...extra });
 const ex = [{ id: 'sq', name: 'Squat', type: 'strength' }, { id: 'dl', name: 'Deadlift', type: 'strength' }, { id: 'bp', name: 'Bench press', type: 'strength' }, { id: 'run', name: 'Run', type: 'cardio' }, { id: 'pu', name: 'Push-ups', type: 'bodyweight' }, { id: 'unused', name: 'Unused', type: 'cardio' }];
@@ -127,6 +127,22 @@ const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [ro
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: lifts }) });
     await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
     assert((await tabsOf(p, 'Record type')).join() === 'Strength', 'C16 only Strength has data → only that tab: ' + (await tabsOf(p, 'Record type')).join());
+    await ctx.close();
+  }
+  // ===== D. Stats › Workouts: chart + table columns, More stats (moved from t80 in 1.31.0 cleanup) =====
+  {
+    const data = base({ version: 15, exercises: ex, workouts: [...lifts, ...run, ...push], settings: { ...base().settings, workoutRecords: { strength: ['1rm', '3x5', '4x6'], distances: [], times: [] } } });
+    const { ctx, p } = await open(browser, { data });
+    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
+    const heads = await p.$$eval('.progress-table thead th', (t) => t.map((x) => x.textContent));
+    assert(heads.join('|') === 'Exercise|Best 3×5|Best 4×6|1RM', 'D1 table: a Best N×M column per tracked sets × reps, 1RM last (1.31.0): ' + heads.join('|'));
+    assert(await p.locator('#wo-chart-card svg.line-chart').count() === 1 && await p.locator('#wo-more').count() === 0 && !/Cardio time/.test(await p.textContent('.view-stats')), 'D2 chart up front, the extras hidden');
+    await p.click('#wo-chart-card .filter-chip:has-text("Deadlift")'); await p.waitForTimeout(300);
+    assert(await p.locator('#wo-chart-card .filter-chip[aria-pressed=true]').textContent() === 'Deadlift', 'D3 the chart follows the exercise chips');
+    await p.click('#more-stats'); await p.waitForTimeout(300);
+    const more = await p.textContent('.view-stats');
+    assert(await p.locator('#wo-more').count() === 1 && /Workout days/.test(more) && /Cardio distance/.test(more) && !/Recent records/.test(more), 'D4 More stats: workout days, cardio, type split (no Recent records card since 1.31.0)');
+    assert((await p.locator('#more-stats').textContent()) === 'Fewer stats', 'D5 the button turns into Fewer stats');
     await ctx.close();
   }
   finish('t82');
