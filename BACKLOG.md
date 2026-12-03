@@ -15,7 +15,7 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 - Built on branch `claude/whats-new-demo` (demo mode, the shared tour viewer, Tooz demo pages, welcome tour; tests t77–t79) and released as 1.28.0 on 2026-12-02. The user tried it and asked to cancel and revert: **1.28.1 restores 1.27.0's code exactly** (only the version and an empty 1.28.1 release entry differ). The work stays on the branch if it is picked up again.
 - 1.28.2 then removed Tooz altogether; t58/t62 updated for 1.28.2.
 
-<!-- Items 123–141: user request 2026-12-03, clarified in a Q&A the same day. Decisions marked "(user)" are the user's. Suggested batches: A = quick UI/behaviour fixes (#123–#132), B = workouts (#133–#137), C = sign-in rework (#138–#141, needs QA: accounts/sync/data safety). -->
+<!-- Items 123–142: user request 2026-12-03, clarified in a Q&A the same day. Decisions marked "(user)" are the user's. Suggested batches: A = quick UI/behaviour fixes (#123–#132), B = workouts (#133–#137), C = sign-in rework (#138–#142, needs QA: accounts/sync/data safety). -->
 
 ### 123. Habits: remove the Reorder button; drag handles on Anytime habits only
 - Drop the Reorder button from the Habits screen. Only **Anytime** habits can be reordered, using drag handles shown directly in that section. Habits with a time keep their time order.
@@ -37,8 +37,9 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 ### 128. Custom colour picker: clear commit button; narrow screens
 - Add a **Done** button that commits the colour (Cancel/close restores the previous one, as `onRestore` does today). The picker must fit and work at narrow widths (iPhone SE/mini, 320 px).
 
-### 129. Remove task priority
-- Remove priority from the task form, chips (`PRIORITIES`, `prio-*`), sorting and quick-add parsing (`!!` and the hint text in `js/forms.js`). Existing stored values are left in the data (harmless, no migration) but ignored. Import still accepts them.
+### 129. Remove task priority, including its data (user)
+- Remove priority from the task form, chips (`PRIORITIES`, `prio-*`), sorting and quick-add parsing (`!!` and the hint text in `js/forms.js`).
+- **Delete the stored data too (user, 2026-12-03):** a migration (schema bump) strips `priority` from every task in every profile. Import and synced records from older app versions drop the field when read, so it never comes back. Undo isn't needed for this; the user asked for the data to go.
 
 ### 130. Sign-out "Remove from this device": warn about unuploaded photos, then allow (user)
 - Today it refuses while photos haven't uploaded. New: show "N photos haven't synced and will be lost", with **Remove anyway** and **Wait**. Photos that did sync are never a blocker. Remove anyway deletes the local copies (and their pending uploads). Interacts with #122 (do both together; the re-check stays, it just leads to the warning instead of a refusal).
@@ -84,10 +85,16 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ### 140. Settings › Account when signed in: fold "Face ID & passkeys" into one "Sign-in methods" list
 - Once signed in, the separate Face ID & passkeys section goes. One compact **Sign-in methods** list: Password, Google (connect/disconnect), Passkeys (add/remove), recovery key.
+- **Layout (user, 2026-12-03):** **Username** (edit, #142) and **Change password** sit together near the top of the Account page, right under the signed-in summary, above sync details and sign-in methods.
 - Bug: it says "Turn on Face ID sign-in" even right after signing in with Face ID. Don't offer it when this device's session came from a passkey or the account already has a PRF passkey from this device.
 
 ### 141. Remove the "Sign in with Face ID" button from Settings › Sync across devices
 - It's already in the sign-in sheet (#139 wording). Settings keeps a single Sign in entry.
+
+### 142. Change the sign-in username (user, 2026-12-03; build with #138)
+- Settings › Account: an **Username** row next to Change password, near the top (#140). Asks for the current password, then the new username (same rules: 3–40 of `[a-z0-9._-]`, unique, case-insensitive; "Username is taken" on a clash).
+- **Crypto catch:** today `salt` = SHA-256("daily-tracker/v1/" + uname) feeds the password, recovery-key and passkey-PRF unlocks, so a plain rename would break them. The recovery key and passkeys must keep working without the user re-entering the recovery key. Likely design: freeze each account's salt at creation (the original name) and have the server hand it out at sign-in, answering unknown usernames with a deterministic fake salt (HMAC with a server secret) so usernames still can't be probed. Old sessions on other devices keep working; they show the new name after their next sync.
+- Data safety + server + SYNC.md change: QA review required. Rate-limit renames.
 
 ## Done
 
