@@ -71,15 +71,23 @@ async function signed(claims = {}, opts = {}) {
   return { challengeId: o.challengeId, idToken: idToken({ nonce: o.nonce, ...claims }, opts) };
 }
 let n = 0;
-const newGoogleUser = () => ({ username: `guser${++n}`, recAuth: rnd(32), wrappedRec: rnd(60), wrappedGp: rnd(60), deviceName: 'iPhone', sub: `sub-${n}-${crypto.randomUUID()}` });
+const newGoogleUser = () => ({ username: `guser${++n}`, authKey: rnd(32), wrappedPw: rnd(60), pwSalt: rnd(32), recAuth: rnd(32), wrappedRec: rnd(60), recSalt: rnd(32), wrappedGp: rnd(60), deviceName: 'iPhone', sub: `sub-${n}-${crypto.randomUUID()}` });
+/** The 1.8.0 Google sign-up body: a password (with its random salt), recovery optional. */
+const googleBody = (u) => ({ username: u.username, authKey: u.authKey, wrappedPw: u.wrappedPw, pwSalt: u.pwSalt, recAuth: u.recAuth, wrappedRec: u.wrappedRec, recSalt: u.recSalt, deviceName: u.deviceName });
+/**
+ * A legacy (kdf 1) Google account WITHOUT a password, as 1.23–1.31 apps made them (with a passphrase wrap, or none):
+ * created the 1.8.0 way, then turned into that shape in the database (the server no longer creates them).
+ */
 async function createGoogle(u = newGoogleUser(), headers = { key: REGISTER_KEY }) {
   const g = await signed({ sub: u.sub });
-  const r = await send('POST', '/api/google/create', { body: { username: u.username, recAuth: u.recAuth, wrappedRec: u.wrappedRec, wrappedGp: u.wrappedGp, deviceName: u.deviceName, ...g }, ...headers });
+  const r = await send('POST', '/api/google/create', { body: { ...googleBody(u), ...g }, ...headers });
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  await db.prepare("UPDATE accounts SET kdf = 1, pw_kdf_salt = NULL, rec_kdf_salt = NULL, auth_hash = '', auth_salt = 'AAAAAAAAAAAAAAAAAAAAAA', wrapped_pw = '', wrapped_gp = ?2 WHERE id = ?1")
+    .bind(r.body.accountId, u.wrappedGp).run();
   return { ...u, ...r.body };
 }
 async function createPassword(name) {
-  const u = { username: name || `puser${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), deviceName: 'Mac' };
+  const u = { username: name || `puser${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), deviceName: 'Mac' };
   const r = await send('POST', '/api/account/create', { body: u, key: REGISTER_KEY });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return { ...u, ...r.body };
@@ -148,14 +156,19 @@ test('token verification: signature, alg, kid, iss, aud, azp, exp, iat, nonce, r
   assert.ok(jwksFetches >= 1 && jwksFetches <= 3, `Google keys are cached (${jwksFetches} fetches)`);
 });
 
-test('create: register key or invite, stores only a hash of sub and the wrap, no password; username and Google account unique', async () => {
+test('create: register key or invite, a password (kdf 2), only a hash of sub; old shapes refused; username and Google account unique', async () => {
   const u = newGoogleUser();
   let g = await signed({ sub: u.sub });
-  const body = { username: u.username, recAuth: u.recAuth, wrappedRec: u.wrappedRec, wrappedGp: u.wrappedGp, deviceName: 'iPhone' };
+  const body = googleBody(u);
   assert.equal((await send('POST', '/api/google/create', { body: { ...body, ...g } })).status, 403, 'no register key');
-  assert.equal((await send('POST', '/api/google/create', { body: { ...body, ...g, wrappedGp: rnd(59) }, key: REGISTER_KEY })).status, 400, 'wrappedGp must be 60 bytes');
+  // An older app's password-less shape (passphrase instead of a password) → UPDATE_APP; a passphrase with a password → 400.
+  let r = await send('POST', '/api/google/create', { body: { username: u.username, recAuth: u.recAuth, wrappedRec: u.wrappedRec, wrappedGp: u.wrappedGp, deviceName: 'x', ...g }, key: REGISTER_KEY });
+  assert.deepEqual([r.status, r.body.code], [409, 'UPDATE_APP']);
+  assert.equal((await send('POST', '/api/google/create', { body: { ...body, wrappedGp: u.wrappedGp, ...g }, key: REGISTER_KEY })).status, 400, 'wrappedGp is retired');
+  assert.equal((await send('POST', '/api/google/create', { body: { ...body, pwSalt: rnd(31), ...g }, key: REGISTER_KEY })).status, 400, 'pwSalt must be 32 bytes');
+  assert.equal((await send('POST', '/api/google/create', { body: { ...body, recSalt: undefined, ...g }, key: REGISTER_KEY })).status, 400, 'a recovery key needs its salt');
   g = await signed({ sub: u.sub, aud: 'nope' });
-  let r = await send('POST', '/api/google/create', { body: { ...body, ...g }, key: REGISTER_KEY });
+  r = await send('POST', '/api/google/create', { body: { ...body, ...g }, key: REGISTER_KEY });
   assert.equal(r.status, 400, 'bad token');
   g = await signed({ sub: u.sub });
   r = await send('POST', '/api/google/create', { body: { ...body, ...g }, key: REGISTER_KEY });
@@ -163,11 +176,15 @@ test('create: register key or invite, stores only a hash of sub and the wrap, no
   assert.equal(r.body.username, u.username);
   assert.ok(r.body.token && r.body.sessionId && r.body.accountId);
   const row = await db.prepare('SELECT * FROM accounts WHERE id = ?1').bind(r.body.accountId).first();
-  assert.equal(row.auth_hash, '', 'no password');
-  assert.equal(row.wrapped_pw, '');
-  assert.equal(row.wrapped_gp, u.wrappedGp);
+  assert.equal(row.kdf, 2);
+  assert.deepEqual([row.pw_kdf_salt, row.rec_kdf_salt, row.wrapped_pw, row.wrapped_gp], [u.pwSalt, u.recSalt, u.wrappedPw, null]);
+  assert.notEqual(row.auth_hash, '', 'a password');
   assert.equal(row.google_sub, crypto.createHash('sha256').update('daily-tracker/google-sub/' + u.sub).digest('hex'), 'only a hash of sub');
   assert.ok(!JSON.stringify(row).includes('someone@example.com') && !JSON.stringify(row).includes(u.sub), 'no email and no raw sub stored');
+  // The password signs in to it.
+  r = await send('POST', '/api/account/login', { body: { username: u.username, authKey: u.authKey, deviceName: 'x' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.pwSalt, r.body.kdf, r.body.hasPassword], [u.pwSalt, 2, true]);
   // The same Google account can't make a second account; a taken username is 409 too.
   r = await send('POST', '/api/google/create', { body: { ...body, username: 'another1', ...(await signed({ sub: u.sub })) }, key: REGISTER_KEY });
   assert.equal(r.status, 409);
@@ -175,19 +192,21 @@ test('create: register key or invite, stores only a hash of sub and the wrap, no
   r = await send('POST', '/api/google/create', { body: { ...body, ...(await signed({ sub: 'fresh-sub-x' })) }, key: REGISTER_KEY });
   assert.equal(r.status, 409);
   assert.equal(r.body.error, 'Username is taken');
-  // A password login can never get into it (no password yet).
-  r = await send('POST', '/api/account/login', { body: { username: u.username, authKey: rnd(32), deviceName: 'x' } });
-  assert.equal(r.status, 401);
+  // Recovery optional.
+  const nr = newGoogleUser();
+  r = await send('POST', '/api/google/create', { body: { ...googleBody(nr), recAuth: undefined, wrappedRec: undefined, recSalt: undefined, ...(await signed({ sub: nr.sub })) }, key: REGISTER_KEY });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.deepEqual({ ...(await db.prepare('SELECT rec_hash, wrapped_rec, rec_kdf_salt FROM accounts WHERE id = ?1').bind(r.body.accountId).first()) }, { rec_hash: '', wrapped_rec: '', rec_kdf_salt: null });
   // With an invite code (made by the owner).
   const inv = await send('POST', '/api/invites', { body: { name: 'Sam' }, key: REGISTER_KEY });
   assert.equal(inv.status, 201, JSON.stringify(inv.body));
   const f = newGoogleUser();
-  const made = await createGoogle(f, { headers: { 'X-Invite-Code': inv.body.code } });
-  assert.equal(made.invited, true, 'invited account');
+  const made = await send('POST', '/api/google/create', { body: { ...googleBody(f), ...(await signed({ sub: f.sub })) }, headers: { 'X-Invite-Code': inv.body.code } });
+  assert.equal(made.body.invited, true, 'invited account');
   assert.equal((await send('POST', '/api/google/create', { body: { ...body, username: 'another2', ...(await signed({ sub: 'sub-z' })) }, headers: { 'X-Invite-Code': inv.body.code } })).status, 403, 'the invite is used up');
 });
 
-test('login: no enumeration (unknown Google account = bad token), wrappedGp back, failures rate limited', async () => {
+test('login: legacy fields, a bad token is the generic 401, an unlinked Google account gets 404 + a sign-up ticket, failures rate limited', async () => {
   const u = await createGoogle();
   let r = await login(u.sub);
   assert.equal(r.status, 200);
@@ -196,13 +215,19 @@ test('login: no enumeration (unknown Google account = bad token), wrappedGp back
   assert.equal(r.body.hasPassword, false);
   assert.equal(r.body.username, u.username);
   assert.equal(r.body.accountId, u.accountId);
-  const unknown = await login('never-linked-sub');
+  assert.deepEqual([r.body.kdf, r.body.passphrase, r.body.hasData], [1, true, false]);
+  assert.equal(r.body.pwSalt, crypto.createHash('sha256').update('daily-tracker/v1/' + u.username).digest('base64url'), 'kdf 1: L(username)');
   const badSig = await send('POST', '/api/google/login', { body: { ...(await signed({ sub: u.sub }, { key: evil.privateKey })), deviceName: 'x' } });
-  assert.equal(unknown.status, 401);
-  assert.deepEqual({ ...unknown.body, now: 0 }, { ...badSig.body, now: 0 }, 'an unknown Google account and a bad token look the same');
-  // 30 failures per IP per hour, then 429 even for a good token.
+  assert.equal(badSig.status, 401);
+  assert.equal(badSig.body.error, 'Couldn’t sign in with that Google account');
+  assert.equal(badSig.body.signupTicket, undefined);
+  const unknown = await login('never-linked-sub');
+  assert.deepEqual([unknown.status, unknown.body.code], [404, 'GOOGLE_NOT_LINKED']);
+  assert.match(unknown.body.signupTicket, /^[A-Za-z0-9_-]{22}$/);
+  assert.equal(unknown.body.token, undefined);
+  // 30 failures (bad tokens) per IP per hour, then 429 even for a good token.
   const ip = freshIp();
-  for (let i = 0; i < 30; i++) assert.equal((await login('nobody-' + i, {}, ip)).status, 401);
+  for (let i = 0; i < 30; i++) assert.equal((await send('POST', '/api/google/login', { ip, body: { ...(await signed({ sub: u.sub }, { key: evil.privateKey })), deviceName: 'x' } })).status, 401);
   assert.equal((await login(u.sub, {}, ip)).status, 429, 'failure limit per IP');
   // Successful sign-ins are capped too (30/h per IP).
   const ip2 = freshIp();
@@ -210,7 +235,7 @@ test('login: no enumeration (unknown Google account = bad token), wrappedGp back
   assert.equal((await login(u.sub, {}, ip2)).status, 429);
 });
 
-test('link, passphrase change, unlink on a password account; refused when linked elsewhere; GET /api/account', async () => {
+test('link (passphrase ignored), passphrase retired, unlink on a password account; refused when linked elsewhere; GET /api/account', async () => {
   const a = await createPassword();
   const other = await createGoogle();
   let info = await send('GET', '/api/account', { token: a.token });
@@ -233,23 +258,22 @@ test('link, passphrase change, unlink on a password account; refused when linked
   r = await login('sub-a');
   assert.equal(r.status, 200);
   assert.equal(r.body.accountId, a.accountId);
-  assert.equal(r.body.wrappedGp, wrappedGp);
+  assert.equal(r.body.wrappedGp, null, 'an account with a password: the passphrase wrap is ignored');
   assert.equal(r.body.wrappedPw, undefined, 'the password wrap is not handed out to a Google sign-in (the app unlocks with the password via a normal sign-in)');
   assert.equal(r.body.hasPassword, true);
   // Relinking the same Google account replaces the wrap; a different one is refused.
   const gp2 = rnd(60);
   assert.equal((await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub: 'sub-a' })), wrappedGp: gp2 } })).status, 200);
   assert.equal((await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub: 'sub-b' })), wrappedGp: gp2 } })).status, 409, 'another Google account while one is linked');
-  // Passphrase change (session only).
+  // The passphrase is retired for an account with a password (and every kdf 2 account).
   const gp3 = rnd(60);
-  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: rnd(10) } })).status, 400);
-  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: gp3 } })).status, 200);
-  assert.equal((await login('sub-a')).body.wrappedGp, gp3);
+  r = await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: gp3 } });
+  assert.deepEqual([r.status, r.body.code], [409, 'PASSPHRASE_RETIRED']);
+  assert.equal((await login('sub-a')).body.wrappedGp, null);
   // Unlink.
   assert.equal((await send('DELETE', '/api/google', { token: a.token, body: {} })).status, 200);
   assert.equal((await send('DELETE', '/api/google', { token: a.token, body: {} })).status, 404);
-  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: gp3 } })).status, 404, 'no passphrase without Google');
-  assert.equal((await login('sub-a')).status, 401, 'unlinked: Google no longer signs in');
+  assert.equal((await login('sub-a')).status, 404, 'unlinked: Google no longer signs in (sign up instead)');
   const row = await db.prepare('SELECT google_sub, wrapped_gp FROM accounts WHERE id = ?1').bind(a.accountId).first();
   assert.deepEqual({ ...row }, { google_sub: null, wrapped_gp: null });
 });
@@ -276,7 +300,7 @@ test('no password: unlink refused, add a password and delete the account by conf
   assert.equal((await send('DELETE', '/api/account', { token: v.token, body: { google: await signed({ sub: u.sub }) } })).status, 403, 'someone else’s Google');
   assert.equal((await send('DELETE', '/api/account', { token: v.token, body: { google: await signed({ sub: v.sub }) } })).status, 200);
   assert.equal(await db.prepare('SELECT 1 FROM accounts WHERE id = ?1').bind(v.accountId).first(), null);
-  assert.equal((await login(v.sub)).status, 401, 'deleted: gone');
+  assert.equal((await login(v.sub)).status, 404, 'deleted: gone (not linked any more)');
 });
 
 test('recovery on a Google account adds a password and keeps Google; Google turned off on the server', async () => {
@@ -290,7 +314,7 @@ test('recovery on a Google account adds a password and keeps Google; Google turn
   assert.equal(r.status, 200);
   assert.equal(r.body.googleRemoved, true, 'the app is told Google sign-in was removed');
   r = await login(u.sub);
-  assert.equal(r.status, 401, 'recovery removes Google sign-in (a stolen session may have linked its own)');
+  assert.equal(r.status, 404, 'recovery removes Google sign-in (a stolen session may have linked its own)');
   const gone = await db.prepare('SELECT google_sub, wrapped_gp FROM accounts WHERE id = ?1').bind(u.accountId).first();
   assert.deepEqual({ ...gone }, { google_sub: null, wrapped_gp: null });
   // A server without GOOGLE_CLIENT_ID: the endpoints say it isn't set up.
@@ -333,12 +357,11 @@ test('proof for link / passphrase / unlink: a stolen session alone is not enough
   assert.equal(r.status, 403, 'link with a wrong password');
   r = await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub: 'sub-proof' })), wrappedGp, authKey } });
   assert.equal(r.status, 200, 'link with the password: ' + JSON.stringify(r.body));
-  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: rnd(60) } })).status, 403, 'passphrase without proof');
-  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: rnd(60), authKey } })).status, 200);
+  assert.equal((await send('POST', '/api/google/passphrase', { token: a.token, body: { wrappedGp: rnd(60), authKey } })).status, 409, 'passphrase retired');
   assert.equal((await send('DELETE', '/api/google', { token: a.token, body: {} })).status, 403, 'unlink without proof');
   // An account with a password never accepts Google as the proof (finding 2).
   assert.equal((await send('DELETE', '/api/google', { token: a.token, body: { google: await signed({ sub: 'sub-proof' }) } })).status, 403);
-  assert.equal((await send('POST', '/api/account/password', { token: a.token, body: { newAuthKey: rnd(32), newWrappedPw: rnd(60), google: await signed({ sub: 'sub-proof' }) } })).status, 403, 'password change by Google on a password account');
+  assert.equal((await send('POST', '/api/account/password', { token: a.token, body: { newAuthKey: rnd(32), newWrappedPw: rnd(60), pwSalt: rnd(32), google: await signed({ sub: 'sub-proof' }) } })).status, 403, 'password change by Google on a password account');
   assert.equal((await send('DELETE', '/api/account', { token: a.token, body: { google: await signed({ sub: 'sub-proof' }) } })).status, 403, 'delete by Google on a password account');
   assert.ok(await db.prepare('SELECT 1 FROM accounts WHERE id = ?1').bind(a.accountId).first(), 'still there');
   assert.equal((await send('DELETE', '/api/google', { token: a.token, body: { authKey } })).status, 200, 'unlink with the password');
@@ -359,7 +382,7 @@ test('create: a taken username does not burn the one-time Google challenge', asy
   const taken = await createPassword('takenname');
   const u = newGoogleUser();
   const g = await signed({ sub: u.sub });
-  const body = { recAuth: u.recAuth, wrappedRec: u.wrappedRec, wrappedGp: u.wrappedGp, deviceName: 'x', ...g };
+  const body = { ...googleBody(u), ...g };
   assert.equal((await send('POST', '/api/google/create', { body: { ...body, username: taken.username }, key: REGISTER_KEY })).status, 409);
   assert.equal((await send('POST', '/api/google/create', { body: { ...body, username: u.username }, key: REGISTER_KEY })).status, 201, 'the same challenge and token still work');
 });
@@ -376,22 +399,18 @@ test('Google keys: a failing key fetch keeps using the stale list (up to an hour
 // ----- 1.25.0: Face ID first (SYNC.md › Face ID first) -----
 const addPrfPasskey = (accountId, { prf = true, id = rnd(32) } = {}) => db.prepare('INSERT INTO passkeys (id, account_id, alg, jwk, sign_count, wrapped_prf, name, created_at) VALUES (?1, ?2, -7, ?3, 0, ?4, ?5, ?6)')
   .bind(id, accountId, '{}', prf ? rnd(60) : null, 'iPhone', Date.now()).run().then(() => id);
-async function createGoogleNoGp(u = newGoogleUser()) {
-  const g = await signed({ sub: u.sub });
-  const r = await send('POST', '/api/google/create', { body: { username: u.username, recAuth: u.recAuth, wrappedRec: u.wrappedRec, deviceName: 'iPhone', ...g }, key: REGISTER_KEY });
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  return { ...u, wrappedGp: null, ...r.body };
-}
+/** A legacy (kdf 1) Google account with no password and no passphrase (1.25–1.31 "Face ID first" sign-ups). */
+const createGoogleNoGp = (u = newGoogleUser()) => createGoogle({ ...u, wrappedGp: null });
 
 test('Face ID first: Google create without a passphrase wrap; login returns the PRF passkeys (only after Google)', async () => {
   const u = await createGoogleNoGp();
   const row = await db.prepare('SELECT * FROM accounts WHERE id = ?1').bind(u.accountId).first();
   assert.equal(row.wrapped_gp, null, 'no passphrase wrap stored');
   assert.ok(row.google_sub && row.wrapped_rec === u.wrappedRec);
-  // wrappedGp: null is accepted too; a malformed one is still refused.
+  // wrappedGp: null is accepted with the 1.8.0 shape; any passphrase wrap is refused.
   const v = newGoogleUser();
-  assert.equal((await send('POST', '/api/google/create', { body: { username: v.username, recAuth: v.recAuth, wrappedRec: v.wrappedRec, wrappedGp: null, deviceName: 'x', ...(await signed({ sub: v.sub })) }, key: REGISTER_KEY })).status, 201);
-  assert.equal((await send('POST', '/api/google/create', { body: { username: 'badgp1', recAuth: rnd(32), wrappedRec: rnd(60), wrappedGp: 'xx', deviceName: 'x', ...(await signed({ sub: 'sub-badgp' })) }, key: REGISTER_KEY })).status, 400);
+  assert.equal((await send('POST', '/api/google/create', { body: { ...googleBody(v), wrappedGp: null, ...(await signed({ sub: v.sub })) }, key: REGISTER_KEY })).status, 201);
+  assert.equal((await send('POST', '/api/google/create', { body: { ...googleBody(newGoogleUser()), wrappedGp: 'xx', ...(await signed({ sub: 'sub-badgp' })) }, key: REGISTER_KEY })).status, 400);
   // Signing in with Google works without a passphrase wrap; no PRF passkey yet.
   let r = await login(u.sub);
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -406,7 +425,7 @@ test('Face ID first: Google create without a passphrase wrap; login returns the 
   assert.equal(r.body.prfKeys[0].wrappedPrf.length, 80);
   // Nothing about passkeys before authentication: a bad token / unknown account says nothing more.
   const bad = await login('nobody-faceid');
-  assert.equal(bad.status, 401);
+  assert.equal(bad.status, 404);
   assert.equal(bad.body.prfKeys, undefined);
   const info = await send('GET', '/api/account', { token: u.token });
   assert.equal(info.body.passphrase, false);
@@ -437,6 +456,8 @@ test('Face ID first: removing the passphrase needs proof and a PRF passkey (or a
   const a = await createPassword();
   const sub = 'sub-pw-' + crypto.randomUUID();
   assert.equal((await send('POST', '/api/google/link', { token: a.token, body: { ...(await signed({ sub })), wrappedGp: rnd(60) } })).status, 200);
+  // (1.8.0 ignores a passphrase for an account with a password: one from an older release is seeded here.)
+  await db.prepare('UPDATE accounts SET wrapped_gp = ?2 WHERE id = ?1').bind(a.accountId, rnd(60)).run();
   await age(a.accountId);
   assert.equal((await send('DELETE', '/api/google/passphrase', { token: a.token, body: { authKey: rnd(32) } })).status, 403, 'wrong password');
   assert.equal((await send('DELETE', '/api/google/passphrase', { token: a.token, body: { authKey: a.authKey } })).status, 200, 'with the password');
@@ -521,4 +542,40 @@ test('aged session: registering a passkey that carries a PRF wrap needs a proof'
   // Without a wrap there's no proof to ask for: it reaches the credential check.
   r = await send('POST', '/api/passkey/register', { token: u.token, body: { challengeId: rnd(22), name: 'Mine', credential: {} } });
   assert.notEqual(r.status, 403);
+});
+
+// ----- 1.8.0: Sign up with Google, password for all (SYNC.md › Password for all + username change) -----
+test('unlinked Google sign-in: 404 + a single-use ticket bound to that Google account → Create account with it', async () => {
+  const sub = 'sub-ticket-' + crypto.randomUUID();
+  const r = await login(sub);
+  assert.deepEqual([r.status, r.body.code], [404, 'GOOGLE_NOT_LINKED']);
+  const ticket = r.body.signupTicket;
+  const row = await db.prepare('SELECT purpose, challenge, expires_at FROM challenges WHERE id = ?1').bind(ticket).first();
+  assert.equal(row.purpose, 'gsignup');
+  assert.equal(row.challenge, crypto.createHash('sha256').update('daily-tracker/google-sub/' + sub).digest('hex'), 'bound to the Google account (hash of sub)');
+  assert.ok(row.expires_at - r.body.now > 14 * 60000 && row.expires_at - r.body.now <= 15 * 60000, '15 minutes');
+  const u = newGoogleUser();
+  // A ticket can't be used as a Google challenge, and a Google challenge can't be used as a ticket.
+  const o = await options();
+  assert.equal((await send('POST', '/api/google/create', { body: { ...googleBody(u), signupTicket: o.challengeId }, key: REGISTER_KEY })).status, 400);
+  assert.equal((await send('POST', '/api/google/create', { body: { ...googleBody(u), challengeId: ticket, idToken: idToken({ sub, nonce: 'x' }) }, key: REGISTER_KEY })).status, 400);
+  // The old password-less shape with a ticket → UPDATE_APP; a taken username doesn't use the ticket up.
+  assert.equal((await send('POST', '/api/google/create', { body: { username: u.username, recAuth: u.recAuth, wrappedRec: u.wrappedRec, deviceName: 'x', signupTicket: ticket }, key: REGISTER_KEY })).body.code, 'UPDATE_APP');
+  const taken = await createPassword();
+  assert.equal((await send('POST', '/api/google/create', { body: { ...googleBody(u), username: taken.username, signupTicket: ticket }, key: REGISTER_KEY })).status, 409);
+  const c = await send('POST', '/api/google/create', { body: { ...googleBody(u), signupTicket: ticket }, key: REGISTER_KEY });
+  assert.equal(c.status, 201, JSON.stringify(c.body));
+  assert.equal((await send('POST', '/api/google/create', { body: { ...googleBody(newGoogleUser()), signupTicket: ticket }, key: REGISTER_KEY })).status, 400, 'single use');
+  // Google now signs in to it, with the 1.8.0 fields.
+  const li = await login(sub);
+  assert.equal(li.status, 200);
+  assert.deepEqual([li.body.accountId, li.body.pwSalt, li.body.kdf, li.body.hasPassword, li.body.passphrase, li.body.hasData, li.body.wrappedGp], [c.body.accountId, u.pwSalt, 2, true, false, false, null]);
+  // prfKeys carry the stored salt of each wrap (only after the token checked out).
+  const pid = rnd(32), salt = rnd(32);
+  await db.prepare('INSERT INTO passkeys (id, account_id, alg, jwk, sign_count, wrapped_prf, prf_kdf_salt, name, created_at) VALUES (?1, ?2, -7, ?3, 0, ?4, ?5, ?6, ?7)').bind(pid, c.body.accountId, '{}', rnd(60), salt, 'iPhone', Date.now()).run();
+  assert.deepEqual((await login(sub)).body.prfKeys.map((p) => [p.id, p.prfSalt]), [[pid, salt]]);
+  // A legacy account's prfKeys carry L(username).
+  const g = await createGoogle();
+  await addPrfPasskey(g.accountId);
+  assert.equal((await login(g.sub)).body.prfKeys[0].prfSalt, crypto.createHash('sha256').update('daily-tracker/v1/' + g.username).digest('base64url'));
 });

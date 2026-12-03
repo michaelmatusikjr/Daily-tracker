@@ -128,7 +128,7 @@ All endpoints take and return JSON. CORS is limited to `ALLOWED_ORIGINS`, and re
 
 | Method & path | Auth | Body | Result |
 |---|---|---|---|
-| `GET /api/health` | — | — | `{ok, time, vapidPublic, vapidPublicKey, vapidPrivate, registerKey, db, lastCronAt, lastCronError}` |
+| `GET /api/health` | — | — | `{ok, time, vapidPublic, vapidPublicKey, vapidPrivate, registerKey, db, lastCronAt, lastCronError, accountApi}` |
 | `POST /api/register` | `X-Register-Key: <REGISTER_KEY>`, **or** (no register key sent) a signed-in account session `Authorization: Bearer <session token>` | `{subscription}` (from `PushSubscription.toJSON()`) | `201 {deviceId, token}`. Possible errors: 401 for a bad session, 403 for a wrong key, 503 if the key isn't set or the device limit is reached, 400 if the endpoint isn't a known push service. Rate limit: 10/hour per IP. |
 | `PUT /api/schedule` | `Authorization: Bearer <token>`, `X-Device: <deviceId>` | `{tz, rules:[…]}` | Replaces the device's rules. Rate limit: 120/hour. |
 | `POST /api/subscription` | same | `{subscription}` | Updates a rotated subscription. Rate limit: 30/hour. |
@@ -208,3 +208,12 @@ Optional "Continue with Google" next to username + password (details: `SYNC.md` 
 - The Worker verifies ID tokens itself (RS256 against `https://www.googleapis.com/oauth2/v3/certs`, cached; `iss`, `aud`, `azp`, `exp`, `iat`, and a single-use server challenge as the `nonce`).
 - **Upgrading an existing database:** run `npm run db:migrate:0005` **once, before deploying the 1.23.1 Worker** (adds `accounts.google_sub` and `accounts.wrapped_gp` and the unique index `accounts_google`; it is not repeatable, and fresh installs skip it: `schema.sql` has the columns). Then `npx wrangler deploy`, then publish the app. Run the migration before re-running `npm run db:init`, because `schema.sql` now creates the index on the new column.
 - Endpoints: `POST /api/google/options`, `/api/google/login`, `/api/google/create` (register key or invite code), `/api/google/link`, `/api/google/passphrase`, `DELETE /api/google`; `POST /api/account/password` and `DELETE /api/account` also accept a Google confirmation. Tests: `test/google.test.mjs`.
+
+## Password for all + username change (release 1.8.0 of the server)
+
+Every account gets a password (Google is an equal way in, the passphrase is retired), every key wrap gets its own random salt (stored here, not secret), usernames can change, and a signed-in device can approve a new one. Details and the exact contract: `SYNC.md` › "Password for all + username change".
+
+- **Upgrading an existing database:** run `npm run db:migrate:0006` **once, before deploying the 1.8.0 Worker** (adds `accounts.kdf` (existing accounts become `1`, legacy), `pw_kdf_salt`, `rec_kdf_salt`, `pw_due_at`, `kdf_due_at`, `passkeys.prf_kdf_salt`, `sessions.via`, and the tables `username_history`, `server_keys`, `links`; additive only, nothing is deleted; not repeatable, and fresh installs skip it: `schema.sql` has everything). Then `npx wrangler deploy`, then publish the app. **No secret changes:** the key for the fake salts is created by the Worker itself in `server_keys`.
+- Each existing account does a one-time **Security update** in the app (`/api/account/kdf/switch`, or `/kdf/restart` while it holds no data). Until then `POST /api/account/salt` reveals that the account exists (accepted, temporary). The owner's Friends list shows `kdf` per friend (2 = done).
+- Older apps keep working on unswitched accounts; they can't create accounts (409 `UPDATE_APP`) or write wraps to switched ones.
+- New endpoints: `POST /api/account/salt`, `/api/account/kdf/shown`, `/kdf/switch`, `/kdf/restart`, `/api/account/username`, `POST|DELETE /api/account/recovery`, and `/api/link/*` (start, poll, reveal; pending, offer, approve, deny). `GET /api/health` adds `accountApi: 2`. Tests: `test/signin.test.mjs`, `test/link.test.mjs`.

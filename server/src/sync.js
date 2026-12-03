@@ -3,7 +3,7 @@
 // (compare t, then dev as a string). Every accepted write gets a new, higher account `seq`, so a
 // device pulls "everything after the last seq I saw".
 import { HttpError, json, readObject, rateLimit } from './util.js';
-import { authSession } from './account.js';
+import { authSession, syncGate } from './account.js';
 
 export const SYNC_LIMITS = {
   pushRecords: 500,                  // records per push
@@ -64,6 +64,7 @@ export async function syncRoute(request, env, now, path, url) {
 
   if (path === '/api/sync/pull' && M === 'GET') {
     const { account } = await authSession(request, env, now);
+    syncGate(account, now);
     await rateLimit(env, 'pull:' + account.id, S.rate.pull, now);
     const since = Number(url.searchParams.get('since') ?? 0);
     const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : S.pullDefault;
@@ -86,11 +87,13 @@ export async function syncRoute(request, env, now, path, url) {
         .bind(account.id, since, cutoff).all()).results;
     }
     // `seq` is the cursor for the next pull (`since`).
-    return ok({ records, seq: more ? cutoff : Math.max(accSeq, cutoff), more });
+    // username: a rename on another device reaches this one with its next pull.
+    return ok({ records, seq: more ? cutoff : Math.max(accSeq, cutoff), more, username: account.username });
   }
 
   if (path === '/api/sync/push' && M === 'POST') {
     const { account } = await authSession(request, env, now);
+    syncGate(account, now);
     await rateLimit(env, 'push:' + account.id, S.rate.push, now);
     const records = validatePush(await readObject(request, S.pushBody), now);
     const aid = account.id;
