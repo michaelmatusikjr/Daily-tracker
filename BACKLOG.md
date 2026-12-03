@@ -4,6 +4,10 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ## Open
 
+### 122. Sign-out Remove: close the last re-check window (QA low, found in 1.31.1 review)
+- In `signOut({ remove })` (js/sync.js `finish`), `removeBlocker()` runs before `stopFiles`, the logout call, `clearShadows`/`clearKeys`, and `removeProfileLocal`/`deleteProfileFiles` run after the lock is released: an edit or photo added in another tab in that window is removed unchecked. Existed before 1.31.1; now reachable with photos. Fix: remove the profiles inside `finish` right after a final re-check (or re-run `unsyncedReport()` there). Also: the in-lock photo check makes a network call while holding the cross-tab lock (up to 90 s per batch); give the check call a shorter timeout.
+- Tests: in t45, make the in-lock re-check refuse (e.g. the server stops reporting `fA1` after `checkRemove` passed): `signOut({ remove: true })` → `ok: false` and the photo still on the device. t58: a seen version newer than the app (downgrade) shows no tour.
+
 ### 111. Deeper test dedupe (follow-up to #110, user wants a clearly smaller set)
 - #110 merged 75 → 66 suites without deleting any assertion. Still to do: remove assertions that duplicate each other across the larger suites (Bible, workouts, sync, settings) and merge larger flows where it doesn't hurt parallel speed. Keep every still-meaningful check; report suites/checks/time before and after.
 
