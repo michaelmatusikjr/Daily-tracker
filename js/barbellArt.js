@@ -37,7 +37,7 @@ export function createBarbell({ unit = 'lb' } = {}) {
     s('rect', { x: -4, y: MID - 7.5, width: 18, height: 15, rx: 5, fill: 'none', stroke: '#475569', 'stroke-opacity': 0.55, 'stroke-width': 1 }),
     s('rect', { x: -5, y: MID - 10, width: 2, height: 20, fill: '#0f172a', opacity: 0.3 })); // the step down from the sleeve
   const setEnd = (end) => { sleeve.forEach((r) => r.setAttribute('width', String(end - 40 - 6))); tip.setAttribute('transform', `translate(${end - 14} 0)`); };
-  setEnd(FIRST_X + 70);
+  setEnd(FIRST_X + 5 * (THICK[0] + 2) + (THICK[0] + 2) / 2);
   const gShaft = s('g', { class: 'bb-bar' },
     s('rect', { x: 0, y: MID - 6, width: 48, height: 12, rx: 4, fill: steel }), // the bar's grip, left of the sleeve
     s('rect', { x: 0, y: MID - 6, width: 48, height: 12, rx: 4, fill: `url(#${id}-knurl)`, opacity: 0.5 }),
@@ -93,7 +93,8 @@ export function createBarbell({ unit = 'lb' } = {}) {
     let keep = 0;
     while (keep < shown.length && keep < next.length && shown[keep].w === next[keep].w && !slam) keep++;
     const pos = layout(next);
-    setEnd(Math.min(VIEW_W, (next.length ? pos[next.length - 1].at + pos[next.length - 1].thick : FIRST_X) + 40));
+    // A fixed length: room for 5 plates of 45 (thickness + gap) and half a plate extra; longer only when more plates are loaded.
+    setEnd(Math.min(VIEW_W, Math.max(FIRST_X + 5 * (THICK[0] + 2) + (THICK[0] + 2) / 2, (next.length ? pos[next.length - 1].at + pos[next.length - 1].thick : FIRST_X) + (THICK[0] + 2) / 2)));
     // Everything after the common prefix leaves, then the new plates come in. A shrinking stack (k < 1) re-lays the kept plates too.
     for (const old of shown.slice(keep)) { old.node.classList.remove('in', 'slam'); old.node.classList.add('out'); const node = old.node; timers.push(setTimeout(() => node.remove(), 280)); }
     shown = shown.slice(0, keep);
