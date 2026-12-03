@@ -80,22 +80,31 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 - **Sign up with Google** (item 20): the first sign-up offers Google (+ choose username + password, invite code/register key as today). Signing in with an unlinked Google account goes to sign-up ("No account is linked to this Google account yet. Create one") instead of the current error.
 - **Disconnect Google** (item 21) is always available while signed in, because a password always exists.
 - Needs: SYNC.md update (Google sign-in, Face ID first), server changes, a QA review (accounts/data safety). Build only from a written design reviewed against SYNC.md.
+- **Design (2026-12-03): `SYNC.md` › "Password for all + username change (backlog #138–#142)"** covers #138–#142 together (one release; server 1.8.0 + migration 0006, deploy order migration → Worker → app). No server secret change is needed (the fake-salt key lives in D1).
+- **Open questions for the user** (build after they're answered; the design's default is in brackets):
+  1. A person whose account has no password (made with Google before this release) dismisses "Choose a password": (a) "Not now" allowed, asked again at every app start, sync keeps working; (b) no "Not now": sync pauses on that device until a password is set (local use goes on); (c) "Not now" for 7 days, then (b). [recommend (c)]
+  2. Accounts that have both a password and a passphrase: remove the passphrase only once the password is proven on a device (design) or right at the update (the literal reading of "retired once a password wrap exists"; risk: someone who forgot the password but uses Google + passphrase loses a way into new devices). [recommend: once proven]
+  3. "Forgot password? Use recovery key" while signed out unlinks Google today (so a hijacked Google account is thrown out). Keep that, or keep Google linked now that Google is an equal way in? [recommend keep unlinking; recovery from inside a Google sign-in keeps Google]
 
 ### 139. Passkey wording: "Sign in with passkey" with a hint (user)
 - The button reads **Sign in with passkey** with a small line under it, "Uses Face ID or Touch ID" (device wording from `biometric()`). This also fixes the iPad that says Face ID but has Touch ID (item 15): no device-specific claim on the button. Other text that says "Face ID sign-in" switches to "passkey" in the same way.
+- Design: `SYNC.md` › "Password for all + username change" › Client flows (Wording). Build with #138.
 
 ### 140. Settings › Account when signed in: fold "Face ID & passkeys" into one "Sign-in methods" list
 - Once signed in, the separate Face ID & passkeys section goes. One compact **Sign-in methods** list: Password, Google (connect/disconnect), Passkeys (add/remove), recovery key.
 - **Layout (user, 2026-12-03):** **Username** (edit, #142) and **Change password** sit together near the top of the Account page, right under the signed-in summary, above sync details and sign-in methods.
 - Bug: it says "Turn on Face ID sign-in" even right after signing in with Face ID. Don't offer it when this device's session came from a passkey or the account already has a PRF passkey from this device.
+- Design: `SYNC.md` › "Password for all + username change" › Client flows (Settings › Account; The passkey offer: cause is `passkeySignIn`'s "keys already here" branch not recording the passkey; fix with a persisted `via: 'passkey'` and `dailyTracker:devicePasskeys`). Build with #138.
 
 ### 141. Remove the "Sign in with Face ID" button from Settings › Sync across devices
 - It's already in the sign-in sheet (#139 wording). Settings keeps a single Sign in entry.
+- Design: `SYNC.md` › "Password for all + username change" › Client flows. Build with #138.
 
 ### 142. Change the sign-in username (user, 2026-12-03; build with #138)
 - Settings › Account: a **Username** row next to Change password, near the top (#140). Asks for the current password, then the new username (same rules: 3–40 of `[a-z0-9._-]`, unique, case-insensitive; "Username is taken" on a clash).
 - **Crypto catch:** today `salt` = SHA-256("daily-tracker/v1/" + uname) feeds the password, recovery-key and passkey-PRF unlocks, so a plain rename would break them. The recovery key and passkeys must keep working without the user re-entering the recovery key. Likely design: freeze each account's salt at creation (the original name) and have the server hand it out at sign-in, answering unknown usernames with a deterministic fake salt (HMAC with a server secret) so usernames still can't be probed. Old sessions on other devices keep working; they show the new name after their next sync.
 - Data safety + server + SYNC.md change: QA review required. Rate-limit renames.
+- **Design: `SYNC.md` › "Password for all + username change"** (Crypto: the salt; Server; Client flows › Username change). One change from the sketch above: every existing account's salt is `L(name)`, which anyone can compute, so a lookup that answered real salts next to HMAC fakes would reveal every existing username. Instead the salt is frozen at the **first rename**, and the lookup answers the real salt only for renamed accounts and a fake for everything else; the client derives with both candidates. Former names stay reserved for their account (no one else can take them; they no longer sign in). Renames: 3 per day per account.
 
 ## Done
 
