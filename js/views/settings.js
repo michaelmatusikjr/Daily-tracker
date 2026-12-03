@@ -465,7 +465,7 @@ function secAdvanced() {
       ])), h('span.set-desc', 'Run your own free server for sync and closed-app reminders. Your data moves over with a backup.')),
       h('button.btn.secondary.small', { type: 'button', id: 'own-server-open', onclick: () => ctx.go('settings/ownserver') }, 'Open'))),
     group('Erase this device',
-      h('div.set-row.col', h('span.set-desc', 'Deletes every profile, photo, setting and reminder on this device and starts like a fresh install. Your account and its data stay on the server.'),
+      h('div.set-row.col', h('span.set-desc', 'Deletes every profile, photo, setting and reminder on this device and starts like a fresh install. If you are signed in, what is uploaded to your account stays on the server.'),
         h('div.set-actions', h('button.btn.danger-ghost.wrap', { type: 'button', id: 'erase-device', onclick: () => openEraseDevice({ exportData: () => exportData(true) }) }, icon('trash', { size: 18 }), 'Erase this device')))),
   ];
 }

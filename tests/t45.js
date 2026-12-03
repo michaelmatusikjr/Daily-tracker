@@ -252,6 +252,12 @@ const closeSheets = async (p) => { await p.keyboard.press('Escape'); await p.wai
   assert(rw.ok === false && rw.warn && rw.warn.photos === 1, 'R1b Remove without agreeing to lose it does nothing: ' + JSON.stringify(rw));
   const rw2 = await S(A.p, 'return S.signOut({ remove: true, lose: ["something-else"] });');
   assert(rw2.ok === false && rw2.warn && (await syncSt(A.p)).token, 'R1c agreeing to lose a different photo does not cover this one; still signed in');
+  // Erase this device (1.32.0): signed in with a photo that isn't uploaded, it says what would be lost instead of "your account keeps it".
+  await A.p.evaluate(async () => { (await import('./js/eraseDevice.js')).openEraseDevice({ exportData: async () => true }); });
+  await waitFor(async () => /Not everything is in your account/.test(await A.p.textContent('.sheet-root.open').catch(() => '') || ''), 15000);
+  const et = await A.p.textContent('.sheet-root.open');
+  assert(/Not everything is in your account/.test(et) && /photo/.test(et) && /export a backup first/.test(et), 'R1d Erase this device warns that an un-uploaded photo would be lost: ' + et.slice(0, 200));
+  await A.p.click('.sheet-root.open button:has-text("Cancel")'); await A.p.waitForTimeout(300);
   await A.ctx.unroute('**/api/files/upload');
   const why2 = await S(A.p, 'return S.checkRemove();');
   assert(why2 === null, 'R2 once it is uploaded, Remove is allowed: ' + why2);

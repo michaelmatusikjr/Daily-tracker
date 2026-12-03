@@ -29,7 +29,7 @@ import { openStartOrLog, activeBanner } from './activeWorkout.js';
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
 import { resumeUnlockSetup } from './account.js';
-import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile } from './store.js';
+import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
 import { renderCompleted } from './views/completed.js';
@@ -444,6 +444,13 @@ function init() {
   onSaveOk(() => showBanner(false));
   if (!isStorageOk()) showBanner(true);
   // Changes from other tabs: the profile list, this profile's data, or an old-version tab.
+  // "Erase this device" in another window (#131): stop writing at once, and start again from the empty state when it is done.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== 'dailyTracker:erasing') return;
+    if (e.newValue === 'start') freezeStorage();
+    else if (e.newValue === 'done') location.reload();
+  });
+  try { if (localStorage.getItem('dailyTracker:erasing') === 'done') setTimeout(() => { try { localStorage.removeItem('dailyTracker:erasing'); } catch { /* ignore */ } }, 3000); } catch { /* ignore */ }
   window.addEventListener('storage', (e) => {
     const r = handleStorageEvent(e);
     if (!r) return;

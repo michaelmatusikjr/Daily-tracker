@@ -130,9 +130,15 @@ const URL = 'http://127.0.0.1:8080/';
     }, JSON.stringify(base({ tasks: [task('t1', 'Keep me')] })));
     const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
     await p.goto(URL + '#settings/advanced'); await p.waitForTimeout(800);
-    await p.evaluate(async () => { const r = indexedDB.open('dailyTracker-files', 1); await new Promise((res) => { r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => { r.result.close(); res(); }; }); });
+    await p.evaluate(async () => (await import('./js/attachments.js')).fileIds()); // opens (and caches) the photo database, as the app does
+    const p2 = await ctx.newPage(); await p2.goto(URL + '#today'); await p2.waitForTimeout(800); await p2.evaluate(() => { window.__still = 1; });
     await p.click('#erase-device'); await p.waitForTimeout(400);
     assert(/Export a backup first/.test(await p.textContent('.sheet-root.open')) && /profiles/.test(await p.textContent('.sheet-root.open')), 'G1 step one names what goes and offers an export');
+    await p.click('.sheet-root.open button:has-text("Export a backup first")'); await p.waitForTimeout(800);
+    assert(/Did the backup save\?/.test(await p.textContent('.sheet-root.open')), 'G1b after the export it asks whether the backup saved');
+    await p.click('.sheet-root.open button:has-text("No, stop")'); await p.waitForTimeout(400);
+    assert(await p.evaluate(() => !!localStorage.getItem('dailyTracker:data:p')), 'G1c “No, stop” erases nothing');
+    await p.click('#erase-device'); await p.waitForTimeout(400);
     await p.click('.sheet-root.open button:has-text("Continue without a backup")'); await p.waitForTimeout(400);
     assert(/fresh install/.test(await p.textContent('.sheet-root.open')), 'G2 step two confirms');
     await Promise.all([p.waitForNavigation({ timeout: 15000 }).catch(() => {}), p.click('.sheet-root.open button:has-text("Erase this device")')]);
@@ -140,6 +146,8 @@ const URL = 'http://127.0.0.1:8080/';
     const left = await p.evaluate(async () => ({ keys: Object.keys(localStorage).filter((k) => /^dailyTracker:data:p$/.test(k)).concat(/Mick/.test(localStorage.getItem('dailyTracker:profiles') || '') ? ['Mick'] : []), dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => /files|sync/.test(n)) }));
     assert(left.keys.length === 0 && left.dbs.length === 0, 'G3 profiles and databases are gone: ' + JSON.stringify(left));
     assert(await p.locator('#ob-device-only').count() === 1, 'G4 the app reloads into the fresh-install first screen');
+    await p2.waitForTimeout(800);
+    assert(await p2.evaluate(() => window.__still === undefined && !localStorage.getItem('dailyTracker:data:p')), 'G5 another open window reloads and does not write the erased data back');
     await ctx.close();
   }
 

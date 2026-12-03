@@ -767,7 +767,11 @@ const saveErrorListeners = new Set();
 const saveOkListeners = new Set();
 
 function lsGet(k) { return localStorage.getItem(k); }
+/** Erase this device: from now on nothing more is written (other windows and timers must not put erased data back). */
+let frozen = false;
+export const freezeStorage = () => { frozen = true; };
 function lsSet(k, v) {
+  if (frozen) return true;
   try {
     localStorage.setItem(k, v);
     if (!storageOk) { storageOk = true; saveOkListeners.forEach((l) => l()); }
@@ -906,7 +910,9 @@ function loadIndex() {
 // were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
 function preMigBits(parsed) {
-  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit };
+  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit,
+    // Schema 16 drops task `priority`: the tasks that had it, as they were (the upgrade itself is not an edit).
+    tasks: Array.isArray(parsed.tasks) ? parsed.tasks.filter((t) => isObj(t) && 'priority' in t) : undefined };
 }
 function stashPreMigration(id, parsed) {
   try {

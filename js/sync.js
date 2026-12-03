@@ -712,6 +712,15 @@ function preMigHashes(pid) {
   if (isObj(b.weather)) m.set(`${pid}/set/weather`, hashOf(b.weather)); // schema 14 adds `on`
   if (isObj(b.workoutRecords)) m.set(`${pid}/set/workoutRecords`, hashOf(b.workoutRecords)); // schema 15 drops marathons
   if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/btick/${hid}/r0/${n}`, hashOf(v)); // see legacyBibleAlias
+  // Schema 16 drops task `priority`: a task counts as unedited only when its current value is the old one minus `priority`.
+  if (Array.isArray(b.tasks)) {
+    m.stripped = new Map();
+    for (const t of b.tasks) {
+      if (!isObj(t) || typeof t.id !== 'string') continue;
+      const { priority, ...rest } = t; // eslint-disable-line no-unused-vars
+      m.set(`${pid}/task/${t.id}`, hashOf(t)); m.stripped.set(`${pid}/task/${t.id}`, hashOf(rest));
+    }
+  }
   if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));
   return m;
 }
@@ -746,7 +755,7 @@ function diffProfile(pid, meta, data, sh, dev) {
       // Changed only by the migration: keep the old time (still pending), so a newer remote edit wins instead of being overwritten.
       // A setting this device never synced whose value is just the default (a key a migration added, e.g. set/exerciseOrder) is not an edit either: time 0, so any remote value wins.
       const dflt = old && !e && k.startsWith(`${pid}/set/`) && hashOf(defaultSettings()[k.slice(pid.length + 5)]) === h;
-      sh[k] = (old && e && old.get(k) === e[0]) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : dflt ? [h, 0, '', 1] : [h, nextT(e), dev, 1];
+      sh[k] = (old && e && old.get(k) === e[0] && (!old.stripped?.has(k) || old.stripped.get(k) === h)) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : dflt ? [h, 0, '', 1] : [h, nextT(e), dev, 1];
       changedHere = true;
     }
   }
@@ -2110,11 +2119,15 @@ export async function signOut({ remove = false, lose = null } = {}) {
       if (c.blocker) { blocked = { reason: c.blocker }; return; }
       if (!coversAll(c.ids, lose)) { blocked = { reason: photosWarning(c), warn: { photos: c.photos, ids: c.ids } }; return; }
       await F.stopFiles(); // photo transfers stop before their per-account state is cleared
-      // The last look, right before the profiles go (nothing after it waits on the network): a new edit or photo from another tab refuses.
+      // The last look, right before the profiles go: a new edit or photo from another tab refuses. The profiles' stored text is
+      // snapshotted before the report and compared (synchronously, with no await before the removal) so an edit that lands
+      // while the report runs is caught too. The logout call and shadow cleanup come after the removal (cleanup()).
+      const rawNow = () => [localStorage.getItem('dailyTracker:profiles'), ...ids.map((id) => localStorage.getItem('dailyTracker:data:' + id))].join('\u0001');
+      const snap = rawNow();
       const last = await unsyncedReport();
       const seen = new Set(c.seen);
       const fresh = (await F.localPhotoIds()).filter((id) => !seen.has(id));
-      if (last.pending || last.deletes || last.unreadable.length || last.tooLarge || last.refused || last.refusedDeletes || fresh.length) {
+      if (last.pending || last.deletes || last.unreadable.length || last.tooLarge || last.refused || last.refusedDeletes || fresh.length || rawNow() !== snap) {
         blocked = { reason: 'Something changed on this device while signing out (a new edit or photo). Nothing was removed. Try again.' };
         return;
       }
