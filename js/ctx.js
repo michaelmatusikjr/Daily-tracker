@@ -17,7 +17,7 @@ export const ctx = {
     workoutFilter: 'all',
     workoutDays: 30,
     exChart: 'primary',
-    prTab: null,          // Stats › Workouts › PRs: 'strength' | 'bodyweight' | 'cardio' (first one with data when unset)
+    prTab: null,          // Stats › Workouts › PRs: a category (an implement or 'cardio') (first one with data when unset)
   },
   /** ids of elements that should play a "just changed" animation on next render */
   anim: new Set(),

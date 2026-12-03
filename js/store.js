@@ -3,12 +3,13 @@
 import { todayKey, isValidKey } from './dates.js';
 import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
-import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
+import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '1.31.1';
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
+
 let lastDropped = 0; // set by normalize(): how many extra linked habits the 1.24.0 → 1.25.0 conversion dropped
 const workoutHabitNotes = {}; // profileId → that count, only for a profile loaded as the active one (shown once as a toast)
 export function takeWorkoutHabitNote(id) { const n = workoutHabitNotes[id] || 0; delete workoutHabitNotes[id]; return n; }
@@ -234,6 +235,20 @@ const migrations = {
   // successful), #115 `settings.exerciseOrder`, #117 half marathon / marathon leave `workoutRecords.distances` (normalize() drops them).
   // Nothing to convert; the bump makes older apps (which would drop `repsDone` and the order) pause syncing instead.
   14: (data) => data,
+  // v15 → v16 (workouts batch, #135): bodyweight exercises become strength exercises with the implement Bodyweight (history and records are
+  // untouched: workouts reference the exercise id), every other strength exercise gets the implement Barbell (the built-in lifts and the
+  // custom ones alike; the exercise screen can change it). Cardio is unchanged. Self-contained: renumber this key and the SCHEMA_VERSION
+  // if another release takes 16. normalize() applies the same rules to any stored data, so a record from an older app goes through here too.
+  15: (data) => ({
+    ...data,
+    exercises: (Array.isArray(data.exercises) ? data.exercises : []).map((e) => {
+      if (!isObj(e)) return e;
+      const t = str(e.type).trim().toLowerCase();
+      if (t === 'bodyweight') return { ...e, type: 'strength', implement: 'bodyweight' };
+      if (t === 'cardio') return e;
+      return IMPLEMENT_IDS.includes(str(e.implement).trim().toLowerCase()) ? e : { ...e, implement: 'barbell' };
+    }),
+  }),
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -527,10 +542,15 @@ const int = (v, max) => { const n = num(v, max); return n === null ? null : Math
 
 function normExercise(e) {
   if (!isObj(e) || !str(e.name).trim()) return null;
+  // Case-insensitive; unknown types are resolved after the workouts are read (see normWorkoutData). The old type 'bodyweight' is a strength
+  // exercise with the implement Bodyweight (#135); a strength exercise always has an implement (Barbell when none is stored); cardio has none.
+  let type = ['strength', 'cardio', 'bodyweight'].includes(str(e.type).trim().toLowerCase()) ? str(e.type).trim().toLowerCase() : null;
+  let implement = IMPLEMENT_IDS.includes(str(e.implement).trim().toLowerCase()) ? str(e.implement).trim().toLowerCase() : null;
+  if (type === 'bodyweight') { type = 'strength'; implement = 'bodyweight'; }
+  if (type === 'strength' && !implement) implement = 'barbell';
   return {
-    id: str(e.id, 40) || uid(), name: str(e.name, 60).trim(),
-    // Case-insensitive; unknown types are resolved after the workouts are read (see normWorkoutData).
-    type: ['strength', 'cardio', 'bodyweight'].includes(str(e.type).trim().toLowerCase()) ? str(e.type).trim().toLowerCase() : null,
+    id: str(e.id, 40) || uid(), name: str(e.name, 60).trim(), type,
+    ...(type === 'strength' || type === null ? { implement } : {}),
     archived: !!e.archived, createdAt: Number.isFinite(e.createdAt) ? e.createdAt : Date.now(),
   };
 }
@@ -572,15 +592,16 @@ function normWorkoutData(data, out) {
   out.workouts = dedupeIds((Array.isArray(data.workouts) ? data.workouts : []).map(normWorkout).filter(Boolean)).slice(-20000);
   // Unknown type: Cardio when any of its entries has a distance, otherwise Strength.
   for (const e of out.exercises) {
-    if (e.type) continue;
-    e.type = out.workouts.some((w) => w.exerciseId === e.id && w.distance > 0) ? 'cardio' : 'strength';
+    if (!e.type) e.type = out.workouts.some((w) => w.exerciseId === e.id && w.distance > 0) ? 'cardio' : 'strength';
+    if (e.type === 'cardio') delete e.implement;
+    else if (!e.implement) e.implement = 'barbell';
   }
   // A workout pointing at a missing exercise gets a placeholder exercise, so no history is lost.
   const known = new Set(out.exercises.map((e) => e.id));
   for (const w of out.workouts) {
     if (known.has(w.exerciseId)) continue;
     known.add(w.exerciseId);
-    out.exercises.push({ id: w.exerciseId, name: 'Unknown exercise', type: w.lines.length ? 'strength' : 'cardio', archived: false, createdAt: Date.now() });
+    out.exercises.push({ id: w.exerciseId, name: 'Unknown exercise', type: w.lines.length ? 'strength' : 'cardio', ...(w.lines.length ? { implement: 'barbell' } : {}), archived: false, createdAt: Date.now() });
   }
   // Workout → habit links (#106): lines of { habitId, types }; only an active checkbox habit can be linked, anything else becomes an empty line.
   // 1.24.0's `habitIds` (several habits, one setting) keeps the first one that exists (the others keep their checks as ordinary checks).
@@ -902,7 +923,7 @@ function loadIndex() {
 // were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
 function preMigBits(parsed) {
-  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit };
+  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit, exercises: parsed.exercises };
 }
 function stashPreMigration(id, parsed) {
   try {

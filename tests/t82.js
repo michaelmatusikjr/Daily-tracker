@@ -19,7 +19,7 @@ const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [ro
   {
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: [...lifts, ...run] }) });
     await go(p, '#workouts');
-    assert((await tabsOf(p, 'Exercise category')).join() === 'All,Strength,Cardio', 'A1 tabs: All + only the categories with entries (no Bodyweight): ' + (await tabsOf(p, 'Exercise category')).join());
+    assert((await tabsOf(p, 'Exercise category')).join() === 'All,Barbell,Cardio', 'A1 tabs: All + only the categories with entries (the implements, #135; no Bodyweight yet): ' + (await tabsOf(p, 'Exercise category')).join());
     assert(await p.locator('.filter-chip, .wo-filters, .ex-filter-row').count() === 0, 'A2 the filter pills are gone');
     const names = await p.$$eval('.ex-tile .ex-tile-name', (t) => t.map((x) => x.textContent));
     assert(names.join() === 'Bench press,Squat,Deadlift,Run', 'A3 tiles: every exercise with entries, most recently trained first (Unused is not shown; a tie goes by name): ' + names.join());
@@ -38,7 +38,7 @@ const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [ro
     // A9 one category only: just All + that category; narrow screen: the tabs wrap into rows that each span the full width
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: lifts }), width: 320 });
     await go(p, '#workouts');
-    assert((await tabsOf(p, 'Exercise category')).join() === 'All,Strength', 'A9 one category: All + Strength');
+    assert((await tabsOf(p, 'Exercise category')).join() === 'All,Barbell', 'A9 one category: All + Barbell');
     await ctx.close();
     const full = await open(browser, { data: base({ version: 15, exercises: ex, workouts: [...lifts, ...run, ...push] }), width: 300 });
     await go(full.p, '#workouts');
@@ -71,7 +71,7 @@ const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [ro
     await go(p, '#exercise/run');
     assert(await p.locator('#start-btn').count() === 0 && await p.locator('#log-btn').count() === 1, 'B8 cardio: only Log');
     await go(p, '#exercise/pu');
-    assert(await p.locator('#start-btn').count() === 0 && await p.locator('#log-btn').count() === 1, 'B9 bodyweight: only Log');
+    assert(await p.locator('#start-btn').count() === 1 && await p.locator('#log-btn').count() === 1, 'B9 bodyweight (now a strength implement, #135): Start and Log');
     await ctx.close();
   }
 
@@ -81,7 +81,7 @@ const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [ro
     const { ctx, p } = await open(browser, { data });
     await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
     assert((await p.textContent('#progress-card .progress-head')).includes('PRs') && !/Progress\b/.test(await p.textContent('#progress-card .progress-head')), 'C1 the card is called PRs');
-    assert((await tabsOf(p, 'Record type')).join() === 'Strength,Bodyweight,Cardio', 'C2 PRs tabs: Strength, Bodyweight, Cardio: ' + (await tabsOf(p, 'Record type')).join());
+    assert((await tabsOf(p, 'Record type')).join() === 'Barbell,Bodyweight,Cardio', 'C2 PRs tabs: one per category with data (Barbell, Bodyweight, Cardio): ' + (await tabsOf(p, 'Record type')).join());
     assert(await p.locator('#progress-card .pt-sort, #progress-card .segmented[aria-label="Sort exercises"]').count() === 0, 'C3 the Recent / A–Z control is gone');
     let heads = await p.$$eval('#progress-card .progress-table thead th', (t) => t.map((x) => x.textContent));
     assert(heads.join() === 'Exercise,Best 3×5,Best 5×5,1RM', 'C4 strength columns: Best N×M first, 1RM last: ' + heads.join());
@@ -126,7 +126,7 @@ const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [ro
     // C16 a category without data has no tab; no workouts → empty state
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: lifts }) });
     await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
-    assert((await tabsOf(p, 'Record type')).join() === 'Strength', 'C16 only Strength has data → only that tab: ' + (await tabsOf(p, 'Record type')).join());
+    assert((await tabsOf(p, 'Record type')).join() === 'Barbell', 'C16 only Barbell has data → only that tab: ' + (await tabsOf(p, 'Record type')).join());
     await ctx.close();
   }
   // ===== D. Stats › Workouts: chart + table columns, More stats (moved from t80 in 1.31.0 cleanup) =====

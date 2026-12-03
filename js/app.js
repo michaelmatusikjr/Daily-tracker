@@ -25,7 +25,7 @@ import { reschedule } from './notify.js';
 import { initPush, scheduleSync, onPushChange } from './push.js';
 import { renderWorkouts, renderExercise } from './views/workouts.js';
 import { openWorkoutForm } from './workoutForm.js';
-import { openStartOrLog, activeBanner } from './activeWorkout.js';
+import { openStartOrLog, activeBanner, getActive, openWorkoutScreen } from './activeWorkout.js';
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
 import { resumeUnlockSetup } from './account.js';
@@ -487,6 +487,8 @@ function init() {
   else if (!getState().settings.onboarded) startFirstRun();
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
+  // #137: a workout still in progress when the app starts (it was closed meanwhile) reopens its full-screen workout.
+  if (getState().settings.onboarded && !getActiveProfile()?.introPending && getActive()) setTimeout(() => { if (!isSheetOpen()) openWorkoutScreen(); }, 0);
   initWhatsNew();
   // 1.24.0 let several habits be linked to workouts; now there is one. Say so once (the data was already converted when loaded).
   const dropped = takeWorkoutHabitNote(getActiveProfile()?.id);

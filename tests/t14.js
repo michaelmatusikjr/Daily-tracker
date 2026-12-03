@@ -139,7 +139,7 @@ await (async () => {
     assert(rows.length === 1 && rows[0].startsWith('5K24:50') && rows[0].includes('/mi'), 'U6 Cardio table: qualifying distances with time, pace, date');
     assert((await q.textContent('.dist-records')).includes('Log a 1 mi (1.6 km) to set a record'), 'U6 muted hint for a missing distance');
     await go(q, '#stats'); await q.click('#st-tab-workouts'); await q.waitForTimeout(250); await q.click('#more-stats'); await q.waitForTimeout(250);
-    assert((await q.textContent('.split-legend')).includes('Bodyweight'), 'U7 Stats: three-way split (recent records moved to the PRs card)');
+    { const lg = await q.textContent('.split-legend'); assert(lg.includes('Barbell') && lg.includes('Cardio'), 'U7 Stats: split by category (the implements and Cardio; recent records moved to the PRs card): ' + lg); }
     await c2.close();
   }
 
@@ -149,7 +149,7 @@ await (async () => {
     const habits = [{ id: 'hb', name: 'Calisthenics', createdAt: '2026-11-01' }];
     const { ctx: c3, p: q } = await open(browser, { workouts: hist, habits, settings: { workoutHabit: { habitId: 'hb', filter: 'bodyweight' } } });
     const guess = await q.evaluate(async () => { const F = await import('./js/workoutForm.js'); return ['Push-ups', 'pushup', 'Sit-ups', 'Pull up', 'Chin-ups', 'Dips', 'Plank', 'Burpees', 'Lunges', 'Crunches', 'Wall sit', 'Air squat', 'Bodyweight squats', 'Squats', 'Bench press', 'Run'].map(F.guessType); });
-    assert(JSON.stringify(guess) === JSON.stringify([...Array(13).fill('bodyweight'), 'strength', 'strength', 'cardio']), 'G guessing: bodyweight names, strength and cardio');
+    assert(JSON.stringify(guess) === JSON.stringify([...Array(13).fill('bodyweight'), null, null, 'cardio']), 'G guessing: bodyweight and cardio names; anything else is left for the person to pick the implement (#135)');
     await go(q, '#workouts'); await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click('.ex-chip:has-text("Push-ups")'); await q.waitForTimeout(150);
     assert(await q.locator('#wo-time').count() === 1 && (await q.textContent('.wo-fields')).includes('Extra weight'), 'F bodyweight form: sets/reps, optional extra weight and hold time');
     await q.keyboard.press('Escape'); await q.waitForTimeout(250);
@@ -164,7 +164,7 @@ await (async () => {
     await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     assert((await stored(q)).workouts.find((w) => w.id === 'w1').time === 90, 'K stored time kept on save');
     await q.click('[aria-label="Manage exercises"]'); await q.waitForTimeout(250);
-    assert((await q.textContent('.sheet')).includes('Bodyweight may fit better'), 'K Manage exercises suggests Bodyweight');
+    assert((await q.textContent('.sheet')).includes('Bodyweight implement may fit better'), 'K Manage exercises suggests the Bodyweight implement');
     await q.keyboard.press('Escape'); await q.waitForTimeout(250);
     // Habit link with Bodyweight filter
     await go(q, '#workouts'); await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click('.ex-chip:has-text("Squat")'); await q.waitForTimeout(150);
@@ -186,8 +186,8 @@ await (async () => {
     const ent = await q.evaluate(async () => { const M = await import('./js/workouts.js'); return M.workoutSummary({ lines: [{ weight: 20, sets: 3, reps: 10 }], weightUnit: 'lb', time: 75, distance: null }, { type: 'bodyweight' }, { weightUnit: 'lb', distanceUnit: 'mi' }); });
     assert(ent.includes('3 × 10') && ent.includes('1:15'), 'D bodyweight entry shows sets/reps, vest and hold: ' + ent);
     // Import: new type accepted, unknown → strength
-    const types = await q.evaluate(async () => { const S = await import('./js/store.js'); return S.validateImport({ version: 4, tasks: [], habits: [], exercises: [{ id: 'a', name: 'A', type: 'bodyweight' }, { id: 'b', name: 'B', type: 'yoga' }], workouts: [] }).data.exercises.map((e) => e.type); });
-    assert(JSON.stringify(types) === '["bodyweight","strength"]', 'I import accepts bodyweight; unknown → strength');
+    const types = await q.evaluate(async () => { const S = await import('./js/store.js'); return S.validateImport({ version: 4, tasks: [], habits: [], exercises: [{ id: 'a', name: 'A', type: 'bodyweight' }, { id: 'b', name: 'B', type: 'yoga' }], workouts: [] }).data.exercises.map((e) => e.type + ':' + e.implement); });
+    assert(JSON.stringify(types) === '["strength:bodyweight","strength:barbell"]', 'I import: the old type bodyweight is a strength exercise with the Bodyweight implement (#135); unknown → strength with Barbell: ' + types);
     await c3.close();
   }
 
@@ -279,8 +279,9 @@ await (async () => {
   // 3 import types
   const types = await p.evaluate(async () => { const S = await import('./js/store.js'); return S.validateImport({ version: 4, tasks: [], habits: [],
     exercises: [{ id: 'a', name: 'A', type: 'Bodyweight' }, { id: 'b', name: 'B', type: 'CARDIO' }, { id: 'c', name: 'C', type: 'running' }, { id: 'd', name: 'D', type: 'yoga' }],
-    workouts: [{ id: 'x', date: '2026-11-01', exerciseId: 'c', lines: [], distance: 3, distanceUnit: 'mi', time: 1500 }, { id: 'y', date: '2026-11-01', exerciseId: 'd', lines: [{ weight: null, sets: 1, reps: 5 }] }] }).data.exercises.map((e) => e.type); });
-  assert(JSON.stringify(types) === '["bodyweight","cardio","cardio","strength"]', 'P3 import: case-insensitive; unknown → cardio with distance, else strength: ' + types);
+    workouts: [{ id: 'x', date: '2026-11-01', exerciseId: 'c', lines: [], distance: 3, distanceUnit: 'mi', time: 1500 }, { id: 'y', date: '2026-11-01', exerciseId: 'd', lines: [{ weight: null, sets: 1, reps: 5 }] }] })
+.data.exercises.map((e) => e.type + ':' + (e.implement || '-')); });
+  assert(JSON.stringify(types) === '["strength:bodyweight","cardio:-","cardio:-","strength:barbell"]', 'P3 import: case-insensitive; unknown → cardio with distance, else strength: ' + types);
   await ctx.close();
 
   // 1 re-save does not re-celebrate; Undo

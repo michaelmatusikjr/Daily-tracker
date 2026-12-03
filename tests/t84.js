@@ -18,7 +18,7 @@ const stubWakeLock = (p) => p.evaluate(() => {
 (async () => {
   const browser = await chromium.launch();
   {
-    const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: hist }) });
+    const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: hist }) }); // schema 15: migrated on load
     // ===== A. start or log =====
     await go(p, '#workouts');
     await p.click('.fab'); await p.waitForTimeout(350);
@@ -31,7 +31,7 @@ const stubWakeLock = (p) => p.evaluate(() => {
     assert(await p.locator('#choose-start').count() === 1, 'A3 quick add › Workout offers the same choice');
     await p.click('#choose-start'); await p.waitForTimeout(450);
     const names = await p.$$eval('.start-body .ex-chip', (b) => b.map((x) => x.textContent));
-    assert(names.slice().sort().join() === 'Deadlift,Squat', 'A4 quick-add Start lists strength exercises only: ' + names.join());
+    assert(names.slice().sort().join() === 'Deadlift,New exercise,Push-ups,Squat', 'A4 quick-add Start lists the strength exercises of every implement (Push-ups is the Bodyweight implement since #135; no cardio) and New exercise: ' + names.join());
     await p.click('.start-body .ex-chip:has-text("Squat")'); await p.waitForTimeout(300);
     assert(await p.inputValue('#st-sets') === '3' && await p.inputValue('#st-reps') === '5' && await p.inputValue('#st-weight') === '235', 'A5 target: last sets × reps, weight of the last SUCCESSFUL one (235, not the failed 245)');
     let info = await txt(p, '.start-info');
@@ -53,7 +53,7 @@ const stubWakeLock = (p) => p.evaluate(() => {
     await p.clock.runFor(4000);
     assert(await txt(p, '.aw-timer') === '0:04', 'B4 the timer counts up from 0:00: ' + await txt(p, '.aw-timer'));
     const w = await weights(p);
-    assert(w.join() === 'Warm-up 1 of 5=45x5,Warm-up 2 of 5=45x5,Warm-up 3 of 5=95x5,Warm-up 4 of 5=140x4,Warm-up 5 of 5=190x2,Work set 1 of 3=235x5', 'B5 swiping walks through the warm-ups to the work set (squat 235): ' + w.join());
+    assert(w.join() === 'Warm-up 1 of 5=45x5,Warm-up 2 of 5=45x5,Warm-up 3 of 5=95x5,Warm-up 4 of 5=135x4,Warm-up 5 of 5=185x2,Work set 1 of 3=235x5', 'B5 (#136: bigger plates) swiping walks through the warm-ups to the work set (squat 235): ' + w.join());
     await swipe(p, '.aw-card', 120); await p.waitForTimeout(100);
     assert(await txt(p, '.aw-phase') === 'Warm-up 5 of 5', 'B6 swipe right goes back');
     await swipe(p, '.aw-card', 120); await swipe(p, '.aw-card', 120);
@@ -70,7 +70,7 @@ const stubWakeLock = (p) => p.evaluate(() => {
     await p.click('.aw-bars button:has-text("35")'); await p.waitForTimeout(300);
     assert((await p.getAttribute('.aw-bars button:has-text("35")', 'aria-checked')) === 'true' && await p.getAttribute('.barbell-art', 'data-plates') === '45,45,10', 'B12 the 35-lb bar: 235 needs 100 a side (45,45,10)');
     await p.click('.aw-arrow >> nth=0'); await p.waitForTimeout(150);
-    assert(await txt(p, '.aw-weight b') === '185', 'B13 the warm-ups follow the bar: last warm-up 185 on a 35 bar: ' + await txt(p, '.aw-weight b'));
+    assert(await txt(p, '.aw-weight b') === '175', 'B13 the warm-ups follow the bar: last warm-up 175 on a 35 bar: ' + await txt(p, '.aw-weight b'));
     // ===== C. pause, banner, reload =====
     await p.click('.aw-pause'); await p.waitForTimeout(400);
     assert(await p.locator('.aw').count() === 0 && (await txt(p, '#aw-banner')) === 'Return to active Squat workout', 'C1 Pause returns to the app with the banner');
@@ -80,7 +80,9 @@ const stubWakeLock = (p) => p.evaluate(() => {
     assert(pos.pos === 'sticky', 'C3 the banner is sticky');
     await p.clock.runFor(60000);
     await p.reload(); await p.waitForTimeout(800);
-    assert(await p.locator('#aw-banner').count() === 1, 'C4 the active workout survives a reload');
+    assert(await p.locator('.aw').count() === 1 && await p.locator('#aw-banner').count() === 0, 'C4 the active workout survives a reload and reopens by itself (#137)');
+    await p.click('.aw-pause'); await p.waitForTimeout(400);
+    assert(await p.locator('#aw-banner').count() === 1, 'C4b paused again: the banner is back');
     const act = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:active:p')));
     assert(act.exerciseId === 'sq' && act.weight === 235 && act.bar === 35 && act.sets === 3 && act.reps === 5, 'C5 it is stored per profile: ' + JSON.stringify(act));
     await p.click('#aw-banner'); await p.waitForTimeout(500);
@@ -97,7 +99,7 @@ const stubWakeLock = (p) => p.evaluate(() => {
     await go(p, '#exercise/dl'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '315'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(600);
     const dl = await weights(p);
-    assert(dl.join() === 'Warm-up 1 of 5=135x5,Warm-up 2 of 5=135x5,Warm-up 3 of 5=180x5,Warm-up 4 of 5=225x4,Warm-up 5 of 5=270x2,Work set 1 of 1=315x5', 'E1 deadlift 315: 135, 135, 180, 225, 270: ' + dl.join());
+    assert(dl.join() === 'Warm-up 1 of 5=135x5,Warm-up 2 of 5=135x5,Warm-up 3 of 5=185x5,Warm-up 4 of 5=225x4,Warm-up 5 of 5=275x2,Work set 1 of 1=315x5', 'E1 deadlift 315: 135, 135, 185, 225, 275: ' + dl.join());
     await p.click('.aw-x'); await p.waitForTimeout(400);
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(500);
     assert(await p.locator('.aw').count() === 0 && await p.locator('#aw-banner').count() === 0 && st.workouts.length === hist.length + 1, 'E2 discarding ends it without logging');

@@ -1,11 +1,38 @@
 // Node checks for js/barbell.js (backlog #119): the warm-up planner and the plate maths, against the BACKLOG examples. Run: node tests/barbellCheck.mjs
-import { warmupPlan, platesPerSide, isDeadlift, roundStep, barOptions } from '../js/barbell.js';
+import { warmupPlan, extraWarmups, platesPerSide, isDeadlift, roundStep, barOptions } from '../js/barbell.js';
 let failed = 0;
 const ok = (c, m) => { if (!c) { failed++; console.log('FAIL: ' + m); } };
 const fmt = (l) => l.map((x) => `${x.weight}×${x.reps}`).join(', ');
 
-ok(fmt(warmupPlan(235, { bar: 45 })) === '45×5, 45×5, 95×5, 140×4, 190×2', 'squat 235: ' + fmt(warmupPlan(235, { bar: 45 })));
-ok(fmt(warmupPlan(315, { bar: 45, deadlift: true })) === '135×5, 135×5, 180×5, 225×4, 270×2', 'deadlift 315: ' + fmt(warmupPlan(315, { bar: 45, deadlift: true })));
+// #136: the three steps after the two start sets lean to bigger plates (the weights within ±10 lb with the fewest plates per side)
+ok(fmt(warmupPlan(235, { bar: 45 })) === '45×5, 45×5, 95×5, 135×4, 185×2', 'squat 235: ' + fmt(warmupPlan(235, { bar: 45 })));
+ok(fmt(warmupPlan(315, { bar: 45, deadlift: true })) === '135×5, 135×5, 185×5, 225×4, 275×2', 'deadlift 315: ' + fmt(warmupPlan(315, { bar: 45, deadlift: true })));
+// BACKLOG #136's expected plans (45-lb bar, after the two bar sets)
+const EXPECT = { 135: '65, 95, 115', 185: '75, 115, 145', 225: '95, 135, 185', 275: '95, 155, 225', 315: '115, 185, 245', 365: '135, 205, 275', 405: '135, 225, 315' };
+for (const [w, exp] of Object.entries(EXPECT)) {
+  const got = warmupPlan(Number(w), { bar: 45 }).slice(2).map((x) => x.weight).join(', ');
+  ok(got === exp, `#136 work ${w}: ${exp} (got ${got})`);
+}
+// kg (±5 kg, steps of 2.5): 110 kg → calculated 42.5, 65, 87.5 → 40 (one plate), 60 (two), 85 (three instead of four); a tie goes to the lighter (130 kg → 45 not 50)
+ok(warmupPlan(110, { bar: 20, unit: 'kg' }).slice(2).map((x) => x.weight).join(', ') === '40, 60, 85', 'kg 110: ' + fmt(warmupPlan(110, { bar: 20, unit: 'kg' })));
+ok(warmupPlan(130, { bar: 20, unit: 'kg' }).slice(2).map((x) => x.weight).join(', ') === '45, 70, 100', 'kg 130: ' + fmt(warmupPlan(130, { bar: 20, unit: 'kg' })));
+ok(warmupPlan(405, { bar: 45 }).slice(2).map((x) => x.weight).join() === '135,225,315' && warmupPlan(405, { bar: 45 })[0].weight === 45, '405 keeps the calculated weights');
+// the bar sets and the work weight never change, and every warm-up needs no more plates per side than a plain even split would
+const plateCount = (t, b, u) => platesPerSide(t, b, u).plates.length;
+for (const [unit, bar, from, to, step] of [['lb', 45, 100, 700, 5], ['kg', 20, 50, 300, 2.5]]) {
+  for (let w = from; w <= to; w += step) {
+    const plan = warmupPlan(w, { bar, unit });
+    const even = (j, n) => Math.round((bar + ((w - bar) * j) / (n + 1)) / step) * step;
+    if (plan.length === 5) for (let j = 1; j <= 3; j++) if (plateCount(plan[j + 1].weight, bar, unit) > plateCount(even(j, 3), bar, unit)) ok(false, `${unit} ${w}: warm-up ${plan[j + 1].weight} needs more plates than ${even(j, 3)}`);
+    if (plan[0].weight !== bar || plan[1].weight !== bar) ok(false, `${unit} ${w}: bar sets changed`);
+  }
+}
+// Dumbbell / kettlebell / machine "Add warm-up sets": about 50% and 75% of the work weight, rounded down to 5 lb (2.5 kg); one set when light (≤ 20 lb / 10 kg)
+ok(fmt(extraWarmups(135, 'lb')) === '65×5, 100×3', 'extra warm-ups 135 lb: ' + fmt(extraWarmups(135, 'lb')));
+ok(fmt(extraWarmups(25, 'lb')) === '10×5, 15×3', 'extra warm-ups 25 lb: ' + fmt(extraWarmups(25, 'lb')));
+ok(fmt(extraWarmups(20, 'lb')) === '10×5' && fmt(extraWarmups(15, 'lb')) === '5×5', 'light weights get one set: ' + fmt(extraWarmups(20, 'lb')) + ' / ' + fmt(extraWarmups(15, 'lb')));
+ok(fmt(extraWarmups(60, 'kg')) === '30×5, 45×3' && fmt(extraWarmups(30, 'kg')) === '15×5, 22.5×3' && fmt(extraWarmups(10, 'kg')) === '5×5', 'extra warm-ups in kg: ' + fmt(extraWarmups(60, 'kg')) + ' / ' + fmt(extraWarmups(30, 'kg')));
+ok(extraWarmups(5, 'lb').length === 0 || extraWarmups(5, 'lb')[0].weight > 0, 'a tiny weight never gets a zero warm-up');
 ok(fmt(warmupPlan(50, { bar: 45 })) === '45×5, 45×5', 'work 50 on a 45 bar: only the two bar sets: ' + fmt(warmupPlan(50, { bar: 45 })));
 ok(fmt(warmupPlan(45, { bar: 45 })) === '', 'work = bar: no warm-ups');
 ok(fmt(warmupPlan(55, { bar: 45 })) === '45×5, 45×5, 50×5', 'work 55: ' + fmt(warmupPlan(55, { bar: 45 })));

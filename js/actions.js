@@ -9,7 +9,7 @@ import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
 import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal } from './logic.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
-import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit } from './workouts.js';
+import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPLEMENT_IDS } from './workouts.js';
 import { celebratePR } from './prCelebration.js';
 
 function celebrateIfDone(k, before, undo = null) {
@@ -1015,8 +1015,24 @@ function restoreSnapshot(snap) {
   });
 }
 
+/** A new exercise record (#135): cardio, or strength with an implement (Barbell when none is given; the old type 'bodyweight' = the Bodyweight implement). */
+export function newExerciseRecord(id, { name, type, implement }) {
+  const base = { id, name: String(name).slice(0, 60) };
+  const tail = { archived: false, createdAt: Date.now() };
+  if (type === 'cardio') return { ...base, type: 'cardio', ...tail };
+  const impl = type === 'bodyweight' ? 'bodyweight' : IMPLEMENT_IDS.includes(implement) ? implement : 'barbell';
+  return { ...base, type: 'strength', implement: impl, ...tail };
+}
+
+/** Create an exercise on its own (the Start sheet's "New exercise", #133) and return its id. */
+export function createExercise(data) {
+  const id = uid();
+  update((s) => { s.exercises.push(newExerciseRecord(id, data)); });
+  return id;
+}
+
 /**
- * Save a workout (new or edited). `newExercise` = { name, type } creates the exercise first.
+ * Save a workout (new or edited). `newExercise` = { name, type, implement } creates the exercise first.
  * Shows a 🏆 takeover (no Undo) when it sets a personal record.
  */
 export function saveWorkout(data, { newExercise = null } = {}) {
@@ -1030,7 +1046,7 @@ export function saveWorkout(data, { newExercise = null } = {}) {
   update((s) => {
     if (newExercise) {
       exerciseId = uid();
-      s.exercises.push({ id: exerciseId, name: newExercise.name.slice(0, 60), type: ['cardio', 'bodyweight'].includes(newExercise.type) ? newExercise.type : 'strength', archived: false, createdAt: Date.now() });
+      s.exercises.push(newExerciseRecord(exerciseId, newExercise));
     }
     const entry = { ...data, exerciseId };
     const existing = id && s.workouts.find((w) => w.id === id);

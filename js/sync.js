@@ -711,6 +711,7 @@ function preMigHashes(pid) {
   if (isObj(b.workoutHabit)) m.set(`${pid}/set/workoutHabit`, hashOf(b.workoutHabit));
   if (isObj(b.weather)) m.set(`${pid}/set/weather`, hashOf(b.weather)); // schema 14 adds `on`
   if (isObj(b.workoutRecords)) m.set(`${pid}/set/workoutRecords`, hashOf(b.workoutRecords)); // schema 15 drops marathons
+  if (Array.isArray(b.exercises)) for (const e of b.exercises) if (isObj(e) && typeof e.id === 'string') m.set(`${pid}/ex/${e.id}`, hashOf(e)); // schema 16 adds `implement` (bodyweight type → strength)
   if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/btick/${hid}/r0/${n}`, hashOf(v)); // see legacyBibleAlias
   if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));
   return m;

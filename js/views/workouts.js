@@ -8,20 +8,15 @@ import { ctx } from '../ctx.js';
 import { fmt, fmtDateShort, diffDays, todayKey } from '../dates.js';
 import {
   computeRecords, strengthSpecs, recordPrefs, exerciseById, workoutSummary, periodStats, exerciseTotals, chartSeries,
+  CATEGORIES, IMPLEMENTS, categoryInfo, categoryOf, implementOf, exKind, exIcon,
   fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor,
 } from '../workouts.js';
 import { openStartPicker } from '../activeWorkout.js';
-import { openWorkoutForm } from '../workoutForm.js';
+import { openWorkoutForm, categoryPicker } from '../workoutForm.js';
 import { deleteWorkout, deleteExercise, resyncExerciseDates, setExerciseArchived } from '../actions.js';
 import { attachMenu, workoutMenu, exerciseMenu } from '../itemMenu.js';
 
-export const TYPE_ICON = { strength: 'dumbbell', bodyweight: 'body', cardio: 'run' };
-export const TYPE_NAME = { strength: 'Strength', bodyweight: 'Bodyweight', cardio: 'Cardio' };
-export const typeIcon = (ex, size = 18) => icon(TYPE_ICON[ex?.type] || 'dumbbell', { size });
-const TYPE_OPTIONS = [
-  { value: 'strength', label: 'Strength', icon: 'dumbbell' }, { value: 'bodyweight', label: 'Bodyweight', icon: 'body' }, { value: 'cardio', label: 'Cardio', icon: 'run' },
-];
-export { TYPE_OPTIONS };
+export const typeIcon = (ex, size = 18) => icon(exIcon(ex), { size });
 const dayLabel = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
 
 function allRecords(st) {
@@ -74,19 +69,19 @@ export function orderedExercises(st, list) {
   return [...list.filter((e) => pos.has(e.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id)), ...rest];
 }
 
-/** Rows for every non-archived strength exercise with entries, from computeRecords (one source of truth): `bests` follows `progressSpecs`. */
-export function strengthProgress(st) {
+/** Rows for every non-archived weighted exercise of one implement (#135) with entries, from computeRecords (one source of truth): `bests` follows `progressSpecs`. */
+export function strengthProgress(st, cat) {
   const specs = progressSpecs(st);
-  return orderedExercises(st, st.exercises.filter((e) => !e.archived && (e.type || 'strength') === 'strength' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => {
+  return orderedExercises(st, st.exercises.filter((e) => !e.archived && exKind(e) === 'strength' && (!cat || categoryOf(e) === cat) && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => {
     const { summary, list } = computeRecords(st, ex.id);
     return { ex, bests: specs.map((sp) => summary.bests.find((b) => b.id === sp.id)?.best ?? null), last: list.length ? list[list.length - 1].date : '' };
   });
 }
 
-/** The categories that have at least one entry, in the usual order (#114: a category without entries appears nowhere). */
-export function usedTypes(st) {
-  const have = new Set(st.workouts.map((w) => exerciseById(st, w.exerciseId)?.type || 'strength'));
-  return TYPE_OPTIONS.map((o) => o.value).filter((t) => have.has(t));
+/** The categories (implements, then Cardio) that have at least one entry (#114: a category without entries appears nowhere). */
+export function usedCategories(st) {
+  const have = new Set(st.workouts.map((w) => categoryOf(exerciseById(st, w.exerciseId))));
+  return CATEGORIES.map((c) => c.id).filter((c) => have.has(c));
 }
 
 function saveOrder(st, visibleIds) {
@@ -107,7 +102,7 @@ function draggableRows(st, rows, cells) {
   return body;
 }
 
-/** Collapsible "PRs" card: Strength · Bodyweight · Cardio tabs (only those with data), exercises can be reordered. */
+/** Collapsible "PRs" card: one tab per category with data (Barbell · Dumbbell · Kettlebell · Bodyweight · Machine / cable · Cardio), exercises can be reordered. */
 function progressCard(st) {
   const prefs = uiPrefs();
   const open = prefs.progressOpen !== false;
@@ -118,12 +113,12 @@ function progressCard(st) {
   }, icon('trophy', { size: 16 }), 'PRs', h('span.chev', icon('chevronDown', { size: 16 })));
   const card = h('section.card.progress-table-card', { id: 'progress-card' }, head);
   if (!open) return card;
-  const types = usedTypes(st);
+  const types = usedCategories(st);
   if (!types.length) { card.append(h('p.hint-line', { id: 'progress-body' }, 'Log a workout to see your records.')); return card; }
   const tab = types.includes(ctx.ui.prTab) ? ctx.ui.prTab : types[0];
   const body = h('div', { id: 'progress-body' });
   card.append(body);
-  body.append(tabs(types.map((t) => ({ value: t, label: TYPE_NAME[t] })), tab, (v) => { ctx.ui.prTab = v; ctx.rerender(); }, { label: 'Record type', idPrefix: 'pr' }));
+  body.append(tabs(types.map((t) => ({ value: t, label: categoryInfo(t).label })), tab, (v) => { ctx.ui.prTab = v; ctx.rerender(); }, { label: 'Record type', idPrefix: 'pr' }));
   const panel = h('div', { id: 'pr-panel', role: 'tabpanel', 'aria-labelledby': 'pr-' + tab });
   body.append(panel);
   // Number + unit never split ("106.5 kg"); the date below may wrap instead.
@@ -131,20 +126,20 @@ function progressCard(st) {
   const wt = (r) => [h('b', trimNum(r.v, 1)), h('small', ` ${unit}`)];
   const table = (cap, heads, bodyEl, cols) => h('div.pt-scroll.no-swipe', h('table.progress-table', { dataset: { tab }, style: { minWidth: `${130 + 84 * cols}px` } },
     h('caption.sr-only', cap), h('thead', h('tr', h('th', { scope: 'col' }, 'Exercise'), heads.map((t) => h('th', { scope: 'col' }, t)))), bodyEl));
-  if (tab === 'strength') {
-    const rows = strengthProgress(st);
+  if (tab !== 'cardio' && tab !== 'bodyweight') {
+    const rows = strengthProgress(st, tab);
     const specs = progressSpecs(st);
     panel.append(specs.length
-      ? table(`Strength records in ${unit}; drag an exercise to reorder`, specs.map((b) => (b.id === '1rm' ? '1RM' : `Best ${b.sets}×${b.reps}`)), draggableRows(st, rows, (r) => r.bests.map((b) => cell(b, wt))), specs.length)
+      ? table(`${categoryInfo(tab).label} records in ${unit}; drag an exercise to reorder`, specs.map((b) => (b.id === '1rm' ? '1RM' : `Best ${b.sets}×${b.reps}`)), draggableRows(st, rows, (r) => r.bests.map((b) => cell(b, wt))), specs.length)
       : h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.'));
   } else if (tab === 'bodyweight') {
-    const rows = orderedExercises(st, st.exercises.filter((e) => !e.archived && e.type === 'bodyweight' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => ({ ex, sum: computeRecords(st, ex.id).summary }));
+    const rows = orderedExercises(st, st.exercises.filter((e) => !e.archived && exKind(e) === 'bodyweight' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => ({ ex, sum: computeRecords(st, ex.id).summary }));
     const per = (k) => (r) => cell(r.sum[k] ? { v: r.sum[k].v, date: k === 'day' ? r.sum[k].date : null } : null, (x) => [h('b', String(x.v)), h('small', ' reps')]);
     const cols = [['Day', 'day'], ['Week', 'week'], ['Month', 'month'], ['Year', 'year']];
     panel.append(table('Bodyweight records; drag an exercise to reorder', [...cols.map((c) => `Most in a ${c[0].toLowerCase()}`), 'Longest hold'],
       draggableRows(st, rows, (r) => [...cols.map((c) => per(c[1])(r)), cell(r.sum.hold ? { v: r.sum.hold.v, date: r.sum.hold.date } : null, (x) => h('b', fmtClock(x.v)))]), 5));
   } else {
-    const rows = orderedExercises(st, st.exercises.filter((e) => !e.archived && e.type === 'cardio' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => ({ ex, sum: computeRecords(st, ex.id).summary }));
+    const rows = orderedExercises(st, st.exercises.filter((e) => !e.archived && exKind(e) === 'cardio' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => ({ ex, sum: computeRecords(st, ex.id).summary }));
     const dists = recordPrefs(st).distances;
     panel.append(dists.length
       ? table('Fastest times by distance; drag an exercise to reorder', dists.map((km) => distanceName(km, st.settings.distanceUnit)),
@@ -193,16 +188,15 @@ export function workoutStatsPanel(st) {
     statCard(String(ps.month), 'Workout days', 'This month'),
     statCard(ps.cardioTime ? fmtLong(ps.cardioTime) : '—', 'Cardio time', 'This month'),
     statCard(ps.cardioDist ? `${trimNum(ps.cardioDist, 1)} ${distLabel(set.distanceUnit)}` : '—', 'Cardio distance', 'This month')));
-  const total = ps.strength + ps.bodyweight + ps.cardio;
+  const cats = CATEGORIES.filter((c) => ps.byCat[c.id]);
+  const total = cats.reduce((n, c) => n + ps.byCat[c.id], 0);
   if (total) {
     const pct = (n) => (n / total) * 100;
     out.push(h('div.card.stats-card',
-      h('div.section-head', h('h2.section-title', 'Strength · bodyweight · cardio'), h('span.muted.small', 'This month')),
-      h('div.split-bar', { role: 'img', 'aria-label': `${ps.strength} strength, ${ps.bodyweight} bodyweight and ${ps.cardio} cardio entries this month` },
-        ps.strength ? h('span.split-s', { style: { width: pct(ps.strength) + '%' } }) : null,
-        ps.bodyweight ? h('span.split-b', { style: { width: pct(ps.bodyweight) + '%' } }) : null,
-        ps.cardio ? h('span.split-c', { style: { width: pct(ps.cardio) + '%' } }) : null),
-      h('div.split-legend', h('span', h('i.lg-s'), `Strength ${ps.strength}`), h('span', h('i.lg-b'), `Bodyweight ${ps.bodyweight}`), h('span', h('i.lg-c'), `Cardio ${ps.cardio}`))));
+      h('div.section-head', h('h2.section-title', 'By category'), h('span.muted.small', 'This month')),
+      h('div.split-bar', { role: 'img', 'aria-label': `Entries this month: ${cats.map((c) => `${ps.byCat[c.id]} ${c.label.toLowerCase()}`).join(', ')}` },
+        cats.map((c) => h(`span.split-${c.id}`, { style: { width: pct(ps.byCat[c.id]) + '%' } }))),
+      h('div.split-legend', cats.map((c) => h('span', h(`i.lg-${c.id}`), `${c.label} ${ps.byCat[c.id]}`)))));
   }
   return out;
 }
@@ -243,16 +237,16 @@ export function renderWorkouts() {
   }
 
   // Category tabs (#114): All + the categories that have entries; they wrap to further rows of equal width.
-  const types = usedTypes(st);
+  const types = usedCategories(st);
   let f = ctx.ui.workoutFilter || 'all';
   if (f !== 'all' && !types.includes(f)) f = ctx.ui.workoutFilter = 'all';
-  const bar = tabs([{ value: 'all', label: 'All' }, ...types.map((t) => ({ value: t, label: TYPE_NAME[t] }))], f,
+  const bar = tabs([{ value: 'all', label: 'All' }, ...types.map((t) => ({ value: t, label: categoryInfo(t).label }))], f,
     (v) => { ctx.ui.workoutFilter = v; ctx.rerender(); }, { label: 'Exercise category', idPrefix: 'wo-cat' });
   bar.classList.add('cat-tabs');
   const used = new Set(st.workouts.map((w) => w.exerciseId));
   const lastOf = new Map();
   for (const w of st.workouts) { const k = w.date + String(w.createdAt).padStart(15, '0'); if (!lastOf.has(w.exerciseId) || k > lastOf.get(w.exerciseId)) lastOf.set(w.exerciseId, k); }
-  const list = st.exercises.filter((e) => used.has(e.id) && (f === 'all' || (e.type || 'strength') === f))
+  const list = st.exercises.filter((e) => used.has(e.id) && (f === 'all' || categoryOf(e) === f))
     .sort((a, b) => lastOf.get(b.id).localeCompare(lastOf.get(a.id)) || a.name.localeCompare(b.name));
   body.append(bar, h('div.ex-grid', { id: 'wo-cat-panel', role: 'tabpanel', 'aria-labelledby': 'wo-cat-' + f }, list.map((e) => exerciseTile(e, st))));
   return root;
@@ -280,16 +274,16 @@ export function renderExercise(id) {
     title: ex.name + (ex.archived ? ' (archived)' : ''),
     actions: [iconBtn('edit', `Edit ${ex.name}`, () => openExerciseEditor(ex))],
   }));
-  // #119: strength exercises split into Start (the full-screen workout) and Log; the other types keep only Log.
+  // #119: strength exercises (any implement) split into Start (the full-screen workout) and Log; cardio keeps only Log.
   const logBtn = (cls) => h(`button.btn.${cls}.block.log-btn`, { type: 'button', id: 'log-btn', onclick: () => openWorkoutForm(null, { exerciseId: id }) }, icon(cls === 'primary' ? 'plus' : 'edit', { size: 20 }), `Log ${ex.name}`);
-  root.append(ex.type === 'strength' || !ex.type
+  root.append(ex.type !== 'cardio'
     ? h('div.log-split',
       h('button.btn.primary.block.log-btn.start-btn', { type: 'button', id: 'start-btn', onclick: () => openStartPicker({ exerciseId: id }) }, icon('play', { size: 20 }), `Start ${ex.name}`),
       logBtn('secondary'))
     : logBtn('primary'));
 
   if (!list.length) {
-    root.append(h('section.card', emptyState({ cardio: '🏃', bodyweight: '🤸' }[ex.type] || '🏋️', 'No history yet', 'Log this exercise to see records and progress.')));
+    root.append(h('section.card', emptyState({ cardio: '🏃', bodyweight: '🤸' }[exKind(ex)] || '🏋️', 'No history yet', 'Log this exercise to see records and progress.')));
     return root;
   }
 
@@ -303,25 +297,25 @@ export function renderExercise(id) {
 
   // Totals
   const totals = [statCard(String(tot.sessions), tot.sessions === 1 ? 'Day logged' : 'Days logged')];
-  if (ex.type === 'cardio') {
+  if (exKind(ex) === 'cardio') {
     if (tot.time) totals.push(statCard(fmtLong(tot.time), 'Total time'));
     if (tot.dist) totals.push(statCard(`${trimNum(tot.dist, 1)} ${distLabel(s.distanceUnit)}`, 'Total distance'));
   } else {
     if (tot.sets) totals.push(statCard(String(tot.sets), 'Total sets'));
     if (tot.reps) totals.push(statCard(String(tot.reps), 'Total reps'));
-    if (ex.type === 'bodyweight' && tot.time) totals.push(statCard(fmtClock(tot.time), 'Total hold time'));
+    if (exKind(ex) === 'bodyweight' && tot.time) totals.push(statCard(fmtClock(tot.time), 'Total hold time'));
   }
   root.append(h('section.section', h('div.section-head', h('h2.section-title', 'Totals')), h('div.stat-grid', totals)));
 
   // Progress chart
   const series = chartSeries(st, id);
   let key = 'primary';
-  if (ex.type === 'cardio') {
+  if (exKind(ex) === 'cardio') {
     key = ctx.ui.exChart === 'pace' && series.pace.points.length ? 'pace' : ctx.ui.exChart === 'time' && series.time.points.length ? 'time' : 'primary';
     if (!series.primary.points.length) key = series.pace.points.length ? 'pace' : 'time';
   }
   const cur = series[key];
-  const toggle = ex.type === 'cardio' ? segmented([
+  const toggle = exKind(ex) === 'cardio' ? segmented([
     { value: 'primary', label: 'Distance' }, { value: 'pace', label: 'Pace' }, { value: 'time', label: 'Time' },
   ], key, (v) => { ctx.ui.exChart = v; ctx.rerender(); }, { label: 'Chart', small: true }) : null;
   root.append(h('section.card.chart-card',
@@ -409,7 +403,7 @@ function recordsCard(ex, sum, s) {
 
 /** Strength exercise whose entries look like bodyweight work (time-only or no weight). */
 function looksBodyweight(st, e) {
-  if (e.type !== 'strength') return false;
+  if (exKind(e) !== 'strength') return false;
   const ws = st.workouts.filter((w) => w.exerciseId === e.id);
   return ws.length > 0 && ws.some((w) => w.time > 0 || !w.lines.some((l) => l.weight > 0));
 }
@@ -425,8 +419,8 @@ export function openExerciseManager() {
     ? h('ul.ex-manage', sorted.map((e) => withExMenu(e, h(`li${e.archived ? '.archived' : ''}`,
       h('button.ex-manage-row', { type: 'button', onclick: () => { sheet.close(); openExerciseEditor(e); }, 'aria-label': `Edit ${e.name}` },
         typeIcon(e),
-        h('span.ex-manage-text', h('b', e.name), h('small', `${TYPE_NAME[e.type] || 'Strength'} · ${counts.get(e.id) || 0} logged${e.archived ? ' · Archived' : ''}`),
-          looksBodyweight(st, e) ? h('small.ex-hint', 'Has time-only or no-weight entries – Bodyweight may fit better.') : null),
+        h('span.ex-manage-text', h('b', e.name), h('small', `${categoryInfo(categoryOf(e)).label} · ${counts.get(e.id) || 0} logged${e.archived ? ' · Archived' : ''}`),
+          looksBodyweight(st, e) ? h('small.ex-hint', 'Has time-only or no-weight entries – the Bodyweight implement may fit better.') : null),
         icon('chevronRight', { size: 18 }))))))
     : h('p.hint-line', 'No exercises yet. They’re created when you log a workout, or add one here.');
   const sheet = openSheet({
@@ -458,7 +452,7 @@ export async function confirmDeleteExercise(ex, onDone = () => {}) {
 
 export function openExerciseEditor(ex) {
   const isNew = !ex;
-  let type = ex?.type || 'strength';
+  let cat = ex ? categoryOf(ex) : null; // the implement, or 'cardio'; a new exercise must pick one (#135)
   let archived = !!ex?.archived;
   const name = h('input.input', { type: 'text', maxlength: 60, value: ex?.name || '', autofocus: true, 'aria-label': 'Exercise name' });
   const err = h('p.form-error', { role: 'alert' });
@@ -467,12 +461,16 @@ export function openExerciseEditor(ex) {
     const n = name.value.trim().replace(/\s+/g, ' ');
     if (!n) { err.textContent = 'Please enter a name.'; name.focus(); return; }
     if (getState().exercises.some((e) => e.id !== ex?.id && e.name.toLowerCase() === n.toLowerCase())) { err.textContent = `You already have “${n}”.`; name.focus(); return; }
+    if (!cat) { err.textContent = 'Pick an implement (Barbell, Dumbbell, …) or Cardio.'; return; }
+    const fields = cat === 'cardio' ? { type: 'cardio' } : { type: 'strength', implement: cat };
     update((s2) => {
-      if (isNew) s2.exercises.push({ id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: n, type, archived: false, createdAt: Date.now() });
+      if (isNew) s2.exercises.push({ id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: n, ...fields, archived: false, createdAt: Date.now() });
       else {
-        const typeChanged = ex.type !== type;
-        Object.assign(s2.exercises.find((e) => e.id === ex.id), { name: n, type, archived });
-        if (typeChanged) resyncExerciseDates(s2, ex.id); // a Strength/Cardio-only habit link may change
+        const kindChanged = exKind(ex) !== exKind(fields);
+        const target = s2.exercises.find((e) => e.id === ex.id);
+        if (fields.type === 'cardio') delete target.implement;
+        Object.assign(target, { name: n, ...fields, archived });
+        if (kindChanged) resyncExerciseDates(s2, ex.id); // a Strength/Bodyweight/Cardio-only habit link may change
       }
     });
     sheet.close();
@@ -480,9 +478,9 @@ export function openExerciseEditor(ex) {
   const remove = () => confirmDeleteExercise(ex, () => sheet.close());
   const content = h('form.form', { onsubmit: (e) => { e.preventDefault(); save(); }, novalidate: true },
     h('div.field', h('label.field-label', 'Name'), name, !isNew ? h('p.field-hint', 'Renaming keeps all history.') : null),
-    h('div.field', { role: 'group', 'aria-label': 'Type' }, h('span.field-label', 'Type'),
-      segmented(TYPE_OPTIONS, type, (v) => { type = v; }, { label: 'Type', small: true }),
-      h('p.field-hint', 'Strength: weight, sets, reps. Bodyweight: sets, reps, optional weight vest and hold time. Cardio: time and distance. Changing the type keeps all history.')),
+    h('div.field', { role: 'group', 'aria-label': 'Implement' }, h('span.field-label', 'Implement'),
+      categoryPicker({ value: cat, onChange: (v) => { cat = v; }, label: 'Implement' }),
+      h('p.field-hint', 'What you lift with: it sets the illustration in a workout and the warm-ups. Bodyweight: reps and hold time, weight is optional. Cardio: time and distance. Changing it keeps all history.')),
     !isNew ? h('div.set-row.compact', h('div.set-text', h('span.set-label', 'Archived'), h('span.set-desc', 'Hidden from quick picks; history is kept.')), arch) : null,
     err);
   const footer = [
@@ -491,4 +489,3 @@ export function openExerciseEditor(ex) {
   ];
   const sheet = openSheet({ title: isNew ? 'New exercise' : 'Edit exercise', content, footer });
 }
-

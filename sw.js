@@ -64,6 +64,7 @@ const SHELL = [
   './js/activeWorkout.js',
   './js/barbell.js',
   './js/barbellArt.js',
+  './js/implementArt.js',
   './js/prCelebration.js',
   './js/itemMenu.js',
   './js/taskView.js',
