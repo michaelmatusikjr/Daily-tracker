@@ -45,7 +45,7 @@ export function warmupPlan(work, { bar, unit = 'lb', deadlift = false } = {}) {
   const dlStart = u.deadliftStart[b] ?? u.deadliftStart[u.bars[0]];
   const start = deadlift && work > dlStart ? dlStart : b;
   const gap = work - start;
-  const weights = [start, start];
+  if (gap < step - 1e-9) return [{ weight: start, reps: 5 }, { weight: start, reps: 5 }]; // less than one step to the work weight: just the two start sets
   // How many steps between the second bar set and the work weight: aim for 3, at most gap/step - 1 (every rise at least one step).
   let k = Math.max(0, Math.min(3, Math.floor(gap / step + 1e-9) - 1));
   const needed = Math.max(k, Math.ceil(gap / u.maxJump) - 1);
@@ -61,7 +61,7 @@ export function warmupPlan(work, { bar, unit = 'lb', deadlift = false } = {}) {
   // Rounding can push a jump over the limit or a rise below one step: add steps for the first, drop them for the second.
   for (let n = k; n < k + 40 && !ok(built); n++) built = build(n + 1);
   if (!ok(built)) { // too tight for the target count: fewer steps
-    for (let n = k - 1; n >= 0; n--) { built = build(n); if (ok(built)) break; }
+    for (let n = k; n >= 0; n--) { built = build(n); if (ok(built)) break; }
   }
   const warm = built.slice(0, -1);
   const count = warm.length;

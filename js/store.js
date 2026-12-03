@@ -902,7 +902,7 @@ function loadIndex() {
 // were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
 function preMigBits(parsed) {
-  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, bible: parsed.bible, autoHabit: parsed.autoHabit };
+  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit };
 }
 function stashPreMigration(id, parsed) {
   try {

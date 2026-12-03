@@ -15,9 +15,9 @@ export function setBarPref(exerciseId, bar) {
 }
 
 // Plate size (index = position in the unit's plate list, heaviest first): face height and thickness in SVG units.
-const HEIGHT = [176, 142, 112, 86, 64];
-const THICK = [24, 20, 16, 12, 9];
-const VIEW_W = 340, VIEW_H = 200, MID = 100, FIRST_X = 62, LAST_X = 318;
+const HEIGHT = [212, 170, 132, 100, 72];
+const THICK = [26, 21, 17, 13, 10];
+const VIEW_X = 20, VIEW_W = 340, VIEW_H = 240, MID = 120, FIRST_X = 62, LAST_X = 318;
 let seq = 0;
 
 /**
@@ -27,18 +27,30 @@ let seq = 0;
 export function createBarbell({ unit = 'lb' } = {}) {
   const id = 'bb' + ++seq;
   const labelOf = (w) => String(w);
+  const steel = `url(#${id}-steel)`;
   const gShaft = s('g', { class: 'bb-bar' },
-    s('rect', { x: 0, y: MID - 5, width: VIEW_W, height: 10, rx: 3, fill: `url(#${id}-steel)` }),
-    s('rect', { x: 40, y: MID - 8, width: VIEW_W - 40, height: 16, rx: 3, fill: `url(#${id}-steel)` }),
-    s('rect', { x: 40, y: MID - 8, width: 6, height: 16, rx: 2, fill: '#64748b' }),
-    s('rect', { x: 30, y: MID - 17, width: 12, height: 34, rx: 4, fill: `url(#${id}-steel)`, stroke: '#64748b', 'stroke-width': 1 }), // the collar of the bar
-    s('rect', { x: VIEW_W - 8, y: MID - 8, width: 8, height: 16, rx: 3, fill: '#94a3b8' }),
-    s('rect', { x: 0, y: MID - 5, width: VIEW_W, height: 2, fill: '#fff', opacity: 0.35 }));
-  const gPlates = s('g', { class: 'bb-plates' });
-  const svg = s('svg', { class: 'barbell', viewBox: `0 0 ${VIEW_W} ${VIEW_H}`, role: 'img', 'aria-label': 'Barbell' },
+    s('rect', { x: 0, y: MID - 6, width: VIEW_W, height: 12, rx: 4, fill: steel }), // the bar
+    s('rect', { x: 0, y: MID - 6, width: VIEW_W, height: 12, rx: 4, fill: `url(#${id}-knurl)`, opacity: 0.5 }),
+    s('rect', { x: 44, y: MID - 10, width: VIEW_W - 44, height: 20, rx: 4, fill: steel }), // the sleeve
+    s('rect', { x: 44, y: MID - 10, width: VIEW_W - 44, height: 3, fill: '#fff', opacity: 0.55 }),
+    s('rect', { x: 44, y: MID + 7, width: VIEW_W - 44, height: 3, fill: '#0f172a', opacity: 0.25 }),
+    s('rect', { x: 44, y: MID - 10, width: 6, height: 20, rx: 2, fill: '#64748b' }),
+    s('rect', { x: 28, y: MID - 22, width: 16, height: 44, rx: 5, fill: steel, stroke: '#64748b', 'stroke-width': 1.2 }), // the collar (the fixed stop)
+    s('rect', { x: 31, y: MID - 22, width: 3, height: 44, fill: '#fff', opacity: 0.5 }),
+    s('rect', { x: 38, y: MID - 22, width: 2, height: 44, fill: '#0f172a', opacity: 0.25 }),
+    s('rect', { x: VIEW_W - 10, y: MID - 10, width: 10, height: 20, rx: 4, fill: '#94a3b8' }),
+    s('rect', { x: VIEW_W - 9, y: MID - 9, width: 3, height: 18, fill: '#fff', opacity: 0.45 }));
+  const gPlates = s('g', { class: 'bb-plates', filter: `url(#${id}-shadow)` });
+  const svg = s('svg', { class: 'barbell', viewBox: `${VIEW_X} 0 ${VIEW_W - VIEW_X} ${VIEW_H}`, role: 'img', 'aria-label': 'Barbell' },
     s('defs', {},
       s('linearGradient', { id: `${id}-steel`, x1: 0, y1: 0, x2: 0, y2: 1 },
-        s('stop', { offset: 0, 'stop-color': '#e2e8f0' }), s('stop', { offset: 0.5, 'stop-color': '#94a3b8' }), s('stop', { offset: 1, 'stop-color': '#64748b' }))),
+        s('stop', { offset: 0, 'stop-color': '#f1f5f9' }), s('stop', { offset: 0.3, 'stop-color': '#cbd5e1' }), s('stop', { offset: 0.55, 'stop-color': '#94a3b8' }), s('stop', { offset: 1, 'stop-color': '#475569' })),
+      s('linearGradient', { id: `${id}-shade`, x1: 0, y1: 0, x2: 0, y2: 1 }, // cylinder shading laid over each plate's colour
+        s('stop', { offset: 0, 'stop-color': '#000', 'stop-opacity': 0.42 }), s('stop', { offset: 0.16, 'stop-color': '#000', 'stop-opacity': 0.06 }),
+        s('stop', { offset: 0.34, 'stop-color': '#fff', 'stop-opacity': 0.3 }), s('stop', { offset: 0.5, 'stop-color': '#fff', 'stop-opacity': 0.08 }),
+        s('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': 0.5 })),
+      s('pattern', { id: `${id}-knurl`, width: 5, height: 4, patternUnits: 'userSpaceOnUse' }, s('rect', { width: 2, height: 4, fill: '#0f172a', opacity: 0.35 })),
+      s('filter', { id: `${id}-shadow`, x: '-20%', y: '-10%', width: '150%', height: '130%' }, s('feDropShadow', { dx: 3, dy: 5, stdDeviation: 4, 'flood-color': '#0f172a', 'flood-opacity': 0.35 }))),
     gShaft, gPlates);
   const el = h('div.barbell-art', svg);
   let shown = []; // [{ w, n, node }]
@@ -47,12 +59,17 @@ export function createBarbell({ unit = 'lb' } = {}) {
   function plateNode(w, n, x, thick, slam, delay) {
     const hgt = HEIGHT[n], y = MID - hgt / 2;
     const dark = n === 4;
+    const rim = Math.max(2, Math.min(5, thick * 0.2));
     const g = s('g', { class: `bb-plate${slam ? ' slam' : ' in'}`, style: { '--d': `${delay}ms` } },
-      s('rect', { x, y, width: thick, height: hgt, rx: Math.min(6, thick / 2), fill: PLATE_COLORS[n], stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1 }),
-      s('rect', { x: x + 2, y: y + 5, width: Math.max(2, thick * 0.22), height: hgt - 10, rx: 1.5, fill: '#fff', opacity: 0.28 }),
+      s('rect', { x, y, width: thick, height: hgt, rx: Math.min(7, thick / 2), fill: PLATE_COLORS[n] }),
+      s('rect', { x, y, width: thick, height: hgt, rx: Math.min(7, thick / 2), fill: `url(#${id}-shade)` }),
+      s('rect', { x: x + rim, y: y + rim + 2, width: Math.max(1, thick - rim * 2), height: hgt - rim * 2 - 4, rx: Math.min(4, thick / 3), fill: 'none', stroke: '#000', 'stroke-opacity': 0.28, 'stroke-width': 1.2 }), // the raised rim
+      s('rect', { x: x + 1.5, y: y + 6, width: Math.max(1.5, thick * 0.16), height: hgt - 12, rx: 1.5, fill: '#fff', opacity: 0.38 }),
+      s('rect', { x, y, width: thick, height: hgt, rx: Math.min(7, thick / 2), fill: 'none', stroke: 'rgba(0,0,0,.5)', 'stroke-width': 1 }),
       s('text', {
         x: 0, y: 0, transform: `translate(${x + thick / 2 + 0.5} ${MID}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
-        class: 'bb-num', fill: dark ? '#0f172a' : '#fff', 'font-size': Math.max(9, Math.min(15, thick - 3)),
+        class: 'bb-num', fill: dark ? '#0f172a' : '#fff', stroke: dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.55)', 'stroke-width': 2.2, 'paint-order': 'stroke',
+        'font-size': Math.max(11, Math.min(19, thick - 2)),
       }, labelOf(w)));
     return g;
   }

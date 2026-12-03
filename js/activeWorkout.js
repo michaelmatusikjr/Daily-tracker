@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import { getState, getActiveProfile } from './store.js';
 import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight } from './workouts.js';
-import { warmupPlan, isDeadlift, barOptions, stepFor } from './barbell.js';
+import { warmupPlan, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
 import { createBarbell, getBarPref, setBarPref } from './barbellArt.js';
 import { openWorkoutForm, stepper, parseNum } from './workoutForm.js';
 
@@ -109,7 +109,7 @@ export function openStartPicker({ exerciseId = null } = {}) {
 }
 
 export function startWorkout({ exerciseId, sets, reps, weight }) {
-  const a = { exerciseId, sets, reps, weight, bar: getBarPref(exerciseId, unitOf()), startedAt: Date.now(), idx: 0, workSet: 1 };
+  const a = { exerciseId, sets, reps, weight: roundStep(weight, unitOf()), bar: getBarPref(exerciseId, unitOf()), startedAt: Date.now(), idx: 0, workSet: 1 };
   putActive(a);
   openWorkoutScreen();
 }
@@ -182,13 +182,25 @@ export function openWorkoutScreen() {
   const tickId = setInterval(tick, 1000);
 
   // Keep the screen on while the workout is open (re-acquired when the app comes back to the front).
-  let lock = null;
-  const wake = async () => { try { if (document.visibilityState === 'visible' && navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch { lock = null; } };
+  let lock = null, closed = false, requesting = false;
+  const wake = async () => {
+    if (closed || requesting || lock) return;
+    requesting = true;
+    try {
+      if (document.visibilityState === 'visible' && navigator.wakeLock) {
+        const got = await navigator.wakeLock.request('screen');
+        if (closed) { try { got.release(); } catch { /* ignore */ } } // the screen closed while the request was pending
+        else { lock = got; got.addEventListener('release', () => { if (lock === got) lock = null; }); }
+      }
+    } catch { lock = null; }
+    requesting = false;
+  };
   const onVis = () => { if (document.visibilityState === 'visible') wake(); };
   document.addEventListener('visibilitychange', onVis);
   wake();
 
   function close() {
+    closed = true;
     clearInterval(tickId);
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('keydown', onKey, true);

@@ -710,6 +710,7 @@ function preMigHashes(pid) {
   const m = new Map();
   if (isObj(b.workoutHabit)) m.set(`${pid}/set/workoutHabit`, hashOf(b.workoutHabit));
   if (isObj(b.weather)) m.set(`${pid}/set/weather`, hashOf(b.weather)); // schema 14 adds `on`
+  if (isObj(b.workoutRecords)) m.set(`${pid}/set/workoutRecords`, hashOf(b.workoutRecords)); // schema 15 drops marathons
   if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/btick/${hid}/r0/${n}`, hashOf(v)); // see legacyBibleAlias
   if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));
   return m;
@@ -743,7 +744,9 @@ function diffProfile(pid, meta, data, sh, dev) {
     const h = hashOf(v), e = sh[k];
     if (!e || e[0] !== h) {
       // Changed only by the migration: keep the old time (still pending), so a newer remote edit wins instead of being overwritten.
-      sh[k] = (old && e && old.get(k) === e[0]) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : [h, nextT(e), dev, 1];
+      // A setting this device never synced whose value is just the default (a key a migration added, e.g. set/exerciseOrder) is not an edit either: time 0, so any remote value wins.
+      const dflt = old && !e && k.startsWith(`${pid}/set/`) && hashOf(defaultSettings()[k.slice(pid.length + 5)]) === h;
+      sh[k] = (old && e && old.get(k) === e[0]) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : dflt ? [h, 0, '', 1] : [h, nextT(e), dev, 1];
       changedHere = true;
     }
   }

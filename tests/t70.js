@@ -83,6 +83,34 @@ const S = (p, fn) => p.evaluate(async (src) => { const m = await import('./js/sy
   await syncNow(A.p); await syncNow(B.p);
   assert((await profData(B.p, 'pa')).settings.workoutHabit[0].habitId === 'h1', 'C1 a real edit on the upgraded device still reaches the other device');
 
+  // ===== 3. 1.31.0 (schema 14 → 15): a late upgrade must not overwrite edits made on a 1.31 device (QA F1) =====
+  {
+    const MAR = { strength: ['1rm', '3x5'], distances: [1, 2, 10, 21.0975, 42.195], times: [] };
+    const data14 = () => ({ ...data(), version: 14, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24', workoutRecords: MAR } });
+    const L = await openApp(browser, [['pm', 'Lia', data14()]]);
+    assert(!(await profData(L.p, 'pm')).settings.workoutRecords.distances.includes(42.195) && (await profData(L.p, 'pm')).version === 15, 'D0 the late device migrates on load (marathons dropped, schema 15)');
+    await S(L.p, `await S.signIn({ username: 'fam', password: '${PW}' }); await S.syncProfiles(['pm']); await S.syncNow();`);
+    const N = await openApp(browser, [['pn', 'Nia', data()]]);
+    await S(N.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
+    await syncNow(N.p);
+    await mutate(N.p, 'pm', `s.settings.exerciseOrder = ['b', 'a']; s.settings.workoutRecords.distances = [1, 2];`);
+    await syncNow(N.p);
+    // Make L look like a device that synced at 1.30 and upgraded afterwards: old-value hash at an older time, no shadow for exerciseOrder.
+    const sh = await shadowOf(L.p, 'pm');
+    const oldHash = await L.p.evaluate(async (v) => (await import('./js/sync.js')).hashOf(v), MAR);
+    sh['pm/set/workoutRecords'] = [oldHash, sh['pm/set/workoutRecords'][1] - 120000, sh['pm/set/workoutRecords'][2], 0];
+    delete sh['pm/set/exerciseOrder'];
+    await putShadow(L.p, 'pm', sh);
+    await L.p.evaluate(([o]) => localStorage.setItem('dailyTracker:premig:pm', JSON.stringify({ workoutRecords: o })), [MAR]);
+    await syncNow(L.p);
+    const l1 = (await profData(L.p, 'pm')).settings;
+    assert(JSON.stringify(l1.exerciseOrder) === '["b","a"]', 'D1 the late device takes the PRs order instead of overwriting it with []: ' + JSON.stringify(l1.exerciseOrder));
+    assert(JSON.stringify(l1.workoutRecords.distances) === '[1,2]', 'D2 the late device takes the edited distance list: ' + JSON.stringify(l1.workoutRecords.distances));
+    await syncNow(N.p);
+    const n1 = (await profData(N.p, 'pm')).settings;
+    assert(JSON.stringify(n1.exerciseOrder) === '["b","a"]' && JSON.stringify(n1.workoutRecords.distances) === '[1,2]', 'D3 the 1.31 device keeps both edits: ' + JSON.stringify([n1.exerciseOrder, n1.workoutRecords.distances]));
+  }
+
   console.log(errs.length ? 'errors: ' + errs.join('\n') : 'no page errors');
   await browser.close();
   await mf.dispose();

@@ -111,6 +111,20 @@ const stubWakeLock = (p) => p.evaluate(() => {
     assert(await p.locator('#start-btn').count() === 0, 'E4 cardio has no Start');
     await ctx.close();
   }
+  {
+    // F. a wake lock that arrives after the screen was closed is released at once (QA F4)
+    const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: hist }) });
+    await p.evaluate(() => {
+      window.__wl = { n: 0, rel: 0 };
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => new Promise((res) => setTimeout(() => { window.__wl.n++; res({ release() { window.__wl.rel++; }, addEventListener() {} }); }, 700)) } });
+    });
+    await go(p, '#exercise/sq'); await p.click('#start-btn'); await p.waitForTimeout(450);
+    await p.click('#start-go'); await p.waitForTimeout(300);
+    await p.click('.aw-x'); await p.waitForTimeout(300); await p.click('.sheet .btn.danger'); await p.waitForTimeout(1200);
+    const wl = await p.evaluate(() => window.__wl);
+    assert(wl.n === 1 && wl.rel === 1, 'F1 a lock granted after close is released: ' + JSON.stringify(wl));
+    await ctx.close();
+  }
   finish('t84');
   await browser.close();
 })();

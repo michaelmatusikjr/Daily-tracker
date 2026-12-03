@@ -39,6 +39,12 @@ ok(warmupPlan(100, { bar: 45 }).length === 5, 'a normal gap aims for 5 warm-ups:
 ok(warmupPlan(60, { bar: 45 }).length === 4, 'work 60 → 4 warm-ups (45, 45, 50, 55): ' + fmt(warmupPlan(60, { bar: 45 })));
 ok(warmupPlan(60, { bar: 45 }).map((x) => x.reps).join() === '5,5,5,3', 'exactly 4 warm-ups: last 3, rest 5');
 
+// A gap smaller than one step: just the two start sets, never a runaway list (QA F2)
+ok(fmt(warmupPlan(47.5, { bar: 45 })) === '45×5, 45×5', 'work 47.5 on a 45 bar: two bar sets: ' + fmt(warmupPlan(47.5, { bar: 45 })));
+ok(fmt(warmupPlan(137.5, { bar: 45, deadlift: true })) === '135×5, 135×5', 'deadlift 137.5: two start sets: ' + fmt(warmupPlan(137.5, { bar: 45, deadlift: true })));
+ok(fmt(warmupPlan(21.25, { bar: 20, unit: 'kg' })) === '20×5, 20×5', '21.25 kg on the 20 kg bar: ' + fmt(warmupPlan(21.25, { bar: 20, unit: 'kg' })));
+for (let w = 45.5; w < 70; w += 0.25) ok(warmupPlan(w, { bar: 45 }).length <= 6, 'short list at ' + w);
+
 // Plates: 45 bar, plates 45/25/10/5/2.5 per side
 const pl = (t, b = 45, u = 'lb') => platesPerSide(t, b, u).plates.map((p) => p.w).join('+');
 ok(pl(135) === '45', '135 = bar + 45 each side');
