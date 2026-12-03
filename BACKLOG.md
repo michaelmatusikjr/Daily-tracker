@@ -32,7 +32,8 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ### 127. Use the accent colour more across the app (options first)
 - Places (user): **tab bar** (selected tab), **progress** (bars, streak flames, habit check fills), **headers** (screen titles/section headers or an accent line), **controls** (toggles, selected segment, checkboxes).
-- Propose 3 styles before building (CLAUDE.md). User note: there should be **no "today's progress ring"** anywhere. If one exists, remove it.
+- **Style picked (user, 2026-12-03): "Accent pill + titles".** Selected tab: a soft accent pill (`--accent-soft`) behind an accent icon + label. Screen titles tinted with the accent; section headers get a short accent underline. Progress bars, habit check fills, streak flames, toggles, the selected segment and checkboxes in the accent. Keep text contrast (custom accents already get light/dark shades).
+- (Options were proposed per CLAUDE.md.) User note: there should be **no "today's progress ring"** anywhere. If one exists, remove it.
 
 ### 128. Custom colour picker: clear commit button; narrow screens
 - Add a **Done** button that commits the colour (Cancel/close restores the previous one, as `onRestore` does today). The picker must fit and work at narrow widths (iPhone SE/mini, 320 px).
