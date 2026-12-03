@@ -25,6 +25,9 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.31.1', date: '2026-12-03',
+    items: [],
+    fixes: ['Signing out with “Remove from this device” no longer says a photo hasn’t been uploaded when every photo is already in your account.'] },
   { version: '1.31.0', date: '2026-12-03',
     items: [
       { kind: 'feature', title: 'Workouts as tiles', tour: true, text: 'The Workouts tab now has Strength, Bodyweight and Cardio tabs with a tile for each exercise showing your last session. Tap a tile for the exercise screen: your latest workout on top, then your history, with a filled trophy for a current record and an outline for one that has since been beaten.', snip: 'woTiles' },
@@ -33,7 +36,7 @@ export const RELEASES = [
       { kind: 'feature', title: 'Log lifts with sets × reps picks', tour: true, text: 'Strength entries start from your usual sets × reps picks and fill in the weight from your last successful lift at that sets × reps. Weight moves in 5 lb (2.5 kg) steps. Switch off “Completed all reps” and enter the reps you got: a missed lift never counts toward a sets × reps record, but still counts toward your 1-rep max.', snip: 'failedLift' },
       { kind: 'feature', title: 'Start a workout', tour: true, text: 'Adding a strength workout asks Start or Log. Start shows the Previous and Best weight, then opens a full-screen workout with a timer, a barbell with numbered plates (45 or 35 lb bar), the warm-up sets worked out for you, a work-set counter and a sticky Pause and Complete. The screen stays awake, and leaving it keeps a banner you can tap to return.', snip: 'startWorkout' },
       { kind: 'feature', title: 'Habit insights carousel', text: 'The Habits stats now lead with a swipeable carousel of insights about your habits.' },
-      { kind: 'change', title: 'Marathons removed', text: 'Marathon is no longer one of the standard cardio distances. Half marathon stays.' },
+      { kind: 'change', title: 'Marathons removed', text: 'Half marathon and marathon are no longer offered as cardio distances. Your cardio workouts stay; only those two records go.' },
     ],
     fixes: ['A habit checked off by a linked workout now records the time it was done, like any other check-off.'] },
   { version: '1.30.0', date: '2026-12-02',
@@ -290,9 +293,16 @@ export const SNIPS = {
 
 const cardArt = (it) => (it.snip && SNIPS[it.snip] ? SNIPS[it.snip]() : h('div.snip.snip-icon', { 'aria-hidden': 'true' }, icon('sparkles', { size: 40 })));
 
-/** The release the tour is about: the current version's release, only when it has items marked `tour: true`; else null. */
+/**
+ * The release the tour is about: the current version's release when it has items marked `tour: true`; for a fix-only
+ * patch release (e.g. 1.31.1) the newest toured release of the same line (1.31.x), so a device that skipped straight
+ * to the patch still gets that tour and Replay tour keeps working; else null.
+ */
 export const tourItems = (r) => (r ? r.items.filter((it) => it.tour) : []);
-export const tourRelease = () => RELEASES.find((r) => r.version === APP_VERSION && tourItems(r).length) || null;
+const vparts = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
+const vcmp = (a, b) => { const x = vparts(a), y = vparts(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+const sameLine = (a, b) => { const x = vparts(a), y = vparts(b); return x[0] === y[0] && x[1] === y[1]; };
+export const tourRelease = () => RELEASES.find((r) => sameLine(r.version, APP_VERSION) && vcmp(r.version, APP_VERSION) <= 0 && tourItems(r).length) || null;
 
 /** The What's new tour for one release: swipeable cards (one per item, then the fixes), skippable. */
 export function showWhatsNewTour(release = tourRelease(), { onClose = null } = {}) {
@@ -384,7 +394,8 @@ export function initWhatsNew() {
   if (readSeen() === APP_VERSION) return;
   if (!getState().settings.onboarded) { if (readSeen() === null) writeSeen(APP_VERSION); return; }
   const tour = tourRelease();
-  if (!tour) { writeSeen(APP_VERSION); return; }
+  const seen = readSeen();
+  if (!tour || (seen && vcmp(seen, tour.version) >= 0)) { writeSeen(APP_VERSION); return; } // that tour was already seen (e.g. 1.31.0 → 1.31.1)
   try { if (navigator.webdriver && !localStorage.getItem('dailyTracker:whatsNewTest')) return; } catch { /* ignore */ }
   const tick = () => {
     if (readSeen() === APP_VERSION) return;

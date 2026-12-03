@@ -16,6 +16,9 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 ### Release 1.31.0 – Done – workout logging & stats overhaul (user request 2026-12-03; decisions below are the user's)
 Build as one release, items #112–#119. Options were proposed per CLAUDE.md; the user's picks are recorded in each item.
 
+### 121. Bug: Remove from this device always refused when photos were on the device – Done 1.31.1
+- signOut({ remove }) re-checks under its lock after setting `signingOut`, and `fileContext()`/`fileAlive()` refused while signing out, so `unsyncedPhotos()` couldn't ask the server and counted every local photo as pending. Fix: a read-only `check` context (`fileContext({ check: true })`) that survives `signingOut`. Test: t45 section G (real `signOut({ remove: true })` with downloaded photos).
+
 ### 112. Bug: a workout that checks a linked habit records no completion time – Done 1.31.0
 - `syncHabitLink` (js/workouts.js) sets `logs[date]` but no `hb.doneAt[date]`. Record the time (Date.now()) like a manual check, so it shows in the Completed history etc. Removing the auto-check already deletes doneAt.
 

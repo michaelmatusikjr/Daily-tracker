@@ -291,6 +291,21 @@ const closeSheets = async (p) => { await p.keyboard.press('Escape'); await p.wai
   await filePass(B.p);
   assert(await fileSize(B.p, 'fA4') > 0 && await fileSize(B.p, 'fA3') > 0 && !(await note(B.p)), 'F6 with space again, the downloads finish');
 
+  // ===== Sign out with "Remove from this device" while synced photos are on it (1.31.1) =====
+  // signOut({ remove }) re-checks under its lock while already "signing out": that check must still ask the
+  // server, not count every photo on the device as not uploaded (the bug: Remove was always refused).
+  {
+    const G = await openApp(browser);
+    await S(G.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
+    await both(G.p); await filePass(G.p);
+    assert(await fileSize(G.p, 'fA1') > 0, 'G1 the account’s photo is downloaded on this device');
+    const r = await S(G.p, 'return S.signOut({ remove: true });');
+    assert(r && r.ok === true, 'G2 Remove succeeds when every photo is uploaded: ' + JSON.stringify(r));
+    for (let i = 0; i < 20 && await fileSize(G.p, 'fA1') > 0; i++) await sleep(100); // the files are deleted in the background
+    assert(await fileSize(G.p, 'fA1') === 0, 'G3 …and the photos are removed from this device');
+    await G.p.close(); await G.ctx.close();
+  }
+
   // ===== Sign out: per-account photo state is cleared; account delete removes every file =====
   await S(B.p, 'await S.signOut({ remove: false });');
   const leftB = await B.p.evaluate(async () => (await import('./js/syncCrypto.js')).idb('shadow', 'readonly', (s) => s.getAllKeys()));

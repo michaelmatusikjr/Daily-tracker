@@ -430,7 +430,7 @@ async function collect(fc, st, call, alive) {
  */
 export async function unsyncedPhotos() {
   const out = { pending: 0, tooLarge: 0, full: 0 };
-  const fc = await S.fileContext();
+  const fc = await S.fileContext({ check: true }); // also while signOut({ remove }) re-checks under its lock
   const refs = await S.photoRefs().catch(() => []);
   if (!refs.length) return out;
   let local;

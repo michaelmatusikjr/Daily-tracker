@@ -2132,19 +2132,23 @@ export async function deleteAccount(password, { google = null } = {}) {
 }
 
 // ---------- for photo sync (js/fileSync.js) ----------
-/** The signed-in session for a photo pass: { accountId, token, keys, epoch } or null. */
-export async function fileContext() {
+/**
+ * The signed-in session for a photo pass: { accountId, token, keys, epoch } or null.
+ * `check`: for the read-only "is every photo uploaded?" check, which signOut({ remove }) repeats while
+ * already signing out; without it that check couldn't ask the server and counted every photo as pending.
+ */
+export async function fileContext({ check = false } = {}) {
   const s = readState();
-  if (!s.token || s.locked || s.paused || s.signingOut || !s.accountId) return null;
+  if (!s.token || s.locked || s.paused || (s.signingOut && !check) || !s.accountId) return null;
   const my = epoch, token = s.token;
   const keys = await getKeys();
   if (!keys || my !== epoch || readState().token !== token) return null;
-  return { accountId: s.accountId, token, keys, epoch: my };
+  return { accountId: s.accountId, token, keys, epoch: my, check };
 }
-/** Is that session still the current one (no sign-out / account switch / expiry since)? */
+/** Is that session still the current one (no sign-out / account switch / expiry since)? A check context survives "signing out". */
 export function fileAlive(fc) {
   const s = readState();
-  return !!fc && fc.epoch === epoch && s.token === fc.token && s.accountId === fc.accountId && !s.signingOut;
+  return !!fc && fc.epoch === epoch && s.token === fc.token && s.accountId === fc.accountId && (!s.signingOut || !!fc.check);
 }
 /** A signed-in call for photo transfers (raw text bodies for chunks, a longer timeout). */
 export function fileCall(fc, method, path, body, opts = {}) {
