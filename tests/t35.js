@@ -80,7 +80,7 @@ await (async () => {
     await p.evaluate(async () => { const m = await import('/js/actions.js'); m.saveWorkout({ exerciseId: 'sq', date: (await import('/js/dates.js')).todayKey(), lines: [{ weight: 225, sets: 3, reps: 5 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '' }); });
     await p.waitForTimeout(700);
     const tk = p.locator('.takeover');
-    assert(await tk.count() === 1 && (await tk.locator('.takeover-emoji').innerText()) === '🏆', 'C1 PR takeover shows');
+    assert(await tk.count() === 1 && await tk.locator('.pr-celebration').count() === 1, 'C1 PR celebration shows');
     assert(await tk.locator('button').count() === 0 && !/Undo/.test(await tk.innerText()), 'C2 PR takeover has no button / Undo');
     await p.mouse.click(10, 300); await p.waitForTimeout(450);
     assert(await tk.count() === 0, 'C3 tap dismisses it');
@@ -206,7 +206,8 @@ await (async () => {
       await p.evaluate(() => window.scrollTo(0, 500)); await p.waitForTimeout(250);
       const sy = await p.evaluate(() => window.scrollY);
       const after = await head.boundingBox();
-      assert(sy > 0, `${L}: page actually scrolled (${sy})`);
+      const scrollable = await p.evaluate(() => document.documentElement.scrollHeight > innerHeight + 5);
+      assert(sy > 0 || !scrollable, `${L}: page actually scrolled (${sy})`); // the tile grid of a small profile fits on one screen
       assert(after.y === before.y && Math.abs(after.height - before.height) < 1, `${L}: header stays fixed after scrolling`);
       const first = await p.evaluate(() => {
         const hb = document.querySelector('.app-head').getBoundingClientRect().bottom;

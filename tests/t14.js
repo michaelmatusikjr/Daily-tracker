@@ -1,4 +1,5 @@
 // Merged suite (BACKLOG #110): t14 + t15. Each part below is the original file, run one after the other in this process.
+const fillWs = async (q, w, s, r) => { const row = q.locator('.wo-line').first(); if (w !== null) await row.locator('[data-f=weight] input').fill(w); await row.locator('[data-f=sets] input').fill(s); await row.locator('[data-f=reps] input').fill(r); };
 (async () => {
 // ================= from t14.js =================
 try {
@@ -112,22 +113,23 @@ await (async () => {
     const { ctx: c2, p: q } = await open(browser, { workouts: hist });
     const log = async (name, fill) => {
       await q.keyboard.press('Escape'); await q.waitForTimeout(250); // dismiss any takeover
-      await go(q, '#workouts'); await q.click('.fab'); await q.click(`.ex-chip:has-text("${name}")`); await q.waitForTimeout(150);
+      await go(q, '#workouts'); await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click(`.ex-chip:has-text("${name}")`); await q.waitForTimeout(150);
       await fill(); await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(300);
     };
-    await log('Squat', async () => { const i = q.locator('.wo-line input'); await i.nth(0).fill('235'); await i.nth(1).fill('3'); await i.nth(2).fill('5'); });
-    const t1 = (await q.textContent('.takeover-emoji')) + ' ' + (await q.textContent('.takeover-msg'));
+    await log('Squat', async () => { await fillWs(q, '235', '3', '5'); });
+    const t1 = '🏆 ' + (await q.textContent('.takeover-msg'));
     assert(t1.includes('🏆 New 3×5 max & 1-rep max: Squat 235 lbs'), 'U1 record toast names the record: ' + t1.slice(0, 50));
-    assert(await q.locator('.wo-entry .pr-badge').count() === 1, 'U1 🏆 badge in history');
+    await go(q, '#exercise/sq');
+    assert(await q.locator('.wo-entry .pr-badge.current').count() === 1, 'U1 🏆 badge in history');
     assert(await q.locator('.takeover button').count() === 0, 'U2 PR takeover has no Undo button');
     await q.click('.takeover'); await q.waitForTimeout(450);
     await q.evaluate(async () => { const S = await import('/js/store.js'); S.update((s) => { s.workouts.pop(); }); }); await q.waitForTimeout(300);
     assert((await stored(q)).workouts.length === 2 && await q.locator('.pr-badge').count() === 0, 'U2 record removed again for the next steps');
-    await log('Squat', async () => { const i = q.locator('.wo-line input'); await i.nth(0).fill('235'); await i.nth(1).fill('2'); await i.nth(2).fill('5'); });
-    await log('Squat', async () => { const i = q.locator('.wo-line input'); await i.nth(0).fill('235'); await i.nth(1).fill('1'); await i.nth(2).fill('5'); });
-    assert(((await q.textContent('.takeover-emoji')) + ' ' + (await q.textContent('.takeover-msg'))).includes('🏆 New 3×5 max: Squat 235 lbs'), 'U3 "🏆 New 3×5 max: Squat 235 lbs" when the 3rd set completes');
+    await log('Squat', async () => { await fillWs(q, '235', '2', '5'); });
+    await log('Squat', async () => { await fillWs(q, '235', '1', '5'); });
+    assert(('🏆 ' + (await q.textContent('.takeover-msg'))).includes('🏆 New 3×5 max: Squat 235 lbs'), 'U3 "🏆 New 3×5 max: Squat 235 lbs" when the 3rd set completes');
     await log('Run', async () => { await q.fill('#wo-time', '24:50'); await q.fill('#wo-dist', '3.1'); });
-    assert(((await q.textContent('.takeover-emoji')) + ' ' + (await q.textContent('.takeover-msg'))).includes('🏆 Fastest 5K: Run 24:50'), 'U4 "🏆 Fastest 5K: Run 24:50"');
+    assert(('🏆 ' + (await q.textContent('.takeover-msg'))).includes('🏆 Fastest 5K: Run 24:50'), 'U4 "🏆 Fastest 5K: Run 24:50"');
     await go(q, '#exercise/sq');
     const card = await q.textContent('.view');
     assert(card.includes('1-rep max') && card.includes('3×5 max') && card.includes('235 lbs') && card.includes('Nov 13'), 'U5 Strength card: 1-rep max and 3×5 max with dates');
@@ -137,7 +139,7 @@ await (async () => {
     assert(rows.length === 1 && rows[0].startsWith('5K24:50') && rows[0].includes('/mi'), 'U6 Cardio table: qualifying distances with time, pace, date');
     assert((await q.textContent('.dist-records')).includes('Log a 1 mi (1.6 km) to set a record'), 'U6 muted hint for a missing distance');
     await go(q, '#stats'); await q.click('#st-tab-workouts'); await q.waitForTimeout(250); await q.click('#more-stats'); await q.waitForTimeout(250);
-    assert((await q.textContent('.view-stats')).includes('Fastest 5K: 24:50') && (await q.textContent('.split-legend')).includes('Bodyweight'), 'U7 Stats: recent records + three-way split');
+    assert((await q.textContent('.split-legend')).includes('Bodyweight'), 'U7 Stats: three-way split (recent records moved to the PRs card)');
     await c2.close();
   }
 
@@ -148,10 +150,10 @@ await (async () => {
     const { ctx: c3, p: q } = await open(browser, { workouts: hist, habits, settings: { workoutHabit: { habitId: 'hb', filter: 'bodyweight' } } });
     const guess = await q.evaluate(async () => { const F = await import('./js/workoutForm.js'); return ['Push-ups', 'pushup', 'Sit-ups', 'Pull up', 'Chin-ups', 'Dips', 'Plank', 'Burpees', 'Lunges', 'Crunches', 'Wall sit', 'Air squat', 'Bodyweight squats', 'Squats', 'Bench press', 'Run'].map(F.guessType); });
     assert(JSON.stringify(guess) === JSON.stringify([...Array(13).fill('bodyweight'), 'strength', 'strength', 'cardio']), 'G guessing: bodyweight names, strength and cardio');
-    await go(q, '#workouts'); await q.click('.fab'); await q.click('.ex-chip:has-text("Push-ups")'); await q.waitForTimeout(150);
+    await go(q, '#workouts'); await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click('.ex-chip:has-text("Push-ups")'); await q.waitForTimeout(150);
     assert(await q.locator('#wo-time').count() === 1 && (await q.textContent('.wo-fields')).includes('Extra weight'), 'F bodyweight form: sets/reps, optional extra weight and hold time');
     await q.keyboard.press('Escape'); await q.waitForTimeout(250);
-    await q.click('.fab'); await q.click('.ex-chip:has-text("Squat")'); await q.waitForTimeout(150);
+    await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click('.ex-chip:has-text("Squat")'); await q.waitForTimeout(150);
     assert(await q.locator('#wo-time').count() === 0, 'F strength form has no time box');
     await q.keyboard.press('Escape'); await q.waitForTimeout(250);
     // Old strength entry with a time: still shown, kept on save
@@ -165,12 +167,12 @@ await (async () => {
     assert((await q.textContent('.sheet')).includes('Bodyweight may fit better'), 'K Manage exercises suggests Bodyweight');
     await q.keyboard.press('Escape'); await q.waitForTimeout(250);
     // Habit link with Bodyweight filter
-    await go(q, '#workouts'); await q.click('.fab'); await q.click('.ex-chip:has-text("Squat")'); await q.waitForTimeout(150);
-    let i = q.locator('.wo-line input'); await i.nth(0).fill('135'); await i.nth(1).fill('3'); await i.nth(2).fill('5');
+    await go(q, '#workouts'); await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click('.ex-chip:has-text("Squat")'); await q.waitForTimeout(150);
+    await fillWs(q, '135', '3', '5');
     await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     assert(!(await stored(q)).logs.hb?.['2026-11-13'], 'H Bodyweight-only link ignores strength');
-    await q.click('.fab'); await q.click('.ex-chip:has-text("Push-ups")'); await q.waitForTimeout(150);
-    i = q.locator('.wo-line input'); await i.nth(1).fill('3'); await i.nth(2).fill('20');
+    await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click('.ex-chip:has-text("Push-ups")'); await q.waitForTimeout(150);
+    await fillWs(q, null, '3', '20');
     await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     assert((await stored(q)).logs.hb?.['2026-11-13'] === 1, 'H bodyweight workout checks the linked habit');
     await go(q, '#settings/all');
@@ -293,8 +295,8 @@ await (async () => {
     await openEdit(); await q.click('.sheet button:has-text("Add note")'); await q.fill('.sheet textarea', 'felt good'); await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     t = await q.textContent('#toasts');
     assert(!t.includes('🏆') && await q.locator('.takeover').count() === 0, 'P1 note-only change: no 🏆');
-    await openEdit(); await q.locator('.wo-line input').nth(0).fill('245'); await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
-    t = ((await q.textContent('.takeover-emoji')) + ' ' + (await q.textContent('.takeover-msg')));
+    await openEdit(); await q.locator('.wo-line [data-f=weight] input').fill('245'); await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
+    t = ('🏆 ' + (await q.textContent('.takeover-msg')));
     assert(t.includes('🏆 New 3×5 max & 1-rep max: Squat 245 lbs'), 'P1 a raised weight is newly earned and celebrates both records: ' + t.slice(0, 60));
     assert(await q.locator('.takeover button').count() === 0, 'P1 no Undo button on the record takeover');
     await c2.close();
@@ -308,8 +310,8 @@ await (async () => {
     const cols = await q.$$eval('.split-bar > *', (e) => e.map((x) => getComputedStyle(x).backgroundColor));
     assert(cols.length === 3 && new Set(cols).size === 3, `P4c ${width}${dark ? ' dark' : ''} three distinct split colours ${cols.join(' ')}`);
     await go(q, '#workouts'); await q.waitForTimeout(250);
-    const vis = await q.evaluate(() => { const b = [...document.querySelectorAll('.filter-chip')].find((x) => x.textContent.trim() === 'Cardio').getBoundingClientRect(); return b.right <= document.documentElement.clientWidth && b.width > 0; });
-    assert(vis, `P4d ${width}${dark ? ' dark' : ''} "Cardio" chip fully visible`);
+    const vis = await q.evaluate(() => { const b = [...document.querySelectorAll('.cat-tabs [role=tab]')].find((x) => x.textContent.trim() === 'Cardio').getBoundingClientRect(); return b.right <= document.documentElement.clientWidth && b.width > 0; });
+    assert(vis, `P4d ${width}${dark ? ' dark' : ''} "Cardio" tab fully visible`);
     assert(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `P4d ${width} no page overflow`);
     if (width === 320) { await q.screenshot({ path: `${__dirname}/l15-workouts-${dark ? 'dark' : 'light'}.png` }); await go(q, '#stats'); await q.click('#st-tab-workouts'); await q.waitForTimeout(250); await q.locator('.split-bar').scrollIntoViewIfNeeded(); await q.screenshot({ path: `${__dirname}/l15-stats-${dark ? 'dark' : 'light'}.png` }); }
     await c4.close();

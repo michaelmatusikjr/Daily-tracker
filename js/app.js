@@ -25,6 +25,7 @@ import { reschedule } from './notify.js';
 import { initPush, scheduleSync, onPushChange } from './push.js';
 import { renderWorkouts, renderExercise } from './views/workouts.js';
 import { openWorkoutForm } from './workoutForm.js';
+import { openStartOrLog, activeBanner } from './activeWorkout.js';
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
 import { resumeUnlockSetup } from './account.js';
@@ -216,6 +217,9 @@ function render() {
   if (changedRoute && lastRoute !== null && tabIdx >= 0 && lastTabIdx >= 0 && tabIdx !== lastTabIdx) dir = tabIdx > lastTabIdx ? 'r' : 'l';
   else if (!changedRoute && ctx.slide) dir = ctx.slide;
   ctx.slide = null;
+  // #119: a paused workout keeps a banner under the header (it reopens the full-screen workout).
+  const banner = activeBanner();
+  if (banner) { const head = view.querySelector('.app-head'); if (head) head.after(banner); else view.prepend(banner); }
   if (dir) view.classList.add('slide-' + dir);
   else if (changedRoute) view.classList.add('enter');
   lastTabIdx = tabIdx;
@@ -238,7 +242,7 @@ function render() {
   document.title = `${TITLES[name]} · Daily Tracker`;
   fab.hidden = name === 'settings' || name === 'stats';
   if (name !== 'today') { ctx.ui.calOpen = false; resetCalendar(); }
-  fab.setAttribute('aria-label', name === 'habits' || name === 'habit' ? 'New habit' : name === 'workouts' || name === 'exercise' ? 'Log workout' : name === 'journal' ? 'New journal entry' : 'Quick add');
+  fab.setAttribute('aria-label', name === 'habits' || name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : name === 'journal' ? 'New journal entry' : 'Quick add');
   if (changedRoute) {
     window.scrollTo(0, 0);
     if (lastRoute !== null) main.focus({ preventScroll: true });
@@ -325,7 +329,7 @@ const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick
   if (isSheetOpen()) return; // ignore double-taps while a sheet is open
   const { name } = parseRoute();
   if (name === 'habits' || name === 'habit') openHabitForm(null);
-  else if (name === 'workouts') openWorkoutForm(null);
+  else if (name === 'workouts') openStartOrLog();
   else if (name === 'exercise') openWorkoutForm(null, { exerciseId: parseRoute().arg });
   else if (name === 'journal') openJournalForm(todayKey());
   else openQuickAdd();

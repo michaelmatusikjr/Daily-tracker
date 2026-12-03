@@ -134,7 +134,7 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     await p.evaluate(async () => { const m = await import('/js/actions.js'); m.saveWorkout({ exerciseId: 'sq', date: (await import('/js/dates.js')).todayKey(), lines: [{ weight: 225, sets: 3, reps: 5 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '' }); });
     await p.waitForTimeout(700);
     const tk = p.locator('.takeover');
-    assert(await tk.count() === 1 && (await tk.innerText()).includes('Squat') && (await tk.locator('.takeover-emoji').innerText()) === '🏆', 'B11 personal record shows the 🏆 takeover');
+    assert(await tk.count() === 1 && (await tk.innerText()).includes('Squat') && await tk.locator('.pr-celebration').count() === 1, 'B11 personal record shows the PR celebration');
     assert(await toastCount(p) === 0, 'B12 takeover replaces pills');
     assert(await tk.locator('button').count() === 0, 'B13 PR takeover has no button');
     await ctx.close();

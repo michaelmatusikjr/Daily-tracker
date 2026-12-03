@@ -4,7 +4,7 @@ const { chromium, assert, habit, base, open, stored, go, swipe, finish } = requi
 const wo = (id, date, exerciseId, weight) => ({ id, date, exerciseId, lines: [{ weight, sets: 3, reps: 5 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date) });
 const d = (k) => `2026-11-${String(k).padStart(2, '0')}`; // today is 2026-11-18 (Wed)
 const range = (a, b, v) => Object.fromEntries(Array.from({ length: b - a + 1 }, (_, i) => [d(a + i), v]));
-const sel = async (p) => (await p.locator('[role=tab][aria-selected=true]').textContent()).trim();
+const sel = async (p) => (await p.locator('[role=tablist][aria-label="Stats section"] [role=tab][aria-selected=true]').textContent()).trim();
 
 // Habits (window 4–18 Nov): Floss daily 10 of 14 days; Water count-3: 5 full days + 3 partial (no credit) = 5 of 14; Run 2×/week: 1 of 2 counted weeks (the current week isn't counted); Mood has no goal (left out).
 const habits = [
@@ -35,7 +35,7 @@ const full = () => base({ habits, logs, exercises, workouts, journal, sleep, set
     assert(nav.join(',') === 'Today,Habits,Workouts,Stats,Journal', 'A1 Stats sits between Workouts and Journal: ' + nav.join(','));
     await p.click('#nav a[href="#stats"]'); await p.waitForTimeout(500);
     assert((await p.textContent('h1.page-title')) === 'Stats' && (await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats', 'A2 the tab opens Stats');
-    const segs = await p.$$eval('[role=tablist] [role=tab]', (t) => t.map((x) => x.textContent.trim()));
+    const segs = await p.$$eval('[role=tablist][aria-label="Stats section"] [role=tab]', (t) => t.map((x) => x.textContent.trim()));
     assert(segs.join(',') === 'Overview,Habits,Workouts,Journal' && (await sel(p)) === 'Overview', 'A3 segmented switcher, Overview first: ' + segs.join(','));
     const tiles = await p.$$eval('#overview-tiles .stat-tile', (t) => t.map((x) => x.dataset.section + '=' + x.querySelector('.stat-value').textContent));
     assert(tiles.join(' ') === 'habits=53% workouts=3 journal=4/19', 'A4 tiles: habits 16 of 30 (no-goal left out, weekly once a week, count only when complete), 3 workout days, 4 of the 19 days since the first entry: ' + tiles.join(' '));
@@ -106,13 +106,13 @@ const full = () => base({ habits, logs, exercises, workouts, journal, sleep, set
     const { ctx, p } = await open(browser, { data });
     await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
     const heads = await p.$$eval('.progress-table thead th', (t) => t.map((x) => x.textContent));
-    assert(heads.join('|') === 'Exercise|1RM|Best 3×5|Best 4×6', 'D1 table: 1RM plus a Best N×M column per tracked sets × reps: ' + heads.join('|'));
+    assert(heads.join('|') === 'Exercise|Best 3×5|Best 4×6|1RM', 'D1 table: a Best N×M column per tracked sets × reps, 1RM last (1.31.0): ' + heads.join('|'));
     assert(await p.locator('#wo-chart-card svg.line-chart').count() === 1 && await p.locator('#wo-more').count() === 0 && !/Cardio time/.test(await p.textContent('.view-stats')), 'D2 chart up front, the extras hidden');
     await p.click('#wo-chart-card .filter-chip:has-text("Deadlift")'); await p.waitForTimeout(300);
     assert(await p.locator('#wo-chart-card .filter-chip[aria-pressed=true]').textContent() === 'Deadlift', 'D3 the chart follows the exercise chips');
     await p.click('#more-stats'); await p.waitForTimeout(300);
     const more = await p.textContent('.view-stats');
-    assert(await p.locator('#wo-more').count() === 1 && /Workout days/.test(more) && /Cardio distance/.test(more) && /Recent records/.test(more), 'D4 More stats: workout days, cardio, type split, recent records');
+    assert(await p.locator('#wo-more').count() === 1 && /Workout days/.test(more) && /Cardio distance/.test(more) && !/Recent records/.test(more), 'D4 More stats: workout days, cardio, type split (no Recent records card since 1.31.0)');
     assert((await p.locator('#more-stats').textContent()) === 'Fewer stats', 'D5 the button turns into Fewer stats');
     await ctx.close();
   }
@@ -132,7 +132,7 @@ const full = () => base({ habits, logs, exercises, workouts, journal, sleep, set
   // ===== F. the old entry points are gone =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    for (const h of ['#habits', '#workouts', '#journal']) { await go(p, h); assert(await p.locator('[role=tablist]').count() === 0, `F1 ${h} has no Stats sub-tab`); }
+    for (const h of ['#habits', '#workouts', '#journal']) { await go(p, h); assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0, `F1 ${h} has no Stats sub-tab`); }
     await p.locator('.avatar-btn').click(); await p.waitForTimeout(500);
     const menu = await p.locator('.sheet .menu-items .menu-item').allInnerTexts();
     assert(!menu.some((t) => t.trim() === 'Stats'), 'F2 the profile menu has no Stats: ' + menu);

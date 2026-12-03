@@ -6,7 +6,7 @@ import { todayKey, isValidKey, fmtDateShort } from './dates.js';
 import { saveWorkout, deleteWorkout } from './actions.js';
 import {
   rankedExercises, lastWorkout, exerciseById, workoutSummary, weightLabel, distLabel,
-  convWeight, convDist, trimNum, readTime, timeInputValue, lineUnit,
+  convWeight, convDist, trimNum, readTime, timeInputValue, lineUnit, plannedReps, isFailed, lastSuccessWeight, workPicks,
 } from './workouts.js';
 
 const CARDIO_RE = /\b(run|running|jog|walk|walking|hike|cycle|cycling|bike|biking|ride|swim|swimming|row|rowing|elliptical|cardio|treadmill|stairs|skate|ski)\b/i;
@@ -18,7 +18,7 @@ const TYPE_OPTIONS = [
 ];
 
 /** Number from an input: null when empty, NaN (with .why) when invalid. "2,5" is a decimal; "1,000" is rejected. */
-function parseNum(v) {
+export function parseNum(v) {
   const raw = String(v ?? '').trim();
   if (!raw) return null;
   if (/^\d{1,3}(,\d{3})+$/.test(raw)) { const n = NaN; parseNum.why = 'Don’t use thousands separators – type 1000, or 2.5 for a decimal.'; return n; }
@@ -27,8 +27,8 @@ function parseNum(v) {
   return parseFloat(s);
 }
 
-/** Number input with − / + buttons. */
-function stepper({ label, value, step, decimal = false, id }) {
+/** Number input with − / + buttons. `snap`: weights move in whole steps (−/+ round to the step; a typed value is rounded when you leave the box). `min`/`max` bound the buttons. */
+export function stepper({ label, value, step, decimal = false, id, snap = false, min = 0, max = Infinity }) {
   const input = h('input.input.step-input', {
     type: 'text', inputmode: decimal ? 'decimal' : 'numeric', autocomplete: 'off', id,
     value: value === null || value === undefined ? '' : String(value), 'aria-label': label,
@@ -36,10 +36,18 @@ function stepper({ label, value, step, decimal = false, id }) {
   const bump = (dir) => {
     const cur = parseNum(input.value);
     const base = Number.isFinite(cur) ? cur : 0;
-    const next = Math.max(0, Math.round((base + dir * step) * 100) / 100);
-    input.value = next ? trimNum(next, 2) : '';
+    let next = base + dir * step;
+    if (snap) next = dir > 0 ? Math.floor(base / step + 1e-9) * step + step : Math.ceil(base / step - 1e-9) * step - step;
+    next = Math.min(max, Math.max(min, Math.round(next * 100) / 100));
+    input.value = next || min ? trimNum(next, 2) : '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  if (snap) input.addEventListener('change', () => {
+    const cur = parseNum(input.value);
+    if (!Number.isFinite(cur)) return;
+    const r = Math.round(Math.round(cur / step) * step * 100) / 100;
+    if (r !== cur) { input.value = trimNum(r, 2); input.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
   const el = h('div.num-stepper',
     iconBtn('minus', `Decrease ${label}`, () => bump(-1), 'step-btn'),
     input,
@@ -58,6 +66,10 @@ export function openWorkoutForm(workout, opts = {}) {
   let exId = workout?.exerciseId || tpl?.exerciseId || (opts.exerciseId && exerciseById(st, opts.exerciseId) ? opts.exerciseId : null);
   let newEx = null; // { name, type } for an exercise created while logging
   let showNote = !!workout?.note;
+  // #118: "Completed all reps" (on unless the entry being edited failed) and, when off, how many reps were completed.
+  let allDone = !(workout && isFailed(workout));
+  let repsDoneVal = workout && isFailed(workout) ? workout.repsDone : null;
+  let weightTouched = !!workout || !!opts.prefill; // an edited/prefilled weight is never replaced by the "last successful" one
 
   const date = h('input.input', { type: 'date', value: workout?.date || (opts.date && opts.date <= today ? opts.date : today), max: today, required: true, 'aria-label': 'Date' });
   const exBox = h('div.ex-picker');
@@ -139,6 +151,11 @@ export function openWorkoutForm(workout, opts = {}) {
     const ex = exerciseById(st2, exId);
     if (!workout) lastLine.textContent = `${src === tpl ? 'Copied from' : 'Last time'}: ${workoutSummary(src, ex, st2.settings)} · ${fmtDateShort(src.date)}`;
     lines = src.lines.map((l) => lineFromSource(l, src));
+    if (!workout && !tpl && lines.length === 1 && ex?.type !== 'bodyweight' && ex?.type !== 'cardio') {
+      // The weight comes from the last SUCCESSFUL lift at this sets × reps (a failed one doesn't set the bar for next time).
+      const w = lastSuccessWeight(st2, exId, Number(lines[0].sets), Number(lines[0].reps));
+      if (w !== null) lines[0] = { ...lines[0], weight: trimNum(w, 2), orig: null };
+    }
     timeText = timeInputValue(src.time, ex?.type === 'cardio' ? 'cardio' : 'strength');
     if (src.distance !== null) {
       const shown = trimNum(convDist(src.distance, src.distanceUnit, du), 2);
@@ -149,8 +166,8 @@ export function openWorkoutForm(workout, opts = {}) {
   /** Copy what's typed into `lines`/`timeText`/`dist` before re-rendering. */
   function captureInputs() {
     fieldsBox.querySelectorAll('.wo-line').forEach((row, i) => {
-      const ins = row.querySelectorAll('input');
-      if (lines[i]) Object.assign(lines[i], { weight: ins[0].value, sets: ins[1].value, reps: ins[2].value });
+      const v = (f) => row.querySelector(`[data-f="${f}"] input`)?.value;
+      if (lines[i]) Object.assign(lines[i], { weight: v('weight'), sets: v('sets'), reps: v('reps') });
     });
     if (timeInput) timeText = timeInput.value;
     if (distStep) dist = { ...(dist || {}), shown: distStep.input.value };
@@ -173,6 +190,70 @@ export function openWorkoutForm(workout, opts = {}) {
     return hint;
   }
 
+  /** Strength, one work line (#118): sets × reps quick picks, the weight in whole steps, and "Completed all reps". */
+  function renderWorkSet() {
+    const l = lines[0];
+    const step = wu === 'kg' ? 2.5 : 5;
+    const sets = stepper({ label: 'Sets', value: l.sets, step: 1, id: 'wo-sets', min: 1, max: CAPS.sets });
+    const reps = stepper({ label: 'Reps', value: l.reps, step: 1, id: 'wo-reps', min: 1, max: CAPS.reps });
+    const weight = stepper({ label: `Weight (${weightLabel(wu)})`, value: l.weight, step, decimal: true, id: 'wo-weight', snap: true });
+    const picks = h('div.wk-picks', { role: 'group', 'aria-label': 'Sets × reps' });
+    const prevLine = h('p.field-hint.last-ok', { 'aria-live': 'polite' });
+    const doneBox = h('div.wo-done');
+    const num = (i) => parseNum(i.value);
+    const total = () => (Number.isFinite(num(sets.input)) && Number.isFinite(num(reps.input)) ? Math.max(1, Math.round(num(sets.input))) * Math.round(num(reps.input)) : 0);
+    const renderDone = () => {
+      const t = total();
+      const sw = h('button.switch', { type: 'button', role: 'switch', id: 'wo-all', 'aria-checked': String(allDone), 'aria-label': 'Completed all reps',
+        onclick: () => { allDone = !allDone; if (!allDone && repsDoneVal === null) repsDoneVal = Math.max(0, t - 1); renderDone(); } }, h('span.knob'));
+      const kids = [h('div.set-row.compact', h('div.set-text', h('span.set-label', 'Completed all reps'), h('span.set-desc', allDone ? 'Every rep of every set.' : 'Say how far you got.')), sw)];
+      if (!allDone) {
+        const max = Math.max(0, t - 1);
+        repsDoneVal = Math.min(repsDoneVal ?? max, max);
+        const st2 = stepper({ label: 'Reps completed', value: repsDoneVal, step: 1, id: 'wo-done', min: 0, max });
+        st2.input.addEventListener('input', () => { const v = parseNum(st2.input.value); repsDoneVal = Number.isFinite(v) ? Math.min(Math.round(v), max) : repsDoneVal; of.textContent = `${repsDoneVal} of ${t} reps`; });
+        const of = h('span.wo-of', { 'aria-live': 'polite' }, `${repsDoneVal} of ${t} reps`);
+        kids.push(h('div.field.compact', h('label.field-label', { for: 'wo-done' }, 'Reps completed'), h('div.wo-done-row', st2.el, of)));
+      }
+      doneBox.replaceChildren(...kids);
+    };
+    const update = (fromSets) => {
+      const ss = num(sets.input), rr = num(reps.input);
+      if (!workout && !weightTouched && Number.isFinite(ss) && Number.isFinite(rr) && fromSets) {
+        const w = lastSuccessWeight(getState(), exId, Math.round(ss), Math.round(rr));
+        if (w !== null) weight.input.value = trimNum(w, 2);
+      }
+      const w = Number.isFinite(ss) && Number.isFinite(rr) ? lastSuccessWeight(getState(), exId, Math.round(ss), Math.round(rr)) : null;
+      prevLine.textContent = w !== null ? `Last successful ${Math.round(ss)}×${Math.round(rr)}: ${trimNum(w, 2)} ${weightLabel(wu)}` : '';
+      picks.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.s) === Math.round(ss) && Number(b.dataset.r) === Math.round(rr))));
+      if (!allDone) { const max = Math.max(0, total() - 1); if (repsDoneVal > max) repsDoneVal = max; }
+      renderDone();
+    };
+    const choices = workPicks(getState());
+    const cur = { sets: Number(l.sets), reps: Number(l.reps) };
+    if (cur.sets > 0 && cur.reps > 0 && !choices.some((c) => c.sets === cur.sets && c.reps === cur.reps)) choices.push(cur);
+    for (const c of choices) {
+      picks.append(h('button.chip.wk-pick', { type: 'button', 'aria-pressed': 'false', dataset: { s: c.sets, r: c.reps },
+        onclick: () => { sets.input.value = String(c.sets); reps.input.value = String(c.reps); update(true); } }, `${c.sets}×${c.reps}`));
+    }
+    sets.input.addEventListener('input', () => update(true));
+    reps.input.addEventListener('input', () => update(true));
+    weight.input.addEventListener('input', () => { weightTouched = true; });
+    fieldsBox.replaceChildren(h('div.wo-line.work', { dataset: { f: 'line' } },
+      h('div.field.compact', h('span.field-label', 'Work sets × reps'), picks),
+      h('div.grid-2',
+        h('div.wo-cell', { dataset: { f: 'sets' } }, h('span.cell-label', 'Sets'), sets.el),
+        h('div.wo-cell', { dataset: { f: 'reps' } }, h('span.cell-label', 'Reps'), reps.el)),
+      h('div.wo-cell.w', { dataset: { f: 'weight' } }, h('span.cell-label', `Weight (${weightLabel(wu)}, steps of ${trimNum(step, 1)})`), weight.el),
+      prevLine),
+      doneBox,
+      h('button.btn.ghost.small.add-line', { type: 'button', onclick: () => { captureInputs(); allDone = true; lines.push({ weight: '', sets: '', reps: '', orig: null }); renderFields(); fieldsBox.querySelectorAll('.wo-line')[lines.length - 1]?.querySelector('input')?.focus(); } },
+        icon('plus', { size: 16 }), 'Add another line'),
+      ...(workout?.time > 0 ? [h('p.field-hint', `Logged time ${timeInputValue(workout.time, 'strength')} is kept.`)] : []));
+    timeInput = null; distStep = null;
+    update(false);
+  }
+
   function renderFields() {
     captureInputs();
     const type = exType();
@@ -182,14 +263,15 @@ export function openWorkoutForm(workout, opts = {}) {
       const body = type === 'bodyweight';
       const wLabel = body ? `Extra weight (${weightLabel(wu)})` : `Weight (${weightLabel(wu)})`;
       if (!lines.length) lines.push({ weight: '', sets: '', reps: '', orig: null });
+      if (!body && lines.length === 1) { renderWorkSet(); return; }
       const rows = lines.map((l, i) => {
         const weight = stepper({ label: `${wLabel}${i ? ` line ${i + 1}` : ''}`, value: l.weight, step: wu === 'kg' ? 2.5 : 5, decimal: true });
         const sets = stepper({ label: `Sets${i ? ` line ${i + 1}` : ''}`, value: l.sets, step: 1 });
         const reps = stepper({ label: `Reps${i ? ` line ${i + 1}` : ''}`, value: l.reps, step: 1 });
         return h('div.wo-line',
-          h('div.wo-cell.w', h('span.cell-label', i ? '' : wLabel), weight.el),
-          h('div.wo-cell', h('span.cell-label', i ? '' : 'Sets'), sets.el),
-          h('div.wo-cell', h('span.cell-label', i ? '' : 'Reps'), reps.el),
+          h('div.wo-cell.w', { dataset: { f: 'weight' } }, h('span.cell-label', i ? '' : wLabel), weight.el),
+          h('div.wo-cell', { dataset: { f: 'sets' } }, h('span.cell-label', i ? '' : 'Sets'), sets.el),
+          h('div.wo-cell', { dataset: { f: 'reps' } }, h('span.cell-label', i ? '' : 'Reps'), reps.el),
           lines.length > 1 ? iconBtn('x', `Remove line ${i + 1}`, () => { captureInputs(); lines.splice(i, 1); renderFields(); }, 'line-remove') : null);
       });
       timeInput.placeholder = 'e.g. 1:30 or 45';
@@ -227,7 +309,15 @@ export function openWorkoutForm(workout, opts = {}) {
   }
 
   function renderAll(resetValues = false) {
-    if (resetValues) { lines = []; timeText = null; dist = null; fieldsBox.replaceChildren(); loadValues(); }
+    if (resetValues) {
+      lines = []; timeText = null; dist = null; fieldsBox.replaceChildren(); loadValues();
+      // From the full-screen workout: sets, reps and weight of what was just lifted.
+      const pf = opts.prefill;
+      if (pf && exId && exId === opts.exerciseId && exerciseById(getState(), exId)?.type !== 'cardio') {
+        lines = [{ weight: pf.weight > 0 ? trimNum(pf.weight, 2) : '', sets: pf.sets ?? '', reps: pf.reps ?? '', orig: null }];
+        lastLine.textContent = '';
+      }
+    }
     renderPicker();
     renderFields();
   }
@@ -274,6 +364,13 @@ export function openWorkoutForm(workout, opts = {}) {
     if (!outLines.length && !(time > 0) && !(distance > 0)) {
       return fail({ cardio: 'Enter a time or a distance.', bodyweight: 'Enter sets, reps or a hold time.' }[type] || 'Enter a weight, sets or reps.');
     }
+    // #118: not every rep was completed → `repsDone`, fewer than planned (never more; zero means the lift never moved).
+    let repsDone = null;
+    if (type === 'strength' && !allDone && outLines.length === 1) {
+      const total = plannedReps({ lines: outLines });
+      if (total < 1) return fail('Enter the sets and reps first.');
+      repsDone = Math.min(Math.max(0, Math.round(repsDoneVal ?? 0)), total - 1);
+    }
     // One unit for the entry; a line keeps its own unit only if it differs (unchanged, logged in the other unit).
     const units = [...new Set(outLines.filter((l) => l.weight !== null).map((l) => l.unit))];
     const weightUnit = units.length === 1 ? units[0] : wu;
@@ -284,8 +381,10 @@ export function openWorkoutForm(workout, opts = {}) {
       note: showNote ? note.value.trim().slice(0, 300) : (workout?.note || ''),
     };
     if (workout) data.id = workout.id;
+    if (repsDone !== null) data.repsDone = repsDone;
     sheet.close();
-    saveWorkout(data, { newExercise: newEx });
+    const id = saveWorkout(data, { newExercise: newEx });
+    opts.onSaved?.(id);
     return null;
   }
 

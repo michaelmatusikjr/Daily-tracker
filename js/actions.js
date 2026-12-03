@@ -9,7 +9,8 @@ import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
 import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal } from './logic.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
-import { syncHabitLink, computeRecords, exerciseById, recordToast } from './workouts.js';
+import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit } from './workouts.js';
+import { celebratePR } from './prCelebration.js';
 
 function celebrateIfDone(k, before, undo = null) {
   const after = dayProgress(getState(), k);
@@ -1024,6 +1025,7 @@ export function saveWorkout(data, { newExercise = null } = {}) {
   const before = getState().workouts.find((w) => w.id === id);
   const had = before ? computeRecords(getState(), before.exerciseId).records.get(id) || [] : [];
   let exerciseId = data.exerciseId;
+  const beforeSummary = exerciseById(getState(), exerciseId) ? computeRecords(getState(), exerciseId).summary : null; // the old values for the celebration
   let oldDate = null;
   update((s) => {
     if (newExercise) {
@@ -1032,7 +1034,7 @@ export function saveWorkout(data, { newExercise = null } = {}) {
     }
     const entry = { ...data, exerciseId };
     const existing = id && s.workouts.find((w) => w.id === id);
-    if (existing) { oldDate = existing.date; Object.assign(existing, entry); } else {
+    if (existing) { oldDate = existing.date; Object.assign(existing, entry); if (!('repsDone' in entry)) delete existing.repsDone; } else {
       id = uid();
       s.workouts.push({ ...entry, id, createdAt: Date.now() });
     }
@@ -1047,8 +1049,10 @@ export function saveWorkout(data, { newExercise = null } = {}) {
   if (labels.length) {
     ctx.anim.add('w-' + id);
     haptic([20, 40, 20]);
-    // e.g. '🏆 New 3×5 max: Squat 235 lbs' or '🏆 Fastest 5K: Run 24:50'
-    takeover({ emoji: '🏆', message: recordToast(labels, ex.name).replace(/^🏆\s*/, '') });
+    // #116: plates slam on the bar (cardio: the finish tape; bodyweight: a rep counter), e.g. "New 3×5 max: Squat 235 lbs".
+    const unit = st.settings.weightUnit;
+    const weight = w.lines.reduce((m, l) => (l.weight > 0 ? Math.max(m, convWeight(l.weight, lineUnit(l, w), unit)) : m), 0);
+    celebratePR({ ex, labels, before: beforeSummary, st, weight });
   }
   return id;
 }

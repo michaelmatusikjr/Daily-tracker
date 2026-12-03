@@ -5,8 +5,8 @@ import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
-export const APP_VERSION = '1.30.0';
-export const SCHEMA_VERSION = 14;
+export const APP_VERSION = '1.31.0';
+export const SCHEMA_VERSION = 15;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 let lastDropped = 0; // set by normalize(): how many extra linked habits the 1.24.0 → 1.25.0 conversion dropped
@@ -93,6 +93,8 @@ export function defaultSettings() {
     workoutHabit: [],
     // Which personal records to track (#83): strength bests, tracked cardio distances (km) and times (seconds). Default = the old behaviour.
     workoutRecords: DEFAULT_RECORD_PREFS(),
+    // Stats › Workouts › PRs (#115, schema 15): the order of the strength exercises (ids); exercises not listed follow in their usual order.
+    exerciseOrder: [],
     // Sleep tracking (#53), off by default: the morning check-in sheet (first open after askTime) and the two daily reminders.
     sleep: defaultSleep(),
     // Minutes before a habit's "complete by" time to warn "N minutes left" (0 = off). A habit can override it.
@@ -228,6 +230,10 @@ const migrations = {
     if (!data.settings || (isObj(w) && typeof w.on === 'boolean')) return data;
     return { ...data, settings: { ...data.settings, weather: { ...(isObj(w) ? w : {}), on: true } } };
   },
+  // v14 → v15 (1.31.0): #118 a workout entry may carry `repsDone` (reps completed when not all were: a failed lift; entries without it were
+  // successful), #115 `settings.exerciseOrder`, #117 half marathon / marathon leave `workoutRecords.distances` (normalize() drops them).
+  // Nothing to convert; the bump makes older apps (which would drop `repsDone` and the order) pause syncing instead.
+  14: (data) => data,
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -552,6 +558,9 @@ function normWorkout(w) {
   };
   out.lines = (Array.isArray(w.lines) ? w.lines : []).map((l) => normLine(l, out.weightUnit)).filter(Boolean).slice(0, 30);
   if (!out.lines.length && !(out.time > 0) && !(out.distance > 0)) return null; // nothing logged
+  // #118: reps completed when a lift was not completed (fewer than the planned reps); anything else is a normal, successful entry.
+  const planned = out.lines.reduce((n, l) => n + (l.reps > 0 ? l.reps * Math.max(1, l.sets || 1) : 0), 0);
+  if (Number.isInteger(w.repsDone) && w.repsDone >= 0 && w.repsDone < planned) out.repsDone = w.repsDone;
   return out;
 }
 
@@ -657,6 +666,8 @@ export function normalize(data) {
   out.settings.weather = normWeather(out.settings.weather);
   out.settings.swipe = normSwipe(out.settings.swipe);
   out.settings.sleep = normSleep(out.settings.sleep);
+  out.settings.exerciseOrder = Array.isArray(out.settings.exerciseOrder)
+    ? [...new Set(out.settings.exerciseOrder.filter((id) => typeof id === 'string' && id && id.length <= 40))].slice(0, 500) : [];
   { const rp = recordPrefs({ settings: out.settings }, false); out.settings.workoutRecords = { strength: rp.strength, distances: rp.distances, times: rp.times }; }
   out.categories = Array.isArray(data.categories)
     ? data.categories.filter((c) => isObj(c) && str(c.name).trim()).map((c) => ({

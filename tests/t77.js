@@ -18,15 +18,15 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     // A1 a 1.28 profile that never touched the list (all 7) gets the unit default, in miles
     const { ctx, p } = await open(browser, { data: v13({ settings: settings13({ distanceUnit: 'mi', workoutRecords: { strength: ['1rm', '3x5'], distances: ALL7, times: [] } }), workouts: [run('r1', '2026-11-02', 3.1, 1800), run('r2', '2026-11-06', 3.1, 1740), run('r3', '2026-11-03', 1, 480), run('r4', '2026-11-07', 1, 450)] }) });
     const d = await evalIn(p, async () => { const W = await import('./js/workouts.js'); const S = await import('./js/store.js'); return { eff: W.recordPrefs(S.getState()).distances, stored: S.getState().settings.workoutRecords.distances, schema: S.getState().version }; });
-    assert(d.schema === 14, 'A0 schema is 14 after the migration: ' + d.schema);
-    assert(d.eff.length === 5 && !d.eff.includes(5) && !d.eff.includes(10), 'A1 miles: untouched all-standard list → 1 mi, 2 mi, 10 mi, half, marathon (no 5K/10K): ' + d.eff.join());
-    assert(d.stored.length === 7, 'A1b nothing is rewritten in storage (no sync churn): ' + d.stored.length);
+    assert(d.schema === 15, 'A0 schema is 15 after the migration (1.31.0: v13 data is upgraded in one go): ' + d.schema);
+    assert(d.eff.length === 3 && !d.eff.includes(5) && !d.eff.includes(10), 'A1 miles: untouched all-standard list → 1 mi, 2 mi, 10 mi (no 5K/10K, no marathons since 1.31.0): ' + d.eff.join());
+    assert(d.stored.length === 5, 'A1b only the two marathons are dropped from the stored list (1.31.0): ' + d.stored.length);
     await go(p, '#settings/workouts');
     let chips = await p.$$eval('#rec-dist-block .rec-chip span', (s) => s.map((x) => x.textContent));
-    assert(chips.join() === '1 mi,2 mi,10 mi,Half marathon,Marathon', 'A2 Settings shows the miles default: ' + chips.join());
+    assert(chips.join() === '1 mi,2 mi,10 mi', 'A2 Settings shows the miles default: ' + chips.join());
     await p.click('.segmented[aria-label="Distance unit"] button:has-text("km")'); await p.waitForTimeout(300);
     chips = await p.$$eval('#rec-dist-block .rec-chip span', (s) => s.map((x) => x.textContent));
-    assert(chips.join() === '5K,10K,Half marathon,Marathon', 'A3 switching to km later (list still untouched) → 5K, 10K, half, marathon: ' + chips.join());
+    assert(chips.join() === '5K,10K', 'A3 switching to km later (list still untouched) → 5K, 10K: ' + chips.join());
     await go(p, '#exercise/run');
     // 5K is not logged in km units here (3.1 mi = 4.99 km): it counts as a 5K now
     const rt = await p.textContent('.dist-records');
@@ -48,7 +48,7 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
   {
     // A7 a new profile starts with the unit default; the first-run workouts step follows the unit
     const d = await (await open(browser, { data: base() })).p.evaluate(async () => { const W = await import('./js/workouts.js'); return { mi: W.DEFAULT_RECORD_PREFS('mi').distances.length, km: W.DEFAULT_RECORD_PREFS('km').distances.join() }; });
-    assert(d.mi === 5 && d.km === '5,10,21.0975,42.195', 'A7 defaults by unit: ' + JSON.stringify(d));
+    assert(d.mi === 3 && d.km === '5,10', 'A7 defaults by unit: ' + JSON.stringify(d));
   }
 
   // ===== B. #105 1-rep max switch + own sets × reps =====
@@ -87,7 +87,7 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     await p.evaluate(async () => { const m = await import('./js/views/workouts.js'); });
     // the Progress table lives in Workouts › Stats
     const heads = await evalIn(p, async () => { const V = await import('./js/views/workouts.js'); const S = await import('./js/store.js'); return V.progressSpecs(S.getState()).map((b) => b.id); });
-    assert(heads.join() === '1rm,3x5,4x6', 'B11 progress table columns = 1RM + each tracked sets × reps: ' + heads.join());
+    assert(heads.join() === '3x5,4x6,1rm', 'B11 progress table columns = 1RM + each tracked sets × reps: ' + heads.join());
     // normalize accepts any valid NxM, drops invalid ones
     const n = await evalIn(p, async () => { const S = await import('./js/store.js'); const v = S.validateImport({ tasks: [], habits: [], version: 14, settings: { workoutRecords: { strength: ['5x5', '9x12', 'bad', '0x5', '21x5', '3x51', '1x1', '5x5', '1rm'], distances: [5], times: [] } } }); return v.data.settings.workoutRecords.strength; });
     assert(n.join() === '5x5,9x12,1rm', 'B12 import keeps valid NxM ids only: ' + n.join());

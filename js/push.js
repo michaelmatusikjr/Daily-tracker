@@ -7,7 +7,7 @@ import { PUSH_SERVER_URL, VAPID_PUBLIC_KEY } from './pushConfig.js';
 import { getProfiles, readProfileState, getState, update } from './store.js';
 import { reschedule } from './notify.js';
 import { todayKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
-import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders } from './logic.js';
+import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal } from './logic.js';
 import { isIOS, isStandalone } from './pwa.js';
 import { blockedHelp } from './reminders.js';
 import { habitText } from './habitIcon.js';
@@ -275,7 +275,7 @@ export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {})
     for (const hb of activeHabits(st)) {
       const warns = habitWarns(st, hb);
       if (!warns.length) continue;
-      const type = hb.schedule?.type;
+      const type = isNoGoal(hb) ? 'daily' : hb.schedule?.type;
       const start = /^\d{4}-\d{2}-\d{2}$/.test(hb.createdAt || '') && hb.createdAt < today ? hb.createdAt : today;
       const recur = type === 'days' ? { type: 'weekly', start, days: [...(hb.schedule.days || [])] } : { type: 'daily', start };
       if (type === 'days' && !recur.days.length) continue;

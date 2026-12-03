@@ -12,6 +12,7 @@ import { openBibleSetup, beginBiblePlan, saveOrBegin } from './biblePlan.js';
 import { planById } from './biblePlans.js';
 import { PRIORITIES, taskDefaultReminder } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
+import { openStartOrLog } from './activeWorkout.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets } from './ui.js';
 import { dow, fmtTime, fmtDuration, relativeLabel, weekdayLabels, isValidKey, todayKey } from './dates.js';
@@ -247,7 +248,7 @@ export function openQuickAdd() {
     { value: 'journal', label: 'Journal', icon: 'book' },
   ], 'task', (v) => {
     if (v === 'habit') { sheet.close(); openHabitForm(null); }
-    if (v === 'workout') { sheet.close(); openWorkoutForm(null); }
+    if (v === 'workout') { sheet.close(); openStartOrLog(); }
     if (v === 'journal') { sheet.close(); openJournalForm(ctx.ui.date); }
   }, { label: 'What to add' });
 

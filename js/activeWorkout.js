@@ -1,0 +1,246 @@
+// Start vs Log, the start-target picker, the full-screen workout and its "Return to active workout" banner (#119; strength only).
+// The active workout is kept per profile in localStorage (this device only, not synced): { exerciseId, sets, reps, weight, bar, startedAt, idx, workSet }.
+import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic } from './ui.js';
+import { icon } from './icons.js';
+import { ctx } from './ctx.js';
+import { getState, getActiveProfile } from './store.js';
+import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight } from './workouts.js';
+import { warmupPlan, isDeadlift, barOptions, stepFor } from './barbell.js';
+import { createBarbell, getBarPref, setBarPref } from './barbellArt.js';
+import { openWorkoutForm, stepper, parseNum } from './workoutForm.js';
+
+// ---------- The stored active workout ----------
+const key = () => 'dailyTracker:active:' + (getActiveProfile()?.id || '');
+export function getActive() {
+  try {
+    const a = JSON.parse(localStorage.getItem(key()) || 'null');
+    if (!a || typeof a.exerciseId !== 'string' || !(a.weight > 0) || !(a.sets >= 1) || !(a.reps >= 1) || !Number.isFinite(a.startedAt)) return null;
+    return exerciseById(getState(), a.exerciseId) ? a : null;
+  } catch { return null; }
+}
+function putActive(a) { try { localStorage.setItem(key(), JSON.stringify(a)); } catch { /* storage full: the workout just isn't kept across a reload */ } }
+export function clearActive() { try { localStorage.removeItem(key()); } catch { /* ignore */ } rerender(); }
+const rerender = () => ctx.rerender();
+
+const unitOf = () => (getState().settings.weightUnit === 'kg' ? 'kg' : 'lb');
+const strengthExercises = () => rankedExercises(getState()).filter((e) => (e.type || 'strength') === 'strength');
+
+// ---------- Start or log ----------
+/** The choice shown by quick add and the Workouts "+": Start a workout (strength) or Log a workout. */
+export function openStartOrLog({ date } = {}) {
+  const sheet = openSheet({
+    title: 'Workout', cls: 'dialog',
+    content: h('div.dialog-actions.start-log',
+      h('button.btn.primary.block.big', { type: 'button', id: 'choose-start', onclick: () => { sheet.close(); openStartPicker(); } },
+        icon('dumbbell', { size: 20 }), h('span.sl-text', h('b', 'Start a workout'), h('small', 'Strength: timer, plates and warm-ups'))),
+      h('button.btn.secondary.block.big', { type: 'button', id: 'choose-log', onclick: () => { sheet.close(); openWorkoutForm(null, { date }); } },
+        icon('edit', { size: 20 }), h('span.sl-text', h('b', 'Log a workout'), h('small', 'Enter one you already did')))),
+  });
+}
+
+// ---------- Start picker ----------
+/** Pick the target (work sets × reps and weight), see Previous/Best, then start. */
+export function openStartPicker({ exerciseId = null } = {}) {
+  const step = stepFor(unitOf());
+  let exId = exerciseId && strengthExercises().some((e) => e.id === exerciseId) ? exerciseId : null;
+  let weightTouched = false;
+  const body = h('div.start-body');
+  const err = h('p.form-error', { role: 'alert' });
+  let sheet;
+
+  function renderPick() {
+    const list = strengthExercises();
+    body.replaceChildren(
+      h('p.field-hint', 'Which exercise?'),
+      list.length ? h('div.ex-chips', { role: 'list' }, list.slice(0, 12).map((e) => h('button.ex-chip', { type: 'button', role: 'listitem', onclick: () => { exId = e.id; renderTarget(); } }, icon('dumbbell', { size: 18 }), e.name)))
+        : h('p.hint-line', 'You have no strength exercises yet. Log one first, then start it here.'));
+  }
+
+  function renderTarget() {
+    const ex = exerciseById(getState(), exId);
+    const last = lastSetsReps(getState(), exId) || { sets: 3, reps: 5 };
+    const sets = stepper({ label: 'Sets', value: last.sets, step: 1, id: 'st-sets', min: 1, max: 20 });
+    const reps = stepper({ label: 'Reps', value: last.reps, step: 1, id: 'st-reps', min: 1, max: 50 });
+    const wAtStart = lastSuccessWeight(getState(), exId, last.sets, last.reps) ?? convWeight(lastWorkout(getState(), exId)?.lines?.find((l) => l.weight > 0)?.weight ?? null, lastWorkout(getState(), exId)?.weightUnit || unitOf(), unitOf());
+    const weight = stepper({ label: `Weight (${weightLabel(unitOf())})`, value: wAtStart > 0 ? trimNum(wAtStart, 2) : '', step, decimal: true, id: 'st-weight', snap: true });
+    const info = h('div.start-info', { 'aria-live': 'polite' });
+    const picks = h('div.wk-picks', { role: 'group', 'aria-label': 'Sets × reps' });
+    const num = (i) => Math.round(parseNum(i.value));
+    const refresh = (fromSets) => {
+      const ss = num(sets.input), rr = num(reps.input);
+      if (!(ss >= 1 && rr >= 1)) { info.replaceChildren(); return; }
+      const ctx2 = setsRepsContext(getState(), exId, ss, rr);
+      if (fromSets && !weightTouched) { const w = lastSuccessWeight(getState(), exId, ss, rr); if (w !== null) weight.input.value = trimNum(w, 2); }
+      const u = weightLabel(unitOf());
+      info.replaceChildren(
+        h('div.start-stat', h('span', 'Previous'), h('b', ctx2.previous ? `${trimNum(ctx2.previous.weight, 2)} ${u}${ctx2.previous.failed ? ' (missed reps)' : ''}` : '—')),
+        h('div.start-stat', h('span', 'Best'), h('b', ctx2.best !== null ? `${trimNum(ctx2.best, 2)} ${u}` : '—')));
+      picks.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.s) === ss && Number(b.dataset.r) === rr)));
+    };
+    const choices = workPicks(getState());
+    if (!choices.some((c) => c.sets === last.sets && c.reps === last.reps)) choices.push(last);
+    for (const c of choices) picks.append(h('button.chip.wk-pick', { type: 'button', 'aria-pressed': 'false', dataset: { s: c.sets, r: c.reps },
+      onclick: () => { sets.input.value = String(c.sets); reps.input.value = String(c.reps); refresh(true); } }, `${c.sets}×${c.reps}`));
+    sets.input.addEventListener('input', () => refresh(true));
+    reps.input.addEventListener('input', () => refresh(true));
+    weight.input.addEventListener('input', () => { weightTouched = true; });
+    const go = async () => {
+      err.textContent = '';
+      const w = parseNum(weight.input.value), ss = num(sets.input), rr = num(reps.input);
+      if (!(ss >= 1) || !(rr >= 1)) { err.textContent = 'Pick the sets and reps.'; return; }
+      if (!(w > 0)) { err.textContent = 'Enter the work weight.'; weight.input.focus(); return; }
+      const cur = getActive();
+      if (cur && !(await confirmDialog('Replace the active workout?', `${exerciseById(getState(), cur.exerciseId)?.name || 'A workout'} is still running. Starting a new one discards it.`, { ok: 'Start new', danger: true }))) return;
+      sheet.close();
+      startWorkout({ exerciseId: exId, sets: ss, reps: rr, weight: w });
+    };
+    body.replaceChildren(
+      h('div.ex-selected', h('span.ex-chip.selected', icon('dumbbell', { size: 18 }), h('b', ex.name)), exerciseId ? null : h('button.link-btn', { type: 'button', onclick: () => { exId = null; renderPick(); } }, 'Change')),
+      h('div.field.compact', h('span.field-label', 'Work sets × reps'), picks),
+      h('div.grid-2', h('div.field.compact', h('label.field-label', { for: 'st-sets' }, 'Sets'), sets.el), h('div.field.compact', h('label.field-label', { for: 'st-reps' }, 'Reps'), reps.el)),
+      h('div.field.compact', h('label.field-label', { for: 'st-weight' }, `Weight (${weightLabel(unitOf())}, steps of ${trimNum(step, 1)})`), weight.el),
+      info, err);
+    sheetFoot.replaceChildren(h('span'), h('button.btn.primary', { type: 'button', id: 'start-go', onclick: go }, icon('play', { size: 18 }), 'Start workout'));
+    refresh(false);
+  }
+  const sheetFoot = h('div.sheet-foot-inner.start-foot');
+  sheet = openSheet({ title: 'Start a workout', content: body, footer: [sheetFoot] });
+  if (exId) renderTarget(); else renderPick();
+}
+
+export function startWorkout({ exerciseId, sets, reps, weight }) {
+  const a = { exerciseId, sets, reps, weight, bar: getBarPref(exerciseId, unitOf()), startedAt: Date.now(), idx: 0, workSet: 1 };
+  putActive(a);
+  openWorkoutScreen();
+}
+
+// ---------- The full-screen workout ----------
+let screen = null; // { close }
+
+/** The warm-ups for the active workout on its current bar. */
+function planFor(a) {
+  const ex = exerciseById(getState(), a.exerciseId);
+  return warmupPlan(a.weight, { bar: a.bar, unit: unitOf(), deadlift: isDeadlift(ex?.name) });
+}
+
+export function openWorkoutScreen() {
+  if (screen) return;
+  const a = getActive();
+  if (!a) return;
+  const st = getState();
+  const ex = exerciseById(st, a.exerciseId);
+  const unit = unitOf();
+  const u = weightLabel(unit);
+  let warm = planFor(a);
+  const bb = createBarbell({ unit });
+  const timer = h('div.aw-timer', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');
+  const phase = h('div.aw-phase', { 'aria-live': 'polite' });
+  const weightEl = h('div.aw-weight');
+  const repsEl = h('div.aw-reps');
+  const counter = h('div.aw-counter');
+  const skip = h('button.btn.secondary.aw-skip', { type: 'button', onclick: () => go(warm.length) }, icon('chevronRight', { size: 16 }), 'Skip to work sets');
+  const pips = h('div.aw-pips', { 'aria-hidden': 'true' });
+  const barToggle = h('div.aw-bars', { role: 'radiogroup', 'aria-label': 'Bar' });
+  const prev = iconBtn('chevronLeft', 'Previous set', () => go(a.idx - 1), 'aw-arrow');
+  const next = iconBtn('chevronRight', 'Next set', () => go(a.idx + 1), 'aw-arrow');
+
+  const total = () => warm.length + 1;
+  const curStep = () => (a.idx < warm.length ? { warm: true, weight: warm[a.idx].weight, reps: warm[a.idx].reps } : { warm: false, weight: a.weight, reps: a.reps });
+
+  function go(i) {
+    a.idx = Math.max(0, Math.min(warm.length, i));
+    putActive(a);
+    paint(true);
+  }
+  function paint(animate = false) {
+    const c = curStep();
+    phase.textContent = c.warm ? `Warm-up ${a.idx + 1} of ${warm.length}` : `Work set ${a.workSet} of ${a.sets}`;
+    phase.className = `aw-phase${c.warm ? ' warm' : ' work'}`;
+    weightEl.replaceChildren(h('b', trimNum(c.weight, 2)), h('small', ` ${u}`));
+    repsEl.textContent = `× ${c.reps} rep${c.reps === 1 ? '' : 's'}`;
+    bb.set(c.weight, a.bar);
+    skip.hidden = !c.warm;
+    prev.disabled = a.idx === 0;
+    next.disabled = a.idx >= warm.length;
+    pips.replaceChildren(...Array.from({ length: total() }, (_, i) => h(`i.aw-pip${i === a.idx ? '.on' : ''}${i < a.idx ? '.done' : ''}${i === warm.length ? '.work' : ''}`)));
+    counter.hidden = c.warm;
+    counter.replaceChildren(
+      iconBtn('minus', 'Fewer sets done', () => { a.workSet = Math.max(1, a.workSet - 1); putActive(a); paint(); }, 'aw-cbtn'),
+      h('div.aw-cval', { 'aria-live': 'polite' }, h('span', 'Set'), h('b', String(a.workSet)), h('span', `of ${a.sets}`)),
+      iconBtn('plus', 'One more set done', () => { a.workSet = Math.min(a.sets, a.workSet + 1); putActive(a); paint(); }, 'aw-cbtn'));
+    if (animate) haptic(8);
+  }
+  function paintBars() {
+    barToggle.replaceChildren(...barOptions(unit).map((b) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(a.bar === b), onclick: () => {
+      a.bar = b; setBarPref(a.exerciseId, b); warm = planFor(a); a.idx = Math.min(a.idx, warm.length); putActive(a); paintBars(); paint();
+    } }, `${b} ${u} bar`)));
+  }
+  paintBars();
+
+  const tick = () => { timer.textContent = fmtClock(Math.max(0, (Date.now() - a.startedAt) / 1000)); };
+  tick();
+  const tickId = setInterval(tick, 1000);
+
+  // Keep the screen on while the workout is open (re-acquired when the app comes back to the front).
+  let lock = null;
+  const wake = async () => { try { if (document.visibilityState === 'visible' && navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch { lock = null; } };
+  const onVis = () => { if (document.visibilityState === 'visible') wake(); };
+  document.addEventListener('visibilitychange', onVis);
+  wake();
+
+  function close() {
+    clearInterval(tickId);
+    document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('keydown', onKey, true);
+    try { lock?.release(); } catch { /* ignore */ }
+    lock = null;
+    bb.destroy();
+    root.remove();
+    document.body.classList.remove('aw-open');
+    screen = null;
+    rerender();
+  }
+  const pause = () => { close(); };
+  const complete = () => {
+    const done = { exerciseId: a.exerciseId, sets: a.sets, reps: a.reps, weight: a.weight };
+    close();
+    openWorkoutForm(null, { exerciseId: done.exerciseId, prefill: { sets: done.sets, reps: done.reps, weight: done.weight }, onSaved: () => clearActive() });
+  };
+  const discard = async () => {
+    if (!(await confirmDialog('Discard this workout?', 'The timer stops and nothing is logged.', { ok: 'Discard', danger: true }))) return;
+    clearActive(); close();
+  };
+  function onKey(e) {
+    if (document.body.classList.contains('sheet-open')) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(a.idx + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(a.idx - 1); }
+  }
+  document.addEventListener('keydown', onKey, true);
+
+  const stage = h('div.aw-stage.no-swipe', bb.el);
+  const card = h('div.aw-card.no-swipe', { role: 'group', 'aria-roledescription': 'carousel', 'aria-label': 'Sets' },
+    h('div.aw-set', prev, h('div.aw-set-main', phase, weightEl, repsEl), next), pips, skip, counter);
+  const root = h('div.aw', { role: 'dialog', 'aria-label': `${ex.name} workout`, 'aria-modal': 'true' },
+    h('header.aw-head', iconBtn('x', 'Discard workout', discard, 'aw-x'), h('div.aw-title', h('b', ex.name), h('span', `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}`)), timer),
+    barToggle, stage, card,
+    h('footer.aw-foot',
+      h('button.btn.secondary.aw-pause', { type: 'button', onclick: pause }, icon('pause', { size: 18 }), 'Pause workout'),
+      h('button.btn.primary.aw-complete', { type: 'button', onclick: complete }, icon('check', { size: 18 }), 'Complete workout')));
+  onSwipe(card, { left: () => go(a.idx + 1), right: () => go(a.idx - 1), threshold: 40 });
+  onSwipe(stage, { left: () => go(a.idx + 1), right: () => go(a.idx - 1), threshold: 40 });
+  document.body.append(root);
+  document.body.classList.add('aw-open');
+  screen = { close };
+  paint();
+  requestAnimationFrame(() => root.querySelector('.aw-complete')?.focus({ preventScroll: true }));
+}
+
+/** The sticky banner under the app header while a workout is paused (or after a reload); null when there is none. */
+export function activeBanner() {
+  if (screen) return null;
+  const a = getActive();
+  if (!a) return null;
+  const ex = exerciseById(getState(), a.exerciseId);
+  return h('button.aw-banner', { type: 'button', id: 'aw-banner', onclick: () => openWorkoutScreen() },
+    icon('dumbbell', { size: 18 }), h('span.aw-banner-text', `Return to active ${ex.name} workout`), icon('chevronRight', { size: 18 }));
+}
+

@@ -188,24 +188,25 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
   // ===== Workouts, exercises, calendar (touch) + habit link =====
   {
     const { ctx, p, cdp } = await open(browser);
-    await go(p, '#workouts');
+    await go(p, '#exercise/sq');
     await hold(p, cdp, '.wo-entry .wo-main');
     assert(JSON.stringify(await menuItems(p)) === JSON.stringify(['Edit', 'Log again today', 'View exercise', 'Delete']), 'W1 workout menu');
     await pick(p, 'Log again today');
-    const vals = await p.$$eval('.wo-line input', (e) => e.map((x) => x.value));
-    assert(await p.inputValue('.sheet input[type=date]') === TODAY && vals.join(',') === '185,3,5' && (await p.textContent('.last-time')).startsWith('Copied from'), 'W2 Log again today: prefilled, dated today');
+    const vals = await p.$$eval('.wo-line [data-f=weight] input, .wo-line [data-f=sets] input, .wo-line [data-f=reps] input', (e) => e.map((x) => x.value));
+    assert(await p.inputValue('.sheet input[type=date]') === TODAY && vals.slice().sort().join(',') === '185,3,5' && (await p.textContent('.last-time')).startsWith('Copied from'), 'W2 Log again today: prefilled, dated today');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
     let st = await stored(p);
     assert(st.workouts.filter((w) => w.date === TODAY && w.exerciseId === 'sq').length === 1 && st.logs.h3?.[TODAY] === 1, 'W2 saved, and the workout→habit link checks the habit');
-    await hold(p, cdp, '.wo-entry:has-text("Squat") .wo-main'); await pick(p, 'Delete');
+    await hold(p, cdp, '.latest-workout .wo-main'); await pick(p, 'Delete');
     st = await stored(p);
     assert(st.workouts.length === 1 && !st.logs.h3?.[TODAY], 'W3 Delete (habit link un-checks)');
     await undo(p);
     st = await stored(p);
     assert(st.workouts.length === 2 && st.logs.h3?.[TODAY] === 1, 'W3 Undo restores workout and habit check');
-    // Exercise chip
-    await hold(p, cdp, '.filter-chip:has-text("Squat")');
-    assert(JSON.stringify(await menuItems(p)) === JSON.stringify(['Edit', 'View history', 'Archive', 'Delete']), 'E1 exercise chip menu');
+    // Exercise tile
+    await go(p, '#workouts');
+    await hold(p, cdp, '.ex-tile:has-text("Squat")');
+    assert(JSON.stringify(await menuItems(p)) === JSON.stringify(['Edit', 'View history', 'Archive', 'Delete']), 'E1 exercise tile menu');
     await pick(p, 'Archive');
     assert((await stored(p)).exercises.find((e) => e.id === 'sq').archived, 'E2 Archive');
     await undo(p);
@@ -219,7 +220,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert(!(await stored(p)).exercises.some((e) => e.id === 'sq'), 'E3 deleted with its workouts');
     await undo(p);
     assert((await stored(p)).workouts.length === 2, 'E3 Undo restores');
-    await hold(p, cdp, '.filter-chip:has-text("Squat")'); await pick(p, 'View history');
+    await hold(p, cdp, '.ex-tile:has-text("Squat")'); await pick(p, 'View history');
     assert(await p.evaluate(() => location.hash) === '#exercise/sq', 'E4 View history');
     // Calendar
     await go(p, '#calendar');
@@ -264,12 +265,12 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert(!(await menuOpen(p)) && (await p.locator('.counter-pad').count()) === 1 && (await stored(p)).logs.h1[TODAY] === 3, 'K5 right-click on a counter opens the − / + pad (v1.18), no decrement');
     await p.locator('.counter-pad .cp-done').click(); await p.waitForTimeout(200);
     await esc(p);
-    await go(p, '#workouts');
+    await go(p, '#exercise/sq');
     await p.click('.wo-entry .wo-main', { button: 'right' }); await p.waitForTimeout(300);
     assert((await menuItems(p)).includes('Log again today'), 'K6 right-click: workout');
     await esc(p);
-    await p.locator('.filter-chip:has-text("Squat")').focus(); await p.keyboard.press('Shift+F10'); await p.waitForTimeout(300);
-    assert((await menuItems(p)).includes('View history'), 'K7 keyboard: exercise chip');
+    await go(p, '#workouts'); await p.locator('.ex-tile:has-text("Squat")').focus(); await p.keyboard.press('Shift+F10'); await p.waitForTimeout(300);
+    assert((await menuItems(p)).includes('View history'), 'K7 keyboard: exercise tile');
     await esc(p);
     await go(p, '#calendar');
     await p.locator('.cal-day.today').focus(); await p.keyboard.press('Shift+F10'); await p.waitForTimeout(300);

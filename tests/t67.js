@@ -29,7 +29,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
       const kinds = (r) => [...r.records.entries()].map(([id, l]) => id + ':' + l.map((x) => x.kind).join('+')).sort().join(' ');
       return { prefs: st.settings.workoutRecords, sq: kinds(sq), rn: kinds(rn), bests: sq.summary.bests.map((b) => b.id), dist: Object.keys(rn.summary.distances).sort().join() };
     });
-    assert(JSON.stringify(d.prefs.strength) === '["1rm","3x5"]' && d.prefs.distances.length === 5 && d.prefs.times.length === 0, 'A1 default = 1-rep max, 3×5, the miles distances (1.29.0), no times: ' + JSON.stringify(d.prefs));
+    assert(JSON.stringify(d.prefs.strength) === '["1rm","3x5"]' && d.prefs.distances.length === 3 && d.prefs.times.length === 0, 'A1 default = 1-rep max, 3×5, the miles distances (1.29.0), no times: ' + JSON.stringify(d.prefs));
     assert(d.bests.join() === '1rm,3x5' && !/5x5/.test(d.sq) && /w2:3x5/.test(d.sq) && /w3:1rm/.test(d.sq), 'A2 default strength records unchanged: ' + d.sq);
     assert(d.dist === '' && !/5k/.test(d.rn) && !/farthest|t1800/.test(d.rn), 'A3 default cardio records (miles defaults: no 5K): ' + d.rn);
     // Settings page
@@ -57,7 +57,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     assert(await p.locator('#rec-time-block .rec-chip:has-text("30 min")').count() === 1, 'A11 an added time shows as a chip');
     await p.click('#rec-dist-block .rec-chip[data-km] [aria-label="Stop tracking 2 mi"]'); await p.waitForTimeout(300);
     const w = (await stored(p)).settings.workoutRecords;
-    assert(w.distances.length === 5 && w.times.length === 1 && w.times[0] === 1800 && !w.distances.some((k) => Math.abs(k - 3.218688) < 0.01), 'A12 5 distances (3 mi added, 2 mi removed), 1 time: ' + JSON.stringify(w));
+    assert(w.distances.length === 3 && w.times.length === 1 && w.times[0] === 1800 && !w.distances.some((k) => Math.abs(k - 3.218688) < 0.01), 'A12 3 distances (3 mi added, 2 mi removed), 1 time: ' + JSON.stringify(w));
     const c = await p.evaluate(async () => { const W = await import('./js/workouts.js'); const S = await import('./js/store.js'); const r = W.computeRecords(S.getState(), 'run'); return { kinds: [...r.records.values()].flat().map((x) => x.kind + '=' + x.value).sort().join(), farthest: Object.values(r.summary.farthest).map((f) => f.dist).join() }; });
     assert(/d4828=26:00/.test(c.kinds) && /t1800=3\.5 mi/.test(c.kinds) && !/5k/.test(c.kinds), 'A13 custom distance and time records are computed (fastest 3 mi, farthest in 30 min): ' + c.kinds);
     await go(p, '#exercise/run');

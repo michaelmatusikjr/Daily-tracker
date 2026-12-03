@@ -200,18 +200,19 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     const { ctx, p } = await open(browser);
     await go(p, '#workouts');
     assert(await p.locator('.log-btn').count() === 0, 'E1 no "Log workout" button at the top');
-    assert(await p.locator('.fab').getAttribute('aria-label') === 'Log workout', 'E2 bottom + stays');
-    assert(await p.locator('[role=tablist]').count() === 0, 'E3 Workouts has no sub-tabs any more (1.30.0)');
-    assert(await p.locator('.wo-entry').count() === 1 && await p.locator('.wo-filters').count() === 1 && await p.locator('.progress-table').count() === 0, 'E4 Workouts tab: entries + filters, no progress table');
+    assert(await p.locator('.fab').getAttribute('aria-label') === 'Start or log workout', 'E2 bottom + stays (offers Start or Log, 1.31.0)');
+    assert(await p.locator('[role=tablist][aria-label="Record type"]').count() === 0, 'E3 Workouts has no sub-tabs of the old kind (1.30.0)');
+    assert(await p.locator('.ex-tile').count() === 1 && await p.locator('.cat-tabs').count() === 1 && await p.locator('.wo-filters').count() === 0 && await p.locator('.progress-table').count() === 0, 'E4 Workouts tab: exercise tiles + category tabs, no filter pills, no progress table');
     await p.click('.fab'); await p.waitForTimeout(300);
-    assert((await p.textContent('.sheet-title')) === 'Log workout', 'E5 + opens the log form');
+    await p.click('#choose-log'); await p.waitForTimeout(400);
+    assert((await p.textContent('.sheet-title')) === 'Log workout', 'E5 + then Log opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(350);
     assert(await p.locator('.progress-table').count() === 1 && await p.locator('#wo-chart-card').count() === 1 && await p.locator('.wo-entry').count() === 0, 'E6 Stats › Workouts: chart + progress table');
     assert(await p.locator('.view-stats .strength-link, .view-stats .link-btn').count() === 0 && !/All workouts/.test(await p.textContent('.view-stats')), 'E7 no links back to the old Stats page');
     // an exercise page's own "Log" button is untouched
     await go(p, '#exercise/sq');
-    assert(await p.locator('.log-btn').count() === 1, 'E9 exercise page keeps its Log button');
+    assert(await p.locator('#log-btn').count() === 1, 'E9 exercise page keeps its Log button (next to Start for strength)');
     await ctx.close();
   }
   {

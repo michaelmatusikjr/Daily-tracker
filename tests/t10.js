@@ -44,7 +44,7 @@ const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth 
 
 async function logWorkout(p, { name, isNew = false, type = null, lines = null, time = null, dist = null, date = null }) {
   await go(p, '#workouts');
-  await p.click('.fab'); await p.waitForTimeout(250);
+  await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350);
   if (isNew) {
     await p.fill('.ex-search', name); await p.click('.ex-chip.add');
     if (type === 'cardio') await p.click('.sheet .segmented button:has-text("Cardio")');
@@ -55,9 +55,9 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
   if (lines) {
     for (let i = 0; i < lines.length; i++) {
       if (i > 0) { await p.click('.add-line'); }
-      const row = p.locator('.wo-line').nth(i).locator('input');
+      const row = p.locator('.wo-line').nth(i);
       const [w, s, r] = lines[i];
-      await row.nth(0).fill(w === null ? '' : String(w)); await row.nth(1).fill(s === null ? '' : String(s)); await row.nth(2).fill(r === null ? '' : String(r));
+      await row.locator('[data-f=weight] input').fill(w === null ? '' : String(w)); await row.locator('[data-f=sets] input').fill(s === null ? '' : String(s)); await row.locator('[data-f=reps] input').fill(r === null ? '' : String(r));
     }
   }
   if (time !== null) await p.fill('#wo-time', time);
@@ -77,7 +77,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert(i && i.profiles.length === 1 && i.profiles[0].introPending === true, 'P1 legacy data became the first profile');
     assert(await S(p, () => localStorage.getItem('dailyTracker:data')) === null, 'P1 legacy key moved (removed)');
     const st = await stored(p);
-    assert(st.version === 14 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
+    assert(st.version === 15 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
     assert(await S(p, () => document.documentElement.dataset.theme) === 'dark', 'P1 theme kept');
     assert((await p.textContent('.sheet-title')) === 'Who’s this?', 'P1 friendly intro sheet on first open');
     await p.screenshot({ path: SP + '/p-intro.png' });
@@ -208,38 +208,43 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.fab'); await p.waitForTimeout(200);
     assert(JSON.stringify(await p.$$eval('.sheet .segmented button', (b) => b.map((x) => x.textContent))) === '["Task","Habit","Workout","Journal"]', 'W0 Quick add offers Workout');
     await p.click('.sheet .segmented button:has-text("Workout")'); await p.waitForTimeout(300);
+    assert(await p.locator('#choose-start').count() === 1, 'W0 quick add › Workout offers Start or Log (1.31.0)');
+    await p.click('#choose-log'); await p.waitForTimeout(400);
     assert((await p.textContent('.sheet-title')) === 'Log workout', 'W0 opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     // Validation
-    await go(p, '#workouts'); await p.click('.fab'); await p.fill('.ex-search', 'Squats'); await p.click('.ex-chip.add');
+    await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350); await p.fill('.ex-search', 'Squats'); await p.click('.ex-chip.add');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
     assert((await p.textContent('.sheet .form-error')).includes('Enter a weight'), 'W5 empty entry rejected');
-    await p.locator('.wo-line input').nth(0).fill('225');
+    await p.locator('.wo-line [data-f=weight] input').fill('225');
     await p.fill('.sheet input[type=date]', '2026-11-13'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
     assert((await p.textContent('.sheet .form-error')).includes('future'), 'W5 future date rejected');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await logWorkout(p, { name: 'Squats', isNew: true, lines: [[225, 3, 5]], date: '2026-11-10' });
     assert(!(await toastText(p)).includes('Logged'), 'W1 log new exercise; no toast');
     // Repeat: pick → prefilled → Save
-    await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(200);
+    await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350);
     const chips = await p.$$eval('.ex-chip', (e) => e.map((x) => x.textContent));
     assert(chips[0] === 'Squats', 'W1 recent exercise offered as a chip');
     await p.click('.ex-chip:has-text("Squats")'); await p.waitForTimeout(150);
     assert((await p.textContent('.last-time')) === 'Last time: 225 lbs · 3 × 5 · Nov 10', 'W1 "Last time" shown');
-    assert(await p.locator('.wo-line input').nth(0).inputValue() === '225', 'W1 values prefilled');
+    assert(await p.locator('.wo-line [data-f=weight] input').inputValue() === '225', 'W1 values prefilled');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
     assert((await stored(p)).workouts.length === 2, 'W1 pick → Save logs a repeat');
     // PR
     await logWorkout(p, { name: 'Squats', lines: [[245, 1, 3]] });
-    assert(((await p.textContent('.takeover-emoji')) + ' ' + (await p.textContent('.takeover-msg'))).includes('🏆 New 1-rep max: Squats 245 lbs'), 'W2 PR takeover (new 1-rep max)');
+    assert(await p.locator('.takeover-card.pr-celebration').count() === 1 && (await p.textContent('.takeover-msg')).includes('New 1-rep max: Squats 245 lbs'), 'W2 PR celebration (new 1-rep max)');
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
-    assert(await p.locator('.wo-entry .pr-badge').count() === 1, 'W2 🏆 badge on the record entry');
-    await p.click('.wo-entry:has(.pr-badge) .wo-del'); await p.waitForTimeout(200);
+    const sqId0 = (await stored(p)).exercises.find((e) => e.name === 'Squats').id;
+    await go(p, '#exercise/' + sqId0);
+    assert(await p.locator('.wo-entry .pr-badge.current').count() === 1, 'W2 🏆 badge on the record entry');
+    await p.click('.wo-entry:has(.pr-badge.current) .wo-del'); await p.waitForTimeout(200);
     assert(await p.locator('.pr-badge').count() === 0, 'W2 records recompute after delete');
     await p.click('#toasts .toast-action'); await p.waitForTimeout(200);
-    assert(await p.locator('.pr-badge').count() === 1, 'W2 Undo restores the record');
+    assert(await p.locator('.pr-badge.current').count() === 1, 'W2 Undo restores the record');
     // Multi-line
     await logWorkout(p, { name: 'Squats', lines: [[225, 3, 5], [245, 1, 3]], date: '2026-11-11' });
+    await p.click('.ex-tile:has-text("Squats")'); await p.waitForTimeout(300);
     const allText = await p.textContent('.view'); assert(allText.includes('225 × 3×5, 245 × 1×3'), 'W3 multi-line summary' + (allText.includes('245') ? '' : ' :: ' + allText.slice(0, 300)));
     // Cardio + time-only strength
     await logWorkout(p, { name: 'Walk', isNew: true, type: 'cardio', time: '30', dist: '2.5' });
@@ -249,16 +254,15 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await logWorkout(p, { name: 'Walk', time: '0:45', dist: '3.5' });
     assert(!(await toastText(p)).includes('🏆'), 'W4 a longer walk is not a record (records are standard distances only)');
     // Filters
-    await go(p, '#workouts'); await p.click('.filter-chip:has-text("Cardio")'); await p.waitForTimeout(150);
-    const names = await p.$$eval('.wo-title', (e) => e.map((x) => x.textContent.replace('🏆', '')));
-    assert(names.every((n) => n === 'Walk'), 'W7 Cardio filter');
-    assert((await p.textContent('.wo-day-head')).includes('Today, Nov 12'), 'W7 day header');
-    await p.click('.filter-chip:has-text("All")');
+    await go(p, '#workouts'); await p.click('[role=tab]:has-text("Cardio")'); await p.waitForTimeout(150);
+    const names = await p.$$eval('.ex-tile-name', (e) => e.map((x) => x.textContent));
+    assert(names.length === 1 && names[0] === 'Walk', 'W7 Cardio tab shows only Walk: ' + names.join());
+    await p.click('[role=tab]:has-text("All")');
     await p.screenshot({ path: SP + '/w-history.png', fullPage: true });
     // Units
     await go(p, '#settings/all'); await p.click('.segmented button:has-text("kg")'); await p.waitForTimeout(150);
-    await go(p, '#workouts');
-    assert((await p.textContent('.wo-list')).includes('102 kg'), 'W6 converted to kg for display');
+    await go(p, '#exercise/' + sqId0);
+    assert((await p.textContent('.view-exercise')).includes('102 kg'), 'W6 converted to kg for display');
     assert((await stored(p)).workouts.every((w) => w.weightUnit === 'lb'), 'W6 stored units unchanged');
     await go(p, '#settings/all'); await p.click('.segmented button:has-text("lbs")'); await p.waitForTimeout(150);
     // Exercise detail
@@ -283,7 +287,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await go(p, '#calendar');
     assert(await p.locator('.cal-workout').count() >= 3, 'W10 💪 calendar markers');
     await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(300); await p.click('#more-stats'); await p.waitForTimeout(300);
-    assert((await p.textContent('.view-stats')).includes('Workout days') && (await p.textContent('.view-stats')).includes('Recent records'), 'W10 Stats › Workouts section (More stats)');
+    assert((await p.textContent('.view-stats')).includes('Workout days') && !(await p.textContent('.view-stats')).includes('Recent records'), 'W10 Stats › Workouts section (More stats)');
     await p.screenshot({ path: SP + '/w-stats.png', fullPage: true });
 
     // ===== Workout → habit link =====
@@ -293,6 +297,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert((await stored(p)).settings.workoutHabit[0].habitId === 'hx', 'L0 link set in Settings');
     await logWorkout(p, { name: 'Walk', time: '20' });
     assert(JSON.stringify(await hv('2026-11-12')) === '[1,true]', 'L1 logging checks the habit (auto)');
+    await go(p, '#exercise/' + (await stored(p)).exercises.find((e) => e.name === 'Walk').id);
     await p.click('.wo-entry .wo-del >> nth=0'); await p.waitForTimeout(200);
     // other workouts still exist today (Walk 45, Plank) → still checked
     assert(JSON.stringify(await hv('2026-11-12')) === '[1,true]', 'L2 still checked while another workout remains that day');
@@ -353,7 +358,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const tag = `${width}${dark ? '-dark' : ''}`;
     const okToday = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-today-${tag}.png` });
     await go(p, '#workouts'); const okW = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-workouts-${tag}.png` });
-    await p.click('.fab'); await p.waitForTimeout(250); await p.click('.ex-chip >> nth=0'); await p.waitForTimeout(150);
+    await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350); await p.click('.ex-chip >> nth=0'); await p.waitForTimeout(150);
     await p.click('.add-line'); const okF = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-form-${tag}.png` });
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await go(p, '#exercise/e'); const okE = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-ex-${tag}.png`, fullPage: true });

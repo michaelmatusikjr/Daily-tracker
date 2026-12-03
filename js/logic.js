@@ -339,7 +339,7 @@ export function streaks(state, h, today = todayKey()) {
 }
 
 // ---------- Weekly (X per week) habits: judged by their own weekly target ----------
-export const isWeekly = (h) => h?.schedule?.type === 'perWeek';
+export const isWeekly = (h) => h?.schedule?.type === 'perWeek' && !isNoGoal(h); // a no-goal habit keeps its old schedule but ignores it
 
 /**
  * One week of an X-per-week habit (ws = week start, per the week-start setting).

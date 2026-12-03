@@ -25,6 +25,17 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 export const RELEASES = [
+  { version: '1.31.0', date: '2026-12-03',
+    items: [
+      { kind: 'feature', title: 'Workouts as tiles', tour: true, text: 'The Workouts tab now has Strength, Bodyweight and Cardio tabs with a tile for each exercise showing your last session. Tap a tile for the exercise screen: your latest workout on top, then your history, with a filled trophy for a current record and an outline for one that has since been beaten.', snip: 'woTiles' },
+      { kind: 'change', title: 'Personal records, your way', tour: true, text: 'The PRs card has Strength, Bodyweight and Cardio tabs. Strength shows each best by sets × reps with the 1-rep max last, and you can drag (or use the arrow keys on) an exercise’s handle to put your favourites first. The order is saved in your profile. Recent records is gone.', snip: 'prTabs' },
+      { kind: 'feature', title: 'A celebration for new records', tour: true, text: 'Beat a record and the plates slam onto the bar with a PR stamp, with your old and new numbers. Cardio breaks a finish-line tape and bodyweight flips the rep counter. With Reduce Motion on, you get a still card instead.', snip: 'prSlam' },
+      { kind: 'feature', title: 'Log lifts with sets × reps picks', tour: true, text: 'Strength entries start from your usual sets × reps picks and fill in the weight from your last successful lift at that sets × reps. Weight moves in 5 lb (2.5 kg) steps. Switch off “Completed all reps” and enter the reps you got: a missed lift never counts toward a sets × reps record, but still counts toward your 1-rep max.', snip: 'failedLift' },
+      { kind: 'feature', title: 'Start a workout', tour: true, text: 'Adding a strength workout asks Start or Log. Start shows the Previous and Best weight, then opens a full-screen workout with a timer, a barbell with numbered plates (45 or 35 lb bar), the warm-up sets worked out for you, a work-set counter and a sticky Pause and Complete. The screen stays awake, and leaving it keeps a banner you can tap to return.', snip: 'startWorkout' },
+      { kind: 'feature', title: 'Habit insights carousel', text: 'The Habits stats now lead with a swipeable carousel of insights about your habits.' },
+      { kind: 'change', title: 'Marathons removed', text: 'Marathon is no longer one of the standard cardio distances. Half marathon stays.' },
+    ],
+    fixes: ['A habit checked off by a linked workout now records the time it was done, like any other check-off.'] },
   { version: '1.30.0', date: '2026-12-02',
     items: [
       { kind: 'feature', title: 'A Stats tab', tour: true, text: 'Stats now has its own tab between Workouts and Journal. Switch between Overview, Habits, Workouts and Journal (or swipe). Overview shows your 30-day habit completion, workout days and days journaled; Habits adds an insight carousel, each habit’s rate and a 12-week grid; Workouts leads with progress charts and your progress table, with more stats behind a button; Journal has your sleep, how it shapes your day, and journaling streaks. The old Stats pages in Habits, Workouts, Journal and the profile menu are gone.', snip: 'statsTab' },
@@ -258,6 +269,20 @@ export const SNIPS = {
   statsTab: () => h('div.snip.snip-stats', { 'aria-hidden': 'true' },
     h('div.snip-seg', ['Overview', 'Habits', 'Workouts', 'Journal'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
     h('div.snip-tiles', h('div.snip-tile.grow', h('b', '82%'), h('small', 'Habits')), h('div.snip-tile', h('b', '12'), h('small', 'Workouts')), h('div.snip-tile', h('b', '21/30'), h('small', 'Journal')))),
+  woTiles: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
+    h('div.snip-seg', ['Strength', 'Bodyweight', 'Cardio'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
+    h('div.snip-grid', [['Squat', '235 lbs · 3×5'], ['Bench press', '185 lbs · 3×5'], ['Deadlift', '315 lbs · 1×5'], ['Press', '115 lbs · 3×5']].map(([a, b]) => h('div.snip-tile', h('b', a), h('small', b))))),
+  prTabs: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
+    h('div.snip-seg', ['Strength', 'Bodyweight', 'Cardio'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
+    h('div.card', [['Squat', '235', '275'], ['Bench', '185', '215']].map(([n, a, b]) => h('div.snip-prrow', h('span.snip-grip', '⋮⋮'), h('b', n), h('span', a), h('span', b))))),
+  prSlam: () => h('div.snip.snip-wo.snip-slam', { 'aria-hidden': 'true' },
+    h('div.snip-bar', h('i.snip-plate.p1'), h('i.snip-plate.p2'), h('i.snip-plate.p3')), h('span.snip-pr', 'PR')),
+  failedLift: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
+    h('div.card', h('div.set-row', h('span.set-label', 'Completed all reps'), h('span.switch', { 'aria-checked': 'false' }, h('span.knob'))),
+      h('div.inline-form', h('span.input', '245'), h('span.rec-x', '×'), h('span.input', '3 of 5')))),
+  startWorkout: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
+    h('div.snip-timer', '12:48'), h('div.snip-bar', h('i.snip-plate.p1'), h('i.snip-plate.p2'), h('i.snip-plate.p3')),
+    h('div.snip-seg', h('span.on', 'Warm-up 3 of 5'), h('span', '180 lbs'))),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),

@@ -151,7 +151,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     assert(val.badHex.accent === 'indigo' && /^#[0-9a-f]{6}$/.test(val.badHex.accentCustom) && val.none.accent === 'custom' && val.none.accentCustom === '#7c3aed', 'C9 bad hex: custom falls back to Indigo with a valid stored colour; a missing one gets the default colour');
     assert(val.badId.accent === 'indigo' && val.other.accent === 'teal' && /^#[0-9a-f]{6}$/.test(val.other.accentCustom), 'C10 unknown accent id and non-string hex fall back safely');
     const imp = await p.evaluate(async () => { const S = await import('./js/store.js'); try { const r = S.validateImport({ version: 9, settings: { accent: 'custom', accentCustom: '<img src=x onerror=1>' }, tasks: [], habits: [], categories: [], logs: {}, journal: {}, exercises: [], workouts: [] }); return { acc: r.data?.settings?.accent, hex: r.data?.settings?.accentCustom, v: r.data?.version }; } catch (e) { return { err: e.message }; } });
-    assert(!imp.err && imp.acc === 'indigo' && /^#[0-9a-f]{6}$/.test(imp.hex) && imp.v === 14, 'C11 import with a malicious accent value is sanitised and migrated to v14: ' + JSON.stringify(imp));
+    assert(!imp.err && imp.acc === 'indigo' && /^#[0-9a-f]{6}$/.test(imp.hex) && imp.v === 15, 'C11 import with a malicious accent value is sanitised and migrated to v14: ' + JSON.stringify(imp));
     await p.emulateMedia({ colorScheme: 'dark' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
     await p.click('.swatch-custom').catch(() => {});
     await shot(p, 'r3-accent-dark');

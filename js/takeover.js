@@ -26,10 +26,11 @@ function confetti(root) {
 
 /**
  * takeover({ emoji, message, action, onAction, kind, confetti, autoDismiss, force })
+ * `art` (a node) replaces the emoji, `detail` (a node) goes under the message, `cls` is added to the card, `duration` (ms) overrides the auto-dismiss time (the PR celebration, #116).
  * kind: 'celebrate' (default) or 'alert'. Auto-dismisses after 4 s (6 s with an action) unless
  * autoDismiss is false. Returns a dismiss function.
  */
-export function takeover({ emoji = '🎉', message, action, onAction, kind = 'celebrate', confetti: withConfetti = false, autoDismiss = true, force = false } = {}) {
+export function takeover({ emoji = '🎉', message, action, onAction, kind = 'celebrate', confetti: withConfetti = false, autoDismiss = true, force = false, art = null, detail = null, cls = '', duration = 0 } = {}) {
   if (!force && !isStorageOk()) return null;
   if (current) current.remove(true);
   clearToast();
@@ -43,9 +44,10 @@ export function takeover({ emoji = '🎉', message, action, onAction, kind = 'ce
     type: 'button',
     onclick: (e) => { e.stopPropagation(); remove(); onAction?.(); },
   }, action) : null;
-  const card = h('div.takeover-card', { tabindex: '-1' },
-    h(`div.takeover-emoji${emoji === '🏆' ? '.shine' : ''}`, { 'aria-hidden': 'true' }, emoji),
+  const card = h(`div.takeover-card${cls ? '.' + cls : ''}`, { tabindex: '-1' },
+    art || h(`div.takeover-emoji${emoji === '🏆' ? '.shine' : ''}`, { 'aria-hidden': 'true' }, emoji),
     h('p.takeover-msg', { id: msgId }, message),
+    detail,
     btn);
   const root = h('div.takeover', {
     id: 'takeover', role: action || kind === 'alert' ? 'alertdialog' : 'status', 'aria-labelledby': msgId,
@@ -78,7 +80,7 @@ export function takeover({ emoji = '🎉', message, action, onAction, kind = 'ce
   requestAnimationFrame(() => root.classList.add('show'));
   (btn || card).focus({ preventScroll: true });
   if (withConfetti && !reduced()) confetti(root);
-  if (autoDismiss) timer = setTimeout(() => remove(), action ? 6000 : 4000);
+  if (autoDismiss) timer = setTimeout(() => remove(), duration || (action ? 6000 : 4000));
   return () => remove();
 }
 

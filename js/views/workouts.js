@@ -1,15 +1,16 @@
 // Workouts tab (history by day + filter), exercise detail (records, totals, chart)
 // and exercise management.
-import { h, s, iconBtn, segmented, emptyState, openSheet, choose, confirmDialog, toast } from '../ui.js';
+import { h, s, iconBtn, segmented, tabs, emptyState, openSheet, choose, confirmDialog, makeSortable } from '../ui.js';
 import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState, update, getActiveProfile } from '../store.js';
 import { ctx } from '../ctx.js';
-import { fmt, fmtDateShort, relativeLabel } from '../dates.js';
+import { fmt, fmtDateShort, diffDays, todayKey } from '../dates.js';
 import {
-  computeRecords, strengthSpecs, recordPrefs, exerciseById, workoutSummary, periodStats, recentRecords, exerciseTotals, chartSeries,
+  computeRecords, strengthSpecs, recordPrefs, exerciseById, workoutSummary, periodStats, exerciseTotals, chartSeries,
   fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor,
 } from '../workouts.js';
+import { openStartPicker } from '../activeWorkout.js';
 import { openWorkoutForm } from '../workoutForm.js';
 import { deleteWorkout, deleteExercise, resyncExerciseDates, setExerciseArchived } from '../actions.js';
 import { attachMenu, workoutMenu, exerciseMenu } from '../itemMenu.js';
@@ -29,14 +30,19 @@ function allRecords(st) {
   return map;
 }
 
-function prBadge(labels) {
+/** 🏆 filled = a current record; an outline trophy = a record that was later beaten (#114). `latest` maps record kind → the entry that holds it now. */
+function prBadge(labels, workoutId = null, latest = null) {
   if (!labels) return null;
   const text = labels.map(recordText);
-  return h('span.pr-badge', { title: text.join(' · '), 'aria-label': `Personal record: ${text.join(', ')}` }, '🏆');
+  const current = !latest || labels.some((l) => latest.get(l.kind) === workoutId);
+  const label = `${current ? 'Personal record' : 'Earlier personal record (since beaten)'}: ${text.join(', ')}`;
+  return current
+    ? h('span.pr-badge.current', { title: text.join(' · '), 'aria-label': label }, '🏆')
+    : h('span.pr-badge.beaten', { title: `${text.join(' · ')} (beaten since)`, 'aria-label': label, role: 'img' }, icon('trophy', { size: 16 }));
 }
 
 /** One workout entry row: tap to edit, trash to delete (with Undo). */
-function entryRow(w, st, records, { showName = true } = {}) {
+function entryRow(w, st, records, { showName = true, latest = null } = {}) {
   const ex = exerciseById(st, w.exerciseId);
   const summary = workoutSummary(w, ex, st.settings);
   const pop = ctx.anim.has('w-' + w.id);
@@ -44,7 +50,7 @@ function entryRow(w, st, records, { showName = true } = {}) {
     h('button.wo-main', { type: 'button', onclick: () => openWorkoutForm(w), 'aria-label': `Edit ${ex?.name || 'workout'}: ${summary}` },
       h('span.wo-icon', { 'aria-hidden': 'true' }, typeIcon(ex)),
       h('span.wo-text',
-        h('span.wo-title', showName ? ex?.name || 'Workout' : dayLabel(w.date), prBadge(records.get(w.id))),
+        h('span.wo-title', showName ? ex?.name || 'Workout' : dayLabel(w.date), prBadge(records.get(w.id), w.id, latest)),
         h('span.wo-summary', summary),
         w.note ? h('span.wo-note', w.note) : null)),
     iconBtn('trash', `Delete ${ex?.name || 'workout'} on ${fmtDateShort(w.date)}`, () => deleteWorkout(w.id), 'wo-del'));
@@ -52,57 +58,100 @@ function entryRow(w, st, records, { showName = true } = {}) {
   return li;
 }
 
-// ---------------- Strength progress table ----------------
+// ---------------- PRs card (Stats › Workouts) ----------------
 const uiKey = () => 'dailyTracker:ui:' + (getActiveProfile()?.id || '');
 function uiPrefs() { try { return JSON.parse(localStorage.getItem(uiKey()) || '{}'); } catch { return {}; } }
 export function setUiPref(patch) { try { localStorage.setItem(uiKey(), JSON.stringify({ ...uiPrefs(), ...patch })); } catch { /* per-device convenience only */ } }
 
-/** The tracked strength bests that make the progress table's columns: 1RM first, then each sets × reps best (#105). */
-export const progressSpecs = (st) => strengthSpecs(recordPrefs(st).strength);
+/** The strength columns of the PRs table (#115): each tracked sets × reps best first (by sets, then reps), the 1-rep max last. */
+export const progressSpecs = (st) => { const all = strengthSpecs(recordPrefs(st).strength); return [...all.filter((b) => b.id !== '1rm'), ...all.filter((b) => b.id === '1rm')]; };
 
-/** Rows for every non-archived strength exercise, from computeRecords (one source of truth): `bests` follows `progressSpecs`. */
+const lastDate = (st, id) => st.workouts.reduce((m, w) => (w.exerciseId === id && w.date > m ? w.date : m), '');
+/** Exercises in the saved PRs order (`settings.exerciseOrder`, synced); exercises not in it follow, most recently trained first. */
+export function orderedExercises(st, list) {
+  const pos = new Map((st.settings.exerciseOrder || []).map((id, i) => [id, i]));
+  const rest = list.filter((e) => !pos.has(e.id)).sort((a, b) => lastDate(st, b.id).localeCompare(lastDate(st, a.id)) || a.name.localeCompare(b.name));
+  return [...list.filter((e) => pos.has(e.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id)), ...rest];
+}
+
+/** Rows for every non-archived strength exercise with entries, from computeRecords (one source of truth): `bests` follows `progressSpecs`. */
 export function strengthProgress(st) {
-  return st.exercises.filter((e) => !e.archived && (e.type || 'strength') === 'strength').map((ex) => {
+  const specs = progressSpecs(st);
+  return orderedExercises(st, st.exercises.filter((e) => !e.archived && (e.type || 'strength') === 'strength' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => {
     const { summary, list } = computeRecords(st, ex.id);
-    return { ex, bests: summary.bests.map((b) => b.best), last: list.length ? list[list.length - 1].date : '' };
+    return { ex, bests: specs.map((sp) => summary.bests.find((b) => b.id === sp.id)?.best ?? null), last: list.length ? list[list.length - 1].date : '' };
   });
 }
 
-/** Collapsible "Progress" card: Exercise · 1RM (if tracked) · each tracked sets × reps best (remembered per profile). Scrolls sideways when wide. */
+/** The categories that have at least one entry, in the usual order (#114: a category without entries appears nowhere). */
+export function usedTypes(st) {
+  const have = new Set(st.workouts.map((w) => exerciseById(st, w.exerciseId)?.type || 'strength'));
+  return TYPE_OPTIONS.map((o) => o.value).filter((t) => have.has(t));
+}
+
+function saveOrder(st, visibleIds) {
+  // The visible rows' new order replaces their places in the full order (the other categories keep theirs).
+  const all = orderedExercises(st, st.exercises.filter((e) => !e.archived)).map((e) => e.id);
+  const slots = all.map((id, i) => (visibleIds.includes(id) ? i : -1)).filter((i) => i >= 0);
+  const next = [...all];
+  slots.forEach((slot, n) => { next[slot] = visibleIds[n]; });
+  update((s2) => { s2.settings.exerciseOrder = next; });
+}
+
+/** Rows that can be dragged (touch or mouse by the grip, or ↑/↓ on the focused grip). */
+function draggableRows(st, rows, cells) {
+  const body = h('tbody', rows.map((r) => h('tr', { dataset: { id: r.ex.id }, onclick: (e) => { if (!e.target.closest('a, .drag-handle')) ctx.go('exercise/' + r.ex.id); } },
+    h('th', { scope: 'row' }, h('div.pt-name', h('button.drag-handle.pt-grip', { type: 'button', 'aria-label': `Reorder ${r.ex.name}: arrow keys move it up or down`, title: 'Drag to reorder' }, icon('grip', { size: 16 })),
+      h('a', { href: '#exercise/' + encodeURIComponent(r.ex.id) }, r.ex.name))), cells(r))));
+  makeSortable(body, { onReorder: (ids) => saveOrder(getState(), ids) });
+  return body;
+}
+
+/** Collapsible "PRs" card: Strength · Bodyweight · Cardio tabs (only those with data), exercises can be reordered. */
 function progressCard(st) {
   const prefs = uiPrefs();
   const open = prefs.progressOpen !== false;
-  const sort = prefs.progressSort === 'az' ? 'az' : 'recent';
   const unit = weightLabel(st.settings.weightUnit);
   const head = h('button.collapse-btn.progress-head', {
     type: 'button', 'aria-expanded': String(open), 'aria-controls': 'progress-body',
     onclick: () => { setUiPref({ progressOpen: !open }); ctx.rerender(); },
-  }, icon('dumbbell', { size: 16 }), 'Progress', h('span.chev', icon('chevronDown', { size: 16 })));
+  }, icon('trophy', { size: 16 }), 'PRs', h('span.chev', icon('chevronDown', { size: 16 })));
   const card = h('section.card.progress-table-card', { id: 'progress-card' }, head);
   if (!open) return card;
-  const rows = strengthProgress(st);
-  const specs = progressSpecs(st);
-  if (!rows.length) { card.append(h('p.hint-line', { id: 'progress-body' }, 'Log a strength exercise to see your progress.')); return card; }
-  rows.sort(sort === 'az' ? (a, b) => a.ex.name.localeCompare(b.ex.name) : (a, b) => b.last.localeCompare(a.last) || a.ex.name.localeCompare(b.ex.name));
+  const types = usedTypes(st);
+  if (!types.length) { card.append(h('p.hint-line', { id: 'progress-body' }, 'Log a workout to see your records.')); return card; }
+  const tab = types.includes(ctx.ui.prTab) ? ctx.ui.prTab : types[0];
+  const body = h('div', { id: 'progress-body' });
+  card.append(body);
+  body.append(tabs(types.map((t) => ({ value: t, label: TYPE_NAME[t] })), tab, (v) => { ctx.ui.prTab = v; ctx.rerender(); }, { label: 'Record type', idPrefix: 'pr' }));
+  const panel = h('div', { id: 'pr-panel', role: 'tabpanel', 'aria-labelledby': 'pr-' + tab });
+  body.append(panel);
   // Number + unit never split ("106.5 kg"); the date below may wrap instead.
-  const cell = (r) => (r ? h('td', h('span.pt-val', h('b', trimNum(r.v, 1)), h('small', ` ${unit}`)), r.date ? h('span.pt-date', fmtDateShort(r.date)) : null) : h('td.muted', '—'));
-  const table = h('table.progress-table', { style: { minWidth: `${130 + 84 * specs.length}px` } },
-    h('caption.sr-only', `Strength progress in ${unit}, sorted ${sort === 'az' ? 'A to Z' : 'by most recently trained'}`),
-    h('thead', h('tr', h('th', { scope: 'col' }, 'Exercise'), specs.map((b) => h('th', { scope: 'col' }, b.id === '1rm' ? '1RM' : `Best ${b.sets}×${b.reps}`)))),
-    // The name is a real link (keyboard/screen readers); the whole row is also tappable.
-    h('tbody', rows.map((r) => h('tr', { onclick: (e) => { if (!e.target.closest('a')) ctx.go('exercise/' + r.ex.id); } },
-      h('th', { scope: 'row' }, h('a', { href: '#exercise/' + encodeURIComponent(r.ex.id) }, r.ex.name)), r.bests.map(cell)))));
-  card.append(h('div', { id: 'progress-body' },
-    h('div.pt-sort', segmented([{ value: 'recent', label: 'Recent' }, { value: 'az', label: 'A–Z' }], sort, (v) => { setUiPref({ progressSort: v }); ctx.rerender(); }, { label: 'Sort exercises', small: true })),
-    specs.length ? h('div.pt-scroll.no-swipe', table) : h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.')));
+  const cell = (r, fmtV) => (r ? h('td', h('span.pt-val', fmtV(r)), r.date ? h('span.pt-date', fmtDateShort(r.date)) : null) : h('td.muted', '—'));
+  const wt = (r) => [h('b', trimNum(r.v, 1)), h('small', ` ${unit}`)];
+  const table = (cap, heads, bodyEl, cols) => h('div.pt-scroll.no-swipe', h('table.progress-table', { dataset: { tab }, style: { minWidth: `${130 + 84 * cols}px` } },
+    h('caption.sr-only', cap), h('thead', h('tr', h('th', { scope: 'col' }, 'Exercise'), heads.map((t) => h('th', { scope: 'col' }, t)))), bodyEl));
+  if (tab === 'strength') {
+    const rows = strengthProgress(st);
+    const specs = progressSpecs(st);
+    panel.append(specs.length
+      ? table(`Strength records in ${unit}; drag an exercise to reorder`, specs.map((b) => (b.id === '1rm' ? '1RM' : `Best ${b.sets}×${b.reps}`)), draggableRows(st, rows, (r) => r.bests.map((b) => cell(b, wt))), specs.length)
+      : h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.'));
+  } else if (tab === 'bodyweight') {
+    const rows = orderedExercises(st, st.exercises.filter((e) => !e.archived && e.type === 'bodyweight' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => ({ ex, sum: computeRecords(st, ex.id).summary }));
+    const per = (k) => (r) => cell(r.sum[k] ? { v: r.sum[k].v, date: k === 'day' ? r.sum[k].date : null } : null, (x) => [h('b', String(x.v)), h('small', ' reps')]);
+    const cols = [['Day', 'day'], ['Week', 'week'], ['Month', 'month'], ['Year', 'year']];
+    panel.append(table('Bodyweight records; drag an exercise to reorder', [...cols.map((c) => `Most in a ${c[0].toLowerCase()}`), 'Longest hold'],
+      draggableRows(st, rows, (r) => [...cols.map((c) => per(c[1])(r)), cell(r.sum.hold ? { v: r.sum.hold.v, date: r.sum.hold.date } : null, (x) => h('b', fmtClock(x.v)))]), 5));
+  } else {
+    const rows = orderedExercises(st, st.exercises.filter((e) => !e.archived && e.type === 'cardio' && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => ({ ex, sum: computeRecords(st, ex.id).summary }));
+    const dists = recordPrefs(st).distances;
+    panel.append(dists.length
+      ? table('Fastest times by distance; drag an exercise to reorder', dists.map((km) => distanceName(km, st.settings.distanceUnit)),
+        draggableRows(st, rows, (r) => dists.map((km) => { const b = r.sum.distances[distKind(km)]; return cell(b ? { v: b.time, date: b.date } : null, (x) => h('b', fmtClock(x.v))); })), dists.length)
+      : h('p.muted.small', 'No cardio distances are being tracked. Add some in Settings › Workouts.'));
+  }
   return card;
-}
-
-function matchesFilter(w, f, st) {
-  if (f === 'all') return true;
-  const ex = exerciseById(st, w.exerciseId);
-  if (f in TYPE_NAME) return (ex?.type || 'strength') === f;
-  return f === 'ex:' + w.exerciseId;
 }
 
 /** Progress chart for one exercise (exercise chips on top, records marked on the line). */
@@ -155,13 +204,26 @@ export function workoutStatsPanel(st) {
         ps.cardio ? h('span.split-c', { style: { width: pct(ps.cardio) + '%' } }) : null),
       h('div.split-legend', h('span', h('i.lg-s'), `Strength ${ps.strength}`), h('span', h('i.lg-b'), `Bodyweight ${ps.bodyweight}`), h('span', h('i.lg-c'), `Cardio ${ps.cardio}`))));
   }
-  const prs = recentRecords(st, 5);
-  if (prs.length) {
-    out.push(h('div.card.stats-card', h('div.section-head', h('h2.section-title', '🏆 Recent records')),
-      h('ul.pr-list', prs.map(({ w, ex, labels }) => h('li', h('a.pr-item', { href: '#exercise/' + encodeURIComponent(ex.id) },
-        h('b', ex.name), h('span', labels.map(recordText).join(' · ')), h('small', fmtDateShort(w.date))))))));
-  }
   return out;
+}
+
+const agoText = (date, today = todayKey()) => {
+  const d = diffDays(date, today);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? `${d} days ago` : fmtDateShort(date);
+};
+
+/** One exercise tile: type icon, name, the last session ("235 lbs · 3×5 · 2 days ago") and a trophy when that session set a current record. */
+function exerciseTile(ex, st) {
+  const { list, records, latest } = computeRecords(st, ex.id);
+  const last = list[list.length - 1];
+  const hasPr = !!last && (records.get(last.id) || []).some((r) => latest.get(r.kind) === last.id);
+  const summary = last ? workoutSummary(last, ex, st.settings) : '';
+  const tile = h('a.ex-tile', { href: '#exercise/' + encodeURIComponent(ex.id), dataset: { id: ex.id }, 'aria-label': `${ex.name}${last ? `: ${summary}, ${agoText(last.date)}` : ''}${hasPr ? ', new personal record' : ''}` },
+    h('span.ex-tile-top', h('span.wo-icon', { 'aria-hidden': 'true' }, typeIcon(ex)), hasPr ? h('span.ex-tile-pr', { title: 'Latest session set a personal record', 'aria-hidden': 'true' }, '🏆') : null),
+    h('span.ex-tile-name', ex.name + (ex.archived ? ' (archived)' : '')),
+    h('span.ex-tile-last', last ? [summary, h('span.ex-tile-ago', ` · ${agoText(last.date)}`)] : 'No sessions yet'));
+  attachMenu(tile, () => exerciseMenu(ex.id), tile);
+  return tile;
 }
 
 export function renderWorkouts() {
@@ -180,41 +242,19 @@ export function renderWorkouts() {
     return root;
   }
 
-  // Filter: All / Strength / Cardio / one exercise
+  // Category tabs (#114): All + the categories that have entries; they wrap to further rows of equal width.
+  const types = usedTypes(st);
   let f = ctx.ui.workoutFilter || 'all';
-  if (f.startsWith('ex:') && !exerciseById(st, f.slice(3))) f = ctx.ui.workoutFilter = 'all';
+  if (f !== 'all' && !types.includes(f)) f = ctx.ui.workoutFilter = 'all';
+  const bar = tabs([{ value: 'all', label: 'All' }, ...types.map((t) => ({ value: t, label: TYPE_NAME[t] }))], f,
+    (v) => { ctx.ui.workoutFilter = v; ctx.rerender(); }, { label: 'Exercise category', idPrefix: 'wo-cat' });
+  bar.classList.add('cat-tabs');
   const used = new Set(st.workouts.map((w) => w.exerciseId));
-  const exChips = st.exercises.filter((e) => used.has(e.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const chip = (value, label, ic = null) => h('button.chip.filter-chip', {
-    type: 'button', 'aria-pressed': String(f === value),
-    onclick: () => { ctx.ui.workoutFilter = value; ctx.ui.workoutDays = 30; ctx.rerender(); },
-  }, ic, label);
-  body.append(h('div.wo-filters', { role: 'group', 'aria-label': 'Filter workouts' },
-    h('div.filter-wrap', chip('all', 'All'), ...TYPE_OPTIONS.map((o) => chip(o.value, o.label, icon(o.icon, { size: 14 })))),
-    exChips.length ? h('div.filter-row.ex-filter-row.no-swipe', exChips.map((e) => { const c = chip('ex:' + e.id, e.name); attachMenu(c, () => exerciseMenu(e.id), c); return c; })) : null));
-
-  if (f.startsWith('ex:')) {
-    const ex = exerciseById(st, f.slice(3));
-    body.append(h('a.card.ex-link', { href: '#exercise/' + encodeURIComponent(ex.id) },
-      h('span', typeIcon(ex)), h('span.ex-link-text', h('b', ex.name), h('small', 'Records, totals and progress chart')), icon('chevronRight', { size: 18 })));
-  }
-
-  const records = allRecords(st);
-  const list = st.workouts.filter((w) => matchesFilter(w, f, st))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
-  const days = [...new Set(list.map((w) => w.date))];
-  const shownDays = days.slice(0, ctx.ui.workoutDays || 30);
-  if (!list.length) body.append(h('p.hint-line', 'No workouts match this filter.'));
-  for (const d of shownDays) {
-    const items = list.filter((w) => w.date === d);
-    const names = [...new Set(items.map((w) => exerciseById(st, w.exerciseId)?.name || 'Workout'))];
-    body.append(h('section.section.wo-day',
-      h('h2.wo-day-head', h('b', relativeLabel(d) === 'Today' || relativeLabel(d) === 'Yesterday' ? `${relativeLabel(d)}, ${fmtDateShort(d)}` : dayLabel(d)), h('span', ` · ${names.join(', ')}`)),
-      h('ul.wo-list', items.map((w) => entryRow(w, st, records)))));
-  }
-  if (days.length > shownDays.length) {
-    body.append(h('button.btn.secondary.block', { type: 'button', onclick: () => { ctx.ui.workoutDays = (ctx.ui.workoutDays || 30) + 30; ctx.rerender(); } }, 'Show older workouts'));
-  }
+  const lastOf = new Map();
+  for (const w of st.workouts) { const k = w.date + String(w.createdAt).padStart(15, '0'); if (!lastOf.has(w.exerciseId) || k > lastOf.get(w.exerciseId)) lastOf.set(w.exerciseId, k); }
+  const list = st.exercises.filter((e) => used.has(e.id) && (f === 'all' || (e.type || 'strength') === f))
+    .sort((a, b) => lastOf.get(b.id).localeCompare(lastOf.get(a.id)) || a.name.localeCompare(b.name));
+  body.append(bar, h('div.ex-grid', { id: 'wo-cat-panel', role: 'tabpanel', 'aria-labelledby': 'wo-cat-' + f }, list.map((e) => exerciseTile(e, st))));
   return root;
 }
 
@@ -232,7 +272,7 @@ export function renderExercise(id) {
     return root;
   }
   const s = st.settings;
-  const { summary, records, list } = computeRecords(st, id);
+  const { summary, records, list, latest } = computeRecords(st, id);
   const tot = exerciseTotals(st, id);
   root.append(appHeader({
     cls: 'detail',
@@ -240,12 +280,23 @@ export function renderExercise(id) {
     title: ex.name + (ex.archived ? ' (archived)' : ''),
     actions: [iconBtn('edit', `Edit ${ex.name}`, () => openExerciseEditor(ex))],
   }));
-  root.append(h('button.btn.primary.block.log-btn', { type: 'button', onclick: () => openWorkoutForm(null, { exerciseId: id }) }, icon('plus', { size: 20 }), `Log ${ex.name}`));
+  // #119: strength exercises split into Start (the full-screen workout) and Log; the other types keep only Log.
+  const logBtn = (cls) => h(`button.btn.${cls}.block.log-btn`, { type: 'button', id: 'log-btn', onclick: () => openWorkoutForm(null, { exerciseId: id }) }, icon(cls === 'primary' ? 'plus' : 'edit', { size: 20 }), `Log ${ex.name}`);
+  root.append(ex.type === 'strength' || !ex.type
+    ? h('div.log-split',
+      h('button.btn.primary.block.log-btn.start-btn', { type: 'button', id: 'start-btn', onclick: () => openStartPicker({ exerciseId: id }) }, icon('play', { size: 20 }), `Start ${ex.name}`),
+      logBtn('secondary'))
+    : logBtn('primary'));
 
   if (!list.length) {
     root.append(h('section.card', emptyState({ cardio: '🏃', bodyweight: '🤸' }[ex.type] || '🏋️', 'No history yet', 'Log this exercise to see records and progress.')));
     return root;
   }
+
+  // The most recent workout first (#114), then records, totals and the chart; the older ones are the "Workout history" below.
+  const newest = list[list.length - 1];
+  root.append(h('section.section.latest-workout', h('div.section-head', h('h2.section-title', 'Latest workout')),
+    h('ul.wo-list', entryRow(newest, st, records, { showName: false, latest }))));
 
   // Personal records
   root.append(recordsCard(ex, summary, s));
@@ -279,9 +330,11 @@ export function renderExercise(id) {
     h('table.sr-only', h('caption', cur.label), h('tbody', cur.points.map((p) => h('tr', h('th', { scope: 'row' }, fmtDateShort(p.date)), h('td', cur.fmt(p.v))))))));
 
   // History
-  const recs = new Map([...records]);
-  root.append(h('section.section', h('div.section-head', h('h2.section-title', 'History')),
-    h('ul.wo-list', [...list].reverse().map((w) => entryRow(w, st, recs, { showName: false })))));
+  const older = [...list].reverse().slice(1);
+  if (older.length) {
+    root.append(h('section.section.wo-history', h('div.section-head', h('h2.section-title', 'Workout history')),
+      h('ul.wo-list', older.map((w) => entryRow(w, st, records, { showName: false, latest })))));
+  }
   return root;
 }
 
