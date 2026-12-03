@@ -46,9 +46,9 @@ export async function rateLimit(env, key, limit, now) {
   const count = await rateBump(env, key, now);
   if (count > limit) throw new HttpError(429, 'Too many requests, try again later');
 }
-/** Count one hit for `key` and return the hour's count (no check). */
+/** Count one hit for `key` and return the window's count (no check). Windows are an hour, or a UTC day (key prefix 'd:'). */
 export async function rateBump(env, key, now) {
-  const win = Math.floor(now / 3600000);
+  const win = Math.floor(now / (key.startsWith('d:') ? 86400000 : 3600000));
   const row = await env.DB.prepare(
     `INSERT INTO rate (key, win, count) VALUES (?1, ?2, 1)
      ON CONFLICT(key) DO UPDATE SET count = CASE WHEN rate.win = ?2 THEN rate.count + 1 ELSE 1 END, win = ?2
@@ -58,6 +58,7 @@ export async function rateBump(env, key, now) {
 }
 /** 429 if `key` already has `limit` hits this hour (does not count a hit). */
 export async function rateCheck(env, key, limit, now) {
-  const row = await env.DB.prepare('SELECT count FROM rate WHERE key = ?1 AND win = ?2').bind(key, Math.floor(now / 3600000)).first();
+  const win = Math.floor(now / (key.startsWith('d:') ? 86400000 : 3600000));
+  const row = await env.DB.prepare('SELECT count FROM rate WHERE key = ?1 AND win = ?2').bind(key, win).first();
   if (row && row.count >= limit) throw new HttpError(429, 'Too many attempts, try again later');
 }

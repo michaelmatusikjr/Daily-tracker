@@ -32,7 +32,7 @@ async function send(method, path, { body, key, invite, token, ip = freshIp() } =
   return { status: r.status, body: await r.json() };
 }
 let n = 0;
-const newUser = () => ({ username: `pal${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), deviceName: 'iPhone' });
+const newUser = () => ({ username: `pal${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), deviceName: 'iPhone' });
 async function makeFriend() {
   const inv = (await send('POST', '/api/invites', { key: KEY, body: { name: 'Sam' } })).body;
   const u = newUser();
@@ -54,6 +54,7 @@ test('friends list and detail are owner-only and show only invited accounts', as
   assert.ok(!l.body.friends.some((x) => x.id === me.accountId), 'the owner\'s own account is not a friend');
   const row = l.body.friends.find((x) => x.id === f.accountId);
   assert.equal(row.inactive, false);
+  assert.equal(row.kdf, 2, '1.8.0: Security update done (a new account is made switched)');
   assert.ok(!JSON.stringify(row).includes('hash') && !JSON.stringify(row).includes('wrapped'));
   // 60 days without a sync: inactive
   await db.prepare('UPDATE accounts SET updated_at = ?2 WHERE id = ?1').bind(f.accountId, l.body.now - 61 * 86400000).run();
@@ -95,9 +96,11 @@ test('delete removes every row of the friend, keeps the invite as history and le
   await db.prepare('INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, tz, created_at, updated_at, last_seen, account_id) VALUES (\'devA\', \'h\', \'e\', \'p\', \'a\', \'UTC\', 1, 1, 1, ?1)').bind(aid).run();
   await db.prepare('INSERT INTO rules (device_id, rule_id, def) VALUES (\'devA\', \'r\', \'{}\')').run();
   await db.prepare('INSERT INTO fired (device_id, rule_id, date, at) VALUES (\'devA\', \'r\', \'2026-01-01\', 1)').run();
+  await db.prepare('INSERT INTO username_history (username, account_id, retired_at) VALUES (?1, ?2, 1)').bind('old-' + f.username, aid).run();
+  await db.prepare("INSERT INTO links (id, account_id, commitment, secret_hash, device_name, state, created_at, expires_at) VALUES (?1, ?2, 'c', 's', 'd', 'pending', 1, 9999999999999)").bind(rnd(16), aid).run();
   const r = await send('DELETE', `/api/invites/friends/${aid}`, { key: KEY });
   assert.equal(r.status, 200);
-  for (const t of ['records', 'files', 'file_chunks', 'file_uploads', 'passkeys', 'sessions', 'devices']) {
+  for (const t of ['records', 'files', 'file_chunks', 'file_uploads', 'passkeys', 'sessions', 'devices', 'username_history', 'links']) {
     assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE account_id = ?1`).bind(aid).first()).n, 0, t);
   }
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM rules WHERE device_id = \'devA\'').first()).n, 0);

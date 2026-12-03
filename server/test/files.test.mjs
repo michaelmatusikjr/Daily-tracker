@@ -50,7 +50,7 @@ async function call(method, path, { body, raw, token, origin = ORIGIN, headers =
 }
 let userN = 0;
 async function account() {
-  const u = { username: `files${++userN}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), deviceName: 'iPhone' };
+  const u = { username: `files${++userN}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), deviceName: 'iPhone' };
   const r = await call('POST', '/api/account/create', { body: u, headers: { 'X-Register-Key': REGISTER_KEY } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return r.body;
@@ -285,7 +285,7 @@ test('rate limit: downloads per account per hour', async () => {
 });
 
 test('account delete with the right password removes files, uploads and chunks', async () => {
-  const u = { username: `filesdel${++userN}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), deviceName: 'iPhone' };
+  const u = { username: `filesdel${++userN}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), deviceName: 'iPhone' };
   const a = (await call('POST', '/api/account/create', { body: u, headers: { 'X-Register-Key': REGISTER_KEY } })).body;
   assert.equal((await upload(a.token, rnd(32), chars(CHUNK + 10))).status, 200);
   assert.equal((await call('POST', '/api/files/upload', { token: a.token, body: { fid: rnd(32), size: 100 } })).status, 200);

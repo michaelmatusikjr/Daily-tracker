@@ -6,7 +6,7 @@
 // immutable (an fid always means the same photo). Their size counts in accounts.bytes (the same
 // 200 MB limit as records). Abandoned uploads are purged after a day (purgeFiles, daily cron).
 import { HttpError, json, readObject, readBytes, rateLimit, randomId } from './util.js';
-import { authSession } from './account.js';
+import { authSession, syncGate } from './account.js';
 import { SYNC_LIMITS } from './sync.js';
 
 export const FILE_LIMITS = {
@@ -43,6 +43,7 @@ export async function filesRoute(request, env, now, path, url) {
   const ok = (data) => json({ ...data, now });
   if (!path.startsWith('/api/files/')) return null;
   const { account } = await authSession(request, env, now);
+  syncGate(account, now); // sync pause after the 7 days of "Not now" (SYNC.md › The one-time switch)
   const aid = account.id;
   const rest = path.slice('/api/files/'.length).split('/');
 

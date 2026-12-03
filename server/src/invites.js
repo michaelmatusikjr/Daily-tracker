@@ -63,6 +63,8 @@ const friendRow = (a, now) => ({
   id: a.id, username: a.username, createdAt: a.created_at, lastSync: a.updated_at,
   bytes: a.bytes, records: a.records, active: now - a.updated_at < INACTIVE_AFTER_MS,
   inactive: now - a.updated_at >= INACTIVE_AFTER_MS, daysSinceSync: Math.max(0, Math.floor((now - a.updated_at) / 86400000)),
+  // 1.8.0: 2 = the one-time Security update is done, 1 = not yet (the owner's Friends list shows it).
+  kdf: a.kdf ?? 1,
 });
 
 // Revoked wins (a used invite can be revoked too: it only changes the list, the friend's account is untouched); usedAt/username stay.
@@ -90,14 +92,14 @@ export async function invitesRoute(request, env, now, path, ip) {
   // register key) is never listed and can never be deleted here.
   if (path === '/api/invites/friends' && M === 'GET') {
     await requireOwner(request, env, now, ip);
-    const { results } = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
+    const { results } = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records, kdf FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
     return ok({ friends: results.map((a) => friendRow(a, now)), inactiveAfterDays: 60 });
   }
   const fm = /^\/api\/invites\/friends\/([A-Za-z0-9_-]{22})$/.exec(path);
   if (fm && (M === 'GET' || M === 'DELETE')) {
     await requireOwner(request, env, now, ip);
     const aid = fm[1];
-    const a = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records, invited FROM accounts WHERE id = ?1').bind(aid).first();
+    const a = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records, invited, kdf FROM accounts WHERE id = ?1').bind(aid).first();
     if (!a) throw new HttpError(404, 'No such account');
     if (!a.invited) throw new HttpError(403, 'This is not a friend’s account: the owner’s own account can’t be removed here', { code: 'NOT_A_FRIEND' });
     if (M === 'GET') {

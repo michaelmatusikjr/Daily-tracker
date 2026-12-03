@@ -6,6 +6,7 @@ import { b64urlDecode } from './b64.js';
 import { HttpError, json, err, readJson, sha256Hex, timingSafeEqual, randomId, isStr, rateLimit } from './util.js';
 import { accountRoute, authSession, purgeAccounts } from './account.js';
 import { syncRoute } from './sync.js';
+import { linkRoute } from './link.js';
 import { invitesRoute } from './invites.js';
 import { filesRoute, purgeFiles } from './files.js';
 import { importVapidKeys, sendPush } from './webpush.js';
@@ -146,7 +147,7 @@ async function authDevice(request, env) {
 
 // ---------- Routes ----------
 /** Paths of the account/sync API, whose responses (errors too) include the server time `now`. */
-const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || /^\/api\/(account|passkey|sync|files|invites|google)\//.test(path);
+const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || /^\/api\/(account|passkey|sync|files|invites|google|link)\//.test(path);
 
 async function route(request, env, now) {
   const url = new URL(request.url);
@@ -160,6 +161,7 @@ async function route(request, env, now) {
     const res = path.startsWith('/api/sync/') ? await syncRoute(request, env, now, path, url)
       : path.startsWith('/api/files/') ? await filesRoute(request, env, now, path, url)
       : path.startsWith('/api/invites') ? await invitesRoute(request, env, now, path, ip)
+      : path.startsWith('/api/link/') ? await linkRoute(request, env, now, path, ip)
       : await accountRoute(request, env, now, path, ip);
     if (res) return res;
     throw new HttpError(404, 'Not found');
@@ -291,6 +293,8 @@ export async function health(env, now = Date.now()) {
     ok: vapidPublic && vapidPrivate && !!env.REGISTER_KEY && db && cronOk,
     time: now, vapidPublic, vapidPublicKey: vapidPublic ? env.VAPID_PUBLIC_KEY : null, vapidPrivate,
     registerKey: !!env.REGISTER_KEY, db, lastCronAt, lastCronError: meta.lastCronError || null,
+    // 2: server 1.8.0's account API (salt lookup, random salts, Security update, rename, device approval; SYNC.md).
+    accountApi: 2,
   };
 }
 
@@ -384,7 +388,9 @@ export async function purge(env, now = Date.now()) {
     env.DB.prepare('DELETE FROM rules WHERE device_id IN (SELECT id FROM devices WHERE last_seen < ?1)').bind(stale),
     env.DB.prepare('DELETE FROM fired WHERE device_id IN (SELECT id FROM devices WHERE last_seen < ?1)').bind(stale),
     env.DB.prepare('DELETE FROM devices WHERE last_seen < ?1').bind(stale),
-    env.DB.prepare('DELETE FROM rate WHERE win < ?1').bind(Math.floor(now / 3600000) - 2),
+    // Hourly windows go after 2 hours; daily ones (key prefix 'd:', e.g. renames) after 2 days.
+    env.DB.prepare("DELETE FROM rate WHERE win < ?1 AND key NOT LIKE 'd:%'").bind(Math.floor(now / 3600000) - 2),
+    env.DB.prepare("DELETE FROM rate WHERE win < ?1 AND key LIKE 'd:%'").bind(Math.floor(now / 86400000) - 2),
   ]);
   // Its own try/catch: an older database without the invites table must not fail the whole purge.
   try { await env.DB.prepare('DELETE FROM invites WHERE used_at IS NULL AND (revoked = 1 OR expires_at < ?1)').bind(now - 90 * 86400000).run(); } catch (e) { console.error('invites purge failed', e?.message); }
