@@ -5,8 +5,8 @@ import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs } from './workouts.js';
 
-export const APP_VERSION = '1.31.1';
-export const SCHEMA_VERSION = 15;
+export const APP_VERSION = '1.32.0';
+export const SCHEMA_VERSION = 16;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 let lastDropped = 0; // set by normalize(): how many extra linked habits the 1.24.0 → 1.25.0 conversion dropped
@@ -234,6 +234,9 @@ const migrations = {
   // successful), #115 `settings.exerciseOrder`, #117 half marathon / marathon leave `workoutRecords.distances` (normalize() drops them).
   // Nothing to convert; the bump makes older apps (which would drop `repsDone` and the order) pause syncing instead.
   14: (data) => data,
+  // v15 → v16 (1.32.0): #129 task priority is gone, including the stored value (normTask never copies it, so imports and synced
+  // records from older versions drop it too). Older apps would keep showing it, so the bump makes them pause syncing.
+  15: (data) => (Array.isArray(data.tasks) ? { ...data, tasks: data.tasks.map((t) => { if (!isObj(t) || !('priority' in t)) return t; const { priority, ...rest } = t; return rest; }) } : data),
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -276,7 +279,6 @@ function normTask(t, i) {
     date: isValidKey(t.date) ? t.date : todayKey(),
     time: TIME_RE.test(t.time) ? t.time : null,
     duration: Number.isFinite(t.duration) && t.duration > 0 ? Math.min(t.duration, 1440) : null,
-    priority: [0, 1, 2, 3].includes(t.priority) ? t.priority : 0,
     category: typeof t.category === 'string' ? t.category : null,
     reminder: Number.isFinite(t.reminder) && t.reminder >= 0 ? t.reminder : null,
     // Reminder time for an Anytime task ('HH:MM' on its day). Only meaningful when there is no start time.
@@ -482,6 +484,8 @@ function normHabit(hb, i) {
     ...(normBible(hb.bible) ? { bible: normBible(hb.bible) } : {}),
     // Ended reading-plan runs (#101), oldest first.
     ...(() => { const l = normBibleHistory(hb.bibleHistory, normBible(hb.bible)?.run); return l.length ? { bibleHistory: l } : {}; })(),
+    // Offer a reading plan the first time this Bible-like habit is completed (#124); cleared after that. Optional, so no migration.
+    ...(hb.planOffer === true && !normBible(hb.bible) ? { planOffer: true } : {}),
     archived: !!hb.archived,
     order: Number.isFinite(hb.order) ? hb.order : i,
     ...(Number.isFinite(hb.todayOrder) ? { todayOrder: hb.todayOrder } : {}),

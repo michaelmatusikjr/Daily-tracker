@@ -3,7 +3,7 @@
 import { h, iconBtn, onSwipe } from './ui.js';
 import { hasWorkoutOn } from './workouts.js';
 import { attachMenu, dayMenu } from './itemMenu.js';
-import { dayProgress, tasksOn, isTaskDone, PRIORITIES } from './logic.js';
+import { dayProgress, tasksOn, isTaskDone } from './logic.js';
 import { todayKey, addDays, addMonths, startOfWeek, monthStart, daysInMonth, fmtMonthYear, fmtDateLong, weekdayLabels } from './dates.js';
 
 /**
@@ -28,7 +28,7 @@ export function monthGrid(st, m, { selected, onPick, onMonth }) {
     const intensity = k <= today && p.habits.total ? p.habits.pct : 0;
     const dots = tasks.slice(0, 3).map((t) => {
       const cat = t.category && st.categories.find((c) => c.id === t.category);
-      return h(`span.cal-dot${isTaskDone(t, k) ? '.done' : ''}`, { style: { background: cat ? cat.color : t.priority ? PRIORITIES[t.priority].color : 'var(--accent)' } });
+      return h(`span.cal-dot${isTaskDone(t, k) ? '.done' : ''}`, { style: { background: cat ? cat.color : 'var(--accent)' } });
     });
     const label = `${fmtDateLong(k)}. ${tasks.length} task${tasks.length === 1 ? '' : 's'}${p.habits.total ? `, ${p.habits.done} of ${p.habits.total} habits done` : ''}${worked ? ', workout logged' : ''}`;
     const cell = h(`button.cal-day${inMonth ? '' : '.outside'}${k === today ? '.today' : ''}${k === selected ? '.selected' : ''}${p.total && p.pct === 1 && k <= today ? '.perfect' : ''}`, {

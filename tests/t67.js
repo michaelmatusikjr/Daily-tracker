@@ -138,7 +138,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     assert(await p.locator('.ob-firstrun').count() === 0 && await p.locator('.onboarding').count() === 1, 'C8 Skip all goes to the welcome tour');
     const ids = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId);
     const st = await p.evaluate((i) => JSON.parse(localStorage.getItem('dailyTracker:data:' + i)) || {}, ids);
-    assert(!st.settings || (st.settings.weightUnit !== 'kg' && st.settings.weekStart !== 0), 'C9 nothing is changed when skipped');
+    assert(!st.settings || (st.settings.weightUnit !== 'kg' && st.settings.weekStart === 0), 'C9 nothing is changed when skipped, except weeks default to Sunday (1.32.0)');
     await ctx.close();
   }
   {

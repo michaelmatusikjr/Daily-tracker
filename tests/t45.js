@@ -247,7 +247,11 @@ const closeSheets = async (p) => { await p.keyboard.press('Escape'); await p.wai
   await addPhoto(A.p, 'pm', 't3', 'fA3');
   await syncNow(A.p);
   const why = await S(A.p, 'return S.checkRemove();');
-  assert(/photo on this device hasn’t been uploaded yet/.test(why || ''), 'R1 Remove is refused while a photo isn’t uploaded: ' + why);
+  assert(why && why.photos === 1 && why.ids.length === 1 && /1 photo hasn’t synced and will be lost/.test(why.text), 'R1 an un-uploaded photo is a warning (“will be lost”), not a refusal: ' + JSON.stringify(why));
+  const rw = await S(A.p, 'return S.signOut({ remove: true });');
+  assert(rw.ok === false && rw.warn && rw.warn.photos === 1, 'R1b Remove without agreeing to lose it does nothing: ' + JSON.stringify(rw));
+  const rw2 = await S(A.p, 'return S.signOut({ remove: true, lose: ["something-else"] });');
+  assert(rw2.ok === false && rw2.warn && (await syncSt(A.p)).token, 'R1c agreeing to lose a different photo does not cover this one; still signed in');
   await A.ctx.unroute('**/api/files/upload');
   const why2 = await S(A.p, 'return S.checkRemove();');
   assert(why2 === null, 'R2 once it is uploaded, Remove is allowed: ' + why2);
@@ -262,7 +266,7 @@ const closeSheets = async (p) => { await p.keyboard.press('Escape'); await p.wai
   assert(!(await serverFids()).has(fid4), 'Q1 account full: not uploaded');
   assert(/couldn’t be uploaded: your account’s storage is full/.test((await note(A.p)) || ''), 'Q2 Settings › Account says so: ' + (await note(A.p)));
   const why3 = await S(A.p, 'return S.checkRemove();');
-  assert(/storage is full/.test(why3 || ''), 'Q3 Remove explains it: ' + why3);
+  assert(why3 && typeof why3 === 'object' && why3.photos >= 1, 'Q3 a photo that can’t upload (storage full) is in the warning too: ' + JSON.stringify(why3));
   await db.prepare('UPDATE accounts SET bytes = 1000').run();
   await filePass(A.p); await filePass(A.p); // let trailing passes finish before editing their state
   await A.p.evaluate(async () => { const C = await import('./js/syncCrypto.js'); const a = JSON.parse(localStorage.getItem('dailyTracker:sync')).accountId; const st = await C.idb('shadow', 'readonly', (s) => s.get('files:' + a)); st.tries = {}; await C.idb('shadow', 'readwrite', (s) => s.put(st, 'files:' + a)); });
@@ -304,6 +308,25 @@ const closeSheets = async (p) => { await p.keyboard.press('Escape'); await p.wai
     for (let i = 0; i < 20 && await fileSize(G.p, 'fA1') > 0; i++) await sleep(100); // the files are deleted in the background
     assert(await fileSize(G.p, 'fA1') === 0, 'G3 …and the photos are removed from this device');
     await G.p.close(); await G.ctx.close();
+  }
+
+  // ===== Remove anyway (1.32.0): only the photos the warning listed are lost =====
+  {
+    const H = await openApp(browser);
+    await S(H.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
+    await both(H.p);
+    await H.ctx.route('**/api/files/upload', (r) => r.abort());
+    await addPhoto(H.p, 'pm', 't3', 'fH1');
+    await syncNow(H.p);
+    const w = await S(H.p, 'return S.checkRemove();');
+    assert(w && w.photos === 1 && w.ids[0] === 'fH1', 'H1 the warning lists exactly the photo that isn’t uploaded: ' + JSON.stringify(w));
+    const fidH = await fidOf(H.p, 'pm', 'fH1');
+    const r = await S(H.p, 'return S.signOut({ remove: true, lose: a });', w.ids);
+    assert(r.ok === true && !(await profiles(H.p)).some((x) => x.id === 'pm'), 'H2 Remove anyway removes the profiles: ' + JSON.stringify(r));
+    for (let i = 0; i < 20 && await fileSize(H.p, 'fH1') > 0; i++) await sleep(100);
+    assert(await fileSize(H.p, 'fH1') === 0 && !(await serverFids()).has(fidH), 'H3 the unsynced photo is gone from the device and was never uploaded');
+    assert((await serverFids()).has(fid1), 'H4 the account’s own photos are untouched');
+    await H.p.close(); await H.ctx.close();
   }
 
   // ===== Sign out: per-account photo state is cleared; account delete removes every file =====

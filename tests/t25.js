@@ -259,10 +259,6 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
     assert((await count()) === '1 completed' && (await titles())[0] === 'Old done, no timestamp', 'F8 custom range; no timestamp falls back to the due date');
     await p.click('.completed-active button:has-text("Clear filters")'); await p.waitForTimeout(300);
-    await p.click('.completed-filters button:has-text("Priority")'); await p.waitForTimeout(300);
-    await p.check('.sheet .check-row >> nth=3'); await p.waitForTimeout(300); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
-    assert((await count()) === '1 completed', 'F9 priority filter');
-    await p.click('.completed-active button:has-text("Clear filters")'); await p.waitForTimeout(300);
     await p.click('.completed-filters button:has-text("Type")'); await p.waitForTimeout(300);
     await p.click('.sheet .segmented button:has-text("Repeating")'); await p.waitForTimeout(300); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
     assert((await count()) === '3 completed', 'F10 type: repeating');

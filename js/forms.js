@@ -10,7 +10,7 @@ import { saveTask, deleteTask, saveHabit, saveBibleSettings, endBiblePlan } from
 import { looksLikeBibleReading } from './bibleLogic.js';
 import { openBibleSetup, beginBiblePlan, saveOrBegin } from './biblePlan.js';
 import { planById } from './biblePlans.js';
-import { PRIORITIES, taskDefaultReminder } from './logic.js';
+import { taskDefaultReminder } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { openStartOrLog } from './activeWorkout.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
@@ -185,7 +185,6 @@ export function openQuickAdd() {
     if (p.time) chips.push(p.parts.time ? guess('time', 'clock', fmtTime(p.time, fmt)) : chip('clock', fmtTime(p.time, fmt)));
     if (p.duration) chips.push(guess('duration', 'clock', fmtDuration(p.duration)));
     if (!p.time && !p.duration) chips.push(chip('list', 'Anytime', 'muted'));
-    if (p.priority) chips.push(chip('flag', PRIORITIES[p.priority].label, 'prio-' + p.priority));
     if (p.tag) chips.push(chip('tag', p.tag));
     // Offer a restore chip for every guess the full parse found but this one doesn't show.
     for (const key of Object.keys(ignore)) if (full.parts[key] && !p.parts[key]) chips.push(restore(key));
@@ -207,7 +206,7 @@ export function openQuickAdd() {
     const p = parsed();
     const data = {
       title: p.title.slice(0, 200), date: p.date, time: p.time, duration: p.duration,
-      priority: p.priority, category: p.tag ? ensureCategory(p.tag) : null,
+      category: p.tag ? ensureCategory(p.tag) : null,
       // Profile defaults: Anytime → reminder at the default time; timed → at the event time.
       ...taskDefaultReminder(getState(), p.time),
     };
@@ -226,7 +225,7 @@ export function openQuickAdd() {
     input,
     preview,
     titleLine,
-    h('p.field-hint', 'Tap a guessed date or time to keep those words in the title. Understands today, tomorrow, weekdays, “6pm”, “18:00”, “at 9”, “for 30m”, “!!” priority and #tags.'),
+    h('p.field-hint', 'Tap a guessed date or time to keep those words in the title. Understands today, tomorrow, weekdays, “6pm”, “18:00”, “at 9”, “for 30m”, and #tags.'),
     h('div.qa-actions',
       h('button.btn.ghost', {
         type: 'button',
@@ -234,7 +233,7 @@ export function openQuickAdd() {
           const p = parsed();
           sheet.close();
           openTaskForm(null, {
-            title: input.value.trim() ? p.title : '', date: p.date, time: p.time, duration: p.duration, priority: p.priority,
+            title: input.value.trim() ? p.title : '', date: p.date, time: p.time, duration: p.duration,
             category: p.tag ? findCategory(p.tag) : null, newCategory: p.tag && !findCategory(p.tag) ? p.tag : null,
           });
         },
@@ -261,7 +260,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const st = getState();
   const isNew = !task;
   const d = task ? JSON.parse(JSON.stringify(task)) : {
-    title: '', notes: '', date: ctx.ui.date, time: null, duration: null, priority: 0, category: null,
+    title: '', notes: '', date: ctx.ui.date, time: null, duration: null, category: null,
     reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, ...defaults,
   };
   // A new task starts with the profile's default reminder (unless the caller chose one).
@@ -316,10 +315,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     }
     syncTime();
   });
-
-  let priority = d.priority || 0;
-  const prio = segmented(PRIORITIES.map((p) => ({ value: p.v, label: p.label })), priority, (v) => { priority = v; }, { label: 'Priority', small: true });
-  prio.classList.add('prio-seg');
 
   // Categories
   let category = d.category;
@@ -432,7 +427,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     h('div.grid-2', field('Date', date), h('div.field', h('label.field-label', { for: 'task-time' }, 'Start time ', clearTime), time)),
     timeExtras,
     taskNotice.el,
-    groupField('Priority', prio),
     groupField('Category', catWrap),
     field('Repeat', recurSel),
     daysRow, intervalRow,
@@ -452,7 +446,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       duration: duration.value ? Number(duration.value) : null,
       reminder: hasTime && reminder.value !== '' ? Number(reminder.value) : null,
       reminderAt: !hasTime && /^\d{2}:\d{2}$/.test(reminderAt.value) ? reminderAt.value : null,
-      priority, category: category === '__new' ? (pendingCat ? ensureCategory(pendingCat) : null) : category,
+      category: category === '__new' ? (pendingCat ? ensureCategory(pendingCat) : null) : category,
       recur: { type: recur.type, days: recur.days, interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)) },
     };
     data.fixedDay = fixedDay.checked;
@@ -729,6 +723,8 @@ export function openHabitForm(habit) {
     }
     if ((data.target && warnActive()) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     if (!isNew) data.id = habit.id;
+    // A new habit that looks like Bible reading: the reading plan is offered the first time it is completed (#124), not now.
+    if (isNew && looksLikeBibleReading(n)) data.planOffer = true;
     const curBible = isNew ? null : getState().habits.find((x) => x.id === habit.id)?.bible;
     if (keepBible && curBible) { data.bible = curBible; data.goal = { type: 'check', target: 1, unit: '' }; data.targets = undefined; }
     // Remove plan (#101): the plan ends (kept in Past plans with its ticks, with Undo), like "End this plan".
@@ -736,8 +732,6 @@ export function openHabitForm(habit) {
     const savedId = saveHabit(data);
     if (!isNew && keepBible && pendingPlan && !curBible) beginBiblePlan(habit.id, pendingPlan);
     sheet.close();
-    // A new habit that looks like Bible reading: offer a reading plan (#75).
-    if (isNew && looksLikeBibleReading(n)) setTimeout(() => openBibleSetup({ name: n, onSave: (b) => saveBibleSettings(savedId, b) }), 320);
   }
 
   const footer = [h('span'), h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Create habit' : 'Save')];

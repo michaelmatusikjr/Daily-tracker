@@ -424,34 +424,47 @@ async function collect(fc, st, call, alive) {
 }
 
 // ---------- before "Remove from this device" ----------
+/** Attachment ids of the synced profiles' tasks whose photo is on this device (a local read: signOut's final re-check). */
+export async function localPhotoIds() {
+  const refs = await S.photoRefs().catch(() => []);
+  if (!refs.length) return [];
+  let local;
+  try { local = await fileIds(); } catch { return [...new Set(refs.map((r) => r.id))]; }
+  return [...new Set(refs.filter((r) => local.has(r.id)).map((r) => r.id))];
+}
+
 /**
  * Photos of the synced profiles' tasks that are on this device but not confirmed in the account:
  * { pending, tooLarge, full }. Asks the server each time; when it can't, every one counts as pending.
  */
 export async function unsyncedPhotos() {
-  const out = { pending: 0, tooLarge: 0, full: 0 };
+  // `ids`: the photos (attachment ids) that are not in the account; `seen`: every referenced photo that is on this device.
+  const out = { pending: 0, tooLarge: 0, full: 0, ids: [], seen: [] };
   const fc = await S.fileContext({ check: true }); // also while signOut({ remove }) re-checks under its lock
   const refs = await S.photoRefs().catch(() => []);
   if (!refs.length) return out;
   let local;
-  try { local = await fileIds(); } catch { out.pending = new Set(refs.map((r) => r.id)).size; return out; }
+  try { local = await fileIds(); } catch { const all = [...new Set(refs.map((r) => r.id))]; out.pending = all.length; out.ids = all; out.seen = all; return out; }
   const mine = refs.filter((r) => local.has(r.id));
   if (!mine.length) return out;
-  if (!fc) { out.pending = mine.length; return out; }
+  out.seen = [...new Set(mine.map((r) => r.id))];
+  if (!fc) { out.pending = out.seen.length; out.ids = out.seen.slice(); return out; }
   for (const r of mine) r.fid = await fidOf(fc.keys, r.pid, r.id);
   const st = await loadState(fc.accountId);
   const fids = [...new Set(mine.map((r) => r.fid))];
   const have = new Set();
   try {
     for (let i = 0; i < fids.length; i += CHECK_BATCH) {
-      const res = await S.fileCall(fc, 'POST', '/api/files/check', { fids: fids.slice(i, i + CHECK_BATCH) });
+      // A short timeout: signOut({ remove }) asks this while holding the cross-tab lock.
+      const res = await S.fileCall(fc, 'POST', '/api/files/check', { fids: fids.slice(i, i + CHECK_BATCH) }, { timeout: 15000 });
       for (const f of Array.isArray(res.have) ? res.have : []) have.add(f);
     }
-  } catch { out.pending = fids.length; return out; }
+  } catch { out.pending = out.seen.length; out.ids = out.seen.slice(); return out; }
   for (const f of fids) {
     if (have.has(f)) continue;
     const why = st.tries[f]?.[2];
     if (why === 'large') out.tooLarge++; else if (why === 'full') out.full++; else out.pending++;
+    for (const r of mine) if (r.fid === f && !out.ids.includes(r.id)) out.ids.push(r.id);
   }
   return out;
 }

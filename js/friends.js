@@ -4,6 +4,7 @@
 // All text goes through h() (never innerHTML).
 import { h, openSheet, toast } from './ui.js';
 import { fmtBytes } from './attachments.js';
+import { isSignedIn as signedIn } from './sync.js';
 import { isOwner, listFriends, friendDetail, deleteFriend, ownerError } from './invites.js';
 
 let cache = null; // last answer, kept at most a minute (the owner's calls share a 120/hour limit)
@@ -22,7 +23,8 @@ export function agoText(at, now) {
 
 /** The friend list card row (owners only; null for everyone else). */
 export function friendsBlock(rerender = () => {}) {
-  if (!isOwner()) return null;
+  // Signed in, a register key on this device, and the account is the owner's (an invited account never sees the list; #132).
+  if (!signedIn() || !isOwner()) return null;
   const list = h('ul.friend-list', { role: 'list' });
   const total = h('span.set-desc.friend-total');
   const note = h('p.set-desc');

@@ -4,7 +4,7 @@ import { appHeader } from '../header.js';
 import { icon } from '../icons.js';
 import { getState, getActiveProfile } from '../store.js';
 import { ctx } from '../ctx.js';
-import { isRecurring, PRIORITIES } from '../logic.js';
+import { isRecurring } from '../logic.js';
 import { todayKey, toKey, addDays, startOfWeek, fromKey, relativeLabel, fmtDateLong, fmtDateShort } from '../dates.js';
 import { openTaskView } from '../taskView.js';
 import { openClearSheet } from '../clearCompleted.js';
@@ -17,10 +17,10 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLo
 function filters() {
   const pid = getActiveProfile()?.id || '';
   ctx.ui.completed = ctx.ui.completed || {};
-  if (!ctx.ui.completed[pid]) ctx.ui.completed[pid] = { q: '', cats: [], range: 'all', from: '', to: '', prios: [], type: 'all', photos: false, shown: PAGE };
+  if (!ctx.ui.completed[pid]) ctx.ui.completed[pid] = { q: '', cats: [], range: 'all', from: '', to: '', type: 'all', photos: false, shown: PAGE };
   return ctx.ui.completed[pid];
 }
-const activeCount = (f) => (f.cats.length ? 1 : 0) + (f.range !== 'all' ? 1 : 0) + (f.prios.length ? 1 : 0) + (f.type !== 'all' ? 1 : 0) + (f.photos ? 1 : 0);
+const activeCount = (f) => (f.cats.length ? 1 : 0) + (f.range !== 'all' ? 1 : 0) + (f.type !== 'all' ? 1 : 0) + (f.photos ? 1 : 0);
 
 /** One entry per completed occurrence: { t, k (occurrence date), day (completion date), at }. */
 export function completedEntries(state) {
@@ -56,12 +56,11 @@ function rangeBounds(f, today, weekStart) {
 export function filterEntries(entries, f, state, today = todayKey()) {
   const q = fold(f.q.trim());
   const bounds = rangeBounds(f, today, state.settings.weekStart);
-  const cats = new Set(f.cats), prios = new Set(f.prios);
+  const cats = new Set(f.cats);
   const known = new Set((state.categories || []).map((c) => c.id)); // a deleted category counts as "No category"
   return entries.filter(({ t, day }) => {
     if (bounds && (day < bounds[0] || day > bounds[1])) return false;
     if (cats.size && !cats.has(t.category && known.has(t.category) ? t.category : '__none')) return false;
-    if (prios.size && !prios.has(t.priority || 0)) return false;
     if (f.type === 'one' && isRecurring(t)) return false;
     if (f.type === 'repeat' && !isRecurring(t)) return false;
     if (f.photos && !t.attachments?.length) return false;
@@ -111,8 +110,6 @@ export function renderCompleted() {
         h('input', { type: 'radio', name: 'c-range', checked: f.range === v, onchange: () => { f.range = v; rerender(); } }), h('span', l)))),
         h('div.grid-2', h('div.field', h('label.field-label', 'From'), from), h('div.field', h('label.field-label', 'To'), to))));
     }),
-    chip(f.prios.length ? `Priority · ${f.prios.length}` : 'Priority', f.prios.length, () => filterSheet('Priority', checkList(
-      PRIORITIES.map((p, i) => [i, i ? p.label : 'No priority', i ? p.color : null]), f.prios, (v) => { f.prios = v; rerender(); }, 'Priorities'))),
     chip(f.type === 'one' ? 'One-off' : f.type === 'repeat' ? 'Repeating' : 'Type', f.type !== 'all', () => filterSheet('Type',
       segmented([{ value: 'all', label: 'All' }, { value: 'one', label: 'One-off' }, { value: 'repeat', label: 'Repeating' }], f.type, (v) => { f.type = v; rerender(); }, { label: 'Task type' }))),
     chip('📎 Has photos', f.photos, () => { f.photos = !f.photos; rerender(); }));
@@ -123,7 +120,7 @@ export function renderCompleted() {
   }));
   root.append(h('div.completed-tools', chips,
     n ? h('div.completed-active', h('span.muted.small', `${n} filter${n === 1 ? '' : 's'} on`),
-      h('button.link-btn', { type: 'button', onclick: () => { Object.assign(f, { cats: [], range: 'all', from: '', to: '', prios: [], type: 'all', photos: false, q: f.q }); rerender(); } }, 'Clear filters')) : null),
+      h('button.link-btn', { type: 'button', onclick: () => { Object.assign(f, { cats: [], range: 'all', from: '', to: '', type: 'all', photos: false, q: f.q }); rerender(); } }, 'Clear filters')) : null),
     countEl, results,
     all.length ? h('div.completed-clear', h('button.link-btn', { type: 'button', onclick: () => openClearSheet() }, icon('trash', { size: 14 }), ' Clear old completed tasks…')) : null);
 
@@ -147,7 +144,6 @@ export function renderCompleted() {
         if (isRecurring(t)) meta.push(h('span.meta', icon('repeat', { size: 13 }), k !== g.day ? fmtDateShort(k) : 'Repeats'));
         else if (t.date !== g.day) meta.push(h('span.meta', icon('calendar', { size: 13 }), `Due ${fmtDateShort(t.date)}`));
         if (c) meta.push(h('span.cat', { style: { '--c': c.color } }, c.name));
-        if (t.priority) meta.push(h('span.meta', { style: { color: PRIORITIES[t.priority].color } }, icon('flag', { size: 13 }), PRIORITIES[t.priority].label));
         if (t.attachments?.length) meta.push(h('span.meta.clip', '📎', String(t.attachments.length)));
         return h('li', { dataset: { key: `${t.id}|${k}` } }, h('button.completed-row', { type: 'button', onclick: () => openTaskView(t.id, k), 'aria-label': `${t.title}, completed. Open` },
           h('span.completed-check', { 'aria-hidden': 'true' }, icon('check', { size: 14 })),

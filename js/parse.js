@@ -1,6 +1,6 @@
 // Tiny natural-language parser for quick add:
 //   "Gym 6pm", "Call mom tomorrow 14:30", "Standup at 9 for 15m",
-//   "Dentist friday 3:30pm for 1h !! #health", "Pay rent in 3 days"
+//   "Dentist friday 3:30pm for 1h #health", "Pay rent in 3 days"
 //
 // parseQuick(text, today, { noDate, noTime, noDuration }) — the flags let the
 // quick-add preview drop a guess, which leaves those words in the title.
@@ -17,7 +17,7 @@ const B = '(?=[\\s,.;:!?])'; // token boundary (the working string always ends w
 
 export function parseQuick(input, today = todayKey(), opts = {}) {
   const raw = String(input || '').replace(/\s+/g, ' ').trim();
-  const out = { title: '', date: null, time: null, duration: null, priority: 0, tag: null, parts: {} };
+  const out = { title: '', date: null, time: null, duration: null, tag: null, parts: {} };
   let s = ` ${raw} `;
 
   const restIsEmpty = (from) => s.slice(from).replace(/[\s,.;:!?]/g, '') === '';
@@ -42,8 +42,7 @@ export function parseQuick(input, today = todayKey(), opts = {}) {
   };
   const record = (key, m) => { if (m) out.parts[key] = m[0].trim(); return !!m; };
 
-  // Priority and tag first, so trailing "#health !!" don't hide an end-of-text date.
-  take(/\s(!{1,3})(?=\s)/, (m) => { out.priority = m[1].length; });
+  // Tag first, so a trailing "#health" doesn't hide an end-of-text date.
   take(/\s#(\p{L}[\p{L}\p{N}_-]{0,29})(?=[\s,.;:!?])/u, (m) => { out.tag = m[1]; });
 
   // Duration: "for 30m", "for 1h", "for 1.5 hours", "for 1h30m", "for 90 min"

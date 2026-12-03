@@ -11,6 +11,10 @@
 //      always listed as text in Settings > What's new. Fixes never appear in the tour.
 //    - items may be [] and fixes may be [] (a release with no `tour` items shows no tour at all, notes still listed).
 //    - Only the NEWEST release is toured automatically; older ones stay as text in Settings > What's new.
+//    - To keep an older release's tour pages in the tour that is replayed by hand (Settings > What's new > Replay tour), list its
+//      version in TOUR_KEEP below (its `tour: true` items are then shown after the current release's own). Kept pages never
+//      pop up on their own: the automatic tour after an update looks at the current release's items only, so a release
+//      without `tour` items shows nothing after updating.
 // 2. Need a new illustration? Add one function to SNIPS: it returns a DOM element built with h(), using the
 //    app's own classes (.habit-row, .emoji-bubble, .habit-check ...) and `--c` for colours (never hard-coded
 //    colours, so light/dark and the accent follow). Put its keyframes in css/styles.css under "What's new snips",
@@ -24,7 +28,23 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
+/** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
+export const TOUR_KEEP = ['1.31.0'];
+
 export const RELEASES = [
+  { version: '1.32.0', date: '2026-12-03',
+    items: [
+      { kind: 'change', title: 'Task priority is gone', text: 'Tasks no longer have a priority: the field, the flag, the Priority filter and the “!!” shortcut in quick add are removed. The priority saved on your old tasks is deleted too.' },
+      { kind: 'change', title: 'Habits: drag to reorder', text: 'The Reorder button is gone. Habits in the Anytime section have a drag handle (or use the arrow keys on it); habits with a time keep their time order.' },
+      { kind: 'change', title: 'Bible reading plan offered at the first check-off', text: 'A Bible-reading habit now offers its reading plan the first time you complete it, once, instead of when you create it.' },
+      { kind: 'change', title: 'Clearer first-run choices', text: 'The set-up questions on a new install start with nothing chosen and say they are your preferences. Weeks start on Sunday on the left; skipping a question keeps the usual defaults (Sunday weeks).' },
+      { kind: 'look', title: 'More of your accent colour', text: 'Screen titles take your accent colour, section headers get a short accent line, and the selected tab, selected options and streak counts use it too.' },
+      { kind: 'change', title: 'Custom colour picker', text: 'The colour sheet has a colour code you can type, a clear Done button and fits small phone screens.' },
+      { kind: 'change', title: 'Sign out and keep your photos safe', text: 'If some photos haven’t uploaded, “Remove from this device” now tells you how many would be lost and lets you Wait or Remove anyway. Only the photos listed are lost, and anything new that appears while signing out stops it and asks again.' },
+      { kind: 'feature', title: 'Erase this device', text: 'Settings › Advanced can wipe everything the app keeps on this device (profiles, photos, settings, reminders), after offering a backup and a second confirmation. Your account and its data stay on the server, and the app starts like a fresh install.' },
+      { kind: 'change', title: 'Friends list for the owner only', text: 'The Friends list shows only while you are signed in on a device that has the register key, with your own (not an invited) account.' },
+    ],
+    fixes: ['The Cyan and Graphite accent colours (and Violet) showed the default purple; they now use their own colours.', 'Signing out with “Remove from this device” can no longer remove an edit or photo that arrived at the last moment.'] },
   { version: '1.31.1', date: '2026-12-03',
     items: [],
     fixes: ['Signing out with “Remove from this device” no longer says a photo hasn’t been uploaded when every photo is already in your account.'] },
@@ -364,6 +384,14 @@ export function showWhatsNewTour(release = tourRelease(), { onClose = null } = {
   requestAnimationFrame(() => { root.classList.add('show'); sync(); next.focus(); });
 }
 
+/** The tour replayed by hand: the current release's tour pages, then the kept ones (TOUR_KEEP). Null when there are none. */
+export function replayTour() {
+  const cur = tourRelease();
+  const kept = RELEASES.filter((r) => TOUR_KEEP.includes(r.version) && r !== cur);
+  const items = [...tourItems(cur), ...kept.flatMap(tourItems)];
+  return items.length ? { ...(cur || kept[0]), items } : null;
+}
+
 /** Settings › What's new: every release's text, newest first, plus Replay tour. */
 export function openReleaseNotes() {
   const entry = (r) => h('section.wn-rel',
@@ -371,7 +399,7 @@ export function openReleaseNotes() {
     r.summary ? h('p.wn-rel-text', r.summary) : null,
     r.items.length ? h('ul.wn-rel-list', r.items.map((it) => h('li', h('b', it.title), ' – ', it.text, h('span.wn-badge.small', { class: 'k-' + it.kind }, KINDS[it.kind] || 'New')))) : null,
     r.fixes.length ? h('div.wn-rel-fixes', h('p.wn-rel-sub', 'Fixes'), h('ul.wn-rel-list', r.fixes.map((f) => h('li', f)))) : null);
-  const tour = tourRelease();
+  const tour = replayTour();
   const sheet = openSheet({
     title: 'What’s new', cls: 'wn-sheet',
     content: h('div.wn-notes', RELEASES.map(entry)),

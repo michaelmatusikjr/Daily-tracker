@@ -17,7 +17,6 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
 
   --accent-l: #5b5bd6; --accent-d: #9a9bfa;
-  --prio-low: #3b82f6; --prio-med: #f59e0b; --prio-high: #ef4444;
   --streak: #ea580c;
 }
 [data-accent="teal"]  { --accent-l: #0d7f74; --accent-d: #2dd4bf; }
@@ -25,6 +24,9 @@
 [data-accent="amber"] { --accent-l: #b45309; --accent-d: #fbbf24; }
 [data-accent="green"] { --accent-l: #15803d; --accent-d: #4ade80; }
 [data-accent="blue"]  { --accent-l: #2563eb; --accent-d: #60a5fa; }
+[data-accent="violet"]   { --accent-l: #7c3aed; --accent-d: #b197fc; }
+[data-accent="cyan"]     { --accent-l: #0e7490; --accent-d: #22d3ee; }
+[data-accent="graphite"] { --accent-l: #475569; --accent-d: #a8b4c6; }
 
 :root, [data-theme="light"] {
   color-scheme: light;
@@ -363,7 +365,6 @@ p { margin: 0; }
   background: color-mix(in srgb, var(--c) 15%, transparent);
   color: color-mix(in srgb, var(--c) 70%, var(--text));
 }
-.prio-flag { color: var(--prio); display: inline-flex; flex: none; padding: 0 4px; }
 .drag-handle {
   width: 40px; height: 44px; flex: none; border: none; background: none; color: var(--text-3);
   display: grid; place-items: center; touch-action: none; cursor: grab; border-radius: 10px;
@@ -665,9 +666,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 }
 .swatch:active { transform: scale(.9); }
 .swatch[aria-checked="true"] { box-shadow: 0 0 0 2.5px var(--c); }
-.prio-seg button:nth-child(2)[aria-checked="true"] { color: var(--prio-low); }
-.prio-seg button:nth-child(3)[aria-checked="true"] { color: var(--prio-med); }
-.prio-seg button:nth-child(4)[aria-checked="true"] { color: var(--prio-high); }
 
 /* Quick add */
 .qa-form { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s4); }
@@ -678,9 +676,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 650;
 }
 .pchip.muted { background: var(--surface-2); color: var(--text-2); }
-.pchip.prio-1 { color: var(--prio-low); background: color-mix(in srgb, var(--prio-low) 12%, transparent); }
-.pchip.prio-2 { color: var(--prio-med); background: color-mix(in srgb, var(--prio-med) 14%, transparent); }
-.pchip.prio-3 { color: var(--prio-high); background: color-mix(in srgb, var(--prio-high) 12%, transparent); }
 .pchip.guess, .pchip.restore { border: none; min-height: 30px; cursor: pointer; font-family: inherit; }
 .pchip.guess:hover { filter: brightness(.95); }
 .pchip-x { opacity: .6; margin-left: 2px; }
@@ -1245,7 +1240,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .tv-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; }
 .tv-line > span { min-width: 0; overflow-wrap: anywhere; }
 .tv-line > svg { color: var(--text-3); flex: none; }
-.tv-prio { color: var(--prio); display: inline-flex; }
 .tv-notes { margin: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
 .tv-notes a { color: var(--accent); text-decoration: underline; }
 .tv-done { min-height: 52px; font-size: 16px; }
@@ -1954,7 +1948,13 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .color-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) 0; }
 .color-chip { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border); flex: none; }
 .swatch-color.color-big { position: static; opacity: 1; width: 72px; height: 44px; inset: auto; border-radius: 10px; }
-.color-hex { font-size: 14px; color: var(--text-2); }
+.color-hex { font-size: 14px; color: var(--text-2); width: 100px; min-width: 0; flex: 1 1 90px; }
+.color-row { flex-wrap: wrap; }
+/* #128: the colour sheet fits 320 px screens; Done and Cancel share the width */
+.sheet.dialog:has(.color-row) .sheet-foot { gap: var(--s2); padding-left: var(--s4); padding-right: var(--s4); }
+.sheet.dialog:has(.color-row) .sheet-foot .btn { flex: 1 1 0; min-width: 0; }
+.sheet.dialog:has(.color-row) .sheet-foot .btn.primary { min-width: 0; }
+@media (max-width: 360px) { .swatch-color.color-big { width: 56px; } .color-chip { width: 36px; height: 36px; } }
 
 /* What's new snips, v1.23.0 */
 .snip-cats .set-cat-list, .snip-friends .card, .snip-own .card { width: 100%; }
@@ -2051,6 +2051,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .ob-firstrun .fr-main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5) var(--s6); }
 .ob-firstrun .ob-title, .ob-firstrun .ob-text { text-align: left; margin: 0; }
 .ob-firstrun .fr-body { display: flex; flex-direction: column; gap: var(--s3); }
+.ob-firstrun .fr-intro { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.4; }
 .ob-firstrun .fr-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .ob-firstrun .fr-foot-btns { display: flex; gap: var(--s2); }
 .ob-firstrun .ob-dot[aria-selected="true"] { background: var(--accent); }
@@ -2344,3 +2345,12 @@ body.aw-open { overflow: hidden; }
 @keyframes snip-slam { 0% { transform: translateX(60px); opacity: 0; } 25%, 85% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 @keyframes snip-stamp { 0%, 40% { transform: scale(2) rotate(-6deg); opacity: 0; } 55%, 85% { transform: scale(1) rotate(-6deg); opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .snip-plate, .snip-pr { animation: none; } }
+
+/* #127 (1.32.0) "Accent pill + titles": the accent shows in screen titles, a short line under section headers, the selected
+   segment and the streak count; the selected tab is a soft accent pill (above); progress bars, toggles and checkboxes already use it. */
+.page-title, .app-title { color: var(--accent); }
+.section-title { position: relative; padding-bottom: 5px; }
+.section-title::after { content: ""; position: absolute; left: 0; bottom: 0; width: 22px; height: 2px; border-radius: 2px; background: var(--accent); }
+.segmented button[aria-checked="true"] { color: var(--accent); }
+.streak:not(.zero) { color: var(--accent); }
+.rate-bar span, .hg-done { background: var(--c, var(--accent)); }

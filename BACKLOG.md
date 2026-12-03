@@ -4,7 +4,7 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ## Open
 
-### 122. Sign-out Remove: close the last re-check window (QA low, found in 1.31.1 review)
+### 122. Sign-out Remove: close the last re-check window (QA low, found in 1.31.1 review) – Done 1.32.0
 - In `signOut({ remove })` (js/sync.js `finish`), `removeBlocker()` runs before `stopFiles`, the logout call, `clearShadows`/`clearKeys`, and `removeProfileLocal`/`deleteProfileFiles` run after the lock is released: an edit or photo added in another tab in that window is removed unchecked. Existed before 1.31.1; now reachable with photos. Fix: remove the profiles inside `finish` right after a final re-check (or re-run `unsyncedReport()` there). Also: the in-lock photo check makes a network call while holding the cross-tab lock (up to 90 s per batch); give the check call a shorter timeout.
 - Tests: in t45, make the in-lock re-check refuse (e.g. the server stops reporting `fA1` after `checkRemove` passed): `signOut({ remove: true })` → `ok: false` and the photo still on the device. t58: a seen version newer than the app (downgrade) shows no tour.
 
@@ -17,39 +17,39 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 <!-- Items 123–142: user request 2026-12-03, clarified in a Q&A the same day. Decisions marked "(user)" are the user's. Suggested batches: A = quick UI/behaviour fixes (#123–#132), B = workouts (#133–#137), C = sign-in rework (#138–#142, needs QA: accounts/sync/data safety). -->
 
-### 123. Habits: remove the Reorder button; drag handles on Anytime habits only
+### 123. Habits: remove the Reorder button; drag handles on Anytime habits only – Done 1.32.0
 - Drop the Reorder button from the Habits screen. Only **Anytime** habits can be reordered, using drag handles shown directly in that section. Habits with a time keep their time order.
 
-### 124. Read-Bible habit: offer the reading plan on the first completion, not on creation
+### 124. Read-Bible habit: offer the reading plan on the first completion, not on creation – Done 1.32.0
 - The "Add a Bible reading plan?" sheet appears the **first time** the habit is marked complete, not when it's created. Asked once per habit, never again after that (yes or no).
 
-### 125. First-run preferences: nothing preselected, clearer, Sunday first
+### 125. First-run preferences: nothing preselected, clearer, Sunday first – Done 1.32.0
 - No option is selected by default on any step (units, week start, theme, accent…). Make it obvious these are the user's preferences: intro text such as "Choose how you like things; you can change these later in Settings", and a visible selected state.
 - Week start: **Sunday on the left**, Monday on the right. A skipped step (or Skip all) applies the defaults: **Sunday** for week start, and today's defaults for the rest.
 
-### 126. Bug: the last two accent swatches show purple
+### 126. Bug: the last two accent swatches show purple – Done 1.32.0
 - The last two accent colours in `ACCENTS` (`js/theme.js`) don't apply. Choosing one gives purple. Fix in Settings and the first-run form.
 
-### 127. Use the accent colour more across the app (options first)
+### 127. Use the accent colour more across the app (options first) – Done 1.32.0
 - Places (user): **tab bar** (selected tab), **progress** (bars, streak flames, habit check fills), **headers** (screen titles/section headers or an accent line), **controls** (toggles, selected segment, checkboxes).
 - **Style picked (user, 2026-12-03): "Accent pill + titles".** Selected tab: a soft accent pill (`--accent-soft`) behind an accent icon + label. Screen titles tinted with the accent; section headers get a short accent underline. Progress bars, habit check fills, streak flames, toggles, the selected segment and checkboxes in the accent. Keep text contrast (custom accents already get light/dark shades).
 - (Options were proposed per CLAUDE.md.) User note: there should be **no "today's progress ring"** anywhere. If one exists, remove it.
 
-### 128. Custom colour picker: clear commit button; narrow screens
+### 128. Custom colour picker: clear commit button; narrow screens – Done 1.32.0
 - Add a **Done** button that commits the colour (Cancel/close restores the previous one, as `onRestore` does today). The picker must fit and work at narrow widths (iPhone SE/mini, 320 px).
 
-### 129. Remove task priority, including its data (user)
+### 129. Remove task priority, including its data (user) – Done 1.32.0
 - Remove priority from the task form, chips (`PRIORITIES`, `prio-*`), sorting and quick-add parsing (`!!` and the hint text in `js/forms.js`).
 - **Delete the stored data too (user, 2026-12-03):** a migration (schema bump) strips `priority` from every task in every profile. Import and synced records from older app versions drop the field when read, so it never comes back. Undo isn't needed for this; the user asked for the data to go.
 
-### 130. Sign-out "Remove from this device": warn about unuploaded photos, then allow (user)
+### 130. Sign-out "Remove from this device": warn about unuploaded photos, then allow (user) – Done 1.32.0
 - Today it refuses while photos haven't uploaded. New: show "N photos haven't synced and will be lost", with **Remove anyway** and **Wait**. Photos that did sync are never a blocker. Remove anyway deletes the local copies (and their pending uploads). Interacts with #122 (do both together; the re-check stays, it just leads to the warning instead of a refusal).
 
-### 131. Delete all profiles / reset the app on this device
+### 131. Delete all profiles / reset the app on this device – Done 1.32.0
 - Settings › Advanced: "Erase this device". Two-step confirm that names what goes (all profiles, photos, settings, reminders on this device), with an offer to export a backup first. If signed in: sign out first. Data in the account stays on the server; only this device is wiped (say so). Closed-app reminders for this device are unregistered.
 - Afterwards the app starts exactly like a fresh install (first screen → welcome sequence).
 
-### 132. Friends list: only for the signed-in server owner
+### 132. Friends list: only for the signed-in server owner – Done 1.32.0
 - Settings › Account › Friends shows only when **signed in** on a device that holds the register key **and** the signed-in account is the owner's (not an invited account). Hidden when signed out.
 
 ### 133. Start-a-workout modal: add a new strength exercise

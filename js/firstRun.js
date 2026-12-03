@@ -14,6 +14,8 @@ import { ensureReminderPermission } from './reminders.js';
 
 const KEY = 'dailyTracker:firstRunTest';
 const set = (k, v) => update((s) => { s.settings[k] = v; });
+const INTRO = 'These are your preferences: choose how you like things. Nothing is chosen for you; skip a step to keep the usual defaults. You can change all of it later in Settings.';
+const DEFAULT_WEEK_START = 0; // Sunday: applied when the week-start step is skipped
 
 /** Is this a profile that has never been set up (no tour done, nothing entered)? */
 export function needsFirstSetup() {
@@ -35,13 +37,16 @@ export function openFirstRunSetup({ onDone = null } = {}) {
   behind.forEach((el) => el.setAttribute('inert', ''));
   let i = 0;
   const st0 = () => getState().settings;
+  // Nothing is shown as selected until the person picks it (#125); a skipped step keeps the defaults (Sunday weeks).
+  const picked = new Set();
+  const pick = (id, k, v) => { picked.add(id); set(k, v); };
 
   const steps = [
     { id: 'reminders', title: 'Habit reminders', text: 'For habits with a “complete by” time, get a heads-up before it runs out. You can change or turn it off for each habit.',
       body: () => {
         const cur = st0().habitWarnDefault;
         return [segmented([{ value: 0, label: 'Off' }, { value: 15, label: '15 min' }, { value: 30, label: '30 min' }, { value: 60, label: '1 hour' }],
-          [0, 15, 30, 60].includes(cur) ? cur : 30, (v) => { set('habitWarnDefault', v); if (v > 0) ensureReminderPermission(); }, { label: 'Warn me before the complete-by time' }),
+          picked.has('warn') ? cur : null, (v) => { pick('warn', 'habitWarnDefault', v); if (v > 0) ensureReminderPermission(); }, { label: 'Warn me before the complete-by time' }),
         h('p.set-desc', 'Notifications need your permission; you will be asked when you pick a time.')];
       } },
     { id: 'workouts', title: 'Workouts', text: 'Your units, and which strength bests to track. Cardio distances follow your distance unit; add your own sets × reps, distances and times in Settings › Workouts.',
@@ -52,15 +57,16 @@ export function openFirstRunSetup({ onDone = null } = {}) {
           const p = recordPrefs(getState());
           // The 1-rep max switch, then quick picks for common sets × reps (any sets × reps can be added in Settings).
           const ids = ['1rm', ...QUICK_STRENGTH];
+          const chosen = picked.has('strength') ? p.strength : []; // the first tap starts the list from nothing
           box.replaceChildren(...ids.map((id) => { const b = strengthSpec(id); return h('button.set-pick', {
-            type: 'button', role: 'checkbox', 'aria-checked': String(p.strength.includes(id)), dataset: { best: id },
-            onclick: () => { const on = !p.strength.includes(id); set('workoutRecords', { ...p, strength: on ? [...p.strength, id] : p.strength.filter((x) => x !== id) }); draw(); },
-          }, h('span.set-box', { 'aria-hidden': 'true' }, p.strength.includes(id) ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', b.label))); }));
+            type: 'button', role: 'checkbox', 'aria-checked': String(chosen.includes(id)), dataset: { best: id },
+            onclick: () => { const on = !chosen.includes(id); picked.add('strength'); set('workoutRecords', { ...p, strength: on ? [...chosen, id] : chosen.filter((x) => x !== id) }); draw(); },
+          }, h('span.set-box', { 'aria-hidden': 'true' }, chosen.includes(id) ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', b.label))); }));
         };
         draw();
         return [
-          h('div.fr-row', h('span.set-label', 'Weight'), segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], s.weightUnit, (v) => set('weightUnit', v), { label: 'Weight unit', small: true })),
-          h('div.fr-row', h('span.set-label', 'Distance'), segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], s.distanceUnit, (v) => set('distanceUnit', v), { label: 'Distance unit', small: true })),
+          h('div.fr-row', h('span.set-label', 'Weight'), segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], picked.has('wu') ? s.weightUnit : null, (v) => pick('wu', 'weightUnit', v), { label: 'Weight unit', small: true })),
+          h('div.fr-row', h('span.set-label', 'Distance'), segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], picked.has('du') ? s.distanceUnit : null, (v) => pick('du', 'distanceUnit', v), { label: 'Distance unit', small: true })),
           h('span.set-label', 'Strength bests to track'), box,
           h('p.set-desc', 'Want 3×8 or 4×6? Add your own sets × reps in Settings › Workouts.')];
       } },
@@ -70,25 +76,25 @@ export function openFirstRunSetup({ onDone = null } = {}) {
         const draw = () => {
           const w = st0().weather;
           const city = w.locations.find((l) => l.id === w.selected);
-          const mode = !w.on ? 'off' : city ? 'city' : 'current';
-          const pick = (id, label, desc, onclick) => h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(mode === id), dataset: { weather: id }, onclick },
+          const mode = !picked.has('weather') ? null : !w.on ? 'off' : city ? 'city' : 'current';
+          const wpick = (id, label, desc, onclick) => h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(mode === id), dataset: { weather: id }, onclick },
             h('span.set-box.radio', { 'aria-hidden': 'true' }, mode === id ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', label), desc ? h('span.set-desc', desc) : null));
           box.replaceChildren(
-            pick('off', 'No weather', null, () => { setWeatherOn(false); draw(); }),
-            pick('current', 'My location', 'Your device asks permission first.', () => { setWeatherOn(true, 'current'); resetRetries(); refreshWeather(st0().weather); draw(); }),
-            pick('city', city ? `A city: ${city.name}` : 'Pick a city', 'Search for a city or ZIP code.', () => { openAddLocation({ onPick: () => { setWeatherOn(true); draw(); } }); }));
+            wpick('off', 'No weather', null, () => { picked.add('weather'); setWeatherOn(false); draw(); }),
+            wpick('current', 'My location', 'Your device asks permission first.', () => { picked.add('weather'); setWeatherOn(true, 'current'); resetRetries(); refreshWeather(st0().weather); draw(); }),
+            wpick('city', city ? `A city: ${city.name}` : 'Pick a city', 'Search for a city or ZIP code.', () => { openAddLocation({ onPick: () => { picked.add('weather'); setWeatherOn(true); draw(); } }); }));
         };
         draw();
         return [box, h('p.set-desc', 'Rather not share your location? Pick a city instead; the forecast works the same.')];
       } },
     { id: 'week', title: 'Week start', text: 'Which day your weeks begin on (calendars, weekly habits and stats).',
-      body: () => [segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], st0().weekStart, (v) => set('weekStart', v), { label: 'Week starts on' })] },
+      body: () => [segmented([{ value: 0, label: 'Sunday' }, { value: 1, label: 'Monday' }], picked.has('week') ? st0().weekStart : null, (v) => pick('week', 'weekStart', v), { label: 'Week starts on' })] },
     { id: 'look', title: 'Appearance', text: 'Light or dark, and your accent colour.',
       body: () => [
-        segmented([{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], st0().theme, (v) => set('theme', v), { label: 'Theme' }),
+        segmented([{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], picked.has('theme') ? st0().theme : null, (v) => pick('theme', 'theme', v), { label: 'Theme' }),
         h('div.swatches', { role: 'radiogroup', 'aria-label': 'Accent color' }, ACCENTS.map((a) => h('button.swatch', {
-          type: 'button', role: 'radio', 'aria-checked': String(st0().accent === a.id), 'aria-label': a.name, title: a.name, style: { '--c': a.color },
-          onclick: (e) => { set('accent', a.id); e.currentTarget.parentElement.querySelectorAll('.swatch').forEach((x) => x.setAttribute('aria-checked', String(x === e.currentTarget))); },
+          type: 'button', role: 'radio', 'aria-checked': String(picked.has('accent') && st0().accent === a.id), 'aria-label': a.name, title: a.name, style: { '--c': a.color },
+          onclick: (e) => { pick('accent', 'accent', a.id); e.currentTarget.parentElement.querySelectorAll('.swatch').forEach((x) => x.setAttribute('aria-checked', String(x === e.currentTarget))); },
         })))] },
   ];
 
@@ -107,7 +113,7 @@ export function openFirstRunSetup({ onDone = null } = {}) {
   function draw() {
     const s = steps[i];
     title.textContent = s.title; text.textContent = s.text;
-    body.replaceChildren(...s.body());
+    body.replaceChildren(h('p.fr-intro', INTRO), ...s.body());
     [...dots.children].forEach((d, n) => d.setAttribute('aria-selected', String(n === i)));
     next.textContent = i === steps.length - 1 ? 'Done' : 'Next';
     skipStep.hidden = i === steps.length - 1;
@@ -115,6 +121,7 @@ export function openFirstRunSetup({ onDone = null } = {}) {
   }
   function go(n) { if (n >= steps.length) { finish(); return; } i = n; draw(); }
   function finish() {
+    if (!picked.has('week')) set('weekStart', DEFAULT_WEEK_START); // skipped (or Skip all): Sunday
     behind.forEach((el) => el.removeAttribute('inert'));
     root.remove(); // at once: the welcome tour refuses to open beside another .onboarding
     onDone?.();

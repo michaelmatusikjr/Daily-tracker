@@ -56,7 +56,7 @@ await (async () => {
   assert(await viewOpen(p) && (await viewTitle(p)) === 'Dentist' && await p.locator('.sheet-title:has-text("Edit task")').count() === 0, 'V1 timeline tap opens View task (not the edit form)');
   const txt = await p.textContent('.task-view');
   assert(txt.includes('Not done') && txt.includes('Today · Wednesday, Nov 18') && txt.includes('3 PM – 3:30 PM') && !txt.includes('null'), 'V2 when: date + time range (app time format), no stray text');
-  assert(txt.includes('Urgent priority') || txt.includes('High priority') || /priority/.test(txt), 'V3 priority shown');
+  assert(!/priority/i.test(txt), 'V3 no priority line (removed in 1.32.0)');
   assert(txt.includes('Errands') && txt.includes('Reminder: 15 min before'), 'V3 category chip and reminder');
   const links = await p.$$eval('.tv-notes a', (a) => a.map((x) => [x.getAttribute('href'), x.target, x.rel, x.textContent]));
   assert(JSON.stringify(links) === JSON.stringify([['https://example.org/a?b=1', '_blank', 'noopener noreferrer', 'https://example.org/a?b=1'], ['http://x.test/path', '_blank', 'noopener noreferrer', 'http://x.test/path']]), 'V4 notes: http(s) links only, safe rel/target, trailing punctuation kept out: ' + JSON.stringify(links));
