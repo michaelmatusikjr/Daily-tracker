@@ -92,7 +92,7 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 - It's already in the sign-in sheet (#139 wording). Settings keeps a single Sign in entry.
 
 ### 142. Change the sign-in username (user, 2026-12-03; build with #138)
-- Settings › Account: an **Username** row next to Change password, near the top (#140). Asks for the current password, then the new username (same rules: 3–40 of `[a-z0-9._-]`, unique, case-insensitive; "Username is taken" on a clash).
+- Settings › Account: a **Username** row next to Change password, near the top (#140). Asks for the current password, then the new username (same rules: 3–40 of `[a-z0-9._-]`, unique, case-insensitive; "Username is taken" on a clash).
 - **Crypto catch:** today `salt` = SHA-256("daily-tracker/v1/" + uname) feeds the password, recovery-key and passkey-PRF unlocks, so a plain rename would break them. The recovery key and passkeys must keep working without the user re-entering the recovery key. Likely design: freeze each account's salt at creation (the original name) and have the server hand it out at sign-in, answering unknown usernames with a deterministic fake salt (HMAC with a server secret) so usernames still can't be probed. Old sessions on other devices keep working; they show the new name after their next sync.
 - Data safety + server + SYNC.md change: QA review required. Rate-limit renames.
 
