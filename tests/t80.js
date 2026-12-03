@@ -73,8 +73,18 @@ const full = () => base({ habits, logs, exercises, workouts, journal, sleep, set
     assert((await sel(p)) === 'Habits' && second !== first, 'B3 swiping the carousel moves the insight, not the section (' + first + ' to ' + second + ')');
     await swipe(p, '#insights', 160);
     assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) === first && (await sel(p)) === 'Habits', 'B4 swipe right goes back');
-    await p.click('#insights .insight-dot >> nth=2'); await p.waitForTimeout(300);
-    assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) !== first, 'B5 the dots jump to an insight');
+    assert(await p.locator('#insights .insight-dot').count() === 0 && (await p.getAttribute('#insights', 'aria-roledescription')) === 'carousel' && await p.locator('#insights [aria-live=polite]').count() === 0, 'B5 no dots; carousel role; no live announcements');
+    assert(await p.locator('#insights .insight').evaluateAll((a) => a.every((x) => x.querySelector('svg.ill') && x.querySelector('svg.ill').children.length >= 2)), 'B5b every insight has its own illustration');
+    const ids = await p.locator('#insights .insight').evaluateAll((a) => a.map((x) => x.dataset.id));
+    await p.focus('#insights'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(100);
+    assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) === ids[(ids.indexOf(first) + 1) % ids.length], 'B5c arrow keys move');
+    await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
+    await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(100);
+    // auto-advance (every ~5 s), looping
+    const t0 = await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id');
+    await p.waitForTimeout(5600);
+    const t1 = await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id');
+    assert(t1 === ids[(ids.indexOf(t0) + 1) % ids.length] && (await sel(p)) === 'Habits', 'B5d auto-advances after ~5 s (' + t0 + ' to ' + t1 + ')');
     const txt = await p.textContent('#insights');
     assert(/Mondays|Tuesdays|Wednesdays|Thursdays|Fridays|Saturdays|Sundays|Floss/.test(txt), 'B6 insight text is plain words: ' + txt.replace(/\s+/g, ' ').slice(0, 120));
     await swipe(p, '.rate-list', -160);
