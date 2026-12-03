@@ -768,10 +768,11 @@ const saveOkListeners = new Set();
 
 function lsGet(k) { return localStorage.getItem(k); }
 /** Erase this device: from now on nothing more is written (other windows and timers must not put erased data back). */
-let frozen = false;
-export const freezeStorage = () => { frozen = true; };
+let frozen = null; // 'own': this window is erasing (writes are dropped quietly); 'other': another window is (writes fail, so the save-error path shows)
+export const freezeStorage = (own = false) => { frozen = own ? 'own' : 'other'; };
 function lsSet(k, v) {
-  if (frozen) return true;
+  if (frozen === 'own') return true;
+  if (frozen === 'other') { storageOk = false; saveErrorListeners.forEach((l) => l(new Error('Erasing this device in another window'))); return false; }
   try {
     localStorage.setItem(k, v);
     if (!storageOk) { storageOk = true; saveOkListeners.forEach((l) => l()); }
@@ -782,6 +783,14 @@ function lsSet(k, v) {
     return false;
   }
 }
+
+const canon = (v) => {
+  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+};
+/** Stable hash of a value (key order does not matter): the sync shadow's record hash. */
+export const hashOf = (v) => hashStr(canon(v));
 
 /** Small, stable string hash (FNV-1a) to recognise legacy data we've already moved. */
 export function hashStr(str) {
@@ -911,8 +920,9 @@ function loadIndex() {
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
 function preMigBits(parsed) {
   return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit,
-    // Schema 16 drops task `priority`: the tasks that had it, as they were (the upgrade itself is not an edit).
-    tasks: Array.isArray(parsed.tasks) ? parsed.tasks.filter((t) => isObj(t) && 'priority' in t) : undefined };
+    // Schema 16 drops task `priority`: per task that had it, [old hash, hash without priority] (the upgrade itself is not an edit).
+    // Hashes, not the tasks, so a nearly full device still has room for the stash.
+    taskHashes: Array.isArray(parsed.tasks) ? Object.fromEntries(parsed.tasks.filter((t) => isObj(t) && typeof t.id === 'string' && 'priority' in t).map((t) => { const { priority, ...rest } = t; return [t.id, [hashOf(t), hashOf(rest)]]; })) : undefined }; // eslint-disable-line no-unused-vars
 }
 function stashPreMigration(id, parsed) {
   try {

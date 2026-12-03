@@ -26,8 +26,8 @@ function deleteDb(name) {
 
 /** Sign out, unregister reminders, delete all app data on this device, then reload into the first screen. */
 export async function eraseThisDevice() {
-  try { localStorage.setItem(MARKER, 'start'); } catch { /* ignore */ }
-  freezeStorage(); // nothing in this window writes erased data back
+  try { localStorage.setItem(MARKER, 'start:' + Date.now()); } catch { /* ignore */ }
+  freezeStorage(true); // nothing in this window writes erased data back
   if (isSignedIn()) { try { await signOut({ remove: false }); } catch { /* the data is wiped below either way */ } }
   try { await Promise.race([disablePush(), new Promise((r) => setTimeout(r, 6000))]); } catch { /* best effort */ }
   // A reminder-server delete that could not finish (offline) is carried over the wipe so the fresh app completes it.

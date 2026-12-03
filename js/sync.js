@@ -17,7 +17,7 @@ import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  readPreMigration, clearPreMigration, normalizers, normWorkoutLines, normSleepEntry, normBibleDay, RUN_RE, hashStr, uid, ensureStored, readProfileState, mutateProfileData,
+  readPreMigration, clearPreMigration, normalizers, normWorkoutLines, normSleepEntry, normBibleDay, RUN_RE, hashStr, hashOf, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
 import { PLAN_DAYS } from './bibleLogic.js';
 import { isValidKey } from './dates.js';
@@ -166,12 +166,7 @@ function deviceName() {
 
 // ---------- flatten ----------
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-function canon(v) {
-  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
-  if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
-  return JSON.stringify(v === undefined ? null : v);
-}
-export const hashOf = (v) => hashStr(canon(v));
+export { hashOf }; // defined in store.js (the pre-migration stash needs it too)
 
 /**
  * A profile as records: Map k → v. The meta record holds only the name and avatar: the profile list's
@@ -713,12 +708,11 @@ function preMigHashes(pid) {
   if (isObj(b.workoutRecords)) m.set(`${pid}/set/workoutRecords`, hashOf(b.workoutRecords)); // schema 15 drops marathons
   if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/btick/${hid}/r0/${n}`, hashOf(v)); // see legacyBibleAlias
   // Schema 16 drops task `priority`: a task counts as unedited only when its current value is the old one minus `priority`.
-  if (Array.isArray(b.tasks)) {
+  if (isObj(b.taskHashes)) {
     m.stripped = new Map();
-    for (const t of b.tasks) {
-      if (!isObj(t) || typeof t.id !== 'string') continue;
-      const { priority, ...rest } = t; // eslint-disable-line no-unused-vars
-      m.set(`${pid}/task/${t.id}`, hashOf(t)); m.stripped.set(`${pid}/task/${t.id}`, hashOf(rest));
+    for (const [id, hh] of Object.entries(b.taskHashes)) {
+      if (!Array.isArray(hh)) continue;
+      m.set(`${pid}/task/${id}`, hh[0]); m.stripped.set(`${pid}/task/${id}`, hh[1]);
     }
   }
   if (isObj(b.autoHabit)) for (const [hid, days] of Object.entries(b.autoHabit)) if (isObj(days)) for (const d of Object.keys(days)) m.set(`${pid}/auto/${hid}/${d}`, hashOf(true));

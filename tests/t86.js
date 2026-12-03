@@ -148,6 +148,19 @@ const URL = 'http://127.0.0.1:8080/';
     assert(await p.locator('#ob-device-only').count() === 1, 'G4 the app reloads into the fresh-install first screen');
     await p2.waitForTimeout(800);
     assert(await p2.evaluate(() => window.__still === undefined && !localStorage.getItem('dailyTracker:data:p')), 'G5 another open window reloads and does not write the erased data back');
+    // A window frozen by an erase whose window died: overlay, nothing written, reload after the watchdog; a stale marker is cleared on load.
+    const p3 = await ctx.newPage(); await p3.clock.install(); await p3.goto(URL + '#today'); await p3.waitForTimeout(800);
+    await p3.evaluate(() => { window.__s = 1; });
+    await p2.evaluate(() => localStorage.setItem('dailyTracker:erasing', 'start:' + Date.now())); await p3.waitForTimeout(500);
+    assert(await p3.locator('.erasing-overlay').count() === 1, 'G6 another window shows the “Erasing this device in another window…” overlay');
+    const before = await p3.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((k) => k !== 'dailyTracker:erasing').sort()));
+    await p3.evaluate(async () => { try { (await import('./js/store.js')).update((x) => { x.settings.theme = 'dark'; }); } catch { /* ignore */ } });
+    assert(await p3.evaluate(() => !/"dark"/.test(Object.values(localStorage).join(''))), 'G7 a frozen window writes nothing');
+    await p3.clock.fastForward(61000); await p3.waitForTimeout(1500);
+    assert(await p3.evaluate(() => window.__s === undefined), 'G8 with no “done”, the watchdog reloads the window');
+    await p2.evaluate(() => localStorage.setItem('dailyTracker:erasing', 'start:1'));
+    const p4 = await ctx.newPage(); await p4.goto(URL + '#today'); await p4.waitForTimeout(800);
+    assert(await p4.evaluate(() => localStorage.getItem('dailyTracker:erasing')) === null, 'G9 a stale start marker is cleared on load');
     await ctx.close();
   }
 
