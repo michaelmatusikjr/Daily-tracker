@@ -28,7 +28,8 @@ import { openWorkoutForm } from './workoutForm.js';
 import { openStartOrLog, activeBanner } from './activeWorkout.js';
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
-import { resumeUnlockSetup } from './account.js';
+import { startupAccountCheck } from './secUpdate.js';
+import { initApprovals } from './deviceLink.js';
 import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
@@ -517,8 +518,9 @@ function init() {
   registerSW();
   initPush();
   initSync();
-  // Face ID first (#88): an account whose unlock setup didn't finish (the app was closed mid-way) is asked again.
-  setTimeout(() => { if (hasAccount()) resumeUnlockSetup(); }, 3000);
+  // A signed-in, unswitched account gets its Security update once per start; requests to approve a new device (#138).
+  setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
+  if (accountsAvailable()) initApprovals();
   // Photos no task refers to any more (in any profile), e.g. after a delete whose Undo window ended
   // while the app was closed: clean up a moment after start.
   setTimeout(() => {

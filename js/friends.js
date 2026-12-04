@@ -39,7 +39,8 @@ export function friendsBlock(rerender = () => {}) {
     list.replaceChildren(...fr.map((f) => h('li', { 'data-friend': f.username },
       h('span.friend-ic', { 'aria-hidden': 'true' }, (f.username[0] || '?').toUpperCase()),
       h('div.set-text', h('span.set-label', f.username, f.inactive ? h('span.badge-inactive', 'Inactive') : null),
-        h('span.set-desc', `Synced ${agoText(f.lastSync, r.now)} · ${fmtBytes(f.bytes || 0)}`)),
+        h('span.set-desc', `Synced ${agoText(f.lastSync, r.now)} · ${fmtBytes(f.bytes || 0)}`),
+        h('span.set-desc.friend-secu', { 'data-secu': f.kdf === 2 ? 'done' : 'pending' }, `Security update: ${f.kdf === 2 ? 'done' : 'not yet'}`)),
       h('button.btn.danger-ghost.small', { type: 'button', 'aria-label': `Delete ${f.username}’s account`, onclick: (e) => confirmDelete(f, r.now, e.currentTarget, rerender) }, 'Delete account'))));
   };
   if (cache) fill(cache); else note.textContent = 'Loading…';

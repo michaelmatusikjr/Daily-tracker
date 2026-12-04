@@ -2356,3 +2356,30 @@ body.aw-open { overflow: hidden; }
 .rate-bar span, .hg-done { background: var(--c, var(--accent)); }
 /* #131: another window is erasing this device */
 .erasing-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 92%, transparent); color: var(--text); font-weight: 650; text-align: center; padding: var(--s6); }
+
+/* Sign-in rework (#138–#142): username/password row, one "Sign-in methods" list, approving devices, Security update. */
+.acct-status.paused { color: var(--warn); }
+.acct-update-row { margin-top: 6px; }
+.acct-cred-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 6px 0; border-top: 1px solid var(--border); }
+.acct-cred-line:first-child { border-top: none; }
+.acct-cred-line .set-text { min-width: 0; }
+#acct-username { overflow-wrap: anywhere; }
+.acct-method-list li.col, .acct-method.col { flex-direction: column; align-items: stretch; }
+.acct-method .set-text { flex: 1; min-width: 0; }
+.acct-method .set-actions { flex-wrap: wrap; }
+.acct-passkey-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.acct-passkey-hint, .ob-passkey-hint { display: block; text-align: center; font-size: 13px; color: var(--text-2); margin: 4px 0 0; }
+.acct-passkey-signin { display: flex; flex-direction: column; gap: 2px; }
+.acct-create-note, .acct-google-done { color: var(--text-2); }
+.acct-due { font-size: 13px; color: var(--text-2); margin: 0; }
+.acct-due.paused { color: var(--warn); font-weight: 600; }
+.acct-approve { display: flex; flex-direction: column; gap: 6px; }
+.acct-approve-row { display: flex; align-items: center; gap: 10px; }
+.friend-secu[data-secu="pending"] { color: var(--warn); }
+.link-code { font-size: 34px; font-weight: 700; letter-spacing: .12em; text-align: center; margin: var(--s3) 0; font-variant-numeric: tabular-nums; }
+.link-code-in { font-size: 22px; letter-spacing: .12em; text-align: center; }
+.link-wait { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-2); }
+.link-wait svg { animation: link-spin 1.2s linear infinite; }
+@keyframes link-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .link-wait svg { animation: none; } }
+.signin-hint-box:empty { display: none; }

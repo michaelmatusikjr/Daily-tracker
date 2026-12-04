@@ -113,6 +113,11 @@ export async function fromPrfSalt(salt, prfOutput) {
   bits.fill(0);
   return k;
 }
+/**
+ * The data-key verifier (SYNC.md › Contract changes after server QA 1): b64url(HKDF-SHA-256(dataKey, salt empty,
+ * "daily-tracker/v1/key-auth", 32 bytes)). Proves this device holds the dataKey; the server keeps only an HMAC of it.
+ */
+export async function keyAuth(dk) { return b64u(await hkdfBits(dk, new Uint8Array(0), 'daily-tracker/v1/key-auth', 256)); }
 /** A device-local wrap of the dataKey under a NON-extractable AES-GCM key made here (never leaves the device). */
 export async function localWrap(dk) {
   const kek = await subtle().generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
