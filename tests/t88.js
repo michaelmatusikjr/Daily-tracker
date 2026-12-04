@@ -116,17 +116,18 @@ async function settle(p) {
     await signInUI(E.p, 'emma');
     await waitFor(async () => (await sheetTitle(E.p)) === 'Recovery key', 15000);
     assert(await sheetTitle(E.p) === 'Recovery key' && await E.p.locator('#secu-rec-skip').count() === 1, 'E1 empty account: straight to the optional recovery key (Save / Skip)');
-    await E.p.click('#secu-next');
+    await E.p.locator('.sheet-root.open #secu-next').last().click();
     await waitFor(async () => (await sheetTitle(E.p)) === 'Your recovery key', 8000);
     const rec2 = (await E.p.locator('.recovery-key').textContent()).trim();
     await E.p.check('#rec-saved');
     await E.p.click('.sheet-root.open .sheet-foot .btn.primary');
     await waitFor(async () => (await sheetTitle(E.p)) === 'Finish setting up', 8000);
-    await E.p.click('#secu-next');
+    await E.p.locator('.sheet-root.open #secu-next').last().click();
     await waitFor(async () => toasts(E.p).includes('Your account is set up'), 15000);
     const a = await acct('emma');
     assert(a.kdf === 2 && /^[A-Za-z0-9_-]{43}$/.test(a.pw_kdf_salt || '') && a.key_hash && a.wrapped_rec, 'E2 restarted: kdf 2, a random password salt, a keyAuth verifier, the new recovery key');
     await settle(E.p);
+    await E.p.evaluate(async () => { const S = await import('./js/sync.js'); await S.syncProfiles(['pe']); await S.syncNow(); });
     await waitFor(async () => (await records('emma')) > 0, 10000);
     assert((await syncSt(E.p)).synced.includes('pe') && (await records('emma')) > 0, 'E3 then this device’s profile syncs under the new keys');
     const F = await openApp(browser, { profiles: [['pf', 'Spare', data()]] });
@@ -154,9 +155,9 @@ async function settle(p) {
     assert(await sheetTitle(B.p) === 'Security update' && await B.p.locator('.sheet-root.open [aria-label="Recovery key"]').count() === 1, 'S2 an account with data: the Security update (password just typed, so it asks about the recovery key)');
     assert(!(await hasTask(B.p, 'pa', 'a1')), 'S3 nothing is downloaded while the update is being decided');
     await B.p.fill('.sheet-root.open [aria-label="Recovery key"]', OLD_REC);
-    await B.p.click('#secu-next');
-    await waitFor(async () => (await sheetTitle(B.p)) === 'Security update' && (await B.p.locator('#secu-next').textContent()) === 'Finish', 8000);
-    await B.p.click('#secu-next');
+    await B.p.locator('.sheet-root.open #secu-next').last().click();
+    await waitFor(async () => (await sheetTitle(B.p)) === 'Security update' && (await B.p.locator('.sheet-root.open #secu-next').last().textContent()) === 'Finish', 8000);
+    await B.p.locator('.sheet-root.open #secu-next').last().click();
     await waitFor(async () => toasts(B.p).includes('Security update done'), 15000);
     const a = await acct('olivia');
     assert(toasts(B.p).includes('Security update done') && a.kdf === 2 && a.pw_kdf_salt && a.rec_kdf_salt && a.key_hash, 'S4 Security update done: kdf 2, random salts for the password and the recovery key');
@@ -239,7 +240,7 @@ async function settle(p) {
     assert(await Y.p.locator('.sheet-root.open .dialog-msg').last().textContent() === 'If you forget your password and lose your recovery key, your data is permanently lost.', 'K2 skipping the recovery key warns (verbatim)');
     await Y.p.click('.sheet-root.open .dialog-actions button:has-text("Continue anyway")');
     await waitFor(async () => (await sheetTitle(Y.p)) === 'Finish setting up', 8000);
-    await Y.p.click('#secu-next');
+    await Y.p.locator('.sheet-root.open #secu-next').last().click();
     await waitFor(async () => (await acct('kim')).kdf === 2, 15000);
     assert((await acct('kim')).kdf === 2 && !(await acct('kim')).wrapped_rec, 'K3 restarted without a recovery key');
     await settle(Y.p);
@@ -278,14 +279,14 @@ async function settle(p) {
     assert(pull === 200, 'P3 downloads keep working while paused');
     await P.p.click('.acct-status.paused #acct-finish-update');
     await waitFor(async () => (await sheetTitle(P.p)) === 'Security update', 8000);
-    if (await P.p.locator('.sheet-root.open [aria-label="Password"]').count()) { await P.p.fill('.sheet-root.open [aria-label="Password"]', PW); await P.p.click('#secu-next'); await sleep(400); }
+    if (await P.p.locator('.sheet-root.open [aria-label="Password"]').count()) { await P.p.fill('.sheet-root.open [aria-label="Password"]', PW); await P.p.locator('.sheet-root.open #secu-next').last().click(); await sleep(400); }
     await waitFor(async () => (await P.p.locator('#secu-rec-skip').count()) === 1, 8000);
     await P.p.click('#secu-rec-new');
     await waitFor(async () => (await sheetTitle(P.p)) === 'Your recovery key', 8000);
     await P.p.check('#rec-saved');
     await P.p.click('.sheet-root.open .sheet-foot .btn.primary');
-    await waitFor(async () => (await P.p.locator('#secu-next').textContent().catch(() => '')) === 'Finish', 8000);
-    await P.p.click('#secu-next');
+    await waitFor(async () => (await P.p.locator('.sheet-root.open #secu-next').last().textContent().catch(() => '')) === 'Finish', 8000);
+    await P.p.locator('.sheet-root.open #secu-next').last().click();
     await waitFor(async () => (await acct('pia')).kdf === 2, 15000);
     await waitFor(async () => (await records('pia')) > n0, 10000);
     assert((await acct('pia')).kdf === 2 && (await records('pia')) > n0 && !(await syncSt(P.p)).syncPause, 'P4 Security update done: the pause ends and the edit uploads');

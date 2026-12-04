@@ -1539,6 +1539,24 @@ function keysStillValid(have, r) {
   if (r.kdf === 1) return have.kdf !== 2;              // still unswitched: the dataKey can't have changed
   return have.kdf === 2 && have.pwSalt === r.pwSalt;  // switched: same password wrap as when these keys were stored
 }
+/**
+ * keysStillValid, or (a switched account whose password salt changed: a password change elsewhere keeps the dataKey,
+ * a restart doesn't) the account's own records decrypt with the keys here. An empty account can't tell: unlock again.
+ */
+async function keysStillUsable(have, r) {
+  if (keysStillValid(have, r)) return true;
+  if (!have || have.accountId !== r.accountId || r.kdf !== 2 || have.kdf !== 2 || !have.encKey || !r.token) return false;
+  try {
+    const p = await api('GET', '/api/sync/pull?since=0&limit=20', undefined, { token: r.token });
+    const recs = (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob);
+    if (!recs.length) return false;
+    for (const rec of recs) if ((await C.decryptRecord(have.encKey, rec.rid, rec.blob)) === null) return false;
+  } catch { return false; }
+  have.pwSalt = r.pwSalt;
+  if (r.wrappedPw) have.wrappedPw = r.wrappedPw;
+  await C.saveKeys(have).catch(() => {});
+  return true;
+}
 
 /** Before signing in to an account: leave the previous one's sync state behind (data stays). */
 async function resetForAccount(accountId) {
@@ -1821,7 +1839,7 @@ export async function passkeySignIn() {
     return afterLogin();
   }
   // Already unlocked on this device (same account, keys still the account's): nothing more to ask.
-  if (keysStillValid(have, r)) {
+  if (await keysStillUsable(have, r)) {
     keysMem = have; startSession(r, uname, { via: 'passkey' }); await noteSalt(r.pwSalt, r.kdf);
     setCtx(r.accountId, r, ctx);
     return afterLogin();
@@ -2077,7 +2095,7 @@ export async function googleSignIn({ challengeId, idToken }) {
   const adopted = await adoptPendingSetup(r, uname);
   if (adopted) return adopted;
   const have = await C.loadKeys();
-  if (keysStillValid(have, r)) {
+  if (await keysStillUsable(have, r)) {
     if (r.wrappedGp && have.wrappedGp !== r.wrappedGp) { have.wrappedGp = r.wrappedGp; await C.saveKeys(have).catch(() => {}); }
     keysMem = have; startSession(r, uname, { via: 'google' }); await noteSalt(r.pwSalt, r.kdf);
     setCtx(r.accountId, r, { via: 'google' });
