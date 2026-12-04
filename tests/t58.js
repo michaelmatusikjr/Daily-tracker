@@ -19,7 +19,7 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   for (const pre of ['1.19.0', null]) {
     const { ctx, p } = await openWith(browser, seed(), { preset: pre });
     const before = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
-    assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1 && /Pick your equipment/.test(await p.textContent('.ob-whatsnew .wn-card')), `A1 updating shows the automatic tour with only the 1.33.0 page (seen=${pre})`);
+    assert(await p.locator('.ob-whatsnew').count() === 0, `A1 1.34.0 has no tour pages: updating shows no automatic tour (seen=${pre})`);
     assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.34.0', 'A2 seen version recorded');
     const before2 = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(before2 === before, 'A6 profile data untouched');
@@ -46,14 +46,14 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
     assert(await p.locator('.ob-whatsnew').count() === 0, 'C1 not stacked over an open sheet');
     await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
     await p.waitForTimeout(2200);
-    assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1 && /Pick your equipment/.test(await p.textContent('.ob-whatsnew .wn-card')), 'C2 the tour appears once the sheet closes, with only the 1.33.0 page');
+    assert(await p.locator('.ob-whatsnew').count() === 0, 'C2 no tour after the sheet closes either (1.34.0 has no tour pages)');
     await ctx.close();
   }
 
   // Settings: release notes + replay.
   {
     const { ctx, p } = await openWith(browser, seed(), { preset: '1.31.0' });
-    assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1, 'D1 updating from 1.31.0 to 1.33.0 shows only the 1.33.0 page, not the kept 1.31.0 ones'); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    assert(await p.locator('.ob-whatsnew').count() === 0, 'D1 updating from 1.31.0 to 1.34.0 shows no automatic tour (no 1.34.0 tour pages; kept pages are replay-only)');
     await p.waitForTimeout(1500);
     assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.34.0', 'D1b the version is recorded');
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);

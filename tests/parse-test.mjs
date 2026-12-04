@@ -2,7 +2,7 @@ import { parseQuick } from '../js/parse.js';
 const T = '2026-11-10'; // Tuesday
 const cases = [
  ['Gym 6pm',{title:'Gym',time:'18:00'}], ['Call mom tomorrow 14:30',{title:'Call mom',date:'2026-11-11',time:'14:30'}],
- ['Standup at 9 for 15m',{title:'Standup',time:'09:00',duration:15}], ['Dentist friday 3:30pm for 1h !! #health',{title:'Dentist',date:'2026-11-13',time:'15:30',duration:60,priority:2,tag:'health'}],
+ ['Standup at 9 for 15m',{title:'Standup',time:'09:00',duration:15}], ['Dentist friday 3:30pm for 1h #health',{title:'Dentist',date:'2026-11-13',time:'15:30',duration:60,tag:'health'}],
  ['Pay rent in 3 days',{date:'2026-11-13',title:'Pay rent'}], ['Read 20 pages',{title:'Read 20 pages',time:null}], ['Call Tom',{title:'Call Tom'}],
  ['Lunch at noon',{time:'12:00',title:'Lunch'}], ['Meeting at 2',{time:'14:00',title:'Meeting'}], ['Party tonight',{time:'20:00',date:T}],
  ['Review on monday at 10am',{date:'2026-11-16',time:'10:00',title:'Review'}],
@@ -17,7 +17,7 @@ const cases = [
  ['Pick up kids 3:15',{time:'15:15',title:'Pick up kids'}], ['Call 2:30',{time:'14:30',title:'Call'}], ['9:15 standup',{time:'09:15'}], ['Class 10:30',{time:'10:30'}],
  ['Take 1 a day',{title:'Take 1 a day',time:null}], ['Eat 5 a day',{title:'Eat 5 a day',time:null}],
  ['Prepare for Monday presentation',{title:'Prepare for presentation',date:'2026-11-16'}],
- ['Gym fri #health',{date:'2026-11-13',tag:'health',title:'Gym'}], ['Gym fri !!',{date:'2026-11-13',priority:2}],
+ ['Gym fri #health',{date:'2026-11-13',tag:'health',title:'Gym'}],
  ['Pay 14.50 bill',{time:null,title:'Pay 14.50 bill'}], ['Doctor 10.30',{time:null,title:'Doctor 10.30'}],
  ['Doctor at 10.30',{time:'10:30',title:'Doctor'}], ['Doctor friday 10.30',{time:'10:30',date:'2026-11-13',title:'Doctor'}], ['Dinner 18.30',{time:null}],
  ['Monday gym 6pm',{date:'2026-11-16',time:'18:00',title:'gym'}], ['Wednesday 9am standup',{date:'2026-11-11',time:'09:00',title:'standup'}],

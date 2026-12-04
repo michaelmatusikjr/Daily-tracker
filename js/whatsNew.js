@@ -29,9 +29,20 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = ['1.31.0'];
+export const TOUR_KEEP = ['1.33.0', '1.31.0'];
 
 export const RELEASES = [
+  { version: '1.34.0', date: '2026-12-04',
+    items: [
+      { kind: 'change', title: 'A password for every account', text: 'Every account now has a username and password. Continue with Google is simply another way into the same account, and the old passphrase is gone. You can disconnect Google at any time.' },
+      { kind: 'feature', title: 'A one-time security update', text: 'The first time you sign in after this update, a short screen moves your account to a new, stronger kind of key: confirm your password, tap once for your passkey, and keep, renew or skip your recovery key. You can put it off for 7 days; after that, uploading pauses until it is done (downloading keeps working).' },
+      { kind: 'feature', title: 'Change your username', text: 'Settings › Account now has Username and Change password near the top. Renaming keeps your password, passkeys and recovery key working.' },
+      { kind: 'feature', title: 'Approve a new device from your phone', text: 'Forgot your password? A new device can ask by username and show a 6-digit code; type it on a device where you are signed in to let it in, then choose a new password. Each device can switch this off.' },
+      { kind: 'change', title: 'Recovery key is optional', text: 'Sign-up offers a recovery key but you can skip it. Without a passkey that unlocks your data, the app warns that a forgotten password and a lost recovery key mean your data is lost for good. Add, replace or remove it later in Settings › Account.' },
+      { kind: 'change', title: 'Sign in with passkey', text: 'The sign-in button now says “Sign in with passkey”, with a note that it uses Face ID or Touch ID. Settings › Account shows one Sign-in methods list, and the extra Face ID button in Sync settings is gone.' },
+      { kind: 'change', title: 'Friends see the update', text: 'If you run the server, the Friends list shows whether each friend has done the security update.' },
+    ],
+    fixes: ['Settings no longer offers to turn on Face ID sign-in right after you signed in with it.', 'A Google account that isn’t linked yet now leads to Create account instead of an error.'] },
   { version: '1.33.1', date: '2026-12-04', items: [],
     fixes: ['The end of the barbell in a workout is drawn cleanly, without the odd extra piece sticking out.'] },
   { version: '1.33.0', date: '2026-12-04',
