@@ -29,14 +29,13 @@ export function createBarbell({ unit = 'lb' } = {}) {
   const id = 'bb' + ++seq;
   const labelOf = (w) => String(w);
   const steel = `url(#${id}-steel)`;
-  // The sleeve ends a short way past the last plate (#134) and finishes in a clean, rounded tip; `setEnd` moves that end as plates come and go.
+  // The sleeve ends a short way past the last plate (#134) and finishes in a clean end cap (same height, no separate knob); `setEnd` moves that end as plates come and go.
   const sleeve = [s('rect', { x: 40, y: MID - 10, height: 20, fill: steel }), s('rect', { x: 40, y: MID - 10, height: 3, fill: '#fff', opacity: 0.55 }), s('rect', { x: 40, y: MID + 7, height: 3, fill: '#0f172a', opacity: 0.25 })];
-  const tip = s('g', { class: 'bb-tip' },
-    s('rect', { x: -4, y: MID - 7.5, width: 18, height: 15, rx: 5, fill: steel }), // a narrower, rounded end
-    s('rect', { x: -4, y: MID - 7.5, width: 18, height: 3, rx: 1.5, fill: '#fff', opacity: 0.5 }),
-    s('rect', { x: -4, y: MID - 7.5, width: 18, height: 15, rx: 5, fill: 'none', stroke: '#475569', 'stroke-opacity': 0.55, 'stroke-width': 1 }),
-    s('rect', { x: -5, y: MID - 10, width: 2, height: 20, fill: '#0f172a', opacity: 0.3 })); // the step down from the sleeve
-  const setEnd = (end) => { sleeve.forEach((r) => r.setAttribute('width', String(end - 40 - 6))); tip.setAttribute('transform', `translate(${end - 14} 0)`); };
+  const tip = s('g', { class: 'bb-tip' }, // a clean end: same height as the sleeve, slightly rounded, with a subtle end face
+    s('rect', { x: 0, y: MID - 10, width: 8, height: 20, rx: 3, fill: steel }),
+    s('rect', { x: 0, y: MID - 10, width: 6, height: 3, fill: '#fff', opacity: 0.55 }),
+    s('rect', { x: 5.5, y: MID - 9, width: 2, height: 18, rx: 1, fill: '#0f172a', opacity: 0.18 }));
+  const setEnd = (end) => { sleeve.forEach((r) => r.setAttribute('width', String(end - 40 - 4))); tip.setAttribute('transform', `translate(${end - 8} 0)`); };
   setEnd(FIRST_X + 5 * (THICK[0] + 2) + (THICK[0] + 2) / 2);
   const gShaft = s('g', { class: 'bb-bar' },
     s('rect', { x: 0, y: MID - 6, width: 48, height: 12, rx: 4, fill: steel }), // the bar's grip, left of the sleeve
