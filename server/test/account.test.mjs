@@ -51,7 +51,7 @@ const send = async (...a) => { const r = await call(...a); return { status: r.st
 
 let userN = 0;
 function newUser(name) {
-  return { username: name || `user${++userN}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), deviceName: 'iPhone' };
+  return { username: name || `user${++userN}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), keyAuth: rnd(32), deviceName: 'iPhone' };
 }
 async function createAccount(u = newUser(), opts = {}) {
   const r = await send('POST', '/api/account/create', { body: u, key: REGISTER_KEY, ...opts });
@@ -521,6 +521,12 @@ for (const [label, alg] of [['ES256', -7], ['RS256', -257]]) {
     await db.prepare('UPDATE accounts SET kdf = 1 WHERE id = ?').bind(a.accountId).run();
     const legacyLi = await passkeyLogin(auth);
     assert.deepEqual([legacyLi.body.kdf, legacyLi.body.prfSalt], [1, crypto.createHash('sha256').update('daily-tracker/v1/' + a.username).digest('base64url')]);
+    // QA fix: 'prf-legacy' only for a wrap from before migration 0006 (legacy_prf = 1); a newer wrap is plain 'prf'.
+    assert.equal((await db.prepare('SELECT via FROM sessions WHERE id = ?').bind(legacyLi.body.sessionId).first()).via, 'prf');
+    await db.prepare('UPDATE passkeys SET legacy_prf = 1 WHERE id = ?').bind(auth.id).run();
+    const legacyLi2 = await passkeyLogin(auth);
+    assert.equal((await db.prepare('SELECT via FROM sessions WHERE id = ?').bind(legacyLi2.body.sessionId).first()).via, 'prf-legacy');
+    await db.prepare('UPDATE passkeys SET legacy_prf = 0 WHERE id = ?').bind(auth.id).run();
     await db.prepare('UPDATE accounts SET kdf = 2 WHERE id = ?').bind(a.accountId).run();
     assert.equal(typeof li.body.now, 'number');
     assert.equal((await send('GET', '/api/account', { token: li.body.token })).status, 200, 'a working session');

@@ -32,7 +32,7 @@ async function send(method, path, { body, key, invite, token, ip = freshIp() } =
   return { status: r.status, body: await r.json() };
 }
 let n = 0;
-const newUser = () => ({ username: `pal${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), deviceName: 'iPhone' });
+const newUser = () => ({ username: `pal${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), keyAuth: rnd(32), deviceName: 'iPhone' });
 async function makeFriend() {
   const inv = (await send('POST', '/api/invites', { key: KEY, body: { name: 'Sam' } })).body;
   const u = newUser();

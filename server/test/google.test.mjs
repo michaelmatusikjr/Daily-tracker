@@ -71,9 +71,9 @@ async function signed(claims = {}, opts = {}) {
   return { challengeId: o.challengeId, idToken: idToken({ nonce: o.nonce, ...claims }, opts) };
 }
 let n = 0;
-const newGoogleUser = () => ({ username: `guser${++n}`, authKey: rnd(32), wrappedPw: rnd(60), pwSalt: rnd(32), recAuth: rnd(32), wrappedRec: rnd(60), recSalt: rnd(32), wrappedGp: rnd(60), deviceName: 'iPhone', sub: `sub-${n}-${crypto.randomUUID()}` });
+const newGoogleUser = () => ({ username: `guser${++n}`, authKey: rnd(32), wrappedPw: rnd(60), pwSalt: rnd(32), recAuth: rnd(32), wrappedRec: rnd(60), recSalt: rnd(32), keyAuth: rnd(32), wrappedGp: rnd(60), deviceName: 'iPhone', sub: `sub-${n}-${crypto.randomUUID()}` });
 /** The 1.8.0 Google sign-up body: a password (with its random salt), recovery optional. */
-const googleBody = (u) => ({ username: u.username, authKey: u.authKey, wrappedPw: u.wrappedPw, pwSalt: u.pwSalt, recAuth: u.recAuth, wrappedRec: u.wrappedRec, recSalt: u.recSalt, deviceName: u.deviceName });
+const googleBody = (u) => ({ username: u.username, authKey: u.authKey, wrappedPw: u.wrappedPw, pwSalt: u.pwSalt, recAuth: u.recAuth, wrappedRec: u.wrappedRec, recSalt: u.recSalt, keyAuth: u.keyAuth, deviceName: u.deviceName });
 /**
  * A legacy (kdf 1) Google account WITHOUT a password, as 1.23–1.31 apps made them (with a passphrase wrap, or none):
  * created the 1.8.0 way, then turned into that shape in the database (the server no longer creates them).
@@ -87,7 +87,7 @@ async function createGoogle(u = newGoogleUser(), headers = { key: REGISTER_KEY }
   return { ...u, ...r.body };
 }
 async function createPassword(name) {
-  const u = { username: name || `puser${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), deviceName: 'Mac' };
+  const u = { username: name || `puser${++n}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), keyAuth: rnd(32), deviceName: 'Mac' };
   const r = await send('POST', '/api/account/create', { body: u, key: REGISTER_KEY });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return { ...u, ...r.body };
@@ -512,13 +512,16 @@ test('aged session: any passkey with a PRF wrap needs a proof to be removed; one
   assert.equal((await send('DELETE', '/api/passkey/' + rnd(32), { token: a.token })).status, 404);
 });
 
-test('aged session: a PRF wrap is set once for free but replaced only with a proof', async () => {
+test('aged session: a PRF wrap (the first one too, since the QA fix) needs a proof', async () => {
   const u = await createGoogleNoGp();
   const fresh = await addPrfPasskey(u.accountId, { prf: false });
   await age(u.accountId);
   const w1 = rnd(60), w2 = rnd(60);
   let r = await send('POST', '/api/passkey/prf', { token: u.token, body: { id: fresh, wrappedPrf: w1 } });
-  assert.equal(r.status, 200, 'the first wrap needs no proof: ' + JSON.stringify(r.body));
+  assert.equal(r.status, 403, 'the first wrap needs a proof too: ' + JSON.stringify(r.body));
+  assert.equal((await db.prepare('SELECT wrapped_prf FROM passkeys WHERE id = ?1').bind(fresh).first()).wrapped_prf, null);
+  r = await send('POST', '/api/passkey/prf', { token: u.token, body: { id: fresh, wrappedPrf: w1, google: await signed({ sub: u.sub }) } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await send('POST', '/api/passkey/prf', { token: u.token, body: { id: fresh, wrappedPrf: w2 } });
   assert.equal(r.status, 403, 'replacing it needs one');
   assert.equal((await db.prepare('SELECT wrapped_prf FROM passkeys WHERE id = ?1').bind(fresh).first()).wrapped_prf, w1, 'unchanged');
@@ -532,16 +535,16 @@ test('aged session: a PRF wrap is set once for free but replaced only with a pro
   assert.equal((await send('POST', '/api/passkey/prf', { token: g.token, body: { id: pk, wrappedPrf: w1 } })).status, 200, 'fresh session');
 });
 
-test('aged session: registering a passkey that carries a PRF wrap needs a proof', async () => {
+test('aged session: registering a passkey (with or without a PRF wrap) needs a proof', async () => {
   const u = await createGoogleNoGp();
   await age(u.accountId);
   let r = await send('POST', '/api/passkey/register', { token: u.token, body: { challengeId: rnd(22), name: 'Mine', wrappedPrf: rnd(60), credential: {} } });
   assert.equal(r.status, 403, 'no proof: ' + JSON.stringify(r.body));
   r = await send('POST', '/api/passkey/register', { token: u.token, body: { challengeId: rnd(22), name: 'Mine', wrappedPrf: rnd(60), credential: {}, google: await signed({ sub: u.sub }) } });
   assert.notEqual(r.status, 403, 'with the proof it goes on to check the credential (and fails there)');
-  // Without a wrap there's no proof to ask for: it reaches the credential check.
+  // Since the QA fix a passkey without a wrap needs the proof too (it could get a wrap later).
   r = await send('POST', '/api/passkey/register', { token: u.token, body: { challengeId: rnd(22), name: 'Mine', credential: {} } });
-  assert.notEqual(r.status, 403);
+  assert.equal(r.status, 403);
 });
 
 // ----- 1.8.0: Sign up with Google, password for all (SYNC.md › Password for all + username change) -----

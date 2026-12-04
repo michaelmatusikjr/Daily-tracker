@@ -32,7 +32,8 @@ export const ACCOUNT_LIMITS = {
     googleLogin: 30,                 // per IP (Google sign-ins, failed ones also count as failures)
     googleLink: 30,                  // per account (link, passphrase change)
     saltLookup: 60,                  // per IP
-    renamePerDay: 3,                 // per account, per UTC day
+    renamePerDay: 3,                 // per account, per UTC day (successful renames)
+    renameTriesPerDay: 10,           // per account, per UTC day (every answer counts: the name check is an existence check)
     account: 600,                    // other account calls, per account
   },
 };
@@ -132,6 +133,24 @@ async function failGuard(env, username, ip, now) {
 async function failCount(env, username, ip, now) {
   await rateBump(env, 'lfu:' + username, now);
   await rateBump(env, 'lfi:' + ip, now);
+}
+/**
+ * The data-key verifier (SYNC.md › Contract changes after server QA, 1): keyAuth = HKDF(dataKey, "daily-tracker/v1/
+ * key-auth") proves the caller holds the account's dataKey (a stolen session token alone doesn't). Accounts without a
+ * verifier (kdf 1, before their Security update) never match. Wrong → 403, counted like a wrong password.
+ */
+export async function requireKeyAuth(env, account, v, ip, now) {
+  if (!given(v)) throw new HttpError(403, 'Confirm on a device that has your data unlocked (keyAuth missing)');
+  const keyAuth = key32(v, 'keyAuth');
+  await failGuard(env, account.username, ip, now);
+  let good;
+  if (!account.key_hash) { timingSafeEqual(await verifierHex(keyAuth, DUMMY_SALT), DUMMY_HASH); good = false; } else good = timingSafeEqual(await verifierHex(keyAuth, account.key_salt), account.key_hash);
+  if (!good) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'This device’s data key doesn’t match the account: sign in again'); }
+}
+/** The verifier columns for a (new) dataKey's keyAuth. */
+async function keyCols(keyAuth) {
+  const v = await makeVerifier(keyAuth);
+  return { key_salt: v.salt, key_hash: v.hash };
 }
 
 // ---------- Sessions ----------
@@ -329,12 +348,13 @@ export async function accountRoute(request, env, now, path, ip) {
     return { accountId, username: cols.username, token: s.token, sessionId: s.id, invited: !!inviteHash };
   };
   /** Columns of a new (kdf 2) account's password and optional recovery key. */
-  const newAccountCols = async (authKey, wrappedPw, pwSalt, rec) => {
+  const newAccountCols = async (authKey, wrappedPw, pwSalt, rec, keyAuth) => {
     const auth = await makeVerifier(authKey);
     const r = rec ? await makeVerifier(rec.recAuth) : { salt: DUMMY_SALT, hash: '' };
     return {
       auth_salt: auth.salt, auth_hash: auth.hash, wrapped_pw: wrappedPw, pw_kdf_salt: pwSalt,
       rec_salt: r.salt, rec_hash: r.hash, wrapped_rec: rec ? rec.wrappedRec : '', rec_kdf_salt: rec ? rec.recSalt : null, kdf: 2,
+      ...(await keyCols(keyAuth)),
     };
   };
 
@@ -345,10 +365,11 @@ export async function accountRoute(request, env, now, path, ip) {
     if (!given(b.pwSalt)) throw UPDATE_APP();
     const username = normUsername(b.username);
     const authKey = key32(b.authKey, 'authKey'), wrappedPw = wrapped(b.wrappedPw, 'wrappedPw'), pwSalt = key32(b.pwSalt, 'pwSalt');
+    const keyAuth = key32(b.keyAuth, 'keyAuth');
     const rec = recoveryTriple(b);
     const deviceName = label(b.deviceName, 'deviceName');
     await accountCap(username);
-    const r = await insertAccount({ username, ...(await newAccountCols(authKey, wrappedPw, pwSalt, rec)) }, inviteHash, deviceName);
+    const r = await insertAccount({ username, ...(await newAccountCols(authKey, wrappedPw, pwSalt, rec, keyAuth)) }, inviteHash, deviceName);
     return ok(r, 201);
   }
 
@@ -388,6 +409,7 @@ export async function accountRoute(request, env, now, path, ip) {
     if (given(b.wrappedGp)) throw bad('wrappedGp is no longer accepted: the account has a password');
     const username = normUsername(b.username);
     const authKey = key32(b.authKey, 'authKey'), wrappedPw = wrapped(b.wrappedPw, 'wrappedPw'), pwSalt = key32(b.pwSalt, 'pwSalt');
+    const keyAuth = key32(b.keyAuth, 'keyAuth');
     const rec = recoveryTriple(b);
     const deviceName = label(b.deviceName, 'deviceName');
     if (given(b.signupTicket) && !String(env.GOOGLE_CLIENT_ID || '').trim()) throw new HttpError(404, 'Google sign-in isn’t set up on this server');
@@ -395,7 +417,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const subHash = given(b.signupTicket) ? await takeChallenge(env, b.signupTicket, 'gsignup', null, now) : await googleIdentity(env, b, now);
     if (!subHash) throw bad(GOOGLE_RETRY);
     if (await env.DB.prepare('SELECT 1 FROM accounts WHERE google_sub = ?1').bind(subHash).first()) throw new HttpError(409, 'This Google account is already linked to an account');
-    const r = await insertAccount({ username, ...(await newAccountCols(authKey, wrappedPw, pwSalt, rec)), google_sub: subHash }, inviteHash, deviceName);
+    const r = await insertAccount({ username, ...(await newAccountCols(authKey, wrappedPw, pwSalt, rec, keyAuth)), google_sub: subHash }, inviteHash, deviceName);
     return ok(r, 201);
   }
 
@@ -444,7 +466,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const recAuth = given(b.recAuth) ? key32(b.recAuth, 'recAuth') : null;
     const recAuth2 = given(b.recAuth2) ? key32(b.recAuth2, 'recAuth2') : null;
     if (!recAuth && !recAuth2) throw bad('Invalid recAuth');
-    let newAuthKey, newWrappedPw, deviceName, pwSalt = null, rec = null, recMode = null;
+    let newAuthKey, newWrappedPw, deviceName, pwSalt = null, rec = null, recMode = null, keyAuth = null;
     if (finish) {
       newAuthKey = key32(b.newAuthKey, 'newAuthKey');
       newWrappedPw = wrapped(b.newWrappedPw, 'newWrappedPw');
@@ -467,26 +489,29 @@ export async function accountRoute(request, env, now, path, ip) {
       recMode = r.mode;
       rec = recMode === 'none' ? null : recoveryTriple(r);
       if (recMode !== 'none' && !rec) throw bad('A recovery key needs recAuth, wrappedRec and recSalt');
+      keyAuth = key32(b.keyAuth, 'keyAuth'); // the data-key verifier starts with the switch
     }
     // New password; every other device is signed out; Google is unlinked (the user's decision); the passphrase goes.
     const auth = await makeVerifier(newAuthKey);
     const s = await newSession(env, row.id, deviceName, now, 'recovery');
     if (row.kdf === 1 && !pwSalt) {
-      // An older app on an unswitched account: as before (legacy salt).
-      await env.DB.batch([
+      // An older app on an unswitched account: as before (legacy salt). Sessions change only if the update applied.
+      const applied = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND auth_salt = ?2)';
+      const res = await env.DB.batch([
         env.DB.prepare('UPDATE accounts SET auth_salt = ?2, auth_hash = ?3, wrapped_pw = ?4, updated_at = ?5, google_sub = NULL, wrapped_gp = NULL WHERE id = ?1 AND kdf = 1').bind(row.id, auth.salt, auth.hash, newWrappedPw, now),
-        env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1').bind(row.id),
-        s.stmt,
+        env.DB.prepare(`DELETE FROM sessions WHERE account_id = ?1 AND ${applied}`).bind(row.id, auth.salt),
+        s.stmtIf('EXISTS (SELECT 1 FROM accounts WHERE id = ?3 AND auth_salt = ?7)', auth.salt),
       ]);
+      if (!res[0].meta.changes) throw new HttpError(409, 'The account changed meanwhile – try again', { code: 'ALREADY_SWITCHED' });
     } else {
       const sw = row.kdf === 1;
       const cols = { auth_hash: auth.hash, wrapped_pw: newWrappedPw, pw_kdf_salt: pwSalt, updated_at: now, google_sub: null, wrapped_gp: null, pw_due_at: null };
-      if (sw) Object.assign(cols, await recoveryCols(rec), { kdf: 2, kdf_due_at: null });
+      if (sw) Object.assign(cols, await recoveryCols(rec), await keyCols(keyAuth), { kdf: 2, kdf_due_at: null });
       const set = ["auth_salt = ?2", ...Object.keys(cols).map((c, i) => `${c} = ?${i + 3}`)].join(", ");
       const applied = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND auth_salt = ?2)';
       const res = await env.DB.batch([
         env.DB.prepare(`UPDATE accounts SET ${set} WHERE id = ?1 AND kdf = ${row.kdf}`).bind(row.id, auth.salt, ...Object.values(cols)),
-        ...(sw ? [env.DB.prepare(`UPDATE passkeys SET wrapped_prf = NULL, prf_kdf_salt = NULL WHERE account_id = ?1 AND ${applied}`).bind(row.id, auth.salt)] : []),
+        ...(sw ? [env.DB.prepare(`UPDATE passkeys SET wrapped_prf = NULL, prf_kdf_salt = NULL, legacy_prf = 0 WHERE account_id = ?1 AND ${applied}`).bind(row.id, auth.salt)] : []),
         env.DB.prepare(`DELETE FROM sessions WHERE account_id = ?1 AND ${applied}`).bind(row.id, auth.salt),
         s.stmtIf('EXISTS (SELECT 1 FROM accounts WHERE id = ?3 AND auth_salt = ?7)', auth.salt),
       ]);
@@ -512,7 +537,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const { origin, rpId } = rpOf(request);
     const challenge = await takeChallenge(env, b.challengeId, 'login', null, now);
     const pk = await env.DB.prepare(
-      'SELECT p.alg, p.jwk, p.sign_count, p.wrapped_prf, p.prf_kdf_salt, a.* FROM passkeys p JOIN accounts a ON a.id = p.account_id WHERE p.id = ?1',
+      'SELECT p.alg, p.jwk, p.sign_count, p.wrapped_prf, p.prf_kdf_salt, p.legacy_prf, a.* FROM passkeys p JOIN accounts a ON a.id = p.account_id WHERE p.id = ?1',
     ).bind(id).first();
     if (!pk) throw new HttpError(401, 'Unknown passkey');
     const uh = cred.response && cred.response.userHandle;
@@ -524,8 +549,10 @@ export async function accountRoute(request, env, now, path, ip) {
       if (e instanceof WebAuthnError) throw new HttpError(401, e.message);
       throw e;
     }
-    // via 'prf': this passkey has an unlock wrap (a fresh session from it is proof for a password change, SYNC.md).
-    const s = await newSession(env, pk.id, deviceName, now, pk.wrapped_prf ? 'prf' : 'passkey');
+    // via 'prf': this passkey has an unlock wrap (with keyAuth, a fresh session from it is proof for a password change);
+    // 'prf-legacy': a kdf 1 account's wrap from before migration 0006 (proof for its Security update, SYNC.md).
+    const via = !pk.wrapped_prf ? 'passkey' : (pk.kdf === 1 && pk.legacy_prf === 1 ? 'prf-legacy' : 'prf');
+    const s = await newSession(env, pk.id, deviceName, now, via);
     await env.DB.batch([
       env.DB.prepare('UPDATE passkeys SET sign_count = ?2, last_used = ?3 WHERE id = ?1').bind(id, res.signCount, now),
       s.stmt,
@@ -543,15 +570,27 @@ export async function accountRoute(request, env, now, path, ip) {
   const { tokenHash, sessionId, account } = await authSession(request, env, now);
   const aid = account.id;
   const isFresh = () => Number.isFinite(account.session_created) && now - account.session_created < L.freshMs;
+  /**
+   * A fresh session that counts as proof (SYNC.md › Contract changes after server QA, 3): < 15 minutes old AND signed
+   * in with the password / created / from recovery, or sending a valid keyAuth (it holds the dataKey). A Google or plain
+   * passkey sign-in alone never counts. Legacy password-less accounts: any fresh session (as before).
+   */
+  const strongFresh = async (b) => {
+    if (!isFresh()) return false;
+    if (!hasPassword(account)) return true;
+    if (['password', 'create', 'recovery'].includes(account.session_via)) return true;
+    if (isObj(b) && given(b.keyAuth) && account.key_hash) { await requireKeyAuth(env, account, b.keyAuth, ip, now); return true; }
+    return false;
+  };
 
   // Password-confirmed changes. A wrong password is 403 (the session itself is still fine).
   // An account WITHOUT a password confirms with a fresh Google sign-in for its linked Google account instead
   // (`google: { challengeId, idToken }`); an account with a password never accepts Google as proof, so a stolen
   // session can't link its own Google and use it to take the account over.
-  // `fresh`: link / passphrase / unlink skip the proof for 15 minutes after this session signed in (the app has the
-  // data key in memory then and asks for nothing).
+  // `fresh`: some changes skip the proof for a strong fresh session (see strongFresh: < 15 minutes and a password /
+  // create / recovery sign-in, or a valid keyAuth; any fresh session on a legacy password-less account).
   const confirm = async (b, { fresh = false } = {}) => {
-    if (fresh && isFresh()) return;
+    if (fresh && await strongFresh(b)) return;
     if (!hasPassword(account)) {
       if (b.google === undefined) throw new HttpError(403, 'Confirm with Google');
       await failGuard(env, account.username, ip, now);
@@ -566,9 +605,10 @@ export async function accountRoute(request, env, now, path, ip) {
   };
   /**
    * Proofs for the 1.8.0 changes (Security update, password change on kdf 2). `p` is the body's `proof` object, or the
-   * body itself. Kinds: password `{ authKey }`, recovery key `{ recAuth }`, approved link `{ linkId, linkSecret }`, a
-   * fresh session from a PRF passkey sign-in `{ prf: true }`; for an account without a password also a fresh Google
-   * token `{ google }` or a fresh session `{ fresh: true }`. Returns { kind, link }.
+   * body itself. Kinds: password `{ authKey }`, recovery key `{ recAuth }`, approved link `{ linkId, linkSecret, keyAuth }`
+   * (kdf 2), a fresh session from a PRF passkey sign-in `{ prf: true, keyAuth }` (kdf 2; on kdf 1 only via 'prf-legacy',
+   * no keyAuth); for an account without a password also a fresh Google token `{ google }` or a fresh session
+   * `{ fresh: true }`. Returns { kind, link }.
    */
   const strongProof = async (p, allow) => {
     if (!isObj(p)) p = {};
@@ -583,9 +623,20 @@ export async function accountRoute(request, env, now, path, ip) {
       if (!(await checkSecret(account, 'rec', recAuth))) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'Wrong recovery key'); }
       return { kind: 'recovery' };
     }
-    if (given(p.linkId) && allow.includes('link')) return { kind: 'link', link: await useLinkProof(env, aid, p, now) };
+    // Link and passkey proofs need the data-key verifier too (a stolen session must not reset anything): kdf 2 only,
+    // except a kdf 1 account's pre-0006 Face ID passkey for its Security update (via 'prf-legacy').
+    if (given(p.linkId) && allow.includes('link')) {
+      if (account.kdf !== 2) throw new HttpError(403, 'Finish the security update with your password first');
+      await requireKeyAuth(env, account, p.keyAuth, ip, now); // before the single-use approval is spent
+      return { kind: 'link', link: await useLinkProof(env, aid, p, now) };
+    }
     if (p.prf === true && allow.includes('prf')) {
-      if (account.session_via !== 'prf' || !isFresh()) throw new HttpError(403, 'Sign in with your passkey again to confirm');
+      const again = () => new HttpError(403, 'Sign in with your passkey again to confirm');
+      if (!isFresh()) throw again();
+      if (account.kdf === 2) {
+        if (!['prf', 'prf-legacy'].includes(account.session_via)) throw again();
+        await requireKeyAuth(env, account, p.keyAuth, ip, now);
+      } else if (account.session_via !== 'prf-legacy') throw again();
       return { kind: 'prf' };
     }
     if (!hasPassword(account)) {
@@ -635,8 +686,8 @@ export async function accountRoute(request, env, now, path, ip) {
     const name = label(b.name, 'name');
     const wrappedPrf = given(b.wrappedPrf) ? wrapped(b.wrappedPrf, 'wrappedPrf') : null;
     const prfSalt = wrappedPrf ? prfSaltFor(b) : null;
-    // A new passkey that carries an unlock wrap is a new way to read the data: only a fresh session or a proof may add it.
-    if (wrappedPrf) await confirm(b, { fresh: true });
+    // A new passkey is a new way in (and, once it has a wrap, a PRF proof): only a strong fresh session or the password.
+    await confirm(b, { fresh: true });
     if (!b.credential || typeof b.credential !== 'object') throw bad('credential is required');
     const { origin, rpId } = rpOf(request);
     const challenge = await takeChallenge(env, b.challengeId, 'register', aid, now);
@@ -664,7 +715,7 @@ export async function accountRoute(request, env, now, path, ip) {
     await rateLimit(env, 'gkr:' + aid, L.rate.googleLink, now);
     const b = await readObject(request, L.smallBody);
     const wrappedGp = hasPassword(account) ? null : wrapped(b.wrappedGp, 'wrappedGp');
-    const recent = isFresh();
+    const recent = await strongFresh(b);
     if (!recent && hasPassword(account)) await confirm(b, { fresh: true }); // the password first: a wrong one must not use up the Google challenge
     const subHash = await googleIdentity(env, b, now);
     if (!subHash) throw new HttpError(403, GOOGLE_RETRY);
@@ -726,14 +777,11 @@ export async function accountRoute(request, env, now, path, ip) {
     const id = credId(b.id), wrappedPrf = wrapped(b.wrappedPrf, 'wrappedPrf');
     const prfSalt = prfSaltFor(b);
     const kdfOk = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?2 AND kdf = ?5)';
-    // Setting a first wrap is free; replacing an existing one (or any wrap on a fresh-less session) needs a fresh session or a proof.
-    let r = await env.DB.prepare(`UPDATE passkeys SET wrapped_prf = ?3, prf_kdf_salt = ?4 WHERE id = ?1 AND account_id = ?2 AND wrapped_prf IS NULL AND ${kdfOk}`).bind(id, aid, wrappedPrf, prfSalt, account.kdf).run();
-    if (!r.meta.changes) {
-      if (!(await env.DB.prepare('SELECT 1 FROM passkeys WHERE id = ?1 AND account_id = ?2').bind(id, aid).first())) throw new HttpError(404, 'Passkey not found');
-      await confirm(b, { fresh: true });
-      r = await env.DB.prepare(`UPDATE passkeys SET wrapped_prf = ?3, prf_kdf_salt = ?4 WHERE id = ?1 AND account_id = ?2 AND ${kdfOk}`).bind(id, aid, wrappedPrf, prfSalt, account.kdf).run();
-      if (!r.meta.changes) throw new HttpError(409, 'The account changed meanwhile – try again');
-    }
+    // Any wrap (the first one too: it makes the passkey a PRF proof) needs a strong fresh session or the password.
+    if (!(await env.DB.prepare('SELECT 1 FROM passkeys WHERE id = ?1 AND account_id = ?2').bind(id, aid).first())) throw new HttpError(404, 'Passkey not found');
+    await confirm(b, { fresh: true });
+    const r = await env.DB.prepare(`UPDATE passkeys SET wrapped_prf = ?3, prf_kdf_salt = ?4, legacy_prf = 0 WHERE id = ?1 AND account_id = ?2 AND ${kdfOk}`).bind(id, aid, wrappedPrf, prfSalt, account.kdf).run();
+    if (!r.meta.changes) throw new HttpError(409, 'The account changed meanwhile – try again');
     return ok({ ok: true });
   }
 
@@ -808,6 +856,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const b = await readObject(request, L.smallBody);
     if (account.kdf !== 1) throw new HttpError(409, 'The security update is already done', { code: 'ALREADY_SWITCHED' });
     const newAuthKey = key32(b.newAuthKey, 'newAuthKey'), newWrappedPw = wrapped(b.newWrappedPw, 'newWrappedPw'), pwSalt = key32(b.pwSalt, 'pwSalt');
+    const keyAuth = key32(b.keyAuth, 'keyAuth'); // the data-key verifier starts here (restart: of the new dataKey)
     const r = isObj(b.recovery) ? b.recovery : {};
     const modes = restart ? ['new', 'none'] : ['rewrap', 'new', 'none'];
     if (!modes.includes(r.mode)) throw bad(`recovery.mode must be ${modes.join(', ')}`);
@@ -829,9 +878,10 @@ export async function accountRoute(request, env, now, path, ip) {
       await failGuard(env, account.username, ip, now);
       if (!(await checkSecret(account, 'rec', oldRecAuth))) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'Wrong recovery key'); }
     }
-    const proof = await strongProof(b.proof, ['password', 'prf', 'link', 'google', 'fresh']);
+    // kdf 1: the password, a pre-0006 Face ID passkey sign-in, or (password-less) Google / a fresh session; never a link.
+    const proof = await strongProof(b.proof, ['password', 'prf', 'google', 'fresh']);
     const auth = await makeVerifier(newAuthKey);
-    const cols = { auth_hash: auth.hash, wrapped_pw: newWrappedPw, pw_kdf_salt: pwSalt, ...(await recoveryCols(rec)),
+    const cols = { auth_hash: auth.hash, wrapped_pw: newWrappedPw, pw_kdf_salt: pwSalt, ...(await recoveryCols(rec)), ...(await keyCols(keyAuth)),
       wrapped_gp: null, kdf: 2, kdf_due_at: null, pw_due_at: null, updated_at: now };
     const set = ["auth_salt = ?2", ...Object.keys(cols).map((c, i) => `${c} = ?${i + 3}`)].join(", ");
     // Later statements only act once this request's update is in (the server-made auth_salt is unique to it).
@@ -840,13 +890,12 @@ export async function accountRoute(request, env, now, path, ip) {
     // Sessions: a switch proven by the password keeps them; any other proof is a reset (every other session ends,
     // except an approving device's); a restart ends every other session (they hold the old dataKey).
     const keepSessions = !restart && proof.kind === 'password';
-    const approver = !restart && proof.link ? proof.link.approved_by_session : null;
     const stmts = [
       env.DB.prepare(`UPDATE accounts SET ${set} WHERE id = ?1 AND ${guard}`).bind(aid, auth.salt, ...Object.values(cols)),
       // Every PRF wrap not re-made here is cleared (the passkey still signs in: "Sign-in only"), never left legacy.
-      env.DB.prepare(`UPDATE passkeys SET wrapped_prf = NULL, prf_kdf_salt = NULL WHERE account_id = ?1 AND ${applied}`).bind(aid, auth.salt),
-      ...prf.map((p) => env.DB.prepare(`UPDATE passkeys SET wrapped_prf = ?3, prf_kdf_salt = ?4 WHERE id = ?5 AND account_id = ?1 AND ${applied}`).bind(aid, auth.salt, p.wrappedPrf, p.prfSalt, p.id)),
-      ...(keepSessions ? [] : [env.DB.prepare(`DELETE FROM sessions WHERE account_id = ?1 AND token_hash != ?3 AND id IS NOT ?4 AND ${applied}`).bind(aid, auth.salt, tokenHash, approver)]),
+      env.DB.prepare(`UPDATE passkeys SET wrapped_prf = NULL, prf_kdf_salt = NULL, legacy_prf = 0 WHERE account_id = ?1 AND ${applied}`).bind(aid, auth.salt),
+      ...prf.map((p) => env.DB.prepare(`UPDATE passkeys SET wrapped_prf = ?3, prf_kdf_salt = ?4, legacy_prf = 0 WHERE id = ?5 AND account_id = ?1 AND ${applied}`).bind(aid, auth.salt, p.wrappedPrf, p.prfSalt, p.id)),
+      ...(keepSessions ? [] : [env.DB.prepare(`DELETE FROM sessions WHERE account_id = ?1 AND token_hash != ?3 AND ${applied}`).bind(aid, auth.salt, tokenHash)]),
     ];
     const res = await env.DB.batch(stmts);
     if (!res[0].meta.changes) {
@@ -867,23 +916,26 @@ export async function accountRoute(request, env, now, path, ip) {
       const proof = await strongProof(isObj(b.proof) ? b.proof : b, ['password', 'recovery', 'link', 'prf']);
       const auth = await makeVerifier(newAuthKey);
       // Every other device is signed out (this session stays; with a link proof also the approving device).
-      await env.DB.batch([
+      const res = await env.DB.batch([
         env.DB.prepare('UPDATE accounts SET auth_salt = ?2, auth_hash = ?3, wrapped_pw = ?4, pw_kdf_salt = ?5, wrapped_gp = NULL, pw_due_at = NULL, updated_at = ?6 WHERE id = ?1 AND kdf = 2')
           .bind(aid, auth.salt, auth.hash, newWrappedPw, pwSalt, now),
-        env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1 AND token_hash != ?2 AND id IS NOT ?3').bind(aid, tokenHash, proof.link ? proof.link.approved_by_session : null),
+        env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1 AND token_hash != ?2 AND id IS NOT ?3 AND EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND auth_salt = ?4)')
+          .bind(aid, tokenHash, proof.link ? proof.link.approved_by_session : null, auth.salt),
       ]);
+      if (!res[0].meta.changes) throw new HttpError(409, 'The account changed meanwhile – try again');
       return ok({ ok: true });
     }
     // Unswitched account: the new app sends the Security update instead; an older app's legacy request still works.
     if (given(b.pwSalt)) throw SECURITY_UPDATE_FIRST();
     await confirm(b);
     const auth = await makeVerifier(newAuthKey);
-    // Every other device is signed out (this session stays).
-    await env.DB.batch([
+    // Every other device is signed out (this session stays), only if the update applied (else nothing changed: 409).
+    const res = await env.DB.batch([
       env.DB.prepare('UPDATE accounts SET auth_salt = ?2, auth_hash = ?3, wrapped_pw = ?4, updated_at = ?5 WHERE id = ?1 AND kdf = 1')
         .bind(aid, auth.salt, auth.hash, newWrappedPw, now),
-      env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1 AND token_hash != ?2').bind(aid, tokenHash),
+      env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1 AND token_hash != ?2 AND EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND auth_salt = ?3)').bind(aid, tokenHash, auth.salt),
     ]);
+    if (!res[0].meta.changes) throw new HttpError(409, 'The account changed meanwhile – try again', { code: 'ALREADY_SWITCHED' });
     return ok({ ok: true });
   }
 
@@ -897,7 +949,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const rec = M === 'POST' ? recoveryTriple(b) : null;
     if (M === 'POST' && !rec) throw bad('A recovery key needs recAuth, wrappedRec and recSalt');
     if (M === 'DELETE' && !hasRecovery(account)) throw new HttpError(404, 'No recovery key is set');
-    if (!isFresh() || given(b.authKey)) await confirm(b);
+    if (given(b.authKey) || !(await strongFresh(b))) await confirm(b);
     const cols = await recoveryCols(rec);
     const set = Object.keys(cols).map((c, i) => `${c} = ?${i + 2}`).join(', ');
     await env.DB.prepare(`UPDATE accounts SET ${set} WHERE id = ?1 AND kdf = 2`).bind(aid, ...Object.values(cols)).run();
@@ -912,6 +964,7 @@ export async function accountRoute(request, env, now, path, ip) {
     if (account.kdf !== 2) throw SECURITY_UPDATE_FIRST();
     await confirm({ authKey: b.authKey === undefined ? null : b.authKey });
     if (username === account.username) return ok({ ok: true, username });
+    await rateLimit(env, 'd:rena:' + aid, L.rate.renameTriesPerDay, now); // every attempt counts ("taken" too)
     await rateCheck(env, 'd:ren:' + aid, L.rate.renamePerDay, now);
     if (await nameTaken(username, aid)) throw new HttpError(409, 'Username is taken');
     let res;

@@ -66,7 +66,9 @@ CREATE TABLE IF NOT EXISTS accounts (
   pw_kdf_salt TEXT,                  -- kdf 2: random password salt (made by the client, not secret)
   rec_kdf_salt TEXT,                 -- kdf 2: random recovery salt; rec_hash = '' and wrapped_rec = '' = no recovery key
   pw_due_at   INTEGER,               -- password-less account: when "Not now" runs out (then sync pauses)
-  kdf_due_at  INTEGER                -- unswitched account: when "Not now" for the Security update runs out
+  kdf_due_at  INTEGER,               -- unswitched account: when "Not now" for the Security update runs out
+  key_salt    TEXT,                  -- data-key verifier: HMAC salt / hash of keyAuth = HKDF(dataKey, "daily-tracker/v1/key-auth")
+  key_hash    TEXT                   -- (set at create, Security update, restart; NULL on unswitched accounts)
 );
 -- One account per Google account (NULLs, i.e. accounts without Google, don't clash).
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts (google_sub);
@@ -78,7 +80,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   device_name TEXT NOT NULL,
   created_at  INTEGER NOT NULL,
   last_seen   INTEGER NOT NULL,
-  via         TEXT                   -- how it signed in (migration 0006): 'prf' = a passkey with a PRF wrap, 'password', 'google', …
+  via         TEXT                   -- how it signed in (migration 0006): 'prf' / 'prf-legacy' = a passkey with a PRF wrap, 'password', 'google', …
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id);
 CREATE INDEX IF NOT EXISTS sessions_seen ON sessions (last_seen);
@@ -93,7 +95,8 @@ CREATE TABLE IF NOT EXISTS passkeys (
   name        TEXT NOT NULL,
   created_at  INTEGER NOT NULL,
   last_used   INTEGER,
-  prf_kdf_salt TEXT                  -- kdf 2: random salt of this passkey's PRF wrap (migration 0006)
+  prf_kdf_salt TEXT,                 -- kdf 2: random salt of this passkey's PRF wrap (migration 0006)
+  legacy_prf  INTEGER NOT NULL DEFAULT 0 -- 1: this wrap existed before migration 0006 (proof for a kdf 1 Security update)
 );
 CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys (account_id);
 -- Encrypted sync records. rid is an opaque HMAC of the record key; the latest (t, dev) wins.
