@@ -1419,8 +1419,23 @@ async function checkMatches(dk, keys) {
 // ---------- approve wrap (SYNC.md › Approve from another device: what O needs locally) ----------
 // keys › current › approve = { kek, wrap }: the dataKey under a non-extractable key made on this device, stored
 // whenever the dataKey is in memory on a signed-in device; removed with the keys. The per-device switch
-// (`approveOff` in this device's sync state) turns it off and deletes the wrap.
-export const approveOn = () => !readState().approveOff;
+// (per account in localStorage `dailyTracker:approveOff`, a device setting like devicePasskeys: it survives sign-out
+// and switching accounts) turns it off and deletes the wrap.
+const APPROVE_OFF = 'dailyTracker:approveOff';
+function approveOffFor(accountId) {
+  if (!accountId) return false;
+  try { return JSON.parse(localStorage.getItem(APPROVE_OFF) || '{}')[accountId] === true; } catch { return false; }
+}
+function setApproveOff(accountId, off) {
+  if (!accountId) return;
+  try {
+    const m = JSON.parse(localStorage.getItem(APPROVE_OFF) || '{}');
+    if (off) m[accountId] = true; else delete m[accountId];
+    localStorage.setItem(APPROVE_OFF, JSON.stringify(m));
+  } catch { /* ignore */ }
+}
+{ const st = readState(); if (st.approveOff && st.accountId) { setApproveOff(st.accountId, true); patchState({ approveOff: undefined }); } } // 1.34 betas kept it in sync state
+export const approveOn = () => !approveOffFor(readState().accountId);
 /** This device can approve new devices right now (it holds the approve wrap and the switch is on). */
 export async function canApprove() { return isSignedIn() && approveOn() && !readState().locked && !!(await getKeys())?.approve; }
 async function approveKey() {
@@ -1452,9 +1467,9 @@ async function passkeyProof(dk, authKey) {
 export async function setApprove(on, unlockWith = {}) {
   const keys = await getKeys();
   if (!keys) throw new Error('This device can’t unlock your data yet.');
-  if (!on) { delete keys.approve; await C.saveKeys(keys); patchState({ approveOff: true }); changed(); return; }
+  if (!on) { delete keys.approve; await C.saveKeys(keys); setApproveOff(keys.accountId, true); changed(); return; }
   const dk = await verifiedDataKey(unlockWith);
-  patchState({ approveOff: false });
+  setApproveOff(keys.accountId, false);
   keys.approve = await C.localWrap(dk);
   await C.saveKeys(keys);
   changed();
@@ -1497,7 +1512,7 @@ async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = nul
   const rec = { accountId, encKey, macKey, check, ...(wrappedPw ? { wrappedPw } : {}), ...(wrappedGp ? { wrappedGp } : {}), ...(pwSalt ? { pwSalt } : {}), ...(kdf ? { kdf } : {}) };
   const st = readState();
   if (st.setupPending && st.accountId === accountId) rec.setup = await setupWrapOf(dataKey, keysMem?.setup?.at || Date.now());
-  if (!(st.approveOff && st.accountId === accountId)) rec.approve = await C.localWrap(dataKey);
+  if (!approveOffFor(accountId)) rec.approve = await C.localWrap(dataKey);
   if (changedKey) await keyChangeReset(accountId);
   await C.saveKeys(rec);
   keysMem = rec;
@@ -1595,7 +1610,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, skipped: false, behind: false, approveOff: false }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, skipped: false, behind: false }),
   });
   unlockedBy = null;
   epoch++;

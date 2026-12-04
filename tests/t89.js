@@ -168,13 +168,17 @@ async function offerOnO(O) {
     await go(O.p, '#settings/all');
     await waitFor(() => O.p.locator('#acct-approve-switch').count(), 8000);
     await O.p.click('#acct-approve-switch');
-    await waitFor(async () => (await syncSt(O.p)).approveOff === true, 5000);
+    const offHere = () => O.p.evaluate(() => { const st = JSON.parse(localStorage.getItem('dailyTracker:sync') || '{}'); return JSON.parse(localStorage.getItem('dailyTracker:approveOff') || '{}')[st.accountId] === true; });
+    await waitFor(offHere, 5000);
     const N = await openApp(browser, {});
     await startOnN(N, 'family');
     await checkApprovals(O.p).catch(() => {});
     await sleep(1500);
     assert(await sheetTitle(O.p) !== 'Approve a new device?' && (await O.p.evaluate(async () => (await import('./js/sync.js')).linkPending())).length === 0, 'S1 switched off: this device shows no requests');
     await N.ctx.close();
+    // A device setting: signing out and in again keeps it off (no approve wrap made).
+    const r = await O.p.evaluate(async (pw) => { const S = await import('./js/sync.js'); await S.signOut(); await S.signIn({ username: 'family', password: pw }); const C = await import('./js/syncCrypto.js'); return { on: S.approveOn(), wrap: !!(await C.loadKeys())?.approve }; }, 'forgot it new pw');
+    assert(r.on === false && r.wrap === false && await offHere(), 'S2 the switch stays off after signing out and in again');
   }
 
   await O.ctx.close();
