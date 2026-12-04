@@ -72,6 +72,10 @@ async function createAccount(p, name) {
   await p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await p.fill('[aria-label="Confirm password"]', PW);
   await p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
+  // Sign-up (#138): passkey offer (where passkeys work), then the optional recovery key: save one.
+  await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(p)), 15000);
+  if ((await sheetTitle(p)) === 'Add a passkey?') { await p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(p)) === 'Recovery key', 8000); }
+  await p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
   await waitFor(async () => (await sheetTitle(p)) === 'Your recovery key', 15000);
   await p.check('#rec-saved');
   await p.click('.sheet-root.open .sheet-foot .btn.primary');
@@ -380,10 +384,8 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await clickSheet(O.p, 'Done'); await O.p.waitForTimeout(300);
     await O.p.click('.sheet-root.open button:has-text("Continue")'); await O.p.waitForTimeout(300);
     await O.p.click('.sheet-root.open button:has-text("Delete Active one")');
-    await waitFor(async () => (await sheetTitle(O.p)) === 'Add a passkey?', 8000);
-    assert(await sheetTitle(O.p) === 'Add a passkey?', 'R1a the passkey offer shows after the picker');
-    await O.p.click('.sheet-root.open button:has-text("Cancel")'); await O.p.waitForTimeout(900);
-    assert(await sheetTitle(O.p) !== 'Add a passkey?' && await O.p.locator('.sheet-root.open').count() === 0, 'R1b …and only once (deleting the active profile did not run onDone twice)');
+    await O.p.waitForTimeout(900);
+    assert(await O.p.locator('.sheet-root.open').count() === 0, 'R1a/b the flow ends once the picker is done (deleting the active profile did not run onDone twice; the passkey offer came before the recovery key, #138)');
     assert(!(await profiles(O.p)).some((x) => x.id === 'o1'), 'R1c the active profile was deleted');
     await O.ctx.close();
   }

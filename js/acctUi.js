@@ -1,6 +1,6 @@
 // Small building blocks shared by the account screens (js/account.js, js/secUpdate.js, js/deviceLink.js).
 // All text goes through h() (never innerHTML).
-import { h, openSheet, toast, confirmDialog } from './ui.js';
+import { h, openSheet, toast, choose } from './ui.js';
 import { icon } from './icons.js';
 import { infoBtn } from './info.js';
 import { biometric } from './platform.js';
@@ -82,7 +82,10 @@ export const NO_RECOVERY_WARNING = 'If you forget your password and lose your re
 /** Skip without a recovery key: warn (unless a passkey unlocks the data). Resolves true to continue. */
 export async function confirmSkipRecovery(hasPrfPasskey) {
   if (hasPrfPasskey) return true;
-  return confirmDialog('Continue without a recovery key?', NO_RECOVERY_WARNING, { ok: 'Continue anyway', danger: true });
+  return (await choose('Continue without a recovery key?', NO_RECOVERY_WARNING, [
+    { value: true, label: 'Continue anyway', style: 'danger' },
+    { value: false, label: 'Back', style: 'ghost' },
+  ])) === true;
 }
 
 /**

@@ -367,7 +367,7 @@ function methodsBlock(info, rerender) {
 function devicesBlock(info, rerender) {
   return h('div.set-row.col.acct-block',
     h('span.set-label', 'Signed-in devices'),
-    h('ul.acct-list', { role: 'list' }, info.sessions.map((d) => h('li',
+    h('ul.acct-list.acct-devices', { role: 'list' }, info.sessions.map((d) => h('li',
       h('div.set-text', h('span', d.deviceName), h('span.set-desc', d.current ? 'This device' : `Last used ${dateOf(d.lastSeen)}`)),
       d.current ? null : h('button.btn.ghost.small', { type: 'button', 'aria-label': `Sign out ${d.deviceName}`, onclick: async () => {
         if (!(await confirmDialog(`Sign out ${d.deviceName}?`, 'That device stops syncing until someone signs in there again. Its data stays on it.', { ok: 'Sign out', danger: true }))) return;
@@ -397,8 +397,9 @@ async function removePasskeyFlow(b, k, info, rerender) {
 /** Connect Google: continue with Google only (#138; the password stays what unlocks the data). */
 async function connectGoogle(info, rerender) {
   // Long after signing in the server wants the password first (asked before Google, so its one-time answer isn't wasted).
-  const password = S.canWrapWithoutSecret() ? null : await askPassword('Enter your password to connect Google.');
-  if (!S.canWrapWithoutSecret() && !password) return;
+  const needPw = !S.freshSession() || !(await S.hasLocalKey());
+  const password = needPw ? await askPassword('Enter your password to connect Google.') : null;
+  if (needPw && !password) return;
   const gslot = h('div.acct-google-slot', { id: 'google-slot-link', hidden: true, 'data-google-slot': 'link' });
   const sheet = openSheet({
     title: 'Connect Google', cls: 'acct',
