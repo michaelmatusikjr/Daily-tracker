@@ -499,6 +499,7 @@ async function cycle() {
   if (!keys) { if (!s.locked) patchState({ locked: true }); changed(); return false; }
   // A Security update is being decided right after signing in, or an empty-account restart's answer was lost: wait.
   if (holdForUpdate) return false;
+  if (restartInFlight) return false; // this device's restart is being sent: nothing may push or decide it meanwhile
   if (keys.rekey) { await resolveRekey().catch(() => {}); return false; }
   const dev = deviceId();
   try {
@@ -1523,9 +1524,12 @@ async function keyChangeReset(accountId) {
   F.resumeFiles();
 }
 /** Keep the signed-in account's pwSalt / kdf (from a sign-in answer or GET /api/account) with its keys. */
-async function noteSalt(pwSalt, kdf) {
+async function noteSalt(pwSalt, kdf, { verified = false } = {}) {
   const keys = await getKeys();
   if (!keys || (!pwSalt && !kdf)) return;
+  // Unswitched keys only become "switched" once they are known to be the account's (a restart elsewhere replaces the
+  // dataKey: stamping old keys kdf 2 would make them look valid for good).
+  if (kdf === 2 && keys.kdf !== 2 && !verified) return;
   if ((pwSalt && keys.pwSalt !== pwSalt) || (kdf && keys.kdf !== kdf)) {
     if (pwSalt) keys.pwSalt = pwSalt;
     if (kdf) keys.kdf = kdf;
@@ -1543,15 +1547,21 @@ function keysStillValid(have, r) {
  * keysStillValid, or (a switched account whose password salt changed: a password change elsewhere keeps the dataKey,
  * a restart doesn't) the account's own records decrypt with the keys here. An empty account can't tell: unlock again.
  */
-async function keysStillUsable(have, r) {
-  if (keysStillValid(have, r)) return true;
-  if (!have || have.accountId !== r.accountId || r.kdf !== 2 || have.kdf !== 2 || !have.encKey || !r.token) return false;
+/** Do the account's first records decrypt with these keys? false for an empty account or any error (can't tell). */
+async function recordsOpenWith(keys, token) {
+  if (!keys?.encKey || !token) return false;
   try {
-    const p = await api('GET', '/api/sync/pull?since=0&limit=20', undefined, { token: r.token });
+    const p = await api('GET', '/api/sync/pull?since=0&limit=20', undefined, { token });
     const recs = (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob);
     if (!recs.length) return false;
-    for (const rec of recs) if ((await C.decryptRecord(have.encKey, rec.rid, rec.blob)) === null) return false;
+    for (const rec of recs) if ((await C.decryptRecord(keys.encKey, rec.rid, rec.blob)) === null) return false;
+    return true;
   } catch { return false; }
+}
+async function keysStillUsable(have, r) {
+  if (keysStillValid(have, r)) return true;
+  if (!have || have.accountId !== r.accountId || r.kdf !== 2 || have.kdf !== 2) return false;
+  if (!(await recordsOpenWith(have, r.token))) return false;
   have.pwSalt = r.pwSalt;
   if (r.wrappedPw) have.wrappedPw = r.wrappedPw;
   await C.saveKeys(have).catch(() => {});
@@ -1583,7 +1593,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null, syncPause: null,
     via, // how this session started: 'google', 'passkey', 'link', 'password', 'recovery', 'create'
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
-    lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, // what can unlock a locked sign-in (see unlock)
+    lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
     ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, skipped: false, behind: false, approveOff: false }),
   });
@@ -1846,7 +1856,7 @@ export async function passkeySignIn() {
   }
   pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw, pwSalt: r.pwSalt || null, kdf: r.kdf ?? null, wrappedGp: r.wrappedGp || null, credId: cred.id, prf, r };
   startSession(r, uname, { via: 'passkey' });
-  patchState({ locked: true, lockWith: lockWithOf(r), lockGp: r.wrappedGp || null, lockPwSalt: r.pwSalt || null });
+  patchState({ locked: true, lockWith: lockWithOf(r), lockGp: r.wrappedGp || null, lockPwSalt: r.pwSalt || null, lockKdf: r.kdf || null });
   changed();
   return { needsUnlock: true, username: uname };
 }
@@ -1855,11 +1865,18 @@ export async function passkeySignIn() {
 const lockWithOf = (r) => ({ pw: r.hasPassword !== false, gp: !!r.wrappedGp, prf: !!(r.prfKeys && r.prfKeys.length) });
 
 /** Finish a passkey or Google sign-in with the password, the old Google passphrase, or the recovery key. */
+/** The account's kdf for keys stored at unlock: from this sign-in, the lock (kept across a reload), or the server. */
+async function knownKdf(mine, s, fromRecovery = null) {
+  const k = mine?.kdf || fromRecovery || s.lockKdf;
+  if (k) return k;
+  try { const r = await authed('GET', '/api/account'); if (r?.kdf) return r.kdf; } catch { /* offline: below */ }
+  return 1; // an older server (no kdf): unswitched
+}
 export async function unlock({ password = null, passphrase = null, recovery = null }) {
   const s = readState();
   const uname = s.username;
   const mine = pendingUnlock?.accountId === s.accountId ? pendingUnlock : null;
-  let dk = null, wrappedPw = mine ? mine.wrappedPw : null, recAuth = null;
+  let dk = null, wrappedPw = mine ? mine.wrappedPw : null, recAuth = null, stKdf = null;
   const pwSalt = mine?.pwSalt || s.lockPwSalt || null;
   const wrappedGp = mine?.wrappedGp || s.lockGp || null;
   if (passphrase !== null) {
@@ -1873,18 +1890,19 @@ export async function unlock({ password = null, passphrase = null, recovery = nu
     if (!dk) throw new Error('Wrong password');
   } else {
     const st = await recoveryStart(uname, recovery).catch((e) => { throw new Error(/username or recovery/.test(e.message) ? 'Wrong recovery key' : e.message); });
-    dk = st.dk;
+    dk = st.dk; stKdf = st.kdf || null;
     st.recBytes.fill(0);
     if (st.kdf === 2) recAuth = st.proofs.recAuth2;
   }
   const r = mine?.r || {};
-  await storeKeys(s.accountId, dk, { wrappedPw, wrappedGp, pwSalt: pwSalt || (mine?.kdf ? null : await C.legacySalt(uname)), kdf: mine?.kdf || 1 });
+  const kdf = await knownKdf(mine, s, stKdf);
+  await storeKeys(s.accountId, dk, { wrappedPw, wrappedGp, pwSalt: pwSalt || (kdf === 2 ? null : await C.legacySalt(uname)), kdf });
   // This passkey can unlock by itself next time ("Set up passkey unlock on this device"; the first wrap needs no proof).
   const pu = pendingUnlock;
   pendingUnlock = null;
   if (pu?.prf && pu.credId && pu.kdf !== 1) { try { await authed('POST', '/api/passkey/prf', { id: pu.credId, ...(await prfWrapFor(pu.prf, dk)), ...(await keyAuthBody(dk)) }); } catch { /* optional */ } }
-  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null });
-  setCtx(s.accountId, { ...r, wrappedPw }, { via: s.via, password: password !== null && mine?.kdf === 1 ? String(password) : null, prf: pu?.prf ? { id: pu.credId, out: pu.prf } : null, recAuth });
+  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null });
+  setCtx(s.accountId, { ...r, wrappedPw }, { via: s.via, password: password !== null && kdf === 1 ? String(password) : null, prf: pu?.prf ? { id: pu.credId, out: pu.prf } : null, recAuth });
   changed();
   const out = await afterLogin();
   return { ...out, recovered: recovery !== null, passphraseUsed: passphrase !== null };
@@ -1913,10 +1931,10 @@ export async function unlockWithPasskey() {
   const dk = k ? await C.unwrap(await prfKekOf(k.prfSalt, s.username, prf), k.wrappedPrf) : null;
   if (!dk) throw new Error('That passkey can’t unlock your data. Use your password or recovery key.');
   rememberDevicePasskey(s.accountId, cred.id);
-  await storeKeys(s.accountId, dk, { wrappedPw: mine?.wrappedPw || null, wrappedGp: mine?.wrappedGp || s.lockGp || null, pwSalt: mine?.pwSalt || s.lockPwSalt || null, kdf: mine?.kdf || 1 });
+  await storeKeys(s.accountId, dk, { wrappedPw: mine?.wrappedPw || null, wrappedGp: mine?.wrappedGp || s.lockGp || null, pwSalt: mine?.pwSalt || s.lockPwSalt || null, kdf: await knownKdf(mine, s) });
   const r = mine?.r || {};
   pendingUnlock = null;
-  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null });
+  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null });
   unlockedBy = 'prf';
   setCtx(s.accountId, r, { via: s.via, prf: { id: cred.id, out: prf } });
   changed();
@@ -2105,7 +2123,7 @@ export async function googleSignIn({ challengeId, idToken }) {
   const prfKeys = Array.isArray(r.prfKeys) ? r.prfKeys.filter((k) => k && typeof k.id === 'string' && typeof k.wrappedPrf === 'string') : [];
   pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw || null, pwSalt: r.pwSalt || null, kdf: r.kdf ?? null, wrappedGp: r.wrappedGp || null, google: true, prfKeys, r };
   startSession(r, uname, { via: 'google' });
-  patchState({ locked: true, lockWith: lockWithOf({ ...r, prfKeys }), lockGp: r.wrappedGp || null, lockPrf: prfKeys.length ? prfKeys : null, lockPwSalt: r.pwSalt || null });
+  patchState({ locked: true, lockWith: lockWithOf({ ...r, prfKeys }), lockGp: r.wrappedGp || null, lockPrf: prfKeys.length ? prfKeys : null, lockPwSalt: r.pwSalt || null, lockKdf: r.kdf || null });
   changed();
   return { needsUnlock: true, username: uname, google: true, faceId: prfKeys.length > 0 && passkeysSupported() };
 }
@@ -2242,6 +2260,12 @@ export async function securityUpdate({ restart = false, password = null, newPass
   const pwText = newPassword ?? current;
   if (!pwText) throw new Error('Enter your password.');
   if (newPassword !== null && String(newPassword).length < 10) throw new Error('The password needs at least 10 characters.');
+  // An earlier restart whose answer never came is settled first: a second one must never replace its key.
+  if (keys.rekey) {
+    const was = await resolveRekey();
+    if (was === 'undecided') throw new SyncError(0, 'Couldn’t reach the server to finish the last attempt. Try again when you’re online.', 'UNDECIDED');
+    if (was === 'adopted') { changed(); return { ok: true, restarted: true, earlier: true }; }
+  }
   // The dataKey: the account's (switch), or a brand-new one (restart).
   let dk;
   if (restart) dk = C.randomBytes(32);
@@ -2270,25 +2294,45 @@ export async function securityUpdate({ restart = false, password = null, newPass
   const prf = [];
   for (const p of outs) { const prfSalt = C.newSalt(); prf.push({ id: p.id, wrappedPrf: await C.wrap(await C.fromPrfSalt(prfSalt, p.out), dk), prfSalt }); }
   const body = { proof, newAuthKey: pw.newAuthKey, newWrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, keyAuth: await C.keyAuth(dk), recovery: recBody, prf };
-  if (restart) {
-    // The new dataKey is kept on this device before the request (a lost answer is resolved later, see resolveRekey).
-    keys.rekey = { ...(await C.localWrap(dk)), pwSalt: pw.pwSalt, wrappedPw: pw.newWrappedPw, at: Date.now() };
-    await C.saveKeys(keys);
-  }
+  if (restart) await quiesceForRestart();
   try {
-    await authed('POST', restart ? '/api/account/kdf/restart' : '/api/account/kdf/switch', body);
+    if (restart) {
+      // The new dataKey is kept on this device before the request (a lost answer is resolved later, see resolveRekey).
+      const k2 = await getKeys();
+      k2.rekey = { ...(await C.localWrap(dk)), pwSalt: pw.pwSalt, wrappedPw: pw.newWrappedPw, at: Date.now() };
+      await C.saveKeys(k2);
+      keysMem = k2;
+    }
+    restartInFlight = restart;
+    try { await authed('POST', restart ? '/api/account/kdf/restart' : '/api/account/kdf/switch', body); } finally { restartInFlight = false; }
   } catch (e) {
     if (restart) {
-      if (e.status === 0 || e.status >= 500) { await resolveRekey().catch(() => {}); if (!(await getKeys())?.rekey) return { ok: true, restarted: (await getKeys())?.kdf === 2 }; }
+      const lost = e.status === 0 || e.status >= 500;
+      if (lost || (e.status === 409 && e.code === 'ALREADY_SWITCHED')) {
+        // No answer (or "already switched", which a retry of our own lost restart could also get): the restart may or may not be in. Ask the server; keep the new key until that is known.
+        const was = await resolveRekey().catch(() => 'undecided');
+        if (was === 'adopted') { resumeAfterRestart(); changed(); return { ok: true, restarted: true }; }
+        resumeAfterRestart();
+        if (was === 'undecided') throw new SyncError(0, 'Couldn’t reach the server. The update finishes once you’re back online (sync waits until then).', 'UNDECIDED');
+        if (!lost) return { ok: true, already: true }; // another device's update won; resolveRekey checked the keys
+        throw new Error(plainError(e));
+      }
+      // A definite refusal: the new key never became the account's.
       await dropRekey();
+      resumeAfterRestart();
     }
-    if (e.status === 409 && e.code === 'ALREADY_SWITCHED') { await refreshAccountKeys(); return { ok: true, already: true }; }
+    if (e.status === 409 && e.code === 'ALREADY_SWITCHED') {
+      // Done on another device meanwhile: nothing chosen here was saved (a recovery key shown here doesn't work).
+      await refreshAccountKeys();
+      return { ok: true, already: true };
+    }
     if (e.status === 409 && e.code === 'HAS_DATA') throw new SyncError(409, 'Your account has data now: finish the security update instead.', 'HAS_DATA');
     if (e.status === 403) throw new SyncError(403, /recovery/i.test(e.message) ? 'That recovery key isn’t right.' : /Google/i.test(e.message) ? 'Confirm with Google.' : /approve/i.test(e.message) ? e.message : 'Wrong password', /recovery/i.test(e.message) ? 'WRONG_RECOVERY' : /Google/i.test(e.message) ? 'NEED_GOOGLE' : 'WRONG_PASSWORD');
     throw new Error(plainError(e));
   }
   if (restart) await dropRekey();
   await storeKeys(s.accountId, dk, { wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, kdf: 2, wrappedGp: null });
+  if (restart) resumeAfterRestart();
   if (ctx) { ctx.kdf = 2; ctx.password = null; ctx.link = null; }
   await finishSetup();
   patchState({ syncPause: null });
@@ -2313,27 +2357,60 @@ async function legacyKeyFromPassword(password, ctx) {
   if (keys && !(await checkMatches(dk, keys))) throw new Error('That password unlocks a different key than this device uses.');
   return dk;
 }
+let restartInFlight = false; // this device's own restart request is on its way (sync and resolveRekey wait)
+let restartHeld = false;
+/** Before a restart: no push or photo upload of this device may land after it under the old key (QA 3). */
+async function quiesceForRestart() {
+  restartHeld = !holdForUpdate;
+  holdForUpdate = true;
+  await F.stopFiles().catch(() => {});
+  // Wait for a running sync cycle to finish (it holds the lock until then).
+  for (let i = 0; i < 50 && running; i++) await Promise.race([running.catch(() => {}), new Promise((r) => setTimeout(r, 200))]);
+}
+function resumeAfterRestart() {
+  if (restartHeld) { restartHeld = false; holdForUpdate = false; }
+  F.resumeFiles();
+  scheduleSync(0);
+}
 async function dropRekey() { const k = await getKeys(); if (k?.rekey) { delete k.rekey; await C.saveKeys(k).catch(() => {}); } }
 /**
  * A restart whose answer was lost: the server is asked which keys it has. Its password salt is ours → the restart is
  * in: the new dataKey (kept locally) is adopted. Still unswitched → it never happened. Until resolved, sync waits.
  */
 export async function resolveRekey() {
+  if (restartInFlight) return 'undecided'; // only an answer that came after the request finished decides it
   const keys = await getKeys();
-  if (!keys?.rekey) return;
+  if (!keys?.rekey) return 'none';
   let r;
-  try { r = await authed('GET', '/api/account'); } catch (e) { if (e.status === 401) await dropRekey(); return; }
-  const rk = keys.rekey;
+  // No answer (offline, 5xx) or this session ended (401: a later change elsewhere): undecided, the key is kept. A new
+  // sign-in stores the account's own keys (storeKeys replaces the record), which settles it.
+  try { r = await authed('GET', '/api/account'); } catch { return 'undecided'; }
+  const rk = (await getKeys())?.rekey;
+  if (!rk) return 'none';
+  let out;
   if (r.kdf === 2 && r.pwSalt === rk.pwSalt) {
     const dk = await C.unwrap(rk.kek, rk.wrap).catch(() => null);
+    if (!dk) return 'undecided';
     await dropRekey();
-    if (dk) await storeKeys(keys.accountId, dk, { wrappedPw: rk.wrappedPw, pwSalt: rk.pwSalt, kdf: 2 });
-  } else await dropRekey();
+    await storeKeys(keys.accountId, dk, { wrappedPw: rk.wrappedPw, pwSalt: rk.pwSalt, kdf: 2 });
+    out = 'adopted';
+  } else {
+    // Still unswitched (it never happened), or switched with another salt (another device's update won): not ours.
+    await dropRekey();
+    if (r.kdf === 2) await refreshAccountKeys();
+    out = 'none';
+  }
   scheduleSync(0);
+  return out;
 }
 /** Refresh pwSalt / kdf of the keys from the server (after a switch done elsewhere, or a lost answer). */
 async function refreshAccountKeys() {
-  try { const r = await authed('GET', '/api/account'); await noteSalt(r.pwSalt, r.kdf); } catch { /* next time */ }
+  try {
+    const r = await authed('GET', '/api/account');
+    const keys = await getKeys();
+    const verified = r.kdf === 2 && keys?.kdf !== 2 ? await recordsOpenWith(keys, readState().token) : false;
+    await noteSalt(r.pwSalt, r.kdf, { verified });
+  } catch { /* next time */ }
 }
 
 // ---------- recovery key, password, username (Settings › Account) ----------

@@ -4,7 +4,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // legacy crypto, then the row switched back to kdf 1 the way server/test/signin.test.mjs does).
 // Covers: the empty-account restart at sign-in (new keys, optional recovery key), the Security update at sign-in on an
 // account with data (recovery key kept), another device carrying on with the same key, the recovery key afterwards,
-// changing the username (other devices keep going; the new name signs in), "Key changed for the same account" (a
+// a restart whose answer was lost (kept key, retries offline and online), changing the username (other devices keep going; the new name signs in), "Key changed for the same account" (a
 // device with offline edits signs in again after a restart elsewhere and loses nothing), and the 7-day pause (only
 // uploads pause; Finish the security update resumes them).
 const { chromium } = require('playwright');
@@ -138,6 +138,39 @@ async function settle(p) {
     await F.ctx.close();
     void rec2;
     await E.ctx.close();
+  }
+
+  // ===== L: the restart's answer is lost (QA 1): the new key is kept until the server says; retries never replace it =====
+  {
+    await legacyAccount('liam', PW);
+    const L = await openApp(browser, { profiles: [['pl', 'Liam', data({ tasks: [task('l1', 'Fix the fence')] })]] });
+    const r0 = await L.p.evaluate(async (pw) => (await (await import('./js/sync.js')).signIn({ username: 'liam', password: pw })).update, PW);
+    const lk = () => L.p.evaluate(async () => { const k = await (await import('./js/syncCrypto.js')).loadKeys(); return { kdf: k?.kdf, pwSalt: k?.pwSalt, rekey: k?.rekey?.pwSalt || null }; });
+    const upd = () => L.p.evaluate(async (pw) => { const S = await import('./js/sync.js'); try { return await S.securityUpdate({ restart: true, password: pw }); } catch (e) { return { err: e.code || e.message }; } }, PW);
+    // The restart reaches the server, its answer doesn't; the check afterwards can't reach it either (offline).
+    await L.ctx.route('**/api/account', (r) => r.abort());
+    await L.ctx.route('**/api/account/kdf/restart', async (r) => { await r.fetch().catch(() => {}); await r.abort(); });
+    const u1 = await upd();
+    const a1 = await acct('liam'), k1 = await lk();
+    assert(r0?.restart && a1.kdf === 2 && u1.err === 'UNDECIDED' && k1.rekey === a1.pw_kdf_salt && k1.kdf !== 2, 'L1 lost answer while offline: the restart is in, this device keeps its new key and says it finishes when back online');
+    await syncNow(L.p);
+    assert((await lk()).rekey === a1.pw_kdf_salt, 'L2 a sync meanwhile doesn’t drop the undecided key');
+    const u2 = await upd();
+    const k2 = await lk();
+    assert(u2.err === 'UNDECIDED' && k2.rekey === a1.pw_kdf_salt && (await acct('liam')).pw_kdf_salt === a1.pw_kdf_salt, 'L3 a retry while still offline is refused and never replaces the kept key');
+    await L.ctx.unroute('**/api/account');
+    await L.ctx.unroute('**/api/account/kdf/restart');
+    const u3 = await upd();
+    const k3 = await lk();
+    assert(u3.ok && u3.restarted && k3.kdf === 2 && k3.pwSalt === a1.pw_kdf_salt && !k3.rekey, 'L4 the retry once back online adopts the kept key (the restart that went in)');
+    await L.p.evaluate(async () => { const S = await import('./js/sync.js'); await S.retryFirstSync(); await S.syncProfiles(['pl']); await S.syncNow(); });
+    await waitFor(async () => (await records('liam')) > 0, 10000);
+    const M = await openApp(browser, { profiles: [['pm', 'Spare', data()]] });
+    await signInUI(M.p, 'liam');
+    await waitFor(async () => hasTask(M.p, 'pl', 'l1'), 15000);
+    assert(await hasTask(M.p, 'pl', 'l1'), 'L5 its data syncs under that key: the password reads it on another device');
+    await settle(M.p);
+    await M.ctx.close(); await L.ctx.close();
   }
 
   // ===== S: an unswitched account with data: the Security update at sign-in keeps the recovery key =====

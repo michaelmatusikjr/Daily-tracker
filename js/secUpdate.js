@@ -57,6 +57,8 @@ export async function openSecurityUpdate({ restart = false, info = null, onDone 
 async function flow({ restart, info }) {
   const si = S.signinInfo();
   if (!info) info = await S.accountInfo().catch(() => null);
+  // Without the account's state, the recovery key (kept or not) can't be decided: never update blind.
+  if (!info) throw new Error('Couldn’t reach the server. Try again.');
   if (info && info.kdf === 2) return { done: true };
   const hasPassword = info ? info.hasPassword !== false : si ? si.hasPassword : true;
   const due = await S.updateShown();
@@ -162,13 +164,20 @@ async function submit({ restart, opts, title, hasPassword }) {
     });
     if (!r) return { done: false };
     if (r.hasData) { restart = false; toast('Your account has data now: finishing the security update instead.', { force: true }); continue; }
+    let res = r;
     if (r.needGoogle) {
       const t = await googleConfirm();
       if (!t) return { done: false };
-      const r2 = await S.securityUpdate({ restart, ...opts, google: t }).catch((e) => { toast(e?.message || 'Something went wrong', { force: true, duration: 6000 }); return null; });
-      if (!r2) return { done: false };
+      res = await S.securityUpdate({ restart, ...opts, google: t }).catch((e) => { toast(e?.message || 'Something went wrong', { force: true, duration: 6000 }); return null; });
+      if (!res) return { done: false };
     }
-    toast(!hasPassword ? 'Password saved. Your other devices sign in again with it.' : restart ? 'Your account is set up.' : 'Security update done', { force: true, duration: 5000 });
+    const lostRec = opts.recovery?.mode === 'new' || opts.recovery?.mode === 'rewrap';
+    const msg = res.already
+      ? `The update was already done on another device, so the choices made here weren’t saved.${lostRec || restart ? ' You can make a recovery key in Settings › Account.' : ''}`
+      : res.earlier
+        ? `Your account is set up (by the earlier attempt).${lostRec ? ' The recovery key shown just now wasn’t saved: make a new one in Settings › Account.' : ''}`
+        : !hasPassword ? 'Password saved. Your other devices sign in again with it.' : restart ? 'Your account is set up.' : 'Security update done';
+    toast(msg, { force: true, duration: res.already || res.earlier ? 8000 : 5000 });
     S.syncNow().catch(() => {});
     return { done: true };
   }
