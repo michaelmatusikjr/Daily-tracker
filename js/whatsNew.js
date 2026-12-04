@@ -32,6 +32,8 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.31.0'];
 
 export const RELEASES = [
+  { version: '1.33.1', date: '2026-12-04', items: [],
+    fixes: ['The end of the barbell in a workout is drawn cleanly, without the odd extra piece sticking out.'] },
   { version: '1.33.0', date: '2026-12-04',
     items: [
       { kind: 'feature', title: 'Pick your equipment', tour: true, text: 'Every strength exercise now has equipment: Barbell, Dumbbell, Kettlebell, Bodyweight or Machine. The Workouts tab and the PRs card get a tab for each kind you use, and the workout screen draws your equipment. Dumbbell, kettlebell and machine exercises can add warm-up sets on demand.', snip: 'implements' },
