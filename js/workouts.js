@@ -138,7 +138,7 @@ function lineParts(l, wu, settings, compact) {
 /** "225 lbs · 3 × 5" | "225 × 3×5, 245 × 1×3" | "1:30" | "30 min · 2.5 mi · 12:00/mi" */
 export function workoutSummary(w, ex, settings) {
   const parts = [];
-  if ((ex?.type || 'strength') !== 'cardio') {
+  if (exKind(ex) !== 'cardio') {
     if (w.lines.length === 1) {
       const { w: wt, sr } = lineParts(w.lines[0], lineUnit(w.lines[0], w), settings, false);
       if (wt) parts.push(`${wt} ${weightLabel(settings.weightUnit)}`);
@@ -160,6 +160,29 @@ export function workoutSummary(w, ex, settings) {
 }
 
 export const exerciseById = (state, id) => state.exercises.find((e) => e.id === id);
+
+// ---------- Implements and categories (#135) ----------
+/** The implements of a strength exercise, Barbell first. Cardio is the only other category. */
+export const IMPLEMENT_IDS = ['barbell', 'dumbbell', 'kettlebell', 'bodyweight', 'machine'];
+export const IMPLEMENTS = [
+  { id: 'barbell', label: 'Barbell', icon: 'barbell' }, { id: 'dumbbell', label: 'Dumbbell', icon: 'dumbbell' }, { id: 'kettlebell', label: 'Kettlebell', icon: 'kettlebell' },
+  { id: 'bodyweight', label: 'Bodyweight', icon: 'body' }, { id: 'machine', label: 'Machine / cable', icon: 'machine' },
+];
+/** Categories as shown in tabs (#114): the implements, then Cardio. */
+export const CATEGORIES = [...IMPLEMENTS, { id: 'cardio', label: 'Cardio', icon: 'run' }];
+export const categoryInfo = (id) => CATEGORIES.find((c) => c.id === id) || CATEGORIES[0];
+/** The implement of a strength exercise ('barbell' when none is stored); null for cardio. */
+export const implementOf = (ex) => {
+  if (ex?.type === 'cardio') return null;
+  if (ex?.type === 'bodyweight') return 'bodyweight'; // an old record that was not migrated yet
+  return IMPLEMENT_IDS.includes(ex?.implement) ? ex.implement : 'barbell';
+};
+/** What an exercise is for records, the log form and the habit link: 'cardio', 'bodyweight' (the Bodyweight implement) or 'strength'. */
+export const exKind = (ex) => (ex?.type === 'cardio' ? 'cardio' : implementOf(ex) === 'bodyweight' ? 'bodyweight' : 'strength');
+/** The category of an exercise (its implement, or 'cardio'): the Workouts tabs and the Stats › PRs tabs. */
+export const categoryOf = (ex) => (ex?.type === 'cardio' ? 'cardio' : implementOf(ex));
+export const exIcon = (ex) => categoryInfo(categoryOf(ex)).icon;
+
 
 /** Chronological order (oldest first): by date, then by when it was logged. */
 const chrono = (a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt;
@@ -313,7 +336,7 @@ export function recordToast(labels, name) {
 
 export function computeRecords(state, exerciseId) {
   const ex = exerciseById(state, exerciseId);
-  const type = ex?.type || 'strength';
+  const type = exKind(ex);
   const s = state.settings;
   const list = state.workouts.filter((w) => w.exerciseId === exerciseId).sort(chrono);
   const records = new Map();
@@ -465,14 +488,14 @@ export function chartSeries(state, exerciseId) {
   }
   const days = [...byDay.keys()].sort().slice(-60);
   const pts = (fn) => days.map((date) => ({ date, v: fn(byDay.get(date)) })).filter((p) => p.v !== null && p.v > 0);
-  if (ex?.type === 'cardio') {
+  if (exKind(ex) === 'cardio') {
     return {
       primary: { label: `Distance (${distLabel(s.distanceUnit)})`, unit: distLabel(s.distanceUnit), points: pts((d) => (d.dist > 0 ? d.dist : null)), fmt: (v) => trimNum(v) },
       pace: { label: `Pace (min/${distLabel(s.distanceUnit)})`, points: pts((d) => (d.paceDist > 0 ? d.paceTime / d.paceDist : null)), fmt: (v) => fmtClock(v) },
       time: { label: 'Time (min)', points: pts((d) => (d.time > 0 ? d.time / 60 : null)), fmt: (v) => trimNum(v, 0) },
     };
   }
-  if (ex?.type === 'bodyweight') {
+  if (exKind(ex) === 'bodyweight') {
     return { primary: { label: 'Reps per day', points: pts((d) => d.reps || null), fmt: (v) => String(Math.round(v)) } };
   }
   const { marks, markLabel } = computeRecords(state, exerciseId).summary;
@@ -501,20 +524,22 @@ export function periodStats(state, today = todayKey()) {
   const monthStart = today.slice(0, 8) + '01';
   const weekDays = new Set(), monthDays = new Set();
   let strength = 0, bodyweight = 0, cardio = 0, cardioTime = 0, cardioDist = 0;
+  const byCat = {}; // entries this month per category (#135): the implements and 'cardio'
   for (const w of state.workouts) {
     if (w.date > today) continue;
     if (w.date >= weekStart) weekDays.add(w.date);
     if (w.date < monthStart) continue;
     monthDays.add(w.date);
     const ex = exerciseById(state, w.exerciseId);
-    if (ex?.type === 'cardio') {
+    byCat[categoryOf(ex)] = (byCat[categoryOf(ex)] || 0) + 1;
+    if (exKind(ex) === 'cardio') {
       cardio++;
       cardioTime += w.time || 0;
       if (w.distance > 0) cardioDist += fromKm(toKm(w.distance, w.distanceUnit), s.distanceUnit);
-    } else if (ex?.type === 'bodyweight') bodyweight++;
+    } else if (exKind(ex) === 'bodyweight') bodyweight++;
     else strength++;
   }
-  return { week: weekDays.size, month: monthDays.size, strength, bodyweight, cardio, cardioTime, cardioDist };
+  return { week: weekDays.size, month: monthDays.size, strength, bodyweight, cardio, cardioTime, cardioDist, byCat };
 }
 
 export const workoutsOn = (state, date) => state.workouts.filter((w) => w.date === date);
@@ -533,7 +558,7 @@ export const linkedHabits = (state) => [...new Map(linkLines(state).map((l) => [
 function matchesTypes(state, w, types) {
   if (!Array.isArray(types) || !types.length) return true; // all types = any workout
   const ex = exerciseById(state, w.exerciseId);
-  return types.includes(ex?.type || 'strength');
+  return types.includes(exKind(ex));
 }
 
 /**

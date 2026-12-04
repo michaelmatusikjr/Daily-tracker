@@ -32,6 +32,15 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.31.0'];
 
 export const RELEASES = [
+  { version: '1.33.0', date: '2026-12-04',
+    items: [
+      { kind: 'feature', title: 'Pick your equipment', tour: true, text: 'Every strength exercise now has equipment: Barbell, Dumbbell, Kettlebell, Bodyweight or Machine. The Workouts tab and the PRs card get a tab for each kind you use, and the workout screen draws your equipment. Dumbbell, kettlebell and machine exercises can add warm-up sets on demand.', snip: 'implements' },
+      { kind: 'feature', title: 'New exercise from the Start sheet', text: 'The Start a workout sheet has “New exercise”: name it, pick its equipment and start right away.' },
+      { kind: 'look', title: 'A tidier barbell', text: 'The barbell in the workout screen has a cleaner end with a collar, a bar sleeve that fits five plates a side, and a longer one when you load more.' },
+      { kind: 'change', title: 'Barbell warm-ups use bigger plates', text: 'The warm-up steps now lean to weights that need the fewest plates on each side (within 10 lb or 5 kg of the even split).' },
+      { kind: 'change', title: 'A workout in progress comes back', text: 'If you close the app in the middle of a workout, it opens again on the workout screen where you left it.' },
+    ],
+    fixes: [] },
   { version: '1.32.0', date: '2026-12-03',
     items: [
       { kind: 'change', title: 'Task priority is gone', text: 'Tasks no longer have a priority: the field, the flag, the Priority filter and the “!!” shortcut in quick add are removed. The priority saved on your old tasks is deleted too.' },
@@ -50,8 +59,8 @@ export const RELEASES = [
     fixes: ['Signing out with “Remove from this device” no longer says a photo hasn’t been uploaded when every photo is already in your account.'] },
   { version: '1.31.0', date: '2026-12-03',
     items: [
-      { kind: 'feature', title: 'Workouts as tiles', tour: true, text: 'The Workouts tab now has Strength, Bodyweight and Cardio tabs with a tile for each exercise showing your last session. Tap a tile for the exercise screen: your latest workout on top, then your history, with a filled trophy for a current record and an outline for one that has since been beaten.', snip: 'woTiles' },
-      { kind: 'change', title: 'Personal records, your way', tour: true, text: 'The PRs card has Strength, Bodyweight and Cardio tabs. Strength shows each best by sets × reps with the 1-rep max last, and you can drag (or use the arrow keys on) an exercise’s handle to put your favourites first. The order is saved in your profile. Recent records is gone.', snip: 'prTabs' },
+      { kind: 'feature', title: 'Workouts as tiles', tour: true, text: 'The Workouts tab now has a tab for each kind of exercise you have (Barbell, Bodyweight, Cardio and so on) with a tile for each exercise showing your last session. Tap a tile for the exercise screen: your latest workout on top, then your history, with a filled trophy for a current record and an outline for one that has since been beaten.', snip: 'woTiles' },
+      { kind: 'change', title: 'Personal records, your way', tour: true, text: 'The PRs card has the same tabs as Workouts (one per kind of equipment you have, plus Cardio). Strength exercises show each best by sets × reps with the 1-rep max last, and you can drag (or use the arrow keys on) an exercise’s handle to put your favourites first. The order is saved in your profile. Recent records is gone.', snip: 'prTabs' },
       { kind: 'feature', title: 'A celebration for new records', tour: true, text: 'Beat a record and the plates slam onto the bar with a PR stamp, with your old and new numbers. Cardio breaks a finish-line tape and bodyweight flips the rep counter. With Reduce Motion on, you get a still card instead.', snip: 'prSlam' },
       { kind: 'feature', title: 'Log lifts with sets × reps picks', tour: true, text: 'Strength entries start from your usual sets × reps picks and fill in the weight from your last successful lift at that sets × reps. Weight moves in 5 lb (2.5 kg) steps. Switch off “Completed all reps” and enter the reps you got: a missed lift never counts toward a sets × reps record, but still counts toward your 1-rep max.', snip: 'failedLift' },
       { kind: 'feature', title: 'Start a workout', tour: true, text: 'Adding a strength workout asks Start or Log. Start shows the Previous and Best weight, then opens a full-screen workout with a timer, a barbell with numbered plates (45 or 35 lb bar), the warm-up sets worked out for you, a work-set counter and a sticky Pause and Complete. The screen stays awake, and leaving it keeps a banner you can tap to return.', snip: 'startWorkout' },
@@ -293,11 +302,14 @@ export const SNIPS = {
     h('div.snip-seg', ['Overview', 'Habits', 'Workouts', 'Journal'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
     h('div.snip-tiles', h('div.snip-tile.grow', h('b', '82%'), h('small', 'Habits')), h('div.snip-tile', h('b', '12'), h('small', 'Workouts')), h('div.snip-tile', h('b', '21/30'), h('small', 'Journal')))),
   woTiles: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
-    h('div.snip-seg', ['Strength', 'Bodyweight', 'Cardio'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
+    h('div.snip-seg', ['Barbell', 'Bodyweight', 'Cardio'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
     h('div.snip-grid', [['Squat', '235 lbs · 3×5'], ['Bench press', '185 lbs · 3×5'], ['Deadlift', '315 lbs · 1×5'], ['Press', '115 lbs · 3×5']].map(([a, b]) => h('div.snip-tile', h('b', a), h('small', b))))),
   prTabs: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
-    h('div.snip-seg', ['Strength', 'Bodyweight', 'Cardio'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
+    h('div.snip-seg', ['Barbell', 'Bodyweight', 'Cardio'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
     h('div.card', [['Squat', '235', '275'], ['Bench', '185', '215']].map(([n, a, b]) => h('div.snip-prrow', h('span.snip-grip', '⋮⋮'), h('b', n), h('span', a), h('span', b))))),
+  implements: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
+    h('div.snip-seg', ['Barbell', 'Dumbbell', 'Kettlebell', 'Machine'].map((t, i) => h(`span${i === 1 ? '.on' : ''}`, t))),
+    h('div.snip-grid', [['Curl', '30 lbs · 3×10'], ['Row', '60 lbs · 3×8'], ['Swing', '53 lbs · 3×15'], ['Leg press', '270 lbs · 3×10']].map(([a, b]) => h('div.snip-tile', h('b', a), h('small', b))))),
   prSlam: () => h('div.snip.snip-wo.snip-slam', { 'aria-hidden': 'true' },
     h('div.snip-bar', h('i.snip-plate.p1'), h('i.snip-plate.p2'), h('i.snip-plate.p3')), h('span.snip-pr', 'PR')),
   failedLift: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
@@ -428,7 +440,7 @@ export function initWhatsNew() {
   const tick = () => {
     if (readSeen() === APP_VERSION) return;
     if (!getState().settings.onboarded) { writeSeen(APP_VERSION); return; } // reset/sign-in flow in between: treat as fresh
-    if (document.querySelector('.onboarding') || isSheetOpen() || document.hidden || document.querySelector('.counter-pad')) { setTimeout(tick, 1000); return; }
+    if (document.querySelector('.onboarding') || isSheetOpen() || document.hidden || document.querySelector('.counter-pad') || document.body.classList.contains('aw-open')) { setTimeout(tick, 1000); return; }
     writeSeen(APP_VERSION);
     showWhatsNewTour(tour);
   };

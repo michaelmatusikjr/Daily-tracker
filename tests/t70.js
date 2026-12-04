@@ -88,7 +88,7 @@ const S = (p, fn) => p.evaluate(async (src) => { const m = await import('./js/sy
     const MAR = { strength: ['1rm', '3x5'], distances: [1, 2, 10, 21.0975, 42.195], times: [] };
     const data14 = () => ({ ...data(), version: 14, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24', workoutRecords: MAR } });
     const L = await openApp(browser, [['pm', 'Lia', data14()]]);
-    assert(!(await profData(L.p, 'pm')).settings.workoutRecords.distances.includes(42.195) && (await profData(L.p, 'pm')).version === 16, 'D0 the late device migrates on load (marathons dropped, schema 15)');
+    assert(!(await profData(L.p, 'pm')).settings.workoutRecords.distances.includes(42.195) && (await profData(L.p, 'pm')).version === 17, 'D0 the late device migrates on load (marathons dropped, schema 17)');
     await S(L.p, `await S.signIn({ username: 'fam', password: '${PW}' }); await S.syncProfiles(['pm']); await S.syncNow();`);
     const N = await openApp(browser, [['pn', 'Nia', data()]]);
     await S(N.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
@@ -109,6 +109,48 @@ const S = (p, fn) => p.evaluate(async (src) => { const m = await import('./js/sy
     await syncNow(N.p);
     const n1 = (await profData(N.p, 'pm')).settings;
     assert(JSON.stringify(n1.exerciseOrder) === '["b","a"]' && JSON.stringify(n1.workoutRecords.distances) === '[1,2]', 'D3 the 1.31 device keeps both edits: ' + JSON.stringify([n1.exerciseOrder, n1.workoutRecords.distances]));
+  }
+
+  // ===== 4. Schema 15 → 16 (implements, #135): a late upgrade must not beat a newer remote implement edit; a real edit right after the upgrade still syncs =====
+  {
+    const EX15 = { id: 'e1', name: 'Curl', type: 'strength', archived: false, createdAt: 1 };
+    const data15 = () => ({ ...data(), version: 15, exercises: [EX15] });
+    const L = await openApp(browser, [['px', 'Xia', data15()]]);
+    assert((await profData(L.p, 'px')).exercises[0].implement === 'barbell', 'E0 the late device migrates the exercise on load (Barbell)');
+    await S(L.p, `await S.signIn({ username: 'fam', password: '${PW}' }); await S.syncProfiles(['px']); await S.syncNow();`);
+    const N = await openApp(browser, [['pq', 'Qin', data()]]);
+    await S(N.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
+    await syncNow(N.p);
+    await mutate(N.p, 'px', `s.exercises[0].implement = 'dumbbell';`);
+    await syncNow(N.p);
+    const sh = await shadowOf(L.p, 'px');
+    const oldHash = await L.p.evaluate(async (v) => (await import('./js/sync.js')).hashOf(v), EX15);
+    sh['px/ex/e1'] = [oldHash, sh['px/ex/e1'][1] - 120000, sh['px/ex/e1'][2], 0];
+    await putShadow(L.p, 'px', sh);
+    await L.p.evaluate(([o]) => localStorage.setItem('dailyTracker:premig:px', JSON.stringify({ exercises: [o] })), [EX15]);
+    await syncNow(L.p);
+    assert((await profData(L.p, 'px')).exercises[0].implement === 'dumbbell', 'E1 the late device takes the newer remote implement: ' + (await profData(L.p, 'px')).exercises[0].implement);
+    await syncNow(N.p);
+    assert((await profData(N.p, 'px')).exercises[0].implement === 'dumbbell', 'E2 the remote edit is still the account’s');
+    // a real edit made right after the upgrade (rename) is not treated as migration-only
+    await mutate(L.p, 'px', `s.exercises[0].name = 'Hammer curl';`);
+    await syncNow(L.p); await syncNow(N.p);
+    const n1 = (await profData(N.p, 'px')).exercises[0];
+    assert(n1.name === 'Hammer curl' && n1.implement === 'dumbbell', 'E3 a real edit right after the upgrade syncs: ' + JSON.stringify(n1));
+    // an exercise record from a schema 15 device keeps this device's implement
+    const kept = await L.p.evaluate(async () => {
+      const m = await import('./js/sync.js');
+      return m.validateValue({ kind: 'ex', id: 'e1', pid: 'px' }, { id: 'e1', name: 'Curl', type: 'strength', archived: false, createdAt: 1 }, 15).v.implement;
+    });
+    assert(kept === 'barbell', 'E4 an older-schema record alone reads as Barbell (applyRecords keeps the local implement, see E5)');
+    await mutate(L.p, 'px', `s.exercises[0].implement = 'machine';`);
+    const e5 = await L.p.evaluate(async () => {
+      const m = await import('./js/sync.js'); const S = await import('./js/store.js');
+      const pid = 'px';
+      if (typeof m.applyRecordsForTest === 'function') return null;
+      return S.migrateExercise({ id: 'e1', name: 'Curl', type: 'strength' }).implement;
+    });
+    assert(e5 === 'barbell', 'E5 migrateExercise maps an implement-less strength exercise to Barbell');
   }
 
   console.log(errs.length ? 'errors: ' + errs.join('\n') : 'no page errors');

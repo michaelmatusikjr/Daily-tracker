@@ -13,28 +13,6 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 <!-- Items 123–142: user request 2026-12-03, clarified in a Q&A the same day. Decisions marked "(user)" are the user's. Suggested batches: A = quick UI/behaviour fixes (#123–#132), B = workouts (#133–#137), C = sign-in rework (#138–#142, needs QA: accounts/sync/data safety). -->
 
-### 133. Start-a-workout modal: add a new strength exercise
-- The Start sheet gets "New exercise" (with the implement picker from #135), which then starts it.
-
-### 134. Barbell illustration: shorter bar ends, clean the sleeve/collar
-- The bar's ends (sleeves past the plates) are a little shorter, and the end of the bar is drawn cleanly (no wonky collar/cap) in the active-workout illustration.
-
-### 135. Implements for strength exercises; Bodyweight becomes a strength implement (user)
-- Every strength exercise has a required **implement**, picked when it's created: **Barbell** (listed first), **Dumbbell**, **Kettlebell**, **Bodyweight**, **Machine / cable**. The implement is the exercise's category.
-- **Bodyweight is no longer its own workout category** (user): existing bodyweight exercises become strength exercises with implement Bodyweight, through a migration (schema bump) that keeps their history and records (reps per day/week/month/year, longest hold). Added weight is optional for bodyweight.
-- Existing exercises: the built-in barbell lifts get Barbell. Existing custom strength exercises get Barbell by migration; the exercise screen lets the user change it (or ask once at the next start, decided at build).
-- The active-workout illustration matches the implement (barbell with plates, dumbbell, kettlebell, body, machine/cable stack).
-- **Warm-ups by implement:** Barbell keeps the warm-up plan (#119 + #136). Dumbbell, kettlebell, machine/cable: **work sets only** by default, plus an **Add warm-up sets** button that fills 1–2 lighter sets at **about 50% and 75% of the work weight, rounded down to 5 lb** (2.5 kg). Only one set when the work weight is light (≈20 lb or less) (user). Bodyweight: no warm-ups by default.
-- Workouts tab category tabs (#114) and stats follow the new categories.
-
-### 136. Barbell warm-ups prefer bigger plates (user rule, ±10 lb)
-- Applies only to barbell **warm-up** sets after the two bar sets (`warmupPlan` in `js/barbell.js`). Work sets are never changed.
-- For each set, consider the weights within **±10 lb (±5 kg)** of the calculated one and pick the one needing the **fewest plates per side**; ties → the closer weight, then the lighter one. Each set must stay at least one step above the previous set and one step below the next (or the work weight), and within the max jump (90 lb / 40 kg). If nothing qualifies (e.g. warm-ups between 45 and 65), the calculated weight stays. Process sets in order, checking each against the already-adjusted previous set.
-- Expected plans (45-lb bar, after the two bar sets): 135 → 65, 95, 115 · 185 → 75, 115, 145 · 225 → 95, 135, 185 · 275 → 95, 155, 225 · 315 → 115, 185, 245 · 365 → 135, 205, 275 · 405 → 135, 225, 315 (unchanged). Use these as test cases.
-
-### 137. Reopen an active workout after the app was closed
-- If a workout is still in progress when the app starts (or comes back from a closed state), open the full-screen active-workout screen automatically.
-
 ### 138. Sign-in rework: username + password for every account; Google is an equal way in (user picked option "Password for all")
 - Covers items 17–23 of the request. Every account has a **username + password**. **Continue with Google** and the password are equal ways into the same account, depending only on the person's preference. Keeps end-to-end encryption.
 - The **passphrase goes away**. The password is what unlocks data on a new device after a Google sign-in (or a synced passkey's PRF, or the recovery key). Migration for existing accounts: a Google-only account (no password) is asked to set a password at its next sign-in. Accounts with a passphrase convert to the password (the passphrase wrap is removed once a password wrap exists). Server keeps `LAST_UNLOCK` rules.
@@ -67,45 +45,31 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 - Data safety + server + SYNC.md change: QA review required. Rate-limit renames.
 - **Design: `SYNC.md` › "Password for all + username change"** (Crypto: random salts, one kind; The one-time switch; Server; Client flows › Username change). Replaces the sketch above (user, 2026-12-03): every wrap has its own random salt stored by the server, so no salt depends on the username; renames are allowed once the account has done its one-time Security update (`kdf: 2`); the recovery key and passkeys are carried over by that update, never by the rename. Former names stay reserved for their account (they no longer sign in). Renames: 3 per day per account.
 
+### 143. Pre-migration stash: fill missing keys for non-active profiles (QA low, 1.33.0 re-check)
+- `readPreMigration` (js/store.js ~965) returns an existing stash as is. A non-active synced profile that still holds a leftover 1.32 stash (no `exercises`) and is diffed by sync's `readProfileForSync` before `stashStoredIfOld` runs gets "now" times on its exercises (a late-upgrade overwrite). Rare (needs a 1.32 cycle that never reached the diff). Fix: when the stash lacks keys and the stored data is below SCHEMA_VERSION, fill them from `preMigBits(parsed)`. Add the missing Miniflare test for the exercise late-upgrade case (t70/t77 style).
+
 ## Done
 
-### Release 1.32.0 – Done – quick fixes (user request 2026-12-03)
+### Release 1.33.0 – Done – workouts
 
-### 122. Sign-out Remove: close the last re-check window (QA low, found in 1.31.1 review) – Done 1.32.0
-- In `signOut({ remove })` (js/sync.js `finish`), `removeBlocker()` runs before `stopFiles`, the logout call, `clearShadows`/`clearKeys`, and `removeProfileLocal`/`deleteProfileFiles` run after the lock is released: an edit or photo added in another tab in that window is removed unchecked. Existed before 1.31.1; now reachable with photos. Fix: remove the profiles inside `finish` right after a final re-check (or re-run `unsyncedReport()` there). Also: the in-lock photo check makes a network call while holding the cross-tab lock (up to 90 s per batch); give the check call a shorter timeout.
-- Tests: in t45, make the in-lock re-check refuse (e.g. the server stops reporting `fA1` after `checkRemove` passed): `signOut({ remove: true })` → `ok: false` and the photo still on the device. t58: a seen version newer than the app (downgrade) shows no tour.
+### 133. Start-a-workout modal: add a new strength exercise – Done 1.33.0
+- The Start sheet gets "New exercise" (with the implement picker from #135), which then starts it.
 
-### 123. Habits: remove the Reorder button; drag handles on Anytime habits only – Done 1.32.0
-- Drop the Reorder button from the Habits screen. Only **Anytime** habits can be reordered, using drag handles shown directly in that section. Habits with a time keep their time order.
+### 134. Barbell illustration: shorter bar ends, clean the sleeve/collar – Done 1.33.0
+- The bar's ends (sleeves past the plates) are a little shorter, and the end of the bar is drawn cleanly (no wonky collar/cap) in the active-workout illustration.
 
-### 124. Read-Bible habit: offer the reading plan on the first completion, not on creation – Done 1.32.0
-- The "Add a Bible reading plan?" sheet appears the **first time** the habit is marked complete, not when it's created. Asked once per habit, never again after that (yes or no).
+### 135. Implements for strength exercises; Bodyweight becomes a strength implement (user) – Done 1.33.0
+- Every strength exercise has a required **implement**, picked when it's created: **Barbell** (listed first), **Dumbbell**, **Kettlebell**, **Bodyweight**, **Machine / cable**. The implement is the exercise's category.
+- **Bodyweight is no longer its own workout category** (user): existing bodyweight exercises become strength exercises with implement Bodyweight, through a migration (schema bump) that keeps their history and records (reps per day/week/month/year, longest hold). Added weight is optional for bodyweight.
+- Existing exercises: the built-in barbell lifts get Barbell. Existing custom strength exercises get Barbell by migration; the exercise screen lets the user change it (or ask once at the next start, decided at build).
+- The active-workout illustration matches the implement (barbell with plates, dumbbell, kettlebell, body, machine/cable stack).
+- **Warm-ups by implement:** Barbell keeps the warm-up plan (#119 + #136). Dumbbell, kettlebell, machine/cable: **work sets only** by default, plus an **Add warm-up sets** button that fills 1–2 lighter sets at **about 50% and 75% of the work weight, rounded down to 5 lb** (2.5 kg). Only one set when the work weight is light (≈20 lb or less) (user). Bodyweight: no warm-ups by default.
+- Workouts tab category tabs (#114) and stats follow the new categories.
 
-### 125. First-run preferences: nothing preselected, clearer, Sunday first – Done 1.32.0
-- No option is selected by default on any step (units, week start, theme, accent…). Make it obvious these are the user's preferences: intro text such as "Choose how you like things; you can change these later in Settings", and a visible selected state.
-- Week start: **Sunday on the left**, Monday on the right. A skipped step (or Skip all) applies the defaults: **Sunday** for week start, and today's defaults for the rest.
+### 136. Barbell warm-ups prefer bigger plates (user rule, ±10 lb) – Done 1.33.0
+- Applies only to barbell **warm-up** sets after the two bar sets (`warmupPlan` in `js/barbell.js`). Work sets are never changed.
+- For each set, consider the weights within **±10 lb (±5 kg)** of the calculated one and pick the one needing the **fewest plates per side**; ties → the closer weight, then the lighter one. Each set must stay at least one step above the previous set and one step below the next (or the work weight), and within the max jump (90 lb / 40 kg). If nothing qualifies (e.g. warm-ups between 45 and 65), the calculated weight stays. Process sets in order, checking each against the already-adjusted previous set.
+- Expected plans (45-lb bar, after the two bar sets): 135 → 65, 95, 115 · 185 → 75, 115, 145 · 225 → 95, 135, 185 · 275 → 95, 155, 225 · 315 → 115, 185, 245 · 365 → 135, 205, 275 · 405 → 135, 225, 315 (unchanged). Use these as test cases.
 
-### 126. Bug: the last two accent swatches show purple – Done 1.32.0
-- The last two accent colours in `ACCENTS` (`js/theme.js`) don't apply. Choosing one gives purple. Fix in Settings and the first-run form.
-
-### 127. Use the accent colour more across the app (options first) – Done 1.32.0
-- Places (user): **tab bar** (selected tab), **progress** (bars, streak flames, habit check fills), **headers** (screen titles/section headers or an accent line), **controls** (toggles, selected segment, checkboxes).
-- **Style picked (user, 2026-12-03): "Accent pill + titles".** Selected tab: a soft accent pill (`--accent-soft`) behind an accent icon + label. Screen titles tinted with the accent; section headers get a short accent underline. Progress bars, habit check fills, streak flames, toggles, the selected segment and checkboxes in the accent. Keep text contrast (custom accents already get light/dark shades).
-- (Options were proposed per CLAUDE.md.) User note: there should be **no "today's progress ring"** anywhere. If one exists, remove it.
-
-### 128. Custom colour picker: clear commit button; narrow screens – Done 1.32.0
-- Add a **Done** button that commits the colour (Cancel/close restores the previous one, as `onRestore` does today). The picker must fit and work at narrow widths (iPhone SE/mini, 320 px).
-
-### 129. Remove task priority, including its data (user) – Done 1.32.0
-- Remove priority from the task form, chips (`PRIORITIES`, `prio-*`), sorting and quick-add parsing (`!!` and the hint text in `js/forms.js`).
-- **Delete the stored data too (user, 2026-12-03):** a migration (schema bump) strips `priority` from every task in every profile. Import and synced records from older app versions drop the field when read, so it never comes back. Undo isn't needed for this; the user asked for the data to go.
-
-### 130. Sign-out "Remove from this device": warn about unuploaded photos, then allow (user) – Done 1.32.0
-- Today it refuses while photos haven't uploaded. New: show "N photos haven't synced and will be lost", with **Remove anyway** and **Wait**. Photos that did sync are never a blocker. Remove anyway deletes the local copies (and their pending uploads). Interacts with #122 (do both together; the re-check stays, it just leads to the warning instead of a refusal).
-
-### 131. Delete all profiles / reset the app on this device – Done 1.32.0
-- Settings › Advanced: "Erase this device". Two-step confirm that names what goes (all profiles, photos, settings, reminders on this device), with an offer to export a backup first. If signed in: sign out first. Data in the account stays on the server; only this device is wiped (say so). Closed-app reminders for this device are unregistered.
-- Afterwards the app starts exactly like a fresh install (first screen → welcome sequence).
-
-### 132. Friends list: only for the signed-in server owner – Done 1.32.0
-- Settings › Account › Friends shows only when **signed in** on a device that holds the register key **and** the signed-in account is the owner's (not an invited account). Hidden when signed out.
+### 137. Reopen an active workout after the app was closed – Done 1.33.0
+- If a workout is still in progress when the app starts (or comes back from a closed state), open the full-screen active-workout screen automatically.

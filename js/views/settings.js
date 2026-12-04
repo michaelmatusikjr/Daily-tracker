@@ -274,7 +274,7 @@ function secWorkouts() {
   };
   const chip = (text, label, onRemove, attrs) => h('li.rec-chip', attrs, h('span', text), h('button.icon-btn', { type: 'button', 'aria-label': label, onclick: onRemove }, icon('x', { size: 14 })));
   const checkHabits = st.habits.filter(linkable);
-  const typeLabels = { strength: ['Strength', 'Lifts with weight and reps'], bodyweight: ['Bodyweight', 'Push-ups, pull-ups and the like'], cardio: ['Cardio', 'Runs, rides and other timed or distance work'] };
+  const typeLabels = { strength: ['Strength', 'Barbell, dumbbell, kettlebell and machine lifts'], bodyweight: ['Bodyweight', 'Exercises with the Bodyweight implement: push-ups, pull-ups and the like'], cardio: ['Cardio', 'Runs, rides and other timed or distance work'] };
   // --- strength: the 1-rep max switch and the person's own sets × reps bests (#105) ---
   const setsIn = h('input.input', { type: 'text', inputmode: 'numeric', id: 'rec-sets', placeholder: 'Sets', maxlength: 2, 'aria-label': 'Sets' });
   const repsIn = h('input.input', { type: 'text', inputmode: 'numeric', id: 'rec-reps', placeholder: 'Reps', maxlength: 2, 'aria-label': 'Reps' });

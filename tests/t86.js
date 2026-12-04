@@ -11,7 +11,7 @@ const URL = 'http://127.0.0.1:8080/';
     const old = base({ version: 15, tasks: [task('t1', 'Old flagged', { priority: 3 }), task('t2', 'Plain')] });
     const { ctx, p } = await open(browser, { data: old });
     const s = await stored(p);
-    assert(s.version === 16 && s.tasks.length === 2 && s.tasks.every((t) => !('priority' in t)), 'A1 the migration strips priority from every task: ' + JSON.stringify(s.tasks.map((t) => Object.keys(t).includes('priority'))));
+    assert(s.version === 17 && s.tasks.length === 2 && s.tasks.every((t) => !('priority' in t)), 'A1 the migration strips priority from every task: ' + JSON.stringify(s.tasks.map((t) => Object.keys(t).includes('priority'))));
     const imp = await p.evaluate(async () => { const S = await import('./js/store.js'); const r = S.validateImport({ version: 15, tasks: [{ id: 'x', title: 'Imp', priority: 2 }], habits: [] }); return Object.keys(r.data.tasks[0]).includes('priority'); });
     assert(imp === false, 'A2 an import from an older version drops priority');
     const syn = await p.evaluate(async () => { const S = await import('./js/store.js'); return Object.keys(S.migrate({ version: 15, tasks: [{ id: 'y', title: 'Rec', priority: 1 }] }).tasks[0]).includes('priority'); });

@@ -1,21 +1,32 @@
 // Workout log form (bottom sheet): pick or create an exercise, enter values, save.
-import { h, openSheet, segmented, iconBtn } from './ui.js';
+import { h, openSheet, iconBtn } from './ui.js';
 import { icon } from './icons.js';
 import { getState, CAPS } from './store.js';
 import { todayKey, isValidKey, fmtDateShort } from './dates.js';
 import { saveWorkout, deleteWorkout } from './actions.js';
 import {
-  rankedExercises, lastWorkout, exerciseById, workoutSummary, weightLabel, distLabel,
+  rankedExercises, lastWorkout, exerciseById, workoutSummary, CATEGORIES, categoryInfo, exKind, exIcon, weightLabel, distLabel,
   convWeight, convDist, trimNum, readTime, timeInputValue, lineUnit, plannedReps, isFailed, lastSuccessWeight, workPicks,
 } from './workouts.js';
 
 const CARDIO_RE = /\b(run|running|jog|walk|walking|hike|cycle|cycling|bike|biking|ride|swim|swimming|row|rowing|elliptical|cardio|treadmill|stairs|skate|ski)\b/i;
 const BODY_RE = /\b(push[- ]?ups?|sit[- ]?ups?|pull[- ]?ups?|chin[- ]?ups?|dips?|planks?|burpees?|lunges?|crunch(es)?|wall[- ]?sits?|air squats?|bodyweight squats?)\b/i;
-export const guessType = (name) => (CARDIO_RE.test(name) ? 'cardio' : BODY_RE.test(name) ? 'bodyweight' : 'strength');
-const TYPE_ICON = { strength: 'dumbbell', bodyweight: 'body', cardio: 'run' };
-const TYPE_OPTIONS = [
-  { value: 'strength', label: 'Strength', icon: 'dumbbell' }, { value: 'bodyweight', label: 'Bodyweight', icon: 'body' }, { value: 'cardio', label: 'Cardio', icon: 'run' },
-];
+/** A first guess for a new exercise's category from its name: 'cardio', 'bodyweight', or null (the person must pick an implement, #135). */
+export const guessType = (name) => (CARDIO_RE.test(name) ? 'cardio' : BODY_RE.test(name) ? 'bodyweight' : null);
+
+/**
+ * The implement picker (#135): one chip per implement (Barbell first), plus Cardio unless `cardio` is false. Nothing is pre-selected when
+ * `value` is null; the caller requires a choice. Returns the group element; `onChange(id)` runs on every pick.
+ */
+export function categoryPicker({ value = null, onChange = () => {}, cardio = true, label = 'Implement' } = {}) {
+  let cur = value;
+  const group = h('div.cat-picks', { role: 'group', 'aria-label': label });
+  const draw = () => group.replaceChildren(...CATEGORIES.filter((c) => cardio || c.id !== 'cardio').map((c) => h('button.chip.cat-pick', {
+    type: 'button', 'aria-pressed': String(cur === c.id), dataset: { cat: c.id }, onclick: () => { cur = c.id; draw(); onChange(c.id); },
+  }, icon(c.icon, { size: 16 }), c.label)));
+  draw();
+  return group;
+}
 
 /** Number from an input: null when empty, NaN (with .why) when invalid. "2,5" is a decimal; "1,000" is rejected. */
 export function parseNum(v) {
@@ -64,7 +75,7 @@ export function openWorkoutForm(workout, opts = {}) {
   const today = todayKey();
   const tpl = opts.template && exerciseById(st, opts.template.exerciseId) ? opts.template : null;
   let exId = workout?.exerciseId || tpl?.exerciseId || (opts.exerciseId && exerciseById(st, opts.exerciseId) ? opts.exerciseId : null);
-  let newEx = null; // { name, type } for an exercise created while logging
+  let newEx = null; // { name, cat } for an exercise created while logging (cat = an implement or 'cardio'; null until picked)
   let showNote = !!workout?.note;
   // #118: "Completed all reps" (on unless the entry being edited failed) and, when off, how many reps were completed.
   let allDone = !(workout && isFailed(workout));
@@ -79,7 +90,7 @@ export function openWorkoutForm(workout, opts = {}) {
   const noteBox = h('div');
   const note = h('textarea.input', { rows: 2, maxlength: 300, placeholder: 'How did it go?', 'aria-label': 'Note' }, workout?.note || '');
 
-  const exType = () => (newEx ? newEx.type : exerciseById(getState(), exId)?.type || 'strength');
+  const exType = () => (newEx ? (newEx.cat === 'cardio' ? 'cardio' : newEx.cat === 'bodyweight' ? 'bodyweight' : 'strength') : exKind(exerciseById(getState(), exId)));
   let query = '';
   // Values being edited. `orig` remembers a value shown in converted units so that, if the user
   // doesn't change it, the original number and unit are saved back unchanged (no drift).
@@ -96,11 +107,10 @@ export function openWorkoutForm(workout, opts = {}) {
       const ex = newEx || exerciseById(st2, exId);
       exBox.replaceChildren(...[
         h('div.ex-selected',
-          h('span.ex-chip.selected', icon(TYPE_ICON[ex.type] || 'dumbbell', { size: 18 }), h('b', ex.name)),
+          h('span.ex-chip.selected', icon(newEx ? categoryInfo(newEx.cat || 'barbell').icon : exIcon(ex), { size: 18 }), h('b', ex.name)),
           isNew ? h('button.link-btn', { type: 'button', onclick: () => { exId = null; newEx = null; query = ''; renderAll(true); } }, 'Change') : null),
-        newEx ? h('div.field', h('span.field-label', `What kind of exercise is “${newEx.name}”?`),
-          segmented(TYPE_OPTIONS, newEx.type,
-            (v) => { newEx.type = v; flip = false; renderFields(); }, { label: 'Exercise type' })) : null].filter(Boolean));
+        newEx ? h('div.field', h('span.field-label', `What is “${newEx.name}” done with?`),
+          categoryPicker({ value: newEx.cat, label: 'Implement', onChange: (v) => { newEx.cat = v; flip = false; renderFields(); renderPicker(); } })) : null].filter(Boolean));
       return;
     }
     const search = h('input.input.ex-search', { type: 'text', value: query, autofocus: !exBox.isConnected, placeholder: 'Exercise – pick or type a new one', autocomplete: 'off', 'aria-label': 'Exercise', maxlength: 60 });
@@ -111,10 +121,10 @@ export function openWorkoutForm(workout, opts = {}) {
       const shown = (q ? all.filter((e) => e.name.toLowerCase().includes(q)) : all).slice(0, q ? 12 : 8);
       const exact = getState().exercises.some((e) => e.name.toLowerCase() === q);
       const items = shown.map((e) => h('button.ex-chip', { type: 'button', role: 'listitem', onclick: () => { exId = e.id; renderAll(true); } },
-        icon(TYPE_ICON[e.type] || 'dumbbell', { size: 18 }), e.name));
+        icon(exIcon(e), { size: 18 }), e.name));
       if (q && !exact) {
         const name = query.trim().replace(/\s+/g, ' ');
-        items.push(h('button.ex-chip.add', { type: 'button', role: 'listitem', onclick: () => { newEx = { name, type: guessType(name) }; renderAll(true); } },
+        items.push(h('button.ex-chip.add', { type: 'button', role: 'listitem', onclick: () => { newEx = { name, cat: guessType(name) }; renderAll(true); } },
           icon('plus', { size: 18 }), `Add “${name}”`));
       }
       // An archived exercise typed by exact name can be used again.
@@ -151,12 +161,12 @@ export function openWorkoutForm(workout, opts = {}) {
     const ex = exerciseById(st2, exId);
     if (!workout) lastLine.textContent = `${src === tpl ? 'Copied from' : 'Last time'}: ${workoutSummary(src, ex, st2.settings)} · ${fmtDateShort(src.date)}`;
     lines = src.lines.map((l) => lineFromSource(l, src));
-    if (!workout && !tpl && lines.length === 1 && ex?.type !== 'bodyweight' && ex?.type !== 'cardio') {
+    if (!workout && !tpl && lines.length === 1 && exKind(ex) === 'strength') {
       // The weight comes from the last SUCCESSFUL lift at this sets × reps (a failed one doesn't set the bar for next time).
       const w = lastSuccessWeight(st2, exId, Number(lines[0].sets), Number(lines[0].reps));
       if (w !== null) lines[0] = { ...lines[0], weight: trimNum(w, 2), orig: null };
     }
-    timeText = timeInputValue(src.time, ex?.type === 'cardio' ? 'cardio' : 'strength');
+    timeText = timeInputValue(src.time, exKind(ex) === 'cardio' ? 'cardio' : 'strength');
     if (src.distance !== null) {
       const shown = trimNum(convDist(src.distance, src.distanceUnit, du), 2);
       dist = { shown, orig: { value: src.distance, unit: src.distanceUnit, shown } };
@@ -313,7 +323,7 @@ export function openWorkoutForm(workout, opts = {}) {
       lines = []; timeText = null; dist = null; fieldsBox.replaceChildren(); loadValues();
       // From the full-screen workout: sets, reps and weight of what was just lifted.
       const pf = opts.prefill;
-      if (pf && exId && exId === opts.exerciseId && exerciseById(getState(), exId)?.type !== 'cardio') {
+      if (pf && exId && exId === opts.exerciseId && exKind(exerciseById(getState(), exId)) !== 'cardio') {
         lines = [{ weight: pf.weight > 0 ? trimNum(pf.weight, 2) : '', sets: pf.sets ?? '', reps: pf.reps ?? '', orig: null }];
         lastLine.textContent = '';
       }
@@ -329,6 +339,7 @@ export function openWorkoutForm(workout, opts = {}) {
     if (!isValidKey(d)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
     if (d > todayKey()) { err.textContent = 'Workouts can’t be logged in the future.'; date.focus(); return; }
     if (!exId && !newEx) { err.textContent = 'Pick an exercise, or type a new one.'; exBox.querySelector('input')?.focus(); return; }
+    if (newEx && !newEx.cat) { err.textContent = 'Pick what the new exercise is done with (Barbell, Dumbbell, … or Cardio).'; exBox.querySelector('.cat-pick')?.focus(); return; }
     const type = exType();
     const fail = (msg) => { err.textContent = msg; return null; };
     const outLines = [];
@@ -383,7 +394,7 @@ export function openWorkoutForm(workout, opts = {}) {
     if (workout) data.id = workout.id;
     if (repsDone !== null) data.repsDone = repsDone;
     sheet.close();
-    const id = saveWorkout(data, { newExercise: newEx });
+    const id = saveWorkout(data, { newExercise: newEx && { name: newEx.name, type: newEx.cat === 'cardio' ? 'cardio' : 'strength', ...(newEx.cat === 'cardio' ? {} : { implement: newEx.cat }) } });
     opts.onSaved?.(id);
     return null;
   }

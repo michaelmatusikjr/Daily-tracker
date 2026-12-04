@@ -1,10 +1,10 @@
 // The new-record celebration (#116): "plates slam on the bar" for strength, the finish-line tape for cardio and a flipping rep counter
-// for bodyweight, with a PR stamp and the record(s) named (old → new). About 3 s, tap anywhere to dismiss; with Reduce Motion it is a
+// for bodyweight and the other implements (#135: dumbbell, kettlebell, machine), with a PR stamp and the record(s) named (old → new). About 3 s, tap anywhere to dismiss; with Reduce Motion it is a
 // static card. Shown through takeover() (one at a time, Escape/tap closes it).
 import { h, s, reducedMotion } from './ui.js';
 import { takeover } from './takeover.js';
 import { createBarbell, getBarPref } from './barbellArt.js';
-import { recordToast, previousBest } from './workouts.js';
+import { recordToast, previousBest, exKind, implementOf } from './workouts.js';
 
 const stamp = (delay) => h('div.pr-stamp', { 'aria-hidden': 'true', style: { '--d': `${delay}ms` } }, h('span', 'PR'));
 
@@ -49,8 +49,8 @@ export function celebratePR({ ex, labels, before, st, weight = null }) {
   const message = recordToast(labels, ex.name).replace(/^🏆\s*/, '');
   const prev = labels.map((l) => previousBest(before, l.kind, set));
   let art;
-  if (ex.type === 'cardio') art = cardioArt(labels[0].value, still);
-  else if (ex.type === 'bodyweight') art = bodyweightArt(prev[0], labels[0].value, still);
+  if (exKind(ex) === 'cardio') art = cardioArt(labels[0].value, still);
+  else if (exKind(ex) === 'bodyweight' || implementOf(ex) !== 'barbell') art = bodyweightArt(prev[0], labels[0].value, still);
   else art = strengthArt(weight ?? 0, getBarPref(ex.id, set.weightUnit), set.weightUnit === 'kg' ? 'kg' : 'lb', still);
   const detail = h('ul.pr-list-lines', labels.map((l, i) => h('li', h('b', l.title.replace(/^New /, '')),
     h('span', prev[i] ? [h('s', prev[i]), ' → ', h('strong', l.value)] : h('strong', l.value)))));

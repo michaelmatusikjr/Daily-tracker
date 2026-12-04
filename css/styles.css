@@ -1138,9 +1138,17 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 :root { --t-strength: #4361ee; --t-body: #c97a0c; --t-cardio: #0b5e46; }
 :root[data-theme="dark"] { --t-strength: #7a8cff; --t-body: #ffc266; --t-cardio: #1d8f6c; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --t-strength: #7a8cff; --t-body: #ffc266; --t-cardio: #1d8f6c; } }
-.split-s, .lg-s { background: var(--t-strength); }
-.split-b, .lg-b { background: var(--t-body); }
-.split-c, .lg-c { background: var(--t-cardio); }
+.split-s, .lg-s, .split-barbell, .lg-barbell { background: var(--t-strength); }
+.split-b, .lg-b, .split-bodyweight, .lg-bodyweight { background: var(--t-body); }
+.split-c, .lg-c, .split-cardio, .lg-cardio { background: var(--t-cardio); }
+/* #135: the other implements */
+:root { --t-dumbbell: #7c3aed; --t-kettlebell: #c026a3; --t-machine: #0e7490; }
+:root[data-theme="dark"] { --t-dumbbell: #b69cff; --t-kettlebell: #f08fdc; --t-machine: #4cc3dc; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --t-dumbbell: #b69cff; --t-kettlebell: #f08fdc; --t-machine: #4cc3dc; } }
+.split-dumbbell, .lg-dumbbell { background: var(--t-dumbbell); }
+.split-kettlebell, .lg-kettlebell { background: var(--t-kettlebell); }
+.split-machine, .lg-machine { background: var(--t-machine); }
+.lg-barbell, .lg-bodyweight, .lg-cardio, .lg-dumbbell, .lg-kettlebell, .lg-machine { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 /* Workout filters: type chips wrap; exercise chips scroll with an edge fade as the affordance. */
 .wo-filters { margin-bottom: var(--s2); }
 .filter-wrap { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 2px 0 var(--s2); }
@@ -2275,7 +2283,17 @@ body.aw-open { overflow: hidden; }
 .aw-pip.on { background: var(--accent); transform: scale(1.35); }
 .aw-pip.work { border-radius: 3px; }
 .aw-skip { display: flex; margin: var(--s2) auto 0; min-height: 40px; }
-.aw-skip[hidden], .aw-counter[hidden] { display: none; }
+.aw-skip[hidden], .aw-counter[hidden], .aw-addwarm[hidden] { display: none; }
+.aw-addwarm { display: flex; margin: var(--s2) auto 0; min-height: 40px; }
+.aw-weight b.aw-bodyword { font-size: 36px; line-height: 1.3; letter-spacing: -.01em; }
+.aw-stage .impl-art { max-height: 300px; }
+/* #135: implement picker chips (new exercise, exercise editor) */
+.cat-picks { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.cat-pick { min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px; font-weight: 650; }
+.cat-pick svg { color: var(--accent); }
+.cat-pick[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.cat-pick[aria-pressed="true"] svg { color: var(--on-accent); }
+.ex-impl { font-weight: 560; color: var(--text-2); }
 .aw-counter { display: flex; justify-content: center; align-items: center; gap: var(--s4); margin-top: var(--s2); }
 .aw-cbtn { width: 48px; height: 48px; border-radius: 50%; background: var(--surface-2); }
 .aw-cval { display: flex; align-items: baseline; gap: 6px; font-size: 16px; color: var(--text-2); }

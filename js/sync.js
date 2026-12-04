@@ -17,7 +17,7 @@ import { reschedule } from './notify.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  readPreMigration, clearPreMigration, normalizers, normWorkoutLines, normSleepEntry, normBibleDay, RUN_RE, hashStr, hashOf, uid, ensureStored, readProfileState, mutateProfileData,
+  readPreMigration, clearPreMigration, migrateExercise, normalizers, normWorkoutLines, normSleepEntry, normBibleDay, RUN_RE, hashStr, hashOf, uid, ensureStored, readProfileState, mutateProfileData,
 } from './store.js';
 import { PLAN_DAYS } from './bibleLogic.js';
 import { isValidKey } from './dates.js';
@@ -342,6 +342,12 @@ function applyRecords(s, recs) {
     const { p } = rec;
     let { v } = rec;
     if (p.kind === 'habit' && v && Number.isInteger(rec.sv) && rec.sv < 13) v = keepLocalRuns(mapOf('habits').get(p.id)?.x, v);
+    // An exercise record from an older app (schema < 17) has no implement: it was filled in as Barbell. Keep the implement this device
+    // has (the older app cannot change it); an older app that switched the type to bodyweight or cardio is a real change and applies.
+    if (p.kind === 'ex' && v && Number.isInteger(rec.sv) && rec.sv < 17 && v.type === 'strength' && v.implement === 'barbell') {
+      const local = mapOf('exercises').get(p.id)?.x;
+      if (local && local.type === 'strength' && local.implement && local.implement !== 'bodyweight') v = { ...v, implement: local.implement };
+    }
     if (COLL[p.kind] || p.kind === 'cat') {
       const coll = COLL[p.kind] || 'categories';
       const m = mapOf(coll);
@@ -722,6 +728,10 @@ function preMigHashes(pid) {
   if (isObj(b.workoutHabit)) m.set(`${pid}/set/workoutHabit`, hashOf(b.workoutHabit));
   if (isObj(b.weather)) m.set(`${pid}/set/weather`, hashOf(b.weather)); // schema 14 adds `on`
   if (isObj(b.workoutRecords)) m.set(`${pid}/set/workoutRecords`, hashOf(b.workoutRecords)); // schema 15 drops marathons
+  // Schema 16 adds `implement` (bodyweight type → strength): each exercise's hash before, and the hash the migration alone makes of it (`exMigrated`).
+  // A change counts as the migration only when the record is exactly that; a real edit made right after the upgrade is not hidden by it.
+  m.exMigrated = new Map();
+  if (Array.isArray(b.exercises)) for (const e of b.exercises) if (isObj(e) && typeof e.id === 'string') { m.set(`${pid}/ex/${e.id}`, hashOf(e)); const x = migrateExercise(e); if (x) m.exMigrated.set(`${pid}/ex/${e.id}`, hashOf(x)); }
   if (isObj(b.bible)) for (const [hid, days] of Object.entries(b.bible)) if (isObj(days)) for (const [n, v] of Object.entries(days)) m.set(`${pid}/btick/${hid}/r0/${n}`, hashOf(v)); // see legacyBibleAlias
   // Schema 16 drops task `priority`: a task counts as unedited only when its current value is the old one minus `priority`.
   if (isObj(b.taskHashes)) {
@@ -765,7 +775,7 @@ function diffProfile(pid, meta, data, sh, dev) {
       // Changed only by the migration: keep the old time (still pending), so a newer remote edit wins instead of being overwritten.
       // A setting this device never synced whose value is just the default (a key a migration added, e.g. set/exerciseOrder) is not an edit either: time 0, so any remote value wins.
       const dflt = old && !e && k.startsWith(`${pid}/set/`) && hashOf(defaultSettings()[k.slice(pid.length + 5)]) === h;
-      sh[k] = (old && e && old.get(k) === e[0] && (!old.stripped?.has(k) || old.stripped.get(k) === h)) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : dflt ? [h, 0, '', 1] : [h, nextT(e), dev, 1];
+      sh[k] = (old && e && old.get(k) === e[0] && (!old.stripped?.has(k) || old.stripped.get(k) === h) && (!old.exMigrated?.has(k) || old.exMigrated.get(k) === h)) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : dflt ? [h, 0, '', 1] : [h, nextT(e), dev, 1];
       changedHere = true;
     }
   }

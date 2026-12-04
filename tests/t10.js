@@ -47,7 +47,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
   await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350);
   if (isNew) {
     await p.fill('.ex-search', name); await p.click('.ex-chip.add');
-    if (type === 'cardio') await p.click('.sheet .segmented button:has-text("Cardio")');
+    await p.click(`.sheet .cat-pick[data-cat=${type === 'cardio' ? 'cardio' : name === 'Plank' ? 'bodyweight' : 'barbell'}]`); // #135: a new exercise needs an implement
   } else {
     await p.click(`.ex-chip:has-text("${name}")`);
   }
@@ -77,7 +77,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert(i && i.profiles.length === 1 && i.profiles[0].introPending === true, 'P1 legacy data became the first profile');
     assert(await S(p, () => localStorage.getItem('dailyTracker:data')) === null, 'P1 legacy key moved (removed)');
     const st = await stored(p);
-    assert(st.version === 16 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
+    assert(st.version === 17 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
     assert(await S(p, () => document.documentElement.dataset.theme) === 'dark', 'P1 theme kept');
     assert((await p.textContent('.sheet-title')) === 'Who’s this?', 'P1 friendly intro sheet on first open');
     await p.screenshot({ path: SP + '/p-intro.png' });
@@ -215,6 +215,8 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     // Validation
     await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350); await p.fill('.ex-search', 'Squats'); await p.click('.ex-chip.add');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
+    assert((await p.textContent('.sheet .form-error')).includes('done with'), 'W5 a new exercise needs an implement (#135)');
+    await p.click('.cat-pick[data-cat=barbell]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
     assert((await p.textContent('.sheet .form-error')).includes('Enter a weight'), 'W5 empty entry rejected');
     await p.locator('.wo-line [data-f=weight] input').fill('225');
     await p.fill('.sheet input[type=date]', '2026-11-13'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);

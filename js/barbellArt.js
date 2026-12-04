@@ -17,7 +17,8 @@ export function setBarPref(exerciseId, bar) {
 // Plate size (index = position in the unit's plate list, heaviest first): face height and thickness in SVG units.
 const HEIGHT = [212, 170, 132, 100, 72];
 const THICK = [26, 21, 17, 13, 10];
-const VIEW_X = 20, VIEW_W = 340, VIEW_H = 240, MID = 120, FIRST_X = 62, LAST_X = 318;
+// #134: the sleeve ends just past the last plate slot (shorter than before) and finishes in a clean, rounded tip.
+const VIEW_X = 20, VIEW_W = 316, VIEW_H = 240, MID = 120, FIRST_X = 62, LAST_X = 292;
 let seq = 0;
 
 /**
@@ -28,18 +29,22 @@ export function createBarbell({ unit = 'lb' } = {}) {
   const id = 'bb' + ++seq;
   const labelOf = (w) => String(w);
   const steel = `url(#${id}-steel)`;
+  // The sleeve ends a short way past the last plate (#134) and finishes in a clean, rounded tip; `setEnd` moves that end as plates come and go.
+  const sleeve = [s('rect', { x: 40, y: MID - 10, height: 20, fill: steel }), s('rect', { x: 40, y: MID - 10, height: 3, fill: '#fff', opacity: 0.55 }), s('rect', { x: 40, y: MID + 7, height: 3, fill: '#0f172a', opacity: 0.25 })];
+  const tip = s('g', { class: 'bb-tip' },
+    s('rect', { x: -4, y: MID - 7.5, width: 18, height: 15, rx: 5, fill: steel }), // a narrower, rounded end
+    s('rect', { x: -4, y: MID - 7.5, width: 18, height: 3, rx: 1.5, fill: '#fff', opacity: 0.5 }),
+    s('rect', { x: -4, y: MID - 7.5, width: 18, height: 15, rx: 5, fill: 'none', stroke: '#475569', 'stroke-opacity': 0.55, 'stroke-width': 1 }),
+    s('rect', { x: -5, y: MID - 10, width: 2, height: 20, fill: '#0f172a', opacity: 0.3 })); // the step down from the sleeve
+  const setEnd = (end) => { sleeve.forEach((r) => r.setAttribute('width', String(end - 40 - 6))); tip.setAttribute('transform', `translate(${end - 14} 0)`); };
+  setEnd(FIRST_X + 5 * (THICK[0] + 2) + (THICK[0] + 2) / 2);
   const gShaft = s('g', { class: 'bb-bar' },
-    s('rect', { x: 0, y: MID - 6, width: VIEW_W, height: 12, rx: 4, fill: steel }), // the bar
-    s('rect', { x: 0, y: MID - 6, width: VIEW_W, height: 12, rx: 4, fill: `url(#${id}-knurl)`, opacity: 0.5 }),
-    s('rect', { x: 44, y: MID - 10, width: VIEW_W - 44, height: 20, rx: 4, fill: steel }), // the sleeve
-    s('rect', { x: 44, y: MID - 10, width: VIEW_W - 44, height: 3, fill: '#fff', opacity: 0.55 }),
-    s('rect', { x: 44, y: MID + 7, width: VIEW_W - 44, height: 3, fill: '#0f172a', opacity: 0.25 }),
-    s('rect', { x: 44, y: MID - 10, width: 6, height: 20, rx: 2, fill: '#64748b' }),
-    s('rect', { x: 28, y: MID - 22, width: 16, height: 44, rx: 5, fill: steel, stroke: '#64748b', 'stroke-width': 1.2 }), // the collar (the fixed stop)
-    s('rect', { x: 31, y: MID - 22, width: 3, height: 44, fill: '#fff', opacity: 0.5 }),
-    s('rect', { x: 38, y: MID - 22, width: 2, height: 44, fill: '#0f172a', opacity: 0.25 }),
-    s('rect', { x: VIEW_W - 10, y: MID - 10, width: 10, height: 20, rx: 4, fill: '#94a3b8' }),
-    s('rect', { x: VIEW_W - 9, y: MID - 9, width: 3, height: 18, fill: '#fff', opacity: 0.45 }));
+    s('rect', { x: 0, y: MID - 6, width: 48, height: 12, rx: 4, fill: steel }), // the bar's grip, left of the sleeve
+    s('rect', { x: 0, y: MID - 6, width: 48, height: 12, rx: 4, fill: `url(#${id}-knurl)`, opacity: 0.5 }),
+    ...sleeve, tip,
+    s('rect', { x: 36, y: MID - 17, width: 12, height: 34, rx: 4, fill: steel, stroke: '#64748b', 'stroke-width': 1 }), // the fixed stop where the plates rest
+    s('rect', { x: 38, y: MID - 17, width: 2.5, height: 34, fill: '#fff', opacity: 0.5 }),
+    s('rect', { x: 44, y: MID - 17, width: 2, height: 34, fill: '#0f172a', opacity: 0.25 }));
   const gPlates = s('g', { class: 'bb-plates', filter: `url(#${id}-shadow)` });
   const svg = s('svg', { class: 'barbell', viewBox: `${VIEW_X} 0 ${VIEW_W - VIEW_X} ${VIEW_H}`, role: 'img', 'aria-label': 'Barbell' },
     s('defs', {},
@@ -88,6 +93,8 @@ export function createBarbell({ unit = 'lb' } = {}) {
     let keep = 0;
     while (keep < shown.length && keep < next.length && shown[keep].w === next[keep].w && !slam) keep++;
     const pos = layout(next);
+    // A fixed length: room for 5 plates of 45 (thickness + gap) and half a plate extra; longer only when more plates are loaded.
+    setEnd(Math.min(VIEW_W, Math.max(FIRST_X + 5 * (THICK[0] + 2) + (THICK[0] + 2) / 2, (next.length ? pos[next.length - 1].at + pos[next.length - 1].thick : FIRST_X) + (THICK[0] + 2) / 2)));
     // Everything after the common prefix leaves, then the new plates come in. A shrinking stack (k < 1) re-lays the kept plates too.
     for (const old of shown.slice(keep)) { old.node.classList.remove('in', 'slam'); old.node.classList.add('out'); const node = old.node; timers.push(setTimeout(() => node.remove(), 280)); }
     shown = shown.slice(0, keep);
