@@ -63,8 +63,8 @@ export async function syncRoute(request, env, now, path, url) {
   const ok = (data) => json({ ...data, now });
 
   if (path === '/api/sync/pull' && M === 'GET') {
+    // No sync pause here: pull keeps working, so nobody is kept from getting their data onto a device.
     const { account } = await authSession(request, env, now);
-    syncGate(account, now);
     await rateLimit(env, 'pull:' + account.id, S.rate.pull, now);
     const since = Number(url.searchParams.get('since') ?? 0);
     const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : S.pullDefault;
@@ -92,7 +92,7 @@ export async function syncRoute(request, env, now, path, url) {
   }
 
   if (path === '/api/sync/push' && M === 'POST') {
-    const { account } = await authSession(request, env, now);
+    const { tokenHash, account } = await authSession(request, env, now);
     syncGate(account, now);
     await rateLimit(env, 'push:' + account.id, S.rate.push, now);
     const records = validatePush(await readObject(request, S.pushBody), now);
@@ -115,6 +115,9 @@ export async function syncRoute(request, env, now, path, url) {
 
     // One transaction (D1 batch): per chunk, update the counters, then upsert the records that win;
     // each record gets seq = (account seq before the push) + its position + 1; then move the account seq on.
+    // Every statement needs this session to still exist (?9): a push racing an empty-account restart (which ends the
+    // other sessions in its own transaction) either commits first (the restart then sees data) or writes nothing (401).
+    const live = 'EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?9)';
     const stmts = [];
     let offset = 0;
     for (const part of chunks(records)) {
@@ -127,21 +130,22 @@ export async function syncRoute(request, env, now, path, url) {
          UPDATE accounts SET
            records = records + (SELECT COUNT(*) FROM x WHERE ot IS NULL),
            bytes = bytes + (SELECT COALESCE(SUM(n - COALESCE(olen, 0)), 0) FROM x WHERE ot IS NULL OR t > ot OR (t = ot AND dev > odev))
-         WHERE id = ?1`,
-      ).bind(aid, data));
+         WHERE id = ?1 AND ${live}`,
+      ).bind(aid, data, null, null, null, null, null, null, tokenHash));
       stmts.push(env.DB.prepare(
         `INSERT INTO records (account_id, rid, seq, t, dev, blob)
          SELECT ?1, json_extract(value, '$.rid'), (SELECT seq FROM accounts WHERE id = ?1) + ?3 + key + 1,
                 json_extract(value, '$.t'), json_extract(value, '$.dev'), json_extract(value, '$.blob')
-           FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?1)
+           FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?1) AND ${live}
          ON CONFLICT (account_id, rid) DO UPDATE SET seq = excluded.seq, t = excluded.t, dev = excluded.dev, blob = excluded.blob
            WHERE excluded.t > records.t OR (excluded.t = records.t AND excluded.dev > records.dev)
          RETURNING rid`,
-      ).bind(aid, data, offset));
+      ).bind(aid, data, offset, null, null, null, null, null, tokenHash));
       offset += part.length;
     }
-    stmts.push(env.DB.prepare('UPDATE accounts SET seq = seq + ?2, updated_at = ?3 WHERE id = ?1 RETURNING seq').bind(aid, offset, now));
+    stmts.push(env.DB.prepare(`UPDATE accounts SET seq = seq + ?2, updated_at = ?3 WHERE id = ?1 AND ${live} RETURNING seq`).bind(aid, offset, now, null, null, null, null, null, tokenHash));
     const results = await env.DB.batch(stmts);
+    if (!results[results.length - 1].results.length) throw new HttpError(401, 'Not signed in');
     const accepted = new Set();
     for (let i = 1; i < results.length - 1; i += 2) for (const r of results[i].results) accepted.add(r.rid);
     const seq = results[results.length - 1].results[0]?.seq ?? account.seq;

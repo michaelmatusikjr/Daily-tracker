@@ -9,6 +9,12 @@ ALTER TABLE accounts ADD COLUMN rec_kdf_salt TEXT;  -- kdf 2: random recovery sa
 ALTER TABLE passkeys ADD COLUMN prf_kdf_salt TEXT;  -- kdf 2: random salt of this passkey's PRF wrap
 ALTER TABLE accounts ADD COLUMN pw_due_at INTEGER;  -- password-less account: when "Not now" runs out
 ALTER TABLE accounts ADD COLUMN kdf_due_at INTEGER; -- unswitched account: when "Not now" for the Security update runs out
+ALTER TABLE accounts ADD COLUMN key_salt TEXT;     -- data-key verifier (HMAC of keyAuth), set at create / Security update / restart
+ALTER TABLE accounts ADD COLUMN key_hash TEXT;
+ALTER TABLE passkeys ADD COLUMN legacy_prf INTEGER NOT NULL DEFAULT 0; -- 1: a wrap made before this migration
+-- Every PRF wrap that exists now was made by the account's owner before 1.8.0: the only passkey proof a kdf 1 account's
+-- Security update accepts (a wrap added later could come from a stolen session).
+UPDATE passkeys SET legacy_prf = 1 WHERE wrapped_prf IS NOT NULL;
 ALTER TABLE sessions ADD COLUMN via TEXT;           -- how the session signed in ('prf' = a passkey with a PRF wrap)
 CREATE TABLE IF NOT EXISTS username_history (username TEXT PRIMARY KEY, account_id TEXT NOT NULL, retired_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS username_history_account ON username_history (account_id);
