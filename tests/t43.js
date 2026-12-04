@@ -164,7 +164,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await S.p.click('#ob-signin');
     await S.p.waitForTimeout(400);
     assert(await sheetTitle(S.p) === 'Sign in' && await firstScreen(S.p) === 1, 'S1 Sign in opens the sign-in sheet over the first screen');
-    assert(await S.p.locator('.sheet-root.open button:has-text("Use recovery key")').count() === 1, 'S2 the sheet offers recovery too');
+    assert(await S.p.locator('#signin-forgot').count() === 1 && await S.p.locator('#signin-approve').count() === 1, 'S2 the sheet offers "Forgot password?" and "Sign in with another device"');
     // wrong password: stays, then cancel → first screen again
     await signInSheet(S.p, 'family', 'wrong password!!');
     await waitFor(async () => (await S.p.locator('.sheet-root.open .form-error').textContent()).length > 0, 10000);
