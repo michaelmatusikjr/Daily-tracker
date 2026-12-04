@@ -60,7 +60,15 @@ CREATE TABLE IF NOT EXISTS accounts (
   -- Google sign-in (migration 0005). A Google-created account has no password until one is added:
   -- auth_hash = '' and wrapped_pw = '' then (a password login can never match an empty verifier).
   google_sub  TEXT,                  -- SHA-256 of "daily-tracker/google-sub/" + the Google account's sub (never the email)
-  wrapped_gp  TEXT                   -- dataKey wrapped with the passphrase key (opaque to the server)
+  wrapped_gp  TEXT,                  -- dataKey wrapped with the passphrase key (opaque to the server)
+  -- Password for all + username change (migration 0006, server 1.8.0). New accounts are inserted with kdf = 2.
+  kdf         INTEGER NOT NULL DEFAULT 1, -- 1: legacy salts L(username); 2: random salts below
+  pw_kdf_salt TEXT,                  -- kdf 2: random password salt (made by the client, not secret)
+  rec_kdf_salt TEXT,                 -- kdf 2: random recovery salt; rec_hash = '' and wrapped_rec = '' = no recovery key
+  pw_due_at   INTEGER,               -- password-less account: when "Not now" runs out (then sync pauses)
+  kdf_due_at  INTEGER,               -- unswitched account: when "Not now" for the Security update runs out
+  key_salt    TEXT,                  -- data-key verifier: HMAC salt / hash of keyAuth = HKDF(dataKey, "daily-tracker/v1/key-auth")
+  key_hash    TEXT                   -- (set at create, Security update, restart; NULL on unswitched accounts)
 );
 -- One account per Google account (NULLs, i.e. accounts without Google, don't clash).
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts (google_sub);
@@ -71,7 +79,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   account_id  TEXT NOT NULL,
   device_name TEXT NOT NULL,
   created_at  INTEGER NOT NULL,
-  last_seen   INTEGER NOT NULL
+  last_seen   INTEGER NOT NULL,
+  via         TEXT                   -- how it signed in (migration 0006): 'prf' / 'prf-legacy' = a passkey with a PRF wrap, 'password', 'google', …
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id);
 CREATE INDEX IF NOT EXISTS sessions_seen ON sessions (last_seen);
@@ -85,7 +94,9 @@ CREATE TABLE IF NOT EXISTS passkeys (
   wrapped_prf TEXT,                  -- dataKey wrapped with the passkey's PRF key, if any
   name        TEXT NOT NULL,
   created_at  INTEGER NOT NULL,
-  last_used   INTEGER
+  last_used   INTEGER,
+  prf_kdf_salt TEXT,                 -- kdf 2: random salt of this passkey's PRF wrap (migration 0006)
+  legacy_prf  INTEGER NOT NULL DEFAULT 0 -- 1: this wrap existed before migration 0006 (proof for a kdf 1 Security update)
 );
 CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys (account_id);
 -- Encrypted sync records. rid is an opaque HMAC of the record key; the latest (t, dev) wins.
@@ -163,3 +174,31 @@ CREATE TABLE IF NOT EXISTS removed_sessions (
   token_hash TEXT PRIMARY KEY,
   removed_at INTEGER NOT NULL
 );
+
+-- ===== Password for all + username change (migration 0006, server 1.8.0). Additive only: safe to re-run. =====
+-- Former usernames stay reserved for their account (they no longer sign in).
+CREATE TABLE IF NOT EXISTS username_history (username TEXT PRIMARY KEY, account_id TEXT NOT NULL, retired_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS username_history_account ON username_history (account_id);
+-- Keys the Worker makes itself (name 'fakeSalt': the key of the fake salts for unknown names). Never returned by any endpoint.
+CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Approve from another device: the server only relays public keys, a commitment and AES-GCM ciphertext.
+CREATE TABLE IF NOT EXISTS links (
+  id                  TEXT PRIMARY KEY,      -- random 16 bytes (base64url)
+  account_id          TEXT,                  -- NULL: unknown username (or too many open links): nobody ever sees it
+  commitment          TEXT NOT NULL,         -- SHA-256(pubN || nonceN), base64url
+  secret_hash         TEXT NOT NULL,         -- SHA-256(linkSecret), base64url (only the new device knows linkSecret)
+  device_name         TEXT NOT NULL,
+  pub_n               TEXT,                  -- new device's P-256 public key (raw, 65 bytes), after reveal
+  nonce_n             TEXT,
+  pub_o               TEXT,                  -- approving device's P-256 public key, after offer
+  wrapped             TEXT,                  -- AES-GCM(K, dataKey), after approve
+  state               TEXT NOT NULL,         -- pending, offer, revealed, approved, collected, denied
+  created_at          INTEGER NOT NULL,
+  expires_at          INTEGER NOT NULL,      -- created_at + 10 minutes
+  approved_by_session TEXT,                  -- the approving device's session id (set at offer)
+  approved_at         INTEGER,
+  collected_at        INTEGER,               -- the new device fetched its session (within 2 minutes of approval)
+  proof_used_at       INTEGER                -- used as proof for a password reset / switch (single use)
+);
+CREATE INDEX IF NOT EXISTS links_account ON links (account_id, state);
+CREATE INDEX IF NOT EXISTS links_expiry ON links (expires_at);
