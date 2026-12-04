@@ -2311,15 +2311,22 @@ export async function securityUpdate({ restart = false, password = null, newPass
   const body = { proof, newAuthKey: pw.newAuthKey, newWrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, keyAuth: await C.keyAuth(dk), recovery: recBody, prf };
   if (restart) await quiesceForRestart();
   try {
-    if (restart) {
-      // The new dataKey is kept on this device before the request (a lost answer is resolved later, see resolveRekey).
-      const k2 = await getKeys();
-      k2.rekey = { ...(await C.localWrap(dk)), pwSalt: pw.pwSalt, wrappedPw: pw.newWrappedPw, at: Date.now() };
-      await C.saveKeys(k2);
-      keysMem = k2;
+    const path = restart ? '/api/account/kdf/restart' : '/api/account/kdf/switch';
+    if (!restart) await authed('POST', path, body);
+    else {
+      // A restart waits for any running sync cycle (any tab) and holds the sync lock until its answer is in. The new
+      // dataKey is kept on this device before the request (a lost answer is resolved later, see resolveRekey).
+      restartInFlight = true;
+      try {
+        await withLock(async () => {
+          const k2 = await getKeys();
+          k2.rekey = { ...(await C.localWrap(dk)), pwSalt: pw.pwSalt, wrappedPw: pw.newWrappedPw, at: Date.now() };
+          await C.saveKeys(k2);
+          keysMem = k2;
+          await authed('POST', path, body);
+        });
+      } finally { restartInFlight = false; }
     }
-    restartInFlight = restart;
-    try { await authed('POST', restart ? '/api/account/kdf/restart' : '/api/account/kdf/switch', body); } finally { restartInFlight = false; }
   } catch (e) {
     if (restart) {
       const lost = e.status === 0 || e.status >= 500;
@@ -2379,8 +2386,6 @@ async function quiesceForRestart() {
   restartHeld = !holdForUpdate;
   holdForUpdate = true;
   await F.stopFiles().catch(() => {});
-  // Wait for a running sync cycle to finish (it holds the lock until then).
-  for (let i = 0; i < 50 && running; i++) await Promise.race([running.catch(() => {}), new Promise((r) => setTimeout(r, 200))]);
 }
 function resumeAfterRestart() {
   if (restartHeld) { restartHeld = false; holdForUpdate = false; }
