@@ -6,7 +6,7 @@ import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { bumpHabit, toggleHabitDay, toggleTask } from '../actions.js';
 import { onCounterHold } from '../counterPad.js';
-import { habitVal, habitTarget, isScheduled, habitStart, isTaskDone, isRecurring, PRIORITIES, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
+import { habitVal, habitTarget, isScheduled, habitStart, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
 import { addDays, fmtTime, fmtDuration, weekdayNarrow, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime } from '../dates.js';
 import { openTaskView } from '../taskView.js';
 import { planOn } from '../bibleLogic.js';
@@ -150,12 +150,11 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   }
 
   const row = h(`li.task${done ? '.done' : ''}${anim ? '.pop' : ''}${ctx.anim.has('new-' + t.id) ? '.slide-in' : ''}${isNow ? '.is-now' : ''}`, {
-    dataset: { id: t.id }, style: { '--prio': PRIORITIES[t.priority || 0].color },
+    dataset: { id: t.id },
   },
   h('button.task-main', { type: 'button', onclick: () => openTaskView(t.id, k), 'aria-label': `Open “${t.title}”` },
     h('span.task-title-row',
-      h('span.task-title', t.title),
-      t.priority ? h('span.prio-flag', { title: PRIORITIES[t.priority].label + ' priority' }, icon('flag', { size: 14 }), h('span.sr-only', PRIORITIES[t.priority].label + ' priority')) : null),
+      h('span.task-title', t.title)),
     meta.length ? h('span.task-meta', meta) : null),
   // Same round check button as a habit's (on the right); `.check` stays as a stable hook for tests.
   h(`button.habit-check.check${done ? '.done' : ''}${!done && ctx.anim.has('u-' + t.id) ? '.uncheck' : ''}`, {

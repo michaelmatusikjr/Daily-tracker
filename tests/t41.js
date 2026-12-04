@@ -233,6 +233,35 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   });
   assert(cnt === 1, 'P1 counts only photos the removed profile refers to that no other profile uses: ' + cnt);
 
+  // ===== 11. A device that upgrades late (schema 15 → 16 drops task priority): the upgrade is not an edit (1.32.0) =====
+  {
+    const A = await openApp(browser, { profiles: [['pm', 'Mick', data({ tasks: [task('t1', 'v1'), task('t2', 'two')] })]] });
+    await S(A.p, `await S.createAccount({ username: 'late', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pm']); await S.syncNow();`);
+    const D = await openApp(browser, { profiles: [['pz', 'Zed', data()]] });
+    await S(D.p, `await S.signIn({ username: 'late', password: '${PW}' });`);
+    await syncNow(D.p); await syncNow(D.p);
+    assert((await titlesOf(D.p, 'pm')).includes('v1'), 'L0 D has the account’s profile');
+    // Turn D back into a schema 15 device: tasks carry priority, and its shadow holds the hashes of those older tasks.
+    await D.p.evaluate(async () => {
+      const S = await import('./js/sync.js'); const C = await import('./js/syncCrypto.js');
+      const d = JSON.parse(localStorage.getItem('dailyTracker:data:pm'));
+      const sh = await C.idb('shadow', 'readonly', (x) => x.get('pm'));
+      d.tasks = d.tasks.map((t) => ({ ...t, priority: 0 })); d.version = 15;
+      for (const t of d.tasks) { const e = sh['pm/task/' + t.id]; if (e) sh['pm/task/' + t.id] = [S.hashOf(t), e[1], e[2], 0]; }
+      await C.idb('shadow', 'readwrite', (x) => x.put(sh, 'pm'));
+      localStorage.setItem('dailyTracker:data:pm', JSON.stringify(d));
+    });
+    // Meanwhile another device edits a task.
+    await mutate(A.p, 'pm', `s.tasks.find((t) => t.id === 't1').title = 'remote-new';`);
+    await syncNow(A.p);
+    await D.p.reload(); await D.p.waitForTimeout(1500);
+    await syncNow(D.p); await syncNow(D.p); await syncNow(A.p);
+    assert((await titlesOf(D.p, 'pm')).includes('remote-new') && !(await titlesOf(D.p, 'pm')).includes('v1'), 'L1 the late upgrade does not overwrite the newer edit: ' + (await titlesOf(D.p, 'pm')));
+    assert((await titlesOf(A.p, 'pm')).includes('remote-new'), 'L2 …and uploaded nothing stale: ' + (await titlesOf(A.p, 'pm')));
+    assert((await profData(D.p, 'pm')).version === 17 && (await profData(D.p, 'pm')).tasks.every((t) => !('priority' in t)), 'L3 D is on schema 17 without priority');
+    await D.p.close(); await D.ctx.close(); await A.p.close(); await A.ctx.close();
+  }
+
   console.log(errs.length ? 'errors: ' + errs.join('\n') : 'no page errors');
   await browser.close();
   await mf.dispose();

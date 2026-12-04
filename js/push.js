@@ -395,12 +395,13 @@ export async function disablePush() {
   writeJSON(STATE_KEY, { hideText: s.hideText || false, pendingDelete: s.deviceId ? { serverUrl: s.serverUrl, deviceId: s.deviceId, token: s.token } : null });
   changed();
   reschedule(); // local timers take over again
-  await flushPendingDelete();
+  // Unsubscribe on this device first (no network), so no more pushes arrive here even if the server can't be reached below.
   try {
     const reg = await Promise.race([navigator.serviceWorker?.getRegistration(), new Promise((r) => setTimeout(r, 3000))]);
     const sub = await reg?.pushManager?.getSubscription();
     await sub?.unsubscribe();
   } catch { /* ignore */ }
+  await flushPendingDelete();
 }
 async function flushPendingDelete() {
   const pd = loadState().pendingDelete;

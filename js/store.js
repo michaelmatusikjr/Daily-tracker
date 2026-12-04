@@ -5,8 +5,8 @@ import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
-export const APP_VERSION = '1.31.1';
-export const SCHEMA_VERSION = 16;
+export const APP_VERSION = '1.33.0';
+export const SCHEMA_VERSION = 17;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -235,11 +235,13 @@ const migrations = {
   // successful), #115 `settings.exerciseOrder`, #117 half marathon / marathon leave `workoutRecords.distances` (normalize() drops them).
   // Nothing to convert; the bump makes older apps (which would drop `repsDone` and the order) pause syncing instead.
   14: (data) => data,
-  // v15 → v16 (workouts batch, #135): bodyweight exercises become strength exercises with the implement Bodyweight (history and records are
+  // v15 → v16 (1.32.0): #129 task priority is gone, including the stored value (normTask never copies it, so imports and synced
+  // records from older versions drop it too). Older apps would keep showing it, so the bump makes them pause syncing.
+  15: (data) => (Array.isArray(data.tasks) ? { ...data, tasks: data.tasks.map((t) => { if (!isObj(t) || !('priority' in t)) return t; const { priority, ...rest } = t; return rest; }) } : data),
+  // v16 → v17 (workouts batch, #135): bodyweight exercises become strength exercises with the implement Bodyweight (history and records are
   // untouched: workouts reference the exercise id), every other strength exercise gets the implement Barbell (the built-in lifts and the
-  // custom ones alike; the exercise screen can change it). Cardio is unchanged. Self-contained: renumber this key and the SCHEMA_VERSION
-  // if another release takes 16. normalize() applies the same rules to any stored data, so a record from an older app goes through here too.
-  15: (data) => ({
+  // custom ones alike; the exercise screen can change it). Cardio is unchanged. Self-contained: normalize() applies the same rules to any stored data, so a record from an older app goes through here too.
+  16: (data) => ({
     ...data,
     exercises: (Array.isArray(data.exercises) ? data.exercises : []).map((e) => {
       if (!isObj(e)) return e;
@@ -291,7 +293,6 @@ function normTask(t, i) {
     date: isValidKey(t.date) ? t.date : todayKey(),
     time: TIME_RE.test(t.time) ? t.time : null,
     duration: Number.isFinite(t.duration) && t.duration > 0 ? Math.min(t.duration, 1440) : null,
-    priority: [0, 1, 2, 3].includes(t.priority) ? t.priority : 0,
     category: typeof t.category === 'string' ? t.category : null,
     reminder: Number.isFinite(t.reminder) && t.reminder >= 0 ? t.reminder : null,
     // Reminder time for an Anytime task ('HH:MM' on its day). Only meaningful when there is no start time.
@@ -497,6 +498,8 @@ function normHabit(hb, i) {
     ...(normBible(hb.bible) ? { bible: normBible(hb.bible) } : {}),
     // Ended reading-plan runs (#101), oldest first.
     ...(() => { const l = normBibleHistory(hb.bibleHistory, normBible(hb.bible)?.run); return l.length ? { bibleHistory: l } : {}; })(),
+    // Offer a reading plan the first time this Bible-like habit is completed (#124); cleared after that. Optional, so no migration.
+    ...(hb.planOffer === true && !normBible(hb.bible) ? { planOffer: true } : {}),
     archived: !!hb.archived,
     order: Number.isFinite(hb.order) ? hb.order : i,
     ...(Number.isFinite(hb.todayOrder) ? { todayOrder: hb.todayOrder } : {}),
@@ -784,7 +787,12 @@ const saveErrorListeners = new Set();
 const saveOkListeners = new Set();
 
 function lsGet(k) { return localStorage.getItem(k); }
+/** Erase this device: from now on nothing more is written (other windows and timers must not put erased data back). */
+let frozen = null; // 'own': this window is erasing (writes are dropped quietly); 'other': another window is (writes fail, so the save-error path shows)
+export const freezeStorage = (own = false) => { frozen = own ? 'own' : 'other'; };
 function lsSet(k, v) {
+  if (frozen === 'own') return true;
+  if (frozen === 'other') { storageOk = false; saveErrorListeners.forEach((l) => l(new Error('Erasing this device in another window'))); return false; }
   try {
     localStorage.setItem(k, v);
     if (!storageOk) { storageOk = true; saveOkListeners.forEach((l) => l()); }
@@ -795,6 +803,14 @@ function lsSet(k, v) {
     return false;
   }
 }
+
+const canon = (v) => {
+  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+};
+/** Stable hash of a value (key order does not matter): the sync shadow's record hash. */
+export const hashOf = (v) => hashStr(canon(v));
 
 /** Small, stable string hash (FNV-1a) to recognise legacy data we've already moved. */
 export function hashStr(str) {
@@ -920,7 +936,7 @@ function loadIndex() {
 }
 
 /** An exercise as the migrations alone leave it (schema 16: implement), or null: what sync expects of an unedited pre-migration record. */
-export function migrateExercise(e) { try { return migrate({ version: 15, exercises: [e], workouts: [] }).exercises[0] || null; } catch { return null; } }
+export function migrateExercise(e) { try { return migrate({ version: 16, exercises: [e], workouts: [] }).exercises[0] || null; } catch { return null; } }
 /** Stash the pre-migration bits of a profile stored below the current schema, before another writer rewrites it (migrated). */
 function stashStoredIfOld(id) {
   try { const raw = lsGet(dataKey(id)); const parsed = raw ? JSON.parse(raw) : null; if (parsed && isObj(parsed) && parsed.version < SCHEMA_VERSION) stashPreMigration(id, parsed); } catch { /* optional */ }
@@ -930,7 +946,11 @@ function stashStoredIfOld(id) {
 // were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
 function preMigBits(parsed) {
-  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit, exercises: parsed.exercises };
+  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit,
+    // Schema 16 drops task `priority`: per task that had it, [old hash, hash without priority] (the upgrade itself is not an edit).
+    // Hashes, not the tasks, so a nearly full device still has room for the stash.
+    exercises: parsed.exercises,
+    taskHashes: Array.isArray(parsed.tasks) ? Object.fromEntries(parsed.tasks.filter((t) => isObj(t) && typeof t.id === 'string' && 'priority' in t).map((t) => { const { priority, ...rest } = t; return [t.id, [hashOf(t), hashOf(rest)]]; })) : undefined }; // eslint-disable-line no-unused-vars
 }
 function stashPreMigration(id, parsed) {
   try {

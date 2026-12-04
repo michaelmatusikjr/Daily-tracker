@@ -1,4 +1,4 @@
-// Workouts batch (BACKLOG #133–#137): the schema 15 → 16 migration (bodyweight exercises become strength + implement Bodyweight, the rest Barbell),
+// Workouts batch (BACKLOG #133–#137): the schema 16 → 17 migration (bodyweight exercises become strength + implement Bodyweight, the rest Barbell),
 // implements everywhere (new-exercise forms need one, Workouts and Stats › PRs tabs follow, bodyweight records keep working), the Start sheet's
 // "New exercise" (#133), the implement illustrations and warm-ups of the active workout (#134, #135), and reopening it after the app was closed (#137).
 // The warm-up maths itself (#136) is in barbellCheck.mjs. Phone size.
@@ -26,7 +26,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
   {
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: hist }) });
     const st = await stored(p);
-    assert(st.version === 16, 'A1 a schema 15 profile is upgraded to 16');
+    assert(st.version === 17, 'A1 a schema 15 (or 16) profile is upgraded to 17');
     assert(await exs(p) === 'sq:strength:barbell,cu:strength:barbell,pu:strength:bodyweight,run:cardio:-', 'A2 strength → Barbell (built-in and custom), bodyweight → strength + Bodyweight, cardio has none: ' + await exs(p));
     assert(JSON.stringify(st.workouts.map((w) => [w.id, w.exerciseId, w.lines, w.time])) === JSON.stringify(hist.map((w) => [w.id, w.exerciseId, w.lines, w.time])), 'A3 every workout is kept exactly');
     // an older (v14) backup goes through the same step, and a hand-made record with the old type does too
@@ -35,11 +35,11 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
       const m = S.migrate({ version: 13, exercises: [{ id: 'x', name: 'X', type: 'Bodyweight' }, { id: 'y', name: 'Y', type: 'strength' }, { id: 'z', name: 'Z', type: 'cardio' }, { id: 'k', name: 'K', type: 'strength', implement: 'kettlebell' }], workouts: [] });
       const v = await import('./js/sync.js');
       const val = v.validateValue({ kind: 'ex', id: 'x', pid: 'p' }, { id: 'x', name: 'Push', type: 'bodyweight', archived: false, createdAt: 1 }, 15);
-      const val16 = v.validateValue({ kind: 'ex', id: 'd', pid: 'p' }, { id: 'd', name: 'Curl', type: 'strength', implement: 'dumbbell', archived: false, createdAt: 1 }, 16);
+      const val16 = v.validateValue({ kind: 'ex', id: 'd', pid: 'p' }, { id: 'd', name: 'Curl', type: 'strength', implement: 'dumbbell', archived: false, createdAt: 1 }, 17);
       return { ex: m.exercises.map((e) => `${e.type}:${e.implement ?? '-'}`).join(), val: val.v && `${val.v.type}:${val.v.implement}`, val16: val16.v && `${val16.v.type}:${val16.v.implement}`, pre: !!S.readPreMigration };
     });
     assert(r.ex === 'strength:bodyweight,strength:barbell,cardio:-,strength:kettlebell', 'A4 normalising keeps an implement that exists: ' + r.ex);
-    assert(r.val === 'strength:bodyweight' && r.val16 === 'strength:dumbbell', 'A5 a sync record from a schema 15 device is migrated, one from schema 16 keeps its implement: ' + r.val + ' / ' + r.val16);
+    assert(r.val === 'strength:bodyweight' && r.val16 === 'strength:dumbbell', 'A5 a sync record from a schema 15 device is migrated, one from schema 17 keeps its implement: ' + r.val + ' / ' + r.val16);
     // the pre-migration copy sync compares with its shadow now carries the exercises (a late upgrade must not beat newer remote edits)
     const pre = await p.evaluate(async () => { const S = await import('./js/store.js'); return S.readPreMigration('p'); });
     assert(pre === null || Array.isArray(pre.exercises), 'A6 readPreMigration carries the exercises (or nothing once cleared)');
@@ -54,7 +54,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
 
   // ===== B. forms need an implement; categories in the tabs =====
   {
-    const { ctx, p } = await open(browser, { data: base({ version: 16, exercises: ex.map((e) => (e.type === 'bodyweight' ? { ...e, type: 'strength', implement: 'bodyweight' } : e.type === 'strength' ? { ...e, implement: 'barbell' } : e)), workouts: hist }) });
+    const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: ex.map((e) => (e.type === 'bodyweight' ? { ...e, type: 'strength', implement: 'bodyweight' } : e.type === 'strength' ? { ...e, implement: 'barbell' } : e)), workouts: hist }) });
     await go(p, '#workouts');
     assert((await tabsOf(p, 'Exercise category')).join() === 'All,Barbell,Bodyweight,Cardio', 'B1 Workouts tabs: All + the implements and Cardio that have entries (no Strength tab): ' + (await tabsOf(p, 'Exercise category')).join());
     await p.click('[role=tab]:has-text("Bodyweight")'); await p.waitForTimeout(250);
@@ -113,7 +113,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
 
   // ===== C. Start sheet: New exercise (#133) =====
   {
-    const { ctx, p } = await open(browser, { data: base({ version: 16, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }, { id: 'run', name: 'Run', type: 'cardio', archived: false, createdAt: 2 }], workouts: [wo('a1', '2026-11-02', 'sq', [{ weight: 205, sets: 3, reps: 5 }])] }) });
+    const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }, { id: 'run', name: 'Run', type: 'cardio', archived: false, createdAt: 2 }], workouts: [wo('a1', '2026-11-02', 'sq', [{ weight: 205, sets: 3, reps: 5 }])] }) });
     await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(300); await p.click('#choose-start'); await p.waitForTimeout(400);
     assert(await p.locator('#start-new').count() === 1, 'C1 the Start sheet offers New exercise');
     await p.click('#start-new'); await p.waitForTimeout(250);
@@ -152,7 +152,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     ].map((e) => ({ ...e, archived: false, createdAt: 1 }));
     const h2 = [wo('1', '2026-11-02', 'sq', [{ weight: 315, sets: 3, reps: 5 }]), wo('2', '2026-11-02', 'db', [{ weight: 50, sets: 3, reps: 10 }]), wo('3', '2026-11-02', 'kb', [{ weight: 35, sets: 3, reps: 15 }]),
       wo('4', '2026-11-02', 'pu', [{ weight: null, sets: 3, reps: 20 }]), wo('5', '2026-11-02', 'mc', [{ weight: 120, sets: 3, reps: 10 }]), wo('6', '2026-11-02', 'lt', [{ weight: 15, sets: 2, reps: 12 }])];
-    const { ctx, p } = await open(browser, { data: base({ version: 16, exercises: exs2, workouts: h2 }) });
+    const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: exs2, workouts: h2 }) });
     const start = async (id) => { await go(p, '#exercise/' + id); await p.click('#start-btn'); await p.waitForTimeout(450); await p.click('#start-go'); await p.waitForTimeout(600); };
     const leave = async () => { await p.click('.aw-x'); await p.waitForTimeout(300); await p.click('.sheet .btn.danger'); await p.waitForTimeout(400); };
     await start('sq');
@@ -199,12 +199,12 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
   // ===== E. PR celebration for another implement; the habit link keeps its types =====
   {
     const exs3 = [{ id: 'db', name: 'Curl', type: 'strength', implement: 'dumbbell', archived: false, createdAt: 1 }, { id: 'pu', name: 'Push-ups', type: 'strength', implement: 'bodyweight', archived: false, createdAt: 2 }];
-    const { ctx, p } = await open(browser, { data: base({ version: 16, exercises: exs3, workouts: [wo('1', '2026-11-02', 'db', [{ weight: 50, sets: 1, reps: 5 }]), wo('2', '2026-11-09', 'db', [{ weight: 55, sets: 1, reps: 5 }])], settings: { ...base().settings, workoutRecords: { strength: ['1rm'], distances: [], times: [] } } }), clock: false });
+    const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: exs3, workouts: [wo('1', '2026-11-02', 'db', [{ weight: 50, sets: 1, reps: 5 }]), wo('2', '2026-11-09', 'db', [{ weight: 55, sets: 1, reps: 5 }])], settings: { ...base().settings, workoutRecords: { strength: ['1rm'], distances: [], times: [] } } }), clock: false });
     await go(p, '#exercise/db'); await p.click('#log-btn'); await p.waitForTimeout(450);
     await p.fill('#wo-weight', '60'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(500);
     assert(await p.locator('.takeover .pr-celebration').count() === 1 && await p.locator('.takeover .barbell').count() === 0 && await p.locator('.takeover .pr-flip').count() === 1, 'E1 a dumbbell PR flips a counter instead of loading a barbell');
     await ctx.close();
-    const m = await open(browser, { data: base({ version: 16, exercises: exs3, workouts: [], habits: [{ id: 'h1', name: 'Workout', emoji: '💪', color: '#ef4444', goal: { type: 'check', target: 1, unit: '' }, schedule: { type: 'daily', days: [] }, reminder: null, target: null, archived: false, order: 1, createdAt: '2026-01-01' }],
+    const m = await open(browser, { data: base({ version: 17, exercises: exs3, workouts: [], habits: [{ id: 'h1', name: 'Workout', emoji: '💪', color: '#ef4444', goal: { type: 'check', target: 1, unit: '' }, schedule: { type: 'daily', days: [] }, reminder: null, target: null, archived: false, order: 1, createdAt: '2026-01-01' }],
       settings: { ...base().settings, workoutHabit: [{ habitId: 'h1', types: ['bodyweight'] }] } }), clock: false });
     const r = await m.p.evaluate(async () => {
       const W = await import('./js/workouts.js'); const S = await import('./js/store.js');
@@ -217,7 +217,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
 
   // ===== F. #137: an active workout reopens after the app was closed =====
   {
-    const { ctx, p } = await open(browser, { data: base({ version: 16, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }], workouts: [wo('a', '2026-11-02', 'sq', [{ weight: 225, sets: 3, reps: 5 }])] }) });
+    const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }], workouts: [wo('a', '2026-11-02', 'sq', [{ weight: 225, sets: 3, reps: 5 }])] }) });
     await p.evaluate(() => localStorage.setItem('dailyTracker:active:p', JSON.stringify({ exerciseId: 'sq', sets: 3, reps: 5, weight: 225, bar: 45, startedAt: Date.now() - 600000, idx: 2, workSet: 2 })));
     await p.reload(); await p.waitForTimeout(900);
     assert(await p.locator('.aw').count() === 1 && await p.locator('#aw-banner').count() === 0, 'F1 starting the app with a workout in progress opens the workout screen by itself');
@@ -238,7 +238,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
 
   // ===== G. QA fixes: range limits, weightless workouts after an implement change, older-schema exercise records, stashing on non-active profiles =====
   {
-    const data = base({ version: 16, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }, { id: 'pu', name: 'Push-ups', type: 'strength', implement: 'bodyweight', archived: false, createdAt: 2 }], workouts: [wo('a', '2026-11-02', 'sq', [{ weight: 225, sets: 3, reps: 5 }])] });
+    const data = base({ version: 17, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }, { id: 'pu', name: 'Push-ups', type: 'strength', implement: 'bodyweight', archived: false, createdAt: 2 }], workouts: [wo('a', '2026-11-02', 'sq', [{ weight: 225, sets: 3, reps: 5 }])] });
     const { ctx, p } = await open(browser, { data });
     const put = (a) => p.evaluate(async (a) => { localStorage.setItem('dailyTracker:active:p', JSON.stringify(a)); const m = await import('./js/activeWorkout.js'); return !!m.getActive(); }, a);
     const mk = (o) => ({ exerciseId: 'sq', sets: 3, reps: 5, weight: 225, bar: 45, startedAt: Date.now(), idx: 0, workSet: 1, ...o });

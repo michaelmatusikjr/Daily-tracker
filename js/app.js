@@ -29,7 +29,7 @@ import { openStartOrLog, activeBanner, getActive, openWorkoutScreen } from './ac
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
 import { resumeUnlockSetup } from './account.js';
-import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile } from './store.js';
+import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
 import { renderCompleted } from './views/completed.js';
@@ -444,6 +444,25 @@ function init() {
   onSaveOk(() => showBanner(false));
   if (!isStorageOk()) showBanner(true);
   // Changes from other tabs: the profile list, this profile's data, or an old-version tab.
+  // "Erase this device" in another window (#131): block editing with an overlay and write nothing; reload when it is done, or after a
+  // watchdog if that window died. The marker is `start:<ms>` then `done`; a stale one is cleared on load.
+  const ERASING = 'dailyTracker:erasing', ERASE_WATCHDOG_MS = 60000;
+  let eraseOverlay = null;
+  const onErasing = (v) => {
+    if (typeof v === 'string' && v.startsWith('start:')) {
+      if (eraseOverlay) return;
+      freezeStorage();
+      eraseOverlay = h('div.erasing-overlay', { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'Erasing this device' }, h('p', 'Erasing this device in another window…'));
+      document.body.append(eraseOverlay);
+      setTimeout(() => location.reload(), ERASE_WATCHDOG_MS);
+    } else if (v === 'done') location.reload();
+  };
+  window.addEventListener('storage', (e) => { if (e.key === ERASING) onErasing(e.newValue); });
+  try {
+    const m = localStorage.getItem(ERASING);
+    if (m === 'done') setTimeout(() => { try { localStorage.removeItem(ERASING); } catch { /* ignore */ } }, 3000);
+    else if (m && !(Date.now() - Number(m.split(':')[1]) < 120000)) localStorage.removeItem(ERASING); // a stale start marker
+  } catch { /* ignore */ }
   window.addEventListener('storage', (e) => {
     const r = handleStorageEvent(e);
     if (!r) return;

@@ -68,6 +68,8 @@ async function joinAs(p, username, code) {
 
   // ===== B: the owner's friend list =====
   const O = await openApp(browser, { rkey: RKEY, name: 'Owner' });
+  // 1.32.0 (#132): the list needs a signed-in owner account (with the register key on this device).
+  await O.p.evaluate(async ([pw, k]) => { const S = await import('./js/sync.js'); await S.createAccount({ username: 'owner_app', password: pw, registerKey: k }); }, [PW, RKEY]);
   await go(O.p, '#settings/account');
   await waitFor(async () => (await count(O.p, '#friends-block .friend-list li')) === 2);
   const names = await O.p.$$eval('#friends-block .friend-list li', (e) => e.map((x) => x.dataset.friend));

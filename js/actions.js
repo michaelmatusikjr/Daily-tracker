@@ -271,7 +271,7 @@ export function saveTask(data) {
       id = uid();
       ctx.anim.add('new-' + id);
       s.tasks.push({
-        notes: '', time: null, duration: null, priority: 0, category: null, reminder: null, reminderAt: null,
+        notes: '', time: null, duration: null, category: null, reminder: null, reminderAt: null,
         recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [],
         createdAt: Date.now(), ...data, id, order: maxOrder + 1,
       });
@@ -466,8 +466,21 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   if (nowDone && !wasDone) {
     ctx.anim.add('h-' + id); haptic(15);
     if (!silentUndo) celebrateIfDone(k, before);
+    if (!silentUndo) offerBiblePlan(id);
   }
   else haptic(6);
+}
+
+/**
+ * A Bible-like habit asks about a reading plan the first time it is completed (#124), once: the flag is cleared whatever the answer
+ * (yes, skip or close). A habit that has a plan by then just loses the flag.
+ */
+function offerBiblePlan(id) {
+  const hb = getState().habits.find((x) => x.id === id);
+  if (!hb?.planOffer) return;
+  update((s) => { const x = s.habits.find((y) => y.id === id); if (x) delete x.planOffer; });
+  if (hb.bible) return;
+  setTimeout(() => import('./biblePlan.js').then((m) => m.openBibleSetup({ name: hb.name, onSave: (b) => saveBibleSettings(id, b) })), 700);
 }
 
 export function bumpHabit(id, k, delta) {
@@ -979,11 +992,9 @@ export function seedExamples() {
       if (s.habits.some((x) => x.name === e.name)) continue;
       const id = uid();
       if (e.name === 'Read Bible') bibleId = id;
-      s.habits.push({ id, reminder: null, archived: false, createdAt: today, order: ++order, ...e });
+      s.habits.push({ id, reminder: null, archived: false, createdAt: today, order: ++order, ...(e.name === 'Read Bible' ? { planOffer: true } : {}), ...e });
     }
   });
-  // A "Read Bible" example that was just added offers its reading plan, like a newly created Bible-like habit (skippable).
-  if (bibleId) setTimeout(() => import('./biblePlan.js').then((m) => m.openBibleSetup({ name: 'Read Bible', onSave: (b) => saveBibleSettings(bibleId, b) })), 400);
   return bibleId;
 }
 

@@ -19,7 +19,8 @@ function db() {
         const store = req.result.createObjectStore('files', { keyPath: 'id' });
         store.createIndex('profileId', 'profileId');
       };
-      req.onsuccess = () => resolve(req.result);
+      // Let a delete (Erase this device) or an upgrade through: close and reopen on next use.
+      req.onsuccess = () => { const d = req.result; d.onversionchange = () => { d.close(); dbPromise = null; }; resolve(d); };
       req.onerror = () => reject(req.error || new Error('blocked'));
       req.onblocked = () => reject(new Error('blocked'));
     }).catch((e) => { dbPromise = null; throw e; });

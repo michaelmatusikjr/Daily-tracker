@@ -39,5 +39,6 @@ js/views/settings.js js/info.js: t19 t33 t39 t43 t44 t46 t48 t49 t51 t58 t61 t62
 # Accounts, profiles, onboarding, invites
 js/account.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t42 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t70
 js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67
+js/eraseDevice.js: t86
 js/theme.js: t37 t61
 js/pwa.js js/icons.js: t1 t58 nullcheck

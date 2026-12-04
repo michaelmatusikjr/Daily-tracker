@@ -425,9 +425,3 @@ export function dayProgress(state, k) {
   };
 }
 
-export const PRIORITIES = [
-  { v: 0, label: 'None', color: 'var(--text-3)' },
-  { v: 1, label: 'Low', color: 'var(--prio-low)' },
-  { v: 2, label: 'Medium', color: 'var(--prio-med)' },
-  { v: 3, label: 'High', color: 'var(--prio-high)' },
-];

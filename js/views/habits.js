@@ -24,15 +24,11 @@ export function renderHabits() {
   const today = todayKey();
   const habits = activeHabits(st);
   const archived = st.habits.filter((x) => x.archived);
-  const reorder = ctx.ui.habitsReorder && habits.length > 1;
   const root = h('div.view.view-habits');
   const dayNames = weekdayLabels('short');
 
   root.append(appHeader({
     title: 'Habits',
-    actions: [habits.length > 1 ? h(`button.chip-btn${reorder ? '.active' : ''}`, {
-      type: 'button', 'aria-pressed': String(reorder), onclick: () => { ctx.ui.habitsReorder = !reorder; ctx.rerender(); },
-    }, icon(reorder ? 'check' : 'reorder', { size: 16 }), reorder ? 'Done' : 'Reorder') : null],
   }));
   const body = h('div.tab-panel', { id: 'habits-tab-panel' });
   root.append(body);
@@ -45,7 +41,7 @@ export function renderHabits() {
         h('button.btn.secondary', { type: 'button', onclick: () => seedExamples() }, icon('sparkles', { size: 18 }), 'Add examples')))));
   }
 
-  const card = (hb) => {
+  const card = (hb, handle = false) => {
     const s = streaks(st, hb, today);
     const v = habitVal(st, hb, today);
     const target = habitTarget(hb);
@@ -59,11 +55,10 @@ export function renderHabits() {
           h('span.habit-row-text',
             h('span.habit-name', hb.name),
             h('span.habit-sub', habitWarns(st, hb).length > 0 && !canFire() ? reminderWarnBadge() : null, h('span.sub-text', sub.join(' · '))))),
-        reorder
-          ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 20 }))
-          : h('div.habit-actions',
-            habitControl(hb, today))));
-    if (!reorder) {
+        h('div.habit-actions', habitControl(hb, today)),
+        // Only Anytime habits can be reordered (#123): a drag handle on each, with two or more.
+        handle ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 20 })) : null));
+    {
       attachMenu(li, () => habitMenu(hb.id, today), li.querySelector('.habit-open'));
       li.append(h('div.habit-card-bottom',
         weekDots(hb, today),
@@ -77,25 +72,22 @@ export function renderHabits() {
   };
 
   if (habits.length) {
-    if (reorder) {
+    // Habits with a "complete by" time come first (earliest target first), then Anytime ones.
+    const timedOf = (x) => x.target && !isNoGoal(x); // a no-goal habit ignores its stored time
+    const useGroups = habits.some(timedOf);
+    const timed = habits.filter(timedOf).sort((a, b) => a.target.localeCompare(b.target) || a.order - b.order);
+    const groups = [
+      ['timed', '⏰ By a set time', timed],
+      ['anytime', '✨ Anytime', habits.filter((x) => !timedOf(x))],
+    ];
+    for (const [kind, label, items] of groups) {
+      if (!items.length) continue;
+      const sortable = kind === 'anytime' && items.length > 1;
       const list = h('ul.habit-list');
-      habits.forEach((hb) => list.append(card(hb)));
-      makeSortable(list, { onReorder: (ids) => reorderHabits(ids) });
-      body.append(h('p.hint-line', 'Drag the handles (or focus one and use arrow keys) to reorder.'), list);
-    } else {
-      // Habits with a "complete by" time come first (earliest target first), then Anytime ones.
-      const timedOf = (x) => x.target && !isNoGoal(x); // a no-goal habit ignores its stored time
-      const useGroups = habits.some(timedOf);
-      const groups = [
-        ['timed', '⏰ By a set time', habits.filter(timedOf).sort((a, b) => a.target.localeCompare(b.target) || a.order - b.order)],
-        ['anytime', '✨ Anytime', habits.filter((x) => !timedOf(x))],
-      ];
-      for (const [, label, items] of groups) {
-        if (!items.length) continue;
-        const list = h('ul.habit-list');
-        items.forEach((hb) => list.append(card(hb)));
-        body.append(h('section.section', useGroups ? sectionHead(label) : null, list));
-      }
+      items.forEach((hb) => list.append(card(hb, sortable)));
+      // The timed habits keep their order values; only the Anytime ones move among themselves.
+      if (sortable) makeSortable(list, { onReorder: (ids) => reorderHabits([...timed.map((x) => x.id), ...ids]) });
+      body.append(h('section.section', useGroups ? sectionHead(label) : null, list));
     }
   }
 

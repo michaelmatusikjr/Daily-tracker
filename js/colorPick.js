@@ -13,15 +13,19 @@ export function openColorSheet({ title = 'Custom colour', value = '#7c3aed', onP
   const start = HEX.test(value) ? value.toLowerCase() : '#7c3aed';
   let cur = start, committed = false;
   const input = h('input.swatch-color.color-big', { type: 'color', value: start, 'aria-label': title });
-  const code = h('output.color-hex.mono', { 'aria-live': 'polite' }, start);
+  // The hex code is typeable too (#128): a clear way to set an exact colour without the native picker.
+  const code = h('input.input.color-hex.mono', { type: 'text', value: start, maxlength: '7', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Colour code (#rrggbb)' });
   const chip = h('span.color-chip', { style: { background: start }, 'aria-hidden': 'true' });
-  input.addEventListener('input', () => { cur = input.value.toLowerCase(); code.textContent = cur; chip.style.background = cur; onPreview?.(cur); });
+  const show = (c) => { cur = c; input.value = c; code.value = c; chip.style.background = c; onPreview?.(c); };
+  input.addEventListener('input', () => show(input.value.toLowerCase()));
+  code.addEventListener('input', () => { let v = code.value.trim().toLowerCase(); if (v && v[0] !== '#') v = '#' + v; if (HEX.test(v) && v !== cur) { cur = v; input.value = v; chip.style.background = v; onPreview?.(v); } });
+  code.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done.click(); } });
   const done = h('button.btn.primary', { type: 'button', id: 'color-done', onclick: () => { committed = true; sheet.close(); onCommit?.(cur); } }, 'Done');
   const cancel = h('button.btn.ghost', { type: 'button', id: 'color-cancel', onclick: () => sheet.close() }, 'Cancel');
   const sheet = openSheet({
     title, cls: 'dialog',
     content: [
-      h('p.dialog-msg', 'Try colours: they show right away but are only saved when you tap Done.'),
+      h('p.dialog-msg', 'Try colours: they show right away but are only saved when you tap Done. Cancel keeps your old colour.'),
       h('div.color-row', chip, input, code),
     ],
     footer: [cancel, done],
