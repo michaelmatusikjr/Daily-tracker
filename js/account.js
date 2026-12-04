@@ -846,7 +846,7 @@ function afterSignIn({ created, error = null }) {
     if (!created) return;
     lastPasskeyPrf = false;
     if (S.passkeysSupported()) await offerPasskey();
-    if (S.serverV2()) await recoveryKeyStep();
+    if (await S.checkServer()) await recoveryKeyStep();
   };
   const after = async () => { if (!created && (await shouldOfferPasskey())) await offerPasskey(); };
   before().catch(() => {}).then(() => {

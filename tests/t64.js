@@ -85,6 +85,7 @@ const visibleStub = (p, slot) => p.locator(`${slot}:not([hidden]) .gsi-stub`).co
 async function finishSignUp(p, { save = true } = {}) {
   const out = {};
   await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(p)), 15000);
+  if (!['Recovery key', 'Add a passkey?'].includes(await sheetTitle(p))) console.log('sign-up stuck:', await sheetTitle(p), await p.locator('.sheet-root.open .form-error').allTextContents());
   if ((await sheetTitle(p)) === 'Add a passkey?') { await p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(p)) === 'Recovery key', 8000); }
   if (save) {
     await p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
@@ -257,7 +258,8 @@ async function finishSignUp(p, { save = true } = {}) {
     await waitFor(async () => (await syncSt(H.p))?.token && !(await syncSt(H.p)).locked, 15000);
     assert((await syncSt(H.p)).username === 'gail' && !(await syncSt(H.p)).locked, 'G6 Google signs in on a new device and the password unlocks');
     await H.ctx.close();
-    // Disconnect Google (a password account may).
+    // Disconnect Google (a password account may). A brand-new install with an empty account got the welcome tour first.
+    for (let i = 0; i < 6 && await G.p.locator('.onboarding .ob-skip').count(); i++) { await G.p.click('.onboarding .ob-skip'); await G.p.waitForTimeout(500); }
     await go(G.p, '#settings/all');
     await waitFor(() => G.p.locator('#acct-google-remove').count(), 8000);
     await G.p.click('#acct-google-remove');
