@@ -95,21 +95,26 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.fill('[aria-label="Confirm password"]', PW);
   assert(await A.p.inputValue('[aria-label="Register key"]') === RKEY, 'S2 register key prefilled from the reminders config');
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
-  await waitFor(async () => (await sheetTitle(A.p)) === 'Your recovery key', 15000);
+  // Sign-up order (#138): passkey offer → optional recovery key → picker.
+  await waitFor(async () => (await sheetTitle(A.p)) === 'Add a passkey?', 15000);
+  assert(await sheetTitle(A.p) === 'Add a passkey?' && /Uses /.test(await A.p.locator('.sheet-root.open .dialog-msg').last().textContent()), 'S6 a new account is offered a passkey first (with the per-device hint, #139)');
+  await A.p.click('.sheet-root.open .dialog-actions button:has-text("Add a passkey")');
+  await waitFor(async () => (A.p.__toasts || []).includes('Passkey added'), 10000);
+  assert((A.p.__toasts || []).includes('Passkey added'), 'S7 passkey added (PRF: unlocks data by itself)');
+  await waitFor(async () => (await sheetTitle(A.p)) === 'Recovery key', 8000);
+  assert(await sheetTitle(A.p) === 'Recovery key', 'S7b then the optional recovery key step');
+  await A.p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
+  await waitFor(async () => (await sheetTitle(A.p)) === 'Your recovery key', 8000);
   const recText = (await A.p.locator('.recovery-key').textContent()).trim();
   assert(/^([A-Z2-7]{4} ){12}[A-Z2-7]{4}$/.test(recText), 'S3 recovery key shown: 52 base32 characters in groups of 4');
   assert(await A.p.locator('.sheet-root.open .sheet-foot .btn.primary').isDisabled(), 'S4 Continue needs the "I’ve saved it" checkbox');
   await A.p.check('#rec-saved');
   await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await waitFor(async () => (await sheetTitle(A.p)) === 'Sync this device’s profiles?');
+  await waitFor(async () => (await sheetTitle(A.p)) === 'Sync this device’s profiles?', 10000);
+  assert(await A.p.evaluate(async () => (await (await import('./js/sync.js')).accountInfo()).recovery === true), 'S4b the recovery key is in the account');
   assert(await A.p.locator('.picker-row').count() === 1 && await A.p.locator('.picker-row input[value=sync]').isChecked(), 'S5 profile picker lists this device’s profile (preselected for a new account)');
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
   await A.p.waitForTimeout(300);
-  // Offer a passkey (with PRF)
-  assert(await sheetTitle(A.p) === 'Turn on passkey sign-in', 'S6 a new account is offered passkey (Face ID) sign-in');
-  await A.p.click('#acct-faceid-on');
-  await waitFor(async () => (A.p.__toasts || []).some((m) => m.includes('Passkey sign-in is on')), 10000);
-  assert((A.p.__toasts || []).some((m) => m.startsWith('Passkey sign-in is on. It unlocks your data')), 'S7 passkey added (PRF: unlocks data by itself)');
   await waitFor(async () => (await syncSt(A.p))?.lastOk && (await serverRecords()) > 5, 10000);
   const stA = await syncSt(A.p);
   assert(stA.synced.includes('pm') && stA.username === 'family', 'S8 Mick syncs to the account');
@@ -359,7 +364,9 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(pA2.map((x) => x.name).sort().join() === 'Guest', 'X2 "Remove from this device": only the device-only profile is left');
   assert(!(await syncSt(A.p)).accountId && await A.p.locator('.acct-panel button:has-text("Create account")').count() === 1, 'X3 signed out');
   assert(await A.p.evaluate(async () => !(await (await import('./js/syncCrypto.js')).loadKeys())), 'X4 the keys are gone from this device');
-  await A.p.click('#acct-signin-faceid');
+  await A.p.click('.acct-panel button:text-is("Sign in")'); await A.p.waitForTimeout(300);
+  assert(await A.p.locator('#signin-faceid').textContent() === 'Sign in with passkey' && await A.p.locator('.sheet-root.open .acct-passkey-hint').count() === 1, 'X4b the sign-in sheet starts with "Sign in with passkey" and its hint (#139)');
+  await A.p.click('#signin-faceid');
   await waitFor(async () => (await profiles(A.p)).some((x) => x.id === 'pm'), 15000);
   await A.p.waitForTimeout(500);
   assert((await profiles(A.p)).some((x) => x.id === 'pk') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'X5 passkey with PRF: signed in and unlocked without a password; profiles downloaded');
@@ -396,7 +403,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await syncNow(B.p); await syncNow(A.p);
   assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K6 nothing edited while signed out is lost: it is uploaded on sign-in');
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(500);
-  if (await sheetTitle(B.p) === 'Turn on passkey sign-in') { await B.p.click('#acct-faceid-later'); await B.p.waitForTimeout(300); }
+  if (await sheetTitle(B.p) === 'Add a passkey?') { await B.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await B.p.waitForTimeout(300); }
   await go(B.p, '#settings/all');
   await waitFor(async () => (await B.p.locator('#acct-faceid-add').count()) === 1, 8000);
   await B.p.click('#acct-faceid-add');
@@ -410,7 +417,8 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await waitFor(async () => (await B.p.locator('.dialog-actions .btn.danger:has-text("Remove")').count()) === 1, 15000);
   await B.p.click('.dialog-actions .btn.danger'); await B.p.waitForTimeout(800);
   assert(!(await profiles(B.p)).some((x) => x.id === 'pm') && (await profiles(B.p)).some((x) => x.id === copyId), 'K8 "Remove": synced profiles removed, device-only copies kept');
-  await B.p.click('#acct-signin-faceid');
+  await B.p.click('.acct-panel button:text-is("Sign in")'); await B.p.waitForTimeout(300);
+  await B.p.click('#signin-faceid');
   await waitFor(async () => (await sheetTitle(B.p)) === 'Unlock your data', 15000);
   assert(await sheetTitle(B.p) === 'Unlock your data', 'K9 passkey without PRF: asks for the password once');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', 'not it at all');
@@ -450,8 +458,8 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   if (await sheetTitle(C.p) === 'Sync this device’s profiles?') { await C.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await C.p.waitForTimeout(300); }
   // Devices list + sign out another device (C signs B out) → B treats the 401 as signed out.
   await go(C.p, '#settings/all');
-  await waitFor(async () => (await C.p.locator('.acct-list li').count()) >= 3, 8000);
-  assert(await C.p.locator('.acct-list li:has-text("This device")').count() === 1, 'C3 signed-in devices listed (this one marked)');
+  await waitFor(async () => (await C.p.locator('.acct-devices li').count()) >= 3, 8000);
+  assert(await C.p.locator('.acct-devices li:has-text("This device")').count() === 1, 'C3 signed-in devices listed (this one marked)');
   const sessions = await C.p.evaluate(async () => (await (await import('./js/sync.js')).accountInfo()).sessions);
   const bSession = (await syncSt(B.p)).sessionId;
   await C.p.evaluate(async (id) => (await import('./js/sync.js')).signOutDevice(id), bSession);
@@ -472,7 +480,9 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   // ===== Recovery key (D): new password, every other device signed out =====
   const D = await openApp(browser, { profiles: [['pd', 'Laptop', data()]] });
   await go(D.p, '#settings/all');
-  await D.p.click('.acct-panel button:has-text("Forgot password? Use recovery key")'); await D.p.waitForTimeout(300);
+  await D.p.click('.acct-panel button:text-is("Sign in")'); await D.p.waitForTimeout(300);
+  await D.p.click('#signin-forgot'); await D.p.waitForTimeout(300);
+  await D.p.click('.sheet-root.open .dialog-actions button:has-text("Use recovery key")'); await D.p.waitForTimeout(300);
   await D.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await D.p.fill('.sheet-root.open [aria-label="Recovery key"]', recText.toLowerCase().replace(/ /g, '-'));
   await D.p.fill('.sheet-root.open [aria-label="New password"]', 'recovered password 3');

@@ -42,12 +42,13 @@ export const needsGate = (c = platformContext()) => c.inAppBrowser || c.needsIns
 export const offersInstall = (c = platformContext()) => !c.standalone && !c.inAppBrowser && c.os !== 'ios' && (c.os === 'android' || c.canInstallPrompt);
 
 /**
- * How this device's biometric sign-in is called (Face ID first, backlog #88): Face ID on iPhone/iPad, Touch ID on
- * a Mac, "fingerprint or face" on Android, and plainly "passkey" everywhere else.
+ * How this device's passkey sign-in is described (#139): the button always says "Sign in with passkey"; a line under it
+ * says what unlocks it here (Face ID or Touch ID on Apple devices, the fingerprint or face on Android, Windows Hello,
+ * else the device's screen lock). `name` is used in sentences ("Face ID", "Touch ID", …, or "passkey").
  */
 export function biometric(c = platformContext()) {
-  const name = c.os === 'ios' ? 'Face ID' : c.os === 'mac' ? 'Touch ID' : c.os === 'android' ? 'fingerprint or face' : null;
-  const n = name || 'passkey';
-  const w = name || 'a passkey';
-  return { name: n, apple: c.os === 'ios' || c.os === 'mac', signIn: `Sign in with ${w}`, unlock: `Unlock with ${w}`, turnOn: `Turn on ${n} sign-in`, on: `${n[0].toUpperCase()}${n.slice(1)} sign-in is on` };
+  const name = c.os === 'ios' ? 'Face ID' : c.os === 'mac' ? 'Touch ID' : c.os === 'android' ? 'fingerprint or face' : c.os === 'windows' ? 'Windows Hello' : null;
+  const apple = c.os === 'ios' || c.os === 'mac';
+  const hint = apple ? 'Uses Face ID or Touch ID' : c.os === 'android' ? 'Uses your fingerprint or face' : c.os === 'windows' ? 'Uses Windows Hello' : 'Uses your device’s screen lock';
+  return { name: name || 'passkey', apple, hint, signIn: 'Sign in with passkey', unlock: 'Unlock with passkey', turnOn: 'Add a passkey', on: 'Passkey added' };
 }

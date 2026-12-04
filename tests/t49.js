@@ -102,12 +102,15 @@ async function createFriendAccount(p, user) {
   await p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await p.fill('.sheet-root.open [aria-label="Confirm password"]', PW);
   await p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
+  // Sign-up (#138): passkey offer (where passkeys work), then the optional recovery key: save one.
+  await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(p)), 15000);
+  if ((await sheetTitle(p)) === 'Add a passkey?') { passkeyOffers++; await p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(p)) === 'Recovery key', 8000); }
+  await p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
   await waitFor(async () => (await sheetTitle(p)) === 'Your recovery key', 15000);
   await p.check('#rec-saved');
   await p.click('.sheet-root.open .sheet-foot .btn.primary');
-  // A new account is offered a passkey in every flow (also on a fresh install, #5): decline it.
-  const offered = await waitFor(async () => (await sheetTitle(p)) === 'Add a passkey?' || (await wizTitle(p)) === 'Get reminders', 15000);
-  if ((await sheetTitle(p)) === 'Add a passkey?') { passkeyOffers++; await p.click('.sheet-root.open button:has-text("Cancel")'); }
+  // A new account is offered a passkey in every flow (also on a fresh install, #5): before the recovery key (#138).
+  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s profiles?' || (await wizTitle(p)) === 'Get reminders', 15000);
 }
 let passkeyOffers = 0;
 
@@ -439,6 +442,10 @@ let passkeyOffers = 0;
   await S2.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await S2.p.fill('.sheet-root.open [aria-label="Confirm password"]', PW);
   await S2.p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
+  // Sign-up (#138): passkey offer (where passkeys work), then the optional recovery key: save one.
+  await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(S2.p)), 15000);
+  if ((await sheetTitle(S2.p)) === 'Add a passkey?') { await S2.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(S2.p)) === 'Recovery key', 8000); }
+  await S2.p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
   await waitFor(async () => (await sheetTitle(S2.p)) === 'Your recovery key', 15000);
   await S2.p.check('#rec-saved');
   await S2.p.click('.sheet-root.open .sheet-foot .btn.primary');
@@ -477,6 +484,11 @@ let passkeyOffers = 0;
     await a.p.fill('.sheet-root.open [aria-label="Password"]', PW);
     await a.p.fill('.sheet-root.open [aria-label="Confirm password"]', PW);
     await a.p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
+    // Sign-up (#138): passkey offer (where passkeys work), then the optional recovery key: save one.
+    await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(a.p)), 15000);
+    const offeredFirst = (await sheetTitle(a.p)) === 'Add a passkey?';
+    if (offeredFirst) { await a.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(a.p)) === 'Recovery key', 8000); }
+    await a.p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
     await waitFor(async () => (await sheetTitle(a.p)) === 'Your recovery key', 15000);
     await a.p.check('#rec-saved');
     await a.p.click('.sheet-root.open .sheet-foot .btn.primary');
@@ -490,7 +502,7 @@ let passkeyOffers = 0;
       await sleep(250);
     }
     assert(await wizTitle(a.p) === 'Get reminders', 'F3 dismissing the profile picker still moves the wizard to notifications (' + seen.join(' > ') + ')');
-    assert(seen.indexOf('Add a passkey?') > seen.indexOf('Sync this device’s profiles?') && seen.includes('Add a passkey?'), 'F4 the passkey is offered after the picker: ' + seen.join(' > '));
+    assert(offeredFirst && !seen.includes('Add a passkey?'), 'F4 the passkey is offered first, before the recovery key and the picker (#138): ' + seen.join(' > '));
     await a.ctx.close();
   }
   {

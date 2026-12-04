@@ -72,19 +72,60 @@ async function hkdfBits(ikm, salt, info, bits) {
 }
 const aesKey = (raw, usages = ['encrypt', 'decrypt']) => subtle().importKey('raw', raw, { name: 'AES-GCM' }, false, usages);
 
-/** Password → { authKey (b64url, sent to the server), kek (CryptoKey) }. */
-export async function fromPassword(uname, password, iterations = PBKDF2_ITERATIONS) {
-  const salt = await usernameSalt(uname);
+// Salts (SYNC.md › Password for all: random salts, one kind). A switched account (kdf 2) keeps a random 32-byte salt per
+// wrap, made here and stored by the server next to the wrap; the app gets it from the salt lookup (password) or with
+// the wrap (recovery, passkey PRF). L(name) (usernameSalt) only for unswitched (kdf 1) accounts and old servers.
+/** A fresh random salt for a new or changed wrap: base64url of 32 bytes (43 characters). */
+export const newSalt = () => b64u(randomBytes(32));
+/** A salt (base64url of 32 bytes) as bytes; throws when it isn't one. */
+export function saltBytes(s) {
+  const b = typeof s === 'string' ? unb64u(s) : null;
+  if (!b || b.length !== 32) throw new Error('Bad salt from the server');
+  return b;
+}
+/** The legacy salt L(name) as base64url (what the server answers for an unswitched account). */
+export const legacySalt = async (uname) => b64u(await usernameSalt(uname));
+
+/** Password + salt (base64url) → { authKey (b64url, sent to the server instead of the password), kek (CryptoKey) }. */
+export async function fromPasswordSalt(salt, password, iterations = PBKDF2_ITERATIONS) {
   const base = await subtle().importKey('raw', enc.encode(String(password)), 'PBKDF2', false, ['deriveBits']);
-  const bits = new Uint8Array(await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, base, 512));
+  const bits = new Uint8Array(await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes(salt), iterations }, base, 512));
   const out = { authKey: b64u(bits.slice(0, 32)), kek: await aesKey(bits.slice(32)) };
   bits.fill(0);
   return out;
 }
+/** Legacy (kdf 1 / an older server): the password with L(name). */
+export async function fromPassword(uname, password, iterations = PBKDF2_ITERATIONS) {
+  return fromPasswordSalt(await legacySalt(uname), password, iterations);
+}
+
+/** Recovery key bytes + salt (base64url) → { recAuth (b64url), recKek (CryptoKey) }. */
+export async function fromRecoverySalt(salt, recBytes) {
+  const bits = await hkdfBits(recBytes, saltBytes(salt), INFO.recovery, 512);
+  const out = { recAuth: b64u(bits.slice(0, 32)), recKek: await aesKey(bits.slice(32)) };
+  bits.fill(0);
+  return out;
+}
+/** Passkey PRF output + salt (base64url) → prfKek (CryptoKey). */
+export async function fromPrfSalt(salt, prfOutput) {
+  const bits = await hkdfBits(new Uint8Array(prfOutput), saltBytes(salt), INFO.prfKek, 256);
+  const k = await aesKey(bits);
+  bits.fill(0);
+  return k;
+}
+/**
+ * The data-key verifier (SYNC.md › Contract changes after server QA 1): b64url(HKDF-SHA-256(dataKey, salt empty,
+ * "daily-tracker/v1/key-auth", 32 bytes)). Proves this device holds the dataKey; the server keeps only an HMAC of it.
+ */
+export async function keyAuth(dk) { return b64u(await hkdfBits(dk, new Uint8Array(0), 'daily-tracker/v1/key-auth', 256)); }
+/** A device-local wrap of the dataKey under a NON-extractable AES-GCM key made here (never leaves the device). */
+export async function localWrap(dk) {
+  const kek = await subtle().generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return { kek, wrap: await wrap(kek, dk) };
+}
 
 /**
- * Google sign-in passphrase → gpKek (CryptoKey). The same KDF as the password (PBKDF2-SHA-256, 600 000
- * iterations) with its own salt label, so even a passphrase equal to the password gives a different key.
+ * Google sign-in passphrase → gpKek (CryptoKey). Retired: only read while an unswitched account still has one.
  */
 export async function fromPassphrase(uname, passphrase, iterations = PBKDF2_ITERATIONS) {
   const salt = new Uint8Array(await subtle().digest('SHA-256', enc.encode('daily-tracker/v1/google-passphrase/' + uname)));
@@ -95,21 +136,10 @@ export async function fromPassphrase(uname, passphrase, iterations = PBKDF2_ITER
   return k;
 }
 
-/** Recovery key bytes → { recAuth (b64url), recKek (CryptoKey) }. */
-export async function fromRecovery(uname, recBytes) {
-  const bits = await hkdfBits(recBytes, await usernameSalt(uname), INFO.recovery, 512);
-  const out = { recAuth: b64u(bits.slice(0, 32)), recKek: await aesKey(bits.slice(32)) };
-  bits.fill(0);
-  return out;
-}
-
-/** Passkey PRF output → prfKek (CryptoKey). */
-export async function fromPrf(uname, prfOutput) {
-  const bits = await hkdfBits(new Uint8Array(prfOutput), await usernameSalt(uname), INFO.prfKek, 256);
-  const k = await aesKey(bits);
-  bits.fill(0);
-  return k;
-}
+/** Legacy: the recovery key with L(name). */
+export async function fromRecovery(uname, recBytes) { return fromRecoverySalt(await legacySalt(uname), recBytes); }
+/** Legacy: PRF output with L(name). */
+export async function fromPrf(uname, prfOutput) { return fromPrfSalt(await legacySalt(uname), prfOutput); }
 
 // ---------- wrapping ----------
 /** AES-256-GCM wrap of the 32-byte dataKey: b64url(iv12 || ciphertext+tag) = 60 bytes. */
@@ -242,3 +272,49 @@ export async function idb(store, mode, fn) {
 export const saveKeys = (rec) => idb('keys', 'readwrite', (s) => s.put(rec, 'current'));
 export const loadKeys = () => idb('keys', 'readonly', (s) => s.get('current')).catch(() => null);
 export const clearKeys = () => idb('keys', 'readwrite', (s) => s.delete('current'));
+
+// ---------- approve from another device (SYNC.md › Approve from another device; encodings as built) ----------
+const cat = (...parts) => { const o = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o; };
+const sha = async (b) => new Uint8Array(await subtle().digest('SHA-256', b));
+/** An ephemeral P-256 key pair (private key non-extractable) and its raw public key (65 bytes) as base64url. */
+export async function linkKeys() {
+  const kp = await subtle().generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  return { priv: kp.privateKey, pub: b64u(await subtle().exportKey('raw', kp.publicKey)) };
+}
+/** commit = b64url(SHA-256(pubN ‖ nonceN)). */
+export const linkCommit = async (pubN, nonceN) => b64u(await sha(cat(unb64u(pubN), unb64u(nonceN))));
+/** secretHash = b64url(SHA-256(linkSecret)). */
+export const linkSecretHash = async (secret) => b64u(await sha(unb64u(secret)));
+/** The 6-digit code both devices show / type. */
+export async function linkCode(linkId, pubN, pubO, nonceN) {
+  const x = await sha(cat(enc.encode('daily-tracker/v1/link-sas'), enc.encode(linkId), unb64u(pubN), unb64u(pubO), unb64u(nonceN)));
+  const n = ((x[0] << 24) >>> 0) + (x[1] << 16) + (x[2] << 8) + x[3];
+  return String(n % 1000000).padStart(6, '0');
+}
+/** K = HKDF(ECDH(priv, otherPub), salt = linkId, "daily-tracker/v1/link") as an AES-GCM key. */
+async function linkKek(priv, otherPub, linkId) {
+  const pub = await subtle().importKey('raw', unb64u(otherPub), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: pub }, priv, 256));
+  const bits = await hkdfBits(shared, enc.encode(linkId), 'daily-tracker/v1/link', 256);
+  shared.fill(0);
+  const k = await aesKey(bits);
+  bits.fill(0);
+  return k;
+}
+/** O: the dataKey wrapped for N (AES-GCM, aad = linkId), base64url of 60 bytes. */
+export async function linkWrap(priv, pubN, linkId, dk) {
+  const k = await linkKek(priv, pubN, linkId);
+  const iv = randomBytes(12);
+  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(linkId) }, k, dk));
+  return b64u(cat(iv, ct));
+}
+/** N: the dataKey from O's wrap, or null. */
+export async function linkUnwrap(priv, pubO, linkId, wrapped) {
+  try {
+    const k = await linkKek(priv, pubO, linkId);
+    const b = unb64u(wrapped);
+    if (b.length !== 60) return null;
+    const pt = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: enc.encode(linkId) }, k, b.slice(12)));
+    return pt.length === 32 ? pt : null;
+  } catch { return null; }
+}

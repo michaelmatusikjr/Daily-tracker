@@ -64,7 +64,7 @@ async function joinAs(p, username, code) {
   const saraId = await joinAs(Sa.p, 'sarah.m', await newInvite());
   assert(!!jakeId && !!saraId, 'A0 two friends have accounts made from invites');
   await db.prepare('UPDATE accounts SET updated_at = ?2 WHERE id = ?1').bind(saraId, Date.now() - 74 * 86400000).run();
-  const ownerAcct = (await raw('POST', '/api/account/create', { key: RKEY, body: { username: 'ownerx', authKey: Buffer.alloc(32, 1).toString('base64url'), recAuth: Buffer.alloc(32, 2).toString('base64url'), wrappedPw: Buffer.alloc(60, 3).toString('base64url'), wrappedRec: Buffer.alloc(60, 4).toString('base64url'), deviceName: 'x' } })).body;
+  const ownerAcct = (await raw('POST', '/api/account/create', { key: RKEY, body: { username: 'ownerx', authKey: Buffer.alloc(32, 1).toString('base64url'), wrappedPw: Buffer.alloc(60, 3).toString('base64url'), keyAuth: Buffer.alloc(32, 5).toString('base64url'), pwSalt: Buffer.alloc(32, 6).toString('base64url'), deviceName: 'x' } })).body;
 
   // ===== B: the owner's friend list =====
   const O = await openApp(browser, { rkey: RKEY, name: 'Owner' });
@@ -73,6 +73,12 @@ async function joinAs(p, username, code) {
   await go(O.p, '#settings/account');
   await waitFor(async () => (await count(O.p, '#friends-block .friend-list li')) === 2);
   const names = await O.p.$$eval('#friends-block .friend-list li', (e) => e.map((x) => x.dataset.friend));
+  // #138: the owner sees who has done the Security update (an unswitched account is kdf 1).
+  await db.prepare('UPDATE accounts SET kdf = 1 WHERE id = ?1').bind(saraId).run();
+  await O.p.reload(); await O.p.waitForTimeout(600); await go(O.p, '#settings/account');
+  await waitFor(async () => (await count(O.p, '#friends-block .friend-secu[data-secu="pending"]')) === 1);
+  assert(await O.p.textContent('[data-friend="jake_r"] .friend-secu') === 'Security update: done' && await O.p.textContent('[data-friend="sarah.m"] .friend-secu') === 'Security update: not yet', 'B0 friends list: "Security update: done / not yet" (#138)');
+  await db.prepare('UPDATE accounts SET kdf = 2 WHERE id = ?1').bind(saraId).run();
   assert(names.sort().join() === 'jake_r,sarah.m', 'B1 the friend list shows the invited accounts only (not the owner): ' + names);
   const sarahRow = await O.p.locator('#friends-block li[data-friend="sarah.m"]').textContent();
   const jakeRow = await O.p.locator('#friends-block li[data-friend="jake_r"]').textContent();

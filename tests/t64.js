@@ -1,11 +1,12 @@
 const __ROOT = require('path').resolve(__dirname, '..');
-// 1.23.1: Google + passphrase sign-in (SYNC.md › Google sign-in). The real Worker in Miniflare verifies RS256 ID tokens
-// against a locally generated key served as Google's JWKS (Miniflare outbound service); Google Identity Services is
-// stubbed (page.route), and the stub's button mints a token in Node with the nonce the app initialised it with.
-// Covers: first-screen and sign-in buttons, Add Google in Settings, a new device with the passphrase, a wrong
-// passphrase, the recovery fallback (then a new passphrase), a device that already has the keys, creating an account
-// with Google (no password; Add a password; Remove refused), Remove Google sign-in, the script failing to load and
-// offline (button hidden, no Google request).
+// Google sign-in with a password for every account (1.34.0, SYNC.md › Password for all, #138). The real Worker in
+// Miniflare verifies RS256 ID tokens against a locally generated key served as Google's JWKS (Miniflare outbound
+// service); Google Identity Services is stubbed (page.route), and the stub's button mints a token in Node with the
+// nonce the app initialised it with. Covers: Create account offering Google, one "Sign-in methods" list, Connect
+// Google (no passphrase), a new device signed in with Google unlocking with the password (wrong password, recovery
+// key then a new password), a device that has the keys, an unlinked Google account → Create account with its ticket
+// (recovery key skipped with the warning), Disconnect Google, the retired passphrase endpoint, the script failing to
+// load and offline (button hidden, no Google request).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -14,7 +15,6 @@ const APP = 'http://localhost:8080/';
 const API = 'http://127.0.0.1:8792';
 const RKEY = 'reg-key-for-sync-tests-1';
 const PW = 'correct horse battery';
-const PASS = 'blue kettle morning';
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 const GSI = 'https://accounts.google.com/gsi/client';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
@@ -81,9 +81,28 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
 const clickSheet = (p, text) => p.click(`.sheet-root.open .sheet-foot button:has-text("${text}")`);
 const toasts = (p) => (p.__toasts || []).join(' | ');
 const visibleStub = (p, slot) => p.locator(`${slot}:not([hidden]) .gsi-stub`).count();
-async function dismissPasskeyOffer(p) {
+/** After Create account: decline the passkey offer, then save (or skip) the recovery key, then finish the picker. */
+async function finishSignUp(p, { save = true } = {}) {
+  const out = {};
+  await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(p)), 15000);
+  if (!['Recovery key', 'Add a passkey?'].includes(await sheetTitle(p))) console.log('sign-up stuck:', await sheetTitle(p), await p.locator('.sheet-root.open .form-error').allTextContents());
+  if ((await sheetTitle(p)) === 'Add a passkey?') { await p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(p)) === 'Recovery key', 8000); }
+  if (save) {
+    await p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
+    await waitFor(async () => (await sheetTitle(p)) === 'Your recovery key', 8000);
+    out.recovery = (await p.locator('.recovery-key').textContent()).trim();
+    await p.check('#rec-saved');
+    await p.click('.sheet-root.open .sheet-foot .btn.primary');
+  } else {
+    await p.click('.sheet-root.open .dialog-actions button:has-text("Skip")');
+    await waitFor(async () => (await sheetTitle(p)) === 'Continue without a recovery key?', 8000);
+    out.warning = await p.locator('.sheet-root.open .dialog-msg').last().textContent();
+    await p.click('.sheet-root.open .dialog-actions button:has-text("Continue anyway")');
+  }
+  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s profiles?' || !(await p.locator('.sheet-root.open').count()), 10000);
+  if ((await sheetTitle(p)) === 'Sync this device’s profiles?') await clickSheet(p, 'Done');
   await p.waitForTimeout(400);
-  if ((await sheetTitle(p)) === 'Add a passkey?') { await p.click('.sheet-root.open button:has-text("Cancel")'); await p.waitForTimeout(300); }
+  return out;
 }
 
 (async () => {
@@ -102,86 +121,64 @@ async function dismissPasskeyOffer(p) {
   for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
   const browser = await chromium.launch();
 
-  // ===== A: password account "Family" with Mick's data; then Settings › Add Google sign-in =====
+  // ===== A: password account "Family" (Create account offers Google too); then Settings › Connect Google =====
   const A = await openApp(browser, { profiles: [['pm', 'Mick', data({ tasks: [task('t1', 'Buy milk')] })]] });
   await go(A.p, '#settings/all');
   await A.p.click('.acct-panel button:has-text("Create account")');
-  await A.p.waitForTimeout(400);
-  assert(await visibleStub(A.p, '#google-slot-create') === 1, 'C0 the Create account sheet offers Google too');
+  await waitFor(() => visibleStub(A.p, '#google-slot-create'));
+  assert(await visibleStub(A.p, '#google-slot-create') === 1 && await A.p.locator('#google-slot-create .gsi-stub').getAttribute('data-text') === 'signup_with', 'C0 the Create account sheet offers "Sign up with Google" too');
   await A.p.fill('[aria-label="Username"]', 'Family');
   await A.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await A.p.fill('[aria-label="Confirm password"]', PW);
   await clickSheet(A.p, 'Create account');
-  await waitFor(async () => (await sheetTitle(A.p)) === 'Your recovery key', 15000);
-  const recovery = (await A.p.locator('.recovery-key').textContent()).trim();
-  await A.p.check('#rec-saved');
-  await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await waitFor(async () => (await sheetTitle(A.p)) === 'Sync this device’s profiles?');
-  await clickSheet(A.p, 'Done');
-  await dismissPasskeyOffer(A.p);
+  const { recovery } = await finishSignUp(A.p, { save: true });
   await waitFor(async () => (await syncSt(A.p))?.synced?.includes('pm') && (await syncSt(A.p))?.lastOk, 12000);
   await go(A.p, '#settings/all');
   await waitFor(() => A.p.locator('#acct-google-add').count(), 8000);
-  assert(await A.p.locator('.acct-google .info-btn').count() === 1, 'S1 Settings › Account: Google sign-in with an ⓘ');
+  const methods = await A.p.$$eval('.acct-methods li[data-method]', (e) => e.map((x) => x.dataset.method));
+  assert(methods[0] === 'password' && methods[1] === 'google' && methods.includes('passkeys') && methods.includes('recovery'), 'S1 Settings › one "Sign-in methods" list: password, Google, passkeys, recovery key… (#140): ' + methods.join());
+  assert(await A.p.locator('#acct-username').textContent() === 'family' && await A.p.locator('#acct-pw-btn').textContent() === 'Change password', 'S1b Username and Change password near the top (#140, #142)');
   await A.p.click('#acct-google-add');
-  await A.p.waitForTimeout(500);
-  assert(await sheetTitle(A.p) === 'Add Google sign-in', 'S2 Add Google sign-in sheet');
-  assert(await A.p.locator('.sheet-root.open [aria-label="Password"]').count() === 0, 'S3 just signed in: no password needed to wrap the key');
-  await A.p.fill('[aria-label="New passphrase"]', 'short');
-  await A.p.fill('[aria-label="Confirm passphrase"]', 'short');
+  await waitFor(async () => ['Connect Google', 'Confirm it’s you'].includes(await sheetTitle(A.p)), 8000);
+  if ((await sheetTitle(A.p)) === 'Confirm it’s you') { await A.p.fill('.sheet-root.open [aria-label="Password"]', PW); await clickSheet(A.p, 'Continue'); await waitFor(async () => (await sheetTitle(A.p)) === 'Connect Google', 8000); }
+  assert(await sheetTitle(A.p) === 'Connect Google' && await A.p.locator('.sheet-root.open input[aria-label*="assphrase"]').count() === 0, 'S2 Connect Google: no passphrase any more (#138)');
+  await waitFor(() => visibleStub(A.p, '#google-slot-link'));
   await A.p.click('#google-slot-link .gsi-stub');
-  await waitFor(async () => (await A.p.locator('#google-slot-link .google-msg').textContent()).length > 0);
-  assert(/at least 10/.test(await A.p.locator('#google-slot-link .google-msg').textContent()), 'S4 a short passphrase is refused before anything is sent');
-  assert(!(await db.prepare("SELECT google_sub FROM accounts WHERE username = 'family'").first()).google_sub, 'S5 …and nothing was linked');
-  await A.p.fill('[aria-label="New passphrase"]', PASS);
-  await A.p.fill('[aria-label="Confirm passphrase"]', PASS);
-  await waitFor(() => A.p.locator('#google-slot-link:not([hidden]) .gsi-stub').count());
-  await A.p.click('#google-slot-link .gsi-stub');
-  await waitFor(async () => toasts(A.p).includes('Google sign-in added'), 10000);
-  assert(toasts(A.p).includes('Google sign-in added'), 'S6 Google sign-in added');
+  await waitFor(async () => toasts(A.p).includes('Google connected'), 10000);
+  assert(toasts(A.p).includes('Google connected'), 'S3 Google connected');
   const row = await db.prepare("SELECT * FROM accounts WHERE username = 'family'").first();
-  assert(/^[0-9a-f]{64}$/.test(row.google_sub) && row.wrapped_gp && row.wrapped_gp.length === 80, 'S7 server: a hash of sub and a 60-byte wrap');
-  assert(!JSON.stringify(row).includes('gmail') && !JSON.stringify(row).includes('sub-family'), 'S8 no email and no raw sub on the server');
-  await A.p.waitForTimeout(800);
-  assert(await A.p.locator('#acct-google-remove').count() === 1 && await A.p.locator('#acct-google-pass').count() === 1, 'S9 linked: Change passphrase / Remove Google sign-in');
+  assert(/^[0-9a-f]{64}$/.test(row.google_sub) && !row.wrapped_gp, 'S4 server: a hash of sub, no passphrase wrap');
+  assert(!JSON.stringify(row).includes('gmail') && !JSON.stringify(row).includes('sub-family'), 'S5 no email and no raw sub on the server');
+  await waitFor(() => A.p.locator('#acct-google-remove').count(), 8000);
+  assert(await A.p.locator('#acct-google-remove').count() === 1, 'S6 linked: Disconnect is offered');
 
-  // ===== F: a brand-new install. Unknown Google account first, then Family's on the first screen =====
+  // ===== F: a brand-new install; Family's Google on the first screen → the password unlocks (no passphrase) =====
   {
     const F = await openApp(browser, {});
     assert(await F.p.locator('.onboarding.ob-first').count() === 1, 'F1 first screen');
     await waitFor(() => visibleStub(F.p, '#google-slot-first'));
     assert(await visibleStub(F.p, '#google-slot-first') === 1, 'F2 first screen shows Continue with Google');
-    await F.p.evaluate(() => { window.__gsiSub = 'sub-stranger'; });
-    await F.p.click('#google-slot-first .gsi-stub');
-    await waitFor(async () => (await F.p.locator('#google-slot-first .google-msg').textContent()).length > 0, 8000);
-    const msg = await F.p.locator('#google-slot-first .google-msg').textContent();
-    assert(/Couldn’t sign in with that Google account/.test(msg) && await F.p.locator('.onboarding.ob-first').count() === 1, 'F3 an unlinked Google account: a plain message, the first screen stays');
-    assert(!(await syncSt(F.p))?.token, 'F4 …and not signed in');
-    await waitFor(() => visibleStub(F.p, '#google-slot-first'));
-    await F.p.evaluate(() => { window.__gsiSub = 'sub-family'; });
     await F.p.click('#google-slot-first .gsi-stub');
     await waitFor(async () => (await sheetTitle(F.p)) === 'Unlock your data', 10000);
-    assert(await F.p.locator('.sheet-root.open .field-label').first().textContent() === 'Passphrase', 'N1 a new device asks for the passphrase');
-    assert(await F.p.locator('.sheet-root.open .info-btn').count() === 1, 'N2 with an ⓘ about the passphrase');
-    await F.p.fill('.sheet-root.open [aria-label="Passphrase"]', 'not the passphrase');
+    assert(await F.p.locator('.sheet-root.open .field-label').first().textContent() === 'Password', 'N1 a new device signed in with Google asks for the password once');
+    assert(await F.p.locator('.sheet-root.open button:has-text("Use recovery key instead")').count() === 1 && await F.p.locator('#unlock-approve').count() === 1, 'N2 …or the recovery key, or approval from another device');
+    await F.p.fill('.sheet-root.open [aria-label="Password"]', 'not the password');
     await clickSheet(F.p, 'Unlock');
-    await waitFor(async () => (await F.p.locator('.sheet-root.open .form-error').textContent()) === 'Wrong passphrase', 15000);
-    assert(await F.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong passphrase', 'N3 a wrong passphrase: clear message, nothing unlocked');
-    assert((await syncSt(F.p)).locked === true, 'N4 still locked');
-    await F.p.fill('.sheet-root.open [aria-label="Passphrase"]', PASS);
+    await waitFor(async () => (await F.p.locator('.sheet-root.open .form-error').textContent()) === 'Wrong password', 15000);
+    assert(await F.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong password' && (await syncSt(F.p)).locked === true, 'N3 a wrong password: clear message, still locked');
+    await F.p.fill('.sheet-root.open [aria-label="Password"]', PW);
     await clickSheet(F.p, 'Unlock');
     await waitFor(async () => (await profiles(F.p)).some((x) => x.id === 'pm'), 20000);
     await F.p.waitForTimeout(800);
     const pf = await profiles(F.p);
-    assert(pf.some((x) => x.id === 'pm') && !pf.some((x) => x.placeholder), 'N5 the account downloads and replaces the untouched placeholder');
+    assert(pf.some((x) => x.id === 'pm') && !pf.some((x) => x.placeholder), 'N4 the account downloads and replaces the untouched placeholder');
     const st = await syncSt(F.p);
-    assert(st.via === 'google' && !st.locked && st.username === 'family', 'N6 signed in with Google, unlocked');
-    assert(JSON.stringify(await lsJSON(F.p, 'dailyTracker:data:pm')).includes('Buy milk'), 'N7 Mick’s data is on the new device');
-    assert(await F.p.locator('.onboarding.ob-first').count() === 0, 'N8 the first screen is gone');
+    assert(st.via === 'google' && !st.locked && st.username === 'family', 'N5 signed in with Google, unlocked');
+    assert(JSON.stringify(await lsJSON(F.p, 'dailyTracker:data:pm')).includes('Buy milk') && await F.p.locator('.onboarding.ob-first').count() === 0, 'N6 Mick’s data is on the new device; the first screen is gone');
     await F.ctx.close();
   }
 
-  // ===== R: a new device that forgot the passphrase: recovery key, then a new passphrase =====
+  // ===== R: a new device that forgot the password: Google, then the recovery key, then a new password =====
   {
     const R = await openApp(browser, {});
     await waitFor(() => visibleStub(R.p, '#google-slot-first'));
@@ -194,33 +191,27 @@ async function dismissPasskeyOffer(p) {
     await R.p.click('.sheet-root.open button:has-text("Use recovery key instead")');
     await R.p.fill('.sheet-root.open [aria-label="Recovery key"]', recovery);
     await clickSheet(R.p, 'Unlock');
-    await waitFor(async () => (await sheetTitle(R.p)) === 'New passphrase', 20000);
-    assert(await sheetTitle(R.p) === 'New passphrase', 'R2 unlocked with the recovery key: offered a new passphrase');
-    await R.p.fill('[aria-label="New passphrase"]', 'a brand new passphrase');
-    await R.p.fill('[aria-label="Confirm passphrase"]', 'a brand new passphrase');
-    await clickSheet(R.p, 'Save passphrase');
-    await waitFor(async () => toasts(R.p).includes('Passphrase saved'), 10000);
-    assert(toasts(R.p).includes('Passphrase saved'), 'R3 new passphrase saved');
+    await waitFor(async () => (await sheetTitle(R.p)) === 'Set a new password', 20000);
+    assert(await sheetTitle(R.p) === 'Set a new password', 'R2 unlocked with the recovery key: offered a new password');
+    await R.p.fill('.sheet-root.open [aria-label="New password"]', 'a brand new password 9');
+    await R.p.fill('.sheet-root.open [aria-label="Confirm new password"]', 'a brand new password 9');
+    await clickSheet(R.p, 'Save password');
+    await waitFor(async () => toasts(R.p).includes('Password changed'), 10000);
+    assert(toasts(R.p).includes('Password changed'), 'R3 new password saved');
     await waitFor(async () => (await profiles(R.p)).some((x) => x.id === 'pm'), 15000);
     assert((await profiles(R.p)).some((x) => x.id === 'pm'), 'R4 the account is on this device');
     await R.ctx.close();
-    // The old passphrase no longer unlocks; the new one does.
     const D = await openApp(browser, {});
-    await waitFor(() => visibleStub(D.p, '#google-slot-first'));
-    await D.p.click('#google-slot-first .gsi-stub');
-    await waitFor(async () => (await sheetTitle(D.p)) === 'Unlock your data', 10000);
-    await D.p.fill('.sheet-root.open [aria-label="Passphrase"]', PASS);
-    await clickSheet(D.p, 'Unlock');
-    await waitFor(async () => (await D.p.locator('.sheet-root.open .form-error').textContent()) === 'Wrong passphrase', 15000);
-    assert(await D.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong passphrase', 'R5 the old passphrase is replaced');
-    await D.p.fill('.sheet-root.open [aria-label="Passphrase"]', 'a brand new passphrase');
-    await clickSheet(D.p, 'Unlock');
+    await D.p.click('#ob-signin'); await D.p.waitForTimeout(400);
+    await D.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
+    await D.p.fill('.sheet-root.open [aria-label="Password"]', 'a brand new password 9');
+    await clickSheet(D.p, 'Sign in');
     await waitFor(async () => (await profiles(D.p)).some((x) => x.id === 'pm'), 20000);
-    assert((await profiles(D.p)).some((x) => x.id === 'pm'), 'R6 the new passphrase unlocks');
+    assert((await profiles(D.p)).some((x) => x.id === 'pm'), 'R5 the new password signs in and unlocks');
     await D.ctx.close();
   }
 
-  // ===== K: a device that already has the keys (session ended): Google signs in with no passphrase =====
+  // ===== K: a device that already has the keys (session ended): Google signs in with nothing to type =====
   {
     const sid = (await syncSt(A.p)).sessionId;
     await db.prepare('DELETE FROM sessions WHERE id = ?1').bind(sid).run();
@@ -234,71 +225,57 @@ async function dismissPasskeyOffer(p) {
     await waitFor(async () => { const s = await syncSt(A.p); return s?.token && !s.expired; }, 10000);
     await A.p.waitForTimeout(600);
     const s = await syncSt(A.p);
-    assert(s.token && !s.locked && s.via === 'google' && await sheetTitle(A.p) !== 'Unlock your data', 'K1 same device, keys kept: no passphrase asked');
+    assert(s.token && !s.locked && s.via === 'google' && await sheetTitle(A.p) !== 'Unlock your data', 'K1 same device, keys kept: nothing asked');
   }
 
-  // ===== G: create an account with Google (register key), no password; Add a password; Remove =====
+  // ===== G: an unlinked Google account → Create account with its ticket (username + password), recovery skipped =====
   {
-    const G = await openApp(browser, { profiles: [['pg', 'Gail', data({ tasks: [task('g1', 'Water plants')] })]] });
+    const G = await openApp(browser, {});
     await G.p.evaluate(() => { window.__gsiSub = 'sub-gail'; });
-    await go(G.p, '#settings/all');
-    await G.p.click('.acct-panel button:has-text("Create account")');
-    await G.p.waitForTimeout(400);
-    await waitFor(() => visibleStub(G.p, '#google-slot-create'));
-    assert(await G.p.locator('#google-slot-create .gsi-stub').getAttribute('data-text') === 'signup_with', 'G1 the create sheet uses "Sign up with Google"');
-    await G.p.fill('[aria-label="Username"]', 'gail');
-    await G.p.click('#google-slot-create .gsi-stub');
-    await waitFor(() => G.p.locator('.acct-pp-fields:not([hidden])').count());
-    assert(await G.p.locator('.acct-pw-fields[hidden]').count() === 1 && await G.p.locator('#google-slot-create[hidden]').count() === 1, 'G2 after Google: passphrase instead of password');
-    await G.p.fill('[aria-label="Passphrase"]', 'gail passphrase 1');
-    await G.p.fill('[aria-label="Confirm passphrase"]', 'gail passphrase 1');
+    await waitFor(() => visibleStub(G.p, '#google-slot-first'));
+    await G.p.click('#google-slot-first .gsi-stub');
+    await waitFor(async () => (await sheetTitle(G.p)) === 'Create account', 10000);
+    assert(/No account is linked to this Google account yet/.test(await G.p.locator('.sheet-root.open .acct-create-note').textContent()), 'G1 an unlinked Google account: Create account opens with a note');
+    assert(await G.p.locator('.sheet-root.open .acct-google-done:not([hidden])').count() === 1 && await visibleStub(G.p, '#google-slot-create') === 0, 'G2 Google is attached already (no second Google button)');
+    assert(!(await syncSt(G.p))?.token, 'G3 …and nothing is signed in yet');
+    await G.p.fill('.sheet-root.open [aria-label="Username"]', 'gail');
+    await G.p.fill('.sheet-root.open [aria-label="Password"]', 'gail password 123');
+    await G.p.fill('.sheet-root.open [aria-label="Confirm password"]', 'gail password 123');
     await clickSheet(G.p, 'Create account');
-    await waitFor(async () => (await sheetTitle(G.p)) === 'Your recovery key', 15000);
-    assert((await G.p.locator('.sheet-root.open .set-desc').first().textContent()).includes('forget your passphrase'), 'G3 the recovery key is shown (and required)');
-    await G.p.check('#rec-saved');
-    await G.p.click('.sheet-root.open .sheet-foot .btn.primary');
-    await waitFor(async () => (await sheetTitle(G.p)) === 'Sync this device’s profiles?');
-    await clickSheet(G.p, 'Done');
-    await dismissPasskeyOffer(G.p);
-    await waitFor(async () => (await syncSt(G.p))?.synced?.includes('pg') && (await syncSt(G.p))?.lastOk, 12000);
+    const sk = await finishSignUp(G.p, { save: false });
+    assert(sk.warning === 'If you forget your password and lose your recovery key, your data is permanently lost.', 'G4 Skip without a passkey that unlocks: the warning, verbatim');
+    await waitFor(async () => (await syncSt(G.p))?.token, 10000);
     const g = await db.prepare("SELECT * FROM accounts WHERE username = 'gail'").first();
-    assert(g && g.auth_hash === '' && g.wrapped_pw === '' && g.google_sub && g.wrapped_gp, 'G4 server: no password, Google + passphrase wrap');
-    assert((await syncSt(G.p)).via === 'google', 'G5 signed in with Google');
-    await go(G.p, '#settings/all');
-    await waitFor(async () => (await G.p.locator('#acct-pw-btn').textContent()) === 'Add a password', 8000);
-    assert(await G.p.locator('#acct-pw-btn').textContent() === 'Add a password', 'G6 Settings offers "Add a password"');
-    await G.p.click('#acct-google-remove');
-    await G.p.waitForTimeout(400);
-    assert(toasts(G.p).includes('Add a password first'), 'G7 Remove Google is refused while there is no password');
-    await G.p.click('#acct-pw-btn');
-    await G.p.waitForTimeout(500);
-    assert(await sheetTitle(G.p) === 'Add a password', 'G8 Add a password sheet');
-    await G.p.fill('[aria-label="New password"]', 'gail password 123');
-    await G.p.fill('[aria-label="Confirm new password"]', 'gail password 123');
-    await waitFor(() => visibleStub(G.p, '#google-slot-password'));
-    await G.p.click('#google-slot-password .gsi-stub');
-    await waitFor(async () => toasts(G.p).includes('Password added'), 15000);
-    assert(toasts(G.p).includes('Password added'), 'G9 password added (confirmed with Google)');
-    assert((await db.prepare("SELECT auth_hash FROM accounts WHERE username = 'gail'").first()).auth_hash.length === 64, 'G10 server has a password verifier now');
-    // The new password unlocks on a new device.
+    assert(g && g.auth_hash.length === 64 && g.wrapped_pw && g.google_sub && !g.wrapped_gp && !g.wrapped_rec && g.kdf === 2, 'G5 server: password + Google, no recovery key, no passphrase, kdf 2');
+    // Google then signs in on a new device; the password unlocks.
     const H = await openApp(browser, {});
-    await H.p.click('#ob-signin');
-    await H.p.waitForTimeout(400);
-    await H.p.fill('.sheet-root.open [aria-label="Username"]', 'gail');
+    await H.p.evaluate(() => { window.__gsiSub = 'sub-gail'; });
+    await waitFor(() => visibleStub(H.p, '#google-slot-first'));
+    await H.p.click('#google-slot-first .gsi-stub');
+    await waitFor(async () => (await sheetTitle(H.p)) === 'Unlock your data', 10000);
     await H.p.fill('.sheet-root.open [aria-label="Password"]', 'gail password 123');
-    await clickSheet(H.p, 'Sign in');
-    await waitFor(async () => (await profiles(H.p)).some((x) => x.id === 'pg'), 20000);
-    assert((await profiles(H.p)).some((x) => x.id === 'pg'), 'G11 the added password signs in and unlocks on a new device');
+    await clickSheet(H.p, 'Unlock');
+    await waitFor(async () => (await syncSt(H.p))?.token && !(await syncSt(H.p)).locked, 15000);
+    assert((await syncSt(H.p)).username === 'gail' && !(await syncSt(H.p)).locked, 'G6 Google signs in on a new device and the password unlocks');
     await H.ctx.close();
-    // Remove Google sign-in now works.
+    // Disconnect Google (a password account may). A brand-new install with an empty account got the welcome tour first.
+    for (let i = 0; i < 6 && await G.p.locator('.onboarding .ob-skip').count(); i++) { await G.p.click('.onboarding .ob-skip'); await G.p.waitForTimeout(500); }
     await go(G.p, '#settings/all');
     await waitFor(() => G.p.locator('#acct-google-remove').count(), 8000);
     await G.p.click('#acct-google-remove');
     await G.p.waitForTimeout(400);
-    await G.p.click('.sheet-root.open button.btn.danger:has-text("Remove")');
+    await G.p.click('.sheet-root.open .dialog-actions button:has-text("Disconnect")');
+    await waitFor(async () => ['Confirm it’s you'].includes(await sheetTitle(G.p)) || toasts(G.p).includes('Google sign-in removed'), 10000);
+    if ((await sheetTitle(G.p)) === 'Confirm it’s you') { await G.p.fill('.sheet-root.open [aria-label="Password"]', 'gail password 123'); await clickSheet(G.p, 'Continue'); }
     await waitFor(async () => toasts(G.p).includes('Google sign-in removed'), 10000);
-    assert(!(await db.prepare("SELECT google_sub FROM accounts WHERE username = 'gail'").first()).google_sub, 'G12 Remove Google sign-in unlinks it on the server');
+    assert(!(await db.prepare("SELECT google_sub FROM accounts WHERE username = 'gail'").first()).google_sub, 'G7 Disconnect unlinks Google on the server');
     await G.ctx.close();
+  }
+
+  // ===== P: the passphrase is retired: its endpoint answers PASSPHRASE_RETIRED =====
+  {
+    const r = await A.p.evaluate(async () => { const st = JSON.parse(localStorage.getItem('dailyTracker:sync')); const x = await fetch(st.serverUrl + '/api/google/passphrase', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.token }, body: '{}' }); return { status: x.status, body: await x.json().catch(() => null) }; });
+    assert(r.body?.code === 'PASSPHRASE_RETIRED', 'P1 the passphrase endpoint is retired (' + r.status + ')');
   }
 
   // ===== O: offline and a script that fails to load: no button, no Google request, sign-in still works =====
@@ -318,7 +295,7 @@ async function dismissPasskeyOffer(p) {
     await X.p.click('#ob-signin');
     await X.p.waitForTimeout(400);
     await X.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
-    await X.p.fill('.sheet-root.open [aria-label="Password"]', PW);
+    await X.p.fill('.sheet-root.open [aria-label="Password"]', 'a brand new password 9');
     await clickSheet(X.p, 'Sign in');
     await waitFor(async () => (await profiles(X.p)).some((x) => x.id === 'pm'), 20000);
     assert((await profiles(X.p)).some((x) => x.id === 'pm'), 'X3 password sign-in works as before');

@@ -20,7 +20,7 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
     const { ctx, p } = await openWith(browser, seed(), { preset: pre });
     const before = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1 && /Pick your equipment/.test(await p.textContent('.ob-whatsnew .wn-card')), `A1 updating shows the automatic tour with only the 1.33.0 page (seen=${pre})`);
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.33.1', 'A2 seen version recorded');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.34.0', 'A2 seen version recorded');
     const before2 = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(before2 === before, 'A6 profile data untouched');
     await p.reload(); await p.waitForTimeout(2200);
@@ -32,7 +32,7 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   {
     const { ctx, p } = await openWith(browser, base({ settings: { onboarded: false, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }), { preset: null });
     assert(await p.locator('.ob-whatsnew').count() === 0, 'B1 no What’s new tour on a new install');
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.33.1', 'B2 version recorded silently');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.34.0', 'B2 version recorded silently');
     await ctx.close();
   }
 
@@ -55,11 +55,11 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
     const { ctx, p } = await openWith(browser, seed(), { preset: '1.31.0' });
     assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1, 'D1 updating from 1.31.0 to 1.33.0 shows only the 1.33.0 page, not the kept 1.31.0 ones'); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await p.waitForTimeout(1500);
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.33.1', 'D1b the version is recorded');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.34.0', 'D1b the version is recorded');
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
     const titles = await p.locator('.wn-rel-title').allTextContents();
-    assert(titles.length === 23 && titles[0].startsWith('Version 1.33.1') && titles[1].startsWith('Version 1.33.0') && titles[2].startsWith('Version 1.32.0') && titles[3].startsWith('Version 1.31.1') && titles[4].startsWith('Version 1.31.0') && titles[5].startsWith('Version 1.30.0') && titles[6].startsWith('Version 1.29.0') && titles[7].startsWith('Version 1.28.2') && titles[8].startsWith('Version 1.28.1') && titles[9].startsWith('Version 1.27.0') && titles[10].startsWith('Version 1.26.0') && titles[11].startsWith('Version 1.25.4') && titles[12].startsWith('Version 1.25.3') && titles[13].startsWith('Version 1.25.2') && titles[14].startsWith('Version 1.25.1') && titles[15].startsWith('Version 1.25.0') && titles[16].startsWith('Version 1.24.0') && titles[17].startsWith('Version 1.23.1') && titles[18].startsWith('Version 1.23.0') && titles[19].startsWith('Version 1.22.0') && titles[20].startsWith('Version 1.21.0') && titles[21].startsWith('Version 1.20.0') && titles[22].startsWith('Initial release'), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
+    assert(titles.length === 24 && titles[0].startsWith('Version 1.34.0') && titles[1].startsWith('Version 1.33.1') && titles[2].startsWith('Version 1.33.0') && titles[3].startsWith('Version 1.32.0') && titles[4].startsWith('Version 1.31.1') && titles[5].startsWith('Version 1.31.0') && titles[6].startsWith('Version 1.30.0') && titles[7].startsWith('Version 1.29.0') && titles[8].startsWith('Version 1.28.2') && titles[9].startsWith('Version 1.28.1') && titles[10].startsWith('Version 1.27.0') && titles[11].startsWith('Version 1.26.0') && titles[12].startsWith('Version 1.25.4') && titles[13].startsWith('Version 1.25.3') && titles[14].startsWith('Version 1.25.2') && titles[15].startsWith('Version 1.25.1') && titles[16].startsWith('Version 1.25.0') && titles[17].startsWith('Version 1.24.0') && titles[18].startsWith('Version 1.23.1') && titles[19].startsWith('Version 1.23.0') && titles[20].startsWith('Version 1.22.0') && titles[21].startsWith('Version 1.21.0') && titles[22].startsWith('Version 1.20.0') && titles[23].startsWith('Initial release'), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
     assert((await p.textContent('.wn-notes')).includes('Press and hold') && (await p.textContent('.wn-notes')).includes('Dec 1') && (await p.textContent('.wn-notes')).includes('Sleep tracking'), 'D3 notes text and short date');
     await p.click('.sheet-foot button:has-text("Replay tour")'); await p.waitForTimeout(900);
     assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 6 && /Pick your equipment/.test(await p.textContent('.ob-whatsnew .wn-card')), 'D4 Replay tour opens the tour with the 1.33.0 page and the five kept 1.31.0 pages (TOUR_KEEP)');

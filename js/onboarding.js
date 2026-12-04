@@ -31,7 +31,7 @@ export function startFirstRun() {
   // Removed at once: the tour (or the next sheet) takes over and showOnboarding() refuses to open beside another .onboarding.
   const close = () => { behind.forEach((el) => el.removeAttribute('inert')); root.remove(); };
   const toInvite = () => { cancelFirstSignIn(); close(); startInviteFlow({}); };
-  // Face ID first (#88): the biggest option, shown when this browser has passkeys at all.
+  // Passkey first (#88, #139): the biggest option, shown when this browser has passkeys at all.
   const faceId = passkeysSupported() ? h('button.btn.primary.ob-choice.ob-faceid', { type: 'button', id: 'ob-faceid', onclick: (e) => {
     const onDone = ({ offerPicker }) => { close(); finish({ offerPicker }); };
     if (hasAccount()) resumeFirstSignIn({ onDone }); else firstPasskeySignIn(e.currentTarget, { onDone });
@@ -62,7 +62,7 @@ export function startFirstRun() {
           ]))),
       h('div.ob-first-actions',
         // "Continue with Google": shown only when Google sign-in is set up for this address and the device is online.
-        faceId, gslot,
+        faceId, faceId ? h('p.ob-passkey-hint', { id: 'ob-faceid-hint' }, biometric().hint) : null, gslot,
         signIn, invite, start)));
   behind.forEach((el) => el.setAttribute('inert', ''));
   document.body.append(root);

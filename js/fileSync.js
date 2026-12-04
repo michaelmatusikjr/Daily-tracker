@@ -199,6 +199,8 @@ async function pass(opts) {
         stopOn(e);
         now = Date.now();
         if (e?.code === 'nofile') continue;
+        // Uploads paused until the Security update / Choose a password is done: try again later, downloads go on.
+        if (e?.status === 403 && (e.code === 'SECURITY_UPDATE_REQUIRED' || e.code === 'PASSWORD_REQUIRED')) break;
         if (e?.code === 'large') { fail(st, r.fid, 'large', now, LARGE_RETRY); continue; }
         if (e?.status === 413) { fail(st, r.fid, 'full', now, ACCOUNT_FULL_RETRY); accountFull = true; continue; }
         fail(st, r.fid, 'net', now);
