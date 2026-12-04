@@ -132,7 +132,7 @@ async function api(method, path, body, { token = null, headers = {}, url = null,
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (data && Number.isFinite(data.now)) noteNow(data.now);
-  if (!res.ok) throw new SyncError(res.status, data?.error || `HTTP ${res.status}`, typeof data?.code === 'string' ? data.code : null);
+  if (!res.ok) { const err = new SyncError(res.status, data?.error || `HTTP ${res.status}`, typeof data?.code === 'string' ? data.code : null); err.data = data; throw err; }
   return data || {};
 }
 /** Signed-in call; a 401 means the session is gone: signed out, local data kept. */
@@ -475,6 +475,10 @@ function checkAlive(my, token) {
   if (my !== epoch || s.token !== token || s.signingOut) throw new Aborted();
 }
 
+// Called after each sync cycle that reached the server (the device-approval check uses it).
+const cycleHooks = new Set();
+export function onSyncCycle(fn) { cycleHooks.add(fn); return () => cycleHooks.delete(fn); }
+
 async function cycle() {
   const my = epoch;
   let s = readState();
@@ -487,13 +491,17 @@ async function cycle() {
   const keys = await getKeys();
   checkAlive(my, token);
   if (!keys) { if (!s.locked) patchState({ locked: true }); changed(); return false; }
+  // A Security update is being decided right after signing in, or an empty-account restart's answer was lost: wait.
+  if (holdForUpdate) return false;
+  if (keys.rekey) { await resolveRekey().catch(() => {}); return false; }
   const dev = deviceId();
   try {
     const result = await runCycle(my, token, keys, dev);
     checkAlive(my, token);
     attempt = 0; clearTimeout(retryTimer); lastError = null;
-    patchState({ lastOk: Date.now(), error: null, offline: false, offset: clockOffset });
+    patchState({ lastOk: Date.now(), error: null, offline: false, offset: clockOffset, syncPause: null });
     progress = null; changed();
+    cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
     F.scheduleFilePass(0); // photos upload / download in the background, never blocking records
     return true;
@@ -502,6 +510,14 @@ async function cycle() {
     if (e instanceof Aborted) return false;
     if (e?.paused) { changed(); return false; }
     if (e?.status === 401 || (e?.status === 410 && e.code === 'ACCOUNT_REMOVED')) { changed(); return false; }
+    // Sync paused until the Security update / Choose a password is done (7 days after it was first shown): local data
+    // and the outbox stay; the regular cycle tries again, and the update resumes it at once.
+    if (e?.status === 403 && (e.code === 'SECURITY_UPDATE_REQUIRED' || e.code === 'PASSWORD_REQUIRED')) {
+      if (readState().token === token) patchState({ syncPause: e.code, error: null, offline: false });
+      changed();
+      cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+      return false;
+    }
     const offline = e?.status === 0;
     lastError = plainError(e);
     if (readState().token === token) patchState({ error: offline ? null : plainError(e), offline, offset: clockOffset });
@@ -812,6 +828,8 @@ async function pullAll(my, token, since) {
   let seq = since;
   for (let page = 0; page < 10000; page++) {
     const r = await authed('GET', `/api/sync/pull?since=${seq}&limit=1000`);
+    // A rename on another device (#142) arrives with the pull.
+    if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }
     checkAlive(my, token);
     const recs = Array.isArray(r.records) ? r.records : [];
     all.push(...recs);
@@ -1319,28 +1337,43 @@ let flowKey = null, flowTimer = null; // dataKey bytes, only for the minutes rig
 function holdKey(dk) {
   flowKey = dk;
   clearTimeout(flowTimer);
-  flowTimer = setTimeout(() => { flowKey?.fill(0); flowKey = null; }, 15 * 60000);
+  flowTimer = setTimeout(() => { flowKey?.fill(0); flowKey = null; if (signinCtx) signinCtx.password = null; }, 15 * 60000);
 }
 export const hasFlowKey = () => !!flowKey;
 
-// ---------- unlock setup (SYNC.md › Face ID first) ----------
-// An account made with Google and no passphrase has only the recovery wrap until a Face ID (PRF) passkey or a
-// passphrase is attached. Until then this device keeps the dataKey wrapped with a NON-extractable local key
-// (keys record › setup), so the step can be finished later (app killed, Face ID cancelled, PRF attach failed)
-// without the recovery key. It is dropped as soon as another wrap is in the account, or the person accepts the
-// recovery key alone, on sign-out, or after SETUP_TTL (7 days; Settings then asks for the recovery key). The wrap
-// lets whoever holds the unlocked device attach new unlock methods (their own passkey, a passphrase) without any
-// secret, which is more than the device's encKey allows (that only reads data), so it is time-limited. Nothing leaves the device.
-const SETUP_TTL = 7 * 24 * 3600 * 1000;
-async function setupWrapOf(dk, at = Date.now()) {
-  const kek = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  return { kek, wrap: await C.wrap(kek, dk), at };
+// ---------- the account server's generation (SYNC.md › Password for all) ----------
+// accountApi 2 (server 1.8.0): random per-wrap salts, the salt lookup, the Security update, approve from another
+// device, rename, optional recovery key. An older server (a friend's own server not updated): legacy mode, L(name)
+// salts everywhere, none of the new things offered.
+let apiGen = null; // { url, v }
+async function serverGen() {
+  const url = readState().serverUrl || serverUrl();
+  if (apiGen && apiGen.url === url) return apiGen.v;
+  const r = await api('GET', '/api/health', undefined, { url });
+  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1 };
+  return apiGen.v;
 }
-// A Face ID-first Google account is saved here BEFORE the create request goes out (IndexedDB dailyTracker-sync › keys › pendingSetup),
-// so a lost response can't leave an account nobody can unlock: the next Google sign-in to that username adopts it.
+/** The account server knows the 1.8.0 sign-in (a cached answer; false until it was asked once). */
+export const serverV2 = () => !!apiGen && apiGen.url === (readState().serverUrl || serverUrl()) && apiGen.v === 2;
+/** Ask the server once which sign-in it speaks (offline: false). */
+export async function checkServer() { try { return (await serverGen()) === 2; } catch { return false; } }
+
+/** Password salt of a username: the lookup on a 1.8.0 server, else L(name). */
+async function lookupSalt(uname) {
+  if ((await serverGen()) !== 2) return { salt: await C.legacySalt(uname), recSalt: null, legacy: true };
+  const r = await api('POST', '/api/account/salt', { username: uname });
+  C.saltBytes(r.salt);
+  return { salt: r.salt, recSalt: typeof r.recSalt === 'string' ? r.recSalt : null, legacy: false };
+}
+
+// ---------- unlock setup (SYNC.md › Face ID first; only setups already pending are honoured) ----------
+// An account made with Google and no passphrase by 1.25–1.32 has only the recovery wrap until a passkey with PRF, a
+// passphrase or (since 1.33) a password is attached. Until then this device keeps the dataKey wrapped with a
+// NON-extractable local key (keys record › setup), dropped once the account has another wrap, or after 7 days.
+const SETUP_TTL = 7 * 24 * 3600 * 1000;
+async function setupWrapOf(dk, at = Date.now()) { return { ...(await C.localWrap(dk)), at }; }
 const PENDING_KEY = 'pendingSetup';
 const loadPending = () => C.idb('keys', 'readonly', (st) => st.get(PENDING_KEY)).catch(() => null);
-const savePending = (rec) => C.idb('keys', 'readwrite', (st) => st.put(rec, PENDING_KEY));
 const clearPending = () => C.idb('keys', 'readwrite', (st) => st.delete(PENDING_KEY)).catch(() => {});
 async function holdSetupKey(dk, at = Date.now()) {
   patchState({ setupPending: true });
@@ -1353,12 +1386,10 @@ async function setupKey() {
   if (!readState().setupPending) return null;
   const keys = await getKeys();
   if (!keys?.setup) return null;
-  if (!keys.setup.at) { keys.setup.at = Date.now(); await C.saveKeys(keys).catch(() => {}); } // a wrap from 1.25.0: its age starts now
+  if (!keys.setup.at) { keys.setup.at = Date.now(); await C.saveKeys(keys).catch(() => {}); }
   if (Date.now() - keys.setup.at > SETUP_TTL) { delete keys.setup; await C.saveKeys(keys).catch(() => {}); return null; }
   const dk = await C.unwrap(keys.setup.kek, keys.setup.wrap).catch(() => null);
-  if (!dk) return null;
-  const { macKey } = await C.dataKeys(dk);
-  return (await C.keyCheck(macKey)) === keys.check ? dk : null;
+  return dk && (await checkMatches(dk, keys)) ? dk : null;
 }
 async function finishSetup() {
   const keys = await getKeys();
@@ -1366,14 +1397,46 @@ async function finishSetup() {
   await clearPending();
   if (readState().setupPending) { patchState({ setupPending: false }); changed(); }
 }
-/** Signed in to an account whose only unlock besides the recovery key isn't set up yet. */
+/** Signed in to an account whose only unlock besides the recovery key isn't set up yet (made by 1.25–1.32). */
 export const unlockSetupPending = () => isSignedIn() && !!readState().setupPending;
-/** The person chose to rely on the recovery key alone (after a clear warning). */
-export const acceptRecoveryOnly = () => finishSetup();
-/** Is there a dataKey on hand right now (just signed in, or an unfinished unlock setup)? */
-export async function hasLocalKey() { return !!flowKey || !!(await setupKey()); }
+async function checkMatches(dk, keys) {
+  const { macKey } = await C.dataKeys(dk);
+  return (await C.keyCheck(macKey)) === keys.check;
+}
 
-// How this session was unlocked: 'prf' when a passkey's PRF output unlocked it (no need to offer Face ID again).
+// ---------- approve wrap (SYNC.md › Approve from another device: what O needs locally) ----------
+// keys › current › approve = { kek, wrap }: the dataKey under a non-extractable key made on this device, stored
+// whenever the dataKey is in memory on a signed-in device; removed with the keys. The per-device switch
+// (`approveOff` in this device's sync state) turns it off and deletes the wrap.
+export const approveOn = () => !readState().approveOff;
+/** This device can approve new devices right now (it holds the approve wrap and the switch is on). */
+export async function canApprove() { return isSignedIn() && approveOn() && !readState().locked && !!(await getKeys())?.approve; }
+async function approveKey() {
+  const keys = await getKeys();
+  if (!keys?.approve) return null;
+  const dk = await C.unwrap(keys.approve.kek, keys.approve.wrap).catch(() => null);
+  return dk && (await checkMatches(dk, keys)) ? dk : null;
+}
+/** The dataKey this device holds right now (just signed in, the approve wrap, an unfinished setup), checked; or null. */
+async function keyOnHand() {
+  const keys = await getKeys();
+  if (flowKey && keys && (await checkMatches(flowKey, keys))) return flowKey;
+  return (await approveKey()) || (await setupKey());
+}
+export async function hasLocalKey() { return !!(await keyOnHand()); }
+/** The per-device switch "This device can approve new devices". Turning it on needs the dataKey (unlockWith when not on hand). */
+export async function setApprove(on, unlockWith = {}) {
+  const keys = await getKeys();
+  if (!keys) throw new Error('This device can’t unlock your data yet.');
+  if (!on) { delete keys.approve; await C.saveKeys(keys); patchState({ approveOff: true }); changed(); return; }
+  const dk = await verifiedDataKey(unlockWith);
+  patchState({ approveOff: false });
+  keys.approve = await C.localWrap(dk);
+  await C.saveKeys(keys);
+  changed();
+}
+
+// How this session was unlocked: 'prf' when a passkey's PRF output unlocked it (no need to offer a passkey again).
 let unlockedBy = null;
 export const unlockedWithPasskey = () => unlockedBy === 'prf';
 
@@ -1388,16 +1451,70 @@ export function platformAuthenticator() {
   return paP;
 }
 
-async function storeKeys(accountId, dataKey, wrappedPw, wrappedGp = null) {
+// Passkeys registered or used on this device, per account (the passkey offer's rule, SYNC.md › Client flows).
+const DEVICE_PK = 'dailyTracker:devicePasskeys';
+export function devicePasskeys(accountId = readState().accountId) { try { const m = JSON.parse(localStorage.getItem(DEVICE_PK) || '{}'); return Array.isArray(m[accountId]) ? m[accountId] : []; } catch { return []; } }
+function rememberDevicePasskey(accountId, id) {
+  if (!accountId || !id) return;
+  try { const m = JSON.parse(localStorage.getItem(DEVICE_PK) || '{}'); m[accountId] = [...new Set([...(Array.isArray(m[accountId]) ? m[accountId] : []), id])].slice(-20); localStorage.setItem(DEVICE_PK, JSON.stringify(m)); } catch { /* ignore */ }
+}
+
+/**
+ * Store the account's keys on this device. A different dataKey for the same account (the empty-account restart on
+ * another device, SYNC.md › Key change for the same account): the keys are replaced, the photo state of the account
+ * dropped (fids depend on macKey), a full pull follows and everything already uploaded is marked pending again, so
+ * edits made here while offline upload under the new key.
+ */
+async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = null, pwSalt = null, kdf = null } = {}) {
   const { encKey, macKey } = await C.dataKeys(dataKey);
   const check = await C.keyCheck(macKey);
-  const rec = { accountId, encKey, macKey, check, ...(wrappedPw ? { wrappedPw } : {}), ...(wrappedGp ? { wrappedGp } : {}) };
-  // Unlock setup still unfinished for this account (see holdSetupKey): keep the local wrap.
+  const prev = await C.loadKeys();
+  const changedKey = !!(prev && prev.accountId === accountId && prev.check && prev.check !== check);
+  const rec = { accountId, encKey, macKey, check, ...(wrappedPw ? { wrappedPw } : {}), ...(wrappedGp ? { wrappedGp } : {}), ...(pwSalt ? { pwSalt } : {}), ...(kdf ? { kdf } : {}) };
   const st = readState();
   if (st.setupPending && st.accountId === accountId) rec.setup = await setupWrapOf(dataKey, keysMem?.setup?.at || Date.now());
+  if (!(st.approveOff && st.accountId === accountId)) rec.approve = await C.localWrap(dataKey);
+  if (changedKey) await keyChangeReset(accountId);
   await C.saveKeys(rec);
   keysMem = rec;
   holdKey(dataKey);
+}
+async function keyChangeReset(accountId) {
+  await F.stopFiles();
+  await C.idb('shadow', 'readwrite', (s) => s.delete('files:' + accountId)).catch(() => {});
+  const s = readState();
+  for (const pid of s.synced || []) {
+    const sh = await loadShadow(pid).catch(() => ({}));
+    for (const e of Object.values(sh)) if (Array.isArray(e)) e[3] = 1;
+    await saveShadow(pid, sh);
+  }
+  for (const [pid, a] of Object.entries(s.kept || {})) {
+    if (a !== accountId) continue;
+    const rec = await loadKept(pid);
+    if (!rec || !isObj(rec.shadow)) continue;
+    for (const e of Object.values(rec.shadow)) if (Array.isArray(e)) e[3] = 1;
+    await saveKept(pid, rec).catch(() => {});
+  }
+  ridCache = { keysRef: null, byK: new Map(), byRid: new Map() };
+  patchState({ cursor: 0, full: true, rk: null, skipped: false });
+  F.resumeFiles();
+}
+/** Keep the signed-in account's pwSalt / kdf (from a sign-in answer or GET /api/account) with its keys. */
+async function noteSalt(pwSalt, kdf) {
+  const keys = await getKeys();
+  if (!keys || (!pwSalt && !kdf)) return;
+  if ((pwSalt && keys.pwSalt !== pwSalt) || (kdf && keys.kdf !== kdf)) {
+    if (pwSalt) keys.pwSalt = pwSalt;
+    if (kdf) keys.kdf = kdf;
+    await C.saveKeys(keys).catch(() => {});
+  }
+}
+/** This device's keys can be used for a sign-in answer `r` of the same account (no restart may have replaced them). */
+function keysStillValid(have, r) {
+  if (!have || have.accountId !== r.accountId) return false;
+  if (r.kdf === undefined) return true;                // an older server: keys never change
+  if (r.kdf === 1) return have.kdf !== 2;              // still unswitched: the dataKey can't have changed
+  return have.kdf === 2 && have.pwSalt === r.pwSalt;  // switched: same password wrap as when these keys were stored
 }
 
 /** Before signing in to an account: leave the previous one's sync state behind (data stays). */
@@ -1414,9 +1531,7 @@ async function resetForAccount(accountId) {
     const local = new Set(getProfiles().map((p) => p.id));
     const kept = { ...Object.fromEntries(Object.entries(s.kept || {}).filter(([id]) => local.has(id))), ...pres.kept };
     writeState({ dev: s.dev || deviceId(), kept, keptDeletes: { ...(s.keptDeletes || {}), ...pres.keptDeletes } });
-    return;
   }
-  if (s.accountId && s.accountId === accountId) return; // same account again: carry on where it stopped
 }
 
 function startSession(r, username, { created = false, via = null } = {}) {
@@ -1424,13 +1539,11 @@ function startSession(r, username, { created = false, via = null } = {}) {
   const same = prev.accountId === r.accountId;
   patchState({
     accountId: r.accountId, username: r.username || username, token: r.token, sessionId: r.sessionId,
-    serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null,
-    via, // how this session started: 'google' for Google sign-in (1.23.1; also on sessions of the earlier, removed Google sign-in)
-    lockWith: null, lockGp: null, lockPrf: null, // what can unlock a locked sign-in (see unlock)
+    serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null, syncPause: null,
+    via, // how this session started: 'google', 'passkey', 'link', 'password', 'recovery', 'create'
+    lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    // The same account again (e.g. after the session ended): carry on where it stopped.
-    // A brand-new account is empty: nothing to download before profiles can be added.
-    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, skipped: false, behind: false }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, skipped: false, behind: false, approveOff: false }),
   });
   unlockedBy = null;
   epoch++;
@@ -1441,75 +1554,171 @@ function startSession(r, username, { created = false, via = null } = {}) {
 /** True when the signed-in account was made with an invite code (it never gets the owner's register key). */
 export const isInvitedAccount = () => !!readState().invited;
 
-/** Create an account. Returns { recovery } (the recovery key text, shown once). */
+// ---------- what a sign-in leaves for the Security update (SYNC.md › The one-time switch) ----------
+// In memory only: { accountId, via, kdf, hasData, hasPassword, passphrase, password (typed, kdf 1), wrappedPw,
+// prf: { id, out } (this sign-in's PRF output), link: { linkId, linkSecret }, recAuth (a kdf 2 recovery unlock) }.
+let signinCtx = null;
+function setCtx(accountId, r, extra = {}) {
+  signinCtx = { accountId, kdf: r.kdf ?? null, hasData: r.hasData !== false, hasPassword: r.hasPassword !== false, passphrase: !!r.passphrase, wrappedPw: r.wrappedPw || null, ...extra };
+}
+/** After a sign-in: what comes before the first download. { update: { restart, hasPassword } } on an unswitched account. */
+function updateAfterSignIn() {
+  const c = signinCtx;
+  if (!c || c.kdf !== 1 || c.accountId !== readState().accountId) return null;
+  return { restart: !c.hasData, hasPassword: c.hasPassword };
+}
+/** The sign-in context, for the Security update screen (null when it isn't this account's). */
+export function signinInfo() {
+  const c = signinCtx;
+  if (!c || c.accountId !== readState().accountId) return null;
+  return { via: c.via, kdf: c.kdf, hasData: c.hasData, hasPassword: c.hasPassword, typedPassword: !!c.password, prf: !!c.prf, link: !!c.link, recovered: !!c.recAuth };
+}
+// While a Security update / restart is being decided right after signing in, sync waits (memory only).
+let holdForUpdate = false;
+export function holdSync(on) { holdForUpdate = !!on; if (!on) scheduleSync(0); }
+async function afterLogin() {
+  const u = updateAfterSignIn();
+  if (u) { holdForUpdate = true; return { ok: false, pulled: false, update: u }; }
+  return firstSync();
+}
+
+/** A new recovery key: { text } (shown once; nothing is sent until it is used). */
+export function makeRecoveryKey() { const b = C.randomBytes(32); const text = C.formatRecovery(b); b.fill(0); return text; }
+async function recoveryWrap(text, dk) {
+  const bytes = C.parseRecovery(text);
+  if (!bytes) throw new Error('That doesn’t look like a recovery key (52 letters and digits).');
+  const recSalt = C.newSalt();
+  const { recAuth, recKek } = await C.fromRecoverySalt(recSalt, bytes);
+  const wrappedRec = await C.wrap(recKek, dk);
+  const back = await C.unwrap(recKek, wrappedRec);
+  if (!back || back.some((x, i) => x !== dk[i])) throw new Error('Couldn’t make the recovery key – try again.');
+  bytes.fill(0);
+  return { recAuth, wrappedRec, recSalt };
+}
+async function passwordWrap(password, dk) {
+  const pwSalt = C.newSalt();
+  const { authKey, kek } = await C.fromPasswordSalt(pwSalt, password);
+  const wrappedPw = await C.wrap(kek, dk);
+  const back = await C.unwrap(kek, wrappedPw);
+  if (!back || back.some((x, i) => x !== dk[i])) throw new Error('Couldn’t wrap your key – try again.');
+  return { pwSalt, newAuthKey: authKey, newWrappedPw: wrappedPw };
+}
+const createHeaders = (registerKey, inviteCode) => (inviteCode ? { 'X-Invite-Code': String(inviteCode).trim() } : { 'X-Register-Key': String(registerKey || '').trim() });
+function createError(e, inviteCode) {
+  if (e.status === 403) return inviteCode ? 'That invite code isn’t valid any more (it may have been used, revoked or expired). Ask for a new one.' : 'The register key doesn’t match the server’s.';
+  if (e.status === 409 && e.code === 'UPDATE_APP') return 'The server needs a newer app version. Reload the app.';
+  if (e.status === 409) return /Google/.test(e.message) ? 'This Google account already has an account here. Sign in with Google instead.' : 'That username is taken.';
+  if (/Account limit/.test(e.message)) return 'The server has its maximum number of accounts.';
+  return googleError(e);
+}
+
+/**
+ * Create an account. On a 1.8.0 server: random salts, no recovery key yet (it's offered after the passkey step,
+ * addRecoveryKey); returns { recovery: null }. On an older server: as before, the recovery key is made and returned.
+ */
 export async function createAccount({ username, password, registerKey, inviteCode = '' }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
   if (String(password).length < 10) throw new Error('The password needs at least 10 characters.');
-  const dataKey = C.randomBytes(32), rec = C.randomBytes(32);
-  const { authKey, kek } = await C.fromPassword(uname, password);
-  const { recAuth, recKek } = await C.fromRecovery(uname, rec);
-  const wrappedPw = await C.wrap(kek, dataKey), wrappedRec = await C.wrap(recKek, dataKey);
-  let r;
-  try {
-    r = await api('POST', '/api/account/create', { username: uname, authKey, wrappedPw, wrappedRec, recAuth, deviceName: deviceName() }, { headers: inviteCode ? { 'X-Invite-Code': String(inviteCode).trim() } : { 'X-Register-Key': String(registerKey || '').trim() } });
-  } catch (e) {
-    if (e.status === 403) throw new Error(inviteCode ? 'That invite code isn’t valid any more (it may have been used, revoked or expired). Ask for a new one.' : 'The register key doesn’t match the server’s.');
-    if (e.status === 409) throw new Error('That username is taken.');
-    if (/Account limit/.test(e.message)) throw new Error('The server has its maximum number of accounts.');
-    throw new Error(plainError(e));
+  let v2;
+  try { v2 = (await serverGen()) === 2; } catch (e) { throw new Error(plainError(e)); }
+  const dataKey = C.randomBytes(32);
+  let body, recText = null, pw;
+  if (v2) {
+    pw = await passwordWrap(password, dataKey);
+    body = { username: uname, authKey: pw.newAuthKey, wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, deviceName: deviceName() };
+  } else {
+    const rec = C.randomBytes(32);
+    const { authKey, kek } = await C.fromPassword(uname, password);
+    const { recAuth, recKek } = await C.fromRecovery(uname, rec);
+    pw = { newWrappedPw: await C.wrap(kek, dataKey), pwSalt: await C.legacySalt(uname) };
+    body = { username: uname, authKey, wrappedPw: pw.newWrappedPw, wrappedRec: await C.wrap(recKek, dataKey), recAuth, deviceName: deviceName() };
+    recText = C.formatRecovery(rec);
+    rec.fill(0);
   }
+  let r;
+  try { r = await api('POST', '/api/account/create', body, { headers: createHeaders(registerKey, inviteCode) }); } catch (e) { throw new Error(createError(e, inviteCode)); }
   await resetForAccount(r.accountId);
-  await storeKeys(r.accountId, dataKey, wrappedPw);
-  startSession(r, uname, { created: true });
+  await storeKeys(r.accountId, dataKey, { wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, kdf: v2 ? 2 : 1 });
+  startSession(r, uname, { created: true, via: 'create' });
+  signinCtx = null;
   // The register key just typed is this device's (and so the account's) reminders key, unless one is set.
   // An account made with an invite code never gets one: the owner's key is not shared.
   if (!inviteCode && !registerKeyMeta().key) setRegisterKey(registerKey);
-  const text = C.formatRecovery(rec);
-  rec.fill(0);
-  return { recovery: text };
+  return { recovery: recText };
 }
 
-/** Sign in with username + password. Downloads the account's profiles (onProgress gets counts). */
+/** Sign in with username + password. Resolves like firstSync, or { update } for an unswitched account. */
 export async function signIn({ username, password }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Wrong username or password');
-  const { authKey, kek } = await C.fromPassword(uname, password);
+  let lk;
+  try { lk = await lookupSalt(uname); } catch (e) { throw new Error(plainError(e)); }
+  const { authKey, kek } = await C.fromPasswordSalt(lk.salt, password);
   let r;
   try { r = await api('POST', '/api/account/login', { username: uname, authKey, deviceName: deviceName() }); } catch (e) {
-    throw new Error(e.status === 401 ? 'Wrong username or password' : plainError(e));
+    throw new SyncError(e.status, e.status === 401 ? 'Wrong username or password' : plainError(e), e.status === 401 ? 'WRONG_LOGIN' : null);
   }
   const dk = await C.unwrap(kek, r.wrappedPw);
   if (!dk) throw new Error('Couldn’t unlock your data with that password.');
   await resetForAccount(r.accountId);
-  await storeKeys(r.accountId, dk, r.wrappedPw);
-  startSession(r, uname);
-  return firstSync();
+  await storeKeys(r.accountId, dk, { wrappedPw: r.wrappedPw, pwSalt: r.pwSalt || lk.salt, kdf: r.kdf || 1 });
+  startSession(r, uname, { via: 'password' });
+  setCtx(r.accountId, r, { via: 'password', password: r.kdf === 1 ? String(password) : null });
+  return afterLogin();
 }
 
-/** Recovery key + new password (signs every other device out). */
-export async function recoverAccount({ username, recovery, newPassword }) {
-  const uname = C.normUsername(username);
-  const recBytes = C.parseRecovery(recovery);
-  if (!uname) throw new Error('Wrong username or recovery key');
+/**
+ * The recovery key against the account: recover/start with the legacy recAuth (L(typed name)) and, on a 1.8.0
+ * server, recAuth2 (from the looked-up recSalt). Returns { dk, kdf, proofs } or throws.
+ */
+async function recoveryStart(uname, text) {
+  const recBytes = C.parseRecovery(text);
   if (!recBytes) throw new Error('That doesn’t look like a recovery key (52 letters and digits).');
-  if (String(newPassword).length < 10) throw new Error('The new password needs at least 10 characters.');
-  const { recAuth, recKek } = await C.fromRecovery(uname, recBytes);
+  let lk;
+  try { lk = await lookupSalt(uname); } catch (e) { throw new Error(plainError(e)); }
+  const leg = await C.fromRecovery(uname, recBytes);
+  const proofs = { recAuth: leg.recAuth };
+  if (lk.recSalt) proofs.recAuth2 = (await C.fromRecoverySalt(lk.recSalt, recBytes)).recAuth;
   let start;
-  try { start = await api('POST', '/api/account/recover/start', { username: uname, recAuth }); } catch (e) {
+  try { start = await api('POST', '/api/account/recover/start', { username: uname, ...proofs }); } catch (e) {
     throw new Error(e.status === 401 ? 'Wrong username or recovery key' : plainError(e));
   }
+  const salt = typeof start.recSalt === 'string' ? start.recSalt : await C.legacySalt(uname);
+  const { recKek } = await C.fromRecoverySalt(salt, recBytes);
   const dk = await C.unwrap(recKek, start.wrappedRec);
   if (!dk) throw new Error('Couldn’t unlock your data with that recovery key.');
-  const { authKey: newAuthKey, kek } = await C.fromPassword(uname, newPassword);
-  const newWrappedPw = await C.wrap(kek, dk);
+  return { dk, kdf: start.kdf ?? null, proofs, recBytes };
+}
+
+/** Recovery key + new password (signs every other device out; on an unswitched account it is its Security update). */
+export async function recoverAccount({ username, recovery, newPassword }) {
+  const uname = C.normUsername(username);
+  if (!uname) throw new Error('Wrong username or recovery key');
+  if (String(newPassword).length < 10) throw new Error('The new password needs at least 10 characters.');
+  const { dk, kdf, proofs, recBytes } = await recoveryStart(uname, recovery);
+  let body, pwSalt, newWrappedPw;
+  if (kdf === null) {
+    const { authKey, kek } = await C.fromPassword(uname, newPassword);
+    newWrappedPw = await C.wrap(kek, dk);
+    pwSalt = await C.legacySalt(uname);
+    body = { username: uname, ...proofs, newAuthKey: authKey, newWrappedPw, deviceName: deviceName() };
+  } else {
+    const pw = await passwordWrap(newPassword, dk);
+    ({ pwSalt, newWrappedPw } = pw);
+    body = { username: uname, ...proofs, newAuthKey: pw.newAuthKey, newWrappedPw, pwSalt, deviceName: deviceName() };
+    // An unswitched account: the reset is its Security update; the recovery key just used is kept (re-wrapped).
+    if (kdf === 1) body.recovery = { mode: 'rewrap', ...(await recoveryWrap(C.formatRecovery(recBytes), dk)) };
+  }
+  recBytes.fill(0);
   let r;
-  try { r = await api('POST', '/api/account/recover/finish', { username: uname, recAuth, newAuthKey, newWrappedPw, deviceName: deviceName() }); } catch (e) {
+  try { r = await api('POST', '/api/account/recover/finish', body); } catch (e) {
     throw new Error(e.status === 401 ? 'Wrong username or recovery key' : plainError(e));
   }
   await resetForAccount(r.accountId);
-  await storeKeys(r.accountId, dk, newWrappedPw);
-  startSession(r, uname);
+  await storeKeys(r.accountId, dk, { wrappedPw: newWrappedPw, pwSalt: r.pwSalt || pwSalt, kdf: r.kdf || (kdf === null ? 1 : 2) });
+  startSession(r, uname, { via: 'recovery' });
+  signinCtx = null;
   const out = await firstSync();
   return { ...out, googleRemoved: !!r.googleRemoved }; // recovery also removes Google sign-in (a stolen session may have linked its own)
 }
@@ -1519,11 +1728,12 @@ export async function recoverAccount({ username, recovery, newPassword }) {
  * the download didn't finish (this device's profiles can't be added to the account until it has).
  */
 async function firstSync() {
+  holdForUpdate = false;
   const ok = await syncNow();
   const s = readState();
-  return { ok, pulled: !!s.pulled, error: ok && s.pulled ? null : lastError || s.error || (s.paused ? 'another device uses a newer app version' : 'the download didn’t finish') };
+  return { ok, pulled: !!s.pulled, error: ok && s.pulled ? null : lastError || s.error || (s.paused ? 'another device uses a newer app version' : s.syncPause ? 'sync is paused until the security update is done' : 'the download didn’t finish') };
 }
-/** Try the download again (Retry after a failed sign-in sync). */
+/** Try the download again (Retry after a failed sign-in sync; also after the Security update). */
 export const retryFirstSync = () => firstSync();
 
 // ---------- passkeys ----------
@@ -1542,10 +1752,17 @@ function credJSON(cred) {
 }
 const prfOut = (cred) => { try { const p = cred.getClientExtensionResults?.()?.prf; return p?.results?.first ? new Uint8Array(p.results.first) : null; } catch { return null; } };
 const prfEnabled = (cred) => { try { return !!cred.getClientExtensionResults?.()?.prf?.enabled; } catch { return false; } };
+/** The PRF salt for a new wrap on the signed-in account: random on kdf 2, none (legacy L(name)) on kdf 1. */
+async function prfWrapFor(prf, dk) {
+  const keys = await getKeys();
+  if (keys?.kdf === 2) { const prfSalt = C.newSalt(); return { wrappedPrf: await C.wrap(await C.fromPrfSalt(prfSalt, prf), dk), prfSalt }; }
+  return { wrappedPrf: await C.wrap(await C.fromPrf(readState().username, prf), dk) };
+}
+const prfKekOf = async (salt, uname, prf) => (salt ? C.fromPrfSalt(salt, prf) : C.fromPrf(uname, prf));
 
-let pendingUnlock = null; // { accountId, username, wrappedPw } after a passkey sign-in without PRF
+let pendingUnlock = null; // { accountId, username, wrappedPw, pwSalt, … } after a passkey or Google sign-in that couldn't unlock
 
-/** Sign in with a passkey. Resolves { ok } or { needsUnlock: true, username } (no PRF: ask for the password once). */
+/** Sign in with a passkey. Resolves { ok } / { update } or { needsUnlock: true, username } (no PRF: ask for the password once). */
 export async function passkeySignIn() {
   if (!passkeysSupported()) throw new Error('This browser doesn’t support passkeys.');
   let o;
@@ -1564,72 +1781,79 @@ export async function passkeySignIn() {
   }
   const uname = r.username;
   await resetForAccount(r.accountId);
-  // Already unlocked on this device (same account): nothing more to ask.
+  rememberDevicePasskey(r.accountId, cred.id);
   const have = await C.loadKeys();
   const prf = prfOut(cred);
   let dk = null;
-  if (prf && r.wrappedPrf) dk = await C.unwrap(await C.fromPrf(uname, prf), r.wrappedPrf);
-  if (dk) { await storeKeys(r.accountId, dk, r.wrappedPw); startSession(r, uname); unlockedBy = 'prf'; return firstSync(); }
-  if (have && have.accountId === r.accountId) { keysMem = have; startSession(r, uname); return firstSync(); }
-  pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw, wrappedGp: r.wrappedGp || null, credId: cred.id, prf };
-  startSession(r, uname);
-  patchState({ locked: true, lockWith: lockWithOf(r), lockGp: r.wrappedGp || null });
+  if (prf && r.wrappedPrf) dk = await C.unwrap(await prfKekOf(r.prfSalt, uname, prf), r.wrappedPrf);
+  const ctx = { via: 'passkey', prf: prf ? { id: cred.id, out: prf } : null };
+  if (dk) {
+    await storeKeys(r.accountId, dk, { wrappedPw: r.wrappedPw, pwSalt: r.pwSalt, kdf: r.kdf || 1 });
+    startSession(r, uname, { via: 'passkey' }); unlockedBy = 'prf';
+    setCtx(r.accountId, r, { ...ctx, prfUnlocked: true });
+    return afterLogin();
+  }
+  // Already unlocked on this device (same account, keys still the account's): nothing more to ask.
+  if (keysStillValid(have, r)) {
+    keysMem = have; startSession(r, uname, { via: 'passkey' }); await noteSalt(r.pwSalt, r.kdf);
+    setCtx(r.accountId, r, ctx);
+    return afterLogin();
+  }
+  pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw, pwSalt: r.pwSalt || null, kdf: r.kdf ?? null, wrappedGp: r.wrappedGp || null, credId: cred.id, prf, r };
+  startSession(r, uname, { via: 'passkey' });
+  patchState({ locked: true, lockWith: lockWithOf(r), lockGp: r.wrappedGp || null, lockPwSalt: r.pwSalt || null });
   changed();
   return { needsUnlock: true, username: uname };
 }
 
-/** What can unlock this sign-in: { pw, gp } (an account made with Google has no password until one is added). */
-const lockWithOf = (r) => ({ pw: r.hasPassword !== false, gp: !!r.wrappedGp, prf: !!(r.prfKeys && r.prfKeys.length) }); // (the password wrap itself is never sent to a Google sign-in; unlock fetches it with a short sign-in)
+/** What can unlock this sign-in: { pw, gp, prf } (an account made with Google may have no password yet). */
+const lockWithOf = (r) => ({ pw: r.hasPassword !== false, gp: !!r.wrappedGp, prf: !!(r.prfKeys && r.prfKeys.length) });
 
-/** Finish a passkey or Google sign-in with the password, the Google passphrase, or the recovery key. */
+/** Finish a passkey or Google sign-in with the password, the old Google passphrase, or the recovery key. */
 export async function unlock({ password = null, passphrase = null, recovery = null }) {
   const s = readState();
   const uname = s.username;
-  const mine = pendingUnlock?.accountId === s.accountId;
-  let dk = null, wrappedPw = mine ? pendingUnlock.wrappedPw : null;
-  const wrappedGp = (mine ? pendingUnlock.wrappedGp : null) || s.lockGp || null;
+  const mine = pendingUnlock?.accountId === s.accountId ? pendingUnlock : null;
+  let dk = null, wrappedPw = mine ? mine.wrappedPw : null, recAuth = null;
+  const pwSalt = mine?.pwSalt || s.lockPwSalt || null;
+  const wrappedGp = mine?.wrappedGp || s.lockGp || null;
   if (passphrase !== null) {
     if (!wrappedGp) throw new Error('Sign in with Google again to use your passphrase.');
     dk = await C.unwrap(await C.fromPassphrase(uname, passphrase), wrappedGp);
     if (!dk) throw new Error('Wrong passphrase');
   } else if (password !== null) {
-    if (!wrappedPw) {
-      // e.g. after a reload: fetch it with a short sign-in.
-      return relogin(password);
-    }
-    const { kek } = await C.fromPassword(uname, password);
+    if (!wrappedPw) return relogin(password); // e.g. after a reload: fetch it with a short sign-in
+    const { kek } = pwSalt ? await C.fromPasswordSalt(pwSalt, password) : await C.fromPassword(uname, password);
     dk = await C.unwrap(kek, wrappedPw);
     if (!dk) throw new Error('Wrong password');
   } else {
-    const recBytes = C.parseRecovery(recovery);
-    if (!recBytes) throw new Error('That doesn’t look like a recovery key (52 letters and digits).');
-    const { recAuth, recKek } = await C.fromRecovery(uname, recBytes);
-    let start;
-    try { start = await api('POST', '/api/account/recover/start', { username: uname, recAuth }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong recovery key' : plainError(e)); }
-    dk = await C.unwrap(recKek, start.wrappedRec);
-    if (!dk) throw new Error('Wrong recovery key');
+    const st = await recoveryStart(uname, recovery).catch((e) => { throw new Error(/username or recovery/.test(e.message) ? 'Wrong recovery key' : e.message); });
+    dk = st.dk;
+    st.recBytes.fill(0);
+    if (st.kdf === 2) recAuth = st.proofs.recAuth2;
   }
-  await storeKeys(s.accountId, dk, wrappedPw, wrappedGp);
-  // This passkey can unlock by itself next time, when it supports PRF.
+  const r = mine?.r || {};
+  await storeKeys(s.accountId, dk, { wrappedPw, wrappedGp, pwSalt: pwSalt || (mine?.kdf ? null : await C.legacySalt(uname)), kdf: mine?.kdf || 1 });
+  // This passkey can unlock by itself next time ("Set up passkey unlock on this device"; the first wrap needs no proof).
   const pu = pendingUnlock;
   pendingUnlock = null;
-  if (pu?.prf && pu.credId) { try { await authed('POST', '/api/passkey/prf', { id: pu.credId, wrappedPrf: await C.wrap(await C.fromPrf(uname, pu.prf), dk) }); } catch { /* optional */ } }
-  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null });
+  if (pu?.prf && pu.credId && pu.kdf !== 1) { try { await authed('POST', '/api/passkey/prf', { id: pu.credId, ...(await prfWrapFor(pu.prf, dk)) }); } catch { /* optional */ } }
+  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null });
+  setCtx(s.accountId, { ...r, wrappedPw }, { via: s.via, password: password !== null && mine?.kdf === 1 ? String(password) : null, prf: pu?.prf ? { id: pu.credId, out: pu.prf } : null, recAuth });
   changed();
-  const r = await firstSync();
-  return { ...r, recovered: recovery !== null && passphrase === null && password === null };
+  const out = await afterLogin();
+  return { ...out, recovered: recovery !== null, passphraseUsed: passphrase !== null };
 }
 
 /**
- * Unlock a Google sign-in on a new device with Face ID: a WebAuthn get with PRF, limited to the account's PRF
- * passkeys (allowCredentials), and the matching passkey's wrap is opened locally. Nothing is sent: the Google
- * sign-in already proved who it is, and the PRF output never leaves the device.
+ * Unlock a Google sign-in on a new device with a passkey: a WebAuthn get with PRF, limited to the account's PRF
+ * passkeys (allowCredentials), and the matching passkey's wrap is opened locally. Nothing is sent.
  */
-export const NO_PRF = 'This device couldn’t unlock your data with a passkey (it may need a newer system, such as iOS 18). Use your passphrase or recovery key.';
+export const NO_PRF = 'This device couldn’t unlock your data with a passkey (it may need a newer system, such as iOS 18). Use your password or recovery key.';
 export async function unlockWithPasskey() {
   const s = readState();
-  const mine = pendingUnlock?.accountId === s.accountId;
-  const prfKeys = (mine && pendingUnlock.prfKeys) || s.lockPrf || [];
+  const mine = pendingUnlock?.accountId === s.accountId ? pendingUnlock : null;
+  const prfKeys = mine?.prfKeys || s.lockPrf || [];
   if (!prfKeys.length || !passkeysSupported()) throw new Error(NO_PRF);
   let cred;
   try {
@@ -1637,40 +1861,59 @@ export async function unlockWithPasskey() {
       challenge: C.randomBytes(32), allowCredentials: prfKeys.map((k) => ({ type: 'public-key', id: C.unb64u(k.id) })),
       userVerification: 'required', timeout: 120000, extensions: { prf: { eval: { first: C.PRF_INPUT } } },
     } });
-  } catch (e) { throw new Error(e?.name === 'NotAllowedError' ? 'That was cancelled, or this device has no passkey for your account. Try again, or use your passphrase.' : 'Couldn’t use a passkey here.'); }
+  } catch (e) { throw new Error(e?.name === 'NotAllowedError' ? 'That was cancelled, or this device has no passkey for your account. Try again, or use your password.' : 'Couldn’t use a passkey here.'); }
   const prf = cred && prfOut(cred);
   if (!prf) throw new Error(NO_PRF);
   const k = prfKeys.find((x) => x.id === cred.id);
-  const dk = k ? await C.unwrap(await C.fromPrf(s.username, prf), k.wrappedPrf) : null;
-  if (!dk) throw new Error('That passkey can’t unlock your data. Use your passphrase or recovery key.');
-  const wrappedGp = (mine ? pendingUnlock.wrappedGp : null) || s.lockGp || null;
-  await storeKeys(s.accountId, dk, mine ? pendingUnlock.wrappedPw : null, wrappedGp);
+  const dk = k ? await C.unwrap(await prfKekOf(k.prfSalt, s.username, prf), k.wrappedPrf) : null;
+  if (!dk) throw new Error('That passkey can’t unlock your data. Use your password or recovery key.');
+  rememberDevicePasskey(s.accountId, cred.id);
+  await storeKeys(s.accountId, dk, { wrappedPw: mine?.wrappedPw || null, wrappedGp: mine?.wrappedGp || s.lockGp || null, pwSalt: mine?.pwSalt || s.lockPwSalt || null, kdf: mine?.kdf || 1 });
+  const r = mine?.r || {};
   pendingUnlock = null;
-  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null });
+  patchState({ locked: false, lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null });
   unlockedBy = 'prf';
+  setCtx(s.accountId, r, { via: s.via, prf: { id: cred.id, out: prf } });
   changed();
-  return firstSync();
+  return afterLogin();
 }
 async function relogin(password) {
   const s = readState();
-  const { authKey, kek } = await C.fromPassword(s.username, password);
+  let lk;
+  try { lk = s.lockPwSalt ? { salt: s.lockPwSalt } : await lookupSalt(s.username); } catch (e) { throw new Error(plainError(e)); }
+  const { authKey, kek } = await C.fromPasswordSalt(lk.salt, password);
   let r;
   try { r = await api('POST', '/api/account/login', { username: s.username, authKey, deviceName: deviceName() }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong password' : plainError(e)); }
   const dk = await C.unwrap(kek, r.wrappedPw);
   if (!dk || r.accountId !== s.accountId) throw new Error('Wrong password');
   // Keep the new session, end the passkey one.
   const old = s.token;
-  await storeKeys(r.accountId, dk, r.wrappedPw);
-  startSession(r, s.username);
+  await storeKeys(r.accountId, dk, { wrappedPw: r.wrappedPw, pwSalt: r.pwSalt || lk.salt, kdf: r.kdf || 1 });
+  startSession(r, s.username, { via: s.via || 'password' });
   api('POST', '/api/account/logout', {}, { token: old }).catch(() => {});
-  return firstSync();
+  setCtx(r.accountId, r, { via: 'password', password: r.kdf === 1 ? String(password) : null });
+  return afterLogin();
 }
+
+/** The signed-in account's password salt: kept with the keys, else GET /api/account, else L(name) (older server). */
+async function currentPwSalt() {
+  const keys = await getKeys();
+  if (keys?.pwSalt) return keys.pwSalt;
+  try {
+    const r = await authed('GET', '/api/account');
+    if (typeof r.pwSalt === 'string') { await noteSalt(r.pwSalt, r.kdf); return r.pwSalt; }
+  } catch (e) { if (e.status === 0) throw new Error(plainError(e)); }
+  return C.legacySalt(readState().username);
+}
+/** The password's authKey for a proof (rename, delete, recovery key, …). */
+async function authKeyOf(password) { return (await C.fromPasswordSalt(await currentPwSalt(), password)).authKey; }
 
 /** The dataKey for wrapping (adding a passkey / changing the password), checked against this device's keys. */
 async function dataKeyFromPassword(password) {
   const s = readState();
   const keys = await getKeys();
-  const { authKey, kek } = await C.fromPassword(s.username, password);
+  const salt = await currentPwSalt();
+  const { authKey, kek } = await C.fromPasswordSalt(salt, password);
   let dk = keys?.wrappedPw ? await C.unwrap(kek, keys.wrappedPw) : null;
   if (!dk) {
     // The password may have been changed on another device: get the current wrap with a short sign-in.
@@ -1681,17 +1924,14 @@ async function dataKeyFromPassword(password) {
     if (!dk) throw new Error('Wrong password');
     if (keys) { keys.wrappedPw = r.wrappedPw; await C.saveKeys(keys).catch(() => {}); }
   }
-  if (keys) {
-    const { macKey } = await C.dataKeys(dk);
-    if ((await C.keyCheck(macKey)) !== keys.check) throw new Error('That password unlocks a different key than this device uses.');
-  }
+  if (keys && !(await checkMatches(dk, keys))) throw new Error('That password unlocks a different key than this device uses.');
   return { dk, authKey };
 }
 
-/** Add a passkey for this account. password: needed only when the key isn't in memory (for PRF). */
+/** Add a passkey for this account. unlockWith: needed only when the key isn't on hand (for PRF). */
 export async function addPasskey({ name = deviceName(), password = null, unlockWith = null } = {}) {
   if (!passkeysSupported()) throw new Error('This browser doesn’t support passkeys.');
-  let dk = flowKey || (await setupKey());
+  let dk = await keyOnHand();
   if (!dk && password) dk = (await dataKeyFromPassword(password)).dk;
   if (!dk && unlockWith && Object.values(unlockWith).some(Boolean)) dk = await verifiedDataKey(unlockWith);
   let o;
@@ -1708,21 +1948,22 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
     if (e?.name === 'InvalidStateError') throw new Error('This device already has a passkey for your account.');
     throw new Error(e?.name === 'NotAllowedError' ? 'Adding the passkey was cancelled.' : 'Couldn’t create a passkey here.');
   }
-  const uname = readState().username;
   let prf = prfOut(cred);
-  let wrappedPrf = prf && dk ? await C.wrap(await C.fromPrf(uname, prf), dk) : undefined;
+  let wrap = prf && dk ? await prfWrapFor(prf, dk) : null;
   let r;
   const regBody = { challengeId: o.challengeId, credential: credJSON(cred), name: String(name).slice(0, 60) };
   // The server accepts a passkey with an unlock wrap only on a young session (or with a proof). Otherwise register it
-  // plain and attach the first wrap right after (the server allows a first wrap on its own), see below.
+  // plain and attach the first wrap right after (the server allows a first wrap on its own).
   let lateWrap = null;
-  try { r = await authed('POST', '/api/passkey/register', { ...regBody, ...(wrappedPrf ? { wrappedPrf } : {}) }); } catch (e) {
-    if (e.status !== 403 || !wrappedPrf) throw new Error(plainError(e));
-    lateWrap = wrappedPrf; wrappedPrf = undefined;
+  try { r = await authed('POST', '/api/passkey/register', { ...regBody, ...(wrap || {}) }); } catch (e) {
+    if (e.status !== 403 || !wrap) throw new Error(plainError(e));
+    lateWrap = wrap; wrap = null;
     try { r = await authed('POST', '/api/passkey/register', regBody); } catch (e2) { throw new Error(plainError(e2)); }
   }
-  let usesPrf = !!wrappedPrf;
-  if (lateWrap) { try { await authed('POST', '/api/passkey/prf', { id: r.id || cred.id, wrappedPrf: lateWrap }); usesPrf = true; } catch { /* the password / passphrase unlocks new devices instead */ } }
+  const id = r.id || cred.id;
+  rememberDevicePasskey(readState().accountId, id);
+  let usesPrf = !!wrap;
+  if (lateWrap) { try { await authed('POST', '/api/passkey/prf', { id, ...lateWrap }); usesPrf = true; } catch { /* the password unlocks new devices instead */ } }
   // Some authenticators only give PRF output when signing in: ask once more to set it up.
   if (!usesPrf && dk && prfEnabled(cred)) {
     try {
@@ -1731,16 +1972,38 @@ export async function addPasskey({ name = deviceName(), password = null, unlockW
         extensions: { prf: { eval: { first: C.PRF_INPUT } } },
       } });
       prf = a && prfOut(a);
-      if (prf) { await authed('POST', '/api/passkey/prf', { id: r.id || cred.id, wrappedPrf: await C.wrap(await C.fromPrf(uname, prf), dk) }); usesPrf = true; }
+      if (prf) { await authed('POST', '/api/passkey/prf', { id, ...(await prfWrapFor(prf, dk)) }); usesPrf = true; }
     } catch { /* fine: the password unlocks new devices instead */ }
   }
-  // Face ID now unlocks the account on new devices: the unlock setup is done (only once the server has the wrap).
   if (usesPrf) await finishSetup();
   return { ok: true, prf: usesPrf };
 }
-/** Remove a passkey. The last way to unlock besides the recovery key needs recoveryOnly (after a warning). */
+/**
+ * "Set up passkey unlock on this device" for a passkey that signs in only (its PRF wrap was cleared by the Security
+ * update, or it never had one): one tap, then the first wrap (needs no proof).
+ */
+export async function setupPasskeyUnlock(id, unlockWith = {}) {
+  const dk = (await keyOnHand()) || (await verifiedDataKey(unlockWith));
+  const prf = await tapPasskeyPrf([id]);
+  if (!prf) throw new Error(NO_PRF);
+  try { await authed('POST', '/api/passkey/prf', { id: prf.id, ...(await prfWrapFor(prf.out, dk)) }); } catch (e) { throw new Error(plainError(e)); }
+  await finishSetup();
+}
+/** One WebAuthn get with PRF, limited to these passkeys. { id, out } or null (no PRF here). Throws when cancelled. */
+export async function tapPasskeyPrf(ids) {
+  if (!passkeysSupported() || !ids.length) return null;
+  let cred;
+  try {
+    cred = await navigator.credentials.get({ publicKey: {
+      challenge: C.randomBytes(32), allowCredentials: ids.map((id) => ({ type: 'public-key', id: C.unb64u(id) })),
+      userVerification: 'required', timeout: 120000, extensions: { prf: { eval: { first: C.PRF_INPUT } } },
+    } });
+  } catch (e) { throw new Error(e?.name === 'NotAllowedError' ? 'That was cancelled.' : 'Couldn’t use a passkey here.'); }
+  const out = cred && prfOut(cred);
+  return out ? { id: cred.id, out } : null;
+}
+/** Remove a passkey. A legacy password-less account's last unlock besides the recovery key needs recoveryOnly (after a warning). */
 export async function removePasskey(id, { recoveryOnly = false, password = null, google = null } = {}) {
-  // A passkey that unlocks the data needs a proof (a session under 15 minutes needs none): the password, or a fresh Google sign-in.
   try { await authed('DELETE', '/api/passkey/' + encodeURIComponent(id) + (recoveryOnly ? '?recoveryOnly=1' : ''), await proofFor({ password }, google)); } catch (e) {
     if (e.status === 409) throw new SyncError(409, 'This passkey is the last way to unlock your data besides your recovery key.', 'LAST_UNLOCK');
     if (e.status === 403) throw new SyncError(403, google ? 'That Google account isn’t linked to this account.' : password ? 'Wrong password' : 'Confirm it’s you first.', 'NEED_PROOF');
@@ -1748,112 +2011,102 @@ export async function removePasskey(id, { recoveryOnly = false, password = null,
   }
 }
 
-// ---------- Google sign-in (SYNC.md › Google sign-in) ----------
-// Google proves who the person is; the data key stays end-to-end encrypted: on a new device it is unwrapped
-// with the passphrase (wrappedGp), or the recovery key. The server never holds anything that can decrypt.
+// ---------- Google sign-in (SYNC.md › Google sign-in; Password for all) ----------
+// Google proves who the person is; the data key stays end-to-end encrypted: on a new device it is unwrapped with a
+// passkey, the password, approval from another device, or the recovery key. The server never holds anything that can decrypt.
 export const GOOGLE_NO_ACCOUNT = 'Couldn’t sign in with that Google account. If it isn’t linked yet, sign in with your username and password, then add Google sign-in in Settings › Account.';
-export const PASSPHRASE_MIN = 10;
 function googleError(e) {
-  if (e?.status === 400 && /challenge/i.test(e.message)) return 'Google sign-in took too long – try again.';
+  if (e?.status === 400 && /challenge|ticket/i.test(e.message)) return 'Google sign-in took too long – try again.';
   return plainError(e);
 }
 /** A single-use challenge for the next Google button: { challengeId, nonce, clientId }. */
 export function googleOptions() { return api('POST', '/api/google/options', {}); }
 
-/** Sign in with a Google ID token. Resolves like passkeySignIn: { ok, … } or { needsUnlock: true, username, google: true }. */
+/**
+ * Sign in with a Google ID token. Resolves like passkeySignIn. A valid token with no account linked throws a SyncError
+ * with code GOOGLE_NOT_LINKED and `.signupTicket` (the Create account sheet attaches Google with it).
+ */
 export async function googleSignIn({ challengeId, idToken }) {
   let r;
   try { r = await api('POST', '/api/google/login', { challengeId, idToken, deviceName: deviceName() }); } catch (e) {
+    if (e.status === 404 && e.code === 'GOOGLE_NOT_LINKED' && typeof e.data?.signupTicket === 'string') {
+      const x = new SyncError(404, 'No account is linked to this Google account yet.', 'GOOGLE_NOT_LINKED');
+      x.signupTicket = e.data.signupTicket;
+      throw x;
+    }
     throw new Error(e.status === 401 ? GOOGLE_NO_ACCOUNT : googleError(e));
   }
   const uname = r.username;
   await resetForAccount(r.accountId);
-  // An account made here whose create answer never arrived (or whose keys weren't saved): adopt its pending setup.
+  // An account made here (1.25–1.32) whose create answer never arrived: adopt its pending setup.
   const adopted = await adoptPendingSetup(r, uname);
   if (adopted) return adopted;
-  // A device that already has this account's keys needs no passphrase.
   const have = await C.loadKeys();
-  if (have && have.accountId === r.accountId) {
+  if (keysStillValid(have, r)) {
     if (r.wrappedGp && have.wrappedGp !== r.wrappedGp) { have.wrappedGp = r.wrappedGp; await C.saveKeys(have).catch(() => {}); }
-    keysMem = have; startSession(r, uname, { via: 'google' }); return firstSync();
+    keysMem = have; startSession(r, uname, { via: 'google' }); await noteSalt(r.pwSalt, r.kdf);
+    setCtx(r.accountId, r, { via: 'google' });
+    return afterLogin();
   }
-  // A new device: Face ID first (the account's PRF passkeys), then the passphrase, the password, the recovery key.
+  // A new device: a passkey first (the account's PRF passkeys), then the password, approval, the recovery key.
   const prfKeys = Array.isArray(r.prfKeys) ? r.prfKeys.filter((k) => k && typeof k.id === 'string' && typeof k.wrappedPrf === 'string') : [];
-  pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw || null, wrappedGp: r.wrappedGp || null, google: true, prfKeys };
+  pendingUnlock = { accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw || null, pwSalt: r.pwSalt || null, kdf: r.kdf ?? null, wrappedGp: r.wrappedGp || null, google: true, prfKeys, r };
   startSession(r, uname, { via: 'google' });
-  patchState({ locked: true, lockWith: lockWithOf({ ...r, prfKeys }), lockGp: r.wrappedGp || null, lockPrf: prfKeys.length ? prfKeys : null });
+  patchState({ locked: true, lockWith: lockWithOf({ ...r, prfKeys }), lockGp: r.wrappedGp || null, lockPrf: prfKeys.length ? prfKeys : null, lockPwSalt: r.pwSalt || null });
   changed();
   return { needsUnlock: true, username: uname, google: true, faceId: prfKeys.length > 0 && passkeysSupported() };
 }
 
-/** Resume a Face ID-first sign-up that didn't finish here (see PENDING_KEY): { ok, resumed, recovery, setup } or null. */
+/** Resume a Face ID-first sign-up from 1.25–1.32 that didn't finish here: { ok, resumed, recovery, setup } or null. */
 async function adoptPendingSetup(r, uname) {
   const pend = await loadPending();
   if (!pend || pend.username !== C.normUsername(r.username || uname)) return null;
   if (!(Date.now() - pend.createdAt < SETUP_TTL)) { await clearPending(); return null; }
-  // Only an account that still has no way to unlock besides the recovery key.
   if (r.hasPassword !== false || r.wrappedGp || (Array.isArray(r.prfKeys) && r.prfKeys.length)) return null;
   const dk = await C.unwrap(pend.kek, pend.wrap).catch(() => null);
   const rec = await C.unwrap(pend.kek, pend.wrapRec).catch(() => null);
   if (!dk || !rec) return null;
   const { macKey } = await C.dataKeys(dk);
   if ((await C.keyCheck(macKey)) !== pend.check) return null;
-  await storeKeys(r.accountId, dk, null, null);
+  await storeKeys(r.accountId, dk, { pwSalt: r.pwSalt, kdf: r.kdf || 1 });
   startSession(r, r.username || uname, { created: true, via: 'google' });
   await holdSetupKey(dk, pend.createdAt);
+  setCtx(r.accountId, r, { via: 'google' });
   const text = C.formatRecovery(rec);
   rec.fill(0);
   return { ok: true, resumed: true, recovery: text, setup: true };
 }
 
 /**
- * Create an account with Google (no password until one is added). With a passphrase, as before; with
- * passphrase null (Face ID first) the account starts with only the recovery wrap and this device holds the
- * unlock setup until Face ID or a passphrase is attached (see holdSetupKey). Returns { recovery, setup }.
+ * Create an account with Google attached (1.8.0 servers): a password too (Google and the password are equal ways in).
+ * Google is proven by a fresh token ({ challengeId, idToken }) or the ticket an unlinked Google sign-in got.
  */
-export async function createAccountWithGoogle({ challengeId, idToken, username, passphrase = null, registerKey = '', inviteCode = '' }) {
+export async function createAccountWithGoogle({ challengeId = null, idToken = null, signupTicket = null, username, password, registerKey = '', inviteCode = '' }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
-  if (passphrase !== null && String(passphrase).length < PASSPHRASE_MIN) throw new Error(`The passphrase needs at least ${PASSPHRASE_MIN} characters.`);
-  const dataKey = C.randomBytes(32), rec = C.randomBytes(32);
-  const { recAuth, recKek } = await C.fromRecovery(uname, rec);
-  const wrappedGp = passphrase !== null ? await C.wrap(await C.fromPassphrase(uname, passphrase), dataKey) : null;
-  const wrappedRec = await C.wrap(recKek, dataKey);
-  if (passphrase === null) {
-    // Face ID first: keep the way in on this device before the account exists on the server.
-    const { macKey } = await C.dataKeys(dataKey);
-    const sw = await setupWrapOf(dataKey);
-    try { await savePending({ username: uname, check: await C.keyCheck(macKey), kek: sw.kek, wrap: sw.wrap, wrapRec: await C.wrap(sw.kek, rec), createdAt: Date.now() }); } catch { throw new Error('This device can’t save its setup (is storage full or blocked?). Nothing was created.'); }
-  }
+  if (String(password).length < 10) throw new Error('The password needs at least 10 characters.');
+  const dataKey = C.randomBytes(32);
+  const pw = await passwordWrap(password, dataKey);
+  const g = signupTicket ? { signupTicket } : { challengeId, idToken };
   let r;
-  try {
-    r = await api('POST', '/api/google/create', { challengeId, idToken, username: uname, ...(wrappedGp ? { wrappedGp } : {}), wrappedRec, recAuth, deviceName: deviceName() }, { headers: inviteCode ? { 'X-Invite-Code': String(inviteCode).trim() } : { 'X-Register-Key': String(registerKey || '').trim() } });
-  } catch (e) {
-    // An answer from the server that says "no" means nothing was created; a lost answer (no status, 5xx) keeps the pending setup.
-    if (e.status >= 400 && e.status < 500) await clearPending();
-    if (e.status === 403) throw new Error(inviteCode ? 'That invite code isn’t valid any more (it may have been used, revoked or expired). Ask for a new one.' : 'The register key doesn’t match the server’s.');
-    if (e.status === 409) throw new Error(/Google/.test(e.message) ? 'This Google account already has an account here. Sign in with Google instead.' : 'That username is taken.');
-    if (/Account limit/.test(e.message)) throw new Error('The server has its maximum number of accounts.');
-    throw new Error(googleError(e));
+  try { r = await api('POST', '/api/google/create', { ...g, username: uname, authKey: pw.newAuthKey, wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, deviceName: deviceName() }, { headers: createHeaders(registerKey, inviteCode) }); } catch (e) {
+    throw new Error(createError(e, inviteCode));
   }
   await resetForAccount(r.accountId);
-  await storeKeys(r.accountId, dataKey, null, wrappedGp);
+  await storeKeys(r.accountId, dataKey, { wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, kdf: 2 });
   startSession(r, uname, { created: true, via: 'google' });
-  if (!wrappedGp) await holdSetupKey(dataKey);
+  signinCtx = null;
   if (!inviteCode && registerKey && !registerKeyMeta().key) setRegisterKey(registerKey);
-  const text = C.formatRecovery(rec);
-  rec.fill(0);
-  return { recovery: text, setup: !wrappedGp };
+  return { recovery: null };
 }
 
 /**
  * This account's dataKey for wrapping it again, checked against this device's keys (`check`), so a wrong key can
- * never be wrapped into the account. From memory (just signed in), the password, the passphrase or the recovery key.
+ * never be wrapped into the account. From what's on hand, the password, the old passphrase or the recovery key.
  */
 async function verifiedDataKey({ password = null, passphrase = null, recovery = null } = {}) {
-  if (flowKey) return flowKey;
-  const sk = await setupKey();
-  if (sk) return sk;
+  const onHand = await keyOnHand();
+  if (onHand) return onHand;
   if (password) return (await dataKeyFromPassword(password)).dk;
   const s = readState();
   const keys = await getKeys();
@@ -1864,36 +2117,27 @@ async function verifiedDataKey({ password = null, passphrase = null, recovery = 
     dk = await C.unwrap(await C.fromPassphrase(s.username, passphrase), keys.wrappedGp);
     if (!dk) throw new Error('Wrong passphrase');
   } else if (recovery) {
-    const recBytes = C.parseRecovery(recovery);
-    if (!recBytes) throw new Error('That doesn’t look like a recovery key (52 letters and digits).');
-    const { recAuth, recKek } = await C.fromRecovery(s.username, recBytes);
-    let start;
-    try { start = await api('POST', '/api/account/recover/start', { username: s.username, recAuth }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong recovery key' : plainError(e)); }
-    dk = await C.unwrap(recKek, start.wrappedRec);
-    if (!dk) throw new Error('Wrong recovery key');
-  } else throw new Error('Enter your password, passphrase or recovery key.');
-  const { macKey } = await C.dataKeys(dk);
-  if ((await C.keyCheck(macKey)) !== keys.check) throw new Error('That unlocks a different key than this device uses.');
+    const st = await recoveryStart(s.username, recovery).catch((e) => { throw new Error(/username or recovery/.test(e.message) ? 'Wrong recovery key' : e.message); });
+    st.recBytes.fill(0);
+    dk = st.dk;
+  } else throw new Error('Enter your password or recovery key.');
+  if (!(await checkMatches(dk, keys))) throw new Error('That unlocks a different key than this device uses.');
   return dk;
 }
-/** True when adding Google / a password needs no password or recovery key right now (just signed in). */
+/** True when nothing secret needs typing to wrap the data key right now (it is on hand). */
 export const canWrapWithoutSecret = () => !!flowKey;
-/** Can this device check a passphrase locally (it knows the passphrase wrap)? */
+/** Can this device check a passphrase locally (it knows the old passphrase wrap)? */
 export async function knowsPassphraseWrap() { return !!(await getKeys())?.wrappedGp; }
 
-async function wrapPassphrase(passphrase, unlockWith) {
-  if (String(passphrase).length < PASSPHRASE_MIN) throw new Error(`The passphrase needs at least ${PASSPHRASE_MIN} characters.`);
-  const dk = await verifiedDataKey(unlockWith);
-  return C.wrap(await C.fromPassphrase(readState().username, passphrase), dk);
-}
 async function saveWrap(field, value) {
   const keys = await getKeys();
-  if (keys) { keys[field] = value; await C.saveKeys(keys).catch(() => {}); }
+  if (keys) { if (value === undefined) delete keys[field]; else keys[field] = value; await C.saveKeys(keys).catch(() => {}); }
 }
 
 /**
- * What proves this is the account's owner for link / passphrase / unlink: nothing in the 15 minutes after signing in
- * (the server skips it for a young session), else the password's authKey, or for an account without a password a fresh Google token.
+ * What proves this is the account's owner (link Google / unlink / passkey removal): nothing in the 15 minutes after
+ * signing in (the server skips it for a young session), else the password's authKey, or for an account without a
+ * password a fresh Google token.
  */
 async function proofFor({ password = null } = {}, google = null) {
   if (google) return { google: { challengeId: google.challengeId, idToken: google.idToken } };
@@ -1901,53 +2145,332 @@ async function proofFor({ password = null } = {}, google = null) {
   return {};
 }
 
-/** Settings › Add Google sign-in: link the Google account of the token and its passphrase wrap. */
-export async function linkGoogle({ challengeId, idToken, passphrase, unlockWith = {} }) {
-  const wrappedGp = await wrapPassphrase(passphrase, unlockWith);
-  try { await authed('POST', '/api/google/link', { challengeId, idToken, wrappedGp, ...(await proofFor(unlockWith)) }); } catch (e) {
-    if (e.status === 409) throw new Error(/Another Google/.test(e.message) ? 'Another Google account is linked. Remove it first.' : 'That Google account is already linked to another account.');
-    if (e.status === 403) throw new Error('Google sign-in didn’t work – try again.');
+/** Settings › Sign-in methods › Google › Connect: continue with Google only (the password stays the way to unlock). */
+export async function linkGoogle({ challengeId, idToken, password = null }) {
+  try { await authed('POST', '/api/google/link', { challengeId, idToken, ...(await proofFor({ password })) }); } catch (e) {
+    if (e.status === 409) throw new Error(/Another Google/.test(e.message) ? 'Another Google account is linked. Disconnect it first.' : 'That Google account is already linked to another account.');
+    if (e.status === 403) throw new SyncError(403, /password/i.test(e.message) ? 'Confirm with your password first.' : 'Google sign-in didn’t work – try again.', /password/i.test(e.message) ? 'NEED_PROOF' : null);
     throw new Error(googleError(e));
   }
-  await saveWrap('wrappedGp', wrappedGp);
 }
-/** A new passphrase (Google stays linked). */
-export async function setGooglePassphrase({ passphrase, unlockWith = {}, google = null }) {
-  const wrappedGp = await wrapPassphrase(passphrase, unlockWith);
-  try { await authed('POST', '/api/google/passphrase', { wrappedGp, ...(await proofFor(unlockWith, google)) }); } catch (e) {
-    if (e.status === 403) throw new Error(google ? 'That Google account isn’t linked to this account.' : 'Confirm it’s you first.');
-    throw new Error(plainError(e));
-  }
-  await saveWrap('wrappedGp', wrappedGp);
-  await finishSetup();
-}
-/** Remove the passphrase (Google stays). The server refuses unless a Face ID passkey (or a password) can unlock. */
-export async function removePassphrase({ password = null, google = null } = {}) {
-  try { await authed('DELETE', '/api/google/passphrase', await proofFor({ password }, google)); } catch (e) {
-    if (e.status === 409) throw new Error('Turn on Face ID sign-in first: without a passphrase, it’s how a new device unlocks your data.');
-    if (e.status === 403) throw google || password ? new Error(google ? 'That Google account isn’t linked to this account.' : 'Wrong password') : new SyncError(403, 'Confirm it’s you first.', 'NEED_PROOF');
-    if (e.status === 404) { await saveWrap('wrappedGp', undefined); return; }
-    throw new Error(plainError(e));
-  }
-  await saveWrap('wrappedGp', undefined);
-}
-/** Remove Google sign-in (refused while the account has no password). */
+/** Disconnect Google (refused while the account has no password). */
 export async function unlinkGoogle({ password = null } = {}) {
   try { await authed('DELETE', '/api/google', await proofFor({ password })); } catch (e) {
-    throw new Error(e.status === 409 ? 'Add a password first: without Google, it’s how you sign in.' : plainError(e));
+    if (e.status === 403) throw new SyncError(403, password ? 'Wrong password' : 'Confirm it’s you first.', 'NEED_PROOF');
+    throw new Error(e.status === 409 ? 'Choose a password first: without Google, it’s how you sign in.' : plainError(e));
   }
   await saveWrap('wrappedGp', undefined);
 }
-/** Add a password to an account made with Google (confirmed with a fresh Google sign-in). */
-export async function addPassword({ next, google, unlockWith = {} }) {
-  if (String(next).length < 10) throw new Error('The password needs at least 10 characters.');
-  const dk = await verifiedDataKey(unlockWith);
-  const n = await C.fromPassword(readState().username, next);
-  const newWrappedPw = await C.wrap(n.kek, dk);
-  try { await authed('POST', '/api/account/password', { newAuthKey: n.authKey, newWrappedPw, google: { challengeId: google.challengeId, idToken: google.idToken } }); } catch (e) {
-    throw new Error(e.status === 403 ? 'That Google account isn’t linked to this account.' : googleError(e));
+
+// ---------- the Security update (SYNC.md › The one-time switch) ----------
+/** Tell the server the Security update / Choose a password was shown (starts the 7-day "Not now" once). */
+export async function updateShown() {
+  try { return await authed('POST', '/api/account/kdf/shown', {}); } catch { return null; }
+}
+/**
+ * Run the Security update (switch) or the empty-account restart in one request. Collected first by the UI:
+ * password (the current one, typed now or at sign-in) or newPassword (a password-less account, a forgotten password
+ * after approval / a PRF passkey); recovery { mode: 'rewrap' | 'new' | 'none', text }; prfs: [{ id, out }] PRF outputs
+ * to re-make wraps for (this sign-in's is added automatically); google: a fresh Google token (password-less proof).
+ */
+export async function securityUpdate({ restart = false, password = null, newPassword = null, recovery = { mode: 'none' }, prfs = [], google = null } = {}) {
+  const s = readState();
+  const keys = await getKeys();
+  if (!keys) throw new Error('This device can’t unlock your data yet.');
+  const ctx = signinCtx && signinCtx.accountId === s.accountId ? signinCtx : null;
+  const current = password ?? ctx?.password ?? null;
+  const pwText = newPassword ?? current;
+  if (!pwText) throw new Error('Enter your password.');
+  if (newPassword !== null && String(newPassword).length < 10) throw new Error('The password needs at least 10 characters.');
+  // The dataKey: the account's (switch), or a brand-new one (restart).
+  let dk;
+  if (restart) dk = C.randomBytes(32);
+  else {
+    dk = await keyOnHand();
+    if (!dk && current) {
+      dk = await legacyKeyFromPassword(current, ctx);
+    }
+    if (!dk) throw new Error('This device can’t unlock your data yet. Sign in again.');
   }
-  await saveWrap('wrappedPw', newWrappedPw);
+  // The proof: the current password (legacy authKey) keeps sessions; otherwise a reset.
+  let proof;
+  if (current && newPassword === null) proof = { authKey: (await C.fromPassword(s.username, current)).authKey };
+  else if (ctx?.link) proof = { linkId: ctx.link.linkId, linkSecret: ctx.link.linkSecret };
+  else if (google) proof = { google: { challengeId: google.challengeId, idToken: google.idToken } };
+  else if (ctx?.prfUnlocked) proof = { prf: true };
+  else proof = { fresh: true };
+  const pw = await passwordWrap(pwText, dk);
+  const rec = recovery?.mode === 'rewrap' || recovery?.mode === 'new' ? await recoveryWrap(recovery.text, dk) : null;
+  const recBody = { mode: rec ? recovery.mode : 'none', ...(rec || {}) };
+  if (recovery?.mode === 'rewrap') {
+    const b = C.parseRecovery(recovery.text);
+    recBody.oldRecAuth = (await C.fromRecovery(s.username, b)).recAuth;
+    b.fill(0);
+  }
+  const outs = [...(ctx?.prf ? [ctx.prf] : []), ...prfs].filter((p, i, a) => p && a.findIndex((q) => q.id === p.id) === i);
+  const prf = [];
+  for (const p of outs) { const prfSalt = C.newSalt(); prf.push({ id: p.id, wrappedPrf: await C.wrap(await C.fromPrfSalt(prfSalt, p.out), dk), prfSalt }); }
+  const body = { proof, newAuthKey: pw.newAuthKey, newWrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, recovery: recBody, prf };
+  if (restart) {
+    // The new dataKey is kept on this device before the request (a lost answer is resolved later, see resolveRekey).
+    keys.rekey = { ...(await C.localWrap(dk)), pwSalt: pw.pwSalt, wrappedPw: pw.newWrappedPw, at: Date.now() };
+    await C.saveKeys(keys);
+  }
+  try {
+    await authed('POST', restart ? '/api/account/kdf/restart' : '/api/account/kdf/switch', body);
+  } catch (e) {
+    if (restart) {
+      if (e.status === 0 || e.status >= 500) { await resolveRekey().catch(() => {}); if (!(await getKeys())?.rekey) return { ok: true, restarted: (await getKeys())?.kdf === 2 }; }
+      await dropRekey();
+    }
+    if (e.status === 409 && e.code === 'ALREADY_SWITCHED') { await refreshAccountKeys(); return { ok: true, already: true }; }
+    if (e.status === 409 && e.code === 'HAS_DATA') throw new SyncError(409, 'Your account has data now: finish the security update instead.', 'HAS_DATA');
+    if (e.status === 403) throw new SyncError(403, /recovery/i.test(e.message) ? 'That recovery key isn’t right.' : /Google/i.test(e.message) ? 'Confirm with Google.' : /approve/i.test(e.message) ? e.message : 'Wrong password', /recovery/i.test(e.message) ? 'WRONG_RECOVERY' : /Google/i.test(e.message) ? 'NEED_GOOGLE' : 'WRONG_PASSWORD');
+    throw new Error(plainError(e));
+  }
+  if (restart) await dropRekey();
+  await storeKeys(s.accountId, dk, { wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, kdf: 2, wrappedGp: null });
+  if (ctx) { ctx.kdf = 2; ctx.password = null; ctx.link = null; }
+  await finishSetup();
+  patchState({ syncPause: null });
+  changed();
+  return { ok: true, restarted: restart };
+}
+/** The dataKey of an unswitched account from its current password (legacy salt; a short sign-in when the wrap isn't here). */
+async function legacyKeyFromPassword(password, ctx) {
+  const s = readState();
+  const keys = await getKeys();
+  const { authKey, kek } = await C.fromPassword(s.username, password);
+  let wrappedPw = ctx?.wrappedPw || keys?.wrappedPw || null;
+  let dk = wrappedPw ? await C.unwrap(kek, wrappedPw) : null;
+  if (!dk) {
+    let r;
+    try { r = await api('POST', '/api/account/login', { username: s.username, authKey, deviceName: deviceName() }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong password' : plainError(e)); }
+    api('POST', '/api/account/logout', {}, { token: r.token }).catch(() => {});
+    wrappedPw = r.wrappedPw;
+    dk = await C.unwrap(kek, wrappedPw);
+    if (!dk) throw new Error('Wrong password');
+  }
+  if (keys && !(await checkMatches(dk, keys))) throw new Error('That password unlocks a different key than this device uses.');
+  return dk;
+}
+async function dropRekey() { const k = await getKeys(); if (k?.rekey) { delete k.rekey; await C.saveKeys(k).catch(() => {}); } }
+/**
+ * A restart whose answer was lost: the server is asked which keys it has. Its password salt is ours → the restart is
+ * in: the new dataKey (kept locally) is adopted. Still unswitched → it never happened. Until resolved, sync waits.
+ */
+export async function resolveRekey() {
+  const keys = await getKeys();
+  if (!keys?.rekey) return;
+  let r;
+  try { r = await authed('GET', '/api/account'); } catch (e) { if (e.status === 401) await dropRekey(); return; }
+  const rk = keys.rekey;
+  if (r.kdf === 2 && r.pwSalt === rk.pwSalt) {
+    const dk = await C.unwrap(rk.kek, rk.wrap).catch(() => null);
+    await dropRekey();
+    if (dk) await storeKeys(keys.accountId, dk, { wrappedPw: rk.wrappedPw, pwSalt: rk.pwSalt, kdf: 2 });
+  } else await dropRekey();
+  scheduleSync(0);
+}
+/** Refresh pwSalt / kdf of the keys from the server (after a switch done elsewhere, or a lost answer). */
+async function refreshAccountKeys() {
+  try { const r = await authed('GET', '/api/account'); await noteSalt(r.pwSalt, r.kdf); } catch { /* next time */ }
+}
+
+// ---------- recovery key, password, username (Settings › Account) ----------
+/** Add or replace the recovery key (text from makeRecoveryKey, shown and acknowledged first). */
+export async function addRecoveryKey({ text, password = null, unlockWith = {} }) {
+  const dk = password ? (await dataKeyFromPassword(password)).dk : await verifiedDataKey(unlockWith);
+  const rec = await recoveryWrap(text, dk);
+  try { await authed('POST', '/api/account/recovery', { ...rec, ...(password ? { authKey: await authKeyOf(password) } : {}) }); } catch (e) {
+    if (e.status === 403) throw new SyncError(403, password ? 'Wrong password' : 'Confirm with your password.', 'NEED_PROOF');
+    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('Finish the security update first.');
+    throw new Error(plainError(e));
+  }
+}
+export async function removeRecoveryKey({ password = null } = {}) {
+  try { await authed('DELETE', '/api/account/recovery', password ? { authKey: await authKeyOf(password) } : {}); } catch (e) {
+    if (e.status === 403) throw new SyncError(403, password ? 'Wrong password' : 'Confirm with your password.', 'NEED_PROOF');
+    if (e.status === 404) return;
+    throw new Error(plainError(e));
+  }
+}
+export async function changePassword({ current, next }) {
+  if (String(next).length < 10) throw new Error('The new password needs at least 10 characters.');
+  const keys = await getKeys();
+  const v2 = keys?.kdf === 2 && (await serverGen().catch(() => 1)) === 2;
+  const { dk, authKey } = await dataKeyFromPassword(current);
+  let body, pwSalt;
+  if (v2) { const pw = await passwordWrap(next, dk); pwSalt = pw.pwSalt; body = { authKey, ...pw }; } else {
+    const n = await C.fromPassword(readState().username, next);
+    body = { authKey, newAuthKey: n.authKey, newWrappedPw: await C.wrap(n.kek, dk) };
+  }
+  try { await authed('POST', '/api/account/password', body); } catch (e) {
+    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('Finish the security update first.');
+    throw new Error(e.status === 403 ? 'Wrong password' : plainError(e));
+  }
+  if (keys) { keys.wrappedPw = body.newWrappedPw; if (pwSalt) keys.pwSalt = pwSalt; delete keys.wrappedGp; await C.saveKeys(keys).catch(() => {}); }
+}
+/**
+ * Set a new password without the old one (kdf 2): after approval from another device (link proof), a recovery-key
+ * unlock (recAuth) or a sign-in with a PRF passkey (prf). The dataKey is on hand.
+ */
+export async function resetPassword({ next }) {
+  if (String(next).length < 10) throw new Error('The new password needs at least 10 characters.');
+  const s = readState();
+  const ctx = signinCtx && signinCtx.accountId === s.accountId ? signinCtx : null;
+  const dk = await keyOnHand();
+  if (!dk) throw new Error('This device can’t unlock your data yet.');
+  const proof = ctx?.link ? { linkId: ctx.link.linkId, linkSecret: ctx.link.linkSecret } : ctx?.recAuth ? { recAuth: ctx.recAuth } : ctx?.prfUnlocked ? { prf: true } : null;
+  if (!proof) throw new Error('Use Change password with your current password.');
+  const pw = await passwordWrap(next, dk);
+  try { await authed('POST', '/api/account/password', { proof, ...pw }); } catch (e) { throw new Error(e.status === 403 ? 'This approval has expired. Change your password in Settings › Account.' : plainError(e)); }
+  const keys = await getKeys();
+  if (keys) { keys.wrappedPw = pw.newWrappedPw; keys.pwSalt = pw.pwSalt; delete keys.wrappedGp; await C.saveKeys(keys).catch(() => {}); }
+  if (ctx) { ctx.link = null; ctx.recAuth = null; }
+}
+/** Can a new password be set here without the old one (see resetPassword)? */
+export function canResetPassword() {
+  const c = signinCtx;
+  return !!(c && c.accountId === readState().accountId && c.kdf === 2 && (c.link || c.recAuth || c.prfUnlocked));
+}
+/** Change the sign-in username (#142). Everything on the device is keyed by account id: only the name changes. */
+export async function changeUsername({ username, password }) {
+  const uname = C.normUsername(username);
+  if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
+  let r;
+  try { r = await authed('POST', '/api/account/username', { username: uname, authKey: await authKeyOf(password) }); } catch (e) {
+    if (e.status === 403) throw new Error('Wrong password');
+    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('Finish the security update first.');
+    if (e.status === 409) throw new Error('Username is taken');
+    if (e.status === 429) throw new Error('You changed your username too often today. Try again tomorrow.');
+    throw new Error(plainError(e));
+  }
+  const name = r.username || uname;
+  patchState({ username: name });
+  // Best effort: the name password managers show on the passkeys.
+  try {
+    const s = readState();
+    if (typeof PublicKeyCredential !== 'undefined' && PublicKeyCredential.signalCurrentUserDetails) {
+      PublicKeyCredential.signalCurrentUserDetails({ rpId: location.hostname, userId: s.accountId, name, displayName: name }).catch(() => {});
+    }
+  } catch { /* ignore */ }
+  changed();
+  return name;
+}
+
+// ---------- approve from another device (SYNC.md › Approve from another device) ----------
+// N (this device, signed out): start → poll → code → approved. In memory only; a reload starts over.
+let linkN = null; // { linkId, priv, pubN, nonceN, secret, uname, expiresAt, code, pubO }
+/** N: start a link for `username`. Resolves { linkId, expiresAt }. */
+export async function linkStart(username) {
+  const uname = C.normUsername(username);
+  if (!uname) throw new Error('Enter your username.');
+  const { priv, pub } = await C.linkKeys();
+  const nonceN = C.b64u(C.randomBytes(16)), secret = C.b64u(C.randomBytes(32));
+  let r;
+  try { r = await api('POST', '/api/link/start', { username: uname, commit: await C.linkCommit(pub, nonceN), secretHash: await C.linkSecretHash(secret), deviceName: deviceName() }); } catch (e) {
+    throw new Error(e.status === 404 ? 'This server can’t approve devices yet.' : plainError(e));
+  }
+  linkN = { linkId: r.linkId, priv, pubN: pub, nonceN, secret, uname, expiresAt: r.expiresAt, code: null, pubO: null };
+  return { linkId: r.linkId, expiresAt: r.expiresAt };
+}
+export function linkCancel() { linkN = null; }
+/**
+ * N: one poll. Resolves { state: 'waiting' } / { state: 'code', code } / { state: 'denied' | 'expired' } /
+ * { state: 'approved', …firstSync or { update } }.
+ */
+export async function linkPoll() {
+  const L = linkN;
+  if (!L) return { state: 'expired' };
+  let r;
+  try { r = await api('POST', `/api/link/${L.linkId}/poll`, { linkSecret: L.secret }); } catch (e) {
+    if (e.status === 404) return { state: 'expired' };
+    throw e;
+  }
+  if (linkN !== L) return { state: 'expired' };
+  if (r.state === 'offer' && !L.pubO) {
+    L.pubO = r.pubO;
+    await api('POST', `/api/link/${L.linkId}/reveal`, { linkSecret: L.secret, pubN: L.pubN, nonceN: L.nonceN });
+    L.code = await C.linkCode(L.linkId, L.pubN, L.pubO, L.nonceN);
+    return { state: 'code', code: L.code };
+  }
+  if (r.state === 'approved') return linkFinish(L, r);
+  if (r.state === 'denied' || r.state === 'expired' || r.state === 'collected') { linkN = null; return { state: r.state === 'collected' ? 'expired' : r.state }; }
+  return L.code ? { state: 'code', code: L.code } : { state: 'waiting' };
+}
+async function linkFinish(L, r) {
+  linkN = null;
+  // The key O sent is for the public key N saw at the code step (a different pubO here means someone swapped it).
+  if (L.pubO && r.pubO && r.pubO !== L.pubO) throw new Error('The approval didn’t match. Nothing was changed. Try again.');
+  const dk = await C.linkUnwrap(L.priv, L.pubO || r.pubO, L.linkId, r.wrapped);
+  const bye = () => api('POST', '/api/account/logout', {}, { token: r.token }).catch(() => {});
+  if (!dk) { bye(); throw new Error('The approval couldn’t be read. Nothing was changed. Try again.'); }
+  // Verify the key before keeping it: the account's first records must decrypt with it (an empty account is fine).
+  const { encKey } = await C.dataKeys(dk);
+  try {
+    const p = await api('GET', '/api/sync/pull?since=0&limit=20', undefined, { token: r.token });
+    for (const rec of (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob)) {
+      if ((await C.decryptRecord(encKey, rec.rid, rec.blob)) === null) { bye(); throw new Error('The approval gave a key that doesn’t open your data. Nothing was changed.'); }
+    }
+  } catch (e) {
+    if (!(e instanceof SyncError) || e.status !== 403) throw e instanceof SyncError ? new Error(plainError(e)) : e;
+    // Sync paused (Security update / Choose a password not done): the typed code already bound the key to O.
+  }
+  await resetForAccount(r.accountId);
+  await storeKeys(r.accountId, dk, { pwSalt: r.pwSalt, kdf: r.kdf || 1 });
+  startSession(r, r.username || L.uname, { via: 'link' });
+  setCtx(r.accountId, { ...r, hasData: true, hasPassword: true }, { via: 'link', link: { linkId: L.linkId, linkSecret: L.secret } });
+  // On an unswitched account the reset after approval is the Security update (with the link proof).
+  if (r.kdf === 1) {
+    try { const a = await authed('GET', '/api/account'); signinCtx.hasData = a.hasData !== false; signinCtx.hasPassword = a.hasPassword !== false; signinCtx.recovery = !!a.recovery; } catch { /* keep the defaults */ }
+  }
+  const out = await afterLogin();
+  return { state: 'approved', ...out };
+}
+
+// O (this device, signed in and unlocked): the pending requests, offer, code, approve, deny.
+const linkO = new Map(); // linkId → { priv, pubO }
+/** O: open requests for this account ([] when this device can't approve or the server doesn't know links). */
+export async function linkPending() {
+  if (!(await canApprove())) return [];
+  try { const r = await authed('GET', '/api/link/pending'); return Array.isArray(r.links) ? r.links : []; } catch { return []; }
+}
+/** O: answer a pending request. The commitment seen now is pinned: the reveal is checked against it, never a later fetch. */
+export async function linkOffer(link) {
+  if (!link || typeof link.commit !== 'string') throw new Error('This request has expired.');
+  const { priv, pub } = await C.linkKeys();
+  try { await authed('POST', `/api/link/${link.id}/offer`, { pubO: pub }); } catch (e) { throw new Error(e.status === 409 ? 'This request was already answered or has expired.' : plainError(e)); }
+  linkO.set(link.id, { priv, pubO: pub, commit: link.commit });
+}
+/** O: the code for a request N has revealed (commitment checked), or null while waiting. Throws on a mismatch. */
+export async function linkCodeFor(link) {
+  const o = linkO.get(link.id);
+  if (!o || !link.pubN || !link.nonceN) return null;
+  if ((await C.linkCommit(link.pubN, link.nonceN)) !== o.commit) { await linkDeny(link.id).catch(() => {}); throw new Error('That request didn’t check out and was refused. Nothing was sent.'); }
+  o.link = link;
+  return C.linkCode(link.id, link.pubN, o.pubO, link.nonceN);
+}
+export async function linkApprove(id) {
+  const o = linkO.get(id);
+  if (!o?.link) throw new Error('This request has expired.');
+  const dk = await approveKey();
+  if (!dk) throw new Error('This device can’t approve right now. Unlock it in Settings › Account.');
+  const wrapped = await C.linkWrap(o.priv, o.link.pubN, id, dk);
+  try { await authed('POST', `/api/link/${id}/approve`, { wrapped }); } catch (e) { throw new Error(e.status === 409 ? 'This request has expired or was answered.' : plainError(e)); } finally { linkO.delete(id); }
+}
+export async function linkDeny(id) {
+  linkO.delete(id);
+  try { await authed('POST', `/api/link/${id}/deny`, {}); } catch (e) { if (e.status !== 409) throw new Error(plainError(e)); }
+}
+/** Where this device has a platform passkey for the account: ask for it (user verification) before approving. */
+export async function confirmWithDevicePasskey() {
+  const ids = devicePasskeys();
+  if (!ids.length || !passkeysSupported() || !(await platformAuthenticator())) return true;
+  try {
+    await navigator.credentials.get({ publicKey: { challenge: C.randomBytes(32), allowCredentials: ids.map((id) => ({ type: 'public-key', id: C.unb64u(id) })), userVerification: 'required', timeout: 120000 } });
+    return true;
+  } catch { return false; }
 }
 
 // ---------- account management ----------
@@ -1955,24 +2478,14 @@ export async function accountInfo() {
   let r;
   try { r = await authed('GET', '/api/account'); } catch (e) { throw new Error(plainError(e)); }
   if (r && typeof r.invited === 'boolean' && r.invited !== !!readState().invited) patchState({ invited: r.invited });
-  // Finished on another device (a passphrase or a Face ID unlock is in the account): nothing is pending here any more.
+  if (r && typeof r.username === 'string' && r.username && r.username !== readState().username) patchState({ username: r.username });
+  if (r) await noteSalt(r.pwSalt, r.kdf);
+  // Finished on another device (a password, a passphrase or a passkey unlock is in the account): nothing is pending here any more.
   if (r && readState().setupPending && (r.passphrase === true || r.hasPassword === true || (r.passkeys || []).some((k) => k.prf))) await finishSetup();
   return r;
 }
 export async function signOutDevice(id) {
   try { return await authed('DELETE', '/api/account/session/' + encodeURIComponent(id)); } catch (e) { throw new Error(plainError(e)); }
-}
-export async function changePassword({ current, next }) {
-  if (String(next).length < 10) throw new Error('The new password needs at least 10 characters.');
-  const s = readState();
-  const { dk, authKey } = await dataKeyFromPassword(current);
-  const n = await C.fromPassword(s.username, next);
-  const newWrappedPw = await C.wrap(n.kek, dk);
-  try { await authed('POST', '/api/account/password', { authKey, newAuthKey: n.authKey, newWrappedPw }); } catch (e) {
-    throw new Error(e.status === 403 ? 'Wrong password' : plainError(e));
-  }
-  const keys = await getKeys();
-  if (keys) { keys.wrappedPw = newWrappedPw; await C.saveKeys(keys).catch(() => {}); }
 }
 
 /** localStorage: set when the owner removed this device's account; the one-time notice reads it (js/ownServer.js). */
@@ -2136,7 +2649,7 @@ export async function signOut({ remove = false, lose = null } = {}) {
     else { try { await F.stopFiles(); await cleanup(); } catch { /* ignore */ } }
   }
   if (blocked) { patchState({ signingOut: false }); epoch++; F.resumeFiles(); changed(); scheduleSync(0); return { ok: false, ...blocked }; }
-  keysMem = null; flowKey = null; pendingUnlock = null;
+  keysMem = null; flowKey = null; pendingUnlock = null; signinCtx = null; holdForUpdate = false; linkO.clear();
   ridCache = { keysRef: null, byK: new Map(), byRid: new Map() };
   const local = new Set(getProfiles().map((p) => p.id));
   const st = readState();
@@ -2153,7 +2666,7 @@ export async function deleteAccount(password, { google = null } = {}) {
   const s = readState();
   let body;
   if (google) body = { google: { challengeId: google.challengeId, idToken: google.idToken } };
-  else body = { authKey: (await C.fromPassword(s.username, password)).authKey };
+  else body = { authKey: await authKeyOf(password) };
   try { await authed('DELETE', '/api/account', body); } catch (e) { throw new Error(e.status === 403 ? (google ? 'That Google account isn’t linked to this account.' : 'Wrong password') : googleError(e)); }
   await signOut({ remove: false });
   // The account is gone: its copies are plain device-only profiles (nothing to resume).
