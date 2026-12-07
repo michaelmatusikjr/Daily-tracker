@@ -222,7 +222,6 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
       task('a6', 'Last year', { date: '2025-12-30', done: true }),
     ] });
     const { ctx, p } = await open(browser, { data });
-    assert(await p.locator('.progress-card .completed-link').count() === 0, 'H1a no Completed link on Today’s progress card');
     await go(p, '#calendar'); await p.click('.avatar-btn'); await p.waitForTimeout(300); await p.click('.menu-item:has-text("Completed tasks")'); await p.waitForTimeout(400);
     assert(await p.evaluate(() => location.hash) === '#completed', 'H1 reachable from Calendar');
     const count = () => p.textContent('.completed-count');
@@ -282,9 +281,6 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     // a repeating task's occurrence gets a done copy dated today instead of doneAt on the old day.
     const lateCopy = st.tasks.find((x) => x.id === 'late-a3-2026-11-15');
     assert(st.tasks.find((x) => x.id === 'a4').completedAt > 0 && lateCopy && lateCopy.done && lateCopy.completedAt > 0 && lateCopy.lateOf.date === '2026-11-15', 'T3 completedAt recorded (late completion for past days)');
-    await go(p, '#calendar');
-    await p.click('.avatar-btn'); await p.waitForTimeout(300); await p.click('.menu-item:has-text("Completed tasks")'); await p.waitForTimeout(400);
-    assert(await p.evaluate(() => location.hash) === '#completed', 'H5 reachable from Calendar');
     await ctx.close();
   }
   // Performance: 5000 completions

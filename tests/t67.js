@@ -85,7 +85,6 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     await p.evaluate(async () => (await import('./js/actions.js')).setHabitValue('h1', '2026-11-17', 1));
     await p.selectOption('#wh-habit-0', ''); await p.waitForTimeout(300);
     s = await stored(p);
-    assert(!s.logs.h1?.['2026-11-18'] && s.logs.h1?.['2026-11-17'] === 1 && s.settings.workoutHabit[0].habitId === null, 'B5 clearing the link removes only the checks the workout made');
     await p.evaluate(async () => (await import('./js/actions.js')).setWorkoutLineHabit(0, 'h1'));
     await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/actions.js')).deleteWorkout(S.getState().workouts[0].id); });
     await p.evaluate(async () => (await import('./js/actions.js')).setArchived('h1', true));

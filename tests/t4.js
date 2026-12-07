@@ -30,6 +30,6 @@ const fs = require('fs');
     await p.waitForTimeout(500);
     console.log('reloaded after update; caches:', await p.evaluate(() => caches.keys()));
   } finally { fs.writeFileSync(swPath, orig); }
-  console.log(errs.join('\n') || 'no errors');
+  console.log(errs.length ? 'FAIL: errors:\n' + errs.join('\n') : 'no errors');
   await b.close();
 })();

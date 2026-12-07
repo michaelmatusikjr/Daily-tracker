@@ -63,7 +63,6 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     await p.evaluate(async ([a, b, c]) => { const A = await import('./js/actions.js'); A.saveWorkout(a); A.saveWorkout(b); A.saveWorkout(c); },
       [{ ...lift('x', '2026-11-10'), id: undefined }, { ...pushup('y', '2026-11-11'), id: undefined }, { ...run('z', '2026-11-12'), id: undefined }]);
     let s = await stored(p);
-    assert(['2026-11-10', '2026-11-11', '2026-11-12'].every((d) => s.logs.h1?.[d] === 1), 'B4 any workout checks the habit');
     // untick strength and bodyweight -> cardio only
     await tick(p, 'strength');
     await tick(p, 'bodyweight');

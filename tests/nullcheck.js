@@ -13,6 +13,6 @@ const pw = require('./testprep');
   for (const r of ['today', 'workouts', 'calendar', 'stats', 'settings']) { await p.goto('http://127.0.0.1:8080/#' + r); await p.waitForTimeout(250); await check(r); }
   await p.goto('http://127.0.0.1:8080/#today'); await p.click('.avatar-btn'); await p.waitForTimeout(200); await check('profile menu');
   await p.click('.menu-item:has-text("Add profile")'); await p.waitForTimeout(200); await check('profile editor');
-  console.log(found.length ? 'FOUND null/undefined/NaN in: ' + found.join(', ') : 'no null/undefined/NaN text anywhere');
+  console.log(found.length ? 'FAIL: FOUND null/undefined/NaN in: ' + found.join(', ') : 'no null/undefined/NaN text anywhere');
   await b.close();
 })();

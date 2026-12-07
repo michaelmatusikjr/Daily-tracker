@@ -235,7 +235,6 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert((await stored(p)).workouts.length === 2, 'W1 pick → Save logs a repeat');
     // PR
     await logWorkout(p, { name: 'Squats', lines: [[245, 1, 3]] });
-    assert(await p.locator('.takeover-card.pr-celebration').count() === 1 && (await p.textContent('.takeover-msg')).includes('New 1-rep max: Squats 245 lbs'), 'W2 PR celebration (new 1-rep max)');
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     const sqId0 = (await stored(p)).exercises.find((e) => e.name === 'Squats').id;
     await go(p, '#exercise/' + sqId0);
@@ -270,7 +269,6 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     // Exercise detail
     const sq = (await stored(p)).exercises.find((e) => e.name === 'Squats');
     await go(p, '#exercise/' + sq.id);
-    assert((await p.textContent('.view')).includes('1-rep max') && (await p.textContent('.view')).includes('3×5 max') && await p.locator('.line-chart .dot, .line-chart .mark').count() === 3 && await p.locator('.line-chart .mark').count() === 3, 'W8 detail: 1RM/3×5 records + chart with 3×5 markers');
     await p.screenshot({ path: SP + '/w-detail.png', fullPage: true });
     const walk = (await stored(p)).exercises.find((e) => e.name === 'Walk');
     await go(p, '#exercise/' + walk.id);

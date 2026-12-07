@@ -55,6 +55,6 @@ const SP = __dirname;
   await p.click('a[href="#habits"].nav-item'); await p.waitForTimeout(300);
   await p.click('.fab'); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/m-habitform-dark.png' });
-  console.log(errs.join('\n') || 'no console errors');
+  console.log(errs.length ? 'FAIL: console errors:\n' + errs.join('\n') : 'no console errors');
   await b.close();
 })();

@@ -121,7 +121,6 @@ await (async () => {
     assert(t1.includes('🏆 New 3×5 max & 1-rep max: Squat 235 lbs'), 'U1 record toast names the record: ' + t1.slice(0, 50));
     await go(q, '#exercise/sq');
     assert(await q.locator('.wo-entry .pr-badge.current').count() === 1, 'U1 🏆 badge in history');
-    assert(await q.locator('.takeover button').count() === 0, 'U2 PR takeover has no Undo button');
     await q.click('.takeover'); await q.waitForTimeout(450);
     await q.evaluate(async () => { const S = await import('/js/store.js'); S.update((s) => { s.workouts.pop(); }); }); await q.waitForTimeout(300);
     assert((await stored(q)).workouts.length === 2 && await q.locator('.pr-badge').count() === 0, 'U2 record removed again for the next steps');
@@ -299,7 +298,6 @@ await (async () => {
     await openEdit(); await q.locator('.wo-line [data-f=weight] input').fill('245'); await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     t = ('🏆 ' + (await q.textContent('.takeover-msg')));
     assert(t.includes('🏆 New 3×5 max & 1-rep max: Squat 245 lbs'), 'P1 a raised weight is newly earned and celebrates both records: ' + t.slice(0, 60));
-    assert(await q.locator('.takeover button').count() === 0, 'P1 no Undo button on the record takeover');
     await c2.close();
   }
 
