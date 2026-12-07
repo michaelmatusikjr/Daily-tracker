@@ -2437,3 +2437,10 @@ body.aw-open { overflow: hidden; }
 .snip-hrow .snip-t { color: var(--text-3); font-variant-numeric: tabular-nums; }
 .snip-mhead { font-size: 12px; font-weight: 720; color: var(--text-2); padding: 2px 4px; }
 @media (prefers-reduced-motion: reduce) { .snip-a, .snip-b, .snip-next { animation: none; } .snip-a { opacity: 0; } .snip-b { opacity: 1; } }
+
+/* What's new snips (1.36.0) */
+.snip-acct .card { padding: 2px var(--s4); }
+.snip-acctrow { border-radius: 10px; }
+.snip-acctrow.on { animation: snip-acctpress 3s ease-in-out infinite; }
+@keyframes snip-acctpress { 0%, 35% { background: transparent; } 45%, 70% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 85%, 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .snip-acctrow.on { animation: none; background: color-mix(in srgb, var(--accent) 16%, transparent); } }

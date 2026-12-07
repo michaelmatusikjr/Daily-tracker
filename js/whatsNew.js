@@ -32,6 +32,13 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '1.36.0', date: '2026-12-07',
+    items: [
+      { kind: 'change', tour: true, snip: 'acctRows', title: 'A tidier Account page', text: 'Settings › Account now shows just your account, your profiles and two rows: Ways to sign in (username, password, Google, passkeys, recovery key) and Signed-in devices, each on its own page.' },
+      { kind: 'change', title: 'Get set up is in Reminders', text: 'The Get set up guide for closed-app reminders now lives in Settings › Reminders.' },
+      { kind: 'change', title: 'Friends and invites in Advanced', text: 'If you run the server, Friends and invites are now in Settings › Advanced.' },
+    ],
+    fixes: [] },
   { version: '1.35.0', date: '2026-12-07',
     items: [
       { kind: 'feature', tour: true, snip: 'oneNext', title: 'One button for every set', text: 'The workout screen now shows a scoreboard with the set, the weight and the reps, and one big Next set button that takes you through the warm-ups and the work sets alike. Swipe right to look at an earlier set; nothing is reset, and Back to current brings you back.' },
@@ -270,6 +277,8 @@ export const SNIPS = {
     h('div.snip-frame', h('span.snip-emoji', '🦊'), h('span.snip-twofinger.a'), h('span.snip-twofinger.b'))),
   setCats: () => h('div.snip.snip-cats', { 'aria-hidden': 'true' },
     h('div.card.set-cat-list', [['Reminders', 'bell'], ['Weather', 'cloud'], ['Workouts', 'dumbbell']].map(([t, ic], i) => h(`div.set-cat.snip-cat${i === 0 ? '.on' : ''}`, h('span.set-cat-ic', icon(ic, { size: 18 })), h('span.set-text', h('span.set-label', t)), icon('chevronRight', { size: 18 }))))),
+  acctRows: () => h('div.snip.snip-acct', { 'aria-hidden': 'true' },
+    h('div.card', [['Ways to sign in', 'Password · Face ID · Google'], ['Signed-in devices', 'This device and 2 others']].map(([t, d], i) => h(`div.set-row.acct-nav.snip-acctrow${i === 0 ? '.on' : ''}`, h('span.set-text', h('span.set-label', t), h('span.set-desc', d)), icon('chevronRight', { size: 18 }))))),
   friendList: () => h('div.snip.snip-friends', { 'aria-hidden': 'true' },
     h('div.card', h('ul.friend-list', [['J', 'jake_r', 'Synced 2 days ago'], ['S', 'sarah.m', 'Inactive · 74 days ago']].map(([c, n, t], i) => h(`li${i === 1 ? '.snip-friend-gone' : ''}`, h('span.friend-ic', c), h('div.set-text', h('span.set-label', n), h('span.set-desc', t)), h('span.btn.danger-ghost.small', 'Delete account')))))),
   ownServer: () => h('div.snip.snip-own', { 'aria-hidden': 'true' },
