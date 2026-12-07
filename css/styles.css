@@ -2444,3 +2444,36 @@ body.aw-open { overflow: hidden; }
 .snip-acctrow.on { animation: snip-acctpress 3s ease-in-out infinite; }
 @keyframes snip-acctpress { 0%, 35% { background: transparent; } 45%, 70% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 85%, 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .snip-acctrow.on { animation: none; background: color-mix(in srgb, var(--accent) 16%, transparent); } }
+
+/* Households (#149, stage 2): Settings › Account › Household, the person sheet, the strip while someone else's profile is open */
+.hh-page { display: flex; flex-direction: column; gap: 14px; }
+.hh-group > .set-title { margin-bottom: 6px; }
+.hh-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 2px 4px; }
+.hh-name { margin: 0; font-size: 22px; flex: 1 1 100%; overflow-wrap: anywhere; }
+.hh-head .btn { margin-left: auto; }
+.hh-list { list-style: none; margin: 0; padding: 0; }
+.hh-list > li { border-top: 1px solid var(--border); }
+.hh-list > li:first-child { border-top: 0; }
+.hh-person, .hh-prof { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hh-person .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.hh-person > svg:last-child, .hh-prof > svg:last-child { flex: none; color: var(--text-3); }
+.hh-prof span { flex: 1; }
+.hh-wait, .hh-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; }
+.hh-wait .set-text, .hh-invite .set-text { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.hh-role { flex: none; }
+.hh-avatar { flex: none; }
+.hh-unverified { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); font-size: 12.5px; font-weight: 650; }
+.hh-bottom { justify-content: space-between; flex-wrap: wrap; }
+.hh-paste-line { display: flex; gap: 8px; width: 100%; }
+.hh-paste-line .input { flex: 1; min-width: 0; }
+.hh-roles { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.hh-role-opt { align-items: flex-start; }
+.hh-role-opt .set-text { display: flex; flex-direction: column; }
+.hh-person-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.hh-person-head .set-text { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.hh-sub { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.hh-strip { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--text); font-size: 14px; font-weight: 600; }
+.hh-strip-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hh-menu { margin: 8px 0 4px; }
+.hh-menu-title { margin: 6px 4px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
+.hh-menu-name { display: block; margin: 4px 4px 2px; font-size: 13px; font-weight: 650; color: var(--text-2); }

@@ -39,6 +39,8 @@ import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable } from './sync.js';
+import { isExternal, closeExternal } from './store.js';
+import { initHousehold, takeLinkFromUrl, externalStrip } from './views/household.js';
 import { refreshWeather } from './weather.js';
 
 const TABS = [
@@ -200,6 +202,8 @@ function render() {
   const userRender = !changedRoute && performance.now() - lastMainInput < 1000;
   const scrollY = window.scrollY;
   const fid = !fk && !changedRoute && ae && ae !== document.body && ae !== main && main.contains(ae) ? focusIdentity(ae, FOCUSABLE) : null;
+  // Someone else's profile (households): only its day, habits and completed tasks are shown; anything else closes it.
+  if (isExternal() && !['today', 'habits', 'habit', 'completed'].includes(name)) { closeExternal(); return; }
   let view;
   switch (name) {
     case 'habits': view = renderHabits(); break;
@@ -222,6 +226,8 @@ function render() {
   // #119: a paused workout keeps a banner under the header (it reopens the full-screen workout).
   const banner = activeBanner();
   if (banner) { const head = view.querySelector('.app-head'); if (head) head.after(banner); else view.prepend(banner); }
+  const strip = externalStrip();
+  if (strip) { const head = view.querySelector('.app-head'); if (head) head.after(strip); else view.prepend(strip); }
   if (dir) view.classList.add('slide-' + dir);
   else if (changedRoute) view.classList.add('enter');
   lastTabIdx = tabIdx;
@@ -350,6 +356,7 @@ function init() {
   // A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
   const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
+  const hhLink = takeLinkFromUrl({ open: false }); // "#hh=…" (a household invite): kept for this tab, opened below
   load();
   applyTheme(getState().settings);
   buildNav();
@@ -379,6 +386,7 @@ function init() {
   });
   window.addEventListener('hashchange', () => {
     // An invite link opened while the app is running: take the code out of the address and open the wizard.
+    if (/^#hh=/.test(location.hash)) { takeLinkFromUrl({ open: getState().settings.onboarded }); return; }
     if (/^#invite=/i.test(location.hash)) { const inv = captureInviteFromUrl(); if (inv.present) {
         if (accountsAvailable() && !hasAccount()) startInviteFlow({ code: inv.code }); else clearPendingInvite();
         return;
@@ -521,6 +529,8 @@ function init() {
   registerSW();
   initPush();
   initSync();
+  initHousehold();
+  if (hhLink && getState().settings.onboarded && !(invite.present || invite.code)) setTimeout(() => import('./views/household.js').then((m) => m.openJoinSheet(hhLink)), 600);
   // A signed-in, unswitched account gets its Security update once per start; requests to approve a new device (#138).
   setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
   if (accountsAvailable()) initApprovals();

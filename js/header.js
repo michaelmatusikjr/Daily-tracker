@@ -11,7 +11,7 @@ import { icon } from './icons.js';
 export function avatarButton(onOpen = null) {
   const profile = getActiveProfile();
   // "On this device only" (not in the account; also before anyone signed in): a small badge.
-  const local = isDeviceOnly(profile.id);
+  const local = !profile.external && isDeviceOnly(profile.id); // someone else's profile (households) is never "this device only"
   return h(`button.avatar-btn${local ? '.device-only' : ''}`, {
     type: 'button', onclick: () => { onOpen?.(); openProfileMenu(); },
     'aria-label': `Profile and settings (${profile.name}${local ? ', on this device only' : ''})`, title: 'Profile and settings',

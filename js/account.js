@@ -17,6 +17,7 @@ import { biometric } from './platform.js';
 import { field, pwInput, userInput, cap, busy, secretPicker, SECRET_WORD, askPassword, passkeyInfo, passkeyHint, confirmSkipRecovery, showRecoveryKey } from './acctUi.js';
 import { openSecurityUpdate, setUpdateHooks, finishUpdateButton } from './secUpdate.js';
 import { openApproveSignIn, approveBlock } from './deviceLink.js';
+import { householdNavRow } from './views/household.js';
 
 const nameKey = (n) => String(n || '').trim().toLowerCase();
 const dateOf = (ms) => (Number.isFinite(ms) ? fmtDateShort(toKey(new Date(ms))) : '');
@@ -320,7 +321,7 @@ function navRows(rerender) {
   const a = navRow('acct-signin-row', 'Ways to sign in', 'settings/account/signin', signInSummary(cachedInfo()));
   const b = navRow('acct-devices-row', 'Signed-in devices', 'settings/account/devices', devicesSummary(cachedInfo()));
   loadInfo(rerender, (info) => { a.desc.textContent = signInSummary(info); b.desc.textContent = devicesSummary(info); }, () => {});
-  return h('div.acct-navs', a.el, b.el);
+  return h('div.acct-navs', a.el, b.el, householdNavRow());
 }
 
 /** Settings › Account › Ways to sign in (username, password, Google, passkeys, recovery key, approving devices). */
@@ -562,13 +563,13 @@ async function syncOne(p, li, err, rerender) {
  * register key → passkey offer → recovery key (optional) → picker. `ticket`: an unlinked Google sign-in's sign-up ticket
  * (Google is attached already). No passphrase anywhere (#138).
  */
-function openCreate({ inviteCode = '', onCancel = null, ticket = null, note = null } = {}) {
+function openCreate({ inviteCode = '', onCancel = null, ticket = null, note = null, householdInvite = '' } = {}) {
   const user = userInput('');
   user.setAttribute('autofocus', '');
   const pw = pwInput('Password', 'new-password'), pw2 = pwInput('Confirm password', 'new-password');
   // With an invite code the server's register key is not needed (and never shared).
-  const reg = inviteCode ? null : h('input.input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'Register key', value: pushConfig().registerKey || '' });
-  const inv = inviteCode ? null : h('input.input', { type: 'text', autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', 'aria-label': 'Invite code' });
+  const reg = inviteCode || householdInvite ? null : h('input.input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'Register key', value: pushConfig().registerKey || '' });
+  const inv = inviteCode || householdInvite ? null : h('input.input', { type: 'text', autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', 'aria-label': 'Invite code' });
   const regField = reg ? field('Register key', reg, 'The key of your server (the same one as for reminders).') : null;
   const invField = inv ? h('div', { hidden: true }, field('Invite code', inv)) : null;
   const useInvite = inv ? h('button.link-btn', { type: 'button', id: 'acct-use-invite', onclick: () => { const on = invField.hidden; invField.hidden = !on; regField.hidden = on; useInvite.textContent = on ? 'Use the register key instead' : 'I have an invite code'; } }, 'I have an invite code') : null;
@@ -587,7 +588,7 @@ function openCreate({ inviteCode = '', onCancel = null, ticket = null, note = nu
     if (pw.value !== pw2.value) { err.textContent = 'The passwords don’t match.'; return; }
     const code = inviteCode || (inv && !invField.hidden ? inv.value.trim() : '');
     if (!code && reg && !reg.value.trim()) { err.textContent = inv ? 'Enter the server’s register key or an invite code.' : 'Enter the server’s register key.'; return; }
-    const args = { username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode: code };
+    const args = { username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode: code, ...(householdInvite ? { householdInvite } : {}) };
     const r = await busy(btn, 'Creating…', err, () => (google ? S.createAccountWithGoogle({ ...google, ...args }) : S.createAccount(args)));
     if (!r) {
       // The Google answer can be used once: a failed attempt needs Google again.
@@ -614,8 +615,8 @@ function openCreate({ inviteCode = '', onCancel = null, ticket = null, note = nu
     footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), btn],
     onClose: () => { if (!created) onCancel?.(); },
   });
-  // Sign up with Google only where the server knows it (1.8.0).
-  if (!google) S.checkServer().then((v2) => { if (v2 && sheet && !created) unmountG = mountGoogle(gslot, { divider: true, text: 'signup_with', onToken: useGoogle }); });
+  // Sign up with Google only where the server knows it (1.8.0); a household link signs up with a password.
+  if (!google && !householdInvite) S.checkServer().then((v2) => { if (v2 && sheet && !created) unmountG = mountGoogle(gslot, { divider: true, text: 'signup_with', onToken: useGoogle }); });
 }
 
 // A setup-wizard account step (js/setup.js): create the account with the invite code; `onDone` runs when
@@ -628,6 +629,8 @@ export function openCreateWithInvite({ code, onDone, onCancel }) {
   if (fresh) { firstFlow = { onDone: (r) => onDone(r) }; createdHook = null; } else { firstFlow = null; createdHook = () => onDone({ offerPicker: false }); }
   openCreate({ inviteCode: code, onCancel: () => { firstFlow = null; createdHook = null; onCancel?.(); } });
 }
+/** Create an account through a household invite link (`X-Household-Invite`: no register key or invite code). */
+export function openCreateForHousehold(header) { firstFlow = null; createdHook = null; openCreate({ householdInvite: header }); }
 /** Create-account sheet with the register key field (own-server walkthrough). */
 export const openCreateSheet = () => openCreate();
 /** Plain sign-in sheet (the wizard's "I already have an account"). */
@@ -1066,7 +1069,10 @@ async function openSignOut() {
   const what = synced.length ? `${synced.join(', ')} ${synced.length === 1 ? 'is' : 'are'} in your account.` : '';
   const setupNote = S.unlockSetupPending() ? ` ${cap(biometric().name)} sign-in isn’t set up yet: after signing out, only your recovery key can unlock your data.` : '';
   const keepNote = (synced.length ? ' If you keep copies, edits you make to them while signed out (deleted tasks and other items too) sync to your account when you sign in again. Deleting a whole kept profile only removes it from this device.' : '') + setupNote;
-  let c = await choose('Sign out?', `${what} Your account isn’t changed.${keepNote}`.trim(), [
+  // Edits to other people's profiles (an owner's device) that haven't uploaded are lost at sign-out: say so.
+  const ext = await S.pendingExternalEdits().catch(() => new Map());
+  const extNote = ext.size ? ` ${[...ext].map(([who, n]) => `${n} change${n === 1 ? '' : 's'} to ${who}’s profiles haven’t synced and will be lost.`).join(' ')}` : '';
+  let c = await choose('Sign out?', `${what} Your account isn’t changed.${keepNote}${extNote}`.trim(), [
     { value: 'keep', label: 'Keep copies on this device', style: 'primary' },
     { value: 'remove', label: 'Remove from this device', style: 'danger' },
     { value: null, label: 'Cancel', style: 'ghost' },

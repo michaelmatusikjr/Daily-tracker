@@ -10,6 +10,7 @@ import { deleteProfileFiles } from './attachments.js';
 import { pruneWeatherCache } from './weather.js';
 import { isDeviceOnly, isSynced, canSyncProfiles, hasAccount, accountNameClash, syncProfiles, profileDeleted, forgetKept } from './sync.js';
 import { openAccountSheet } from './account.js';
+import { profileMenuSection } from './views/household.js';
 
 const AVATAR_EMOJIS = ['', '😀', '😎', '🦊', '🐼', '🐱', '🐶', '🦁', '🐸', '🌻', '⭐', '🚀', '⚽', '🎧', '🌈', '🍀'];
 
@@ -93,14 +94,16 @@ export function openProfileMenu() {
       isDeviceOnly(p.id) ? h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only')) : null),
     p.id === active.id ? icon('check', { size: 20, cls: 'profile-check' }) : null))));
   const action = (ic, label, onclick, cls = '') => h(`button.menu-item${cls}`, { type: 'button', onclick }, icon(ic, { size: 20 }), h('span', label));
+  const ext = !!active?.external; // someone else's profile is open (an owner's device): it can't be edited or deleted here
   const content = [
     list,
+    profileMenuSection(() => sheet.close()),
     h('div.menu-items',
       action('plus', 'Add profile', () => { sheet.close(); openProfileEditor(null); }),
-      action('edit', `Edit ${active.name}`, () => { sheet.close(); openProfileEditor(active); }),
+      ext ? null : action('edit', `Edit ${active.name}`, () => { sheet.close(); openProfileEditor(active); }),
       action('check', 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
       action('settings', 'Settings', () => { sheet.close(); ctx.go('settings'); }),
-      profiles.length > 1 ? action('trash', `Delete ${active.name}`, async () => {
+      profiles.length > 1 && !ext ? action('trash', `Delete ${active.name}`, async () => {
         sheet.close();
         await confirmDeleteProfile(active);
       }, '.danger') : null),

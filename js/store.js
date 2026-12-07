@@ -5,7 +5,7 @@ import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
-export const APP_VERSION = '1.37.0';
+export const APP_VERSION = '1.38.0';
 export const SCHEMA_VERSION = 18;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
@@ -995,6 +995,7 @@ export function readPreMigration(id) {
 export function clearPreMigration(id) { try { localStorage.removeItem(preMigKey(id)); } catch { /* ignore */ } }
 
 function loadProfileData(id) {
+  ext = null; // an own profile is loaded: someone else's profile (if one was open) is closed
   loadFailure = null;
   let raw = null;
   try { raw = lsGet(dataKey(id)); } catch { storageOk = false; state = defaultState(); return; }
@@ -1050,7 +1051,7 @@ function writeBackup(id, raw) {
   return key;
 }
 
-export const getLoadFailure = () => loadFailure;
+export const getLoadFailure = () => (ext ? null : loadFailure);
 
 /** User chose to start fresh: allow saving again (the backup key stays in storage). */
 export function resolveLoadFailure() {
@@ -1061,6 +1062,7 @@ export function resolveLoadFailure() {
 }
 
 export function save() {
+  if (ext) { ext.onSave(state); return true; } // someone else's profile: kept apart (js/household.js), never in localStorage
   if (loadFailure || !index.activeId) return false;
   clearPlaceholder(index.activeId);
   return lsSet(dataKey(index.activeId), JSON.stringify(state));
@@ -1068,6 +1070,51 @@ export function save() {
 
 export const isStorageOk = () => storageOk;
 export const getState = () => state;
+
+// ---------- Someone else's profile (households, SYNC.md › Profiles of other people on an owner's device) ----------
+// An owner can open a household member's profile: it becomes what the views show and edit (through actions.js, with Undo),
+// but it is never in the profiles index or localStorage: save() hands it to js/household.js (IndexedDB
+// dailyTracker-household). Only tasks, habits and habit logs can change; everything else (journal, sleep, workouts,
+// settings, categories, photos) is shown read-only: any other change is undone right away. The own active profile stays
+// in storage meanwhile and is never read from memory while this is open (readProfileState, sync, reminders).
+let ext = null; // { aid, pid, meta, person, base, onSave }
+const EXT_WRITABLE = ['tasks', 'habits', 'logs'];
+const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+/** The id the in-memory state belongs to (null while someone else's profile is open). */
+const memId = () => (ext ? null : index.activeId);
+export const isExternal = () => !!ext;
+/** { aid, pid, name, person } of the open external profile, or null. */
+export const externalInfo = () => (ext ? { aid: ext.aid, pid: ext.pid, name: ext.meta.name, person: ext.person } : null);
+export function openExternal({ aid, pid, name, avatar, person, data, onSave }) {
+  if (!ext && !loadFailure) save();
+  ext = { aid, pid, person, onSave, base: clone(data), meta: { id: `x-${aid}-${pid}`, name: String(name || ''), avatar: normAvatar(avatar), external: true, person } };
+  loadFailure = null; // the own profile's state is re-read when this closes
+  state = clone(data);
+  emit({ profileSwitched: true, externalOpened: true });
+}
+export function closeExternal() {
+  if (!ext) return false;
+  ext = null;
+  loadProfileData(index.activeId);
+  emit({ profileSwitched: true, externalClosed: true });
+  return true;
+}
+/** New data for the open external profile from sync (only when it is that profile). */
+export function replaceExternal(aid, pid, next) {
+  if (!ext || ext.aid !== aid || ext.pid !== pid) return false;
+  ext.base = clone(next);
+  state = clone(next);
+  emit({ remote: true });
+  return true;
+}
+function guardExternal() {
+  const base = ext.base || {};
+  for (const k of Object.keys(state)) if (!EXT_WRITABLE.includes(k)) state[k] = clone(base[k]);
+  for (const k of Object.keys(base)) if (!(k in state)) state[k] = clone(base[k]);
+  // Photos are never added to or removed from someone else's tasks.
+  const was = new Map((base.tasks || []).map((t) => [t.id, t]));
+  for (const t of state.tasks || []) t.attachments = clone(was.get(t.id)?.attachments) || [];
+}
 export const onSaveError = (fn) => saveErrorListeners.add(fn);
 export const onSaveOk = (fn) => saveOkListeners.add(fn);
 
@@ -1076,12 +1123,14 @@ function emit(info = {}) { listeners.forEach((l) => l(state, info)); }
 /** Mutate state via fn(state), persist, and notify listeners (unless silent). Returns whether it saved. */
 export function update(fn, { silent = false } = {}) {
   fn(state);
+  if (ext) guardExternal();
   const ok = save();
   if (!silent) emit();
   return ok;
 }
 
 export function replaceState(next) {
+  if (ext) closeExternal(); // imports and resets are only ever for this device's own profiles
   loadFailure = null; // an explicit import/reset is the user's decision
   state = next;
   save();
@@ -1095,10 +1144,15 @@ export function subscribe(fn) {
 
 // ---------- Profile API ----------
 export const getProfiles = () => index.profiles;
-export const getActiveProfile = () => index.profiles.find((p) => p.id === index.activeId) || index.profiles[0];
+export const getActiveProfile = () => (ext ? ext.meta : index.profiles.find((p) => p.id === index.activeId) || index.profiles[0]);
 export const getIndexInfo = () => ({ migratedLegacy: index.migratedLegacy });
 
 export function switchProfile(id) {
+  if (ext && index.profiles.some((p) => p.id === id)) {
+    ext = null;
+    if (id === index.activeId) { loadProfileData(id); emit({ profileSwitched: true, externalClosed: true }); return true; }
+    loadProfileData(index.activeId);
+  }
   if (id === index.activeId || !index.profiles.some((p) => p.id === id)) return false;
   save();
   index.activeId = id;
@@ -1200,7 +1254,7 @@ export function deleteProfile(id, { keepBackups = false } = {}) {
 
 /** Change any profile's data (the active one through update()). Returns false if it can't be read or saved. */
 export function mutateProfileData(id, fn) {
-  if (id === index.activeId) { update(fn); return true; }
+  if (id === memId()) { update(fn); return true; }
   const st = readProfileState(id);
   if (!st) return false;
   stashStoredIfOld(id);
@@ -1210,7 +1264,7 @@ export function mutateProfileData(id, fn) {
 
 /** Read-only state of any profile (the active one from memory). Unreadable data → null. */
 export function readProfileState(id) {
-  if (id === index.activeId) return loadFailure ? null : state;
+  if (id === memId()) return loadFailure ? null : state;
   try {
     const raw = lsGet(dataKey(id));
     return raw ? migrate(JSON.parse(raw)) : defaultState();
@@ -1218,7 +1272,7 @@ export function readProfileState(id) {
 }
 
 function isReadable(id) {
-  if (id === index.activeId) return !loadFailure;
+  if (id === memId()) return !loadFailure;
   return readProfileState(id) !== null;
 }
 
@@ -1237,7 +1291,7 @@ export const normalizers = { task: normTask, habit: normHabit, exercise: normExe
  */
 export function readProfileForSync(id) {
   if (!index.profiles.some((p) => p.id === id)) return null;
-  if (id === index.activeId) {
+  if (id === memId()) {
     if (loadFailure) return null;
     try { if (lsGet(dataKey(id)) === null) return null; } catch { return null; }
     return state;
@@ -1250,7 +1304,7 @@ export function readProfileForSync(id) {
 
 /** Make sure the active profile's data is stored (a brand-new profile may never have been saved). */
 export function ensureStored(id) {
-  if (id !== index.activeId || loadFailure) return;
+  if (id !== memId() || loadFailure) return;
   try { if (lsGet(dataKey(id)) === null) save(); } catch { /* ignore */ }
 }
 
@@ -1260,7 +1314,7 @@ export function ensureStored(id) {
  */
 export function applyRemoteProfile(id, next) {
   if (!index.profiles.some((p) => p.id === id)) return false;
-  if (id === index.activeId) {
+  if (id === memId()) {
     if (loadFailure || !lsSet(dataKey(id), JSON.stringify(next))) return false;
     state = next;
     emit({ remote: true });
@@ -1344,7 +1398,7 @@ export function reIdProfile(oldId, newId) {
   let raw;
   try { raw = lsGet(dataKey(oldId)); } catch { return false; }
   const wasActive = oldId === index.activeId;
-  if (wasActive && !loadFailure) raw = JSON.stringify(state);
+  if (wasActive && !loadFailure && !ext) raw = JSON.stringify(state);
   if (raw !== null && !lsSet(dataKey(newId), raw)) return false;
   for (const k of backupKeys(oldId)) { try { localStorage.setItem(dataKey(newId) + k.slice(dataKey(oldId).length), localStorage.getItem(k)); } catch { /* best effort */ } }
   p.id = newId;
@@ -1451,6 +1505,7 @@ export function handleStorageEvent(e) {
     return { profileChanged: true };
   }
   if (e.key === dataKey(index.activeId)) {
+    if (ext) return null; // read from storage when someone else's profile closes
     loadProfileData(index.activeId);
     emit({ external: true });
     return { external: true };
@@ -1580,6 +1635,7 @@ export function resolveLegacy(action, targetId = legacyTargetProfile()?.id) {
     return id ? 'Added' : 'Storage full';
   }
   const since = index.migratedLegacy?.at || 0;
+  if (ext) closeExternal();
   const cur = targetId === index.activeId ? (loadFailure ? null : state) : readProfileState(targetId);
   if (!cur) return 'Unreadable';
   let base = null;

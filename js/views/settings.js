@@ -21,6 +21,7 @@ import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
 import { pushCoversReminders, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, hideTextOn, setHideText, afterDataRemoved } from '../push.js';
 import { accountSection, profilesSection, accountSignInPage, accountDevicesPage } from '../account.js';
+import { householdPage } from './household.js';
 import { friendsBlock } from '../friends.js';
 import { inviteRow } from '../invites.js';
 import { infoBtn } from '../info.js';
@@ -100,7 +101,7 @@ const ALL_CATS = [...CATS, CAT_ACCOUNT, ...CATS_2, CAT_ADV];
 
 export function renderSettings(arg = null) {
   const root = h('div.view.view-settings');
-  const ACCT_SUBS = { 'account/signin': 'Ways to sign in', 'account/devices': 'Signed-in devices' };
+  const ACCT_SUBS = { 'account/signin': 'Ways to sign in', 'account/devices': 'Signed-in devices', 'account/household': 'Household' };
   const sub = arg === 'all' || arg === 'ownserver' || ACCT_SUBS[arg] ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
   const cat = ALL_CATS.find((c) => c.id === sub);
   const title = sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
@@ -117,7 +118,7 @@ export function renderSettings(arg = null) {
   const nodes = sub === 'all' ? [
     ...secAccount(true), ...secGeneral(), ...secWeather(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
   ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(true), importFile })]
-    : sub === 'account/signin' ? [accountSignInPage()] : sub === 'account/devices' ? [accountDevicesPage()]
+    : sub === 'account/signin' ? [accountSignInPage()] : sub === 'account/devices' ? [accountDevicesPage()] : sub === 'account/household' ? [householdPage()]
     : { general: secGeneral, today: secToday, reminders: secReminders, weather: secWeather, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
   root.append(...nodes.filter(Boolean));
   return root;
