@@ -130,6 +130,12 @@ const abortUnless = (env) => env.DB.prepare("INSERT INTO meta (key, value) SELEC
 /** Makes the whole batch fail when `cond` (SQL over ?1..) holds. */
 const abortIf = (env, cond, ...args) => env.DB.prepare(`INSERT INTO meta (key, value) SELECT 'hh-abort', NULL WHERE ${cond}`).bind(...args);
 const sessionLive = (env, tokenHash) => abortIf(env, 'NOT EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1)', tokenHash);
+/** SQL: household ?H's exact member set (account:role, ordered by account), '' when empty. */
+const MEMBER_SET = (H) => `IFNULL((SELECT group_concat(x, ',') FROM (SELECT account_id || ':' || role AS x FROM household_members WHERE household_id = ${H} ORDER BY account_id)), '')`;
+/** The same value from member rows read before (compare with MEMBER_SET in a guard). */
+const memberSet = (members) => members.map((m) => `${m.account_id}:${m.role}`).sort().join(',');
+/** Makes the batch fail unless household hid's members are exactly `members` (same accounts, same roles). */
+export const sameMembers = (env, hid, members) => abortIf(env, `${MEMBER_SET('?1')} != ?2`, hid, memberSet(members));
 const isAbort = (e) => /NOT NULL constraint failed: meta\.value/i.test(String(e?.message || e));
 /** Run a guarded batch; on an abort, `diagnose()` throws the precise error (or a generic 409). */
 async function guarded(env, stmts, diagnose) {
@@ -176,7 +182,7 @@ function spacesOfKeyring(k, hh) {
 }
 async function oldRowsOf(env, spaces, epoch) {
   if (!epoch || !spaces.length) return 0;
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id IN (SELECT value FROM json_each(?1)) AND epoch < ?2').bind(JSON.stringify(spaces), epoch).first();
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id IN (SELECT value FROM json_each(?1)) AND epoch < ?2 AND private = 0').bind(JSON.stringify(spaces), epoch).first();
   return r?.n || 0;
 }
 /** Epochs of keyring k still in use: the current one, every epoch with a grant, and every epoch with rows or files. */
@@ -184,7 +190,7 @@ async function retainedEpochs(env, k, cur, hh) {
   const spaces = JSON.stringify(spacesOfKeyring(k, hh));
   const [g, r, f] = await env.DB.batch([
     env.DB.prepare('SELECT DISTINCT epoch FROM key_grants WHERE keyring = ?1').bind(k.kr),
-    env.DB.prepare('SELECT DISTINCT epoch FROM records WHERE account_id IN (SELECT value FROM json_each(?1))').bind(spaces),
+    env.DB.prepare('SELECT DISTINCT epoch FROM records WHERE account_id IN (SELECT value FROM json_each(?1)) AND private = 0').bind(spaces),
     env.DB.prepare('SELECT DISTINCT epoch FROM files WHERE account_id IN (SELECT value FROM json_each(?1))').bind(spaces),
   ]);
   const set = new Set([cur]);
@@ -249,7 +255,7 @@ export function epochSql(kind, S, E) {
 export function checkWriteEpoch(sp, epoch) {
   if (epoch === undefined) {
     // An app before 1.37 (no epoch): only its own account, never in a household, at epoch 0.
-    if (sp.kind !== 'own' || sp.epoch !== 0 || sp.member) throw coded(409, 'Update the app to continue', 'UPDATE_APP');
+    if (sp.kind !== 'own' || sp.epoch !== 0 || sp.member || sp.rotateDue) throw coded(409, 'Update the app to continue', 'UPDATE_APP');
     return 0;
   }
   if (!Number.isSafeInteger(epoch) || epoch < 0) throw bad('Invalid epoch');
@@ -404,11 +410,8 @@ export async function accountDeleteStatements(env, aid, { deleteHousehold = fals
   const members = await membersOf(env, m.household_id);
   const owners = members.filter((x) => x.role === 'owner');
   const others = members.filter((x) => x.account_id !== aid);
-  // The batch re-checks the household is as read here (same member count and owners), so a race can't leave no owner.
-  const guard = [abortIf(env, `(SELECT COUNT(*) FROM household_members WHERE household_id = ?1) != ?2
-      OR (SELECT COUNT(*) FROM household_members WHERE household_id = ?1 AND role = 'owner') != ?3
-      OR NOT EXISTS (SELECT 1 FROM household_members WHERE account_id = ?4 AND household_id = ?1 AND role = ?5)`,
-  m.household_id, members.length, owners.length, aid, m.role)];
+  // The batch re-checks the household is exactly as read here (same people, same roles), so a race can't leave no owner.
+  const guard = [sameMembers(env, m.household_id, members)];
   if (!others.length || (m.role === 'owner' && owners.length === 1)) {
     if (others.length && !deleteHousehold) throw LAST_OWNER();
     return { guard, stmts: [...deleteHouseholdStatements(env, hh, members), ...tail], deletesHousehold: true };
@@ -502,7 +505,9 @@ export async function householdRoute(request, env, now, path, ip) {
 
   if (path === '/api/household/grants' && M === 'POST') {
     await keysRate();
-    const grants = grantList((await readObject(request, H.body)).grants);
+    const gb = await readObject(request, H.body);
+    const grants = grantList(gb.grants);
+    await requireKeyAuth(env, account, gb.keyAuth, ip, now);
     if (!grants.length) return ok({ stored: 0 });
     const data = JSON.stringify(grants.map((g) => ({ k: g.keyring, e: g.epoch, g: g.grantee, w: g.wrapped })));
     const res = await env.DB.prepare(`INSERT OR IGNORE INTO key_grants (keyring, epoch, grantee, sender, wrapped, created_at)
@@ -526,6 +531,7 @@ export async function householdRoute(request, env, now, path, ip) {
     }
     if (!(await myKey())) throw coded(409, 'Make your household key first', 'NO_KEY_PAIR');
     if (await membershipOf(env, aid)) throw coded(409, 'You are already in a household', 'IN_HOUSEHOLD');
+    await requireKeyAuth(env, account, b.keyAuth, ip, now);
     const max = Number(env.MAX_HOUSEHOLDS) > 0 ? Number(env.MAX_HOUSEHOLDS) : Number(env.MAX_ACCOUNTS) > 0 ? Number(env.MAX_ACCOUNTS) : 10;
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM households').first();
     if (n >= max) throw new HttpError(503, 'Household limit reached');
@@ -556,6 +562,7 @@ export async function householdRoute(request, env, now, path, ip) {
     const b = await readObject(request, H.smallBody);
     const role = roleOf(b.role), name = nameOf(b.name), tokenHashB = b32(b.tokenHash, 'tokenHash');
     const m = await asOwner();
+    await requireKeyAuth(env, account, b.keyAuth, ip, now);
     const hid = m.household_id;
     const [mem, open] = await env.DB.batch([
       env.DB.prepare('SELECT COUNT(*) AS n FROM household_members WHERE household_id = ?1').bind(hid),
@@ -595,6 +602,7 @@ export async function householdRoute(request, env, now, path, ip) {
     if (!(await myKey())) throw coded(409, 'Make your household key first', 'NO_KEY_PAIR');
     if (await membershipOf(env, aid)) throw coded(409, 'You are already in a household', 'IN_HOUSEHOLD');
     if (row.created_by === aid) throw INVITE_INVALID();
+    await requireKeyAuth(env, account, b.keyAuth, ip, now);
     // Your account keyring, every epoch still in use, to the inviter only (the only owner you can verify yet).
     const k = { kr: aid, kind: 'acct', aid };
     const epochs = await retainedEpochs(env, k, account.epoch ?? 0, null);
@@ -643,6 +651,7 @@ export async function householdRoute(request, env, now, path, ip) {
     const b = await readObject(request, H.body);
     const grants = grantList(b.grants);
     const m = await asOwner();
+    await requireKeyAuth(env, account, b.keyAuth, ip, now);
     const hid = m.household_id;
     const row = await env.DB.prepare('SELECT * FROM household_invites WHERE id = ?1 AND household_id = ?2').bind(inv[1], hid).first();
     if (!row || row.state !== 'accepted' || !(row.accepted_at > now - H.acceptedTtlMs)) throw coded(409, 'This invite is not waiting for a confirmation', 'INVITE_STATE');
@@ -665,7 +674,9 @@ export async function householdRoute(request, env, now, path, ip) {
       env.DB.prepare(`INSERT OR IGNORE INTO key_grants (keyring, epoch, grantee, sender, wrapped, created_at)
         SELECT k, e, ?1, ?2, w, ?3 FROM (SELECT json_extract(value, '$.k') AS k, json_extract(value, '$.e') AS e, json_extract(value, '$.w') AS w FROM json_each(?4))
         WHERE ${ENT('k', '?1')} AND ${HOLDS('k', 'e', '?2')} AND e <= ${CUR('k')}`).bind(p, aid, now, data),
-      abortIf(env, 'NOT EXISTS (SELECT 1 FROM key_grants WHERE keyring = ?1 AND epoch = ?2 AND grantee = ?3)', `hk:${hid}`, hh.hk_epoch, p),
+      // The new person holds hk (and, for an owner invite, ok) at the epochs current in this batch, not as read before.
+      abortIf(env, `NOT EXISTS (SELECT 1 FROM key_grants WHERE keyring = ?1 AND grantee = ?2 AND epoch = ${CUR('?1')})`, `hk:${hid}`, p),
+      ...(row.role === 'owner' ? [abortIf(env, `NOT EXISTS (SELECT 1 FROM key_grants WHERE keyring = ?1 AND grantee = ?2 AND epoch = ${CUR('?1')})`, `ok:${hid}`, p)] : []),
     ], async () => {
       await asOwner();
       if (await membershipOf(env, p)) throw coded(409, 'That person joined another household meanwhile', 'IN_HOUSEHOLD');
@@ -675,6 +686,7 @@ export async function householdRoute(request, env, now, path, ip) {
       if (!st || st.state !== 'accepted') throw coded(409, 'This invite is not waiting for a confirmation', 'INVITE_STATE');
       const h2 = await householdRow(env, hid);
       if (h2.hk_epoch !== hh.hk_epoch) throw coded(409, 'The household keys changed meanwhile', 'EPOCH', { keyring: `hk:${hid}`, epoch: h2.hk_epoch });
+      if (row.role === 'owner' && h2.ok_epoch !== hh.ok_epoch) throw coded(409, 'The household keys changed meanwhile', 'EPOCH', { keyring: `ok:${hid}`, epoch: h2.ok_epoch });
       throw coded(400, 'The new person needs the household keys you hold', 'GRANTS_INCOMPLETE');
     });
     return ok({ ok: true });
@@ -686,6 +698,7 @@ export async function householdRoute(request, env, now, path, ip) {
     const target = mm[1];
     const b = await readObject(request, H.body);
     const m = await asOwner();
+    await requireKeyAuth(env, account, b.keyAuth, ip, now);
     const hid = m.household_id;
     const members = await membersOf(env, hid);
     const t = members.find((x) => x.account_id === target);
@@ -746,6 +759,7 @@ export async function householdRoute(request, env, now, path, ip) {
     const rotations = rotationList(b.rotations);
     const m = await membershipOf(env, aid);
     if (!m) throw NOT_IN();
+    await requireKeyAuth(env, account, b.keyAuth, ip, now);
     const hid = m.household_id;
     const members = await membersOf(env, hid);
     const owners = members.filter((x) => x.role === 'owner');
@@ -755,7 +769,7 @@ export async function householdRoute(request, env, now, path, ip) {
       const hh = await householdRow(env, hid);
       await guarded(env, [
         sessionLive(env, tokenHash),
-        abortIf(env, '(SELECT COUNT(*) FROM household_members WHERE household_id = ?1) != 1 OR NOT EXISTS (SELECT 1 FROM household_members WHERE account_id = ?2 AND household_id = ?1)', hid, aid),
+        sameMembers(env, hid, members),
         ...deleteHouseholdStatements(env, hh, members),
       ], async () => { throw coded(409, 'The household changed meanwhile – try again', 'CHANGED'); });
       return ok({ ok: true, deleted: true });
@@ -794,7 +808,7 @@ export async function householdRoute(request, env, now, path, ip) {
     await guarded(env, [
       sessionLive(env, tokenHash),
       env.DB.prepare(`DELETE FROM households WHERE id = ?1 AND EXISTS (SELECT 1 FROM household_members WHERE account_id = ?2 AND household_id = ?1 AND role = 'owner')
-        AND (SELECT COUNT(*) FROM household_members WHERE household_id = ?1) = ?3`).bind(hh.id, aid, members.length),
+        AND ${MEMBER_SET('?1')} = ?3`).bind(hh.id, aid, memberSet(members)),
       abortUnless(env),
       ...deleteHouseholdStatements(env, hh, members),
     ], async () => { await asOwner(); });
@@ -814,10 +828,12 @@ export async function householdRoute(request, env, now, path, ip) {
     const ent = k.kind === 'acct' && !hid ? [k.aid] : entitledSet(k, members);
     if (!ent.includes(aid)) throw coded(403, 'You don’t hold these keys', 'NOT_ENTITLED');
     if (st.epoch !== fromEpoch) throw coded(409, 'Someone else changed the keys first', 'EPOCH', { keyring: k.kr, epoch: st.epoch });
+    // Your own keys outside a household: only while a rotation is due (after leaving or a removal), never at will.
+    if (!hid && !st.rotateDue) throw coded(409, 'No new keys are needed', 'ROTATE_NOT_DUE');
+    await requireKeyAuth(env, account, b.keyAuth, ip, now);
     const memberGuard = hid
-      ? abortIf(env, `(SELECT COUNT(*) FROM household_members WHERE household_id = ?1) != ?2
-          OR (SELECT COUNT(*) FROM household_members WHERE household_id = ?1 AND role = 'owner') != ?3`, hid, members.length, members.filter((x) => x.role === 'owner').length)
-      : abortIf(env, 'EXISTS (SELECT 1 FROM household_members WHERE account_id = ?1)', k.aid);
+      ? sameMembers(env, hid, members)
+      : abortIf(env, 'EXISTS (SELECT 1 FROM household_members WHERE account_id = ?1) OR NOT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND rotate_due IS NOT NULL)', k.aid);
     await guarded(env, [sessionLive(env, tokenHash), memberGuard, ...rotationStatements(env, k, rot, ent, aid, now), pruneGrants(env, [k.kr])], async () => {
       const s2 = await keyringState(env, k);
       if (s2 && s2.epoch !== fromEpoch) throw coded(409, 'Someone else changed the keys first', 'EPOCH', { keyring: k.kr, epoch: s2.epoch });
@@ -841,12 +857,25 @@ async function validInvite(env, id, token, now) {
   return row;
 }
 
+/**
+ * Household ?1 may bring new accounts (decision 2026-12-07, "Only your households"): one of its owners has an account
+ * of the server owner's own (not made with an invite code or a household invite: accounts.invited = 0).
+ */
+export const SIGNUP_OWNER = `SELECT 1 FROM household_members so JOIN accounts sa ON sa.id = so.account_id
+  WHERE so.household_id = ?1 AND so.role = 'owner' AND sa.invited = 0`;
+export const SIGNUP_NOT_ALLOWED = () => coded(403, 'This household can only add people who already have an account', 'INVITE_SIGNUP_NOT_ALLOWED');
 /** A sign-up through a household invite link (`X-Household-Invite: <id>.<token>`): the invite row, or 403. */
-export async function signupInvite(env, header, now) {
+export async function signupInvite(env, header, now, recheck = null) {
+  if (recheck) {
+    const r = await env.DB.prepare('SELECT household_id FROM household_invites WHERE id = ?1').bind(recheck).first();
+    if (r && !(await env.DB.prepare(SIGNUP_OWNER).bind(r.household_id).first())) throw SIGNUP_NOT_ALLOWED();
+    return null;
+  }
   const m = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/.exec(String(header || ''));
   if (!m) throw INVITE_INVALID();
   const row = await validInvite(env, m[1], m[2], now);
   if (row.signup_account) throw INVITE_INVALID();
+  if (!(await env.DB.prepare(SIGNUP_OWNER).bind(row.household_id).first())) throw SIGNUP_NOT_ALLOWED();
   return row;
 }
 
@@ -860,7 +889,7 @@ export async function purgeHousehold(env, now) {
     env.DB.prepare(`DELETE FROM key_grants WHERE epoch < ${CUR('key_grants.keyring')} AND (
       CASE WHEN substr(keyring, 1, 3) IN ('hk:', 'ok:') THEN NOT EXISTS (SELECT 1 FROM records r JOIN hh_spaces s ON s.id = r.account_id
              WHERE s.household_id = substr(key_grants.keyring, 4) AND s.keyring = key_grants.keyring AND r.epoch = key_grants.epoch)
-           ELSE NOT EXISTS (SELECT 1 FROM records r WHERE r.account_id = key_grants.keyring AND r.epoch = key_grants.epoch)
+           ELSE NOT EXISTS (SELECT 1 FROM records r WHERE r.account_id = key_grants.keyring AND r.epoch = key_grants.epoch AND r.private = 0)
             AND NOT EXISTS (SELECT 1 FROM files f WHERE f.account_id = key_grants.keyring AND f.epoch = key_grants.epoch) END)`),
   ]);
 }

@@ -119,7 +119,11 @@ const keysInfo = (p) => p.evaluate(async () => {
         pubLen: A.pub.length, wpLen: A.wrappedPriv.length, privExt: A.priv.extractable, backExt: back && back.extractable, wrongDk, wrongAcct, mismatch,
         wLen: w.length, good: good && C.b64u(good), es: C.b64u(es), bad: Object.fromEntries(Object.entries(bad).map(([k, v]) => [k, v === null])), self: self && C.b64u(self),
         w, gJwk, gPub, aPub: A.pub, fpr: await C.fpr(A.pub), secret, token, tokenHash: await C.inviteTokenHash(token),
-        mac: await C.inviteMac(secret, 'inviteIIIIIIIIIIIIIIII', 'accountGGGGGGGGGGGGGGG', gPub),
+        mac: await C.inviteMac(secret, 'inviteIIIIIIIIIIIIIIII', 'accountGGGGGGGGGGGGGGG', gPub, 'owner'),
+        macM: await C.inviteMac(secret, 'inviteIIIIIIIIIIIIIIII', 'accountGGGGGGGGGGGGGGG', gPub, 'member'),
+        frag: C.inviteFragment('inviteIIIIIIIIIIIIIIII', secret, await C.fpr(A.pub), 'owner'),
+        fragBad: [C.parseInviteFragment('#hh=inviteIIIIIIIIIIIIIIII.' + secret + '.' + (await C.fpr(A.pub))), C.parseInviteFragment('#hh=inviteIIIIIIIIIIIIIIII.' + secret + '.' + (await C.fpr(A.pub)) + '.x')],
+        pk: await (async () => { const k = await C.privateKeys(dk); const r = await C.ridOf(k.macKey, 'acct/registerKey'); const b = await C.encryptRecord(k.encKey, r, { k: 'acct/registerKey', v: 'x' }); return { rid: r, blob: b, ext: k.encKey.extractable || k.macKey.extractable, ridOld: await C.ridOf(old.macKey, 'acct/registerKey') }; })(),
         krMax: kr.maxSeen, krExt: kr.epochs[2].encKey.extractable, krSame: ridKr === ridE2,
         notifyOk: !!e2.notifyKey && e2.notifyKey.algorithm.name === 'AES-GCM' && e2.watchKey.algorithm.name === 'HMAC',
       };
@@ -152,8 +156,20 @@ const keysInfo = (p) => p.evaluate(async () => {
     assert(r.fpr === fprN && r.fpr.length === 22, 'fpr = first 16 bytes of SHA-256("…/fpr" ‖ pub), 22 chars');
     const tokN = b64u(hk(unb(r.secret), z, 'daily-tracker/v1/hh-invite-token'));
     assert(r.token === tokN && r.tokenHash === b64u(crypto.createHash('sha256').update(unb(tokN)).digest()), 'invite token = HKDF(secret, "…/hh-invite-token"), tokenHash = SHA-256(token)');
-    const macN = b64u(crypto.createHmac('sha256', hk(unb(r.secret), z, 'daily-tracker/v1/hh-invite-mac')).update(`accept|inviteIIIIIIIIIIIIIIII|accountGGGGGGGGGGGGGGG|${r.gPub}`).digest());
-    assert(r.mac === macN, 'acceptance MAC = HMAC(HKDF(secret, "…/hh-invite-mac"), "accept|id|account|pub")');
+    const macN = b64u(crypto.createHmac('sha256', hk(unb(r.secret), z, 'daily-tracker/v1/hh-invite-mac')).update(`accept|inviteIIIIIIIIIIIIIIII|accountGGGGGGGGGGGGGGG|${r.gPub}|owner`).digest());
+    assert(r.mac === macN && r.macM !== r.mac, 'acceptance MAC = HMAC(HKDF(secret, "…/hh-invite-mac"), "accept|id|account|pub|role"): the role is bound');
+    assert(r.frag === `hh=inviteIIIIIIIIIIIIIIII.${r.secret}.${r.fpr}.o`, 'invite fragment carries the role (hh=id.secret.fpr.o|m)');
+    const pf = await S(X.p, `return C.parseInviteFragment('#' + a);`, r.frag);
+    assert(pf && pf.role === 'owner' && pf.id === 'inviteIIIIIIIIIIIIIIII' && pf.secret === r.secret && pf.fpr === r.fpr && r.fragBad.every((x) => x === null), 'the fragment parses back; without a valid role it is refused');
+    {
+      // Account-private keys (QA H2): HKDF(dataKey, empty, "…/acct-private", 512) = enc ‖ mac, never the shared keys.
+      const pr = hk(dk, z, 'daily-tracker/v1/acct-private', 64);
+      const ridN = b64u(crypto.createHmac('sha256', pr.subarray(32)).update('acct/registerKey').digest());
+      const bl = unb(r.pk.blob);
+      const d = crypto.createDecipheriv('aes-256-gcm', pr.subarray(0, 32), bl.subarray(0, 12)); d.setAAD(Buffer.from(r.pk.rid)); d.setAuthTag(bl.subarray(bl.length - 16));
+      let v = null; try { v = JSON.parse(Buffer.concat([d.update(bl.subarray(12, bl.length - 16)), d.final()]).toString()).v; } catch { /* below */ }
+      assert(r.pk.rid === ridN && r.pk.rid !== r.pk.ridOld && v === 'x' && r.pk.ext === false, 'private keys = HKDF(dataKey, "…/acct-private", 512): enc ‖ mac, own rid namespace, non-extractable');
+    }
     assert(r.krMax === 2 && r.krExt === false && r.krSame && r.notifyOk, 'kr:<keyring> stores non-extractable epoch keys (enc, mac, notify, watch) and maxSeen');
     await X.ctx.close();
   }
@@ -238,7 +254,8 @@ const keysInfo = (p) => p.evaluate(async () => {
   const shB = await B.p.evaluate(async () => (await import('./js/syncCrypto.js')).idb('shadow', 'readonly', (s) => s.get('pa')));
   assert(shB && shB['pa/task/t2'] && shB['pa/task/t2'][3] === 1, 'B\'s edit stays in its outbox');
   // B gets epoch 1 (stage 2: from a grant): reads A's edit, pushes its own under epoch 1.
-  await S(B.p, `await C.storeEpoch(a.aid, 1, C.unb64u(a.es)); const st = JSON.parse(localStorage.getItem('dailyTracker:sync')); st.full = true; localStorage.setItem('dailyTracker:sync', JSON.stringify(st));`, { aid, es: es1 });
+  await S(B.p, `await S.storeKeyringEpoch(a.aid, 1, C.unb64u(a.es));`, { aid, es: es1 });
+  assert((await syncSt(B.p)).full === true, 'receiving an epoch of its own keyring: the next cycle pulls everything');
   await B.p.reload(); await B.p.waitForTimeout(600);
   assert(await syncNow(B.p), 'B syncs once it holds epoch 1');
   assert((await profData(B.p, 'pa')).tasks.find((t) => t.id === 't1').title === 'under epoch 1', 'B reads the epoch-1 row');
@@ -246,9 +263,12 @@ const keysInfo = (p) => p.evaluate(async () => {
   assert((await profData(A.p, 'pa')).tasks.find((t) => t.id === 't2').title === 'B offline edit', 'B\'s pending edit arrived (pushed under epoch 1)');
   // Rows of epoch 0 still read fine on a fresh full pull (mixed epochs).
   const B2 = await openApp(browser, {});
-  // (Signing in syncs at once, before the epoch arrives: those rows are skipped; receiving an epoch means a full pull.)
-  await S(B2.p, `await S.signIn({ username: 'hhfam', password: '${PW}' }); await C.storeEpoch(a.aid, 1, C.unb64u(a.es));
-    const st = JSON.parse(localStorage.getItem('dailyTracker:sync')); st.full = true; localStorage.setItem('dailyTracker:sync', JSON.stringify(st)); await S.syncNow();`, { aid, es: es1 });
+  // Signing in syncs at once, before the epoch arrives: those rows are passed over, so that full pull is incomplete
+  // (QA M3): no profile is built from it and `full` stays set. Receiving the epoch pulls everything again.
+  await S(B2.p, `await S.signIn({ username: 'hhfam', password: '${PW}' }); await S.syncNow();`);
+  const st2 = await syncSt(B2.p);
+  assert(!(await profData(B2.p, 'pa')) && st2.full === true && !(st2.synced || []).includes('pa') && !st2.pulled, 'a full pull missing an epoch builds no profile and keeps full set');
+  await S(B2.p, `await S.storeKeyringEpoch(a.aid, 1, C.unb64u(a.es)); await S.syncNow();`, { aid, es: es1 });
   const t2 = (await profData(B2.p, 'pa'))?.tasks || [];
   assert(t2.find((t) => t.id === 't1')?.title === 'under epoch 1' && t2.find((t) => t.id === 't2')?.title === 'B offline edit', 'a new device with both epochs reads the mixed rows');
   // The server rolls the epoch back: refused, nothing is pushed under the old keys.
@@ -260,6 +280,72 @@ const keysInfo = (p) => p.evaluate(async () => {
   assert(/older keys/.test((await syncSt(A.p)).error || ''), 'and says why');
   await db.prepare('UPDATE accounts SET epoch = 1 WHERE id = ?1').bind(aid).run();
   assert(await syncNow(A.p), 'back at epoch 1: syncing again');
+
+  // ===== 3b. Account-private register key (QA H2) and owner-write rules on pull (QA M2) =====
+  {
+    const SV = await A.p.evaluate(async () => (await import('./js/store.js')).SCHEMA_VERSION);
+    const Cp = await openApp(browser, { profiles: [['pc', 'Cat', data({ tasks: [task('c1', 'mine')] })]] });
+    await S(Cp.p, `await S.createAccount({ username: 'hhrk', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pc']); await S.syncNow();`);
+    const cid = (await syncSt(Cp.p)).accountId;
+    const rows = async () => (await db.prepare('SELECT rid, t, dev, blob, private, writer FROM records WHERE account_id = ?1').bind(cid).all()).results;
+    const dec = (row, priv) => S(Cp.p, `const k = await C.loadKeys(); return C.decryptRecord(a.priv ? k.pEnc : k.encKey, a.rid, a.blob);`, { rid: row.rid, blob: row.blob, priv });
+    const ridShared = await S(Cp.p, `const k = await C.loadKeys(); return C.ridOf(k.macKey, 'acct/registerKey');`);
+    let rs = await rows();
+    const pRow = rs.find((x) => x.private === 1);
+    assert(pRow && (await dec(pRow, true))?.v === RKEY && !rs.some((x) => x.rid === ridShared), 'the register key goes up only as a private record (never under the shared keys)');
+    // A 1.36 device writes the shared record (no epoch, own keys) with a newer key.
+    const LEG = 'legacy-register-key-2';
+    const legT = Date.now() + 1000, legDev = b64u(crypto.randomBytes(16));
+    const enc = await S(Cp.p, `const k = await C.loadKeys(); const rid = await C.ridOf(k.macKey, a.k); return { rid, blob: await C.encryptRecord(k.encKey, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k: 'acct/registerKey', v: LEG, t: legT, dev: legDev, sv: SV });
+    const tok = (await syncSt(Cp.p)).token;
+    const legacyPush = (rec, t, d) => fetch(API + '/api/sync/push', { method: 'POST', headers: { Origin: 'http://localhost:8080', 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ records: [{ rid: rec.rid, t, dev: d, blob: rec.blob }] }) });
+    assert((await legacyPush(enc, legT, legDev)).status === 200, 'a 1.36-style push of the shared record is still accepted');
+    assert(await syncNow(Cp.p), 'the 1.37 device syncs');
+    rs = await rows();
+    const leg = rs.find((x) => x.rid === ridShared), pv = rs.find((x) => x.private === 1);
+    const legV = await dec(leg, false);
+    assert(legV && legV.v === null && legV.t > legT, 'migration: the shared record is tombstoned (a newer edit time)');
+    assert((await dec(pv, true))?.v === LEG && pv.t === legT, 'the newest key moved to the private record (keeping its edit time)');
+    assert((await lsJSON(Cp.p, 'dailyTracker:pushConfig')).registerKey === LEG && !(await syncSt(Cp.p)).legacyRk, 'this device took the newer key; nothing left to migrate');
+    // A device of 1.36 ignores that tombstone (its decrypt path keeps its key); a new 1.37 device reads the private record.
+    const D = await openApp(browser, {});
+    await S(D.p, `await S.signIn({ username: 'hhrk', password: '${PW}' }); await S.syncNow();`);
+    assert((await lsJSON(D.p, 'dailyTracker:pushConfig')).registerKey === LEG, 'a second device gets the register key from the private record');
+    // Upgrade path: keys stored before 1.37 (no private keys) and a fresh legacy write: derived at the next unlock, then
+    // everything is pulled again and migrated.
+    const LEG2 = 'legacy-register-key-3', leg2T = Date.now() + 2000;
+    const enc2 = await S(Cp.p, `const k = await C.loadKeys(); const rid = await C.ridOf(k.macKey, a.k); return { rid, blob: await C.encryptRecord(k.encKey, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k: 'acct/registerKey', v: LEG2, t: leg2T, dev: legDev, sv: SV });
+    await Cp.p.evaluate(async () => { const C = await import('./js/syncCrypto.js'); const k = await C.loadKeys(); delete k.pEnc; delete k.pMac; await C.saveKeys(k); });
+    assert((await legacyPush(enc2, leg2T, legDev)).status === 200, 'another legacy write');
+    await Cp.p.reload(); await Cp.p.waitForTimeout(600);
+    await syncNow(Cp.p);
+    await waitFor(async () => (await Cp.p.evaluate(async () => !!(await (await import('./js/syncCrypto.js')).loadKeys())?.pEnc)));
+    await waitFor(async () => { await syncNow(Cp.p); const r = (await rows()).find((x) => x.private === 1); return r && r.t === leg2T; });
+    rs = await rows();
+    assert((await dec(rs.find((x) => x.private === 1), true))?.v === LEG2 && (await dec(rs.find((x) => x.rid === ridShared), false))?.v === null, 'upgrade: private keys derived at the next unlock, the legacy record migrated');
+    // M2: rows written by another account (an owner): task/habit/log apply; meta tombstones, acct/* and other kinds don't.
+    const OWN = 'accountOWNERxxxxxxxxxx', odev = b64u(crypto.randomBytes(16));
+    const inject = async (k, v) => {
+      const t = Date.now() + 3000;
+      const e = await S(Cp.p, `const k = await C.loadKeys(); const rid = await C.ridOf(k.macKey, a.k); return { rid, blob: await C.encryptRecord(k.encKey, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k, v, t, dev: odev, sv: SV });
+      const { seq } = await db.prepare('SELECT seq FROM accounts WHERE id = ?1').bind(cid).first();
+      await db.prepare('INSERT OR REPLACE INTO records (account_id, rid, seq, t, dev, blob, epoch, writer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)').bind(cid, e.rid, seq + 1, t, odev, e.blob, OWN).run();
+      await db.prepare('UPDATE accounts SET seq = seq + 1 WHERE id = ?1').bind(cid).run();
+    };
+    await inject('pc/task/c9', task('c9', 'from an owner'));
+    await inject('pc/meta', null);
+    await inject('acct/registerKey', 'owner-planted-key-1');
+    await inject('pc/journal/' + TODAY, { text: 'owner wrote this' });
+    const sk0 = (await syncSt(Cp.p)).skipped;
+    assert(await syncNow(Cp.p), 'syncs with rows from another writer');
+    const dc = await profData(Cp.p, 'pc');
+    assert(dc && dc.tasks.some((t) => t.id === 'c9' && t.title === 'from an owner'), 'an owner\'s task edit applies');
+    assert(dc && !(dc.journal || {})[TODAY], 'an owner\'s journal write is ignored');
+    assert((await lsJSON(Cp.p, 'dailyTracker:profiles')).profiles.some((x) => x.id === 'pc'), 'an owner\'s meta tombstone never deletes the profile');
+    assert((await lsJSON(Cp.p, 'dailyTracker:pushConfig')).registerKey === LEG2, 'an acct/* record from another writer is never applied');
+    assert((await syncSt(Cp.p)).skipped === sk0, 'ignored rows don\'t count as unreadable (photo clean-up isn\'t paused)');
+    await D.ctx.close(); await Cp.ctx.close();
+  }
 
   // ===== 4. Sign-out removes every keyring =====
   await S(B.p, `await S.signOut({});`);

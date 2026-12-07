@@ -43,7 +43,12 @@ const rid = () => rnd(32);
 const dev = rnd(16);
 const blob = (n = 60) => rnd(n);
 
-async function call(method, path, { body, token, headers = {}, ip } = {}) {
+/** keyAuth per session token: household changes carry it (H1), unless a test passes `bare: true`. */
+const keyAuthOf = new Map();
+const needsKeyAuth = (method, path) => method === 'POST' && /^\/api\/household(\/(invites|invites\/[^/]+\/(accept|confirm)|members\/[^/]+\/role|leave|rotate|grants))?$/.test(path);
+async function call(method, path, { body, token, headers = {}, ip, bare = false } = {}) {
+  if (!bare && token && body && typeof body === 'object' && !('keyAuth' in body) && keyAuthOf.has(token)
+    && (needsKeyAuth(method, path) || (method === 'DELETE' && /^\/api\/household\/members\//.test(path)))) body = { ...body, keyAuth: keyAuthOf.get(token) };
   const r = await mf.dispatchFetch('https://push.local' + path, {
     method,
     headers: { Origin: ORIGIN, 'CF-Connecting-IP': ip || freshIp(), 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
@@ -58,6 +63,7 @@ async function account({ key = true, headers = { 'X-Register-Key': REGISTER_KEY 
   const r = await call('POST', '/api/account/create', { body: u, headers });
   if (r.status !== 201) return { status: r.status, body: r.body };
   const a = { ...u, id: r.body.accountId, token: r.body.token, invited: r.body.invited, pub: pub() };
+  keyAuthOf.set(a.token, a.keyAuth);
   if (key) assert.equal((await call('POST', '/api/household/keys', { token: a.token, body: { pub: a.pub, wrappedPriv: rnd(150), keyAuth: a.keyAuth } })).status, 200);
   return a;
 }
@@ -628,4 +634,164 @@ test('daily purge: old invites, unconfirmed acceptances, grants nobody may use, 
   const hk = (await db.prepare('SELECT epoch FROM key_grants WHERE keyring = ?1').bind(`hk:${hh.id}`).all()).results.map((r) => r.epoch);
   assert.ok(!hk.includes(0) && hk.includes(1), JSON.stringify(hk));
   assert.ok((await db.prepare('SELECT 1 FROM key_grants WHERE keyring = ?1 AND epoch = 0 AND grantee = ?2').bind(m.id, o.id).first()), 'grants of an epoch with rows stay');
+});
+
+// ---------- QA fix round (730c226): H1, H2, M1, M4, L1, L2, L3 ----------
+test('H1: membership and key changes need keyAuth (a session token alone is not enough); own rotation only while due', async () => {
+  const o = await account(), p = await account(), m = await account();
+  const hhNo = { id: rnd(16) };
+  const g0 = (id, a) => [{ keyring: `hk:${id}`, epoch: 0, grantee: a.id, wrapped: wrapped() }, { keyring: `ok:${id}`, epoch: 0, grantee: a.id, wrapped: wrapped() }];
+  for (const keyAuth of [undefined, rnd(32)]) {
+    const r = await call('POST', '/api/household', { token: o.token, bare: true, body: { id: hhNo.id, grants: g0(hhNo.id, o), ...(keyAuth ? { keyAuth } : {}) } });
+    assert.equal(r.status, 403, 'create: ' + JSON.stringify(r.body));
+  }
+  const hh = await createHousehold(o);
+  await join(o, m);
+  const t = crypto.randomBytes(32), th = b64u(crypto.createHash('sha256').update(t).digest());
+  const bare = (method, path, a, body) => call(method, path, { token: a.token, bare: true, body });
+  assert.equal((await bare('POST', '/api/household/invites', o, { role: 'member', name: '', tokenHash: th })).status, 403, 'invite');
+  const iv = await call('POST', '/api/household/invites', { token: o.token, body: { role: 'member', name: '', tokenHash: th } });
+  const accBody = { token: b64u(t), mac: rnd(32), grants: [{ keyring: p.id, epoch: 0, grantee: o.id, wrapped: wrapped() }] };
+  assert.equal((await bare('POST', `/api/household/invites/${iv.body.id}/accept`, p, accBody)).status, 403, 'accept');
+  assert.equal((await bare('POST', `/api/household/invites/${iv.body.id}/accept`, p, { ...accBody, keyAuth: rnd(32) })).status, 403, 'accept, wrong keyAuth');
+  assert.equal((await call('POST', `/api/household/invites/${iv.body.id}/accept`, { token: p.token, body: accBody })).status, 200);
+  const cg = { grants: [{ keyring: `hk:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() }] };
+  assert.equal((await bare('POST', `/api/household/invites/${iv.body.id}/confirm`, o, cg)).status, 403, 'confirm');
+  assert.equal((await call('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: o.token, body: cg })).status, 200);
+  assert.equal((await bare('POST', `/api/household/members/${m.id}/role`, o, { role: 'owner', grants: [] })).status, 403, 'role');
+  assert.equal((await bare('DELETE', `/api/household/members/${m.id}`, o, { rotations: [] })).status, 403, 'remove');
+  assert.equal((await bare('POST', '/api/household/leave', p, { rotations: [] })).status, 403, 'leave');
+  assert.equal((await bare('POST', '/api/household/rotate', o, { keyring: `hk:${hh.id}`, fromEpoch: 0, grants: [o, m, p].map((x) => ({ grantee: x.id, wrapped: wrapped() })) })).status, 403, 'rotate');
+  assert.equal((await bare('POST', '/api/household/grants', o, { grants: [{ keyring: `hk:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() }] })).status, 403, 'grants');
+  assert.equal((await hhOf(o)).members.length, 3, 'nothing changed');
+  assert.equal(await curEpoch(o, `hk:${hh.id}`), 0);
+  // Own keyring outside a household: only while rotate_due is set.
+  const x = await account();
+  const nd = await rotate(x, x.id, [x.id], 0);
+  assert.equal(nd.status, 409); assert.equal(nd.body.code, 'ROTATE_NOT_DUE');
+  await db.prepare('UPDATE accounts SET rotate_due = 1 WHERE id = ?1').bind(x.id).run();
+  assert.equal((await call('POST', '/api/household/rotate', { token: x.token, bare: true, body: { keyring: x.id, fromEpoch: 0, grants: [{ grantee: x.id, wrapped: wrapped() }] } })).status, 403, 'still needs keyAuth');
+  assert.equal((await rotate(x, x.id, [x.id], 0)).status, 200);
+  assert.equal((await accRow(x.id)).rotate_due, null);
+  assert.equal((await rotate(x, x.id, [x.id], 1)).body.code, 'ROTATE_NOT_DUE', 'not again at will');
+});
+
+test('H2: private records: own account only, hidden from owners and from apps before 1.37, never crossed by a plain write', async () => {
+  const o = await account(), m = await account();
+  await createHousehold(o);
+  await join(o, m);
+  const pr = rec({ private: true }), plain = rec();
+  const w = await push(m, [pr, plain]);
+  assert.equal(w.status, 200, JSON.stringify(w.body)); assert.equal(w.body.accepted, 2);
+  const row = await db.prepare('SELECT private, writer FROM records WHERE account_id = ?1 AND rid = ?2').bind(m.id, pr.rid).first();
+  assert.equal(row.private, 1); assert.equal(row.writer, null);
+  const mine = await pull(m);
+  assert.deepEqual(mine.body.records.filter((r) => r.private).map((r) => r.rid), [pr.rid], 'the account itself gets it, marked');
+  assert.equal(mine.body.records.find((r) => r.rid === plain.rid).private, undefined);
+  const theirs = await pull(o, { space: m.id });
+  assert.equal(theirs.status, 200);
+  assert.ok(!theirs.body.records.some((r) => r.rid === pr.rid), 'an owner never sees it');
+  // An owner can't write a private record into a member's account, nor overwrite one with a plain write.
+  const op = await push(o, [rec({ private: true })], { space: m.id });
+  assert.equal(op.status, 403);
+  const over = await push(o, [{ ...rec({ rid: pr.rid, t: Date.now() }) }], { space: m.id });
+  assert.equal(over.status, 200); assert.deepEqual(over.body.stale, [pr.rid]);
+  assert.equal((await db.prepare('SELECT private, writer FROM records WHERE account_id = ?1 AND rid = ?2').bind(m.id, pr.rid).first()).writer, null, 'untouched');
+  // An app before 1.37 (no epochs) never meets one.
+  const lone = await account();
+  const lp = rec({ private: true }), lq = rec();
+  assert.equal((await push(lone, [lp, lq])).status, 200);
+  const legacy = await pull(lone, { epochs: false });
+  assert.equal(legacy.status, 200);
+  assert.deepEqual(legacy.body.records.map((r) => r.rid), [lq.rid]);
+  assert.equal(legacy.body.seq, (await accRow(lone.id)).seq, 'the cursor still moves past it');
+  // Validation: private is `true` or absent, never with replaces, one rid never both.
+  assert.equal((await push(lone, [rec({ private: 1 })])).status, 400);
+  assert.equal((await push(lone, [rec({ private: true, replaces: rid() })])).status, 400);
+  const same = rid();
+  assert.equal((await push(lone, [rec({ rid: same, private: true }), rec({ rid: same })])).status, 400);
+  // Private rows never count as old-epoch rows to compact.
+  await db.prepare('UPDATE accounts SET epoch = 1 WHERE id = ?1').bind(lone.id).run();
+  const pl = await pull(lone);
+  assert.equal(pl.body.oldRows, 1, 'only the plain row');
+});
+
+test('M1: sign-up by household invite only for households with an owner of the server owner\'s own', async () => {
+  // An owner who was invited (invite code): their household can add existing accounts, but can't create new ones.
+  const code = (await call('POST', '/api/invites', { headers: { 'X-Register-Key': REGISTER_KEY }, body: {} })).body.code;
+  const f = await account({ headers: { 'X-Invite-Code': code } });
+  assert.ok(f.id, JSON.stringify(f)); assert.equal((await accRow(f.id)).invited, 1);
+  await createHousehold(f);
+  const t = crypto.randomBytes(32);
+  const iv = await call('POST', '/api/household/invites', { token: f.token, body: { role: 'member', name: 'Kid', tokenHash: b64u(crypto.createHash('sha256').update(t).digest()) } });
+  assert.equal(iv.status, 201);
+  const s = await account({ key: false, headers: { 'X-Household-Invite': `${iv.body.id}.${b64u(t)}` } });
+  assert.equal(s.status, 403); assert.equal(s.body.code, 'INVITE_SIGNUP_NOT_ALLOWED');
+  // An existing account still joins by the same link.
+  const e = await account();
+  await join(f, e);
+  assert.equal((await hhOf(f)).members.length, 2);
+  // Once one owner is the server owner's own, sign-ups work.
+  const own = await account();
+  await join(f, own, 'owner');
+  const t2 = crypto.randomBytes(32);
+  const iv2 = await call('POST', '/api/household/invites', { token: f.token, body: { role: 'member', name: 'Kid', tokenHash: b64u(crypto.createHash('sha256').update(t2).digest()) } });
+  const s2 = await account({ key: false, headers: { 'X-Household-Invite': `${iv2.body.id}.${b64u(t2)}` } });
+  assert.ok(s2.id, JSON.stringify(s2));
+});
+
+test('M4: guards compare the exact member set (same counts, different people or roles → abort)', async () => {
+  const { accountDeleteStatements, sameMembers } = await import('../src/household.js');
+  const env = { DB: db };
+  const o = await account(), m = await account(), n = await account();
+  const hh = await createHousehold(o);
+  await join(o, m); await join(o, n);
+  // m deletes its account; meanwhile o and n swap roles (same counts: one owner, two members).
+  const h = await accountDeleteStatements(env, m.id);
+  await db.batch([
+    db.prepare("UPDATE household_members SET role = 'owner' WHERE account_id = ?1").bind(n.id),
+    db.prepare("UPDATE household_members SET role = 'member' WHERE account_id = ?1").bind(o.id),
+  ]);
+  await assert.rejects(db.batch([...h.guard, ...h.stmts]), /NOT NULL constraint failed: meta\.value/);
+  assert.ok(await db.prepare('SELECT 1 FROM household_members WHERE account_id = ?1').bind(m.id).first(), 'nothing changed');
+  // The helper itself: the current set passes, a set with someone swapped for another doesn't.
+  const now = (await db.prepare('SELECT account_id, role FROM household_members WHERE household_id = ?1').bind(hh.id).all()).results;
+  await db.batch([sameMembers(env, hh.id, now)]);
+  await assert.rejects(db.batch([sameMembers(env, hh.id, now.map((x) => (x.account_id === m.id ? { ...x, account_id: rnd(16) } : x)))]), /NOT NULL/);
+});
+
+test('L1: a push without epoch on an account waiting for a rotation answers UPDATE_APP', async () => {
+  const a = await account();
+  await db.prepare('UPDATE accounts SET rotate_due = 1 WHERE id = ?1').bind(a.id).run();
+  const r = await push(a, [rec()], { noEpoch: true });
+  assert.equal(r.status, 409); assert.equal(r.body.code, 'UPDATE_APP');
+});
+
+test('L2: the compaction allowance needs every replaces to name an older-epoch row, and is capped by their size', async () => {
+  const b = await account();
+  const bo = rec();
+  await push(b, [bo]);
+  const big = (await accRow(b.id)).bytes;
+  await db.prepare('UPDATE accounts SET epoch = 1, records = 200000 WHERE id = ?1').bind(b.id).run();
+  assert.equal((await push(b, [rec({ replaces: rid() })], { epoch: 1 })).status, 413, 'replaces naming nothing: no allowance');
+  assert.equal((await push(b, [rec({ replaces: bo.rid }), rec({ replaces: rid() })], { epoch: 1 })).status, 413, 'one names nothing: no allowance');
+  // Bytes: at the byte limit, a re-encryption bigger than the old row is over by more than the allowance.
+  await db.prepare('UPDATE accounts SET records = 1, bytes = ?2 WHERE id = ?1').bind(b.id, 200 * 1024 * 1024).run();
+  assert.equal((await push(b, [rec({ replaces: bo.rid, blob: blob(big * 3) })], { epoch: 1 })).status, 413, 'capped at the old rows\' bytes');
+  assert.equal((await push(b, [rec({ replaces: bo.rid, blob: blob(Math.floor(big * 3 / 4) - 2) })], { epoch: 1 })).status, 200, 'within the old row\'s size');
+});
+
+test('L3: confirm needs the hk (and, for an owner invite, ok) grant at the current epoch, checked in the batch', async () => {
+  const o = await account(), p = await account();
+  const hh = await createHousehold(o);
+  const t = crypto.randomBytes(32);
+  const iv = await call('POST', '/api/household/invites', { token: o.token, body: { role: 'owner', name: '', tokenHash: b64u(crypto.createHash('sha256').update(t).digest()) } });
+  await call('POST', `/api/household/invites/${iv.body.id}/accept`, { token: p.token, body: { token: b64u(t), mac: rnd(32), grants: [{ keyring: p.id, epoch: 0, grantee: o.id, wrapped: wrapped() }] } });
+  // The confirming owner no longer holds ok (its grant went behind the server's back): the ok grant can't be stored.
+  await db.prepare('DELETE FROM key_grants WHERE keyring = ?1 AND grantee = ?2').bind(`ok:${hh.id}`, o.id).run();
+  const grants = [{ keyring: `hk:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() }, { keyring: `ok:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() }];
+  const c = await call('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: o.token, body: { grants } });
+  assert.equal(c.status, 400, JSON.stringify(c.body)); assert.equal(c.body.code, 'GRANTS_INCOMPLETE');
+  assert.equal(await db.prepare('SELECT 1 FROM household_members WHERE account_id = ?1').bind(p.id).first(), null, 'not a member');
+  assert.equal((await db.prepare('SELECT state FROM household_invites WHERE id = ?1').bind(iv.body.id).first()).state, 'accepted');
 });

@@ -285,7 +285,20 @@ const HH = {
   fpr: 'daily-tracker/v1/fpr',
   token: 'daily-tracker/v1/hh-invite-token',
   mac: 'daily-tracker/v1/hh-invite-mac',
+  acctPrivate: 'daily-tracker/v1/acct-private',
 };
+/**
+ * The account-private record keys (acct/*, QA H2): HKDF(dataKey, empty, "daily-tracker/v1/acct-private", 512) = encRaw (32)
+ * ‖ macRaw (32). Derived from the dataKey only, never granted to anyone (owners hold the account keyring, not these),
+ * never rotated. Non-extractable { encKey, macKey }.
+ */
+export async function privateKeys(dataKey) {
+  const raw = await hkdfBits(dataKey, new Uint8Array(0), HH.acctPrivate, 512);
+  const encKey = await aesKey(raw.slice(0, 32));
+  const macKey = await subtle().importKey('raw', raw.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  raw.fill(0);
+  return { encKey, macKey };
+}
 const EC = { name: 'ECDH', namedCurve: 'P-256' };
 /** The account keyring's epoch-0 secret (64 bytes) from the dataKey: what an owner receives for the account's existing records. */
 export async function epochSecret0(dataKey) {
@@ -393,11 +406,26 @@ export async function grantUnwrap({ granteePriv, granteeId, granteePub, senderId
 /** Invite link pieces: token = HKDF(secret, "…/hh-invite-token"); tokenHash = b64url(SHA-256(token)); the acceptance MAC. */
 export async function inviteToken(secret) { return b64u(await hkdfBits(unb64u(secret), new Uint8Array(0), HH.token, 256)); }
 export async function inviteTokenHash(token) { return b64u(await sha(unb64u(token))); }
-export async function inviteMac(secret, inviteId, accountId, pub) {
+export async function inviteMac(secret, inviteId, accountId, pub, role) {
+  if (role !== 'owner' && role !== 'member') throw new Error('Bad role');
   const raw = await hkdfBits(unb64u(secret), new Uint8Array(0), HH.mac, 256);
   const k = await subtle().importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   raw.fill(0);
-  return b64u(await subtle().sign('HMAC', k, enc.encode(`accept|${inviteId}|${accountId}|${pub}`)));
+  return b64u(await subtle().sign('HMAC', k, enc.encode(`accept|${inviteId}|${accountId}|${pub}|${role}`)));
+}
+/**
+ * The invite link fragment (QA L4): `hh=<id>.<secret>.<fpr>.<role>` with role `m` (member) or `o` (owner). The role is in
+ * the MAC too: the accepting device refuses when peek's role differs from the link's, the confirming owner's device when
+ * the invite's role differs from the one it made (`inv/<id>`).
+ */
+export function inviteFragment(id, secret, fpr, role) {
+  if (role !== 'owner' && role !== 'member') throw new Error('Bad role');
+  return `hh=${id}.${secret}.${fpr}.${role === 'owner' ? 'o' : 'm'}`;
+}
+/** { id, secret, fpr, role } from a link's fragment (with or without '#'), or null. */
+export function parseInviteFragment(frag) {
+  const m = /^#?hh=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})\.([mo])$/.exec(String(frag || ''));
+  return m ? { id: m[1], secret: m[2], fpr: m[3], role: m[4] === 'o' ? 'owner' : 'member' } : null;
 }
 /** Keyring storage on this device: `kr:<keyring>` = { epochs: { [e]: { encKey, macKey, notifyKey, watchKey } }, maxSeen }. */
 export const loadKeyring = (kr) => idb('keys', 'readonly', (s) => s.get('kr:' + kr)).catch(() => null);

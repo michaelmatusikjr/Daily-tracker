@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS records (
   blob       TEXT NOT NULL,          -- ciphertext (base64url)
   epoch      INTEGER NOT NULL DEFAULT 0, -- keyring epoch it was written under (migration 0007)
   writer     TEXT,                   -- account that wrote it, when not the space's own account (migration 0007)
+  private    INTEGER NOT NULL DEFAULT 0, -- 1: an account-private record (acct/*), only its own account sees it (migration 0007)
   PRIMARY KEY (account_id, rid)
 );
 CREATE INDEX IF NOT EXISTS records_seq ON records (account_id, seq);

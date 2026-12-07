@@ -48,8 +48,9 @@ export const ACCT_REGISTER_KEY = 'acct/registerKey';
 //   again), refusedDeletes: {pid: 1} (profile deletes the server refused twice: still pending),
 //   cantSync: {tooLarge, refused, deletes} (counts of what can't be uploaded, for Settings › Account),
 //   resumed: {pid: 1} (kept copies resumed at sign-in whose first full pull hasn't been applied yet: an
-//   account delete of one leaves it here as device-only instead of deleting it), rk: [t, dev] (newest
-//   register key record known to be in the account), behind (the last pull didn't apply everything), skipped (a pulled record couldn't be read or
+//   account delete of one leaves it here as device-only instead of deleting it), rkp: [t, dev] (newest private
+//   register key record known to be in the account; the 1.36 `rk` is no longer read), legacyRk: [t, dev, epoch] (a
+//   shared `acct/registerKey` written before 1.37, still to be tombstoned), behind (the last pull didn't apply everything), skipped (a pulled record couldn't be read or
 //   validated: photo clean-up in the account waits) }
 // Until this page has applied one complete pull, assume it's behind (a reload or another tab must not
 // forget a `behind` that couldn't be written because storage was full).
@@ -441,6 +442,18 @@ function noteAcctEpoch(e) {
   if (e > seen) patchState((x) => ({ hh: { ...(x.hh || {}), maxSeen: { ...(x.hh?.maxSeen || {}), [x.accountId]: e } } }));
 }
 
+/**
+ * Store epoch `e` of keyring `kr` on this device (from a grant, stage 2). For this account's own keyring, rows of that
+ * epoch were passed over until now: the next cycle pulls everything again (QA M3, Stage 1 as built #13).
+ */
+export async function storeKeyringEpoch(kr, e, es) {
+  const keys = await C.storeEpoch(kr, e, es);
+  if (epochMem.accountId === kr) epochMem.map.delete(e);
+  const s = readState();
+  if (s.accountId === kr) { patchState({ full: true }); scheduleSync(0); }
+  return keys;
+}
+
 // ---------- the sync cycle ----------
 let epoch = 0;
 let running = null;
@@ -537,6 +550,7 @@ async function cycle() {
     progress = null; changed();
     cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
+    if (!keys.pEnc) ensurePrivateKeys(); // the account-private record keys, once the dataKey is on hand
     if (!keys.priv) ensureKeyPair(); // households: the account key pair, once the dataKey is on hand (no wait, no UI)
     F.scheduleFilePass(0); // photos upload / download in the background, never blocking records
     return true;
@@ -622,8 +636,10 @@ async function runCycle(my, token, keys, dev) {
     shadows = await loadShadows(readState());
     checkAlive(my, token);
     // ---- synchronous: diff local edits, then apply remote ones (no await in between) ----
-    const res = applyIncoming(incoming, full, dev, shadows, appliedOther);
-    applyAcct(incoming.acct);
+    // A full pull that passed over rows of an epoch this device doesn't hold yet (QA M3) is not complete: nothing is
+    // built or replaced from it and `full` stays set (receiving the epoch pulls everything again: storeKeyringEpoch).
+    const res = applyIncoming(incoming, full && !incoming.noKeys, dev, shadows, appliedOther);
+    applyAcct(incoming);
     // Records that couldn't be read or validated: what they refer to (e.g. photos) is unknown, so
     // photo clean-up in the account waits until a full pull reads everything (SYNC.md › Phase 2).
     if (incoming.skipped) patchState({ skipped: true });
@@ -640,10 +656,13 @@ async function runCycle(my, token, keys, dev) {
     for (const pid of res.keptGone) await dropKept(pid);
     checkAlive(my, token);
     // The cursor only moves on when everything that arrived was stored.
-    if (res.cursorOk) patchState(res.needFull ? { full: true, ...(full ? {} : { cursor: seq }) } : { cursor: seq, full: false });
+    if (res.cursorOk) {
+      if (full && incoming.noKeys) patchState({ full: true });
+      else patchState(res.needFull ? { full: true, ...(full ? {} : { cursor: seq }) } : { cursor: seq, full: false });
+    }
     // A complete download: from now on this device's own profiles may be added to the account.
-    if (full && res.cursorOk) patchState({ pulled: true });
-    if (!res.needFull || !res.cursorOk) break;
+    if (full && res.cursorOk && !incoming.noKeys) patchState({ pulled: true });
+    if (!res.needFull || !res.cursorOk || incoming.noKeys) break;
   }
   await pushPending(my, token, keys, dev, shadows, acctEpoch);
   return { appliedOther: appliedOther.v };
@@ -892,13 +911,31 @@ async function decryptAll(my, token, keys, records, full) {
   const shadowCache = new Map();
   const shadowFor = async (pid) => { if (!shadowCache.has(pid)) shadowCache.set(pid, await loadShadow(pid).catch(() => ({}))); return shadowCache.get(pid); };
   const out = new Map();
-  let maxSv = 0, skipped = 0;
+  let maxSv = 0, skipped = 0, noKeys = 0;
   for (const r of records) {
     if (!r || typeof r.rid !== 'string' || typeof r.blob !== 'string') continue;
+    // Written by someone else (an owner, stage 2): `writer` is that account (null / absent: this account's own devices).
+    const writer = typeof r.writer === 'string' && r.writer ? r.writer : null;
+    if (r.private === true) {
+      // An account-private record (acct/*, QA H2): under keys only this account's dataKey makes. Without them yet: passed
+      // over (not "skipped": they are derived at the next unlock, which then pulls everything again).
+      if (writer || !keys.pEnc || !keys.pMac) continue;
+      const rec = await C.decryptRecord(keys.pEnc, r.rid, r.blob);
+      if (!rec || typeof rec.k !== 'string' || !rec.k.startsWith('acct/') || rec.t !== r.t || rec.dev !== r.dev || (await C.ridOf(keys.pMac, rec.k)) !== r.rid) {
+        console.warn('Sync: skipped a record that could not be read');
+        skipped++;
+        continue;
+      }
+      if (rec.k !== ACCT_REGISTER_KEY) continue; // a later version's account record: not for this app
+      const v = rec.v === undefined ? null : rec.v;
+      if (v !== null && !validRegisterKey(v)) { console.warn('Sync: skipped a record that failed validation', 'acct'); skipped++; continue; }
+      if (v !== null && (!out.acctPriv || newer(rec.t, rec.dev, out.acctPriv.t, out.acctPriv.dev))) out.acctPriv = { v, t: rec.t, dev: rec.dev };
+      continue;
+    }
     // Each row under its epoch's keys (rows without an epoch: an older server, epoch 0). No keys for it: unreadable here.
     const re = Number.isSafeInteger(r.epoch) && r.epoch > 0 ? r.epoch : 0;
     const ek = await epochKeysOf(keys, re);
-    if (!ek) { console.warn('Sync: skipped a record of keys this device doesn’t have yet'); skipped++; continue; }
+    if (!ek) { console.warn('Sync: skipped a record of keys this device doesn’t have yet'); skipped++; noKeys++; continue; }
     // Known key and not newer than what we have: skip without decrypting (our own echoes, mostly).
     const known = re === 0 && ridCache.keysRef === keys ? ridCache.byRid.get(r.rid) : null;
     if (known && !full) {
@@ -912,14 +949,21 @@ async function decryptAll(my, token, keys, records, full) {
       skipped++;
       continue;
     }
+    // Owner-write rules on the receiving side (QA M2): another account's writes count only for the kinds owners may edit
+    // (task/, habit/, log/, and fam/ from stage 3). Anything else (meta and its tombstone, acct/*, settings, journal…) is
+    // passed over: never applied, never deleted on the server, never "skipped" (it isn't this account's data).
+    if (writer && !ownerWritable(rec.k)) { console.warn('Sync: ignored a record another account may not write'); continue; }
     if (Number.isInteger(rec.sv) && rec.sv > SCHEMA_VERSION) { maxSv = Math.max(maxSv, rec.sv); continue; }
     if (rec.k === ACCT_REGISTER_KEY) {
-      // Account-level: the register key (a string, never logged). A tombstone is ignored.
+      // The register key as written by apps before 1.37 (under the account keyring, which owners hold: QA H2). Still
+      // read (latest edit wins), then moved to the private record and tombstoned here (pushPending). A tombstone is ignored.
       const v = rec.v === undefined ? null : rec.v;
       if (v !== null && !validRegisterKey(v)) { console.warn('Sync: skipped a record that failed validation', 'acct'); skipped++; continue; }
+      if (!out.legacy || newer(rec.t, rec.dev, out.legacy.t, out.legacy.dev)) out.legacy = { v, t: rec.t, dev: rec.dev, epoch: re };
       if (v !== null && (!out.acct || newer(rec.t, rec.dev, out.acct.t, out.acct.dev))) out.acct = { v, t: rec.t, dev: rec.dev };
       continue;
     }
+    if (rec.k.startsWith('acct/')) continue; // a later version's account record: not for this app
     let p = parseKey(rec.k);
     if (!p) { console.warn('Sync: skipped a record with an unknown key'); skipped++; continue; }
     const val = validateValue(p, rec.v === undefined ? null : rec.v, rec.sv);
@@ -940,18 +984,31 @@ async function decryptAll(my, token, keys, records, full) {
     const err = new Error('paused'); err.paused = true; throw err;
   }
   out.skipped = skipped;
+  out.noKeys = noKeys;
   return out;
+}
+/** Record keys another account (an owner) may write into this one (SYNC.md › Households: what an owner's device writes). */
+function ownerWritable(k) {
+  if (typeof k !== 'string') return false;
+  if (k.startsWith('fam/')) return true;
+  const p = parseKey(k);
+  return !!p && (p.kind === 'task' || p.kind === 'habit' || p.kind === 'log');
 }
 
 /**
  * The account's register key: take it when it is newer than this device's (latest edit wins; the
- * key keeps its edit time). `rk` is the newest (t, dev) known to be in the account.
+ * key keeps its edit time). `rkp` is the newest private record (t, dev) known to be in the account.
  */
-function applyAcct(acct) {
+function applyAcct(incoming) {
+  // The legacy shared record (before 1.37): remembered until this device has tombstoned it (pushPending).
+  if (incoming.legacy) patchState({ legacyRk: incoming.legacy.v !== null ? [incoming.legacy.t, incoming.legacy.dev, incoming.legacy.epoch] : null });
+  const priv = incoming.acctPriv, old = incoming.acct;
+  const acct = priv && (!old || !newer(old.t, old.dev, priv.t, priv.dev)) ? priv : old || null;
   if (!acct) return;
   const s = readState();
   if (s.invited) return; // an invited account never takes a register key from its records
-  if (!s.rk || newer(acct.t, acct.dev, s.rk[0], s.rk[1])) patchState({ rk: [acct.t, acct.dev] });
+  // `rkp` = the newest private record known to be in the account (a legacy one never counts: it must move).
+  if (priv && (!s.rkp || newer(priv.t, priv.dev, s.rkp[0], s.rkp[1]))) patchState({ rkp: [priv.t, priv.dev] });
   const mine = registerKeyMeta();
   if (!mine.key && !mine.t) { applyRegisterKey(acct.v, acct.t, acct.dev); return; }
   if (newer(acct.t, acct.dev, mine.t, mine.dev)) applyRegisterKey(acct.v, acct.t, acct.dev);
@@ -1158,12 +1215,24 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     }
     items.push({ pid, k: `${pid}/meta`, v: null, t, dev, del: true });
   }
-  // The register key, when this device's copy is newer than the account's (it keeps its edit time).
+  // The register key, when this device's copy is newer than the account's (it keeps its edit time): as an
+  // account-private record (QA H2), under keys only this account's dataKey makes. Without them yet: waits (next unlock).
+  const acctItems = [];
   const rk = registerKeyMeta();
-  if (rk.key && !s.invited && (!s.rk || newer(rk.t, rk.dev || dev, s.rk[0], s.rk[1]))) {
+  let privAt = s.rkp || null;
+  if (rk.key && !s.invited && keys.pEnc && (!s.rkp || newer(rk.t, rk.dev || dev, s.rkp[0], s.rkp[1]))) {
     if (!rk.dev) restampRegisterKey(rk.t, dev); // a key from before it synced: name this device
-    items.push({ acct: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
+    acctItems.push({ acct: true, priv: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
+    privAt = [rk.t, rk.dev || dev];
   }
+  // Migration (QA H2): the shared record an app before 1.37 wrote is tombstoned once the private one holds a key at
+  // least as new (in the account already, or in this same push, which the server applies atomically). Only under
+  // the epoch it was written in (the same rid). Apps before 1.37 ignore tombstones of it and keep their local key.
+  const lg = s.legacyRk;
+  if (Array.isArray(lg) && lg[2] === acctEpoch && (s.invited || (privAt && !newer(lg[0], lg[1], privAt[0], privAt[1])))) {
+    acctItems.push({ acct: true, legacyTomb: true, k: ACCT_REGISTER_KEY, v: null, t: Math.max(Math.round(serverNow()), lg[0] + 1), dev });
+  }
+  items.unshift(...acctItems); // first: one push (atomic on the server)
   if (!items.length) { noteCantSync(shadows); return; }
   // Writes always use the keyring's current epoch (encrypted now, at push time: the outbox is plaintext bookkeeping, so a
   // 409 EPOCH / ROTATE_PENDING leaves every record pending for the next cycle; SYNC.md › Households › Epochs).
@@ -1172,6 +1241,11 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   progress = { phase: 'up', n: 0, of: items.length }; changed();
   let batch = [], bytes = 0, done = 0;
   const encode = async (it) => {
+    if (it.priv) {
+      const rid = await C.ridOf(keys.pMac, it.k);
+      const blob = await C.encryptRecord(keys.pEnc, rid, { k: it.k, v: it.v, t: it.t, dev: it.dev, sv: SCHEMA_VERSION });
+      return { rid, t: it.t, dev: it.dev, blob, private: true };
+    }
     const rid = await ridUnder(keys, ek, it.k);
     const blob = await C.encryptRecord(ek.encKey, rid, { k: it.k, v: it.v, t: it.t, dev: it.dev, sv: SCHEMA_VERSION });
     return { rid, t: it.t, dev: it.dev, blob };
@@ -1197,6 +1271,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     }
     retried.add(i);
     const t = Math.round(serverNow());
+    if (b.legacyTomb) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
     if (b.acct) {
       const m = registerKeyMeta();
       if (m.key !== b.v || m.t !== b.t) { batch.splice(i, 1); retried.delete(i); return; } // changed meanwhile
@@ -1229,7 +1304,9 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     const dels = { ...(st.deletes || {}) };
     const refusedD = { ...(st.refusedDeletes || {}) };
     for (const b of batch) {
-      if (b.acct) { const m = registerKeyMeta(); if (m.key === b.v && m.t === b.t) patchState({ rk: [b.t, b.dev] }); continue; }
+      // A legacy tombstone accepted or stale: done either way (a newer legacy write comes back with the next pull).
+      if (b.legacyTomb) { patchState((x) => (Array.isArray(x.legacyRk) && x.legacyRk[0] < b.t ? { legacyRk: null } : {})); continue; }
+      if (b.acct) { const m = registerKeyMeta(); if (m.key === b.v && m.t === b.t) patchState({ rkp: [b.t, b.dev] }); continue; }
       if (b.del) { delete refusedD[b.pid]; if (dels[b.pid] === b.t) { delete dels[b.pid]; if (!(st.synced || []).includes(b.pid)) await dropShadow(b.pid); } continue; }
       const sh = shadows.get(b.pid);
       const e = sh?.[b.k];
@@ -1419,6 +1496,26 @@ let kpBusy = null;
 export function ensureKeyPair() {
   if (!kpBusy) kpBusy = keyPairOnce().catch((e) => { console.warn('Household key:', e?.message || e); }).finally(() => { kpBusy = null; });
   return kpBusy;
+}
+/** The account-private record keys (QA H2) for keys stored before 1.37, once the dataKey is on hand; then a full pull. */
+let pkBusy = null;
+function ensurePrivateKeys() {
+  if (!pkBusy) pkBusy = privateKeysOnce().catch((e) => { console.warn('Private keys:', e?.message || e); }).finally(() => { pkBusy = null; });
+  return pkBusy;
+}
+async function privateKeysOnce() {
+  const s = readState();
+  const keys = await getKeys();
+  if (!s.token || !keys || keys.pEnc || keys.accountId !== s.accountId) return;
+  const dk = await keyOnHand().catch(() => null);
+  if (!dk) return; // waits for the next unlock
+  const pk = await C.privateKeys(dk);
+  const k2 = await getKeys();
+  if (!k2 || k2.pEnc || k2.accountId !== keys.accountId || k2.check !== keys.check || readState().accountId !== keys.accountId) return;
+  k2.pEnc = pk.encKey; k2.pMac = pk.macKey;
+  await C.saveKeys(k2);
+  patchState({ full: true });
+  scheduleSync(0);
 }
 async function keyPairOnce() {
   const s = readState();
@@ -1614,6 +1711,11 @@ async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = nul
   if (!approveOffFor(accountId)) rec.approve = await C.localWrap(dataKey);
   // The account key pair (households) stays with the same keys; it is only made / fetched by ensureKeyPair.
   if (prev && prev.accountId === accountId && !changedKey && prev.priv) { rec.priv = prev.priv; rec.pub = prev.pub; }
+  // The account-private record keys (acct/*, QA H2). First time on this device for the same keys: private rows pulled
+  // before were passed over, so everything is pulled once more.
+  const pk = await C.privateKeys(dataKey);
+  rec.pEnc = pk.encKey; rec.pMac = pk.macKey;
+  if (prev && prev.accountId === accountId && !changedKey && !prev.pEnc) patchState({ full: true });
   if (changedKey) await keyChangeReset(accountId);
   await C.saveKeys(rec);
   keysMem = rec;
@@ -1636,7 +1738,7 @@ async function keyChangeReset(accountId) {
     await saveKept(pid, rec).catch(() => {});
   }
   ridCache = { keysRef: null, byK: new Map(), byRid: new Map() };
-  patchState({ cursor: 0, full: true, rk: null, skipped: false });
+  patchState({ cursor: 0, full: true, rkp: null, legacyRk: null, skipped: false });
   F.resumeFiles();
 }
 /** Keep the signed-in account's pwSalt / kdf (from a sign-in answer or GET /api/account) with its keys. */
@@ -1669,7 +1771,7 @@ async function recordsOpenWith(keys, token) {
   try {
     const p = await api('GET', '/api/sync/pull?since=0&limit=20&epochs=1', undefined, { token });
     // Epoch-0 rows only: they are what the dataKey's own keys open (later epochs come from grants).
-    const recs = (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob && !(x.epoch > 0));
+    const recs = (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob && !(x.epoch > 0) && !x.private);
     if (!recs.length) return false;
     for (const rec of recs) if ((await C.decryptRecord(keys.encKey, rec.rid, rec.blob)) === null) return false;
     return true;
@@ -1712,7 +1814,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, skipped: false, behind: false }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rkp: null, legacyRk: null, skipped: false, behind: false }),
   });
   unlockedBy = null;
   epoch++;

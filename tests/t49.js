@@ -522,7 +522,7 @@ let passkeyOffers = 0;
     const a = await openApp(browser, { rkey: RKEY });
     await signInFresh(a, 'dee');
     const st = await syncSt(a.p);
-    assert(st.invited === true && !st.rk && (await rowsOf('dee')) === before && (await lsJSON(a.p, 'dailyTracker:pushConfig')).registerKey === RKEY, 'F5 a device holding the owner\'s key signs into an invited account: invited stored, no key record uploaded (' + before + ' → ' + (await rowsOf('dee')) + ')');
+    assert(st.invited === true && !st.rkp && (await rowsOf('dee')) === before && (await lsJSON(a.p, 'dailyTracker:pushConfig')).registerKey === RKEY, 'F5 a device holding the owner\'s key signs into an invited account: invited stored, no key record uploaded (' + before + ' → ' + (await rowsOf('dee')) + ')');
     await go(a.p, '#settings/advanced');
     assert(await count(a.p, '#acct-invite') === 0, 'F6 …and the owner\'s Invite someone is hidden for the invited account');
     await a.ctx.close();
@@ -531,7 +531,7 @@ let passkeyOffers = 0;
     const b = await openApp(browser, { rkey: RKEY });
     await signInFresh(b, 'owner1');
     const stb = await syncSt(b.p);
-    assert(stb.invited === false && !!stb.rk, 'F7 control: a register-key account is not flagged invited and takes part in the key sync');
+    assert(stb.invited === false && !!stb.rkp, 'F7 control: a register-key account is not flagged invited and takes part in the key sync');
     await b.ctx.close();
     // a key record that is already in an invited account is ignored by a device without a key
     await db.prepare("UPDATE accounts SET invited = 0 WHERE username = 'dee'").run();

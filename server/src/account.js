@@ -10,7 +10,7 @@ import { findInvite } from './invites.js';
 import { verifyRegistration, verifyAssertion, WebAuthnError } from './webauthn.js';
 import { verifyGoogleIdToken, googleSubHash, GoogleTokenError } from './google.js';
 import { legacySalt, fakeSalt, saltKeyStatements, pwSaltOf } from './salts.js';
-import { runAccountDelete, signupInvite } from './household.js';
+import { runAccountDelete, signupInvite, SIGNUP_OWNER } from './household.js';
 
 export const ACCOUNT_LIMITS = {
   sessionTtlMs: 400 * 86400000,      // a session unused for 400 days ends
@@ -343,13 +343,15 @@ export async function accountRoute(request, env, now, path, ip) {
         // A household invite: the invite is marked used for a sign-up (once) in the same batch as the account.
         const res = await env.DB.batch([
           env.DB.prepare(`UPDATE household_invites SET signup_account = ?2 WHERE id = ?1 AND state = 'open' AND expires_at > ?3 AND signup_account IS NULL
-            AND NOT EXISTS (SELECT 1 FROM username_history WHERE username = ?4)`).bind(inviteHash.hhInvite, accountId, now, cols.username),
+            AND NOT EXISTS (SELECT 1 FROM username_history WHERE username = ?4)
+            AND EXISTS (${SIGNUP_OWNER.replace('?1', 'household_invites.household_id')})`).bind(inviteHash.hhInvite, accountId, now, cols.username),
           env.DB.prepare(`${insert} SELECT ${marks} WHERE EXISTS (SELECT 1 FROM household_invites WHERE id = ?${args.length + 1} AND signup_account = ?1)`)
             .bind(...args, inviteHash.hhInvite),
           s.stmtIf('EXISTS (SELECT 1 FROM accounts WHERE id = ?3)'),
         ]);
         if (res[0].meta.changes !== 1) {
           if (await nameTaken(cols.username)) throw new HttpError(409, 'Username is taken');
+          await signupInvite(env, null, now, inviteHash.hhInvite); // INVITE_SIGNUP_NOT_ALLOWED when the owners changed meanwhile
           throw new HttpError(403, 'This invite link isn’t valid any more', { code: 'INVITE_INVALID' });
         }
       } else if (!inviteHash) {

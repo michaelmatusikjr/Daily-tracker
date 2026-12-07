@@ -2,6 +2,7 @@
 -- 1.9.0 Worker. Every existing row gets epoch 0 and writer NULL (today's keys: nothing is re-encrypted).
 ALTER TABLE records  ADD COLUMN epoch  INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE records  ADD COLUMN writer TEXT;
+ALTER TABLE records  ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS records_epoch ON records (account_id, epoch);
 ALTER TABLE files    ADD COLUMN epoch  INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE file_uploads ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0;
