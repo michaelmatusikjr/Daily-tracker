@@ -2276,8 +2276,8 @@ body.aw-open { overflow: hidden; }
 .aw-split { font-size: 13px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .aw-split.work { color: var(--accent); }
 .aw-panel { touch-action: pan-y; }
-.aw-board { display: grid; grid-template-columns: .9fr 1.5fr .8fr; border-top: 1px solid var(--border); padding: 12px 0 4px; }
-.aw-cell { text-align: center; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.aw-board { display: grid; grid-template-columns: .9fr 1.5fr .8fr; grid-template-rows: auto auto auto; border-top: 1px solid var(--border); padding: 12px 0 4px; }
+.aw-cell { text-align: center; display: grid; grid-template-rows: subgrid; grid-row: span 3; align-items: end; min-width: 0; }
 .aw-cell + .aw-cell { border-left: 1px solid var(--border); }
 .aw-lab { font-size: 11.5px; font-weight: 750; color: var(--text-2); letter-spacing: .02em; }
 .aw-board b { font-size: 40px; font-weight: 820; line-height: 1.05; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }

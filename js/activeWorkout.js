@@ -27,6 +27,7 @@ export function getActive() {
     if ('cur' in a && 'view' in a && a.view > a.cur) a.view = a.cur;
     if (!Number.isFinite(a.stepStart)) delete a.stepStart;
     a.times = normSetTimes(a.times);
+    if (a.untimed !== true) delete a.untimed;
     return a.weight > 0 || implementOf(ex) === 'bodyweight' || a.noWeightOk ? a : null; // only a bodyweight exercise can have no (added) weight
   } catch { return null; }
 }
@@ -196,7 +197,7 @@ export function openWorkoutScreen() {
   delete a.idx; delete a.workSet;
   a.cur = Math.max(0, Math.min(warm.length + a.sets - 1, a.cur));
   if (!Number.isInteger(a.view) || a.view > a.cur || a.view < 0) a.view = a.cur;
-  if (!Number.isFinite(a.stepStart)) a.stepStart = Date.now();
+  if (!Number.isFinite(a.stepStart)) { a.stepStart = Date.now(); a.untimed = true; } // an older workout: the step in progress has no known start, so no time is recorded for it
   if (!Array.isArray(a.times)) a.times = [];
   putActive(a);
   const bb = createImplementArt(impl, { unit });
@@ -214,9 +215,10 @@ export function openWorkoutScreen() {
   const total = () => warm.length + a.sets;
   const planStep = (i) => (i < warm.length ? { warm: true, weight: warm[i].weight, reps: warm[i].reps } : { warm: false, weight: a.weight, reps: a.reps });
   /** A finished step shows what was recorded for it (a skipped warm-up shows the current plan); the others show the plan. */
+  const off = () => a.times.length - a.cur; // a bar change can move `cur` away from the number of recorded steps; recorded times line up with the steps just before `cur`
   function stepInfo(i) {
-    const rec = i < a.cur ? a.times[i] : null;
-    if (rec && !rec.skip) return { warm: rec.w, weight: rec.wt, reps: rec.r, rec, n: a.times.slice(0, i + 1).filter((t) => t.w === rec.w).length };
+    const rec = i < a.cur ? a.times[i + off()] : null;
+    if (rec && !rec.skip) return { warm: rec.w, weight: rec.wt, reps: rec.r, rec, n: Math.max(1, rec.w ? i + 1 : i - warm.length + 1) };
     const c = planStep(i);
     return { ...c, rec, n: c.warm ? i + 1 : i - warm.length + 1 };
   }
@@ -225,8 +227,9 @@ export function openWorkoutScreen() {
   const seconds = () => Math.max(0, Math.min(86400, Math.round((Date.now() - a.stepStart) / 1000)));
   /** Close the step in progress: record how long it took (or that a warm-up was skipped). */
   function record(skipped = false) {
+    if (a.untimed) { delete a.untimed; return; }
     const c = planStep(a.cur);
-    if (a.times.length >= 80) return;
+    if (a.times.length >= 60) return;
     a.times.push(skipped ? { w: true, wt: c.weight, r: c.reps, skip: true } : { w: c.warm, wt: c.weight, r: c.reps, s: seconds() });
   }
   function next() {
@@ -273,11 +276,11 @@ export function openWorkoutScreen() {
     if (impl !== 'barbell') return;
     barToggle.replaceChildren(...barOptions(unit).map((b) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(a.bar === b), onclick: () => {
       // The plan follows the bar; the work set stays the same one, a warm-up number is clamped, finished steps keep their own weight and reps.
-      const wi = a.cur - warm.length;
+      const wi = a.cur - warm.length, off0 = a.times.length - a.cur;
       a.bar = b; setBarPref(a.exerciseId, b); warm = planFor(a);
       a.cur = wi >= 0 ? warm.length + wi : Math.min(a.cur, warm.length);
       a.view = a.cur;
-      a.times.forEach((t, i) => { if (t.skip && warm[i]) { t.wt = warm[i].weight; t.r = warm[i].reps; } });
+      a.times.forEach((t, k) => { const i = k - off0; if (t.skip && warm[i]) { t.wt = warm[i].weight; t.r = warm[i].reps; } });
       putActive(a); paintBars(); paint();
     } }, `${b} ${u} bar`)));
   }

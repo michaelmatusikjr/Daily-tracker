@@ -1061,7 +1061,7 @@ export function saveWorkout(data, { newExercise = null } = {}) {
     }
     const entry = { ...data, exerciseId };
     const existing = id && s.workouts.find((w) => w.id === id);
-    if (existing) { oldDate = existing.date; Object.assign(existing, entry); if (!('repsDone' in entry)) delete existing.repsDone; } else {
+    if (existing) { oldDate = existing.date; Object.assign(existing, entry); if (!('repsDone' in entry)) delete existing.repsDone; if (!('setTimes' in entry)) delete existing.setTimes; } else {
       id = uid();
       s.workouts.push({ ...entry, id, createdAt: Date.now() });
     }

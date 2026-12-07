@@ -578,6 +578,7 @@ export function normSetTimes(arr) {
   const out = [];
   for (const t of Array.isArray(arr) ? arr : []) {
     if (!isObj(t) || typeof t.w !== 'boolean' || !Number.isFinite(t.wt) || t.wt < 0 || !Number.isInteger(t.r) || t.r < 0 || t.r > 1000) continue;
+    if (t.wt > 10000) continue;
     const e = { w: t.w, wt: Math.round(t.wt * 100) / 100, r: t.r };
     if (t.skip === true && t.w && t.s === undefined) e.skip = true;
     else if (Number.isInteger(t.s) && t.s >= 0 && t.s <= 86400 && t.skip !== true) e.s = t.s;

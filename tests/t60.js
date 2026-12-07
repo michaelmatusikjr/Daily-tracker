@@ -96,7 +96,7 @@ const second = data({ tasks: [task('s1', 'Sam’s thing', { time: '09:00', remin
   // a failure while preparing the upload is recorded, warned about and retried, never swallowed
   const r = await p.evaluate(async () => {
     const P = await import('./js/push.js');
-    (await import('./js/store.js')).update((x) => { x.tasks.push({ id: 'zz', title: 'Fresh', notes: '', date: '2026-12-05', time: '10:00', duration: null, priority: 0, category: null, reminder: 0, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 99, createdAt: 1 }); }); // a changed schedule: nothing cached to reuse
+    (await import('./js/store.js')).update((x) => { x.tasks.push({ id: 'zz', title: 'Fresh', notes: '', date: (() => { const d = new Date(Date.now() + 4 * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), time: '10:00', duration: null, priority: 0, category: null, reminder: 0, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 99, createdAt: 1 }); }); // a changed schedule: nothing cached to reuse
     await new Promise((r) => setTimeout(r, 50));
     const orig = crypto.subtle.encrypt.bind(crypto.subtle);
     crypto.subtle.encrypt = async () => { throw new Error('boom'); };

@@ -18,6 +18,20 @@ const active = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     assert(await p.locator('.aw').count() === 1 && await pos(p) === 'SET 2 of 3', 'A1 idx 5 / workSet 2 opens on Set 2: ' + await pos(p));
     let a = await active(p);
     assert(a.cur === 6 && a.view === 6 && Number.isFinite(a.stepStart) && Array.isArray(a.times) && a.times.length === 0 && !('idx' in a) && !('workSet' in a), 'A2 it is upgraded in place (cur 6, stepStart, no times): ' + JSON.stringify(a));
+    // an older workout's step in progress is not timed; recorded times then sit before `cur` with an offset (no misaligned review)
+    await p.evaluate(() => localStorage.setItem('dailyTracker:active:p', JSON.stringify({ exerciseId: 'sq', sets: 3, reps: 5, weight: 225, bar: 45, startedAt: Date.now() - 60000, idx: 5, workSet: 1 })));
+    await p.reload(); await p.waitForTimeout(900);
+    assert(await pos(p) === 'SET 1 of 3' && (await active(p)).untimed === true, 'A2b an older workout is marked untimed');
+    await p.click('#aw-next'); await p.waitForTimeout(100);
+    a = await active(p);
+    assert(await pos(p) === 'SET 2 of 3' && a.times.length === 0 && !('untimed' in a), 'A2c leaving the untimed step records nothing');
+    await p.clock.runFor(4000); await p.click('#aw-next'); await p.waitForTimeout(100);
+    a = await active(p);
+    assert(a.cur === 7 && a.times.length === 1 && a.times[0].w === false, 'A2d the next step is timed: cur 7, one time');
+    await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
+    assert(await pos(p) === 'SET 2 of 3' && /^Set 2 took 0:0[4-6]/.test(await txt(p, '.aw-review-text')), 'A2e review reads the time of the right step despite fewer times than steps: ' + await txt(p, '.aw-review-text'));
+    await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
+    assert(await pos(p) === 'SET 1 of 3' && !/took/.test(await txt(p, '.aw-review-text')), 'A2f the untimed step has no time shown');
     await p.click('.aw-pause'); await p.waitForTimeout(300);
     // strict validation: bad new fields are dropped, never thrown
     const bad = await p.evaluate(async () => {
@@ -124,7 +138,7 @@ const active = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
       const mk = (setTimes) => S.migrate({ version: 17, settings: {}, exercises: [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell' }], workouts: [{ id: 'x', date: '2026-11-04', exerciseId: 'sq', lines: [{ weight: 225, sets: 3, reps: 5 }], setTimes }] }).workouts[0];
       return {
         v: S.SCHEMA_VERSION,
-        bad: mk([good, { w: 'x', wt: 1, r: 1, s: 1 }, { w: true, wt: -1, r: 1, s: 1 }, { w: true, wt: 45, r: 1.5, s: 1 }, { w: true, wt: 45, r: 5, s: 86401 }, { w: true, wt: 45, r: 5, s: 1.2 }, { w: true, wt: 45, r: 5, skip: true }, { w: false, wt: 45, r: 5, skip: true }, { w: true, wt: 45, r: 5, skip: true, s: 4 }, 'x', null]),
+        bad: mk([good, { w: 'x', wt: 1, r: 1, s: 1 }, { w: true, wt: -1, r: 1, s: 1 }, { w: true, wt: 45, r: 1.5, s: 1 }, { w: true, wt: 45, r: 5, s: 86401 }, { w: true, wt: 45, r: 5, s: 1.2 }, { w: true, wt: 45, r: 5, skip: true }, { w: false, wt: 45, r: 5, skip: true }, { w: true, wt: 45, r: 5, skip: true, s: 4 }, { w: true, wt: 1e308, r: 5, s: 4 }, { w: true, wt: 10001, r: 5, s: 4 }, 'x', null]),
         none: 'setTimes' in mk([{ w: 1 }, 5]) || 'setTimes' in mk('nope') || 'setTimes' in mk([]),
         cap: mk(many).setTimes.length,
         ok: mk([good]).setTimes,
