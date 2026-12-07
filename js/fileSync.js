@@ -321,7 +321,8 @@ async function uploadOne(r, fc, call, alive) {
   const ct = await C.encryptFile(fc.keys.encKey, r.fid, bytes);
   const text = C.b64u(ct);
   alive();
-  const start = await call('POST', '/api/files/upload', { fid: r.fid, size: text.length });
+  // epoch 0: photos use the account's own keys (fileIdOf / encryptFile with keys.macKey / encKey). Later epochs: stage 2.
+  const start = await call('POST', '/api/files/upload', { fid: r.fid, size: text.length, epoch: 0 });
   alive();
   if (start.have === true) return;
   const size = Number(start.chunkChars);

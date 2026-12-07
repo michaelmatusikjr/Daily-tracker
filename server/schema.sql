@@ -68,7 +68,11 @@ CREATE TABLE IF NOT EXISTS accounts (
   pw_due_at   INTEGER,               -- password-less account: when "Not now" runs out (then sync pauses)
   kdf_due_at  INTEGER,               -- unswitched account: when "Not now" for the Security update runs out
   key_salt    TEXT,                  -- data-key verifier: HMAC salt / hash of keyAuth = HKDF(dataKey, "daily-tracker/v1/key-auth")
-  key_hash    TEXT                   -- (set at create, Security update, restart; NULL on unswitched accounts)
+  key_hash    TEXT,                  -- (set at create, Security update, restart; NULL on unswitched accounts)
+  -- Households (migration 0007, server 1.9.0): the account keyring's current epoch (SYNC.md › Households › Epochs).
+  epoch       INTEGER NOT NULL DEFAULT 0,
+  rotate_due  INTEGER,               -- set: the next push must wait until the keyring is rotated
+  rotated_at  INTEGER
 );
 -- One account per Google account (NULLs, i.e. accounts without Google, don't clash).
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts (google_sub);
@@ -107,9 +111,12 @@ CREATE TABLE IF NOT EXISTS records (
   t          INTEGER NOT NULL,       -- edit time (ms)
   dev        TEXT NOT NULL,          -- writer's device id
   blob       TEXT NOT NULL,          -- ciphertext (base64url)
+  epoch      INTEGER NOT NULL DEFAULT 0, -- keyring epoch it was written under (migration 0007)
+  writer     TEXT,                   -- account that wrote it, when not the space's own account (migration 0007)
   PRIMARY KEY (account_id, rid)
 );
 CREATE INDEX IF NOT EXISTS records_seq ON records (account_id, seq);
+CREATE INDEX IF NOT EXISTS records_epoch ON records (account_id, epoch);
 -- Single-use WebAuthn challenges (5 minutes).
 CREATE TABLE IF NOT EXISTS challenges (
   id         TEXT PRIMARY KEY,
@@ -130,6 +137,7 @@ CREATE TABLE IF NOT EXISTS files (
   size       INTEGER NOT NULL,       -- total characters (counted in accounts.bytes)
   chunks     INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
+  epoch      INTEGER NOT NULL DEFAULT 0, -- keyring epoch of its fid and encryption (migration 0007)
   PRIMARY KEY (account_id, fid)
 );
 CREATE INDEX IF NOT EXISTS files_upload ON files (account_id, upload);
@@ -140,6 +148,7 @@ CREATE TABLE IF NOT EXISTS file_uploads (
   size       INTEGER NOT NULL,
   chunks     INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
+  epoch      INTEGER NOT NULL DEFAULT 0, -- migration 0007
   PRIMARY KEY (account_id, upload)
 );
 CREATE INDEX IF NOT EXISTS file_uploads_age ON file_uploads (created_at);
@@ -202,3 +211,24 @@ CREATE TABLE IF NOT EXISTS links (
 );
 CREATE INDEX IF NOT EXISTS links_account ON links (account_id, state);
 CREATE INDEX IF NOT EXISTS links_expiry ON links (expires_at);
+
+-- ===== Households (migration 0007, server 1.9.0; SYNC.md › Households). Additive only: safe to re-run. =====
+-- `records.account_id` holds a space id: an account id, or one of a household's three spaces (hh_spaces).
+CREATE TABLE IF NOT EXISTS account_keys (account_id TEXT PRIMARY KEY, pub TEXT NOT NULL, wrapped_priv TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS households (id TEXT PRIMARY KEY, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  hk_epoch INTEGER NOT NULL DEFAULT 0, ok_epoch INTEGER NOT NULL DEFAULT 0, hk_rotate_due INTEGER, ok_rotate_due INTEGER, hk_rotated_at INTEGER, ok_rotated_at INTEGER,
+  items_space TEXT NOT NULL, done_space TEXT NOT NULL, owners_space TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS household_members (account_id TEXT PRIMARY KEY, household_id TEXT NOT NULL, role TEXT NOT NULL, joined_at INTEGER NOT NULL,
+  added_by TEXT, mute_nudges INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS household_members_hh ON household_members (household_id);
+CREATE TABLE IF NOT EXISTS hh_spaces (id TEXT PRIMARY KEY, household_id TEXT NOT NULL, kind TEXT NOT NULL, keyring TEXT NOT NULL,
+  seq INTEGER NOT NULL DEFAULT 0, records INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS hh_spaces_hh ON hh_spaces (household_id);
+CREATE TABLE IF NOT EXISTS household_invites (id TEXT PRIMARY KEY, household_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+  token_hash TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  account_id TEXT, mac TEXT, accepted_at INTEGER, signup_account TEXT);
+CREATE INDEX IF NOT EXISTS household_invites_hh ON household_invites (household_id, state);
+CREATE TABLE IF NOT EXISTS key_grants (keyring TEXT NOT NULL, epoch INTEGER NOT NULL, grantee TEXT NOT NULL, sender TEXT NOT NULL,
+  wrapped TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (keyring, epoch, grantee));
+CREATE INDEX IF NOT EXISTS key_grants_grantee ON key_grants (grantee);

@@ -8,6 +8,7 @@
 import { HttpError, json, readObject, readBytes, rateLimit, randomId } from './util.js';
 import { authSession, syncGate } from './account.js';
 import { SYNC_LIMITS } from './sync.js';
+import { resolveSpace, accessSql, checkWriteEpoch } from './household.js';
 
 export const FILE_LIMITS = {
   chunkChars: 512 * 1024,            // base64url characters per chunk (the last one may be shorter)
@@ -42,19 +43,24 @@ export async function filesRoute(request, env, now, path, url) {
   const M = request.method;
   const ok = (data) => json({ ...data, now });
   if (!path.startsWith('/api/files/')) return null;
-  const { tokenHash, account } = await authSession(request, env, now);
-  const aid = account.id;
+  const { tokenHash, account: me } = await authSession(request, env, now);
+  // ?space=<accountId>: an owner working on a household member's photos (SYNC.md › Households; account spaces only).
+  const sp = await resolveSpace(env, me, url.searchParams.get('space'), { files: true });
+  const account = sp.target;
+  const aid = sp.id;
+  const sk = sp.kind === 'own' ? '' : ':' + aid; // rate limits per (session account, space)
   // Uploads only (start, chunk, commit) pause after the 7 days of "Not now"; check, list, download and delete keep
   // working (SYNC.md › Contract changes after server QA, 8). Each upload write also needs the session to still exist
   // in the same statement (a restart ends the other sessions: an upload racing it writes nothing and gets 401).
   const gate = () => syncGate(account, now);
-  const live = (n) => `EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?${n})`;
+  // The session still exists and (another account's space) still may write it; ?1 is the space in every statement.
+  const live = (n) => accessSql(sp.kind, `?${n}`, '?1');
   const gone = async () => !(await env.DB.prepare('SELECT 1 FROM sessions WHERE token_hash = ?1').bind(tokenHash).first());
   const rest = path.slice('/api/files/'.length).split('/');
 
   // Which of these files does the account have (committed only)?
   if (path === '/api/files/check' && M === 'POST') {
-    await rateLimit(env, 'fmeta:' + aid, F.rate.meta, now);
+    await rateLimit(env, 'fmeta:' + me.id + sk, F.rate.meta, now);
     const fids = fidList((await readObject(request, 64 * 1024)).fids, F.checkMax);
     if (!fids.length) return ok({ have: [] });
     const rows = (await env.DB.prepare('SELECT fid FROM files WHERE account_id = ?1 AND fid IN (SELECT value FROM json_each(?2))')
@@ -64,24 +70,27 @@ export async function filesRoute(request, env, now, path, url) {
 
   // Every file of the account, in fid order (pages: after = the last fid seen).
   if (path === '/api/files/list' && M === 'GET') {
-    await rateLimit(env, 'fmeta:' + aid, F.rate.meta, now);
+    await rateLimit(env, 'fmeta:' + me.id + sk, F.rate.meta, now);
     const after = url.searchParams.get('after') || '';
     const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : F.listMax;
     if (after && !FID.test(after)) throw bad('invalid after');
     if (!Number.isInteger(limit) || limit < 1 || limit > F.listMax) throw bad(`limit must be 1–${F.listMax}`);
-    const rows = (await env.DB.prepare('SELECT fid, size, created_at FROM files WHERE account_id = ?1 AND fid > ?2 ORDER BY fid LIMIT ?3')
+    const rows = (await env.DB.prepare('SELECT fid, size, created_at, epoch FROM files WHERE account_id = ?1 AND fid > ?2 ORDER BY fid LIMIT ?3')
       .bind(aid, after, limit + 1).all()).results;
     const more = rows.length > limit;
-    return ok({ files: rows.slice(0, limit).map((r) => ({ fid: r.fid, size: r.size, createdAt: r.created_at })), more });
+    return ok({ files: rows.slice(0, limit).map((r) => ({ fid: r.fid, size: r.size, createdAt: r.created_at, epoch: r.epoch ?? 0 })), more });
   }
 
   // Start an upload: { fid, size } → { have: true } (already stored) or { upload, chunks, chunkChars }.
   if (path === '/api/files/upload' && M === 'POST') {
     gate();
-    await rateLimit(env, 'fup:' + aid, F.rate.up, now);
+    await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
     const b = await readObject(request, 4096);
     if (typeof b.fid !== 'string' || !FID.test(b.fid)) throw bad('invalid fid');
     if (!Number.isSafeInteger(b.size) || b.size < F.minChars || b.size > F.maxChars || b.size % 4 === 1) throw bad(`size must be ${F.minChars}–${F.maxChars} characters`);
+    // The keyring epoch its fid and encryption use (an app before 1.37 sends none: only an account at epoch 0, not in a household).
+    if (b.epoch === undefined && sp.kind === 'own') sp.member = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1').bind(aid).first();
+    const epoch = checkWriteEpoch(sp, b.epoch);
     const [have, pend] = await env.DB.batch([
       env.DB.prepare('SELECT 1 AS x FROM files WHERE account_id = ?1 AND fid = ?2').bind(aid, b.fid),
       env.DB.prepare('SELECT upload, fid, size, created_at FROM file_uploads WHERE account_id = ?1 ORDER BY created_at').bind(aid),
@@ -103,12 +112,12 @@ export async function filesRoute(request, env, now, path, url) {
     }
     // The limits are checked again inside the statement itself (after the drops above), so parallel
     // starts can't all pass on values read earlier and overshoot the pending limit or the quota.
-    stmts.push(env.DB.prepare(`INSERT INTO file_uploads (account_id, upload, fid, size, chunks, created_at)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6
+    stmts.push(env.DB.prepare(`INSERT INTO file_uploads (account_id, upload, fid, size, chunks, created_at, epoch)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?10
       WHERE (SELECT COUNT(*) FROM file_uploads WHERE account_id = ?1) < ?7
         AND (SELECT bytes FROM accounts WHERE id = ?1) + COALESCE((SELECT SUM(size) FROM file_uploads WHERE account_id = ?1), 0) + ?4 <= ?8
         AND ${live(9)}`)
-      .bind(aid, upload, b.fid, b.size, chunksFor(b.size), now, F.pendingUploads, SYNC_LIMITS.maxBytes, tokenHash));
+      .bind(aid, upload, b.fid, b.size, chunksFor(b.size), now, F.pendingUploads, SYNC_LIMITS.maxBytes, tokenHash, epoch));
     stmts.push(env.DB.prepare('SELECT 1 AS x FROM file_uploads WHERE account_id = ?1 AND upload = ?2').bind(aid, upload));
     const res = await env.DB.batch(stmts);
     if (!res[res.length - 1].results.length) {
@@ -123,7 +132,7 @@ export async function filesRoute(request, env, now, path, url) {
   // One chunk (raw base64url text body). Sending the same chunk again replaces it.
   if (rest[0] === 'upload' && rest.length === 3 && M === 'PUT') {
     gate();
-    await rateLimit(env, 'fup:' + aid, F.rate.up, now);
+    await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
     const upload = rest[1], n = Number(rest[2]);
     if (!UPLOAD.test(upload)) throw new HttpError(404, 'Upload not found');
     if (!/^\d{1,3}$/.test(rest[2])) throw bad('invalid chunk number');
@@ -147,11 +156,11 @@ export async function filesRoute(request, env, now, path, url) {
   // account's bytes grow, the upload is gone. A file another device committed first is kept as it is.
   if (rest[0] === 'upload' && rest.length === 3 && rest[2] === 'commit' && M === 'POST') {
     gate();
-    await rateLimit(env, 'fup:' + aid, F.rate.up, now);
+    await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
     const upload = rest[1];
     if (!UPLOAD.test(upload)) throw new HttpError(404, 'Upload not found');
     const [ur, cr, fr] = await env.DB.batch([
-      env.DB.prepare('SELECT fid, size, chunks FROM file_uploads WHERE account_id = ?1 AND upload = ?2').bind(aid, upload),
+      env.DB.prepare('SELECT fid, size, chunks, epoch FROM file_uploads WHERE account_id = ?1 AND upload = ?2').bind(aid, upload),
       env.DB.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(length(data)), 0) AS n FROM file_chunks WHERE account_id = ?1 AND upload = ?2').bind(aid, upload),
       env.DB.prepare('SELECT f.fid FROM files f JOIN file_uploads u ON u.account_id = f.account_id AND u.fid = f.fid WHERE u.account_id = ?1 AND u.upload = ?2').bind(aid, upload),
     ]);
@@ -164,40 +173,53 @@ export async function filesRoute(request, env, now, path, url) {
     const pendingUp = 'EXISTS (SELECT 1 FROM file_uploads WHERE account_id = ?1 AND upload = ?2)';
     // The quota is checked in the UPDATE itself (parallel commits can't all pass on a stale read); the
     // file is added only when that update happened (changes() is its row count), all in one transaction.
+    // The account's keyring must still be at the upload's epoch (a rotation meanwhile: 409 EPOCH, upload again).
+    const u0 = u.epoch ?? 0;
     await env.DB.batch([
       env.DB.prepare(`UPDATE accounts SET bytes = bytes + ?3, updated_at = ?4 WHERE id = ?1 AND ${pendingUp}
-        AND NOT EXISTS (SELECT 1 FROM files WHERE account_id = ?1 AND fid = ?5) AND bytes + ?3 <= ?6 AND ${live(7)}`)
-        .bind(aid, upload, u.size, now, u.fid, SYNC_LIMITS.maxBytes, tokenHash),
-      env.DB.prepare(`INSERT INTO files (account_id, fid, upload, size, chunks, created_at) SELECT ?1, ?3, ?2, ?4, ?5, ?6 WHERE ${pendingUp} AND changes() > 0 ON CONFLICT (account_id, fid) DO NOTHING`)
-        .bind(aid, upload, u.fid, u.size, u.chunks, now),
+        AND NOT EXISTS (SELECT 1 FROM files WHERE account_id = ?1 AND fid = ?5) AND bytes + ?3 <= ?6 AND ${live(7)}
+        AND epoch = ?8 AND rotate_due IS NULL`)
+        .bind(aid, upload, u.size, now, u.fid, SYNC_LIMITS.maxBytes, tokenHash, u0),
+      env.DB.prepare(`INSERT INTO files (account_id, fid, upload, size, chunks, created_at, epoch) SELECT ?1, ?3, ?2, ?4, ?5, ?6, ?7 WHERE ${pendingUp} AND changes() > 0 ON CONFLICT (account_id, fid) DO NOTHING`)
+        .bind(aid, upload, u.fid, u.size, u.chunks, now, u0),
       // (Signed out meanwhile: the upload stays as it is for the purge; nothing is written.)
       env.DB.prepare(`DELETE FROM file_chunks WHERE account_id = ?1 AND upload = ?2 AND NOT EXISTS (SELECT 1 FROM files WHERE account_id = ?1 AND upload = ?2) AND ${live(3)}`).bind(aid, upload, tokenHash),
       env.DB.prepare(`DELETE FROM file_uploads WHERE account_id = ?1 AND upload = ?2 AND ${live(3)}`).bind(aid, upload, tokenHash),
     ]);
     const done = await env.DB.prepare('SELECT 1 AS x FROM files WHERE account_id = ?1 AND fid = ?2').bind(aid, u.fid).first();
     if (!done && await gone()) throw new HttpError(401, 'Not signed in');
-    if (!done) throw new HttpError(413, 'Account storage is full');
+    if (!done) {
+      const a = await env.DB.prepare('SELECT epoch, rotate_due FROM accounts WHERE id = ?1').bind(aid).first();
+      if (a && a.epoch !== u0) throw new HttpError(409, 'The keys changed: upload again with the new ones', { code: 'EPOCH', epoch: a.epoch });
+      if (a && a.rotate_due) throw new HttpError(409, 'Waiting for a key rotation', { code: 'ROTATE_PENDING', keyring: aid });
+      if (sp.kind !== 'own') {
+        try { await resolveSpace(env, me, aid, { files: true }); } catch (e) { throw e; }
+      }
+      throw new HttpError(413, 'Account storage is full');
+    }
     return ok({ ok: true, have: true });
   }
 
   // Delete files: { fids } → { deleted: [fid] }. One transaction (bytes, chunks, rows).
   if (path === '/api/files/delete' && M === 'POST') {
-    await rateLimit(env, 'fmeta:' + aid, F.rate.meta, now);
+    await rateLimit(env, 'fmeta:' + me.id + sk, F.rate.meta, now);
     const fids = fidList((await readObject(request, 64 * 1024)).fids, F.deleteMax);
     if (!fids.length) return ok({ deleted: [] });
     const j = JSON.stringify(fids);
     const sel = 'SELECT upload FROM files WHERE account_id = ?1 AND fid IN (SELECT value FROM json_each(?2))';
+    // Another account's space: every statement also needs the access to still hold (a removal racing it writes nothing).
+    const g = sp.kind === 'own' ? '' : ` AND ${live(4)}`;
     const res = await env.DB.batch([
-      env.DB.prepare('UPDATE accounts SET bytes = MAX(0, bytes - COALESCE((SELECT SUM(size) FROM files WHERE account_id = ?1 AND fid IN (SELECT value FROM json_each(?2))), 0)), updated_at = ?3 WHERE id = ?1').bind(aid, j, now),
-      env.DB.prepare(`DELETE FROM file_chunks WHERE account_id = ?1 AND upload IN (${sel})`).bind(aid, j),
-      env.DB.prepare('DELETE FROM files WHERE account_id = ?1 AND fid IN (SELECT value FROM json_each(?2)) RETURNING fid').bind(aid, j),
+      env.DB.prepare(`UPDATE accounts SET bytes = MAX(0, bytes - COALESCE((SELECT SUM(size) FROM files WHERE account_id = ?1 AND fid IN (SELECT value FROM json_each(?2))), 0)), updated_at = ?3 WHERE id = ?1${g}`).bind(aid, j, now, ...(g ? [tokenHash] : [])),
+      env.DB.prepare(`DELETE FROM file_chunks WHERE account_id = ?1 AND upload IN (${sel})${g}`).bind(aid, j, ...(g ? [null, tokenHash] : [])),
+      env.DB.prepare(`DELETE FROM files WHERE account_id = ?1 AND fid IN (SELECT value FROM json_each(?2))${g} RETURNING fid`).bind(aid, j, ...(g ? [null, tokenHash] : [])),
     ]);
     return ok({ deleted: res[2].results.map((r) => r.fid) });
   }
 
   // Download chunk n: → { fid, n, chunks, size, data }.
   if (rest.length === 2 && FID.test(rest[0]) && /^\d{1,3}$/.test(rest[1]) && M === 'GET') {
-    await rateLimit(env, 'fdown:' + aid, F.rate.down, now);
+    await rateLimit(env, 'fdown:' + me.id + sk, F.rate.down, now);
     const row = await env.DB.prepare(
       'SELECT f.size, f.chunks, c.data FROM files f JOIN file_chunks c ON c.account_id = f.account_id AND c.upload = f.upload AND c.n = ?3 WHERE f.account_id = ?1 AND f.fid = ?2',
     ).bind(aid, rest[0], Number(rest[1])).first();

@@ -414,6 +414,33 @@ async function ridFor(keys, k) {
   return r;
 }
 
+// ---------- keyring epochs (SYNC.md › Households › Epochs) ----------
+// The account keyring's epoch 0 = the keys every account has (keys.encKey / keys.macKey): nothing changes for an
+// account that never joins a household. Later epochs come from grants (stage 2) and live in IndexedDB `kr:<accountId>`.
+let epochMem = { accountId: null, map: new Map() }; // epoch → { encKey, macKey } (same object every time: rid cache identity)
+async function epochKeysOf(keys, e) {
+  if (!e) return keys;
+  if (epochMem.accountId !== keys.accountId) epochMem = { accountId: keys.accountId, map: new Map() };
+  if (epochMem.map.has(e)) return epochMem.map.get(e);
+  const kr = await C.loadKeyring(keys.accountId);
+  const k = kr?.epochs?.[e];
+  if (!k?.encKey || !k?.macKey) return null;
+  epochMem.map.set(e, k);
+  return k;
+}
+/** rid of k under epoch keys ek: the cached path for epoch 0 (the account's own keys), computed for later epochs. */
+const ridUnder = (keys, ek, k) => (ek === keys ? ridFor(keys, k) : C.ridOf(ek.macKey, k));
+/**
+ * The account keyring's epoch from a pull: never lower than one this device saw (a server rollback is refused, nothing is
+ * applied or pushed). Only epochs above 0 are remembered (`hh.maxSeen`), so nothing is written for other accounts.
+ */
+function noteAcctEpoch(e) {
+  const s = readState();
+  const seen = s.hh?.maxSeen?.[s.accountId] || 0;
+  if (e < seen) throw new SyncError(409, 'The server sent older keys than this device has seen. Try again later.', 'EPOCH_ROLLBACK');
+  if (e > seen) patchState((x) => ({ hh: { ...(x.hh || {}), maxSeen: { ...(x.hh?.maxSeen || {}), [x.accountId]: e } } }));
+}
+
 // ---------- the sync cycle ----------
 let epoch = 0;
 let running = null;
@@ -510,6 +537,7 @@ async function cycle() {
     progress = null; changed();
     cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
+    if (!keys.priv) ensureKeyPair(); // households: the account key pair, once the dataKey is on hand (no wait, no UI)
     F.scheduleFilePass(0); // photos upload / download in the background, never blocking records
     return true;
   } catch (e) {
@@ -581,10 +609,12 @@ async function runCycle(my, token, keys, dev) {
   for (const pid of touched) await saveShadow(pid, shadows.get(pid));
   checkAlive(my, token);
   // ---- pull (all pages), then apply; a partial pull that finds new profiles is followed by a full one ----
+  let acctEpoch = 0;
   for (let round = 0; round < 3; round++) {
     s = readState();
     const full = !!s.full || !(s.cursor > 0);
-    const { records, seq } = await pullAll(my, token, full ? 0 : s.cursor);
+    const { records, seq, epoch: e } = await pullAll(my, token, full ? 0 : s.cursor);
+    acctEpoch = e;
     checkAlive(my, token);
     const incoming = await decryptAll(my, token, keys, records, full);
     checkAlive(my, token);
@@ -615,7 +645,7 @@ async function runCycle(my, token, keys, dev) {
     if (full && res.cursorOk) patchState({ pulled: true });
     if (!res.needFull || !res.cursorOk) break;
   }
-  await pushPending(my, token, keys, dev, shadows);
+  await pushPending(my, token, keys, dev, shadows, acctEpoch);
   return { appliedOther: appliedOther.v };
 }
 
@@ -837,8 +867,10 @@ async function loadShadows(s) {
 async function pullAll(my, token, since) {
   const all = [];
   let seq = since;
+  let spaceEpoch = 0; // the account keyring's current epoch (an older server: always 0)
   for (let page = 0; page < 10000; page++) {
-    const r = await authed('GET', `/api/sync/pull?since=${seq}&limit=1000`);
+    const r = await authed('GET', `/api/sync/pull?since=${seq}&limit=1000&epochs=1`);
+    if (Number.isSafeInteger(r.epoch) && r.epoch >= 0) spaceEpoch = r.epoch;
     // A rename on another device (#142) arrives with the pull.
     if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }
     checkAlive(my, token);
@@ -849,7 +881,8 @@ async function pullAll(my, token, since) {
     seq = r.seq;
     if (!r.more) break;
   }
-  return { records: all, seq };
+  noteAcctEpoch(spaceEpoch);
+  return { records: all, seq, epoch: spaceEpoch };
 }
 
 /** Decrypt what's needed. Returns Map k → { p, v, t, dev } (latest per key), or throws { paused }. */
@@ -862,15 +895,19 @@ async function decryptAll(my, token, keys, records, full) {
   let maxSv = 0, skipped = 0;
   for (const r of records) {
     if (!r || typeof r.rid !== 'string' || typeof r.blob !== 'string') continue;
+    // Each row under its epoch's keys (rows without an epoch: an older server, epoch 0). No keys for it: unreadable here.
+    const re = Number.isSafeInteger(r.epoch) && r.epoch > 0 ? r.epoch : 0;
+    const ek = await epochKeysOf(keys, re);
+    if (!ek) { console.warn('Sync: skipped a record of keys this device doesn’t have yet'); skipped++; continue; }
     // Known key and not newer than what we have: skip without decrypting (our own echoes, mostly).
-    const known = ridCache.keysRef === keys ? ridCache.byRid.get(r.rid) : null;
+    const known = re === 0 && ridCache.keysRef === keys ? ridCache.byRid.get(r.rid) : null;
     if (known && !full) {
       const pk = parseKey(known);
       const e = pk && !fresh[pk.pid] ? (await shadowFor(pk.pid))[known] : null;
       if (e && !newer(r.t, r.dev, e[1], e[2])) continue;
     }
-    const rec = await C.decryptRecord(keys.encKey, r.rid, r.blob);
-    if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await ridFor(keys, rec.k)) !== r.rid) {
+    const rec = await C.decryptRecord(ek.encKey, r.rid, r.blob);
+    if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await ridUnder(keys, ek, rec.k)) !== r.rid) {
       console.warn('Sync: skipped a record that could not be read');
       skipped++;
       continue;
@@ -1087,7 +1124,7 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
 }
 
 /** Upload every pending record (in batches). Shadows are updated as batches are accepted. */
-async function pushPending(my, token, keys, dev, shadows) {
+async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   const s = readState();
   const items = [];
   for (const prof of syncedProfiles(s)) {
@@ -1128,11 +1165,15 @@ async function pushPending(my, token, keys, dev, shadows) {
     items.push({ acct: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
   }
   if (!items.length) { noteCantSync(shadows); return; }
+  // Writes always use the keyring's current epoch (encrypted now, at push time: the outbox is plaintext bookkeeping, so a
+  // 409 EPOCH / ROTATE_PENDING leaves every record pending for the next cycle; SYNC.md › Households › Epochs).
+  const ek = await epochKeysOf(keys, acctEpoch);
+  if (!ek) throw new SyncError(409, 'Waiting for this account’s new keys', 'NO_EPOCH_KEYS');
   progress = { phase: 'up', n: 0, of: items.length }; changed();
   let batch = [], bytes = 0, done = 0;
   const encode = async (it) => {
-    const rid = await ridFor(keys, it.k);
-    const blob = await C.encryptRecord(keys.encKey, rid, { k: it.k, v: it.v, t: it.t, dev: it.dev, sv: SCHEMA_VERSION });
+    const rid = await ridUnder(keys, ek, it.k);
+    const blob = await C.encryptRecord(ek.encKey, rid, { k: it.k, v: it.v, t: it.t, dev: it.dev, sv: SCHEMA_VERSION });
     return { rid, t: it.t, dev: it.dev, blob };
   };
   /**
@@ -1172,7 +1213,7 @@ async function pushPending(my, token, keys, dev, shadows) {
     let res;
     for (;;) {
       if (!batch.length) return;
-      try { res = await authed('POST', '/api/sync/push', { records: batch.map((b) => b.rec) }); break; } catch (e) {
+      try { res = await authed('POST', '/api/sync/push', { epoch: acctEpoch, records: batch.map((b) => b.rec) }); break; } catch (e) {
         const m = e?.status === 400 && /records\[(\d+)\]/.exec(e.message || '');
         const i = m ? Number(m[1]) : -1;
         if (!(i >= 0 && i < batch.length)) throw e;
@@ -1362,8 +1403,66 @@ async function serverGen() {
   const url = readState().serverUrl || serverUrl();
   if (apiGen && apiGen.url === url) return apiGen.v;
   const r = await api('GET', '/api/health', undefined, { url });
-  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1 };
+  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1, hh: !!r && r.householdApi === 1 };
   return apiGen.v;
+}
+/** The account server has households (server 1.9.0, `householdApi: 1`); offline or an older server: false. */
+export async function householdApi() { try { await serverGen(); return !!apiGen?.hh; } catch { return false; } }
+
+// ---------- the account key pair (SYNC.md › Households › Migration of existing accounts) ----------
+// After any unlock (the dataKey on hand: sign-in, unlock, sign-up, or this device's approve wrap) a device makes sure the
+// account has its ECDH key pair: made here and sent once (409 KEY_EXISTS: another device was first, use that one), then
+// the private key is unwrapped, checked against the server's pub and kept NON-extractable in keys › current › priv.
+// Nothing visible; failures are retried at the next page load. kdf 1 accounts get theirs after the Security update.
+const kpTried = new Set(); // accountIds this page already tried
+let kpBusy = null;
+export function ensureKeyPair() {
+  if (!kpBusy) kpBusy = keyPairOnce().catch((e) => { console.warn('Household key:', e?.message || e); }).finally(() => { kpBusy = null; });
+  return kpBusy;
+}
+async function keyPairOnce() {
+  const s = readState();
+  const keys = await getKeys();
+  if (!s.token || !keys || keys.priv || kpTried.has(keys.accountId) || keys.accountId !== s.accountId) return;
+  if (!(await householdApi())) return;
+  const dk = await keyOnHand().catch(() => null);
+  if (!dk) return; // waits for the next unlock
+  const aid = keys.accountId, token = s.token;
+  kpTried.add(aid);
+  // Offline, a server error or a rate limit: tried again at the next sync (anything else: at the next page load).
+  try { await keyPairFor(aid, token, dk, keys); } catch (e) { if (e instanceof SyncError && (e.status === 0 || e.status >= 500 || e.status === 429)) kpTried.delete(aid); throw e; }
+}
+async function keyPairFor(aid, token, dk, keys) {
+  const still = () => readState().token === token && readState().accountId === aid;
+  let me = null;
+  try { me = await authed('GET', '/api/household/keys/me'); } catch (e) { if (e.status !== 404) throw e; }
+  if (!still()) return;
+  if (!me) {
+    const kp = await C.newAccountKeyPair(dk, aid);
+    try {
+      await authed('POST', '/api/household/keys', { pub: kp.pub, wrappedPriv: kp.wrappedPriv, keyAuth: await C.keyAuth(dk) });
+      me = { pub: kp.pub, wrappedPriv: kp.wrappedPriv };
+    } catch (e) {
+      if (e.code === 'SECURITY_UPDATE_FIRST') return; // after the Security update (tried again at the next page load)
+      if (e.code !== 'KEY_EXISTS') throw e;
+      me = await authed('GET', '/api/household/keys/me');
+    }
+  }
+  if (!still() || typeof me?.pub !== 'string' || typeof me?.wrappedPriv !== 'string') return;
+  let priv = null;
+  try { priv = await C.unwrapAccountPriv(dk, aid, me.wrappedPriv, me.pub); } catch (e) { if (e?.code !== 'KEY_MISMATCH') throw e; }
+  if (!priv) {
+    // Never used: a key the server answers that this account's dataKey didn't make, or whose pub isn't its own.
+    patchState({ hhKeyError: true });
+    console.warn('Your household key doesn’t match');
+    changed();
+    return;
+  }
+  const k2 = await getKeys();
+  if (!still() || !k2 || k2.accountId !== aid || k2.check !== keys.check) return;
+  k2.priv = priv; k2.pub = me.pub;
+  await C.saveKeys(k2);
+  if (readState().hhKeyError) patchState({ hhKeyError: false });
 }
 /** The account server knows the 1.8.0 sign-in (a cached answer; false until it was asked once). */
 export const serverV2 = () => !!apiGen && apiGen.url === (readState().serverUrl || serverUrl()) && apiGen.v === 2;
@@ -1513,6 +1612,8 @@ async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = nul
   const st = readState();
   if (st.setupPending && st.accountId === accountId) rec.setup = await setupWrapOf(dataKey, keysMem?.setup?.at || Date.now());
   if (!approveOffFor(accountId)) rec.approve = await C.localWrap(dataKey);
+  // The account key pair (households) stays with the same keys; it is only made / fetched by ensureKeyPair.
+  if (prev && prev.accountId === accountId && !changedKey && prev.priv) { rec.priv = prev.priv; rec.pub = prev.pub; }
   if (changedKey) await keyChangeReset(accountId);
   await C.saveKeys(rec);
   keysMem = rec;
@@ -1566,8 +1667,9 @@ function keysStillValid(have, r) {
 async function recordsOpenWith(keys, token) {
   if (!keys?.encKey || !token) return false;
   try {
-    const p = await api('GET', '/api/sync/pull?since=0&limit=20', undefined, { token });
-    const recs = (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob);
+    const p = await api('GET', '/api/sync/pull?since=0&limit=20&epochs=1', undefined, { token });
+    // Epoch-0 rows only: they are what the dataKey's own keys open (later epochs come from grants).
+    const recs = (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob && !(x.epoch > 0));
     if (!recs.length) return false;
     for (const rec of recs) if ((await C.decryptRecord(keys.encKey, rec.rid, rec.blob)) === null) return false;
     return true;

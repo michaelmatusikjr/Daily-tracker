@@ -4,6 +4,7 @@
 // device pulls "everything after the last seq I saw".
 import { HttpError, json, readObject, rateLimit } from './util.js';
 import { authSession, syncGate } from './account.js';
+import { resolveSpace, accessSql, epochSql, checkWriteEpoch, whyWriteFailed } from './household.js';
 
 export const SYNC_LIMITS = {
   pushRecords: 500,                  // records per push
@@ -26,11 +27,15 @@ const isBlob = (v) => typeof v === 'string' && v.length >= 38 && v.length <= S.b
 /** Is (t1, d1) later than (t2, d2)? */
 const newer = (t1, d1, t2, d2) => t1 > t2 || (t1 === t2 && d1 > d2);
 
-/** Validate a push body. Returns the records with duplicates (same rid) reduced to the latest. */
+/**
+ * Validate a push body. Returns the records with duplicates (same rid) reduced to the latest. `replaces` (compaction,
+ * SYNC.md › Households › Re-encryption): the rid of an older-epoch row this record re-encrypts.
+ */
 export function validatePush(body, now) {
   if (!Array.isArray(body.records)) throw bad('records must be an array');
   if (body.records.length > S.pushRecords) throw bad(`At most ${S.pushRecords} records per push`);
   const byRid = new Map();
+  const olds = new Set();
   body.records.forEach((r, i) => {
     const no = (m) => bad(`records[${i}]: ${m}`);
     if (!r || typeof r !== 'object') throw no('must be an object');
@@ -38,8 +43,11 @@ export function validatePush(body, now) {
     if (!Number.isSafeInteger(r.t) || r.t < 0 || r.t > now + S.futureMs) throw no('t must be a time in ms, not in the future');
     if (typeof r.dev !== 'string' || !DEV.test(r.dev)) throw no('invalid dev');
     if (!isBlob(r.blob)) throw no(`blob must be base64url, at most ${S.blobChars} characters`);
+    if (r.replaces !== undefined && (typeof r.replaces !== 'string' || !RID.test(r.replaces) || r.replaces === r.rid || olds.has(r.replaces))) throw no('invalid replaces');
+    if (r.replaces !== undefined) olds.add(r.replaces);
     const prev = byRid.get(r.rid);
-    if (!prev || newer(r.t, r.dev, prev.t, prev.dev)) byRid.set(r.rid, { rid: r.rid, t: r.t, dev: r.dev, blob: r.blob });
+    if (!prev || newer(r.t, r.dev, prev.t, prev.dev)) byRid.set(r.rid, { rid: r.rid, t: r.t, dev: r.dev, blob: r.blob, ...(r.replaces !== undefined ? { replaces: r.replaces } : prev?.replaces ? { replaces: prev.replaces } : {}) });
+    else if (r.replaces !== undefined && !prev.replaces) prev.replaces = r.replaces;
   });
   return [...byRid.values()];
 }
@@ -65,15 +73,21 @@ export async function syncRoute(request, env, now, path, url) {
   if (path === '/api/sync/pull' && M === 'GET') {
     // No sync pause here: pull keeps working, so nobody is kept from getting their data onto a device.
     const { account } = await authSession(request, env, now);
-    await rateLimit(env, 'pull:' + account.id, S.rate.pull, now);
+    // epochs=1 (app 1.37+): rows carry their epoch and writer. Required for other spaces, for an account whose keyring
+    // moved past epoch 0 and for an account in a household (an older app must not misread rows or push stale keys).
+    const epochs = url.searchParams.get('epochs') === '1';
+    const sp = await resolveSpace(env, account, url.searchParams.get('space'), { needMember: !epochs });
+    if (!epochs && (sp.kind !== 'own' || sp.epoch > 0 || sp.member)) throw new HttpError(409, 'Update the app to continue', { code: 'UPDATE_APP' });
+    await rateLimit(env, sp.kind === 'own' ? 'pull:' + account.id : `pull:${account.id}:${sp.id}`, S.rate.pull, now);
     const since = Number(url.searchParams.get('since') ?? 0);
     const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : S.pullDefault;
     if (!Number.isSafeInteger(since) || since < 0) throw bad('since must be a sequence number');
     if (!Number.isInteger(limit) || limit < 1 || limit > S.pullMax) throw bad(`limit must be 1–${S.pullMax}`);
-    // One consistent read: the account's seq, and the sizes of the next page of records.
-    const [acc, sizes] = await env.DB.batch([
-      env.DB.prepare('SELECT seq FROM accounts WHERE id = ?1').bind(account.id),
-      env.DB.prepare('SELECT seq, length(blob) AS n FROM records WHERE account_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3').bind(account.id, since, limit),
+    // One consistent read: the space's seq, and the sizes of the next page of records.
+    const [acc, sizes, old] = await env.DB.batch([
+      env.DB.prepare(`SELECT seq FROM ${sp.table} WHERE id = ?1`).bind(sp.id),
+      env.DB.prepare('SELECT seq, length(blob) AS n FROM records WHERE account_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3').bind(sp.id, since, limit),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND epoch < ?2').bind(sp.id, epochs ? sp.epoch : 0),
     ]);
     const accSeq = acc.results[0] ? acc.results[0].seq : 0;
     const rows = sizes.results;
@@ -83,21 +97,31 @@ export async function syncRoute(request, env, now, path, url) {
     const more = take < rows.length || (rows.length === limit && cutoff < accSeq);
     let records = [];
     if (take) {
-      records = (await env.DB.prepare('SELECT rid, seq, t, dev, blob FROM records WHERE account_id = ?1 AND seq > ?2 AND seq <= ?3 ORDER BY seq')
-        .bind(account.id, since, cutoff).all()).results;
+      records = (await env.DB.prepare(`SELECT rid, seq, t, dev, blob${epochs ? ', epoch, writer' : ''} FROM records WHERE account_id = ?1 AND seq > ?2 AND seq <= ?3 ORDER BY seq`)
+        .bind(sp.id, since, cutoff).all()).results;
     }
     // `seq` is the cursor for the next pull (`since`).
     // username: a rename on another device reaches this one with its next pull.
-    return ok({ records, seq: more ? cutoff : Math.max(accSeq, cutoff), more, username: account.username });
+    const extra = epochs ? { epoch: sp.epoch, rotateDue: sp.rotateDue, oldRows: old.results[0]?.n || 0 } : {};
+    return ok({ records, seq: more ? cutoff : Math.max(accSeq, cutoff), more, username: account.username, ...extra });
   }
 
   if (path === '/api/sync/push' && M === 'POST') {
     const { tokenHash, account } = await authSession(request, env, now);
-    syncGate(account, now);
-    await rateLimit(env, 'push:' + account.id, S.rate.push, now);
-    const records = validatePush(await readObject(request, S.pushBody), now);
-    const aid = account.id;
-    if (!records.length) return ok({ seq: account.seq, accepted: 0, stale: [] });
+    const sp = await resolveSpace(env, account, url.searchParams.get('space'));
+    if (!sp.canWrite) throw new HttpError(403, 'Not in this household', { code: 'NOT_IN_HOUSEHOLD' });
+    // Writes into another account obey that account's sync gates (and count against its quota, move its seq).
+    if (sp.kind === 'own' || sp.kind === 'acct') syncGate(sp.target, now);
+    await rateLimit(env, sp.kind === 'own' ? 'push:' + account.id : `push:${account.id}:${sp.id}`, S.rate.push, now);
+    const body = await readObject(request, S.pushBody);
+    const records = validatePush(body, now);
+    if (body.epoch === undefined && sp.kind === 'own') sp.member = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1').bind(account.id).first();
+    const legacy = body.epoch === undefined;
+    const epoch = checkWriteEpoch(sp, body.epoch);
+    const aid = sp.id;
+    const counters = sp.kind === 'own' ? account : await env.DB.prepare(`SELECT seq, records, bytes FROM ${sp.table} WHERE id = ?1`).bind(aid).first();
+    if (!counters) throw new HttpError(403, 'Not in this household', { code: 'NOT_IN_HOUSEHOLD' });
+    if (!records.length) return ok({ seq: counters.seq, accepted: 0, stale: [] });
 
     // Storage limits: what this push would add (rows that would really be written).
     const rids = JSON.stringify(records.map((r) => r.rid));
@@ -109,15 +133,25 @@ export async function syncRoute(request, env, now, path, url) {
       const o = old.get(r.rid);
       if (!o) { addRecords++; addBytes += r.blob.length; } else if (newer(r.t, r.dev, o.t, o.dev)) addBytes += r.blob.length - o.n;
     }
-    if ((addRecords > 0 && account.records + addRecords > S.maxRecords) || (addBytes > 0 && account.bytes + addBytes > S.maxBytes)) {
-      throw new HttpError(413, 'Account storage is full');
+    const lim = sp.limits || { maxRecords: S.maxRecords, maxBytes: S.maxBytes };
+    // A compaction batch (every record re-encrypts an older-epoch row) may go up to twice the limits while old rows remain.
+    const pairs = records.filter((r) => r.replaces);
+    let factor = 1;
+    if (pairs.length === records.length && epoch > 0) {
+      const o = await env.DB.prepare('SELECT 1 AS x FROM records WHERE account_id = ?1 AND epoch < ?2 LIMIT 1').bind(aid, epoch).first();
+      if (o) factor = 2;
+    }
+    if ((addRecords > 0 && counters.records + addRecords > lim.maxRecords * factor) || (addBytes > 0 && counters.bytes + addBytes > lim.maxBytes * factor)) {
+      throw new HttpError(413, sp.table === 'hh_spaces' ? 'Household storage is full' : 'Account storage is full');
     }
 
     // One transaction (D1 batch): per chunk, update the counters, then upsert the records that win;
-    // each record gets seq = (account seq before the push) + its position + 1; then move the account seq on.
-    // Every statement needs this session to still exist (?9): a push racing an empty-account restart (which ends the
-    // other sessions in its own transaction) either commits first (the restart then sees data) or writes nothing (401).
-    const live = 'EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?9)';
+    // each record gets seq = (space seq before the push) + its position + 1; then move the space seq on.
+    // Every statement needs this session to still exist and to still have write access to the space (?9), and the
+    // space's keyring to still be at this epoch (?8): a push racing a sign-out, an empty-account restart, a removal
+    // from the household or a key rotation either commits first or writes nothing.
+    const T = sp.table;
+    const live = `${accessSql(sp.kind, '?9', '?1')} AND ${epochSql(sp.kind, '?1', '?8')}${legacy ? ' AND NOT EXISTS (SELECT 1 FROM household_members WHERE account_id = ?1)' : ''}`;
     const stmts = [];
     let offset = 0;
     for (const part of chunks(records)) {
@@ -127,29 +161,45 @@ export async function syncRoute(request, env, now, path, url) {
                            length(json_extract(value, '$.blob')) AS n FROM json_each(?2)),
               x AS (SELECT j.t, j.dev, j.n, r.t AS ot, r.dev AS odev, length(r.blob) AS olen
                       FROM j LEFT JOIN records r ON r.account_id = ?1 AND r.rid = j.rid)
-         UPDATE accounts SET
+         UPDATE ${T} SET
            records = records + (SELECT COUNT(*) FROM x WHERE ot IS NULL),
            bytes = bytes + (SELECT COALESCE(SUM(n - COALESCE(olen, 0)), 0) FROM x WHERE ot IS NULL OR t > ot OR (t = ot AND dev > odev))
          WHERE id = ?1 AND ${live}`,
-      ).bind(aid, data, null, null, null, null, null, null, tokenHash));
+      ).bind(aid, data, null, null, null, null, sp.writer, epoch, tokenHash));
       stmts.push(env.DB.prepare(
-        `INSERT INTO records (account_id, rid, seq, t, dev, blob)
-         SELECT ?1, json_extract(value, '$.rid'), (SELECT seq FROM accounts WHERE id = ?1) + ?3 + key + 1,
-                json_extract(value, '$.t'), json_extract(value, '$.dev'), json_extract(value, '$.blob')
-           FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?1) AND ${live}
-         ON CONFLICT (account_id, rid) DO UPDATE SET seq = excluded.seq, t = excluded.t, dev = excluded.dev, blob = excluded.blob
+        `INSERT INTO records (account_id, rid, seq, t, dev, blob, epoch, writer)
+         SELECT ?1, json_extract(value, '$.rid'), (SELECT seq FROM ${T} WHERE id = ?1) + ?3 + key + 1,
+                json_extract(value, '$.t'), json_extract(value, '$.dev'), json_extract(value, '$.blob'), ?8, ?7
+           FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM ${T} WHERE id = ?1) AND ${live}
+         ON CONFLICT (account_id, rid) DO UPDATE SET seq = excluded.seq, t = excluded.t, dev = excluded.dev, blob = excluded.blob,
+              epoch = excluded.epoch, writer = excluded.writer
            WHERE excluded.t > records.t OR (excluded.t = records.t AND excluded.dev > records.dev)
          RETURNING rid`,
-      ).bind(aid, data, offset, null, null, null, null, null, tokenHash));
+      ).bind(aid, data, offset, null, null, null, sp.writer, epoch, tokenHash));
       offset += part.length;
     }
-    stmts.push(env.DB.prepare(`UPDATE accounts SET seq = seq + ?2, updated_at = ?3 WHERE id = ?1 AND ${live} RETURNING seq`).bind(aid, offset, now, null, null, null, null, null, tokenHash));
+    if (pairs.length) {
+      // Compaction: per record, the older-epoch row it replaces goes only once a row for the new rid exists (written
+      // now, or kept because it was newer). The counters drop first (same set), then the rows.
+      const pj = JSON.stringify(pairs.map((r) => ({ rid: r.rid, old: r.replaces })));
+      const d = `WITH p AS (SELECT json_extract(value, '$.rid') AS rid, json_extract(value, '$.old') AS old FROM json_each(?2)),
+        d AS (SELECT o.rid, length(o.blob) AS n FROM p JOIN records o ON o.account_id = ?1 AND o.rid = p.old AND o.epoch < ?8
+               WHERE EXISTS (SELECT 1 FROM records nw WHERE nw.account_id = ?1 AND nw.rid = p.rid AND nw.epoch = ?8))`;
+      stmts.push(env.DB.prepare(`${d} UPDATE ${T} SET records = MAX(0, records - (SELECT COUNT(*) FROM d)), bytes = MAX(0, bytes - (SELECT COALESCE(SUM(n), 0) FROM d))
+        WHERE id = ?1 AND ${live}`).bind(aid, pj, null, null, null, null, null, epoch, tokenHash));
+      stmts.push(env.DB.prepare(`${d} DELETE FROM records WHERE account_id = ?1 AND rid IN (SELECT rid FROM d) AND ${live} RETURNING rid`)
+        .bind(aid, pj, null, null, null, null, null, epoch, tokenHash));
+    }
+    stmts.push(env.DB.prepare(`UPDATE ${T} SET seq = seq + ?2, updated_at = ?3 WHERE id = ?1 AND ${live} RETURNING seq`).bind(aid, offset, now, null, null, null, null, epoch, tokenHash));
     const results = await env.DB.batch(stmts);
-    if (!results[results.length - 1].results.length) throw new HttpError(401, 'Not signed in');
+    if (!results[results.length - 1].results.length) throw (await whyWriteFailed(env, account, sp, tokenHash, legacy ? null : epoch)) || new HttpError(409, 'The space changed meanwhile – try again', { code: 'CHANGED' });
     const accepted = new Set();
-    for (let i = 1; i < results.length - 1; i += 2) for (const r of results[i].results) accepted.add(r.rid);
-    const seq = results[results.length - 1].results[0]?.seq ?? account.seq;
-    return ok({ seq, accepted: accepted.size, stale: records.filter((r) => !accepted.has(r.rid)).map((r) => r.rid) });
+    const nChunks = (results.length - 1 - (pairs.length ? 2 : 0)) / 2;
+    for (let i = 0; i < nChunks; i++) for (const r of results[2 * i + 1].results) accepted.add(r.rid);
+    const seq = results[results.length - 1].results[0]?.seq ?? counters.seq;
+    const out = { seq, accepted: accepted.size, stale: records.filter((r) => !accepted.has(r.rid)).map((r) => r.rid) };
+    if (pairs.length) out.replaced = results[results.length - 2].results.map((r) => r.rid);
+    return ok(out);
   }
 
   return null;

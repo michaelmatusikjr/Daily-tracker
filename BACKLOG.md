@@ -19,6 +19,7 @@ Decisions (user):
 - **Settings cleanup (all of it):** Settings › Account becomes one row (name + sync status) opening its own page. On that page, Face ID, Google, password and recovery key become one "Ways to sign in" list; Devices and Delete account move lower. Friends and invite codes move to Advanced › Server; "Get set up" moves into Notifications.
 - **Design for stages 2–4:** SYNC.md › "Households (backlog #149, stage 2–4)" (binding contract; its "Decisions for the user" need answers before stage 2 is built).
 - **Design questions answered (user, 2026-12-07):** see SYNC.md › Households › Decisions for the user (removed person's copies deleted; one household; owner confirms joins; owners see all synced data, said on Join; Nudge owners only; members see who watches their items).
+- **Build split 1 (server 1.9.0 + app foundation, no visible change):** built 2026-12-07 on `claude/optimistic-clarke-g1d6g9` (migration 0007, `/api/household/*`, spaces/epochs/writer/replaces, key pair at unlock, epoch-aware own sync; SYNC.md › Households › Stage 1 as built), awaiting QA and release.
 - **Stages:** (1) Settings cleanup – Done 1.36.0; (2) households, roles, invites, key sharing, owners viewing/editing members' profiles; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
 
 ## Done

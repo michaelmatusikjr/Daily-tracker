@@ -9,6 +9,7 @@ import { syncRoute } from './sync.js';
 import { linkRoute } from './link.js';
 import { invitesRoute } from './invites.js';
 import { filesRoute, purgeFiles } from './files.js';
+import { householdRoute, purgeHousehold } from './household.js';
 import { importVapidKeys, sendPush } from './webpush.js';
 import { nextFire, isDateKey, isValidTimeZone, localToUTC, addDays } from './recur.js';
 
@@ -37,7 +38,7 @@ function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device, X-Register-Key, X-Invite-Code',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device, X-Register-Key, X-Invite-Code, X-Household-Invite',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -147,7 +148,7 @@ async function authDevice(request, env) {
 
 // ---------- Routes ----------
 /** Paths of the account/sync API, whose responses (errors too) include the server time `now`. */
-const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || /^\/api\/(account|passkey|sync|files|invites|google|link)\//.test(path);
+const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || path === '/api/household' || /^\/api\/(account|passkey|sync|files|invites|google|link|household)\//.test(path);
 
 async function route(request, env, now) {
   const url = new URL(request.url);
@@ -162,6 +163,7 @@ async function route(request, env, now) {
       : path.startsWith('/api/files/') ? await filesRoute(request, env, now, path, url)
       : path.startsWith('/api/invites') ? await invitesRoute(request, env, now, path, ip)
       : path.startsWith('/api/link/') ? await linkRoute(request, env, now, path, ip)
+      : path === '/api/household' || path.startsWith('/api/household/') ? await householdRoute(request, env, now, path, ip)
       : await accountRoute(request, env, now, path, ip);
     if (res) return res;
     throw new HttpError(404, 'Not found');
@@ -295,6 +297,8 @@ export async function health(env, now = Date.now()) {
     registerKey: !!env.REGISTER_KEY, db, lastCronAt, lastCronError: meta.lastCronError || null,
     // 2: server 1.8.0's account API (salt lookup, random salts, Security update, rename, device approval; SYNC.md).
     accountApi: 2,
+    // 1: server 1.9.0's households (SYNC.md › Households): key pairs, keyring epochs, spaces. Without it the app hides Households.
+    householdApi: 1,
   };
 }
 
@@ -396,6 +400,7 @@ export async function purge(env, now = Date.now()) {
   try { await env.DB.prepare('DELETE FROM invites WHERE used_at IS NULL AND (revoked = 1 OR expires_at < ?1)').bind(now - 90 * 86400000).run(); } catch (e) { console.error('invites purge failed', e?.message); }
   await purgeAccounts(env, now); // expired challenges, sessions unused for 400 days
   await purgeFiles(env, now); // photo uploads abandoned for a day
+  try { await purgeHousehold(env, now); } catch (e) { console.error('household purge failed', e?.message); } // old invites, unusable grants
 }
 
 export default {

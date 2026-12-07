@@ -271,7 +271,146 @@ export async function idb(store, mode, fn) {
 /** { accountId, encKey, macKey, check, wrappedPw? } for the signed-in account. */
 export const saveKeys = (rec) => idb('keys', 'readwrite', (s) => s.put(rec, 'current'));
 export const loadKeys = () => idb('keys', 'readonly', (s) => s.get('current')).catch(() => null);
-export const clearKeys = () => idb('keys', 'readwrite', (s) => s.delete('current'));
+/** Removes the account's keys and every other keyring this device holds (`kr:*`, SYNC.md › Households). */
+export const clearKeys = () => idb('keys', 'readwrite', (s) => { s.delete(IDBKeyRange.bound('kr:', 'kr:\uffff')); return s.delete('current'); });
+
+// ---------- households: key pairs, keyrings and epochs, grants (SYNC.md › Households › Crypto) ----------
+// Encodings are binding (the contract): an epoch secret es = encRaw (32) ‖ macRaw (32); the account keyring's epoch 0 is
+// derived from the dataKey exactly like dataKeys() (no existing record changes); every other epoch is 64 random bytes.
+const HH = {
+  notify: 'daily-tracker/v1/notify',
+  watch: 'daily-tracker/v1/watch',
+  priv: 'daily-tracker/v1/acct-priv',
+  grant: 'daily-tracker/v1/grant|',
+  fpr: 'daily-tracker/v1/fpr',
+  token: 'daily-tracker/v1/hh-invite-token',
+  mac: 'daily-tracker/v1/hh-invite-mac',
+};
+const EC = { name: 'ECDH', namedCurve: 'P-256' };
+/** The account keyring's epoch-0 secret (64 bytes) from the dataKey: what an owner receives for the account's existing records. */
+export async function epochSecret0(dataKey) {
+  const z = new Uint8Array(0);
+  return cat(await hkdfBits(dataKey, z, INFO.enc, 256), await hkdfBits(dataKey, z, INFO.rid, 256));
+}
+/** A fresh epoch secret (rotations, a new household's keys). */
+export const newEpochSecret = () => randomBytes(64);
+/** Epoch secret → { encKey, macKey, notifyKey, watchKey }, all non-extractable. Epoch 0 of the own keyring = dataKeys(dataKey). */
+export async function epochKeys(es) {
+  if (!(es instanceof Uint8Array) || es.length !== 64) throw new Error('Bad epoch secret');
+  const z = new Uint8Array(0);
+  const encKey = await aesKey(es.slice(0, 32));
+  const macKey = await subtle().importKey('raw', es.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const n = await hkdfBits(es, z, HH.notify, 256), w = await hkdfBits(es, z, HH.watch, 256);
+  const notifyKey = await aesKey(n);
+  const watchKey = await subtle().importKey('raw', w, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  n.fill(0); w.fill(0);
+  return { encKey, macKey, notifyKey, watchKey };
+}
+/** fpr(pub) = b64url of the first 16 bytes of SHA-256("daily-tracker/v1/fpr" ‖ pub raw): 22 characters. */
+export async function fpr(pub) { return b64u((await sha(cat(enc.encode(HH.fpr), unb64u(pub)))).slice(0, 16)); }
+const privAad = (accountId) => enc.encode(HH.priv + '|' + accountId);
+const privKek = async (dataKey) => { const b = await hkdfBits(dataKey, new Uint8Array(0), HH.priv, 256); const k = await aesKey(b); b.fill(0); return k; };
+/** Raw public key (65 bytes, 0x04 ‖ x ‖ y) of a JWK. */
+const rawOfJwk = (j) => cat(Uint8Array.of(4), unb64u(j.x), unb64u(j.y));
+/**
+ * A new account key pair (ECDH P-256): { pub (b64url raw, 87 chars), wrappedPriv (b64url iv12 ‖ AES-GCM(privWrap,
+ * JSON {kty,crv,x,y,d}, aad "daily-tracker/v1/acct-priv|" + accountId)), priv (CryptoKey, NON-extractable) }.
+ */
+export async function newAccountKeyPair(dataKey, accountId) {
+  const kp = await subtle().generateKey(EC, true, ['deriveBits']);
+  const j = await subtle().exportKey('jwk', kp.privateKey);
+  const jwk = { kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d };
+  const pt = enc.encode(JSON.stringify(jwk));
+  const iv = randomBytes(12);
+  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: privAad(accountId) }, await privKek(dataKey), pt));
+  pt.fill(0);
+  const priv = await subtle().importKey('jwk', jwk, EC, false, ['deriveBits']);
+  return { pub: b64u(rawOfJwk(jwk)), wrappedPriv: b64u(cat(iv, ct)), priv };
+}
+/**
+ * The account's private key from its wrap (non-extractable), or null when it doesn't decrypt. Its x/y must equal the
+ * server's `pub`; otherwise throws an Error with code 'KEY_MISMATCH' ("Your household key doesn't match").
+ */
+export async function unwrapAccountPriv(dataKey, accountId, wrappedPriv, pub) {
+  let jwk;
+  try {
+    const b = unb64u(wrappedPriv);
+    const pt = await subtle().decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: privAad(accountId) }, await privKek(dataKey), b.slice(12));
+    jwk = JSON.parse(dec.decode(pt));
+  } catch { return null; }
+  if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.d !== 'string') return null;
+  let same = false;
+  try { same = b64u(rawOfJwk(jwk)) === pub; } catch { same = false; }
+  if (!same) throw Object.assign(new Error('Your household key doesn’t match'), { code: 'KEY_MISMATCH' });
+  return subtle().importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d }, EC, false, ['deriveBits']);
+}
+const pubKey = (pub) => subtle().importKey('raw', unb64u(pub), EC, false, []);
+const grantInfo = (keyring, epoch, senderId, granteeId) => `${HH.grant}${keyring}|${epoch}|${senderId}|${granteeId}`;
+async function grantKek(ephShared, staticShared, ephPubRaw, granteePubRaw, info) {
+  const salt = await sha(cat(ephPubRaw, granteePubRaw));
+  const ikm = cat(ephShared, staticShared);
+  const bits = await hkdfBits(ikm, salt, info, 256);
+  ikm.fill(0);
+  const k = await aesKey(bits);
+  bits.fill(0);
+  return k;
+}
+/**
+ * A grant: an epoch secret (64 bytes) wrapped to a grantee's verified public key, authenticated by the sender's key
+ * pair. wrapped = ephPub (65) ‖ iv (12) ‖ AES-GCM(K, es, aad = info) = 157 bytes (210 characters), K = HKDF(ECDH(eph,
+ * granteePub) ‖ ECDH(senderPriv, granteePub), salt = SHA-256(ephPub ‖ granteePub), info).
+ */
+export async function grantWrap({ senderPriv, senderId, granteeId, granteePub, keyring, epoch, es }) {
+  if (!(es instanceof Uint8Array) || es.length !== 64) throw new Error('Bad epoch secret');
+  const gp = await pubKey(granteePub);
+  const eph = await subtle().generateKey(EC, false, ['deriveBits']);
+  const ephRaw = new Uint8Array(await subtle().exportKey('raw', eph.publicKey));
+  const a = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: gp }, eph.privateKey, 256));
+  const b = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: gp }, senderPriv, 256));
+  const info = grantInfo(keyring, epoch, senderId, granteeId);
+  const k = await grantKek(a, b, ephRaw, unb64u(granteePub), info);
+  a.fill(0); b.fill(0);
+  const iv = randomBytes(12);
+  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(info) }, k, es));
+  return b64u(cat(ephRaw, iv, ct));
+}
+/** The epoch secret in a grant to this device's account, or null (wrong sender, keyring, epoch, grantee, or tampered). */
+export async function grantUnwrap({ granteePriv, granteeId, granteePub, senderId, senderPub, keyring, epoch, wrapped }) {
+  try {
+    const w = unb64u(wrapped);
+    if (w.length !== 157 || w[0] !== 4) return null;
+    const ephRaw = w.slice(0, 65);
+    const eph = await subtle().importKey('raw', ephRaw, EC, false, []);
+    const a = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: eph }, granteePriv, 256));
+    const b = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: await pubKey(senderPub) }, granteePriv, 256));
+    const info = grantInfo(keyring, epoch, senderId, granteeId);
+    const k = await grantKek(a, b, ephRaw, unb64u(granteePub), info);
+    a.fill(0); b.fill(0);
+    const es = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: w.slice(65, 77), additionalData: enc.encode(info) }, k, w.slice(77)));
+    return es.length === 64 ? es : null;
+  } catch { return null; }
+}
+/** Invite link pieces: token = HKDF(secret, "…/hh-invite-token"); tokenHash = b64url(SHA-256(token)); the acceptance MAC. */
+export async function inviteToken(secret) { return b64u(await hkdfBits(unb64u(secret), new Uint8Array(0), HH.token, 256)); }
+export async function inviteTokenHash(token) { return b64u(await sha(unb64u(token))); }
+export async function inviteMac(secret, inviteId, accountId, pub) {
+  const raw = await hkdfBits(unb64u(secret), new Uint8Array(0), HH.mac, 256);
+  const k = await subtle().importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  raw.fill(0);
+  return b64u(await subtle().sign('HMAC', k, enc.encode(`accept|${inviteId}|${accountId}|${pub}`)));
+}
+/** Keyring storage on this device: `kr:<keyring>` = { epochs: { [e]: { encKey, macKey, notifyKey, watchKey } }, maxSeen }. */
+export const loadKeyring = (kr) => idb('keys', 'readonly', (s) => s.get('kr:' + kr)).catch(() => null);
+export const saveKeyring = (kr, rec) => idb('keys', 'readwrite', (s) => s.put(rec, 'kr:' + kr));
+/** Store epoch `e` of keyring `kr` from its secret (non-extractable keys only). */
+export async function storeEpoch(kr, e, es) {
+  const keys = await epochKeys(es);
+  const rec = (await loadKeyring(kr)) || { epochs: {}, maxSeen: 0 };
+  rec.epochs = { ...(rec.epochs || {}), [e]: keys };
+  rec.maxSeen = Math.max(rec.maxSeen || 0, e);
+  await saveKeyring(kr, rec);
+  return keys;
+}
 
 // ---------- approve from another device (SYNC.md › Approve from another device; encodings as built) ----------
 const cat = (...parts) => { const o = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o; };

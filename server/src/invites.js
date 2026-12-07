@@ -2,6 +2,7 @@
 // The code is only ever shown once, at creation; the server keeps HMAC-SHA-256(REGISTER_KEY, code), so a
 // copy of the database can't be used to guess codes offline (rotating the register key voids open codes).
 import { deleteAccountStatements } from './account.js';
+import { runAccountDelete, membershipOf } from './household.js';
 import { HttpError, json, readObject, sha256Hex, timingSafeEqual, randomId, rateLimit, rateBump, rateCheck } from './util.js';
 
 export const INVITE_LIMITS = {
@@ -111,9 +112,11 @@ export async function invitesRoute(request, env, now, path, ip) {
         env.DB.prepare('SELECT COUNT(*) AS n FROM devices WHERE account_id = ?1').bind(aid),
         env.DB.prepare('SELECT COUNT(*) AS n FROM rules WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
       ]);
-      return ok({ friend: { ...friendRow(a, now), passkeys: pk.results[0].n, signIns: ss.results[0].n, photos: fl.results[0].n, photoBytes: fl.results[0].bytes, pushDevices: dv.results[0].n, reminderRules: rl.results[0].n } });
+      const hm = await membershipOf(env, aid);
+      // household: 'owner' / 'member' / null; the delete then also takes the household when the friend is its last owner.
+      return ok({ friend: { ...friendRow(a, now), household: hm ? hm.role : null, passkeys: pk.results[0].n, signIns: ss.results[0].n, photos: fl.results[0].n, photoBytes: fl.results[0].bytes, pushDevices: dv.results[0].n, reminderRules: rl.results[0].n } });
     }
-    await env.DB.batch(deleteAccountStatements(env, aid, { tombstone: true, now }));
+    await runAccountDelete(env, aid, deleteAccountStatements(env, aid, { tombstone: true, now }), { deleteHousehold: true });
     return ok({ ok: true, removed: a.username });
   }
 

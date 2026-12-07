@@ -10,6 +10,7 @@ import { findInvite } from './invites.js';
 import { verifyRegistration, verifyAssertion, WebAuthnError } from './webauthn.js';
 import { verifyGoogleIdToken, googleSubHash, GoogleTokenError } from './google.js';
 import { legacySalt, fakeSalt, saltKeyStatements, pwSaltOf } from './salts.js';
+import { runAccountDelete, signupInvite } from './household.js';
 
 export const ACCOUNT_LIMITS = {
   sessionTtlMs: 400 * 86400000,      // a session unused for 400 days ends
@@ -146,6 +147,25 @@ export async function requireKeyAuth(env, account, v, ip, now) {
   let good;
   if (!account.key_hash) { timingSafeEqual(await verifierHex(keyAuth, DUMMY_SALT), DUMMY_HASH); good = false; } else good = timingSafeEqual(await verifierHex(keyAuth, account.key_salt), account.key_hash);
   if (!good) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'This device’s data key doesn’t match the account: sign in again'); }
+}
+/**
+ * Proof for a destructive household change (SYNC.md › Households: delete household): the password's authKey, or a
+ * strong fresh session (< 15 minutes and a password / create / recovery sign-in, or a valid keyAuth), as QA change 3.
+ */
+export async function strongConfirm(env, account, b, ip, now) {
+  const fresh = Number.isFinite(account.session_created) && now - account.session_created < L.freshMs;
+  if (given(b.authKey)) {
+    if (!hasPassword(account)) throw new HttpError(403, 'This account has no password yet');
+    const authKey = key32(b.authKey, 'authKey');
+    await failGuard(env, account.username, ip, now);
+    if (!(await checkSecret(account, 'auth', authKey))) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'Wrong password'); }
+    return;
+  }
+  if (fresh) {
+    if (!hasPassword(account) || ['password', 'create', 'recovery'].includes(account.session_via)) return;
+    if (given(b.keyAuth) && account.key_hash) { await requireKeyAuth(env, account, b.keyAuth, ip, now); return; }
+  }
+  throw new HttpError(403, 'Confirm with your password');
 }
 /** The verifier columns for a (new) dataKey's keyAuth. */
 async function keyCols(keyAuth) {
@@ -289,6 +309,9 @@ export async function accountRoute(request, env, now, path, ip) {
     await rateLimit(env, 'acr:' + ip, L.rate.create, now);
     const givenKey = request.headers.get('X-Register-Key') || '';
     const givenInvite = request.headers.get('X-Invite-Code') || '';
+    // A household invite link (SYNC.md › Households › Invites): one sign-up per invite, counted as an invited account.
+    const givenHh = request.headers.get('X-Household-Invite') || '';
+    if (givenHh && !givenKey && !givenInvite) return { hhInvite: (await signupInvite(env, givenHh, now)).id };
     if (givenKey || !givenInvite) {
       if (!timingSafeEqual(await sha256Hex(givenKey), await sha256Hex(env.REGISTER_KEY))) throw new HttpError(403, 'Wrong register key');
       return null;
@@ -316,7 +339,20 @@ export async function accountRoute(request, env, now, path, ip) {
     const unameArg = `?${names.indexOf('username') + 1}`;
     const notFormer = `NOT EXISTS (SELECT 1 FROM username_history WHERE username = ${unameArg})`;
     try {
-      if (!inviteHash) {
+      if (inviteHash && typeof inviteHash === 'object') {
+        // A household invite: the invite is marked used for a sign-up (once) in the same batch as the account.
+        const res = await env.DB.batch([
+          env.DB.prepare(`UPDATE household_invites SET signup_account = ?2 WHERE id = ?1 AND state = 'open' AND expires_at > ?3 AND signup_account IS NULL
+            AND NOT EXISTS (SELECT 1 FROM username_history WHERE username = ?4)`).bind(inviteHash.hhInvite, accountId, now, cols.username),
+          env.DB.prepare(`${insert} SELECT ${marks} WHERE EXISTS (SELECT 1 FROM household_invites WHERE id = ?${args.length + 1} AND signup_account = ?1)`)
+            .bind(...args, inviteHash.hhInvite),
+          s.stmtIf('EXISTS (SELECT 1 FROM accounts WHERE id = ?3)'),
+        ]);
+        if (res[0].meta.changes !== 1) {
+          if (await nameTaken(cols.username)) throw new HttpError(409, 'Username is taken');
+          throw new HttpError(403, 'This invite link isn’t valid any more', { code: 'INVITE_INVALID' });
+        }
+      } else if (!inviteHash) {
         // A name that became someone's former name meanwhile is refused inside the insert itself.
         const res = await env.DB.batch([env.DB.prepare(`${insert} SELECT ${marks} WHERE ${notFormer}`).bind(...args), s.stmtIf('EXISTS (SELECT 1 FROM accounts WHERE id = ?3)')]);
         if (!res[0].meta.changes) throw new HttpError(409, 'Username is taken');
@@ -810,14 +846,18 @@ export async function accountRoute(request, env, now, path, ip) {
   }
 
   if (path === '/api/account' && M === 'GET') {
-    const [pks, sess, files, uploads, data] = await env.DB.batch([
+    const [pks, sess, files, uploads, data, kp, hm] = await env.DB.batch([
       env.DB.prepare('SELECT id, name, created_at, last_used, wrapped_prf IS NOT NULL AS prf FROM passkeys WHERE account_id = ?1 ORDER BY created_at').bind(aid),
       env.DB.prepare('SELECT id, device_name, created_at, last_seen FROM sessions WHERE account_id = ?1 ORDER BY last_seen DESC').bind(aid),
       env.DB.prepare('SELECT COUNT(*) AS n FROM files WHERE account_id = ?1').bind(aid),
       env.DB.prepare('SELECT COUNT(*) AS n FROM file_uploads WHERE account_id = ?1').bind(aid),
       env.DB.prepare(`SELECT ${hasDataSql} AS d`).bind(aid),
+      env.DB.prepare('SELECT 1 AS x FROM account_keys WHERE account_id = ?1').bind(aid),
+      env.DB.prepare('SELECT household_id, role FROM household_members WHERE account_id = ?1').bind(aid),
     ]);
+    const hhRow = hm.results[0];
     return ok({
+      keyPair: kp.results.length > 0, household: hhRow ? { id: hhRow.household_id, role: hhRow.role } : null,
       accountId: aid, username: account.username, invited: !!account.invited, google: !!account.google_sub, passphrase: !!account.wrapped_gp, hasPassword: hasPassword(account),
       records: account.records, bytes: account.bytes, files: files.results[0]?.n ?? 0, uploads: uploads.results[0]?.n ?? 0,
       pwSalt: await pwSaltOf(account), kdf: account.kdf, kdfDueAt: account.kdf_due_at ?? null, pwDueAt: account.pw_due_at ?? null,
@@ -988,7 +1028,9 @@ export async function accountRoute(request, env, now, path, ip) {
 
   if (path === '/api/account' && M === 'DELETE') {
     await confirm(await readObject(request, L.smallBody));
-    await env.DB.batch(deleteAccountStatements(env, aid));
+    // In a household: a last owner with others in it gets 409 LAST_OWNER (SYNC.md › Households); otherwise its
+    // membership, keys and grants go in the same batch.
+    await runAccountDelete(env, aid, deleteAccountStatements(env, aid));
     return ok({ ok: true });
   }
 
