@@ -29,9 +29,15 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = [];
+export const TOUR_KEEP = ['1.36.0'];
 
 export const RELEASES = [
+  { version: '1.37.0', date: '2026-12-07',
+    items: [
+      { kind: 'change', title: 'Groundwork for households', text: 'Behind the scenes, the app and the sync server are getting ready for households: sharing chosen profiles with family, still end-to-end encrypted. Nothing changes on screen yet.' },
+      { kind: 'change', title: 'The register key is kept private', text: 'If you run the server, its register key now syncs in a private space of your account that is never shared with anyone else, even in a household.' },
+    ],
+    fixes: [] },
   { version: '1.36.0', date: '2026-12-07',
     items: [
       { kind: 'change', tour: true, snip: 'acctRows', title: 'A tidier Account page', text: 'Settings › Account now shows just your account, your profiles and two rows: Ways to sign in (username, password, Google, passkeys, recovery key) and Signed-in devices, each on its own page.' },
