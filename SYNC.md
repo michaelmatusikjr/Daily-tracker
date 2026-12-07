@@ -648,13 +648,13 @@ All `/api/household/*` calls need a session, carry `now`, errors `{ error, code?
 | A private key that doesn't belong to the account | `x`/`y` in the dataKey-wrapped JWK must equal the server's `pub`; the pub is immutable. |
 | Owner deletes the household by mistake | Two-step confirm listing people and family items; (no server undo: the spaces are deleted). People's own data is never touched. |
 
-### Decisions for the user
-1. **When someone is removed from (or leaves) the household, what happens to the copies of other people's profiles on their phone?** (a) Deleted from their phone the next time it connects, with a short notice; (b) kept read-only. *Recommendation: (a).* (No app can wipe a phone that never comes online again.)
-2. **Can someone be in more than one household** (e.g. children with two homes)? *Recommendation: one for now;* the design allows more later without moving data.
-3. **After the invited person taps Join, should an owner confirm** ("sam_k accepted the invite for Sam. Add?") before they're in? *Recommendation: yes;* it's one tap and stops a forwarded link from adding the wrong person.
-4. **Owners can see everything in members' synced profiles, including journal, sleep and workouts** (as decided). *Recommendation: keep, and say so on the Join screen.* Members can still keep a profile "On this device only", which nobody else sees.
-5. **Who can Nudge?** *Recommendation: owners only* (they're the ones who see others' rows).
-6. **Should members see when an item of theirs is watched** ("Mom gets notified when this is done")? *Recommendation: yes* (their phone can tell anyway, and it matches "members can see who can see their profiles").
+### Decisions for the user (answered 2026-12-07; binding)
+1. **Removed / leaving person's copies of others' profiles:** deleted from their phone the next time it connects, with a short notice (option a). Their own profiles are untouched.
+2. **One household per account** for now (more later without moving data).
+3. **An owner confirms each join** ("sam_k accepted your invite. Add?") before the person is in.
+4. **Owners see everything in members' synced profiles** (journal, sleep, workouts included); the Join screen says so. "On this device only" profiles stay private.
+5. **Nudge: owners only.**
+6. **Members see when their items are watched** ("Mom gets notified when this is done").
 
 ### Build split
 1. **Server 1.9.0 + app 1.37.x (foundation, no visible change):** migration 0007, `/api/household/*` for keys, households, invites, membership, grants, rotation; `space`/`epochs`/`writer`/`replaces` in pull, push and files; app: key pair at next unlock, epoch-aware own-space sync (always epoch 0 in practice). Opus QA (server + crypto).
