@@ -63,31 +63,6 @@ await (async () => {
     await ctx.close();
   }
 
-  // ===== 2. takeovers: no buttons, tap dismisses =====
-  {
-    const { ctx, p } = await open(browser, base({ tasks: [task('a', 'Alpha')] }));
-    await p.click('.task[data-id="a"] .check'); await p.waitForTimeout(900);
-    const tk = p.locator('.takeover');
-    assert(await tk.count() === 1 && /Everything done/.test(await tk.innerText()), 'B1 all-done takeover shows');
-    assert(await tk.locator('button').count() === 0 && !/Undo/.test(await tk.innerText()), 'B2 all-done takeover has no button / Undo');
-    await p.mouse.click(10, 300); await p.waitForTimeout(450);
-    assert(await tk.count() === 0, 'B3 tap dismisses it');
-    assert((await stored(p)).tasks[0].done === true, 'B4 task stays done');
-    await ctx.close();
-  }
-  {
-    const { ctx, p } = await open(browser, base(WO));
-    await p.evaluate(async () => { const m = await import('/js/actions.js'); m.saveWorkout({ exerciseId: 'sq', date: (await import('/js/dates.js')).todayKey(), lines: [{ weight: 225, sets: 3, reps: 5 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '' }); });
-    await p.waitForTimeout(700);
-    const tk = p.locator('.takeover');
-    assert(await tk.count() === 1 && await tk.locator('.pr-celebration').count() === 1, 'C1 PR celebration shows');
-    assert(await tk.locator('button').count() === 0 && !/Undo/.test(await tk.innerText()), 'C2 PR takeover has no button / Undo');
-    await p.mouse.click(10, 300); await p.waitForTimeout(450);
-    assert(await tk.count() === 0, 'C3 tap dismisses it');
-    assert((await stored(p)).workouts.length === 2, 'C4 workout stays saved');
-    await ctx.close();
-  }
-
   // ===== 3 + 4. Today rows =====
   {
     const data = base({

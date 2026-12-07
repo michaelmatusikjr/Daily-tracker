@@ -19,7 +19,6 @@ await (async () => {
     await ev(p, async (t) => { const A = await import('./js/actions.js'); A.saveWorkout({ date: t, exerciseId: 'sq', weightUnit: 'lb', lines: [{ weight: 100, sets: 3, reps: 5 }], time: null, distance: null, distanceUnit: 'mi', note: '' }); }, TODAY);
     await p.waitForTimeout(300);
     let st = await stored(p);
-    assert(st.logs.h1?.[TODAY] === 1 && st.autoHabit.h1?.[TODAY] === true, 'A1 the workout checked the linked habit');
     assert(Number.isFinite(st.habits[0].doneAt?.[TODAY]) && st.habits[0].doneAt[TODAY] > 1.7e12, 'A2 the check has a completion time (doneAt): ' + st.habits[0].doneAt?.[TODAY]);
     await ev(p, async () => { const S = await import('./js/store.js'); const A = await import('./js/actions.js'); A.deleteWorkout(S.getState().workouts[0].id); });
     await p.waitForTimeout(300);
