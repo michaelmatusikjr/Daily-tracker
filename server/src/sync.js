@@ -81,7 +81,7 @@ export async function syncRoute(request, env, now, path, url) {
     // moved past epoch 0 and for an account in a household (an older app must not misread rows or push stale keys).
     const epochs = url.searchParams.get('epochs') === '1';
     const sp = await resolveSpace(env, account, url.searchParams.get('space'), { needMember: !epochs });
-    if (!epochs && (sp.kind !== 'own' || sp.epoch > 0 || sp.member)) throw new HttpError(409, 'Update the app to continue', { code: 'UPDATE_APP' });
+    if (!epochs && (sp.kind !== 'own' || sp.epoch > 0 || sp.member || sp.rotateDue)) throw new HttpError(409, 'Update the app to continue', { code: 'UPDATE_APP' });
     await rateLimit(env, sp.kind === 'own' ? 'pull:' + account.id : `pull:${account.id}:${sp.id}`, S.rate.pull, now);
     const since = Number(url.searchParams.get('since') ?? 0);
     const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : S.pullDefault;

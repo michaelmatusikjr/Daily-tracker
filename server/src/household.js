@@ -130,12 +130,17 @@ const abortUnless = (env) => env.DB.prepare("INSERT INTO meta (key, value) SELEC
 /** Makes the whole batch fail when `cond` (SQL over ?1..) holds. */
 const abortIf = (env, cond, ...args) => env.DB.prepare(`INSERT INTO meta (key, value) SELECT 'hh-abort', NULL WHERE ${cond}`).bind(...args);
 const sessionLive = (env, tokenHash) => abortIf(env, 'NOT EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1)', tokenHash);
-/** SQL: household ?H's exact member set (account:role, ordered by account), '' when empty. */
-const MEMBER_SET = (H) => `IFNULL((SELECT group_concat(x, ',') FROM (SELECT account_id || ':' || role AS x FROM household_members WHERE household_id = ${H} ORDER BY account_id)), '')`;
-/** The same value from member rows read before (compare with MEMBER_SET in a guard). */
-const memberSet = (members) => members.map((m) => `${m.account_id}:${m.role}`).sort().join(',');
+/**
+ * SQL (order-independent): household H's members are exactly the JSON list J of "account_id:role" (from memberSet):
+ * the same number of rows, and each listed one present (account_id is unique, so the list has no repeats).
+ */
+const SAME_MEMBERS = (H, J) => `((SELECT COUNT(*) FROM household_members WHERE household_id = ${H}) = json_array_length(${J})
+  AND NOT EXISTS (SELECT 1 FROM json_each(${J}) sj WHERE NOT EXISTS (SELECT 1 FROM household_members sm
+    WHERE sm.household_id = ${H} AND sm.account_id || ':' || sm.role = sj.value)))`;
+/** The JSON list SAME_MEMBERS compares with, from member rows read before. */
+const memberSet = (members) => JSON.stringify(members.map((m) => `${m.account_id}:${m.role}`));
 /** Makes the batch fail unless household hid's members are exactly `members` (same accounts, same roles). */
-export const sameMembers = (env, hid, members) => abortIf(env, `${MEMBER_SET('?1')} != ?2`, hid, memberSet(members));
+export const sameMembers = (env, hid, members) => abortIf(env, `NOT ${SAME_MEMBERS('?1', '?2')}`, hid, memberSet(members));
 const isAbort = (e) => /NOT NULL constraint failed: meta\.value/i.test(String(e?.message || e));
 /** Run a guarded batch; on an abort, `diagnose()` throws the precise error (or a generic 409). */
 async function guarded(env, stmts, diagnose) {
@@ -808,7 +813,7 @@ export async function householdRoute(request, env, now, path, ip) {
     await guarded(env, [
       sessionLive(env, tokenHash),
       env.DB.prepare(`DELETE FROM households WHERE id = ?1 AND EXISTS (SELECT 1 FROM household_members WHERE account_id = ?2 AND household_id = ?1 AND role = 'owner')
-        AND ${MEMBER_SET('?1')} = ?3`).bind(hh.id, aid, memberSet(members)),
+        AND ${SAME_MEMBERS('?1', '?3')}`).bind(hh.id, aid, memberSet(members)),
       abortUnless(env),
       ...deleteHouseholdStatements(env, hh, members),
     ], async () => { await asOwner(); });

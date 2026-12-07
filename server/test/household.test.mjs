@@ -758,6 +758,11 @@ test('M4: guards compare the exact member set (same counts, different people or 
   const now = (await db.prepare('SELECT account_id, role FROM household_members WHERE household_id = ?1').bind(hh.id).all()).results;
   await db.batch([sameMembers(env, hh.id, now)]);
   await assert.rejects(db.batch([sameMembers(env, hh.id, now.map((x) => (x.account_id === m.id ? { ...x, account_id: rnd(16) } : x)))]), /NOT NULL/);
+  // Order-independent: any order of the same set passes; a missing, extra or re-roled member fails.
+  await db.batch([sameMembers(env, hh.id, [...now].reverse())]);
+  await assert.rejects(db.batch([sameMembers(env, hh.id, now.slice(1))]), /NOT NULL/);
+  await assert.rejects(db.batch([sameMembers(env, hh.id, [...now, { account_id: rnd(16), role: 'member' }])]), /NOT NULL/);
+  await assert.rejects(db.batch([sameMembers(env, hh.id, now.map((x) => ({ ...x, role: x.role === 'owner' ? 'member' : 'owner' })))]), /NOT NULL/);
 });
 
 test('L1: a push without epoch on an account waiting for a rotation answers UPDATE_APP', async () => {
@@ -765,6 +770,9 @@ test('L1: a push without epoch on an account waiting for a rotation answers UPDA
   await db.prepare('UPDATE accounts SET rotate_due = 1 WHERE id = ?1').bind(a.id).run();
   const r = await push(a, [rec()], { noEpoch: true });
   assert.equal(r.status, 409); assert.equal(r.body.code, 'UPDATE_APP');
+  const p = await pull(a, { epochs: false });
+  assert.equal(p.status, 409, 'a pull without epochs too'); assert.equal(p.body.code, 'UPDATE_APP');
+  assert.equal((await pull(a)).status, 200, 'with epochs=1 it reads');
 });
 
 test('L2: the compaction allowance needs every replaces to name an older-epoch row, and is capped by their size', async () => {

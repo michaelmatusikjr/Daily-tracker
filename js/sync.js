@@ -49,7 +49,8 @@ export const ACCT_REGISTER_KEY = 'acct/registerKey';
 //   cantSync: {tooLarge, refused, deletes} (counts of what can't be uploaded, for Settings › Account),
 //   resumed: {pid: 1} (kept copies resumed at sign-in whose first full pull hasn't been applied yet: an
 //   account delete of one leaves it here as device-only instead of deleting it), rkp: [t, dev] (newest private
-//   register key record known to be in the account; the 1.36 `rk` is no longer read), legacyRk: [t, dev, epoch] (a
+//   register key record known to be in the account; `rk` the same for the shared record, read only with a server
+//   before 1.9.0), legacyRk: [t, dev, epoch] (a
 //   shared `acct/registerKey` written before 1.37, still to be tombstoned), behind (the last pull didn't apply everything), skipped (a pulled record couldn't be read or
 //   validated: photo clean-up in the account waits) }
 // Until this page has applied one complete pull, assume it's behind (a reload or another tab must not
@@ -1009,6 +1010,8 @@ function applyAcct(incoming) {
   if (s.invited) return; // an invited account never takes a register key from its records
   // `rkp` = the newest private record known to be in the account (a legacy one never counts: it must move).
   if (priv && (!s.rkp || newer(priv.t, priv.dev, s.rkp[0], s.rkp[1]))) patchState({ rkp: [priv.t, priv.dev] });
+  // `rk` = the same for the shared record, used only while the server is older than 1.9.0 (pushPending).
+  if (old && (!s.rk || newer(old.t, old.dev, s.rk[0], s.rk[1]))) patchState({ rk: [old.t, old.dev] });
   const mine = registerKeyMeta();
   if (!mine.key && !mine.t) { applyRegisterKey(acct.v, acct.t, acct.dev); return; }
   if (newer(acct.t, acct.dev, mine.t, mine.dev)) applyRegisterKey(acct.v, acct.t, acct.dev);
@@ -1217,10 +1220,18 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   }
   // The register key, when this device's copy is newer than the account's (it keeps its edit time): as an
   // account-private record (QA H2), under keys only this account's dataKey makes. Without them yet: waits (next unlock).
+  // Only against a server that stores private records (1.9.0, `householdApi`): an older one would keep a private record
+  // as an ordinary row nobody can read, so the shared record (as before 1.37) stays the account's copy and is never
+  // tombstoned. Not known right now (an error asking): the register key waits for the next cycle.
   const acctItems = [];
   const rk = registerKeyMeta();
+  const hhServer = await householdApiKnown();
   let privAt = s.rkp || null;
-  if (rk.key && !s.invited && keys.pEnc && (!s.rkp || newer(rk.t, rk.dev || dev, s.rkp[0], s.rkp[1]))) {
+  if (hhServer === false && rk.key && !s.invited && (!s.rk || newer(rk.t, rk.dev || dev, s.rk[0], s.rk[1]))) {
+    if (!rk.dev) restampRegisterKey(rk.t, dev);
+    acctItems.push({ acct: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
+  }
+  if (hhServer && rk.key && !s.invited && keys.pEnc && (!s.rkp || newer(rk.t, rk.dev || dev, s.rkp[0], s.rkp[1]))) {
     if (!rk.dev) restampRegisterKey(rk.t, dev); // a key from before it synced: name this device
     acctItems.push({ acct: true, priv: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
     privAt = [rk.t, rk.dev || dev];
@@ -1229,7 +1240,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   // least as new (in the account already, or in this same push, which the server applies atomically). Only under
   // the epoch it was written in (the same rid). Apps before 1.37 ignore tombstones of it and keep their local key.
   const lg = s.legacyRk;
-  if (Array.isArray(lg) && lg[2] === acctEpoch && (s.invited || (privAt && !newer(lg[0], lg[1], privAt[0], privAt[1])))) {
+  if (hhServer && Array.isArray(lg) && lg[2] === acctEpoch && (s.invited || (privAt && !newer(lg[0], lg[1], privAt[0], privAt[1])))) {
     acctItems.push({ acct: true, legacyTomb: true, k: ACCT_REGISTER_KEY, v: null, t: Math.max(Math.round(serverNow()), lg[0] + 1), dev });
   }
   items.unshift(...acctItems); // first: one push (atomic on the server)
@@ -1257,16 +1268,23 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
    */
   const fixRefused = async (i, retried) => {
     const b = batch[i];
+    /** Remove batch[i], and with a private register-key record also the legacy tombstone that relies on it (QA re-check 2). */
+    const removeIt = () => {
+      const keep = [], r = new Set();
+      batch.forEach((x, j) => {
+        if (j === i || (b.priv && x.legacyTomb)) return;
+        if (j !== i && retried.has(j)) r.add(keep.length);
+        keep.push(x);
+      });
+      batch = keep; retried.clear(); for (const j of r) retried.add(j);
+    };
     const sh = b.acct ? null : shadows.get(b.pid);
     if (retried.has(i)) {
       console.warn('Sync: the server refused a record; it stays on this device', b.k.split('/')[1]);
       if (b.acct) { /* tried again when it changes or the app starts */ }
       else if (b.del) patchState((x) => ({ refusedDeletes: { ...(x.refusedDeletes || {}), [b.pid]: 1 } }));
       else if (sh?.[b.k] && sh[b.k][1] === b.t) { sh[b.k][3] = 3; await saveShadow(b.pid, sh); }
-      batch.splice(i, 1);
-      const r = new Map();
-      for (const j of retried) if (j !== i) r.set(j > i ? j - 1 : j, true);
-      retried.clear(); for (const j of r.keys()) retried.add(j);
+      removeIt();
       return;
     }
     retried.add(i);
@@ -1274,7 +1292,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     if (b.legacyTomb) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
     if (b.acct) {
       const m = registerKeyMeta();
-      if (m.key !== b.v || m.t !== b.t) { batch.splice(i, 1); retried.delete(i); return; } // changed meanwhile
+      if (m.key !== b.v || m.t !== b.t) { removeIt(); return; } // changed meanwhile
       restampRegisterKey(t, dev);
     } else if (b.del) patchState((x) => ((x.deletes || {})[b.pid] === b.t ? { deletes: { ...x.deletes, [b.pid]: t } } : {}));
     else if (sh?.[b.k] && sh[b.k][1] === b.t && sh[b.k][2] === b.dev) { sh[b.k] = [sh[b.k][0], t, dev, sh[b.k][3]]; await saveShadow(b.pid, sh); }
@@ -1306,7 +1324,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     for (const b of batch) {
       // A legacy tombstone accepted or stale: done either way (a newer legacy write comes back with the next pull).
       if (b.legacyTomb) { patchState((x) => (Array.isArray(x.legacyRk) && x.legacyRk[0] < b.t ? { legacyRk: null } : {})); continue; }
-      if (b.acct) { const m = registerKeyMeta(); if (m.key === b.v && m.t === b.t) patchState({ rkp: [b.t, b.dev] }); continue; }
+      if (b.acct) { const m = registerKeyMeta(); if (m.key === b.v && m.t === b.t) patchState(b.priv ? { rkp: [b.t, b.dev] } : { rk: [b.t, b.dev] }); continue; }
       if (b.del) { delete refusedD[b.pid]; if (dels[b.pid] === b.t) { delete dels[b.pid]; if (!(st.synced || []).includes(b.pid)) await dropShadow(b.pid); } continue; }
       const sh = shadows.get(b.pid);
       const e = sh?.[b.k];
@@ -1485,6 +1503,8 @@ async function serverGen() {
 }
 /** The account server has households (server 1.9.0, `householdApi: 1`); offline or an older server: false. */
 export async function householdApi() { try { await serverGen(); return !!apiGen?.hh; } catch { return false; } }
+/** As householdApi, but null when it can't be known right now (offline, a server error). */
+async function householdApiKnown() { try { await serverGen(); return !!apiGen?.hh; } catch { return null; } }
 
 // ---------- the account key pair (SYNC.md › Households › Migration of existing accounts) ----------
 // After any unlock (the dataKey on hand: sign-in, unlock, sign-up, or this device's approve wrap) a device makes sure the
@@ -1507,6 +1527,7 @@ async function privateKeysOnce() {
   const s = readState();
   const keys = await getKeys();
   if (!s.token || !keys || keys.pEnc || keys.accountId !== s.accountId) return;
+  if (!(await householdApi())) return; // private records need server 1.9.0
   const dk = await keyOnHand().catch(() => null);
   if (!dk) return; // waits for the next unlock
   const pk = await C.privateKeys(dk);
@@ -1738,7 +1759,7 @@ async function keyChangeReset(accountId) {
     await saveKept(pid, rec).catch(() => {});
   }
   ridCache = { keysRef: null, byK: new Map(), byRid: new Map() };
-  patchState({ cursor: 0, full: true, rkp: null, legacyRk: null, skipped: false });
+  patchState({ cursor: 0, full: true, rk: null, rkp: null, legacyRk: null, skipped: false });
   F.resumeFiles();
 }
 /** Keep the signed-in account's pwSalt / kdf (from a sign-in answer or GET /api/account) with its keys. */
@@ -1814,7 +1835,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rkp: null, legacyRk: null, skipped: false, behind: false }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false }),
   });
   unlockedBy = null;
   epoch++;

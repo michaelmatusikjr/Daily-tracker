@@ -323,6 +323,25 @@ const keysInfo = (p) => p.evaluate(async () => {
     await waitFor(async () => { await syncNow(Cp.p); const r = (await rows()).find((x) => x.private === 1); return r && r.t === leg2T; });
     rs = await rows();
     assert((await dec(rs.find((x) => x.private === 1), true))?.v === LEG2 && (await dec(rs.find((x) => x.rid === ridShared), false))?.v === null, 'upgrade: private keys derived at the next unlock, the legacy record migrated');
+    // QA re-check 2: the server refuses the private record twice → it is set aside, and the legacy tombstone of the
+    // same push with it (the shared record stays the account's copy until the private one is in).
+    await sleep(Math.max(0, leg2T + 5 - Date.now())); // past every earlier (future) time, so a restamp to "now" is newest
+    const LEG3 = 'legacy-register-key-4', leg3T = Date.now();
+    const enc3 = await S(Cp.p, `const k = await C.loadKeys(); const rid = await C.ridOf(k.macKey, a.k); return { rid, blob: await C.encryptRecord(k.encKey, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k: 'acct/registerKey', v: LEG3, t: leg3T, dev: legDev, sv: SV });
+    assert((await legacyPush(enc3, leg3T, legDev)).status === 200, 'a third legacy write');
+    let refused = 0;
+    await Cp.ctx.route(API + '/api/sync/push*', (route) => {
+      const b = route.request().postData() || '';
+      if (/"private":true/.test(b)) { refused++; return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'records[0]: refused for this test' }) }); }
+      return route.continue();
+    });
+    await syncNow(Cp.p);
+    rs = await rows();
+    assert(refused === 2 && (await dec(rs.find((x) => x.rid === ridShared), false))?.v === LEG3, 'a private record refused twice: the legacy tombstone is dropped with it (the shared record stays)');
+    await Cp.ctx.unroute(API + '/api/sync/push*');
+    await syncNow(Cp.p);
+    rs = await rows();
+    assert((await dec(rs.find((x) => x.private === 1), true))?.v === LEG3 && (await dec(rs.find((x) => x.rid === ridShared), false))?.v === null, 'accepted next time: migrated');
     // M2: rows written by another account (an owner): task/habit/log apply; meta tombstones, acct/* and other kinds don't.
     const OWN = 'accountOWNERxxxxxxxxxx', odev = b64u(crypto.randomBytes(16));
     const inject = async (k, v) => {
@@ -342,9 +361,27 @@ const keysInfo = (p) => p.evaluate(async () => {
     assert(dc && dc.tasks.some((t) => t.id === 'c9' && t.title === 'from an owner'), 'an owner\'s task edit applies');
     assert(dc && !(dc.journal || {})[TODAY], 'an owner\'s journal write is ignored');
     assert((await lsJSON(Cp.p, 'dailyTracker:profiles')).profiles.some((x) => x.id === 'pc'), 'an owner\'s meta tombstone never deletes the profile');
-    assert((await lsJSON(Cp.p, 'dailyTracker:pushConfig')).registerKey === LEG2, 'an acct/* record from another writer is never applied');
+    assert((await lsJSON(Cp.p, 'dailyTracker:pushConfig')).registerKey === LEG3, 'an acct/* record from another writer is never applied');
     assert((await syncSt(Cp.p)).skipped === sk0, 'ignored rows don\'t count as unreadable (photo clean-up isn\'t paused)');
     await D.ctx.close(); await Cp.ctx.close();
+  }
+
+  // ===== 3c. A server before 1.9.0 (no householdApi): the register key stays the shared record (QA re-check 1) =====
+  {
+    const O = await openApp(browser, { profiles: [['po', 'Ola', data()]] });
+    await O.ctx.route(API + '/api/health', async (route) => {
+      const r = await route.fetch(); const j = await r.json(); delete j.householdApi;
+      return route.fulfill({ response: r, body: JSON.stringify(j) });
+    });
+    await O.p.reload(); await O.p.waitForTimeout(500);
+    await S(O.p, `await S.createAccount({ username: 'hhold', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['po']); await S.syncNow();`);
+    const oid = (await syncSt(O.p)).accountId;
+    const ors = (await db.prepare('SELECT rid, blob, private FROM records WHERE account_id = ?1').bind(oid).all()).results;
+    const oRid = await S(O.p, `const k = await C.loadKeys(); return C.ridOf(k.macKey, 'acct/registerKey');`);
+    const oRow = ors.find((x) => x.rid === oRid);
+    const oV = oRow && await S(O.p, `const k = await C.loadKeys(); return C.decryptRecord(k.encKey, a.rid, a.blob);`, { rid: oRow.rid, blob: oRow.blob });
+    assert(!ors.some((x) => x.private) && oV?.v === RKEY && !!(await syncSt(O.p)).rk, 'older server: the register key goes up as the shared record (as before 1.37), no private record');
+    await O.ctx.close();
   }
 
   // ===== 4. Sign-out removes every keyring =====
