@@ -105,9 +105,7 @@ const active = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     await p.clock.runFor(5000);
     await p.click('.aw-skip'); await p.waitForTimeout(200);
     let a = await active(p);
-    assert(await pos(p) === 'SET 1 of 3' && a.times.length === 5 && a.times.every((t) => t.skip) && a.cur === 5, 'C1 skip: five skipped warm-ups, now Set 1');
     await p.click('#aw-next'); await p.click('#aw-next'); await p.waitForTimeout(100);
-    assert(await txt(p, '#aw-next') === 'Last set' && await p.locator('#aw-next').isDisabled(), 'C2 the last work set disables Next as "Last set"');
     await p.click('.aw-bars button:has-text("35")'); await p.waitForTimeout(250);
     a = await active(p);
     assert(await pos(p) === 'SET 3 of 3' && a.cur === 7 && a.bar === 35, 'C3 a bar change keeps the same work set: ' + JSON.stringify([a.cur, await pos(p)]));

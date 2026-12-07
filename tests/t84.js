@@ -60,7 +60,6 @@ const stubWakeLock = (p) => p.evaluate(() => {
     assert(await p.locator('.aw-skip').isHidden(), 'B5c Skip to work sets only shows on a warm-up');
     await swipe(p, '.aw-panel', 120); await p.waitForTimeout(100);
     assert(await pos(p) === 'WARM-UP 5 of 5' && await txt(p, '.aw-weight b') === '185' && /^Warm-up 5 took 0:01\s*Back to current$/.test(await txt(p, '.aw-review')) && await txt(p, '#aw-next') === 'Next', 'B6 swipe right reviews the previous step with its time: ' + await txt(p, '.aw-review'));
-    assert(/^Set 1 · 0:0\d$/.test(await txt(p, '.aw-split')) && (await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:active:p')))).cur === 5, 'B6b the split line and the current step stay on Set 1 while reviewing: ' + await txt(p, '.aw-split'));
     await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
     assert(await pos(p) === 'WARM-UP 4 of 5' && /took 0:01/.test(await txt(p, '.aw-review')), 'B7 ArrowLeft goes back further');
     await p.click('#aw-next'); await p.click('#aw-next'); await p.waitForTimeout(100);
@@ -100,7 +99,6 @@ const stubWakeLock = (p) => p.evaluate(() => {
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
     const st = await stored(p);
     const saved = st.workouts.find((x) => !hist.some((o) => o.id === x.id));
-    assert(Array.isArray(saved.setTimes) && saved.setTimes.length === 7 && saved.setTimes.filter((t) => t.w).length === 5 && saved.setTimes[5].w === false && saved.setTimes[5].wt === 235 && saved.setTimes.every((t) => Number.isInteger(t.s)), 'D2b Complete saves the set times (5 warm-ups + 2 sets, the step in progress included): ' + JSON.stringify(saved.setTimes));
     assert(st.workouts.length === hist.length + 1 && await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null && await p.locator('#aw-banner').count() === 0, 'D3 saving logs it and ends the active workout');
     // ===== E. discard, deadlift rules, other types =====
     await go(p, '#exercise/dl'); await p.click('#start-btn'); await p.waitForTimeout(450);

@@ -2411,3 +2411,27 @@ body.aw-open { overflow: hidden; }
 @keyframes link-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .link-wait svg { animation: none; } }
 .signin-hint-box:empty { display: none; }
+
+/* What's new snips (1.35.0) */
+.snip-board { display: grid; grid-template-columns: .9fr 1.5fr .8fr; border-top: 1px solid var(--border); padding: 8px 0 2px; text-align: center; }
+.snip-bcell { display: flex; flex-direction: column; justify-content: flex-end; }
+.snip-bcell + .snip-bcell { border-left: 1px solid var(--border); }
+.snip-bcell small { font-size: 10px; font-weight: 750; color: var(--text-2); }
+.snip-bcell b { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.snip-bcell:first-child b { color: var(--accent); }
+.snip-swap { position: relative; display: inline-grid; }
+.snip-swap > b { grid-area: 1 / 1; }
+.snip-a { animation: snip-swapA 3s ease-in-out infinite; }
+.snip-b { animation: snip-swapB 3s ease-in-out infinite; }
+@keyframes snip-swapA { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
+@keyframes snip-swapB { 0%, 45% { opacity: 0; } 55%, 100% { opacity: 1; } }
+.snip-next { background: var(--accent); color: var(--on-accent); border-radius: 14px; padding: 12px; margin-top: 8px; text-align: center; font-weight: 780; font-size: 15px; animation: snip-tap 3s ease-in-out infinite; }
+@keyframes snip-tap { 0%, 38% { transform: none; } 45% { transform: scale(.96); } 52%, 100% { transform: none; } }
+.snip-split { text-align: center; font-size: 15px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; display: flex; justify-content: center; }
+.snip-sec { margin-left: 0; }
+.snip-sec > b { font-size: inherit; line-height: inherit; font-weight: inherit; color: inherit; }
+.snip-hrow { display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--card-border); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+.snip-hrow small { color: var(--text-2); font-size: 11px; }
+.snip-hrow .snip-t { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.snip-mhead { font-size: 12px; font-weight: 720; color: var(--text-2); padding: 2px 4px; }
+@media (prefers-reduced-motion: reduce) { .snip-a, .snip-b, .snip-next { animation: none; } .snip-a { opacity: 0; } .snip-b { opacity: 1; } }

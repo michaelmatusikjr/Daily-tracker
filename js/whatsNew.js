@@ -29,9 +29,16 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = ['1.33.0', '1.31.0'];
+export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '1.35.0', date: '2026-12-07',
+    items: [
+      { kind: 'feature', tour: true, snip: 'oneNext', title: 'One button for every set', text: 'The workout screen now shows a scoreboard with the set, the weight and the reps, and one big Next set button that takes you through the warm-ups and the work sets alike. Swipe right to look at an earlier set; nothing is reset, and Back to current brings you back.' },
+      { kind: 'feature', tour: true, snip: 'setTimes', title: 'Set times', text: 'A second timer under the workout clock times the set you are on. When you finish, each set’s time is saved with the workout and shown in its history, with the total.' },
+      { kind: 'feature', tour: true, snip: 'historySwitch', title: 'Workout history', text: 'The Workouts tab has an Exercises and History switch. History lists every workout, newest first, grouped by month, and loads more as you scroll. Filter it by 30 days, 90 days, this year or your own dates, and by category.' },
+    ],
+    fixes: [] },
   { version: '1.34.0', date: '2026-12-04',
     items: [
       { kind: 'change', title: 'A password for every account', text: 'Every account now has a username and password. Continue with Google is simply another way into the same account, and the old passphrase is gone. You can disconnect Google at any time.' },
@@ -331,6 +338,21 @@ export const SNIPS = {
   startWorkout: () => h('div.snip.snip-wo', { 'aria-hidden': 'true' },
     h('div.snip-timer', '12:48'), h('div.snip-bar', h('i.snip-plate.p1'), h('i.snip-plate.p2'), h('i.snip-plate.p3')),
     h('div.snip-seg', h('span.on', 'Warm-up 3 of 5'), h('span', '180 lbs'))),
+  oneNext: () => h('div.snip.snip-wo.snip-one', { 'aria-hidden': 'true' },
+    h('div.snip-board',
+      h('div.snip-bcell', h('small', 'SET'), h('span.snip-swap', h('b.snip-a', '1'), h('b.snip-b', '2')), h('small', 'of 3')),
+      h('div.snip-bcell', h('small', 'WEIGHT'), h('b', '235')),
+      h('div.snip-bcell', h('small', 'REPS'), h('b', '5'))),
+    h('div.snip-next', 'Next set ›')),
+  setTimes: () => h('div.snip.snip-wo.snip-times', { 'aria-hidden': 'true' },
+    h('div.snip-split', 'Set 2 · 0:', h('span.snip-swap.snip-sec', h('b.snip-a', '14'), h('b.snip-b', '15'))),
+    h('div.snip-hrow', h('b', 'Squat'), h('small', '235 lbs · 3 × 5'), h('small.snip-t', 'Warm-ups 0:42 · 0:38 · Sets 1:10 · 1:25 · Total 4:55'))),
+  historySwitch: () => h('div.snip.snip-wo.snip-hist', { 'aria-hidden': 'true' },
+    h('div.snip-seg', h('span', 'Exercises'), h('span.on', 'History')),
+    h('div.snip-mhead', 'Dec 2026'),
+    ['Squat · 235 lbs', 'Run · 3 mi'].map((t) => h('div.snip-hrow.snip-in', h('b', t))),
+    h('div.snip-mhead', 'Nov 2026'),
+    h('div.snip-hrow.snip-in.d2', h('b', 'Deadlift · 315 lbs'))),
   prayers: () => h('div.snip.snip-prayers', { 'aria-hidden': 'true' },
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'by 9:00 AM', h('span.habit-check'), '#8b5cf6')),
     h('div.snip-in.d2', habitRow('🌙', 'Evening prayer', 'by 11:59 PM', h('span.habit-check'), '#6366f1'))),
