@@ -24,6 +24,16 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 - **Remove the legacy salt code** (`L(name)`, the legacy recovery field, the passphrase reader, `kdf 1` branches) in a later release, once the Friends list shows every account switched; unswitched friends who never return can be deleted by the owner from the Friends list (their data stays on their phone).
 - Push notification "Approve a new device?" for the device-approval flow (SYNC.md › Approve from another device).
 
+### 149. Household: owners, members, family items, Family board (user, 2026-12-07)
+Decisions (user):
+- **One login per person.** Every person in the household signs in on their own phone (no managed profiles without a login). An account can have several profiles (e.g. Personal, Work), each with its own settings (as today). The user's current profiles are all theirs and stay in their account.
+- **Household = a group of accounts** with two roles. **Owners** see all profiles of every member and of the other owners (owners share with each other), can add/edit habits and tasks in them, choose which profiles appear on their Today, and choose to be notified when chosen items are done or past due. **Members** can't see owners' data but can see which people can see their profiles. Invites (owner makes them) add someone as owner or member.
+- **Encryption: one key per account, not per profile.** Owners receive a copy of each household account's data key (wrapped to the owner's own key pair); members never receive owners' keys. Per-profile keys are only needed if a member could hide some profiles, which isn't wanted. Shared family items use a separate household key that everyone in the household holds. Removing someone later means re-encrypting (rotating) the affected keys. The design goes in SYNC.md first; data-safety → opus design + QA.
+- **Family items** (habits and tasks): owners only create/edit them. Each item is set to **Anyone can do it** (one check completes it for all), **Everyone does it** (each person has their own check), or **Only <person>** (only that person, and the owners, see it). Completing one can notify anyone who asked to be notified.
+- **Design chosen: C, the Family board.** Today gets tabs `Mine | Household`. Household is a live board: a Family strip at the top (shared chores), then one row per person with a progress ring and their chosen items. Tap a ring to open that person's day; tap an item to check it off or **Watch** it. The Watch bell works on one item or on a whole person ("tell me if Jake's mornings aren't done by 8 am"); a gentle **Nudge** sends that person a push. Setup: one guided "Start a household" flow.
+- **Settings cleanup (all of it):** Settings › Account becomes one row (name + sync status) opening its own page. On that page, Face ID, Google, password and recovery key become one "Ways to sign in" list; Devices and Delete account move lower. Friends and invite codes move to Advanced › Server; "Get set up" moves into Notifications.
+- **Stages:** (1) Settings cleanup; (2) households, roles, invites, key sharing, owners viewing/editing members' profiles; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
+
 ## Done
 
 ### Release 1.35.0 – Done – workouts (user decisions in #145–#147)
