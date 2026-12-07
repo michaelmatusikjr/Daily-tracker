@@ -6,13 +6,13 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 <!-- Closed without building (user, 2026-12-07): #102 (demo tour; the work stays on branch claude/whats-new-demo), #143 (pre-migration stash fill), #144 (second-tab key restart hardening), and the legacy salt code removal from #148. -->
 
-### 111. Deeper test dedupe (follow-up to #110, user wants a clearly smaller set)
-- #110 merged 75 → 66 suites without deleting any assertion. Still to do: remove assertions that duplicate each other across the larger suites (Bible, workouts, sync, settings) and merge larger flows where it doesn't hurt parallel speed. Keep every still-meaningful check; report suites/checks/time before and after.
-
 ### 148. Push notification "Approve a new device?" (on hold, user 2026-12-07)
 - For the device-approval flow (SYNC.md › Approve from another device): notify the signed-in devices when a new device asks to be let in. On hold until the user asks for it.
 
 ## Done
+
+### 111. Deeper test dedupe – Done (test-only, no version)
+- 79 → 60 suites (19 merged into 15 files; 3 of those had 0 checks), assertions 2999 → 2982 (17 duplicate checks removed), full run 945 s → 939 s (4 at a time; wall time is bound by sleeps and the t49/t88/t43/t64/t68 account suites, which were left alone as data-safety/sync). t1, t4 and nullcheck now print FAIL on errors instead of only logging them.
 
 ### Release 1.35.0 – Done – workouts (user decisions in #145–#147)
 
