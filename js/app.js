@@ -61,7 +61,8 @@ const tabIdxOf = (name) => TABS.findIndex((t) => t.id === (name === 'habit' ? 'h
 let lastToday = todayKey();
 
 function parseRoute() {
-  const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  const arg = rest.join('/');
   // The Calendar tab is gone: an old "#calendar" link opens Today with the month calendar pulled down.
   if (name === 'calendar') return { name: 'today', arg: null, legacyCalendar: true };
   return { name: TITLES[name] ? name : 'today', arg: arg ? decodeURIComponent(arg) : null };

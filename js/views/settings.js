@@ -20,7 +20,9 @@ import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
 import { pushCoversReminders, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, hideTextOn, setHideText, afterDataRemoved } from '../push.js';
-import { accountSection, profilesSection } from '../account.js';
+import { accountSection, profilesSection, accountSignInPage, accountDevicesPage } from '../account.js';
+import { friendsBlock } from '../friends.js';
+import { inviteRow } from '../invites.js';
 import { infoBtn } from '../info.js';
 import { colorSwatch } from '../colorPick.js';
 import { avatarEl } from '../profiles.js';
@@ -98,11 +100,13 @@ const ALL_CATS = [...CATS, CAT_ACCOUNT, ...CATS_2, CAT_ADV];
 
 export function renderSettings(arg = null) {
   const root = h('div.view.view-settings');
-  const sub = arg === 'all' || arg === 'ownserver' ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
+  const ACCT_SUBS = { 'account/signin': 'Ways to sign in', 'account/devices': 'Signed-in devices' };
+  const sub = arg === 'all' || arg === 'ownserver' || ACCT_SUBS[arg] ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
   const cat = ALL_CATS.find((c) => c.id === sub);
-  const title = sub === 'ownserver' ? 'Use your own server' : cat ? cat.title : 'Settings';
+  const title = sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
   const back = !sub ? { label: 'Back to Today', onclick: () => ctx.go('today') }
     : sub === 'ownserver' ? { label: 'Back to Advanced', onclick: () => ctx.go('settings/advanced') }
+      : ACCT_SUBS[sub] ? { label: 'Back to Account', onclick: () => ctx.go('settings/account') }
       : { label: 'Back to Settings', onclick: () => ctx.go('settings') };
   root.append(appHeader({ cls: 'detail', back, title }));
 
@@ -113,6 +117,7 @@ export function renderSettings(arg = null) {
   const nodes = sub === 'all' ? [
     ...secAccount(true), ...secGeneral(), ...secWeather(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
   ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(true), importFile })]
+    : sub === 'account/signin' ? [accountSignInPage()] : sub === 'account/devices' ? [accountDevicesPage()]
     : { general: secGeneral, today: secToday, reminders: secReminders, weather: secWeather, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
   root.append(...nodes.filter(Boolean));
   return root;
@@ -405,6 +410,7 @@ function secReminders() {
   else if (rStatus === 'denied') notifDesc = `Notifications are blocked for this app. ${blockedHelp()}`;
   return [group('Reminders',
     banner,
+    getSetUpRow(),
     row('Notifications', notifDesc, toggle(notifOn, 'Notifications', async (on) => {
       if (!on) {
         if (count && !(await confirmDialog('Turn off notifications?', `${countText} won’t fire while notifications are off.`, { ok: 'Turn off', danger: true }))) return;
@@ -420,6 +426,15 @@ function secReminders() {
     }, icon('bell', { size: 16 }), 'Send test')) : null,
     ...pushRows(),
     reminderHowItWorks())];
+}
+
+/** "Get set up" (moved here from Account): closed-app reminders aren't on for this signed-in device yet. */
+function getSetUpRow() {
+  if (!hasAccount() || !pushConfigured() || pushEnabled()) return null;
+  return h('div.set-row.col',
+    h('span.set-label', 'Get set up'),
+    h('span.set-desc', 'Closed-app reminders aren’t on for this device yet. The setup guide turns them on in a few taps and sends a test notification.'),
+    h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'acct-setup', onclick: () => ctx.startInviteFlow?.({ start: 'notify' }) }, icon('bell', { size: 16 }), 'Set up notifications')));
 }
 
 /** Short ⓘ explanation of how reminders work with and without the server (#69). */
@@ -455,9 +470,17 @@ function secData() {
   ];
 }
 
+/** Friends and invite codes (owner only; both render nothing for everyone else). */
+function friendsGroup() {
+  const fr = friendsBlock(() => ctx.rerender());
+  const inv = inviteRow();
+  return fr || inv ? group('Friends and invites', fr, inv) : null;
+}
+
 function secAdvanced() {
   return [
     group('Reminder server', ...pushServerRows()),
+    friendsGroup(),
     group('Use your own server',
       h('div.set-row', h('div.set-text', h('span.set-label', 'Use your own server', infoBtn('Your own server', [
         'Daily Tracker syncs and sends closed-app reminders through a small server. You can run your own free one on Cloudflare instead of using the default server.',

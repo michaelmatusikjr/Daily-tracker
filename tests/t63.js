@@ -70,12 +70,12 @@ async function joinAs(p, username, code) {
   const O = await openApp(browser, { rkey: RKEY, name: 'Owner' });
   // 1.32.0 (#132): the list needs a signed-in owner account (with the register key on this device).
   await O.p.evaluate(async ([pw, k]) => { const S = await import('./js/sync.js'); await S.createAccount({ username: 'owner_app', password: pw, registerKey: k }); }, [PW, RKEY]);
-  await go(O.p, '#settings/account');
+  await go(O.p, '#settings/advanced');
   await waitFor(async () => (await count(O.p, '#friends-block .friend-list li')) === 2);
   const names = await O.p.$$eval('#friends-block .friend-list li', (e) => e.map((x) => x.dataset.friend));
   // #138: the owner sees who has done the Security update (an unswitched account is kdf 1).
   await db.prepare('UPDATE accounts SET kdf = 1 WHERE id = ?1').bind(saraId).run();
-  await O.p.reload(); await O.p.waitForTimeout(600); await go(O.p, '#settings/account');
+  await O.p.reload(); await O.p.waitForTimeout(600); await go(O.p, '#settings/advanced');
   await waitFor(async () => (await count(O.p, '#friends-block .friend-secu[data-secu="pending"]')) === 1);
   assert(await O.p.textContent('[data-friend="jake_r"] .friend-secu') === 'Security update: done' && await O.p.textContent('[data-friend="sarah.m"] .friend-secu') === 'Security update: not yet', 'B0 friends list: "Security update: done / not yet" (#138)');
   await db.prepare('UPDATE accounts SET kdf = 2 WHERE id = ?1').bind(saraId).run();

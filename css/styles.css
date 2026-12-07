@@ -1590,6 +1590,8 @@ html { scroll-padding-top: var(--head-h, 72px); }
 .acct-list li { display: flex; align-items: center; gap: var(--s3); padding: 8px 0; border-top: 1px solid var(--border); }
 .acct-list li:first-child { border-top: none; }
 .acct-bottom { flex-wrap: wrap; padding-bottom: 14px; }
+.acct-nav { width: 100%; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-top: 0; border-left: 0; border-right: 0; }
+.acct-nav > svg:last-child { flex: none; color: var(--text-3); }
 .set-actions.pad { padding-top: 12px; }
 .recovery-key {
   margin: var(--s3) 0; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px dashed var(--border);

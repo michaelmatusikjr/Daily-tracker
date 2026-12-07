@@ -85,7 +85,7 @@ async function offerOnO(O) {
   const O = await openApp(browser, { profiles: [['pm', 'Mick', data({ tasks: [task('t1', 'Buy milk')] })]] });
   await O.p.evaluate(async ([pw, rk]) => { const S = await import('./js/sync.js'); await S.createAccount({ username: 'family', password: pw, registerKey: rk }); await S.syncProfiles(['pm']); await S.syncNow(); }, [PW, RKEY]);
   await waitFor(async () => (await syncSt(O.p))?.lastOk, 10000);
-  await go(O.p, '#settings/all');
+  await go(O.p, '#settings/account/signin');
   await waitFor(() => O.p.locator('#acct-approve-switch').count(), 8000);
   assert(await O.p.locator('#acct-approve-switch').isChecked(), 'A0 Settings › Sign-in methods: "This device can approve new devices" is on');
 
@@ -165,7 +165,7 @@ async function offerOnO(O) {
 
   // ===== S: the per-device switch: off → no requests shown here =====
   {
-    await go(O.p, '#settings/all');
+    await go(O.p, '#settings/account/signin');
     await waitFor(() => O.p.locator('#acct-approve-switch').count(), 8000);
     await O.p.click('#acct-approve-switch');
     const offHere = () => O.p.evaluate(() => { const st = JSON.parse(localStorage.getItem('dailyTracker:sync') || '{}'); return JSON.parse(localStorage.getItem('dailyTracker:approveOff') || '{}')[st.accountId] === true; });

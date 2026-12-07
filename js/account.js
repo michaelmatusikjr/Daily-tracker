@@ -4,9 +4,7 @@
 import { h, openSheet, toast, confirmDialog, choose } from './ui.js';
 import { icon } from './icons.js';
 import { getProfiles, getActiveProfile, updateProfile, readProfileForSync, removePlaceholderProfile, isFreshInstall } from './store.js';
-import { pushConfig, pushConfigured, pushEnabled } from './push.js';
-import { inviteRow } from './invites.js';
-import { friendsBlock } from './friends.js';
+import { pushConfig } from './push.js';
 import { signInHint } from './ownServer.js';
 import { infoBtn } from './info.js';
 import { fmtDateShort, toKey } from './dates.js';
@@ -133,7 +131,6 @@ function signedOutView(deletable = false) {
         h('button.btn.primary', { type: 'button', id: 'acct-signin', onclick: () => openSignIn() }, 'Sign in'),
         h('button.btn.secondary', { type: 'button', id: 'acct-create', onclick: () => openCreate() }, 'Create account')),
       h('button.link-btn.acct-link', { type: 'button', id: 'acct-have-invite', onclick: () => ctx.startInviteFlow?.({}) }, 'I have an invite code')),
-    inviteRow(),
   ].filter(Boolean);
 }
 
@@ -171,20 +168,8 @@ function signedInView(rerender, deletable = false) {
     return out;
   }
   if (st?.kind === 'locked') { out.push(unlockForm(rerender)); return out; }
-  // Username + Change password near the top (#140, #142).
-  out.push(credentialsRow(rerender));
   out.push(profilesBlock(rerender, deletable));
-  out.push(detailsBlock(rerender));
-  if (pushConfigured() && !pushEnabled()) {
-    out.push(h('div.set-row.col.acct-block',
-      h('span.set-label', 'Get set up'),
-      h('span.set-desc', 'Closed-app reminders aren’t on for this device yet. The setup guide turns them on in a few taps and sends a test notification.'),
-      h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'acct-setup', onclick: () => ctx.startInviteFlow?.({ start: 'notify' }) }, icon('bell', { size: 16 }), 'Set up notifications'))));
-  }
-  const fr = friendsBlock(rerender);
-  if (fr) out.push(fr);
-  const inv = inviteRow();
-  if (inv) out.push(inv);
+  out.push(navRows(rerender));
   out.push(h('div.set-actions.pad.acct-bottom',
     h('button.btn.secondary.small', { type: 'button', onclick: () => openSignOut() }, icon('logOut', { size: 16 }), 'Sign out'),
     h('button.btn.danger-ghost.small', { type: 'button', onclick: () => openDeleteAccount() }, 'Delete account')));
@@ -292,16 +277,14 @@ async function withProof(btn, info, label, passwordText, googleText, run) {
   });
 }
 
-/** Sign-in methods (#140) and signed-in devices, loaded from the server. */
-function detailsBlock(rerender) {
+/**
+ * Fetch the account details (sign-in methods, devices) and keep the cache fresh; `fill(info)` shows them. Only touches
+ * the DOM when something changed; a change of the security state re-renders the whole page (the summary's update button).
+ */
+function loadInfo(rerender, fill, onError) {
   const id = S.syncState().accountId;
   const cached = cachedInfo();
-  const box = h('div.acct-details');
-  const fill = (info) => {
-    box.replaceChildren(methodsBlock(info, rerender), devicesBlock(info, rerender));
-  };
-  if (cached) fill(cached); else box.append(h('p.set-desc.pad', 'Loading sign-in methods and devices…'));
-  // Always refresh in the background, but only touch the DOM when something changed.
+  if (cached) fill(cached);
   S.accountInfo().then((info) => {
     const json = JSON.stringify(info);
     const same = infoCache && infoCache.id === id && infoCache.json === json;
@@ -310,8 +293,59 @@ function detailsBlock(rerender) {
     if (!same || !cached) { if (kdfChanged && cached) rerender(); else fill(info); }
     else if (kdfChanged) rerender();
     if (!cached && (info.kdf === 1 || info.hasPassword === false)) rerender(); // the summary's "Finish the security update"
-  }).catch((e) => { if (!cached) box.replaceChildren(h('p.set-desc.pad', `Couldn’t load sign-in methods and devices: ${e.message}`)); });
-  return box;
+  }).catch((e) => { if (!cached) onError(e); });
+}
+
+/** One-line summary of the ways to sign in, from the cached details. */
+function signInSummary(info) {
+  if (!info) return 'Password, passkeys, recovery key';
+  const parts = [info.hasPassword === false ? null : 'Password', (info.passkeys || []).length ? biometric().name === 'passkey' ? 'Passkey' : biometric().name : null, info.google ? 'Google' : null, info.recovery ? 'Recovery key' : null].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'Choose a password';
+}
+function devicesSummary(info) {
+  if (!info) return 'This device and others you sign in on';
+  const n = (info.sessions || []).length - 1;
+  return n <= 0 ? 'Only this device' : `This device and ${n} other${n === 1 ? '' : 's'}`;
+}
+
+/** A tappable row that opens an Account sub-page (a chevron like the other navigating rows in Settings). */
+function navRow(id, label, route, summary) {
+  const desc = h('span.set-desc', summary);
+  const el = h('button.set-row.acct-nav', { type: 'button', id, onclick: () => ctx.go(route) },
+    h('span.set-text', h('span.set-label', label), desc), icon('chevronRight', { size: 18 }));
+  return { el, desc };
+}
+/** "Ways to sign in" and "Signed-in devices": one row each, with a summary that fills in when the details arrive. */
+function navRows(rerender) {
+  const a = navRow('acct-signin-row', 'Ways to sign in', 'settings/account/signin', signInSummary(cachedInfo()));
+  const b = navRow('acct-devices-row', 'Signed-in devices', 'settings/account/devices', devicesSummary(cachedInfo()));
+  loadInfo(rerender, (info) => { a.desc.textContent = signInSummary(info); b.desc.textContent = devicesSummary(info); }, () => {});
+  return h('div.acct-navs', a.el, b.el);
+}
+
+/** Settings › Account › Ways to sign in (username, password, Google, passkeys, recovery key, approving devices). */
+export function accountSignInPage() {
+  const gate = subPageGate(); if (gate) return gate;
+  const rerender = () => ctx.rerender();
+  const box = h('div.acct-details');
+  loadInfo(rerender, (info) => box.replaceChildren(methodsBlock(info, rerender)), (e) => box.replaceChildren(h('p.set-desc.pad', `Couldn’t load sign-in methods: ${e.message}`)));
+  if (!box.firstChild) box.append(h('p.set-desc.pad', 'Loading sign-in methods…'));
+  return h('section.set-group.acct-group', h('h2.set-title', 'Ways to sign in'), h('div.card.set-card.acct-card', credentialsRow(rerender), box));
+}
+/** Settings › Account › Signed-in devices. */
+export function accountDevicesPage() {
+  const gate = subPageGate(); if (gate) return gate;
+  const rerender = () => ctx.rerender();
+  const box = h('div.acct-details');
+  loadInfo(rerender, (info) => box.replaceChildren(devicesBlock(info, rerender)), (e) => box.replaceChildren(h('p.set-desc.pad', `Couldn’t load your devices: ${e.message}`)));
+  if (!box.firstChild) box.append(h('p.set-desc.pad', 'Loading devices…'));
+  return h('section.set-group.acct-group', h('h2.set-title', 'Signed-in devices'), h('div.card.set-card.acct-card', box));
+}
+/** The sub-pages need a signed-in, unlocked account; otherwise point back to the Account page, which has the way in. */
+function subPageGate() {
+  const st = S.hasAccount() ? S.syncStatus() : null;
+  if (S.hasAccount() && st?.kind !== 'expired' && st?.kind !== 'locked') return null;
+  return h('section.set-group', h('div.card.set-card', h('p.set-desc.pad', S.hasAccount() ? 'Sign in again (or unlock) on the Account page first.' : 'You’re not signed in.')));
 }
 
 function methodsBlock(info, rerender) {

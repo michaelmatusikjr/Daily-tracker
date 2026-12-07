@@ -133,7 +133,7 @@ async function finishSignUp(p, { save = true } = {}) {
   await clickSheet(A.p, 'Create account');
   const { recovery } = await finishSignUp(A.p, { save: true });
   await waitFor(async () => (await syncSt(A.p))?.synced?.includes('pm') && (await syncSt(A.p))?.lastOk, 12000);
-  await go(A.p, '#settings/all');
+  await go(A.p, '#settings/account/signin');
   await waitFor(() => A.p.locator('#acct-google-add').count(), 8000);
   const methods = await A.p.$$eval('.acct-methods li[data-method]', (e) => e.map((x) => x.dataset.method));
   assert(methods[0] === 'password' && methods[1] === 'google' && methods.includes('passkeys') && methods.includes('recovery'), 'S1 Settings › one "Sign-in methods" list: password, Google, passkeys, recovery key… (#140): ' + methods.join());
@@ -260,7 +260,7 @@ async function finishSignUp(p, { save = true } = {}) {
     await H.ctx.close();
     // Disconnect Google (a password account may). A brand-new install with an empty account got the welcome tour first.
     for (let i = 0; i < 6 && await G.p.locator('.onboarding .ob-skip').count(); i++) { await G.p.click('.onboarding .ob-skip'); await G.p.waitForTimeout(500); }
-    await go(G.p, '#settings/all');
+    await go(G.p, '#settings/account/signin');
     await waitFor(() => G.p.locator('#acct-google-remove').count(), 8000);
     await G.p.click('#acct-google-remove');
     await G.p.waitForTimeout(400);

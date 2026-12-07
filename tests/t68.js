@@ -175,7 +175,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     assert(pks.length === 1 && pks[0].wrapped_prf && /^[A-Za-z0-9_-]{43}$/.test(pks[0].prf_kdf_salt || ''), 'B5 one passkey with a PRF wrap and its own random salt');
     await waitFor(async () => (await syncSt(B.p))?.synced?.includes('pb') && (await syncSt(B.p))?.lastOk, 12000);
     // Settings › Sign-in methods: the passkey "Unlocks your data"; Add a passkey with the hint.
-    await go(B.p, '#settings/all');
+    await go(B.p, '#settings/account/signin');
     await waitFor(() => B.p.locator('.acct-methods [data-method="passkeys"]').count(), 8000);
     assert(/Unlocks your data/.test(await B.p.textContent('.acct-passkey-list li')) && await B.p.locator('#acct-faceid-add').textContent() === 'Add a passkey', 'B6 Sign-in methods: the passkey unlocks the data; "Add a passkey" (#139)');
   }
@@ -224,7 +224,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     const a = await acct('pat'), pk = await passkeysOf('pat');
     assert(!a.wrapped_rec && pk.length === 1 && !pk[0].wrapped_prf, 'P4 server: no recovery key, a passkey without a wrap');
     // Settings: Add a recovery key later.
-    await go(P.p, '#settings/all');
+    await go(P.p, '#settings/account/signin');
     await waitFor(() => P.p.locator('#acct-rec-add').count(), 8000);
     assert(/Sign-in only/.test(await P.p.textContent('.acct-passkey-list li')), 'P5 Sign-in methods: the passkey is "Sign-in only"');
     await P.p.click('#acct-rec-add');
@@ -234,7 +234,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     await waitFor(async () => !!(await acct('pat')).wrapped_rec, 10000);
     assert(!!(await acct('pat')).wrapped_rec && /^[A-Za-z0-9_-]{43}$/.test((await acct('pat')).rec_kdf_salt || ''), 'P6 Settings › Recovery key › Add: saved with its own salt');
     // Remove the passkey (a fresh session: no password needed).
-    await go(P.p, '#settings/all');
+    await go(P.p, '#settings/account/signin');
     await waitFor(() => P.p.locator('.acct-passkey-list button:has-text("Remove")').count(), 8000);
     await P.p.click('.acct-passkey-list button:has-text("Remove")'); await P.p.waitForTimeout(400);
     await dialogBtn(P.p, 'Remove');

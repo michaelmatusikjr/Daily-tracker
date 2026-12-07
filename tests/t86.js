@@ -113,7 +113,7 @@ const URL = 'http://127.0.0.1:8080/';
   {
     const { ctx, p } = await open(browser, { data: base(), hash: '#settings/account' });
     await p.evaluate(() => localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ registerKey: 'secret-key' })));
-    await go(p, '#settings/general'); await go(p, '#settings/account');
+    await go(p, '#settings/general'); await go(p, '#settings/advanced');
     assert(await p.locator('#friends-block').count() === 0, 'F1 signed out (even with a register key): no Friends list');
     await ctx.close();
   }

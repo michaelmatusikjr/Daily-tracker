@@ -404,7 +404,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K6 nothing edited while signed out is lost: it is uploaded on sign-in');
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(500);
   if (await sheetTitle(B.p) === 'Add a passkey?') { await B.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await B.p.waitForTimeout(300); }
-  await go(B.p, '#settings/all');
+  await go(B.p, '#settings/account/signin');
   await waitFor(async () => (await B.p.locator('#acct-faceid-add').count()) === 1, 8000);
   await B.p.click('#acct-faceid-add');
   await B.p.waitForTimeout(300);
@@ -412,6 +412,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await waitFor(async () => (B.p.__toasts || []).some((m) => /Passkey added/.test(m)), 15000);
   if (!(B.p.__toasts || []).some((m) => /New devices will ask/.test(m))) console.log('toasts', B.p.__toasts);
   assert((B.p.__toasts || []).some((m) => /New devices will ask for your password once/.test(m)), 'K7 a passkey without PRF is added (needs the password on new devices)');
+  await go(B.p, '#settings/account');
   await B.p.click('.acct-bottom button:has-text("Sign out")'); await B.p.waitForTimeout(300);
   await B.p.click('.dialog-actions button:has-text("Remove from this device")');
   await waitFor(async () => (await B.p.locator('.dialog-actions .btn.danger:has-text("Remove")').count()) === 1, 15000);
@@ -434,8 +435,8 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
 
   // ===== Change password (A), then sign in with the new one (C) =====
   const NEWPW = 'a brand new password 2';
-  await go(A.p, '#settings/all');
-  await A.p.click('.acct-panel button:has-text("Change password")'); await A.p.waitForTimeout(300);
+  await go(A.p, '#settings/account/signin');
+  await A.p.click('#acct-pw-btn'); await A.p.waitForTimeout(300);
   await A.p.fill('.sheet-root.open [aria-label="Current password"]', PW);
   await A.p.fill('.sheet-root.open [aria-label="New password"]', NEWPW);
   await A.p.fill('.sheet-root.open [aria-label="Confirm new password"]', NEWPW);
@@ -457,7 +458,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await C.p.waitForTimeout(300);
   if (await sheetTitle(C.p) === 'Sync this device’s profiles?') { await C.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await C.p.waitForTimeout(300); }
   // Devices list + sign out another device (C signs B out) → B treats the 401 as signed out.
-  await go(C.p, '#settings/all');
+  await go(C.p, '#settings/account/devices');
   await waitFor(async () => (await C.p.locator('.acct-devices li').count()) >= 3, 8000);
   assert(await C.p.locator('.acct-devices li:has-text("This device")').count() === 1, 'C3 signed-in devices listed (this one marked)');
   const sessions = await C.p.evaluate(async () => (await (await import('./js/sync.js')).accountInfo()).sessions);

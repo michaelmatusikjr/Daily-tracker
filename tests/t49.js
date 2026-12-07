@@ -70,7 +70,7 @@ const count = (p, sel) => p.locator(sel).count();
 
 /** Owner: make an invite in the Settings sheet. Returns { code, link }. */
 async function makeInvite(p, name) {
-  await go(p, '#settings/all');
+  await go(p, '#settings/advanced');
   await p.click('#acct-invite');
   await waitFor(async () => (await sheetTitle(p)) === 'Invite someone');
   await p.fill('.sheet-root.open [aria-label="Friend’s name"]', name);
@@ -129,7 +129,7 @@ let passkeyOffers = 0;
 
   // ===== O: the owner =====
   const O = await openApp(browser, { profiles: [['po', 'Owner', data()]], rkey: RKEY });
-  await go(O.p, '#settings/all');
+  await go(O.p, '#settings/advanced');
   assert(await count(O.p, '#acct-invite') === 1, 'O1 the owner (has the register key) sees Invite someone, also signed out');
   const sam = await makeInvite(O.p, 'Sam');
   assert(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(sam.code), 'O2 the code is short and unambiguous: ' + sam.code);
@@ -234,13 +234,14 @@ let passkeyOffers = 0;
   // no code is left behind: reload shows nothing
   await L.p.reload(); await L.p.waitForTimeout(700);
   assert(await wizard(L.p) === 0, 'L22 a reload does not reopen the wizard');
-  await go(L.p, '#settings/all');
+  await go(L.p, '#settings/advanced');
   assert(await count(L.p, '#acct-invite') === 0, 'L23 the friend does not see Invite someone (no register key)');
+  await go(L.p, '#settings/reminders');
   assert(await count(L.p, '#acct-setup') === 0, 'L24 notifications are on: no "Set up notifications" row');
 
   // the owner's list now says who used it
   await O.p.reload(); await O.p.waitForTimeout(600);
-  await go(O.p, '#settings/all');
+  await go(O.p, '#settings/advanced');
   await O.p.click('#acct-invite');
   await waitFor(async () => (await O.p.locator('.invite-list li').count()) === 2);
   const samRow = await O.p.locator('.invite-list li', { hasText: 'Sam' }).textContent();
@@ -278,8 +279,8 @@ let passkeyOffers = 0;
   assert(await wizTitle(R.p) === 'Get reminders', 'R8 on a device with a profile the flow goes: account → profile picker → notifications');
   await R.p.click('#setup-notify-next'); // Skip for now
   await R.p.click('#setup-finish'); await R.p.waitForTimeout(500);
-  await go(R.p, '#settings/all');
-  assert(await count(R.p, '#acct-setup') === 1, 'R9 notifications skipped: Settings › Account offers "Set up notifications"');
+  await go(R.p, '#settings/reminders');
+  assert(await count(R.p, '#acct-setup') === 1, 'R9 notifications skipped: Settings › Reminders offers "Set up notifications"');
   await R.p.click('#acct-setup'); await R.p.waitForTimeout(400);
   assert(await wizard(R.p) === 1 && await wizTitle(R.p) === 'Get reminders', 'R10 …which opens the wizard at the notifications step');
   await R.p.click('#setup-notify-on');
@@ -522,7 +523,7 @@ let passkeyOffers = 0;
     await signInFresh(a, 'dee');
     const st = await syncSt(a.p);
     assert(st.invited === true && !st.rk && (await rowsOf('dee')) === before && (await lsJSON(a.p, 'dailyTracker:pushConfig')).registerKey === RKEY, 'F5 a device holding the owner\'s key signs into an invited account: invited stored, no key record uploaded (' + before + ' → ' + (await rowsOf('dee')) + ')');
-    await go(a.p, '#settings/all');
+    await go(a.p, '#settings/advanced');
     assert(await count(a.p, '#acct-invite') === 0, 'F6 …and the owner\'s Invite someone is hidden for the invited account');
     await a.ctx.close();
     // control: the same device on a register-key account does upload the key

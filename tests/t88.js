@@ -220,7 +220,7 @@ async function settle(p) {
     await A.p.evaluate(async () => (await import('./js/sync.js')).signIn({ username: 'olivia', password: 'olivia new password' }));
 
     // ===== U: change the username (#142) =====
-    await go(B.p, '#settings/all');
+    await go(B.p, '#settings/account/signin');
     await waitFor(() => B.p.locator('#acct-username-btn').count(), 8000);
     assert(await B.p.textContent('#acct-username') === 'olivia', 'U1 Settings shows the username with "Change"');
     await B.p.click('#acct-username-btn');
