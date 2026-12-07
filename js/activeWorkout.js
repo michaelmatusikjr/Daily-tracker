@@ -1,10 +1,10 @@
 // Start vs Log, the start-target picker, the full-screen workout and its "Return to active workout" banner (#119; strength only).
-// The active workout is kept per profile in localStorage (this device only, not synced): { exerciseId, sets, reps, weight, bar, startedAt, idx, workSet, warm }.
+// The active workout is kept per profile in localStorage (this device only, not synced): { exerciseId, sets, reps, weight, bar, startedAt, cur, view, stepStart, times, warm } (cur = the step in progress, view = the one shown, times = how long each finished step took, #146; older ones had idx / workSet).
 // Every strength implement can be started (#135); the illustration matches it, and only the barbell has the warm-up plan (#119, #136).
 import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
-import { getState, getActiveProfile, CAPS } from './store.js';
+import { getState, getActiveProfile, CAPS, normSetTimes } from './store.js';
 import { createExercise } from './actions.js';
 import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
@@ -22,6 +22,11 @@ export function getActive() {
     if (!ex || ex.type === 'cardio') return null;
     const unit = getState().settings.weightUnit === 'kg' ? 'kg' : 'lb';
     if (a.weight > CAPS.weight[unit] || a.sets > CAPS.sets || a.reps > CAPS.reps) return null; // out of range (a typed huge weight would freeze the warm-up plan)
+    for (const f of ['cur', 'view']) if (!Number.isInteger(a[f]) || a[f] < 0 || a[f] > 200) delete a[f]; // #146: bad step fields are dropped (cur is derived again)
+    if ('view' in a && !('cur' in a)) delete a.view;
+    if ('cur' in a && 'view' in a && a.view > a.cur) a.view = a.cur;
+    if (!Number.isFinite(a.stepStart)) delete a.stepStart;
+    a.times = normSetTimes(a.times);
     return a.weight > 0 || implementOf(ex) === 'bodyweight' || a.noWeightOk ? a : null; // only a bodyweight exercise can have no (added) weight
   } catch { return null; }
 }
@@ -156,7 +161,7 @@ export function openStartPicker({ exerciseId = null } = {}) {
 
 export function startWorkout({ exerciseId, sets, reps, weight }) {
   const ex = exerciseById(getState(), exerciseId);
-  const a = { exerciseId, sets, reps, weight: weight > 0 ? roundStep(weight, unitOf()) : 0, bar: getBarPref(exerciseId, unitOf()), startedAt: Date.now(), idx: 0, workSet: 1 };
+  const a = { exerciseId, sets, reps, weight: weight > 0 ? roundStep(weight, unitOf()) : 0, bar: getBarPref(exerciseId, unitOf()), startedAt: Date.now(), cur: 0, view: 0, stepStart: Date.now(), times: [] };
   if (implementOf(ex) !== 'barbell') delete a.bar;
   if (!(a.weight > 0)) a.noWeightOk = true; // a weightless (bodyweight) workout stays valid if the exercise's implement is changed meanwhile
   putActive(a);
@@ -186,58 +191,104 @@ export function openWorkoutScreen() {
   const u = weightLabel(unit);
   if (impl === 'barbell' && !barOptions(unit).includes(a.bar)) a.bar = getBarPref(a.exerciseId, unit); // implement changed to Barbell mid-workout
   let warm = planFor(a);
+  // #145/#146: every set is one step (warm-ups, then each work set). `cur` = the step in progress, `view` = the one shown (review looks back, never resets).
+  if (!Number.isInteger(a.cur)) a.cur = (Number(a.idx) || 0) < warm.length ? Number(a.idx) || 0 : warm.length + Math.max(1, Number(a.workSet) || 1) - 1; // an older active workout (idx / workSet)
+  delete a.idx; delete a.workSet;
+  a.cur = Math.max(0, Math.min(warm.length + a.sets - 1, a.cur));
+  if (!Number.isInteger(a.view) || a.view > a.cur || a.view < 0) a.view = a.cur;
+  if (!Number.isFinite(a.stepStart)) a.stepStart = Date.now();
+  if (!Array.isArray(a.times)) a.times = [];
+  putActive(a);
   const bb = createImplementArt(impl, { unit });
   const timer = h('div.aw-timer', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');
-  const phase = h('div.aw-phase', { 'aria-live': 'polite' });
-  const weightEl = h('div.aw-weight');
-  const repsEl = h('div.aw-reps');
-  const counter = h('div.aw-counter');
-  const skip = h('button.btn.secondary.aw-skip', { type: 'button', onclick: () => go(warm.length) }, icon('chevronRight', { size: 16 }), 'Skip to work sets');
+  const split = h('div.aw-split', { 'aria-hidden': 'true' });
+  const board = h('div.aw-board', { role: 'group', 'aria-label': 'Set', 'aria-live': 'polite' });
+  const review = h('div.aw-review', { hidden: true });
+  const skip = h('button.btn.secondary.aw-skip', { type: 'button', onclick: () => skipWarmups() }, icon('chevronRight', { size: 16 }), 'Skip to work sets');
   // Dumbbell, kettlebell and machine / cable: work sets only until the person asks for warm-ups.
   const canAddWarm = impl !== 'barbell' && impl !== 'bodyweight' && extraWarmups(a.weight, unit).length > 0;
-  const addWarm = h('button.btn.secondary.aw-addwarm', { type: 'button', id: 'aw-addwarm', onclick: () => { a.warm = true; warm = planFor(a); a.idx = 0; putActive(a); paint(true); } }, icon('plus', { size: 16 }), 'Add warm-up sets');
-  const pips = h('div.aw-pips', { 'aria-hidden': 'true' });
+  const addWarm = h('button.btn.secondary.aw-addwarm', { type: 'button', id: 'aw-addwarm', onclick: () => { a.warm = true; warm = planFor(a); a.cur = 0; a.view = 0; putActive(a); paint(true); } }, icon('plus', { size: 16 }), 'Add warm-up sets');
+  const nextBtn = h('button.btn.primary.aw-next', { type: 'button', id: 'aw-next', onclick: () => next() });
   const barToggle = h('div.aw-bars', { role: 'radiogroup', 'aria-label': 'Bar' });
-  const prev = iconBtn('chevronLeft', 'Previous set', () => go(a.idx - 1), 'aw-arrow');
-  const next = iconBtn('chevronRight', 'Next set', () => go(a.idx + 1), 'aw-arrow');
 
-  const total = () => warm.length + 1;
-  const curStep = () => (a.idx < warm.length ? { warm: true, weight: warm[a.idx].weight, reps: warm[a.idx].reps } : { warm: false, weight: a.weight, reps: a.reps });
-
-  function go(i) {
-    a.idx = Math.max(0, Math.min(warm.length, i));
-    putActive(a);
-    paint(true);
+  const total = () => warm.length + a.sets;
+  const planStep = (i) => (i < warm.length ? { warm: true, weight: warm[i].weight, reps: warm[i].reps } : { warm: false, weight: a.weight, reps: a.reps });
+  /** A finished step shows what was recorded for it (a skipped warm-up shows the current plan); the others show the plan. */
+  function stepInfo(i) {
+    const rec = i < a.cur ? a.times[i] : null;
+    if (rec && !rec.skip) return { warm: rec.w, weight: rec.wt, reps: rec.r, rec, n: a.times.slice(0, i + 1).filter((t) => t.w === rec.w).length };
+    const c = planStep(i);
+    return { ...c, rec, n: c.warm ? i + 1 : i - warm.length + 1 };
   }
+  const nOf = (c) => (c.warm ? Math.max(c.n, warm.length) : a.sets);
+  const stepName = (c) => `${c.warm ? 'Warm-up' : 'Set'} ${c.n}`;
+  const seconds = () => Math.max(0, Math.min(86400, Math.round((Date.now() - a.stepStart) / 1000)));
+  /** Close the step in progress: record how long it took (or that a warm-up was skipped). */
+  function record(skipped = false) {
+    const c = planStep(a.cur);
+    if (a.times.length >= 80) return;
+    a.times.push(skipped ? { w: true, wt: c.weight, r: c.reps, skip: true } : { w: c.warm, wt: c.weight, r: c.reps, s: seconds() });
+  }
+  function next() {
+    if (a.view < a.cur) { a.view++; putActive(a); paint(true); return; }
+    if (a.cur >= total() - 1) return;
+    record();
+    a.cur++; a.view = a.cur; a.stepStart = Date.now();
+    putActive(a); paint(true); tick();
+  }
+  function back() {
+    if (a.view <= 0) return;
+    a.view--; putActive(a); paint(true);
+  }
+  function skipWarmups() {
+    if (a.cur >= warm.length || a.view !== a.cur) return;
+    while (a.cur < warm.length) { record(true); a.cur++; }
+    a.view = a.cur; a.stepStart = Date.now();
+    putActive(a); paint(true); tick();
+  }
+
   function paint(animate = false) {
-    const c = curStep();
-    phase.textContent = c.warm ? `Warm-up ${a.idx + 1} of ${warm.length}` : `Work set ${a.workSet} of ${a.sets}`;
-    phase.className = `aw-phase${c.warm ? ' warm' : ' work'}`;
-    if (c.weight > 0) weightEl.replaceChildren(h('b', trimNum(c.weight, 2)), h('small', ` ${u}`));
-    else weightEl.replaceChildren(h('b.aw-bodyword', 'Bodyweight'));
-    repsEl.textContent = `× ${c.reps} rep${c.reps === 1 ? '' : 's'}`;
+    const c = stepInfo(a.view);
+    const reviewing = a.view < a.cur;
+    const cell = (cls, label, ...kids) => h(`div.aw-cell.${cls}`, h('span.aw-lab', label), ...kids);
+    board.replaceChildren(
+      cell(c.warm ? 'aw-set.warm' : 'aw-set.work', c.warm ? 'WARM-UP' : 'SET', h('b.aw-val.aw-setnum', String(c.n)), h('span.aw-of', `of ${nOf(c)}`)),
+      cell('aw-w', 'WEIGHT', h('div.aw-weight', c.weight > 0 ? [h('b.aw-val', trimNum(c.weight, 2)), h('small', ` ${u}`)] : h('b.aw-bodyword', 'Bodyweight'))),
+      cell('aw-r', 'REPS', h('div.aw-reps', h('b.aw-val', String(c.reps)))));
     bb.set(c.weight, a.bar);
-    skip.hidden = !c.warm;
-    addWarm.hidden = !canAddWarm || warm.length > 0 || a.idx !== warm.length;
-    prev.disabled = a.idx === 0;
-    next.disabled = a.idx >= warm.length;
-    pips.replaceChildren(...Array.from({ length: total() }, (_, i) => h(`i.aw-pip${i === a.idx ? '.on' : ''}${i < a.idx ? '.done' : ''}${i === warm.length ? '.work' : ''}`)));
-    counter.hidden = c.warm;
-    counter.replaceChildren(
-      iconBtn('minus', 'Fewer sets done', () => { a.workSet = Math.max(1, a.workSet - 1); putActive(a); paint(); }, 'aw-cbtn'),
-      h('div.aw-cval', { 'aria-live': 'polite' }, h('span', 'Set'), h('b', String(a.workSet)), h('span', `of ${a.sets}`)),
-      iconBtn('plus', 'One more set done', () => { a.workSet = Math.min(a.sets, a.workSet + 1); putActive(a); paint(); }, 'aw-cbtn'));
+    skip.hidden = !(a.cur < warm.length && !reviewing);
+    addWarm.hidden = !canAddWarm || warm.length > 0 || a.cur !== 0 || reviewing || a.times.length > 0;
+    review.hidden = !reviewing;
+    if (reviewing) {
+      review.replaceChildren(
+        h('span.aw-review-text', `${stepName(c)} ${c.rec ? (c.rec.skip ? 'skipped' : `took ${fmtClock(c.rec.s)}`) : ''}`.trim()),
+        h('button.link-btn.aw-review-back', { type: 'button', onclick: () => { a.view = a.cur; putActive(a); paint(true); } }, 'Back to current'));
+    }
+    const last = !reviewing && a.cur >= total() - 1;
+    nextBtn.disabled = last;
+    nextBtn.replaceChildren(...(last ? ['Last set'] : [reviewing ? 'Next' : 'Next set', icon('chevronRight', { size: 26 })]));
     if (animate) haptic(8);
   }
   function paintBars() {
     if (impl !== 'barbell') return;
     barToggle.replaceChildren(...barOptions(unit).map((b) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(a.bar === b), onclick: () => {
-      a.bar = b; setBarPref(a.exerciseId, b); warm = planFor(a); a.idx = Math.min(a.idx, warm.length); putActive(a); paintBars(); paint();
+      // The plan follows the bar; the work set stays the same one, a warm-up number is clamped, finished steps keep their own weight and reps.
+      const wi = a.cur - warm.length;
+      a.bar = b; setBarPref(a.exerciseId, b); warm = planFor(a);
+      a.cur = wi >= 0 ? warm.length + wi : Math.min(a.cur, warm.length);
+      a.view = a.cur;
+      a.times.forEach((t, i) => { if (t.skip && warm[i]) { t.wt = warm[i].weight; t.r = warm[i].reps; } });
+      putActive(a); paintBars(); paint();
     } }, `${b} ${u} bar`)));
   }
   paintBars();
 
-  const tick = () => { timer.textContent = fmtClock(Math.max(0, (Date.now() - a.startedAt) / 1000)); };
+  const tick = () => {
+    timer.textContent = fmtClock(Math.max(0, (Date.now() - a.startedAt) / 1000));
+    const c = planStep(a.cur);
+    split.className = `aw-split${c.warm ? '' : ' work'}`;
+    split.textContent = `${c.warm ? 'Warm-up' : 'Set'} ${c.warm ? a.cur + 1 : a.cur - warm.length + 1} · ${fmtClock(Math.max(0, (Date.now() - a.stepStart) / 1000))}`;
+  };
   tick();
   const tickId = setInterval(tick, 1000);
 
@@ -274,9 +325,10 @@ export function openWorkoutScreen() {
   }
   const pause = () => { close(); };
   const complete = () => {
-    const done = { exerciseId: a.exerciseId, sets: a.sets, reps: a.reps, weight: a.weight };
+    record(); // the step in progress counts too
+    const done = { exerciseId: a.exerciseId, sets: a.sets, reps: a.reps, weight: a.weight, setTimes: normSetTimes(a.times) };
     close();
-    openWorkoutForm(null, { exerciseId: done.exerciseId, prefill: { sets: done.sets, reps: done.reps, weight: done.weight }, onSaved: () => clearActive() });
+    openWorkoutForm(null, { exerciseId: done.exerciseId, prefill: { sets: done.sets, reps: done.reps, weight: done.weight }, setTimes: done.setTimes, onSaved: () => clearActive() });
   };
   const discard = async () => {
     if (!(await confirmDialog('Discard this workout?', 'The timer stops and nothing is logged.', { ok: 'Discard', danger: true }))) return;
@@ -284,21 +336,20 @@ export function openWorkoutScreen() {
   };
   function onKey(e) {
     if (document.body.classList.contains('sheet-open')) return;
-    if (e.key === 'ArrowRight') { e.preventDefault(); go(a.idx + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(a.idx - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
   }
   document.addEventListener('keydown', onKey, true);
 
-  const stage = h('div.aw-stage.no-swipe', bb.el);
-  const card = h('div.aw-card.no-swipe', { role: 'group', 'aria-roledescription': 'carousel', 'aria-label': 'Sets' },
-    h('div.aw-set', prev, h('div.aw-set-main', phase, weightEl, repsEl), next), pips, skip, addWarm, counter);
+  const stage = h('div.aw-stage.no-swipe', review, bb.el);
+  const panel = h('div.aw-panel.no-swipe', board, nextBtn, skip, addWarm);
   const root = h('div.aw', { role: 'dialog', 'aria-label': `${ex.name} workout`, 'aria-modal': 'true' },
-    h('header.aw-head', iconBtn('x', 'Discard workout', discard, 'aw-x'), h('div.aw-title', h('b', ex.name), h('span', a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`)), timer),
-    impl === 'barbell' ? barToggle : null, stage, card,
+    h('header.aw-head', iconBtn('x', 'Discard workout', discard, 'aw-x'), h('div.aw-title', h('b', ex.name), h('span', a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`)), h('div.aw-clock', timer, split)),
+    impl === 'barbell' ? barToggle : null, stage, panel,
     h('footer.aw-foot',
       h('button.btn.secondary.aw-pause', { type: 'button', onclick: pause }, icon('pause', { size: 18 }), 'Pause workout'),
       h('button.btn.primary.aw-complete', { type: 'button', onclick: complete }, icon('check', { size: 18 }), 'Complete workout')));
-  onSwipe(card, { left: () => go(a.idx + 1), right: () => go(a.idx - 1), threshold: 40 });
-  onSwipe(stage, { left: () => go(a.idx + 1), right: () => go(a.idx - 1), threshold: 40 });
+  onSwipe(panel, { left: () => next(), right: () => back(), threshold: 40 });
+  onSwipe(stage, { left: () => next(), right: () => back(), threshold: 40 });
   document.body.append(root);
   document.body.classList.add('aw-open');
   screen = { close };

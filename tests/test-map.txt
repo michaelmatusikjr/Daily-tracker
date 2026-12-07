@@ -25,7 +25,7 @@ js/keyboard.js js/noZoom.js: t27 t54
 # Bible plans
 js/bibleLogic.js js/biblePlan.js js/biblePlans.js: biblePlans bibleLogic t65 t69 t73 t76
 # Workouts
-js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t80 t81 t82 t83 t84 t85 t87 barbell
+js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t80 t81 t82 t83 t84 t85 t87 t90 t91 barbell
 # Journal, sleep, stats
 js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66 t80
 js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t19 t20 t21 t31 t34 t52 t66 t69 t80

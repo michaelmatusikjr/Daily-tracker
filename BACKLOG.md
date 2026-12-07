@@ -4,6 +4,17 @@ Ideas waiting to be built. Newest at the bottom. Items move to "Done" once shipp
 
 ## Open
 
+### 145. Active workout: one arrow + "Scoreboard" set readout (user picked mockup B, 2026-12-07) – building in 1.35.0
+- Every set is one step (warm-ups from the plan, then each work set). The −/+ counter, the arrow pair and the pips go; a scoreboard (SET | WEIGHT | REPS columns, no card box) and one full-width "Next set ›" button ("Last set", disabled, on the last one) replace them. "Skip to work sets" and "Add warm-up sets" stay.
+- Review: swipe right / ArrowLeft shows the previous step without resetting anything; a pill "Warm-up 2 took 0:42" with "Back to current"; Next steps forward until back at the current step.
+- A second, smaller line under the workout timer shows the elapsed time of the current step ("Set 2 · 0:15"), also while reviewing. Mockup: option B.
+
+### 146. Set times: each step records how long it took (1.35.0, schema 18)
+- Active state gains `cur`, `view`, `stepStart`, `times` ({ w, wt, r, s } per completed step; skipped warm-ups `skip: true`). Complete saves them on the workout as `setTimes` (max 60); editing keeps them; hand-logged workouts have none. Workout history rows show "Warm-ups 0:42 · 0:38 · Sets 1:10 · 1:25" and the total. SCHEMA_VERSION 17 → 18 (no-op migration; older apps pause syncing instead of dropping the field).
+
+### 147. Workouts tab: Exercises / History switch (user picked this option, 1.35.0)
+- Segmented switch (remembered per device). History: every workout, newest first, month headings, `entryRow` rows, lazy load 30 at a time, date-range chips (All, 30 days, 90 days, This year, Custom), count line, category tabs also filter.
+
 ### 111. Deeper test dedupe (follow-up to #110, user wants a clearly smaller set)
 - #110 merged 75 → 66 suites without deleting any assertion. Still to do: remove assertions that duplicate each other across the larger suites (Bible, workouts, sync, settings) and merge larger flows where it doesn't hurt parallel speed. Keep every still-meaningful check; report suites/checks/time before and after.
 

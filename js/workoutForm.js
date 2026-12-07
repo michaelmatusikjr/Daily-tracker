@@ -393,6 +393,9 @@ export function openWorkoutForm(workout, opts = {}) {
     };
     if (workout) data.id = workout.id;
     if (repsDone !== null) data.repsDone = repsDone;
+    // #146: the set times of a full-screen workout (kept when an entry is edited; none for a hand-logged one).
+    if (workout?.setTimes && type === 'strength') data.setTimes = workout.setTimes;
+    else if (!workout && opts.setTimes?.length && type === 'strength' && exId === opts.exerciseId) data.setTimes = opts.setTimes;
     sheet.close();
     const id = saveWorkout(data, { newExercise: newEx && { name: newEx.name, type: newEx.cat === 'cardio' ? 'cardio' : 'strength', ...(newEx.cat === 'cardio' ? {} : { implement: newEx.cat }) } });
     opts.onSaved?.(id);

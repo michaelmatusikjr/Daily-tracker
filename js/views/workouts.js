@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState, update, getActiveProfile } from '../store.js';
 import { ctx } from '../ctx.js';
-import { fmt, fmtDateShort, diffDays, todayKey } from '../dates.js';
+import { fmt, fmtDateShort, fmtMonthYear, diffDays, todayKey, addDays } from '../dates.js';
 import {
   computeRecords, strengthSpecs, recordPrefs, exerciseById, workoutSummary, periodStats, exerciseTotals, chartSeries,
   CATEGORIES, IMPLEMENTS, categoryInfo, categoryOf, implementOf, exKind, exIcon,
@@ -36,6 +36,17 @@ function prBadge(labels, workoutId = null, latest = null) {
     : h('span.pr-badge.beaten', { title: `${text.join(' · ')} (beaten since)`, 'aria-label': label, role: 'img' }, icon('trophy', { size: 16 }));
 }
 
+/** #146: "Warm-ups 0:42 · 0:38 · Sets 1:10 · 1:25 · Total 3:55" from an entry's `setTimes` (skipped warm-ups are left out); null when it has none. */
+export function setTimesText(w) {
+  const t = (w.setTimes || []).filter((x) => !x.skip && Number.isFinite(x.s));
+  if (!t.length) return null;
+  const wu = t.filter((x) => x.w).map((x) => fmtClock(x.s)), ws = t.filter((x) => !x.w).map((x) => fmtClock(x.s));
+  const parts = [];
+  if (wu.length) parts.push('Warm-ups ' + wu.join(' · '));
+  if (ws.length) parts.push('Sets ' + ws.join(' · '));
+  return parts.join(' · ') + ` · Total ${fmtClock(t.reduce((n, x) => n + x.s, 0))}`;
+}
+
 /** One workout entry row: tap to edit, trash to delete (with Undo). */
 function entryRow(w, st, records, { showName = true, latest = null } = {}) {
   const ex = exerciseById(st, w.exerciseId);
@@ -47,6 +58,7 @@ function entryRow(w, st, records, { showName = true, latest = null } = {}) {
       h('span.wo-text',
         h('span.wo-title', showName ? ex?.name || 'Workout' : dayLabel(w.date), prBadge(records.get(w.id), w.id, latest)),
         h('span.wo-summary', summary),
+        setTimesText(w) ? h('span.wo-times', setTimesText(w)) : null,
         w.note ? h('span.wo-note', w.note) : null)),
     iconBtn('trash', `Delete ${ex?.name || 'workout'} on ${fmtDateShort(w.date)}`, () => deleteWorkout(w.id), 'wo-del'));
   attachMenu(li, () => workoutMenu(w.id), li.querySelector('.wo-main'));
@@ -220,6 +232,81 @@ function exerciseTile(ex, st) {
   return tile;
 }
 
+const HISTORY_PAGE = 30;
+const RANGES = [{ value: 'all', label: 'All' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }, { value: 'year', label: 'This year' }, { value: 'custom', label: 'Custom' }];
+/** The [from, to] date keys of the History range chip ('' = open ended). */
+function historyBounds(r) {
+  const today = todayKey();
+  if (r === '30') return [addDays(today, -30), ''];
+  if (r === '90') return [addDays(today, -90), ''];
+  if (r === 'year') return [today.slice(0, 4) + '-01-01', ''];
+  if (r === 'custom') return [ctx.ui.woFrom || '', ctx.ui.woTo || ''];
+  return ['', ''];
+}
+
+function openRangeSheet() {
+  const from = h('input.input', { type: 'date', id: 'wo-from', value: ctx.ui.woFrom || '', max: todayKey(), 'aria-label': 'From' });
+  const to = h('input.input', { type: 'date', id: 'wo-to', value: ctx.ui.woTo || '', max: todayKey(), 'aria-label': 'To' });
+  const err = h('p.form-error', { role: 'alert' });
+  const sheet = openSheet({
+    title: 'Custom range',
+    content: h('div.wo-range-form', h('div.field', h('label.field-label', { for: 'wo-from' }, 'From'), from), h('div.field', h('label.field-label', { for: 'wo-to' }, 'To'), to), err),
+    footer: [h('button.link-btn', { type: 'button', onclick: () => { sheet.close(); ctx.ui.woRange = 'all'; ctx.ui.woFrom = ctx.ui.woTo = ''; ctx.rerender(); } }, 'Clear'),
+      h('button.btn.primary', { type: 'button', id: 'wo-range-apply', onclick: () => {
+        if (from.value && to.value && from.value > to.value) { err.textContent = 'The start date is after the end date.'; return; }
+        sheet.close(); ctx.ui.woRange = 'custom'; ctx.ui.woFrom = from.value; ctx.ui.woTo = to.value; ctx.rerender();
+      } }, 'Apply')],
+  });
+}
+
+/** #147: every workout, newest first, grouped by month (sticky headings), loaded 30 at a time as you scroll; range chips and the category tab filter it. */
+function historyPanel(st, f) {
+  let range = ctx.ui.woRange || 'all';
+  if (!RANGES.some((r) => r.value === range)) range = 'all';
+  const [from, to] = historyBounds(range);
+  const exOf = new Map(st.exercises.map((e) => [e.id, e]));
+  const entries = st.workouts
+    .filter((w) => (f === 'all' || (exOf.get(w.exerciseId) && categoryOf(exOf.get(w.exerciseId)) === f)) && (!from || w.date >= from) && (!to || w.date <= to))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+  const chips = h('div.wo-ranges', { role: 'group', 'aria-label': 'Date range' }, RANGES.map((r) => h('button.chip.wo-range', {
+    type: 'button', 'aria-pressed': String(r.value === range), dataset: { range: r.value },
+    onclick: () => { if (r.value === 'custom') openRangeSheet(); else { ctx.ui.woRange = r.value; ctx.rerender(); } },
+  }, r.label + (r.value === 'custom' && range === 'custom' && (from || to) ? ` · ${from ? fmtDateShort(from) : '…'} – ${to ? fmtDateShort(to) : '…'}` : ''))));
+  const count = h('p.muted.small.wo-count', { 'aria-live': 'polite' }, `${entries.length} workout${entries.length === 1 ? '' : 's'}${range === 'all' ? '' : ' in range'}`);
+  const panel = h('div.wo-history-panel', { id: 'wo-cat-panel', role: 'tabpanel', 'aria-labelledby': 'wo-cat-' + f }, chips, count);
+  if (!entries.length) { panel.append(h('div.card', emptyState('🗓️', 'No workouts in this range', 'Try a longer range or another category.'))); return panel; }
+  const list = h('div.wo-history-list');
+  const sentinel = h('div.wo-sentinel', { 'aria-hidden': 'true' });
+  const perEx = new Map(); // records per exercise, worked out when its first row shows
+  const recOf = (id) => { if (!perEx.has(id)) perEx.set(id, computeRecords(st, id)); return perEx.get(id); };
+  let shown = 0, curMonth = null, curUl = null;
+  const append = () => {
+    for (const w of entries.slice(shown, shown + HISTORY_PAGE)) {
+      const m = w.date.slice(0, 7);
+      if (m !== curMonth) {
+        curMonth = m; curUl = h('ul.wo-list');
+        list.append(h('section.wo-month-group', h('h3.wo-month', fmtMonthYear(w.date)), curUl));
+      }
+      const r = exOf.has(w.exerciseId) ? recOf(w.exerciseId) : { records: new Map(), latest: null };
+      curUl.append(entryRow(w, st, r.records, { showName: true, latest: r.latest }));
+    }
+    shown = Math.min(entries.length, shown + HISTORY_PAGE);
+    sentinel.hidden = shown >= entries.length;
+  };
+  append();
+  panel.append(list, sentinel);
+  if (shown < entries.length && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((hits) => {
+      if (!sentinel.isConnected) { io.disconnect(); return; }
+      if (!hits.some((x) => x.isIntersecting) || shown >= entries.length) return;
+      append();
+      io.unobserve(sentinel); io.observe(sentinel); // still in view after the batch? it reports again
+    }, { rootMargin: '300px' });
+    io.observe(sentinel);
+  } else while (shown < entries.length) append();
+  return panel;
+}
+
 export function renderWorkouts() {
   const st = getState();
   const root = h('div.view.view-workouts');
@@ -243,6 +330,13 @@ export function renderWorkouts() {
   const bar = tabs([{ value: 'all', label: 'All' }, ...types.map((t) => ({ value: t, label: categoryInfo(t).label }))], f,
     (v) => { ctx.ui.workoutFilter = v; ctx.rerender(); }, { label: 'Exercise category', idPrefix: 'wo-cat' });
   bar.classList.add('cat-tabs');
+  // #147: Exercises (the tiles) | History (every workout, newest first).
+  const view = uiPrefs().woView === 'history' ? 'history' : 'exercises';
+  const switcher = segmented([{ value: 'exercises', label: 'Exercises' }, { value: 'history', label: 'History' }], view,
+    (v) => { setUiPref({ woView: v }); ctx.rerender(); }, { label: 'Workouts view' });
+  switcher.classList.add('wo-switch');
+  body.append(switcher);
+  if (view === 'history') { body.append(bar, historyPanel(st, f)); return root; }
   const used = new Set(st.workouts.map((w) => w.exerciseId));
   const lastOf = new Map();
   for (const w of st.workouts) { const k = w.date + String(w.createdAt).padStart(15, '0'); if (!lastOf.has(w.exerciseId) || k > lastOf.get(w.exerciseId)) lastOf.set(w.exerciseId, k); }

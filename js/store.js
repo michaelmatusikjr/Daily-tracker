@@ -6,7 +6,7 @@ import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '1.34.0';
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -251,6 +251,9 @@ const migrations = {
       return IMPLEMENT_IDS.includes(str(e.implement).trim().toLowerCase()) ? e : { ...e, implement: 'barbell' };
     }),
   }),
+  // v17 → v18 (1.35.0): #146 a workout entry may carry `setTimes` (how long each warm-up / work set took, from the full-screen workout).
+  // Nothing to convert; the bump makes older apps (which would drop `setTimes`) pause syncing instead.
+  17: (data) => data,
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
@@ -570,6 +573,21 @@ function normLine(l, wu) {
   return [line.weight, line.sets, line.reps].some((v) => v !== null && v > 0) ? line : null;
 }
 
+/** #146: per-set times of a full-screen workout: [{ w: warm-up?, wt, r, s }] (a skipped warm-up has `skip: true` and no `s`). Bad entries are dropped. */
+export function normSetTimes(arr) {
+  const out = [];
+  for (const t of Array.isArray(arr) ? arr : []) {
+    if (!isObj(t) || typeof t.w !== 'boolean' || !Number.isFinite(t.wt) || t.wt < 0 || !Number.isInteger(t.r) || t.r < 0 || t.r > 1000) continue;
+    const e = { w: t.w, wt: Math.round(t.wt * 100) / 100, r: t.r };
+    if (t.skip === true && t.w && t.s === undefined) e.skip = true;
+    else if (Number.isInteger(t.s) && t.s >= 0 && t.s <= 86400 && t.skip !== true) e.s = t.s;
+    else continue;
+    out.push(e);
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
 function normWorkout(w) {
   if (!isObj(w) || !isValidKey(w.date) || typeof w.exerciseId !== 'string' || !w.exerciseId) return null;
   const out = {
@@ -584,6 +602,8 @@ function normWorkout(w) {
   // #118: reps completed when a lift was not completed (fewer than the planned reps); anything else is a normal, successful entry.
   const planned = out.lines.reduce((n, l) => n + (l.reps > 0 ? l.reps * Math.max(1, l.sets || 1) : 0), 0);
   if (Number.isInteger(w.repsDone) && w.repsDone >= 0 && w.repsDone < planned) out.repsDone = w.repsDone;
+  const times = normSetTimes(w.setTimes); // #146
+  if (times.length) out.setTimes = times;
   return out;
 }
 
