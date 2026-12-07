@@ -353,9 +353,6 @@ function methodsBlock(info, rerender) {
   const switched = info.kdf === 2 || !v2;
   const mine = new Set(S.devicePasskeys());
   const rows = [];
-  // Password: always there (it can be changed, never removed).
-  rows.push(h('li.acct-method', { 'data-method': 'password' },
-    h('div.set-text', h('span', 'Password'), h('span.set-desc', info.hasPassword === false ? 'Not set yet' : 'Signs in and unlocks your data'))));
   // Google.
   if (info.google || googleConfigured()) {
     rows.push(h('li.acct-method', { 'data-method': 'google' },
@@ -395,7 +392,7 @@ function methodsBlock(info, rerender) {
   }
   // The old passphrase, only while one exists (it goes with the Security update).
   if (info.passphrase) rows.push(h('li.acct-method', { 'data-method': 'passphrase' }, h('div.set-text', h('span', 'Old passphrase'), h('span.set-desc', 'Replaced by your password'))));
-  return h('div.set-row.col.acct-block.acct-methods', h('span.set-label', 'Sign-in methods'), h('ul.acct-list.acct-method-list', { role: 'list' }, rows));
+  return h('div.set-row.col.acct-block.acct-methods', h('ul.acct-list.acct-method-list', { role: 'list' }, rows));
 }
 
 function devicesBlock(info, rerender) {

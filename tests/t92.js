@@ -93,7 +93,7 @@ const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceL
   await waitFor(() => O.p.locator('#acct-faceid-add, .acct-methods [data-method="recovery"]').count(), 8000);
   assert(await O.p.locator('#acct-username').textContent() === 'family' && await O.p.locator('#acct-username-btn').count() === 1 && await O.p.locator('#acct-pw-btn').textContent() === 'Change password', 'B2 username and password with their Change buttons');
   const methods = await O.p.$$eval('.acct-methods li[data-method]', (e) => e.map((x) => x.dataset.method));
-  assert(methods.includes('password') && methods.includes('passkeys') && methods.includes('recovery') && methods.includes('approve'), 'B3 password, passkeys, recovery key and device approval are listed: ' + methods.join());
+  assert(!methods.includes('password') && methods.includes('passkeys') && methods.includes('recovery') && methods.includes('approve'), 'B3 no duplicate Password row; passkeys, recovery key and device approval are listed: ' + methods.join());
   assert(await O.p.locator('.acct-devices').count() === 0, 'B4 no devices list on this sub-page');
   assert(/Back to Account/.test(await O.p.getAttribute('.head-back', 'aria-label')), 'B5 the back link says Back to Account');
   await O.p.click('.head-back'); await O.p.waitForTimeout(500);

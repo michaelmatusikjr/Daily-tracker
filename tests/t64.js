@@ -136,7 +136,7 @@ async function finishSignUp(p, { save = true } = {}) {
   await go(A.p, '#settings/account/signin');
   await waitFor(() => A.p.locator('#acct-google-add').count(), 8000);
   const methods = await A.p.$$eval('.acct-methods li[data-method]', (e) => e.map((x) => x.dataset.method));
-  assert(methods[0] === 'password' && methods[1] === 'google' && methods.includes('passkeys') && methods.includes('recovery'), 'S1 Settings › one "Sign-in methods" list: password, Google, passkeys, recovery key… (#140): ' + methods.join());
+  assert(methods[0] === 'google' && methods.includes('passkeys') && methods.includes('recovery'), 'S1 Settings › one "Sign-in methods" list: Google, passkeys, recovery key… (#140): ' + methods.join());
   assert(await A.p.locator('#acct-username').textContent() === 'family' && await A.p.locator('#acct-pw-btn').textContent() === 'Change password', 'S1b Username and Change password near the top (#140, #142)');
   await A.p.click('#acct-google-add');
   await waitFor(async () => ['Connect Google', 'Confirm it’s you'].includes(await sheetTitle(A.p)), 8000);
