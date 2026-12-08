@@ -29,9 +29,16 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = ['1.36.0'];
+export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '1.38.0', date: '2026-12-08',
+    items: [
+      { kind: 'feature', title: 'Households', text: 'Settings › Household: start a household and invite people with a link, as a member or an owner. Owners confirm who joins, change roles and remove people; anyone can leave. Members see which owners can see their profiles. Everything stays end-to-end encrypted.' },
+      { kind: 'feature', title: 'Other people’s profiles', text: 'Owners find the household’s profiles under Household in the profile menu. Opening one shows whose it is, with Back to mine; owners can view and edit its tasks, habits and logs.' },
+      { kind: 'change', title: 'Safer sign-out', text: 'Signing out warns you when edits to someone else’s profile haven’t synced yet.' },
+    ],
+    fixes: [] },
   { version: '1.37.0', date: '2026-12-07',
     items: [
       { kind: 'change', title: 'Groundwork for households', text: 'Behind the scenes, the app and the sync server are getting ready for households: sharing chosen profiles with family, still end-to-end encrypted. Nothing changes on screen yet.' },
