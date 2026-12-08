@@ -299,6 +299,8 @@ export async function health(env, now = Date.now()) {
     accountApi: 2,
     // 1: server 1.9.0's households (SYNC.md › Households): key pairs, keyring epochs, spaces. Without it the app hides Households.
     householdApi: 1,
+    // 1: server 1.10.0's display name (POST /api/account/display-name). Without it the app hides the Name row.
+    displayNameApi: 1,
   };
 }
 

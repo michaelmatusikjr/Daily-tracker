@@ -137,7 +137,7 @@ function settingsHome() {
   const profile = getActiveProfile();
   const s = syncState();
   let line;
-  if (hasAccount()) { const st = syncStatus(); line = `Signed in as ${s.username || 'your account'}${st?.kind === 'ok' ? ` · ${st.text.toLowerCase()}` : ''}`; }
+  if (hasAccount()) { const st = syncStatus(); line = `Signed in as ${s.displayName || s.username || 'your account'}${st?.kind === 'ok' ? ` · ${st.text.toLowerCase()}` : ''}`; }
   else line = accountsAvailable() ? 'On this device only · tap to sign in or back up' : 'On this device only';
   const cat = (c) => h('button.set-cat', { type: 'button', 'data-cat': c.id, onclick: () => ctx.go('settings/' + c.id) },
     h('span.set-cat-ic', icon(c.ic, { size: 18 })), h('span.set-text', h('span.set-label', c.title), h('span.set-desc', c.sub)), icon('chevronRight', { size: 18 }));

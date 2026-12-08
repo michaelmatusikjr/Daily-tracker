@@ -72,7 +72,9 @@ CREATE TABLE IF NOT EXISTS accounts (
   -- Households (migration 0007, server 1.9.0): the account keyring's current epoch (SYNC.md › Households › Epochs).
   epoch       INTEGER NOT NULL DEFAULT 0,
   rotate_due  INTEGER,               -- set: the next push must wait until the keyring is rotated
-  rotated_at  INTEGER
+  rotated_at  INTEGER,
+  -- Display name (migration 0008, server 1.10.0): cosmetic, 1-40 chars, not unique; NULL = show the username.
+  display_name TEXT
 );
 -- One account per Google account (NULLs, i.e. accounts without Google, don't clash).
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts (google_sub);

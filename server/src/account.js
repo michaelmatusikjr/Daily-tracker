@@ -60,6 +60,16 @@ export function normUsername(v) {
   if (!/^[a-z0-9._-]{3,40}$/.test(u)) throw bad('Username must be 3–40 characters: letters, digits, . _ -');
   return u;
 }
+/** Display name: NFC, trimmed, 1–40 characters (code points), no control/format/separator characters (bidi, zero-width). Empty/null = clear (NULL). */
+export function normDisplayName(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string') throw bad('Name must be text');
+  const n = v.normalize('NFC').trim();
+  if (!n) return null;
+  if ([...n].length > 40) throw bad('Name can be up to 40 characters');
+  if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u2028\u2029]/u.test(n) || /[^\S ]/u.test(n)) throw bad('Name can’t contain control or invisible characters');
+  return n;
+}
 /** A base64url string (no padding) that decodes to exactly `n` bytes. */
 export function b64Exact(v, n, name) {
   const len = Math.ceil((n * 4) / 3);
@@ -228,7 +238,7 @@ async function hasData(env, aid) {
 }
 /** What every sign-in answer adds since 1.8.0 (the app picks the Security update or the empty-account restart). */
 async function signInExtras(env, row) {
-  return { pwSalt: await pwSaltOf(row), kdf: row.kdf, hasData: await hasData(env, row.id), hasPassword: hasPassword(row), passphrase: !!row.wrapped_gp };
+  return { displayName: row.display_name || null, pwSalt: await pwSaltOf(row), kdf: row.kdf, hasData: await hasData(env, row.id), hasPassword: hasPassword(row), passphrase: !!row.wrapped_gp };
 }
 /** The salt of a passkey's PRF wrap: stored (kdf 2) or L(username) (kdf 1; computed, never stored). */
 async function prfSaltOf(row, stored) {
@@ -383,7 +393,7 @@ export async function accountRoute(request, env, now, path, ip) {
       }
       throw e;
     }
-    return { accountId, username: cols.username, token: s.token, sessionId: s.id, invited: !!inviteHash };
+    return { accountId, username: cols.username, displayName: null, token: s.token, sessionId: s.id, invited: !!inviteHash };
   };
   /** Columns of a new (kdf 2) account's password and optional recovery key. */
   const newAccountCols = async (authKey, wrappedPw, pwSalt, rec, keyAuth) => {
@@ -555,7 +565,7 @@ export async function accountRoute(request, env, now, path, ip) {
       ]);
       if (!res[0].meta.changes) throw new HttpError(409, 'The account changed meanwhile – try again', { code: 'ALREADY_SWITCHED' });
     }
-    return ok({ accountId: row.id, username: row.username, token: s.token, sessionId: s.id, invited: !!row.invited, googleRemoved: !!row.google_sub, kdf: pwSalt ? 2 : row.kdf, pwSalt: pwSalt || await legacySalt(row.username) });
+    return ok({ accountId: row.id, username: row.username, displayName: row.display_name || null, token: s.token, sessionId: s.id, invited: !!row.invited, googleRemoved: !!row.google_sub, kdf: pwSalt ? 2 : row.kdf, pwSalt: pwSalt || await legacySalt(row.username) });
   }
 
   if (path === '/api/passkey/login/options' && M === 'POST') {
@@ -860,7 +870,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const hhRow = hm.results[0];
     return ok({
       keyPair: kp.results.length > 0, household: hhRow ? { id: hhRow.household_id, role: hhRow.role } : null,
-      accountId: aid, username: account.username, invited: !!account.invited, google: !!account.google_sub, passphrase: !!account.wrapped_gp, hasPassword: hasPassword(account),
+      accountId: aid, username: account.username, displayName: account.display_name || null, invited: !!account.invited, google: !!account.google_sub, passphrase: !!account.wrapped_gp, hasPassword: hasPassword(account),
       records: account.records, bytes: account.bytes, files: files.results[0]?.n ?? 0, uploads: uploads.results[0]?.n ?? 0,
       pwSalt: await pwSaltOf(account), kdf: account.kdf, kdfDueAt: account.kdf_due_at ?? null, pwDueAt: account.pw_due_at ?? null,
       hasData: !!data.results[0]?.d, recovery: hasRecovery(account),
@@ -1026,6 +1036,14 @@ export async function accountRoute(request, env, now, path, ip) {
     if (!res[0].meta.changes) throw new HttpError(409, 'Username is taken');
     await rateBump(env, 'd:ren:' + aid, now);
     return ok({ ok: true, username });
+  }
+
+  if (path === '/api/account/display-name' && M === 'POST') {
+    // Display name (SYNC.md › Display name): cosmetic, session only. Never used for sign-in, salts, keys, limits or the passkey name.
+    const b = await readObject(request, L.smallBody);
+    const displayName = normDisplayName(b.displayName);
+    await env.DB.prepare('UPDATE accounts SET display_name = ?2 WHERE id = ?1').bind(aid, displayName).run();
+    return ok({ ok: true, displayName });
   }
 
   if (path === '/api/account' && M === 'DELETE') {

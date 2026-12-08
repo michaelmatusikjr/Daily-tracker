@@ -61,7 +61,7 @@ export async function requireOwner(request, env, now, ip) {
 // ---- Friends (backlog #46): the accounts made from this owner's invites. Owner-only (X-Register-Key). ----
 export const INACTIVE_AFTER_MS = 60 * 86400000;
 const friendRow = (a, now) => ({
-  id: a.id, username: a.username, createdAt: a.created_at, lastSync: a.updated_at,
+  id: a.id, username: a.username, displayName: a.display_name || null, createdAt: a.created_at, lastSync: a.updated_at,
   bytes: a.bytes, records: a.records, active: now - a.updated_at < INACTIVE_AFTER_MS,
   inactive: now - a.updated_at >= INACTIVE_AFTER_MS, daysSinceSync: Math.max(0, Math.floor((now - a.updated_at) / 86400000)),
   // 1.8.0: 2 = the one-time Security update is done, 1 = not yet (the owner's Friends list shows it).
@@ -72,7 +72,7 @@ const friendRow = (a, now) => ({
 const statusOf = (r, now) => (r.revoked ? 'revoked' : r.used_at ? 'used' : r.expires_at <= now ? 'expired' : 'unused');
 const publicRow = (r, now) => ({
   id: r.id, name: r.name, createdAt: r.created_at, expiresAt: r.expires_at, usedAt: r.used_at || null,
-  username: r.used_at ? r.username || r.kept_name || null : null, accountDeleted: !!(r.used_at && !r.username && r.kept_name), status: statusOf(r, now),
+  username: r.used_at ? r.username || r.kept_name || null : null, displayName: r.used_at ? r.display_name || null : null, accountDeleted: !!(r.used_at && !r.username && r.kept_name), status: statusOf(r, now),
 });
 
 /** /api/invites*. Returns a Response or null. */
@@ -93,14 +93,14 @@ export async function invitesRoute(request, env, now, path, ip) {
   // register key) is never listed and can never be deleted here.
   if (path === '/api/invites/friends' && M === 'GET') {
     await requireOwner(request, env, now, ip);
-    const { results } = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records, kdf FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
+    const { results } = await env.DB.prepare('SELECT id, username, display_name, created_at, updated_at, bytes, records, kdf FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
     return ok({ friends: results.map((a) => friendRow(a, now)), inactiveAfterDays: 60 });
   }
   const fm = /^\/api\/invites\/friends\/([A-Za-z0-9_-]{22})$/.exec(path);
   if (fm && (M === 'GET' || M === 'DELETE')) {
     await requireOwner(request, env, now, ip);
     const aid = fm[1];
-    const a = await env.DB.prepare('SELECT id, username, created_at, updated_at, bytes, records, invited, kdf FROM accounts WHERE id = ?1').bind(aid).first();
+    const a = await env.DB.prepare('SELECT id, username, display_name, created_at, updated_at, bytes, records, invited, kdf FROM accounts WHERE id = ?1').bind(aid).first();
     if (!a) throw new HttpError(404, 'No such account');
     if (!a.invited) throw new HttpError(403, 'This is not a friend’s account: the owner’s own account can’t be removed here', { code: 'NOT_A_FRIEND' });
     if (M === 'GET') {
@@ -136,7 +136,7 @@ export async function invitesRoute(request, env, now, path, ip) {
   if (path === '/api/invites' && M === 'GET') {
     await requireOwner(request, env, now, ip);
     const { results } = await env.DB.prepare(
-      `SELECT i.*, i.username AS kept_name, a.username FROM invites i LEFT JOIN accounts a ON a.id = i.account_id ORDER BY i.created_at DESC LIMIT 200`,
+      `SELECT i.*, i.username AS kept_name, a.username, a.display_name FROM invites i LEFT JOIN accounts a ON a.id = i.account_id ORDER BY i.created_at DESC LIMIT 200`,
     ).all();
     return ok({ invites: results.map((r) => publicRow(r, now)) });
   }

@@ -101,7 +101,7 @@ export function openAccountSheet() {
 function accountPanel({ onNavigate = null, deletable = false } = {}) {
   const root = h('div.acct-panel');
   // Full render only when what's shown changes shape; otherwise just the status line (no refetch).
-  const sig = () => { const s = S.syncState(); const st = S.syncStatus(); return JSON.stringify([S.hasAccount(), s.username, st?.kind === 'busy' ? 'ok' : st?.kind, s.synced, !!s.pulled, S.cantSyncNote(), getProfiles().map((p) => [p.id, p.name])]); };
+  const sig = () => { const s = S.syncState(); const st = S.syncStatus(); return JSON.stringify([S.hasAccount(), s.username, s.displayName || null, st?.kind === 'busy' ? 'ok' : st?.kind, s.synced, !!s.pulled, S.cantSyncNote(), getProfiles().map((p) => [p.id, p.name])]); };
   let last = null;
   const render = () => { last = sig(); root.replaceChildren(...(S.hasAccount() ? signedInView(render, deletable) : signedOutView(deletable))); };
   render();
@@ -158,7 +158,7 @@ function signedInView(rerender, deletable = false) {
   // Summary (#140), with "Finish the security update" while the account is unswitched.
   out.push(h('div.set-row.acct-head',
     h('span.acct-user', icon('user', { size: 20 })),
-    h('div.set-text', h('span.set-label', s.username || 'Account'), statusLine(), cantSyncLine(),
+    h('div.set-text', h('span.set-label', { id: 'acct-shown' }, S.shownAccountName(s) || 'Account'), s.displayName && s.username ? h('span.set-desc.acct-handle', { id: 'acct-handle' }, `@${s.username}`) : null, statusLine(), cantSyncLine(),
       info?.kdf === 1 && st?.kind !== 'paused' && st?.kind !== 'expired' && st?.kind !== 'locked' ? h('div.set-actions.acct-update-row', finishUpdateButton(rerender)) : null),
     st && ['ok', 'error', 'offline', 'paused'].includes(st.kind) ? h('button.btn.ghost.small', { type: 'button', onclick: async (e) => { await busy(e.currentTarget, 'Syncing…', null, () => S.syncNow()); rerender(); } }, icon('refresh', { size: 16 }), 'Sync now') : null));
   if (st?.kind === 'expired') {
@@ -182,7 +182,12 @@ function credentialsRow(rerender) {
   const s = S.syncState();
   const info = cachedInfo();
   const noPw = info?.hasPassword === false;
+  // The Name row only when the server has display names (its account answer carries displayName; #150).
+  const nameRow = info && info.displayName !== undefined ? h('div.acct-cred-line',
+    h('div.set-text', h('span.set-label', 'Name'), h('span.set-desc', { id: 'acct-name' }, s.displayName || 'Not set')),
+    h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openDisplayName(rerender) }, s.displayName ? 'Change' : 'Add')) : null;
   return h('div.set-row.col.acct-block.acct-cred',
+    nameRow,
     h('div.acct-cred-line',
       h('div.set-text', h('span.set-label', 'Username'), h('span.set-desc', { id: 'acct-username' }, s.username || '')),
       h('button.btn.ghost.small', { type: 'button', id: 'acct-username-btn', onclick: () => openUsername(rerender) }, 'Change')),
@@ -293,7 +298,7 @@ function loadInfo(rerender, fill, onError) {
     infoCache = { id, json, info };
     if (!same || !cached) { if (kdfChanged && cached) rerender(); else fill(info); }
     else if (kdfChanged) rerender();
-    if (!cached && (info.kdf === 1 || info.hasPassword === false)) rerender(); // the summary's "Finish the security update"
+    if (!cached && (info.kdf === 1 || info.hasPassword === false || info.displayName !== undefined)) rerender(); // the summary's "Finish the security update"; the Name row (#150)
   }).catch((e) => { if (!cached) onError(e); });
 }
 
@@ -483,6 +488,29 @@ async function removeRecoveryFlow(b, info, rerender) {
   const ok = await withProof(b, info, 'Removing…', 'Enter your password to remove the recovery key.', '', async (proof) => { await S.removeRecoveryKey(proof); return true; });
   if (ok) toast('Recovery key removed', { force: true });
   rerender();
+}
+
+/** Set, change or clear the display name (#150): one field, no password. Household members see it; sign-in stays the username. */
+function openDisplayName(rerender) {
+  const input = h('input.input', { type: 'text', id: 'display-name-input', maxlength: 40, autocomplete: 'off', 'aria-label': 'Name', value: S.syncState().displayName || '' });
+  input.setAttribute('autofocus', '');
+  const err = h('p.form-error', { role: 'alert' });
+  const btn = h('button.btn.primary', { type: 'button', id: 'display-name-save' }, 'Save');
+  const submit = async () => {
+    const saved = await busy(btn, 'Saving…', err, async () => ({ name: await S.setDisplayName(input.value) }));
+    if (!saved) return;
+    sheet.close();
+    toast(saved.name ? `Your name is now ${saved.name}` : 'Name removed: people see your username', { force: true });
+    rerender();
+  };
+  btn.onclick = submit;
+  const sheet = openSheet({
+    title: 'Name', cls: 'acct',
+    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
+      field('Name', input, `Household members see this name, with @${S.syncState().username} under it. You still sign in with your username. Leave it empty to show your username.`), err,
+      h('button', { type: 'submit', hidden: true })),
+    footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), btn],
+  });
 }
 
 /** Change the username (#142): the new name and the current password. */

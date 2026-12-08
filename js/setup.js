@@ -163,7 +163,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
       const hl = /#hh=/.test(input.value) ? HH.parseInviteLink(input.value) : null;
       if (hl) {
         await busyBtn(btn, 'Checking…', async () => {
-          try { const pk = await HH.peekInvite(hl); hhInvite = hl; hhInviter = pk.inviter.username; } catch (e) { setErr(e?.message || 'This invite link can’t be verified.'); return; }
+          try { const pk = await HH.peekInvite(hl); hhInvite = hl; hhInviter = HH.shownName(pk.inviter); } catch (e) { setErr(e?.message || 'This invite link can’t be verified.'); return; }
           go('account');
         });
         return;
@@ -199,7 +199,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
 
   function accountStep() {
     if (S.hasAccount()) {
-      return { art: '✅', title: 'You’re signed in', text: `Signed in as ${S.syncState().username || 'your account'}. Your data is encrypted on this device before it syncs.`, content: [], actions: [primary('Continue', () => go('notify'), 'setup-account-next')] };
+      return { art: '✅', title: 'You’re signed in', text: `Signed in as ${S.shownAccountName() || 'your account'}. Your data is encrypted on this device before it syncs.`, content: [], actions: [primary('Continue', () => go('notify'), 'setup-account-next')] };
     }
     const create = primary('Create my account', () => {
       setErr('');
@@ -285,7 +285,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
       art: '🎉', title: 'You’re all set',
       text: '',
       content: [tabNote, h('ul.setup-sums',
-        line(acct, 'Account', acct ? `Signed in as ${S.syncState().username}.` : 'Not set up. You can do it later in Settings › Account.'),
+        line(acct, 'Account', acct ? `Signed in as ${S.shownAccountName()}.` : 'Not set up. You can do it later in Settings › Account.'),
         joinText ? line(!/^Couldn/.test(joinText), 'Household', joinText) : null,
         line(notifOn, 'Notifications', notifOn ? 'On – reminders arrive even when the app is closed.' : 'Off. Reminders only fire while the app is open or was recently used. Turn them on in Settings › Account.'))],
       actions: [primary('Start using Daily Tracker', () => finish(), 'setup-finish')], focus: '#setup-finish',

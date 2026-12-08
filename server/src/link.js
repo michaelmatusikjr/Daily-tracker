@@ -74,7 +74,7 @@ export async function linkRoute(request, env, now, path, ip) {
         s.stmtIf("EXISTS (SELECT 1 FROM links WHERE id = ?7 AND state = 'collected' AND collected_at = ?5)", row.id),
       ]);
       if (!res[0].meta.changes) return ok({ state: 'collected' });
-      return ok({ state: 'approved', token: s.token, sessionId: s.id, accountId: acc.id, username: acc.username, pwSalt: await pwSaltOf(acc), kdf: acc.kdf, invited: !!acc.invited, wrapped: row.wrapped, pubO: row.pub_o });
+      return ok({ state: 'approved', token: s.token, sessionId: s.id, accountId: acc.id, username: acc.username, displayName: acc.display_name || null, pwSalt: await pwSaltOf(acc), kdf: acc.kdf, invited: !!acc.invited, wrapped: row.wrapped, pubO: row.pub_o });
     }
     if (row.expires_at <= now) return ok({ state: 'expired' });
     if (row.state === 'offer') return ok({ state: 'offer', pubO: row.pub_o });

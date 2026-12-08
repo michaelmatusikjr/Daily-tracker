@@ -915,6 +915,8 @@ async function pullAll(my, token, since) {
     rotateDue = r.rotateDue === true; oldRows = Number.isSafeInteger(r.oldRows) ? r.oldRows : 0;
     // A rename on another device (#142) arrives with the pull.
     if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }
+    // The display name (#150) set on another device arrives the same way (null = none; an older server sends nothing).
+    if (r.displayName !== undefined && (r.displayName || null) !== (readState().displayName || null) && readState().token === token) { patchState({ displayName: typeof r.displayName === 'string' && r.displayName ? r.displayName : null }); changed(); }
     checkAlive(my, token);
     const recs = Array.isArray(r.records) ? r.records : [];
     all.push(...recs);
@@ -1625,11 +1627,13 @@ async function serverGen() {
   const url = readState().serverUrl || serverUrl();
   if (apiGen && apiGen.url === url) return apiGen.v;
   const r = await api('GET', '/api/health', undefined, { url });
-  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1, hh: !!r && r.householdApi === 1 };
+  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1, hh: !!r && r.householdApi === 1, dn: !!r && r.displayNameApi === 1 };
   return apiGen.v;
 }
 /** The account server has households (server 1.9.0, `householdApi: 1`); offline or an older server: false. */
 export async function householdApi() { try { await serverGen(); return !!apiGen?.hh; } catch { return false; } }
+/** The account server has display names (server 1.10.0, `displayNameApi: 1`); offline or an older server: false. */
+export async function displayNameApi() { try { await serverGen(); return !!apiGen?.dn; } catch { return false; } }
 /** As householdApi, but null when it can't be known right now (offline, a server error). */
 async function householdApiKnown() { try { await serverGen(); return !!apiGen?.hh; } catch { return null; } }
 
@@ -1964,7 +1968,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
   const prev = readState();
   const same = prev.accountId === r.accountId;
   patchState({
-    accountId: r.accountId, username: r.username || username, token: r.token, sessionId: r.sessionId,
+    accountId: r.accountId, username: r.username || username, displayName: typeof r.displayName === 'string' && r.displayName ? r.displayName : null, token: r.token, sessionId: r.sessionId,
     serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null, syncPause: null,
     via, // how this session started: 'google', 'passkey', 'link', 'password', 'recovery', 'create'
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
@@ -2858,6 +2862,18 @@ export function canResetPassword() {
   const c = signinCtx;
   return !!(c && c.accountId === readState().accountId && c.kdf === 2 && (c.link || c.recAuth || c.prfUnlocked));
 }
+/** Set or clear (empty) the display name (#150): cosmetic, session only, no password. Resolves the saved name or null. */
+export async function setDisplayName(name) {
+  const n = typeof name === 'string' ? name.normalize('NFC').trim() : '';
+  let r;
+  try { r = await authed('POST', '/api/account/display-name', { displayName: n || null }); } catch (e) { throw new Error(plainError(e)); }
+  const saved = typeof r?.displayName === 'string' && r.displayName ? r.displayName : null;
+  patchState({ displayName: saved });
+  changed();
+  return saved;
+}
+/** The name to show for the signed-in account: the display name, else the username. */
+export function shownAccountName(s = readState()) { return s.displayName || s.username || ''; }
 /** Change the sign-in username (#142). Everything on the device is keyed by account id: only the name changes. */
 export async function changeUsername({ username, password }) {
   const uname = C.normUsername(username);
@@ -3015,6 +3031,7 @@ export async function accountInfo() {
   try { r = await authed('GET', '/api/account'); } catch (e) { throw new Error(plainError(e)); }
   if (r && typeof r.invited === 'boolean' && r.invited !== !!readState().invited) patchState({ invited: r.invited });
   if (r && typeof r.username === 'string' && r.username && r.username !== readState().username) patchState({ username: r.username });
+  if (r && r.displayName !== undefined && (r.displayName || null) !== (readState().displayName || null)) patchState({ displayName: r.displayName || null });
   if (r) await noteSalt(r.pwSalt, r.kdf);
   // Finished on another device (a password, a passphrase or a passkey unlock is in the account): nothing is pending here any more.
   if (r && readState().setupPending && (r.passphrase === true || r.hasPassword === true || (r.passkeys || []).some((k) => k.prf))) await finishSetup();

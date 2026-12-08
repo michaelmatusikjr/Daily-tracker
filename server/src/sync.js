@@ -111,7 +111,7 @@ export async function syncRoute(request, env, now, path, url) {
     // `seq` is the cursor for the next pull (`since`).
     // username: a rename on another device reaches this one with its next pull.
     const extra = epochs ? { epoch: sp.epoch, rotateDue: sp.rotateDue, oldRows: old.results[0]?.n || 0 } : {};
-    return ok({ records, seq: more ? cutoff : Math.max(accSeq, cutoff), more, username: account.username, ...extra });
+    return ok({ records, seq: more ? cutoff : Math.max(accSeq, cutoff), more, username: account.username, displayName: account.display_name || null, ...extra });
   }
 
   if (path === '/api/sync/push' && M === 'POST') {

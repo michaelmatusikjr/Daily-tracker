@@ -157,7 +157,7 @@ export async function membershipOf(env, aid) {
 }
 async function membersOf(env, hid) {
   return (await env.DB.prepare(
-    `SELECT m.account_id, m.role, m.joined_at, a.username, k.pub FROM household_members m JOIN accounts a ON a.id = m.account_id
+    `SELECT m.account_id, m.role, m.joined_at, a.username, a.display_name, k.pub FROM household_members m JOIN accounts a ON a.id = m.account_id
        LEFT JOIN account_keys k ON k.account_id = m.account_id WHERE m.household_id = ?1 ORDER BY m.joined_at, m.account_id`,
   ).bind(hid).all()).results;
 }
@@ -312,17 +312,17 @@ async function householdView(env, account, now) {
     id: hid, createdAt: hh.created_at, role: m.role,
     spaces: { items: hh.items_space, done: hh.done_space, ...(owner ? { owners: hh.owners_space } : {}) },
     keyrings,
-    members: members.map((x) => ({ accountId: x.account_id, username: x.username, role: x.role, joinedAt: x.joined_at, pub: x.pub || null })),
+    members: members.map((x) => ({ accountId: x.account_id, username: x.username, displayName: x.display_name || null, role: x.role, joinedAt: x.joined_at, pub: x.pub || null })),
     missing,
   };
   if (owner) {
     const inv = (await env.DB.prepare(
-      `SELECT i.*, a.username, k.pub FROM household_invites i LEFT JOIN accounts a ON a.id = i.account_id LEFT JOIN account_keys k ON k.account_id = i.account_id
+      `SELECT i.*, a.username, a.display_name, k.pub FROM household_invites i LEFT JOIN accounts a ON a.id = i.account_id LEFT JOIN account_keys k ON k.account_id = i.account_id
         WHERE i.household_id = ?1 AND ((i.state = 'open' AND i.expires_at > ?2) OR (i.state = 'accepted' AND i.accepted_at > ?3)) ORDER BY i.created_at`,
     ).bind(hid, now, now - H.acceptedTtlMs).all()).results;
     out.invites = inv.map((i) => ({
       id: i.id, role: i.role, name: i.name, state: i.state, createdAt: i.created_at, expiresAt: i.expires_at,
-      accountId: i.state === 'accepted' ? i.account_id : null, username: i.state === 'accepted' ? i.username || null : null,
+      accountId: i.state === 'accepted' ? i.account_id : null, username: i.state === 'accepted' ? i.username || null : null, displayName: i.state === 'accepted' ? i.display_name || null : null,
       pub: i.state === 'accepted' ? i.pub || null : null, mac: i.state === 'accepted' ? i.mac : null,
     }));
   }
@@ -456,9 +456,9 @@ export async function householdRoute(request, env, now, path, ip) {
     await rateLimit(env, 'hpeek:' + ip, H.rate.peek, now);
     const b = await readObject(request, H.smallBody);
     const row = await validInvite(env, inv[1], b.token, now);
-    const inviter = await env.DB.prepare('SELECT a.id, a.username, k.pub FROM accounts a JOIN account_keys k ON k.account_id = a.id WHERE a.id = ?1').bind(row.created_by).first();
+    const inviter = await env.DB.prepare('SELECT a.id, a.username, a.display_name, k.pub FROM accounts a JOIN account_keys k ON k.account_id = a.id WHERE a.id = ?1').bind(row.created_by).first();
     if (!inviter) throw INVITE_INVALID();
-    return ok({ role: row.role, name: row.name, inviter: { accountId: inviter.id, username: inviter.username, pub: inviter.pub }, expiresAt: row.expires_at });
+    return ok({ role: row.role, name: row.name, inviter: { accountId: inviter.id, username: inviter.username, displayName: inviter.display_name || null, pub: inviter.pub }, expiresAt: row.expires_at });
   }
 
   const { tokenHash, account } = await authSession(request, env, now);

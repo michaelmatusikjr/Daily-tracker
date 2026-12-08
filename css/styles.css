@@ -2467,3 +2467,6 @@ body.aw-open { overflow: hidden; }
 .ext-strip-text strong { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
 .ext-strip .btn { flex: none; }
 .ext-note { margin: var(--s4) 0; }
+
+/* Display name (#150): the @handle under a shown name */
+.acct-handle { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
