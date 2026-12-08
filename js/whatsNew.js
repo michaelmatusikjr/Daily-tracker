@@ -29,9 +29,14 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = [];
+export const TOUR_KEEP = ['1.33.0', '1.31.0', '1.30.0', '1.29.0'];
 
 export const RELEASES = [
+  { version: '1.39.0', date: '2026-12-08',
+    items: [
+      { kind: 'feature', title: 'Your name', text: 'Settings › Account › Name: pick how your name is shown, with capitals, spaces or emoji. Household members and your invites show it, with your username under it as your @handle. You still sign in with your username.' },
+    ],
+    fixes: [] },
   { version: '1.38.2', date: '2026-12-08',
     items: [],
     fixes: ['Start a household works on a phone that first synced before 1.38: it now downloads your account once more instead of waiting for a download that never started.'] },

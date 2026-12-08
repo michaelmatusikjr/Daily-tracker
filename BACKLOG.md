@@ -25,12 +25,10 @@ Decisions (user):
 - **NEXT: stage 3 (family items), build split 3** = SYNC.md › Households › Build split item 3 (Sonnet build, Opus QA, `SCHEMA_VERSION` bump). Show the user 3 options first for any new screen (CLAUDE.md › New features).
 - **Stages:** (1) Settings cleanup – Done 1.36.0; (2a) foundation – Done 1.37.0; (2b) households, roles, invites, key sharing, owners viewing/editing members' profiles – Done 1.38.0; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
 
-### 150. Display name + handle (user, 2026-12-08)
+## Done
+
+### Release 1.39.0 – Done – #150 display name + handle (server 1.10.0)
 - **Ask:** the user wants to show as "MickMatus02", but usernames are lowercase by design (unique on the server; the sign-in name feeds key derivation). **User picked "Name + handle"** (of: server display case / only on own devices / name + handle).
 - **Decisions (user + main session):** a free display name (1–40 chars after trim, NFC, no control characters; not unique; empty clears it → falls back to the username). The lowercase username stays the sign-in handle, unchanged everywhere it's used for sign-in, salts, keys, rate limits and passkey `user.name`. Display name is cosmetic: changing it needs only the session (no password). Shown to household members, in household invites/joins, the owner's Friends list, Settings › Account and the profile menu, with the `@username` handle in small text under it where there's room. Plain text on the server (like the username), not end-to-end encrypted.
 - **Server 1.10.0:** migration `0008_display_name.sql` (`ALTER TABLE accounts ADD COLUMN display_name TEXT`). Households stage 4b's migration becomes 0009.
-
-## Done
-
-### Release 1.38.0 – Done – #149 build split 2 (households stage 2)
-- Settings › Household (layout A): start, invite link (member/owner), join for new and existing accounts, confirm/reject, roles, remove, leave, delete, members' "who can see". Owners open household profiles from the profile menu (header strip, Back to mine) and edit tasks/habits/logs. Sign-out warns about unsynced edits to others' profiles. Opus-built data layer, two Opus QA rounds; tests t95–t97. Release notes without a tour page, TOUR_KEEP = [].
+- **Built:** Settings › Account › Name; `@handle` with the name in People rows and in every identity/trust text (`withHandle`: confirm-join, Couldn't verify, inviter, header strip, who can see). Validation: 1–40 code points, a letter or digit, no blank look-alikes, ≤4 combining marks in a row; 30 changes/hour. Opus QA (one round). Tests t98, server display-name.test.mjs. Notes only (no tour page); TOUR_KEEP = 1.33.0, 1.31.0, 1.30.0, 1.29.0.
