@@ -472,6 +472,25 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
       const still = (await db.prepare('SELECT epoch FROM records WHERE account_id = ?1 AND rid = ?2').bind(hh.items_space, row.rid).first());
       assert(ko && kp && !ko.includes('roster/' + ghost) && !kp.includes('roster/' + ghost) && still?.epoch === hk - 1, 'a planted old-epoch roster row: not taken by O or P, not re-encrypted by compaction');
     }
+    // QA L2: an old-epoch roster row whose key is what the account already verified for that person IS taken, with the
+    // verified role (never raised by the row): P is a verified owner; the row claims 'member' with P's real key.
+    {
+      const pPub = (await db.prepare('SELECT pub FROM account_keys WHERE account_id = ?1').bind(pid_).first()).pub;
+      const t = Date.now() + 5000, dev = 'oldrosterdevoldrosterd';
+      const row = await H(O.p, `const kr = await C.loadKeyring('hk:' + a.hid); const ek = kr.epochs[a.e]; const k = 'roster/' + a.who; const rid = await C.ridOf(ek.macKey, k);
+        return { rid, blob: await C.encryptRecord(ek.encKey, rid, { k, v: { pub: a.pub, role: 'member', addedBy: a.who, addedAt: 1 }, t: a.t, dev: a.dev, sv: 18 }) };`, { hid: hh.id, e: hk - 1, who: pid_, pub: pPub, t, dev });
+      const { seq } = await db.prepare('SELECT seq FROM hh_spaces WHERE id = ?1').bind(hh.items_space).first();
+      await db.prepare('INSERT INTO records (account_id, rid, seq, t, dev, blob, epoch, writer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(hh.items_space, row.rid, seq + 1, t, dev, row.blob, hk - 1, mid).run();
+      await db.prepare('UPDATE hh_spaces SET seq = seq + 1 WHERE id = ?1').bind(hh.items_space).run();
+      await syncAll(O.p);
+      const taken = await O.p.evaluate(([sid, who]) => new Promise((res) => {
+        const r = indexedDB.open('dailyTracker-household', 1);
+        r.onsuccess = () => { const db2 = r.result; const g = db2.transaction('spaces', 'readonly').objectStore('spaces').get(sid); g.onsuccess = () => { db2.close(); const x = g.result?.recs?.['roster/' + who]; res(x ? { dev: x.dev, role: x.v?.role } : null); }; };
+        r.onerror = () => res(null);
+      }), [hh.items_space, pid_]);
+      assert(taken && taken.dev === dev && taken.role === 'owner', 'QA L2: an old-epoch roster row with the verified key is taken, keeping the verified role: ' + JSON.stringify(taken));
+      assert(!(await H(O.p, `return H.status();`)).unverified.length, 'and nobody becomes unverified');
+    }
     // A new device of M (after leaving the household): every epoch's rows and photos are readable (the owner's grant of
     // epoch 1 is opened with the key M's account verified while in the household).
     const M2 = await openApp(browser, {});
@@ -485,6 +504,23 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
     const ro = await H(M2.p, `const kr = await C.loadKeyring(a); return Object.entries(kr.epochs).map(([e, k]) => [Number(e), !!k.ro]);`, mid);
     const byOwner = (await db.prepare('SELECT epoch FROM key_grants WHERE keyring = ?1 AND grantee = ?1 AND sender = ?2').bind(mid, oid).all()).results.map((x) => x.epoch);
     assert(byOwner.length && ro.filter(([e]) => byOwner.includes(e)).every(([, r]) => r) && ro.filter(([e]) => !byOwner.includes(e)).every(([, r]) => !r), 'epochs from a former owner are kept read-only, self-made ones writable: ' + JSON.stringify(ro));
+    // QA M1: the read-only path also covers an epoch older than the own keyring's CURRENT one for an account that never left
+    // (no outEpoch): drop those epochs and the leaving epoch from this device, sync again: they come back read-only; the
+    // current epoch stays writable.
+    {
+      await H(M2.p, `const kr = await C.loadKeyring(a.mid); const epochs = Object.fromEntries(Object.entries(kr.epochs).filter(([e]) => Number(e) === 0));
+        await C.saveKeyring(a.mid, { ...kr, epochs });
+        S.hhInternals.patchState((x) => { const v = { ...x.hhTrust.v }; delete v.outEpoch; return { hhTrust: { ...x.hhTrust, v } }; });`, { mid, by: byOwner });
+      const rows0 = await H(M2.p, `const kr = await C.loadKeyring(a); return Object.keys(kr.epochs).map(Number);`, mid);
+      assert(!byOwner.some((e) => rows0.includes(e)) && !rows0.includes(acct.epoch), 'M1 setup: the epochs are gone from the device: ' + JSON.stringify(rows0));
+      await H(M2.p, `S.hhInternals.patchState({ full: true });`);
+      await syncAll(M2.p, M2.p);
+      const ro2 = await H(M2.p, `const kr = await C.loadKeyring(a); return Object.entries(kr.epochs).map(([e, k]) => [Number(e), !!k.ro]);`, mid);
+      assert(byOwner.every((e) => ro2.some(([x, r]) => x === e && r)), 'M1: older former-owner epochs are opened again, read-only, without outEpoch: ' + JSON.stringify(ro2));
+      assert(ro2.filter(([e]) => e >= acct.epoch).every(([, r]) => !r), 'M1: the current epoch is never read-only');
+      const d3 = await profData(M2.p, 'pm');
+      assert(d3?.tasks.find((t) => t.id === 'm2')?.title === 'owner at epoch 1', 'M1: the former owner\'s rows under that epoch are readable again');
+    }
     await M2.ctx.close();
   }
 

@@ -300,12 +300,15 @@ async function unwrapGrant(keys, g, senderPub) {
  * Store every grant to this account from a sender it trusts for that keyring (Stage 1 as built #17: storeKeyringEpoch for
  * each; the own keyring then pulls everything again). Returns the keyrings that got a new epoch.
  */
-async function receiveGrants(keys, trusted, grants = null) {
+async function receiveGrants(keys, trusted, grants = null, ownEpoch = null) {
   if (!keys?.priv || !keys.pub) return new Set();
   const me = keys.accountId;
   const list = grants || await myGrants();
   const seen = await seenPubs();
   const outEpoch = Number.isSafeInteger(trustRec()?.outEpoch) ? trustRec().outEpoch : -1;
+  // The own keyring's current epoch (the server's, when the caller knows it): a former owner's grant of an OLDER epoch is
+  // opened read-only even when this account never left (the rows that owner wrote under it stay readable); never the current one.
+  const curOwn = Math.max(Number.isSafeInteger(ownEpoch) ? ownEpoch : 0, ownEpochNow());
   const got = new Set();
   for (const g of list) {
     const kr = await C.loadKeyring(g.keyring);
@@ -314,7 +317,7 @@ async function receiveGrants(keys, trusted, grants = null) {
     let pub = null, readOnly = false;
     if (g.sender === me) pub = keys.pub;
     else if (senderOk(g.keyring, g.sender, trusted, me)) pub = trusted[g.sender].pub;
-    else if (g.keyring === me && seen[g.sender] && g.epoch <= outEpoch) { pub = seen[g.sender]; readOnly = true; } // a former owner's, read-only (Stage 2 as built #2)
+    else if (g.keyring === me && seen[g.sender] && (g.epoch <= outEpoch || g.epoch < curOwn)) { pub = seen[g.sender]; readOnly = true; } // a former owner's, read-only (Stage 2 as built #2)
     if (!pub || (have && readOnly)) continue;
     const es = await unwrapGrant(keys, g, pub);
     if (!es) { console.warn('Household: a key grant could not be opened'); continue; }
@@ -446,7 +449,7 @@ function validHh(kind, k, v) {
 async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 0) {
   const kr = await C.loadKeyring(keyring);
   const out = [];
-  let noKeys = 0, skipped = 0, maxSv = 0;
+  let noKeys = 0, skipped = 0, maxSv = 0, verified = null;
   for (const r of rows) {
     if (!r || typeof r.rid !== 'string' || typeof r.blob !== 'string' || r.private) continue;
     const e = Number.isSafeInteger(r.epoch) ? r.epoch : 0;
@@ -467,7 +470,19 @@ async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 
       if (!val.ok) { skipped++; continue; }
       v = val.v;
     } else if (!validHh(kind, rec.k, v0)) { skipped++; continue; }
-    else if (e < cur && /^(roster|inv)\//.test(rec.k) && !sameRec(known?.[rec.k], rec)) continue; // QA M3: see oldRowOk
+    else if (e < cur && /^(roster|inv)\//.test(rec.k) && !sameRec(known?.[rec.k], rec)) {
+      // QA M3: see sameRec. Exception (QA L2): a roster row of an older epoch whose key is exactly what this account already
+      // verified for that person (trust record or a key seen before) is taken, so rows that were never compacted don't leave
+      // the household "Couldn't verify" forever. Its role never goes up: the verified record's role wins (seen only: member).
+      const m = /^roster\/(.+)$/.exec(rec.k);
+      if (!m || !v0) continue;
+      verified ??= { trusted: trustRec()?.trusted || {}, seen: await seenPubs() };
+      const tv = verified.trusted[m[1]];
+      const vpub = tv?.pub || verified.seen[m[1]];
+      if (!vpub || v0.pub !== vpub) continue;
+      const vrole = tv && ROLES.has(tv.role) ? tv.role : 'member';
+      v = { ...v0, role: v0.role === vrole ? v0.role : vrole };
+    }
     out.push({ k: rec.k, v, t: rec.t, dev: rec.dev, w: typeof r.writer === 'string' ? r.writer : null, sv: Number.isInteger(rec.sv) ? rec.sv : SCHEMA_VERSION, epoch: e, rid: r.rid });
   }
   return { recs: out, noKeys, skipped, maxSv };
@@ -732,7 +747,7 @@ export async function beforeOwnPush(c) {
   if (!(await S.householdApi())) return c.epoch;
   const kr = await C.loadKeyring(c.keys.accountId);
   const missingOwn = c.epoch > 0 && !kr?.epochs?.[c.epoch];
-  if (missingOwn || I().readState().hh?.id) await receiveGrants(c.keys, await trustedNow(c.keys));
+  if (missingOwn || I().readState().hh?.id) await receiveGrants(c.keys, await trustedNow(c.keys), null, c.epoch);
   c.alive();
   if (!c.rotateDue) return c.epoch;
   return (await rotateOwn(c)) ?? c.epoch;

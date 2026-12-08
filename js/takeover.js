@@ -1,7 +1,7 @@
 // Full-screen takeover for the few moments that deserve it: finishing the day, a new personal
 // record, and "saved data couldn't be read". One at a time; a new one replaces the old.
-import { h, clearToast } from './ui.js';
-import { isStorageOk } from './store.js';
+import { h, clearToast, toast } from './ui.js';
+import { isStorageOk, getExternal } from './store.js';
 
 let current = null;
 
@@ -37,12 +37,19 @@ export function takeover({ emoji = '🎉', message, action, onAction, kind = 'ce
   const prevFocus = document.activeElement;
   const msgId = 'takeover-msg-' + Math.random().toString(36).slice(2, 7);
   const openedAt = Date.now();
+  const extKey = () => { const x = getExternal(); return x ? `${x.aid}/${x.pid}` : ''; };
+  const madeIn = extKey();
   let timer = null;
   let gone = false;
 
   const btn = action ? h('button.takeover-action.btn.primary', {
     type: 'button',
-    onclick: (e) => { e.stopPropagation(); remove(); onAction?.(); },
+    onclick: (e) => {
+      e.stopPropagation(); remove();
+      // An Undo belongs to the profile it was made in (households): not after another person's profile was opened or closed.
+      if (extKey() !== madeIn) { toast('That change can’t be undone from here any more.', { force: true }); return; }
+      onAction?.();
+    },
   }, action) : null;
   const card = h(`div.takeover-card${cls ? '.' + cls : ''}`, { tabindex: '-1' },
     art || h(`div.takeover-emoji${emoji === '🏆' ? '.shine' : ''}`, { 'aria-hidden': 'true' }, emoji),

@@ -713,6 +713,7 @@ async function importFile(input) {
 }
 
 async function resetAll() {
+  if (externalOpen()) { toast('Go back to your own profile to reset its data.', { force: true }); return; } // another person's profile is open
   const name = getActiveProfile().name;
   const where = isSynced(getActiveProfile().id) ? 'on this device and in your account (every signed-in device)' : 'on this device';
   if (!(await confirmDialog(`Reset ${name}’s data?`, `This deletes ${name}’s tasks, habits, workouts and journal ${where}. Other profiles are kept.`, { ok: 'Yes, continue', danger: true }))) return;
