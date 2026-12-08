@@ -48,3 +48,6 @@ js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62
 
 # Family items (#149 stage 3)
 js/family.js js/assignUi.js js/views/familyRows.js: t99 t96 t97 t3 t54
+
+# One profile per account (#151)
+js/combine.js js/combineUi.js: t100 t10 t39 t54 t62 t67 t92 t97 nullcheck

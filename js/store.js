@@ -6,7 +6,7 @@ import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '1.40.0';
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -257,7 +257,11 @@ const migrations = {
   // 18 → 19 (households stage 3): nothing in a profile changes; the number only makes older apps pause on family records
   // (`item/`, `done/`, `person/`, `fam/…`), which carry sv 19.
   18: (data) => data,
+  // 19 → 20 (#151 one profile per account): habits may carry `category`, journal notes may be up to 25 000 characters, a profile's
+  // meta record may be a merge marker. Nothing to convert; the bump makes older apps (which would drop or cut these) pause.
+  19: (data) => data,
 };
+export const JOURNAL_MAX = 25000;
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -509,6 +513,8 @@ function normHabit(hb, i) {
     // Offer a reading plan the first time this Bible-like habit is completed (#124); cleared after that. Optional, so no migration.
     ...(hb.planOffer === true && !normBible(hb.bible) ? { planOffer: true } : {}),
     archived: !!hb.archived,
+    // Category (#151, schema 20): like a task's. Absent when none, so a habit without one hashes as before.
+    ...(typeof hb.category === 'string' && hb.category ? { category: hb.category.slice(0, 40) } : {}),
     order: Number.isFinite(hb.order) ? hb.order : i,
     ...(Number.isFinite(hb.todayOrder) ? { todayOrder: hb.todayOrder } : {}),
     createdAt: isValidKey(hb.createdAt) ? hb.createdAt : todayKey(),
@@ -742,7 +748,7 @@ export function normalize(data) {
     for (const [k, v] of Object.entries(data.journal)) {
       if (!isValidKey(k) || !isObj(v)) continue;
       // Old entries may carry a `mood`: the mood options are gone (1.24.0); the note is what stays.
-      const note = str(v.note, 1000);
+      const note = str(v.note, JOURNAL_MAX); // 1 000 before schema 20 (#151: combined profiles' notes are put together)
       if (note) out.journal[k] = { note, ...(Number.isFinite(v.updatedAt) ? { updatedAt: v.updatedAt } : {}) };
     }
   }
@@ -810,7 +816,8 @@ let storageOk = true;
 // so a bug or corrupted value never silently overwrites their data.
 let loadFailure = null; // { raw, backupKey, error }
 // Profile index: { activeId, profiles, deleted: [ids], migratedLegacy: { profileId, hash, length, at } }
-let index = { activeId: null, profiles: [], deleted: [], migratedLegacy: null };
+// `retired` (#151): { [pid]: { into, at, id, gone? } } profiles combined into another one (never reused; `gone` = undone).
+let index = { activeId: null, profiles: [], deleted: [], migratedLegacy: null, retired: {} };
 const listeners = new Set();
 const saveErrorListeners = new Set();
 const saveOkListeners = new Set();
@@ -819,8 +826,12 @@ function lsGet(k) { return localStorage.getItem(k); }
 /** Erase this device: from now on nothing more is written (other windows and timers must not put erased data back). */
 let frozen = null; // 'own': this window is erasing (writes are dropped quietly); 'other': another window is (writes fail, so the save-error path shows)
 export const freezeStorage = (own = false) => { frozen = own ? 'own' : 'other'; };
+// #151: another window is combining these profiles (dailyTracker:combine): saves to them fail visibly until it has written.
+let frozenKeys = null;
+export const freezeProfiles = (pids) => { frozenKeys = pids && pids.length ? new Set(pids.map((id) => dataKey(id))) : null; };
 function lsSet(k, v) {
   if (frozen === 'own') return true;
+  if (frozenKeys && frozenKeys.has(k)) { storageOk = false; saveErrorListeners.forEach((l) => l(new Error('Combining profiles in another window'))); return false; }
   if (frozen === 'other') { storageOk = false; saveErrorListeners.forEach((l) => l(new Error('Erasing this device in another window'))); return false; }
   try {
     localStorage.setItem(k, v);
@@ -858,7 +869,24 @@ function readStoredIndex() {
     profiles: parsed.profiles.map(normProfileMeta).filter((p) => p && !seen.has(p.id) && seen.add(p.id)),
     deleted: Array.isArray(parsed.deleted) ? parsed.deleted.filter((x) => typeof x === 'string').slice(-200) : [],
     migratedLegacy: isObj(parsed.migratedLegacy) ? parsed.migratedLegacy : null,
+    retired: normRetired(parsed.retired),
   };
+}
+const PID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+function normRetired(r) {
+  const out = {};
+  if (!isObj(r)) return out;
+  for (const [pid, e] of Object.entries(r)) {
+    if (!PID_RE.test(pid) || !isObj(e) || !PID_RE.test(e.into) || e.into === pid || !Number.isFinite(e.at)) continue;
+    out[pid] = { into: e.into, at: e.at, id: typeof e.id === 'string' ? e.id.slice(0, 40) : '', ...(e.gone === true ? { gone: true } : {}) };
+  }
+  return out;
+}
+/** Union of two `retired` maps, the newer entry per pid winning (an Undo writes `gone` with a newer time). */
+function mergeRetired(a = {}, b = {}) {
+  const out = { ...b };
+  for (const [pid, e] of Object.entries(a)) if (!out[pid] || e.at >= out[pid].at) out[pid] = e;
+  return out;
 }
 
 /**
@@ -875,7 +903,7 @@ function mergeIndex(mine, stored) {
     if (!o || (p.updatedAt || 0) >= (o.updatedAt || 0)) byId.set(p.id, p);
   }
   const profiles = [...new Set(order)].filter((id) => !deleted.has(id)).map((id) => byId.get(id));
-  return { activeId: mine.activeId, profiles, deleted: [...deleted].slice(-200), migratedLegacy: mine.migratedLegacy || stored.migratedLegacy || null };
+  return { activeId: mine.activeId, profiles, deleted: [...deleted].slice(-200), migratedLegacy: mine.migratedLegacy || stored.migratedLegacy || null, retired: mergeRetired(mine.retired, stored.retired) };
 }
 
 function saveIndex() {
@@ -924,7 +952,7 @@ function recoverIndex() {
   // updatedAt -1 and recovered: any real copy of the profile (another tab, the account) wins, and the
   // placeholder meta is never uploaded (see sync.js diffProfile). An edit clears the mark.
   index = {
-    activeId: active || ids[0], deleted: [],
+    activeId: active || ids[0], deleted: [], retired: {},
     profiles: ids.map((id, i) => ({
       id,
       name: (typeof known[id] === 'string' && str(known[id], 40).trim()) || parsedName(id) || `Recovered profile ${i + 1}`,
@@ -951,7 +979,7 @@ function loadIndex() {
   const legacy = lsGet(LEGACY_KEY);
   const id = 'p' + uid();
   index = {
-    activeId: id, deleted: [],
+    activeId: id, deleted: [], retired: {},
     // A brand-new install gets a placeholder "Me": the first screen can offer signing in instead, and
     // then the untouched placeholder is dropped (removePlaceholderProfile). Any edit clears the mark.
     profiles: [{ id, name: 'Me', avatar: { type: 'emoji', emoji: '', color: PROFILE_COLORS[0] }, updatedAt: 0, ...(legacy ? { introPending: true } : { placeholder: true }) }],
@@ -1420,6 +1448,87 @@ export function reIdProfile(oldId, newId) {
   return true;
 }
 
+// ---------- One profile per account (#151, js/combine.js) ----------
+/** Live retired entries: { pid: { into, at, id } } (undone ones left out). */
+export function getRetired() { return Object.fromEntries(Object.entries(index.retired || {}).filter(([, e]) => !e.gone)); }
+/** The profile a retired pid ended up in (following chains), or null when pid isn't retired. */
+export function finalTarget(pid) {
+  const r = getRetired();
+  if (!r[pid]) return null;
+  let cur = pid;
+  const seen = new Set([pid]);
+  while (r[cur]) { cur = r[cur].into; if (seen.has(cur)) return null; seen.add(cur); }
+  return cur;
+}
+/** Pids retired into `target` (directly or through a chain). */
+export function retiredInto(target) { return Object.keys(getRetired()).filter((pid) => finalTarget(pid) === target); }
+/** Record (or with `gone`, undo) retired entries: { pid: { into, at, id, gone? } }. */
+export function setRetired(patch) {
+  index.retired = { ...(index.retired || {}), ...normRetired(patch) };
+  return saveIndex();
+}
+/** The raw stored data string of a profile (the active one as stored), or null. */
+export function rawProfileData(id) { try { return lsGet(dataKey(id)); } catch { return null; } }
+/** The profiles-index entry of a profile (a copy), or null. */
+export function profileMeta(id) { const p = index.profiles.find((x) => x.id === id); return p ? JSON.parse(JSON.stringify(p)) : null; }
+export const getActiveId = () => index.activeId;
+
+/**
+ * The local write of a combine (synchronous): the target's data (and, when given, its name/avatar), the sources removed from
+ * the index and from storage, `retired` recorded, the target made active. Returns false (nothing removed) when a write failed.
+ */
+export function commitCombine({ target, data, meta = null, sources, at, id }) {
+  const p = index.profiles.find((x) => x.id === target);
+  if (!p) return false;
+  const prev = JSON.parse(JSON.stringify(index));
+  if (!lsSet(dataKey(target), JSON.stringify(data))) return false;
+  if (meta) {
+    const next = normProfileMeta({ ...p, ...meta, id: target }, index.profiles.indexOf(p));
+    Object.assign(p, { name: next.name, avatar: next.avatar });
+  }
+  p.updatedAt = Date.now();
+  delete p.placeholder; delete p.recovered; delete p.introPending;
+  index.profiles = index.profiles.filter((x) => !sources.includes(x.id));
+  index.deleted = [...(index.deleted || []), ...sources];
+  index.retired = { ...(index.retired || {}), ...Object.fromEntries(sources.map((P) => [P, { into: target, at, id }])) };
+  index.activeId = target;
+  if (!saveIndex()) { index = prev; return false; }
+  for (const P of sources) {
+    for (const k of [dataKey(P), preMigKey(P), 'dailyTracker:ui:' + P, 'dailyTracker:bar:' + P]) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
+    pruneBackups(P, 0);
+  }
+  ext = null;
+  loadProfileData(target);
+  emit({ profileSwitched: true, combined: true });
+  return true;
+}
+
+/**
+ * Undo of a combine: every participant's raw data and index entry back as in the snapshot, the active profile too.
+ * `snap` = { profiles: [{ id, raw, meta }], order: [ids], activeId }. Returns whether it was written.
+ */
+export function restoreCombine(snap, at = Date.now()) {
+  for (const x of snap.profiles) if (x.raw !== null && !lsSet(dataKey(x.id), x.raw)) return false;
+  const ids = new Set(snap.profiles.map((x) => x.id));
+  const back = snap.profiles.map((x) => ({ ...x.meta, updatedAt: Date.now() }));
+  // Forget the restored ids in the stored tombstones too, or the merge in saveIndex() would drop them again.
+  index.deleted = (index.deleted || []).filter((x) => !ids.has(x));
+  const stored = readStoredIndex();
+  if (stored) { stored.deleted = stored.deleted.filter((x) => !ids.has(x)); lsSet(PROFILES_KEY, JSON.stringify({ version: 1, ...stored })); }
+  const others = index.profiles.filter((p) => !ids.has(p.id));
+  const order = snap.order.filter((id) => ids.has(id));
+  index.profiles = [...order.map((id) => back.find((m) => m.id === id)).filter(Boolean), ...others];
+  const r = { ...(index.retired || {}) };
+  for (const x of snap.profiles) if (r[x.id]) r[x.id] = { ...r[x.id], at: Math.max(at, r[x.id].at + 1), gone: true };
+  index.retired = r;
+  index.activeId = ids.has(snap.activeId) || others.some((p) => p.id === snap.activeId) ? snap.activeId : index.profiles[0].id;
+  if (!saveIndex()) return false;
+  ext = null;
+  loadProfileData(index.activeId);
+  emit({ profileSwitched: true, combined: true });
+  return true;
+}
+
 export function exportPayload() {
   return {
     app: 'daily-tracker', appVersion: APP_VERSION, format: 'profiles', exportedAt: new Date().toISOString(),
@@ -1480,6 +1589,7 @@ export function replaceAllProfiles({ activeId, profiles }, { deleteUnreadable = 
     profiles: [...profiles.map(({ id, name, avatar }) => ({ id, name, avatar, updatedAt: Date.now() })), ...keepUnreadable],
     deleted: [...(index.deleted || []), ...removed],
     migratedLegacy: index.migratedLegacy,
+    retired: index.retired || {},
   };
   lsSet(PROFILES_KEY, JSON.stringify({ version: 1, ...index })); // a full replace: don't merge the old list back in
   loadProfileData(activeId);

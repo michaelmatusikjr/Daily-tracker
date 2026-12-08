@@ -1,7 +1,7 @@
 // Journal entry sheet (the day's note) and the shared read-only entry body. The journal is just the journal:
 // the old mood picker is gone (1.24.0); "How did you sleep?" lives in js/sleep.js.
 import { h, openSheet } from './ui.js';
-import { getState } from './store.js';
+import { getState, JOURNAL_MAX } from './store.js';
 import { fmtDateLong } from './dates.js';
 import { saveJournal, deleteJournal } from './actions.js';
 import { blockedExternal } from './extGuard.js';
@@ -10,7 +10,7 @@ import { blockedExternal } from './extGuard.js';
 export function openJournalForm(k) {
   if (blockedExternal('The journal')) return;
   const existing = getState().journal[k] || null;
-  const note = h('textarea.input.journal-note', { rows: 6, maxlength: 1000, placeholder: 'A few words about the day…', 'aria-label': 'Journal note', autofocus: true }, existing?.note || '');
+  const note = h('textarea.input.journal-note', { rows: 6, maxlength: Math.min(JOURNAL_MAX, Math.max(1000, (existing?.note || '').length + 1000)), placeholder: 'A few words about the day…', 'aria-label': 'Journal note', autofocus: true }, existing?.note || '');
   const save = () => { sheet.close(); saveJournal(k, { note: note.value }); };
   const sheet = openSheet({
     title: `Journal · ${fmtDateLong(k)}`, cls: 'journal-sheet',

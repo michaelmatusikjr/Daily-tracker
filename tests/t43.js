@@ -270,11 +270,11 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
       assert(await row.locator('input[type=radio]').count() === 3 && await row.locator('input[value=keep]').isChecked(), 'P2 three options, default Keep on this device only: ' + (await row.locator('.picker-name').textContent()));
     }
     const labels = await P.p.locator('.picker-row').first().locator('.picker-opt').allTextContents();
-    assert(labels.join('|') === 'Sync to account|Keep on this device only|Delete from this device', 'P3 labels: ' + labels.join('|'));
+    assert(labels.join('|') === 'Combine into Mick|Keep on this device only|Delete from this device', 'P3 labels (#151: the account has one profile → combine into it): ' + labels.join('|'));
     const box = await P.p.locator('.sheet-root.open .sheet').boundingBox();
     const over = await P.p.evaluate(() => { const b = document.querySelector('.sheet-root.open .sheet-body'); return b.scrollWidth - b.clientWidth; });
     assert(box.x >= 0 && box.x + box.width <= 390 && over <= 0, 'P4 fits 390 px without horizontal overflow');
-    await P.p.locator('.picker-row', { hasText: 'Syncer' }).locator('input[value=sync]').check();
+    await P.p.locator('.picker-row', { hasText: 'Syncer' }).locator('input[value=combine]').check();
     await P.p.locator('.picker-row', { hasText: 'Doomed' }).locator('input[value=delete]').check();
     await clickSheet(P.p, 'Done');
     await P.p.waitForTimeout(300);
@@ -291,14 +291,16 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     const pp = await profiles(P.p);
     assert(!pp.some((x) => x.id === 'd1') && !(await P.p.evaluate(() => localStorage.getItem('dailyTracker:data:d1'))), 'P8 Doomed is deleted (index and data)');
     assert(pp.some((x) => x.id === 'k1') && pp.some((x) => x.id === 's1') && pp.some((x) => x.id === 'pm'), 'P9 the others stay');
-    await waitFor(async () => (await syncSt(P.p)).synced.includes('s1'), 10000);
+    await waitFor(async () => (await sheetTitle(P.p)) === 'Combine profiles', 8000);
+    assert(await sheetTitle(P.p) === 'Combine profiles', 'P10 "Combine into Mick" opens the combine sheet afterwards');
+    await P.p.click('.sheet-root.open .sheet-foot button:has-text("Cancel")'); await P.p.waitForTimeout(300);
     const st = await syncSt(P.p);
-    assert(st.synced.includes('s1') && !st.synced.includes('k1') && !st.synced.includes('d1'), 'P10 Syncer syncs, Keeper stays device-only, Doomed was never synced');
+    assert(!st.synced.includes('s1') && !st.synced.includes('k1') && !st.synced.includes('d1'), 'P10b nothing else is synced before combining; Doomed was never synced');
     assert(!st.deletes?.d1 && !Object.keys(st.deletes || {}).includes('d1'), 'P11 deleting a device-only profile doesn’t tombstone anything in the account');
     assert(await P.p.locator('.sheet-root.open').count() === 0, 'P12 picker closed');
     await go(P.p, '#today');
     await P.p.click('.avatar-btn'); await P.p.waitForTimeout(300);
-    assert(await P.p.locator('.profile-list li.device-only').count() === 1 && /Keeper/.test(await P.p.locator('.profile-list li.device-only').textContent()), 'P13 only Keeper is marked "On this device only"');
+    assert(await P.p.locator('.profile-list li.device-only').count() === 2 && !/Mick/.test(await P.p.locator('.profile-list li.device-only').allTextContents().then((x) => x.join())), 'P13 Keeper and Syncer are marked "On this device only", Mick isn\'t');
     await P.p.keyboard.press('Escape');
     await P.ctx.close();
   }
@@ -341,10 +343,8 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await signInSheet(Q3.p, 'family');
     await waitFor(async () => (await sheetTitle(Q3.p)) === 'Sync this device’s profiles?', 15000);
     assert(!(await Q3.p.locator('.picker-rename').isVisible()), 'C1 no rename field while on Keep');
-    await Q3.p.click('.picker-row input[value=sync]');
-    assert(await Q3.p.locator('.picker-rename').isVisible() && /already has “Mick”/.test(await Q3.p.locator('.picker-rename .field-hint').textContent()), 'C2 choosing Sync on a clashing name asks for a new name');
-    await Q3.p.click('.picker-row input[value=delete]');
-    assert(!(await Q3.p.locator('.picker-rename').isVisible()), 'C3 no rename needed for Delete');
+    await Q3.p.click('.picker-row input[value=combine]');
+    assert(!(await Q3.p.locator('.picker-rename').isVisible()), 'C2 combining into the account\'s “Mick” needs no rename (#151: no second synced profile)');
     await Q3.ctx.close();
   }
 

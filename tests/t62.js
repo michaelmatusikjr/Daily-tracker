@@ -22,7 +22,7 @@ const count = (p, sel) => p.locator(sel).count();
     assert((await p.textContent('.page-title')) === 'Settings' && /Back to Today/.test(await p.getAttribute('.head-back', 'aria-label')), 'A4 home title and back to Today');
     await shot(p, 'r4-settings-home');
     await p.click('#set-home-account'); await p.waitForTimeout(500);
-    assert((await p.evaluate(() => location.hash)) === '#settings/account' && await count(p, '#prof-add') === 1, 'A2b the avatar card opens Account & sync, with the profiles');
+    assert((await p.evaluate(() => location.hash)) === '#settings/account' && await count(p, '.acct-prof') >= 1, 'A2b the avatar card opens Account & sync, with the profiles');
     await p.click('.head-back'); await p.waitForTimeout(500);
     await p.click('.set-cat[data-cat="reminders"]'); await p.waitForTimeout(500);
     assert((await p.evaluate(() => location.hash)) === '#settings/reminders' && (await p.textContent('.page-title')) === 'Reminders', 'A5 a category opens its page');
@@ -30,7 +30,7 @@ const count = (p, sel) => p.locator(sel).count();
     await p.click('.head-back'); await p.waitForTimeout(500);
     assert((await p.evaluate(() => location.hash)) === '#settings' && await count(p, '.set-home') === 1, 'A7 back returns to the list');
     // where things live
-    const where = { general: ['.swatches[aria-label="Accent color"]', '#set-install', '#whatsnew-open'], today: ['.swipe-mock', '#set-habit-warn', 'input[aria-label="New category name"]'], weather: ['.segmented[aria-label="Temperature unit"]'], workouts: ['.segmented[aria-label="Weight unit"]', '#wh-block', '#rec-strength'], data: ['#set-storage', 'button:has-text("Export JSON")'], advanced: ['details.push-advanced', '#own-server-open'], account: ['.acct-block', '.acct-prof', '#prof-add'], journal: ['button.switch[aria-label="Track my sleep"]'] };
+    const where = { general: ['.swatches[aria-label="Accent color"]', '#set-install', '#whatsnew-open'], today: ['.swipe-mock', '#set-habit-warn', 'input[aria-label="New category name"]'], weather: ['.segmented[aria-label="Temperature unit"]'], workouts: ['.segmented[aria-label="Weight unit"]', '#wh-block', '#rec-strength'], data: ['#set-storage', 'button:has-text("Export JSON")'], advanced: ['details.push-advanced', '#own-server-open'], account: ['.acct-block', '.acct-prof'], journal: ['button.switch[aria-label="Track my sleep"]'] };
     for (const [c, sels] of Object.entries(where)) {
       await go(p, '#settings/' + c);
       for (const s of sels) assert(await count(p, s) >= 1, `B1 ${c} page has ${s}`);

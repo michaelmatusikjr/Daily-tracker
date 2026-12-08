@@ -531,6 +531,34 @@ function scheduleFor(orig, ui) {
 }
 
 /** opts.family: the family entry being edited (households stage 3; `habit` is then its fields). Owners get "Assign to". */
+/** Category chips (None, each category, + New) for the habit form (#151: habits have categories, like tasks). */
+function categoryChips(initial) {
+  let category = initial && getState().categories.some((c) => c.id === initial) ? initial : null;
+  const wrap = h('div.chips.habit-cats', { role: 'radiogroup', 'aria-label': 'Category' });
+  function render() {
+    const mk = (id, name, color) => h('button.chip', {
+      type: 'button', role: 'radio', 'aria-checked': String(category === id), style: color ? { '--c': color } : null,
+      onclick: () => { category = id; render(); },
+    }, color ? h('span.dot', { style: { background: color } }) : null, name);
+    wrap.replaceChildren(mk(null, 'None', null), ...getState().categories.map((c) => mk(c.id, c.name, c.color)),
+      h('button.chip.add', { type: 'button', onclick: add, 'aria-label': 'New category' }, icon('plus', { size: 14 }), 'New'));
+  }
+  function add() {
+    const inp = h('input.input.cat-new', { type: 'text', maxlength: 40, placeholder: 'Category name', 'aria-label': 'New category name' });
+    let finished = false;
+    const commit = () => { if (finished) return; finished = true; const v = inp.value.trim(); if (v) category = ensureCategory(v); render(); };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finished = true; render(); }
+    });
+    inp.addEventListener('blur', commit);
+    wrap.lastElementChild.replaceWith(inp);
+    inp.focus();
+  }
+  render();
+  return { el: wrap, value: () => category };
+}
+
 export function openHabitForm(habit, opts = {}) {
   const isNew = !habit;
   const d = habit ? JSON.parse(JSON.stringify(habit)) : {
@@ -723,11 +751,13 @@ export function openHabitForm(habit, opts = {}) {
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode } : null });
+  const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
     h('div.habit-name-row', preview, field('Name', name)),
     bibleField,
     groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), h('div.icon-adjust-row', adjustBtn, imageToggle), imgRow, imagePanel)),
     groupField('Color', colors),
+    cats ? groupField('Category', cats.el) : null,
     schedField,
     goalField,
     completeByField,
@@ -750,6 +780,7 @@ export function openHabitForm(habit, opts = {}) {
       // undefined = follow the profile default, 0 = none, else minutes (only with a target).
       warn: d.target && warn.value !== 'default' ? (warn.value === 'none' ? 0 : Number(warn.value)) : undefined,
       reminder: null, // habits no longer have a time-of-day reminder (only the "N minutes left" warning)
+      category: cats ? cats.value() || undefined : undefined,
     };
     if (d.target && (d.goal.type === 'count' || d.goal.type === 'none') && countN() > 1 && eachBox.checked && d.targets?.length) {
       const ts = d.targets.slice(0, countN()); // the target went down: the extra times are dropped now

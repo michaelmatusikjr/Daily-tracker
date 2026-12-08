@@ -1,7 +1,7 @@
 import { appHeader } from '../header.js';
 import { h, segmented, toast, confirmDialog, iconBtn, choose, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
-import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, getProfiles, addProfile, replaceAllProfiles, unreadableProfiles, mutateProfileData, uid } from '../store.js';
+import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, mutateProfileData } from '../store.js';
 import { pruneWeatherCache } from '../weather.js';
 import { ctx } from '../ctx.js';
 import { ACCENTS } from '../theme.js';
@@ -31,7 +31,8 @@ import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
-import { hasAccount, isSynced, syncedIds, forgetKept, syncState, syncStatus, accountsAvailable } from '../sync.js';
+import { snapshotRow } from '../combineUi.js';
+import { hasAccount, isSynced, forgetKept, syncState, syncStatus, accountsAvailable } from '../sync.js';
 import { profileUsage, fmtBytes, storageMessage, exportSize, exportFiles, importFiles, deleteFiles, deleteProfileFiles, reIdPhotos } from '../attachments.js';
 
 /** The free colour picker next to the ready-made swatches: previews live, saves only on Done (#81), Cancel restores. */
@@ -227,12 +228,12 @@ function secToday() {
       td.on ? row('Anytime reminder time', 'When Anytime tasks remind you on their day.', anyTime) : null,
       infoRow('Habit warning', infoBtn('Habit warning', ['For a habit with a “complete by” time, you get a heads-up this long before the time if it isn’t done yet, for example “10 minutes left”.', 'Each habit can change or turn off its own warning.']),
         'For habits with a “complete by” time: “N minutes left” if it isn’t done yet. Each habit can change or turn off its own.', warnSel)),
-    group('Task categories',
+    group('Categories',
       h('ul.cat-list', st.categories.map((c) => h('li.cat-item',
         h('span.dot', { style: { background: c.color } }), h('span.cat-name', c.name),
         iconBtn('trash', `Delete category ${c.name}`, async () => {
-          if (!(await confirmDialog('Delete category?', `Tasks in “${c.name}” will keep existing without a category.`, { ok: 'Delete', danger: true }))) return;
-          update((s) => { s.categories = s.categories.filter((x) => x.id !== c.id); s.tasks.forEach((t) => { if (t.category === c.id) t.category = null; }); });
+          if (!(await confirmDialog('Delete category?', `Tasks and habits in “${c.name}” will keep existing without a category.`, { ok: 'Delete', danger: true }))) return;
+          update((s) => { s.categories = s.categories.filter((x) => x.id !== c.id); s.tasks.forEach((t) => { if (t.category === c.id) t.category = null; }); s.habits.forEach((x) => { if (x.category === c.id) delete x.category; }); });
         })))),
       h('form.inline-form', {
         onsubmit: (e) => {
@@ -476,6 +477,7 @@ function secData() {
         h('button.btn.secondary', { type: 'button', onclick: () => exportData(includePhotos) }, icon('download', { size: 18 }), 'Export JSON'),
         h('button.btn.secondary', { type: 'button', onclick: () => fileInput.click() }, icon('upload', { size: 18 }), 'Import JSON'),
         fileInput),
+      snapshotRow(),
       h('div.set-actions',
         h('button.btn.danger-ghost.wrap', { type: 'button', onclick: resetAll }, icon('trash', { size: 18 }), `Reset ${profile.name}’s data`))),
   ];
@@ -592,7 +594,7 @@ function includePhotosRow() {
   return h('label.set-check', box, ' Include photos in the backup', size);
 }
 
-async function exportData(withPhotos = true) {
+export async function exportData(withPhotos = true) {
   try {
     const payload = exportPayload();
     if (withPhotos) {
@@ -644,69 +646,45 @@ async function importFile(input) {
       catch (e) { toast(`Backup imported, but photos couldn’t be restored: ${e.message}`, { force: true, duration: 7000 }); }
     };
     const counts = (d) => `${d.tasks.length} tasks, ${d.habits.length} habits and ${d.workouts.length} workouts`;
-    if (parsed.kind === 'multi') {
-      const names = parsed.profiles.map((p) => p.name).join(', ');
-      // Signed in: synced profiles stay as they are (an import never replaces account data). An
-      // imported profile with a synced profile's id is added beside it as a device-only copy (new id);
-      // the rest replace this device's other profiles and are device-only.
-      const inAccount = hasAccount();
-      const syncedNow = new Set(inAccount ? syncedIds() : []);
-      const copies = parsed.profiles.filter((p) => syncedNow.has(p.id));
-      const copyNote = copies.length
-        ? ` ${copies.map((p) => p.name).join(', ')} ${copies.length === 1 ? 'is' : 'are'} also synced in your account: the account’s version${copies.length === 1 ? '' : 's'} stay${copies.length === 1 ? 's' : ''} unchanged, and the backup’s cop${copies.length === 1 ? 'y is' : 'ies are'} added as separate “On this device only” profile${copies.length === 1 ? '' : 's'}.`
-        : '';
-      const ok = await confirmDialog(inAccount ? 'Replace this device’s profiles?' : 'Replace everything?',
-        `This backup has ${parsed.profiles.length} profile${parsed.profiles.length === 1 ? '' : 's'} (${names}). ${inAccount ? 'It will replace the profiles on this device that aren’t in your account. Profiles in your account stay in the account.' : 'It will replace all profiles and data on this device.'}${copyNote}`, { ok: 'Replace all', danger: true });
-      if (!ok) return;
-      for (const p of copies) {
-        const nid = 'p' + uid();
-        idMap.set(p.id, nid);
-        if (parsed.activeId === p.id) parsed.activeId = nid;
-        p.id = nid;
-      }
-      // Profiles on this device that can't be read are never removed without a separate, explicit yes.
-      const stuck = unreadableProfiles(parsed.profiles.map((p) => p.id));
-      let deleteUnreadable = false;
-      if (stuck.length) {
-        const c = await choose('Keep unreadable profiles?',
-          `${stuck.map((p) => p.name).join(', ')} can’t be read on this device (a backup copy is kept). Keep ${stuck.length === 1 ? 'it' : 'them'} next to the imported profiles?`, [
-            { value: 'keep', label: 'Keep (recommended)', style: 'primary' },
-            { value: 'delete', label: 'Delete permanently', style: 'danger' },
-            { value: null, label: 'Cancel import', style: 'ghost' },
-          ]);
-        if (!c) return;
-        deleteUnreadable = c === 'delete';
-      }
-      parsed.profiles.forEach((p) => { if (p.data) p.data.settings.onboarded = true; });
-      if (!replaceAllProfiles(parsed, { deleteUnreadable, keepIds: inAccount ? syncedIds() : [] })) { toast('Couldn’t import – this device’s storage is full', { force: true, action: 'Storage', onAction: goToStorage }); return; }
-      await forgetKept(parsed.profiles.map((p) => p.id)).catch(() => {});
-      toast('Backup imported');
-      const ids = new Set(getProfiles().map((p) => p.id));
-      await restorePhotos((pid) => (ids.has(pid) ? pid : getActiveProfile().id));
-      return;
-    }
-    // Older single-profile backup: replace the current profile or add it as a new one.
-    const data = parsed.data;
-    data.settings.onboarded = true;
+    // #151 one profile per account: an import never creates a profile. It is added to the current profile (combined like
+    // profiles are: matched by id, so the same backup twice adds nothing) or replaces its data.
     const profile = getActiveProfile();
-    const choice = await choose('Import backup', `This backup has ${counts(data)}.${isSynced(profile.id) ? ` Replacing ${profile.name}’s data also changes it in your account.` : ''}`, [
-      { value: 'add', label: 'Add as new profile', style: 'primary' },
+    const T = profile.id;
+    const list = parsed.kind === 'multi'
+      ? parsed.profiles.filter((p) => !p.unreadable).map((p) => ({ pid: p.id, meta: { name: p.name, avatar: p.avatar }, data: p.data }))
+      : [{ pid: 'import', meta: { name: 'Imported', avatar: profile.avatar }, data: parsed.data }];
+    const unreadable = parsed.kind === 'multi' ? parsed.profiles.filter((p) => p.unreadable).map((p) => p.name) : [];
+    if (!list.length) { toast('That backup’s data can’t be read.', { force: true }); return; }
+    const total = { tasks: [], habits: [], workouts: [] };
+    for (const x of list) { total.tasks.push(...x.data.tasks); total.habits.push(...x.data.habits); total.workouts.push(...x.data.workouts); }
+    const names = parsed.kind === 'multi' ? ` (${list.map((x) => x.meta.name).join(', ')})` : '';
+    const choice = await choose('Import backup', `This backup has ${counts(total)}${names}. Add it to ${profile.name} (${profile.name}’s settings are kept; what’s already here isn’t added twice), or replace ${profile.name}’s data.${isSynced(T) ? ` Either way it also changes ${profile.name} in your account.` : ''}${unreadable.length ? ` ${unreadable.join(', ')} can’t be read and is left out.` : ''}`, [
+      { value: 'add', label: `Add to ${profile.name}`, style: 'primary' },
       { value: 'replace', label: `Replace ${profile.name}’s data`, style: 'danger' },
       { value: null, label: 'Cancel', style: 'ghost' },
     ]);
-    if (choice === 'replace') {
-      // Same as "add": fresh photo ids, so this profile never shares files with another one.
-      if (Array.isArray(raw?.attachments)) raw.attachments = reIdPhotos(data, raw.attachments);
-      if (!replaceState(data)) { toast('Go back to your own profile to import a backup.', { force: true }); return; }
-      forgetKept([profile.id]).catch(() => {}); toast('Backup imported'); await restorePhotos(() => getActiveProfile().id);
-    }
+    if (!choice) return;
+    const { planCombine } = await import('../combine.js');
+    const cur = getState();
+    const stripped = (d) => ({ ...d, settings: { ...d.settings, onboarded: true } });
+    let next;
     if (choice === 'add') {
-      // New ids for the photos, so the copy never shares files with an existing profile.
-      if (Array.isArray(raw?.attachments)) raw.attachments = reIdPhotos(data, raw.attachments);
-      const newId = addProfile({ name: 'Imported', data });
-      if (newId) { toast('Backup added as profile “Imported” – rename it from the profile menu'); await restorePhotos(() => (typeof newId === 'string' ? newId : getActiveProfile().id)); }
-      else toast('Couldn’t import – this device’s storage is full', { force: true, action: 'Storage', onAction: goToStorage });
+      // Backup profiles in the order of the file; T's own pid (or one combined into T) matches T's items by id.
+      // (planCombine maps a profile retired into T exactly as the combine did, so its items are found again.)
+      next = planCombine({ target: { pid: T, meta: { name: profile.name, avatar: profile.avatar }, data: cur }, sources: list, settingsFrom: T, notifications: !!cur.settings.notifications, id: 'import', at: 0 }).data;
+    } else {
+      const [first, ...rest] = list;
+      next = rest.length ? planCombine({ target: { ...first, data: stripped(first.data) }, sources: rest, settingsFrom: first.pid, notifications: !!cur.settings.notifications, id: 'import', at: 0 }).data : stripped(first.data);
+      next.settings.notifications = !!cur.settings.notifications;
     }
+    next.settings.onboarded = true;
+    // Photos: fresh ids for the tasks this import adds (never sharing files with another profile).
+    const have = new Set(choice === 'add' ? cur.tasks.map((t) => t.id) : []);
+    if (Array.isArray(raw?.attachments)) raw.attachments = reIdPhotos({ tasks: next.tasks.filter((t) => !have.has(t.id)) }, raw.attachments);
+    if (!replaceState(next)) { toast('Go back to your own profile to import a backup.', { force: true }); return; }
+    forgetKept([T]).catch(() => {});
+    toast(choice === 'add' ? `Backup added to ${profile.name}` : 'Backup imported');
+    await restorePhotos(() => getActiveProfile().id);
   } catch (e) {
     toast(e instanceof SyntaxError ? 'That file is not valid JSON' : (e.message || 'Import failed'), { duration: 6000 });
   }

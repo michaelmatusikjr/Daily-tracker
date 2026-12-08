@@ -42,6 +42,9 @@ import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable } from './sync.js';
 import { refreshWeather } from './weather.js';
+import { readCombine, resumeCombine, onCombineStorage, mergedId } from './combine.js';
+import { finalTarget, getRetired } from './store.js';
+import { initCombineUi } from './combineUi.js';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: 'today' },
@@ -92,6 +95,12 @@ function openDeepLink(hash = location.hash) {
   closeAllSheets();
   let kind, pid, id, date;
   try { [, kind, pid, id, date] = m.map((x) => decodeURIComponent(x)); } catch { m && (m.length = 0); }
+  // #151: a profile combined into another one: its target, with the item's mapped id (a journal link: the date only).
+  if (m && !getProfiles().some((p) => p.id === pid) && finalTarget(pid)) {
+    const to = finalTarget(pid);
+    if (kind !== 'journal') { let cur = pid; while (cur !== to && getRetired()[cur]) { id = mergedId(cur, kind, id); cur = getRetired()[cur].into; } }
+    pid = to;
+  }
   const profile = m && getProfiles().find((p) => p.id === pid);
   const data = profile && readProfileState(pid);
   const exists = data && (kind === 'journal' ? true : kind === 'task' ? data.tasks.some((t) => t.id === id) : data.habits.some((x) => x.id === id));
@@ -354,6 +363,13 @@ function init() {
   const hhInvite = HH.inviteFromLocation(); // "#hh=…" (a household invite) is read and removed from the address too
   const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
   load();
+  // #151: a combine a reload interrupted is finished first (sync and photos wait for it: combineGate).
+  const pendingCombine = readCombine();
+  if (pendingCombine && (pendingCombine.step === 'snapped' || pendingCombine.step === 'written')) {
+    const veil = pendingCombine.step === 'snapped' ? h('div.combine-veil', { role: 'status' }, h('p', 'Finishing combining your profiles…')) : null;
+    if (veil) document.body.append(veil);
+    resumeCombine().catch((e) => console.warn('Combine:', e?.message || e)).finally(() => { veil?.remove(); render(); syncTheme(); });
+  } else if (pendingCombine && pendingCombine.step === 'started') resumeCombine().catch(() => {});
   applyTheme(getState().settings);
   buildNav();
   document.body.append(fab);
@@ -371,7 +387,7 @@ function init() {
     if (sNow !== lastSettingsSig) { applyTheme(st.settings); lastSettingsSig = sNow; }
     if (info.profileSwitched) {
       // Fresh view state for the other person.
-      closeAllSheets();
+      if (!info.combined) closeAllSheets(); // the combine sheet stays open on its Done step
       Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsSection: 'overview', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
@@ -471,6 +487,7 @@ function init() {
     else if (m && !(Date.now() - Number(m.split(':')[1]) < 120000)) localStorage.removeItem(ERASING); // a stale start marker
   } catch { /* ignore */ }
   window.addEventListener('storage', (e) => {
+    onCombineStorage(e); // #151: another window is combining: writes to those profiles wait
     const r = handleStorageEvent(e);
     if (!r) return;
     if (r.deletedElsewhere) {
@@ -534,6 +551,7 @@ function init() {
   registerSW();
   initPush();
   initSync();
+  initCombineUi();
   // A signed-in, unswitched account gets its Security update once per start; requests to approve a new device (#138).
   setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
   if (accountsAvailable()) initApprovals();

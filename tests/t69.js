@@ -156,7 +156,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     data.version = 11;
     const { ctx, p } = await open(browser, { data });
     let s = await stored(p);
-    assert(s.version === 19 && JSON.stringify(s.bible.hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F1 a ticked old passage ticks all its chapters: ' + JSON.stringify(s.bible.hb));
+    assert(s.version === 20 && JSON.stringify(s.bible.hb[1]) === '["2026-11-02","2026-11-02","2026-11-02"]', 'F1 a ticked old passage ticks all its chapters: ' + JSON.stringify(s.bible.hb));
     assert(!s.bible.hb[3] && JSON.stringify(s.bibleRuns.hn.r0[5]) === '{"legacy":["2026-11-03"]}', 'F2 unticked stays unticked (dropped); a habit with no plan keeps its per-passage ticks marked as such (1.26.0: as ended run r0)');
     assert(s.logs.hb['2026-11-02'] === 1, 'F3 the log is kept');
     const idem = await p.evaluate(async () => { const S = await import('./js/store.js'); const st = JSON.parse(JSON.stringify(S.getState())); return [JSON.stringify(S.normalize(st).bible), JSON.stringify(S.normalize(S.normalize(st)).bible)]; });

@@ -18,7 +18,9 @@ import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
   readPreMigration, clearPreMigration, migrateExercise, normalizers, normWorkoutLines, normSleepEntry, normBibleDay, RUN_RE, hashStr, hashOf, uid, ensureStored, readProfileState, mutateProfileData,
+  switchProfile, setRetired, getRetired,
 } from './store.js';
+import * as CB from './combine.js';
 import { PLAN_DAYS } from './bibleLogic.js';
 import { isValidKey } from './dates.js';
 import * as C from './syncCrypto.js';
@@ -40,6 +42,8 @@ export const DEVICE_ONLY_SETTINGS = new Set(['notifications', 'onboarded']);
 export const ACCT_REGISTER_KEY = 'acct/registerKey';
 // Households: the public keys this account's devices verified (an account-private record, js/household.js).
 export const ACCT_HH_TRUST = 'acct/hh/trust';
+// One profile per account (#151): a combine in progress on one of this account's devices (account-private).
+export const ACCT_COMBINE = 'acct/combine';
 
 // ---------- persisted state (localStorage, shared by tabs) ----------
 // { dev, accountId, username, token, sessionId, serverUrl, synced: [pid], cursor, full, fresh: {pid: 1},
@@ -255,7 +259,9 @@ export function validateValue(p, v, sv) {
     switch (p.kind) {
       case 'meta': {
         if (!isObj(v) || typeof v.name !== 'string' || !v.name.trim()) return { ok: false };
-        return { ok: true, v: { name: v.name.trim().slice(0, 40), avatar: normalizers.avatar(v.avatar) } }; // an older record's `order` is ignored
+        // A merge marker (#151) is kept only when it is valid as a whole; otherwise the record is an ordinary meta.
+        const mg = validMarker(v.merged, p.pid);
+        return { ok: true, v: { name: v.name.trim().slice(0, 40), avatar: normalizers.avatar(v.avatar), ...(mg ? { merged: mg } : {}) } }; // an older record's `order` is ignored
       }
       case 'task': case 'habit': case 'ex': case 'wo': {
         if (!isObj(v) || v.id !== p.id) return { ok: false };
@@ -299,6 +305,19 @@ export function validateValue(p, v, sv) {
       default: return { ok: false };
     }
   } catch { return { ok: false }; }
+}
+
+const PID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+/** A merge marker's `merged` (SYNC.md › One profile per account), or null when anything in it is off. */
+export function validMarker(m, pid) {
+  if (!isObj(m) || !PID_RE.test(m.into) || m.into === pid || typeof m.id !== 'string' || m.id.length > 40 || !Number.isFinite(m.at)) return null;
+  if (typeof m.label !== 'string' || !m.label.trim() || m.label.length > 60) return null;
+  if (m.cat !== null && !(typeof m.cat === 'string' && PID_RE.test(m.cat))) return null;
+  if (!Number.isFinite(m.orderOff) || !Number.isFinite(m.todayOff)) return null;
+  const okMap = (o, val) => isObj(o) && Object.keys(o).length <= 500 && Object.entries(o).every(([k, v]) => PID_RE.test(k) && val(v));
+  if (!okMap(m.cats, (v) => typeof v === 'string' && PID_RE.test(v))) return null;
+  if (!okMap(m.exNames, (v) => typeof v === 'string' && v.trim() && v.length <= 60)) return null;
+  return { into: m.into, id: m.id, at: m.at, label: m.label, cat: m.cat, cats: { ...m.cats }, exNames: { ...m.exNames }, orderOff: m.orderOff, todayOff: m.todayOff };
 }
 
 /** A fresh base for a profile rebuilt from the account: no example categories, onboarded. */
@@ -543,6 +562,7 @@ async function cycle() {
   if (!keys) { if (!s.locked) patchState({ locked: true }); changed(); return false; }
   // A Security update is being decided right after signing in, or an empty-account restart's answer was lost: wait.
   if (holdForUpdate) return false;
+  if (CB.combineGate()) return false; // #151: a combine is being written (this tab or another): nothing may sync meanwhile
   if (restartInFlight) return false; // this device's restart is being sent: nothing may push or decide it meanwhile
   if (keys.rekey) { await resolveRekey().catch(() => {}); return false; }
   const dev = deviceId();
@@ -649,9 +669,11 @@ async function runCycle(my, token, keys, dev) {
     // A full pull that passed over rows of an epoch this device doesn't hold yet (QA M3) is not complete: nothing is
     // built or replaced from it and `full` stays set (receiving the epoch pulls everything again: storeKeyringEpoch).
     const res = applyIncoming(incoming, full && !incoming.noKeys, dev, shadows, appliedOther);
+    const retired = retireMerged(res, incoming, shadows, dev, appliedOther); // #151: merged-away profiles go into their target
     reassertPassed(incoming, shadows, res, dev);
     applyAcct(incoming);
     applyHhTrust(incoming);
+    if (incoming.combine) patchState({ combineSeen: incoming.combine });
     // Records that couldn't be read or validated: what they refer to (e.g. photos) is unknown, so
     // photo clean-up in the account waits until a full pull reads everything (SYNC.md › Phase 2).
     if (incoming.skipped) patchState({ skipped: true });
@@ -666,6 +688,7 @@ async function runCycle(my, token, keys, dev) {
     for (const pid of res.dropped) await dropShadow(pid);
     for (const pid of res.dirty) await saveShadow(pid, shadows.get(pid));
     for (const pid of res.keptGone) await dropKept(pid);
+    for (const [, T, photos] of retired.photos) if (photos.size) await movePhotos(photos, T);
     checkAlive(my, token);
     // The cursor only moves on when everything that arrived was stored.
     if (res.cursorOk) {
@@ -701,6 +724,8 @@ async function resumeKept(my, token) {
   const s = readState();
   const acc = s.accountId;
   const kept = s.kept || {}, kd = s.keptDeletes || {};
+  // #151: merge markers kept from another account are dropped (that account keeps the profiles; combining again there is idempotent).
+  if (acc && Object.values(s.retiredOut || {}).some((o) => o.a !== acc)) patchState((x) => ({ retiredOut: Object.fromEntries(Object.entries(x.retiredOut || {}).filter(([, o]) => o.a === acc)) }));
   const mine = Object.keys(kept).filter((pid) => kept[pid] === acc);
   const myDel = Object.keys(kd).filter((pid) => kd[pid] && kd[pid].a === acc);
   if (!acc || (!mine.length && !myDel.length)) return;
@@ -958,6 +983,13 @@ async function decryptAll(my, token, keys, records, full) {
         if (!out.hhTrust || newer(rec.t, rec.dev, out.hhTrust.t, out.hhTrust.dev)) out.hhTrust = { v, t: rec.t, dev: rec.dev };
         continue;
       }
+      if (rec.k === ACCT_COMBINE) {
+        // A combine in progress on another device (#151): the Combine sheet waits for it.
+        const v = rec.v === undefined ? null : rec.v;
+        if (v !== null && !isObj(v)) { skipped++; continue; }
+        if (!out.combine || newer(rec.t, rec.dev, out.combine.t, out.combine.dev)) out.combine = { v, t: rec.t, dev: rec.dev };
+        continue;
+      }
       if (rec.k !== ACCT_REGISTER_KEY) continue; // a later version's account record: not for this app
       const v = rec.v === undefined ? null : rec.v;
       if (v !== null && !validRegisterKey(v)) { console.warn('Sync: skipped a record that failed validation', 'acct'); skipped++; continue; }
@@ -1143,6 +1175,185 @@ export function setHhTrust(v) {
   return rec;
 }
 
+// ---------- one profile per account (#151): merge markers ----------
+/**
+ * The merge markers this device knows after this pull: { merged, live: Map P → { m, t, dev }, ownPending: Set, repair, dropOut,
+ * notes, voidLocal }. A live meta newer than a marker makes the profile live again (Undo). In a cycle of markers the newest
+ * (t, dev) is void (the first combine wins; an own marker not pushed yet counts as the newest).
+ */
+function learnMarkers(incoming, s) {
+  const merged = { ...(s.merged || {}) };
+  const out = s.retiredOut || {};
+  const dropOut = [], notes = [], unretire = [];
+  let repair = null, voidLocal = false;
+  for (const r of incoming.values()) {
+    if (r.p.kind !== 'meta') continue;
+    const P = r.p.pid, m = r.v && r.v.merged, cur = merged[P];
+    if (m) {
+      if (!cur || newer(r.t, r.dev, cur.t, cur.dev)) merged[P] = { m, t: r.t, dev: r.dev, name: r.v.name, avatar: r.v.avatar };
+      // Another device merged P too (into something else, or our own echo): our marker isn't pushed again.
+      if (out[P] && (merged[P].m.id !== out[P].marker.id)) dropOut.push(P);
+    } else if (r.v && cur && !out[P] && newer(r.t, r.dev, cur.t, cur.dev)) { delete merged[P]; unretire.push(P); }
+  }
+  const tOf = (P) => (out[P] && !dropOut.includes(P) && merged[P]?.m.id === out[P].marker.id && !merged[P].t ? [Infinity, ''] : [merged[P].t, String(merged[P].dev)]);
+  const voids = new Set();
+  for (const P0 of Object.keys(merged)) {
+    const path = [], seen = new Set();
+    let cur = P0;
+    while (merged[cur] && !voids.has(cur) && !seen.has(cur)) { seen.add(cur); path.push(cur); cur = merged[cur].m.into; }
+    if (!seen.has(cur) || !merged[cur]) continue;
+    const cyc = path.slice(path.indexOf(cur));
+    let worst = cyc[0];
+    for (const x of cyc) { const a = tOf(x), b = tOf(worst); if (a[0] > b[0] || (a[0] === b[0] && a[1] > b[1])) worst = x; }
+    voids.add(worst);
+  }
+  for (const P of voids) {
+    const e = merged[P];
+    if (out[P] && !dropOut.includes(P) && !e.t) dropOut.push(P); // ours, never pushed: just not sent
+    else (repair ||= {})[P] = { v: { name: e.name, avatar: e.avatar }, t: e.t + 1, dev: e.dev }; // the same repair on every device
+    delete merged[P]; unretire.push(P); voidLocal = true;
+  }
+  if (unretire.length) setRetired(Object.fromEntries(unretire.map((P) => [P, { into: getRetired()[P]?.into || 'x', at: Date.now(), gone: true }])));
+  const live = new Map(Object.entries(merged));
+  return { merged, live, ownPending: new Set(Object.keys(out).filter((P) => !dropOut.includes(P))), repair, dropOut, notes, voidLocal };
+}
+/** The profile a merged-away pid ends in (following live markers), or null. */
+function markerTarget(live, P) {
+  let cur = P;
+  const seen = new Set();
+  while (live.has(cur)) { if (seen.has(cur)) return null; seen.add(cur); cur = live.get(cur).m.into; }
+  return cur === P ? null : cur;
+}
+const ID_KINDS = new Set(['task', 'habit', 'ex', 'wo', 'log', 'auto', 'btick', 'cat']);
+/**
+ * Redirect items { P, m, k, v, t, dev, pending } into target T's data and shadow (SYNC.md › Redirect). Id kinds win or lose by
+ * their own (t, dev) against T's entry and are marked pending with it; journal / sleep are applied and stamped by the diff.
+ * Returns false when T can't be read or written (then nothing changed).
+ */
+function redirectBatch(T, items, shadows, dev) {
+  const tData = readProfileForSync(T);
+  const tProf = getProfiles().find((p) => p.id === T);
+  if (!tData || !tProf) return false;
+  const shT = shadows.get(T) || {};
+  shadows.set(T, shT);
+  diffProfile(T, tProf, tData, shT, dev); // edits made here first
+  let cur = tData;
+  const recs = [], stamp = new Map();
+  const newerThan = (it, k) => { const e = shT[k]; return !e || newer(it.t, it.dev, e[1], e[2]); };
+  for (const it of items) {
+    const kind = parseKey(it.k)?.kind;
+    if (!kind) continue;
+    if (kind === 'journal' || kind === 'sleep') {
+      const date = parseKey(it.k).date;
+      if (!it.pending && !(newerThan(it, `${T}/journal/${date}`) && newerThan(it, `${T}/sleep/${date}`))) continue;
+      const out = CB.redirectRecord(it.P, it.m, it.k, it.v, cur);
+      const p = out && parseKey(out.k);
+      if (!p) continue;
+      const val = validateValue(p, out.v, SCHEMA_VERSION);
+      if (val.ok) cur = applyRecords(cur, [{ p, v: val.v }]);
+      continue;
+    }
+    if (!ID_KINDS.has(kind)) continue;
+    const out = CB.redirectRecord(it.P, it.m, it.k, it.v, cur);
+    const p = out && parseKey(out.k);
+    if (!p) continue;
+    const e = shT[out.k];
+    if (e && !newer(it.t, it.dev, e[1], e[2])) continue; // T's copy is as new or newer: it wins (latest edit wins)
+    const prev = stamp.get(out.k);
+    if (prev && !newer(it.t, it.dev, prev[0], prev[1])) continue;
+    const val = validateValue(p, out.v, SCHEMA_VERSION);
+    if (!val.ok) continue;
+    recs.push({ p, v: val.v });
+    stamp.set(out.k, [it.t, it.dev, !!(e && e[0] !== null)]);
+  }
+  if (recs.length) cur = applyRecords(cur, recs);
+  if (cur === tData) return true;
+  if (!applyRemoteProfile(T, cur)) return false;
+  CB.noteRemoteApplied(T);
+  const flat = flatten(T, tProf, cur);
+  for (const [k, [t, d, had]] of stamp) shT[k] = flat.has(k) ? [hashOf(flat.get(k)), t, d, 1] : [null, t, d, had ? 1 : 0];
+  diffProfile(T, tProf, cur, shT, dev); // journal / sleep (and the profile category) get fresh times now
+  return true;
+}
+/**
+ * After applying a pull: every live marker's source is retired here (SYNC.md › Retiring a source on another device): its
+ * records and rows go into the target, then it is removed (photos follow). Rows of profiles retired earlier are redirected too.
+ * Synchronous; returns { photos: [[P, T, Map photoId → taskId]] } for the caller to move afterwards.
+ */
+function retireMerged(res, incoming, shadows, dev, appliedOther) {
+  const mk = res.mk;
+  const out = { photos: [] };
+  if (!mk || !mk.live.size) return out;
+  let s = readState();
+  const synced = new Set(s.synced || []);
+  const local = () => new Set(getProfiles().map((p) => p.id));
+  const store = getRetired();
+  const patch = {};
+  for (const [P, e] of mk.live) if (!store[P] || store[P].into !== e.m.into || store[P].id !== e.m.id) patch[P] = { into: e.m.into, at: e.m.at, id: e.m.id };
+  if (Object.keys(patch).length) setRetired(patch);
+  const usable = (T) => local().has(T) && synced.has(T) && !(s.fresh || {})[T] && !(s.merge || {})[T] && !(s.waitReadable || {})[T] && !!readProfileForSync(T);
+  // Each source's items, grouped by final target.
+  const byT = new Map();
+  const add = (T, it) => { if (!byT.has(T)) byT.set(T, []); byT.get(T).push(it); };
+  const retireNow = [];
+  for (const [P, e] of mk.live) {
+    const T = markerTarget(mk.live, P);
+    if (!T) continue;
+    const rows = (res.byPid?.get(P) || []).filter((r) => r.p.kind !== 'meta');
+    const isLocal = local().has(P) && synced.has(P);
+    if (!isLocal && !rows.length) continue;
+    if (!usable(T)) { res.needFull = true; continue; } // wait: the target is downloaded / readable first, never drop P before
+    const m = { ...e.m, into: T === e.m.into ? T : e.m.into };
+    for (const r of rows) add(T, { P, m: e.m, k: r.k, v: r.v, t: r.t, dev: r.dev, pending: false });
+    if (isLocal) {
+      const pData = readProfileForSync(P);
+      const prof = getProfiles().find((p) => p.id === P);
+      const shP = shadows.get(P) || {};
+      const flat = pData ? flatten(P, prof, pData) : new Map();
+      if (pData) diffProfile(P, prof, pData, shP, dev);
+      for (const k of new Set([...flat.keys(), ...Object.keys(shP)])) {
+        const kind = parseKey(k)?.kind;
+        if (!kind || kind === 'meta' || kind === 'set') continue;
+        const x = shP[k];
+        if (!x) continue;
+        add(T, { P, m: e.m, k, v: flat.has(k) ? flat.get(k) : null, t: x[1], dev: x[2], pending: x[3] !== 0 });
+      }
+      retireNow.push({ P, T, data: pData, m });
+    }
+  }
+  // Chains (P → Q → T): items of P are redirected into Q's ids first, then into T's: mapped once per hop.
+  for (const [T, items] of byT) {
+    const hop = items.map((it) => {
+      if (it.m.into === T) return it;
+      let cur = it, guard = 0;
+      while (cur && cur.m.into !== T && guard++ < 20) {
+        const r = CB.redirectRecord(cur.P, cur.m, cur.k, cur.v, null);
+        const nextP = cur.m.into, nm = mk.live.get(nextP)?.m;
+        cur = r && nm ? { ...cur, P: nextP, m: nm, k: r.k, v: r.v } : null;
+      }
+      return cur;
+    }).filter(Boolean);
+    if (!redirectBatch(T, hop, shadows, dev)) { res.cursorOk = false; continue; }
+    res.dirty.add(T);
+    appliedOther.v = true;
+  }
+  // Then the local sources go (their records are in the target now).
+  const activeWas = getActiveProfile()?.id;
+  for (const { P, T, data } of retireNow) {
+    if (!res.dirty.has(T)) continue;
+    if (data?.settings?.notifications) mutateProfileData(T, (st) => { st.settings.notifications = true; });
+    if (activeWas === P) switchProfile(T);
+    const photos = new Map();
+    for (const t of data?.tasks || []) for (const a of t.attachments || []) photos.set(a.id, CB.mergedId(P, 'task', t.id));
+    const unreadable = !data;
+    if (!removeProfileLocal(P, { keepBackups: unreadable })) { res.cursorOk = false; continue; }
+    out.photos.push([P, T, photos]);
+    synced.delete(P); shadows.delete(P); res.dropped.add(P); res.dirty.delete(P);
+    s = patchState((x) => ({ synced: (x.synced || []).filter((id) => id !== P), known: { ...(x.known || {}), [P]: null }, combineNotes: activeWas === P ? [...(x.combineNotes || []), { into: T, name: getProfiles().find((p) => p.id === T)?.name || '' }].slice(-10) : x.combineNotes }));
+  }
+  return out;
+}
+
 /**
  * The synchronous part of a cycle: diff local edits into the shadows, then apply remote records that
  * are newer. Returns { needFull, cursorOk, dirty: Set pid, dropped: Set pid }.
@@ -1151,15 +1362,27 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   const s = readState();
   const synced = new Set(s.synced || []);
   const fresh = { ...(s.fresh || {}) };
-  const deletes = s.deletes || {};
   const waitReadable = { ...(s.waitReadable || {}) };
   const merge = { ...(s.merge || {}) };
   const kept = { ...(s.kept || {}) };
   const resumed = { ...(s.resumed || {}) };
   const known = full ? {} : { ...(s.known || {}) };
-  for (const r of incoming.values()) if (r.p.kind === 'meta') known[r.p.pid] = r.v ? r.v.name : null;
+  for (const r of incoming.values()) if (r.p.kind === 'meta') known[r.p.pid] = r.v && !r.v.merged ? r.v.name : null;
+  for (const P of Object.keys(s.retiredOut || {})) known[P] = null; // combined here, marker still to be pushed
   const dirty = new Set(), dropped = new Set(), keptGone = new Set();
   let needFull = false, cursorOk = true;
+  // #151: merge markers. A merged-away profile is never built, renamed or downloaded (retireMerged moves its records into
+  // the target); a pending delete of a merge target or of a merged source is dropped (SYNC.md › One profile per account).
+  const mk = learnMarkers(incoming, s);
+  const retiring = (pid) => mk.live.has(pid);
+  const deletes = { ...(s.deletes || {}) };
+  for (const pid of Object.keys(deletes)) {
+    const target = [...mk.live.values()].some((x) => x.m.into === pid);
+    if (target || retiring(pid)) {
+      delete deletes[pid];
+      if (target) { needFull = true; mk.notes.push({ kept: pid, name: (s.known || {})[pid] || known[pid] || '' }); }
+    }
+  }
   const byPid = new Map();
   for (const [k, r] of incoming) {
     const e = { ...r, k };
@@ -1206,6 +1429,7 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     if (!full) { needFull = true; continue; }
     const recs = byPid.get(pid) || [];
     const meta = recs.find((r) => r.p.kind === 'meta');
+    if (retiring(pid)) { delete fresh[pid]; if (!localIds().has(pid)) forget(pid); continue; } // merged away: retireMerged
     if (meta && meta.v === null) {
       const unreadable = localIds().has(pid) && !readProfileForSync(pid);
       if (localIds().has(pid) && !removeProfileLocal(pid, { keepBackups: unreadable })) { cursorOk = false; continue; }
@@ -1219,9 +1443,9 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
 
   // 2. Account profiles this device doesn't sync yet: download them.
   for (const [pid, recs] of byPid) {
-    if (synced.has(pid) || deletes[pid]) continue;
+    if (synced.has(pid) || deletes[pid] || retiring(pid) || mk.ownPending.has(pid)) continue;
     const meta = recs.find((r) => r.p.kind === 'meta');
-    if (!meta || meta.v === null) continue; // deleted, or data without a profile: nothing to create
+    if (!meta || meta.v === null || meta.v.merged) continue; // deleted, merged away, or data without a profile: nothing to create
     if (!full) { needFull = true; continue; }
     if (localIds().has(pid)) {
       // A device-only profile with the same id (a copy kept from another account, a kept copy without
@@ -1239,6 +1463,7 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     if (fresh[pid] || dirty.has(pid)) continue;
     if (!localIds().has(pid)) continue; // handled next cycle (downloaded again)
     const recs = byPid.get(pid) || [];
+    if (retiring(pid)) continue; // merged away: its records go into the target (retireMerged)
     const sh = shadows.get(pid) || {};
     shadows.set(pid, sh);
     const metaRec = recs.find((r) => r.p.kind === 'meta');
@@ -1305,8 +1530,14 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   for (const id of Object.keys(kept)) if (!localIds().has(id) || synced.has(id)) { delete kept[id]; keptGone.add(id); }
   // Resumed copies are ordinary synced profiles once a full pull was applied to them.
   for (const id of Object.keys(resumed)) if (!synced.has(id) || (full && cursorOk)) delete resumed[id];
-  patchState({ synced: [...synced], fresh, waitReadable, merge, kept, known, resumed });
-  return { needFull, cursorOk, dirty, dropped, keptGone };
+  patchState({ synced: [...synced], fresh, waitReadable, merge, kept, known, resumed, deletes, merged: mk.merged, ...(mk.repair ? { metaRepair: { ...(s.metaRepair || {}), ...mk.repair } } : {}), ...(mk.dropOut.length ? { retiredOut: Object.fromEntries(Object.entries(s.retiredOut || {}).filter(([P]) => !mk.dropOut.includes(P))) } : {}), ...(mk.notes.length ? { combineNotes: [...(s.combineNotes || []), ...mk.notes].slice(-10) } : {}) });
+  if (mk.voidLocal) needFull = true;
+  return { needFull, cursorOk, dirty, dropped, keptGone, mk, byPid };
+}
+
+/** Photos of a merged-away profile's tasks belong to the target now (same ids; `taskId` = the mapped task). */
+async function movePhotos(map, T) {
+  try { const { assignFiles } = await import('./attachments.js'); for (const [id, taskId] of map) await assignFiles([id], taskId, T); } catch { /* best effort: opening them still works by id */ }
 }
 
 /** Upload every pending record (in batches). Shadows are updated as batches are accepted. */
@@ -1373,6 +1604,22 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   if (hhServer && keys.pEnc && s.hhTrustOut && typeof s.hhTrustOut.t === 'number') {
     acctItems.push({ acct: true, priv: true, trust: true, k: ACCT_HH_TRUST, v: s.hhTrustOut.v, t: s.hhTrustOut.t, dev: s.hhTrustOut.dev });
   }
+  // #151: the combine intent (account-private), then the merge markers: only once no combined profile has anything pending (1)
+  // left (its copies go up first), all of this account's markers in one push; and the repairs of void markers.
+  if (hhServer && keys.pEnc && s.combineIntentOut && typeof s.combineIntentOut.t === 'number') {
+    acctItems.push({ acct: true, priv: true, intent: true, k: ACCT_COMBINE, v: s.combineIntentOut.v, t: s.combineIntentOut.t, dev: s.combineIntentOut.dev });
+  }
+  const outM = Object.entries(s.retiredOut || {}).filter(([, o]) => o.a === s.accountId);
+  let markersWait = false;
+  if (outM.length) {
+    const targets = new Set(outM.map(([, o]) => o.into));
+    markersWait = [...targets].some((T) => Object.values(shadows.get(T) || {}).some((e) => e[3] === 1));
+    if (!markersWait) {
+      const now = Math.round(serverNow());
+      for (const [P, o] of outM) acctItems.push({ pid: P, marker: true, k: `${P}/meta`, v: { name: o.name, avatar: o.avatar, merged: o.marker }, t: Math.max(now, (o.mt || 0) + 1), dev });
+    }
+  }
+  for (const [P, r] of Object.entries(s.metaRepair || {})) acctItems.push({ pid: P, repair: true, k: `${P}/meta`, v: r.v, t: r.t, dev: r.dev });
   items.unshift(...acctItems); // first: one push (atomic on the server)
   if (!items.length) { noteCantSync(shadows); return; }
   // Writes always use the keyring's current epoch (encrypted now, at push time: the outbox is plaintext bookkeeping, so a
@@ -1420,7 +1667,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     }
     retried.add(i);
     const t = Math.round(serverNow());
-    if (b.legacyTomb || b.trust) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
+    if (b.legacyTomb || b.trust || b.intent || b.marker || b.repair) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
     if (b.acct) {
       const m = registerKeyMeta();
       if (m.key !== b.v || m.t !== b.t) { removeIt(); return; } // changed meanwhile
@@ -1456,6 +1703,9 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
       // A legacy tombstone accepted or stale: done either way (a newer legacy write comes back with the next pull).
       if (b.legacyTomb) { patchState((x) => (Array.isArray(x.legacyRk) && x.legacyRk[0] < b.t ? { legacyRk: null } : {})); continue; }
       if (b.trust) { patchState((x) => (x.hhTrustOut && x.hhTrustOut.t === b.t && x.hhTrustOut.dev === b.dev ? { hhTrustOut: null } : {})); continue; }
+      if (b.intent) { patchState((x) => (x.combineIntentOut && x.combineIntentOut.t === b.t ? { combineIntentOut: null } : {})); continue; }
+      if (b.repair) { patchState((x) => { const r = { ...(x.metaRepair || {}) }; if (r[b.pid]?.t === b.t) delete r[b.pid]; return { metaRepair: r }; }); continue; }
+      if (b.marker) { markerAccepted(b); continue; }
       if (b.acct) { const m = registerKeyMeta(); if (m.key === b.v && m.t === b.t) patchState(b.priv ? { rkp: [b.t, b.dev] } : { rk: [b.t, b.dev] }); continue; }
       if (b.del) { delete refusedD[b.pid]; if (dels[b.pid] === b.t) { delete dels[b.pid]; if (!(st.synced || []).includes(b.pid)) await dropShadow(b.pid); } continue; }
       const sh = shadows.get(b.pid);
@@ -1486,6 +1736,24 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   }
   await flush();
   noteCantSync(shadows);
+  if (markersWait) scheduleSync(500); // the combined profile's copies are up: the markers go next
+}
+/** A merge marker was accepted (or the server kept a newer meta): no longer to push; the combine is done once all are. */
+function markerAccepted(b) {
+  let doneId = null;
+  patchState((x) => {
+    const o = { ...(x.retiredOut || {}) };
+    const mine = o[b.pid];
+    if (!mine) return {};
+    delete o[b.pid];
+    const merged = { ...(x.merged || {}) };
+    if (!merged[b.pid] || merged[b.pid].m.id === mine.marker.id) merged[b.pid] = { m: mine.marker, t: b.t, dev: b.dev, name: mine.name, avatar: mine.avatar };
+    const left = Object.values(o).some((v) => v.marker.id === mine.marker.id);
+    if (!left) doneId = mine.marker.id;
+    const intent = !left && x.combineIntent?.v?.id === mine.marker.id ? { v: { ...x.combineIntent.v, state: 'done' }, t: nextT([null, x.combineIntent.t]), dev: deviceId() } : null;
+    return { retiredOut: o, merged, ...(intent ? { combineIntent: intent, combineIntentOut: intent } : {}) };
+  });
+  if (doneId) CB.markDone(doneId);
 }
 
 /** Count what can't be uploaded (too large, refused twice) for Settings › Account. */
@@ -3127,6 +3395,7 @@ async function removeCheck() {
   const res = (blocker, ph = null) => ({ blocker, photos: ph ? ph.pending + ph.tooLarge + ph.full : 0, ids: ph ? ph.ids : [], seen: ph ? ph.seen : [] });
   if (!s.token) return res('You were signed out of your account, so this device can’t make sure everything was uploaded. Sign in again first, or keep the copies on this device.');
   if (s.locked) return res('This device can’t sync until you finish signing in, so it can’t make sure everything was uploaded. Keep the copies on this device instead.');
+  if (Object.keys(s.retiredOut || {}).length) return res('Combining hasn’t finished uploading yet. Try again once everything has synced, or keep the copies on this device.');
   const r = await unsyncedReport();
   const n = r.pending + r.deletes;
   if (r.unreadable.length) return res(`${r.unreadable.join(', ')} can’t be read on this device, so it isn’t known what would be lost. Keep the copies on this device instead.`);
@@ -3224,7 +3493,9 @@ export async function signOut({ remove = false, lose = null } = {}) {
   const st = readState();
   // Keep: each synced profile is remembered as kept from this account, with its preserved shadow.
   const kept = { ...Object.fromEntries(Object.entries(st.kept || {}).filter(([id]) => local.has(id) && !ids.includes(id))), ...pres.kept };
-  writeState({ dev: s.dev || deviceId(), kept, keptDeletes: { ...(st.keptDeletes || {}), ...pres.keptDeletes } });
+  // #151: merge markers not pushed yet stay for this account (pushed after the kept copies resume when signing in to it again).
+  const retiredOut = Object.fromEntries(Object.entries(st.retiredOut || {}).filter(([, o]) => o.a === st.accountId && kept[o.into] === st.accountId));
+  writeState({ dev: s.dev || deviceId(), kept, keptDeletes: { ...(st.keptDeletes || {}), ...pres.keptDeletes }, ...(Object.keys(retiredOut).length ? { retiredOut } : {}) });
   if (remove) for (const id of ids) dropKept(id);
   changed();
   return { ok: true };
@@ -3317,7 +3588,7 @@ export async function gcReady() {
   if (!s.token || s.locked || s.paused || s.signingOut || s.expired || !s.pulled || s.full || s.skipped || s.behind || behindMem || s.error || s.offline) return false;
   if (!s.lastOk || Date.now() - s.lastOk > 5 * 60000) return false;
   const any = (o) => Object.keys(o || {}).length > 0;
-  if (any(s.deletes) || any(s.merge) || any(s.fresh) || any(s.waitReadable) || any(s.resumed)) return false;
+  if (any(s.deletes) || any(s.merge) || any(s.fresh) || any(s.waitReadable) || any(s.resumed) || any(s.retiredOut) || any(s.metaRepair)) return false;
   if (Object.values(s.kept || {}).includes(s.accountId) || Object.values(s.keptDeletes || {}).some((x) => x?.a === s.accountId)) return false;
   const local = getProfiles();
   if (local.some((p) => !readProfileState(p.id))) return false;
@@ -3336,6 +3607,144 @@ export const hhInternals = {
   editTime: (prevT) => nextT([null, prevT || 0]), serverNow: () => Math.round(serverNow()), epochKeysOf, newer,
   applyRecords, emptyBase, ownerWritable, aborted: (e) => e instanceof Aborted, authKeyOf,
 };
+
+/** The combine notes were shown (js/combineUi.js). */
+export function clearCombineNotes() { if ((readState().combineNotes || []).length) patchState({ combineNotes: [] }); }
+// ---------- one profile per account (#151): the sync side of js/combine.js ----------
+const SEED_KINDS = new Set(['task', 'habit', 'ex', 'wo', 'log', 'auto', 'btick']);
+CB.setCombineSync({
+  info(pid) {
+    const s = readState();
+    const synced = !!s.accountId && (s.synced || []).includes(pid);
+    return { synced, deviceOnly: accountsAvailable() && !synced, kept: !synced && !!(s.kept || {})[pid] };
+  },
+  accountId: () => readState().accountId || null,
+  /** Why combining these profiles isn't possible right now (plain words), or null. */
+  blocked(ids) {
+    const s = readState();
+    const syncedHere = ids.filter((id) => s.accountId && (s.synced || []).includes(id));
+    if (!s.token || !s.accountId) {
+      if (ids.some((id) => (s.kept || {})[id])) return 'Sign in to combine a profile kept from your account.';
+      return null;
+    }
+    if (ids.some((id) => (s.kept || {})[id] && !syncedHere.includes(id))) return 'Sign in to combine a profile kept from your account.';
+    if (!syncedHere.length) return null;
+    if (navigator.onLine === false || s.offline) return 'You’re offline. Combining needs a connection to your account.';
+    if (s.locked) return 'Finish signing in on this device first.';
+    if (s.paused) return 'Update the app first: another device uses a newer version.';
+    if (!s.pulled || s.full) return 'Your account hasn’t finished downloading yet. Try again once it has synced.';
+    const busy = (o) => ids.some((id) => (o || {})[id]);
+    if (busy(s.fresh) || busy(s.merge) || busy(s.waitReadable) || Object.keys(s.deletes || {}).length) return 'Your account is still syncing. Try again in a moment.';
+    if (Object.keys(s.retiredOut || {}).length) return 'Combining hasn’t finished uploading yet. Try again in a moment.';
+    const c = s.combineSeen?.v;
+    if (c && c.state === 'started' && c.by !== deviceId() && Date.now() - (c.at || 0) < 3600000) return 'Your profiles are being combined on another device.';
+    return null;
+  },
+  syncNow: () => syncNow(),
+  locked: (fn) => withLock(fn),
+  keptOf: (ids) => Object.fromEntries(ids.filter((id) => (readState().kept || {})[id]).map((id) => [id, readState().kept[id]])),
+  /** Edits not yet in the shadows are recorded (inside the lock), then copies of the synced participants' shadows. */
+  async prepare(ids) {
+    const s = readState();
+    const dev = deviceId();
+    const shadows = await loadShadows(s);
+    const touched = diffAll(s, shadows, dev);
+    for (const pid of touched) await saveShadow(pid, shadows.get(pid));
+    const out = {};
+    for (const pid of ids) if ((s.synced || []).includes(pid)) out[pid] = JSON.parse(JSON.stringify(shadows.get(pid) || {}));
+    // The intent (account-private; owners never see it), so other devices wait.
+    const v = { id: null, by: dev, at: Date.now(), target: null, sources: ids, state: 'started' };
+    const rec = { v, t: nextT([null, s.combineIntent?.t || 0]), dev };
+    patchState({ combineIntent: rec, combineIntentOut: rec });
+    return out;
+  },
+  /** The target's shadow seeded with the moved records' own times (SYNC.md › The combining device › Write). */
+  async seed(state, snap, plan) {
+    const T = state.target;
+    const sh = JSON.parse(JSON.stringify(snap.shadows?.[T] || {}));
+    const meta = plan.meta ? { ...snap.profiles.find((x) => x.id === T).meta, ...plan.meta } : snap.profiles.find((x) => x.id === T).meta;
+    const flat = flatten(T, meta, plan.data);
+    for (const P of state.sources) {
+      if (!state.synced.includes(P)) continue;
+      const m = plan.markers[P];
+      for (const [k0, e] of Object.entries(snap.shadows?.[P] || {})) {
+        const kind = parseKey(k0)?.kind;
+        if (!SEED_KINDS.has(kind)) continue;
+        const k = CB.redirectKey(P, m, k0);
+        if (!k || sh[k]) continue;
+        if (flat.has(k)) sh[k] = [hashOf(flat.get(k)), e[1], e[2], 1];
+        else if (e[0] === null) sh[k] = [null, e[1], e[2], 1];
+      }
+    }
+    await saveShadow(T, sh);
+  },
+  /** The synchronous sync-state step of the write (with commitCombine). */
+  written(state, plan, snap) {
+    const s = readState();
+    if (!s.accountId || s.accountId !== state.accountId) return;
+    const dev = deviceId();
+    const out = { ...(s.retiredOut || {}) }, merged = { ...(s.merged || {}) }, known = { ...(s.known || {}) };
+    for (const P of state.sources) {
+      if (!state.synced.includes(P)) continue;
+      const meta = snap.profiles.find((x) => x.id === P).meta;
+      const mt = snap.shadows?.[P]?.[`${P}/meta`]?.[1] || 0;
+      out[P] = { into: state.target, marker: plan.markers[P], mt, a: s.accountId, name: meta.name, avatar: meta.avatar };
+      merged[P] = { m: plan.markers[P], t: 0, dev, name: meta.name, avatar: meta.avatar };
+      known[P] = null;
+    }
+    const intent = s.combineIntent ? { v: { ...s.combineIntent.v, id: state.id, target: state.target, sources: state.sources }, t: nextT([null, s.combineIntent.t]), dev } : null;
+    patchState((x) => ({
+      synced: (x.synced || []).filter((id) => !state.sources.includes(id)),
+      kept: Object.fromEntries(Object.entries(x.kept || {}).filter(([id]) => id !== state.target && !state.sources.includes(id))),
+      retiredOut: out, merged, known,
+      ...(intent ? { combineIntent: intent, combineIntentOut: intent } : {}),
+    }));
+    changed();
+  },
+  async finish(state) {
+    for (const P of [state.target, ...state.sources]) await dropKept(P);
+    for (const P of state.sources) await dropShadow(P);
+    const s = readState();
+    if (!Object.values(s.retiredOut || {}).some((o) => o.marker.id === state.id)) CB.markDone(state.id);
+  },
+  /** Undo (SYNC.md › Undo): T keeps its shadow (the next diff reverts), sources get their snapshot shadows back. */
+  async undo(state, snap) {
+    const s = readState();
+    if (!s.accountId || s.accountId !== state.accountId) return;
+    const T = state.target;
+    const sh = await loadShadow(T).catch(() => ({}));
+    const before = snap.shadows?.[T] || {};
+    for (const [k, e] of Object.entries(sh)) if (e[3] === 1 && !before[k] && !k.endsWith('/meta')) {
+      // Seeded and never uploaded: just forgotten. Uploaded already (pending 0): the next diff tombstones it.
+      delete sh[k];
+    }
+    await saveShadow(T, sh);
+    const dev = deviceId();
+    const out = { ...(s.retiredOut || {}) }, merged = { ...(s.merged || {}) }, known = { ...(s.known || {}) };
+    const back = [];
+    for (const P of state.sources) {
+      if (!state.synced.includes(P)) continue;
+      const psh = JSON.parse(JSON.stringify(snap.shadows?.[P] || {}));
+      const pushedAt = !out[P] && merged[P] ? merged[P].t : 0;
+      if (pushedAt) { const k = `${P}/meta`; const meta = snap.profiles.find((x) => x.id === P).meta; psh[k] = [hashOf({ name: meta.name, avatar: meta.avatar }), Math.max(Math.round(serverNow()), pushedAt + 1), dev, 1]; }
+      await saveShadow(P, psh);
+      delete out[P]; delete merged[P];
+      known[P] = snap.profiles.find((x) => x.id === P).meta.name;
+      back.push(P);
+    }
+    const intent = s.combineIntent ? { v: { ...s.combineIntent.v, state: 'undone' }, t: nextT([null, s.combineIntent.t]), dev } : null;
+    patchState((x) => ({ synced: [...new Set([...(x.synced || []), ...back])], retiredOut: out, merged, known, ...(intent ? { combineIntent: intent, combineIntentOut: intent } : {}) }));
+    changed();
+  },
+  after: () => { changed(); scheduleSync(0); F.scheduleFilePass(1000); },
+  /** A combine that was prepared but not written: the intent says so (other devices stop waiting). */
+  abort() {
+    const s = readState();
+    if (s.combineIntent?.v?.state !== 'started' || s.combineIntent.v.by !== deviceId()) return;
+    const rec = { v: { ...s.combineIntent.v, state: 'undone' }, t: nextT([null, s.combineIntent.t]), dev: deviceId() };
+    patchState({ combineIntent: rec, combineIntentOut: rec });
+  },
+});
 
 // ---------- wiring ----------
 let started = false;

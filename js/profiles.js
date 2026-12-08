@@ -11,6 +11,7 @@ import { pruneWeatherCache } from './weather.js';
 import { isDeviceOnly, isSynced, canSyncProfiles, hasAccount, accountNameClash, syncProfiles, profileDeleted, forgetKept } from './sync.js';
 import { openAccountSheet } from './account.js';
 import { profileMenuSection } from './householdUi.js';
+import { canOfferCombine, openCombineSheet } from './combineUi.js';
 import * as HH from './household.js';
 
 const AVATAR_EMOJIS = ['', '😀', '😎', '🦊', '🐼', '🐱', '🐶', '🦁', '🐸', '🌻', '⭐', '🚀', '⚽', '🎧', '🌈', '🍀'];
@@ -102,7 +103,8 @@ export function openProfileMenu() {
     list,
     ...profileMenuSection(() => sheet.close()),
     h('div.menu-items',
-      other ? null : action('plus', 'Add profile', () => { sheet.close(); openProfileEditor(null); }),
+      // #151: no "Add profile" any more (one profile per account); several profiles are offered to be combined.
+      !other && canOfferCombine() ? action('user', 'Combine profiles', () => { sheet.close(); openCombineSheet(); }) : null,
       other ? null : action('edit', `Edit ${active.name}`, () => { sheet.close(); openProfileEditor(active); }),
       action('check', 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
       action('settings', 'Settings', () => { sheet.close(); ctx.go('settings'); }),
@@ -110,7 +112,7 @@ export function openProfileMenu() {
         sheet.close();
         await confirmDeleteProfile(active);
       }, '.danger') : null),
-    h('p.field-hint.menu-note', hasAccount() ? 'Profiles keep separate data. They aren’t locked or private from each other.' : 'Profiles keep separate data on this device. They aren’t locked or private from each other.'),
+    h('p.field-hint.menu-note', profiles.length < 2 ? 'Your tasks, habits and workouts are in one profile. Use categories to keep them apart.' : hasAccount() ? 'Profiles keep separate data. They aren’t locked or private from each other. Combine them into one: each becomes a category.' : 'Profiles keep separate data on this device. They aren’t locked or private from each other. Combine them into one: each becomes a category.'),
   ];
   const sheet = openSheet({ title: 'Profiles', content });
 }

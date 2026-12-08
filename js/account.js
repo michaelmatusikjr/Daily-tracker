@@ -18,6 +18,7 @@ import { field, pwInput, userInput, cap, busy, secretPicker, SECRET_WORD, askPas
 import { openSecurityUpdate, setUpdateHooks, finishUpdateButton } from './secUpdate.js';
 import { openApproveSignIn, approveBlock } from './deviceLink.js';
 import { confirmSignOutLoss } from './householdUi.js';
+import { combineRow, openCombineSheet } from './combineUi.js';
 
 const nameKey = (n) => String(n || '').trim().toLowerCase();
 const dateOf = (ms) => (Number.isFinite(ms) ? fmtDateShort(toKey(new Date(ms))) : '');
@@ -216,9 +217,14 @@ function profileList(rerender, { signedIn = true, deletable = false } = {}) {
     const readable = !!readProfileForSync(p.id);
     const li = h('li.acct-prof');
     const err = h('p.form-error', { role: 'alert' });
-    const syncBtn = h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, li, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account');
+    // #151: an account has one profile. With exactly one, a device-only profile is combined into it; with none it can be the
+    // account's profile ("Sync to account"); with several (not combined yet) nothing is added (the Combine card offers it).
+    const acctProfs = signedIn ? getProfiles().filter((x) => S.isSynced(x.id)) : [];
+    const syncBtn = acctProfs.length === 1
+      ? h('button.btn.secondary.small', { type: 'button', 'data-combine-into': acctProfs[0].id, onclick: () => openCombineSheet({ include: [acctProfs[0].id, p.id], settingsFrom: acctProfs[0].id }) }, icon('cloud', { size: 16 }), `Combine into ${acctProfs[0].name}`)
+      : h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, li, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account');
     const avail = S.accountsAvailable();
-    const canSync = signedIn && !synced && readable && S.canSyncProfiles();
+    const canSync = signedIn && !synced && readable && S.canSyncProfiles() && acctProfs.length < 2;
     li.append(...[avatarEl(p, 32), h('div.acct-prof-text',
       h('span.acct-prof-name', p.name, p.id === active?.id ? h('span.acct-prof-current', ' · current') : null),
       avail && synced ? h('span.badge.ok.small-badge', icon('cloud', { size: 13 }), 'Synced') : null),
@@ -236,14 +242,14 @@ export function profilesSection({ deletable = false } = {}) {
   const signedIn = deletable && S.hasAccount();
   return h('section.set-group', h('h2.set-title', 'Profiles'), h('div.card.set-card',
     h('div.set-row.col.acct-block', profileList(() => ctx.rerender(), { signedIn, deletable })),
-    deletable ? h('div.set-actions.pad', h('button.btn.secondary.small', { type: 'button', id: 'prof-add', onclick: () => openProfileEditor(null) }, icon('plus', { size: 16 }), 'Add profile')) : null,
+    deletable ? combineRow() : null,
     deletable ? h('p.set-desc.pad', getProfiles().length < 2 ? 'Keep at least one profile, so this one can’t be deleted.' : 'Deleting a profile removes all of its tasks, habits, workouts, journal and settings. It can’t be recovered; export a backup first if you might need it.') : null));
 }
 
-/** Add profile + the delete note, under the profile list on Settings › Account & sync (#87). */
+/** Combine profiles (#151) + the delete note, under the profile list on Settings › Account & sync (#87). */
 function profileFoot() {
   return h('div.acct-prof-foot',
-    h('div.set-actions.pad', h('button.btn.secondary.small', { type: 'button', id: 'prof-add', onclick: () => openProfileEditor(null) }, icon('plus', { size: 16 }), 'Add profile')),
+    combineRow(),
     h('p.set-desc.pad', getProfiles().length < 2 ? 'Keep at least one profile, so this one can’t be deleted.' : 'Deleting a profile removes all of its tasks, habits, workouts, journal and settings. It can’t be recovered; export a backup first if you might need it.'));
 }
 
@@ -968,11 +974,19 @@ function openDownloadFailed(error, onPulled) {
 
 /** Per device profile: Sync to account / Keep on this device only (default) / Delete from this device. */
 function openPicker(candidates, { preselect, onDone }) {
-  const rows = candidates.map((p) => {
+  // #151 one profile per account: an account with one profile → Combine into it / Keep / Delete; an account with none → Sync
+  // for exactly one, Combine into that one for the others; an account with several (not combined yet) → Keep / Delete.
+  const acct = getProfiles().filter((x) => S.isSynced(x.id));
+  const mode = acct.length === 1 ? 'one' : acct.length === 0 ? 'none' : 'many';
+  const rows = candidates.map((p, i) => {
     const group = 'pick-' + p.id;
     const opt = (value, label, checked) => h('label.check-row.picker-opt', h('input', { type: 'radio', name: group, value, checked }), h('span', label));
+    const first = !!preselect && (preselect === true ? i === 0 : preselect === p.id);
     const opts = h('div.picker-opts', { role: 'radiogroup', 'aria-label': `What to do with ${p.name}` },
-      opt('sync', 'Sync to account', !!preselect), opt('keep', 'Keep on this device only', !preselect), opt('delete', 'Delete from this device', false));
+      mode === 'one' ? opt('combine', `Combine into ${acct[0].name}`, false) : null,
+      mode === 'none' ? opt('sync', 'Sync to account', first) : null,
+      mode === 'none' ? opt('combine', 'Combine into the synced one', false) : null,
+      opt('keep', 'Keep on this device only', !first), opt('delete', 'Delete from this device', false));
     const rename = h('input.input', { type: 'text', maxlength: 40, value: p.name, 'aria-label': `New name for ${p.name}` });
     const note = h('p.field-hint');
     const renameWrap = h('div.picker-rename', { hidden: true }, note, rename);
@@ -996,6 +1010,9 @@ function openPicker(candidates, { preselect, onDone }) {
     err.textContent = '';
     const chosen = rows.filter((r) => r.choice() === 'sync');
     const doomed = rows.filter((r) => r.choice() === 'delete');
+    const combine = rows.filter((r) => r.choice() === 'combine');
+    if (chosen.length > 1) { err.textContent = 'An account has one profile: choose Sync for one of them, and Combine for the others.'; return; }
+    if (combine.length && mode === 'none' && !chosen.length) { err.textContent = 'Choose Sync for the profile the others are combined into.'; return; }
     if (chosen.length && !S.canSyncProfiles()) { err.textContent = 'Your account hasn’t finished downloading yet. Try again once it has synced.'; return; }
     // The app always keeps at least one profile.
     const gone = new Set(doomed.map((r) => r.p.id));
@@ -1024,6 +1041,9 @@ function openPicker(candidates, { preselect, onDone }) {
     if (kept.length) toast(`${kept.join(', ')} ${kept.length === 1 ? 'is' : 'are'} now synced, so ${kept.length === 1 ? 'it was' : 'they were'} not deleted. Delete ${kept.length === 1 ? 'it' : 'them'} from the profile menu to remove from the account.`, { force: true, duration: 8000 });
     if (chosen.length) toast(`${chosen.length === 1 ? chosen[0].newName : `${chosen.length} profiles`} will sync to your account`, { force: true });
     onDone?.();
+    // Combine (#151): the guided sheet (backup first), the account's profile (or the one just synced) keeping its settings.
+    const into = mode === 'one' ? acct[0].id : chosen[0]?.p.id;
+    if (combine.length && into) setTimeout(() => openCombineSheet({ include: [into, ...combine.map((r) => r.p.id)], settingsFrom: into }), 300);
   };
   const sheet = openSheet({
     title: 'Sync this device’s profiles?', cls: 'acct',

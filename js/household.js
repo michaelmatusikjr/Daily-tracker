@@ -60,6 +60,7 @@ import * as S from './sync.js';
 import * as C from './syncCrypto.js';
 import { SCHEMA_VERSION, hashOf, getProfiles, setExternalBackend, getExternal, replaceExternalData, closeExternal, openExternal } from './store.js';
 import { isValidKey } from './dates.js';
+import * as CB from './combine.js';
 
 const I = () => S.hhInternals;
 export class HouseholdError extends Error { constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); } }
@@ -755,7 +756,7 @@ async function ensurePersonCard(h, keys) {
 /** A profile of account space `sp`: { meta, data } from its records with this device's pending edits on top, or null. */
 function buildProfile(sp, pid) {
   const m = sp.recs[`${pid}/meta`];
-  if (!m || !m.v) return null;
+  if (!m || !m.v || m.v.merged) return null; // #151: merged into another profile of that account (it leaves the Household section)
   const list = [];
   const seen = new Set();
   const take = (k, v, sv) => { const p = S.parseKey(k); if (p && p.pid === pid && p.kind !== 'meta' && p.kind !== 'bible') list.push({ p, v, sv }); };
@@ -771,6 +772,29 @@ function rebuild(sp, os, pids) {
     const b = buildProfile(sp, pid);
     if (b) os.profiles.put({ aid: sp.aid, pid, meta: b.meta, data: b.data }, key); else os.profiles.delete(key);
   }
+}
+
+/** The merge marker of the profile record k belongs to (#151), or null. */
+function mergedMarker(sp, k) { const p = S.parseKey(k); return p ? sp.recs[`${p.pid}/meta`]?.v?.merged || null : null; }
+/** Move pending task/habit/log edits of merged-away profiles to their target's keys (latest edit wins there). Returns the pids touched. */
+function redirectOwnerPending(sp) {
+  const pids = new Set();
+  for (const [k, pe] of Object.entries(sp.pending)) {
+    const m = mergedMarker(sp, k);
+    const p = m && S.parseKey(k);
+    if (!p || !['task', 'habit', 'log'].includes(p.kind)) continue;
+    delete sp.pending[k];
+    pids.add(p.pid);
+    const T = m.into;
+    if (!sp.recs[`${T}/meta`]?.v || sp.recs[`${T}/meta`].v.merged) continue; // no live target (yet): the edit can't go anywhere
+    const out = CB.redirectRecord(p.pid, m, k, pe.v, null);
+    if (!out) continue;
+    const r = sp.recs[out.k], cur = sp.pending[out.k];
+    if ((r && !I().newer(pe.t, pe.dev, r.t, r.dev)) || (cur && !I().newer(pe.t, pe.dev, cur.t, cur.dev))) continue;
+    sp.pending[out.k] = { v: out.v, t: pe.t, dev: pe.dev };
+    pids.add(T);
+  }
+  return pids;
 }
 
 // The open external profile: what the store's state was when it was loaded or last saved (hashes of the editable records),
@@ -939,7 +963,7 @@ function writable(sp, k) {
     if (k.startsWith('fam/')) return true;
     if (!I().ownerWritable(k)) return false;
     const p = S.parseKey(k);
-    return !!p && !!sp.recs[`${p.pid}/meta`]?.v;
+    return !!p && !!sp.recs[`${p.pid}/meta`]?.v && !sp.recs[`${p.pid}/meta`].v.merged;
   }
   if (sp.kind === 'items') return k === 'meta' || /^roster\//.test(k) || /^item\//.test(k);
   if (sp.kind === 'done') return /^(done|person)\//.test(k);
@@ -947,8 +971,14 @@ function writable(sp, k) {
   return false;
 }
 async function pushSpace(c, desc, epoch, rotateDue) {
-  const sp = await hget('spaces', desc.id).catch(() => null);
+  let sp = await hget('spaces', desc.id).catch(() => null);
   if (!sp) return;
+  if (sp.kind === 'acct' && Object.keys(sp.pending).some((k) => mergedMarker(sp, k))) {
+    // #151: an owner's edits to a profile its person merged away go into the target (with their own times).
+    await editSpace(desc.id, (x, os) => { if (!x) return undefined; const pids = redirectOwnerPending(x); if (pids.size) rebuild(x, os, pids); return x; });
+    sp = await hget('spaces', desc.id).catch(() => null);
+    if (!sp) return;
+  }
   const items = Object.entries(sp.pending).filter(([k]) => writable(sp, k));
   if (!items.length) return;
   if (rotateDue) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; } // kept pending (ROTATE_PENDING)

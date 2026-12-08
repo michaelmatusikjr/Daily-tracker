@@ -19,7 +19,8 @@
 import * as S from './sync.js';
 import * as C from './syncCrypto.js';
 import { getFile, putFile, fileIds } from './attachments.js';
-import { getProfiles, readProfileState } from './store.js';
+import { getProfiles, readProfileState, retiredInto } from './store.js';
+import { combineGate } from './combine.js';
 
 const OK_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const FID_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -95,9 +96,12 @@ async function fidOf(keys, pid, id) {
 // re-encrypted. A photo is looked for under each epoch this device holds (newest first); new uploads use the current one.
 // An account that never had a rotation has only epoch 0 (its own keys): exactly one candidate, as before.
 const epochList = (fc) => (Array.isArray(fc.epochs) && fc.epochs.length ? fc.epochs : [{ e: 0, keys: fc.keys }]);
+// #151: a combined profile's photos keep their ids, but their files are bound to the pid they were uploaded under: a photo of
+// target T is also looked for under every profile retired into T (`f:P/x`), T's own fid first. Nothing is copied or re-uploaded.
 async function candidatesOf(fc, pid, id) {
   const out = [];
-  for (const x of epochList(fc)) out.push({ e: x.e, keys: x.keys, fid: await fidOf(x.keys, pid, id) });
+  const pids = [pid, ...retiredInto(pid)];
+  for (const p of pids) for (const x of epochList(fc)) out.push({ e: x.e, keys: x.keys, fid: await fidOf(x.keys, p, id) });
   return out;
 }
 /** r.fid / r.e / r.ek: the candidate the account has (newest epoch first), else the newest one (for an upload). */
@@ -151,6 +155,7 @@ export function resumeFiles() { stopped = false; }
 
 async function pass(opts) {
   if (stopped) return false;
+  if (combineGate()) { scheduleFilePass(5000); return false; } // #151: profiles are being combined: wait
   const fc = await S.fileContext();
   if (!fc) return false;
   const my = new AbortController();

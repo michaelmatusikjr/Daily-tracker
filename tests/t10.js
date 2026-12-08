@@ -77,7 +77,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert(i && i.profiles.length === 1 && i.profiles[0].introPending === true, 'P1 legacy data became the first profile');
     assert(await S(p, () => localStorage.getItem('dailyTracker:data')) === null, 'P1 legacy key moved (removed)');
     const st = await stored(p);
-    assert(st.version === 19 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
+    assert(st.version === 20 && Array.isArray(st.workouts) && st.tasks[0].title === 'Old task' && st.logs.h1['2026-11-11'] === 1 && st.journal['2026-11-11'].note === 'ok', 'P1 v3→v4 migration keeps everything');
     assert(await S(p, () => document.documentElement.dataset.theme) === 'dark', 'P1 theme kept');
     assert((await p.textContent('.sheet-title')) === 'Who’s this?', 'P1 friendly intro sheet on first open');
     await p.screenshot({ path: SP + '/p-intro.png' });
@@ -122,12 +122,13 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await go(p, '#today');
     await p.click('.avatar-btn'); await p.waitForTimeout(250);
     const items = await p.$$eval('.menu-item span', (e) => e.map((x) => x.textContent));
-    assert(items.includes('Add profile') && items.includes('Settings') && !items.some((t) => t.startsWith('Delete')), 'P2 menu: add/edit/settings; no delete with one profile');
-    await p.click('.menu-item:has-text("Add profile")'); await p.waitForTimeout(250);
-    await p.fill('.sheet input[aria-label="Name"]', 'Alex');
-    await p.click('.avatar-emojis .emoji-btn[aria-label="🦊"]');
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
-    assert((await toastText(p)).includes('Switched to Alex'), 'P2 adding switches to the new profile');
+    assert(!items.includes('Add profile') && items.includes('Settings') && !items.some((t) => t.startsWith('Delete')) && !items.includes('Combine profiles'), 'P2 menu: edit/settings; no add (#151), no delete or combine with one profile');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    // #151: profiles are no longer added from the menu; older data can still hold several (added here through the store).
+    await p.evaluate(async () => { (await import('./js/store.js')).addProfile({ name: 'Alex', avatar: { type: 'emoji', emoji: '🦊', color: '#ec4899' } }); });
+    await p.waitForTimeout(400);
+    const i2 = await idx(p);
+    assert(i2.profiles.find((x) => x.id === i2.activeId).name === 'Alex', 'P2 adding switches to the new profile');
     assert(await p.locator('.task').count() === 0 && await S(p, () => document.documentElement.dataset.theme) === undefined, 'P2 Alex has separate data and default theme');
     await go(p, '#settings/all');
     await p.click('.segmented button:has-text("Light")'); await p.click('.swatch[aria-label="Rose"]'); await p.waitForTimeout(200);
@@ -175,27 +176,26 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await dl.saveAs(SP + '/multi.json');
     const backup = JSON.parse(fs.readFileSync(SP + '/multi.json', 'utf8'));
     assert(backup.format === 'profiles' && backup.profiles.length === 2 && backup.profiles[0].data.tasks[0].title === 'Sam task', 'E1 export contains all profiles');
-    // Old single-profile backup → Add as new profile
+    // Old single-profile backup → added to the current profile (#151: an import never creates a profile)
     fs.writeFileSync(SP + '/single.json', JSON.stringify({ app: 'daily-tracker', data: v3({ tasks: [{ id: 'z', title: 'From v3', date: '2026-11-12' }] }) }));
     await p.setInputFiles('input[type=file]', SP + '/single.json'); await p.waitForTimeout(300);
     assert((await p.textContent('.sheet .dialog-msg')).includes('1 tasks'), 'E2 single backup asks what to do');
-    await p.click('.sheet .btn:has-text("Add as new profile")'); await p.waitForTimeout(400);
+    await p.click('.sheet .btn:has-text("Add to Kim")'); await p.waitForTimeout(400);
     let i = await idx(p);
-    assert(i.profiles.length === 3 && i.profiles.find((x) => x.id === i.activeId).name === 'Imported' && (await stored(p)).tasks[0].title === 'From v3', 'E2 added as new profile');
+    assert(i.profiles.length === 2 && i.profiles.find((x) => x.id === i.activeId).name === 'Kim' && (await stored(p)).tasks.some((t) => t.title === 'From v3'), 'E2 added to the current profile, no new profile');
     await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/single.json'); await p.waitForTimeout(300);
     await p.click('.sheet .btn:has-text("Replace")'); await p.waitForTimeout(300);
-    assert((await idx(p)).profiles.length === 3, 'E2 replace current keeps profile count');
-    // Multi backup replaces everything (with a bad avatar sanitised)
+    assert((await idx(p)).profiles.length === 2 && (await stored(p)).tasks.length === 1, 'E2 replace current keeps profile count');
+    // Multi backup: combined into the current profile (a bad avatar never matters: no profile is created)
     backup.profiles[1].avatar = { type: 'photo', data: 'data:image/svg+xml;base64,PHN2Zz4=' };
     fs.writeFileSync(SP + '/multi2.json', JSON.stringify(backup));
     await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/multi2.json'); await p.waitForTimeout(300);
-    assert((await p.textContent('.sheet .dialog-msg')).includes('2 profiles'), 'E3 multi backup: replace-all confirmation');
+    assert((await p.textContent('.sheet .dialog-msg')).includes(', Kim)'), 'E3 multi backup: names its profiles: ' + await p.textContent('.sheet .dialog-msg'));
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
     i = await idx(p);
-    assert(i.profiles.length === 2 && i.profiles[1].avatar.type === 'emoji', 'E3 replaced all profiles; non-JPEG/PNG avatar rejected');
-    assert(await S(p, () => Object.keys(localStorage).filter((k) => /^dailyTracker:data:[^:]+$/.test(k)).length) === 2, 'E3 old profile data removed');
+    assert(i.profiles.length === 2 && (await stored(p)).tasks.some((t) => t.title === 'Sam task'), 'E3 replace: the backup\'s profiles are combined into the current one');
     await ctx.close();
   }
 

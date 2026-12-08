@@ -64,16 +64,17 @@ await (async () => {
     fs.writeFileSync(SP + '/b1-ann.json', JSON.stringify(onlyAnn));
     await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/b1-ann.json'); await p.waitForTimeout(250);
-    await p.click('.sheet .btn.danger'); await p.waitForTimeout(300); // Replace all
-    assert((await p.textContent('.sheet .dialog-msg')).includes('Ben can’t be read'), '1 separate confirmation for the unreadable profile');
-    await p.click('.sheet .btn:has-text("Keep")'); await p.waitForTimeout(350);
-    assert((await idx(p)).profiles.some((x) => x.id === 'pB') && await ls(p, dk('pB')) === '{broken' && await ls(p, dk('pB') + ':backup-1') === '{broken', '1 "Keep": Ben, its data key and backup survive');
-    // Restore the full export (with Ben's raw text): the guard stays intact
+    assert((await p.textContent('.sheet .dialog-msg')).includes('Add it to Ann'), '1 the import offers Add to / Replace the current profile (#151)');
+    await p.click('.sheet .btn.danger'); await p.waitForTimeout(400); // Replace Ann's data
+    assert((await idx(p)).profiles.some((x) => x.id === 'pB') && await ls(p, dk('pB')) === '{broken' && await ls(p, dk('pB') + ':backup-1') === '{broken', '1 an import touches only the current profile: Ben, its data key and backup survive');
+    // A backup with Ben's raw text: Ben can't be read, so it is left out (named in the message); Ben's own data stays as it is.
     await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/b1-full.json'); await p.waitForTimeout(250);
+    assert((await p.textContent('.sheet .dialog-msg')).includes('Ben can’t be read'), '1 the unreadable profile in a backup is named and left out');
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(350);
-    assert(await ls(p, dk('pB')) === '{broken', '1 import restores raw text of unreadable profile');
-    assert(await p.locator('.load-fail').count() === 1, '1 restored unreadable profile still protected by the guard');
+    assert(await ls(p, dk('pB')) === '{broken', '1 Ben\'s raw text is untouched');
+    await p.evaluate(async () => (await import('./js/store.js')).switchProfile('pB')); await p.waitForTimeout(200);
+    assert(await p.locator('.load-fail').count() === 1, '1 the unreadable profile is still protected by the guard');
     await ctx.close();
   }
 

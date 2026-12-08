@@ -143,16 +143,13 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const mB = await profData(B.p, 'pm');
   assert(mB.tasks.map((t) => t.title).sort().join() === 'Buy milk,Call mom' && mB.logs.h1[TODAY] === 1 && mB.journal[TODAY].note === 'Good day' && mB.categories.map((c) => c.name).join() === 'Work', 'I3 tasks, habits, logs, journal and categories arrive');
   assert(await B.p.locator('.picker-row').count() === 2 && (await B.p.locator('.picker-row input[value=keep]').first().isChecked()), 'I4 picker lists B’s own profiles (not preselected when signing in)');
-  // Select both; "mick " clashes with the account's "Mick" → inline rename.
-  for (const cb of await B.p.locator('.picker-row input[value=sync]').all()) await cb.check();
-  const clashRow = B.p.locator('.picker-row', { hasText: 'mick' });
-  assert(await clashRow.locator('.picker-rename').isVisible() && /already has “Mick”/.test(await clashRow.locator('.picker-rename .field-hint').textContent()), 'I5 name clash (case/space-insensitive): rename field in the same flow');
-  await B.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
-  await B.p.waitForTimeout(200);
-  assert(await sheetTitle(B.p) === 'Sync this device’s profiles?' && /unique/.test(await B.p.locator('.sheet-root.open > .sheet .form-error').last().textContent()), 'I6 can’t sync with a clashing name');
-  await clashRow.locator('.picker-rename input').fill('Mick B');
+  // #151: with one profile in the account, the picker offers "Combine into Mick" (no second synced profile from the UI).
+  const opts = await B.p.locator('.picker-row').first().locator('.picker-opt').allTextContents();
+  assert(opts.join('|') === 'Combine into Mick|Keep on this device only|Delete from this device', 'I5 picker: combine into the account\'s profile, keep or delete: ' + opts.join('|'));
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
   await B.p.waitForTimeout(300);
+  // Accounts with several profiles still exist (made before #151): set one up through the API for the sync checks below.
+  await B.p.evaluate(async () => { const T = await import('./js/store.js'); T.updateProfile('pb', { name: 'Mick B' }); const S = await import('./js/sync.js'); await S.syncProfiles(['pk', 'pb']); });
   await waitFor(async () => { await syncNow(B.p); const st = await syncSt(B.p); return st.synced.length === 3 && st.lastOk; });
   pB = await profiles(B.p);
   assert(pB.find((x) => x.id === 'pb').name === 'Mick B', 'I7 the device profile was renamed before syncing');
@@ -295,18 +292,16 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.setInputFiles('input[type=file][accept*="json"]', bfile);
   await B.p.waitForTimeout(400);
   const impMsg = await B.p.locator('.dialog-msg').textContent();
-  assert(/Profiles in your account stay in the account\./.test(impMsg), 'M1 import confirm: "Profiles in your account stay in the account."');
-  assert(/Mick \(backup\) is also synced in your account: the account’s version stays unchanged/.test(impMsg), 'M1b the confirm names the synced profile the backup also has, and says it becomes a device-only copy');
-  const pmBefore = (await profData(A.p, 'pm')).tasks.map((t) => t.id).sort().join();
-  await B.p.click('.dialog-actions .btn.danger'); await B.p.waitForTimeout(500);
+  // #151: an import goes into the current profile (here the synced Mick R), never into new profiles.
+  assert(/Add it to Mick R/.test(impMsg) && /also changes Mick R in your account/.test(impMsg), 'M1 import confirm: add to / replace the current profile, which also changes it in the account: ' + impMsg);
+  await B.p.click('.dialog-actions .btn.danger'); await B.p.waitForTimeout(500); // Replace Mick R's data
   const pB2 = await profiles(B.p);
-  const stB = await syncSt(B.p);
   assert(pB2.some((x) => x.id === 'pk') && pB2.some((x) => x.id === gma.id), 'M2 synced profiles missing from the backup stay');
-  assert(pB2.some((x) => x.id === 'pnew') && !stB.synced.includes('pnew'), 'M3 other imported profiles are device-only');
+  assert(!pB2.some((x) => x.id === 'pnew') && !pB2.some((x) => x.name === 'Mick (backup)'), 'M3 no profile is created by the import');
   await syncNow(B.p); await syncNow(A.p);
-  const impCopy = pB2.find((x) => x.name === 'Mick (backup)');
-  assert(impCopy && impCopy.id !== 'pm' && !stB.synced.includes(impCopy.id) && (await profData(B.p, impCopy.id)).tasks.map((t) => t.id).join() === 'imp1', 'M4 an imported profile with a synced id becomes a device-only copy (new id)');
-  assert((await profData(A.p, 'pm')).tasks.map((t) => t.id).sort().join() === pmBefore && (await profData(B.p, 'pm')).tasks.map((t) => t.id).sort().join() === pmBefore, 'M4b the account’s profile is not changed by the import');
+  assert((await profData(A.p, 'pm')).tasks.map((t) => t.id).join() === 'imp1', 'M4 the replaced data syncs to the account');
+  // A device-only profile on B (older data can still hold one), for the sign-out checks below.
+  const impCopy = { id: await B.p.evaluate(async () => { const T = await import('./js/store.js'); const id = T.addProfile({ name: 'Local copy', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }); T.switchProfile('pm'); return id; }) };
   // Normal edits (rename + replace the tasks) sync as usual; the rest of this test builds on them.
   await B.p.evaluate(async () => (await import('./js/store.js')).updateProfile('pm', { name: 'Mick R' }));
   await mutate(B.p, 'pm', `s.tasks = [${JSON.stringify(task('imp1', 'Imported task'))}];`);

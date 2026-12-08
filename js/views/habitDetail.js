@@ -35,7 +35,8 @@ export function renderHabitDetail(id) {
     title: [h('span.title-emoji', { 'aria-hidden': 'true' }, habitIcon(hb)), ' ', hb.name],
     actions: [iconBtn('edit', 'Edit habit', () => openHabitForm(hb))],
   }));
-  root.append(h('p.detail-sub', { style: { '--c': hb.color } }, scheduleLabel(hb, dayNames) + (hb.archived ? ' · Archived' : '')));
+  root.append(h('p.detail-sub', { style: { '--c': hb.color } }, scheduleLabel(hb, dayNames) + (hb.archived ? ' · Archived' : ''),
+    (() => { const c = hb.category && st.categories.find((x) => x.id === hb.category); return c ? h('span.cat-tag.habit-cat', ' · ', h('span.dot', { style: { background: c.color } }), c.name) : null; })())); // #151
 
   const none = isNoGoal(hb); // no goal (#47): per-day counts only, no streak or rates
   // Hero: today's control

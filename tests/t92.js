@@ -74,7 +74,7 @@ const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceL
   await go(O.p, '#settings/account');
   await waitFor(async () => /Password/.test(await O.p.textContent('#acct-signin-row').catch(() => '')) && /Only this device/.test(await O.p.textContent('#acct-devices-row').catch(() => '')), 8000);
   assert(await O.p.locator('.acct-head').count() === 1 && /family/.test(await O.p.textContent('.acct-head')), 'A1 the head shows the account name');
-  assert(await O.p.locator('.acct-prof').count() === 1 && await O.p.locator('#prof-add').count() === 1, 'A2 the profiles block is there');
+  assert(await O.p.locator('.acct-prof').count() === 1 && await O.p.locator('#prof-add').count() === 0, 'A2 the profiles block is there');
   assert(await O.p.locator('#acct-signin-row').count() === 1 && await O.p.locator('#acct-devices-row').count() === 1, 'A3 the two navigating rows');
   const sum = (await O.p.textContent('#acct-signin-row')).trim();
   assert(/Ways to sign in/.test(sum) && /Password/.test(sum), 'A4 "Ways to sign in" summarises what is set up: ' + sum);

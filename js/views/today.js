@@ -20,6 +20,7 @@ import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, addMonths, monthStart } from '../monthGrid.js';
 import { dayEntries } from '../family.js';
 import { familyRow, familyGroup } from './familyRows.js';
+import { combineCard } from '../combineUi.js';
 
 /** One habit row (check/count control, long-press menu). `timed`: shows its "by" time in a rail like timed tasks. */
 function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabel = false } = {}) {
@@ -244,6 +245,8 @@ export function renderToday() {
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
   const tip = settingsTip();
   if (tip) root.append(tip);
+  const comb = isToday && getState().settings.onboarded ? combineCard() : null; // #151: the one-time "Combine your profiles" card
+  if (comb) root.append(comb);
   root.append(weatherSlot(k));
 
   // ---- Overdue (rollover) ----

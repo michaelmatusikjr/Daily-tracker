@@ -54,7 +54,9 @@ export function renderHabits() {
           h('span.emoji-bubble', { 'aria-hidden': 'true' }, habitIcon(hb)),
           h('span.habit-row-text',
             h('span.habit-name', hb.name),
-            h('span.habit-sub', habitWarns(st, hb).length > 0 && !canFire() ? reminderWarnBadge() : null, h('span.sub-text', sub.join(' · '))))),
+            h('span.habit-sub', habitWarns(st, hb).length > 0 && !canFire() ? reminderWarnBadge() : null, h('span.sub-text', sub.join(' · '))),
+            // #151: habits have categories (a colour dot + name, like tasks).
+            (() => { const c = hb.category && st.categories.find((x) => x.id === hb.category); return c ? h('span.cat-tag.habit-cat', h('span.dot', { style: { background: c.color } }), c.name) : null; })())),
         h('div.habit-actions', habitControl(hb, today)),
         // Only Anytime habits can be reordered (#123): a drag handle on each, with two or more.
         handle ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 20 })) : null));

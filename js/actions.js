@@ -1,5 +1,5 @@
 // State mutations used by views and forms (with undo where it matters).
-import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay, getExternal } from './store.js';
+import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay, getExternal, JOURNAL_MAX } from './store.js';
 import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn, finishedOn, cursorDay, planLength, pickUpStart, oldRunDates, expandRun } from './bibleLogic.js';
 import { planById } from './biblePlans.js';
 import { deleteFiles, copyFiles } from './attachments.js';
@@ -676,7 +676,7 @@ function putJournal(k, entry) {
 /** Save the journal entry for day k. An empty note removes the entry (with Undo if one existed). */
 export function saveJournal(k, { note }) {
   const prev = journalEntry(k) ? { ...journalEntry(k) } : null;
-  const n = String(note || '').slice(0, 1000);
+  const n = String(note || '').slice(0, JOURNAL_MAX);
   const empty = !n.trim();
   if (empty && !prev) return;
   const next = empty ? null : { note: n, updatedAt: Date.now() };
