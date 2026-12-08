@@ -32,6 +32,9 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '1.38.1', date: '2026-12-08',
+    items: [],
+    fixes: ['Start a household works on a phone that signed in a while ago: the password you enter now unlocks the keys households need, and the app finishes syncing before it checks again.', 'When a household can’t start yet, the message now says why.'] },
   { version: '1.38.0', date: '2026-12-08',
     items: [
       { kind: 'feature', title: 'Households', text: 'Settings › Household: start a household and invite people with a link, as a member or an owner. Owners confirm who joins, change roles and remove people; anyone can leave. Members see which owners can see their profiles. Everything stays end-to-end encrypted.' },

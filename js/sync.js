@@ -1067,7 +1067,7 @@ export async function householdReady() {
   if (s.locked || s.paused) return { ok: false, reason: 'LOCKED_OR_PAUSED' };
   if (!ok) return { ok: false, reason: 'SERVER_TOO_OLD' };
   if (!keys.pEnc || !keys.pMac) return { ok: false, reason: 'NO_PRIVATE_KEYS' };
-  if (!keys.check || s.privPulled !== keys.check || s.skipped) return { ok: false, reason: 'NOT_PULLED' };
+  if (!keys.check || s.privPulled !== keys.check || s.skipped) return { ok: false, reason: 'NOT_PULLED', ...(s.skipped ? { skipped: true } : {}) };
   if (s.legacyRk) return { ok: false, reason: 'LEGACY_REGISTER_KEY' };
   return { ok: true };
 }
@@ -1640,22 +1640,25 @@ async function householdApiKnown() { try { await serverGen(); return !!apiGen?.h
 // Nothing visible; failures are retried at the next page load. kdf 1 accounts get theirs after the Security update.
 const kpTried = new Set(); // accountIds this page already tried
 let kpBusy = null;
-export function ensureKeyPair() {
-  if (!kpBusy) kpBusy = keyPairOnce().catch((e) => { console.warn('Household key:', e?.message || e); }).finally(() => { kpBusy = null; });
+export function ensureKeyPair(dk = null) {
+  if (!kpBusy) kpBusy = keyPairOnce(dk).catch((e) => { console.warn('Household key:', e?.message || e); }).finally(() => { kpBusy = null; });
   return kpBusy;
 }
-/** The account-private record keys (QA H2) for keys stored before 1.37, once the dataKey is on hand; then a full pull. */
+/**
+ * The account-private record keys (QA H2) for keys stored before 1.37, once the dataKey is on hand; then a full pull.
+ * `dk`: a dataKey the caller just unlocked (households: the password typed at the prompt), checked against the keys here.
+ */
 let pkBusy = null;
-function ensurePrivateKeys() {
-  if (!pkBusy) pkBusy = privateKeysOnce().catch((e) => { console.warn('Private keys:', e?.message || e); }).finally(() => { pkBusy = null; });
+export function ensurePrivateKeys(dk = null) {
+  if (!pkBusy) pkBusy = privateKeysOnce(dk).catch((e) => { console.warn('Private keys:', e?.message || e); }).finally(() => { pkBusy = null; });
   return pkBusy;
 }
-async function privateKeysOnce() {
+async function privateKeysOnce(given = null) {
   const s = readState();
   const keys = await getKeys();
   if (!s.token || !keys || keys.pEnc || keys.accountId !== s.accountId) return;
   if (!(await householdApi())) return; // private records need server 1.9.0
-  const dk = await keyOnHand().catch(() => null);
+  const dk = given && (await checkMatches(given, keys)) ? given : await keyOnHand().catch(() => null);
   if (!dk) return; // waits for the next unlock
   const pk = await C.privateKeys(dk);
   const k2 = await getKeys();
@@ -1665,12 +1668,12 @@ async function privateKeysOnce() {
   patchState({ full: true, privPulled: null });
   scheduleSync(0);
 }
-async function keyPairOnce() {
+async function keyPairOnce(given = null) {
   const s = readState();
   const keys = await getKeys();
-  if (!s.token || !keys || keys.priv || kpTried.has(keys.accountId) || keys.accountId !== s.accountId) return;
+  if (!s.token || !keys || keys.priv || (!given && kpTried.has(keys.accountId)) || keys.accountId !== s.accountId) return;
   if (!(await householdApi())) return;
-  const dk = await keyOnHand().catch(() => null);
+  const dk = given && (await checkMatches(given, keys)) ? given : await keyOnHand().catch(() => null);
   if (!dk) return; // waits for the next unlock
   const aid = keys.accountId, token = s.token;
   kpTried.add(aid);

@@ -553,6 +553,24 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
     assert(!(await krIds(O.p)).some((k) => k.startsWith('kr:hk:') || k.startsWith('kr:ok:')), 'O\'s household keys are gone');
   }
 
+  // ===== A device that signed in long ago (no dataKey of its own, keys from before 1.37): the password typed at the
+  // prompt derives the private keys, the full pull runs, and the household starts (1.38.1 fix) =====
+  {
+    const Q = await openApp(browser, { profiles: [['pq', 'Quinn', data()]] });
+    await H(Q.p, `await S.createAccount({ username: 'hhold', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pq']); await S.syncNow();`);
+    await H(Q.p, `const k = await C.loadKeys(); delete k.pEnc; delete k.pMac; delete k.approve; delete k.setup; await C.saveKeys(k); S.hhInternals.patchState({ privPulled: null, setupPending: null });`);
+    await Q.p.reload(); await Q.p.waitForTimeout(500);
+    const pre = await H(Q.p, `return [!!(await S.hhInternals.keyOnHand()), !!(await C.loadKeys()).pEnc, (await H.ready()).reason];`);
+    assert(pre[0] === false && pre[1] === false && pre[2] === 'NO_PRIVATE_KEYS', 'set-up: no dataKey on hand, no private keys: ' + JSON.stringify(pre));
+    const nu = await H(Q.p, `return H.createHousehold({ name: 'Q' });`);
+    assert(nu.code === 'NEED_UNLOCK', 'without the password: asks for it ' + JSON.stringify(nu));
+    const qc = await H(Q.p, `return H.createHousehold({ name: 'Q', unlockWith: { password: a } });`, PW);
+    assert(qc.household && qc.household.role === 'owner', 'with the password: the household starts ' + JSON.stringify(qc).slice(0, 200));
+    const msg = await H(Q.p, `S.hhInternals.patchState({ skipped: true }); try { await H.leave(); } catch {} return H.createHousehold({ name: 'Q2', unlockWith: { password: a } });`, PW);
+    assert(msg.code === 'NOT_READY' && /can’t be read/.test(msg.err) && /UNREADABLE/.test(msg.err), 'unreadable records: their own message ' + JSON.stringify(msg));
+    await Q.ctx.close();
+  }
+
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();
   await mf.dispose();

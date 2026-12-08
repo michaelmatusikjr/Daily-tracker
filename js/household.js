@@ -371,9 +371,9 @@ async function dataKey(unlockWith = {}) {
   }
   fail('NEED_UNLOCK', 'Enter your password to continue.');
 }
-async function keysWithPair() {
+async function keysWithPair(dk = null) {
   let keys = await I().getKeys();
-  if (keys && !keys.priv) { await S.ensureKeyPair(); keys = await I().getKeys(); }
+  if (keys && !keys.priv) { await S.ensureKeyPair(dk); keys = await I().getKeys(); }
   if (!keys) fail('NOT_SIGNED_IN', 'Sign in first.');
   if (!keys.priv || !keys.pub) fail('NO_KEY_PAIR', I().readState().hhKeyError ? 'Your household key doesn’t match. Sign in again on this device.' : 'This device doesn’t have your household key yet. Sync once and try again.');
   return keys;
@@ -1087,14 +1087,21 @@ async function compactPass(c, { id, keyring, epoch, rule, sub }) {
 const withLock = (fn) => I().withLock(fn);
 async function guardReady() {
   const r = await S.householdReady();
-  if (!r.ok) fail('NOT_READY', readyText(r.reason), { reason: r.reason });
+  if (!r.ok) fail('NOT_READY', readyText(r), { reason: r.reason });
 }
-function readyText(reason) {
-  switch (reason) {
+// One message per reason (the catch-all hid which check failed). The code in brackets helps with a screenshot.
+function readyText(r) {
+  const why = (t) => `${t} (${r.skipped ? 'UNREADABLE' : r.reason})`;
+  switch (r.reason) {
     case 'SERVER_TOO_OLD': return 'Your server doesn’t support households yet.';
     case 'LOCKED_OR_PAUSED': return 'Finish signing in on this device first.';
     case 'NOT_SIGNED_IN': return 'Sign in first.';
-    default: return 'This device is still getting your account ready. Sync once and try again.';
+    case 'NO_PRIVATE_KEYS': return why('This device couldn’t unlock your account keys. Try again and enter your password when asked.');
+    case 'NOT_PULLED': return r.skipped
+      ? why('Some of your synced items can’t be read on this device, so it can’t start or join a household yet.')
+      : why('This device is still downloading your account. Wait until it shows Synced, then try again.');
+    case 'LEGACY_REGISTER_KEY': return why('This device is still moving your register key to its new place. Wait until it shows Synced, then try again.');
+    default: return why('This device is still getting your account ready. Wait until it shows Synced, then try again.');
   }
 }
 /** Is the account ready for households? (`householdReady` plus the key pair.) */
@@ -1104,22 +1111,27 @@ export async function ready() {
   const k = await I().getKeys();
   return k?.priv ? { ok: true } : { ok: false, reason: 'NO_KEY_PAIR' };
 }
-/** Wait (briefly) for a new account's first sync and key pair: the guard's NOT_PULLED / NO_PRIVATE_KEYS / NO_KEY_PAIR. */
-async function settle() {
-  for (let i = 0; i < 3; i++) {
+/**
+ * Get the account ready with the dataKey just unlocked (`dk`): the private record keys and key pair derived from it (a
+ * device that signed in long ago holds no dataKey of its own), then full syncs until the guard passes. Unreadable
+ * records (`skipped`) don't go away by syncing: no retries then.
+ */
+async function settle(dk) {
+  for (let i = 0; i < 4; i++) {
     const r = await ready();
-    if (r.ok || !['NOT_PULLED', 'NO_PRIVATE_KEYS', 'NO_KEY_PAIR'].includes(r.reason)) return;
-    await S.syncNow().catch(() => false);
-    await S.ensureKeyPair();
+    if (r.ok || r.skipped || !['NOT_PULLED', 'NO_PRIVATE_KEYS', 'NO_KEY_PAIR', 'LEGACY_REGISTER_KEY'].includes(r.reason)) return;
+    await S.ensurePrivateKeys(dk);
+    await S.syncNow().catch(() => false); // joins a running cycle and runs one more after it
+    await S.ensureKeyPair(dk);
   }
 }
 
 /** Start a household (this account becomes its first owner). */
 export async function createHousehold({ name = '', unlockWith = {} } = {}) {
   const nm = String(name || '').trim().slice(0, 40);
-  await settle();
   const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair();
+  await settle(dk);
+  const keys = await keysWithPair(dk);
   const me = keys.accountId;
   await withLock(async () => {
     await guardReady(); // the guard and the create call under the same lock (Stage 1 as built #22)
@@ -1181,7 +1193,7 @@ export async function makeInvite({ name = '', role = 'member', unlockWith = {} }
   if (!ROLES.has(role)) fail('BAD_ROLE', 'Choose member or owner.');
   const nm = String(name || '').trim().slice(0, 40);
   const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair();
+  const keys = await keysWithPair(dk);
   return withLock(async () => {
     const h = await fetchView();
     if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can invite people.');
@@ -1238,9 +1250,9 @@ export async function peekInvite(fragment) {
 }
 /** Join by the link: this account's keys go to the inviter; an owner then confirms ("Waiting for <inviter> to confirm"). */
 export async function acceptInvite(fragment, { unlockWith = {} } = {}) {
-  await settle();
   const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair();
+  await settle(dk);
+  const keys = await keysWithPair(dk);
   const me = keys.accountId;
   const out = await withLock(async () => {
     await guardReady(); // the guard and the accept call under the same lock (Stage 1 as built #22)
@@ -1292,7 +1304,7 @@ export async function declineInvite(fragment) {
  */
 export async function confirmJoin(inviteId, { unlockWith = {} } = {}) {
   const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair();
+  const keys = await keysWithPair(dk);
   const me = keys.accountId;
   await withLock(async () => {
     let h = await fetchView();
@@ -1347,7 +1359,7 @@ export async function rejectJoin(inviteId) {
 /** Run a membership change with its rotations (retried once when someone else rotated first). */
 async function membershipChange({ unlockWith, required, send, after: afterFn, roster }) {
   const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair();
+  const keys = await keysWithPair(dk);
   return withLock(async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const h = await fetchView();
@@ -1384,7 +1396,7 @@ export async function setRole(aid, role, { unlockWith = {} } = {}) {
   const me = (await I().getKeys())?.accountId;
   if (role === 'owner') {
     const dk = await dataKey(unlockWith);
-    const keys = await keysWithPair();
+    const keys = await keysWithPair(dk);
     await withLock(async () => {
       const h = await fetchView();
       if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change roles.');
