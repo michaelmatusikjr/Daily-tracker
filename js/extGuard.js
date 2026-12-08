@@ -8,6 +8,6 @@ export const externalOpen = () => !!getExternal();
 /** True (with a short message) when `what` can't be changed because another person's profile is open. */
 export function blockedExternal(what) {
   if (!getExternal()) return false;
-  toast(`${what} can’t be changed in another person’s profile. Go back to your own profile first.`, { force: true });
+  toast(`${what} can’t be changed in another person’s day. Go back to your own first.`, { force: true });
   return true;
 }

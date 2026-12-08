@@ -68,8 +68,8 @@ const hiddenSet = () => new Set(HH.tabPrefs().hidden || []);
 function showFn() {
   const show = HH.tabPrefs().show;
   if (!show) return () => true;
-  const set = new Set(show.map((x) => `${x.aid}/${x.pid}`));
-  return (aid, pid) => set.has(`${aid}/${pid}`);
+  const set = new Set(show.map((x) => x.aid));
+  return (aid) => set.has(aid);
 }
 
 /** Everyone whose profile this device can show: [{ aid, pid, name (the person), profile, avatar, me, data? }]. */
@@ -83,12 +83,9 @@ export function profileList() {
     if (mine) out.push({ aid: m.me, pid: mine.id, profile: mine.name, me: true, get data() { return getState(); } });
     for (const p of cache || []) if (p.aid !== m.me) out.push({ aid: p.aid, pid: p.pid, profile: p.name, me: false, data: p.data });
   }
-  const multi = new Map();
-  for (const x of out) multi.set(x.aid, (multi.get(x.aid) || 0) + 1);
   return out.map((x) => {
     const pe = person(x.aid);
-    const base = pe?.name || pe?.username || x.profile || '?';
-    return { ...x, person: pe || { aid: x.aid, name: base, avatar: null }, name: multi.get(x.aid) > 1 ? `${base} · ${x.profile}` : base };
+    return { ...x, person: pe || { aid: x.aid, name: x.profile || '?', avatar: null }, name: pe?.name || pe?.username || x.profile || '?' };
   }).sort((a, b) => (a.me ? -1 : b.me ? 1 : a.name.localeCompare(b.name)));
 }
 
@@ -116,7 +113,7 @@ export function dayRows(k, { showHidden = false } = {}) {
     rows.push(r);
   };
   for (const pr of profileList()) {
-    if (!shown(pr.aid, pr.pid)) continue;
+    if (!shown(pr.aid)) continue;
     const st = pr.data;
     for (const t of tasksOn(st, k)) {
       if (isTaskMissed(t, k)) continue;
@@ -260,17 +257,18 @@ function rowEl(r, ui) {
 export function openChoosePeople() {
   const list = profileList();
   const shown = showFn();
-  const checked = new Map(list.map((p) => [`${p.aid}/${p.pid}`, shown(p.aid, p.pid)]));
-  const rows = list.map((p) => {
-    const key = `${p.aid}/${p.pid}`;
+  const people = [...new Map(list.map((p) => [p.aid, p])).values()]; // one row per person
+  const checked = new Map(people.map((p) => [p.aid, shown(p.aid)]));
+  const rows = people.map((p) => {
+    const key = p.aid;
     const input = h('input', { type: 'checkbox', checked: checked.get(key), onchange: (e) => checked.set(key, e.target.checked) });
     return h('label.hh-choose-row', { dataset: { key } }, input, h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p.person, 30)), h('span.hh-choose-name', p.name + (p.me ? ' (you)' : '')));
   });
   const sheet = openSheet({
     title: 'Choose people',
-    content: h('div.hh-choose', h('p.muted.small', 'Whose habits and tasks show in your Household tab. Family items always show.'), rows.length ? rows : h('p.muted', 'No one else’s profile is on this device yet.')),
+    content: h('div.hh-choose', h('p.muted.small', 'Whose habits and tasks show in your Household tab. Family items always show.'), rows.length ? rows : h('p.muted', 'No one else’s data is on this device yet.')),
     footer: h('div.sheet-actions', h('button.btn.primary', { type: 'button', id: 'hh-choose-save', onclick: () => {
-      HH.setTabPref('show', list.filter((p) => checked.get(`${p.aid}/${p.pid}`)).map((p) => ({ aid: p.aid, pid: p.pid })));
+      HH.setTabPref('show', people.filter((p) => checked.get(p.aid)).map((p) => ({ aid: p.aid })));
       sheet.close();
       ctx.rerender();
     } }, 'Save')),

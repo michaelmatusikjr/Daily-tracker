@@ -113,7 +113,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Retry")');
   await waitFor(async () => (await sheetTitle(A.p)) !== 'Download didn’t finish', 15000);
   assert((await syncSt(A.p)).pulled === true && (await sheetTitle(A.p)) !== 'Download didn’t finish', 'R10 Retry downloads and carries on');
-  if (await sheetTitle(A.p) === 'Sync this device’s profiles?') { await A.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await A.p.waitForTimeout(300); }
+  if (await sheetTitle(A.p) === 'Sync this device’s data?') { await A.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await A.p.waitForTimeout(300); }
 
   // ===== Finding 2: Sign out › Remove never deletes edits that weren't uploaded =====
   await B.ctx.setOffline(true);

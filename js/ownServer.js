@@ -43,7 +43,7 @@ const stamp = (ms) => { const d = new Date(ms); return `${fmtDateShort(toKey(d))
 
 async function leaveAccountFirst() {
   if (!S.hasAccount()) return true;
-  const ok = await confirmDialog('Sign out of your current account?', 'To use another server, this device first signs out of its current account. Your profiles stay on this device as copies, and nothing is deleted. You will sign up on the new server in step 4.', { ok: 'Sign out and continue' });
+  const ok = await confirmDialog('Sign out of your current account?', 'To use another server, this device first signs out of its current account. Your data stays on this device as a copy, and nothing is deleted. You will sign up on the new server in step 4.', { ok: 'Sign out and continue' });
   if (!ok) return false;
   if (!(await confirmSignOutLoss())) return false;
   const r = await S.signOut({ remove: false });
@@ -81,7 +81,7 @@ export function ownServerPage({ exportData, importFile }) {
     } catch (e) { err.textContent = e.message; }
   } }, 'Connect');
   const back = cfg.overridden ? h('div.set-actions.pad', h('button.btn.ghost', { type: 'button', id: 'own-default', onclick: async () => {
-    if (!(await confirmDialog('Go back to the default server?', 'This device stops using your own server and uses the app’s default server again. If you are signed in to an account on your own server, you are signed out first (your profiles stay on this device). The register key entered on this device is removed.', { ok: 'Go back', danger: true }))) return;
+    if (!(await confirmDialog('Go back to the default server?', 'This device stops using your own server and uses the app’s default server again. If you are signed in to an account on your own server, you are signed out first (your data stays on this device). The register key entered on this device is removed.', { ok: 'Go back', danger: true }))) return;
     if (!(await leaveAccountFirst())) return;
     const was = pushEnabled();
     setPushServer({});
@@ -127,7 +127,7 @@ export function maybeShowRemovedNotice() {
   const sheet = openSheet({
     title: 'Your account was removed', cls: 'dialog',
     content: [
-      h('p.dialog-msg', 'The owner of this server removed your account. Everything on this phone is still here: your profiles are now kept on this device only.'),
+      h('p.dialog-msg', 'The owner of this server removed your account. Everything on this phone is still here: your data is now kept on this device only.'),
       h('ul.remove-list',
         h('li', h('b', 'Sync between devices: '), 'Off'),
         h('li', h('b', 'Reminders with the app closed: '), 'Off'),

@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // 1.15.1: the first screen on a brand-new install (sign in or get started), the three-way profile
-// picker (sync / keep / delete) and the "On this device only" tag staying inside its row. Real Worker in
+// picker (sync / keep) and the "On this device only" tag staying inside its row. Real Worker in
 // Miniflare, app on http://localhost:8080.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -79,7 +79,7 @@ async function createAccount(p, name) {
   await waitFor(async () => (await sheetTitle(p)) === 'Your recovery key', 15000);
   await p.check('#rec-saved');
   await p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s profiles?');
+  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s data?');
 }
 async function dismissPasskeyOffer(p) {
   await p.waitForTimeout(400);
@@ -184,7 +184,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     assert((await profData(S.p, 'pm')).tasks[0].title === 'Buy milk', 'S8 Mick’s data downloaded');
     assert(await S.p.locator('.onboarding').count() === 0 && await S.p.locator('.sheet-root.open').count() === 0, 'S9 no tour, no picker');
     await S.p.click('.avatar-btn'); await S.p.waitForTimeout(300);
-    assert(await S.p.locator('.profile-list li').count() === 1, 'S11 the profile menu lists only the account’s profile');
+    assert(await S.p.locator('.profile-list li').count() === 0 && /Mick/.test(await S.p.locator('.acct-menu-head').textContent()), 'S11 the account menu shows the account’s name, no profile list');
     await S.p.keyboard.press('Escape');
     await S.p.reload(); await S.p.waitForTimeout(600);
     assert(await firstScreen(S.p) === 0 && await tour(S.p) === 0, 'S12 reload: still no first screen or tour');
@@ -202,7 +202,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     assert(await firstScreen(S.p) === 0 && (await idxOf(S.p)).profiles.length === 1 && (await idxOf(S.p)).profiles[0].id === ph, 'N1 empty account: the tour continues on the placeholder, which stays');
     await S.p.fill('.ob-name', 'Newbie');
     await S.p.click('.ob-skip');
-    await waitFor(async () => (await sheetTitle(S.p)) === 'Sync this device’s profiles?');
+    await waitFor(async () => (await sheetTitle(S.p)) === 'Sync this device’s data?');
     assert(await S.p.locator('.picker-row').count() === 1 && /Newbie/.test(await S.p.locator('.picker-row').textContent()), 'N2 after the tour the picker offers the profile to sync');
     await S.p.click('.picker-row input[value=sync]');
     await clickSheet(S.p, 'Done');
@@ -219,7 +219,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await S.p.click('#ob-signin');
     await S.p.waitForTimeout(400);
     await signInSheet(S.p, 'family');
-    await waitFor(async () => (await sheetTitle(S.p)) === 'Sync this device’s profiles?', 20000);
+    await waitFor(async () => (await sheetTitle(S.p)) === 'Sync this device’s data?', 20000);
     const ix = await idxOf(S.p);
     assert(ix.profiles.some((x) => x.id === ph) && ix.profiles.some((x) => x.id === 'pm'), 'D1 placeholder with data stays next to the account’s profile');
     assert((await profData(S.p, ph)).tasks[0].title === 'My own task', 'D2 its data is untouched');
@@ -256,158 +256,32 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await R.ctx.close();
   }
 
-  // ===== P: the three-way picker after signing in =====
+  // ===== P: the picker after signing in (1.42.0: the account has data, so this device's data can only stay here) =====
   {
     const mk = (t) => data({ tasks: [task('x' + t, t + ' task')] });
-    const P = await openApp(browser, { profiles: [['k1', 'Keeper', mk('Keeper')], ['s1', 'Syncer', mk('Syncer')], ['d1', 'Doomed', mk('Doomed')]] });
+    const P = await openApp(browser, { profiles: [['k1', 'Keeper', mk('Keeper')], ['s1', 'Syncer', mk('Syncer')]] });
     await go(P.p, '#settings/all');
     await P.p.click('.acct-panel button:text-is("Sign in")');
     await P.p.waitForTimeout(300);
     await signInSheet(P.p, 'family');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Sync this device’s profiles?', 15000);
-    assert(await P.p.locator('.picker-row').count() === 3, 'P1 one row per device profile (the account’s Mick is not listed)');
+    await waitFor(async () => (await sheetTitle(P.p)) === 'Sync this device’s data?', 15000);
+    assert(await P.p.locator('.picker-row').count() === 2, 'P1 one row per device profile (the account’s Mick is not listed)');
     for (const row of await P.p.locator('.picker-row').all()) {
-      assert(await row.locator('input[type=radio]').count() === 3 && await row.locator('input[value=keep]').isChecked(), 'P2 three options, default Keep on this device only: ' + (await row.locator('.picker-name').textContent()));
+      assert(await row.locator('input[type=radio]').count() === 1 && await row.locator('input[value=keep]').isChecked(), 'P2 only "keep" (the account already has data): ' + (await row.locator('.picker-name').textContent()));
     }
     const labels = await P.p.locator('.picker-row').first().locator('.picker-opt').allTextContents();
-    assert(labels.join('|') === 'Combine into Mick|Keep on this device only|Delete from this device', 'P3 labels (#151: the account has one profile → combine into it): ' + labels.join('|'));
+    assert(labels.join('|') === 'Keep on this device only', 'P3 label: ' + labels.join('|'));
     const box = await P.p.locator('.sheet-root.open .sheet').boundingBox();
     const over = await P.p.evaluate(() => { const b = document.querySelector('.sheet-root.open .sheet-body'); return b.scrollWidth - b.clientWidth; });
     assert(box.x >= 0 && box.x + box.width <= 390 && over <= 0, 'P4 fits 390 px without horizontal overflow');
-    await P.p.locator('.picker-row', { hasText: 'Syncer' }).locator('input[value=combine]').check();
-    await P.p.locator('.picker-row', { hasText: 'Doomed' }).locator('input[value=delete]').check();
-    await clickSheet(P.p, 'Done');
-    await P.p.waitForTimeout(300);
-    assert(await sheetTitle(P.p) === 'Delete Doomed?', 'P5 delete asks first, naming the profile: ' + await sheetTitle(P.p));
-    await P.p.click('.sheet-root.open button:has-text("Cancel")'); await P.p.waitForTimeout(400);
-    assert(await sheetTitle(P.p) === 'Sync this device’s profiles?' && (await profiles(P.p)).some((x) => x.id === 'd1') && !(await syncSt(P.p)).synced.includes('s1'), 'P6 Cancel changes nothing (picker still open, nothing synced or deleted)');
-    await clickSheet(P.p, 'Done'); await P.p.waitForTimeout(300);
-    await P.p.click('.sheet-root.open button:has-text("Continue")'); await P.p.waitForTimeout(300);
-    const t2 = await sheetTitle(P.p), m2 = await P.p.locator('.sheet-root.open').last().textContent();
-    assert(t2 === 'Are you absolutely sure?' && /cannot be undone/.test(m2) && /Doomed/.test(m2), 'P7 second step: absolutely sure, can’t be undone, names the profile');
-    await P.p.click('.sheet-root.open button:has-text("Delete Doomed")');
-    await waitFor(async () => !(await profiles(P.p)).some((x) => x.id === 'd1'), 8000);
-    await P.p.waitForTimeout(500);
-    const pp = await profiles(P.p);
-    assert(!pp.some((x) => x.id === 'd1') && !(await P.p.evaluate(() => localStorage.getItem('dailyTracker:data:d1'))), 'P8 Doomed is deleted (index and data)');
-    assert(pp.some((x) => x.id === 'k1') && pp.some((x) => x.id === 's1') && pp.some((x) => x.id === 'pm'), 'P9 the others stay');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Combine profiles', 8000);
-    assert(await sheetTitle(P.p) === 'Combine profiles', 'P10 "Combine into Mick" opens the combine sheet afterwards');
-    await P.p.click('.sheet-root.open .sheet-foot button:has-text("Cancel")'); await P.p.waitForTimeout(300);
+    await clickSheet(P.p, 'Done'); await P.p.waitForTimeout(400);
     const st = await syncSt(P.p);
-    assert(!st.synced.includes('s1') && !st.synced.includes('k1') && !st.synced.includes('d1'), 'P10b nothing else is synced before combining; Doomed was never synced');
-    assert(!st.deletes?.d1 && !Object.keys(st.deletes || {}).includes('d1'), 'P11 deleting a device-only profile doesn’t tombstone anything in the account');
-    assert(await P.p.locator('.sheet-root.open').count() === 0, 'P12 picker closed');
-    await go(P.p, '#today');
-    await P.p.click('.avatar-btn'); await P.p.waitForTimeout(300);
-    assert(await P.p.locator('.profile-list li.device-only').count() === 2 && !/Mick/.test(await P.p.locator('.profile-list li.device-only').allTextContents().then((x) => x.join())), 'P13 Keeper and Syncer are marked "On this device only", Mick isn\'t');
-    await P.p.keyboard.press('Escape');
+    assert(!st.synced.includes('s1') && !st.synced.includes('k1') && (await profiles(P.p)).length >= 3, 'P5 nothing is synced or deleted');
+    assert(await P.p.locator('.sheet-root.open').count() === 0, 'P6 picker closed');
     await P.ctx.close();
   }
 
-  // ===== P2: at least one profile always stays =====
-  {
-    const Q = await openApp(browser, { profiles: [['q1', 'Solo', data({ tasks: [task('qq', 'q')] })]] });
-    await go(Q.p, '#settings/all');
-    await Q.p.click('.acct-panel button:text-is("Sign in")');
-    await Q.p.waitForTimeout(300);
-    await signInSheet(Q.p, 'void');
-    await waitFor(async () => (await sheetTitle(Q.p)) === 'Sync this device’s profiles?', 15000);
-    await Q.p.click('.picker-row input[value=delete]');
-    await clickSheet(Q.p, 'Done'); await Q.p.waitForTimeout(300);
-    assert(await sheetTitle(Q.p) === 'Sync this device’s profiles?' && /at least one profile/i.test(await Q.p.locator('.sheet-root.open .form-error').last().textContent()), 'M1 deleting every profile with none in the account is blocked with a message');
-    assert((await profiles(Q.p)).length === 1, 'M2 nothing was deleted');
-    await Q.p.click('.picker-row input[value=keep]');
-    assert((await Q.p.locator('.sheet-root.open .form-error').last().textContent()) === '', 'M3 choosing again clears the message');
-    await Q.ctx.close();
-    // account has profiles: deleting all of this device's profiles is fine (Mick remains)
-    const Q2 = await openApp(browser, { profiles: [['q2', 'Gone', data({ tasks: [task('qq', 'q')] })]] });
-    await go(Q2.p, '#settings/all');
-    await Q2.p.click('.acct-panel button:text-is("Sign in")');
-    await Q2.p.waitForTimeout(300);
-    await signInSheet(Q2.p, 'family');
-    await waitFor(async () => (await sheetTitle(Q2.p)) === 'Sync this device’s profiles?', 15000);
-    await Q2.p.click('.picker-row input[value=delete]');
-    await clickSheet(Q2.p, 'Done'); await Q2.p.waitForTimeout(300);
-    await Q2.p.click('.sheet-root.open button:has-text("Continue")'); await Q2.p.waitForTimeout(300);
-    await Q2.p.click('.sheet-root.open button:has-text("Delete Gone")');
-    await waitFor(async () => (await profiles(Q2.p)).length === 1, 8000);
-    const left = await profiles(Q2.p);
-    assert(!left.some((x) => x.id === 'q2') && left.some((x) => x.id === 'pm') && left.length >= 1, 'M4 with profiles in the account, all of the device’s own profiles can be deleted (the account’s remain)');
-    await Q2.ctx.close();
-    // name clash still needs the rename for Sync
-    const Q3 = await openApp(browser, { profiles: [['q3', 'mick', data({ tasks: [task('qq', 'q')] })]] });
-    await go(Q3.p, '#settings/all');
-    await Q3.p.click('.acct-panel button:text-is("Sign in")');
-    await Q3.p.waitForTimeout(300);
-    await signInSheet(Q3.p, 'family');
-    await waitFor(async () => (await sheetTitle(Q3.p)) === 'Sync this device’s profiles?', 15000);
-    assert(!(await Q3.p.locator('.picker-rename').isVisible()), 'C1 no rename field while on Keep');
-    await Q3.p.click('.picker-row input[value=combine]');
-    assert(!(await Q3.p.locator('.picker-rename').isVisible()), 'C2 combining into the account\'s “Mick” needs no rename (#151: no second synced profile)');
-    await Q3.ctx.close();
-  }
-
-  // ===== T: "On this device only" stays inside its row (profile menu and Settings › Account) =====
-  for (const scheme of ['light', 'dark']) {
-    const names = [LONG, 'Averyveryveryverylongprofilenamewithoutanyspacesatall', 'Sam'];
-    const sst = { dev: 'd', accountId: 'acc', username: 'family', expired: true, synced: [], pulled: true };
-    const T = await openApp(browser, { colorScheme: scheme, syncState: sst, profiles: names.map((n, i) => ['t' + i, n, data()]) });
-    await T.p.click('.avatar-btn'); await T.p.waitForTimeout(500);
-    const rows = await T.p.evaluate(() => [...document.querySelectorAll('.profile-list li.device-only')].map((li) => {
-      const r = li.getBoundingClientRect(), l = li.querySelector('.device-only-label'), lr = l.getBoundingClientRect(), tx = l.querySelector('.device-only-text'), nm = li.querySelector('.profile-name').getBoundingClientRect();
-      return { l: r.left, r: r.right, t: r.top, b: r.bottom, ll: lr.left, lr: lr.right, lt: lr.top, lb: lr.bottom, nb: nm.bottom, clipped: tx.scrollWidth > tx.clientWidth + 1 };
-    }));
-    assert(rows.length === 3 && rows.every((x) => x.ll >= x.l - 0.5 && x.lr <= x.r + 0.5 && x.lt >= x.t - 0.5 && x.lb <= x.b + 0.5), `T1 (${scheme}) the tag is inside its profile-menu row`);
-    assert(rows.every((x) => x.lt >= x.nb - 1) && rows.every((x) => !x.clipped), `T2 (${scheme}) it sits under the name (no overlap) and its text isn't clipped`);
-    const sheetOver = await T.p.evaluate(() => { const b = document.querySelector('.sheet-root.open .sheet-body'); return b.scrollWidth - b.clientWidth; });
-    assert(sheetOver <= 0, `T3 (${scheme}) no horizontal overflow in the profile menu`);
-    await T.p.keyboard.press('Escape'); await T.p.waitForTimeout(300);
-    await go(T.p, '#settings/all');
-    await T.p.waitForTimeout(400);
-    const acct = await T.p.evaluate(() => [...document.querySelectorAll('.acct-prof')].map((li) => {
-      const r = li.getBoundingClientRect(), g = li.querySelector('.device-only-tag').getBoundingClientRect();
-      return { in: g.left >= r.left - 0.5 && g.right <= r.right + 0.5 && g.top >= r.top - 0.5 && g.bottom <= r.bottom + 0.5 };
-    }));
-    assert(acct.length === 3 && acct.every((x) => x.in), `T4 (${scheme}) the tag is inside its Settings › Account row`);
-    assert(await T.p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `T5 (${scheme}) no horizontal page scroll in Settings`);
-    await T.ctx.close();
-  }
-
   // ===== R: 1.15.1 QA fixes =====
-  // R1 deleting the active profile from the picker runs onDone once (one passkey offer, not two).
-  {
-    const O = await openApp(browser, { profiles: [['o1', 'Active one', data({ tasks: [task('a', 'a')] })], ['o2', 'Other', data({ tasks: [task('b', 'b')] })]], active: 'o1' });
-    await createAccount(O.p, 'Onceonly');
-    const rows = O.p.locator('.picker-row');
-    await rows.nth(0).locator('input[value=delete]').click();
-    await clickSheet(O.p, 'Done'); await O.p.waitForTimeout(300);
-    await O.p.click('.sheet-root.open button:has-text("Continue")'); await O.p.waitForTimeout(300);
-    await O.p.click('.sheet-root.open button:has-text("Delete Active one")');
-    await O.p.waitForTimeout(900);
-    assert(await O.p.locator('.sheet-root.open').count() === 0, 'R1a/b the flow ends once the picker is done (deleting the active profile did not run onDone twice; the passkey offer came before the recovery key, #138)');
-    assert(!(await profiles(O.p)).some((x) => x.id === 'o1'), 'R1c the active profile was deleted');
-    await O.ctx.close();
-  }
-  // R2 a profile that got synced (another tab) while the picker was open is not deleted from the account.
-  {
-    const Y = await openApp(browser, { profiles: [['y1', 'Keeper', data({ tasks: [task('a', 'a')] })], ['y2', 'Racer', data({ tasks: [task('b', 'b')] })]] });
-    await go(Y.p, '#settings/all');
-    await Y.p.click('.acct-panel button:text-is("Sign in")');
-    await Y.p.waitForTimeout(300);
-    await signInSheet(Y.p, 'family');
-    await waitFor(async () => (await sheetTitle(Y.p)) === 'Sync this device’s profiles?', 15000);
-    await Y.p.locator('.picker-row').nth(1).locator('input[value=delete]').click();
-    await Y.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('dailyTracker:sync')); s.synced = [...(s.synced || []), 'y2']; localStorage.setItem('dailyTracker:sync', JSON.stringify(s)); });
-    await clickSheet(Y.p, 'Done'); await Y.p.waitForTimeout(300);
-    await Y.p.click('.sheet-root.open button:has-text("Continue")'); await Y.p.waitForTimeout(300);
-    await Y.p.click('.sheet-root.open button:has-text("Delete Racer")');
-    await Y.p.waitForTimeout(800);
-    assert((await profiles(Y.p)).some((x) => x.id === 'y2'), 'R2a the profile that became synced is still there');
-    assert((Y.p.__toasts || []).some((m) => /Racer.*now synced.*not deleted/.test(m)), 'R2b the user is told it was not deleted');
-    assert(!(await syncSt(Y.p)).deletes?.y2, 'R2c no account delete was queued for it');
-    await Y.ctx.close();
-  }
   // R3 "Later" on the failed download: the automatic retry completing continues the first-screen flow.
   {
     const L = await openApp(browser, {});

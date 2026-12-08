@@ -219,7 +219,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
   {
     const { ctx, p } = await open(browser, { data: seed() });
     // --- avatar: emoji, Genmoji/paste panel, adjust ---
-    await p.click('.avatar-btn'); await p.click('.menu-item:has-text("Edit Mick")'); await p.waitForTimeout(400);
+    await p.evaluate(async () => (await import('./js/profiles.js')).openProfileEditor()); await p.waitForTimeout(400);
     assert(await p.locator('.avatar-adjust').isHidden(), 'E1 initials avatar: nothing to adjust yet');
     await p.click('.avatar-emojis .emoji-btn:has-text("🦊")'); await p.waitForTimeout(150);
     assert(await p.locator('.avatar-adjust').isVisible(), 'E2 emoji avatar can be adjusted');
@@ -253,7 +253,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     const prof = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')).profiles[0].avatar);
     assert(prof.type === 'photo' && prof.data.length < 140000, 'E11 saved to the profile');
     // re-edit the existing avatar image
-    await p.click('.avatar-btn'); await p.click('.menu-item:has-text("Edit Mick")'); await p.waitForTimeout(400);
+    await p.evaluate(async () => (await import('./js/profiles.js')).openProfileEditor()); await p.waitForTimeout(400);
     await p.click('.avatar-adjust'); await p.waitForSelector('.cropper-stage'); await p.waitForTimeout(400);
     await twoFinger(p, 60, -25);
     const a2 = Number(await p.inputValue('.cropper-angle-input')), z2 = Number(await p.inputValue('input.cropper-zoom'));

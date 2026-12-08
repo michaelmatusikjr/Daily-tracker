@@ -133,7 +133,7 @@ const URL = 'http://127.0.0.1:8080/';
     await p.evaluate(async () => (await import('./js/attachments.js')).fileIds()); // opens (and caches) the photo database, as the app does
     const p2 = await ctx.newPage(); await p2.goto(URL + '#today'); await p2.waitForTimeout(800); await p2.evaluate(() => { window.__still = 1; });
     await p.click('#erase-device'); await p.waitForTimeout(400);
-    assert(/Export a backup first/.test(await p.textContent('.sheet-root.open')) && /profiles/.test(await p.textContent('.sheet-root.open')), 'G1 step one names what goes and offers an export');
+    assert(/Export a backup first/.test(await p.textContent('.sheet-root.open')) && /tasks, habits, workouts and journal/.test(await p.textContent('.sheet-root.open')), 'G1 step one names what goes and offers an export');
     await p.click('.sheet-root.open button:has-text("Export a backup first")'); await p.waitForTimeout(800);
     assert(/Did the backup save\?/.test(await p.textContent('.sheet-root.open')), 'G1b after the export it asks whether the backup saved');
     await p.click('.sheet-root.open button:has-text("No, stop")'); await p.waitForTimeout(400);

@@ -213,10 +213,10 @@ const profileBytes = (id) => { try { return ((localStorage.getItem('dailyTracker
 /** The Storage card for Settings (rows fill in as the browser answers). */
 export function storageSection(wrapGroup) {
   const profile = getActiveProfile();
-  const dataEl = h('span.set-desc', `${fmtBytes(lsBytes())} in all profiles · ${fmtBytes(profileBytes(profile.id))} in ${profile.name}`);
+  const dataEl = h('span.set-desc', `${fmtBytes(lsBytes())} on this device`);
   const photoEl = h('span.set-desc', 'Checking…');
   const deviceEl = h('span.set-desc', '');
-  profileUsage(profile.id).then((u) => { photoEl.textContent = u.count ? `${u.count} photo${u.count === 1 ? '' : 's'} · ${fmtBytes(u.bytes)} in ${profile.name}` : `No photos in ${profile.name}`; }).catch(() => { photoEl.textContent = 'Photos can’t be read right now'; });
+  profileUsage(profile.id).then((u) => { photoEl.textContent = u.count ? `${u.count} photo${u.count === 1 ? '' : 's'} · ${fmtBytes(u.bytes)}` : `No photos`; }).catch(() => { photoEl.textContent = 'Photos can’t be read right now'; });
   if (navigator.storage?.estimate) navigator.storage.estimate().then((e) => { if (e?.usage != null) deviceEl.textContent = `The app uses about ${big(e.usage)} here (photos, saved files)${e.quota ? `; the browser allows up to ${big(e.quota)}` : ''}`; }).catch(() => {});
   const line = (label, el) => h('div.set-row.col', h('div.set-text', h('span.set-label', label), el));
   const sec = wrapGroup('Storage',

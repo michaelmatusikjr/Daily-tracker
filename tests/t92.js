@@ -74,7 +74,7 @@ const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceL
   await go(O.p, '#settings/account');
   await waitFor(async () => /Password/.test(await O.p.textContent('#acct-signin-row').catch(() => '')) && /Only this device/.test(await O.p.textContent('#acct-devices-row').catch(() => '')), 8000);
   assert(await O.p.locator('.acct-head').count() === 1 && /family/.test(await O.p.textContent('.acct-head')), 'A1 the head shows the account name');
-  assert(await O.p.locator('.acct-prof').count() === 1 && await O.p.locator('#prof-add').count() === 0, 'A2 the profiles block is there');
+  assert(await O.p.locator('#acct-name').count() === 1 && await O.p.locator('.acct-prof').count() === 0 && await O.p.locator('#prof-add').count() === 0, 'A2 the Name & picture block is there, no profile list');
   assert(await O.p.locator('#acct-signin-row').count() === 1 && await O.p.locator('#acct-devices-row').count() === 1, 'A3 the two navigating rows');
   const sum = (await O.p.textContent('#acct-signin-row')).trim();
   assert(/Ways to sign in/.test(sum) && /Password/.test(sum), 'A4 "Ways to sign in" summarises what is set up: ' + sum);
@@ -84,8 +84,8 @@ const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceL
   for (const sel of gone) if (await O.p.locator(sel).count()) present.push(sel);
   assert(present.length === 0, 'A6 nothing else is on the Account page (' + present.join(',') + ')');
   assert(await O.p.locator('.acct-bottom button:has-text("Sign out")').count() === 1 && await O.p.locator('.acct-bottom button:has-text("Delete account")').count() === 1, 'A7 Sign out and Delete account at the bottom');
-  const order = await O.p.$$eval('.acct-panel > *', (e) => e.map((x) => x.className.includes('acct-head') ? 'head' : x.className.includes('acct-name-block') ? 'name' : x.querySelector('.acct-profiles') ? 'profiles' : x.className.includes('acct-navs') ? 'navs' : x.className.includes('acct-bottom') ? 'bottom' : '?'));
-  assert(order.join() === 'head,name,profiles,navs,bottom', 'A8 order: head, name (1.39.1), profiles, rows, bottom (' + order.join() + ')');
+  const order = await O.p.$$eval('.acct-panel > *', (e) => e.map((x) => x.className.includes('acct-head') ? 'head' : x.className.includes('acct-nameblock') ? 'name' : x.className.includes('acct-navs') ? 'navs' : x.className.includes('acct-bottom') ? 'bottom' : '?'));
+  assert(order.join() === 'head,name,navs,bottom', 'A8 order: head, Name & picture, rows, bottom (' + order.join() + ')');
 
   // ===== B: the sub-pages =====
   await O.p.click('#acct-signin-row'); await O.p.waitForTimeout(500);

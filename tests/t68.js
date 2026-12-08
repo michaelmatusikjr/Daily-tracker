@@ -111,8 +111,8 @@ async function createAccount(p, username, { google = false } = {}) {
   await waitFor(async () => ['Add a passkey?', 'Recovery key'].includes(await sheetTitle(p)), 15000);
 }
 async function finishPicker(p) {
-  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s profiles?', 8000);
-  if ((await sheetTitle(p)) === 'Sync this device’s profiles?') await clickSheet(p, 'Done');
+  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s data?', 8000);
+  if ((await sheetTitle(p)) === 'Sync this device’s data?') await clickSheet(p, 'Done');
   await p.waitForTimeout(500);
 }
 const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:has-text("${text}")`);
@@ -265,7 +265,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     await clickSheet(T.p, 'Sign in');
     await waitFor(async () => (await syncSt(T.p))?.token && (await syncSt(T.p)).lastOk, 15000);
     await T.p.waitForTimeout(400);
-    if ((await sheetTitle(T.p)) === 'Sync this device’s profiles?') await clickSheet(T.p, 'Not now');
+    if ((await sheetTitle(T.p)) === 'Sync this device’s data?') await clickSheet(T.p, 'Not now');
     await T.p.waitForTimeout(1500);
     assert(await sheetTitle(T.p) !== 'Add a passkey?', 'T3 a passkey of this account was made on this device: no offer (the wrong "Turn on Face ID" offer is fixed)');
     await T.ctx.close();

@@ -207,8 +207,7 @@ await (async () => {
     const b = base({ weather: { units: 'C', selected: 'b1', locations: [saved('b1', 'Boston', 42.36, -71.06), saved('b2', 'Berlin', 52.52, 13.4)] } });
     const { ctx, p } = await open(browser, { data: a, second: b });
     assert((await p.locator('.wx-pill').textContent()).trim() === 'Austin' && (await line(p)).includes('72° / 51°'), 'E1 profile 1 shows its own city/units');
-    await p.click('.avatar-btn'); await p.waitForTimeout(300);
-    await p.click('.sheet [aria-label^="Switch to Sam"]'); await p.waitForTimeout(700);
+    await p.evaluate(async () => { const T = await import('./js/store.js'); T.switchProfile('q'); }); await p.waitForTimeout(700);
     assert((await p.locator('.wx-pill').textContent()).trim() === 'Boston' && (await line(p)).includes('22° / 11°'), 'E2 profile 2 shows its own city/units: ' + (await line(p)));
     await p.click('.wx-pill'); await p.waitForTimeout(300);
     const items = await p.$$eval('.sheet .menu-item', (e) => e.map((x) => { const c = x.cloneNode(true); c.querySelectorAll('small').forEach((n) => n.remove()); return c.textContent.trim(); }));

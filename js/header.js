@@ -14,7 +14,7 @@ export function avatarButton(onOpen = null) {
   const local = !profile.external && isDeviceOnly(profile.id);
   return h(`button.avatar-btn${local ? '.device-only' : ''}`, {
     type: 'button', onclick: () => { onOpen?.(); openProfileMenu(); },
-    'aria-label': `Profile and settings (${profile.name}${local ? ', on this device only' : ''})`, title: 'Profile and settings',
+    'aria-label': `Account and settings (${profile.name}${local ? ', on this device only' : ''})`, title: 'Account and settings',
   }, avatarEl(profile, 34), local ? h('span.device-badge', { 'aria-hidden': 'true' }, icon('phone', { size: 10 })) : null);
 }
 

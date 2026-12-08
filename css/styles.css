@@ -2513,3 +2513,8 @@ body.aw-open { overflow: hidden; }
 .hh-choose-row { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }
 .hh-choose-row input { width: 22px; height: 22px; flex: none; }
 .hh-choose-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* Account menu and Name & picture (account = profile, 1.42.0) */
+.acct-menu-head { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s3); }
+.acct-menu-head .profile-text { display: flex; flex-direction: column; min-width: 0; }
+.acct-nameblock .acct-cred-line { align-items: center; gap: var(--s3); }

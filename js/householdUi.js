@@ -92,7 +92,7 @@ export function householdPage(arg = null) {
   const out = [];
   if (st.gone) {
     out.push(section(null, h('div.set-row.col', h('span.set-label', 'You’re no longer in the household'),
-      h('span.set-desc', 'Your own profiles are untouched. Copies of other people’s profiles were removed from this device.'),
+      h('span.set-desc', 'Your own data is untouched. Copies of other people’s data were removed from this device.'),
       h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'hh-gone-ok', onclick: () => { HH.ackGone(); ctx.rerender?.(); } }, 'OK')))));
   }
   for (const n of st.notices) {
@@ -119,7 +119,7 @@ function noHousehold(st) {
   };
   return [section('Household',
     h('div.set-row.col',
-      h('div.set-text', h('span.set-label', 'Share your profiles with people you trust'),
+      h('div.set-text', h('span.set-label', 'Share your data with people you trust'),
         h('span.set-desc', 'A household is a group of accounts. Owners can see and edit everyone’s tasks and habits, members only see who the owners are. Everything stays end-to-end encrypted. Everyone signs in on their own phone.')),
       h('div.set-actions', h('button.btn.primary', { type: 'button', id: 'hh-start', onclick: start }, icon('plus', { size: 18 }), 'Start a household'))),
     errLine(), st.error ? h('p.set-desc.pad', st.error) : null)];
@@ -144,7 +144,7 @@ function inHousehold(st) {
   if (st.unverified.length) out.push(section(null, h('p.set-desc.pad', `Couldn’t verify ${st.unverified.map((u) => full(st.people.find((p) => p.username === u) || { username: u })).join(', ')}. Nothing is shared with ${st.unverified.length === 1 ? 'them' : 'them'} until an owner invites them again.`)));
   if (!owner) {
     const names = st.canSeeMineNames;
-    out.push(section('Who can see your profiles', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced profiles: ${names.join(', ')}` : 'No one else can see your synced profiles right now.')));
+    out.push(section('Who can see your data', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced data: ${names.join(', ')}` : 'No one else can see your synced data right now.')));
   }
   if (owner) {
     // Waiting to join
@@ -185,7 +185,7 @@ function expiryText(ms) {
 }
 
 async function leaveFlow(st, ownerCount) {
-  const ok = await two('Leave the household?', 'You will no longer see the household, and its owners will no longer see your profiles. Your own data stays yours.', 'Continue',
+  const ok = await two('Leave the household?', 'You will no longer see the household, and its owners will no longer see your data. Your own data stays yours.', 'Continue',
     `Leave ${st.household.name || 'the household'}?`, 'You can only come back with a new invite.', 'Leave');
   if (!ok) return;
   const r = await act((unlockWith) => HH.leave({ unlockWith }));
@@ -194,7 +194,7 @@ async function leaveFlow(st, ownerCount) {
 async function deleteFlow(st) {
   const names = st.people.filter((p) => !p.me).map(full);
   const who = names.length ? `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} removed from it.` : 'Nobody else is in it.';
-  const ok = await two(`Delete ${st.household.name || 'the household'}?`, `${who} Everyone’s own profiles stay theirs. Shared household items are deleted for good.`, 'Continue',
+  const ok = await two(`Delete ${st.household.name || 'the household'}?`, `${who} Everyone’s own data stays theirs. Shared household items are deleted for good.`, 'Continue',
     'Are you absolutely sure?', 'This can’t be undone.', 'Delete household');
   if (!ok) return;
   const password = await askPassword('Enter your password to delete the household.');
@@ -212,12 +212,12 @@ function personPage(st, aid) {
   const name = shown(p);
   const out = [section(null, h('div.set-row.hh-person-head', personAvatar(p, 56), h('span.set-text', h('span.set-label.hh-name', name, p.me ? ' · you' : ''), p.displayName ? h('span.set-desc.hh-handle', `@${p.username}`) : null, h('span.set-desc', roleName(p.role)),
     !p.verified ? h('span.set-desc.hh-warn', 'Couldn’t verify this person') : null,
-    owner && !p.me && p.profiles.length ? h('span.set-desc', `${p.profiles.length} synced profile${p.profiles.length === 1 ? '' : 's'}: ${p.profiles.map((x) => x.name).join(', ')}`) : null)))];
+    null)))];
   if (owner && !p.me) {
     const toOwner = p.role !== 'owner';
     const change = async () => {
       const ok = await confirmDialog(toOwner ? `Make ${name} an owner?` : `Make ${name} a member?`,
-        toOwner ? `Owners can see all synced profiles of everyone in the household (including journal, sleep and workouts), and can edit tasks and habits. ${name} will see yours too.` : `${name} will no longer see other people’s profiles, and the copies on ${name}’s devices are removed.`,
+        toOwner ? `Owners can see the synced data of everyone in the household (including journal, sleep and workouts), and can edit tasks and habits. ${name} will see yours too.` : `${name} will no longer see other people’s data, and the copies on ${name}’s devices are removed.`,
         { ok: toOwner ? 'Make owner' : 'Make member' });
       if (!ok) return;
       const r = await act((unlockWith) => HH.setRole(aid, toOwner ? 'owner' : 'member', { unlockWith }));
@@ -247,7 +247,7 @@ function openInviteSheet() {
   const go = h('button.btn.primary', { type: 'button', id: 'hh-invite-make' }, 'Make invite link');
   const cancel = h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel');
   const note = h('p.field-hint.hh-role-note');
-  const setNote = () => { note.textContent = role === 'owner' ? 'Owners can see all synced profiles of everyone in the household (including journal, sleep and workouts) and edit their tasks and habits.' : 'Members only see who the owners are. Owners can see their profiles.'; };
+  const setNote = () => { note.textContent = role === 'owner' ? 'Owners can see the synced data of everyone in the household (including journal, sleep and workouts) and edit their tasks and habits.' : 'Members only see who the owners are. Owners can see their data.'; };
   setNote();
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); go.click(); }, novalidate: true },
     field('Their name', name, 'Only you and the other owners see it.'),
@@ -291,7 +291,7 @@ export async function openJoinLink(inv) {
   }
   const who = full(p.inviter);
   const signedIn = S.hasAccount();
-  const pick = await choose(`${who} invited you`, `Join ${who}’s household as ${article(p.role)}? Owners can see all your synced profiles (including journal, sleep and workouts).${signedIn ? '' : ' You’ll create an account first.'}`, [
+  const pick = await choose(`${who} invited you`, `Join ${who}’s household as ${article(p.role)}? Owners can see all your synced data (including journal, sleep and workouts).${signedIn ? '' : ' You’ll create an account first.'}`, [
     { value: 'join', label: signedIn ? 'Join' : 'Create account and join', style: 'primary' },
     { value: 'decline', label: 'Decline', style: 'ghost' },
   ]);
@@ -320,7 +320,7 @@ let goneOpen = false;
 export async function maybeShowGone() {
   if (goneOpen || !HH.status().gone) return;
   goneOpen = true;
-  await choose('You’re no longer in the household', 'Your own profiles are untouched. Copies of other people’s profiles were removed from this device.', [{ value: true, label: 'OK', style: 'primary' }]);
+  await choose('You’re no longer in the household', 'Your own data is untouched. Copies of other people’s data were removed from this device.', [{ value: true, label: 'OK', style: 'primary' }]);
   HH.ackGone();
   goneOpen = false;
   ctx.rerender?.();
@@ -336,21 +336,21 @@ export function profileMenuSection(closeMenu) {
   const items = [];
   for (const p of st.people) {
     if (p.me) continue;
-    for (const pr of p.profiles) {
-      const active = open && open.aid === p.accountId && open.pid === pr.pid;
-      items.push(h('li', h(`button.profile-item.hh-prof${active ? '.active' : ''}`, {
-        type: 'button', 'data-aid': p.accountId, 'data-pid': pr.pid, 'aria-current': active ? 'true' : null,
-        'aria-label': `${active ? 'Open: ' : 'Open '}${shown(p)}’s ${pr.name}`,
-        onclick: async () => {
-          closeMenu();
-          if (active) return;
-          const ok = await HH.openProfile(p.accountId, pr.pid);
-          if (!ok) toast(`Couldn’t open ${shown(p)}’s ${pr.name} yet. Sync once and try again.`, { force: true });
-        },
-      }, avatarEl({ name: pr.name, avatar: pr.avatar }, 44),
-      h('span.profile-text', h('span.profile-name', `${shown(p)} · ${pr.name}`), h('span.device-only-label', 'Household')),
-      active ? icon('check', { size: 20, cls: 'profile-check' }) : null)));
-    }
+    const pr = p.profiles[0]; // an account has one profile: the person's day
+    if (!pr) continue;
+    const active = open && open.aid === p.accountId;
+    items.push(h('li', h(`button.profile-item.hh-prof${active ? '.active' : ''}`, {
+      type: 'button', 'data-aid': p.accountId, 'data-pid': pr.pid, 'aria-current': active ? 'true' : null,
+      'aria-label': `${active ? 'Open: ' : 'Open '}${shown(p)}’s day`,
+      onclick: async () => {
+        closeMenu();
+        if (active) return;
+        const ok = await HH.openProfile(p.accountId, pr.pid);
+        if (!ok) toast(`Couldn’t open ${shown(p)}’s day yet. Sync once and try again.`, { force: true });
+      },
+    }, avatarEl({ name: shown(p), avatar: pr.avatar }, 44),
+    h('span.profile-text', h('span.profile-name', shown(p)), h('span.device-only-label', 'Household')),
+    active ? icon('check', { size: 20, cls: 'profile-check' }) : null)));
   }
   if (!items.length) return [];
   return [h('h3.menu-heading', 'Household'), h('ul.profile-list.hh-profile-list', { role: 'list' }, items)];
@@ -363,13 +363,13 @@ export function externalStrip() {
   if (!open) return null;
   const person = open.personFull || open.person || 'Someone';
   return h('div.ext-strip', { role: 'status', id: 'ext-strip' },
-    h('span.ext-strip-text', h('strong', `${person} · ${open.meta?.name || 'Profile'}`), h('span', 'You can edit tasks, habits and logs. The rest is read-only.')),
+    h('span.ext-strip-text', h('strong', `${person}’s day`), h('span', 'You can edit tasks, habits and logs. The rest is read-only.')),
     h('button.btn.secondary.small', { type: 'button', id: 'ext-close', onclick: () => HH.closeProfile() }, 'Back to mine'));
 }
 /** The profile (name + avatar) shown on the avatar button: the other person's while theirs is open. */
 export function shownProfile() {
   const open = HH.getOpenProfile();
-  return open ? { name: `${open.person || 'Someone'} · ${open.meta?.name || ''}`, avatar: open.meta?.avatar || null, external: true } : getActiveProfile();
+  return open ? { name: open.person || 'Someone', avatar: open.meta?.avatar || null, external: true } : getActiveProfile();
 }
 
 // ---------- sign-out ----------

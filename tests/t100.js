@@ -1,10 +1,8 @@
 const __ROOT = require('path').resolve(__dirname, '..');
-// #151 one profile per account (js/combine.js, js/combineUi.js, SYNC.md › One profile per account). Real Worker in Miniflare
-// (port 8839). Covers: the planner (stable merged ids, a category per profile incl. the kept one, journal blocks, sleep, habit
-// categories); the signed-out guided sheet (card on Today, backup first, preview, Combine, Undo restores byte-for-byte); crash
-// safety (a reload after "snapped" or mid-write finishes the combine exactly once); the menu has no "Add profile"; an import
-// adds to the current profile (twice = once) or replaces it, never a new profile; habit category chips; and synced: A combines,
-// B follows (sources retired, ids and times preserved, B's offline edit to a source is redirected into the combined profile).
+// #151 one profile per account (js/combine.js: the planner import uses; SYNC.md › One profile per account). Port 8839 (kept).
+// Since 1.42.0 the combine UI is gone (no account has more than one profile): this suite covers the planner (stable merged ids,
+// a category per profile incl. the kept one, journal blocks, sleep, habit categories), import (a one-profile backup is added
+// to the current profile, twice = once, or replaces it; a backup with 2+ profiles is refused), and habit category chips.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -54,6 +52,7 @@ const R = (p, src, arg) => p.evaluate(async ([s, a]) => {
   try { return await new Function('S', 'CB', 'T', 'a', 'return (async () => {' + s + '})()')(S, CB, T, a); } catch (e) { return { err: e.message }; }
 }, [src, arg]);
 const mutate = (p, id, src) => p.evaluate(async ([id, s]) => (await import('./js/store.js')).mutateProfileData(id, new Function('s', s)), [id, src]);
+const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => false); if (v) return v; await sleep(200); } return v; };
 const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ')).catch(() => '');
 const dlg = (p) => p.locator('.sheet-root.open .sheet').last().textContent().then((t) => (t || '').replace(/\s+/g, ' ')).catch(() => '');
 const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open button:text-is("${label}")`).last(); await b.waitFor({ timeout: 8000 }); await b.click(); await p.waitForTimeout(300); };
@@ -105,87 +104,40 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   assert(qa.n4 === 'mine\n\n— Work —\noriginal', 'Q4 the same block text again adds nothing (re-import)');
   assert(qa.ok5 && qa.n5 > 50000, 'Q5 (L1) notes past 25 000 characters are put together whole, never cut: ' + qa.n5);
 
-  // ===== Signed out: the guided sheet =====
-  await L.p.evaluate(() => { location.hash = '#today'; }); await L.p.waitForTimeout(300);
-  assert(await L.p.locator('.combine-card').count() === 1, 'U1 a card on Today offers combining (2+ profiles)');
-  const before = { a: await lsRaw(L.p, 'dailyTracker:data:pa'), b: await lsRaw(L.p, 'dailyTracker:data:pb'), idx: (await lsJSON(L.p, 'dailyTracker:profiles')).profiles.map((x) => x.id) };
-  await L.p.click('#combine-card-go'); await L.p.waitForTimeout(300);
-  assert(await L.p.locator('#combine-next').isDisabled(), 'U2 step 1: Next waits for the backup');
-  const dl = L.p.waitForEvent('download', { timeout: 8000 }).catch(() => null);
-  await L.p.click('#combine-backup');
-  const file = await dl;
-  assert(file && /daily-tracker-backup/.test(file.suggestedFilename()), 'U3 the backup file is saved');
-  const backupPath = file ? await file.path() : null;
-  await L.p.waitForTimeout(300);
-  await L.p.click('#combine-next'); await L.p.waitForTimeout(200);
-  assert(await L.p.locator('.sheet-root.open input[data-pid]').count() === 2 && await L.p.isChecked('.sheet-root.open input[data-pid="pb"]'), 'U4 step 2 lists both profiles, checked');
-  await L.p.click('#combine-next'); await L.p.waitForTimeout(200);
-  const prev = await dlg(L.p);
-  assert(/Everything goes into Home/.test(prev) && /category “Work”/.test(prev) && /category “Home”/.test(prev) && /journal day is in more than one profile/.test(prev), 'U5 step 3 previews counts and categories: ' + prev.slice(0, 160));
-  await L.p.click('#combine-next'); await L.p.waitForTimeout(200);
-  await L.p.click('#combine-go'); await L.p.waitForTimeout(1000);
-  assert(/Combined into Home/.test(await dlg(L.p)), 'U6 the sheet shows the result');
-  assert(JSON.stringify(await profiles(L.p)) === '["pa"]' && await lsRaw(L.p, 'dailyTracker:data:pb') === null, 'U7 one profile is left; the other\'s data is gone from localStorage');
-  const after = await profData(L.p, 'pa');
-  assert(after.tasks.length === 3 && after.habits.length === 2, 'U8 the combined profile holds everything');
-  assert(await text(L.p, 'main').then((t) => /work task/.test(t) && /home task/.test(t)), 'U9 Today shows both profiles\' tasks');
-  await L.p.click('#combine-undo'); await L.p.waitForTimeout(800);
-  assert(await lsRaw(L.p, 'dailyTracker:data:pa') === before.a && await lsRaw(L.p, 'dailyTracker:data:pb') === before.b && JSON.stringify(await profiles(L.p)) === JSON.stringify(before.idx), 'U10 Undo restores both profiles exactly');
-  assert(await lsRaw(L.p, 'dailyTracker:combine') === null, 'U11 …and clears the combine state');
 
-  // The profile menu has no "Add profile" any more; Settings offers combining.
+  // ===== Import: single-profile backups are added to / replace the one profile; a multi-profile backup is refused =====
+  const tmp = fs.mkdtempSync(require('os').tmpdir() + '/t100-');
+  const multiPath = tmp + '/multi.json', onePath = tmp + '/one.json';
+  const exported = await L.p.evaluate(async () => (await import('./js/store.js')).exportPayload());
+  fs.writeFileSync(multiPath, JSON.stringify(exported));
+  const one = { ...exported, profiles: [exported.profiles[0]] };
+  fs.writeFileSync(onePath, JSON.stringify(one));
+  await L.p.evaluate(() => { localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'pc', profiles: [{ id: 'pc', name: 'Solo', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.removeItem('dailyTracker:data:pa'); localStorage.removeItem('dailyTracker:data:pb'); localStorage.setItem('dailyTracker:data:pc', JSON.stringify({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [] })); });
+  await L.p.reload(); await L.p.waitForTimeout(800);
+  const importOnce = async (path, label) => {
+    await L.p.evaluate(() => { location.hash = '#settings/all'; }); await L.p.waitForTimeout(400);
+    await L.p.setInputFiles('input[type=file][accept*="json"]', path);
+    await L.p.waitForTimeout(500);
+    const t = await dlg(L.p);
+    if (label) { await clickDlg(L.p, label); await L.p.waitForTimeout(600); }
+    return t;
+  };
   await L.p.evaluate(() => { location.hash = '#settings/all'; }); await L.p.waitForTimeout(400);
-  assert(await L.p.locator('#prof-combine').count() === 1 && await L.p.locator('#prof-add').count() === 0, 'U12 Settings offers "Combine profiles", not "Add profile"');
+  // the toast is short-lived: record what it showed
+  await L.p.evaluate(() => { window.__tl = []; new MutationObserver(() => { window.__tl.push(document.getElementById('toasts').textContent); }).observe(document.getElementById('toasts'), { childList: true, subtree: true, characterData: true }); });
+  await importOnce(multiPath, null);
+  assert(await waitFor(async () => (await L.p.evaluate(() => window.__tl)).some((t) => /more than one profile and can.t be imported/.test(t))), 'I0 a backup holding 2+ profiles is refused with a clear message');
+  assert((await profData(L.p, 'pc')).tasks.length === 0 && JSON.stringify(await profiles(L.p)) === '["pc"]', 'I0b …and nothing was touched');
+  const t1 = await importOnce(onePath, 'Add to my data');
+  assert(/Add it to your data/.test(t1) && !/new profile/i.test(t1), 'I1 the import asks to add to or replace your data');
+  const n1 = (await profData(L.p, 'pc')).tasks.length;
+  await importOnce(onePath, 'Add to my data');
+  const d2 = await profData(L.p, 'pc');
+  assert(JSON.stringify(await profiles(L.p)) === '["pc"]' && n1 === 2 && d2.tasks.length === 2 && d2.habits.length === 1, 'I2 a one-profile backup is added into this one; the same backup twice adds nothing (' + n1 + '/' + d2.tasks.length + ')');
+  await importOnce(onePath, 'Replace my data');
+  const d3 = await profData(L.p, 'pc');
+  assert(JSON.stringify(await profiles(L.p)) === '["pc"]' && d3.tasks.length === 2 && d3.settings.theme === 'light', 'I3 Replace: the backup\'s data and settings');
 
-  // ===== Crash safety =====
-  for (const at of ['snapped', 'midWrite']) {
-    await L.p.evaluate((x) => { window.__combineCrashAt = x; }, at);
-    const r = await R(L.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pb' });`);
-    assert(r.err && /crash test/.test(r.err), 'C1 crash injected at ' + at);
-    const st = await lsJSON(L.p, 'dailyTracker:combine');
-    assert(st && st.step === 'snapped', 'C2 the state says snapped after a crash at ' + at);
-    await L.p.reload(); await L.p.waitForTimeout(1500);
-    const st2 = await lsJSON(L.p, 'dailyTracker:combine');
-    const d = await profData(L.p, 'pb');
-    assert(st2 && st2.step === 'done' && JSON.stringify(await profiles(L.p)) === '["pb"]' && d.tasks.length === 3 && d.settings.theme === 'dark', 'C3 the next start finishes the combine exactly once (' + at + ')');
-    // Put it back for the next round (restore the two profiles as they were).
-    await L.p.evaluate(([a, b]) => {
-      localStorage.removeItem('dailyTracker:combine');
-      localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'pa', profiles: [{ id: 'pa', name: 'Home', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }, { id: 'pb', name: 'Work', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
-      localStorage.setItem('dailyTracker:data:pa', a); localStorage.setItem('dailyTracker:data:pb', b);
-    }, [before.a, before.b]);
-    await L.p.reload(); await L.p.waitForTimeout(800);
-  }
-  // An edit that slipped in between snapshot and write: nothing is written.
-  await L.p.evaluate(() => { window.__combineCrashAt = 'snapped'; });
-  await R(L.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`);
-  await L.p.evaluate(() => { const k = 'dailyTracker:data:pb'; const d = JSON.parse(localStorage.getItem(k)); d.tasks[0].title = 'late edit'; localStorage.setItem(k, JSON.stringify(d)); });
-  await L.p.reload(); await L.p.waitForTimeout(1200);
-  assert((await profiles(L.p)).length === 2 && (await profData(L.p, 'pb')).tasks[0].title === 'late edit' && await lsRaw(L.p, 'dailyTracker:combine') === null, 'C4 a change after the snapshot: nothing is combined, nothing lost');
-
-  // ===== Import: added to the current profile, never a new profile =====
-  if (backupPath) {
-    await L.p.evaluate(() => { localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'pc', profiles: [{ id: 'pc', name: 'Solo', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.removeItem('dailyTracker:data:pa'); localStorage.removeItem('dailyTracker:data:pb'); localStorage.setItem('dailyTracker:data:pc', JSON.stringify({ version: 6, settings: { onboarded: true }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [] })); });
-    await L.p.reload(); await L.p.waitForTimeout(800);
-    const importOnce = async (label) => {
-      await L.p.evaluate(() => { location.hash = '#settings/all'; }); await L.p.waitForTimeout(400);
-      await L.p.setInputFiles('input[type=file][accept*="json"]', backupPath);
-      await L.p.waitForTimeout(500);
-      const t = await dlg(L.p);
-      await clickDlg(L.p, label);
-      await L.p.waitForTimeout(600);
-      return t;
-    };
-    const t1 = await importOnce('Add to Solo');
-    assert(/Add it to Solo/.test(t1) && !/new profile/i.test(t1), 'I1 the import asks to add to or replace the current profile');
-    const n1 = (await profData(L.p, 'pc')).tasks.length;
-    await importOnce('Add to Solo');
-    const d2 = await profData(L.p, 'pc');
-    assert(JSON.stringify(await profiles(L.p)) === '["pc"]' && n1 === 3 && d2.tasks.length === 3 && d2.habits.length === 2, 'I2 two profiles in a backup are added into this one; the same backup twice adds nothing (' + n1 + '/' + d2.tasks.length + ')');
-    await importOnce('Replace Solo’s data');
-    const d3 = await profData(L.p, 'pc');
-    assert(JSON.stringify(await profiles(L.p)) === '["pc"]' && d3.tasks.length === 3 && d3.settings.theme === 'light', 'I3 Replace: the backup\'s profiles combined, first one\'s settings');
-  } else assert(false, 'I0 no backup file to import');
 
   // ===== Habit category chips =====
   await L.p.evaluate(() => { location.hash = '#habits'; }); await L.p.waitForTimeout(300);
@@ -193,97 +145,9 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   await L.p.waitForSelector('.sheet-root.open .form');
   assert(await L.p.locator('.sheet-root.open .habit-cats button').count() > 0, 'H1 the habit form has category chips');
   await L.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+  await mutate(L.p, 'pc', `s.habits[0].category = s.categories[0].id;`); await L.p.reload(); await L.p.waitForTimeout(800); await L.p.evaluate(() => { location.hash = '#habits'; }); await L.p.waitForTimeout(400);
   assert(await L.p.locator('.habit-cat').count() > 0, 'H2 the habit list shows a category tag');
   await L.ctx.close();
-
-  // ===== Synced: A combines, B follows =====
-  const A = await openApp(browser, { profiles: [['pa', 'Home', HOME()], ['pb', 'Work', WORK()]] });
-  await R(A.p, `await S.createAccount({ username: 'combo', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pa', 'pb']); await S.syncNow();`);
-  assert(JSON.stringify((await syncSt(A.p)).synced.sort()) === '["pa","pb"]', 'S0 A synced both profiles');
-  const B = await openApp(browser, { profiles: null });
-  await R(B.p, `await S.signIn({ username: 'combo', password: '${PW}' }); await S.syncNow();`);
-  const bIds = await R(B.p, `return T.getProfiles().map((p) => p.id);`);
-  assert(bIds.includes('pa') && bIds.includes('pb'), 'S1 B has both profiles: ' + JSON.stringify(bIds));
-  await R(B.p, `T.switchProfile('pa');`);
-  await syncNow(B.p);
-  // B goes offline and edits a task in Work (pending).
-  await B.ctx.setOffline(true);
-  await mutate(B.p, 'pb', `s.tasks.find((t) => t.id === 't1').title = 'edited offline on B';`);
-  await R(B.p, `await S.syncNow();`);
-  // A combines into Home.
-  const res = await R(A.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`);
-  assert(res.ok === true, 'S2 A combines (synced): ' + JSON.stringify(res).slice(0, 120));
-  await syncNow(A.p); await syncNow(A.p);
-  const ast = await syncSt(A.p);
-  assert(JSON.stringify(ast.synced) === '["pa"]' && !(ast.retiredOut && Object.keys(ast.retiredOut).length), 'S3 A: the marker was accepted, only Home is synced');
-  assert((await lsJSON(A.p, 'dailyTracker:combine')).step === 'done', 'S4 A: the combine is done');
-  const mid = await R(A.p, `return CB.mergedId('pb', 'task', 't1');`);
-  // B comes back.
-  await B.ctx.setOffline(false);
-  for (let i = 0; i < 3; i++) await syncNow(B.p);
-  const bAfter = await R(B.p, `return T.getProfiles().map((p) => p.id);`);
-  assert(bAfter.includes('pa') && !bAfter.includes('pb'), 'S5 B: the Work profile is retired into Home: ' + JSON.stringify(bAfter));
-  const bpa = await profData(B.p, 'pa');
-  const moved = bpa.tasks.find((t) => t.id === mid);
-  assert(moved && moved.title === 'edited offline on B', 'S6 B\'s offline edit to Work was redirected into Home\'s merged task');
-  assert(bpa.tasks.length === 3 && bpa.habits.length === 2, 'S7 B: Home holds everything');
-  for (let i = 0; i < 2; i++) { await syncNow(A.p); await syncNow(B.p); }
-  const apa = await profData(A.p, 'pa');
-  assert(apa.tasks.find((t) => t.id === mid)?.title === 'edited offline on B', 'S8 A gets B\'s redirected edit');
-  const und = await R(A.p, `return await CB.undoCombine();`);
-  assert(und.ok === false && /Another device changed this profile/.test(und.reason || ''), 'S8b (M4) Undo is refused once another device\'s edit reached the combined profile: ' + JSON.stringify(und));
-  assert(JSON.stringify(await profiles(A.p)) === '["pa"]', 'S8c …and nothing was restored');
-  const retired = (await lsJSON(B.p, 'dailyTracker:profiles')).retired || {};
-  assert(retired.pb?.into === 'pa', 'S9 B remembers pb was combined into pa (deep links, photos)');
-  // A fresh device signing in sees one profile.
-  const C = await openApp(browser, { profiles: null });
-  await R(C.p, `await S.signIn({ username: 'combo', password: '${PW}' }); await S.syncNow(); await S.syncNow();`);
-  const cIds = await R(C.p, `return T.getProfiles().map((p) => p.id);`);
-  assert(!cIds.includes('pb') && cIds.includes('pa'), 'S10 a new device sees only the combined profile: ' + JSON.stringify(cIds));
-
-  // ===== QA H1: combine → sync → Undo → combine again (tombstones in T's shadow) =====
-  const A2 = await openApp(browser, { profiles: [['pa', 'Home', HOME()], ['pb', 'Work', WORK()]] });
-  await R(A2.p, `await S.createAccount({ username: 'combo2', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pa', 'pb']); await S.syncNow();`);
-  const B2 = await openApp(browser, { profiles: null });
-  await R(B2.p, `await S.signIn({ username: 'combo2', password: '${PW}' }); await S.syncNow();`);
-  const c1 = await R(A2.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`);
-  await syncNow(A2.p); await syncNow(A2.p);
-  const u1 = await R(A2.p, `return await CB.undoCombine();`);
-  assert(c1.ok && u1.ok, 'H1a combined, synced, undone: ' + JSON.stringify(u1));
-  for (let i = 0; i < 2; i++) { await syncNow(A2.p); await syncNow(B2.p); }
-  const mid2 = await R(A2.p, `return CB.mergedId('pb', 'task', 't1');`);
-  const afterUndo = await profData(A2.p, 'pa');
-  assert(!afterUndo.tasks.some((t) => t.id === mid2) && (await profiles(A2.p)).length === 2, 'H1b after Undo: two profiles again, the moved copies gone from Home');
-  const c2 = await R(A2.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`);
-  assert(c2.ok, 'H1c combined again: ' + JSON.stringify(c2).slice(0, 120));
-  for (let i = 0; i < 3; i++) { await syncNow(A2.p); await syncNow(B2.p); }
-  const a2 = await profData(A2.p, 'pa'), b2 = await profData(B2.p, 'pa');
-  assert(a2.tasks.length === 3 && a2.habits.length === 2 && a2.tasks.some((t) => t.id === mid2), 'H1d A: nothing lost after combining again (' + a2.tasks.length + ' tasks)');
-  assert(b2 && b2.tasks.length === 3 && b2.habits.length === 2 && !(await R(B2.p, `return T.getProfiles().map((p) => p.id);`)).includes('pb'), 'H1e the other device too: ' + (b2 && b2.tasks.length));
-  const C2 = await openApp(browser, { profiles: null });
-  await R(C2.p, `await S.signIn({ username: 'combo2', password: '${PW}' }); await S.syncNow(); await S.syncNow();`);
-  assert((await profData(C2.p, 'pa'))?.tasks.length === 3, 'H1f the account holds everything (a new device)');
-
-  // ===== QA M1: a source unreadable on the other device never yields tombstones =====
-  const A3 = await openApp(browser, { profiles: [['pa', 'Home', HOME()], ['pb', 'Work', WORK()]] });
-  await R(A3.p, `await S.createAccount({ username: 'combo3', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pa', 'pb']); await S.syncNow();`);
-  const B3 = await openApp(browser, { profiles: null });
-  await R(B3.p, `await S.signIn({ username: 'combo3', password: '${PW}' }); await S.syncNow();`);
-  await R(B3.p, `T.switchProfile('pa');`);
-  await B3.p.evaluate(() => localStorage.setItem('dailyTracker:data:pb', '{"broken'));
-  assert((await R(A3.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`)).ok, 'M1a A combines');
-  await syncNow(A3.p); await syncNow(A3.p);
-  for (let i = 0; i < 3; i++) { await syncNow(B3.p); await syncNow(A3.p); }
-  const a3 = await profData(A3.p, 'pa'), b3 = await profData(B3.p, 'pa');
-  assert(a3.tasks.length === 3 && a3.habits.length === 2, 'M1b nothing deleted in the account by the device that couldn\'t read Work (' + a3.tasks.length + ')');
-  assert(b3.tasks.length === 3, 'M1c that device gets the combined profile from the account (' + b3.tasks.length + ')');
-
-  // ===== QA M2: Undo re-checks (an edit after combining refuses it) =====
-  const L2 = await openApp(browser, { profiles: [['pa', 'Home', HOME()], ['pb', 'Work', WORK()]] });
-  assert((await R(L2.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`)).ok, 'M2a combined (signed out)');
-  await mutate(L2.p, 'pa', `s.tasks[0].title = 'edited after combining';`);
-  const u2 = await R(L2.p, `return await CB.undoCombine();`);
-  assert(u2.ok === false && /edited since/.test(u2.reason) && (await profiles(L2.p)).length === 1, 'M2b Undo is refused after an edit, nothing restored: ' + JSON.stringify(u2));
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();

@@ -800,7 +800,7 @@ export function validateImport(obj) {
       // Data this app couldn't read is carried as raw text, so restoring keeps its safety guard.
       profiles.push(unreadable ? { ...meta, raw: p.raw, unreadable: true } : { ...meta, data: migrate(p.data) });
     });
-    if (!profiles.length) throw new Error('The backup contains no profiles.');
+    if (!profiles.length) throw new Error('The backup contains no data.');
     const activeId = profiles.some((p) => p.id === obj.activeId) ? obj.activeId : profiles[0].id;
     return { kind: 'multi', activeId, profiles };
   }
@@ -960,7 +960,7 @@ function recoverIndex() {
     activeId: active || ids[0], deleted: [], retired: {},
     profiles: ids.map((id, i) => ({
       id,
-      name: (typeof known[id] === 'string' && str(known[id], 40).trim()) || parsedName(id) || `Recovered profile ${i + 1}`,
+      name: (typeof known[id] === 'string' && str(known[id], 40).trim()) || parsedName(id) || `Recovered data ${i + 1}`,
       avatar: { type: 'emoji', emoji: '', color: PROFILE_COLORS[i % PROFILE_COLORS.length] },
       updatedAt: -1, recovered: true,
     })),

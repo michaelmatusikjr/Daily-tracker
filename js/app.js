@@ -40,11 +40,11 @@ import { collectGarbage } from './attachments.js';
 import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
-import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable } from './sync.js';
+import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced } from './sync.js';
+import { updateProfile, getExternal } from './store.js';
 import { refreshWeather } from './weather.js';
-import { readCombine, resumeCombine, onCombineStorage, mergedId } from './combine.js';
+import { mergedId } from './combine.js';
 import { finalTarget, getRetired } from './store.js';
-import { initCombineUi } from './combineUi.js';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: 'today' },
@@ -314,18 +314,17 @@ async function offerLegacyMerge() {
   if (legacyOpen || !pendingLegacy()) return;
   legacyOpen = true;
   const target = legacyTargetProfile();
-  const name = target?.name || 'this profile';
+  const name = target?.name || 'your data';
   const choice = await choose(LEGACY_TITLE,
     'Changes made in an older version of the app were found (probably a tab that was still open during the update). What should happen to them?', [
       { value: 'merge', label: `Merge into ${name}`, style: 'primary' },
-      { value: 'add', label: 'Add as new profile', style: 'secondary' },
       { value: 'discard', label: 'Discard', style: 'danger' },
     ]);
   legacyOpen = false;
   if (!choice) return; // closed: ask again next time
   if (choice === 'discard' && !(await confirmDialog('Discard those changes?', 'They can’t be recovered afterwards.', { ok: 'Discard', danger: true }))) { offerLegacyMerge(); return; }
   const res = resolveLegacy(choice, target?.id);
-  const msg = { Merged: `Merged into ${name}`, Added: 'Added as profile “Older version”', Discarded: 'Older changes discarded', Unreadable: 'Those changes couldn’t be read', 'Storage full': 'Couldn’t save – storage is full' }[res] || res;
+  const msg = { Merged: `Merged into ${name}`, Added: 'Added', Discarded: 'Older changes discarded', Unreadable: 'Those changes couldn’t be read', 'Storage full': 'Couldn’t save – storage is full' }[res] || res;
   toast(msg, res === 'Storage full' ? { force: true, action: 'Storage', onAction: goToStorage } : { force: true });
 }
 
@@ -363,13 +362,6 @@ function init() {
   const hhInvite = HH.inviteFromLocation(); // "#hh=…" (a household invite) is read and removed from the address too
   const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
   load();
-  // #151: a combine a reload interrupted is finished first (sync and photos wait for it: combineGate).
-  const pendingCombine = readCombine();
-  if (pendingCombine && (pendingCombine.step === 'snapped' || pendingCombine.step === 'written')) {
-    const veil = pendingCombine.step === 'snapped' ? h('div.combine-veil', { role: 'status' }, h('p', 'Finishing combining your profiles…')) : null;
-    if (veil) document.body.append(veil);
-    resumeCombine().catch((e) => console.warn('Combine:', e?.message || e)).finally(() => { veil?.remove(); render(); syncTheme(); });
-  } else if (pendingCombine && pendingCombine.step === 'started') resumeCombine().catch(() => {});
   applyTheme(getState().settings);
   buildNav();
   document.body.append(fab);
@@ -387,7 +379,7 @@ function init() {
     if (sNow !== lastSettingsSig) { applyTheme(st.settings); lastSettingsSig = sNow; }
     if (info.profileSwitched) {
       // Fresh view state for the other person.
-      if (!info.combined) closeAllSheets(); // the combine sheet stays open on its Done step
+      closeAllSheets();
       Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsSection: 'overview', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
@@ -487,11 +479,10 @@ function init() {
     else if (m && !(Date.now() - Number(m.split(':')[1]) < 120000)) localStorage.removeItem(ERASING); // a stale start marker
   } catch { /* ignore */ }
   window.addEventListener('storage', (e) => {
-    onCombineStorage(e); // #151: another window is combining: writes to those profiles wait
     const r = handleStorageEvent(e);
     if (!r) return;
     if (r.deletedElsewhere) {
-      toast(`That profile was deleted in another window. Switched to ${getActiveProfile()?.name || 'another profile'}.`, { force: true, duration: 6000 });
+      toast('Your data was deleted in another window.', { force: true, duration: 6000 });
     }
     if (r.legacyChanged) offerLegacyMerge();
     if (r.legacyResolved && legacyOpen) {
@@ -517,7 +508,15 @@ function init() {
   onPushChange(() => { if (parseRoute().name === 'settings' && !isSheetOpen()) render(); });
   // Account changes (signed in/out, a profile now syncing) change the "On this device only" marks.
   let syncSig = null;
+  // Account = profile (1.42.0): the account's display name wins; the profile's name follows it (empty display name: the profile's name stays).
+  const followDisplayName = () => {
+    try {
+      const s = syncState(), p = getActiveProfile();
+      if (hasAccount() && s.displayName && p && !getExternal() && isSynced(p.id) && p.name !== s.displayName) updateProfile(p.id, { name: s.displayName });
+    } catch { /* ignore */ }
+  };
   onSyncChange(() => {
+    followDisplayName();
     if (!hasAccount()) setTimeout(() => maybeShowRemovedNotice(), 300); // the owner removed this account: one-time notice
     const s = syncState();
     const sig = JSON.stringify([!!s.accountId, s.synced || []]);
@@ -551,7 +550,6 @@ function init() {
   registerSW();
   initPush();
   initSync();
-  initCombineUi();
   // A signed-in, unswitched account gets its Security update once per start; requests to approve a new device (#138).
   setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
   if (accountsAvailable()) initApprovals();

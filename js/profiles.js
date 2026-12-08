@@ -1,17 +1,12 @@
-// Profile UI: avatar, profile menu, profile editor, first-open intro and photo processing.
-import { h, openSheet, toast, confirmDialog, segmented } from './ui.js';
+// Account UI: avatar, the account menu, Name & picture, first-open intro and photo processing.
+import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { imageSources, hasTransparency, blobFromSrc } from './habitIcon.js';
-import { getProfiles, getActiveProfile, switchProfile, addProfile, updateProfile, deleteProfile, PROFILE_COLORS } from './store.js';
+import { getActiveProfile, updateProfile, PROFILE_COLORS } from './store.js';
 import { ctx } from './ctx.js';
-import { afterDataRemoved } from './push.js';
-import { deleteProfileFiles } from './attachments.js';
-import { pruneWeatherCache } from './weather.js';
-import { isDeviceOnly, isSynced, canSyncProfiles, hasAccount, accountNameClash, syncProfiles, profileDeleted, forgetKept } from './sync.js';
-import { openAccountSheet } from './account.js';
+import { hasAccount, syncState, syncStatus, setDisplayName } from './sync.js';
 import { profileMenuSection } from './householdUi.js';
-import { canOfferCombine, openCombineSheet } from './combineUi.js';
 import * as HH from './household.js';
 
 const AVATAR_EMOJIS = ['', '😀', '😎', '🦊', '🐼', '🐱', '🐶', '🦁', '🐸', '🌻', '⭐', '🚀', '⚽', '🎧', '🌈', '🍀'];
@@ -77,73 +72,36 @@ export async function processPhoto(file, size = 192) {
   } finally { cleanup(); }
 }
 
-// ---------------- Profile menu ----------------
+// ---------------- Account menu (account = profile, 1.42.0) ----------------
+/** The avatar button's menu: who you are (name, @handle, sync status), the household's people, Completed tasks, Settings. */
 export function openProfileMenu() {
-  const profiles = getProfiles();
   const active = getActiveProfile();
-  // Another person's profile (households) can be open instead of the own active one: then no own profile is "current".
-  const other = HH.getOpenProfile();
-  const list = h('ul.profile-list', { role: 'list' }, profiles.map((p) => h(`li${isDeviceOnly(p.id) ? '.device-only' : ''}`,
-    h(`button.profile-item${p.id === active.id && !other ? '.active' : ''}`, {
-      type: 'button', 'aria-current': p.id === active.id && !other ? 'true' : null,
-      'aria-label': `${p.id === active.id && !other ? `${p.name} (current profile)` : `Switch to ${p.name}`}${isDeviceOnly(p.id) ? ', on this device only' : ''}`,
-      onclick: () => {
-        if (p.id === active.id && !other) { sheet.close(); return; }
-        sheet.close();
-        if (other) HH.closeProfile(); // back to the own profile first (the household context ends with it)
-        if (p.id !== active.id) switchProfile(p.id);
-      },
-    }, avatarEl(p, 44),
-    h('span.profile-text', h('span.profile-name', p.name),
-      // Not in the account (also before anyone signed in): a small line under the name. Part of the row, so tapping it switches too.
-      isDeviceOnly(p.id) ? h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only')) : null),
-    p.id === active.id && !other ? icon('check', { size: 20, cls: 'profile-check' }) : null))));
+  const s = syncState();
+  const signedIn = hasAccount();
+  const shown = signedIn ? (s.displayName || active.name) : active.name;
+  const st = signedIn ? syncStatus() : null;
   const action = (ic, label, onclick, cls = '') => h(`button.menu-item${cls}`, { type: 'button', onclick }, icon(ic, { size: 20 }), h('span', label));
+  const head = h('div.acct-menu-head', avatarEl(active, 44),
+    h('span.profile-text', h('span.profile-name', { id: 'menu-name' }, shown),
+      signedIn && s.username && s.displayName && s.displayName !== s.username ? h('span.device-only-label', `@${s.username}`) : null,
+      signedIn ? (st ? h('span.device-only-label', st.text) : null) : h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only'))));
   const content = [
-    list,
+    head,
     ...profileMenuSection(() => sheet.close()),
     h('div.menu-items',
-      // #151: no "Add profile" any more (one profile per account); several profiles are offered to be combined.
-      !other && canOfferCombine() ? action('user', 'Combine profiles', () => { sheet.close(); openCombineSheet(); }) : null,
-      other ? null : action('edit', `Edit ${active.name}`, () => { sheet.close(); openProfileEditor(active); }),
       action('check', 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
-      action('settings', 'Settings', () => { sheet.close(); ctx.go('settings'); }),
-      profiles.length > 1 && !other ? action('trash', `Delete ${active.name}`, async () => {
-        sheet.close();
-        await confirmDeleteProfile(active);
-      }, '.danger') : null),
-    h('p.field-hint.menu-note', profiles.length < 2 ? 'Your tasks, habits and workouts are in one profile. Use categories to keep them apart.' : hasAccount() ? 'Profiles keep separate data. They aren’t locked or private from each other. Combine them into one: each becomes a category.' : 'Profiles keep separate data on this device. They aren’t locked or private from each other. Combine them into one: each becomes a category.'),
+      action('settings', 'Settings', () => { sheet.close(); ctx.go('settings'); })),
   ];
-  const sheet = openSheet({ title: 'Profiles', content });
+  const sheet = openSheet({ title: 'Account', content });
 }
 
-/** Two confirms (it can't be recovered); only this profile's data is removed. Used by the profile menu and Settings › Profiles. */
-export async function confirmDeleteProfile(p) {
-  if (getProfiles().length < 2) { toast('Keep at least one profile', { force: true }); return; }
-  const synced = isSynced(p.id);
-  const where = synced ? 'from your account and every signed-in device' : 'from this device';
-  if (!(await confirmDialog(`Delete ${p.name}?`, `All of ${p.name}’s tasks, habits, workouts, journal and settings will be removed ${where}.`, { ok: 'Continue', danger: true }))) return;
-  if (!(await confirmDialog('Are you absolutely sure?', `This cannot be undone and is not recoverable${synced ? `: ${p.name} is deleted from your account and every device` : ''}. Export a backup first if you might need it.`, { ok: `Delete ${p.name}`, danger: true }))) return;
-  performDeleteProfile(p);
-}
-
-/** Delete a profile now (confirmation is the caller's job): the account too if it syncs, its photos, reminders and kept copy. */
-export function performDeleteProfile(p) {
-  const synced = isSynced(p.id);
-  if (!deleteProfile(p.id)) return false;
-  if (synced) profileDeleted(p.id); // an explicit delete: removed from the account too
-  else forgetKept([p.id]).catch(() => {}); // a copy kept from an account: nothing left to resume
-  toast(`Deleted ${p.name}. Switched to ${getActiveProfile().name}`); deleteProfileFiles(p.id); pruneWeatherCache(); afterDataRemoved();
-  return true;
-}
-
-// ---------------- Profile editor ----------------
-/** Create (profile = null) or edit a profile. intro: the first-open "who's this?" sheet. */
+// ---------------- Name & picture (the one profile's name and avatar are the account's) ----------------
+/** Edit your name and picture. intro: the first-open "who's this?" sheet. Signed in: the name is also the account's display name. */
 export function openProfileEditor(profile, { intro = false, onDone = null } = {}) {
-  const isNew = !profile;
-  const used = new Set(getProfiles().map((p) => p.avatar?.color));
-  let avatar = profile ? { ...profile.avatar } : { type: 'emoji', emoji: '', color: PROFILE_COLORS.find((c) => !used.has(c)) || PROFILE_COLORS[0] };
-  const name = h('input.input', { type: 'text', maxlength: 40, value: profile && !intro ? profile.name : '', placeholder: intro ? 'Your name' : 'Name', autofocus: true, autocomplete: 'given-name', 'aria-label': 'Name' });
+  profile = profile || getActiveProfile();
+  const signed = hasAccount();
+  let avatar = { ...profile.avatar };
+  const name = h('input.input', { type: 'text', id: 'display-name-input', maxlength: 40, value: intro ? '' : signed ? (syncState().displayName || profile.name) : profile.name, placeholder: intro ? 'Your name' : 'Name', autofocus: true, autocomplete: 'given-name', 'aria-label': 'Name' });
   const preview = h('div.avatar-preview');
   const err = h('p.form-error', { role: 'alert' });
   let syncAdjust = () => {};
@@ -208,36 +166,29 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
   syncAdjust = () => { adjustBtn.hidden = !(avatar.type === 'photo' || avatar.emoji); };
   syncAdjust();
 
-  // Signed in: a new profile goes to the account (default) or stays on this device.
-  let saveTo = 'account';
-  const saveToRow = isNew && canSyncProfiles() ? h('div.field', { role: 'group', 'aria-label': 'Save to' }, h('span.field-label', 'Save to'),
-    segmented([{ value: 'device', label: 'This device only' }, { value: 'account', label: 'Account' }], saveTo, (v) => { saveTo = v; }, { label: 'Save to', small: true })) : null;
-  const save = () => {
-    const n = name.value.trim() || (intro ? 'Me' : '');
+  const save = async () => {
+    const typed = name.value.trim();
+    const n = typed || (intro ? 'Me' : signed ? profile.name : '');
     if (!n) { err.textContent = 'Please enter a name.'; name.focus(); return; }
-    // Names are unique in an account (case and spaces ignored).
-    const toAccount = isNew ? !!saveToRow && saveTo === 'account' : isSynced(profile.id);
-    const clash = toAccount && accountNameClash(n, profile?.id);
-    if (clash) { err.textContent = `Another profile in your account is called “${clash.name}”. Choose a different name.`; name.focus(); return; }
-    let ok;
-    if (isNew) ok = addProfile({ name: n, avatar });
-    else ok = updateProfile(profile.id, { name: n, avatar });
-    if (!ok) { err.textContent = 'Couldn’t save – this device’s storage is full. Try a smaller photo or remove old data.'; return; }
-    if (isNew && toAccount) syncProfiles([ok]);
+    if (!updateProfile(profile.id, { name: n, avatar })) { err.textContent = 'Couldn’t save – this device’s storage is full. Try a smaller photo or remove old data.'; return; }
+    // Signed in: the name is the account's display name too (the server's; empty = people see the username).
+    if (signed) {
+      try { await setDisplayName(typed); } catch (e) { toast(`Saved on this device. The account’s name couldn’t be changed: ${e.message || 'try again'}`, { force: true, duration: 6000 }); }
+    }
     sheet.close();
-    if (isNew) toast(`Added ${n}. Switched to ${n}`);
+    if (!intro) toast(signed && typed ? `Your name is now ${typed}` : 'Saved', { force: true });
     onDone?.();
   };
   const content = h('form.form', { onsubmit: (e) => { e.preventDefault(); save(); }, novalidate: true },
-    intro ? h('p.set-desc', 'Daily Tracker now supports several people on one device. What should we call you?') : null,
+    intro ? h('p.set-desc', 'What should we call you?') : null,
     h('div.profile-edit-top', preview, h('div.field', h('label.field-label', 'Name'), name)),
-    h('div.field', { role: 'group', 'aria-label': 'Avatar' }, h('span.field-label', 'Avatar'), photoBtns, emojiRow, h('div.icon-adjust-row', imageToggle), imagePanel, colorRow),
-    saveToRow,
+    h('div.field', { role: 'group', 'aria-label': 'Picture' }, h('span.field-label', 'Picture'), photoBtns, emojiRow, h('div.icon-adjust-row', imageToggle), imagePanel, colorRow),
+    signed ? h('p.field-hint', `Household members see this name${syncState().username ? `, with @${syncState().username} under it` : ''}. You still sign in with your username. Leave it empty to show your username.`) : null,
     err);
   const footer = [
     intro ? h('button.btn.ghost', { type: 'button', onclick: () => { updateProfile(profile.id, { name: profile.name || 'Me' }); sheet.close(); onDone?.(); } }, 'Skip') : h('span'),
-    h('button.btn.primary', { type: 'button', onclick: save }, isNew ? 'Add profile' : intro ? 'Continue' : 'Save'),
+    h('button.btn.primary', { type: 'button', id: 'display-name-save', onclick: save }, intro ? 'Continue' : 'Save'),
   ];
-  const sheet = openSheet({ title: intro ? 'Who’s this?' : isNew ? 'Add profile' : 'Edit profile', content, footer, onClose: () => { if (intro && getActiveProfile()?.introPending) updateProfile(profile.id, { name: profile.name || 'Me' }); } });
+  const sheet = openSheet({ title: intro ? 'Who’s this?' : 'Name & picture', content, footer, onClose: () => { if (intro && getActiveProfile()?.introPending) updateProfile(profile.id, { name: profile.name || 'Me' }); } });
 }
 

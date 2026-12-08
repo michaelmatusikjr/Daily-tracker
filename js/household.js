@@ -1852,7 +1852,7 @@ export async function signOutCheck() {
     if (n) pending.push({ accountId: sp.aid, username: names.get(sp.aid) || 'someone', n });
   }
   if (!pending.length) return { pending, text: null };
-  const parts = pending.map((p) => `${p.n.toLocaleString()} change${p.n === 1 ? '' : 's'} to ${p.username}’s profiles`);
+  const parts = pending.map((p) => `${p.n.toLocaleString()} change${p.n === 1 ? '' : 's'} to ${p.username}’s data`);
   const total = pending.reduce((a, p) => a + p.n, 0);
   return { pending, text: `${parts.join(', ')} ${total === 1 ? 'hasn’t' : 'haven’t'} synced and will be lost.` };
 }

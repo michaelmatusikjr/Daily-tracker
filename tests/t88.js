@@ -72,7 +72,7 @@ async function signInUI(p, user, pw = PW) {
 async function settle(p) {
   for (let i = 0; i < 12; i++) {
     const t = await sheetTitle(p);
-    if (t === 'Sync this device’s profiles?') await clickSheet(p, 'Done');
+    if (t === 'Sync this device’s data?') await clickSheet(p, 'Done');
     else if (t === 'Add a passkey?') await p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")');
     else if (!(await p.locator('.sheet-root.open').count())) return;
     await sleep(300);

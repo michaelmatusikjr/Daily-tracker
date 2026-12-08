@@ -367,7 +367,7 @@ async function currentSubscription(cfg, { create = true } = {}) {
 /** Call from the toggle's click (needs the user gesture for the permission prompt). */
 export async function enablePush() {
   // The setting would be written into another person's profile (dropped): their profile has to be closed first.
-  if (getExternal()) return { ok: false, message: 'Go back to your own profile first: reminders can’t be turned on while another person’s profile is open.' };
+  if (getExternal()) return { ok: false, message: 'Go back to your own day first: reminders can’t be turned on while another person’s day is open.' };
   const cfg = pushConfig();
   if (!cfg.serverUrl || !cfg.publicKey) return { ok: false, message: 'Set your push server in Advanced first.' };
   if (!cfg.registerKey && !accountToken()) return { ok: false, message: 'Enter your server’s register key in Advanced first, or sign in to your account.' };

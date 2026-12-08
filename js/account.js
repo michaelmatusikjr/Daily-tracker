@@ -9,7 +9,7 @@ import { signInHint } from './ownServer.js';
 import { infoBtn } from './info.js';
 import { fmtDateShort, toKey } from './dates.js';
 import * as S from './sync.js';
-import { avatarEl, performDeleteProfile, openProfileEditor, confirmDeleteProfile } from './profiles.js';
+import { avatarEl, openProfileEditor } from './profiles.js';
 import { photosOfProfiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { mountGoogle, googleConfigured } from './google.js';
@@ -18,7 +18,6 @@ import { field, pwInput, userInput, cap, busy, secretPicker, SECRET_WORD, askPas
 import { openSecurityUpdate, setUpdateHooks, finishUpdateButton } from './secUpdate.js';
 import { openApproveSignIn, approveBlock } from './deviceLink.js';
 import { confirmSignOutLoss } from './householdUi.js';
-import { combineRow, openCombineSheet } from './combineUi.js';
 
 const nameKey = (n) => String(n || '').trim().toLowerCase();
 const dateOf = (ms) => (Number.isFinite(ms) ? fmtDateShort(toKey(new Date(ms))) : '');
@@ -124,11 +123,11 @@ function accountPanel({ onNavigate = null, deletable = false } = {}) {
 function signedOutView(deletable = false) {
   // One "Sign in" entry (#141): the sign-in sheet holds every way in (passkey, Google, password, approval, recovery key).
   return [
-    h('div.set-row.col.acct-block', h('span.set-label', 'Profiles'), profileList(() => ctx.rerender(), { signedIn: false, deletable }), deletable ? profileFoot() : null),
+    nameAndPicture(() => ctx.rerender(), { signedIn: false }),
     h('div.set-row.col',
       h('div.set-text',
-        h('span.set-label', 'Sync across your devices', infoBtn('How sync works', ['An account keeps your profiles on a server so every device you sign in on shows the same data, and a lost phone loses nothing.', 'Your data is encrypted on your phone before it is uploaded: the server only holds scrambled data it can’t read. Your password (or a passkey, another signed-in device, or your recovery key) is what unlocks it.', 'Creating an account on this server needs an invite from its owner. You can also use your own free server (Settings › Advanced).'])),
-        h('span.set-desc', 'One account for your household holds your profiles and keeps them the same on every device. It’s end-to-end encrypted: only your devices can read it.')),
+        h('span.set-label', 'Sync across your devices', infoBtn('How sync works', ['An account keeps your data on a server so every device you sign in on shows the same data, and a lost phone loses nothing.', 'Your data is encrypted on your phone before it is uploaded: the server only holds scrambled data it can’t read. Your password (or a passkey, another signed-in device, or your recovery key) is what unlocks it.', 'Creating an account on this server needs an invite from its owner. You can also use your own free server (Settings › Advanced).'])),
+        h('span.set-desc', 'One account for your household holds your data and keeps it the same on every device. It’s end-to-end encrypted: only your devices can read it.')),
       h('div.set-actions.acct-actions',
         h('button.btn.primary', { type: 'button', id: 'acct-signin', onclick: () => openSignIn() }, 'Sign in'),
         h('button.btn.secondary', { type: 'button', id: 'acct-create', onclick: () => openCreate() }, 'Create account')),
@@ -166,29 +165,15 @@ function signedInView(rerender, deletable = false) {
     out.push(h('div.set-actions.pad',
       h('button.btn.primary.small', { type: 'button', onclick: () => openSignIn({ username: s.username }) }, 'Sign in again'),
       h('button.btn.ghost.small', { type: 'button', onclick: () => openSignOut() }, 'Sign out')));
-    out.push(profilesBlock(rerender, deletable));
     return out;
   }
   if (st?.kind === 'locked') { out.push(unlockForm(rerender)); return out; }
-  const name = nameRowEl(rerender);
-  if (name) out.push(h('div.set-row.col.acct-block.acct-cred.acct-name-block', name));
-  out.push(profilesBlock(rerender, deletable));
+  out.push(nameAndPicture(rerender));
   out.push(navRows(rerender));
   out.push(h('div.set-actions.pad.acct-bottom',
     h('button.btn.secondary.small', { type: 'button', onclick: () => openSignOut() }, icon('logOut', { size: 16 }), 'Sign out'),
     h('button.btn.danger-ghost.small', { type: 'button', onclick: () => openDeleteAccount() }, 'Delete account')));
   return out;
-}
-
-/** Name · Add/Change (#150), on the main Account page under the summary (1.39.1: was under Ways to sign in). */
-function nameRowEl(rerender) {
-  const s = S.syncState();
-  const info = cachedInfo();
-  // The Name row unless the server is known not to have display names (its account answer lacks displayName; #150).
-  // Not hinged on a loaded answer: a missing or stale one never hides it (1.39.1).
-  return !(info && info.displayName === undefined) ? h('div.acct-cred-line',
-    h('div.set-text', h('span.set-label', 'Name'), h('span.set-desc', { id: 'acct-name' }, s.displayName || 'Not set')),
-    h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openDisplayName(rerender) }, s.displayName ? 'Change' : 'Add')) : null;
 }
 
 /** Username · Change and Change password (#142, #140). A password-less account (made with Google before 1.33): Choose a password. */
@@ -209,58 +194,32 @@ async function openUpdateFromSettings(rerender) {
   if (info) openSecurityUpdate({ restart: !info.hasData, info, onDone: () => rerender() });
 }
 
-/** Each profile with "Synced" or "On this device only" + "Sync to account". */
-function profileList(rerender, { signedIn = true, deletable = false } = {}) {
-  const active = getActiveProfile();
-  return h('ul.acct-profiles', { role: 'list' }, getProfiles().map((p) => {
-    const synced = signedIn && S.isSynced(p.id);
-    const readable = !!readProfileForSync(p.id);
-    const li = h('li.acct-prof');
-    const err = h('p.form-error', { role: 'alert' });
-    // #151: an account has one profile. With exactly one, a device-only profile is combined into it; with none it can be the
-    // account's profile ("Sync to account"); with several (not combined yet) nothing is added (the Combine card offers it).
-    const acctProfs = signedIn ? getProfiles().filter((x) => S.isSynced(x.id)) : [];
-    const syncBtn = acctProfs.length === 1
-      ? h('button.btn.secondary.small', { type: 'button', 'data-combine-into': acctProfs[0].id, onclick: () => openCombineSheet({ include: [acctProfs[0].id, p.id], settingsFrom: acctProfs[0].id }) }, icon('cloud', { size: 16 }), `Combine into ${acctProfs[0].name}`)
-      : h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, li, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account');
-    const avail = S.accountsAvailable();
-    const canSync = signedIn && !synced && readable && S.canSyncProfiles() && acctProfs.length < 2;
-    li.append(...[avatarEl(p, 32), h('div.acct-prof-text',
-      h('span.acct-prof-name', p.name, p.id === active?.id ? h('span.acct-prof-current', ' · current') : null),
-      avail && synced ? h('span.badge.ok.small-badge', icon('cloud', { size: 13 }), 'Synced') : null),
-    h('button.btn.ghost.small.acct-prof-edit', { type: 'button', 'aria-label': `Edit ${p.name}`, onclick: () => openProfileEditor(p) }, icon('edit', { size: 16 }), 'Edit'),
-    deletable ? h('button.btn.ghost.small.acct-prof-del', { type: 'button', 'aria-label': `Delete ${p.name}`, disabled: getProfiles().length < 2 || null, title: getProfiles().length < 2 ? 'Keep at least one profile' : null, onclick: () => confirmDeleteProfile(p) }, icon('trash', { size: 16 }), 'Delete') : null,
-    // Not in the account: its own line under the profile (the tag, and "Sync to account" when possible).
-    avail && !synced ? h('div.acct-prof-local', h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only'), canSync ? syncBtn : null) : null,
-    err].filter(Boolean));
-    return li;
-  }));
+/** Name & picture (account = profile): your picture and name, the way to change them, and "Sync to account" when this device's data isn't in the account yet. */
+function nameAndPicture(rerender, { signedIn = true } = {}) {
+  const p = getActiveProfile();
+  const synced = signedIn && S.isSynced(p.id);
+  const readable = !!readProfileForSync(p.id);
+  const avail = S.accountsAvailable();
+  const err = h('p.form-error', { role: 'alert' });
+  const s = S.syncState();
+  const shown = signedIn ? (s.displayName || p.name) : p.name;
+  const canSync = signedIn && !synced && readable && S.canSyncProfiles() && !getProfiles().some((x) => x.id !== p.id && S.isSynced(x.id));
+  const waiting = signedIn && S.isSignedIn() && !s.locked && !s.pulled && !synced;
+  return h('div.set-row.col.acct-block.acct-nameblock',
+    h('div.acct-cred-line',
+      avatarEl(p, 40),
+      h('div.set-text', h('span.set-label', 'Name & picture'), h('span.set-desc', { id: 'acct-name' }, shown)),
+      h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openProfileEditor(p, { onDone: () => rerender() }) }, 'Change')),
+    avail && signedIn && synced ? h('span.badge.ok.small-badge', icon('cloud', { size: 13 }), 'Synced') : null,
+    avail && signedIn && !synced ? h('div.acct-prof-local', h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only'), canSync ? h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account') : null) : null,
+    waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s data to it.') : null,
+    err);
 }
 
-/** Profiles (no account server set up): the same list, without sync labels. */
-export function profilesSection({ deletable = false } = {}) {
-  const signedIn = deletable && S.hasAccount();
-  return h('section.set-group', h('h2.set-title', 'Profiles'), h('div.card.set-card',
-    h('div.set-row.col.acct-block', profileList(() => ctx.rerender(), { signedIn, deletable })),
-    deletable ? combineRow() : null,
-    deletable ? h('p.set-desc.pad', getProfiles().length < 2 ? 'Keep at least one profile, so this one can’t be deleted.' : 'Deleting a profile removes all of its tasks, habits, workouts, journal and settings. It can’t be recovered; export a backup first if you might need it.') : null));
+/** Name & picture when no account server is set up (or nobody is signed in): the same row, no sync labels. */
+export function profilesSection() {
+  return h('section.set-group', h('h2.set-title', 'Name & picture'), h('div.card.set-card', nameAndPicture(() => ctx.rerender(), { signedIn: false })));
 }
-
-/** Combine profiles (#151) + the delete note, under the profile list on Settings › Account & sync (#87). */
-function profileFoot() {
-  return h('div.acct-prof-foot',
-    combineRow(),
-    h('p.set-desc.pad', getProfiles().length < 2 ? 'Keep at least one profile, so this one can’t be deleted.' : 'Deleting a profile removes all of its tasks, habits, workouts, journal and settings. It can’t be recovered; export a backup first if you might need it.'));
-}
-
-function profilesBlock(rerender, deletable = false) {
-  const list = profileList(rerender, { deletable });
-  const waiting = S.isSignedIn() && !S.syncState().locked && !S.syncState().pulled && getProfiles().some((p) => !S.isSynced(p.id));
-  return h('div.set-row.col.acct-block', h('span.set-label', 'Profiles'), list,
-    waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s profiles to it.') : null,
-    deletable ? profileFoot() : null);
-}
-
 
 // Last account details answer, per account id (#142: matched on the id, not the username): every Settings re-render
 // rebuilds the blocks below, and showing "Loading…" until the server answers made everything jump (flicker on iOS).
@@ -506,28 +465,6 @@ async function removeRecoveryFlow(b, info, rerender) {
 }
 
 /** Set, change or clear the display name (#150): one field, no password. Household members see it; sign-in stays the username. */
-function openDisplayName(rerender) {
-  const input = h('input.input', { type: 'text', id: 'display-name-input', maxlength: 80, autocomplete: 'off', 'aria-label': 'Name', value: S.syncState().displayName || '' });
-  input.setAttribute('autofocus', '');
-  const err = h('p.form-error', { role: 'alert' });
-  const btn = h('button.btn.primary', { type: 'button', id: 'display-name-save' }, 'Save');
-  const submit = async () => {
-    const saved = await busy(btn, 'Saving…', err, async () => ({ name: await S.setDisplayName(input.value) }));
-    if (!saved) return;
-    sheet.close();
-    toast(saved.name ? `Your name is now ${saved.name}` : 'Name removed: people see your username', { force: true });
-    rerender();
-  };
-  btn.onclick = submit;
-  const sheet = openSheet({
-    title: 'Name', cls: 'acct',
-    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      field('Name', input, `Household members see this name, with @${S.syncState().username} under it. You still sign in with your username. Leave it empty to show your username.`), err,
-      h('button', { type: 'submit', hidden: true })),
-    footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), btn],
-  });
-}
-
 /** Change the username (#142): the new name and the current password. */
 function openUsername(rerender) {
   const info = cachedInfo();
@@ -575,28 +512,10 @@ function unlockForm(rerender) {
   return form;
 }
 
-async function syncOne(p, li, err, rerender) {
-  const clash = S.accountNameClash(p.name, p.id);
-  if (!clash) {
-    if (!(await S.syncProfiles([p.id]))) { err.textContent = 'Your account hasn’t finished downloading yet. Try again once it has synced.'; return; }
-    toast(`${p.name} will sync to your account`, { force: true }); rerender(); return;
-  }
-  // Names are unique in an account: rename first, inline.
-  if (li.querySelector('.acct-rename')) return;
-  const input = h('input.input', { type: 'text', maxlength: 40, value: p.name, 'aria-label': `New name for ${p.name}` });
-  const go = async () => {
-    const n = input.value.trim();
-    if (!n) { err.textContent = 'Please enter a name.'; return; }
-    if (S.accountNameClash(n, p.id)) { err.textContent = `Another profile in your account is called “${n}”. Choose a different name.`; return; }
-    if (!S.canSyncProfiles()) { err.textContent = 'Your account hasn’t finished downloading yet. Try again once it has synced.'; return; }
-    if (!updateProfile(p.id, { name: n })) { err.textContent = 'Couldn’t save – storage is full.'; return; }
-    await S.syncProfiles([p.id]);
-    toast(`${n} will sync to your account`, { force: true });
-    rerender();
-  };
-  err.textContent = `Your account already has a profile called “${clash.name}”. Rename this one to sync it.`;
-  li.append(h('form.acct-rename.inline-form', { onsubmit: (e) => { e.preventDefault(); go(); } }, input, h('button.btn.primary.small', { type: 'submit' }, 'Rename and sync')));
-  input.focus();
+async function syncOne(p, err, rerender) {
+  if (!S.canSyncProfiles()) { err.textContent = 'Your account hasn’t finished downloading yet. Try again once it has synced.'; return; }
+  if (!(await S.syncProfiles([p.id]))) { err.textContent = 'Your account hasn’t finished downloading yet. Try again once it has synced.'; return; }
+  toast('Your data will sync to your account', { force: true }); rerender();
 }
 
 
@@ -942,7 +861,7 @@ function afterSignIn({ created, error = null }) {
 
 /** Signed in, but the account didn't download completely: say why, offer Retry. */
 function openDownloadFailed(error, onPulled) {
-  const msg = h('p.set-desc', `Signed in, but your account couldn’t be downloaded to this device: ${error || 'the download didn’t finish'}. This device’s own profiles can be added to the account once it has downloaded. It keeps trying automatically.`);
+  const msg = h('p.set-desc', `Signed in, but your account couldn’t be downloaded to this device: ${error || 'the download didn’t finish'}. This device’s own data can be added to the account once it has downloaded. It keeps trying automatically.`);
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, icon('refresh', { size: 16 }), 'Retry');
   let done = false;
@@ -972,83 +891,40 @@ function openDownloadFailed(error, onPulled) {
   });
 }
 
-/** Per device profile: Sync to account / Keep on this device only (default) / Delete from this device. */
+/** For this device's data: Sync to account / Keep on this device only (default). */
 function openPicker(candidates, { preselect, onDone }) {
-  // #151 one profile per account: an account with one profile → Combine into it / Keep / Delete; an account with none → Sync
-  // for exactly one, Combine into that one for the others; an account with several (not combined yet) → Keep / Delete.
+  // One profile per account: only when the account has no synced data yet can this device's data be added to it.
   const acct = getProfiles().filter((x) => S.isSynced(x.id));
-  const mode = acct.length === 1 ? 'one' : acct.length === 0 ? 'none' : 'many';
+  const mode = acct.length === 0 ? 'none' : 'some';
   const rows = candidates.map((p, i) => {
     const group = 'pick-' + p.id;
     const opt = (value, label, checked) => h('label.check-row.picker-opt', h('input', { type: 'radio', name: group, value, checked }), h('span', label));
     const first = !!preselect && (preselect === true ? i === 0 : preselect === p.id);
     const opts = h('div.picker-opts', { role: 'radiogroup', 'aria-label': `What to do with ${p.name}` },
-      mode === 'one' ? opt('combine', `Combine into ${acct[0].name}`, false) : null,
       mode === 'none' ? opt('sync', 'Sync to account', first) : null,
-      mode === 'none' ? opt('combine', 'Combine into the synced one', false) : null,
-      opt('keep', 'Keep on this device only', !first), opt('delete', 'Delete from this device', false));
-    const rename = h('input.input', { type: 'text', maxlength: 40, value: p.name, 'aria-label': `New name for ${p.name}` });
-    const note = h('p.field-hint');
-    const renameWrap = h('div.picker-rename', { hidden: true }, note, rename);
-    const li = h('li.picker-row', h('div.picker-head', avatarEl(p, 32), h('span.picker-name', p.name)), opts, renameWrap);
+      opt('keep', 'Keep on this device only', !first || mode !== 'none'));
+    const li = h('li.picker-row', h('div.picker-head', avatarEl(p, 32), h('span.picker-name', p.name)), opts);
     const choice = () => opts.querySelector('input:checked')?.value || 'keep';
-    return { p, choice, rename, renameWrap, note, li, opts };
+    return { p, choice, li, opts };
   });
   const err = h('p.form-error', { role: 'alert' });
-  const refresh = () => {
-    for (const r of rows) {
-      const clash = r.choice() === 'sync' && S.accountNameClash(r.p.name, r.p.id);
-      r.renameWrap.hidden = !clash && nameKey(r.rename.value) === nameKey(r.p.name);
-      if (clash) r.note.textContent = `Your account already has “${clash.name}”. Rename this profile to sync it:`;
-    }
-  };
-  rows.forEach((r) => r.opts.addEventListener('change', () => { err.textContent = ''; refresh(); }));
-  refresh();
   const btn = h('button.btn.primary', { type: 'button' }, 'Done');
   let finished = false;
   btn.onclick = async () => {
     err.textContent = '';
     const chosen = rows.filter((r) => r.choice() === 'sync');
-    const doomed = rows.filter((r) => r.choice() === 'delete');
-    const combine = rows.filter((r) => r.choice() === 'combine');
-    if (chosen.length > 1) { err.textContent = 'An account has one profile: choose Sync for one of them, and Combine for the others.'; return; }
-    if (combine.length && mode === 'none' && !chosen.length) { err.textContent = 'Choose Sync for the profile the others are combined into.'; return; }
+    if (chosen.length > 1) { err.textContent = 'An account holds one person’s data: choose Sync for just one.'; return; }
     if (chosen.length && !S.canSyncProfiles()) { err.textContent = 'Your account hasn’t finished downloading yet. Try again once it has synced.'; return; }
-    // The app always keeps at least one profile.
-    const gone = new Set(doomed.map((r) => r.p.id));
-    if (getProfiles().every((p) => gone.has(p.id))) { err.textContent = 'Keep at least one profile: choose Sync or Keep for one of them.'; return; }
-    const taken = new Set(S.syncedIds().map((id) => nameKey(getProfiles().find((p) => p.id === id)?.name)));
-    for (const r of chosen) {
-      const n = (r.renameWrap.hidden ? r.p.name : r.rename.value).trim();
-      if (!n) { err.textContent = 'Every profile needs a name.'; r.rename.focus(); return; }
-      if (taken.has(nameKey(n))) { r.renameWrap.hidden = false; r.note.textContent = `“${n}” is already used in your account. Choose another name:`; err.textContent = 'Names must be unique in your account.'; r.rename.focus(); return; }
-      taken.add(nameKey(n));
-      r.newName = n;
-    }
-    if (doomed.length) {
-      const names = doomed.map((r) => r.p.name);
-      const who = names.length === 1 ? names[0] : names.join(', ');
-      if (!(await confirmDialog(names.length === 1 ? `Delete ${who}?` : `Delete ${names.length} profiles?`, `All of ${names.length === 1 ? `${who}’s` : 'their'} tasks, habits, workouts, journal and settings will be removed from this device${names.length === 1 ? '' : `: ${who}`}.`, { ok: 'Continue', danger: true }))) return;
-      if (!(await confirmDialog('Are you absolutely sure?', `This cannot be undone: ${who} ${names.length === 1 ? 'is' : 'are'} deleted from this device. Export a backup first if you might need ${names.length === 1 ? 'it' : 'them'}.`, { ok: names.length === 1 ? `Delete ${who}` : `Delete ${names.length} profiles`, danger: true }))) return;
-    }
-    for (const r of chosen) if (r.newName !== r.p.name && !updateProfile(r.p.id, { name: r.newName })) { err.textContent = 'Couldn’t rename – storage is full.'; return; }
-    if (chosen.length && !(await S.syncProfiles(chosen.map((r) => r.p.id)))) { err.textContent = 'Couldn’t add the profiles – try again once your account has synced.'; return; }
-    finished = true; // before the deletes: deleting the active profile closes sheets (onClose) mid-loop
-    // Another tab may have synced a profile while this picker was open: "this device" deletes never reach the account.
-    const kept = [];
-    for (const r of doomed) { if (S.isSynced(r.p.id)) kept.push(r.p.name); else performDeleteProfile(r.p); }
+    if (chosen.length && !(await S.syncProfiles(chosen.map((r) => r.p.id)))) { err.textContent = 'Couldn’t add your data – try again once your account has synced.'; return; }
+    finished = true;
     sheet.close();
-    if (kept.length) toast(`${kept.join(', ')} ${kept.length === 1 ? 'is' : 'are'} now synced, so ${kept.length === 1 ? 'it was' : 'they were'} not deleted. Delete ${kept.length === 1 ? 'it' : 'them'} from the profile menu to remove from the account.`, { force: true, duration: 8000 });
-    if (chosen.length) toast(`${chosen.length === 1 ? chosen[0].newName : `${chosen.length} profiles`} will sync to your account`, { force: true });
+    if (chosen.length) toast('Your data will sync to your account', { force: true });
     onDone?.();
-    // Combine (#151): the guided sheet (backup first), the account's profile (or the one just synced) keeping its settings.
-    const into = mode === 'one' ? acct[0].id : chosen[0]?.p.id;
-    if (combine.length && into) setTimeout(() => openCombineSheet({ include: [into, ...combine.map((r) => r.p.id)], settingsFrom: into }), 300);
   };
   const sheet = openSheet({
-    title: 'Sync this device’s profiles?', cls: 'acct',
+    title: 'Sync this device’s data?', cls: 'acct',
     content: [
-      h('p.set-desc', 'Profiles already in your account are on this device now. For each of this device’s profiles, choose to add it to the account, keep it on this device only (you can sync it later in Settings › Account), or delete it from this device.'),
+      h('p.set-desc', 'Your account’s data is on this device now. Choose whether to add what this device already had to the account, or keep it on this device only (you can sync it later in Settings › Account).'),
       h('ul.picker-list', { role: 'list' }, rows.map((r) => r.li)),
       err,
     ],
@@ -1123,7 +999,7 @@ async function openSignOut() {
   const synced = S.syncedIds().map((id) => getProfiles().find((p) => p.id === id)?.name).filter(Boolean);
   const what = synced.length ? `${synced.join(', ')} ${synced.length === 1 ? 'is' : 'are'} in your account.` : '';
   const setupNote = S.unlockSetupPending() ? ` ${cap(biometric().name)} sign-in isn’t set up yet: after signing out, only your recovery key can unlock your data.` : '';
-  const keepNote = (synced.length ? ' If you keep copies, edits you make to them while signed out (deleted tasks and other items too) sync to your account when you sign in again. Deleting a whole kept profile only removes it from this device.' : '') + setupNote;
+  const keepNote = (synced.length ? ' If you keep copies, edits you make to them while signed out (deleted tasks and other items too) sync to your account when you sign in again. Deleting a whole kept copy only removes it from this device.' : '') + setupNote;
   let c = await choose('Sign out?', `${what} Your account isn’t changed.${keepNote}`.trim(), [
     { value: 'keep', label: 'Keep copies on this device', style: 'primary' },
     { value: 'remove', label: 'Remove from this device', style: 'danger' },
@@ -1160,7 +1036,7 @@ async function openSignOut() {
     const ids = S.syncedIds();
     let photos = 0;
     try { photos = await photosOfProfiles(ids); } catch { /* ignore */ }
-    const names = synced.length ? synced.join(', ') : 'The account’s profiles';
+    const names = synced.length ? synced.join(', ') : 'Your account’s data';
     const photoNote = photos ? ` Their ${photos} photo${photos === 1 ? ' is' : 's are'} deleted from this device too${lose ? ` (${lose.length} of them ${lose.length === 1 ? 'was' : 'were'} never uploaded and ${lose.length === 1 ? 'is' : 'are'} lost)` : ` (${photos === 1 ? 'it stays' : 'they stay'} in your account)`}.` : '';
     const upNote = lose ? 'Everything else has been uploaded.' : `Everything in ${names} has been uploaded.`;
     if (!(await confirmDialog('Remove from this device?', `${upNote} ${synced.length === 1 ? 'It is' : 'They are'} removed from this device, stay in your account and come back when you sign in again.${photoNote}`, { ok: 'Remove', danger: true }))) return;
@@ -1178,12 +1054,12 @@ async function openSignOut() {
     c = 'keep';
     r = await S.signOut({ remove: false });
   }
-  toast(c === 'remove' ? 'Signed out and removed from this device' : 'Signed out. Your profiles stay on this device.', { force: true });
+  toast(c === 'remove' ? 'Signed out and removed from this device' : 'Signed out. Your data stays on this device.', { force: true });
   ctx.rerender?.();
 }
 
 async function openDeleteAccount() {
-  if (!(await confirmDialog('Delete your account?', 'All synced data is deleted from the server, and every device is signed out. The copies on your devices stay as device-only profiles.', { ok: 'Continue', danger: true }))) return;
+  if (!(await confirmDialog('Delete your account?', 'All synced data is deleted from the server, and every device is signed out. The copies on your devices stay on your devices only.', { ok: 'Continue', danger: true }))) return;
   if (noPassword()) {
     // No password to confirm with: confirm with Google instead.
     const gslot = h('div.acct-google-slot', { id: 'google-slot-delete', hidden: true, 'data-google-slot': 'delete' });
@@ -1196,7 +1072,7 @@ async function openDeleteAccount() {
     mountGoogle(gslot, { onToken: async (t) => {
       await S.deleteAccount(null, { google: t });
       sheet.close();
-      toast('Account deleted. Your profiles stay on this device.', { force: true });
+      toast('Account deleted. Your data stays on this device.', { force: true });
       ctx.rerender?.();
     } });
     return;
@@ -1210,7 +1086,7 @@ async function openDeleteAccount() {
     const r = await busy(btn, 'Deleting…', err, async () => { await S.deleteAccount(pw.value); return true; });
     if (!r) return;
     sheet.close();
-    toast('Account deleted. Your profiles stay on this device.', { force: true });
+    toast('Account deleted. Your data stays on this device.', { force: true });
     ctx.rerender?.();
   };
   btn.onclick = submit;

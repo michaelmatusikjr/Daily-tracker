@@ -99,8 +99,8 @@ async function finishSignUp(p, { save = true } = {}) {
     out.warning = await p.locator('.sheet-root.open .dialog-msg').last().textContent();
     await p.click('.sheet-root.open .dialog-actions button:has-text("Continue anyway")');
   }
-  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s profiles?' || !(await p.locator('.sheet-root.open').count()), 10000);
-  if ((await sheetTitle(p)) === 'Sync this device’s profiles?') await clickSheet(p, 'Done');
+  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s data?' || !(await p.locator('.sheet-root.open').count()), 10000);
+  if ((await sheetTitle(p)) === 'Sync this device’s data?') await clickSheet(p, 'Done');
   await p.waitForTimeout(400);
   return out;
 }

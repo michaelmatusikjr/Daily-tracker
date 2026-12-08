@@ -254,7 +254,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   await O.p.waitForSelector('.sheet-root.open .hh-choose');
   const boxes = await O.p.locator('.sheet-root.open .hh-choose-row input').count();
   assert(boxes === 3 && (await O.p.locator('.sheet-root.open .hh-choose-row input:checked').count()) === 3, 'J1 Choose people lists every person, all checked by default');
-  await O.p.locator(`.sheet-root.open .hh-choose-row[data-key="${pid_}/pp"] input`).uncheck();
+  await O.p.locator(`.sheet-root.open .hh-choose-row[data-key="${pid_}"] input`).uncheck();
   await O.p.click('#hh-choose-save'); await O.p.waitForTimeout(500);
   assert(await row(O.p, 'Pat chore').count() === 0 && await row(O.p, 'Late task').count() === 1, 'J2 unchecking a person hides their items (family items stay)');
   assert(await row(O.p, 'Feed the dog').count() === 1, 'J3 family items always show');

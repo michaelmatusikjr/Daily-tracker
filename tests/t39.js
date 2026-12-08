@@ -81,8 +81,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await A.p.locator('.avatar-btn.device-only .device-badge').count() === 1, 'B1 device-only badge on the header avatar before sign-in');
   await A.p.click('.avatar-btn');
   await A.p.waitForTimeout(300);
-  assert(await A.p.locator('.profile-list li.device-only .device-only-label').count() === 1, 'B2 profile menu row says "On this device only"');
-  assert(await A.p.locator('.profile-item .device-only-label').count() === 1, 'B3 the label is part of the row button (1.25.2: tapping it switches profiles, it no longer opens Account)');
+  assert(await A.p.locator('.profile-list').count() === 0 && await A.p.locator('.acct-menu-head').count() === 1, 'B2 the avatar menu is the account menu (no profile list)');
   await A.p.keyboard.press('Escape'); await A.p.waitForTimeout(300);
 
   // ===== Sign up on A (Settings › Account at the top) =====
@@ -110,7 +109,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await A.p.locator('.sheet-root.open .sheet-foot .btn.primary').isDisabled(), 'S4 Continue needs the "I’ve saved it" checkbox');
   await A.p.check('#rec-saved');
   await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await waitFor(async () => (await sheetTitle(A.p)) === 'Sync this device’s profiles?', 10000);
+  await waitFor(async () => (await sheetTitle(A.p)) === 'Sync this device’s data?', 10000);
   assert(await A.p.evaluate(async () => (await (await import('./js/sync.js')).accountInfo()).recovery === true), 'S4b the recovery key is in the account');
   assert(await A.p.locator('.picker-row').count() === 1 && await A.p.locator('.picker-row input[value=sync]').isChecked(), 'S5 profile picker lists this device’s profile (preselected for a new account)');
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
@@ -137,7 +136,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await B.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong username or password', 'I1 wrong password: clear message');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
-  await waitFor(async () => (await sheetTitle(B.p)) === 'Sync this device’s profiles?', 15000);
+  await waitFor(async () => (await sheetTitle(B.p)) === 'Sync this device’s data?', 15000);
   let pB = await profiles(B.p);
   assert(pB.some((x) => x.id === 'pm' && x.name === 'Mick'), 'I2 sign-in downloads the account’s profiles');
   const mB = await profData(B.p, 'pm');
@@ -145,7 +144,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await B.p.locator('.picker-row').count() === 2 && (await B.p.locator('.picker-row input[value=keep]').first().isChecked()), 'I4 picker lists B’s own profiles (not preselected when signing in)');
   // #151: with one profile in the account, the picker offers "Combine into Mick" (no second synced profile from the UI).
   const opts = await B.p.locator('.picker-row').first().locator('.picker-opt').allTextContents();
-  assert(opts.join('|') === 'Combine into Mick|Keep on this device only|Delete from this device', 'I5 picker: combine into the account\'s profile, keep or delete: ' + opts.join('|'));
+  assert(opts.join('|') === 'Keep on this device only', 'I5 picker: the account has data, so only keep: ' + opts.join('|'));
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
   await B.p.waitForTimeout(300);
   // Accounts with several profiles still exist (made before #151): set one up through the API for the sync checks below.
@@ -207,38 +206,16 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(!mB3.tasks.some((t) => t.id === 't2') && mB3.categories.length === 0, 'T1 deletions (tombstones) sync');
   assert(mB3.tasks.some((t) => t.id === 't1'), 'T2 other records untouched');
 
-  // ===== Rename clash on a synced profile =====
-  await A.p.evaluate(async () => (await import('./js/profiles.js')).openProfileEditor((await import('./js/store.js')).getActiveProfile()));
-  await A.p.waitForTimeout(300);
-  await A.p.fill('.sheet-root.open [aria-label="Name"]', ' KID');
-  await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  assert(/Another profile in your account is called “Kid”/.test(await A.p.locator('.sheet-root.open .form-error').textContent()), 'R1 renaming a synced profile to an account name is refused');
-  await A.p.fill('.sheet-root.open [aria-label="Name"]', 'Mick R');
-  await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await A.p.waitForTimeout(300);
+  // ===== Rename syncs; a second synced profile (made through the API, as before 1.42.0) reaches B =====
+  await A.p.evaluate(async () => (await import('./js/store.js')).updateProfile('pm', { name: 'Mick R' }));
   await syncNow(A.p); await syncNow(B.p);
   assert((await profiles(B.p)).find((x) => x.id === 'pm').name === 'Mick R', 'R2 a rename syncs');
-
-  // ===== Add profile while signed in: Save to device / account =====
-  await A.p.evaluate(async () => (await import('./js/profiles.js')).openProfileEditor(null));
-  await A.p.waitForTimeout(300);
-  assert(await A.p.locator('.sheet-root.open [aria-label="Save to"] button[aria-checked="true"], .sheet-root.open [aria-label="Save to"] [aria-pressed="true"], .sheet-root.open [aria-label="Save to"] .active').first().textContent().catch(() => '') !== '' , 'P1 add-profile form asks where to save');
-  await A.p.fill('.sheet-root.open [aria-label="Name"]', 'Guest');
-  await A.p.click('.sheet-root.open [aria-label="Save to"] button:has-text("This device only")');
-  await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await A.p.waitForTimeout(400);
-  const guest = (await profiles(A.p)).find((x) => x.name === 'Guest');
-  assert(guest && !(await syncSt(A.p)).synced.includes(guest.id) && await A.p.locator('.avatar-btn .device-badge').count() === 1, 'P2 "This device only": stays device-only (badge on the avatar)');
-  await A.p.evaluate(async () => (await import('./js/profiles.js')).openProfileEditor(null));
-  await A.p.waitForTimeout(300);
-  await A.p.fill('.sheet-root.open [aria-label="Name"]', 'Grandma');
-  await A.p.click('.sheet-root.open .sheet-foot .btn.primary'); // default: Account
-  await A.p.waitForTimeout(400);
-  const gma = (await profiles(A.p)).find((x) => x.name === 'Grandma');
-  assert(gma && (await syncSt(A.p)).synced.includes(gma.id) && await A.p.locator('.avatar-btn .device-badge').count() === 0, 'P3 default "Account": synced');
+  const gma = await A.p.evaluate(async () => { const T = await import('./js/store.js'); const id = T.addProfile({ name: 'Grandma', avatar: { type: 'emoji', emoji: '', color: '#ef4444' } }); await (await import('./js/sync.js')).syncProfiles([id]); T.switchProfile('pm'); return { id }; });
   await syncNow(A.p); await syncNow(B.p);
-  assert((await profiles(B.p)).some((x) => x.id === gma.id) && !(await profiles(B.p)).some((x) => x.name === 'Guest'), 'P4 only the account profile reaches B');
-
+  assert((await profiles(B.p)).some((x) => x.id === gma.id), 'P4 the synced profile reaches B');
+  // A device-only profile on A (older data can still hold one), for the sign-out checks below.
+  const guestId = await A.p.evaluate(async () => { const T = await import('./js/store.js'); const id = T.addProfile({ name: 'Guest', avatar: { type: 'emoji', emoji: '', color: '#ef4444' } }); T.switchProfile('pm'); return id; });
+  const guest = (await profiles(A.p)).find((x) => x.id === guestId);
 
   // ===== Remote changes vs an open Undo: Undo re-finds by id, never restores an old snapshot =====
   await A.p.evaluate(async () => { const s = await import('./js/store.js'); s.switchProfile('pm'); });
@@ -268,16 +245,11 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const bubble = await B.p.locator('.habit-row[data-id="h1"], li[data-id="h1"]').first().textContent().catch(() => '');
   assert(bubble.includes('💧') && await B.p.locator('img.habit-img').count() === 0, 'F3 an image icon that can’t be shown falls back to the emoji');
 
-  // ===== Deleting a synced profile deletes it everywhere (the confirm says so) =====
+  // ===== Deleting a synced profile deletes it everywhere (API only since 1.42.0) =====
   await A.p.evaluate(async () => { (await import('./js/store.js')).switchProfile('pb'); });
   await A.p.waitForTimeout(300);
-  await A.p.click('.avatar-btn'); await A.p.waitForTimeout(300);
-  await A.p.click('.menu-item.danger');
+  await A.p.evaluate(async () => { (await import('./js/store.js')).deleteProfile('pb'); (await import('./js/sync.js')).profileDeleted('pb'); });
   await A.p.waitForTimeout(300);
-  assert(/from your account and every signed-in device/.test(await A.p.locator('.dialog-msg').textContent()), 'D1 delete confirm says it’s removed from the account and every device');
-  await A.p.click('.dialog-actions .btn.danger'); await A.p.waitForTimeout(300);
-  assert(/deleted from your account and every device/.test(await A.p.locator('.dialog-msg').textContent()), 'D2 second confirm says so too');
-  await A.p.click('.dialog-actions .btn.danger'); await A.p.waitForTimeout(300);
   await syncNow(A.p); await syncNow(B.p);
   assert(!(await profiles(B.p)).some((x) => x.id === 'pb') && (await profData(B.p, 'pb')) === null && !(await syncSt(B.p)).synced.includes('pb'), 'D3 the profile is gone on B too (explicit tombstone)');
 
@@ -285,7 +257,6 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await go(B.p, '#settings/all');
   const backup = { app: 'daily-tracker', format: 'profiles', activeId: 'pm', profiles: [
     { id: 'pm', name: 'Mick (backup)', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: { ...(await profData(B.p, 'pm')), tasks: [task('imp1', 'Imported task')] } },
-    { id: 'pnew', name: 'Imported one', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: data() },
   ] };
   const bfile = require('path').join(fs.mkdtempSync(require('path').join(require('os').tmpdir(), 't39-')), 'backup.json');
   fs.writeFileSync(bfile, JSON.stringify(backup));
@@ -293,7 +264,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.waitForTimeout(400);
   const impMsg = await B.p.locator('.dialog-msg').textContent();
   // #151: an import goes into the current profile (here the synced Mick R), never into new profiles.
-  assert(/Add it to Mick R/.test(impMsg) && /also changes Mick R in your account/.test(impMsg), 'M1 import confirm: add to / replace the current profile, which also changes it in the account: ' + impMsg);
+  assert(/Add it to your data/.test(impMsg) && /also changes your account/.test(impMsg), 'M1 import confirm: add to / replace the current profile, which also changes it in the account: ' + impMsg);
   await B.p.click('.dialog-actions .btn.danger'); await B.p.waitForTimeout(500); // Replace Mick R's data
   const pB2 = await profiles(B.p);
   assert(pB2.some((x) => x.id === 'pk') && pB2.some((x) => x.id === gma.id), 'M2 synced profiles missing from the backup stay');
@@ -365,7 +336,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await waitFor(async () => (await profiles(A.p)).some((x) => x.id === 'pm'), 15000);
   await A.p.waitForTimeout(500);
   assert((await profiles(A.p)).some((x) => x.id === 'pk') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'X5 passkey with PRF: signed in and unlocked without a password; profiles downloaded');
-  assert(await sheetTitle(A.p) === 'Sync this device’s profiles?', 'X6 then the picker for this device’s own profiles');
+  assert(await sheetTitle(A.p) === 'Sync this device’s data?', 'X6 then the picker for this device’s own profiles');
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await A.p.waitForTimeout(300);
   assert(!(await syncSt(A.p)).synced.includes(guest.id), 'X7 "Not now": Guest stays device-only');
 
@@ -390,7 +361,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
-  await waitFor(async () => (await sheetTitle(B.p)) === 'Sync this device’s profiles?', 15000);
+  await waitFor(async () => (await sheetTitle(B.p)) === 'Sync this device’s data?', 15000);
   const pB3 = await profiles(B.p);
   const copies = pB3.filter((x) => x.name === 'Mick R');
   assert(copies.length === 1 && copies[0].id === 'pm' && (await syncSt(B.p)).synced.includes('pm') && (await syncSt(B.p)).synced.includes('pk'), 'K5 signing in again to the same account: the kept copies resume (no duplicates)');
@@ -426,7 +397,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await waitFor(async () => (await profiles(B.p)).some((x) => x.id === 'pm'), 15000);
   assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K11 unlocked: the account’s profiles are downloaded');
   await B.p.waitForTimeout(400);
-  if (await sheetTitle(B.p) === 'Sync this device’s profiles?') { await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(300); }
+  if (await sheetTitle(B.p) === 'Sync this device’s data?') { await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(300); }
 
   // ===== Change password (A), then sign in with the new one (C) =====
   const NEWPW = 'a brand new password 2';
@@ -451,7 +422,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await waitFor(async () => (await profiles(C.p)).some((x) => x.id === 'pm'), 15000);
   assert((await profData(C.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'C2 the new password signs in and unlocks the same data');
   await C.p.waitForTimeout(300);
-  if (await sheetTitle(C.p) === 'Sync this device’s profiles?') { await C.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await C.p.waitForTimeout(300); }
+  if (await sheetTitle(C.p) === 'Sync this device’s data?') { await C.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await C.p.waitForTimeout(300); }
   // Devices list + sign out another device (C signs B out) → B treats the 401 as signed out.
   await go(C.p, '#settings/account/devices');
   await waitFor(async () => (await C.p.locator('.acct-devices li').count()) >= 3, 8000);
@@ -469,7 +440,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
   await waitFor(async () => (await syncSt(B.p))?.token && (await syncSt(B.p)).lastOk, 15000);
   await B.p.waitForTimeout(400);
-  if (await sheetTitle(B.p) === 'Sync this device’s profiles?') { await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(300); }
+  if (await sheetTitle(B.p) === 'Sync this device’s data?') { await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(300); }
   await syncNow(B.p); await syncNow(A.p);
   assert((await profData(A.p, 'pm')).tasks.some((t) => t.id === 'afterkick'), 'Z2 signing in again to the same account carries on: the edit made meanwhile syncs');
 
@@ -489,7 +460,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await syncNow(C.p);
   assert(!(await syncSt(C.p)).token && (await syncSt(C.p)).expired, 'V2 other devices are signed out by a recovery');
   await D.p.waitForTimeout(300);
-  if (await sheetTitle(D.p) === 'Sync this device’s profiles?') { await D.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await D.p.waitForTimeout(300); }
+  if (await sheetTitle(D.p) === 'Sync this device’s data?') { await D.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await D.p.waitForTimeout(300); }
 
   // ===== A record from a newer app version pauses sync (nothing applied) =====
   const pushed = await D.p.evaluate(async ([today]) => {

@@ -64,14 +64,14 @@ await (async () => {
     fs.writeFileSync(SP + '/b1-ann.json', JSON.stringify(onlyAnn));
     await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/b1-ann.json'); await p.waitForTimeout(250);
-    assert((await p.textContent('.sheet .dialog-msg')).includes('Add it to Ann'), '1 the import offers Add to / Replace the current profile (#151)');
+    assert((await p.textContent('.sheet .dialog-msg')).includes('Add it to your data'), '1 the import offers Add to / Replace my data (#151)');
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(400); // Replace Ann's data
     assert((await idx(p)).profiles.some((x) => x.id === 'pB') && await ls(p, dk('pB')) === '{broken' && await ls(p, dk('pB') + ':backup-1') === '{broken', '1 an import touches only the current profile: Ben, its data key and backup survive');
-    // A backup with Ben's raw text: Ben can't be read, so it is left out (named in the message); Ben's own data stays as it is.
+    // A backup holding two profiles is refused (1.42.0: one profile per account); nothing is touched.
     await go(p, '#settings/all');
-    await p.setInputFiles('input[type=file]', SP + '/b1-full.json'); await p.waitForTimeout(250);
-    assert((await p.textContent('.sheet .dialog-msg')).includes('Ben can’t be read'), '1 the unreadable profile in a backup is named and left out');
-    await p.click('.sheet .btn.danger'); await p.waitForTimeout(350);
+    await p.setInputFiles('input[type=file]', SP + '/b1-full.json');
+    await p.waitForFunction(() => /more than one profile/.test(document.querySelector('#toasts')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+    assert(/more than one profile/.test(await p.textContent('#toasts')) && await p.locator('.sheet .dialog-msg').count() === 0, '1 a two-profile backup is refused with a message');
     assert(await ls(p, dk('pB')) === '{broken', '1 Ben\'s raw text is untouched');
     await p.evaluate(async () => (await import('./js/store.js')).switchProfile('pB')); await p.waitForTimeout(200);
     assert(await p.locator('.load-fail').count() === 1, '1 the unreadable profile is still protected by the guard');
@@ -104,15 +104,13 @@ await (async () => {
     await p2.evaluate((v) => localStorage.setItem('dailyTracker:data', v), oldTab.replace('Added in old tab', 'Second round'));
     await p.reload(); await p.waitForTimeout(800);
     assert((await p.textContent('.sheet-title').catch(() => '')) === 'Changes from an older version', '2 shown on startup too');
-    await p.click('.sheet .btn:has-text("Add as new profile")'); await p.waitForTimeout(400);
-    const i1 = await idx(p);
-    assert(i1.profiles.length === 2 && i1.profiles.find((x) => x.id === i1.activeId).name === 'Older version', '2 "Add as new profile"');
+    // ("Add as new profile" was removed in 1.42.0: one profile per account.)
     // Discard (with confirmation)
     await p2.evaluate((v) => localStorage.setItem('dailyTracker:data', v), oldTab.replace('Added in old tab', 'Third'));
     await p.waitForTimeout(400);
     await p.click('.sheet .btn:has-text("Discard")'); await p.waitForTimeout(250);
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(300);
-    assert(await ls(p, 'dailyTracker:data') === null && (await idx(p)).profiles.length === 2, '2 "Discard" removes the legacy key only');
+    assert(await ls(p, 'dailyTracker:data') === null && (await idx(p)).profiles.length === 1, '2 "Discard" removes the legacy key only');
     await ctx.close();
   }
 
@@ -280,7 +278,7 @@ await (async () => {
     await ctx.addInitScript(`(() => { if (sessionStorage.getItem('s')) return; ${Object.entries(seed).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('')} sessionStorage.setItem('s', 1); })();`);
     const p = await page(ctx);
     assert(await p.locator('.nav-item[data-tab="settings"]').isVisible(), '9 desktop side nav has Settings');
-    assert(await p.locator('.avatar-btn[aria-label^="Profile and settings"]').count() === 1 && await p.locator('.avatar-chevron').count() === 0, '9 avatar has no chevron (v1.14) and a "Profile and settings" label');
+    assert(await p.locator('.avatar-btn[aria-label^="Account and settings"]').count() === 1 && await p.locator('.avatar-chevron').count() === 0, '9 avatar has no chevron (v1.14) and an "Account and settings" label');
     assert(await p.locator('.coach-tip').isVisible() && (await p.textContent('.coach-tip')).includes('Settings moved here'), '9 one-time “Settings moved here” tip');
     await p.click('.coach-tip .link-btn'); await p.reload(); await p.waitForTimeout(400);
     assert(await p.locator('.coach-tip').count() === 0, '9 tip not shown again');

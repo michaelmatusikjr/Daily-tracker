@@ -22,7 +22,7 @@ const count = (p, sel) => p.locator(sel).count();
     assert((await p.textContent('.page-title')) === 'Settings' && /Back to Today/.test(await p.getAttribute('.head-back', 'aria-label')), 'A4 home title and back to Today');
     await shot(p, 'r4-settings-home');
     await p.click('#set-home-account'); await p.waitForTimeout(500);
-    assert((await p.evaluate(() => location.hash)) === '#settings/account' && await count(p, '.acct-prof') >= 1, 'A2b the avatar card opens Account & sync, with the profiles');
+    assert((await p.evaluate(() => location.hash)) === '#settings/account' && await count(p, '#acct-name') >= 1, 'A2b the avatar card opens Account & sync, with Name & picture');
     await p.click('.head-back'); await p.waitForTimeout(500);
     await p.click('.set-cat[data-cat="reminders"]'); await p.waitForTimeout(500);
     assert((await p.evaluate(() => location.hash)) === '#settings/reminders' && (await p.textContent('.page-title')) === 'Reminders', 'A5 a category opens its page');
@@ -30,7 +30,7 @@ const count = (p, sel) => p.locator(sel).count();
     await p.click('.head-back'); await p.waitForTimeout(500);
     assert((await p.evaluate(() => location.hash)) === '#settings' && await count(p, '.set-home') === 1, 'A7 back returns to the list');
     // where things live
-    const where = { general: ['.swatches[aria-label="Accent color"]', '#set-install', '#whatsnew-open'], today: ['.swipe-mock', '#set-habit-warn', 'input[aria-label="New category name"]'], weather: ['.segmented[aria-label="Temperature unit"]'], workouts: ['.segmented[aria-label="Weight unit"]', '#wh-block', '#rec-strength'], data: ['#set-storage', 'button:has-text("Export JSON")'], advanced: ['details.push-advanced', '#own-server-open'], account: ['.acct-block', '.acct-prof'], journal: ['button.switch[aria-label="Track my sleep"]'] };
+    const where = { general: ['.swatches[aria-label="Accent color"]', '#set-install', '#whatsnew-open'], today: ['.swipe-mock', '#set-habit-warn', 'input[aria-label="New category name"]'], weather: ['.segmented[aria-label="Temperature unit"]'], workouts: ['.segmented[aria-label="Weight unit"]', '#wh-block', '#rec-strength'], data: ['#set-storage', 'button:has-text("Export JSON")'], advanced: ['details.push-advanced', '#own-server-open'], account: ['.acct-block', '#acct-name'], journal: ['button.switch[aria-label="Track my sleep"]'] };
     for (const [c, sels] of Object.entries(where)) {
       await go(p, '#settings/' + c);
       for (const s of sels) assert(await count(p, s) >= 1, `B1 ${c} page has ${s}`);
@@ -51,29 +51,6 @@ const count = (p, sel) => p.locator(sel).count();
     await shot(p, 'r4-settings-info');
     await p.click('.sheet-root.open button:has-text("Got it")'); await p.waitForTimeout(500);
     assert(await count(p, '.sheet-root.open') === 0, 'C2 Got it closes it');
-    await ctx.close();
-  }
-
-  // ===== 55: delete a profile =====
-  {
-    const { ctx, p } = await open(browser, { data: seed() });
-    await p.evaluate(async () => {
-      const S = await import('./js/store.js');
-      const id = S.addProfile({ name: 'Sam', avatar: { type: 'emoji', emoji: '', color: '#ef4444' } });
-      S.switchProfile('p'); window.__sam = id;
-    });
-    await p.waitForTimeout(300);
-    const sam = await p.evaluate(() => window.__sam);
-    await go(p, '#settings/account');
-    assert(await count(p, '.acct-prof-del') === 2 && /not be recovered|can’t be recovered/.test(await p.textContent('.set-view, .view-settings')), 'D1 Profiles page: a Delete button per profile with a not-recoverable note');
-    await p.click('.acct-prof:has-text("Sam") .acct-prof-del'); await p.waitForTimeout(500);
-    assert(/Delete Sam\?/.test(await p.textContent('.sheet-root.open .sheet')), 'D2 first confirm names the profile');
-    await p.click('.sheet-root.open button:has-text("Continue")'); await p.waitForTimeout(500);
-    assert(/not recoverable/.test(await p.textContent('.sheet-root.open .sheet')), 'D3 second confirm says it is not recoverable');
-    await p.click('.sheet-root.open button.danger'); await p.waitForTimeout(600);
-    const idx = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')));
-    assert(idx.profiles.length === 1 && idx.profiles[0].id === 'p' && !(await p.evaluate((i) => localStorage.getItem('dailyTracker:data:' + i), sam)), 'D4 only Sam is gone; Mick and his data are untouched');
-    assert((await stored(p)).tasks.length === 1 && await count(p, '.acct-prof-del:not([disabled])') === 0, 'D5 the last profile can not be deleted (button disabled)');
     await ctx.close();
   }
 

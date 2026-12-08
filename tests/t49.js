@@ -85,7 +85,7 @@ async function settle(p, { until = null } = {}) {
   let quiet = 0;
   for (let i = 0; i < 60 && quiet < 4; i++) {
     const t = await sheetTitle(p);
-    if (t === 'Sync this device’s profiles?') { await p.click('.sheet-root.open .sheet-foot button:has-text("Done")'); quiet = 0; }
+    if (t === 'Sync this device’s data?') { await p.click('.sheet-root.open .sheet-foot button:has-text("Done")'); quiet = 0; }
     else if (t === 'Add a passkey?') { await p.click('.sheet-root.open button:has-text("Cancel")'); quiet = 0; }
     else if (!(await count(p, '.sheet-root.open')) && (!until || (await until()))) quiet++;
     else quiet = 0;
@@ -110,7 +110,7 @@ async function createFriendAccount(p, user) {
   await p.check('#rec-saved');
   await p.click('.sheet-root.open .sheet-foot .btn.primary');
   // A new account is offered a passkey in every flow (also on a fresh install, #5): before the recovery key (#138).
-  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s profiles?' || (await wizTitle(p)) === 'Get reminders', 15000);
+  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s data?' || (await wizTitle(p)) === 'Get reminders', 15000);
 }
 let passkeyOffers = 0;
 
@@ -227,7 +227,7 @@ let passkeyOffers = 0;
   await L.p.waitForTimeout(700);
   assert(await wizard(L.p) === 0 && await count(L.p, '.onboarding:not(.ob-setup)') === 1, 'L19 finishing continues into the welcome tour on a fresh install');
   await L.p.click('.ob-skip'); await L.p.waitForTimeout(500);
-  assert(await count(L.p, '.sheet-root.open') === 1 && (await sheetTitle(L.p)) === 'Sync this device’s profiles?', 'L20 …then offers this device’s profile for the (empty) account');
+  assert(await count(L.p, '.sheet-root.open') === 1 && (await sheetTitle(L.p)) === 'Sync this device’s data?', 'L20 …then offers this device’s profile for the (empty) account');
   await L.p.click('.sheet-root.open button:has-text("Not now")'); await L.p.waitForTimeout(400);
   const lReg = await lsJSON(L.p, 'dailyTracker:pushConfig');
   assert(!lReg.registerKey, 'L21 still no register key after everything');
@@ -498,7 +498,7 @@ let passkeyOffers = 0;
       const t = await sheetTitle(a.p);
       quiet = t || (await count(a.p, '.sheet-root.open')) ? 0 : quiet + 1;
       if (t && seen[seen.length - 1] !== t) seen.push(t);
-      if (t === 'Sync this device’s profiles?') await a.p.click('.sheet-root.open button:has-text("Not now")');
+      if (t === 'Sync this device’s data?') await a.p.click('.sheet-root.open button:has-text("Not now")');
       else if (t === 'Add a passkey?') await a.p.click('.sheet-root.open button:has-text("Cancel")');
       await sleep(250);
     }

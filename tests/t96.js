@@ -216,7 +216,7 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
     await H(O.p, `T.update((s) => { s.tasks.find((t) => t.id === 'm2').title = 'pending owner edit'; });`);
     await sleep(200);
     const so = await H(O.p, `return H.signOutCheck();`);
-    assert(so.pending.length === 1 && so.pending[0].username === 'hhmember' && /hhmember’s profiles haven’t synced|hhmember’s profiles hasn’t synced/.test(so.text || ''), 'sign-out check: "N changes to hhmember\'s profiles haven\'t synced": ' + so.text);
+    assert(so.pending.length === 1 && so.pending[0].username === 'hhmember' && /hhmember’s data hasn’t synced/.test(so.text || ''), 'sign-out check: "N changes to hhmember\'s profiles haven\'t synced": ' + so.text);
     await O.ctx.unroute(API + '/api/sync/push*');
     await syncAll(O.p);
     const so2 = await H(O.p, `return H.signOutCheck();`);

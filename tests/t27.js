@@ -164,7 +164,7 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
   {
     const { ctx, p } = await open(browser);
     const halves = await makeImage(p, 'halves');
-    const openEditor = async () => { await p.click('.avatar-btn'); await p.click('.menu-item:has-text("Edit Me")'); await p.waitForTimeout(300); };
+    const openEditor = async () => { await p.evaluate(async () => (await import('./js/profiles.js')).openProfileEditor()); await p.waitForTimeout(300); };
     await openEditor();
     await p.setInputFiles('.sheet input[type=file]', { name: 'h.png', mimeType: 'image/png', buffer: halves });
     await p.waitForSelector('.cropper-sheet .cropper-stage');
@@ -303,10 +303,10 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
     }, png);
     assert(r.renamed.length === 1 && r.renamed[0][0] === 'dup' && r.stored.length === 1 && !!r.error, 'I1 importFiles returns the rename list and the error when it stops early: ' + JSON.stringify(r));
     assert(r.dupOwner === 'q' && r.newOwner === 'p', 'I1 the other profile’s photo is untouched; the copy belongs to this profile');
-    // End to end: a multi-profile backup whose photo clashes, then storage fills: the task must not keep the old id.
+    // End to end: a (single-profile) backup whose photo clashes, then storage fills: the task must not keep the old id.
     const backup = { app: 'daily-tracker', version: 4, kind: 'multi', activeId: 'p', profiles: [
       { id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: base({ tasks: [task('a1', 'With photos', { attachments: [{ id: 'dup2', w: 1, h: 1, type: 'image/png' }, { id: 'second', w: 1, h: 1, type: 'image/png' }] })] }) },
-      { id: 'q', name: 'Sam', avatar: { type: 'emoji', emoji: '', color: '#10b981' }, data: base() }],
+      ],
       attachments: [{ id: 'dup2', profileId: 'p', data: png }, { id: 'second', profileId: 'p', data: png }] };
     await p.evaluate(async (png) => {
       const A = await import('./js/attachments.js');

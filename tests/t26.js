@@ -51,7 +51,7 @@ const png = async (p, color = '#e11') => Buffer.from(await p.evaluate(async (c) 
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.switchProfile('pb'); }); await p.waitForTimeout(300);
     await go(p, '#settings/all');
     await p.setInputFiles('input[type=file][accept^="application/json"]', single); await p.waitForTimeout(400);
-    await p.click('.sheet.dialog button:has-text("Replace Bob")'); await p.waitForTimeout(1500);
+    await p.click('.sheet.dialog button:has-text("Replace my data")'); await p.waitForTimeout(1500);
     const bobId = (await stored(p, 'pb')).tasks[0].attachments[0].id;
     let f = await files(p);
     assert(bobId !== aliceId && f.find((x) => x.id === aliceId)?.profileId === 'pa' && f.find((x) => x.id === bobId)?.profileId === 'pb', 'I1 Replace: the imported photo gets its own id; Alice’s file stays Alice’s');
@@ -71,8 +71,11 @@ const png = async (p, color = '#e11') => Buffer.from(await p.evaluate(async (c) 
     }, bobId);
     assert(r.renamed.length === 1 && r.bobOwner === 'pb' && r.newRec.profileId === 'pa' && r.newRec.w === 10000 && r.newRec.h === 0, 'I3 importFiles never adopts another profile’s file id (re-id’d; w/h clamped)');
     // Full "Replace all" round trip still keeps ids and photos
+    const fullA = path.join(__dirname, 'b191-fullA.json');
+    fs.writeFileSync(fullA, JSON.stringify({ ...bk, profiles: bk.profiles.filter((x) => x.id === 'pa') }));
+    await p.evaluate(async () => { (await import('./js/store.js')).switchProfile('pa'); }); await p.waitForTimeout(300);
     await go(p, '#settings/all');
-    await p.setInputFiles('input[type=file][accept^="application/json"]', full); await p.waitForTimeout(400);
+    await p.setInputFiles('input[type=file][accept^="application/json"]', fullA); await p.waitForTimeout(400);
     await p.click('.sheet.dialog .btn.danger'); await p.waitForTimeout(1500);
     const a2 = (await stored(p, 'pa')).tasks[0].attachments[0].id;
     f = await files(p);

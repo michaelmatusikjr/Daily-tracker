@@ -229,7 +229,7 @@ await (async () => {
     }
     await go(p, 'today');
     await p.locator('.avatar-btn').click(); await p.waitForTimeout(400);
-    assert(await p.locator('.profile-list').count() === 1, 'tapping the avatar opens the profile menu');
+    assert(await p.locator('.acct-menu-head').count() === 1, 'tapping the avatar opens the account menu');
     const item = p.locator('.menu-item', { hasText: 'Completed tasks' });
     assert(await item.count() === 1, 'menu has "Completed tasks"');
     await item.click(); await p.waitForTimeout(500);

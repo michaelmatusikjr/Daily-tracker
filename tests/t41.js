@@ -204,7 +204,7 @@ await (async () => {
   await syncNow(B.p);
   const sb = await syncSt(B.p);
   assert(sb.deletes?.pz && sb.refusedDeletes?.pz, 'X1 the refused delete is still pending');
-  assert(/profile deletion was refused/.test(await S(B.p, `return S.cantSyncNote();`) || ''), 'X2 …and shown in Settings › Account');
+  assert(/deletion was refused/.test(await S(B.p, `return S.cantSyncNote();`) || ''), 'X2 …and shown in Settings › Account');
   assert(/deletion was refused/.test(await S(B.p, `return await S.checkRemove();`) || ''), 'X3 Remove explains it');
   await B.ctx.unroute('**/api/sync/push');
   await B.p.reload(); await B.p.waitForTimeout(500);
@@ -361,12 +361,12 @@ await (async () => {
     assert((await titlesOf(B.p, 'pm')).length === 3, 'R1 setup: B has 3 tasks');
     await go(A.p, '#settings/all');
     await A.p.click('.acct-bottom button:has-text("Sign out")'); await A.p.waitForTimeout(300);
-    assert(/edits you make to them while signed out \(deleted tasks and other items too\) sync to your account when you sign in again\. Deleting a whole kept profile only removes it from this device/.test(await A.p.locator('.sheet-root.open').last().textContent()), 'R0 the sign-out confirm says kept copies’ changes sync when signing in again');
+    assert(/edits you make to them while signed out \(deleted tasks and other items too\) sync to your account when you sign in again\. Deleting a whole kept copy only removes it from this device/.test(await A.p.locator('.sheet-root.open').last().textContent()), 'R0 the sign-out confirm says kept copies’ changes sync when signing in again');
     await A.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await A.p.waitForTimeout(300);
     await S(A.p, `return await S.signOut({ remove: false });`);
     assert((await syncSt(A.p)).kept?.pm, 'R1 setup: A keeps a copy');
     await go(A.p, '#settings/all');
-    await A.p.click('button:has-text("Reset Mick’s data")'); await A.p.waitForTimeout(300);
+    await A.p.click('button:has-text("Reset your data")'); await A.p.waitForTimeout(300);
     assert(/on this device\./.test(await A.p.locator('.sheet-root.open').last().textContent()), 'R1 the confirm says "on this device"');
     await A.p.click('.sheet-root.open .dialog-actions button:has-text("Yes, continue")'); await A.p.waitForTimeout(300);
     await A.p.click('.sheet-root.open .dialog-actions button:has-text("Delete everything")'); await A.p.waitForTimeout(400);

@@ -31,7 +31,6 @@ import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
-import { snapshotRow } from '../combineUi.js';
 import { hasAccount, isSynced, forgetKept, syncState, syncStatus, accountsAvailable } from '../sync.js';
 import { profileUsage, fmtBytes, storageMessage, exportSize, exportFiles, importFiles, deleteFiles, deleteProfileFiles, reIdPhotos } from '../attachments.js';
 
@@ -94,7 +93,7 @@ const CATS = [
   { id: 'journal', title: 'Journal & sleep', sub: 'Sleep tracking, reminders', ic: 'book' },
 ];
 // Account & sync (with profiles, #87) opens from the avatar card at the top of the home, so it isn't listed again (v1.24.0).
-const CAT_ACCOUNT = { id: 'account', title: 'Account & sync', sub: 'Sign in, profiles, invites', ic: 'user' };
+const CAT_ACCOUNT = { id: 'account', title: 'Account & sync', sub: 'Name, sign in, invites', ic: 'user' };
 const CATS_2 = [
   { id: 'data', title: 'Your data', sub: 'Backup, storage', ic: 'download' },
 ];
@@ -122,7 +121,7 @@ export function renderSettings(arg = null) {
   if (sub === 'household') { root.append(...householdPage(hhArg ? decodeURIComponent(hhArg) : null)); return root; }
   // Another person's profile is open: the settings shown would be theirs, and only tasks, habits and logs can be edited there.
   if (externalOpen() && sub !== 'account' && !sub.startsWith('account/')) {
-    root.append(h('section.card.set-card.ext-note', { role: 'status' }, h('p.set-label', 'Settings belong to each person'), h('p.set-desc', 'You’re looking at another person’s profile, so its settings can’t be changed here. Go back to your own profile (the button at the top) to change yours.')));
+    root.append(h('section.card.set-card.ext-note', { role: 'status' }, h('p.set-label', 'Settings belong to each person'), h('p.set-desc', 'You’re looking at another person’s day, so its settings can’t be changed here. Go back to your own (the button at the top) to change yours.')));
     return root;
   }
   const nodes = sub === 'all' ? [
@@ -143,8 +142,8 @@ function settingsHome() {
   const cat = (c) => h('button.set-cat', { type: 'button', 'data-cat': c.id, onclick: () => ctx.go('settings/' + c.id) },
     h('span.set-cat-ic', icon(c.ic, { size: 18 })), h('span.set-text', h('span.set-label', c.title), h('span.set-desc', c.sub)), icon('chevronRight', { size: 18 }));
   return h('div.set-home',
-    h('button.card.set-acct-card', { type: 'button', id: 'set-home-account', 'aria-label': `${profile.name}: account, sync and profiles`, onclick: () => ctx.go('settings/account') },
-      avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line), h('span.set-desc', 'Account, sync and profiles')), icon('chevronRight', { size: 18 })),
+    h('button.card.set-acct-card', { type: 'button', id: 'set-home-account', 'aria-label': `${profile.name}: account and sync`, onclick: () => ctx.go('settings/account') },
+      avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line), h('span.set-desc', 'Name, account and sync')), icon('chevronRight', { size: 18 })),
     (() => { const r = householdCat(() => ctx.go('settings/household')); return r ? h('div.card.set-cat-list', r) : null; })(),
     h('div.card.set-cat-list', CATS.filter((c) => !c.when || c.when(getState())).map(cat)),
     h('div.card.set-cat-list', CATS_2.map(cat)),
@@ -470,16 +469,15 @@ function secData() {
   return [
     storageSection(group),
     group('Your data',
-      h('p.set-desc.pad', hasAccount() ? 'Everything is stored on this device; synced profiles are also in your account. Export saves all profiles on this device in one file.' : 'Everything is stored only on this device. Export saves all profiles in one file.'),
+      h('p.set-desc.pad', hasAccount() ? 'Everything is stored on this device; synced data is also in your account. Export saves it in one file.' : 'Everything is stored only on this device. Export saves it in one file.'),
       photoUsageRow(),
       includePhotosRow(),
       h('div.set-actions',
         h('button.btn.secondary', { type: 'button', onclick: () => exportData(includePhotos) }, icon('download', { size: 18 }), 'Export JSON'),
         h('button.btn.secondary', { type: 'button', onclick: () => fileInput.click() }, icon('upload', { size: 18 }), 'Import JSON'),
         fileInput),
-      snapshotRow(),
       h('div.set-actions',
-        h('button.btn.danger-ghost.wrap', { type: 'button', onclick: resetAll }, icon('trash', { size: 18 }), `Reset ${profile.name}’s data`))),
+        h('button.btn.danger-ghost.wrap', { type: 'button', onclick: resetAll }, icon('trash', { size: 18 }), 'Reset your data'))),
   ];
 }
 
@@ -501,7 +499,7 @@ function secAdvanced() {
       ])), h('span.set-desc', 'Run your own free server for sync and closed-app reminders. Your data moves over with a backup.')),
       h('button.btn.secondary.small', { type: 'button', id: 'own-server-open', onclick: () => ctx.go('settings/ownserver') }, 'Open'))),
     group('Erase this device',
-      h('div.set-row.col', h('span.set-desc', 'Deletes every profile, photo, setting and reminder on this device and starts like a fresh install. If you are signed in, what is uploaded to your account stays on the server.'),
+      h('div.set-row.col', h('span.set-desc', 'Deletes all data, photos, settings and reminders on this device and starts like a fresh install. If you are signed in, what is uploaded to your account stays on the server.'),
         h('div.set-actions', h('button.btn.danger-ghost.wrap', { type: 'button', id: 'erase-device', onclick: () => openEraseDevice({ exportData: () => exportData(true) }) }, icon('trash', { size: 18 }), 'Erase this device')))),
   ];
 }
@@ -652,6 +650,7 @@ async function importFile(input) {
       }
       catch (e) { toast(`Backup imported, but photos couldn’t be restored: ${e.message}`, { force: true, duration: 7000 }); }
     };
+    if (parsed.kind === 'multi' && parsed.profiles.length > 1) { toast('This backup holds more than one profile and can’t be imported.', { force: true, duration: 6000 }); return; }
     const counts = (d) => `${d.tasks.length} tasks, ${d.habits.length} habits and ${d.workouts.length} workouts`;
     // #151 one profile per account: an import never creates a profile. It is added to the current profile (combined like
     // profiles are: matched by id, so the same backup twice adds nothing) or replaces its data.
@@ -665,9 +664,9 @@ async function importFile(input) {
     const total = { tasks: [], habits: [], workouts: [] };
     for (const x of list) { total.tasks.push(...x.data.tasks); total.habits.push(...x.data.habits); total.workouts.push(...x.data.workouts); }
     const names = parsed.kind === 'multi' ? ` (${list.map((x) => x.meta.name).join(', ')})` : '';
-    const choice = await choose('Import backup', `This backup has ${counts(total)}${names}. Add it to ${profile.name} (${profile.name}’s settings are kept; what’s already here isn’t added twice), or replace ${profile.name}’s data.${isSynced(T) ? ` Either way it also changes ${profile.name} in your account.` : ''}${unreadable.length ? ` ${unreadable.join(', ')} can’t be read and is left out.` : ''}`, [
-      { value: 'add', label: `Add to ${profile.name}`, style: 'primary' },
-      { value: 'replace', label: `Replace ${profile.name}’s data`, style: 'danger' },
+    const choice = await choose('Import backup', `This backup has ${counts(total)}${names}. Add it to your data (your settings are kept; what’s already here isn’t added twice), or replace your data.${isSynced(T) ? ' Either way it also changes your account.' : ''}${unreadable.length ? ' Part of the backup can’t be read and is left out.' : ''}`, [
+      { value: 'add', label: 'Add to my data', style: 'primary' },
+      { value: 'replace', label: 'Replace my data', style: 'danger' },
       { value: null, label: 'Cancel', style: 'ghost' },
     ]);
     if (!choice) return;
@@ -688,9 +687,9 @@ async function importFile(input) {
     // Photos: fresh ids for the tasks this import adds (never sharing files with another profile).
     const have = new Set(choice === 'add' ? cur.tasks.map((t) => t.id) : []);
     if (Array.isArray(raw?.attachments)) raw.attachments = reIdPhotos({ tasks: next.tasks.filter((t) => !have.has(t.id)) }, raw.attachments);
-    if (!replaceState(next)) { toast('Go back to your own profile to import a backup.', { force: true }); return; }
+    if (!replaceState(next)) { toast('Go back to your own day to import a backup.', { force: true }); return; }
     forgetKept([T]).catch(() => {});
-    toast(choice === 'add' ? `Backup added to ${profile.name}` : 'Backup imported');
+    toast(choice === 'add' ? 'Backup added' : 'Backup imported');
     await restorePhotos(() => getActiveProfile().id);
   } catch (e) {
     toast(e instanceof SyntaxError ? 'That file is not valid JSON' : (e.message || 'Import failed'), { duration: 6000 });
@@ -698,10 +697,9 @@ async function importFile(input) {
 }
 
 async function resetAll() {
-  if (externalOpen()) { toast('Go back to your own profile to reset its data.', { force: true }); return; } // another person's profile is open
-  const name = getActiveProfile().name;
+  if (externalOpen()) { toast('Go back to your own day to reset your data.', { force: true }); return; } // another person's profile is open
   const where = isSynced(getActiveProfile().id) ? 'on this device and in your account (every signed-in device)' : 'on this device';
-  if (!(await confirmDialog(`Reset ${name}’s data?`, `This deletes ${name}’s tasks, habits, workouts and journal ${where}. Other profiles are kept.`, { ok: 'Yes, continue', danger: true }))) return;
+  if (!(await confirmDialog('Reset your data?', `This deletes your tasks, habits, workouts and journal ${where}.`, { ok: 'Yes, continue', danger: true }))) return;
   if (!(await confirmDialog('Are you absolutely sure?', 'This cannot be undone. Consider exporting a backup first.', { ok: 'Delete everything', danger: true }))) return;
   const fresh = defaultState();
   fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: [] };
@@ -709,10 +707,10 @@ async function resetAll() {
   // A copy kept from an account (signed out): the reset is local only, so it must never be resumed
   // against its preserved shadow (that would tombstone everything in the account).
   if (!isSynced(pid)) await forgetKept([pid]).catch(() => {});
-  if (!replaceState(fresh)) { toast('Go back to your own profile to reset its data.', { force: true }); return; } // another person's profile is open
+  if (!replaceState(fresh)) { toast('Go back to your own day to reset your data.', { force: true }); return; } // another person's profile is open
   deleteProfileFiles(pid); // its photos go too
   ctx.setDate(todayKey());
-  toast(`${name}’s data was reset`);
+  toast('Your data was reset');
   pruneWeatherCache();
   afterDataRemoved(); // turns closed-app reminders off when nothing needs them any more
 }

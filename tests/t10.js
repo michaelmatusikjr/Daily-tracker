@@ -133,18 +133,17 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await go(p, '#settings/all');
     await p.click('.segmented button:has-text("Light")'); await p.click('.swatch[aria-label="Rose"]'); await p.waitForTimeout(200);
     await go(p, '#today');
-    await p.click('.avatar-btn'); await p.waitForTimeout(250);
-    await p.click('.profile-item:has-text("Sam")'); await p.waitForTimeout(400);
+    await p.evaluate(async (n) => { const T = await import('./js/store.js'); T.switchProfile(T.getProfiles().find((x) => x.name === n).id); }, 'Sam'); await p.waitForTimeout(400);
     assert(!(await toastText(p)).includes('Switched to Sam'), 'P2 no "Switched to Sam" toast when the user picks a profile');
     assert(await S(p, () => [document.documentElement.dataset.theme, document.documentElement.dataset.accent].join()) === 'dark,teal', 'P2 Sam’s theme/accent applied');
     assert(await p.locator('.task').count() === 1, 'P2 Sam’s data shown');
     // Reminder fires for Sam even when Alex is active, prefixed with the name
-    await p.click('.avatar-btn'); await p.click('.profile-item:has-text("Alex")'); await p.waitForTimeout(300);
+    await p.evaluate(async (n) => { const T = await import('./js/store.js'); T.switchProfile(T.getProfiles().find((x) => x.name === n).id); }, 'Alex'); await p.waitForTimeout(300);
     assert(await S(p, () => document.documentElement.dataset.accent) === 'rose', 'P2 Alex’s accent applied');
     await p.clock.runFor(6 * 60 * 1000); await p.waitForTimeout(200);
     assert(JSON.stringify(await S(p, () => window.__n)) === '["Sam · in 10 min"]', 'P6 reminders fire for all profiles, titled with the profile name + timing');
     // Photo avatar
-    await p.click('.avatar-btn'); await p.click('.menu-item:has-text("Edit Alex")'); await p.waitForTimeout(250);
+    await p.evaluate(async () => (await import('./js/profiles.js')).openProfileEditor()); await p.waitForTimeout(250);
     await p.setInputFiles('.sheet input[type=file]', FX + '/notimage.txt'); await p.waitForTimeout(300);
     assert((await p.textContent('.sheet .form-error')).includes('isn’t an image'), 'P3 non-image rejected gracefully');
     await p.setInputFiles('.sheet input[type=file]', FX + '/photo.png'); await p.waitForTimeout(600);
@@ -154,14 +153,11 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert(av.type === 'photo' && av.data.startsWith('data:image/jpeg;base64,') && av.data.length < 150000, 'P3 photo stored as small JPEG data URL');
     assert(await p.$eval('.avatar-btn img', (img) => img.naturalWidth === 192 && img.naturalHeight === 192), 'P3 photo resized/cropped to 192×192');
     await p.screenshot({ path: SP + '/p-today-photo.png' });
-    // Delete profile (double confirm)
-    await p.click('.avatar-btn'); await p.waitForTimeout(250);
-    await p.screenshot({ path: SP + '/p-menu.png' });
-    await p.click('.menu-item:has-text("Delete Alex")'); await p.waitForTimeout(250);
-    await p.click('.sheet .btn.danger'); await p.waitForTimeout(300);
-    await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
+    // Deleting a profile is not offered in the UI any more (1.42.0); the store call still removes the data.
+    await p.evaluate(async () => { const T = await import('./js/store.js'); T.deleteProfile(T.getProfiles().find((x) => x.name === 'Alex').id); });
+    await p.waitForTimeout(300);
     const i3 = await idx(p);
-    assert(i3.profiles.length === 1 && i3.profiles[0].name === 'Sam' && (await toastText(p)).includes('Switched to Sam'), 'P4 delete with double confirm switches to remaining profile');
+    assert(i3.profiles.length === 1 && i3.profiles[0].name === 'Sam', 'P4 deleting a profile switches to the remaining one');
     assert(await S(p, () => Object.keys(localStorage).filter((k) => k.startsWith('dailyTracker:data:')).length) === 1, 'P4 deleted profile’s data removed');
     await ctx.close();
   }
@@ -180,22 +176,20 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     fs.writeFileSync(SP + '/single.json', JSON.stringify({ app: 'daily-tracker', data: v3({ tasks: [{ id: 'z', title: 'From v3', date: '2026-11-12' }] }) }));
     await p.setInputFiles('input[type=file]', SP + '/single.json'); await p.waitForTimeout(300);
     assert((await p.textContent('.sheet .dialog-msg')).includes('1 tasks'), 'E2 single backup asks what to do');
-    await p.click('.sheet .btn:has-text("Add to Kim")'); await p.waitForTimeout(400);
+    await p.click('.sheet .btn:has-text("Add to my data")'); await p.waitForTimeout(400);
     let i = await idx(p);
     assert(i.profiles.length === 2 && i.profiles.find((x) => x.id === i.activeId).name === 'Kim' && (await stored(p)).tasks.some((t) => t.title === 'From v3'), 'E2 added to the current profile, no new profile');
     await go(p, '#settings/all');
     await p.setInputFiles('input[type=file]', SP + '/single.json'); await p.waitForTimeout(300);
-    await p.click('.sheet .btn:has-text("Replace")'); await p.waitForTimeout(300);
+    await p.click('.sheet .btn:has-text("Replace my data")'); await p.waitForTimeout(300);
     assert((await idx(p)).profiles.length === 2 && (await stored(p)).tasks.length === 1, 'E2 replace current keeps profile count');
-    // Multi backup: combined into the current profile (a bad avatar never matters: no profile is created)
-    backup.profiles[1].avatar = { type: 'photo', data: 'data:image/svg+xml;base64,PHN2Zz4=' };
+    // A backup holding two profiles is refused (1.42.0); nothing changes.
     fs.writeFileSync(SP + '/multi2.json', JSON.stringify(backup));
     await go(p, '#settings/all');
-    await p.setInputFiles('input[type=file]', SP + '/multi2.json'); await p.waitForTimeout(300);
-    assert((await p.textContent('.sheet .dialog-msg')).includes(', Kim)'), 'E3 multi backup: names its profiles: ' + await p.textContent('.sheet .dialog-msg'));
-    await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
+    await p.setInputFiles('input[type=file]', SP + '/multi2.json'); await p.waitForTimeout(500);
+    assert(/more than one profile/.test(await toastText(p)) && await p.locator('.sheet .dialog-msg').count() === 0, 'E3 a two-profile backup is refused with a message');
     i = await idx(p);
-    assert(i.profiles.length === 2 && (await stored(p)).tasks.some((t) => t.title === 'Sam task'), 'E3 replace: the backup\'s profiles are combined into the current one');
+    assert(i.profiles.length === 2 && (await stored(p)).tasks.length === 1, 'E3 nothing changed');
     await ctx.close();
   }
 

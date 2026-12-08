@@ -1846,7 +1846,7 @@ export function cantSyncNote() {
   c.tooLarge = c.tooLarge || 0; c.refused = c.refused || 0;
   if (c.tooLarge) parts.push(`${c.tooLarge.toLocaleString()} item${c.tooLarge === 1 ? ' is' : 's are'} too large to sync`);
   if (c.refused) parts.push(`${c.refused.toLocaleString()} item${c.refused === 1 ? ' was' : 's were'} refused by the server`);
-  if (c.deletes) parts.push(`${c.deletes === 1 ? 'a profile deletion was' : `${c.deletes} profile deletions were`} refused by the server`);
+  if (c.deletes) parts.push(`${c.deletes === 1 ? 'a deletion was' : `${c.deletes} profile deletions were`} refused by the server`);
   const photos = F.photoNote();
   if (!parts.length) return photos;
   const tail = [];
@@ -3476,7 +3476,7 @@ async function removeCheck() {
   const stuck = [];
   if (r.tooLarge) stuck.push(`${r.tooLarge.toLocaleString()} item${r.tooLarge === 1 ? ' is' : 's are'} too large to sync`);
   if (r.refused) stuck.push(`${r.refused.toLocaleString()} item${r.refused === 1 ? ' was' : 's were'} refused by the server`);
-  if (r.refusedDeletes) stuck.push(`${r.refusedDeletes === 1 ? 'a profile deletion was' : `${r.refusedDeletes} profile deletions were`} refused by the server`);
+  if (r.refusedDeletes) stuck.push(`${r.refusedDeletes === 1 ? 'a deletion was' : `${r.refusedDeletes} profile deletions were`} refused by the server`);
   if (stuck.length) {
     const one = r.tooLarge + r.refused + r.refusedDeletes === 1;
     const text = `${stuck.join(', ')}. ${one ? 'It isn’t' : 'They aren’t'} in the account, so removing now would lose ${one ? 'it' : 'them'}. Keep the copies on this device instead.`;

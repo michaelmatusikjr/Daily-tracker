@@ -79,7 +79,7 @@ async function createAccount(p, name) {
   await waitFor(async () => (await sheetTitle(p)) === 'Your recovery key', 15000);
   await p.check('#rec-saved');
   await p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s profiles?');
+  await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s data?');
 }
 async function dismissPasskeyOffer(p) {
   await p.waitForTimeout(400);
@@ -99,26 +99,21 @@ async function dismissPasskeyOffer(p) {
   for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
   const browser = await chromium.launch();
 
-  // ===== Signed out: profiles listed in Account with Edit; no Profile group, no Switch =====
-  const A = await openApp(browser, { profiles: [['pm', 'Mick', data()], ['ps', 'Sam', data()]] });
+  // ===== Signed out: Name & picture in Account (account = profile); no Profile group, no Switch =====
+  const A = await openApp(browser, { profiles: [['pm', 'Mick', data()]] });
   await go(A.p, '#settings/all'); await A.p.waitForTimeout(300);
   if (process.env.T48_SHOT) await A.p.screenshot({ path: process.env.T48_SHOT.replace('.png', '-out.png') });
+  const text = (p, sel) => p.textContent(sel);
   const titles = await A.p.locator('.set-title').allTextContents();
   assert(!titles.includes('Profile') && titles[0] === 'Account', 'P1 no Profile group; Account is first: ' + titles.slice(0, 3).join(', '));
   assert(await A.p.locator('main button:has-text("Switch")').count() === 0, 'P2 no Switch button in Settings');
-  const rows = await A.p.evaluate(() => [...document.querySelectorAll('.acct-panel .acct-prof')].map((li) => {
-    const e = li.querySelector('.acct-prof-edit'), n = li.querySelector('.acct-prof-name');
-    const er = e?.getBoundingClientRect(), nr = n.getBoundingClientRect();
-    return { name: n.textContent, edit: e?.getAttribute('aria-label'), sameLine: !!er && er.top < nr.bottom && er.bottom > nr.top - 12 };
-  }));
-  assert(rows.length === 2 && rows[0].edit === 'Edit Mick' && rows[1].edit === 'Edit Sam' && rows.every((r) => r.sameLine), 'P3 signed out: each profile row has its own Edit button on the same line: ' + JSON.stringify(rows));
-  assert(rows[0].name.includes('current') && !rows[1].name.includes('current'), 'P4 the active profile is marked current');
-  await A.p.click('[aria-label="Edit Sam"]'); await A.p.waitForTimeout(300);
-  assert(await sheetTitle(A.p) === 'Edit profile' && await A.p.inputValue('.sheet-root.open [aria-label="Name"]') === 'Sam', 'P5 Edit opens the editor for that profile (not the active one)');
-  await A.p.fill('.sheet-root.open [aria-label="Name"]', 'Samantha');
+  assert(await A.p.locator('.acct-panel #acct-name-btn').count() === 1 && /Name & picture/.test(await text(A.p, '.acct-panel')) && await A.p.locator('.acct-panel .acct-prof').count() === 0, 'P3 signed out: one Name & picture row, no profile list');
+  await A.p.click('#acct-name-btn'); await A.p.waitForTimeout(300);
+  assert(await sheetTitle(A.p) === 'Name & picture' && await A.p.inputValue('.sheet-root.open [aria-label="Name"]') === 'Mick', 'P5 Change opens Name & picture');
+  await A.p.fill('.sheet-root.open [aria-label="Name"]', 'Mickey');
   await clickSheet(A.p, 'Save'); await A.p.waitForTimeout(300);
-  assert((await profiles(A.p)).find((x) => x.id === 'ps').name === 'Samantha' && (await idxOf(A.p)).activeId === 'pm', 'P6 renamed Sam; active profile unchanged');
-  assert(await A.p.locator('.acct-prof-name:has-text("Samantha")').count() === 1, 'P7 the list shows the new name');
+  assert((await profiles(A.p)).find((x) => x.id === 'pm').name === 'Mickey', 'P6 renamed');
+  assert(await A.p.locator('#acct-name:has-text("Mickey")').count() === 1, 'P7 the row shows the new name');
 
   // ===== Signed in: a settings change keeps the passkeys/devices block (no "Loading…", no jump) =====
   await createAccount(A.p, 'Flicker');
@@ -127,7 +122,7 @@ async function dismissPasskeyOffer(p) {
   await dismissPasskeyOffer(A.p);
   await go(A.p, '#settings/all');
   await waitFor(() => A.p.locator('.acct-details .acct-list').count(), 8000);
-  assert(await A.p.locator('.acct-panel .acct-prof-edit').count() === 2, 'S1 signed in: Edit buttons on both profile rows');
+  assert(await A.p.locator('.acct-panel #acct-name-btn').count() === 1, 'S1 signed in: the Name & picture row');
   // Scroll so the Appearance controls are on screen, then watch the account block while toggling.
   await A.p.evaluate(() => document.querySelector('[aria-label="Accent color"]').scrollIntoView({ block: 'center' }));
   await A.p.waitForTimeout(200);
