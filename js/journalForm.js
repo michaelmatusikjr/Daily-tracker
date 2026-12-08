@@ -4,9 +4,11 @@ import { h, openSheet } from './ui.js';
 import { getState } from './store.js';
 import { fmtDateLong } from './dates.js';
 import { saveJournal, deleteJournal } from './actions.js';
+import { blockedExternal } from './extGuard.js';
 
 /** Add or edit the journal entry for day k (an existing entry is edited). Saving an empty entry removes it. */
 export function openJournalForm(k) {
+  if (blockedExternal('The journal')) return;
   const existing = getState().journal[k] || null;
   const note = h('textarea.input.journal-note', { rows: 6, maxlength: 1000, placeholder: 'A few words about the day…', 'aria-label': 'Journal note', autofocus: true }, existing?.note || '');
   const save = () => { sheet.close(); saveJournal(k, { note: note.value }); };

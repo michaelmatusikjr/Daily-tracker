@@ -82,6 +82,8 @@ const SHELL = [
   './js/sync.js',
   './js/syncCrypto.js',
   './js/household.js',
+  './js/householdUi.js',
+  './js/extGuard.js',
   './js/fileSync.js',
   './js/account.js',
   './js/acctUi.js',

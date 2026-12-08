@@ -1,5 +1,5 @@
 // State mutations used by views and forms (with undo where it matters).
-import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay } from './store.js';
+import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay, getExternal } from './store.js';
 import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn, finishedOn, cursorDay, planLength, pickUpStart, oldRunDates, expandRun } from './bibleLogic.js';
 import { planById } from './biblePlans.js';
 import { deleteFiles, copyFiles } from './attachments.js';
@@ -295,6 +295,8 @@ export async function deleteTask(id, k) {
   const st = getState();
   const t = st.tasks.find((x) => x.id === id);
   if (!t) return false;
+  // Another person's photos live in their account, not on this device: only they can delete a task that has photos.
+  if (getExternal() && (t.attachments || []).length) { toast('This task has photos, so only its owner can delete it.', { force: true }); return false; }
   if (isRecurring(t)) {
     const choice = await choose('Delete repeating task', `“${t.title}” repeats. What would you like to delete?`, [
       { value: 'one', label: 'This day only', style: 'secondary' },

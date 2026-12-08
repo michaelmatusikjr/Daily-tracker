@@ -10,6 +10,8 @@ import { deleteProfileFiles } from './attachments.js';
 import { pruneWeatherCache } from './weather.js';
 import { isDeviceOnly, isSynced, canSyncProfiles, hasAccount, accountNameClash, syncProfiles, profileDeleted, forgetKept } from './sync.js';
 import { openAccountSheet } from './account.js';
+import { profileMenuSection } from './householdUi.js';
+import * as HH from './household.js';
 
 const AVATAR_EMOJIS = ['', '😀', '😎', '🦊', '🐼', '🐱', '🐶', '🦁', '🐸', '🌻', '⭐', '🚀', '⚽', '🎧', '🌈', '🍀'];
 
@@ -78,29 +80,33 @@ export async function processPhoto(file, size = 192) {
 export function openProfileMenu() {
   const profiles = getProfiles();
   const active = getActiveProfile();
+  // Another person's profile (households) can be open instead of the own active one: then no own profile is "current".
+  const other = HH.getOpenProfile();
   const list = h('ul.profile-list', { role: 'list' }, profiles.map((p) => h(`li${isDeviceOnly(p.id) ? '.device-only' : ''}`,
-    h(`button.profile-item${p.id === active.id ? '.active' : ''}`, {
-      type: 'button', 'aria-current': p.id === active.id ? 'true' : null,
-      'aria-label': `${p.id === active.id ? `${p.name} (current profile)` : `Switch to ${p.name}`}${isDeviceOnly(p.id) ? ', on this device only' : ''}`,
+    h(`button.profile-item${p.id === active.id && !other ? '.active' : ''}`, {
+      type: 'button', 'aria-current': p.id === active.id && !other ? 'true' : null,
+      'aria-label': `${p.id === active.id && !other ? `${p.name} (current profile)` : `Switch to ${p.name}`}${isDeviceOnly(p.id) ? ', on this device only' : ''}`,
       onclick: () => {
-        if (p.id === active.id) { sheet.close(); return; }
+        if (p.id === active.id && !other) { sheet.close(); return; }
         sheet.close();
-        switchProfile(p.id);
+        if (other) HH.closeProfile(); // back to the own profile first (the household context ends with it)
+        if (p.id !== active.id) switchProfile(p.id);
       },
     }, avatarEl(p, 44),
     h('span.profile-text', h('span.profile-name', p.name),
       // Not in the account (also before anyone signed in): a small line under the name. Part of the row, so tapping it switches too.
       isDeviceOnly(p.id) ? h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only')) : null),
-    p.id === active.id ? icon('check', { size: 20, cls: 'profile-check' }) : null))));
+    p.id === active.id && !other ? icon('check', { size: 20, cls: 'profile-check' }) : null))));
   const action = (ic, label, onclick, cls = '') => h(`button.menu-item${cls}`, { type: 'button', onclick }, icon(ic, { size: 20 }), h('span', label));
   const content = [
     list,
+    ...profileMenuSection(() => sheet.close()),
     h('div.menu-items',
-      action('plus', 'Add profile', () => { sheet.close(); openProfileEditor(null); }),
-      action('edit', `Edit ${active.name}`, () => { sheet.close(); openProfileEditor(active); }),
+      other ? null : action('plus', 'Add profile', () => { sheet.close(); openProfileEditor(null); }),
+      other ? null : action('edit', `Edit ${active.name}`, () => { sheet.close(); openProfileEditor(active); }),
       action('check', 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
       action('settings', 'Settings', () => { sheet.close(); ctx.go('settings'); }),
-      profiles.length > 1 ? action('trash', `Delete ${active.name}`, async () => {
+      profiles.length > 1 && !other ? action('trash', `Delete ${active.name}`, async () => {
         sheet.close();
         await confirmDeleteProfile(active);
       }, '.danger') : null),

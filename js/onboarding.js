@@ -75,15 +75,17 @@ export function startFirstRun() {
  * browser tab the "Install first" screen comes before the wizard. When it ends, a device that hasn't had
  * the welcome tour yet gets it (and then the profile picker for a new account).
  */
-export function startInviteFlow({ code = '', start = null } = {}) {
+export function startInviteFlow({ code = '', start = null, householdInvite = null, inviter = '' } = {}) {
   if (!accountsAvailable() || document.querySelector('.ob-setup')) return;
   const after = ({ offerPicker = false } = {}) => {
     ctx.rerender?.();
     if (!getState().settings.onboarded) runFirstSetup(() => showOnboarding({ onFinish: offerPicker ? offerSyncPicker : null }));
     else if (offerPicker) offerSyncPicker();
   };
-  const go = () => openSetupWizard({ code, start, onDone: after });
-  if (needsInstallFirst() && !start) showInstallFirst({ code, onContinue: go }); else go();
+  const go = () => openSetupWizard({ code, start, householdInvite, inviter, onDone: after });
+  // A household link on an iPhone/iPad browser tab: the account has to live in the Home Screen app, so show the link to carry over.
+  const hhLink = householdInvite ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}#hh=${householdInvite.id}.${householdInvite.secret}.${householdInvite.fpr}.${householdInvite.role === 'owner' ? 'o' : 'm'}` : '';
+  if (needsInstallFirst() && (!start || householdInvite)) showInstallFirst({ code, householdLink: hhLink, onContinue: go }); else go();
 }
 ctx.startInviteFlow = startInviteFlow;
 

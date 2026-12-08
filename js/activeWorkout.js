@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import { getState, getActiveProfile, CAPS, normSetTimes } from './store.js';
 import { createExercise } from './actions.js';
+import { blockedExternal } from './extGuard.js';
 import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
 import { getBarPref, setBarPref } from './barbellArt.js';
@@ -41,6 +42,7 @@ const strengthExercises = () => rankedExercises(getState()).filter((e) => e.type
 // ---------- Start or log ----------
 /** The choice shown by quick add and the Workouts "+": Start a workout (strength) or Log a workout. */
 export function openStartOrLog({ date } = {}) {
+  if (blockedExternal('Workouts')) return;
   const sheet = openSheet({
     title: 'Workout', cls: 'dialog',
     content: h('div.dialog-actions.start-log',

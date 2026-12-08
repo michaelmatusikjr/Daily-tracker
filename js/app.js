@@ -20,6 +20,8 @@ import { showOnboarding, startFirstRun, startInviteFlow } from './onboarding.js'
 import { initWhatsNew } from './whatsNew.js';
 import { initSleepPrompt } from './sleep.js';
 import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
+import * as HH from './household.js';
+import { openJoinLink, maybeShowGone } from './householdUi.js';
 import { registerSW, onInstallChange, safeReload } from './pwa.js';
 import { reschedule } from './notify.js';
 import { initPush, scheduleSync, onPushChange } from './push.js';
@@ -349,6 +351,7 @@ function init() {
   initSelectPickers(); // #49: dropdowns open an app-styled list on touch screens
   // A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
+  const hhInvite = HH.inviteFromLocation(); // "#hh=…" (a household invite) is read and removed from the address too
   const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
   load();
   applyTheme(getState().settings);
@@ -378,6 +381,8 @@ function init() {
     scheduleSync(); // push server copy (debounced; no-op unless push is on)
   });
   window.addEventListener('hashchange', () => {
+    // A household invite link opened while the app is running.
+    if (/^#hh=/i.test(location.hash)) { const hi = HH.inviteFromLocation(); if (hi) { closeAllSheets(); openJoinLink(hi); return; } }
     // An invite link opened while the app is running: take the code out of the address and open the wizard.
     if (/^#invite=/i.test(location.hash)) { const inv = captureInviteFromUrl(); if (inv.present) {
         if (accountsAvailable() && !hasAccount()) startInviteFlow({ code: inv.code }); else clearPendingInvite();
@@ -503,7 +508,13 @@ function init() {
     syncSig = sig;
     if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
   });
-  if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
+  // Household changes (people, invites, another person's profile): redraw Settings › Household while it is open; say once if removed.
+  HH.onChange(() => {
+    if (/^#settings\/household/.test(location.hash) && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
+    maybeShowGone();
+  });
+  if (hhInvite) setTimeout(() => openJoinLink(hhInvite), 300);
+  else if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
   else if (invite.present || invite.code) { clearPendingInvite(); if (!getState().settings.onboarded) startFirstRun(); }
   else if (!getState().settings.onboarded) startFirstRun();
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);

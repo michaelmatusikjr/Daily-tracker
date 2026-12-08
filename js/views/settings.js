@@ -26,6 +26,8 @@ import { inviteRow } from '../invites.js';
 import { infoBtn } from '../info.js';
 import { colorSwatch } from '../colorPick.js';
 import { avatarEl } from '../profiles.js';
+import { householdPage, householdCat } from '../householdUi.js';
+import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
@@ -101,10 +103,12 @@ const ALL_CATS = [...CATS, CAT_ACCOUNT, ...CATS_2, CAT_ADV];
 export function renderSettings(arg = null) {
   const root = h('div.view.view-settings');
   const ACCT_SUBS = { 'account/signin': 'Ways to sign in', 'account/devices': 'Signed-in devices' };
-  const sub = arg === 'all' || arg === 'ownserver' || ACCT_SUBS[arg] ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
+  const hhArg = arg === 'household' ? '' : /^household\//.test(arg || '') ? arg.slice(10) : null; // #settings/household[/<account id>]
+  const sub = hhArg !== null ? 'household' : arg === 'all' || arg === 'ownserver' || ACCT_SUBS[arg] ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
   const cat = ALL_CATS.find((c) => c.id === sub);
-  const title = sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
+  const title = sub === 'household' ? 'Household' : sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
   const back = !sub ? { label: 'Back to Today', onclick: () => ctx.go('today') }
+    : sub === 'household' ? (hhArg ? { label: 'Back to Household', onclick: () => ctx.go('settings/household') } : { label: 'Back to Settings', onclick: () => ctx.go('settings') })
     : sub === 'ownserver' ? { label: 'Back to Advanced', onclick: () => ctx.go('settings/advanced') }
       : ACCT_SUBS[sub] ? { label: 'Back to Account', onclick: () => ctx.go('settings/account') }
       : { label: 'Back to Settings', onclick: () => ctx.go('settings') };
@@ -114,6 +118,12 @@ export function renderSettings(arg = null) {
     root.append(h('div.card.warn-card', icon('alert', { size: 18 }), 'Your browser is blocking storage, so changes may not be saved. Try leaving private browsing mode.'));
   }
   if (!sub) { root.append(settingsHome()); return root; }
+  if (sub === 'household') { root.append(...householdPage(hhArg ? decodeURIComponent(hhArg) : null)); return root; }
+  // Another person's profile is open: the settings shown would be theirs, and only tasks, habits and logs can be edited there.
+  if (externalOpen() && sub !== 'account' && !sub.startsWith('account/')) {
+    root.append(h('section.card.set-card.ext-note', { role: 'status' }, h('p.set-label', 'Settings belong to each person'), h('p.set-desc', 'You’re looking at another person’s profile, so its settings can’t be changed here. Go back to your own profile (the button at the top) to change yours.')));
+    return root;
+  }
   const nodes = sub === 'all' ? [
     ...secAccount(true), ...secGeneral(), ...secWeather(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
   ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(true), importFile })]
@@ -134,6 +144,7 @@ function settingsHome() {
   return h('div.set-home',
     h('button.card.set-acct-card', { type: 'button', id: 'set-home-account', 'aria-label': `${profile.name}: account, sync and profiles`, onclick: () => ctx.go('settings/account') },
       avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line), h('span.set-desc', 'Account, sync and profiles')), icon('chevronRight', { size: 18 })),
+    (() => { const r = householdCat(() => ctx.go('settings/household')); return r ? h('div.card.set-cat-list', r) : null; })(),
     h('div.card.set-cat-list', CATS.filter((c) => !c.when || c.when(getState())).map(cat)),
     h('div.card.set-cat-list', CATS_2.map(cat)),
     h('div.card.set-cat-list', cat(CAT_ADV)),

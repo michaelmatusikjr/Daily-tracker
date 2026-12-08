@@ -9,6 +9,7 @@ import { fmtDateShort, toKey } from './dates.js';
 import * as S from './sync.js';
 import { openCreateSheet } from './account.js';
 import { ctx } from './ctx.js';
+import { confirmSignOutLoss } from './householdUi.js';
 
 const LS_BACKUP = 'dailyTracker:ownServerBackup'; // per device: when the walkthrough's backup was last saved (ms)
 const LS_REMOVED = S.REMOVED_KEY; // per device: { username, at, shown } after the owner removed this account (written by sync.js)
@@ -44,6 +45,7 @@ async function leaveAccountFirst() {
   if (!S.hasAccount()) return true;
   const ok = await confirmDialog('Sign out of your current account?', 'To use another server, this device first signs out of its current account. Your profiles stay on this device as copies, and nothing is deleted. You will sign up on the new server in step 4.', { ok: 'Sign out and continue' });
   if (!ok) return false;
+  if (!(await confirmSignOutLoss())) return false;
   const r = await S.signOut({ remove: false });
   if (!r.ok) { toast(r.reason || 'Couldn’t sign out', { force: true }); return false; }
   return true;

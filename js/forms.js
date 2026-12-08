@@ -3,7 +3,7 @@ import { colorSwatch } from './colorPick.js';
 import { openJournalForm } from './journalForm.js';
 import { h, openSheet, segmented, toast, iconBtn } from './ui.js';
 import { icon } from './icons.js';
-import { getState, update, uid } from './store.js';
+import { getState, update, uid, getExternal } from './store.js';
 import { ctx } from './ctx.js';
 import { parseQuick } from './parse.js';
 import { saveTask, deleteTask, saveHabit, saveBibleSettings, endBiblePlan } from './actions.js';
@@ -379,13 +379,14 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const photoStatus = h('p.field-hint.photo-status', { role: 'status', 'aria-live': 'polite' });
   const photoInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const f = [...photoInput.files]; photoInput.value = ''; addPhotos(f); } });
   const addBtn = h('button.btn.secondary.small', { type: 'button', onclick: () => photoInput.click() }, icon('upload', { size: 16 }), 'Add photo');
+  if (getExternal()) { addBtn.hidden = true; photoInput.disabled = true; } // another person's photos live in their account
   const urls = [];
   function renderPhotos() {
     urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
     photoGrid.replaceChildren(...photos.list.map((a, i) => {
       const img = h('img', { alt: `${title.value.trim() || 'Task'} – photo ${i + 1}`, width: 72, height: 72 });
       fileUrl(a.id).then((u) => { if (u) { urls.push(u); img.src = u; } else { const li = img.closest('li'); li?.classList.add('missing'); li?.append(h('span.photo-elsewhere', syncedPhotoStatus(getActiveProfile()?.id, a.id) === 'downloading' ? 'Downloading…' : 'Photo on another device')); } });
-      return h('li.photo-item', img, h('button.photo-remove', {
+      return h('li.photo-item', img, getExternal() ? null : h('button.photo-remove', {
         type: 'button', 'aria-label': `Remove photo ${i + 1}`,
         onclick: () => { photos.list.splice(i, 1); renderPhotos(); photoStatus.textContent = 'Photo removed – Save to apply.'; addBtn.focus(); },
       }, icon('x', { size: 14 })));

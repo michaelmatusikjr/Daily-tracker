@@ -2444,3 +2444,26 @@ body.aw-open { overflow: hidden; }
 .snip-acctrow.on { animation: snip-acctpress 3s ease-in-out infinite; }
 @keyframes snip-acctpress { 0%, 35% { background: transparent; } 45%, 70% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 85%, 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .snip-acctrow.on { animation: none; background: color-mix(in srgb, var(--accent) 16%, transparent); } }
+
+/* ---- Households (#149): Settings › Household, the profile menu section, the strip for another person's profile ---- */
+.hh-head .hh-name, .hh-person-head .hh-name { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.hh-person { gap: var(--s3); justify-content: flex-start; }
+.hh-person .set-text { flex: 1; min-width: 0; }
+.hh-person.acct-nav > svg:last-child { margin-left: auto; }
+.hh-you { color: var(--text-3); font-weight: 500; }
+.hh-warn { color: var(--warn); }
+.hh-person-head { gap: var(--s4); justify-content: flex-start; }
+.hh-actions, .hh-person-actions, .hh-bottom { padding: var(--s3) 0; }
+.hh-bottom { justify-content: space-between; }
+.hh-waiting .set-actions { padding-bottom: 0; }
+.hh-invite { gap: var(--s3); }
+.hh-link { width: 100%; font-size: 13px; margin: var(--s2) 0; }
+.hh-error:empty { display: none; }
+.hh-error { margin: var(--s3) var(--s1) 0; }
+.menu-heading { margin: var(--s3) 10px var(--s2); font-size: 13px; font-weight: 650; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.hh-profile-list .device-only-label { font-size: 12px; color: var(--text-3); font-weight: 500; }
+.ext-strip { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s2); padding: 8px 12px; border-radius: var(--r-md); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.ext-strip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 13px; color: var(--text-2); }
+.ext-strip-text strong { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.ext-strip .btn { flex: none; }
+.ext-note { margin: var(--s4) 0; }

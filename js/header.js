@@ -2,16 +2,16 @@
 //   [avatar | back] [title] [actions]
 //   [below: week strip / sub-tabs / search box]
 import { h, iconBtn } from './ui.js';
-import { getActiveProfile } from './store.js';
 import { avatarEl, openProfileMenu } from './profiles.js';
+import { externalStrip, shownProfile } from './householdUi.js';
 import { isDeviceOnly } from './sync.js';
 import { icon } from './icons.js';
 
 /** Round avatar button (no dropdown arrow); tapping opens the profile menu. */
 export function avatarButton(onOpen = null) {
-  const profile = getActiveProfile();
+  const profile = shownProfile(); // another person's profile while it is open (households)
   // "On this device only" (not in the account; also before anyone signed in): a small badge.
-  const local = isDeviceOnly(profile.id);
+  const local = !profile.external && isDeviceOnly(profile.id);
   return h(`button.avatar-btn${local ? '.device-only' : ''}`, {
     type: 'button', onclick: () => { onOpen?.(); openProfileMenu(); },
     'aria-label': `Profile and settings (${profile.name}${local ? ', on this device only' : ''})`, title: 'Profile and settings',
@@ -30,5 +30,6 @@ export function appHeader({ title, back = null, actions = [], below = [], cls = 
       lead,
       h('h1.app-title.page-title', ...titleKids),
       h('div.head-actions', ...actions.filter(Boolean))),
+    externalStrip(),
     ...below.filter(Boolean));
 }

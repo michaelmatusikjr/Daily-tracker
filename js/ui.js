@@ -1,7 +1,7 @@
 // DOM helpers and shared UI components. User text is ALWAYS set via
 // textContent / attributes (never innerHTML) to prevent XSS.
 import { icon } from './icons.js';
-import { isStorageOk } from './store.js';
+import { isStorageOk, getExternal } from './store.js';
 import { ctx } from './ctx.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -146,11 +146,18 @@ export function toast(message, { action, onAction, duration, force = false } = {
   clearToast();
   // 4 s, or 6 s when there is an action; a caller may ask for longer.
   const ms = Math.max(duration ?? 0, action ? 6000 : 4000);
+  // An Undo belongs to the profile it was made in: once another person's profile is opened or closed it must not run there.
+  const extKey = () => { const x = getExternal(); return x ? `${x.aid}/${x.pid}` : ''; };
+  const madeIn = extKey();
   const el = h('div.toast', { role: 'status', onclick: (e) => { if (!e.target.closest('.toast-action')) dismiss(); } },
     h('span.toast-msg', message),
     action ? h('button.toast-action', {
       type: 'button',
-      onclick: () => { dismiss(); onAction?.(); },
+      onclick: () => {
+        dismiss();
+        if (extKey() !== madeIn) { toast('That change can’t be undone from here any more.', { force: true }); return; }
+        onAction?.();
+      },
     }, action) : null);
   // Swipe up to dismiss.
   let sy = null;

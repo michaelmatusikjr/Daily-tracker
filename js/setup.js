@@ -12,6 +12,8 @@ import { openCreateWithInvite, openSignInSheet, openFirstSignIn } from './accoun
 import { googleOffered } from './google.js';
 import { isFreshInstall } from './store.js';
 import { normalizeCode, formatCode, extractCode, checkInvite, clearPendingInvite, copyText, inviteLink } from './invites.js';
+import * as HH from './household.js';
+import { acceptNow } from './householdUi.js';
 
 /** A screen to go through before the wizard: an in-app browser, or an iPhone/iPad browser tab (web push needs the Home Screen app). */
 export const needsInstallFirst = () => needsGate();
@@ -27,10 +29,10 @@ function mount(root, focusSel) {
 
 // ---------- The gate: "Open in your browser" / "Open in Safari" / "Install it first" ----------
 /** Shows only what fits this device (see platform.js). Shows the code with Copy when the link carried one. */
-export function showInstallFirst({ code = '', onContinue = null } = {}) {
+export function showInstallFirst({ code = '', householdLink = '', onContinue = null } = {}) {
   if (document.querySelector('.ob-install')) return;
   const c = platformContext();
-  const link = code ? inviteLink(code) : location.origin + location.pathname.replace(/[^/]*$/, '');
+  const link = householdLink || (code ? inviteLink(code) : location.origin + location.pathname.replace(/[^/]*$/, ''));
   const step = (n, art, title, text) => h('li.setup-step',
     h('span.setup-step-art', { 'aria-hidden': 'true' }, art),
     h('div.setup-step-text', h('strong', `${n}. ${title}`), h('span', text)));
@@ -60,7 +62,7 @@ export function showInstallFirst({ code = '', onContinue = null } = {}) {
     steps = [
       step(1, icon('share', { size: 24 }), 'Tap Share', 'The square with an arrow, at the bottom (or top) of Safari.'),
       step(2, '➕', 'Add to Home Screen', 'Scroll down in the list, then tap Add.'),
-      step(3, '📲', 'Open it from the icon', code ? 'Tap “I have an invite” and paste your code.' : 'Open Daily Tracker from the new icon on your Home Screen.'),
+      step(3, '📲', 'Open it from the icon', householdLink ? 'Tap “I have an invite” and paste the household invite link.' : code ? 'Tap “I have an invite” and paste your code.' : 'Open Daily Tracker from the new icon on your Home Screen.'),
     ];
   }
   const codeBox = code ? h('div.setup-code-box',
@@ -76,7 +78,7 @@ export function showInstallFirst({ code = '', onContinue = null } = {}) {
         h('h2.ob-title', title),
         h('p.ob-text', text),
         codeBox,
-        kind !== 'ios-safari' ? copyRow('Copy link', () => copyText(link, 'Link copied'), 'setup-copy-link') : null,
+        kind !== 'ios-safari' || householdLink ? copyRow('Copy link', () => copyText(link, 'Link copied'), 'setup-copy-link') : null,
         h('ol.setup-steps', steps)),
       h('div.ob-first-actions',
         h('button.btn.ghost.ob-choice', { type: 'button', id: 'setup-continue-browser', onclick: async () => {
@@ -94,12 +96,16 @@ const DONE = 'done';
  * Open the wizard. code: an invite code to start with (from the link). start: 'code' | 'account' | 'notify'.
  * onDone({ offerPicker }) runs once it is closed (finished or skipped).
  */
-export function openSetupWizard({ code = '', start = null, onDone = null } = {}) {
+export function openSetupWizard({ code = '', start = null, householdInvite = null, inviter = '', onDone = null } = {}) {
   if (document.querySelector('.ob-wizard')) return;
   const pc = platformContext();
   const STEPS = ['code', 'account', 'notify', ...(offersInstall(pc) ? ['install'] : [])];
   const afterNotify = () => go(STEPS.includes('install') ? 'install' : DONE);
-  let step = start || (S.hasAccount() ? 'notify' : 'code');
+  // A household invite link: the account is made with it, then the new account joins (js/householdUi.js acceptNow).
+  let hhInvite = householdInvite;
+  let hhInviter = inviter;
+  let joinText = '';
+  let step = start || (S.hasAccount() ? (hhInvite ? 'account' : 'notify') : 'code');
   let current = normalizeCode(code);
   let codeOk = false;
   let deferPicker = false;
@@ -131,7 +137,14 @@ export function openSetupWizard({ code = '', start = null, onDone = null } = {})
 
   const err = h('p.form-error', { role: 'alert' });
   const setErr = (m) => { err.textContent = m || ''; };
-  const go = (s) => { step = s; note.text = ''; note.kind = ''; setErr(''); render(); };
+  const go = async (s) => {
+    if (s === 'notify' && step === 'account' && hhInvite && S.hasAccount()) {
+      const inv = hhInvite; hhInvite = null; // once
+      const r = await acceptNow(inv);
+      joinText = r.ok ? `${r.text}. They add you from their Settings › Household.` : `Couldn’t join the household: ${r.text} Open the invite link again to retry.`;
+    }
+    step = s; note.text = ''; note.kind = ''; setErr(''); render();
+  };
 
   const primary = (label, onclick, id) => h('button.btn.primary.ob-choice', { type: 'button', id, onclick }, label);
   const secondary = (label, onclick, id) => h('button.btn.secondary.ob-choice', { type: 'button', id, onclick }, label);
@@ -146,6 +159,15 @@ export function openSetupWizard({ code = '', start = null, onDone = null } = {})
     const input = h('input.input.mono.setup-code-input', { type: 'text', id: 'setup-code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxlength: 80, 'aria-label': 'Invite code', placeholder: 'XXXX-XXXX', value: current ? formatCode(current) : '' });
     const submit = async (btn) => {
       setErr('');
+      // A pasted household invite link (from a message) instead of a code.
+      const hl = /#hh=/.test(input.value) ? HH.parseInviteLink(input.value) : null;
+      if (hl) {
+        await busyBtn(btn, 'Checking…', async () => {
+          try { const pk = await HH.peekInvite(hl); hhInvite = hl; hhInviter = pk.inviter.username; } catch (e) { setErr(e?.message || 'This invite link can’t be verified.'); return; }
+          go('account');
+        });
+        return;
+      }
       const n = extractCode(input.value);
       if (!n) { setErr('That doesn’t look like an invite code. It has 8 letters and digits, like 7K3Q-X9PM.'); return; }
       input.value = formatCode(n);
@@ -182,7 +204,7 @@ export function openSetupWizard({ code = '', start = null, onDone = null } = {})
     const create = primary('Create my account', () => {
       setErr('');
       openCreateWithInvite({
-        code: codeOk ? current : '',
+        code: codeOk ? current : '', householdInvite: hhInvite,
         onDone: ({ offerPicker }) => { if (offerPicker) deferPicker = true; go('notify'); },
         onCancel: () => {},
       });
@@ -190,7 +212,7 @@ export function openSetupWizard({ code = '', start = null, onDone = null } = {})
     const g = googleOffered() ? ' (or continue with Google)' : '';
     return {
       art: '🔐', title: 'Create your account',
-      text: codeOk ? `Choose a username and a password${g}. Everything is encrypted on this device, so nobody else can read it. You’ll get a recovery key to save.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
+      text: hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household. Everything is encrypted on this device, so nobody else can read it. You’ll get a recovery key to save.` : codeOk ? `Choose a username and a password${g}. Everything is encrypted on this device, so nobody else can read it. You’ll get a recovery key to save.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
       content: [err],
       actions: [create, secondary('I already have an account', () => {
         // A brand-new install replaces its untouched placeholder profile, like the first screen's sign-in.
@@ -264,6 +286,7 @@ export function openSetupWizard({ code = '', start = null, onDone = null } = {})
       text: '',
       content: [tabNote, h('ul.setup-sums',
         line(acct, 'Account', acct ? `Signed in as ${S.syncState().username}.` : 'Not set up. You can do it later in Settings › Account.'),
+        joinText ? line(!/^Couldn/.test(joinText), 'Household', joinText) : null,
         line(notifOn, 'Notifications', notifOn ? 'On – reminders arrive even when the app is closed.' : 'Off. Reminders only fire while the app is open or was recently used. Turn them on in Settings › Account.'))],
       actions: [primary('Start using Daily Tracker', () => finish(), 'setup-finish')], focus: '#setup-finish',
     };

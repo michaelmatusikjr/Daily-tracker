@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { getState, CAPS } from './store.js';
 import { todayKey, isValidKey, fmtDateShort } from './dates.js';
 import { saveWorkout, deleteWorkout } from './actions.js';
+import { blockedExternal } from './extGuard.js';
 import {
   rankedExercises, lastWorkout, exerciseById, workoutSummary, CATEGORIES, categoryInfo, exKind, exIcon, weightLabel, distLabel,
   convWeight, convDist, trimNum, readTime, timeInputValue, lineUnit, plannedReps, isFailed, lastSuccessWeight, workPicks,
@@ -68,6 +69,7 @@ export function stepper({ label, value, step, decimal = false, id, snap = false,
 
 /** Open the log form. workout = existing entry to edit (or null). opts: { exerciseId, date, template } (template = entry to copy values from) */
 export function openWorkoutForm(workout, opts = {}) {
+  if (blockedExternal('Workouts')) return;
   const st = getState();
   const settings = st.settings;
   const wu = settings.weightUnit, du = settings.distanceUnit;

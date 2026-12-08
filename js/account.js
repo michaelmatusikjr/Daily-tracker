@@ -17,6 +17,7 @@ import { biometric } from './platform.js';
 import { field, pwInput, userInput, cap, busy, secretPicker, SECRET_WORD, askPassword, passkeyInfo, passkeyHint, confirmSkipRecovery, showRecoveryKey } from './acctUi.js';
 import { openSecurityUpdate, setUpdateHooks, finishUpdateButton } from './secUpdate.js';
 import { openApproveSignIn, approveBlock } from './deviceLink.js';
+import { confirmSignOutLoss } from './householdUi.js';
 
 const nameKey = (n) => String(n || '').trim().toLowerCase();
 const dateOf = (ms) => (Number.isFinite(ms) ? fmtDateShort(toKey(new Date(ms))) : '');
@@ -562,13 +563,13 @@ async function syncOne(p, li, err, rerender) {
  * register key → passkey offer → recovery key (optional) → picker. `ticket`: an unlinked Google sign-in's sign-up ticket
  * (Google is attached already). No passphrase anywhere (#138).
  */
-function openCreate({ inviteCode = '', onCancel = null, ticket = null, note = null } = {}) {
+function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, ticket = null, note = null } = {}) {
   const user = userInput('');
   user.setAttribute('autofocus', '');
   const pw = pwInput('Password', 'new-password'), pw2 = pwInput('Confirm password', 'new-password');
   // With an invite code the server's register key is not needed (and never shared).
-  const reg = inviteCode ? null : h('input.input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'Register key', value: pushConfig().registerKey || '' });
-  const inv = inviteCode ? null : h('input.input', { type: 'text', autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', 'aria-label': 'Invite code' });
+  const reg = inviteCode || householdInvite ? null : h('input.input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'Register key', value: pushConfig().registerKey || '' });
+  const inv = inviteCode || householdInvite ? null : h('input.input', { type: 'text', autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', 'aria-label': 'Invite code' });
   const regField = reg ? field('Register key', reg, 'The key of your server (the same one as for reminders).') : null;
   const invField = inv ? h('div', { hidden: true }, field('Invite code', inv)) : null;
   const useInvite = inv ? h('button.link-btn', { type: 'button', id: 'acct-use-invite', onclick: () => { const on = invField.hidden; invField.hidden = !on; regField.hidden = on; useInvite.textContent = on ? 'Use the register key instead' : 'I have an invite code'; } }, 'I have an invite code') : null;
@@ -586,8 +587,8 @@ function openCreate({ inviteCode = '', onCancel = null, ticket = null, note = nu
     if (pw.value.length < 10) { err.textContent = 'The password needs at least 10 characters.'; return; }
     if (pw.value !== pw2.value) { err.textContent = 'The passwords don’t match.'; return; }
     const code = inviteCode || (inv && !invField.hidden ? inv.value.trim() : '');
-    if (!code && reg && !reg.value.trim()) { err.textContent = inv ? 'Enter the server’s register key or an invite code.' : 'Enter the server’s register key.'; return; }
-    const args = { username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode: code };
+    if (!code && !householdInvite && reg && !reg.value.trim()) { err.textContent = inv ? 'Enter the server’s register key or an invite code.' : 'Enter the server’s register key.'; return; }
+    const args = { username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode: code, ...(householdInvite ? { householdInvite } : {}) };
     const r = await busy(btn, 'Creating…', err, () => (google ? S.createAccountWithGoogle({ ...google, ...args }) : S.createAccount(args)));
     if (!r) {
       // The Google answer can be used once: a failed attempt needs Google again.
@@ -615,18 +616,18 @@ function openCreate({ inviteCode = '', onCancel = null, ticket = null, note = nu
     onClose: () => { if (!created) onCancel?.(); },
   });
   // Sign up with Google only where the server knows it (1.8.0).
-  if (!google) S.checkServer().then((v2) => { if (v2 && sheet && !created) unmountG = mountGoogle(gslot, { divider: true, text: 'signup_with', onToken: useGoogle }); });
+  if (!google && !householdInvite) S.checkServer().then((v2) => { if (v2 && sheet && !created) unmountG = mountGoogle(gslot, { divider: true, text: 'signup_with', onToken: useGoogle }); });
 }
 
 // A setup-wizard account step (js/setup.js): create the account with the invite code; `onDone` runs when
 // the whole creation flow (passkey offer, recovery key, profile picker) is finished.
 let createdHook = null;
 /** onDone({ offerPicker }) runs when the flow ends; onCancel() when the sheet is closed without creating. */
-export function openCreateWithInvite({ code, onDone, onCancel }) {
+export function openCreateWithInvite({ code, householdInvite = null, onDone, onCancel }) {
   const fresh = isFreshInstall();
   // A brand-new install continues like the first screen's sign-in: the tour comes first, then the picker.
   if (fresh) { firstFlow = { onDone: (r) => onDone(r) }; createdHook = null; } else { firstFlow = null; createdHook = () => onDone({ offerPicker: false }); }
-  openCreate({ inviteCode: code, onCancel: () => { firstFlow = null; createdHook = null; onCancel?.(); } });
+  openCreate({ inviteCode: code, householdInvite, onCancel: () => { firstFlow = null; createdHook = null; onCancel?.(); } });
 }
 /** Create-account sheet with the register key field (own-server walkthrough). */
 export const openCreateSheet = () => openCreate();
@@ -1072,6 +1073,8 @@ async function openSignOut() {
     { value: null, label: 'Cancel', style: 'ghost' },
   ]);
   if (!c) return;
+  // Edits to other people's profiles (households) that haven't synced would be lost.
+  if (!(await confirmSignOutLoss())) return;
   const cantRemove = (reason) => choose('Can’t remove yet', reason, [
     { value: 'keep', label: 'Keep copies on this device', style: 'primary' },
     { value: null, label: 'Cancel', style: 'ghost' },
