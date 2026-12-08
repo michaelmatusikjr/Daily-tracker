@@ -1,0 +1,265 @@
+const __ROOT = require('path').resolve(__dirname, '..');
+// Households stage 4b: Watch, "done" / "past due" notifications and Nudge (js/watch.js, server/src/watch.js, sw.js; SYNC.md ›
+// Stage 4b as built). Real Worker in Miniflare (port 8842) with fake push devices that decrypt what the Worker sends. Owner O,
+// members M and P. Covers: the Watch / Watch <person> / Nudge menu entries (owners and members), the watch list as the private
+// record acct/hh/watches mirrored to the server as opaque tags (no names in the tables), M checking an item off → O's push is
+// decrypted by the REAL service worker code with the keys the app published (and shows "<name> did <item>"), once per item
+// and day, never to the sender; a past-due push from the server cron; a whole-person watch (done through the person tag and
+// one past-due entry per timed item); Nudge (owners only, 3/h per person, mute from Settings › Household); who watches (a
+// member sees who watches their items); the generic fallback notification when a push can't be read.
+const { chromium } = require('playwright');
+const crypto = require('crypto');
+const fs = require('fs');
+const SERVER_DIR = __ROOT + '/server';
+const req = require('module').createRequire(SERVER_DIR + '/package.json');
+const webpush = req('web-push');
+const ece = req(req.resolve('http_ece', { paths: [req.resolve('web-push')] }));
+const APP = 'http://localhost:8080/';
+const API = 'http://127.0.0.1:8842';
+const RKEY = 'reg-key-for-sync-tests-1';
+const PW = 'correct horse battery';
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+const errs = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad = (n) => String(n).padStart(2, '0');
+const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const TODAY = keyOf(new Date());
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const vapid = webpush.generateVAPIDKeys();
+const task = (id, title, extra = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: TODAY, order: 1, ...extra });
+const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
+const SW_SRC = fs.readFileSync(__ROOT + '/sw.js', 'utf8');
+
+async function openApp(browser, { profiles = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1 });
+  await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
+  await ctx.addInitScript(([profs, api, rkey]) => {
+    if (localStorage.getItem('dailyTracker:pushConfig')) return;
+    if (profs) {
+      localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
+      for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
+    }
+    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
+  }, [profiles, API, RKEY]);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+  await p.goto(APP); await p.waitForTimeout(500);
+  return { ctx, p };
+}
+const lsJSON = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x) || 'null'), k);
+const syncSt = (p) => lsJSON(p, 'dailyTracker:sync');
+const syncNow = (p) => p.evaluate(async () => (await import('./js/sync.js')).syncNow());
+const waitFor = async (fn, ms = 10000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => false); if (v) return v; await sleep(200); } return v; };
+/** Run code in the page with S (sync), H (household), F (family), C (crypto), T (store), W (watch). */
+const H = (p, src, arg) => p.evaluate(async ([s, a]) => {
+  const S = await import('./js/sync.js'); const HH = await import('./js/household.js'); const F = await import('./js/family.js'); const C = await import('./js/syncCrypto.js'); const T = await import('./js/store.js'); const W = await import('./js/watch.js');
+  try { return await new Function('S', 'H', 'F', 'C', 'T', 'W', 'a', 'return (async () => {' + s + '})()')(S, HH, F, C, T, W, a); } catch (e) { return { err: e.message, code: e.code || null }; }
+}, [src, arg]);
+const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(400));
+const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ')).catch(() => '');
+const toastText = (p) => text(p, '#toasts');
+const hold = async (p, sel, ms = 650) => {
+  const fire = (type) => p.evaluate(([s, t]) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 3, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); }, [sel, type]);
+  await fire('pointerdown'); await p.waitForTimeout(ms); await fire('pointerup'); await p.waitForTimeout(300);
+};
+const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts().then((a) => a.map((x) => x.trim()));
+const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
+const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
+const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
+/** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
+const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
+  const listeners = {}; const shown = [];
+  const self = { location: new URL('./sw.js', location.href), registration: { scope: location.origin + '/', showNotification: async (title, opts) => { shown.push({ title, body: opts.body, tag: opts.tag, url: opts.data.url }); } }, clients: { matchAll: async () => [], openWindow: async () => {}, claim: async () => {} }, addEventListener: (t, fn) => { listeners[t] = fn; }, skipWaiting() {} };
+  new Function('self', 'caches', 'fetch', 'Request', 'Response', src)(self, {}, () => {}, class {}, class {});
+  let pr; listeners.push({ data: { json: () => payload, text: () => JSON.stringify(payload) }, waitUntil: (x) => { pr = x; } }); await pr;
+  return shown;
+}, [SW_SRC, payload]);
+
+(async () => {
+  const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
+  const receivers = new Map(); // endpoint → { ua, auth, who }
+  const pushed = [];           // { who, payload } as the fake push services got them
+  const mf = new Miniflare({
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8842, host: '127.0.0.1',
+    d1Databases: ['DB'],
+    bindings: { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://localhost:8080', REGISTER_KEY: RKEY, MAX_ACCOUNTS: '20' },
+    outboundService: async (r) => {
+      const body = Buffer.from(await r.arrayBuffer());
+      const rc = receivers.get(r.url);
+      let payload = null;
+      try { payload = JSON.parse(ece.decrypt(body, { version: 'aes128gcm', privateKey: rc.ua, authSecret: rc.auth }).toString()); } catch { /* ignore */ }
+      pushed.push({ who: rc?.who, payload });
+      return new Response(null, { status: 201 });
+    },
+  });
+  await mf.ready;
+  const db = await mf.getD1Database('DB');
+  for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
+  const addDevice = async (aid, name) => {
+    const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+    const auth = crypto.randomBytes(16);
+    const endpoint = `https://fcm.googleapis.com/fcm/send/${name}`;
+    receivers.set(endpoint, { ua, auth, who: aid });
+    await db.prepare('INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, tz, created_at, updated_at, last_seen, account_id) VALUES (?1, ?2, ?3, ?4, ?5, \'UTC\', 1, 1, ?6, ?7)')
+      .bind(name, 'x'.repeat(64), endpoint, b64u(ua.getPublicKey()), b64u(auth), Date.now(), aid).run();
+  };
+  const to = (aid, since = 0) => pushed.slice(since).filter((x) => x.who === aid);
+  const browser = await chromium.launch();
+  const syncAll = async (...pages) => { for (let i = 0; i < 3; i++) for (const p of pages) await syncNow(p); };
+
+  // ===== Setup: O owns a household with members M and P =====
+  const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'Owner chore')] })]] });
+  const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Late task', { time: '00:01' }), task('m2', 'Evening task', { time: '23:59' }), task('m3', 'Sweep'), task('m5', 'Water plants')] })]] });
+  const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
+  for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+  }
+  const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId;
+  await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);
+  await syncAll(O.p);
+  for (const [X, nm] of [[M, 'Max'], [P, 'Pat']]) {
+    const inv = await H(O.p, `return H.makeInvite({ name: '${nm}', role: 'member' });`);
+    await H(X.p, `return H.acceptInvite(a);`, inv.link);
+    await syncAll(O.p);
+    await H(O.p, `return H.refresh();`);
+    await H(O.p, `return H.confirmJoin(a);`, inv.id);
+    await syncAll(X.p, O.p, X.p);
+  }
+  await syncAll(O.p, M.p, P.p, O.p);
+  await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Brush teeth', date: '${TODAY}', recur: { type: 'none' } }, who: ['${oid}', '${mid}'], mode: 'everyone' });`);
+  await syncAll(O.p, M.p, P.p, O.p);
+  for (const [aid, n] of [[oid, 'dev-owner'], [mid, 'dev-member'], [pid_, 'dev-partner']]) await addDevice(aid, n);
+  await go(O.p, '#today'); await go(M.p, '#today');
+  await showTab(O.p, 'Household'); await showTab(M.p, 'Household');
+  assert(await waitFor(async () => (await H(O.p, `return W.available();`)) === true && (await H(M.p, `return W.available();`)) === true, 15000), 'A1 Watch is available to the owner and the member (server 1.11.0, household)');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 6), 'A2 the owner\'s Household tab lists the items');
+
+  // ===== The menu =====
+  await hold(O.p, rowSel('Sweep'));
+  let mi = await menuItems(O.p);
+  assert(mi.includes('Watch: notify me when done / past due') && mi.includes('Watch hhmember') && mi.includes('Nudge hhmember'), 'B1 an owner\'s menu on another person\'s item has Watch, Watch <person> and Nudge: ' + mi.join('|'));
+  await closeSheets(O.p);
+  await hold(O.p, rowSel('Owner chore'));
+  mi = await menuItems(O.p);
+  assert(!mi.some((x) => /Watch|Nudge/.test(x)), 'B2 no Watch or Nudge on your own item: ' + mi.join('|'));
+  await closeSheets(O.p);
+  await hold(M.p, rowSel('Brush teeth'));
+  mi = await menuItems(M.p);
+  assert(mi.includes('Watch: notify me when done / past due') && !mi.some((x) => /Nudge/.test(x)), 'B3 a member can watch a family item but has no Nudge: ' + mi.join('|'));
+  await closeSheets(M.p);
+
+  // ===== Watch an item; the server holds opaque tags only =====
+  await menuClick(O.p, 'Sweep', 'Watch: notify me');
+  assert(/Watching/.test(await toastText(O.p)) && /Notifications/.test(await toastText(O.p)), 'C1 a toast says it is on (and, as notifications aren\'t on for this device, how to get them with the app closed)');
+  const wl = (await H(O.p, `return S.getHhPrefs().watches;`)) || [];
+  assert(wl.length === 1 && wl[0].scope === 'item' && wl[0].ref === 'pm/task/m3' && wl[0].kr === mid && wl[0].kinds.join() === 'done,pastdue', 'C2 the watch list is a private record: ' + JSON.stringify(wl[0]));
+  assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 1, 15000), 'C3 the watch reached the server');
+  const wrow = await db.prepare('SELECT * FROM watches WHERE watcher = ?1').bind(oid).first();
+  assert(wrow.keyring === mid && wrow.tag.length === 43 && wrow.scope === 'item' && wrow.kinds === '["done"]' && wrow.epoch === 0, 'C4 an opaque tag under M\'s keyring (Sweep has no time: done only)');
+  const all = JSON.stringify((await db.prepare('SELECT * FROM watches').all()).results);
+  assert(!/Sweep|pm\/task|m3/.test(all), 'C5 the server never sees the item or its name');
+  assert(await O.p.locator('li.hh-row[data-title="Sweep"] .hh-watch-tag').count() === 1, 'C6 the row shows "Watching"');
+  await hold(O.p, rowSel('Sweep'));
+  assert((await menuItems(O.p)).includes('Stop watching this'), 'C7 the menu now offers to stop');
+  await closeSheets(O.p);
+  assert(await waitFor(async () => { const n = await H(O.p, `const { householdKeyNames } = await import('./js/pushKey.js'); return await householdKeyNames();`); return Array.isArray(n) && n.includes(mid + '|0') && n.includes(oid + '|0'); }, 15000), 'C8 the app keeps its notification keys where the service worker can read them');
+
+  // ===== M checks it off → O's push, read by the real service worker =====
+  const b0 = pushed.length;
+  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m3', '${TODAY}');`);
+  assert(await waitFor(async () => to(oid, b0).length === 1, 15000), 'D1 O\'s device got ONE push when M checked the item off');
+  assert(to(mid, b0).length === 0 && to(pid_, b0).length === 0, 'D2 not the sender, not a bystander');
+  const p1 = to(oid, b0)[0].payload;
+  assert(p1.hh && p1.hh.kr === mid && p1.hh.e === 0 && typeof p1.hh.enc === 'string' && p1.url === './#today' && !JSON.stringify(p1).includes('Sweep'), 'D3 the payload carries only ciphertext: ' + JSON.stringify(p1).slice(0, 120));
+  let sh = await swPush(O.p, p1);
+  assert(sh.length === 1 && sh[0].title === 'hhmember did Sweep' && /\/#today$/.test(sh[0].url), 'D4 the real service worker decrypts it: "' + (sh[0] && sh[0].title) + '"');
+  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m3', '${TODAY}'); A.toggleTask('m3', '${TODAY}');`);
+  await sleep(1500);
+  assert(to(oid, b0).length === 1, 'D5 un-check and check again the same day: no second push');
+  const wd = await db.prepare("SELECT COUNT(*) n FROM watch_done WHERE watcher = ?1 AND kind = 'done'").bind(oid).first();
+  assert(wd.n === 1, 'D6 the server noted the completion for that watch and date');
+
+  // ===== Past due: the server cron =====
+  await menuClick(O.p, 'Evening task', 'Watch: notify me');
+  assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 2, 15000), 'E1 a second watch (a timed item)');
+  const pd = await db.prepare("SELECT * FROM watches WHERE watcher = ?1 AND kinds LIKE '%pastdue%'").bind(oid).first();
+  assert(pd && pd.next_at > Date.now() && pd.enc && pd.enc.length > 24 && !/Evening/.test(JSON.stringify(pd)), 'E2 a past-due watch holds a rule and ciphertext only');
+  const rule = JSON.parse(pd.rule);
+  assert(rule.time === '23:59' && rule.recur.type === 'none' && rule.date === TODAY && rule.graceMin === 15, 'E3 the rule: ' + JSON.stringify(rule));
+  const b1 = pushed.length;
+  await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 20000), cron: '* * * * *' });
+  assert(await waitFor(async () => to(oid, b1).length === 1, 10000), 'E4 the cron sent the past-due push to O');
+  sh = await swPush(O.p, to(oid, b1)[0].payload);
+  assert(sh[0].title === 'Evening task is past due' && /hhmember/.test(sh[0].body) && /23:59/.test(sh[0].body), 'E5 the service worker shows "<item> is past due": ' + JSON.stringify(sh[0]));
+  const b2 = pushed.length;
+  await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 80000), cron: '* * * * *' });
+  assert(to(oid, b2).length === 0, 'E6 never twice');
+
+  // ===== Watch a whole person =====
+  await menuClick(O.p, 'Water plants', 'Watch hhmember');
+  assert(/Watching hhmember/.test(await toastText(O.p)), 'F1 Watch <person> confirms');
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 1, 15000), 'F2 a person watch reached the server');
+  const rows = (await db.prepare('SELECT id, scope, kinds FROM watches WHERE watcher = ?1').bind(oid).all()).results;
+  assert(rows.some((r) => r.scope === 'item' && r.kinds === '["pastdue"]'), 'F3 expanded on this device into past-due entries for the person\'s timed items (' + rows.length + ' rows)');
+  const b3 = pushed.length;
+  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m5', '${TODAY}');`);
+  assert(await waitFor(async () => to(oid, b3).length === 1, 15000), 'F4 anything the person finishes notifies the person watcher');
+  sh = await swPush(O.p, to(oid, b3)[0].payload);
+  assert(sh[0].title === 'hhmember did Water plants', 'F5 "' + sh[0].title + '"');
+  const b4 = pushed.length;
+  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m1', '${TODAY}');`);
+  assert(await waitFor(async () => to(oid, b4).length >= 1, 15000), 'F6 the person watch also covers the timed item');
+  await sleep(800);
+  assert(to(oid, b4).length === 1, 'F7 a completion notifies a watcher once even when two watches match');
+  // The owner checking an item off for M: the owner is the sender (not notified); the item watcher on the member's own account would be.
+  await menuClick(O.p, 'Sweep', 'Stop watching');
+  assert(await waitFor(async () => (await H(O.p, `return S.getHhPrefs().watches.length;`)) === 2), 'F8 Stop watching removes it from the list');
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND tag = ?2").bind(oid, wrow.tag).first()).n === 0, 15000), 'F9 and from the server');
+
+  // ===== Nudge =====
+  const nudge = async (title) => { const b = pushed.length; await menuClick(O.p, title, 'Nudge hhmember'); return b; };
+  let nb = await nudge('Sweep');
+  assert(/Nudged hhmember/.test(await toastText(O.p)) && to(mid, nb).length === 1, 'G1 Nudge sends the person a push');
+  sh = await swPush(M.p, to(mid, nb)[0].payload);
+  assert(sh[0].title === 'hhowner nudged you', 'G2 the person\'s service worker reads it under their own keyring: "' + sh[0].title + '"');
+  assert((await H(M.p, `return await W.nudge('${pid_}', 'x').then(() => null).catch((e) => e.code);`)) === 'NOT_OWNER', 'G3 a member cannot nudge');
+  // Mute (Settings › Household, the member's own switch)
+  await go(M.p, '#settings/household');
+  assert(await waitFor(async () => (await M.p.locator('#hh-nudge-switch').count()) === 1), 'G4 Settings › Household has "Let owners nudge me"');
+  assert(/hhowner watches you and 2 of your items|hhowner watches you and 1 of your item/.test(await text(M.p, '#hh-watchers')) || await waitFor(async () => /hhowner watches/.test(await text(M.p, '#hh-watchers'))), 'H1 a member sees who watches: ' + await text(M.p, '#hh-watchers'));
+  await M.p.locator('#hh-nudge-switch').click();
+  assert(await waitFor(async () => (await db.prepare('SELECT mute_nudges m FROM household_members WHERE account_id = ?1').bind(mid).first()).m === 1), 'G5 turning the switch off mutes nudges on the server');
+  nb = await nudge('Sweep');
+  assert(/turned nudges off/.test(await toastText(O.p)) && to(mid, nb).length === 0, 'G6 a muted person gets nothing and the owner is told: ' + await toastText(O.p));
+  await M.p.locator('#hh-nudge-switch').click();
+  assert(await waitFor(async () => (await db.prepare('SELECT mute_nudges m FROM household_members WHERE account_id = ?1').bind(mid).first()).m === 0), 'G7 turned on again');
+  nb = await nudge('Sweep'); nb = await nudge('Sweep');
+  assert(to(mid, nb).length === 1, 'G8 the third nudge still goes');
+  nb = await nudge('Sweep');
+  assert(/few times already/.test(await toastText(O.p)) && to(mid, nb).length === 0, 'G9 the fourth within the hour is refused: ' + await toastText(O.p));
+
+  // ===== Who watches (a member), and a person with no watchers =====
+  const wo = await H(M.p, `return await W.whoWatches();`);
+  assert(wo.watchers.length === 1 && wo.watchers[0].accountId === oid && wo.watchers[0].person === true && wo.watchers[0].items === 1 && !JSON.stringify(wo).includes('tag'), 'H2 who watches M: ' + JSON.stringify(wo));
+  assert(/hhowner watches you and 1 of your item\b/.test(W_line(wo.watchers[0])), 'H3 wording: ' + W_line(wo.watchers[0]));
+  assert((await H(P.p, `return (await W.whoWatches()).watchers.length;`)) === 0, 'H4 nobody watches P');
+
+  // ===== The generic fallback =====
+  sh = await swPush(O.p, { hh: { kr: 'z'.repeat(22), e: 0, id: 'abc', enc: 'AAAA' }, url: './#today', tag: 'x' });
+  assert(sh.length === 1 && sh[0].title === 'Household update' && /Open Daily Tracker/.test(sh[0].body), 'I1 a household push this device holds no key for shows a generic notification');
+  const good = to(oid, b1)[0].payload;
+  sh = await swPush(O.p, { ...good, hh: { ...good.hh, enc: good.hh.enc.slice(0, -4) + 'AAAA' } });
+  assert(sh.length === 1 && sh[0].title === 'Household update', 'I2 a push that fails to decrypt shows the generic notification, never an error');
+  sh = await swPush(O.p, { hh: null, url: './#today' });
+  assert(sh.length === 1, 'I3 a malformed push still shows a notification');
+
+  assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
+  await browser.close();
+  await mf.dispose();
+})().catch((e) => { console.log('FAIL: ' + (e && e.stack || e)); process.exit(1); });
+function W_line(w) { const parts = []; if (w.person) parts.push('you'); if (w.items) parts.push(`${w.items} of your ${w.items === 1 ? 'item' : 'items'}`); return `${w.displayName || w.username} watches ${parts.join(' and ')}`; }

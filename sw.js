@@ -89,6 +89,7 @@ const SHELL = [
   './js/combine.js',
   './js/views/familyRows.js',
   './js/householdTab.js',
+  './js/watch.js',
   './js/fileSync.js',
   './js/account.js',
   './js/acctUi.js',
@@ -202,10 +203,34 @@ async function decryptReminder(enc, id) {
   } catch { return { text: null, flag: true }; } // the current key can't read it
 }
 
+/**
+ * A household push { hh: { kr, e, id, enc } } (a watched item done / past due, a nudge; SYNC.md › Stage 4b as built): enc = base64url(iv ‖
+ * AES-GCM({ title, body })) under the notifyKey of keyring `kr` at epoch `e` (kept by the page in the `hh` map, js/pushKey.js),
+ * AAD = id. Returns { title, body } or null when this device can't read it (the caller shows a generic notification).
+ */
+async function decryptHousehold(hh) {
+  try {
+    const map = await pushKv('readonly', (s) => s.get('hh'));
+    const key = map && map[`${hh.kr}|${hh.e}`];
+    if (!key) return null;
+    const raw = unb64(String(hh.enc));
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: new TextEncoder().encode(String(hh.id)) }, key, raw.slice(12));
+    const o = JSON.parse(new TextDecoder().decode(pt));
+    return { title: String(o.title || '').slice(0, 160), body: String(o.body || '').slice(0, 240) };
+  } catch { return null; }
+}
+
 /** A reminder sent by the push server (see server/): { enc, id, url, tag }; enc = the encrypted { title, body }. */
 async function onPush(event) {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = {}; }
+  if (d.hh && typeof d.hh === 'object') {
+    // Never an error and never a missing notification: iOS needs every push to show one.
+    const t = await decryptHousehold(d.hh);
+    const opts = { body: t ? t.body : 'Open Daily Tracker to see it', data: { url: appUrl(d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    if (d.tag) opts.tag = String(d.tag);
+    return self.registration.showNotification(t && t.title ? t.title : 'Household update', opts);
+  }
   // iOS requires every push to show a notification: when the text can't be read, a generic one (the app then re-sends its rules).
   let title = 'Reminder', body = 'Open Daily Tracker to see it';
   if (d.enc) {

@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import * as S from './sync.js';
 import * as HH from './household.js';
+import * as W from './watch.js';
 import { avatarEl } from './profiles.js';
 import { askPassword, busy as busyBtn, field } from './acctUi.js';
 import { copyText } from './invites.js';
@@ -146,6 +147,8 @@ function inHousehold(st) {
     const names = st.canSeeMineNames;
     out.push(section('Who can see your data', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced data: ${names.join(', ')}` : 'No one else can see your synced data right now.')));
   }
+  const watchBox = watchSection();
+  if (watchBox) out.push(watchBox);
   if (owner) {
     // Waiting to join
     if (st.waiting.length) {
@@ -177,6 +180,31 @@ function inHousehold(st) {
     h('button.btn.secondary.small', { type: 'button', id: 'hh-leave', onclick: () => leaveFlow(st, ownerCount) }, icon('logOut', { size: 16 }), 'Leave household'),
     owner ? h('button.btn.danger-ghost.small', { type: 'button', id: 'hh-delete', onclick: () => deleteFlow(st) }, 'Delete household') : null));
   return out;
+}
+
+// ---------- who watches you, and nudges (stage 4b) ----------
+let watchCache = null; // { at, data }
+/** "Who watches": the people who watch your items (members see who watches them), and the switch for nudges. Null without the 1.11.0 server. */
+function watchSection() {
+  if (!W.available()) return null;
+  const lines = h('div.hh-watchers', { id: 'hh-watchers' });
+  const sw = h('span.hh-nudge-switch');
+  const draw = (data) => {
+    lines.replaceChildren(...(data.watchers.length
+      ? data.watchers.map((w) => h('div.set-row.hh-watcher', { 'data-aid': w.accountId }, h('span.set-text', h('span.set-label', W.watcherLine(w)))))
+      : [h('p.set-desc.pad', { id: 'hh-nobody' }, 'No one is watching your items right now.')]));
+    sw.replaceChildren(h('button.switch', { type: 'button', role: 'switch', id: 'hh-nudge-switch', 'aria-checked': String(!data.muteNudges), 'aria-label': 'Let owners nudge me',
+      onclick: async () => {
+        const next = !(watchCache?.data.muteNudges);
+        try { const m = await W.setMuteNudges(next); watchCache = { at: Date.now(), data: { ...(watchCache?.data || { watchers: [] }), muteNudges: m } }; draw(watchCache.data); } catch (e) { toast(errText(e), { force: true }); }
+      } }, h('span.knob')));
+  };
+  if (watchCache) draw(watchCache.data); else lines.append(h('p.set-desc.pad', 'Checking who watches…'));
+  if (!watchCache || Date.now() - watchCache.at > 15000) {
+    W.whoWatches().then((data) => { watchCache = { at: Date.now(), data }; if (lines.isConnected) draw(data); }).catch(() => { if (!watchCache && lines.isConnected) lines.replaceChildren(h('p.set-desc.pad', 'Couldn’t check right now.')); });
+  }
+  return section('Who watches', lines,
+    h('div.set-row', h('span.set-text', h('span.set-label', 'Let owners nudge me'), h('span.set-desc', 'An owner can send you a gentle reminder. Turn this off to stop them.')), sw));
 }
 
 function expiryText(ms) {

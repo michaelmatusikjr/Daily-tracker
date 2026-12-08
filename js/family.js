@@ -104,6 +104,10 @@ export function canTick(e) {
   if (e.mode === 'everyone') return e.mine; // everyone: each person ticks their own
   return e.mine || m.role === 'owner';
 }
+// Stage 4b: js/watch.js tells the watchers when an item is completed (this module can't import it: it imports this one).
+const doneHooks = new Set();
+/** fn(entry) runs after an entry became complete on its day (checked off from Today, the Household tab or a menu). */
+export function onFamilyDone(fn) { doneHooks.add(fn); return () => doneHooks.delete(fn); }
 /** Set the completion count of an entry on its day (0 clears it). */
 export async function setCount(e, n) {
   const m = model();
@@ -115,6 +119,7 @@ export async function setCount(e, n) {
   else if (e.mode === 'anyone') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
+  if (n >= e.target && e.n < e.target) for (const fn of doneHooks) { try { fn(e); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }

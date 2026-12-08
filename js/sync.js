@@ -45,7 +45,10 @@ export const ACCT_HH_TRUST = 'acct/hh/trust';
 // Household tab choices (stage 4a; account-private): who is shown, and which items are hidden from the Household tab.
 export const ACCT_HH_SHOW = 'acct/hh/show';
 export const ACCT_HH_HIDDEN = 'acct/hh/hidden';
-const HH_PREFS = { show: ACCT_HH_SHOW, hidden: ACCT_HH_HIDDEN };
+// Stage 4b: the watch list (private; latest edit wins; mirrored to the server by js/watch.js).
+export const ACCT_HH_WATCHES = 'acct/hh/watches';
+const HH_PREFS = { show: ACCT_HH_SHOW, hidden: ACCT_HH_HIDDEN, watches: ACCT_HH_WATCHES };
+const HH_PREF_OF_KEY = Object.fromEntries(Object.entries(HH_PREFS).map(([n, k]) => [k, n]));
 // One profile per account (#151): a combine in progress on one of this account's devices (account-private).
 export const ACCT_COMBINE = 'acct/combine';
 
@@ -586,6 +589,7 @@ async function cycle() {
     if (result.appliedOther) { schedulePush(); reschedule(); }
     retryPendingDisplayName().catch(() => {});
     if (!keys.pEnc) ensurePrivateKeys(); // the account-private record keys, once the dataKey is on hand
+    if (!keys.notifyKey) ensureNotifyKeys(); // stage 4b: the own keyring's notify / watch keys
     if (!keys.priv) ensureKeyPair(); // households: the account key pair, once the dataKey is on hand (no wait, no UI)
     F.scheduleFilePass(0); // photos upload / download in the background, never blocking records
     return true;
@@ -989,11 +993,11 @@ async function decryptAll(my, token, keys, records, full) {
         if (!out.hhTrust || newer(rec.t, rec.dev, out.hhTrust.t, out.hhTrust.dev)) out.hhTrust = { v, t: rec.t, dev: rec.dev };
         continue;
       }
-      if (rec.k === ACCT_HH_SHOW || rec.k === ACCT_HH_HIDDEN) {
-        // Household tab choices (stage 4a): an array or null, latest edit wins.
+      if (HH_PREF_OF_KEY[rec.k]) {
+        // Household tab choices (stage 4a) and the watch list (stage 4b): an array or null, latest edit wins.
         const v = rec.v === undefined ? null : rec.v;
         if (v !== null && !Array.isArray(v)) { skipped++; continue; }
-        const name = rec.k === ACCT_HH_SHOW ? 'show' : 'hidden';
+        const name = HH_PREF_OF_KEY[rec.k];
         out.hhPrefs = out.hhPrefs || {};
         if (!out.hhPrefs[name] || newer(rec.t, rec.dev, out.hhPrefs[name].t, out.hhPrefs[name].dev)) out.hhPrefs[name] = { v, t: rec.t, dev: rec.dev };
         continue;
@@ -1196,15 +1200,16 @@ function applyHhPrefs(incoming) {
     patchState({ hhPrefs: { ...(s.hhPrefs || {}), [name]: { v: x.v, t: x.t, dev: x.dev } }, hhPrefsOut: outs });
   }
 }
-/** The Household tab choices: { show: [{aid,pid}] | null, hidden: [ref] | null } (null = never set). */
+/** The Household tab choices: { show: [{aid}] | null, hidden: [ref] | null, watches: [watch] | null } (null = never set). */
 export function getHhPrefs() {
   const p = readState().hhPrefs || {};
   const cap = (v, ok) => (Array.isArray(v) ? v.filter(ok).slice(0, 500) : null);
   const person = (x) => !!x && typeof x === 'object' && typeof x.aid === 'string' && x.aid.length > 0 && x.aid.length <= 80;
   const ref = (x) => typeof x === 'string' && x.length > 0 && x.length <= 300;
-  return { show: cap(p.show?.v, person), hidden: cap(p.hidden?.v, ref) };
+  const watch = (x) => !!x && typeof x === 'object' && typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 64 && (x.scope === 'item' || x.scope === 'person');
+  return { show: cap(p.show?.v, person), hidden: cap(p.hidden?.v, ref), watches: cap(p.watches?.v, watch) };
 }
-/** Edit one choice on this device (name 'show' | 'hidden'; v an array, or null to clear): pushed as a private record by the next cycle. */
+/** Edit one choice on this device (name 'show' | 'hidden' | 'watches'; v an array, or null to clear): pushed as a private record by the next cycle. */
 export function setHhPref(name, v) {
   if (!HH_PREFS[name]) return null;
   const s = readState();
@@ -1975,13 +1980,15 @@ async function serverGen() {
   const url = readState().serverUrl || serverUrl();
   if (apiGen && apiGen.url === url) return apiGen.v;
   const r = await api('GET', '/api/health', undefined, { url });
-  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1, hh: !!r && r.householdApi === 1, dn: !!r && r.displayNameApi === 1 };
+  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1, hh: !!r && r.householdApi === 1, dn: !!r && r.displayNameApi === 1, hw: !!r && r.householdWatchApi === 1 };
   return apiGen.v;
 }
 /** The account server has households (server 1.9.0, `householdApi: 1`); offline or an older server: false. */
 export async function householdApi() { try { await serverGen(); return !!apiGen?.hh; } catch { return false; } }
 /** The account server has display names (server 1.10.0, `displayNameApi: 1`); offline or an older server: false. */
 export async function displayNameApi() { try { await serverGen(); return !!apiGen?.dn; } catch { return false; } }
+/** The account server has Watch and Nudge (server 1.11.0, `householdWatchApi: 1`); offline or an older server: false. */
+export async function householdWatchApi() { try { await serverGen(); return !!apiGen?.hw; } catch { return false; } }
 /** As householdApi, but null when it can't be known right now (offline, a server error). */
 async function householdApiKnown() { try { await serverGen(); return !!apiGen?.hh; } catch { return null; } }
 
@@ -2022,6 +2029,25 @@ async function privateKeysOnce(given = null) {
   await C.saveKeys(k2);
   patchState({ full: true, privPulled: null });
   scheduleSync(0);
+}
+/** Devices with keys from before 1.43: the own keyring's epoch-0 notify / watch keys, once the dataKey is on hand (nothing to pull). */
+let nkBusy = null;
+export function ensureNotifyKeys(dk = null) {
+  if (!nkBusy) nkBusy = notifyKeysOnce(dk).catch((e) => { console.warn('Notify keys:', e?.message || e); }).finally(() => { nkBusy = null; });
+  return nkBusy;
+}
+async function notifyKeysOnce(given = null) {
+  const s = readState();
+  const keys = await getKeys();
+  if (!s.token || !keys || keys.notifyKey || keys.accountId !== s.accountId) return;
+  const dk = given && (await checkMatches(given, keys)) ? given : await keyOnHand().catch(() => null);
+  if (!dk) return; // waits for the next unlock
+  const nk = await C.epochKeys(await C.epochSecret0(dk));
+  const k2 = await getKeys();
+  if (!k2 || k2.notifyKey || k2.accountId !== keys.accountId || k2.check !== keys.check || readState().accountId !== keys.accountId) return;
+  k2.notifyKey = nk.notifyKey; k2.watchKey = nk.watchKey;
+  await C.saveKeys(k2);
+  changed();
 }
 async function keyPairOnce(given = null) {
   const s = readState();
@@ -2221,6 +2247,9 @@ async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = nul
   // before were passed over, so everything is pulled once more.
   const pk = await C.privateKeys(dataKey);
   rec.pEnc = pk.encKey; rec.pMac = pk.macKey;
+  // The own keyring's epoch-0 notify and watch keys (stage 4b: Watch tags and notification text), made from the same dataKey.
+  const nk = await C.epochKeys(await C.epochSecret0(dataKey));
+  rec.notifyKey = nk.notifyKey; rec.watchKey = nk.watchKey;
   if (prev && prev.accountId === accountId && !changedKey && !prev.pEnc) patchState({ full: true, privPulled: null });
   else if (!prev || prev.accountId !== accountId || changedKey || !prev.pEnc) patchState({ full: true, privPulled: null });
   if (changedKey) await keyChangeReset(accountId);
@@ -3706,7 +3735,7 @@ export async function gcReady() {
 // ---------- for households (js/household.js) ----------
 /** Internals household.js builds on (not for the UI). */
 export const hhInternals = {
-  api, authed, getKeys, keyOnHand, verifiedDataKey, deviceId, readState, patchState, changed, withLock,
+  api, authed, householdWatchApi, getKeys, keyOnHand, verifiedDataKey, deviceId, readState, patchState, changed, withLock,
   editTime: (prevT) => nextT([null, prevT || 0]), serverNow: () => Math.round(serverNow()), epochKeysOf, newer,
   applyRecords, emptyBase, ownerWritable, aborted: (e) => e instanceof Aborted, authKeyOf,
 };

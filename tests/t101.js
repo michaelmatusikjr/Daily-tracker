@@ -5,7 +5,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // with the Family tag), a member sees family items only, swipe and press-and-hold actions (check off / un-check under the
 // owner-write and family rules, Edit, Open <person>'s day, Hide / Show hidden), Choose people, hide and show syncing to a
 // second device of the same account (account-private records acct/hh/show and acct/hh/hidden, latest edit wins), and that
-// Mine no longer has the temporary Family group.
+// Mine no longer has the temporary Family group. (Stage 4b added Watch and Nudge to the menu: t103.)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -151,8 +151,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const fam = row(O.p, 'Take out trash').first();
   assert(/Family/.test(await fam.textContent()) && /hhmember/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 a family item has the Family tag, the person it is for and its status');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');
-  const watch = await O.p.locator('li.hh-row').first().textContent();
-  assert(!/Watch|Nudge/.test(watch) && !/Watch|Nudge/.test(await text(O.p)), 'D3 no Watch or Nudge yet (stage 4b)');
+  assert(!/Watch|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103)');
 
   // ===== A member sees family items only =====
   await showTab(M.p, 'Household');
@@ -167,7 +166,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   // ===== Swipe and press-and-hold (owner) =====
   await hold(O.p, rowSel('Late task'));
   const oi = await menuItems(O.p);
-  assert(oi.join('|') === ['Check off', 'Edit', 'Open hhmember’s day', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on another person\'s item: ' + oi.join('|'));
+  assert(oi.join('|') === ['Check off', 'Edit', 'Open hhmember’s day', 'Watch: notify me when done / past due', 'Watch hhmember', 'Nudge hhmember', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on another person\'s item: ' + oi.join('|'));
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await swipe(O.p, rowSel('Late task'), -100);
   const under = await O.p.locator('.swipe-under.side-left .sw-btn').allInnerTexts();

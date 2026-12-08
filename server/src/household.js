@@ -12,6 +12,7 @@
 import { b64urlDecode, b64urlEncode } from './b64.js';
 import { HttpError, json, readObject, rateLimit, randomId, timingSafeEqual } from './util.js';
 import { authSession, requireKeyAuth, strongConfirm, b64Exact } from './account.js';
+import { watchRoute } from './watch.js';
 
 export const HH_LIMITS = {
   maxAccounts: 12,                   // accounts per household
@@ -112,12 +113,12 @@ export const ENT = (K, W) => `(CASE
     OR EXISTS (SELECT 1 FROM household_members eo JOIN household_members et ON et.household_id = eo.household_id
                WHERE eo.account_id = ${W} AND eo.role = 'owner' AND et.account_id = ${K}) END)`;
 /** The current epoch of keyring K. */
-const CUR = (K) => `(CASE
+export const CUR = (K) => `(CASE
   WHEN substr(${K}, 1, 3) = 'hk:' THEN (SELECT hk_epoch FROM households WHERE id = substr(${K}, 4))
   WHEN substr(${K}, 1, 3) = 'ok:' THEN (SELECT ok_epoch FROM households WHERE id = substr(${K}, 4))
   ELSE (SELECT epoch FROM accounts WHERE id = ${K}) END)`;
 /** W holds (K, E): a grant to W, or its own keyring's epoch 0 (derived from its dataKey). */
-const HOLDS = (K, E, W) => `(EXISTS (SELECT 1 FROM key_grants hg WHERE hg.keyring = ${K} AND hg.epoch = ${E} AND hg.grantee = ${W}) OR (${K} = ${W} AND ${E} = 0))`;
+export const HOLDS = (K, E, W) => `(EXISTS (SELECT 1 FROM key_grants hg WHERE hg.keyring = ${K} AND hg.epoch = ${E} AND hg.grantee = ${W}) OR (${K} = ${W} AND ${E} = 0))`;
 /** A grant made at an invite's acceptance (the person's keyring → the inviter), kept until the invite is settled. */
 const PENDING = (G) => `EXISTS (SELECT 1 FROM household_invites pi WHERE pi.state = 'accepted' AND pi.account_id = ${G}.keyring AND pi.created_by = ${G}.grantee)`;
 /** Delete grants (of the keyrings in json ?1, or of every keyring when ?1 is NULL) whose grantee is no longer entitled. */
@@ -390,6 +391,7 @@ function deleteHouseholdStatements(env, hh, members) {
     env.DB.prepare('DELETE FROM hh_spaces WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_invites WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM key_grants WHERE keyring IN (?1, ?2)').bind(`hk:${hh.id}`, `ok:${hh.id}`),
+    env.DB.prepare('DELETE FROM watches WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_members WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM households WHERE id = ?1').bind(hh.id),
     ...dueStatements(env, due),
@@ -409,6 +411,8 @@ export async function accountDeleteStatements(env, aid, { deleteHousehold = fals
     env.DB.prepare('DELETE FROM account_keys WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM key_grants WHERE keyring = ?1 OR grantee = ?1').bind(aid),
     env.DB.prepare("DELETE FROM household_invites WHERE (created_by = ?1 AND state IN ('open', 'accepted')) OR account_id = ?1").bind(aid),
+    env.DB.prepare('DELETE FROM watches WHERE watcher = ?1 OR keyring = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM watch_done WHERE watcher = ?1').bind(aid),
   ];
   if (!m) return { guard: [abortIf(env, 'EXISTS (SELECT 1 FROM household_members WHERE account_id = ?1)', aid)], stmts: tail };
   const hh = await householdRow(env, m.household_id);
@@ -467,6 +471,8 @@ export async function householdRoute(request, env, now, path, ip) {
   const read = () => rateLimit(env, 'hhr:' + aid, H.rate.read, now);
   const keysRate = () => rateLimit(env, 'hkey:' + aid, H.rate.keys, now);
   const myKey = () => env.DB.prepare('SELECT pub, wrapped_priv FROM account_keys WHERE account_id = ?1').bind(aid).first();
+  // Stage 4b (server 1.11.0): Watch, events, Nudge (server/src/watch.js).
+  if (/^\/api\/household\/(watches|watched|watchers|events|nudge|nudge\/mute|device)$/.test(path)) return watchRoute({ request, env, now, path, ip, account, ok });
   /** The caller's membership as an owner (403 NOT_IN_HOUSEHOLD otherwise). */
   const asOwner = async () => {
     const m = await membershipOf(env, aid);

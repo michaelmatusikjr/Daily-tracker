@@ -1,0 +1,470 @@
+// Households stage 4b (server 1.11.0, migration 0009): Watch matching on opaque tags, entitlement, events, past-due pushes
+// scheduled with recur.js, Nudge (owners only, rate limits, mute), who watches, cascades and purge. A fake push service
+// decrypts every push (it holds the devices' keys), so the payloads the service worker would get are checked here.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { Miniflare } from 'miniflare';
+import { b64urlEncode } from '../src/b64.js';
+import { addDays, dow } from '../src/recur.js';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push');
+const ece = require(require.resolve('http_ece', { paths: [require.resolve('web-push')] }));
+
+const ORIGIN = 'https://app.example.org';
+const REGISTER_KEY = 'test-register-key-0123456789';
+const vapid = webpush.generateVAPIDKeys();
+const split = (sql) => sql.replace(/--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
+const SCHEMA = split(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+const MIG9 = split(readFileSync(new URL('../migrations/0009_household_watch.sql', import.meta.url), 'utf8'));
+let mf, db, pushStatus = 201;
+const pushed = [];
+const receivers = new Map();
+let ipN = 0;
+const freshIp = () => `43.${(ipN >> 8) & 255}.${ipN & 255}.${(ipN++ % 250) + 1}`;
+
+before(async () => {
+  mf = new Miniflare({
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    scriptPath: new URL('../src/index.js', import.meta.url).pathname, compatibilityDate: '2026-07-01',
+    d1Databases: ['DB'],
+    bindings: { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: ORIGIN, REGISTER_KEY, MAX_ACCOUNTS: '200', MAX_HOUSEHOLDS: '100', MAX_DEVICES: '500' },
+    outboundService: async (req) => {
+      const body = Buffer.from(await req.arrayBuffer());
+      const r = receivers.get(req.url);
+      const payload = r ? JSON.parse(ece.decrypt(body, { version: 'aes128gcm', privateKey: r.ua, authSecret: r.auth }).toString()) : null;
+      pushed.push({ url: req.url, who: r?.who, payload });
+      return new Response(null, { status: pushStatus });
+    },
+  });
+  db = await mf.getD1Database('DB');
+  for (const s of SCHEMA) await db.prepare(s).run();
+});
+after(async () => { await mf?.dispose(); });
+
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const rnd = (n) => b64u(crypto.randomBytes(n));
+const pub = () => b64u(Buffer.concat([Buffer.from([4]), crypto.randomBytes(64)]));
+const wrapped = () => rnd(157);
+const tagOf = () => rnd(32);
+const id22 = () => rnd(16);
+const encOf = () => rnd(60);
+
+const keyAuthOf = new Map();
+const needsKeyAuth = (method, path) => method === 'POST' && /^\/api\/household(\/(invites|invites\/[^/]+\/(accept|confirm)|members\/[^/]+\/role|leave|rotate|grants))?$/.test(path);
+async function call(method, path, { body, token, headers = {}, ip } = {}) {
+  if (token && body && typeof body === 'object' && !('keyAuth' in body) && keyAuthOf.has(token) && needsKeyAuth(method, path)) body = { ...body, keyAuth: keyAuthOf.get(token) };
+  const r = await mf.dispatchFetch('https://push.local' + path, {
+    method, headers: { Origin: ORIGIN, 'CF-Connecting-IP': ip || freshIp(), 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: r.status, body: await r.json() };
+}
+let userN = 0;
+async function account() {
+  const u = { username: `wt${++userN}`, authKey: rnd(32), wrappedPw: rnd(60), pwSalt: rnd(32), keyAuth: rnd(32), deviceName: 'iPhone' };
+  const r = await call('POST', '/api/account/create', { body: u, headers: { 'X-Register-Key': REGISTER_KEY } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const a = { ...u, id: r.body.accountId, token: r.body.token, pub: pub() };
+  keyAuthOf.set(a.token, a.keyAuth);
+  assert.equal((await call('POST', '/api/household/keys', { token: a.token, body: { pub: a.pub, wrappedPriv: rnd(150), keyAuth: a.keyAuth } })).status, 200);
+  return a;
+}
+async function createHousehold(a) {
+  const id = rnd(16);
+  const r = await call('POST', '/api/household', { token: a.token, body: { id, grants: [{ keyring: `hk:${id}`, epoch: 0, grantee: a.id, wrapped: wrapped() }, { keyring: `ok:${id}`, epoch: 0, grantee: a.id, wrapped: wrapped() }] } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body.household;
+}
+const hhOf = async (a) => (await call('GET', '/api/household', { token: a.token })).body.household;
+async function join(owner, p, role = 'member') {
+  const token = crypto.randomBytes(32);
+  const tokenHash = b64u(crypto.createHash('sha256').update(token).digest());
+  const iv = await call('POST', '/api/household/invites', { token: owner.token, body: { role, name: 'Sam', tokenHash } });
+  assert.equal(iv.status, 201, JSON.stringify(iv.body));
+  const acc = await call('POST', `/api/household/invites/${iv.body.id}/accept`, { token: p.token, body: { token: b64u(token), mac: rnd(32), grants: [{ keyring: p.id, epoch: 0, grantee: owner.id, wrapped: wrapped() }] } });
+  assert.equal(acc.status, 200, JSON.stringify(acc.body));
+  const hh = await hhOf(owner);
+  const grants = [{ keyring: `hk:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() }];
+  if (role === 'owner') grants.push({ keyring: `ok:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() });
+  assert.equal((await call('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: owner.token, body: { grants } })).status, 200);
+}
+/** A device with notifications for the account; its pushes are decrypted by the fake push service. */
+async function device(a, name = 'phone') {
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${a.username}-${name}-${rnd(4)}`;
+  receivers.set(endpoint, { ua, auth, who: a.id });
+  const r = await call('POST', '/api/register', { token: a.token, body: { subscription: { endpoint, keys: { p256dh: b64u(ua.getPublicKey()), auth: b64u(auth) } } } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return endpoint;
+}
+const pushesTo = (a, since = 0) => pushed.slice(since).filter((p) => p.who === a.id);
+/** A household: owner O, owner O2, member M, member M2; each owner / member has a device. */
+async function family() {
+  const O = await account(), O2 = await account(), M = await account(), M2 = await account();
+  await createHousehold(O);
+  await join(O, O2, 'owner'); await join(O, M); await join(O, M2);
+  // The second owner holds the other accounts' keyrings too (in the app: grant repair by the first owner).
+  for (const kr of [O.id, M.id, M2.id]) await db.prepare("INSERT OR IGNORE INTO key_grants (keyring, epoch, grantee, sender, wrapped, created_at) VALUES (?1, 0, ?2, ?3, ?4, 1)").bind(kr, O2.id, O.id, wrapped()).run();
+  for (const a of [O, O2, M, M2]) await device(a);
+  const hh = await hhOf(O);
+  return { O, O2, M, M2, hid: hh.id, hk: `hk:${hh.id}` };
+}
+const watch = (id, keyring, extra = {}) => ({ id, keyring, epoch: 0, tag: tagOf(), scope: 'item', kinds: ['done'], ...extra });
+const putWtz = (a, watches, tz = 'UTC') => call('PUT', '/api/household/watches', { token: a.token, body: { tz, watches } });
+const dayKey = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
+const event = (keyring, tags, extra = {}) => ({ keyring, epoch: 0, tags, date: dayKey(), id: id22(), enc: encOf(), ...extra });
+const postEv = (a, events) => call('POST', '/api/household/events', { token: a.token, body: { events } });
+const putW = putWtz;
+/** A time zone in which it is about 12:00 now, so a time an hour ahead (plus grace) never crosses midnight whatever time the test runs. */
+function zone(now = Date.now()) {
+  const H = 12 - new Date(now).getUTCHours();
+  return { H, TZ: H === 0 ? 'UTC' : `Etc/GMT${H > 0 ? '-' : '+'}${Math.abs(H)}`, today: new Date(now + H * 3600000).toISOString().slice(0, 10), at: (ms) => new Date(ms + H * 3600000).toISOString().slice(11, 16) };
+}
+const cron = async (time) => (await mf.getWorker()).scheduled({ scheduledTime: new Date(time), cron: '* * * * *' });
+
+test('health advertises householdWatchApi; migration 0009 is repeatable and creates the tables', async () => {
+  assert.equal((await call('GET', '/api/health')).body.householdWatchApi, 1);
+  for (const s of MIG9) await db.prepare(s).run();
+  for (const s of MIG9) await db.prepare(s).run();
+  const t = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('watches', 'watch_done')").all()).results.map((r) => r.name).sort();
+  assert.deepEqual(t, ['watch_done', 'watches']);
+});
+
+test('PUT watches: needs a household, strict formats, entitlement (own, hk, owners: members\' accounts), full replace', async () => {
+  const f = await family();
+  const lone = await account();
+  assert.equal((await putW(lone, [])).status, 403, 'not in a household');
+  assert.equal((await call('PUT', '/api/household/watches', { body: { tz: 'UTC', watches: [] } })).status, 401);
+  const bad = async (w, why, tz = 'UTC') => assert.equal((await putW(f.O, [w], tz)).status, 400, why);
+  assert.equal((await putW(f.O, [watch('a', f.M.id)])).status, 200);
+  await bad(watch('a b', f.M.id), 'bad id');
+  await bad(watch('a', 'nope'), 'bad keyring');
+  await bad(watch('a', f.M.id, { tag: 'short' }), 'bad tag');
+  await bad(watch('a', f.M.id, { epoch: -1 }), 'bad epoch');
+  await bad(watch('a', f.M.id, { kinds: [] }), 'no kinds');
+  await bad(watch('a', f.M.id, { kinds: ['done', 'done'] }), 'duplicate kinds');
+  await bad(watch('a', f.M.id, { kinds: ['bored'] }), 'unknown kind');
+  await bad(watch('a', f.M.id, { scope: 'family' }), 'bad scope');
+  await bad(watch('a', f.M.id, { kinds: ['pastdue'] }), 'past due needs rule and enc');
+  await bad(watch('a', f.M.id, { kinds: ['pastdue'], rule: { time: '25:00', recur: { type: 'daily', start: dayKey() } }, enc: encOf() }), 'bad time');
+  await bad(watch('a', f.M.id, { kinds: ['pastdue'], rule: { time: '10:00', recur: { type: 'none' } }, enc: encOf() }), 'one-off without date');
+  await bad(watch('a', f.M.id, { kinds: ['pastdue'], rule: { time: '10:00', graceMin: 241, recur: { type: 'daily', start: dayKey() } }, enc: encOf() }), 'grace too long');
+  await bad(watch('a', f.M.id, { kinds: ['pastdue'], rule: { time: '10:00', recur: { type: 'yearly', start: dayKey() } }, enc: encOf() }), 'bad recur');
+  await bad(watch('a', f.M.id, { scope: 'person', kinds: ['pastdue'], rule: { time: '10:00', recur: { type: 'daily', start: dayKey() } }, enc: encOf() }), 'a person watch is done only');
+  await bad(watch('a', f.M.id, { enc: encOf() }), 'enc on a done-only watch');
+  await bad(watch('a', f.M.id), 'bad tz', 'Mars/Olympus');
+  assert.equal((await call('PUT', '/api/household/watches', { token: f.O.token, body: { tz: 'UTC', watches: Array.from({ length: 201 }, (_, i) => watch('w' + i, f.M.id)) } })).status, 400, 'at most 200');
+  assert.equal((await putW(f.O, [watch('a', f.M.id), watch('a', f.M.id)])).status, 400, 'duplicate ids');
+
+  // Entitlement: owners read every member's account keyring and hk; members only their own account keyring and hk.
+  assert.equal((await putW(f.O, [watch('a', f.M.id), watch('b', f.hk), watch('c', f.O.id), watch('d', f.O2.id)])).status, 200);
+  assert.equal((await putW(f.M, [watch('a', f.M.id), watch('b', f.hk)])).status, 200);
+  for (const [who, kr, why] of [[f.M, f.M2.id, "another member's account"], [f.M, f.O.id, "an owner's account"], [f.M, `ok:${f.hid}`, 'the owner key'], [f.O, `ok:${f.hid}x`, 'a made-up keyring']]) {
+    const r = await putW(who, [watch('x', kr)]);
+    assert.ok(r.status === 403 || r.status === 400, why + ' → ' + r.status);
+  }
+  const r = await putW(f.M, [watch('good', f.M.id), watch('evil', f.M2.id)]);
+  assert.equal(r.status, 403); assert.equal(r.body.code, 'NOT_ENTITLED'); assert.deepEqual(r.body.ids, ['evil']);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(f.M.id).first()).n, 2, 'a refused PUT changed nothing');
+  // An epoch the server doesn't have yet, or one the watcher doesn't hold.
+  const fut = await putW(f.O, [watch('e', f.M.id, { epoch: 3 })]);
+  assert.equal(fut.status, 403);
+  await db.prepare('DELETE FROM key_grants WHERE keyring = ?1 AND grantee = ?2').bind(f.M.id, f.O2.id).run();
+  assert.equal((await putW(f.O2, [watch('f', f.M.id)])).status, 403, 'the watcher holds no grant of that keyring');
+  // Full replace.
+  assert.equal((await putW(f.O, [watch('only', f.M.id)])).status, 200);
+  assert.deepEqual((await db.prepare('SELECT id FROM watches WHERE watcher = ?1').bind(f.O.id).all()).results.map((x) => x.id), ['only']);
+  assert.equal((await putW(f.O, [])).status, 200);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(f.O.id).first()).n, 0);
+});
+
+test('events: only entitled tags match; the sender never gets it; once per item and day; person watch every time; payload is ciphertext', async () => {
+  const f = await family();
+  const itemTag = tagOf(), personTag = tagOf(), otherTag = tagOf();
+  assert.equal((await putW(f.O, [watch('i', f.M.id, { tag: itemTag }), watch('p', f.M.id, { tag: personTag, scope: 'person' })])).status, 200);
+  assert.equal((await putW(f.O2, [watch('i2', f.M.id, { tag: otherTag })])).status, 200);
+  assert.equal((await putW(f.M2, [watch('m2', f.hk, { tag: tagOf() })])).status, 200);
+
+  // GET watched: the completing device learns which tags are watched (never its own account's watches).
+  const w = await call('GET', `/api/household/watched?keyring=${f.M.id}`, { token: f.M.token });
+  assert.equal(w.status, 200);
+  assert.deepEqual(w.body.tags.sort(), [itemTag, personTag, otherTag].sort());
+  assert.equal(w.body.epoch, 0);
+  assert.equal((await call('GET', `/api/household/watched?keyring=${f.M.id}`, { token: f.M2.token })).status, 403, "a member can't read another member's keyring");
+  const own = await call('GET', `/api/household/watched?keyring=${f.O.id}`, { token: f.O.token });
+  assert.deepEqual(own.body.tags, [], 'own watches are not listed');
+
+  const ev = event(f.M.id, [itemTag, personTag]);
+  const before = pushed.length;
+  let r = await postEv(f.M, [ev]);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.watchers, 1);
+  const got = pushesTo(f.O, before);
+  assert.equal(got.length, 1, 'the owner who watches the item and the person gets ONE push');
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: ev.id, enc: ev.enc }, url: './#today', tag: `hh:${ev.id}` });
+  assert.equal(pushesTo(f.O2, before).length, 0, 'a different tag: no push');
+  assert.equal(pushesTo(f.M, before).length, 0, 'never the sender');
+  assert.equal(pushesTo(f.M2, before).length, 0);
+  // Same item, same day: not again. The person watch still notifies for every completion.
+  const b2 = pushed.length;
+  r = await postEv(f.M, [event(f.M.id, [itemTag, personTag])]);
+  assert.equal(pushesTo(f.O, b2).length, 1, 'the person watch still fires (a different item would)');
+  const b3 = pushed.length;
+  await postEv(f.M, [event(f.M.id, [itemTag])]);
+  assert.equal(pushesTo(f.O, b3).length, 0, 'the same item twice in a day: once');
+  // Another day notifies again.
+  const b4 = pushed.length;
+  await postEv(f.M, [event(f.M.id, [itemTag], { date: addDays(dayKey(), -1) })]);
+  assert.equal(pushesTo(f.O, b4).length, 1);
+  // An owner checking the item on M's behalf is the sender: O2 (watching otherTag) is told, O (the sender) is not.
+  const b5 = pushed.length;
+  await postEv(f.O, [event(f.M.id, [itemTag, otherTag], { date: addDays(dayKey(), 1) })]);
+  assert.equal(pushesTo(f.O, b5).length, 0);
+  assert.equal(pushesTo(f.O2, b5).length, 1);
+  // Family items (hk keyring) and the sender's rules.
+  const hkTag = tagOf();
+  await putW(f.O, [watch('fam', f.hk, { tag: hkTag })]);
+  const b6 = pushed.length;
+  assert.equal((await postEv(f.M, [event(f.hk, [hkTag])])).status, 200);
+  assert.equal(pushesTo(f.O, b6).length, 1);
+  // Not entitled / wrong epoch / bad shapes.
+  assert.equal((await postEv(f.M, [event(f.M2.id, [itemTag])])).status, 403, 'a member cannot post for another member');
+  const ep = await postEv(f.M, [event(f.M.id, [itemTag], { epoch: 1 })]);
+  assert.equal(ep.status, 409); assert.equal(ep.body.code, 'EPOCH'); assert.equal(ep.body.epoch, 0);
+  for (const [x, why] of [[{ tags: [] }, 'no tags'], [{ tags: [tagOf(), tagOf(), tagOf()] }, 'three tags'], [{ tags: ['x'] }, 'bad tag'], [{ date: '2020-01-01' }, 'old date'], [{ date: 'nope' }, 'bad date'], [{ id: 'x' }, 'bad id'], [{ enc: 'x' }, 'bad enc']]) {
+    assert.equal((await postEv(f.M, [event(f.M.id, [itemTag], x)])).status, 400, why);
+  }
+  assert.equal((await postEv(f.M, [])).status, 400);
+  assert.equal((await postEv(await account(), [event(f.M.id, [itemTag])])).status, 403, 'not in a household');
+  // The server stored tags only: nothing in the tables looks like an item name.
+  const rows = JSON.stringify((await db.prepare('SELECT * FROM watches').all()).results);
+  assert.ok(!/Homework|title|body/.test(rows));
+});
+
+test('events: a watcher who left the household (or lost the keyring) is not notified; their watches are purged', async () => {
+  const f = await family();
+  const tag = tagOf();
+  await putW(f.O2, [watch('w', f.M.id, { tag })]);
+  await db.prepare('DELETE FROM household_members WHERE account_id = ?1').bind(f.O2.id).run(); // removed (the rotation side is tested in household.test.mjs)
+  const b = pushed.length;
+  await postEv(f.M, [event(f.M.id, [tag])]);
+  assert.equal(pushesTo(f.O2, b).length, 0);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(f.O2.id).first()).n, 1);
+  await cron(Date.UTC(2031, 0, 1, 3, 0, 0)); // the daily purge (03:00 UTC)
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(f.O2.id).first()).n, 0, 'purged');
+});
+
+test('past due: scheduled with recur.js, sent at due + grace, not when done, never twice, never late, advances', async () => {
+  const f = await family();
+  const now = Date.now();
+  const { H, TZ, today, at } = zone(now);
+  const putW = (a, watches) => putWtz(a, watches, TZ);
+  const due = Math.ceil((now + 3600000) / 60000) * 60000;        // a whole minute, an hour from now
+  const rule = (extra = {}) => ({ time: at(due), graceMin: 10, recur: { type: 'none' }, date: today, ...extra });
+  // A one-off due in an hour is sent at due + 10 min.
+  const encA = encOf();
+  assert.equal((await putW(f.O, [watch('pd', f.M.id, { kinds: ['done', 'pastdue'], rule: rule(), enc: encA })])).status, 200);
+  let row = await db.prepare('SELECT * FROM watches WHERE watcher = ?1 AND id = ?2').bind(f.O.id, 'pd').first();
+  assert.equal(row.next_at, due + 10 * 60000);
+  assert.equal(row.next_date, today);
+  const b0 = pushed.length;
+  await cron(due + 9 * 60000);
+  assert.equal(pushesTo(f.O, b0).length, 0, 'not before due + grace');
+  await cron(due + 10 * 60000 + 20000);
+  let got = pushesTo(f.O, b0);
+  assert.equal(got.length, 1);
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: 'pd', enc: encA }, url: './#today', tag: `hh:pd:pd:${today}` });
+  const b1 = pushed.length;
+  await cron(due + 11 * 60000);
+  assert.equal(pushesTo(f.O, b1).length, 0, 'never twice');
+  row = await db.prepare('SELECT * FROM watches WHERE watcher = ?1 AND id = ?2').bind(f.O.id, 'pd').first();
+  assert.equal(row.next_at, null, 'a one-off is finished');
+  // The same watch sent again with PUT (the app re-sends its list): the sent marker keeps it from firing again.
+  assert.equal((await putW(f.O, [watch('pd', f.M.id, { kinds: ['done', 'pastdue'], rule: rule(), enc: encA })])).status, 200);
+  row = await db.prepare('SELECT * FROM watches WHERE watcher = ?1 AND id = ?2').bind(f.O.id, 'pd').first();
+  assert.equal(row.next_at, null);
+
+  // A past-due-only watch (the expansion of a person watch) is cancelled by the completion but sends no "done" push.
+  const tag0 = tagOf();
+  await putW(f.O2, [watch('only-pd', f.M.id, { tag: tag0, kinds: ['pastdue'], rule: rule(), enc: encA })]);
+  const bq = pushed.length;
+  await postEv(f.M, [event(f.M.id, [tag0])]);
+  assert.equal(pushesTo(f.O2, bq).length, 0, 'no done push for a past-due-only watch');
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM watch_done WHERE watcher = ?1 AND watch_id = 'only-pd' AND kind = 'done'").bind(f.O2.id).first()).n, 1);
+  await cron(due + 10 * 60000 + 20000);
+  assert.equal(pushesTo(f.O2, bq).length, 0, 'and no past-due push either');
+
+  // Marked done by an event before it is due: no past-due push.
+  const tag = tagOf();
+  await putW(f.O, [watch('pd2', f.M.id, { tag, kinds: ['done', 'pastdue'], rule: rule(), enc: encA })]);
+  const b2 = pushed.length;
+  await postEv(f.M, [event(f.M.id, [tag])]);
+  assert.equal(pushesTo(f.O, b2).length, 1, 'the done push');
+  const b3 = pushed.length;
+  await cron(due + 10 * 60000 + 20000);
+  assert.equal(pushesTo(f.O, b3).length, 0, 'done: no past-due push');
+  assert.equal((await db.prepare('SELECT next_at FROM watches WHERE watcher = ?1 AND id = ?2').bind(f.O.id, 'pd2').first()).next_at, null);
+
+  // Missed by more than 15 minutes (the cron wasn't running): skipped, never sent late.
+  await putW(f.O, [watch('late', f.M.id, { kinds: ['pastdue'], rule: rule(), enc: encA })]);
+  const b4 = pushed.length;
+  await cron(due + 10 * 60000 + 16 * 60000);
+  assert.equal(pushesTo(f.O, b4).length, 0);
+
+  // Recurrence (the same rules as reminders): weekly on a weekday two days ahead → next_date, and it advances after sending.
+  const later = addDays(today, 2);
+  await putW(f.O, [watch('wk', f.hk, { kinds: ['pastdue'], rule: { time: '09:00', graceMin: 0, recur: { type: 'weekly', start: today, days: [dow(later)] } }, enc: encA })]);
+  row = await db.prepare('SELECT * FROM watches WHERE watcher = ?1 AND id = ?2').bind(f.O.id, 'wk').first();
+  assert.equal(row.next_date, later);
+  const fire = Date.UTC(+later.slice(0, 4), +later.slice(5, 7) - 1, +later.slice(8, 10), 9, 0, 30) - H * 3600000;
+  const b5 = pushed.length;
+  await cron(fire);
+  assert.equal(pushesTo(f.O, b5).length, 1);
+  row = await db.prepare('SELECT * FROM watches WHERE watcher = ?1 AND id = ?2').bind(f.O.id, 'wk').first();
+  assert.equal(row.next_date, addDays(later, 7));
+  // Interval rules and grace past midnight (capped at 23:59).
+  await putW(f.O, [watch('iv', f.hk, { kinds: ['pastdue'], rule: { time: '23:50', graceMin: 60, recur: { type: 'interval', start: today, interval: 3 } }, enc: encA })]);
+  row = await db.prepare('SELECT * FROM watches WHERE watcher = ?1 AND id = ?2').bind(f.O.id, 'iv').first();
+  assert.equal(JSON.parse(row.rule).fireTime, '23:59');
+  assert.ok(row.next_date === today || row.next_date === addDays(today, 3));
+
+  // A watcher who can't read the keyring any more: the watch is dropped, nothing sent.
+  const gone = f.O2;
+  await putW(gone, [watch('g', f.M.id, { kinds: ['pastdue'], rule: rule(), enc: encA })]);
+  await db.prepare('DELETE FROM household_members WHERE account_id = ?1').bind(gone.id).run();
+  const b6 = pushed.length;
+  await cron(due + 10 * 60000 + 20000);
+  assert.equal(pushesTo(gone, b6).length, 0);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(gone.id).first()).n, 0);
+});
+
+test('past due: a gone device (410) is deleted and the others still get it', async () => {
+  const f = await family();
+  const dead = await device(f.O, 'dead');
+  const now = Date.now();
+  const due = Math.ceil((now + 3600000) / 60000) * 60000;
+  const z = zone(now);
+  await putWtz(f.O, [watch('dd', f.M.id, { kinds: ['pastdue'], rule: { time: z.at(due), graceMin: 0, recur: { type: 'none' }, date: z.today }, enc: encOf() })], z.TZ);
+  const orig = pushStatus;
+  const before = pushed.length;
+  pushStatus = 410;
+  await cron(due + 20000);
+  pushStatus = orig;
+  assert.ok(pushed.slice(before).some((p) => p.url === dead));
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM devices WHERE endpoint = ?1').bind(dead).first()).n, 0, 'gone device deleted');
+});
+
+test('nudge: owners only, formats, epoch, delivered count, 3/h per pair, 20/day per recipient, mute (409, uncounted)', async () => {
+  const f = await family();
+  const nudge = (a, to, extra = {}) => call('POST', '/api/household/nudge', { token: a.token, body: { to, epoch: 0, id: id22(), enc: encOf(), ...extra } });
+  assert.equal((await nudge(f.M, f.M2.id)).body.code, 'NOT_OWNER', 'a member cannot nudge');
+  assert.equal((await nudge(await account(), f.M.id)).status, 403, 'not in a household');
+  assert.equal((await nudge(f.O, f.O.id)).status, 400, 'not yourself');
+  assert.equal((await nudge(f.O, 'x')).status, 400);
+  assert.equal((await nudge(f.O, f.M.id, { enc: 'x' })).status, 400);
+  assert.equal((await nudge(f.O, f.M.id, { id: 'x' })).status, 400);
+  assert.equal((await nudge(f.O, id22())).status, 404, 'not in this household');
+  assert.equal((await nudge(f.O, (await account()).id)).status, 404, 'someone else\'s account');
+  const ep = await nudge(f.O, f.M.id, { epoch: 2 });
+  assert.equal(ep.status, 409); assert.equal(ep.body.code, 'EPOCH');
+  // Delivered: the recipient's devices get the payload under THEIR keyring.
+  const e1 = encOf(), id1 = id22();
+  const b = pushed.length;
+  let r = await nudge(f.O, f.M.id, { enc: e1, id: id1 });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.delivered, 1);
+  const got = pushesTo(f.M, b);
+  assert.equal(got.length, 1);
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1 }, url: './#today', tag: `nudge:${f.M.id}` });
+  assert.equal(pushesTo(f.O, b).length, 0);
+  // Per pair: 3 per hour; another owner has their own count.
+  assert.equal((await nudge(f.O, f.M.id)).status, 200);
+  assert.equal((await nudge(f.O, f.M.id)).status, 200);
+  const lim = await nudge(f.O, f.M.id);
+  assert.equal(lim.status, 429); assert.equal(lim.body.code, 'NUDGE_LIMIT');
+  assert.equal((await nudge(f.O2, f.M.id)).status, 200, 'another sender is counted separately');
+  assert.equal((await nudge(f.O, f.M2.id)).status, 200, 'another recipient is counted separately');
+  // 20 per day per recipient (all senders together).
+  const win = Math.floor(Date.now() / 86400000);
+  await db.prepare('INSERT INTO rate (key, win, count) VALUES (?1, ?2, 20) ON CONFLICT(key) DO UPDATE SET count = 20, win = ?2').bind(`d:nudgeto:${f.M2.id}`, win).run();
+  assert.equal((await nudge(f.O2, f.M2.id)).status, 429);
+  // Mute: only members of a household; the recipient turns nudges off → 409 MUTED, nothing counted, nothing sent.
+  assert.equal((await call('POST', '/api/household/nudge/mute', { token: (await account()).token, body: { mute: true } })).status, 403);
+  assert.equal((await call('POST', '/api/household/nudge/mute', { token: f.M.token, body: { mute: 'yes' } })).status, 400);
+  assert.equal((await call('POST', '/api/household/nudge/mute', { token: f.M.token, body: { mute: true } })).body.muteNudges, true);
+  const cnt = async () => (await db.prepare('SELECT count FROM rate WHERE key = ?1').bind(`nudge:${f.O2.id}:${f.M.id}`).first())?.count;
+  const c0 = await cnt();
+  const b2 = pushed.length;
+  const muted = await nudge(f.O2, f.M.id);
+  assert.equal(muted.status, 409); assert.equal(muted.body.code, 'MUTED');
+  assert.equal(await cnt(), c0, 'a muted nudge is not counted');
+  assert.equal(pushesTo(f.M, b2).length, 0);
+  assert.equal((await call('GET', '/api/household/watchers', { token: f.M.token })).body.muteNudges, true);
+  await call('POST', '/api/household/nudge/mute', { token: f.M.token, body: { mute: false } });
+  assert.equal((await nudge(f.O2, f.M.id)).status, 200);
+  // A person with no device that accepts notifications: delivered 0 (and the limits still count).
+  const lonely = await account();
+  await join(f.O, lonely);
+  const z = await nudge(f.O, lonely.id);
+  assert.equal(z.status, 200); assert.equal(z.body.delivered, 0);
+});
+
+test('a register-key device is tied to the account with its own token; a wrong token or a stranger changes nothing', async () => {
+  const f = await family();
+  // A device made with the register key (as the server owner's own phone) belongs to no account.
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const endpoint = `https://fcm.googleapis.com/fcm/send/rk-${rnd(4)}`;
+  receivers.set(endpoint, { ua, auth, who: f.M.id });
+  const reg = await call('POST', '/api/register', { headers: { 'X-Register-Key': REGISTER_KEY }, body: { subscription: { endpoint, keys: { p256dh: b64u(ua.getPublicKey()), auth: b64u(auth) } } } });
+  assert.equal(reg.status, 201);
+  const acct = async () => (await db.prepare('SELECT account_id FROM devices WHERE id = ?1').bind(reg.body.deviceId).first()).account_id;
+  assert.equal(await acct(), null);
+  assert.equal((await call('POST', '/api/household/device', { token: f.M.token, body: { deviceId: reg.body.deviceId, token: rnd(32) } })).status, 403, 'wrong device token');
+  assert.equal((await call('POST', '/api/household/device', { token: f.M.token, body: { deviceId: 'x', token: reg.body.token } })).status, 400);
+  assert.equal((await call('POST', '/api/household/device', { token: f.M.token, body: { deviceId: reg.body.deviceId, token: reg.body.token } })).status, 200);
+  assert.equal(await acct(), f.M.id);
+  const b = pushed.length;
+  await putW(f.M2, [watch('hk', f.hk, { tag: 'T'.repeat(43) })]);
+  const r = await postEv(f.O, [event(f.hk, ['T'.repeat(43)])]);
+  assert.equal(r.status, 200);
+  assert.equal(pushesTo(f.M2, b).length, 1, 'sanity: the account\'s other devices are unaffected');
+});
+
+test('who watches: members see the names and counts (never tags), owners and non-watchers see their own', async () => {
+  const f = await family();
+  await putW(f.O, [watch('a', f.M.id), watch('b', f.M.id), watch('c', f.M.id, { scope: 'person', tag: tagOf() })]);
+  await putW(f.O2, [watch('d', f.M.id)]);
+  await putW(f.M2, [watch('e', f.hk)]);
+  const r = await call('GET', '/api/household/watchers', { token: f.M.token });
+  assert.equal(r.status, 200);
+  const by = Object.fromEntries(r.body.watchers.map((x) => [x.accountId, x]));
+  assert.deepEqual([by[f.O.id].items, by[f.O.id].person], [2, true]);
+  assert.deepEqual([by[f.O2.id].items, by[f.O2.id].person], [1, false]);
+  assert.equal(by[f.M2.id], undefined, 'watching family items is not watching M');
+  assert.ok(by[f.O.id].username);
+  assert.ok(!JSON.stringify(r.body).includes('tag'));
+  assert.deepEqual((await call('GET', '/api/household/watchers', { token: f.M2.token })).body.watchers, []);
+  assert.equal((await call('GET', '/api/household/watchers', { token: (await account()).token })).status, 403);
+  // Someone who can no longer read the keyring isn't listed.
+  await db.prepare('DELETE FROM household_members WHERE account_id = ?1').bind(f.O2.id).run();
+  assert.ok(!(await call('GET', '/api/household/watchers', { token: f.M.token })).body.watchers.some((x) => x.accountId === f.O2.id));
+});
+
+test('account delete removes the account\'s watches and the watches on its keyring; watch_done is purged after 3 days', async () => {
+  const f = await family();
+  await putW(f.O, [watch('a', f.M2.id)]);
+  await putW(f.M2, [watch('b', f.hk)]);
+  const del = await call('DELETE', '/api/account', { token: f.M2.token, body: { authKey: f.M2.authKey } });
+  assert.ok(del.status === 200, JSON.stringify(del.body));
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1 OR keyring = ?1').bind(f.M2.id).first()).n, 0);
+  await db.prepare("INSERT INTO watch_done (watcher, watch_id, date, kind, at) VALUES ('x', 'old', '2020-01-01', 'done', ?1), ('x', 'new', '2020-01-02', 'done', ?2)").bind(Date.now() - 4 * 86400000, Date.now()).run();
+  await db.prepare("INSERT INTO watches (watcher, id, household_id, keyring, epoch, tag, scope, kinds, created_at) VALUES ('x', 'new', 'h', ?1, 0, 't', 'item', '[\"done\"]', 1)").bind(f.hk).run();
+  await cron(Date.UTC(2031, 0, 2, 3, 0, 0));
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM watch_done WHERE watch_id = 'old'").first()).n, 0);
+});

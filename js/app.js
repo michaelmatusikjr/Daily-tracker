@@ -44,6 +44,7 @@ import { reconcileDeviceProfiles, reconcileFailed } from './account.js';
 import { takeDisplayNameRefusal } from './sync.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced } from './sync.js';
 import { updateProfile, getExternal, normalizeProfileName } from './store.js';
+import { initWatch } from './watch.js';
 import { refreshWeather } from './weather.js';
 import { mergedId } from './combine.js';
 import { finalTarget, getRetired } from './store.js';
@@ -570,6 +571,7 @@ function init() {
   registerSW();
   initPush();
   initSync();
+  initWatch(); // households stage 4b: Watch / done notifications / the service worker's keys
   // A signed-in, unswitched account gets its Security update once per start; requests to approve a new device (#138).
   setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
   if (accountsAvailable()) initApprovals();

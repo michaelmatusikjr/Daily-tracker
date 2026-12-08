@@ -76,3 +76,14 @@ export async function encryptJson(rec, ruleId, obj) {
   out.set(iv); out.set(ct, 12);
   return rec.kid + b64url(out);
 }
+
+// ---------- household notification keys (stage 4b; SYNC.md › Stage 4b as built) ----------
+// A household push ({ hh: { kr, e, id, enc } }: a watched item done / past due, a nudge) is encrypted under the notifyKey of
+// the keyring `kr` at epoch `e`. The page keeps those keys (non-extractable CryptoKeys, structured-cloned) in this same
+// database under `hh` = { "<keyring>|<epoch>": CryptoKey }, so the service worker can read them (sw.js has its own copy of the
+// reading side). They are replaced whole on every update, and emptied when the account signs out.
+const HH_ID = 'hh';
+/** Replace the stored map (`null` / empty clears it). */
+export const setHouseholdKeys = (map) => idb('readwrite', (s) => (map && Object.keys(map).length ? s.put(map, HH_ID) : s.delete(HH_ID)));
+/** The stored map's names ("<keyring>|<epoch>"), for a cheap "did anything change" check (tests too). */
+export const householdKeyNames = async () => Object.keys((await idb('readonly', (s) => s.get(HH_ID))) || {}).sort();

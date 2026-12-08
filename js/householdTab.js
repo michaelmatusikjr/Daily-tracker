@@ -9,6 +9,7 @@ import { getState, getActiveProfile, getExternal, hashOf } from './store.js';
 import { ctx } from './ctx.js';
 import * as HH from './household.js';
 import * as F from './family.js';
+import * as W from './watch.js';
 import { familyTag, doneAvatars, personAvatar } from './assignUi.js';
 import { makeSwipeable } from './rowSwipe.js';
 import { attachMenu, showMenu } from './itemMenu.js';
@@ -184,6 +185,7 @@ export async function setRowDone(r, value) {
   }
   const ok = await HH.editProfileData(r.aid, r.pid, (data) => (r.kind === 'task' ? setTaskDoneIn(data, r.id, r.k, value) : setHabitDoneIn(data, r.id, r.k, value)));
   if (!ok) { toast('That couldn’t be saved. Sync once and try again.', { force: true }); return false; }
+  if (value && !r.done) W.itemDone({ keyring: r.aid, ref: `${r.pid}/${r.kind}/${r.id}`, person: true, name: r.personName, title: r.title }); // the watchers (stage 4b)
   await load(true);
   ctx.rerender();
   return true;
@@ -212,12 +214,44 @@ async function editRow(r) {
 }
 const isOwner = () => F.model()?.role === 'owner';
 
+// ---------- Watch and Nudge (stage 4b; js/watch.js) ----------
+async function watchAction(fn, onText, offText) {
+  try { const r = await fn(); toast(r === 'on' ? onText + W.onNote() : offText, { force: true }); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
+  ctx.rerender();
+}
+async function nudgeAction(aid, name) {
+  try {
+    const { delivered } = await W.nudge(aid, name);
+    toast(delivered ? `Nudged ${name}` : `${name} hasn’t turned on notifications, so the nudge didn’t arrive.`, { force: true });
+  } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
+}
+/** Menu entries: Watch this item, Watch <person> (someone else's rows), Nudge <person> (owners). */
+function watchItems(r) {
+  if (!W.available() || r.planned) return [];
+  const t = W.targetOfRow(r);
+  if (!t) return [];
+  const out = [];
+  const mine = t.aid && F.model()?.me === t.aid;
+  if (!mine) {
+    const on = !!W.itemWatch(t.ref);
+    out.push({ label: on ? 'Stop watching this' : 'Watch: notify me when done / past due', icon: 'bell', run: () => watchAction(() => W.toggleItem(r), 'Watching. You’ll be told when it’s done or past due.', 'No longer watching this.') });
+  }
+  if (t.personal && t.aid && !mine) {
+    const name = t.person || r.personName || 'them';
+    const on = !!W.personWatch(t.aid);
+    out.push({ label: on ? `Stop watching ${name}` : `Watch ${name}`, icon: 'eye', run: () => watchAction(() => W.togglePerson(t.aid, name), `Watching ${name}. You’ll be told when they finish something or a timed item is past due.`, `No longer watching ${name}.`) });
+    if (isOwner()) out.push({ label: `Nudge ${name}`, icon: 'bell', run: () => nudgeAction(t.aid, name) });
+  }
+  return out;
+}
+
 /** The press-and-hold menu of a row. */
 function rowMenu(r, ui) {
   const items = [];
   if (r.can) items.push({ label: r.done ? 'Mark not done' : 'Check off', icon: r.done ? 'undo' : 'check', run: () => setRowDone(r, !r.done) });
   if (isOwner()) items.push({ label: 'Edit', icon: 'edit', run: () => editRow(r) });
   if (r.kind !== 'family' && !r.me) items.push({ label: `Open ${r.personName}’s day`, icon: 'user', run: () => openDay(r) });
+  items.push(...watchItems(r));
   items.push(r.hidden ? { label: 'Show in my Household tab', icon: 'eye', run: () => setHidden(r.ref, false) } : { label: 'Hide from my Household tab', icon: 'eyeOff', run: () => setHidden(r.ref, true) });
   if (ui.hiddenCount && !ui.showHidden) items.push({ label: 'Show hidden items', icon: 'eye', run: () => { ctx.ui.hhShowHidden = true; ctx.rerender(); } });
   return { title: r.title, items };
@@ -248,6 +282,8 @@ function rowEl(r, ui) {
   }
   if (r.time) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
   if (r.hidden) meta.push(h('span.meta.hh-hidden-tag', 'Hidden'));
+  const wt = W.available() ? W.targetOfRow(r) : null;
+  if (wt && (W.itemWatch(wt.ref) || (wt.personal && wt.aid && W.personWatch(wt.aid)))) meta.push(h('span.meta.hh-watch-tag', { 'aria-label': 'Watching' }, icon('bell', { size: 13 }), 'Watching'));
   const lead = r.kind === 'family' ? whoStack(r.people) : h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(r.person, 30));
   const main = h('button.task-main', { type: 'button', 'aria-label': `${r.title}, ${name}, ${STATUS_TEXT[r.status]}. Actions`, onclick: () => { const m = rowMenu(r, ui); showMenu(m.title, m.items, { mode: 'touch' }); } },
     h('span.task-title-row', h('span.task-title', r.title)),

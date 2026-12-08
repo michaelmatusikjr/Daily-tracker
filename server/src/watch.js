@@ -1,0 +1,365 @@
+// Households stage 4b (SYNC.md › Households › Stage 4, "Stage 4b as built"; server 1.11.0, migration 0009): Watch an item or a
+// whole person, "done" and "past due" notifications, and Nudge. The server matches on opaque TAGS only (HMAC under a key the
+// household holds) and forwards ciphertext: it never sees item names, titles or notification text.
+//
+//   PUT  /api/household/watches   { tz, watches: [{ id, keyring, epoch, tag, scope?, kinds, rule?, enc? }] }  full replace, ≤ 200
+//   GET  /api/household/watched?keyring=<id>   → { epoch, tags }   tags of other people's watches on that keyring (the caller must hold it)
+//   POST /api/household/events    { events: [{ keyring, epoch, tags[1..2], date, id, enc }] }   → { watchers, delivered }
+//   POST /api/household/nudge     { to, epoch, id, enc }   (owners only)  → { delivered }
+//   POST /api/household/nudge/mute { mute }   → { ok, muteNudges }
+//   POST /api/household/device    { deviceId, token }   → { ok }   ties this push device to the session's account (devices made with the
+//                                  register key have no account; household pushes go to the account's devices)
+//   GET  /api/household/watchers  → { watchers: [{ accountId, username, displayName, items, person }], muteNudges }
+//
+// Cron: `watchCron` sends the past-due pushes (at due time + grace, unless that date was marked done by an event).
+import { b64Exact } from './account.js';
+import { HttpError, readObject, rateLimit, rateBump, sha256Hex, timingSafeEqual } from './util.js';
+import { isDateKey, isValidTimeZone, nextFire, wallTime, addDays } from './recur.js';
+import { importVapidKeys, sendPush } from './webpush.js';
+import { ENT, CUR, HOLDS, keyringOf, membershipOf } from './household.js';
+
+export const WATCH_LIMITS = {
+  maxWatches: 200,
+  body: 256 * 1024,
+  smallBody: 16 * 1024,
+  maxEnc: 2048,                 // base64url characters of one encrypted text (iv + AES-GCM of { title, body })
+  maxDates: 400,
+  maxGraceMin: 240,
+  defaultGraceMin: 15,
+  maxEvents: 10,                // per request
+  lateWindowMs: 15 * 60000,     // past-due pushes more than 15 min late are skipped, never sent late (as for reminders)
+  newWatchGraceMs: 60000,
+  doneKeepMs: 3 * 86400000,     // watch_done rows are purged after 3 days
+  cronBatch: 200,
+  concurrency: 6,
+  rate: { watches: 120, events: 600 },       // per hour, per account
+  nudge: { perPair: 3, perRecipientDay: 20 },
+};
+const L = WATCH_LIMITS;
+const bad = (m, extra) => new HttpError(400, m, extra);
+const coded = (status, message, code, extra = {}) => new HttpError(status, message, { code, ...extra });
+const NOT_IN = () => coded(403, 'Not in this household', 'NOT_IN_HOUSEHOLD');
+const ID64 = /^[A-Za-z0-9_-]{1,64}$/;
+const ID22 = /^[A-Za-z0-9_-]{22}$/;
+const KINDS = ['done', 'pastdue'];
+const RECUR_TYPES = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'interval'];
+const encOf = (v, name) => {
+  if (typeof v !== 'string' || v.length < 24 || v.length > L.maxEnc || !/^[A-Za-z0-9_-]+$/.test(v)) throw bad(`${name} must be base64url text (24–${L.maxEnc} characters)`);
+  return v;
+};
+const dateList = (v, name) => {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > L.maxDates || !v.every(isDateKey)) throw bad(`${name} must be a list of up to ${L.maxDates} YYYY-MM-DD dates`);
+  return [...new Set(v)].sort();
+};
+
+/** The past-due rule (same shape as a reminder rule, plus graceMin) → cleaned { time, graceMin, recur, date, exceptions, skipDates, until, fireTime }. */
+export function validateWatchRule(r, name = 'rule') {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) throw bad(`${name} must be an object`);
+  if (typeof r.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)) throw bad(`${name}.time must be HH:MM`);
+  const graceMin = r.graceMin === undefined ? L.defaultGraceMin : r.graceMin;
+  if (!Number.isInteger(graceMin) || graceMin < 0 || graceMin > L.maxGraceMin) throw bad(`${name}.graceMin must be 0–${L.maxGraceMin}`);
+  const rc = r.recur || { type: 'none' };
+  if (!rc || typeof rc !== 'object' || !RECUR_TYPES.includes(rc.type)) throw bad(`${name}.recur.type is invalid`);
+  const recur = { type: rc.type };
+  let date = null;
+  if (rc.type === 'none') {
+    if (!isDateKey(r.date)) throw bad(`${name}.date (YYYY-MM-DD) is required for one-off rules`);
+    date = r.date;
+  } else {
+    if (!isDateKey(rc.start)) throw bad(`${name}.recur.start must be YYYY-MM-DD`);
+    recur.start = rc.start;
+    if (rc.type === 'weekly') {
+      const days = rc.days ?? [];
+      if (!Array.isArray(days) || days.length > 7 || !days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) throw bad(`${name}.recur.days must be weekday numbers 0–6`);
+      recur.days = [...new Set(days)].sort();
+    }
+    if (rc.type === 'interval') {
+      if (!Number.isInteger(rc.interval) || rc.interval < 1 || rc.interval > 366) throw bad(`${name}.recur.interval must be 1–366`);
+      recur.interval = rc.interval;
+    }
+  }
+  if (r.until !== undefined && r.until !== null && !isDateKey(r.until)) throw bad(`${name}.until must be YYYY-MM-DD`);
+  // The push goes out at due time + grace, capped at 23:59 (a rule never crosses midnight).
+  const [hh, mm] = r.time.split(':').map(Number);
+  const m = Math.min(hh * 60 + mm + graceMin, 1439);
+  const fireTime = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return { time: r.time, graceMin, fireTime, recur, date, exceptions: dateList(r.exceptions, `${name}.exceptions`), skipDates: dateList(r.skipDates, `${name}.skipDates`), until: r.until || null };
+}
+/** A stored rule (+ tz) as nextFire() wants it: fires at fireTime on the occurrence's own date. */
+const schedRule = (def) => ({ time: def.fireTime, offsetDays: 0, recur: def.recur, date: def.date, exceptions: def.exceptions, skipDates: def.skipDates, until: def.until });
+
+export function validateWatches(body) {
+  if (!isValidTimeZone(body.tz)) throw bad('tz must be an IANA time zone');
+  if (!Array.isArray(body.watches) || body.watches.length > L.maxWatches) throw bad(`watches must be a list of at most ${L.maxWatches}`);
+  const seen = new Set();
+  const list = body.watches.map((w, i) => {
+    const name = `watches[${i}]`;
+    if (!w || typeof w !== 'object' || Array.isArray(w)) throw bad(`${name} must be an object`);
+    if (typeof w.id !== 'string' || !ID64.test(w.id)) throw bad(`${name}.id is invalid`);
+    if (seen.has(w.id)) throw bad(`${name}: duplicate id`);
+    seen.add(w.id);
+    const keyring = keyringOf(w.keyring).kr;
+    if (!Number.isSafeInteger(w.epoch) || w.epoch < 0) throw bad(`${name}.epoch is invalid`);
+    const tag = b64Exact(w.tag, 32, `${name}.tag`);
+    const scope = w.scope === undefined ? 'item' : w.scope;
+    if (scope !== 'item' && scope !== 'person') throw bad(`${name}.scope must be item or person`);
+    if (!Array.isArray(w.kinds) || !w.kinds.length || w.kinds.length > 2 || !w.kinds.every((k) => KINDS.includes(k)) || new Set(w.kinds).size !== w.kinds.length) throw bad(`${name}.kinds is invalid`);
+    const kinds = KINDS.filter((k) => w.kinds.includes(k));
+    let rule = null, enc = null;
+    if (kinds.includes('pastdue')) {
+      if (scope === 'person') throw bad(`${name}: a person watch is for done only`);
+      rule = validateWatchRule(w.rule, `${name}.rule`);
+      enc = encOf(w.enc, `${name}.enc`);
+    } else if ((w.rule !== undefined && w.rule !== null) || (w.enc !== undefined && w.enc !== null)) throw bad(`${name}: rule and enc are for past-due watches only`);
+    return { id: w.id, keyring, epoch: w.epoch, tag, scope, kinds, rule, enc };
+  });
+  return { tz: body.tz, watches: list };
+}
+
+// ---------- push helpers ----------
+async function vapidOf(env) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return null;
+  try { return { vapid: await importVapidKeys(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY), subject: env.VAPID_SUBJECT || 'mailto:admin@example.invalid' }; } catch { return null; }
+}
+const goneDelete = (env, id) => [
+  env.DB.prepare('DELETE FROM rules WHERE device_id = ?1').bind(id),
+  env.DB.prepare('DELETE FROM fired WHERE device_id = ?1').bind(id),
+  env.DB.prepare('DELETE FROM devices WHERE id = ?1').bind(id),
+];
+/**
+ * Send `jobs` = [{ dev: { id, endpoint, p256dh, auth }, payload }] with a small worker pool. → { ok, failed, gone: [device ids] }.
+ * A failed send is not retried (a notification is time-bound); a gone device (404 / 410) is deleted by the caller.
+ */
+async function sendAll(env, jobs, { fetchImpl = fetch } = {}) {
+  const out = { ok: 0, failed: 0, gone: new Set() };
+  if (!jobs.length) return out;
+  const v = await vapidOf(env);
+  if (!v) { out.failed = jobs.length; return out; }
+  const authCache = new Map();
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const j = jobs[next++];
+      if (out.gone.has(j.dev.id)) continue;
+      try {
+        const res = await sendPush({ endpoint: j.dev.endpoint, p256dh: j.dev.p256dh, auth: j.dev.auth }, j.payload, { vapid: v.vapid, subject: v.subject, authCache, fetchImpl });
+        if (res.gone) out.gone.add(j.dev.id); else if (res.ok) out.ok++; else out.failed++;
+      } catch (e) { out.failed++; console.error('household push failed', e?.message); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(L.concurrency, jobs.length) }, worker));
+  return out;
+}
+async function devicesOf(env, accountIds) {
+  if (!accountIds.length) return new Map();
+  const rows = (await env.DB.prepare('SELECT id, account_id, endpoint, p256dh, auth FROM devices WHERE account_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(accountIds)).all()).results;
+  const m = new Map();
+  for (const r of rows) (m.get(r.account_id) || m.set(r.account_id, []).get(r.account_id)).push(r);
+  return m;
+}
+const householdPayload = (kr, e, id, enc, tag) => ({ hh: { kr, e, id, enc }, url: './#today', tag });
+
+// ---------- routes ----------
+/** /api/household/{watches,watched,watchers,events,nudge,nudge/mute}; the caller is authenticated by householdRoute. */
+export async function watchRoute({ request, env, now, path, ip, account, ok, fetchImpl }) {
+  const M = request.method;
+  const aid = account.id;
+  const read = () => rateLimit(env, 'hhr:' + aid, 1200, now);
+
+  if (path === '/api/household/watches' && M === 'PUT') {
+    await rateLimit(env, 'hw:' + aid, L.rate.watches, now);
+    const m = await membershipOf(env, aid);
+    if (!m) throw NOT_IN();
+    const { tz, watches } = validateWatches(await readObject(request, L.body));
+    // The watcher must be entitled to each keyring and hold its epoch (and the epoch can't be in the future).
+    if (watches.length) {
+      const rows = (await env.DB.prepare(
+        `SELECT id FROM (SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.k') AS k, json_extract(value, '$.e') AS e FROM json_each(?1))
+          WHERE NOT COALESCE(${ENT('k', '?2')} AND ${HOLDS('k', 'e', '?2')} AND e <= ${CUR('k')}, 0)`,
+      ).bind(JSON.stringify(watches.map((w) => ({ id: w.id, k: w.keyring, e: w.epoch }))), aid).all()).results;
+      if (rows.length) throw coded(403, 'You can only watch what you can read', 'NOT_ENTITLED', { ids: rows.map((r) => r.id) });
+    }
+    const old = (await env.DB.prepare('SELECT id, created_at FROM watches WHERE watcher = ?1').bind(aid).all()).results;
+    const known = new Map(old.map((r) => [r.id, r.created_at]));
+    const doneRows = (await env.DB.prepare('SELECT watch_id, date FROM watch_done WHERE watcher = ?1').bind(aid).all()).results;
+    const doneBy = new Map();
+    for (const r of doneRows) (doneBy.get(r.watch_id) || doneBy.set(r.watch_id, new Set()).get(r.watch_id)).add(r.date);
+    const stmts = [env.DB.prepare('DELETE FROM watches WHERE watcher = ?1').bind(aid)];
+    for (const w of watches) {
+      let nextAt = null, nextDate = null;
+      const def = w.rule ? { ...w.rule, tz } : null;
+      if (def) {
+        const from = known.has(w.id) ? now - L.lateWindowMs : now - L.newWatchGraceMs;
+        const nx = nextFire(schedRule(def), tz, from, { fired: doneBy.get(w.id) || null });
+        if (nx) { nextAt = nx.at; nextDate = nx.date; }
+      }
+      stmts.push(env.DB.prepare(
+        'INSERT INTO watches (watcher, id, household_id, keyring, epoch, tag, scope, kinds, rule, enc, next_at, next_date, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)',
+      ).bind(aid, w.id, m.household_id, w.keyring, w.epoch, w.tag, w.scope, JSON.stringify(w.kinds), def ? JSON.stringify(def) : null, w.enc, nextAt, nextDate, known.get(w.id) ?? now));
+    }
+    await env.DB.batch(stmts);
+    return ok({ ok: true, count: watches.length });
+  }
+
+  if (path === '/api/household/watched' && M === 'GET') {
+    await read();
+    const kr = keyringOf(new URL(request.url).searchParams.get('keyring')).kr;
+    const row = await env.DB.prepare(`SELECT ${ENT('?1', '?2')} AS ent, ${CUR('?1')} AS cur`).bind(kr, aid).first();
+    if (!row?.ent || row.cur === null) throw NOT_IN();
+    const tags = (await env.DB.prepare(
+      `SELECT DISTINCT tag FROM watches w WHERE w.keyring = ?1 AND w.watcher != ?2 AND ${ENT('w.keyring', 'w.watcher')} LIMIT 1000`,
+    ).bind(kr, aid).all()).results.map((r) => r.tag);
+    return ok({ epoch: row.cur, tags });
+  }
+
+  if (path === '/api/household/watchers' && M === 'GET') {
+    await read();
+    const m = await membershipOf(env, aid);
+    if (!m) throw NOT_IN();
+    const rows = (await env.DB.prepare(
+      `SELECT w.watcher AS aid, a.username, a.display_name, SUM(CASE WHEN w.scope = 'item' THEN 1 ELSE 0 END) AS items, MAX(CASE WHEN w.scope = 'person' THEN 1 ELSE 0 END) AS person
+         FROM watches w JOIN accounts a ON a.id = w.watcher
+        WHERE w.keyring = ?1 AND w.watcher != ?1 AND ${ENT('w.keyring', 'w.watcher')} GROUP BY w.watcher ORDER BY a.username`,
+    ).bind(aid).all()).results;
+    const me = await env.DB.prepare('SELECT mute_nudges FROM household_members WHERE account_id = ?1').bind(aid).first();
+    return ok({ watchers: rows.map((r) => ({ accountId: r.aid, username: r.username, displayName: r.display_name || null, items: r.items || 0, person: !!r.person })), muteNudges: !!me?.mute_nudges });
+  }
+
+  if (path === '/api/household/events' && M === 'POST') {
+    await rateLimit(env, 'hev:' + aid, L.rate.events, now);
+    const m = await membershipOf(env, aid);
+    if (!m) throw NOT_IN();
+    const b = await readObject(request, L.smallBody * 4);
+    if (!Array.isArray(b.events) || !b.events.length || b.events.length > L.maxEvents) throw bad(`events must be a list of 1–${L.maxEvents}`);
+    const today = wallTime(now, 'UTC').key;
+    const events = b.events.map((e, i) => {
+      const name = `events[${i}]`;
+      if (!e || typeof e !== 'object') throw bad(`${name} must be an object`);
+      const keyring = keyringOf(e.keyring).kr;
+      if (!Number.isSafeInteger(e.epoch) || e.epoch < 0) throw bad(`${name}.epoch is invalid`);
+      if (!Array.isArray(e.tags) || e.tags.length < 1 || e.tags.length > 2) throw bad(`${name}.tags must be 1 or 2 tags`);
+      const tags = [...new Set(e.tags.map((t, j) => b64Exact(t, 32, `${name}.tags[${j}]`)))];
+      if (!isDateKey(e.date) || e.date < addDays(today, -3) || e.date > addDays(today, 2)) throw bad(`${name}.date must be a recent YYYY-MM-DD date`);
+      if (typeof e.id !== 'string' || !ID22.test(e.id)) throw bad(`${name}.id is invalid`);
+      return { keyring, epoch: e.epoch, tags, date: e.date, id: e.id, itemTag: tags[0], enc: encOf(e.enc, `${name}.enc`) };
+    });
+    // The sender must be entitled to each keyring, at its current epoch.
+    for (const e of events) {
+      const row = await env.DB.prepare(`SELECT ${ENT('?1', '?2')} AS ent, ${CUR('?1')} AS cur`).bind(e.keyring, aid).first();
+      if (!row?.ent || row.cur === null) throw NOT_IN();
+      if (row.cur !== e.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: e.keyring, epoch: row.cur });
+    }
+    const notify = []; // { watcher, payload }
+    for (const e of events) {
+      const ws = (await env.DB.prepare(
+        `SELECT w.watcher, w.id, w.scope, w.kinds FROM watches w WHERE w.keyring = ?1 AND w.watcher != ?2
+            AND w.tag IN (SELECT value FROM json_each(?3)) AND ${ENT('w.keyring', 'w.watcher')}`,
+      ).bind(e.keyring, aid, JSON.stringify(e.tags)).all()).results;
+      const per = new Map(); // one push per watcher and event
+      for (const w of ws) {
+        let fresh = true;
+        if (w.scope === 'item') {
+          // The completion is recorded for every watch of the item (it cancels the past-due push); an item is notified once
+          // per date (un-check and check again the same day: no second note).
+          const r = await env.DB.prepare("INSERT OR IGNORE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, ?2, ?3, 'done', ?4)").bind(w.watcher, w.id, e.date, now).run();
+          fresh = !!r.meta.changes;
+        }
+        if (fresh && JSON.parse(w.kinds).includes('done')) per.set(w.watcher, true);
+      }
+      for (const watcher of per.keys()) notify.push({ watcher, payload: householdPayload(e.keyring, e.epoch, e.id, e.enc, `hh:${e.id}`) });
+    }
+    const devs = await devicesOf(env, [...new Set(notify.map((n) => n.watcher))]);
+    const jobs = [];
+    for (const n of notify) for (const d of devs.get(n.watcher) || []) jobs.push({ dev: d, payload: n.payload });
+    const res = await sendAll(env, jobs, { fetchImpl });
+    if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
+    return ok({ watchers: new Set(notify.map((n) => n.watcher)).size, delivered: res.ok });
+  }
+
+  if (path === '/api/household/nudge' && M === 'POST') {
+    const m = await membershipOf(env, aid);
+    if (!m || m.role !== 'owner') throw coded(403, 'Only owners can nudge', 'NOT_OWNER');
+    const b = await readObject(request, L.smallBody);
+    if (typeof b.to !== 'string' || !ID22.test(b.to)) throw bad('Invalid to');
+    if (!Number.isSafeInteger(b.epoch) || b.epoch < 0) throw bad('Invalid epoch');
+    if (typeof b.id !== 'string' || !ID22.test(b.id)) throw bad('Invalid id');
+    const enc = encOf(b.enc, 'enc');
+    if (b.to === aid) throw bad('You can’t nudge yourself');
+    const to = await env.DB.prepare(
+      `SELECT m.mute_nudges, a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.account_id = ?1 AND m.household_id = ?2`,
+    ).bind(b.to, m.household_id).first();
+    if (!to) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
+    if (to.epoch !== b.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: b.to, epoch: to.epoch });
+    if (to.mute_nudges) throw coded(409, 'This person has turned nudges off', 'MUTED');
+    // Limits count every accepted attempt (also when the person has no device with notifications).
+    if ((await rateBump(env, `nudge:${aid}:${b.to}`, now)) > L.nudge.perPair) throw coded(429, 'You nudged them a few times already – try again later', 'NUDGE_LIMIT');
+    if ((await rateBump(env, `d:nudgeto:${b.to}`, now)) > L.nudge.perRecipientDay) throw coded(429, 'They have been nudged enough for today', 'NUDGE_LIMIT');
+    const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
+    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `nudge:${b.to}`) })), { fetchImpl });
+    if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
+    return ok({ delivered: res.ok });
+  }
+
+  if (path === '/api/household/device' && M === 'POST') {
+    await rateLimit(env, 'hh:' + aid, 120, now);
+    const b = await readObject(request, L.smallBody);
+    if (typeof b.deviceId !== 'string' || !/^[A-Za-z0-9_-]{16,40}$/.test(b.deviceId) || typeof b.token !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(b.token)) throw bad('Invalid device');
+    const row = await env.DB.prepare('SELECT token_hash FROM devices WHERE id = ?1').bind(b.deviceId).first();
+    // The device's own token proves this is the caller's device (the session proves the account).
+    if (!row || !timingSafeEqual(row.token_hash, await sha256Hex(b.token))) throw new HttpError(403, 'Unknown device');
+    await env.DB.prepare('UPDATE devices SET account_id = ?2 WHERE id = ?1').bind(b.deviceId, aid).run();
+    return ok({ ok: true });
+  }
+
+  if (path === '/api/household/nudge/mute' && M === 'POST') {
+    await rateLimit(env, 'hh:' + aid, 120, now);
+    const b = await readObject(request, L.smallBody);
+    if (typeof b.mute !== 'boolean') throw bad('mute must be true or false');
+    const r = await env.DB.prepare('UPDATE household_members SET mute_nudges = ?2 WHERE account_id = ?1').bind(aid, b.mute ? 1 : 0).run();
+    if (!r.meta.changes) throw NOT_IN();
+    return ok({ ok: true, muteNudges: b.mute });
+  }
+  return null;
+}
+
+// ---------- cron: past-due pushes ----------
+/** Send the past-due notifications due in (now − 15 min, now], then move each watch's next_at on. */
+export async function watchCron(env, now, { fetchImpl = fetch } = {}) {
+  const stats = { sent: 0, failed: 0, skipped: 0 };
+  const due = (await env.DB.prepare(
+    `SELECT w.*, ${ENT('w.keyring', 'w.watcher')} AS ent,
+            EXISTS (SELECT 1 FROM watch_done d WHERE d.watcher = w.watcher AND d.watch_id = w.id AND d.date = w.next_date) AS done
+       FROM watches w WHERE w.next_at IS NOT NULL AND w.next_at <= ?1 ORDER BY w.next_at LIMIT ?2`,
+  ).bind(now, L.cronBatch).all()).results;
+  if (!due.length) return stats;
+  const send = due.filter((w) => w.ent && !w.done && w.next_at > now - L.lateWindowMs && w.enc);
+  stats.skipped = due.length - send.length;
+  const devs = await devicesOf(env, [...new Set(send.map((w) => w.watcher))]);
+  const jobs = [];
+  for (const w of send) for (const d of devs.get(w.watcher) || []) jobs.push({ dev: d, payload: householdPayload(w.keyring, w.epoch, w.id, w.enc, `hh:pd:${w.id}:${w.next_date}`) });
+  const res = await sendAll(env, jobs, { fetchImpl });
+  stats.sent = res.ok; stats.failed = res.failed;
+  const stmts = [];
+  for (const w of due) {
+    if (!w.ent) { stmts.push(env.DB.prepare('DELETE FROM watches WHERE watcher = ?1 AND id = ?2').bind(w.watcher, w.id)); continue; }
+    const def = JSON.parse(w.rule);
+    const nx = nextFire(schedRule(def), def.tz, Math.max(w.next_at, now - L.lateWindowMs), { fired: new Set([w.next_date]) });
+    stmts.push(
+      env.DB.prepare("INSERT OR REPLACE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, ?2, ?3, 'sent', ?4)").bind(w.watcher, w.id, w.next_date, w.next_at),
+      env.DB.prepare('UPDATE watches SET next_at = ?3, next_date = ?4 WHERE watcher = ?1 AND id = ?2').bind(w.watcher, w.id, nx ? nx.at : null, nx ? nx.date : null),
+    );
+  }
+  for (const id of res.gone) stmts.push(...goneDelete(env, id));
+  if (stmts.length) await env.DB.batch(stmts);
+  return stats;
+}
+
+/** Daily purge: watch_done after 3 days, and watches whose watcher can no longer read their keyring (left, removed, demoted). */
+export async function purgeWatches(env, now) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM watch_done WHERE at < ?1').bind(now - L.doneKeepMs),
+    env.DB.prepare(`DELETE FROM watches WHERE NOT ${ENT('watches.keyring', 'watches.watcher')}`),
+    env.DB.prepare('DELETE FROM watch_done WHERE NOT EXISTS (SELECT 1 FROM watches w WHERE w.watcher = watch_done.watcher AND w.id = watch_done.watch_id)'),
+  ]);
+}

@@ -10,6 +10,7 @@ import { linkRoute } from './link.js';
 import { invitesRoute } from './invites.js';
 import { filesRoute, purgeFiles } from './files.js';
 import { householdRoute, purgeHousehold } from './household.js';
+import { watchCron, purgeWatches } from './watch.js';
 import { importVapidKeys, sendPush } from './webpush.js';
 import { nextFire, isDateKey, isValidTimeZone, localToUTC, addDays } from './recur.js';
 
@@ -301,6 +302,8 @@ export async function health(env, now = Date.now()) {
     householdApi: 1,
     // 1: server 1.10.0's display name (POST /api/account/display-name). Without it the app hides the Name row.
     displayNameApi: 1,
+    // 1: server 1.11.0's Watch / events / Nudge (SYNC.md › Stage 4b as built). Without it the app hides Watch and Nudge.
+    householdWatchApi: 1,
   };
 }
 
@@ -380,6 +383,8 @@ async function cronRun(env, now, { fetchImpl = fetch } = {}) {
     for (const id of deadDevices) stmts.push(...deviceDeletes(env, id));
     if (stmts.length) await env.DB.batch(stmts);
   }
+  // Households (stage 4b): past-due notifications of watched items. Never allowed to stop the reminders above.
+  try { const w = await watchCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('watch cron failed', e?.message); }
   // Daily purge (once a day at 03:00 UTC).
   const d = new Date(now);
   if (d.getUTCHours() === 3 && d.getUTCMinutes() === 0) { await purge(env, now); stats.purged = true; }
@@ -403,6 +408,7 @@ export async function purge(env, now = Date.now()) {
   await purgeAccounts(env, now); // expired challenges, sessions unused for 400 days
   await purgeFiles(env, now); // photo uploads abandoned for a day
   try { await purgeHousehold(env, now); } catch (e) { console.error('household purge failed', e?.message); } // old invites, unusable grants
+  try { await purgeWatches(env, now); } catch (e) { console.error('watch purge failed', e?.message); } // watch_done after 3 days, watches nobody may read
 }
 
 export default {

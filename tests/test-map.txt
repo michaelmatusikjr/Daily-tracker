@@ -47,7 +47,10 @@ js/pwa.js js/icons.js: t1 t58 nullcheck
 js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62
 
 # Family items (#149 stage 3)
-js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js: t101 t99 t96 t97 t3 t54
+js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js: t101 t99 t96 t97 t3 t54 t103
+
+# Household Watch, notifications, Nudge (#149 stage 4b)
+js/watch.js js/pushKey.js: t103 t101 t17 t17-sw t96 t97 t54
 
 # One profile per account (#151)
 js/combine.js: t100 t10 t39 t54 t62 t67 t92 t97 nullcheck
