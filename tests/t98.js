@@ -85,12 +85,16 @@ const refresh = (p) => H(p, `return H.refresh();`);
 
   // ===== A: Settings › Account: the Name row =====
   assert((await H(M.p, `return S.displayNameApi();`)) === true, 'A0 the server advertises displayNameApi');
-  await go(M.p, '#settings/account/signin');
+  await go(M.p, '#settings/account');
   await M.p.waitForSelector('#acct-name-btn', { timeout: 10000 }).catch(() => {});
   assert(await M.p.locator('#acct-name-btn').count() === 1 && /Not set/.test(await text(M.p, '#acct-name')) && /Add/.test(await text(M.p, '#acct-name-btn')), 'A1 Name row: "Not set · Add"');
-  const order = await M.p.evaluate(() => { const a = document.querySelector('#acct-name'), b = document.querySelector('#acct-username'); return !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)); });
-  assert(order, 'A2 the Name row is above the Username row');
-  assert(await text(M.p, '#acct-username') === 'hhmember', 'A3 the Username row stays');
+  const order = await M.p.evaluate(() => { const a = document.querySelector('#acct-shown'), b = document.querySelector('#acct-name'), c = document.querySelector('#acct-signin-row'); return !!(a && b && c && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && (b.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)); });
+  assert(order, 'A2 the Name row is on the main Account page, under the summary, above Ways to sign in (1.39.1)');
+  await go(M.p, '#settings/account/signin');
+  await M.p.waitForSelector('#acct-username', { timeout: 10000 });
+  assert(await text(M.p, '#acct-username') === 'hhmember' && await M.p.locator('#acct-name-btn').count() === 0, 'A3 Ways to sign in keeps the Username row, no Name row');
+  await go(M.p, '#settings/account');
+  await M.p.waitForSelector('#acct-name-btn', { timeout: 10000 });
   await M.p.click('#acct-name-btn');
   await waitDlg(M.p, /household members see this name.*@hhmember.*still sign in with your username/i);
   await shot(M.p, 'a-name-sheet');
@@ -133,7 +137,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   assert(good.u === 'hhmember' && good.d === 'MickMatus02', 'D2 signing in with the username works and brings the display name: ' + JSON.stringify(good));
 
   // ===== E: clear =====
-  await go(M.p, '#settings/account/signin');
+  await go(M.p, '#settings/account');
   await M.p.waitForSelector('#acct-name-btn', { timeout: 10000 });
   await M.p.click('#acct-name-btn');
   await waitDlg(M.p, /Name/);
@@ -177,10 +181,10 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await M.p.route(API + '/api/health', async (r) => { const res = await r.fetch(); const j = await res.json(); delete j.displayNameApi; await r.fulfill({ response: res, json: j }); });
   await M.p.route(API + '/api/account', async (r) => { if (r.request().method() !== 'GET') return r.continue(); const res = await r.fetch(); const j = await res.json(); delete j.displayName; await r.fulfill({ response: res, json: j }); });
   await M.p.reload(); await M.p.waitForTimeout(1200);
-  await go(M.p, '#settings/account/signin');
-  await M.p.waitForSelector('#acct-username-btn', { timeout: 10000 });
-  await M.p.waitForTimeout(500);
-  assert(await M.p.locator('#acct-name-btn').count() === 0 && await M.p.locator('#acct-username-btn').count() === 1, 'F1 older server: no Name row, Username row stays');
+  await go(M.p, '#settings/account');
+  await M.p.waitForSelector('#acct-signin-row', { timeout: 10000 });
+  await M.p.waitForTimeout(1500);
+  assert(await M.p.locator('#acct-name-btn').count() === 0 && await M.p.locator('#acct-signin-row').count() === 1, 'F1 older server: no Name row once its account answer arrives');
   assert((await H(M.p, `return S.displayNameApi();`)) === false, 'F2 displayNameApi() is false');
 
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | ').slice(0, 300));

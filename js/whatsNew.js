@@ -32,6 +32,9 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.33.0', '1.31.0', '1.30.0', '1.29.0'];
 
 export const RELEASES = [
+  { version: '1.39.1', date: '2026-12-08',
+    items: [],
+    fixes: ['The Name row is now on the main Account page, right under your account, instead of inside Ways to sign in.'] },
   { version: '1.39.0', date: '2026-12-08',
     items: [
       { kind: 'feature', title: 'Your name', text: 'Settings › Account › Name: pick how your name is shown, with capitals, spaces or emoji. Household members and your invites show it, with your username under it as your @handle. You still sign in with your username.' },

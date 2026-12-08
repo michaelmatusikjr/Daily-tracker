@@ -84,8 +84,8 @@ const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceL
   for (const sel of gone) if (await O.p.locator(sel).count()) present.push(sel);
   assert(present.length === 0, 'A6 nothing else is on the Account page (' + present.join(',') + ')');
   assert(await O.p.locator('.acct-bottom button:has-text("Sign out")').count() === 1 && await O.p.locator('.acct-bottom button:has-text("Delete account")').count() === 1, 'A7 Sign out and Delete account at the bottom');
-  const order = await O.p.$$eval('.acct-panel > *', (e) => e.map((x) => x.className.includes('acct-head') ? 'head' : x.querySelector('.acct-profiles') ? 'profiles' : x.className.includes('acct-navs') ? 'navs' : x.className.includes('acct-bottom') ? 'bottom' : '?'));
-  assert(order.join() === 'head,profiles,navs,bottom', 'A8 order: head, profiles, rows, bottom (' + order.join() + ')');
+  const order = await O.p.$$eval('.acct-panel > *', (e) => e.map((x) => x.className.includes('acct-head') ? 'head' : x.className.includes('acct-name-block') ? 'name' : x.querySelector('.acct-profiles') ? 'profiles' : x.className.includes('acct-navs') ? 'navs' : x.className.includes('acct-bottom') ? 'bottom' : '?'));
+  assert(order.join() === 'head,name,profiles,navs,bottom', 'A8 order: head, name (1.39.1), profiles, rows, bottom (' + order.join() + ')');
 
   // ===== B: the sub-pages =====
   await O.p.click('#acct-signin-row'); await O.p.waitForTimeout(500);

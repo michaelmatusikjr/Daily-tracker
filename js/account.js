@@ -169,6 +169,8 @@ function signedInView(rerender, deletable = false) {
     return out;
   }
   if (st?.kind === 'locked') { out.push(unlockForm(rerender)); return out; }
+  const name = nameRowEl(rerender);
+  if (name) out.push(h('div.set-row.col.acct-block.acct-cred.acct-name-block', name));
   out.push(profilesBlock(rerender, deletable));
   out.push(navRows(rerender));
   out.push(h('div.set-actions.pad.acct-bottom',
@@ -177,17 +179,23 @@ function signedInView(rerender, deletable = false) {
   return out;
 }
 
+/** Name · Add/Change (#150), on the main Account page under the summary (1.39.1: was under Ways to sign in). */
+function nameRowEl(rerender) {
+  const s = S.syncState();
+  const info = cachedInfo();
+  // The Name row unless the server is known not to have display names (its account answer lacks displayName; #150).
+  // Not hinged on a loaded answer: a missing or stale one never hides it (1.39.1).
+  return !(info && info.displayName === undefined) ? h('div.acct-cred-line',
+    h('div.set-text', h('span.set-label', 'Name'), h('span.set-desc', { id: 'acct-name' }, s.displayName || 'Not set')),
+    h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openDisplayName(rerender) }, s.displayName ? 'Change' : 'Add')) : null;
+}
+
 /** Username · Change and Change password (#142, #140). A password-less account (made with Google before 1.33): Choose a password. */
 function credentialsRow(rerender) {
   const s = S.syncState();
   const info = cachedInfo();
   const noPw = info?.hasPassword === false;
-  // The Name row only when the server has display names (its account answer carries displayName; #150).
-  const nameRow = info && info.displayName !== undefined ? h('div.acct-cred-line',
-    h('div.set-text', h('span.set-label', 'Name'), h('span.set-desc', { id: 'acct-name' }, s.displayName || 'Not set')),
-    h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openDisplayName(rerender) }, s.displayName ? 'Change' : 'Add')) : null;
   return h('div.set-row.col.acct-block.acct-cred',
-    nameRow,
     h('div.acct-cred-line',
       h('div.set-text', h('span.set-label', 'Username'), h('span.set-desc', { id: 'acct-username' }, s.username || '')),
       h('button.btn.ghost.small', { type: 'button', id: 'acct-username-btn', onclick: () => openUsername(rerender) }, 'Change')),
@@ -294,11 +302,12 @@ function loadInfo(rerender, fill, onError) {
   S.accountInfo().then((info) => {
     const json = JSON.stringify(info);
     const same = infoCache && infoCache.id === id && infoCache.json === json;
-    const kdfChanged = infoCache?.info?.kdf !== info.kdf || infoCache?.info?.hasPassword !== info.hasPassword;
+    const kdfChanged = infoCache?.info?.kdf !== info.kdf || infoCache?.info?.hasPassword !== info.hasPassword
+      || (infoCache?.info?.displayName === undefined) !== (info.displayName === undefined); // the Name row (#150)
     infoCache = { id, json, info };
     if (!same || !cached) { if (kdfChanged && cached) rerender(); else fill(info); }
     else if (kdfChanged) rerender();
-    if (!cached && (info.kdf === 1 || info.hasPassword === false || info.displayName !== undefined)) rerender(); // the summary's "Finish the security update"; the Name row (#150)
+    if (!cached && (info.kdf === 1 || info.hasPassword === false || info.displayName === undefined)) rerender(); // the summary's "Finish the security update"; an older server hides the Name row (#150)
   }).catch((e) => { if (!cached) onError(e); });
 }
 
