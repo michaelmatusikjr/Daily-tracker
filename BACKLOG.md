@@ -29,16 +29,15 @@ Decisions (user):
   - Assigned items show on each assigned person's **Today** in the normal list (time order) with a small "Family" tag; Everyone items show the avatars of who has done it today. Owners also see family items they assigned to others (until stage 4a's Household tab) in a "Family" group at the bottom of Today.
   - Editing: owners can change Assign to among family modes. Turning an existing personal item into a family item (or back) is a move: confirm "Past check-offs stay in your history", with Undo.
 - **Build split 3 (stage 3): Done 1.40.0** (2026-12-08): family items with Assign to (`js/family.js`, `js/assignUi.js`, `js/views/familyRows.js`, t99), schema 19, tasks can be archived (moving a task to the family keeps its history). Choices: SYNC.md › Stage 3 as built. Opus QA two rounds. Left open: no completion history view for family items; owners can't tick an Everyone item for someone else from the UI; archived tasks can't be viewed or deleted in the UI yet (their photos stay).
-- **NEXT: #151**, then stage 4a (Household tab, replaces Today's temporary Family group), then 4b.
+- **NEXT: stage 4a** (Household tab, replaces Today's temporary Family group; being built), then 4b.
 - **Stages:** (1) Settings cleanup – Done 1.36.0; (2a) foundation – Done 1.37.0; (2b) households, roles, invites, key sharing, owners viewing/editing members' profiles – Done 1.38.0; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
 
-### 151. One profile per account (user, 2026-12-08)
+## Done
+
+### Release 1.41.0 – Done – #151 one profile per account (schema 20)
+- **#151 (user, 2026-12-08):**
 - **Decision (user):** the account is the user's profile; no separate profiles inside an account (categories already split tasks). Build **after** #149 stage 3.
 - **Existing accounts with several profiles: merge into one** (user's choice). Every profile's tasks, habits, logs, journal, workouts etc. move into one profile; each old profile's items get a category named after that profile (e.g. "Work") so nothing gets mixed. The user picks which profile's settings are kept. Backup/export offered first, Undo where possible. Data safety: Opus design + QA, migration with `SCHEMA_VERSION` bump.
 - **Design and decisions (main session for the user, 2026-12-08):** binding contract in SYNC.md › "One profile per account (#151)". U1: one guided sheet (1 backup file, 2 which profile's settings, 3 preview of what moves where, 4 confirm), Undo for 10 minutes, "Save the backup from before combining" in Settings › Storage for 30 days; offered as a one-time card on Today and in Settings (profile section) with 2+ profiles. U2: an "On this device only" profile next to synced ones is listed unchecked with a note that combining makes it visible to household owners; left out it stays (never deleted). U3: habits get categories (chips in the habit form, tag in the habit list). C3: the kept profile's own items get a category named after it too. Merged-away profiles' data rows are not tombstoned (a marker retires them); schema 20; import never creates a profile.
 - Afterwards the profile menu loses "Add profile"; device-only (not signed-in) use keeps exactly one profile. Household design (SYNC.md) keeps the `<pid>` layer in record keys (no data migration on the server); show choices (`acct/hh/show`) become per person. Show the user 3 options for the merge screen before building.
-
-## Done
-
-### Release 1.40.0 – Done – #149 stage 3 (family items, Assign to)
-- See #149 › Build split 3. Notes only (no tour page); TOUR_KEEP unchanged (1.33.0, 1.31.0, 1.30.0, 1.29.0).
+- Opus QA: one reject round (H1–H3) + re-check (N1, N2 fixed in the main session). Notes only (no tour page); TOUR_KEEP unchanged.

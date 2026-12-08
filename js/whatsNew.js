@@ -32,6 +32,13 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.33.0', '1.31.0', '1.30.0', '1.29.0'];
 
 export const RELEASES = [
+  { version: '1.41.0', date: '2026-12-08',
+    items: [
+      { kind: 'feature', title: 'One profile per account', text: 'Your account is now your profile. If you have several profiles, a Combine profiles card walks you through putting them together: a backup is saved first, you pick whose settings to keep, and each old profile becomes a category so nothing gets mixed up. Undo is there for 10 minutes, and the backup from before stays in Settings › Your data for 30 days.' },
+      { kind: 'feature', title: 'Habit categories', text: 'Habits can have a category, just like tasks.' },
+      { kind: 'feature', title: 'Import into this profile', text: 'Importing a backup now adds it to your profile (importing the same backup twice adds nothing) or replaces it, instead of making a new profile.' },
+    ],
+    fixes: [] },
   { version: '1.40.0', date: '2026-12-08',
     items: [
       { kind: 'feature', title: 'Assign to', text: 'Household owners: new tasks and habits have an Assign to section. Check yourself, anyone else in the household, or several people. With two or more, choose whether everyone must do it or anyone can. Assigned items show on each person\'s Today with a Family tag; items you gave only to others are in a Family group at the bottom of your Today.' },

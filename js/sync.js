@@ -1527,7 +1527,9 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     // Edits made while the pull was in flight are recorded before anything remote is applied.
     const changedHere = diffProfile(pid, prof, data, sh, dev);
     // A recovered profile takes the account's meta even if it isn't newer than the shadow.
-    const win = recs.filter((r) => { const e = sh[r.k]; return !e || newer(r.t, r.dev, e[1], e[2]) || (prof.recovered && r.p.kind === 'meta' && r.v); });
+    // A record too large to sync (state 2) keeps the local value: a smaller remote edit of it would otherwise replace a combined
+    // note that exists only here (#151 QA N2). The remote edit stays on the server.
+    const win = recs.filter((r) => { const e = sh[r.k]; return !e || (e[3] !== 2 && newer(r.t, r.dev, e[1], e[2])) || (prof.recovered && r.p.kind === 'meta' && r.v); });
     if (changedHere) dirty.add(pid);
     if (!win.length) continue;
     let next = data;
@@ -3696,7 +3698,7 @@ CB.setCombineSync({
         const k = CB.redirectKey(P, m, k0);
         if (!k || (sh[k] && sh[k][0] !== null)) continue;
         // T has a tombstone for it (deleted after an Undo, then combined again): a fresh time, so the copy beats it.
-        if (flat.has(k)) sh[k] = sh[k] ? [hashOf(flat.get(k)), nextT(sh[k]), dev, 1] : [hashOf(flat.get(k)), e[1], e[2], 1];
+        if (flat.has(k)) sh[k] = sh[k] ? [hashOf(flat.get(k)), Math.max(e[1], sh[k][1]) + 1, dev, 1] : [hashOf(flat.get(k)), e[1], e[2], 1]; // just past the tombstone, not 'now': an offline edit made later still wins (QA N1)
         else if (e[0] === null && !sh[k]) sh[k] = [null, e[1], e[2], 1];
       }
     }
