@@ -89,7 +89,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await syncNow(A.p), 'syncs');
   let r1 = await rowOf('pa/set/theme');
   const d1 = await decRow(r1);
-  assert(r1.writer === null && d1.v === 'light' && r1.t > t1, 'the member\'s value is pushed again with a higher t and wins on the server');
+  assert(r1.writer === null && d1.v === 'light' && r1.t === t1 + 1, 'the member\'s value is pushed again with t = row.t + 1 and wins on the server');
   assert((await profData(A.p, 'pa')).settings.theme === 'light', 'the owner\'s value is never applied locally');
   A.p.__reqs = [];
   await syncNow(A.p);
@@ -101,7 +101,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await syncNow(A.p), 'syncs with a meta tombstone from another writer');
   const m2 = await rowOf('pa/meta');
   const dm = await decRow(m2);
-  assert(m2.writer === null && dm.v && dm.v.name === 'Ann' && m2.t > t2, 'the profile meta is re-pushed over the owner\'s tombstone');
+  assert(m2.writer === null && dm.v && dm.v.name === 'Ann' && m2.t === t2 + 1, 'the profile meta is re-pushed over the owner\'s tombstone');
   assert((await lsJSON(A.p, 'dailyTracker:profiles')).profiles.some((x) => x.id === 'pa'), 'the profile is still here');
 
   // ===== 3. No local value: nothing pushed, nothing invented or deleted =====
@@ -125,10 +125,11 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await setSt({ legacyRk: [1, 'dev', 0] });
   rd = await ready();
   assert(rd.ok === false && rd.reason === 'LEGACY_REGISTER_KEY', 'not ready while legacyRk is set');
-  await setSt({ legacyRk: null, full: true });
+  const chk = await S(A.p, `return (await C.loadKeys()).check;`);
+  await setSt({ legacyRk: null, privPulled: null });
   rd = await ready();
   assert(rd.ok === false && rd.reason === 'NOT_PULLED', 'not ready while a full pull is still due');
-  await setSt({ full: false });
+  await setSt({ privPulled: chk });
   await A.p.evaluate(async () => { const C = await import('./js/syncCrypto.js'); const k = await C.loadKeys(); delete k.pEnc; delete k.pMac; await C.saveKeys(k); });
   let pullsSeen = 0;
   await A.ctx.route(API + '/api/sync/pull*', (r) => (pullsSeen++ ? r.abort() : r.continue()));
@@ -137,12 +138,62 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   // (the unlock may already have derived them again: then the full pull it schedules is still due)
   assert(rd.ok === false && (rd.reason === 'NO_PRIVATE_KEYS' || rd.reason === 'NOT_PULLED'), 'not ready without the private keys / before the full pull with them: ' + JSON.stringify(rd));
   assert(await waitFor(async () => (await A.p.evaluate(async () => !!(await (await import('./js/syncCrypto.js')).loadKeys())?.pEnc))), 'the private keys are derived at the next unlock');
-  await setSt({ full: true });
+  // derivation (any path) sets full and leaves privPulled null, before anything is set by hand
+  const st1 = await syncSt(A.p);
+  assert(st1.full === true && !st1.privPulled, 'key derivation sets full and clears privPulled');
   rd = await ready();
   assert(rd.ok === false && rd.reason === 'NOT_PULLED', 'private keys derived but the full pull with them not done yet: not ready ' + JSON.stringify(rd));
   await A.ctx.unroute(API + '/api/sync/pull*');
   await waitFor(async () => { await syncNow(A.p); return (await ready()).ok; });
   assert((await ready()).ok === true, 'ready again after the full pull with the private keys');
+
+  // H1 race: an incremental cycle that started before the keys were derived finishes with full:false; that is not a full pull under them
+  await setSt({ privPulled: null, full: false });
+  rd = await ready();
+  assert(rd.ok === false && rd.reason === 'NOT_PULLED', 'full:false alone (an overlapping incremental cycle) never makes it ready');
+  assert(await syncNow(A.p) && (await ready()).ok === false, 'an incremental pull does not set privPulled');
+  await setSt({ full: true });
+  await waitFor(async () => { await syncNow(A.p); return (await ready()).ok; });
+  assert((await ready()).ok === true && (await syncSt(A.p)).privPulled === chk, 'a complete full pull under the private keys sets privPulled = the keys\' check');
+
+  // ===== 4b. Re-assert only when the row is newer than the device's own entry =====
+  const sh = () => A.p.evaluate(async () => (await (await import('./js/syncCrypto.js')).idb('shadow', 'readonly', (x) => x.get('pa'))));
+  const ownT = (await sh())['pa/set/theme'][1];
+  await inject('pa/set/theme', 'dark', ownT - 1000);
+  await setSt({ full: true });
+  A.p.__reqs = [];
+  assert(await syncNow(A.p), 'full pull with an older row from another writer');
+  assert(!A.p.__reqs.some((x) => /sync\/push/.test(x.url) && /"records":\[\{/.test(x.body || '')), 'an older passed-over row is not re-asserted (no push on a full pull)');
+  assert((await rowOf('pa/set/theme')).writer === OWN, 'and stays as it is');
+  // A row from the account's own other device (writer null) is never re-asserted: it is applied.
+  {
+    const t = Date.now() + 7000;
+    const e = await S(A.p, `const k = await C.loadKeys(); const rid = await C.ridOf(k.macKey, a.k); return { rid, blob: await C.encryptRecord(k.encKey, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k: 'pa/set/weekStart', v: 0, t, dev: odev, sv });
+    const { seq } = await db.prepare('SELECT seq FROM accounts WHERE id = ?1').bind(aid).first();
+    await db.prepare('INSERT OR REPLACE INTO records (account_id, rid, seq, t, dev, blob, epoch, writer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, NULL)').bind(aid, e.rid, seq + 1, t, odev, e.blob).run();
+    await db.prepare('UPDATE accounts SET seq = seq + 1 WHERE id = ?1').bind(aid).run();
+    await syncNow(A.p);
+    const w = await rowOf('pa/set/weekStart');
+    assert(w.dev === odev && w.t === t && w.writer === null && (await profData(A.p, 'pa')).settings.weekStart === 0, 'a writer-null row is applied, never re-asserted');
+  }
+  // A local deletion (shadow tombstone) is re-asserted too.
+  {
+    const Y = keyOf(new Date(Date.now() - 86400000));
+    await mutate(A.p, 'pa', `s.journal['${Y}'] = { text: 'mine' };`);
+    await syncNow(A.p);
+    // the deletion is still waiting in the outbox (pushes blocked) when the owner's newer row arrives
+    await A.ctx.route(API + '/api/sync/push*', (r) => r.abort());
+    await mutate(A.p, 'pa', `delete s.journal['${Y}'];`);
+    const tY = Date.now() + 8000;
+    await inject('pa/journal/' + Y, { text: 'owner wrote this' }, tY);
+    await syncNow(A.p);
+    const shY = (await sh())['pa/journal/' + Y];
+    assert(shY && shY[0] === null && shY[1] === tY + 1 && shY[3] === 1, 'the pending shadow tombstone is re-asserted (t = row.t + 1)');
+    await A.ctx.unroute(API + '/api/sync/push*');
+    assert(await syncNow(A.p), 'syncs');
+    const ry = await rowOf('pa/journal/' + Y);
+    assert(ry.writer === null && ry.t === tY + 1 && (await decRow(ry)).v === null, 'the shadow tombstone is re-asserted: the server ends deleted');
+  }
 
   // ===== 5. Compaction helper: the legacy register key becomes a tombstone =====
   const c = await S(A.p, `

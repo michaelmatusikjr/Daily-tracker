@@ -664,6 +664,9 @@ async function runCycle(my, token, keys, dev) {
     }
     // A complete download: from now on this device's own profiles may be added to the account.
     if (full && res.cursorOk && !incoming.noKeys) patchState({ pulled: true });
+    // A complete full pull under the PRIVATE keys (householdReady, QA H1): decrypted with a keys object that held them, nothing
+    // passed over or unreadable. `check` ties it to those keys; any cycle that started before they existed can't set it.
+    if (full && res.cursorOk && !incoming.noKeys && !res.needFull && !incoming.skipped && keys.pEnc && keys.pMac && keys.check) patchState({ privPulled: keys.check });
     if (!res.needFull || !res.cursorOk || incoming.noKeys) break;
   }
   await pushPending(my, token, keys, dev, shadows, acctEpoch);
@@ -712,7 +715,7 @@ async function resumeKept(my, token) {
     for (const pid of mine) if (k[pid] === acc) delete k[pid];
     for (const pid of myDel) if (d[pid]?.a === acc) delete d[pid];
     return {
-      kept: k, keptDeletes: d, full: true,
+      kept: k, keptDeletes: d, full: true, privPulled: null,
       synced: [...new Set([...(x.synced || []), ...live])],
       // Until a full pull has been applied: a delete from the account doesn't delete these copies here.
       resumed: { ...(x.resumed || {}), ...Object.fromEntries(live.map((pid) => [pid, 1])) },
@@ -958,7 +961,8 @@ async function decryptAll(my, token, keys, records, full) {
       console.warn('Sync: ignored a record another account may not write');
       // Remembered so this device can re-assert its own value (reassertPassed, Stage 1 as built #22). acct/* never (no shadow).
       const pp = parseKey(rec.k);
-      if (pp && (!out.passed || (out.passed.get(rec.k) || 0) < rec.t)) (out.passed ||= new Map()).set(rec.k, rec.t);
+      const cur = pp && out.passed?.get(rec.k);
+      if (pp && (!cur || newer(rec.t, rec.dev, cur.t, cur.dev))) (out.passed ||= new Map()).set(rec.k, { t: rec.t, dev: rec.dev });
       continue;
     }
     if (Number.isInteger(rec.sv) && rec.sv > SCHEMA_VERSION) { maxSv = Math.max(maxSv, rec.sv); continue; }
@@ -998,21 +1002,23 @@ async function decryptAll(my, token, keys, records, full) {
 /**
  * Re-assert passed-over rows (Stage 1 as built #22, after QA M2): for each row another writer put on a key that owners may
  * not write (meta / its tombstone, settings, journal, …), this device marks its OWN shadow entry for that key pending with
- * t = max(now, row.t + 1), so its current value is uploaded again and wins (latest edit wins). Only when the device has a
- * local value for the key (a shadow entry with a value); otherwise nothing: no data is invented, nothing deleted, and the
+ * t = row.t + 1, so its current value (or deletion) is uploaded again and wins (latest edit wins). Only when the row is newer
+ * than that entry and the device has a shadow entry for the key; otherwise nothing: no data is invented, nothing deleted, and the
  * other writer's row is neither applied nor removed. `acct/*` rows are never re-asserted (no shadow entry exists; the register
  * key lives in the account-private record). Returns the number of entries marked.
  */
 export function reassertPassed(incoming, shadows, res, dev) {
   let n = 0;
   if (!incoming?.passed) return n;
-  const now = Math.round(serverNow());
-  for (const [k, rt] of incoming.passed) {
+  for (const [k, row] of incoming.passed) {
     const p = parseKey(k);
     const sh = p && shadows.get(p.pid);
     const e = sh && sh[k];
-    if (!e || e[0] === null || (res.dropped && res.dropped.has(p.pid))) continue;
-    e[1] = Math.max(now, rt + 1, Number.isFinite(e[1]) ? e[1] : 0); e[2] = dev; e[3] = 1;
+    if (!e || (res.dropped && res.dropped.has(p.pid))) continue;
+    // Only when the other writer's row is newer than this device's own entry (its own newer edit already wins on the
+    // server, and a full pull must not repeat the push): then t = row.t + 1 (no "now": nothing to repeat next time).
+    if (!newer(row.t, row.dev, e[1], e[2])) continue;
+    e[1] = row.t + 1; e[2] = dev; e[3] = 1; // a tombstone entry (e[0] === null: deleted here) is re-asserted too
     res.dirty.add(p.pid); n++;
   }
   return n;
@@ -1021,18 +1027,22 @@ export function reassertPassed(incoming, shadows, res, dev) {
 /**
  * Whether this device may start a household action that wraps or exposes the own keyring (create, accept, grants of the own
  * keyring; Stage 1 as built #22, QA H2). Needs: server 1.9.0, the private keys on this device, a full pull with them completed
- * (`full` false and `pulled`: both derivation paths set `full`), and the register key off the shared keys (`legacyRk` null).
+ * (`privPulled` = the keys' `check`, set only by a complete full pull decrypted with the private keys), and the register key off the shared keys (`legacyRk` null).
  * Resolves `{ ok: true }` or `{ ok: false, reason }`.
  */
 export async function householdReady() {
-  const s = readState();
+  // Stage 2 must run this guard and the create / accept / own-keyring grant call under the same withLock (no gap between).
+  const s0 = readState();
   const stored = await C.loadKeys().catch(() => null); // fresh from storage: another path may have saved the private keys since the cache was filled
+  const ok = await householdApi();
+  const s = readState(); // state may have moved during the awaits: everything is checked on this copy
+  if (!s.token || !s.accountId || s.token !== s0.token || s.accountId !== s0.accountId) return { ok: false, reason: 'NOT_SIGNED_IN' };
   const keys = stored && stored.accountId === s.accountId ? stored : null;
-  if (!s.token || !s.accountId || !keys) return { ok: false, reason: 'NOT_SIGNED_IN' };
+  if (!keys) return { ok: false, reason: 'NOT_SIGNED_IN' };
   if (s.locked || s.paused) return { ok: false, reason: 'LOCKED_OR_PAUSED' };
-  if (!(await householdApi())) return { ok: false, reason: 'SERVER_TOO_OLD' };
+  if (!ok) return { ok: false, reason: 'SERVER_TOO_OLD' };
   if (!keys.pEnc || !keys.pMac) return { ok: false, reason: 'NO_PRIVATE_KEYS' };
-  if (s.full || !s.pulled) return { ok: false, reason: 'NOT_PULLED' };
+  if (!keys.check || s.privPulled !== keys.check || s.skipped) return { ok: false, reason: 'NOT_PULLED' };
   if (s.legacyRk) return { ok: false, reason: 'LEGACY_REGISTER_KEY' };
   return { ok: true };
 }
@@ -1599,7 +1609,7 @@ async function privateKeysOnce() {
   if (!k2 || k2.pEnc || k2.accountId !== keys.accountId || k2.check !== keys.check || readState().accountId !== keys.accountId) return;
   k2.pEnc = pk.encKey; k2.pMac = pk.macKey;
   await C.saveKeys(k2);
-  patchState({ full: true });
+  patchState({ full: true, privPulled: null });
   scheduleSync(0);
 }
 async function keyPairOnce() {
@@ -1800,7 +1810,8 @@ async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = nul
   // before were passed over, so everything is pulled once more.
   const pk = await C.privateKeys(dataKey);
   rec.pEnc = pk.encKey; rec.pMac = pk.macKey;
-  if (prev && prev.accountId === accountId && !changedKey && !prev.pEnc) patchState({ full: true });
+  if (prev && prev.accountId === accountId && !changedKey && !prev.pEnc) patchState({ full: true, privPulled: null });
+  else if (!prev || prev.accountId !== accountId || changedKey || !prev.pEnc) patchState({ privPulled: null });
   if (changedKey) await keyChangeReset(accountId);
   await C.saveKeys(rec);
   keysMem = rec;
@@ -1823,7 +1834,7 @@ async function keyChangeReset(accountId) {
     await saveKept(pid, rec).catch(() => {});
   }
   ridCache = { keysRef: null, byK: new Map(), byRid: new Map() };
-  patchState({ cursor: 0, full: true, rk: null, rkp: null, legacyRk: null, skipped: false });
+  patchState({ cursor: 0, full: true, privPulled: null, rk: null, rkp: null, legacyRk: null, skipped: false });
   F.resumeFiles();
 }
 /** Keep the signed-in account's pwSalt / kdf (from a sign-in answer or GET /api/account) with its keys. */
@@ -1899,7 +1910,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false }),
   });
   unlockedBy = null;
   epoch++;
