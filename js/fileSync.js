@@ -341,7 +341,7 @@ async function uploadOne(r, fc, call, alive) {
   const bytes = await payloadOf(rec);
   if (Math.ceil((bytes.length + 28) / 3) * 4 > FILE_MAX_CHARS) throw codeErr('large');
   // Uploads go under the account keyring's current epoch only (its fid and keys); without them yet: tried again later.
-  if (r.e !== (fc.cur || 0)) throw codeErr('nokeys');
+  if (r.e !== (fc.cur || 0) || r.ek.ro) throw codeErr('nokeys');
   const ct = await C.encryptFile(r.ek.encKey, r.fid, bytes);
   const text = C.b64u(ct);
   alive();

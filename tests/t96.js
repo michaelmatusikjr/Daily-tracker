@@ -63,6 +63,14 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
   r.onerror = () => res(null);
 }));
 
+const hhSpaceKeys = (p, id) => p.evaluate((sid) => new Promise((res) => {
+  const r = indexedDB.open('dailyTracker-household', 1);
+  r.onupgradeneeded = () => { for (const s of ['profiles', 'spaces', 'people']) r.result.createObjectStore(s); };
+  r.onsuccess = () => { const db = r.result; const t = db.transaction('spaces', 'readonly'); const g = t.objectStore('spaces').get(sid); g.onsuccess = () => { db.close(); res(g.result ? Object.keys(g.result.recs || {}) : null); }; };
+  r.onerror = () => res(null);
+}), id);
+const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomBytes(64)]).toString('base64url');
+
 (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
@@ -178,6 +186,9 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     assert(opened === true, 'O opens M\'s profile');
     const view = await H(O.p, `const s = T.getState(); return { tasks: s.tasks.map((t) => t.title), journal: Object.keys(s.journal || {}), ext: T.getExternal(), notif: s.settings.notifications };`);
     assert(view.tasks.includes('homework') && view.journal.includes(TODAY) && view.ext.aid === mid, 'O sees M\'s tasks and journal (read)');
+    // QA H3: Reset data / a single-profile import never write into the other person's profile.
+    const rs = await H(O.p, `const before = JSON.stringify(T.getState()); const ok = T.replaceState(T.defaultState()); return { ok, same: JSON.stringify(T.getState()) === before, ext: !!T.getExternal() };`);
+    assert(rs.ok === false && rs.same && rs.ext, 'replaceState is refused while another person\'s profile is open (nothing changes)');
     // Edits through actions.js and the store (Undo-able paths): a task title, a habit log, and a journal write (read-only kind).
     await H(O.p, `const A = await import('./js/actions.js'); A.setTaskDone('m1', a, true); T.update((s) => { s.tasks.find((t) => t.id === 'm1').title = 'homework (owner)'; s.logs.h1 = { [a]: 2 }; s.journal[a] = { note: 'owner wrote' }; });`, TODAY);
     const ownIdx = await lsJSON(O.p, 'dailyTracker:profiles');
@@ -235,10 +246,13 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
 
   // ===== P joins as an owner; grant repair brings M's keyring to P =====
   {
+    // QA M4: keys verified before (seen) survive a new acceptance.
+    await H(P.p, `const v = S.syncState().hhTrust?.v || {}; S.setHhTrust({ ...v, seen: { ...(v.seen || {}), seenSEENseenSEENseen12: a } });`, fakePub());
     const invP = await H(O.p, `return H.makeInvite({ name: 'Pat', role: 'owner' });`);
     assert(/\.o$/.test(invP.link), 'owner invite link ends with .o');
     const a2 = await H(P.p, `return H.acceptInvite(a);`, invP.link);
     assert(a2.state === 'accepted', 'P accepted the owner invite: ' + JSON.stringify(a2));
+    assert((await syncSt(P.p)).hhTrust?.v?.seen?.seenSEENseenSEENseen12, 'accepting keeps the keys verified before (seen merged)');
     await syncAll(O.p);
     const c2 = await H(O.p, `return H.confirmJoin(a);`, invP.id);
     assert(c2.people?.length === 3, 'O confirmed P as owner: ' + JSON.stringify(c2).slice(0, 160));
@@ -251,6 +265,11 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     assert(Array.isArray(view) && view.length === 0, 'nothing missing after repair');
     const mss = await H(M.p, `return H.refresh();`);
     assert(mss.canSeeMine.length === 2 && mss.canSeeMine.includes('hhpartner'), 'M: both owners can see the profiles');
+    // QA M2: a stale trust-record entry never overrides the readable roster (and is rewritten from it).
+    await H(O.p, `const v = S.syncState().hhTrust.v; S.setHhTrust({ ...v, trusted: { ...v.trusted, [a.pid]: { pub: a.fake, role: 'owner' } } });`, { pid: pid_, fake: fakePub() });
+    const st2 = await H(O.p, `return H.refresh();`);
+    const realP = (await db.prepare('SELECT pub FROM account_keys WHERE account_id = ?1').bind(pid_).first()).pub;
+    assert(st2.unverified.length === 0 && (await syncSt(O.p)).hhTrust.v.trusted[pid_]?.pub === realP, 'the roster wins over a wrong trust-record key, and the record is rebuilt from the roster');
   }
 
   // ===== A server that swaps a public key or adds a ghost: "Couldn't verify", nothing is wrapped to it =====
@@ -290,6 +309,13 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     assert(ps.household?.role === 'member' && ps.people.every((x) => !x.profiles.length), 'P is a member and keeps no copies of others\' profiles');
     const pk = await krIds(P.p), pp = await hhDbProfiles(P.p);
     assert((pp || []).length === 0 && !pk.some((k) => k.startsWith('kr:ok:') || k === 'kr:' + mid), 'P dropped the owner key and M\'s keyring: ' + JSON.stringify([pk, pp]));
+    // QA H2: a server that makes P an owner on its own: P is unverified and gets no owner key or account keyring.
+    await db.prepare("UPDATE household_members SET role = 'owner' WHERE account_id = ?1").bind(pid_).run();
+    await syncAll(O.p, M.p, O.p);
+    const sH2 = await H(O.p, `return H.refresh();`);
+    const gP = (await db.prepare("SELECT keyring FROM key_grants WHERE grantee = ?1 AND (keyring LIKE 'ok:%' OR keyring = ?2 OR keyring = ?3)").bind(pid_, mid, oid).all()).results;
+    assert(sH2.unverified.includes('hhpartner') && gP.length === 0, 'a role the roster doesn\'t confirm: unverified, no owner key or account keyring wrapped to it: ' + JSON.stringify(gP));
+    await db.prepare("UPDATE household_members SET role = 'member' WHERE account_id = ?1").bind(pid_).run();
     await syncAll(M.p, O.p);
     // M (new epoch made by O) still syncs; O reads M's newest edit.
     await H(M.p, `T.mutateProfileData('pm', (s) => { s.tasks.find((t) => t.id === 'm1').title = 'after rotation'; });`);
@@ -299,6 +325,23 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     await H(O.p, `await H.openProfile(a, 'pm');`, mid);
     const t = await H(O.p, `const s = T.getState(); return s.tasks.find((x) => x.id === 'm1').title;`);
     assert(t === 'after rotation', 'O reads M after the rotation');
+    // QA H1: a member (P) plants an own-keyring epoch for M with a lying server: M never takes or writes under it.
+    {
+      const mPub = (await db.prepare('SELECT pub FROM account_keys WHERE account_id = ?1').bind(mid).first()).pub;
+      const w = await H(P.p, `const k = await C.loadKeys(); return C.grantWrap({ senderPriv: k.priv, senderId: k.accountId, granteeId: a.mid, granteePub: a.mPub, keyring: a.mid, epoch: a.e, es: C.newEpochSecret() });`, { mid, mPub, e: mEpoch + 1 });
+      await db.prepare('INSERT INTO key_grants (keyring, epoch, grantee, sender, wrapped, created_at) VALUES (?1, ?2, ?1, ?3, ?4, 1)').bind(mid, mEpoch + 1, pid_, w).run();
+      await db.prepare('UPDATE accounts SET epoch = ?2 WHERE id = ?1').bind(mid, mEpoch + 1).run();
+      await H(M.p, `T.mutateProfileData('pm', (s) => { s.tasks.find((t) => t.id === 'm1').notes = 'planted?'; });`);
+      await syncNow(M.p);
+      const krM = await H(M.p, `const kr = await C.loadKeyring(a); return Object.keys(kr?.epochs || {});`, mid);
+      const planted = (await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND epoch = ?2').bind(mid, mEpoch + 1).first()).n;
+      assert(!krM.includes(String(mEpoch + 1)) && planted === 0, 'an own-keyring grant from a member is never taken, nothing is written under it');
+      await db.prepare('DELETE FROM key_grants WHERE keyring = ?1 AND epoch = ?2').bind(mid, mEpoch + 1).run();
+      await db.prepare('UPDATE accounts SET epoch = ?2 WHERE id = ?1').bind(mid, mEpoch).run();
+      await H(M.p, `S.hhInternals.patchState((x) => ({ hh: { ...x.hh, maxSeen: { ...x.hh.maxSeen, [a.mid]: a.e } } }));`, { mid, e: mEpoch });
+      await syncAll(M.p, O.p);
+      assert(!(await syncSt(M.p)).error, 'M syncs normally again');
+    }
     // O edits under M's new epoch (a row of another writer at epoch 1: compaction by M leaves it, a new device of M reads it).
     await H(O.p, `T.update((s) => { s.tasks.find((x) => x.id === 'm2').title = 'owner at epoch 1'; }); H.closeProfile();`);
     await syncAll(O.p, M.p);
@@ -356,6 +399,8 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     assert(hk === hkBefore + 1, 'hk rotated in the same request');
     assert((await db.prepare('SELECT rotate_due FROM accounts WHERE id = ?1').bind(mid).first()).rotate_due === 1, 'M\'s keyring is due');
     assert(!(await hhDbProfiles(O.p) || []).some((k) => k.startsWith(mid + '/')), 'O dropped M\'s copies');
+    await syncAll(O.p);
+    assert(!(await syncSt(O.p)).hhTrust.v.trusted[mid], 'the removed person leaves O\'s trust record (built from the roster)');
     const eBefore = (await db.prepare('SELECT epoch FROM accounts WHERE id = ?1').bind(mid).first()).epoch;
     await H(M.p, `T.mutateProfileData('pm', (s) => { s.tasks.find((t) => t.id === 'm1').title = 'after removal'; });`);
     await syncAll(M.p);
@@ -379,6 +424,24 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     const f2 = (await db.prepare('SELECT epoch FROM files WHERE account_id = ?1 ORDER BY epoch').bind(mid).all()).results.map((x) => x.epoch);
     assert(f2.length === 2 && f2[1] === acct.epoch && f2[0] < acct.epoch, 'the second photo uses the new epoch, the first stays under its own: ' + JSON.stringify(f2));
     await H(M.p, `H.ackGone();`);
+    // QA H1: after leaving, a former owner's grant of a later epoch (a lying server) is never taken.
+    {
+      const tr = (await syncSt(M.p)).hhTrust?.v;
+      assert(tr && tr.hid === null && tr.seen?.[oid] && tr.outEpoch >= 1 && tr.outEpoch < acct.epoch, 'the trust record keeps seen keys and the epoch the account left at: ' + JSON.stringify({ out: tr?.outEpoch, e: acct.epoch }));
+      const mPub = (await db.prepare('SELECT pub FROM account_keys WHERE account_id = ?1').bind(mid).first()).pub;
+      const e2 = acct.epoch + 1;
+      const w = await H(O.p, `const k = await C.loadKeys(); return C.grantWrap({ senderPriv: k.priv, senderId: k.accountId, granteeId: a.mid, granteePub: a.mPub, keyring: a.mid, epoch: a.e, es: C.newEpochSecret() });`, { mid, mPub, e: e2 });
+      await db.prepare('INSERT INTO key_grants (keyring, epoch, grantee, sender, wrapped, created_at) VALUES (?1, ?2, ?1, ?3, ?4, 1)').bind(mid, e2, oid, w).run();
+      await db.prepare('UPDATE accounts SET epoch = ?2 WHERE id = ?1').bind(mid, e2).run();
+      await syncNow(M.p);
+      const krM = await H(M.p, `const kr = await C.loadKeyring(a); return Object.keys(kr?.epochs || {});`, mid);
+      assert(!krM.includes(String(e2)) && (await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND epoch = ?2').bind(mid, e2).first()).n === 0, 'a former owner\'s grant past the leaving epoch is refused');
+      await db.prepare('DELETE FROM key_grants WHERE keyring = ?1 AND epoch = ?2').bind(mid, e2).run();
+      await db.prepare('UPDATE accounts SET epoch = ?2 WHERE id = ?1').bind(mid, acct.epoch).run();
+      await H(M.p, `S.hhInternals.patchState((x) => ({ hh: { ...x.hh, maxSeen: { ...x.hh.maxSeen, [a.mid]: a.e } } }));`, { mid, e: acct.epoch });
+      await syncAll(M.p);
+      assert(!(await syncSt(M.p)).error, 'M syncs normally again');
+    }
     assert(!(await H(M.p, `return H.status();`)).gone, 'the notice is shown once');
     // The others still read the household after the new hk epoch (P got it in the rotation).
     await syncAll(P.p, O.p, P.p);
@@ -395,6 +458,20 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     assert(oldItems === 0, 'compaction: the items space is all under the new epoch (' + oldItems + ' left)');
     const os2 = await H(O.p, `return H.refresh();`);
     assert(os2.household.name === 'Smiths', 'and still reads');
+    // QA M3: a roster row planted under an older hk epoch (someone removed still holds it) is never taken or compacted.
+    {
+      const ghost = 'ghostOLDghostOLDghostO';
+      const row = await H(O.p, `const kr = await C.loadKeyring('hk:' + a.hid); const ek = kr.epochs[a.e]; const k = 'roster/' + a.ghost; const rid = await C.ridOf(ek.macKey, k);
+        const t = Date.now() + 1000, dev = 'ghostdevghostdevghostd'; return { rid, t, dev, blob: await C.encryptRecord(ek.encKey, rid, { k, v: { pub: a.pub, role: 'owner', addedBy: a.ghost, addedAt: 1 }, t, dev, sv: 18 }) };`, { hid: hh.id, e: hk - 1, ghost, pub: fakePub() });
+      const { seq } = await db.prepare('SELECT seq FROM hh_spaces WHERE id = ?1').bind(hh.items_space).first();
+      await db.prepare('INSERT INTO records (account_id, rid, seq, t, dev, blob, epoch, writer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(hh.items_space, row.rid, seq + 1, row.t, row.dev, row.blob, hk - 1, mid).run();
+      await db.prepare('UPDATE hh_spaces SET seq = seq + 1 WHERE id = ?1').bind(hh.items_space).run();
+      await H(O.p, `S.hhInternals.patchState({ hhCompact: null });`);
+      await syncAll(O.p, P.p);
+      const ko = await hhSpaceKeys(O.p, hh.items_space), kp = await hhSpaceKeys(P.p, hh.items_space);
+      const still = (await db.prepare('SELECT epoch FROM records WHERE account_id = ?1 AND rid = ?2').bind(hh.items_space, row.rid).first());
+      assert(ko && kp && !ko.includes('roster/' + ghost) && !kp.includes('roster/' + ghost) && still?.epoch === hk - 1, 'a planted old-epoch roster row: not taken by O or P, not re-encrypted by compaction');
+    }
     // A new device of M (after leaving the household): every epoch's rows and photos are readable (the owner's grant of
     // epoch 1 is opened with the key M's account verified while in the household).
     const M2 = await openApp(browser, {});
@@ -405,6 +482,9 @@ const hhDbProfiles = (p) => p.evaluate(() => new Promise((res) => {
     await M2.p.evaluate(async () => (await import('./js/fileSync.js')).runFilePass());
     const got = await M2.p.evaluate(async () => [...(await (await import('./js/attachments.js')).fileIds())].sort());
     assert(got.join() === 'ph1,ph2', 'and downloads the photos of both epochs: ' + got.join());
+    const ro = await H(M2.p, `const kr = await C.loadKeyring(a); return Object.entries(kr.epochs).map(([e, k]) => [Number(e), !!k.ro]);`, mid);
+    const byOwner = (await db.prepare('SELECT epoch FROM key_grants WHERE keyring = ?1 AND grantee = ?1 AND sender = ?2').bind(mid, oid).all()).results.map((x) => x.epoch);
+    assert(byOwner.length && ro.filter(([e]) => byOwner.includes(e)).every(([, r]) => r) && ro.filter(([e]) => !byOwner.includes(e)).every(([, r]) => !r), 'epochs from a former owner are kept read-only, self-made ones writable: ' + JSON.stringify(ro));
     await M2.ctx.close();
   }
 

@@ -1086,11 +1086,14 @@ export function update(fn, { silent = false } = {}) {
   return ok;
 }
 
+/** Replace the active profile's data (Reset data, a single-profile import). Refused (false) while another person's profile is open. */
 export function replaceState(next) {
+  if (ext) return false; // never into another person's account (households)
   loadFailure = null; // an explicit import/reset is the user's decision
   state = next;
   save();
   emit();
+  return true;
 }
 
 export function subscribe(fn) {
@@ -1124,6 +1127,7 @@ export async function openExternal(aid, pid) {
   if (!ext) save();
   ext = { aid, pid, meta: { ...got.meta } };
   state = withDeviceSettings(migrate(got.data), own);
+  extBackend.opened?.(aid, pid, got.meta, state); // the backend's edit tracking starts with exactly this state
   emit({ profileSwitched: true, external: true });
   return true;
 }

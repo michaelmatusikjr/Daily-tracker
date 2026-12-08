@@ -160,8 +160,8 @@ export async function wipeLocal({ notice = false } = {}) {
   if (st.accountId) {
     I().patchState((x) => ({
       hh: x.hh ? { maxSeen: x.hh.maxSeen && x.accountId ? { [x.accountId]: x.hh.maxSeen[x.accountId] || 0 } : {} } : null,
-      spaces: null, hhView: null,
-      ...(notice ? { hhGone: { at: Date.now() } } : {}),
+      spaces: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhCompact: null,
+      hhGone: notice ? { at: Date.now() } : null,
     }));
   }
   view = null;
@@ -196,8 +196,17 @@ function writeTrust(v) { S.setHhTrust(v); }
  * still open grants of its own keyring an owner made then (rows of those epochs another writer wrote stay readable).
  */
 function clearTrust() {
-  const seen = trustRec()?.seen;
-  writeTrust(seen && Object.keys(seen).length ? { hid: null, trusted: {}, seen } : null);
+  const tr = trustRec();
+  const seen = tr?.seen;
+  // `outEpoch`: the own keyring's epoch when this account left; a former owner's grant of a later epoch is never taken.
+  const outEpoch = Math.max(Number.isSafeInteger(tr?.outEpoch) ? tr.outEpoch : 0, ownEpochNow());
+  writeTrust(seen && Object.keys(seen).length ? { hid: null, trusted: {}, seen, outEpoch } : null);
+}
+function ownEpochNow() { const st = I().readState(); return st.hh?.maxSeen?.[st.accountId] || 0; }
+/** A new trust record that keeps what the account verified before (`seen`, `outEpoch`; QA M4). */
+function freshTrust(v) {
+  const tr = trustRec();
+  return { ...v, seen: { ...(tr?.seen || {}), ...(v.seen || {}) }, ...(Number.isSafeInteger(tr?.outEpoch) ? { outEpoch: tr.outEpoch } : {}) };
 }
 const inHh = (tr) => !!(tr && (tr.hid || tr.pending));
 
@@ -222,17 +231,28 @@ function rosterOf(sp) {
  */
 async function trustedNow(keys) {
   const out = {};
-  const tr = trustRec();
-  for (const [aid, e] of Object.entries(tr?.trusted || {})) if (isObj(e) && PUB_RE.test(e.pub || '')) out[aid] = { pub: e.pub, role: ROLES.has(e.role) ? e.role : 'member' };
   const st = I().readState();
+  const h = readView();
   const sp = st.hh?.spaces || {};
   const owner = st.hh?.role === 'owner';
   // An owner device trusts the owners' roster; only while it can't read the owners space yet (just promoted: no owner
-  // key) it uses the household roster to accept that key (Stage 2 as built #3).
+  // key) it uses the household roster to accept that key (Stage 2 as built #3). Once a roster is readable it is the
+  // only source (its tombstones win); the trust record is the fallback before that (QA M2), and only for people the
+  // server lists in the household it names (a rejected join's inviter is never trusted: QA H1).
   const ownersSp = owner && sp.owners ? await hget('spaces', sp.owners).catch(() => null) : null;
-  const roster = ownersSp && ownersSp.pulled ? rosterOf(ownersSp) : sp.items ? rosterOf(await hget('spaces', sp.items).catch(() => null)) : {};
-  for (const [aid, e] of Object.entries(roster)) if (PUB_RE.test(e.pub || '') && ROLES.has(e.role)) out[aid] = { pub: e.pub, role: e.role };
-  if (keys?.pub) out[keys.accountId] = { pub: keys.pub, role: out[keys.accountId]?.role || st.hh?.role || 'member' };
+  const itemsSp = sp.items ? await hget('spaces', sp.items).catch(() => null) : null;
+  const roster = ownersSp?.pulled ? rosterOf(ownersSp) : itemsSp?.pulled ? rosterOf(itemsSp) : null;
+  if (roster) {
+    for (const [aid, e] of Object.entries(roster)) if (PUB_RE.test(e.pub || '') && ROLES.has(e.role)) out[aid] = { pub: e.pub, role: e.role, src: 'roster' };
+  } else if (h) {
+    const tr = trustRec();
+    const members = new Set((h.members || []).map((m) => m.accountId));
+    if (tr && (tr.hid === h.id || (!tr.hid && tr.pending))) {
+      for (const [aid, e] of Object.entries(tr.trusted || {})) if (members.has(aid) && isObj(e) && PUB_RE.test(e.pub || '')) out[aid] = { pub: e.pub, role: ROLES.has(e.role) ? e.role : 'member', src: 'record' };
+    }
+  }
+  if (keys?.pub) out[keys.accountId] = { pub: keys.pub, role: out[keys.accountId]?.role || st.hh?.role || 'member', src: 'self' };
+  Object.defineProperty(out, 'rosterRead', { value: !!roster, enumerable: false });
   return out;
 }
 async function seenPubs() {
@@ -252,8 +272,19 @@ function senderOk(kr, sender, trusted, me) {
   if (sender === me) return true;
   const t = trusted[sender];
   if (!t) return false;
+  // The own keyring from someone else only while confirmed in a household, from an owner in the readable roster (QA H1):
+  // an epoch the account then writes under.
+  if (kr === me) return !!readView() && t.src === 'roster' && t.role === 'owner';
   if (t.role === 'owner') return true;
   return kr === sender; // an account granting its own keyring (an acceptance's grants, repair of its own keyring)
+}
+/** May keyring `kr` be wrapped to `g`? hk: anyone trusted; ok: trusted owners; account X: X itself or a trusted owner (QA H2). */
+function granteeOk(kr, g, trusted) {
+  const t = trusted[g];
+  if (!t?.pub) return false;
+  if (kr.startsWith('hk:')) return true;
+  if (kr.startsWith('ok:')) return t.role === 'owner';
+  return g === kr || t.role === 'owner';
 }
 
 // ---------- grants ----------
@@ -274,18 +305,20 @@ async function receiveGrants(keys, trusted, grants = null) {
   const me = keys.accountId;
   const list = grants || await myGrants();
   const seen = await seenPubs();
+  const outEpoch = Number.isSafeInteger(trustRec()?.outEpoch) ? trustRec().outEpoch : -1;
   const got = new Set();
   for (const g of list) {
     const kr = await C.loadKeyring(g.keyring);
-    if (kr?.epochs?.[g.epoch]) continue;
-    let pub = null;
+    const have = kr?.epochs?.[g.epoch];
+    if (have && !have.ro) continue;
+    let pub = null, readOnly = false;
     if (g.sender === me) pub = keys.pub;
     else if (senderOk(g.keyring, g.sender, trusted, me)) pub = trusted[g.sender].pub;
-    else if (g.keyring === me && seen[g.sender]) pub = seen[g.sender]; // own keyring from a former owner (Stage 2 as built #6)
-    if (!pub) continue;
+    else if (g.keyring === me && seen[g.sender] && g.epoch <= outEpoch) { pub = seen[g.sender]; readOnly = true; } // a former owner's, read-only (Stage 2 as built #2)
+    if (!pub || (have && readOnly)) continue;
     const es = await unwrapGrant(keys, g, pub);
     if (!es) { console.warn('Household: a key grant could not be opened'); continue; }
-    await S.storeKeyringEpoch(g.keyring, g.epoch, es);
+    await S.storeKeyringEpoch(g.keyring, g.epoch, es, { readOnly });
     es.fill(0);
     got.add(g.keyring);
   }
@@ -313,6 +346,7 @@ async function heldSecrets(keys, krs, dk) {
   const trusted = await trustedNow(keys);
   for (const g of await myGrants()) {
     if (!want.has(g.keyring) || out.get(g.keyring)?.has(g.epoch)) continue;
+    if (!(await C.loadKeyring(g.keyring))?.epochs?.[g.epoch]) continue; // only epochs this device took (checked when stored)
     const pub = g.sender === keys.accountId ? keys.pub : trusted[g.sender]?.pub || seen[g.sender];
     if (!pub) continue;
     const es = await unwrapGrant(keys, g, pub);
@@ -387,7 +421,7 @@ async function makeRotation(keys, kr, fromEpoch, grantees, trusted) {
   const e = fromEpoch + 1;
   const grants = [];
   for (const g of grantees) {
-    const pub = g === keys.accountId ? keys.pub : trusted[g]?.pub;
+    const pub = g === keys.accountId ? keys.pub : granteeOk(kr, g, trusted) ? trusted[g].pub : null;
     if (!pub) { es.fill(0); fail('UNVERIFIED', 'Couldn’t verify everyone in the household, so no new keys were made.', { accountId: g }); }
     const w = await wrapTo(keys, g, pub, kr, e, es);
     grants.push({ grantee: g, wrapped: w.wrapped });
@@ -409,7 +443,7 @@ function validHh(kind, k, v) {
   return false;
 }
 /** Decrypt pulled rows of a space under its keyring's epochs. → { recs: [{ k, v, t, dev, w, sv }], noKeys, skipped, maxSv }. */
-async function decryptRows(rows, keyring, kind, aid = null) {
+async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 0) {
   const kr = await C.loadKeyring(keyring);
   const out = [];
   let noKeys = 0, skipped = 0, maxSv = 0;
@@ -433,10 +467,17 @@ async function decryptRows(rows, keyring, kind, aid = null) {
       if (!val.ok) { skipped++; continue; }
       v = val.v;
     } else if (!validHh(kind, rec.k, v0)) { skipped++; continue; }
+    else if (e < cur && /^(roster|inv)\//.test(rec.k) && !sameRec(known?.[rec.k], rec)) continue; // QA M3: see oldRowOk
     out.push({ k: rec.k, v, t: rec.t, dev: rec.dev, w: typeof r.writer === 'string' ? r.writer : null, sv: Number.isInteger(rec.sv) ? rec.sv : SCHEMA_VERSION, epoch: e, rid: r.rid });
   }
   return { recs: out, noKeys, skipped, maxSv };
 }
+/**
+ * A roster or invite row of an older epoch is taken only when this device already had exactly it (same t, dev) before
+ * the newer epoch arrived (Stage 2 as built #16): someone removed still holds the old keys and must not plant a ghost or
+ * swap a key under them. Compaction re-encrypts only such known rows.
+ */
+const sameRec = (a, rec) => !!a && a.t === rec.t && a.dev === rec.dev;
 async function pullSpace(spaceId, since) {
   const all = [];
   let seq = since, epoch = 0, rotateDue = false, oldRows = 0;
@@ -487,9 +528,10 @@ setExternalBackend({
   async load(aid, pid) {
     const p = await hget('profiles', `${aid}/${pid}`).catch(() => null);
     if (!p || !p.data) return null;
-    openCtx = { aid, pid, meta: p.meta, base: baseOf(pid, p.meta, p.data), seq: 0 };
     return { meta: p.meta, data: p.data };
   },
+  // Called by the store in the same step it switches (QA L5): edits to a profile open before keep going to that one.
+  opened(aid, pid, meta, data) { openCtx = { aid, pid, meta, base: baseOf(pid, meta, data), seq: 0 }; },
   save(aid, pid, state) {
     const o = openCtx;
     if (!o || o.aid !== aid || o.pid !== pid) return false;
@@ -503,12 +545,11 @@ setExternalBackend({
     for (const k of [...o.base.keys()]) if (!flat.has(k)) { edits.push({ k, v: null }); o.base.delete(k); }
     o.seq++;
     if (!edits.length) return true;
-    const snap = JSON.parse(JSON.stringify(state));
-    persistEdits(aid, pid, edits, snap).then(() => I().readState().token && S.scheduleSync()).catch((e) => console.warn('Household: an edit could not be stored', e?.message || e));
+    persistEdits(aid, pid, edits).then(() => I().readState().token && S.scheduleSync()).catch((e) => console.warn('Household: an edit could not be stored', e?.message || e));
     return true;
   },
 });
-function persistEdits(aid, pid, edits, snap) {
+function persistEdits(aid, pid, edits) {
   const dev = I().deviceId();
   return editSpace(aid, (sp, os) => {
     if (!sp) return undefined;
@@ -517,8 +558,10 @@ function persistEdits(aid, pid, edits, snap) {
       if (v === null && (!r || r.v === null) && !pe) continue;
       sp.pending[k] = { v, t: I().editTime(Math.max(r?.t || 0, pe?.t || 0)), dev };
     }
-    const m = sp.recs[`${pid}/meta`]?.v;
-    if (m) os.profiles.put({ aid, pid, meta: { name: m.name, avatar: m.avatar }, data: snap }, `${aid}/${pid}`);
+    // The stored copy = the account's records with this device's pending edits (never a snapshot that could hide a
+    // record a sync just stored: QA L1).
+    const b = buildProfile(sp, pid);
+    if (b) os.profiles.put({ aid, pid, meta: b.meta, data: b.data }, `${aid}/${pid}`);
     return sp;
   });
 }
@@ -529,7 +572,7 @@ async function refreshOpen(tries = 0) {
   const seq = o.seq;
   const p = await serial(() => hget('profiles', `${o.aid}/${o.pid}`)).catch(() => null);
   if (openCtx !== o) return;
-  if (o.seq !== seq) { if (tries < 5) setTimeout(() => refreshOpen(tries + 1), 50); return; }
+  if (o.seq !== seq) { if (tries < 200) setTimeout(() => refreshOpen(tries + 1), 50); return; } // until the edits settle
   const ex = getExternal();
   if (!ex || ex.aid !== o.aid || ex.pid !== o.pid) return;
   if (!p) { closeExternal(); openCtx = null; changed(); return; }
@@ -542,11 +585,12 @@ async function refreshOpen(tries = 0) {
 export async function openProfile(aid, pid) {
   if (I().readState().hh?.role !== 'owner') return false;
   const ok = await openExternal(aid, pid);
-  if (!ok) openCtx = null;
   changed();
   return ok;
 }
 export function closeProfile() { const r = closeExternal(); openCtx = null; changed(); return r; }
+/** The session ended (401) or the account was removed: another person's open profile closes (QA L4). */
+export function sessionGone() { if (getExternal()) closeExternal(); openCtx = null; }
 export function getOpenProfile() {
   const ex = getExternal();
   if (!ex) return null;
@@ -568,7 +612,7 @@ async function syncSpace(c, desc) {
   c.alive();
   const kr = await C.loadKeyring(desc.keyring);
   if (pulled.epoch < (kr?.maxSeen || 0)) throw new HouseholdError('EPOCH_ROLLBACK', 'The server sent older keys than this device has seen.');
-  const dec = await decryptRows(pulled.rows, desc.keyring, desc.kind, desc.aid || null);
+  const dec = await decryptRows(pulled.rows, desc.keyring, desc.kind, desc.aid || null, sp.recs || {}, Math.max(pulled.epoch, kr?.maxSeen || 0));
   c.alive();
   if (dec.maxSv) { spaceNote(desc.id, { paused: dec.maxSv }); return pulled; }
   const complete = dec.noKeys === 0;
@@ -630,7 +674,7 @@ async function pushSpace(c, desc, epoch, rotateDue) {
   if (rotateDue) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; } // kept pending (ROTATE_PENDING)
   const kr = await C.loadKeyring(desc.keyring);
   const ek = kr?.epochs?.[epoch];
-  if (!ek) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; }
+  if (!ek || ek.ro) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; }
   for (let i = 0; i < items.length; i += PUSH_MAX) {
     const part = [];
     for (const [k, pe] of items.slice(i, i + PUSH_MAX)) {
@@ -789,13 +833,15 @@ async function notInHousehold(st0) {
 function updateTrustRecord(h, trusted, keys) {
   const tr = trustRec() || {};
   const want = {};
-  for (const [aid, e] of Object.entries(trusted)) if (aid !== keys.accountId && (h.members || []).some((m) => m.accountId === aid)) want[aid] = { pub: e.pub, role: e.role };
+  // `trusted` comes from a readable roster only (QA M2); until one is readable the record stays as it is.
+  if (!trusted.rosterRead) { if (tr.pending && !tr.hid) writeTrust({ ...tr, hid: h.id, pending: null }); return; }
+  for (const [aid, e] of Object.entries(trusted)) if (e.src === 'roster' && aid !== keys.accountId && (h.members || []).some((m) => m.accountId === aid)) want[aid] = { pub: e.pub, role: e.role };
   const seen = { ...(tr.seen || {}) };
   let more = false;
   for (const [aid, e] of Object.entries(want)) if (seen[aid] !== e.pub) { seen[aid] = e.pub; more = true; }
   const same = tr.hid === h.id && JSON.stringify(Object.entries(tr.trusted || {}).sort()) === JSON.stringify(Object.entries(want).sort());
   if (same && !more && !tr.pending) return;
-  writeTrust({ hid: h.id, trusted: want, seen });
+  writeTrust({ hid: h.id, trusted: want, seen, ...(Number.isSafeInteger(tr.outEpoch) ? { outEpoch: tr.outEpoch } : {}) });
 }
 /** Members whose public key the device can't match with its trusted roster ("Couldn't verify"). */
 function verifyMembers(h, trusted, keys) {
@@ -865,7 +911,7 @@ async function dueRotations(c, h, trusted) {
 /** Fill `missing` grants this device holds and can verify (owners: everything; members: their own keyring). */
 async function repairGrants(c, h, trusted) {
   const me = c.keys.accountId;
-  let todo = (h.missing || []).filter((m) => (h.role === 'owner' || m.keyring === me) && m.grantee !== me && trusted[m.grantee]?.pub);
+  let todo = (h.missing || []).filter((m) => (h.role === 'owner' || m.keyring === me) && m.grantee !== me && granteeOk(m.keyring, m.grantee, trusted));
   if (!todo.length) return;
   const dk = await I().keyOnHand().catch(() => null);
   if (!dk) { needsUnlock = true; return; }
@@ -949,30 +995,35 @@ async function compactAll(c, h) {
   for (const [id, r] of oldRowsOf) {
     if (!(r.oldRows > 0) || !(r.epoch > 0) || r.rotateDue) continue;
     const info = keyringInfo(h, r.keyring);
-    let rule;
+    let rule, sub = null;
     if (r.keyring === id) {
       if (!info || !(now - (info.rotatedAt || 0) > COMPACT_OWNER_DELAY)) continue; // the account's own devices first
       rule = (row) => row.writer === me;
-    } else if (h.role === 'owner') rule = (row, k) => row.writer === me || /^(roster\/|inv\/|meta$)/.test(k || '');
+    } else if (h.role === 'owner') {
+      // Roster and invite rows: replaced by the copy this device accepted (QA M3: never launder a planted row's content).
+      const known = (await hget('spaces', id).catch(() => null))?.recs || {};
+      rule = (row, k) => /^(roster|inv)\//.test(k || '') || row.writer === me || k === 'meta';
+      sub = (k, rec) => { if (!/^(roster|inv)\//.test(k)) return rec; const kn = known[k]; return kn ? { k, v: kn.v, t: kn.t, dev: kn.dev, sv: kn.sv } : null; };
+    }
     else continue;
-    await compactSpace(c, { id, keyring: r.keyring, epoch: r.epoch, rule }).catch((e) => { if (I().aborted(e)) throw e; console.warn('Household: compaction', e?.message || e); });
+    await compactSpace(c, { id, keyring: r.keyring, epoch: r.epoch, rule, sub }).catch((e) => { if (I().aborted(e)) throw e; console.warn('Household: compaction', e?.message || e); });
   }
 }
-async function compactSpace(c, { id, keyring, epoch, rule }) {
+async function compactSpace(c, { id, keyring, epoch, rule, sub = null }) {
   // A pass that found nothing it may re-encrypt (rows of other writers stay) isn't repeated for 12 hours.
   const memoKey = id || 'own';
   const memo = (I().readState().hhCompact || {})[memoKey];
   if (memo && memo.e === epoch && memo.n === 0 && Date.now() - memo.at < 12 * 3600000) return 0;
-  const n = await compactPass(c, { id, keyring, epoch, rule });
+  const n = await compactPass(c, { id, keyring, epoch, rule, sub });
   I().patchState((x) => ({ hhCompact: { ...(x.hhCompact || {}), [memoKey]: { e: epoch, n, at: Date.now() } } }));
   return n;
 }
-async function compactPass(c, { id, keyring, epoch, rule }) {
+async function compactPass(c, { id, keyring, epoch, rule, sub }) {
   const keys = c.keys;
   const q = id ? `space=${encodeURIComponent(id)}&` : '';
   const kr = await C.loadKeyring(keyring);
   const cur = id === null && epoch === 0 ? keys : kr?.epochs?.[epoch];
-  if (!cur) return 0;
+  if (!cur || cur.ro) return 0; // never written under a read-only epoch (QA H1)
   const ekOf = (e) => (id === null && e === 0 ? keys : kr?.epochs?.[e] || null);
   let since = 0, done = 0;
   const out = [];
@@ -985,17 +1036,19 @@ async function compactPass(c, { id, keyring, epoch, rule }) {
       if (!ek) continue;
       const rec = await C.decryptRecord(ek.encKey, row.rid, row.blob);
       if (!rec || typeof rec.k !== 'string' || rec.t !== row.t || rec.dev !== row.dev || (await C.ridOf(ek.macKey, rec.k)) !== row.rid) continue;
-      if (!rule({ writer: typeof row.writer === 'string' ? row.writer : null }, rec.k)) continue;
+      if (!rule({ writer: typeof row.writer === 'string' ? row.writer : null }, rec.k, rec)) continue;
       if (id === null && rec.k === S.ACCT_REGISTER_KEY) {
         const tomb = await S.compactionRegisterKeyTombstone(keys, cur, { rid: row.rid, t: rec.t, k: rec.k }, I().deviceId(), I().serverNow());
         if (tomb) out.push(tomb);
         continue;
       }
       if (id === null && rec.k.startsWith('acct/')) continue;
+      const src = sub ? sub(rec.k, rec) : rec;
+      if (!src) continue;
       const rid = await C.ridOf(cur.macKey, rec.k);
       if (rid === row.rid) continue;
-      const blob = await C.encryptRecord(cur.encKey, rid, { k: rec.k, v: rec.v === undefined ? null : rec.v, t: rec.t, dev: rec.dev, sv: rec.sv });
-      out.push({ rid, t: rec.t, dev: rec.dev, blob, replaces: row.rid });
+      const blob = await C.encryptRecord(cur.encKey, rid, { k: rec.k, v: src.v === undefined ? null : src.v, t: src.t, dev: src.dev, sv: src.sv });
+      out.push({ rid, t: src.t, dev: src.dev, blob, replaces: row.rid });
     }
     if (!Number.isSafeInteger(r.seq) || r.seq < since) break;
     since = r.seq;
@@ -1070,7 +1123,7 @@ export async function createHousehold({ name = '', unlockWith = {} } = {}) {
         const h = r.household;
         view = h;
         I().patchState((x) => ({ hhView: h, hhGone: null, hh: { ...(x.hh || {}), id: h.id, role: h.role, spaces: h.spaces, joining: null } }));
-        writeTrust({ hid: h.id, trusted: {}, seen: {} });
+        writeTrust(freshTrust({ hid: h.id, trusted: {} }));
         const entry = { pub: keys.pub, role: 'owner', addedBy: me, addedAt: I().serverNow() };
         await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${hid}` }, { [`roster/${me}`]: entry });
         await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${hid}` }, { [`roster/${me}`]: entry, ...(nm ? { meta: { name: nm } } : {}) });
@@ -1202,7 +1255,7 @@ export async function acceptInvite(fragment, { unlockWith = {} } = {}) {
     }
     // The inviter's key (checked by the link's fingerprint) is trusted from now on, on every device of this account.
     const pending = { id: p.id, inviter: p.inviter.username, role: p.role, at: Date.now() };
-    writeTrust({ hid: null, pending, at: Date.now(), trusted: { [p.inviter.accountId]: { pub: p.inviter.pub, role: 'owner' } }, seen: { [p.inviter.accountId]: p.inviter.pub } });
+    writeTrust(freshTrust({ hid: null, pending, at: Date.now(), trusted: { [p.inviter.accountId]: { pub: p.inviter.pub, role: 'owner' } }, seen: { [p.inviter.accountId]: p.inviter.pub } }));
     I().patchState((x) => ({ hhGone: null, hh: { ...(x.hh || {}), joining: pending } }));
     return { state: 'accepted', inviter: p.inviter.username };
   });
@@ -1245,6 +1298,9 @@ export async function confirmJoin(inviteId, { unlockWith = {} } = {}) {
     await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`roster/${p}`]: entry });
     await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${h.id}` }, { [`roster/${p}`]: entry });
     await pushNow(keys, h);
+    // The roster entries must be in the account before the person gets any key (QA L3).
+    const left = async (id) => !!(await hget('spaces', id).catch(() => null))?.pending?.[`roster/${p}`];
+    if ((await left(h.spaces.owners)) || (await left(h.spaces.items))) fail('NOT_SYNCED', 'Couldn’t save the household list. Check your connection and try again.');
     for (let attempt = 0; attempt < 2; attempt++) {
       const krs = [`hk:${h.id}`, ...(role === 'owner' ? [`ok:${h.id}`, me, ...(h.members || []).filter((m) => m.accountId !== me).map((m) => m.accountId)] : [])];
       const held = await heldSecrets(keys, krs, dk);
@@ -1324,6 +1380,8 @@ export async function setRole(aid, role, { unlockWith = {} } = {}) {
       const trusted = await trustedNow(keys);
       if (!trusted[aid] || trusted[aid].pub !== t.pub) fail('UNVERIFIED', `Couldn’t verify ${t.username}.`);
       await setRosterRole(h, keys, aid, 'owner', trusted);
+      const t2 = await trustedNow(keys);
+      if (!granteeOk(`ok:${h.id}`, aid, t2)) fail('UNVERIFIED', `Couldn’t verify ${t.username}.`);
       const krs = [`ok:${h.id}`, ...acctKeyrings(h, [aid])];
       const held = await heldSecrets(keys, krs, dk);
       const grants = [];

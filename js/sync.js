@@ -450,8 +450,8 @@ function noteAcctEpoch(e) {
  * Store epoch `e` of keyring `kr` on this device (from a grant, stage 2). For this account's own keyring, rows of that
  * epoch were passed over until now: the next cycle pulls everything again (QA M3, Stage 1 as built #13).
  */
-export async function storeKeyringEpoch(kr, e, es) {
-  const keys = await C.storeEpoch(kr, e, es);
+export async function storeKeyringEpoch(kr, e, es, opts = {}) {
+  const keys = await C.storeEpoch(kr, e, es, opts);
   if (epochMem.accountId === kr) epochMem.map.delete(e);
   const s = readState();
   if (s.accountId === kr) { patchState({ full: true }); scheduleSync(0); }
@@ -1373,7 +1373,8 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   // Writes always use the keyring's current epoch (encrypted now, at push time: the outbox is plaintext bookkeeping, so a
   // 409 EPOCH / ROTATE_PENDING leaves every record pending for the next cycle; SYNC.md › Households › Epochs).
   const ek = await epochKeysOf(keys, acctEpoch);
-  if (!ek) throw new SyncError(409, 'Waiting for this account’s new keys', 'NO_EPOCH_KEYS');
+  // A read-only epoch (an own-keyring key from a former owner, household.js) is never written under.
+  if (!ek || ek.ro) throw new SyncError(409, 'Waiting for this account’s new keys', 'NO_EPOCH_KEYS');
   progress = { phase: 'up', n: 0, of: items.length }; changed();
   let batch = [], bytes = 0, done = 0;
   const encode = async (it) => {
@@ -1963,7 +1964,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhGone: null, hhCompact: null }),
   });
   unlockedBy = null;
   epoch++;
@@ -3028,6 +3029,7 @@ let removing = false;
 function accountRemoved() {
   if (removing) return;
   removing = true;
+  HH.sessionGone();
   const { accountId, username } = readState();
   patchState({ token: null, expired: true });
   epoch++;
@@ -3048,6 +3050,7 @@ function accountRemoved() {
 
 /** The session is gone (401): signed out, everything kept so signing in again carries on. */
 function sessionEnded() {
+  HH.sessionGone(); // another person's open profile is closed (no edits are queued without a session)
   patchState({ token: null, expired: true });
   epoch++;
   changed();

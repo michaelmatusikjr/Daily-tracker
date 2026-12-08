@@ -430,9 +430,13 @@ export function parseInviteFragment(frag) {
 /** Keyring storage on this device: `kr:<keyring>` = { epochs: { [e]: { encKey, macKey, notifyKey, watchKey } }, maxSeen }. */
 export const loadKeyring = (kr) => idb('keys', 'readonly', (s) => s.get('kr:' + kr)).catch(() => null);
 export const saveKeyring = (kr, rec) => idb('keys', 'readwrite', (s) => s.put(rec, 'kr:' + kr));
-/** Store epoch `e` of keyring `kr` from its secret (non-extractable keys only). */
-export async function storeEpoch(kr, e, es) {
+/**
+ * Store epoch `e` of keyring `kr` from its secret (non-extractable keys only). `readOnly`: a key only for reading old rows
+ * (households: an own-keyring epoch from a former owner); never used to write (push, compaction, photo upload).
+ */
+export async function storeEpoch(kr, e, es, { readOnly = false } = {}) {
   const keys = await epochKeys(es);
+  if (readOnly) keys.ro = true;
   const rec = (await loadKeyring(kr)) || { epochs: {}, maxSeen: 0 };
   rec.epochs = { ...(rec.epochs || {}), [e]: keys };
   rec.maxSeen = Math.max(rec.maxSeen || 0, e);

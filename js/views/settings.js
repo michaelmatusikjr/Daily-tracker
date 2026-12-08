@@ -697,7 +697,8 @@ async function importFile(input) {
     if (choice === 'replace') {
       // Same as "add": fresh photo ids, so this profile never shares files with another one.
       if (Array.isArray(raw?.attachments)) raw.attachments = reIdPhotos(data, raw.attachments);
-      replaceState(data); forgetKept([profile.id]).catch(() => {}); toast('Backup imported'); await restorePhotos(() => getActiveProfile().id);
+      if (!replaceState(data)) { toast('Go back to your own profile to import a backup.', { force: true }); return; }
+      forgetKept([profile.id]).catch(() => {}); toast('Backup imported'); await restorePhotos(() => getActiveProfile().id);
     }
     if (choice === 'add') {
       // New ids for the photos, so the copy never shares files with an existing profile.
@@ -722,7 +723,7 @@ async function resetAll() {
   // A copy kept from an account (signed out): the reset is local only, so it must never be resumed
   // against its preserved shadow (that would tombstone everything in the account).
   if (!isSynced(pid)) await forgetKept([pid]).catch(() => {});
-  replaceState(fresh);
+  if (!replaceState(fresh)) { toast('Go back to your own profile to reset its data.', { force: true }); return; } // another person's profile is open
   deleteProfileFiles(pid); // its photos go too
   ctx.setDate(todayKey());
   toast(`${name}’s data was reset`);
