@@ -32,6 +32,12 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.33.0', '1.31.0', '1.30.0', '1.29.0'];
 
 export const RELEASES = [
+  { version: '1.43.0', date: '2026-12-08',
+    items: [
+      { kind: 'feature', title: 'Watch', text: 'In the Household tab, press and hold an item and choose Watch to be notified when it\'s done or past due, or watch a whole person. Members can see who watches their items in Settings › Household.' },
+      { kind: 'feature', title: 'Nudge', text: 'Owners can send someone a gentle nudge from the Household tab. Anyone can turn nudges off with Let owners nudge me in Settings › Household.' },
+    ],
+    fixes: [] },
   { version: '1.42.0', date: '2026-12-08',
     items: [
       { kind: 'feature', title: 'Household tab', text: 'In a household, Today has Mine and Household. Household is one schedule for everyone you can see: each row shows the person, the item and whether it\'s done, not yet or past due. Swipe to check off; press and hold for Edit, Open their day or Hide. Choose people picks whose items appear.' },
