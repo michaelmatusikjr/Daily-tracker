@@ -262,7 +262,7 @@ await (async () => {
     await syncNow(D.p); await syncNow(D.p); await syncNow(A.p);
     assert((await titlesOf(D.p, 'pm')).includes('remote-new') && !(await titlesOf(D.p, 'pm')).includes('v1'), 'L1 the late upgrade does not overwrite the newer edit: ' + (await titlesOf(D.p, 'pm')));
     assert((await titlesOf(A.p, 'pm')).includes('remote-new'), 'L2 …and uploaded nothing stale: ' + (await titlesOf(A.p, 'pm')));
-    assert((await profData(D.p, 'pm')).version === 18 && (await profData(D.p, 'pm')).tasks.every((t) => !('priority' in t)), 'L3 D is on schema 18 without priority');
+    assert((await profData(D.p, 'pm')).version === 19 && (await profData(D.p, 'pm')).tasks.every((t) => !('priority' in t)), 'L3 D is on schema 18 without priority');
     await D.p.close(); await D.ctx.close(); await A.p.close(); await A.ctx.close();
   }
 

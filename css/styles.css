@@ -2470,3 +2470,13 @@ body.aw-open { overflow: hidden; }
 
 /* Display name (#150): the @handle under a shown name */
 .acct-handle { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
+
+/* Family items (households stage 3): the Family tag, who-has-done-it avatars, and the "Assign to" field */
+.meta.family-tag { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.meta.done-avatars, .meta.family-who { display: inline-flex; align-items: center; gap: 2px; }
+.assign-list { display: flex; flex-direction: column; }
+.assign-row { gap: var(--s3); }
+.assign-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.assign-mode { margin-top: var(--s2); }
+.assign-mode .segmented button { white-space: normal; }
+.family-row .task-main[aria-disabled="true"] { cursor: default; }

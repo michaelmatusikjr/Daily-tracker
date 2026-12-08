@@ -1,0 +1,280 @@
+// Family items (households stage 3; BACKLOG #149, SYNC.md › Stage 3 as built): what the forms, Today and the menus use.
+// The data layer (records, spaces, writer rules) is js/household.js (`famModel`, `famWrite`); nothing here talks to the server.
+//
+// Where an item lives (decided by "Assign to", owners only):
+//   only the current user            → an ordinary item in the profile (not a family item; unchanged)
+//   exactly one other person         → `only`: that person's account (`fam/<hid>/item/<id>`)
+//   two or more people (any of them) → the items space, `anyone` (one check completes it) or `everyone` (a check each)
+// Completions: `only` → `fam/<hid>/done/<id>/<date>` in that account; anyone → `done/<id>/<date>`; everyone → `done/<id>/<date>/<aid>`.
+import * as HH from './household.js';
+import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
+import { toast, confirmDialog } from './ui.js';
+import { todayKey } from './dates.js';
+import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly } from './logic.js';
+import { deleteFiles } from './attachments.js';
+import { ctx } from './ctx.js';
+
+const { famKey } = HH;
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+/** The household's family model (null without a household, or for the part of the app that has none). */
+export const model = () => HH.famModel();
+/** Owners with a household and someone to assign to, in their own profile (not while another person's is open). */
+export function canAssign() {
+  const m = model();
+  return !!m && m.role === 'owner' && m.people.size >= 2 && !getExternal();
+}
+/** Everyone in the household for "Assign to": the current user first, then the others by name. */
+export function assignees() {
+  const m = model();
+  if (!m) return [];
+  const all = [...m.people.values()];
+  return [...all.filter((p) => p.me), ...all.filter((p) => !p.me).sort((a, b) => a.name.localeCompare(b.name))];
+}
+export const isOwner = () => model()?.role === 'owner';
+export const personOf = (aid) => model()?.people.get(aid) || null;
+
+// ---------- Today ----------
+const targetOf = (it) => (it.kind === 'habit' ? (it.fields.goal?.type === 'none' ? 1 : habitTarget(it.fields)) : 1);
+/** The count of the shape that matters on `date`: `only` / `anyone`: the one record; `everyone`: the current user's own. */
+function countFor(m, it, date) {
+  const e = m.done.get(it.id)?.get(date);
+  if (!e) return 0;
+  if (it.mode === 'only') return e.only?.n || 0;
+  if (it.mode === 'anyone') return e.any?.n || 0;
+  return e.per[m.me]?.n || 0;
+}
+/** Who has completed it on `date` (account ids; for `anyone` the one who ticked it). */
+function doneBy(m, it, date) {
+  const e = m.done.get(it.id)?.get(date);
+  if (!e) return [];
+  const target = targetOf(it);
+  if (it.mode === 'only') return e.only && e.only.n >= target ? [it.who[0]] : [];
+  if (it.mode === 'anyone') return e.any && e.any.n >= target ? [e.any.author] : [];
+  return it.who.filter((a) => (e.per[a]?.n || 0) >= target);
+}
+function isDue(m, it, k, settings) {
+  const f = it.fields;
+  if (it.kind === 'task') return occursOn(f, k);
+  if (isNoGoal(f)) return k >= f.createdAt;
+  const logs = {};
+  for (const [d] of m.done.get(it.id) || []) logs[d] = countFor(m, it, d);
+  const fs = { settings, logs: { [f.id]: logs } };
+  return (habitStart(fs, f) <= k || k >= f.createdAt) && (isWeekly(f) || isDueOn(fs, f, k));
+}
+/**
+ * The family items for day `k`: `mine` = assigned to the current user (shown in Today's normal list, with a Family tag);
+ * `group` = owners only: items assigned only to other people (Today's "Family" group). Each entry:
+ * { id, kind, mode, who, item (the task / habit fields), loc, n, target, done, doneBy, mine, date }.
+ */
+export function dayEntries(k) {
+  const m = model();
+  const out = { mine: [], group: [] };
+  if (!m) return out;
+  const settings = getState().settings;
+  for (const it of m.items.values()) {
+    const mine = it.who.includes(m.me);
+    if (!mine && m.role !== 'owner') continue;
+    if (!isDue(m, it, k, settings)) continue;
+    const target = targetOf(it);
+    const by = doneBy(m, it, k);
+    const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k);
+    const done = it.mode === 'everyone' ? (mine ? n >= target : by.length === it.who.length) : by.length > 0;
+    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, n, target, done, doneBy: by, mine, date: k };
+    (mine ? out.mine : out.group).push(e);
+  }
+  return out;
+}
+/** Every family entry of the household (for lookups by id, e.g. the long-press menu). */
+export function entryById(id, k = todayKey()) {
+  const d = dayEntries(k);
+  return [...d.mine, ...d.group].find((e) => e.id === id) || null;
+}
+/** A bare entry (no day) for editing: what the form needs. */
+export function itemById(id) {
+  const m = model();
+  const it = m?.items.get(id);
+  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc } : null;
+}
+
+// ---------- ticking ----------
+/** May the current user change this entry's completion? (their own; an owner for `only` items and `anyone` items of others) */
+export function canTick(e) {
+  const m = model();
+  if (!m) return false;
+  if (e.mode === 'everyone') return e.mine; // everyone: each person ticks their own
+  return e.mine || m.role === 'owner';
+}
+/** Set the completion count of an entry on its day (0 clears it). */
+export async function setCount(e, n) {
+  const m = model();
+  if (!m || !canTick(e)) return false;
+  if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
+  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: m.me } : null;
+  let op;
+  if (e.mode === 'only') op = { space: e.who[0] === m.me ? 'own' : e.who[0], k: famKey.onlyDone(m.hid, e.id, e.date), v };
+  else if (e.mode === 'anyone') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
+  else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
+  try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
+  ctx.rerender();
+  return true;
+}
+/** One tap: check off / count one more; a full habit goes back to 0 on the next tap. */
+export function tap(e) {
+  const full = e.n >= e.target;
+  return setCount(e, full ? 0 : e.n + 1);
+}
+
+// ---------- saving ----------
+/** The task / habit fields a family item keeps (no photos, reminders, categories or completion state of a profile). */
+function cleanFields(kind, data, base = null) {
+  const f = clone(data);
+  for (const key of ['attachments', 'done', 'doneDates', 'doneAt', 'completedAt', 'doneOn', 'missedDates', 'missed', 'exceptions', 'earlyOf', 'lateOf', 'clearedBefore', 'todayOrder', 'updatedAt', 'bible', 'bibleHistory', 'planOffer', 'archived', 'newCategory']) delete f[key];
+  f.category = null; f.reminder = null; f.reminderAt = null;
+  if (kind === 'habit') { delete f.category; delete f.reminderAt; }
+  if (kind === 'task') delete f.warn;
+  f.createdAt = base?.createdAt ?? (kind === 'habit' ? todayKey() : Date.now());
+  f.order = base?.order ?? 0;
+  return f;
+}
+/** Where `who` puts an item: { mode, space (a HH.famWrite space), key } for this household. */
+function placeFor(m, id, who, mode) {
+  if (who.length === 1 && who[0] !== m.me) return { mode: 'only', space: who[0], key: famKey.onlyItem(m.hid, id) };
+  return { mode, space: 'items', key: famKey.item(id) };
+}
+const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e.loc) : 'items');
+const keyOfEntry = (m, e) => (e.mode === 'only' ? famKey.onlyItem(m.hid, e.id) : famKey.item(e.id));
+/** The stored value of an entry (what the records hold). */
+function valueOf(e) {
+  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...e.who] }), ...clone(e.item) };
+}
+/**
+ * Create or change a family item (owners). `entry` = the existing entry (or null), `kind`, `data` = the form's task / habit
+ * fields, `who` = the chosen people (not just the current user), `mode` = 'anyone' | 'everyone' (used for 2+ people).
+ * Returns the item id.
+ */
+export async function saveItem({ entry = null, kind, data, who, mode = 'everyone' }) {
+  const m = model();
+  if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
+  const people = who.filter((a) => m.people.has(a));
+  if (!people.length) throw new Error('Choose at least one person.');
+  const id = entry?.id || uid();
+  const place = placeFor(m, id, people, mode);
+  const fields = { ...cleanFields(kind, data, entry?.item || null), id };
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...fields };
+  const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
+  if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
+  const ops = [{ space: place.space, k: place.key, v: n.v }];
+  if (entry && (spaceOfEntry(m, entry) !== place.space || keyOfEntry(m, entry) !== place.key)) ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: null });
+  await HH.famWrite(ops);
+  ctx.rerender();
+  return id;
+}
+/** Delete a family item (owners), with Undo. */
+export async function deleteItem(e) {
+  const m = model();
+  if (!m || m.role !== 'owner') return false;
+  const space = spaceOfEntry(m, e), key = keyOfEntry(m, e), snap = valueOf(e);
+  await HH.famWrite([{ space, k: key, v: null }]);
+  ctx.rerender();
+  const name = e.item.title || e.item.name;
+  toast(`Deleted “${name}” for the family`, {
+    action: 'Undo',
+    onAction: async () => { await HH.famWrite([{ space, k: key, v: snap }]).catch(() => {}); ctx.rerender(); },
+  });
+  return true;
+}
+
+// ---------- moving between the profile and the family ----------
+const taskName = (kind, f) => (kind === 'task' ? f.title : f.name);
+/**
+ * Move a personal task / habit of the current profile to the family (owners): confirm, create the family item, take the
+ * personal one off the list, Undo puts everything back. `data` = the form's fields. Returns true when moved.
+ * A habit is archived (its history stays in this profile); a task is removed from the profile.
+ */
+export async function moveToFamily({ kind, personalId, data, who, mode }) {
+  const st = getState();
+  const list = kind === 'task' ? st.tasks : st.habits;
+  const orig = list.find((x) => x.id === personalId);
+  if (!orig) return false;
+  const name = taskName(kind, data);
+  const ok = await confirmDialog(`Move “${name}” to the family?`,
+    kind === 'habit'
+      ? 'It moves out of your own list and is shared as you chose. Past check-offs stay in your history (the habit is archived here).'
+      : 'It moves out of your own list and is shared as you chose. Undo is offered right after.',
+    { ok: 'Move' });
+  if (!ok) return false;
+  const snap = clone(orig);
+  const index = list.indexOf(orig);
+  let id;
+  try { id = await saveItem({ entry: null, kind, data, who, mode }); } catch (e) { toast(e.message, { force: true }); return false; }
+  update((s) => {
+    if (kind === 'task') s.tasks = s.tasks.filter((x) => x.id !== personalId);
+    else { const x = s.habits.find((y) => y.id === personalId); if (x) { x.archived = true; x.updatedAt = Date.now(); } }
+  });
+  if (kind === 'task' && snap.attachments?.length) setTimeout(() => { if (!getState().tasks.some((x) => x.id === personalId)) deleteFiles(snap.attachments.map((a) => a.id)).catch(() => {}); }, 8000);
+  toast(`Moved “${name}” to the family`, {
+    action: 'Undo',
+    onAction: async () => {
+      const e = itemById(id);
+      if (e) await HH.famWrite([{ space: spaceOfEntry(model(), e), k: keyOfEntry(model(), e), v: null }]).catch(() => {});
+      update((s) => {
+        if (kind === 'task') { if (!s.tasks.some((x) => x.id === personalId)) s.tasks.splice(Math.min(index, s.tasks.length), 0, snap); }
+        else { const x = s.habits.find((y) => y.id === personalId); if (x) { x.archived = !!snap.archived; x.updatedAt = Date.now(); } }
+      });
+      ctx.rerender();
+    },
+  });
+  return true;
+}
+/**
+ * Move a family item back to the current profile (owners): the personal copy gets the current user's own completions,
+ * the family item is deleted. Undo restores the family item and removes the copy. Returns true when moved.
+ */
+export async function moveToPersonal({ entry, data }) {
+  const m = model();
+  if (!m || m.role !== 'owner') return false;
+  const kind = entry.kind;
+  const name = taskName(kind, data);
+  const ok = await confirmDialog(`Move “${name}” to your own list?`, 'Nobody else will see it. Your own check-offs come with it.', { ok: 'Move' });
+  if (!ok) return false;
+  // The current user's completions of this item.
+  const mineDone = {};
+  for (const [date, e] of m.done.get(entry.id) || []) {
+    const rec = entry.mode === 'only' ? e.only : entry.mode === 'anyone' ? e.any : e.per[m.me];
+    if (rec && (entry.mode !== 'only' || entry.who[0] === m.me)) mineDone[date] = rec;
+  }
+  const base = clone(data);
+  for (const key of ['attachments', 'id']) delete base[key];
+  const newId = uid();
+  update((s) => {
+    if (kind === 'task') {
+      const maxOrder = s.tasks.reduce((x, t) => Math.max(x, t.order || 0), 0);
+      const t = { notes: '', time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: Date.now(), ...base, id: newId, order: maxOrder + 1 };
+      for (const [date, rec] of Object.entries(mineDone)) {
+        if (isRecurring(t)) { t.doneDates[date] = true; t.doneAt = { ...(t.doneAt || {}), [date]: rec.at }; }
+        else if (date === t.date) { t.done = true; t.completedAt = rec.at; }
+      }
+      s.tasks.push(t);
+    } else {
+      const maxOrder = s.habits.reduce((x, h) => Math.max(x, h.order || 0), 0);
+      s.habits.push({ archived: false, createdAt: todayKey(), ...base, id: newId, order: maxOrder + 1 });
+      if (Object.keys(mineDone).length) {
+        s.logs[newId] = {};
+        for (const [date, rec] of Object.entries(mineDone)) { s.logs[newId][date] = rec.n; s.habits[s.habits.length - 1].doneAt = { ...(s.habits[s.habits.length - 1].doneAt || {}), [date]: rec.at }; }
+      }
+    }
+  });
+  const space = spaceOfEntry(m, entry), key = keyOfEntry(m, entry), snap = valueOf(entry);
+  await HH.famWrite([{ space, k: key, v: null }]);
+  ctx.rerender();
+  toast(`Moved “${name}” to your own list`, {
+    action: 'Undo',
+    onAction: async () => {
+      await HH.famWrite([{ space, k: key, v: snap }]).catch(() => {});
+      update((s) => { if (kind === 'task') s.tasks = s.tasks.filter((x) => x.id !== newId); else { s.habits = s.habits.filter((x) => x.id !== newId); delete s.logs[newId]; } });
+      ctx.rerender();
+    },
+  });
+  return true;
+}

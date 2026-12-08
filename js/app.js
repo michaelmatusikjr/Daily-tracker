@@ -513,6 +513,8 @@ function init() {
     if (/^#settings\/household/.test(location.hash) && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
     maybeShowGone();
   });
+  // Family items (households stage 3) changed (a sync, or an edit from another tab's records): redraw Today unless the user is mid-edit.
+  HH.onFamilyChange(() => { if (parseRoute().name === 'today' && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render(); });
   if (hhInvite) setTimeout(() => openJoinLink(hhInvite), 300);
   else if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
   else if (invite.present || invite.code) { clearPendingInvite(); if (!getState().settings.onboarded) startFirstRun(); }

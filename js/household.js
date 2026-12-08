@@ -50,10 +50,16 @@
 //   signOutCheck() → { pending: [{ accountId, username, n }], text | null }   ("N changes to Sam's profiles haven't
 //        synced and will be lost"; call before sync.signOut)
 //   ackGone(), ackNotice(id)
+//   Family items (stage 3; the UI uses js/family.js): famModel() (sync) → { hid, me, role, owners, people: Map aid → { aid, username,
+//        name, avatar, role, me }, items: Map id → { id, kind, mode, who, fields, loc, author }, done: Map id → Map date →
+//        { any, per: { aid }, only } } | null;  famWrite([{ space: 'items' | 'done' | 'own' | <accountId>, k, v }]) (v null
+//        deletes; queued, pushed by the next sync; NOT_ALLOWED for what the writer rules forbid);  famNorm(k, v, sv);
+//        famKey.*;  onFamilyChange(fn) → unsubscribe;  famAvailable().
 // ---------------------------------------------------------------------------------------------------------------------
 import * as S from './sync.js';
 import * as C from './syncCrypto.js';
-import { SCHEMA_VERSION, hashOf, setExternalBackend, getExternal, replaceExternalData, closeExternal, openExternal } from './store.js';
+import { SCHEMA_VERSION, hashOf, getProfiles, setExternalBackend, getExternal, replaceExternalData, closeExternal, openExternal } from './store.js';
+import { isValidKey } from './dates.js';
 
 const I = () => S.hhInternals;
 export class HouseholdError extends Error { constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); } }
@@ -166,6 +172,7 @@ export async function wipeLocal({ notice = false } = {}) {
   }
   view = null;
   oldRowsOf.clear();
+  setFam(null, '');
   changed();
 }
 /** Is there any household data on this device (other people's profiles)? */
@@ -446,21 +453,36 @@ function validHh(kind, k, v) {
   return false;
 }
 /** Decrypt pulled rows of a space under its keyring's epochs. → { recs: [{ k, v, t, dev, w, sv }], noKeys, skipped, maxSv }. */
-async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 0) {
+async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 0, ownKeys = null) {
   const kr = await C.loadKeyring(keyring);
   const out = [];
   let noKeys = 0, skipped = 0, maxSv = 0, verified = null;
   for (const r of rows) {
     if (!r || typeof r.rid !== 'string' || typeof r.blob !== 'string' || r.private) continue;
     const e = Number.isSafeInteger(r.epoch) ? r.epoch : 0;
-    const ek = kr?.epochs?.[e];
+    const ek = e === 0 && ownKeys ? ownKeys : kr?.epochs?.[e]; // the own account's epoch 0 = its dataKey keys
     if (!ek) { noKeys++; continue; }
     const rec = await C.decryptRecord(ek.encKey, r.rid, r.blob);
     if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await C.ridOf(ek.macKey, rec.k)) !== r.rid) { skipped++; continue; }
     if (Number.isInteger(rec.sv) && rec.sv > SCHEMA_VERSION) { maxSv = Math.max(maxSv, rec.sv); continue; }
     const v0 = rec.v === undefined ? null : rec.v;
     let v = v0;
-    if (kind === 'acct') {
+    if (kind === 'own') {
+      // The own account's rows, read here only for the family records (stage 3): the rest is js/sync.js's.
+      if (!rec.k.startsWith('fam/')) continue;
+      const f = famNorm(rec.k, v0, rec.sv);
+      if (!f.ok) { skipped++; continue; }
+      v = f.v;
+    } else if (kind === 'acct' && rec.k.startsWith('fam/')) {
+      if (typeof r.writer === 'string' && r.writer && r.writer !== aid && !I().ownerWritable(rec.k)) continue;
+      const f = famNorm(rec.k, v0, rec.sv);
+      if (!f.ok) { skipped++; continue; }
+      v = f.v;
+    } else if ((kind === 'items' && rec.k.startsWith('item/')) || (kind === 'done' && /^(done|person)\//.test(rec.k))) {
+      const f = famNorm(rec.k, v0, rec.sv);
+      if (!f.ok) { skipped++; continue; }
+      v = f.v;
+    } else if (kind === 'acct') {
       if (rec.k.startsWith('acct/')) continue; // never shown, never written by owners
       // As on the account's own devices (Stage 1 as built #16): another writer's row counts only for the kinds owners edit.
       if (typeof r.writer === 'string' && r.writer && r.writer !== aid && !I().ownerWritable(rec.k)) continue;
@@ -508,6 +530,187 @@ async function pullSpace(spaceId, since) {
   return { rows: all, seq, epoch, rotateDue, oldRows };
 }
 const newerRec = (a, b) => I().newer(a.t, a.dev, b.t, b.dev);
+
+// ---------- family items (stage 3; SYNC.md › Stage 3 as built) ----------
+// Records: items space `item/<id>` (anyone / everyone), done space `done/<id>/<date>[/<aid>]` and `person/<aid>`, and in an
+// account space (the person's own, or an owner's write into it) `fam/<hid>/item/<id>` (only) and
+// `fam/<hid>/done/<id>/<date>`. `famModel()` is the merged, rule-checked view; the writers' rules are applied here, on
+// receipt (the server only knows spaces): every row's author is `writer` (null in the own account = this account).
+const FAM_ITEM_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/item\/([A-Za-z0-9_-]{1,40})$/;
+const FAM_DONE_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})$/;
+const ITEM_RE = /^item\/([A-Za-z0-9_-]{1,40})$/;
+const DONE_RE = /^done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]{22}))?$/;
+const PERSON_RE = /^person\/([A-Za-z0-9_-]{22})$/;
+const MAX_WHO = 12;
+function famNormItem(v, id, sv, items) {
+  if (!isObj(v)) return { ok: false };
+  const { kind, mode, who, ...rest } = v;
+  if (kind !== 'task' && kind !== 'habit') return { ok: false };
+  if (items ? !(mode === 'anyone' || mode === 'everyone') : mode !== 'only') return { ok: false };
+  let w = null;
+  if (items) {
+    if (who === 'all') w = 'all';
+    else if (Array.isArray(who) && who.length >= 1 && who.length <= MAX_WHO && who.every((a) => typeof a === 'string' && ID_RE.test(a))) w = [...new Set(who)];
+    else return { ok: false };
+  }
+  if (rest.id !== id) return { ok: false };
+  delete rest.attachments; // photos stay in the profile they were added in
+  const r = S.validateValue({ kind, id }, rest, sv);
+  if (!r.ok || !r.v) return { ok: false };
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...r.v } };
+}
+function famNormDone(v) {
+  if (v === null) return { ok: true, v: null };
+  if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > 9999 || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
+  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by } };
+}
+/** Validate and normalise a family record's value: { ok, v } (v null = a tombstone). */
+export function famNorm(k, v, sv) {
+  let m;
+  if ((m = FAM_ITEM_RE.exec(k))) return v === null ? { ok: true, v: null } : famNormItem(v, m[2], sv, false);
+  if (FAM_DONE_RE.test(k) || DONE_RE.test(k)) return famNormDone(v);
+  if ((m = ITEM_RE.exec(k))) return v === null ? { ok: true, v: null } : famNormItem(v, m[1], sv, true);
+  if (PERSON_RE.test(k)) {
+    if (v === null) return { ok: true, v: null };
+    const r = S.validateValue({ kind: 'meta' }, v, sv);
+    return r.ok && r.v ? { ok: true, v: r.v } : { ok: false };
+  }
+  return { ok: false };
+}
+/** The key of a family record of the given kind (the one place the formats are built). */
+export const famKey = {
+  item: (id) => `item/${id}`,
+  onlyItem: (hid, id) => `fam/${hid}/item/${id}`,
+  onlyDone: (hid, id, date) => `fam/${hid}/done/${id}/${date}`,
+  anyDone: (id, date) => `done/${id}/${date}`,
+  everyDone: (id, date, aid) => `done/${id}/${date}/${aid}`,
+  person: (aid) => `person/${aid}`,
+};
+
+let famCache = null; // the last famModel() (null: no household or not built yet)
+let famSig = '';
+let famLoading = false;
+const famSubs = new Set();
+/** fn() when the family items, completions or people changed (after a sync or a local edit). */
+export function onFamilyChange(fn) { famSubs.add(fn); return () => famSubs.delete(fn); }
+function setFam(model, sig) {
+  famCache = model;
+  if (sig === famSig) return;
+  famSig = sig;
+  famSubs.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+}
+/** A done-space row whose writer may not write its key (see syncSpace): Everyone completion for <aid>, person card. */
+function donePassed(rec, owners) {
+  let m;
+  if ((m = DONE_RE.exec(rec.k)) && m[3]) return !(rec.w === m[3] || owners.has(rec.w));
+  if ((m = PERSON_RE.exec(rec.k))) return rec.w !== m[1];
+  return false;
+}
+/** Rebuild the family model from the stored spaces (plus this device's pending edits), applying the writers' rules. */
+async function rebuildFam() {
+  const st = I().readState();
+  const h = readView();
+  const me = st.accountId;
+  if (!h || !me || !h.spaces) { setFam(null, ''); return null; }
+  const members = new Map((h.members || []).map((m) => [m.accountId, m]));
+  const owners = new Set((h.members || []).filter((m) => m.role === 'owner').map((m) => m.accountId));
+  const all = await hall('spaces').catch(() => []);
+  const accItems = new Map(), spItems = new Map(), done = new Map(), cards = new Map();
+  const doneOf = (id, date) => { let d = done.get(id); if (!d) done.set(id, d = new Map()); let e = d.get(date); if (!e) d.set(date, e = { any: null, per: {}, only: null }); return e; };
+  const sig = [];
+  for (const [, sp] of all) {
+    if (!sp || !isObj(sp.recs)) continue;
+    const rows = [];
+    for (const [k, r] of Object.entries(sp.recs)) if (!sp.pending?.[k]) rows.push({ k, v: r.v, t: r.t, author: r.w || (sp.kind === 'own' ? me : sp.aid || null) });
+    for (const [k, pe] of Object.entries(sp.pending || {})) rows.push({ k, v: pe.v, t: pe.t, author: me });
+    const target = sp.kind === 'own' ? me : sp.kind === 'acct' ? sp.aid : null;
+    for (const { k, v, t, author } of rows) {
+      let m;
+      if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
+        if (v === null || !owners.has(author)) continue;
+        const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
+        const { kind, mode, who: _w, ...fields } = v;
+        if (!who.length) continue;
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author });
+        sig.push(`i${k}${t}${author}`);
+      } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
+        if (v === null) continue;
+        const [, id, date, aid] = m;
+        if (aid ? !(author === aid || owners.has(author)) || !members.has(aid) : !members.has(author)) continue;
+        const e = doneOf(id, date);
+        if (aid) e.per[aid] = { n: v.n, at: v.at, author }; else e.any = { n: v.n, at: v.at, author };
+        sig.push(`d${k}${t}${author}`);
+      } else if (sp.kind === 'done' && (m = PERSON_RE.exec(k))) {
+        if (v === null || author !== m[1]) continue;
+        cards.set(m[1], v);
+        sig.push(`p${k}${t}`);
+      } else if (target && (m = FAM_ITEM_RE.exec(k))) {
+        if (m[1] !== h.id || v === null || !(owners.has(author) || (sp.kind === 'own' && author === me)) || !members.has(target)) continue;
+        const { kind, mode, ...fields } = v;
+        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author });
+        sig.push(`o${k}${t}${author}`);
+      } else if (target && (m = FAM_DONE_RE.exec(k))) {
+        if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
+        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author };
+        sig.push(`n${k}${t}${author}`);
+      }
+    }
+  }
+  const items = new Map([...accItems, ...spItems]); // the items space wins a clash of ids
+  const people = new Map();
+  for (const [aid, m] of members) {
+    const c = cards.get(aid);
+    people.set(aid, { aid, username: m.username, name: shownName(m) || c?.name || '', avatar: c?.avatar || null, role: m.role, me: aid === me });
+    sig.push(`m${aid}${shownName(m)}${m.role}${c ? hashOf(c.avatar || '') + c.name : ''}`);
+  }
+  const model = { hid: h.id, me, role: h.role, owners, people, items, done };
+  setFam(model, sig.sort().join('|'));
+  return model;
+}
+/** The family model now (sync, from the cache): null without a household. Builds it in the background the first time. */
+export function famModel() {
+  if (!famCache && !famLoading && readView()) { famLoading = true; rebuildFam().catch(() => {}).finally(() => { famLoading = false; }); }
+  return famCache;
+}
+/** Is there a household whose family items this device may show? */
+export const famAvailable = () => !!readView();
+/**
+ * Queue family records: ops = [{ space: 'items' | 'done' | 'own' | <accountId>, k, v }] (v null = delete). Each lands in
+ * that space's outbox (the same pending mechanism as every household edit) and is pushed by the next sync, which starts now.
+ * An <accountId> space is another person's account (owners only). Rejects NOT_ALLOWED for what the writer rules forbid.
+ */
+export async function famWrite(ops) {
+  const h = readView();
+  const me = I().readState().accountId;
+  if (!h || !me) fail('NO_HOUSEHOLD', 'You’re not in a household.');
+  const owner = h.role === 'owner';
+  const by = new Map();
+  for (const op of ops) {
+    let desc;
+    if (op.space === 'items') { if (!owner) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: h.spaces.items, kind: 'items', keyring: `hk:${h.id}` }; }
+    else if (op.space === 'done') desc = { id: h.spaces.done, kind: 'done', keyring: `hk:${h.id}` };
+    else if (op.space === 'own' || op.space === me) { if (!owner && !/^fam\/[^/]+\/done\//.test(op.k)) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: me, kind: 'own', keyring: me, aid: me }; }
+    else { if (!owner) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: op.space, kind: 'acct', keyring: op.space, aid: op.space }; }
+    if (!by.has(desc.id)) by.set(desc.id, { desc, recs: {} });
+    by.get(desc.id).recs[op.k] = op.v;
+  }
+  for (const { desc, recs } of by.values()) await putRecords(desc.id, desc, recs);
+  await rebuildFam();
+  if (I().readState().token) S.scheduleSync(0);
+}
+/** This account's person card (name, avatar) in the done space, rewritten only when it changed. */
+async function ensurePersonCard(h, keys) {
+  if (!h.spaces?.done) return;
+  const st = I().readState();
+  const p0 = getProfiles()[0];
+  const card = S.validateValue({ kind: 'meta' }, { name: st.displayName || st.username || 'Me', avatar: p0?.avatar || null }, SCHEMA_VERSION);
+  if (!card.ok || !card.v) return;
+  const sp = await hget('spaces', h.spaces.done).catch(() => null);
+  const key = famKey.person(keys.accountId);
+  const cur = sp?.pending?.[key] ? sp.pending[key].v : sp?.recs?.[key]?.v;
+  if (cur && hashOf(cur) === hashOf(card.v)) return;
+  await putRecords(h.spaces.done, { kind: 'done', keyring: `hk:${h.id}` }, { [key]: card.v });
+}
 
 // ---------- other people's profiles (an owner's device) ----------
 /** A profile of account space `sp`: { meta, data } from its records with this device's pending edits on top, or null. */
@@ -627,13 +830,20 @@ async function syncSpace(c, desc) {
   c.alive();
   const kr = await C.loadKeyring(desc.keyring);
   if (pulled.epoch < (kr?.maxSeen || 0)) throw new HouseholdError('EPOCH_ROLLBACK', 'The server sent older keys than this device has seen.');
-  const dec = await decryptRows(pulled.rows, desc.keyring, desc.kind, desc.aid || null, sp.recs || {}, Math.max(pulled.epoch, kr?.maxSeen || 0));
+  const dec = await decryptRows(pulled.rows, desc.keyring, desc.kind, desc.aid || null, sp.recs || {}, Math.max(pulled.epoch, kr?.maxSeen || 0), desc.kind === 'own' ? c.keys : null);
   c.alive();
   if (dec.maxSv) { spaceNote(desc.id, { paused: dec.maxSv }); return pulled; }
   const complete = dec.noKeys === 0;
   const touched = new Set();
+  // Done-space rows whose writer may not write that key (an Everyone completion for <aid> from someone else than <aid> or an
+  // owner, a person card from someone else): never applied; this account's own earlier value of the key is written again
+  // (it is newer than the planted row), like the re-assert of passed-over rows in the own space (Stage 1 as built #22).
+  const owners = new Set((readView()?.members || []).filter((m) => m.role === 'owner').map((m) => m.accountId));
+  const passed = desc.kind === 'done' ? dec.recs.filter((r) => donePassed(r, owners)) : [];
+  if (passed.length) dec.recs = dec.recs.filter((r) => !passed.includes(r));
   await editSpace(desc.id, (cur, os) => {
     const x = cur || newSpace(desc);
+    const prevRecs = x.recs;
     if (full && complete) {
       // A complete full pull is the whole space: rebuilt from it (records only here can't exist: edits are pending).
       const next = {};
@@ -648,6 +858,10 @@ async function syncSpace(c, desc) {
     }
     // A pending edit older than what arrived loses (latest edit wins), as on the server.
     for (const [k, pe] of Object.entries(x.pending)) { const r = x.recs[k]; if (r && I().newer(r.t, r.dev, pe.t, pe.dev)) { delete x.pending[k]; touched.add(k); } }
+    for (const r of passed) {
+      const o = prevRecs[r.k];
+      if (o && o.w === me && o.v !== null) { x.recs[r.k] = o; x.pending[r.k] = { v: o.v, t: I().editTime(Math.max(r.t, o.t)), dev: I().deviceId() }; }
+    }
     if (complete) { x.cursor = pulled.seq; if (full) { x.full = false; x.pulled = true; } }
     else x.full = true;
     if (x.kind === 'acct' && x.pulled) {
@@ -672,12 +886,15 @@ async function syncSpace(c, desc) {
 function spaceNote(id, patch) { I().patchState((x) => ({ spaces: { ...(x.spaces || {}), [id]: { ...((x.spaces || {})[id] || {}), ...patch } } })); }
 /** May this device write record k into space sp? (owners into account spaces: task/habit/log of an existing profile only) */
 function writable(sp, k) {
+  if (sp.kind === 'own') return /^fam\//.test(k); // only the family records; everything else of the own account is js/sync.js's
   if (sp.kind === 'acct') {
+    if (k.startsWith('fam/')) return true;
     if (!I().ownerWritable(k)) return false;
     const p = S.parseKey(k);
     return !!p && !!sp.recs[`${p.pid}/meta`]?.v;
   }
-  if (sp.kind === 'items') return k === 'meta' || /^roster\//.test(k);
+  if (sp.kind === 'items') return k === 'meta' || /^roster\//.test(k) || /^item\//.test(k);
+  if (sp.kind === 'done') return /^(done|person)\//.test(k);
   if (sp.kind === 'owners') return /^(roster|inv)\//.test(k);
   return false;
 }
@@ -688,7 +905,7 @@ async function pushSpace(c, desc, epoch, rotateDue) {
   if (!items.length) return;
   if (rotateDue) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; } // kept pending (ROTATE_PENDING)
   const kr = await C.loadKeyring(desc.keyring);
-  const ek = kr?.epochs?.[epoch];
+  const ek = epoch === 0 && sp.kind === 'own' ? c.keys : kr?.epochs?.[epoch]; // the own account's epoch 0 = its dataKey keys
   if (!ek || ek.ro) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; }
   for (let i = 0; i < items.length; i += PUSH_MAX) {
     const part = [];
@@ -719,7 +936,7 @@ async function pushSpace(c, desc, epoch, rotateDue) {
         const cur = x.pending[k];
         if (!cur || cur.t !== pe.t || cur.dev !== pe.dev) continue; // edited again meanwhile: next push
         delete x.pending[k];
-        if (!stale.has(rec.rid)) x.recs[k] = { v: pe.v, t: pe.t, dev: pe.dev, w: c.keys.accountId, sv: SCHEMA_VERSION };
+        if (!stale.has(rec.rid)) x.recs[k] = { v: pe.v, t: pe.t, dev: pe.dev, w: x.kind === 'own' ? null : c.keys.accountId, sv: SCHEMA_VERSION };
         else { x.full = x.full || false; }
         const p = x.kind === 'acct' ? S.parseKey(k) : null;
         if (p) pids.add(p.pid);
@@ -795,7 +1012,7 @@ async function householdCycle(c) {
   const st0 = I().readState();
   const h = await fetchView();
   c.alive();
-  if (!h) { await notInHousehold(st0); await compactAll(c, null); return; }
+  if (!h) { await notInHousehold(st0); setFam(null, ''); await compactAll(c, null); return; }
   if (st0.hhGone) I().patchState({ hhGone: null });
   const tr = trustRec();
   if (tr && tr.pending && !tr.hid) writeTrust({ ...tr, hid: h.id, pending: null });
@@ -803,6 +1020,7 @@ async function householdCycle(c) {
   // Keys, then the household spaces (rosters), then keys again (trust grows once the rosters are readable).
   let trusted = await trustedNow(keys);
   await receiveGrants(keys, trusted);
+  await ensurePersonCard(h, keys).catch((e) => console.warn('Household: person card', e?.message || e));
   for (let round = 0; round < 2; round++) {
     await syncHouseholdSpaces(c, h);
     const t2 = await trustedNow(keys);
@@ -821,13 +1039,16 @@ async function householdCycle(c) {
   await repairGrants(c, h, trusted);
   if (h.role === 'owner') await syncOtherAccounts(c, h);
   else await dropAllAccounts(); // a member (or an owner made a member) keeps no copies of anyone's profiles
+  await rebuildFam().catch((e) => console.warn('Household: family items', e?.message || e));
   await compactAll(c, h);
 }
 async function syncHouseholdSpaces(c, h) {
   const list = [{ id: h.spaces.items, kind: 'items', keyring: `hk:${h.id}` }];
+  if (h.spaces.done) list.push({ id: h.spaces.done, kind: 'done', keyring: `hk:${h.id}` });
   if (h.role === 'owner' && h.spaces.owners) list.push({ id: h.spaces.owners, kind: 'owners', keyring: `ok:${h.id}` });
+  list.push({ id: c.keys.accountId, kind: 'own', keyring: c.keys.accountId, aid: c.keys.accountId }); // the own account's family records (Only items and their ticks)
   for (const d of list) {
-    try { const r = await syncSpace(c, d); oldRowsOf.set(d.id, { ...r, keyring: d.keyring }); } catch (e) {
+    try { const r = await syncSpace(c, d); if (d.kind !== 'own') oldRowsOf.set(d.id, { ...r, keyring: d.keyring, kind: d.kind }); } catch (e) {
       if (I().aborted(e)) throw e;
       if (e?.code === 'NOT_IN_HOUSEHOLD') throw e;
       spaceNote(d.id, { error: S.plainError(e) });
@@ -1011,7 +1232,10 @@ async function compactAll(c, h) {
     if (!(r.oldRows > 0) || !(r.epoch > 0) || r.rotateDue) continue;
     const info = keyringInfo(h, r.keyring);
     let rule, sub = null;
-    if (r.keyring === id) {
+    if (r.kind === 'done') {
+      // Completions: each person re-encrypts the rows they wrote themselves (nobody else can: another writer's row is never re-signed).
+      rule = (row) => row.writer === me;
+    } else if (r.keyring === id) {
       if (!info || !(now - (info.rotatedAt || 0) > COMPACT_OWNER_DELAY)) continue; // the account's own devices first
       rule = (row) => row.writer === me;
     } else if (h.role === 'owner') {

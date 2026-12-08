@@ -6,7 +6,7 @@ import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '1.39.1';
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -254,6 +254,9 @@ const migrations = {
   // v17 → v18 (1.35.0): #146 a workout entry may carry `setTimes` (how long each warm-up / work set took, from the full-screen workout).
   // Nothing to convert; the bump makes older apps (which would drop `setTimes`) pause syncing instead.
   17: (data) => data,
+  // 18 → 19 (households stage 3): nothing in a profile changes; the number only makes older apps pause on family records
+  // (`item/`, `done/`, `person/`, `fam/…`), which carry sv 19.
+  18: (data) => data,
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 

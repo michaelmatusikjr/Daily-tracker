@@ -18,6 +18,8 @@ import { planById } from '../biblePlans.js';
 import { openTaskView } from '../taskView.js';
 import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, addMonths, monthStart } from '../monthGrid.js';
+import { dayEntries } from '../family.js';
+import { familyRow, familyGroup } from './familyRows.js';
 
 /** One habit row (check/count control, long-press menu). `timed`: shows its "by" time in a rail like timed tasks. */
 function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabel = false } = {}) {
@@ -277,11 +279,21 @@ export function renderToday() {
   const missedHabits = dueHabits.filter((hb) => isHabitMissed(st, hb, k));
 
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
+  // Family items (households stage 3): assigned to me → in the lists below (Family tag); owners also get a "Family" group at the bottom.
+  const fam = dayEntries(k);
+  const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
+  const famTimed = fam.mine.filter((e) => famTime(e));
+  const famAnytime = fam.mine.filter((e) => !famTime(e));
+  const famLi = (e, timed) => {
+    const li = typeBar(familyRow(e, { timed }), e.kind === 'habit' ? 'Habit' : 'Task');
+    if (timed) li.querySelector('.type-bar').after(e.kind === 'habit' ? h('span.task-time', h('small', 'by'), h('span', fmtTime(famTime(e), fmt))) : h('span.task-time', h('span', fmtTime(famTime(e), fmt))));
+    return li;
+  };
   const dayTasks = tasksOn(st, k);
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
   const doneTasks = dayTasks.filter((t) => isTaskDone(t, k));
   const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)));
-  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length) {
+  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !fam.group.length) {
     root.append(h('section.card', emptyState(isToday ? '🌤️' : '🗓️', 'Nothing scheduled',
       'Tap + and type something like “Gym 6pm” or “Call mom tomorrow 14:30”.',
       h('button.btn.primary', { type: 'button', onclick: () => openQuickAdd() }, icon('plus', { size: 18 }), 'Add a task'))));
@@ -294,6 +306,7 @@ export function renderToday() {
   const entries = [
     ...timed.map((t) => ({ kind: 'task', t, min: timeToMin(t.time) })),
     ...habits.filter((hb) => hb.target).sort((a, b) => a.order - b.order).map((hb) => ({ kind: 'habit', hb, min: timeToMin(habitShownTime(hb, habitVal(st, hb, k), isToday ? nowMin() : k < today ? 1440 : null)) })),
+    ...famTimed.map((e) => ({ kind: 'family', e, min: timeToMin(famTime(e)) })),
   ].sort((a, b) => a.min - b.min || (a.kind === b.kind ? 0 : a.kind === 'task' ? -1 : 1));
   if (entries.length) {
     const now = isToday ? nowMin() : null;
@@ -304,6 +317,7 @@ export function renderToday() {
     for (const e of entries) {
       if (!nowPlaced && e.min > now) { list.append(nowLine()); nowPlaced = true; }
       if (e.kind === 'habit') { list.append(habitRow(st, e.hb, k, today, { timed: true })); continue; }
+      if (e.kind === 'family') { list.append(famLi(e.e, true)); continue; }
       const t = e.t;
       const row = attachRowSwipe(typeBar(taskRow(t, k, { nowMin: now }), 'Task'), 'task', t.id, k);
       row.classList.add('timed');
@@ -320,14 +334,20 @@ export function renderToday() {
   ]);
   // Met weekly habits sit last.
   anyItems.sort((a, b) => (a.kind === 'habit' && weekMet(a.item) ? 1 : 0) - (b.kind === 'habit' && weekMet(b.item) ? 1 : 0));
-  if (anyItems.length) {
-    const list = h('ul.tasks');
-    const drag = anyItems.length > 1;
-    for (const x of anyItems) list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
-    makeSortable(list, { onReorder: (ids) => reorderToday(ids) });
-    // Finished ones moved up to "Missed and completed": the count still reads done/total.
+  if (anyItems.length || famAnytime.length) {
     const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length;
-    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), list));
+    const parts = [];
+    if (anyItems.length) {
+      const list = h('ul.tasks');
+      const drag = anyItems.length > 1;
+      for (const x of anyItems) list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
+      makeSortable(list, { onReorder: (ids) => reorderToday(ids) });
+      parts.push(list);
+    }
+    // Family items follow the personal ones (not draggable: their order isn't a profile setting).
+    if (famAnytime.length) parts.push(h('ul.tasks.family-anytime', famAnytime.map((e) => famLi(e, false))));
+    // Finished ones moved up to "Missed and completed": the count still reads done/total.
+    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), ...parts));
   }
 
   // No-goal habits (#47), together at the bottom: a plus that fills with the day's count.
@@ -341,6 +361,9 @@ export function renderToday() {
 
   // ---- Future tasks (today's view only) ----
   if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
+
+  // ---- Family (owners): items assigned only to other people ----
+  if (fam.group.length) root.append(h('section.section.family-section', { 'aria-label': 'Family' }, sectionHead('Family', h('span.muted.small', String(fam.group.length)), 'user'), familyGroup(fam.group)));
 
   // ---- Journal entry (added from +; read-only here) ----
   const jc = journalEntryCard(k);

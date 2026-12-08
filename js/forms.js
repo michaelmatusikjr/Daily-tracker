@@ -22,6 +22,8 @@ import { pushCoversReminders, onPushChange } from './push.js';
 import { getActiveProfile } from './store.js';
 import { addPhoto, fileUrl, deleteFiles, assignFiles, MAX_PER_TASK } from './attachments.js';
 import { photoStatus as syncedPhotoStatus } from './fileSync.js';
+import { assignField } from './assignUi.js';
+import * as Fam from './family.js';
 
 export const HABIT_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#f59e0b', '#10b981', '#14b8a6', '#0ea5e9', '#64748b'];
 const CATEGORY_COLORS = ['#3b82f6', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#64748b'];
@@ -255,7 +257,10 @@ export function openQuickAdd() {
 }
 
 // ---------------- Task form ----------------
-/** opts.onClose(result): called after the form closes (e.g. so the View sheet can take focus back). */
+/**
+ * opts.onClose(result): called after the form closes (e.g. so the View sheet can take focus back).
+ * opts.family: the family entry being edited (households stage 3; `task` is then its fields). Owners get "Assign to".
+ */
 export function openTaskForm(task, defaults = {}, opts = {}) {
   const st = getState();
   const isNew = !task;
@@ -414,6 +419,14 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     h('span.field-label', 'Photos'), photoGrid,
     h('div.recur-extra.inline', addBtn, photoInput), photoStatus);
 
+  // Assign to (owners with a household; stage 3): who the item is for. Anyone else than just the current user makes it a family item.
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode } : null, onChange: () => syncAssign() });
+  const famNote = h('p.field-hint', 'Shared items don’t carry photos or reminders.');
+  function syncAssign() {
+    const shared = !!assign && !assign.value().personal;
+    famNote.hidden = !shared;
+    photoField.hidden = shared;
+  }
   const err = h('p.form-error', { role: 'alert' });
   const form = h('form.form', {
     onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true,
@@ -432,9 +445,11 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     field('Repeat', recurSel),
     daysRow, intervalRow,
     fixedRow,
+    assign?.el || null,
+    assign ? famNote : null,
     err);
   time.id = 'task-time';
-  syncTime(); syncRecur();
+  syncTime(); syncRecur(); syncAssign();
 
   function submit() {
     const t = title.value.trim();
@@ -451,6 +466,22 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       recur: { type: recur.type, days: recur.days, interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)) },
     };
     data.fixedDay = fixedDay.checked;
+    // Family items (stage 3): not just the current user → saved as a family item (or moved between the profile and the family).
+    const fam = opts.family || null;
+    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, personal: false } : null);
+    if (fam || (a && !a.personal)) {
+      (async () => {
+        let ok;
+        try {
+          if (fam && a.personal) ok = await Fam.moveToPersonal({ entry: fam, data });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data, who: a.who, mode: a.mode }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data, who: a.who, mode: a.mode }));
+          else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode });
+        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
+        if (ok) sheet.close();
+      })();
+      return;
+    }
     if (!isNew) {
       // Deleted in another window while this form was open: don't bring it back.
       if (!getState().tasks.some((x) => x.id === task.id)) { sheet.close(); toast('This task was deleted in another window, so the changes weren’t saved.'); return; }
@@ -471,7 +502,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const footer = [
     !isNew ? h('button.btn.danger-ghost', {
       type: 'button',
-      onclick: async () => { const ok = await deleteTask(task.id, ctx.ui.date); if (ok) sheet.close(); },
+      onclick: async () => { const ok = opts.family ? await Fam.deleteItem(opts.family) : await deleteTask(task.id, ctx.ui.date); if (ok) sheet.close(); },
     }, icon('trash', { size: 18 }), 'Delete') : h('span'),
     h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Add task' : 'Save'),
   ];
@@ -499,7 +530,8 @@ function scheduleFor(orig, ui) {
   return out;
 }
 
-export function openHabitForm(habit) {
+/** opts.family: the family entry being edited (households stage 3; `habit` is then its fields). Owners get "Assign to". */
+export function openHabitForm(habit, opts = {}) {
   const isNew = !habit;
   const d = habit ? JSON.parse(JSON.stringify(habit)) : {
     name: '', emoji: '✅', color: HABIT_COLORS[Math.floor(Math.random() * HABIT_COLORS.length)],
@@ -667,7 +699,7 @@ export function openHabitForm(habit) {
   // A habit that looks like Bible reading but has no plan can get one here (#91). The plan is only added when the form is saved (Cancel leaves the habit alone).
   let pendingPlan = null;
   const liveBible = () => (habit ? getState().habits.find((x) => x.id === habit.id)?.bible || null : null);
-  const bibleField = habit && (habit.bible || (!habit.archived && (looksLikeBibleReading(habit.name) || habit.bibleHistory?.length))) ? (() => {
+  const bibleField = habit && !opts.family && (habit.bible || (!habit.archived && (looksLikeBibleReading(habit.name) || habit.bibleHistory?.length))) ? (() => {
     const box = h('div.bible-form-row');
     const drawBox = () => {
       const cur = liveBible();
@@ -690,6 +722,7 @@ export function openHabitForm(habit) {
   const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode } : null });
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
     h('div.habit-name-row', preview, field('Name', name)),
     bibleField,
@@ -700,6 +733,7 @@ export function openHabitForm(habit) {
     completeByField,
     warnField,
     habitNotice.el,
+    assign?.el || null,
     err);
   noGoalOnly.push(schedField, completeByField);
   syncSched(); syncGoal(); syncBy();
@@ -721,6 +755,22 @@ export function openHabitForm(habit) {
       const ts = d.targets.slice(0, countN()); // the target went down: the extra times are dropped now
       while (ts.length < countN()) ts.push(ts[ts.length - 1]);
       data.targets = ts.sort(); data.target = data.targets[0]; // `target` = the earliest time
+    }
+    // Family items (stage 3): not just the current user → a family item (or moved between the profile and the family).
+    const fam = opts.family || null;
+    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, personal: false } : null);
+    if (fam || (a && !a.personal)) {
+      (async () => {
+        let ok;
+        try {
+          if (fam && a.personal) ok = await Fam.moveToPersonal({ entry: fam, data });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode }));
+          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode });
+        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
+        if (ok) sheet.close();
+      })();
+      return;
     }
     if ((data.target && warnActive()) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     if (!isNew) data.id = habit.id;

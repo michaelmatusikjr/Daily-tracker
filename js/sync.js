@@ -993,6 +993,9 @@ async function decryptAll(my, token, keys, records, full) {
       continue;
     }
     if (Number.isInteger(rec.sv) && rec.sv > SCHEMA_VERSION) { maxSv = Math.max(maxSv, rec.sv); continue; }
+    // Family records (households stage 3: Only items and their ticks) are read by js/household.js from its own pull of this
+    // space; here they are neither profile data nor "skipped" (the sv check above still pauses an older app on them).
+    if (rec.k.startsWith('fam/')) continue;
     if (rec.k === ACCT_REGISTER_KEY) {
       // The register key as written by apps before 1.37 (under the account keyring, which owners hold: QA H2). Still
       // read (latest edit wins), then moved to the private record and tombstoned here (pushPending). A tombstone is ignored.
