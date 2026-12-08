@@ -35,6 +35,7 @@ export const ACCOUNT_LIMITS = {
     saltLookup: 60,                  // per IP
     renamePerDay: 3,                 // per account, per UTC day (successful renames)
     renameTriesPerDay: 10,           // per account, per UTC day (every answer counts: the name check is an existence check)
+    displayName: 30,                 // per account: display name changes
     account: 600,                    // other account calls, per account
   },
 };
@@ -64,10 +65,13 @@ export function normUsername(v) {
 export function normDisplayName(v) {
   if (v === null || v === undefined) return null;
   if (typeof v !== 'string') throw bad('Name must be text');
-  const n = v.normalize('NFC').trim();
+  const n = v.normalize('NFC').replace(/ {2,}/g, ' ').trim();
   if (!n) return null;
   if ([...n].length > 40) throw bad('Name can be up to 40 characters');
   if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u2028\u2029]/u.test(n) || /[^\S ]/u.test(n)) throw bad('Name can’t contain control or invisible characters');
+  if (/[\u3164\u115F\u1160\uFFA0\u2800\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u.test(n)) throw bad('Name can’t contain blank-looking characters');
+  if (!/[\p{L}\p{N}]/u.test(n)) throw bad('Name needs at least one letter or digit');
+  if (/\p{M}{5,}/u.test(n)) throw bad('Name has too many combining marks');
   return n;
 }
 /** A base64url string (no padding) that decodes to exactly `n` bytes. */
@@ -1041,8 +1045,10 @@ export async function accountRoute(request, env, now, path, ip) {
   if (path === '/api/account/display-name' && M === 'POST') {
     // Display name (SYNC.md › Display name): cosmetic, session only. Never used for sign-in, salts, keys, limits or the passkey name.
     const b = await readObject(request, L.smallBody);
+    await rateCheck(env, 'dn:' + aid, L.rate.displayName, now);
     const displayName = normDisplayName(b.displayName);
     await env.DB.prepare('UPDATE accounts SET display_name = ?2 WHERE id = ?1').bind(aid, displayName).run();
+    await rateBump(env, 'dn:' + aid, now);
     return ok({ ok: true, displayName });
   }
 

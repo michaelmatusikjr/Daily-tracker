@@ -492,7 +492,7 @@ async function removeRecoveryFlow(b, info, rerender) {
 
 /** Set, change or clear the display name (#150): one field, no password. Household members see it; sign-in stays the username. */
 function openDisplayName(rerender) {
-  const input = h('input.input', { type: 'text', id: 'display-name-input', maxlength: 40, autocomplete: 'off', 'aria-label': 'Name', value: S.syncState().displayName || '' });
+  const input = h('input.input', { type: 'text', id: 'display-name-input', maxlength: 80, autocomplete: 'off', 'aria-label': 'Name', value: S.syncState().displayName || '' });
   input.setAttribute('autofocus', '');
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button', id: 'display-name-save' }, 'Save');

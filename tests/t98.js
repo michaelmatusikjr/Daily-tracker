@@ -151,6 +151,28 @@ const refresh = (p) => H(p, `return H.refresh();`);
   // Set again for the next part (the toast text names it)
   await H(M.p, `return S.setDisplayName('Max M');`);
 
+  // ===== G: an impostor with the same display name: the confirm row shows their own @handle =====
+  const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
+  await H(P.p, `await S.createAccount({ username: 'hhimpostor', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pp']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow(); return S.setDisplayName('Max M');`);
+  const inv2 = await H(O.p, `return H.makeInvite({ name: 'Pat', role: 'member' });`);
+  await H(P.p, `return H.acceptInvite(a);`, inv2.link);
+  await syncAll(O.p, P.p);
+  await H(O.p, `return H.refresh();`);
+  await go(O.p, '#settings/household');
+  const wt = await waitFor(async () => { const t = await text(O.p, '.hh-waiting'); return /accepted/.test(t) ? t : null; });
+  assert(/Max M \(@hhimpostor\) accepted the invite/.test(wt || ''), 'G1 the waiting row names the display name and the @handle: ' + wt);
+  const wst = await H(O.p, `return H.status().waiting.map((w) => H.withHandle(w));`);
+  assert(wst[0] === 'Max M (@hhimpostor)', 'G2 withHandle(waiting): ' + JSON.stringify(wst));
+  assert((await H(O.p, `return [H.withHandle({ username: 'a1b', displayName: 'a1b' }), H.withHandle({ username: 'a1b' })].join('|');`)) === 'a1b|a1b', 'G3 withHandle: plain username when no different display name');
+  const inv3 = await H(O.p, `return H.status().people.find((p) => p.username === 'hhmember').displayName;`);
+  assert(inv3 === 'Max M', 'G4 member carries displayName');
+  // client-side blank-lookalike validation (same as the server)
+  const blanks = [];
+  for (const v of ['\u3164', 'a\u2800b', 'a\uFE0Fb', '...', 'a' + '\u0301'.repeat(6), '\u{1F600}']) blanks.push(await H(M.p, `try { await S.setDisplayName(a); return 'saved'; } catch (e) { return e.message; }`, v));
+  assert(blanks.every((m) => m !== 'saved'), 'G5 blank-lookalikes, no letters and many marks refused client-side: ' + JSON.stringify(blanks));
+  assert((await H(M.p, `return S.setDisplayName(a);`, 'a' + '\u{1F600}'.repeat(39))) !== null, 'G6 40 code points with emoji are fine');
+  await H(M.p, `return S.setDisplayName('Max M');`);
+
   // ===== F: an older server hides the Name row =====
   await M.p.route(API + '/api/health', async (r) => { const res = await r.fetch(); const j = await res.json(); delete j.displayNameApi; await r.fulfill({ response: res, json: j }); });
   await M.p.route(API + '/api/account', async (r) => { if (r.request().method() !== 'GET') return r.continue(); const res = await r.fetch(); const j = await res.json(); delete j.displayName; await r.fulfill({ response: res, json: j }); });

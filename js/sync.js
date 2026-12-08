@@ -2864,7 +2864,14 @@ export function canResetPassword() {
 }
 /** Set or clear (empty) the display name (#150): cosmetic, session only, no password. Resolves the saved name or null. */
 export async function setDisplayName(name) {
-  const n = typeof name === 'string' ? name.normalize('NFC').trim() : '';
+  const n = typeof name === 'string' ? name.normalize('NFC').replace(/ {2,}/g, ' ').trim() : '';
+  // The same rules as the server (a friendly message instead of its 400).
+  if (n) {
+    if ([...n].length > 40) throw new Error('A name can be up to 40 characters.');
+    if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u.test(n) || /[^\S ]/u.test(n) || /[\u3164\u115F\u1160\uFFA0\u2800\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u.test(n)) throw new Error('That name has invisible or blank-looking characters.');
+    if (!/[\p{L}\p{N}]/u.test(n)) throw new Error('A name needs at least one letter or digit.');
+    if (/\p{M}{5,}/u.test(n)) throw new Error('That name has too many combining marks.');
+  }
   let r;
   try { r = await authed('POST', '/api/account/display-name', { displayName: n || null }); } catch (e) { throw new Error(plainError(e)); }
   const saved = typeof r?.displayName === 'string' && r.displayName ? r.displayName : null;

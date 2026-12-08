@@ -163,7 +163,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
       const hl = /#hh=/.test(input.value) ? HH.parseInviteLink(input.value) : null;
       if (hl) {
         await busyBtn(btn, 'Checking…', async () => {
-          try { const pk = await HH.peekInvite(hl); hhInvite = hl; hhInviter = HH.shownName(pk.inviter); } catch (e) { setErr(e?.message || 'This invite link can’t be verified.'); return; }
+          try { const pk = await HH.peekInvite(hl); hhInvite = hl; hhInviter = HH.withHandle(pk.inviter); } catch (e) { setErr(e?.message || 'This invite link can’t be verified.'); return; }
           go('account');
         });
         return;

@@ -73,8 +73,8 @@ test('validation: too long, control, bidi, zero-width, non-text; needs a session
   const a = await account(), b = await account();
   assert.equal((await setName(a, 'x'.repeat(41))).status, 400);
   assert.equal((await setName(a, 'x'.repeat(40))).status, 200);
-  assert.equal((await setName(a, '\u{1F600}'.repeat(40))).status, 200); // 40 code points
-  for (const bad of ['a\u0000b', 'a\nb', 'a\tb', 'a‮b', 'a​b', 'a⁦b', 'a b', 'a﻿b', 'a b']) {
+  assert.equal((await setName(a, 'a' + '\u{1F600}'.repeat(39))).status, 200); // 40 code points
+  for (const bad of ['a\u0000b', 'a\nb', 'a\tb', 'a‮b', 'a​b', 'a⁦b', 'a b', 'a﻿b', 'a b', 'a\u3164b', '\u3164', 'a\u115Fb', 'a\u1160b', 'a\uFFA0b', 'a\u2800b', 'a\u034Fb', 'a\uFE0Fb', 'a\u{E0100}b', '\u{1F600}', '...', 'a' + '\u0301'.repeat(6)]) {
     assert.equal((await setName(a, bad)).status, 400, JSON.stringify(bad));
   }
   assert.equal((await setName(a, 42)).status, 400);
@@ -142,4 +142,13 @@ test('migration 0008 adds the nullable column to a 0007 database', async () => {
     const cols = (await d.prepare('PRAGMA table_info(accounts)').all()).results.map((c) => c.name);
     assert.ok(cols.includes('display_name'));
   } finally { await m2.dispose(); }
+});
+
+test('spaces collapse; combining marks up to 4; rate limit per account', async () => {
+  const a = await account();
+  assert.equal((await setName(a, '  Mick    Matus  ')).body.displayName, 'Mick Matus');
+  assert.equal((await setName(a, 'a' + '\u0301'.repeat(5))).status, 200);
+  let last;
+  for (let i = 0; i < 40; i++) { last = await setName(a, 'N' + i); if (last.status === 429) break; }
+  assert.equal(last.status, 429);
 });

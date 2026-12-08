@@ -610,7 +610,7 @@ export function getOpenProfile() {
   const ex = getExternal();
   if (!ex) return null;
   const m = (readView()?.members || []).find((x) => x.accountId === ex.aid);
-  return { ...ex, person: m ? shownName(m) : null };
+  return { ...ex, person: m ? shownName(m) : null, personFull: m ? withHandle(m) : null };
 }
 
 // ---------- syncing one space ----------
@@ -882,7 +882,7 @@ async function checkAcceptances(c, h) {
     const ok = await macOk(rec, inv);
     if (!ok) {
       try { await I().authed('POST', `/api/household/invites/${inv.id}/reject`, {}); } catch (e) { if (I().aborted(e)) throw e; }
-      addNotice(`Couldn’t verify ${shownName(inv) || 'the person who accepted'}${rec.name ? ` (invite for ${rec.name})` : ''}. Send a new invite.`);
+      addNotice(`Couldn’t verify ${withHandle(inv) || 'the person who accepted'}${rec.name ? ` (invite for ${rec.name})` : ''}. Send a new invite.`);
       continue;
     }
     waiting.push({ id: inv.id, username: inv.username, displayName: inv.displayName || null, name: inv.name || rec.name, role: inv.role, canConfirm: rec.by === c.keys.accountId, verified: true });
@@ -1285,10 +1285,10 @@ export async function acceptInvite(fragment, { unlockWith = {} } = {}) {
       }
     }
     // The inviter's key (checked by the link's fingerprint) is trusted from now on, on every device of this account.
-    const pending = { id: p.id, inviter: p.inviter.username, inviterName: p.inviter.displayName || null, role: p.role, at: Date.now() };
+    const pending = { id: p.id, inviter: p.inviter.username, inviterName: withHandle(p.inviter), role: p.role, at: Date.now() };
     writeTrust(freshTrust({ hid: null, pending, at: Date.now(), trusted: { [p.inviter.accountId]: { pub: p.inviter.pub, role: 'owner' } }, seen: { [p.inviter.accountId]: p.inviter.pub } }));
     I().patchState((x) => ({ hhGone: null, hh: { ...(x.hh || {}), joining: pending } }));
-    return { state: 'accepted', inviter: p.inviter.username, inviterName: shownName(p.inviter) };
+    return { state: 'accepted', inviter: p.inviter.username, inviterName: withHandle(p.inviter) };
   });
   checkedThisLoad = false;
   S.scheduleSync(0);
@@ -1321,7 +1321,7 @@ export async function confirmJoin(inviteId, { unlockWith = {} } = {}) {
     if (rec.by && rec.by !== me) fail('NOT_INVITER', 'Only the person who sent this invite can add them.');
     if (!(await macOk(rec, inv))) {
       await I().authed('POST', `/api/household/invites/${inviteId}/reject`, {}).catch(() => {});
-      fail('UNVERIFIED', `Couldn’t verify ${shownName(inv) || 'this person'}. Send a new invite.`);
+      fail('UNVERIFIED', `Couldn’t verify ${withHandle(inv) || 'this person'}. Send a new invite.`);
     }
     const p = inv.accountId, role = rec.role;
     if (role === 'owner') await guardReady(keys, dk); // grants of the own keyring (Stage 1 as built #22)
@@ -1409,10 +1409,10 @@ export async function setRole(aid, role, { unlockWith = {} } = {}) {
       if (t.role === 'owner') return;
       await guardReady(keys, dk); // grants of the own keyring (Stage 1 as built #22)
       const trusted = await trustedNow(keys);
-      if (!trusted[aid] || trusted[aid].pub !== t.pub) fail('UNVERIFIED', `Couldn’t verify ${shownName(t)}.`);
+      if (!trusted[aid] || trusted[aid].pub !== t.pub) fail('UNVERIFIED', `Couldn’t verify ${withHandle(t)}.`);
       await setRosterRole(h, keys, aid, 'owner', trusted);
       const t2 = await trustedNow(keys);
-      if (!granteeOk(`ok:${h.id}`, aid, t2)) fail('UNVERIFIED', `Couldn’t verify ${shownName(t)}.`);
+      if (!granteeOk(`ok:${h.id}`, aid, t2)) fail('UNVERIFIED', `Couldn’t verify ${withHandle(t)}.`);
       const krs = [`ok:${h.id}`, ...acctKeyrings(h, [aid])];
       const held = await heldSecrets(keys, krs, dk);
       const grants = [];
@@ -1525,6 +1525,8 @@ async function loadProfilesList() {
   return m;
 }
 /** The name to show for a person (display name, else the username); p has { displayName?, username? }. */
+/** Name + @handle when a display name differs from the username: for every identity / trust sentence (names aren't unique). */
+export const withHandle = (p) => (p && p.displayName && p.displayName !== p.username ? `${p.displayName} (@${p.username})` : (p && p.username) || '');
 export const shownName = (p) => (p && (p.displayName || p.username)) || '';
 export function status() {
   const st = I().readState();
@@ -1543,7 +1545,7 @@ export function status() {
     joining: !h && (st.hh?.joining || tr?.pending) ? (() => { const j = st.hh?.joining || tr.pending; return { inviter: j.inviter, inviterName: j.inviterName || j.inviter, role: j.role, at: j.at }; })() : null,
     people,
     canSeeMine: members.filter((m) => m.role === 'owner' && m.accountId !== me && !unverified.includes(m.username)).map((m) => m.username),
-    canSeeMineNames: members.filter((m) => m.role === 'owner' && m.accountId !== me && !unverified.includes(m.username)).map(shownName),
+    canSeeMineNames: members.filter((m) => m.role === 'owner' && m.accountId !== me && !unverified.includes(m.username)).map(withHandle),
     waiting: h?.role === 'owner' ? (st.hhWaiting || []).filter((w) => (h.invites || []).some((i) => i.id === w.id && i.state === 'accepted')) : [],
     invites: h?.role === 'owner' ? (h.invites || []).filter((i) => i.state === 'open').map((i) => ({ id: i.id, name: i.name, role: i.role, expiresAt: i.expiresAt })) : [],
     unverified,

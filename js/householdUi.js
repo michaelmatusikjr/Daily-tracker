@@ -19,6 +19,7 @@ const roleName = (r) => (r === 'owner' ? 'Owner' : 'Member');
 const article = (r) => (r === 'owner' ? 'an owner' : 'a member');
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const shown = HH.shownName;
+const full = HH.withHandle;
 const personAvatar = (p, size = 40) => avatarEl({ name: p.username, avatar: p.profiles?.[0]?.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size);
 const CANCELLED = Symbol('cancelled');
 
@@ -140,7 +141,7 @@ function inHousehold(st) {
   });
   out.push(section(null, h('div.set-row.hh-head', h('span.set-text', h('span.set-label.hh-name', hh.name || 'Your household'), h('span.set-desc', `You are ${article(hh.role)}`)))));
   out.push(section('People', ...rows));
-  if (st.unverified.length) out.push(section(null, h('p.set-desc.pad', `Couldn’t verify ${st.unverified.map((u) => shown(st.people.find((p) => p.username === u) || { username: u })).join(', ')}. Nothing is shared with ${st.unverified.length === 1 ? 'them' : 'them'} until an owner invites them again.`)));
+  if (st.unverified.length) out.push(section(null, h('p.set-desc.pad', `Couldn’t verify ${st.unverified.map((u) => full(st.people.find((p) => p.username === u) || { username: u })).join(', ')}. Nothing is shared with ${st.unverified.length === 1 ? 'them' : 'them'} until an owner invites them again.`)));
   if (!owner) {
     const names = st.canSeeMineNames;
     out.push(section('Who can see your profiles', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced profiles: ${names.join(', ')}` : 'No one else can see your synced profiles right now.')));
@@ -149,11 +150,11 @@ function inHousehold(st) {
     // Waiting to join
     if (st.waiting.length) {
       out.push(section('Waiting to join', ...st.waiting.map((w) => h('div.set-row.col.hh-waiting', { 'data-id': w.id },
-        h('span.set-label', `${shown(w)} accepted the invite${w.name ? ` for ${w.name}` : ''} as ${w.role}. Add?`),
+        h('span.set-label', `${full(w)} accepted the invite${w.name ? ` for ${w.name}` : ''} as ${w.role}. Add?`),
         !w.canConfirm ? h('span.set-desc', 'Only the owner who made this invite can add them.') : null,
         !w.verified ? h('span.set-desc.hh-warn', 'Couldn’t verify this person.') : null,
         h('div.set-actions',
-          w.canConfirm ? h('button.btn.primary.small', { type: 'button', class: 'hh-add', onclick: async (e) => { const r = await act((unlockWith) => HH.confirmJoin(w.id, { unlockWith })); if (r) toast(`${shown(w)} was added`, { force: true }); } }, 'Add') : null,
+          w.canConfirm ? h('button.btn.primary.small', { type: 'button', class: 'hh-add', onclick: async (e) => { const r = await act((unlockWith) => HH.confirmJoin(w.id, { unlockWith })); if (r) toast(`${full(w)} was added`, { force: true }); } }, 'Add') : null,
           h('button.btn.ghost.small', { type: 'button', class: 'hh-notthem', onclick: async () => { const r = await act(() => HH.rejectJoin(w.id)); if (r) toast('Not added', { force: true }); } }, 'Not them'))))));
     }
     // Open invites
@@ -191,7 +192,7 @@ async function leaveFlow(st, ownerCount) {
   if (r) { toast('You left the household', { force: true }); ctx.go('settings'); }
 }
 async function deleteFlow(st) {
-  const names = st.people.filter((p) => !p.me).map(shown);
+  const names = st.people.filter((p) => !p.me).map(full);
   const who = names.length ? `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} removed from it.` : 'Nobody else is in it.';
   const ok = await two(`Delete ${st.household.name || 'the household'}?`, `${who} Everyone’s own profiles stay theirs. Shared household items are deleted for good.`, 'Continue',
     'Are you absolutely sure?', 'This can’t be undone.', 'Delete household');
@@ -288,7 +289,7 @@ export async function openJoinLink(inv) {
     await choose('This invite link can’t be used', e?.code === 'INVITE_UNVERIFIED' ? 'This invite link can’t be verified. Ask for a new one.' : errText(e), [{ value: null, label: 'OK', style: 'primary' }]);
     return;
   }
-  const who = shown(p.inviter);
+  const who = full(p.inviter);
   const signedIn = S.hasAccount();
   const pick = await choose(`${who} invited you`, `Join ${who}’s household as ${article(p.role)}? Owners can see all your synced profiles (including journal, sleep and workouts).${signedIn ? '' : ' You’ll create an account first.'}`, [
     { value: 'join', label: signedIn ? 'Join' : 'Create account and join', style: 'primary' },
@@ -360,7 +361,7 @@ export function profileMenuSection(closeMenu) {
 export function externalStrip() {
   const open = HH.getOpenProfile();
   if (!open) return null;
-  const person = open.person || 'Someone';
+  const person = open.personFull || open.person || 'Someone';
   return h('div.ext-strip', { role: 'status', id: 'ext-strip' },
     h('span.ext-strip-text', h('strong', `${person} · ${open.meta?.name || 'Profile'}`), h('span', 'You can edit tasks, habits and logs. The rest is read-only.')),
     h('button.btn.secondary.small', { type: 'button', id: 'ext-close', onclick: () => HH.closeProfile() }, 'Back to mine'));
