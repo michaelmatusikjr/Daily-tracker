@@ -3,14 +3,14 @@
 // devices in js/deviceLink.js. All text goes through h() (never innerHTML).
 import { h, openSheet, toast, confirmDialog, choose } from './ui.js';
 import { icon } from './icons.js';
-import { getProfiles, getActiveProfile, updateProfile, readProfileForSync, removePlaceholderProfile, isFreshInstall } from './store.js';
+import { getProfiles, getActiveProfile, updateProfile, readProfileForSync, removePlaceholderProfile, isFreshInstall, switchProfile, deleteProfile, addProfile, replaceState, readProfileState, profileHasContent } from './store.js';
 import { pushConfig } from './push.js';
 import { signInHint } from './ownServer.js';
 import { infoBtn } from './info.js';
 import { fmtDateShort, toKey } from './dates.js';
 import * as S from './sync.js';
 import { avatarEl, openProfileEditor } from './profiles.js';
-import { photosOfProfiles } from './attachments.js';
+import { photosOfProfiles, reassignProfileFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { mountGoogle, googleConfigured } from './google.js';
 import { biometric } from './platform.js';
@@ -845,7 +845,6 @@ function afterSignIn({ created, error = null }) {
   const after = async () => { if (!created && (await shouldOfferPasskey())) await offerPasskey(); };
   before().catch(() => {}).then(() => {
     if (first && !removed && getProfiles().length <= 1) { after().catch(() => {}).finally(() => { first.onDone({ offerPicker: true }); }); return; } // empty account: tour first
-    const candidates = getProfiles().filter((p) => !S.isSynced(p.id) && readProfileForSync(p.id));
     let advanced = false; // runs once, whether the picker was finished or dismissed
     const then = async () => {
       if (advanced) return;
@@ -854,9 +853,70 @@ function afterSignIn({ created, error = null }) {
       if (first) first.onDone({ offerPicker: false });
       else { ctx.rerender?.(); hook?.(); }
     };
+    // The account already has its profile on this device: show it, tidy the device's own profiles (nothing hidden is left).
+    if (!created && getProfiles().some((p) => S.isSynced(p.id))) { reconcileDeviceProfiles().catch(() => {}).then(then); return; }
+    const candidates = getProfiles().filter((p) => !S.isSynced(p.id) && readProfileForSync(p.id));
     if (!candidates.length) { then(); return; }
     openPicker(candidates, { preselect: created, onDone: then });
   });
+}
+
+/**
+ * After a sign-in whose account has a profile (one profile per account): switch to it. A device profile without content is
+ * dropped silently; one with content gets a choice: add it to the account's profile (default) or remove it from this device.
+ */
+async function reconcileDeviceProfiles() {
+  const mine = getProfiles().find((p) => S.isSynced(p.id));
+  if (!mine) return;
+  if (getActiveProfile().id !== mine.id) switchProfile(mine.id);
+  const keep = [];
+  for (const p of getProfiles().filter((x) => x.id !== mine.id && !S.isSynced(x.id))) {
+    if (!readProfileState(p.id)) continue; // unreadable: left alone (never deleted without asking)
+    if (!profileHasContent(p.id)) deleteProfile(p.id);
+    else keep.push(p);
+  }
+  if (keep.length) await new Promise((resolve) => openMergePicker(mine, keep, resolve));
+}
+
+/** Add a device profile's data to the account's profile (the import "Add" planner: nothing is lost, nothing is added twice). */
+async function mergeIntoMine(mine, p) {
+  const { planCombine } = await import('./combine.js');
+  if (getActiveProfile().id !== mine.id) switchProfile(mine.id);
+  const cur = readProfileState(mine.id), dev = readProfileState(p.id);
+  if (!cur || !dev) return false;
+  const next = planCombine({ target: { pid: mine.id, meta: { name: mine.name, avatar: mine.avatar }, data: cur }, sources: [{ pid: p.id, meta: { name: p.name, avatar: p.avatar }, data: dev }], settingsFrom: mine.id, notifications: !!cur.settings.notifications, id: 'import', at: 0 }).data;
+  next.settings.onboarded = true;
+  if (!replaceState(next)) return false;
+  await reassignProfileFiles(p.id, mine.id).catch(() => {});
+  return deleteProfile(p.id);
+}
+
+/** Remove a device profile (offering a backup file first); an Undo toast puts it back while the page is open. */
+async function removeDeviceProfile(mine, p, again) {
+  const dev = readProfileState(p.id);
+  if (!dev) return false;
+  const pick = await choose(`Remove ${p.name} from this device?`, 'Its data isn’t in your account. Removing it deletes it from this device.', [
+    { value: 'export', label: 'Save a backup file first', style: 'primary' },
+    { value: 'go', label: 'Remove', style: 'danger' },
+    { value: null, label: 'Cancel', style: 'ghost' },
+  ]);
+  if (!pick) return false;
+  if (pick === 'export') {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'daily-tracker', data: dev }, null, 2)], { type: 'application/json' }));
+    const a = h('a', { href: url, download: `daily-tracker-${p.name.replace(/[^\w-]+/g, '-')}.json` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  const snap = { name: p.name, avatar: p.avatar, data: JSON.parse(JSON.stringify(dev)), oldId: p.id };
+  if (!deleteProfile(p.id)) return false;
+  toast(`Removed ${snap.name} from this device`, { force: true, duration: 15000, action: 'Undo', onAction: async () => {
+    const id = addProfile({ name: snap.name, avatar: snap.avatar, data: snap.data });
+    if (!id) return;
+    await reassignProfileFiles(snap.oldId, id).catch(() => {});
+    switchProfile(mine.id);
+    again?.();
+  } });
+  return true;
 }
 
 /** Signed in, but the account didn't download completely: say why, offer Retry. */
@@ -891,11 +951,48 @@ function openDownloadFailed(error, onPulled) {
   });
 }
 
+/** The choice for a device profile with content when the account already has its own profile. */
+function openMergePicker(mine, rows0, onDone) {
+  const rows = rows0.map((p) => {
+    const group = 'merge-' + p.id;
+    const opt = (value, label, checked) => h('label.check-row.picker-opt', h('input', { type: 'radio', name: group, value, checked }), h('span', label));
+    const opts = h('div.picker-opts', { role: 'radiogroup', 'aria-label': `What to do with ${p.name}` }, opt('add', 'Add to my account', true), opt('remove', 'Remove from this device', false));
+    return { p, li: h('li.picker-row', h('div.picker-head', avatarEl(p, 32), h('span.picker-name', p.name)), opts), choice: () => opts.querySelector('input:checked')?.value || 'add' };
+  });
+  const err = h('p.form-error', { role: 'alert' });
+  const btn = h('button.btn.primary', { type: 'button' }, 'Done');
+  let finished = false;
+  btn.onclick = async () => {
+    err.textContent = '';
+    for (const r of rows) {
+      if (r.choice() === 'add') {
+        if (!(await mergeIntoMine(mine, r.p))) { err.textContent = 'Couldn’t add that data – this device’s storage may be full. Try again.'; return; }
+      }
+    }
+    finished = true;
+    sheet.close();
+    const removes = rows.filter((r) => r.choice() === 'remove');
+    for (const r of removes) await removeDeviceProfile(mine, r.p, () => reconcileDeviceProfiles().catch(() => {}));
+    if (rows.some((r) => r.choice() === 'add')) toast('Added to your account', { force: true });
+    onDone?.();
+  };
+  const sheet = openSheet({
+    title: 'Sync this device’s data?', cls: 'acct',
+    content: [
+      h('p.set-desc', 'This device has data that isn’t in your account. Add it to your account (nothing is lost, and nothing is added twice), or remove it from this device.'),
+      h('ul.picker-list', { role: 'list' }, rows.map((r) => r.li)),
+      err,
+    ],
+    footer: [btn],
+    // Dismissed: the default (add to the account) applies, so no hidden second profile is left and nothing is lost.
+    onClose: async () => { if (finished) return; finished = true; for (const r of rows) await mergeIntoMine(mine, r.p).catch(() => {}); onDone?.(); },
+  });
+}
+
 /** For this device's data: Sync to account / Keep on this device only (default). */
 function openPicker(candidates, { preselect, onDone }) {
-  // One profile per account: only when the account has no synced data yet can this device's data be added to it.
-  const acct = getProfiles().filter((x) => S.isSynced(x.id));
-  const mode = acct.length === 0 ? 'none' : 'some';
+  // Only reached when the account has no profile yet (otherwise openMergePicker).
+  const mode = 'none';
   const rows = candidates.map((p, i) => {
     const group = 'pick-' + p.id;
     const opt = (value, label, checked) => h('label.check-row.picker-opt', h('input', { type: 'radio', name: group, value, checked }), h('span', label));

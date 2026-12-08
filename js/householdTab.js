@@ -177,6 +177,11 @@ export async function setRowDone(r, value) {
   if (!r.can) return false;
   if (r.kind === 'family') { await F.setCount(r.family, value ? r.family.target : 0); return true; }
   if (r.me) { if (r.done === value) return true; if (r.kind === 'task') toggleTask(r.id, r.k); else toggleHabitDay(r.id, r.k); return true; }
+  const ex = getExternal();
+  if (ex && ex.aid === r.aid && ex.pid === r.pid) { // that person's day is open: the ordinary actions edit it in place
+    if (r.done !== value) { if (r.kind === 'task') toggleTask(r.id, r.k); else toggleHabitDay(r.id, r.k); }
+    return true;
+  }
   const ok = await HH.editProfileData(r.aid, r.pid, (data) => (r.kind === 'task' ? setTaskDoneIn(data, r.id, r.k, value) : setHabitDoneIn(data, r.id, r.k, value)));
   if (!ok) { toast('That couldn’t be saved. Sync once and try again.', { force: true }); return false; }
   await load(true);

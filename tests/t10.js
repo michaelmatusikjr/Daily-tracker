@@ -171,7 +171,8 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Export JSON')]);
     await dl.saveAs(SP + '/multi.json');
     const backup = JSON.parse(fs.readFileSync(SP + '/multi.json', 'utf8'));
-    assert(backup.format === 'profiles' && backup.profiles.length === 2 && backup.profiles[0].data.tasks[0].title === 'Sam task', 'E1 export contains all profiles');
+    assert(backup.format === 'profiles' && backup.profiles.length === 1 && backup.profiles[0].name === 'Kim', 'E1 export contains only the active profile');
+    backup.profiles.push({ ...backup.profiles[0], id: 'pextra', name: 'Extra' }); // a hand-made two-profile file
     // Old single-profile backup → added to the current profile (#151: an import never creates a profile)
     fs.writeFileSync(SP + '/single.json', JSON.stringify({ app: 'daily-tracker', data: v3({ tasks: [{ id: 'z', title: 'From v3', date: '2026-11-12' }] }) }));
     await p.setInputFiles('input[type=file]', SP + '/single.json'); await p.waitForTimeout(300);

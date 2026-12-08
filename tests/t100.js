@@ -109,7 +109,8 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   const tmp = fs.mkdtempSync(require('os').tmpdir() + '/t100-');
   const multiPath = tmp + '/multi.json', onePath = tmp + '/one.json';
   const exported = await L.p.evaluate(async () => (await import('./js/store.js')).exportPayload());
-  fs.writeFileSync(multiPath, JSON.stringify(exported));
+  // (exports hold only the active profile now: the two-profile file is made by hand)
+  fs.writeFileSync(multiPath, JSON.stringify({ ...exported, profiles: [exported.profiles[0], { ...exported.profiles[0], id: 'pextra', name: 'Extra' }] }));
   const one = { ...exported, profiles: [exported.profiles[0]] };
   fs.writeFileSync(onePath, JSON.stringify(one));
   await L.p.evaluate(() => { localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'pc', profiles: [{ id: 'pc', name: 'Solo', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.removeItem('dailyTracker:data:pa'); localStorage.removeItem('dailyTracker:data:pb'); localStorage.setItem('dailyTracker:data:pc', JSON.stringify({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [] })); });

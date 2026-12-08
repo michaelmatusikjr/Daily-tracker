@@ -141,11 +141,17 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(pB.some((x) => x.id === 'pm' && x.name === 'Mick'), 'I2 sign-in downloads the account’s profiles');
   const mB = await profData(B.p, 'pm');
   assert(mB.tasks.map((t) => t.title).sort().join() === 'Buy milk,Call mom' && mB.logs.h1[TODAY] === 1 && mB.journal[TODAY].note === 'Good day' && mB.categories.map((c) => c.name).join() === 'Work', 'I3 tasks, habits, logs, journal and categories arrive');
-  assert(await B.p.locator('.picker-row').count() === 2 && (await B.p.locator('.picker-row input[value=keep]').first().isChecked()), 'I4 picker lists B’s own profiles (not preselected when signing in)');
+  assert(await B.p.locator('.picker-row').count() === 2 && (await B.p.locator('.picker-row input[value=add]').first().isChecked()), 'I4 picker lists B’s own profiles (default: add to the account)');
   // #151: with one profile in the account, the picker offers "Combine into Mick" (no second synced profile from the UI).
   const opts = await B.p.locator('.picker-row').first().locator('.picker-opt').allTextContents();
-  assert(opts.join('|') === 'Keep on this device only', 'I5 picker: the account has data, so only keep: ' + opts.join('|'));
+  assert(opts.join('|') === 'Add to my account|Remove from this device' && (await B.p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId)) === 'pm', 'I5 picker: add to the account or remove; the account’s data is already shown: ' + opts.join('|'));
+  const kidData = await profData(B.p, 'pk'), pbData = await profData(B.p, 'pb');
+  for (const r of await B.p.locator('.picker-row input[value=remove]').all()) await r.check();
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
+  for (let i = 0; i < 2; i++) { await waitFor(async () => /Save a backup file first/.test(await B.p.locator('.sheet-root.open').last().textContent()), 8000); await B.p.click('.sheet-root.open button:text-is("Remove")'); await B.p.waitForTimeout(400); }
+  assert((await profiles(B.p)).length === 1, 'I5b both device profiles were removed: one profile (the account’s)');
+  // The sync checks below need several synced profiles (made before 1.42.0): put them back through the store.
+  await B.p.evaluate(async ([k, b]) => { const T = await import('./js/store.js'); T.addRemoteProfile({ id: 'pk', name: 'Kid', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: k }); T.addRemoteProfile({ id: 'pb', name: 'mick ', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: b }); T.switchProfile('pm'); }, [kidData, pbData]);
   await B.p.waitForTimeout(300);
   // Accounts with several profiles still exist (made before #151): set one up through the API for the sync checks below.
   await B.p.evaluate(async () => { const T = await import('./js/store.js'); T.updateProfile('pb', { name: 'Mick B' }); const S = await import('./js/sync.js'); await S.syncProfiles(['pk', 'pb']); });
@@ -336,9 +342,8 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await waitFor(async () => (await profiles(A.p)).some((x) => x.id === 'pm'), 15000);
   await A.p.waitForTimeout(500);
   assert((await profiles(A.p)).some((x) => x.id === 'pk') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'X5 passkey with PRF: signed in and unlocked without a password; profiles downloaded');
-  assert(await sheetTitle(A.p) === 'Sync this device’s data?', 'X6 then the picker for this device’s own profiles');
-  await A.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await A.p.waitForTimeout(300);
-  assert(!(await syncSt(A.p)).synced.includes(guest.id), 'X7 "Not now": Guest stays device-only');
+  assert(await sheetTitle(A.p) !== 'Sync this device’s data?' && !(await profiles(A.p)).some((x) => x.name === 'Guest'), 'X6 the empty device-only profile is dropped silently: nothing to decide');
+  assert(!(await syncSt(A.p)).synced.includes(guest.id), 'X7 Guest was never synced');
 
   // ===== Sign out keeping copies (B), then sign in again: the copies stay as separate device profiles =====
   await go(B.p, '#settings/all');
@@ -361,14 +366,15 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await B.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
-  await waitFor(async () => (await sheetTitle(B.p)) === 'Sync this device’s data?', 15000);
+  await waitFor(async () => (await syncSt(B.p)).synced?.includes('pk'), 15000);
+  await B.p.waitForTimeout(500);
   const pB3 = await profiles(B.p);
   const copies = pB3.filter((x) => x.name === 'Mick R');
   assert(copies.length === 1 && copies[0].id === 'pm' && (await syncSt(B.p)).synced.includes('pm') && (await syncSt(B.p)).synced.includes('pk'), 'K5 signing in again to the same account: the kept copies resume (no duplicates)');
-  const copyId = impCopy.id; // the device-only import copy stays as it is
   await syncNow(B.p); await syncNow(A.p);
   assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'signedout1') && (await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K6 nothing edited while signed out is lost: it is uploaded on sign-in');
-  await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(500);
+  assert(await sheetTitle(B.p) !== 'Sync this device’s data?', 'K7 the empty device-only copy was dropped silently: nothing to decide');
+  await B.p.waitForTimeout(500);
   if (await sheetTitle(B.p) === 'Add a passkey?') { await B.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await B.p.waitForTimeout(300); }
   await go(B.p, '#settings/account/signin');
   await waitFor(async () => (await B.p.locator('#acct-faceid-add').count()) === 1, 8000);
@@ -383,7 +389,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.click('.dialog-actions button:has-text("Remove from this device")');
   await waitFor(async () => (await B.p.locator('.dialog-actions .btn.danger:has-text("Remove")').count()) === 1, 15000);
   await B.p.click('.dialog-actions .btn.danger'); await B.p.waitForTimeout(800);
-  assert(!(await profiles(B.p)).some((x) => x.id === 'pm') && (await profiles(B.p)).some((x) => x.id === copyId), 'K8 "Remove": synced profiles removed, device-only copies kept');
+  assert(!(await profiles(B.p)).some((x) => x.id === 'pm') && (await profiles(B.p)).length === 1, 'K8 "Remove": synced profiles removed (a fresh empty one is left)');
   await B.p.click('.acct-panel button:text-is("Sign in")'); await B.p.waitForTimeout(300);
   await B.p.click('#signin-faceid');
   await waitFor(async () => (await sheetTitle(B.p)) === 'Unlock your data', 15000);

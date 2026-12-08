@@ -687,9 +687,15 @@ async function importFile(input) {
     // Photos: fresh ids for the tasks this import adds (never sharing files with another profile).
     const have = new Set(choice === 'add' ? cur.tasks.map((t) => t.id) : []);
     if (Array.isArray(raw?.attachments)) raw.attachments = reIdPhotos({ tasks: next.tasks.filter((t) => !have.has(t.id)) }, raw.attachments);
+    const snapshot = choice === 'replace' ? JSON.parse(JSON.stringify(cur)) : null; // for Undo (the photos of a replaced task aren't brought back)
     if (!replaceState(next)) { toast('Go back to your own day to import a backup.', { force: true }); return; }
     forgetKept([T]).catch(() => {});
-    toast(choice === 'add' ? 'Backup added' : 'Backup imported');
+    if (snapshot) {
+      toast('Backup imported. Your earlier data was replaced.', { force: true, duration: 12000, action: 'Undo', onAction: () => {
+        if (getActiveProfile().id !== T || !replaceState(snapshot)) { toast('Go back to your own day to undo.', { force: true }); return; } // saving syncs the restore when signed in
+        toast('Your earlier data is back', { force: true });
+      } });
+    } else toast('Backup added');
     await restorePhotos(() => getActiveProfile().id);
   } catch (e) {
     toast(e instanceof SyntaxError ? 'That file is not valid JSON' : (e.message || 'Import failed'), { duration: 6000 });

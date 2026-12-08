@@ -5,7 +5,7 @@ import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { imageSources, hasTransparency, blobFromSrc } from './habitIcon.js';
 import { getActiveProfile, updateProfile, PROFILE_COLORS } from './store.js';
 import { ctx } from './ctx.js';
-import { hasAccount, syncState, syncStatus, setDisplayName } from './sync.js';
+import { hasAccount, syncState, syncStatus, setDisplayName, displayNamePending } from './sync.js';
 import { profileMenuSection } from './householdUi.js';
 import * as HH from './household.js';
 
@@ -101,7 +101,7 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
   profile = profile || getActiveProfile();
   const signed = hasAccount();
   let avatar = { ...profile.avatar };
-  const name = h('input.input', { type: 'text', id: 'display-name-input', maxlength: 40, value: intro ? '' : signed ? (syncState().displayName || profile.name) : profile.name, placeholder: intro ? 'Your name' : 'Name', autofocus: true, autocomplete: 'given-name', 'aria-label': 'Name' });
+  const name = h('input.input', { type: 'text', id: 'display-name-input', value: intro ? '' : signed ? (syncState().displayName || profile.name) : profile.name, placeholder: intro ? 'Your name' : 'Name', autofocus: true, autocomplete: 'given-name', 'aria-label': 'Name' });
   const preview = h('div.avatar-preview');
   const err = h('p.form-error', { role: 'alert' });
   let syncAdjust = () => {};
@@ -167,16 +167,27 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
   syncAdjust();
 
   const save = async () => {
-    const typed = name.value.trim();
+    const typed = Array.from(name.value.trim()).length > 40 ? '' : name.value.trim(); // (too long: refused below)
+    if (Array.from(name.value.trim()).length > 40) { err.textContent = 'A name can be up to 40 characters.'; name.focus(); return; }
     const n = typed || (intro ? 'Me' : signed ? profile.name : '');
     if (!n) { err.textContent = 'Please enter a name.'; name.focus(); return; }
-    if (!updateProfile(profile.id, { name: n, avatar })) { err.textContent = 'Couldn’t save – this device’s storage is full. Try a smaller photo or remove old data.'; return; }
-    // Signed in: the name is the account's display name too (the server's; empty = people see the username).
-    if (signed) {
-      try { await setDisplayName(typed); } catch (e) { toast(`Saved on this device. The account’s name couldn’t be changed: ${e.message || 'try again'}`, { force: true, duration: 6000 }); }
+    const was = signed ? (syncState().displayName || '') : '';
+    const changedName = signed && !intro && typed !== was; // only a name the person actually changed goes to the server (L1)
+    const sendName = signed && (intro || changedName);
+    let nameErr = null, wasPending = false;
+    if (sendName) {
+      try { await setDisplayName(typed); wasPending = displayNamePending(); } catch (e) { nameErr = e; }
+    }
+    // A name the server refused isn't applied: the picture is saved, the field returns to the old name.
+    const keep = nameErr ? (was || profile.name) : n; // (setDisplayName keeps an offline change itself: an error here is a refusal)
+    if (!updateProfile(profile.id, { name: keep, avatar })) { err.textContent = 'Couldn’t save – this device’s storage is full. Try a smaller photo or remove old data.'; return; }
+    if (nameErr) {
+      name.value = was || profile.name;
+      err.textContent = `The name wasn’t changed: ${nameErr.message || 'try again'}`;
+      return;
     }
     sheet.close();
-    if (!intro) toast(signed && typed ? `Your name is now ${typed}` : 'Saved', { force: true });
+    if (!intro) toast(wasPending ? 'Saved. The account’s name will update when you’re back online.' : signed && typed ? `Your name is now ${typed}` : 'Saved', { force: true });
     onDone?.();
   };
   const content = h('form.form', { onsubmit: (e) => { e.preventDefault(); save(); }, novalidate: true },

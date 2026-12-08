@@ -142,6 +142,123 @@ const noProfileWord = async (p, where) => {
   await go(B.p, '#today'); await noProfileWord(B.p, 'Today (second device)');
   await go(B.p, '#settings'); await noProfileWord(B.p, 'Settings (second device)');
 
+  // ===== QA round (1.42.0): M1 export, M2 pending name, M3 40 code points, M4 Replace + Undo, H1 sign-in with device data =====
+  // M1: a backup holds only the one profile, so it can always be imported again.
+  await A.p.evaluate(async () => { const T = await import('./js/store.js'); T.addProfile({ name: 'Old extra', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }); T.switchProfile('pa'); });
+  const exp = await A.p.evaluate(async () => (await import('./js/store.js')).exportPayload());
+  assert(exp.profiles.length === 1 && exp.profiles[0].id === 'pa', 'M1 exportPayload holds only the active profile');
+  await A.p.evaluate(async () => { const T = await import('./js/store.js'); T.deleteProfile(T.getProfiles().find((x) => x.name === 'Old extra').id); });
+
+  // M2: a rename the server didn't take is kept and sent with a later sync; a pull doesn't undo it meanwhile.
+  await go(A.p, '#settings/account');
+  await A.ctx.route('**/api/account/display-name', (r) => r.abort());
+  await H(A.p, `await S.setDisplayName('Offline Name');`);
+  let st = await syncSt(A.p);
+  assert(st.displayName === 'Offline Name' && st.pendingDisplayName && st.pendingDisplayName.v === 'Offline Name', 'M2a an unreachable server: the name is kept as pending');
+  await syncAll(A.p);
+  st = await syncSt(A.p);
+  assert(st.displayName === 'Offline Name' && st.pendingDisplayName, 'M2b a sync (pull) while pending does not bring the old name back');
+  await A.ctx.unroute('**/api/account/display-name');
+  await syncAll(A.p);
+  assert(await waitFor(async () => (await db.prepare("SELECT display_name FROM accounts WHERE username = 'samsmith'").first()).display_name === 'Offline Name'), 'M2c the next sync sends it');
+  st = await syncSt(A.p);
+  assert(!st.pendingDisplayName && st.displayName === 'Offline Name', 'M2d nothing pending any more');
+  // A refusal (400): the server's reason is shown, the field returns to the old name, the profile keeps it.
+  await A.ctx.route('**/api/account/display-name', (r) => r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'Server says no' }) }));
+  await A.p.click('#acct-name-btn');
+  await A.p.waitForSelector('.sheet-root.open #display-name-input');
+  await A.p.fill('#display-name-input', 'Refused Name');
+  await A.p.click('#display-name-save'); await A.p.waitForTimeout(600);
+  assert(/Server says no/.test(await dlg(A.p)) && await A.p.inputValue('#display-name-input') === 'Offline Name', 'M2e a 400 shows the server’s reason and keeps the old name in the field: ' + (await dlg(A.p)).slice(0, 160));
+  st = await syncSt(A.p);
+  assert(st.displayName === 'Offline Name' && !st.pendingDisplayName && (await meta(A.p)).name === 'Offline Name', 'M2f nothing pending, nothing changed');
+  await A.ctx.unroute('**/api/account/display-name');
+  await A.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+
+  // M3: 40 code points (emoji are two UTF-16 units): kept whole, and no write on every sync.
+  const E40 = 'Ab' + '😀'.repeat(38);
+  await A.p.click('#acct-name-btn');
+  await A.p.waitForSelector('.sheet-root.open #display-name-input');
+  await A.p.fill('#display-name-input', E40);
+  await A.p.click('#display-name-save'); await A.p.waitForTimeout(800);
+  const m3 = await meta(A.p);
+  assert([...m3.name].length === 40 && m3.name === E40 && (await syncSt(A.p)).displayName === E40, 'M3a a 40-emoji name is kept whole (display name and profile)');
+  await syncAll(A.p);
+  const u1 = (await meta(A.p)).updatedAt;
+  await syncAll(A.p, A.p);
+  await A.p.waitForTimeout(500);
+  assert((await meta(A.p)).updatedAt === u1, 'M3b no write loop: the profile is not rewritten on each sync');
+  const tooLong = await H(A.p, `try { await S.setDisplayName('x'.repeat(41)); return 'saved'; } catch (e) { return e.message; }`);
+  assert(/40 characters/.test(tooLong), 'M3c 41 is refused');
+  await H(A.p, `await S.setDisplayName('Samuel Smith');`);
+  await syncAll(A.p);
+
+  // M4: Replace my data can be undone.
+  const bk = require('os').tmpdir() + '/t102-backup.json';
+  fs.writeFileSync(bk, JSON.stringify({ app: 'daily-tracker', data: data({ tasks: [task('z1', 'replacement task')] }) }));
+  await go(A.p, '#settings/all');
+  await A.p.setInputFiles('input[type=file][accept^="application/json"]', bk); await A.p.waitForTimeout(400);
+  await clickDlg(A.p, 'Replace my data'); await A.p.waitForTimeout(600);
+  let tk = (await profData(A.p, 'pa')).tasks.map((t) => t.title);
+  assert(tk.join() === 'replacement task', 'M4a Replace put the backup in: ' + tk);
+  await A.p.click('.toast-action'); await A.p.waitForTimeout(600);
+  tk = (await profData(A.p, 'pa')).tasks.map((t) => t.title);
+  assert(tk.join() === 'solo task', 'M4b Undo brings the earlier data back: ' + tk);
+  await syncAll(A.p, B.p);
+  assert((await profData(B.p, 'pa')).tasks.map((t) => t.title).join() === 'solo task', 'M4c the restore syncs');
+
+  // H1: after "Remove from this device", signing in again from Settings › Account shows the data, one profile.
+  await H(A.p, `return await S.signOut({ remove: true });`);
+  await A.p.waitForTimeout(600);
+  assert((await lsJSON(A.p, 'dailyTracker:profiles')).profiles.length === 1, 'H1a signed out and removed: one (empty) profile');
+  await go(A.p, '#settings/account');
+  await A.p.click('.acct-panel button:text-is("Sign in")'); await A.p.waitForTimeout(300);
+  await A.p.fill('.sheet-root.open [aria-label="Username"]', 'samsmith');
+  await A.p.fill('.sheet-root.open [aria-label="Password"]', PW);
+  await A.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
+  await waitFor(async () => (await lsJSON(A.p, 'dailyTracker:profiles')).profiles.some((x) => x.id === 'pa'), 20000);
+  await A.p.waitForTimeout(1500);
+  const ix = await lsJSON(A.p, 'dailyTracker:profiles');
+  assert(ix.profiles.length === 1 && ix.activeId === 'pa', 'H1b exactly one profile and it is the account’s: ' + JSON.stringify(ix.profiles.map((x) => x.id)));
+  await go(A.p, '#today');
+  assert(/solo task/.test(await text(A.p)), 'H1c the user’s data is shown');
+  assert(await A.p.locator('.sheet-root.open').count() === 0, 'H1d nothing to decide (the empty device profile was dropped silently)');
+
+  // H1 with device data: add it to the account (default) …
+  const D = await openApp(browser, { profiles: [['px', 'Local', data({ tasks: [task('x1', 'local stuff')] })]] });
+  await go(D.p, '#settings/account');
+  await D.p.click('.acct-panel button:text-is("Sign in")'); await D.p.waitForTimeout(300);
+  await D.p.fill('.sheet-root.open [aria-label="Username"]', 'samsmith');
+  await D.p.fill('.sheet-root.open [aria-label="Password"]', PW);
+  await D.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
+  await waitFor(async () => /Sync this device/.test(await dlg(D.p)), 20000);
+  const opts = await D.p.locator('.sheet-root.open .picker-opt').allTextContents();
+  assert(opts.join('|') === 'Add to my account|Remove from this device' && await D.p.locator('.sheet-root.open input[value=add]').isChecked(), 'H1e device data: "Add to my account" (default) or "Remove from this device": ' + opts.join('|'));
+  assert(/Add it to your account|Add to your account|add it to your account/i.test(await dlg(D.p)) && !/profile/i.test(await dlg(D.p)), 'H1f the sheet text is clear, no "profile"');
+  assert((await lsJSON(D.p, 'dailyTracker:profiles')).activeId === 'pa', 'H1g the account’s data is already the one shown');
+  await clickDlg(D.p, 'Done'); await D.p.waitForTimeout(1000);
+  const ix2 = await lsJSON(D.p, 'dailyTracker:profiles');
+  const titles = (await profData(D.p, 'pa')).tasks.map((t) => t.title).sort();
+  assert(ix2.profiles.length === 1 && titles.includes('solo task') && titles.includes('local stuff'), 'H1h merged into the account’s profile, one profile left: ' + titles);
+  await syncAll(D.p, A.p);
+  assert((await profData(A.p, 'pa')).tasks.some((t) => t.title === 'local stuff'), 'H1i the merged data reached the account');
+  // … or remove it from this device (backup offer, then Undo while the page is open).
+  const R = await openApp(browser, { profiles: [['py', 'Other', data({ tasks: [task('y1', 'other stuff')] })]] });
+  await go(R.p, '#settings/account');
+  await R.p.click('.acct-panel button:text-is("Sign in")'); await R.p.waitForTimeout(300);
+  await R.p.fill('.sheet-root.open [aria-label="Username"]', 'samsmith');
+  await R.p.fill('.sheet-root.open [aria-label="Password"]', PW);
+  await R.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
+  await waitFor(async () => /Sync this device/.test(await dlg(R.p)), 20000);
+  await R.p.click('.sheet-root.open input[value=remove]');
+  await clickDlg(R.p, 'Done');
+  await waitDlg(R.p, /Remove Other from this device/);
+  assert(/Save a backup file first/.test(await dlg(R.p)), 'H1j removing offers a backup file first');
+  await clickDlg(R.p, 'Remove'); await R.p.waitForTimeout(800);
+  const ix3 = await lsJSON(R.p, 'dailyTracker:profiles');
+  assert(ix3.profiles.length === 1 && ix3.activeId === 'pa' && !(await profData(R.p, 'pa')).tasks.some((t) => t.title === 'other stuff'), 'H1k removed: one profile, the account’s');
+  assert(await R.p.locator('#toasts .toast-action').count() >= 1, 'H1l an Undo is offered');
+
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();
   await mf.dispose();

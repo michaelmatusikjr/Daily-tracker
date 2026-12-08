@@ -41,7 +41,7 @@ import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced } from './sync.js';
-import { updateProfile, getExternal } from './store.js';
+import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { refreshWeather } from './weather.js';
 import { mergedId } from './combine.js';
 import { finalTarget, getRetired } from './store.js';
@@ -512,7 +512,7 @@ function init() {
   const followDisplayName = () => {
     try {
       const s = syncState(), p = getActiveProfile();
-      if (hasAccount() && s.displayName && p && !getExternal() && isSynced(p.id) && p.name !== s.displayName) updateProfile(p.id, { name: s.displayName });
+      if (hasAccount() && s.displayName && !s.pendingDisplayName && p && !getExternal() && isSynced(p.id) && p.name !== normalizeProfileName(s.displayName)) updateProfile(p.id, { name: s.displayName });
     } catch { /* ignore */ }
   };
   onSyncChange(() => {

@@ -270,6 +270,8 @@ export const JOURNAL_STORE_MAX = 200000;
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+/** At most `max` code points (never cutting a surrogate pair). */
+const clipPoints = (v, max) => { const a = Array.from(v); return a.length <= max ? v : a.slice(0, max).join(''); };
 const str = (v, max = 500) => (typeof v === 'string' ? v.slice(0, max) : '');
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -679,11 +681,13 @@ export function normAvatar(a, fallbackColor = PROFILE_COLORS[0]) {
   return { type: 'emoji', emoji: isObj(a) ? str(a.emoji, 16) : '', color };
 }
 
+/** The profile name as it is stored: trimmed, at most 40 code points ('Me' when empty). */
+export const normalizeProfileName = (v) => clipPoints(str(v, 400), 40).trim() || 'Me';
 function normProfileMeta(p, i) {
   if (!isObj(p)) return null;
   return {
     id: /^[A-Za-z0-9_-]{1,40}$/.test(p.id) ? p.id : uid(),
-    name: str(p.name, 40).trim() || 'Me',
+    name: clipPoints(str(p.name, 400), 40).trim() || 'Me',
     avatar: normAvatar(p.avatar, PROFILE_COLORS[i % PROFILE_COLORS.length]),
     updatedAt: Number.isFinite(p.updatedAt) ? p.updatedAt : 0,
     ...(p.introPending ? { introPending: true } : {}),
@@ -1241,6 +1245,7 @@ function clearPlaceholder(id) {
   saveIndex();
 }
 
+export const profileHasContent = (id) => { const st = readProfileState(id); return !!st && hasContent(st); };
 const hasContent = (st) => !!st && (
   (st.tasks || []).length || (st.habits || []).length || (st.exercises || []).length || (st.workouts || []).length
   || Object.keys(st.logs || {}).length || Object.keys(st.journal || {}).length || Object.keys(st.sleep || {}).length);
@@ -1538,7 +1543,7 @@ export function exportPayload() {
   return {
     app: 'daily-tracker', appVersion: APP_VERSION, format: 'profiles', exportedAt: new Date().toISOString(),
     activeId: index.activeId,
-    profiles: index.profiles.map((p) => {
+    profiles: index.profiles.filter((p) => p.id === index.activeId).map((p) => { // one profile per account: every backup can be imported again
       const meta = { id: p.id, name: p.name, avatar: p.avatar };
       if (p.id === index.activeId && loadFailure) return { ...meta, unreadable: true, raw: loadFailure.raw ?? '' };
       const data = readProfileState(p.id);

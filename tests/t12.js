@@ -51,13 +51,13 @@ await (async () => {
     const p = await page(ctx);
     const exp = await p.evaluate(async () => (await import('./js/store.js')).exportPayload());
     const b = exp.profiles.find((x) => x.id === 'pB');
-    assert(exp.profiles.length === 2 && b.unreadable === true && b.raw === '{broken', '1 export includes the unreadable profile as raw text');
+    assert(exp.profiles.length === 1 && exp.profiles[0].id === 'pA' && !b, '1 export holds only the active profile');
     // Active profile unreadable → its raw text, not an empty placeholder
     await p.evaluate(async () => (await import('./js/store.js')).switchProfile('pB')); await p.waitForTimeout(200);
     assert(await p.locator('.load-fail').count() === 1, '1 unreadable profile shows the load-failure card');
     const exp2 = await p.evaluate(async () => (await import('./js/store.js')).exportPayload());
     assert(exp2.profiles.find((x) => x.id === 'pB').raw === '{broken', '1 active unreadable profile exports its raw text');
-    fs.writeFileSync(SP + '/b1-full.json', JSON.stringify(exp2));
+    fs.writeFileSync(SP + '/b1-full.json', JSON.stringify({ ...exp2, profiles: [...exp.profiles, ...exp2.profiles] })); // a hand-made two-profile file (refused on import)
     await p.evaluate(async () => (await import('./js/store.js')).switchProfile('pA')); await p.waitForTimeout(200);
     // Import a backup that only contains Ann → must ask before touching Ben
     const onlyAnn = { ...exp, profiles: exp.profiles.filter((x) => x.id === 'pA') };

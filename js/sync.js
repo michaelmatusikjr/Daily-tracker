@@ -584,6 +584,7 @@ async function cycle() {
     progress = null; changed();
     cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
+    retryPendingDisplayName().catch(() => {});
     if (!keys.pEnc) ensurePrivateKeys(); // the account-private record keys, once the dataKey is on hand
     if (!keys.priv) ensureKeyPair(); // households: the account key pair, once the dataKey is on hand (no wait, no UI)
     F.scheduleFilePass(0); // photos upload / download in the background, never blocking records
@@ -946,7 +947,7 @@ async function pullAll(my, token, since) {
     // A rename on another device (#142) arrives with the pull.
     if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }
     // The display name (#150) set on another device arrives the same way (null = none; an older server sends nothing).
-    if (r.displayName !== undefined && (r.displayName || null) !== (readState().displayName || null) && readState().token === token) { patchState({ displayName: typeof r.displayName === 'string' && r.displayName ? r.displayName : null }); changed(); }
+    if (r.displayName !== undefined && !readState().pendingDisplayName && (r.displayName || null) !== (readState().displayName || null) && readState().token === token) { patchState({ displayName: typeof r.displayName === 'string' && r.displayName ? r.displayName : null }); changed(); }
     checkAlive(my, token);
     const recs = Array.isArray(r.records) ? r.records : [];
     all.push(...recs);
@@ -1198,7 +1199,10 @@ function applyHhPrefs(incoming) {
 /** The Household tab choices: { show: [{aid,pid}] | null, hidden: [ref] | null } (null = never set). */
 export function getHhPrefs() {
   const p = readState().hhPrefs || {};
-  return { show: Array.isArray(p.show?.v) ? p.show.v : null, hidden: Array.isArray(p.hidden?.v) ? p.hidden.v : null };
+  const cap = (v, ok) => (Array.isArray(v) ? v.filter(ok).slice(0, 500) : null);
+  const person = (x) => !!x && typeof x === 'object' && typeof x.aid === 'string' && x.aid.length > 0 && x.aid.length <= 80;
+  const ref = (x) => typeof x === 'string' && x.length > 0 && x.length <= 300;
+  return { show: cap(p.show?.v, person), hidden: cap(p.hidden?.v, ref) };
 }
 /** Edit one choice on this device (name 'show' | 'hidden'; v an array, or null to clear): pushed as a private record by the next cycle. */
 export function setHhPref(name, v) {
@@ -2318,7 +2322,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null, hhPrefs: null, hhPrefsOut: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhGone: null, hhCompact: null }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null, hhPrefs: null, hhPrefsOut: null, pendingDisplayName: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhGone: null, hhCompact: null }),
   });
   unlockedBy = null;
   epoch++;
@@ -3217,11 +3221,34 @@ export async function setDisplayName(name) {
     if (/\p{M}{5,}/u.test(n)) throw new Error('That name has too many combining marks.');
   }
   let r;
-  try { r = await authed('POST', '/api/account/display-name', { displayName: n || null }); } catch (e) { throw new Error(plainError(e)); }
+  try { r = await authed('POST', '/api/account/display-name', { displayName: n || null }); } catch (e) {
+    // Offline or the server had a problem: the new name is kept and sent with a later sync (a 400 is the server refusing it: nothing is kept).
+    if (e?.status === 0 || e?.status >= 500 || e?.status === 429) {
+      patchState({ displayName: n || null, pendingDisplayName: { v: n || null } });
+      changed();
+      return n || null;
+    }
+    throw new Error(plainError(e));
+  }
   const saved = typeof r?.displayName === 'string' && r.displayName ? r.displayName : null;
-  patchState({ displayName: saved });
+  patchState({ displayName: saved, pendingDisplayName: null });
   changed();
   return saved;
+}
+/** A display name that the server hasn't taken yet (offline when it was changed): it is sent again after the next sync. */
+export const displayNamePending = () => !!readState().pendingDisplayName;
+async function retryPendingDisplayName() {
+  const pend = readState().pendingDisplayName;
+  if (!pend) return;
+  const token = readState().token;
+  try {
+    const r = await authed('POST', '/api/account/display-name', { displayName: pend.v || null });
+    if (readState().token !== token) return;
+    patchState({ displayName: typeof r?.displayName === 'string' && r.displayName ? r.displayName : null, pendingDisplayName: null });
+    changed();
+  } catch (e) {
+    if (e?.status === 400 && readState().token === token) { patchState({ pendingDisplayName: null }); changed(); } // refused for good: the server's name returns with the next pull
+  }
 }
 /** The name to show for the signed-in account: the display name, else the username. */
 export function shownAccountName(s = readState()) { return s.displayName || s.username || ''; }
@@ -3382,7 +3409,7 @@ export async function accountInfo() {
   try { r = await authed('GET', '/api/account'); } catch (e) { throw new Error(plainError(e)); }
   if (r && typeof r.invited === 'boolean' && r.invited !== !!readState().invited) patchState({ invited: r.invited });
   if (r && typeof r.username === 'string' && r.username && r.username !== readState().username) patchState({ username: r.username });
-  if (r && r.displayName !== undefined && (r.displayName || null) !== (readState().displayName || null)) patchState({ displayName: r.displayName || null });
+  if (r && r.displayName !== undefined && !readState().pendingDisplayName && (r.displayName || null) !== (readState().displayName || null)) patchState({ displayName: r.displayName || null });
   if (r) await noteSalt(r.pwSalt, r.kdf);
   // Finished on another device (a password, a passphrase or a passkey unlock is in the account): nothing is pending here any more.
   if (r && readState().setupPending && (r.passphrase === true || r.hasPassword === true || (r.passkeys || []).some((k) => k.prf))) await finishSetup();

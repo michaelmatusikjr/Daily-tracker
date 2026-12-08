@@ -215,7 +215,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
   {
     const S = await openApp(browser, {});
     const ph = (await idxOf(S.p)).profiles[0].id;
-    await S.p.evaluate(([id, d]) => localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d)), [ph, data({ settings: { onboarded: false, theme: 'light', notifications: false }, tasks: [task('mine', 'My own task')] })]);
+    await S.p.evaluate(async (t) => { (await import('./js/store.js')).update((st) => { st.tasks.push(t); }, { silent: true }); }, task('mine', 'My own task'));
     await S.p.click('#ob-signin');
     await S.p.waitForTimeout(400);
     await signInSheet(S.p, 'family');
@@ -223,7 +223,7 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     const ix = await idxOf(S.p);
     assert(ix.profiles.some((x) => x.id === ph) && ix.profiles.some((x) => x.id === 'pm'), 'D1 placeholder with data stays next to the account’s profile');
     assert((await profData(S.p, ph)).tasks[0].title === 'My own task', 'D2 its data is untouched');
-    assert(await S.p.locator('.picker-row').count() === 1 && /Me/.test(await S.p.locator('.picker-row').textContent()), 'D3 it is offered in the picker (only the device’s own profile)');
+    assert(await S.p.locator('.picker-row').count() === 1 && /Me/.test(await S.p.locator('.picker-row').textContent()) && (await S.p.locator('.picker-opt').allTextContents()).join('|') === 'Add to my account|Remove from this device', 'D3 it is offered in the picker: add to the account (default) or remove (only the device’s own profile)');
     await S.ctx.close();
     // The store function itself: refuses data, and a profile whose mark was cleared.
     const T = await openApp(browser, {});
@@ -267,16 +267,17 @@ const tour = (p) => p.locator('.onboarding:not(.ob-first)').count();
     await waitFor(async () => (await sheetTitle(P.p)) === 'Sync this device’s data?', 15000);
     assert(await P.p.locator('.picker-row').count() === 2, 'P1 one row per device profile (the account’s Mick is not listed)');
     for (const row of await P.p.locator('.picker-row').all()) {
-      assert(await row.locator('input[type=radio]').count() === 1 && await row.locator('input[value=keep]').isChecked(), 'P2 only "keep" (the account already has data): ' + (await row.locator('.picker-name').textContent()));
+      assert(await row.locator('input[type=radio]').count() === 2 && await row.locator('input[value=add]').isChecked(), 'P2 add to the account (default) or remove: ' + (await row.locator('.picker-name').textContent()));
     }
     const labels = await P.p.locator('.picker-row').first().locator('.picker-opt').allTextContents();
-    assert(labels.join('|') === 'Keep on this device only', 'P3 label: ' + labels.join('|'));
+    assert(labels.join('|') === 'Add to my account|Remove from this device', 'P3 labels: ' + labels.join('|'));
     const box = await P.p.locator('.sheet-root.open .sheet').boundingBox();
     const over = await P.p.evaluate(() => { const b = document.querySelector('.sheet-root.open .sheet-body'); return b.scrollWidth - b.clientWidth; });
     assert(box.x >= 0 && box.x + box.width <= 390 && over <= 0, 'P4 fits 390 px without horizontal overflow');
     await clickSheet(P.p, 'Done'); await P.p.waitForTimeout(400);
     const st = await syncSt(P.p);
-    assert(!st.synced.includes('s1') && !st.synced.includes('k1') && (await profiles(P.p)).length >= 3, 'P5 nothing is synced or deleted');
+    await waitFor(async () => (await profiles(P.p)).length === 1, 8000);
+    assert((await profiles(P.p)).length === 1 && (await profiles(P.p))[0].id === 'pm', 'P5 the default merged both into the account’s profile: one profile left');
     assert(await P.p.locator('.sheet-root.open').count() === 0, 'P6 picker closed');
     await P.ctx.close();
   }
