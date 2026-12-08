@@ -242,6 +242,7 @@ export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {})
     const pname = multi ? profile.name : '';
     const text = (o) => { if (hideText) return { title: HIDDEN_TITLE, body: HIDDEN_BODY }; const r = reminderText({ ...o, profile: pname, fmt }); return { title: r.title.slice(0, 120), body: r.body.slice(0, 240) }; };
     for (const t of st.tasks) {
+      if (t.archived) continue; // moved to the family
       // A timed task reminds `reminder` minutes before its start; an Anytime one at its reminderAt time of day.
       const timedRem = !!t.time && t.reminder !== null && t.reminder !== undefined;
       if (!timedRem && !(!t.time && t.reminderAt)) continue;

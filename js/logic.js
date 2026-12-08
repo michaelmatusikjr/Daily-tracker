@@ -6,6 +6,8 @@ export const isRecurring = (t) => (t.recur?.type || 'none') !== 'none';
 
 export function occursOn(t, k) {
   if (k < t.date) return false;
+  // Moved to the family (archived, with the day it was): its past stays in the history, it no longer shows from that day on.
+  if (t.archived && (!t.archivedOn || k >= t.archivedOn)) return false;
   // A one-off finished late (#73) also lives on the day it was finished: it counts there, and stays "not done" on its due date.
   if (t.doneOn && k === t.doneOn && !isRecurring(t)) return true;
   if (t.clearedBefore && k < t.clearedBefore) return false; // history cleared (Settings › Storage): those days no longer exist
@@ -52,7 +54,7 @@ export const FUTURE_DAYS = 14;
 export function futureTasks(state, today = todayKey()) {
   const out = [];
   for (const t of state.tasks) {
-    if (t.fixedDay) continue;
+    if (t.fixedDay || t.archived) continue;
     let date = null;
     if (!isRecurring(t)) {
       if (t.date > today) date = t.date;
@@ -200,7 +202,7 @@ export function habitWarns(state, h) {
 
 export function overdueTasks(state, today = todayKey()) {
   return state.tasks
-    .filter((t) => !isRecurring(t) && !t.done && t.date < today && !t.missedDates?.[t.date])
+    .filter((t) => !t.archived && !isRecurring(t) && !t.done && t.date < today && !t.missedDates?.[t.date])
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 

@@ -11,7 +11,6 @@ import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey } from './dates.js';
 import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly } from './logic.js';
-import { deleteFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 
 const { famKey } = HH;
@@ -138,8 +137,9 @@ function cleanFields(kind, data, base = null) {
   return f;
 }
 /** Where `who` puts an item: { mode, space (a HH.famWrite space), key } for this household. */
-function placeFor(m, id, who, mode) {
-  if (who.length === 1 && who[0] !== m.me) return { mode: 'only', space: who[0], key: famKey.onlyItem(m.hid, id) };
+function placeFor(m, id, who, mode, entry = null) {
+  // An Only item already assigned to the current user stays where it is while Assign to is untouched (L5).
+  if (who.length === 1 && (who[0] !== m.me || (entry?.mode === 'only' && entry.who[0] === m.me))) return { mode: 'only', space: who[0] === m.me ? 'own' : who[0], key: famKey.onlyItem(m.hid, id) };
   return { mode, space: 'items', key: famKey.item(id) };
 }
 const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e.loc) : 'items');
@@ -159,7 +159,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   const people = who.filter((a) => m.people.has(a));
   if (!people.length) throw new Error('Choose at least one person.');
   const id = entry?.id || uid();
-  const place = placeFor(m, id, people, mode);
+  const place = placeFor(m, id, people, mode, entry);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
   const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
@@ -169,6 +169,11 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   await HH.famWrite(ops);
   ctx.rerender();
   return id;
+}
+/** Did the user change "Assign to" of this entry (the people, or Everyone / Anyone for 2+)? */
+export function assignChanged(entry, a) {
+  const same = a.who.length === entry.who.length && a.who.every((x) => entry.who.includes(x));
+  return !same || (a.who.length > 1 && a.mode !== entry.mode);
 }
 /** Delete a family item (owners), with Undo. */
 export async function deleteItem(e) {
@@ -190,7 +195,7 @@ const taskName = (kind, f) => (kind === 'task' ? f.title : f.name);
 /**
  * Move a personal task / habit of the current profile to the family (owners): confirm, create the family item, take the
  * personal one off the list, Undo puts everything back. `data` = the form's fields. Returns true when moved.
- * A habit is archived (its history stays in this profile); a task is removed from the profile.
+ * Both are archived (their history stays in this profile; a task is hidden from today on).
  */
 export async function moveToFamily({ kind, personalId, data, who, mode }) {
   const st = getState();
@@ -201,7 +206,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode }) {
   const ok = await confirmDialog(`Move “${name}” to the family?`,
     kind === 'habit'
       ? 'It moves out of your own list and is shared as you chose. Past check-offs stay in your history (the habit is archived here).'
-      : 'It moves out of your own list and is shared as you chose. Undo is offered right after.',
+      : 'It moves out of your own list and is shared as you chose. Past check-offs stay in your history (the task is archived here).',
     { ok: 'Move' });
   if (!ok) return false;
   const snap = clone(orig);
@@ -209,18 +214,18 @@ export async function moveToFamily({ kind, personalId, data, who, mode }) {
   let id;
   try { id = await saveItem({ entry: null, kind, data, who, mode }); } catch (e) { toast(e.message, { force: true }); return false; }
   update((s) => {
-    if (kind === 'task') s.tasks = s.tasks.filter((x) => x.id !== personalId);
-    else { const x = s.habits.find((y) => y.id === personalId); if (x) { x.archived = true; x.updatedAt = Date.now(); } }
+    const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
+    if (x) { x.archived = true; if (kind === 'task') x.archivedOn = todayKey(); x.updatedAt = Date.now(); }
   });
-  if (kind === 'task' && snap.attachments?.length) setTimeout(() => { if (!getState().tasks.some((x) => x.id === personalId)) deleteFiles(snap.attachments.map((a) => a.id)).catch(() => {}); }, 8000);
   toast(`Moved “${name}” to the family`, {
     action: 'Undo',
     onAction: async () => {
       const e = itemById(id);
       if (e) await HH.famWrite([{ space: spaceOfEntry(model(), e), k: keyOfEntry(model(), e), v: null }]).catch(() => {});
       update((s) => {
-        if (kind === 'task') { if (!s.tasks.some((x) => x.id === personalId)) s.tasks.splice(Math.min(index, s.tasks.length), 0, snap); }
-        else { const x = s.habits.find((y) => y.id === personalId); if (x) { x.archived = !!snap.archived; x.updatedAt = Date.now(); } }
+        const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
+        if (x) { x.archived = !!snap.archived; if (kind === 'task') { if (snap.archived) x.archivedOn = snap.archivedOn; else delete x.archivedOn; } x.updatedAt = Date.now(); }
+        if (!x && kind === 'task') s.tasks.splice(Math.min(index, s.tasks.length), 0, snap);
       });
       ctx.rerender();
     },
@@ -247,6 +252,9 @@ export async function moveToPersonal({ entry, data }) {
   const base = clone(data);
   for (const key of ['attachments', 'id']) delete base[key];
   const newId = uid();
+  // The family item goes first: if that fails nothing was created (no duplicate); then the personal copy.
+  const space = spaceOfEntry(m, entry), key = keyOfEntry(m, entry), snap = valueOf(entry);
+  try { await HH.famWrite([{ space, k: key, v: null }]); } catch (err) { toast(err.message || 'That couldn’t be moved.', { force: true }); return false; }
   update((s) => {
     if (kind === 'task') {
       const maxOrder = s.tasks.reduce((x, t) => Math.max(x, t.order || 0), 0);
@@ -265,8 +273,6 @@ export async function moveToPersonal({ entry, data }) {
       }
     }
   });
-  const space = spaceOfEntry(m, entry), key = keyOfEntry(m, entry), snap = valueOf(entry);
-  await HH.famWrite([{ space, k: key, v: null }]);
   ctx.rerender();
   toast(`Moved “${name}” to your own list`, {
     action: 'Undo',

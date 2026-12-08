@@ -473,7 +473,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       (async () => {
         let ok;
         try {
-          if (fam && a.personal) ok = await Fam.moveToPersonal({ entry: fam, data });
+          if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data, who: a.who, mode: a.mode }));
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data, who: a.who, mode: a.mode }));
           else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode });
@@ -763,7 +763,7 @@ export function openHabitForm(habit, opts = {}) {
       (async () => {
         let ok;
         try {
-          if (fam && a.personal) ok = await Fam.moveToPersonal({ entry: fam, data });
+          if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode }));
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode }));
           else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode });

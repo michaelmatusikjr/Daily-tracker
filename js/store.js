@@ -311,6 +311,8 @@ function normTask(t, i) {
     done: !!t.done,
     // "Must be done on this day": kept out of Today's Future tasks. Optional (absent = false), so no migration.
     ...(t.fixedDay === true ? { fixedDay: true } : {}),
+    // Moved to the family (households stage 3): kept for its history, hidden from `archivedOn` on. Optional, so no migration.
+    ...(t.archived === true && isValidKey(t.archivedOn) ? { archived: true, archivedOn: t.archivedOn } : {}),
     // A repeating task's occurrence completed early (#26): this done copy records it; un-checking or deleting it gives the occurrence back.
     ...(isObj(t.earlyOf) && typeof t.earlyOf.id === 'string' && isValidKey(t.earlyOf.date) ? { earlyOf: { id: t.earlyOf.id.slice(0, 100), date: t.earlyOf.date } } : {}),
     // A one-off finished after its due date (#73) counts on the day it was finished (`doneOn`, later than `date`).

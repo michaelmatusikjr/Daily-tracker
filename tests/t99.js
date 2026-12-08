@@ -250,6 +250,8 @@ const toastText = (p) => text(p, '#toasts');
 
   // ===== Conversion: personal → family, Undo =====
   await go(O.p, '#today');
+  // o1 repeats daily and was done yesterday: that check-off must stay in the history after the move (H1).
+  const yest = await O.p.evaluate(async () => { const T = await import('./js/store.js'); const D = await import('./js/dates.js'); const y = D.addDays(D.todayKey(), -1); T.update((s) => { const t = s.tasks.find((x) => x.id === 'o1'); t.date = y; t.recur = { type: 'daily', days: [], interval: 2 }; t.doneDates = { [y]: true }; t.doneAt = { [y]: Date.now() - 86400000 }; }); return y; });
   await O.p.evaluate(async () => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === 'o1')); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`);
@@ -259,15 +261,18 @@ const toastText = (p) => text(p, '#toasts');
   assert(/Undo is offered|Past check-offs/.test(await dlg(O.p)), 'G1 the move asks first');
   await clickDlg(O.p, 'Move');
   await syncAll(O.p, M.p);
-  const stillPersonal = await O.p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:po')).tasks.some((t) => t.id === 'o1'));
-  assert(stillPersonal === false, 'G2 the personal task is gone from O\'s profile');
+  const histOf = () => O.p.evaluate(async ([y]) => { const T = await import('./js/store.js'); const L = await import('./js/logic.js'); const D = await import('./js/dates.js'); const CE = await import('./js/views/completed.js'); const st = T.getState(); const t = st.tasks.find((x) => x.id === 'o1'); return { archived: !!t?.archived, on: t?.archivedOn || null, today: L.tasksOn(st, D.todayKey()).some((x) => x.id === 'o1'), past: L.tasksOn(st, y).some((x) => x.id === 'o1'), completed: CE.completedEntries(st).some((e) => e.t.id === 'o1' && e.k === y), future: L.futureTasks(st).soon.some((e) => e.t.id === 'o1') }; }, [yest]);
+  const hAfter = await histOf();
+  assert(hAfter.archived && hAfter.on === TODAY && !hAfter.today && !hAfter.future && hAfter.past && hAfter.completed, 'G2/H1 the personal task is archived: gone from today on, its past check-off stays in the history ' + JSON.stringify(hAfter));
+  assert(!/owner chore/.test(await text(O.p)) || await O.p.locator('li.family-row', { hasText: 'owner chore' }).count() === 1, 'G2b Today shows no personal copy');
   await go(M.p, '#today');
   assert(await waitFor(async () => (await M.p.locator('li.family-row', { hasText: 'owner chore' }).count()) === 1), 'G3 it is M\'s family item now');
   assert(/Moved “owner chore” to the family/.test(await toastText(O.p)), 'G4 a toast offers Undo');
   await O.p.locator('#toasts button:has-text("Undo")').click();
   await syncAll(O.p, M.p);
-  const back = await O.p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:po')).tasks.some((t) => t.id === 'o1'));
-  assert(back === true, 'G5 Undo puts the personal task back');
+  const hBack = await histOf();
+  assert(!hBack.archived && hBack.today && hBack.completed, 'G5 Undo un-archives the personal task ' + JSON.stringify(hBack));
+  assert(await O.p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:po')).tasks.filter((t) => t.id === 'o1').length) === 1, 'G5b still exactly one personal task');
   await go(M.p, '#today');
   assert(await waitFor(async () => (await M.p.locator('li.family-row', { hasText: 'owner chore' }).count()) === 0), 'G6 and the family item is gone from M');
 
@@ -303,6 +308,55 @@ const toastText = (p) => text(p, '#toasts');
   await M.p.locator('li.family-row', { hasText: 'Drink water' }).locator('button.habit-check').click();
   await syncAll(M.p, O.p);
   assert(await M.p.locator('li.family-row.done', { hasText: 'Drink water' }).count() === 1, 'I3 M checks the habit off');
+
+
+  // ===== M1: owners = the server's owners that the roster also names =====
+  await db.prepare("UPDATE household_members SET role = 'owner' WHERE account_id = ?1").bind(pid_).run();
+  await H(P.p, `return H.refresh();`);
+  const pOwn = await H(P.p, `try { await H.famWrite([{ space: 'items', k: 'item/rogue1', v: { kind: 'task', mode: 'anyone', who: 'all', id: 'rogue1', title: 'rogue', date: '${TODAY}', recur: { type: 'none' } } }]); return 'queued'; } catch (e) { return e.code; }`);
+  await syncAll(P.p, O.p, M.p);
+  const rogue = await H(O.p, `return [...F.model().items.values()].some((i) => i.id === 'rogue1');`);
+  assert(pOwn === 'queued' && rogue === false, 'M1 a row from someone the server lists as owner but the roster doesn\'t is ignored (' + pOwn + ')');
+  await db.prepare("UPDATE household_members SET role = 'member' WHERE account_id = ?1").bind(pid_).run();
+  await H(P.p, `return H.refresh();`);
+
+  // ===== M3: the person card's avatar comes from synced profiles only, stable =====
+  const cardT = async () => H(O.p, `const sp = await new Promise((res) => { const r = indexedDB.open('dailyTracker-household', 1); r.onsuccess = () => { const g = r.result.transaction('spaces').objectStore('spaces').get(a); g.onsuccess = () => { r.result.close(); res(g.result); }; }; }); const e = sp.recs['person/${oid}'] || sp.pending['person/${oid}']; return { t: e.t, color: e.v.avatar && e.v.avatar.color, pending: !!sp.pending['person/${oid}'] };`, hh.done_space);
+  await O.p.evaluate(async () => { const T = await import('./js/store.js'); T.addProfile({ name: 'Scratch', avatar: { type: 'emoji', emoji: '', color: '#ef4444' } }); });
+  await syncAll(O.p, M.p);
+  const c1 = await cardT();
+  await syncAll(O.p, M.p);
+  const c2 = await cardT();
+  assert(c1.color === '#6366f1' && c2.t === c1.t && !c2.pending, 'M3 the card uses the synced profile\'s avatar (not the device-only one) and isn\'t rewritten each sync: ' + JSON.stringify([c1, c2]));
+
+  // ===== M2 + L5: a demoted owner's items are adopted by a remaining owner; editing your own Only item isn't a move =====
+  const pr = await H(O.p, `return H.setRole('${mid}', 'owner');`);
+  assert(!pr?.err, 'K0 M promoted to owner: ' + String(JSON.stringify(pr)));
+  await syncAll(O.p, M.p, O.p, M.p);
+  const mk = (title) => `{ title: '${title}', notes: '', date: '${TODAY}', time: null, duration: null, recur: { type: 'none', days: [], interval: 2 } }`;
+  const made = await H(M.p, `const a1 = await F.saveItem({ entry: null, kind: 'task', data: ${mk('M made')}, who: ['${oid}', '${pid_}'], mode: 'anyone' }); const a2 = await F.saveItem({ entry: null, kind: 'task', data: ${mk('For Olive')}, who: ['${oid}'], mode: 'everyone' }); return [a1, a2];`);
+  assert(Array.isArray(made), 'K1 M (now an owner) made an Anyone item and an Only-for-Olive item: ' + JSON.stringify(made));
+  await syncAll(M.p, O.p, M.p, O.p);
+  const authorOf = (id) => H(O.p, `const i = F.model().items.get(a); return i ? { author: i.author, mode: i.mode, loc: i.loc } : null;`, id);
+  const k1 = await authorOf(made[0]), k2 = await authorOf(made[1]);
+  assert(k1?.author === mid && k2?.mode === 'only' && k2?.loc === 'own', 'K2 O sees both, written by M: ' + JSON.stringify([k1, k2]));
+  // L5: O edits the Only item assigned to O without touching Assign to → stays a family item, no "Move to your own list?".
+  await go(O.p, '#today');
+  await O.p.locator('li.family-row', { hasText: 'For Olive' }).locator('button.task-main').click();
+  await O.p.waitForSelector('.sheet-root.open .assign-field');
+  await clickDlg(O.p, 'Save');
+  await sleep(500);
+  assert(!/own list/.test(await dlg(O.p)) && await O.p.locator('.sheet-root.open').count() === 0, 'L5 saving without touching Assign to asks nothing and closes');
+  assert((await authorOf(made[1]))?.mode === 'only' && await O.p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:po')).tasks.every((t) => t.title !== 'For Olive')), 'L5b it is still a family item, no personal copy');
+  // M2: demote M; O adopts M's item rows.
+  const dm = await H(O.p, `return H.setRole('${mid}', 'member');`);
+  assert(!dm?.err, 'K3 M demoted: ' + String(JSON.stringify(dm)));
+  await syncAll(O.p, M.p, P.p, O.p, M.p);
+  const a1 = await authorOf(made[0]), a2 = await authorOf(made[1]);
+  assert(a1?.author === oid && a2?.author === oid, 'M2 the demoted owner\'s item rows are now written by O (adopted from the accepted copy): ' + JSON.stringify([a1, a2]));
+  await syncAll(O.p, P.p, O.p);
+  const a1b = await authorOf(made[0]);
+  assert(a1b?.author === oid && (await H(P.p, `return F.model().items.has(a);`, made[0])) === true, 'M2b stable after more syncs, and members still see the adopted item');
 
   // ===== Schema: family records carry sv 19; a newer one pauses =====
   const sv = await H(O.p, `const h = H.status(); const st = S.hhInternals.readState(); const keyring = await C.loadKeyring('hk:' + st.hh.id); const ek = keyring.epochs[Object.keys(keyring.epochs)[0]];

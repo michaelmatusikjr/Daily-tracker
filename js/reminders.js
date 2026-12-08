@@ -70,7 +70,7 @@ export async function ensureReminderPermission() {
 /** Reminders that are still relevant (could fire in the future). */
 export function activeReminders(state = getState()) {
   const today = todayKey();
-  const tasks = state.tasks.filter((t) => ((t.reminder !== null && t.time) || (!t.time && t.reminderAt)) && (isRecurring(t) || (!t.done && t.date >= today)));
+  const tasks = state.tasks.filter((t) => !t.archived && ((t.reminder !== null && t.time) || (!t.time && t.reminderAt)) && (isRecurring(t) || (!t.done && t.date >= today)));
   const habits = state.habits.filter((h) => habitWarns(state, h).length > 0 && !h.archived);
   const daily = dailyReminders(state);
   return { tasks, habits, daily, total: tasks.length + habits.length + daily.length };
