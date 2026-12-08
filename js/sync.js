@@ -640,6 +640,7 @@ async function runCycle(my, token, keys, dev) {
     // A full pull that passed over rows of an epoch this device doesn't hold yet (QA M3) is not complete: nothing is
     // built or replaced from it and `full` stays set (receiving the epoch pulls everything again: storeKeyringEpoch).
     const res = applyIncoming(incoming, full && !incoming.noKeys, dev, shadows, appliedOther);
+    reassertPassed(incoming, shadows, res, dev);
     applyAcct(incoming);
     // Records that couldn't be read or validated: what they refer to (e.g. photos) is unknown, so
     // photo clean-up in the account waits until a full pull reads everything (SYNC.md › Phase 2).
@@ -953,7 +954,13 @@ async function decryptAll(my, token, keys, records, full) {
     // Owner-write rules on the receiving side (QA M2): another account's writes count only for the kinds owners may edit
     // (task/, habit/, log/, and fam/ from stage 3). Anything else (meta and its tombstone, acct/*, settings, journal…) is
     // passed over: never applied, never deleted on the server, never "skipped" (it isn't this account's data).
-    if (writer && !ownerWritable(rec.k)) { console.warn('Sync: ignored a record another account may not write'); continue; }
+    if (writer && !ownerWritable(rec.k)) {
+      console.warn('Sync: ignored a record another account may not write');
+      // Remembered so this device can re-assert its own value (reassertPassed, Stage 1 as built #22). acct/* never (no shadow).
+      const pp = parseKey(rec.k);
+      if (pp && (!out.passed || (out.passed.get(rec.k) || 0) < rec.t)) (out.passed ||= new Map()).set(rec.k, rec.t);
+      continue;
+    }
     if (Number.isInteger(rec.sv) && rec.sv > SCHEMA_VERSION) { maxSv = Math.max(maxSv, rec.sv); continue; }
     if (rec.k === ACCT_REGISTER_KEY) {
       // The register key as written by apps before 1.37 (under the account keyring, which owners hold: QA H2). Still
@@ -988,6 +995,63 @@ async function decryptAll(my, token, keys, records, full) {
   out.noKeys = noKeys;
   return out;
 }
+/**
+ * Re-assert passed-over rows (Stage 1 as built #22, after QA M2): for each row another writer put on a key that owners may
+ * not write (meta / its tombstone, settings, journal, …), this device marks its OWN shadow entry for that key pending with
+ * t = max(now, row.t + 1), so its current value is uploaded again and wins (latest edit wins). Only when the device has a
+ * local value for the key (a shadow entry with a value); otherwise nothing: no data is invented, nothing deleted, and the
+ * other writer's row is neither applied nor removed. `acct/*` rows are never re-asserted (no shadow entry exists; the register
+ * key lives in the account-private record). Returns the number of entries marked.
+ */
+export function reassertPassed(incoming, shadows, res, dev) {
+  let n = 0;
+  if (!incoming?.passed) return n;
+  const now = Math.round(serverNow());
+  for (const [k, rt] of incoming.passed) {
+    const p = parseKey(k);
+    const sh = p && shadows.get(p.pid);
+    const e = sh && sh[k];
+    if (!e || e[0] === null || (res.dropped && res.dropped.has(p.pid))) continue;
+    e[1] = Math.max(now, rt + 1, Number.isFinite(e[1]) ? e[1] : 0); e[2] = dev; e[3] = 1;
+    res.dirty.add(p.pid); n++;
+  }
+  return n;
+}
+
+/**
+ * Whether this device may start a household action that wraps or exposes the own keyring (create, accept, grants of the own
+ * keyring; Stage 1 as built #22, QA H2). Needs: server 1.9.0, the private keys on this device, a full pull with them completed
+ * (`full` false and `pulled`: both derivation paths set `full`), and the register key off the shared keys (`legacyRk` null).
+ * Resolves `{ ok: true }` or `{ ok: false, reason }`.
+ */
+export async function householdReady() {
+  const s = readState();
+  const stored = await C.loadKeys().catch(() => null); // fresh from storage: another path may have saved the private keys since the cache was filled
+  const keys = stored && stored.accountId === s.accountId ? stored : null;
+  if (!s.token || !s.accountId || !keys) return { ok: false, reason: 'NOT_SIGNED_IN' };
+  if (s.locked || s.paused) return { ok: false, reason: 'LOCKED_OR_PAUSED' };
+  if (!(await householdApi())) return { ok: false, reason: 'SERVER_TOO_OLD' };
+  if (!keys.pEnc || !keys.pMac) return { ok: false, reason: 'NO_PRIVATE_KEYS' };
+  if (s.full || !s.pulled) return { ok: false, reason: 'NOT_PULLED' };
+  if (s.legacyRk) return { ok: false, reason: 'LEGACY_REGISTER_KEY' };
+  return { ok: true };
+}
+
+/**
+ * Compaction of one older-epoch row (Stage 1 as built #5 / #22): the push record for the current epoch's keys. A shared
+ * `acct/registerKey` row is NOT re-encrypted: it becomes a tombstone (v null, t = max(now, old t + 1)) under the current
+ * epoch with `replaces` = the old rid. Any other key returns null (the caller re-encrypts its decrypted value as usual).
+ * `old` = { rid, t, k }. Not wired into a compaction run yet (stage 2 builds it).
+ */
+export async function compactionRegisterKeyTombstone(keys, ek, old, dev, now = Math.round(serverNow())) {
+  if (!old || old.k !== ACCT_REGISTER_KEY || typeof old.rid !== 'string') return null;
+  const rid = await ridUnder(keys, ek, ACCT_REGISTER_KEY);
+  if (rid === old.rid) return null; // same epoch: an ordinary tombstone push, nothing to replace
+  const t = Math.max(now, (Number.isFinite(old.t) ? old.t : 0) + 1);
+  const blob = await C.encryptRecord(ek.encKey, rid, { k: ACCT_REGISTER_KEY, v: null, t, dev, sv: SCHEMA_VERSION });
+  return { rid, t, dev, blob, replaces: old.rid };
+}
+
 /** Record keys another account (an owner) may write into this one (SYNC.md › Households: what an owner's device writes). */
 function ownerWritable(k) {
   if (typeof k !== 'string') return false;
