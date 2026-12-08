@@ -888,7 +888,13 @@ async function syncSpace(c, desc) {
     if (full && complete) {
       // A complete full pull is the whole space: rebuilt from it (records only here can't exist: edits are pending).
       const next = {};
-      for (const r of dec.recs) if (!next[r.k] || newerRec(r, next[r.k])) next[r.k] = { v: r.v, t: r.t, dev: r.dev, w: r.w, sv: r.sv, ow: isOw(r.w) || (prevRecs[r.k]?.ow === true && prevRecs[r.k].t === r.t && prevRecs[r.k].dev === r.dev) };
+      for (const r of dec.recs) {
+        if (next[r.k] && !newerRec(r, next[r.k])) continue;
+        // Same version (t/dev) as the copy already held: keep that copy as it is (QA re-check: a server swapping the blob of
+        // an ex-owner's old row under the same t/dev must not get its content adopted by adoptOrphanItems).
+        const p = prevRecs[r.k];
+        next[r.k] = p && p.t === r.t && p.dev === r.dev ? p : { v: r.v, t: r.t, dev: r.dev, w: r.w, sv: r.sv, ow: isOw(r.w) };
+      }
       for (const k of new Set([...Object.keys(x.recs), ...Object.keys(next)])) if (!x.recs[k] || !next[k] || x.recs[k].t !== next[k].t || x.recs[k].dev !== next[k].dev) touched.add(k);
       x.recs = next;
     } else {

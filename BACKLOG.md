@@ -28,8 +28,8 @@ Decisions (user):
   - Mapping to SYNC.md › Stage 3 (main-session choice): only the current user checked → an ordinary item (unchanged). Exactly one *other* person → `mode: 'only'` in that person's account (`fam/<hid>/item/<id>`). Two or more people (with or without the current user) → items space `item/<id>`, `mode: 'anyone' | 'everyone'`, `who: [aid…]`. Accepted: items-space items are readable by every household device (household key); the app shows them only to the people in `who` (and owners).
   - Assigned items show on each assigned person's **Today** in the normal list (time order) with a small "Family" tag; Everyone items show the avatars of who has done it today. Owners also see family items they assigned to others (until stage 4a's Household tab) in a "Family" group at the bottom of Today.
   - Editing: owners can change Assign to among family modes. Turning an existing personal item into a family item (or back) is a move: confirm "Past check-offs stay in your history", with Undo.
-- **NEXT: stage 3 (family items), build split 3** = SYNC.md › Households › Build split item 3 with the UI above (Sonnet build, Opus QA, `SCHEMA_VERSION` bump).
-- **After stage 3: #151 (one profile per account)**, then stage 4a/4b (user, 2026-12-08: Assign to first).
+- **Build split 3 (stage 3): Done 1.40.0** (2026-12-08): family items with Assign to (`js/family.js`, `js/assignUi.js`, `js/views/familyRows.js`, t99), schema 19, tasks can be archived (moving a task to the family keeps its history). Choices: SYNC.md › Stage 3 as built. Opus QA two rounds. Left open: no completion history view for family items; owners can't tick an Everyone item for someone else from the UI; archived tasks can't be viewed or deleted in the UI yet (their photos stay).
+- **NEXT: #151**, then stage 4a (Household tab, replaces Today's temporary Family group), then 4b.
 - **Stages:** (1) Settings cleanup – Done 1.36.0; (2a) foundation – Done 1.37.0; (2b) households, roles, invites, key sharing, owners viewing/editing members' profiles – Done 1.38.0; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
 
 ### 151. One profile per account (user, 2026-12-08)
@@ -39,8 +39,5 @@ Decisions (user):
 
 ## Done
 
-### Release 1.39.0 – Done – #150 display name + handle (server 1.10.0)
-- **Ask:** the user wants to show as "MickMatus02", but usernames are lowercase by design (unique on the server; the sign-in name feeds key derivation). **User picked "Name + handle"** (of: server display case / only on own devices / name + handle).
-- **Decisions (user + main session):** a free display name (1–40 chars after trim, NFC, no control characters; not unique; empty clears it → falls back to the username). The lowercase username stays the sign-in handle, unchanged everywhere it's used for sign-in, salts, keys, rate limits and passkey `user.name`. Display name is cosmetic: changing it needs only the session (no password). Shown to household members, in household invites/joins, the owner's Friends list, Settings › Account and the profile menu, with the `@username` handle in small text under it where there's room. Plain text on the server (like the username), not end-to-end encrypted.
-- **Server 1.10.0:** migration `0008_display_name.sql` (`ALTER TABLE accounts ADD COLUMN display_name TEXT`). Households stage 4b's migration becomes 0009.
-- **Built:** Settings › Account › Name (1.39.1: moved from Ways to sign in to the main Account page, under the summary); `@handle` with the name in People rows and in every identity/trust text (`withHandle`: confirm-join, Couldn't verify, inviter, header strip, who can see). Validation: 1–40 code points, a letter or digit, no blank look-alikes, ≤4 combining marks in a row; 30 changes/hour. Opus QA (one round). Tests t98, server display-name.test.mjs. Notes only (no tour page); TOUR_KEEP = 1.33.0, 1.31.0, 1.30.0, 1.29.0.
+### Release 1.40.0 – Done – #149 stage 3 (family items, Assign to)
+- See #149 › Build split 3. Notes only (no tour page); TOUR_KEEP unchanged (1.33.0, 1.31.0, 1.30.0, 1.29.0).

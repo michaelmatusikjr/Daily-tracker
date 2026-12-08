@@ -32,6 +32,12 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.33.0', '1.31.0', '1.30.0', '1.29.0'];
 
 export const RELEASES = [
+  { version: '1.40.0', date: '2026-12-08',
+    items: [
+      { kind: 'feature', title: 'Assign to', text: 'Household owners: new tasks and habits have an Assign to section. Check yourself, anyone else in the household, or several people. With two or more, choose whether everyone must do it or anyone can. Assigned items show on each person\'s Today with a Family tag; items you gave only to others are in a Family group at the bottom of your Today.' },
+      { kind: 'feature', title: 'Move to the family', text: 'Turning one of your own tasks or habits into a family item keeps its past check-offs in your history. Undo brings it back.' },
+    ],
+    fixes: [] },
   { version: '1.39.1', date: '2026-12-08',
     items: [],
     fixes: ['The Name row is now on the main Account page, right under your account, instead of inside Ways to sign in.'] },
