@@ -172,7 +172,8 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
     const n = typed || (intro ? 'Me' : signed ? profile.name : '');
     if (!n) { err.textContent = 'Please enter a name.'; name.focus(); return; }
     const was = signed ? (syncState().displayName || '') : '';
-    const changedName = signed && !intro && typed !== was; // only a name the person actually changed goes to the server (L1)
+    const prefilled = syncState().displayName || profile.name;
+    const changedName = signed && !intro && typed !== prefilled; // only a name the person actually changed goes to the server (L1)
     const sendName = signed && (intro || changedName);
     let nameErr = null, wasPending = false;
     if (sendName) {

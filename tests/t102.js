@@ -242,6 +242,40 @@ const noProfileWord = async (p, where) => {
   assert(ix2.profiles.length === 1 && titles.includes('solo task') && titles.includes('local stuff'), 'H1h merged into the account’s profile, one profile left: ' + titles);
   await syncAll(D.p, A.p);
   assert((await profData(A.p, 'pa')).tasks.some((t) => t.title === 'local stuff'), 'H1i the merged data reached the account');
+  { const dd = await profData(D.p, 'pa'); const own = dd.tasks.find((t) => t.title === 'solo task'), mine = dd.tasks.find((t) => t.title === 'local stuff');
+    assert(own && own.category === null && own.updatedAt === (await profData(A.p, 'pa')).tasks.find((t) => t.title === 'solo task').updatedAt && mine && mine.category === null && !dd.categories.some((c) => /Local|Sam|Solo/.test(c.name)), 'M-a the account’s own task is untouched (no category written); the merged one has no category either'); }
+  // L-b: closing the sheet is "Decide later": nothing merged or removed, asked again at the next start. M-b: an interrupted merge is asked again too, without duplicates.
+  const E = await openApp(browser, { profiles: [['pe', 'Later', data({ tasks: [task('e1', 'later stuff')] })]] });
+  await go(E.p, '#settings/account');
+  await E.p.click('.acct-panel button:text-is("Sign in")'); await E.p.waitForTimeout(300);
+  await E.p.fill('.sheet-root.open [aria-label="Username"]', 'samsmith');
+  await E.p.fill('.sheet-root.open [aria-label="Password"]', PW);
+  await E.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
+  await waitFor(async () => /Sync this device/.test(await dlg(E.p)), 20000);
+  await clickDlg(E.p, 'Decide later'); await E.p.waitForTimeout(600);
+  let eix = await lsJSON(E.p, 'dailyTracker:profiles');
+  assert(eix.profiles.length === 2 && eix.activeId === 'pa' && !(await profData(E.p, 'pa')).tasks.some((t) => t.title === 'later stuff') && (await profData(E.p, 'pe')).tasks.length === 1, 'L-b "Decide later": nothing merged, the device data is safe, the account’s data is active');
+  await E.p.reload(); await E.p.waitForTimeout(500);
+  assert(await waitFor(async () => /Sync this device/.test(await dlg(E.p)), 20000), 'L-b the sheet comes back at the next start');
+  // an interrupted merge: the merged data is written, the device profile still exists (as after a kill)
+  await E.p.evaluate(async () => { const T = await import('./js/store.js'); const CBm = await import('./js/combine.js'); const mine = T.getProfiles().find((x) => x.id === 'pa'), p = T.getProfiles().find((x) => x.id === 'pe');
+    const next = CBm.planCombine({ target: { pid: 'pa', meta: { name: mine.name, avatar: mine.avatar }, data: T.readProfileState('pa') }, sources: [{ pid: 'pe', meta: { name: p.name, avatar: p.avatar }, data: T.readProfileState('pe') }], settingsFrom: 'pa', notifications: false, id: 'import', at: 0, targetCategory: false, sourceCategory: false }).data;
+    T.replaceState(next); });
+  await E.p.reload(); await E.p.waitForTimeout(500);
+  assert(await waitFor(async () => /Sync this device/.test(await dlg(E.p)), 20000) && (await lsJSON(E.p, 'dailyTracker:profiles')).profiles.length === 2, 'M-b after an interrupted merge the next start asks again; nothing is hidden');
+  await clickDlg(E.p, 'Done'); await E.p.waitForTimeout(1200);
+  eix = await lsJSON(E.p, 'dailyTracker:profiles');
+  assert(eix.profiles.length === 1 && (await profData(E.p, 'pa')).tasks.filter((t) => t.title === 'later stuff').length === 1, 'M-b finishing the merge adds nothing twice and leaves one profile');
+  // L1: a picture-only save never sends the name
+  let posts = 0;
+  await A.ctx.route('**/api/account/display-name', (r) => { posts++; r.continue(); });
+  await go(A.p, '#settings/account');
+  await A.p.click('#acct-name-btn');
+  await A.p.waitForSelector('.sheet-root.open #display-name-input');
+  await A.p.click('.sheet-root.open .avatar-emojis button[aria-label="🦊"]');
+  await A.p.click('#display-name-save'); await A.p.waitForTimeout(800);
+  assert(posts === 0 && (await meta(A.p)).avatar.emoji === '🦊', 'L1 a picture-only save sends no name: ' + posts);
+  await A.ctx.unroute('**/api/account/display-name');
   // … or remove it from this device (backup offer, then Undo while the page is open).
   const R = await openApp(browser, { profiles: [['py', 'Other', data({ tasks: [task('y1', 'other stuff')] })]] });
   await go(R.p, '#settings/account');

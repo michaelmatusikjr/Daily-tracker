@@ -85,6 +85,15 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   assert(ht && ht.title === 'home task' && catName(plan.d, ht.category) === 'Home', 'P3 the kept profile\'s own tasks get its category too (C3)');
   const hw = plan.d.habits.find((x) => x.name === 'Standup'), hr = plan.d.habits.find((x) => x.name === 'Read');
   assert(hw && catName(plan.d, hw.category) === 'Work' && hr && catName(plan.d, hr.category) === 'Home', 'P4 habits get categories (U3)');
+  // M-a: with targetCategory:false the target's own items are untouched; sourceCategory:false gives the source items no category.
+  const nc = await R(L.p, `
+    const tgt = { pid: 'pa', meta: { name: 'Home' }, data: JSON.parse(T.rawProfileData('pa')) };
+    const src = [{ pid: 'pb', meta: { name: 'Work' }, data: JSON.parse(T.rawProfileData('pb')) }];
+    const a = CB.planCombine({ target: tgt, sources: src, settingsFrom: 'pa', id: 'x', at: 1, targetCategory: false, sourceCategory: false });
+    return { d: a.data, orig: tgt.data, mid: CB.mergedId('pb', 'task', 't1') };`);
+  const ot = nc.orig.tasks.find((t) => t.id === 't1');
+  assert(JSON.stringify(nc.d.tasks.find((t) => t.id === 't1')) === JSON.stringify(ot) && nc.d.habits.every((x) => JSON.stringify(x) === JSON.stringify(nc.orig.habits.find((y) => y.id === x.id)) || !nc.orig.habits.some((y) => y.id === x.id)), 'M-a the target\'s own tasks and habits are not touched');
+  assert(nc.d.tasks.find((t) => t.id === nc.mid).category === null && !nc.d.categories.some((c) => /^pc/.test(c.id)), 'M-a source items get no category and no profile categories are created');
   const j1 = plan.d.journal['2026-12-01']?.note || '';
   assert(/home note/.test(j1) && /work note/.test(j1) && /Work/.test(j1) && /— Work —\nonly work$/.test(plan.d.journal['2026-12-02']?.note || ''), 'P5 a shared journal day is joined with a block per profile; a source day is always labelled: ' + JSON.stringify(plan.d.journal).slice(0, 200));
   assert(plan.d.settings.theme === 'light', 'P6 settings come from the chosen profile');

@@ -40,6 +40,8 @@ import { collectGarbage } from './attachments.js';
 import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
+import { reconcileDeviceProfiles, reconcileFailed } from './account.js';
+import { takeDisplayNameRefusal } from './sync.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced } from './sync.js';
 import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { refreshWeather } from './weather.js';
@@ -512,11 +514,29 @@ function init() {
   const followDisplayName = () => {
     try {
       const s = syncState(), p = getActiveProfile();
-      if (hasAccount() && s.displayName && !s.pendingDisplayName && p && !getExternal() && isSynced(p.id) && p.name !== normalizeProfileName(s.displayName)) updateProfile(p.id, { name: s.displayName });
+      if (hasAccount() && s.displayName && !s.pendingDisplayName && !(s.keepProfileName && p && p.name === normalizeProfileName(s.keepProfileName)) && p && !getExternal() && isSynced(p.id) && p.name !== normalizeProfileName(s.displayName)) updateProfile(p.id, { name: s.displayName });
     } catch { /* ignore */ }
   };
+  // Device data that wasn't added to the account yet (a closed sheet, an interrupted merge) is asked about again at the next start.
+  let reconcileTried = false; // once per start: "Decide later" isn't asked again until the next start
+  let reconcileWanted = false; // the app started signed in: the check waits for the download if it isn't done yet
+  const reconcileSoon = () => {
+    if (reconcileTried) return;
+    try {
+      const s = syncState();
+      if (!reconcileWanted) return;
+      if (!hasAccount() || !s.pulled || s.locked || getExternal() || getProfiles().length < 2 || isSheetOpen() || document.querySelector('.onboarding')) return;
+      if (!getProfiles().some((p) => isSynced(p.id))) return;
+      reconcileTried = true;
+      reconcileDeviceProfiles().catch(reconcileFailed);
+    } catch { /* ignore */ }
+  };
+  if (hasAccount()) reconcileWanted = true;
+  setTimeout(reconcileSoon, 2500);
   onSyncChange(() => {
     followDisplayName();
+    { const why = takeDisplayNameRefusal(); if (why) toast(`The account’s name wasn’t changed: ${why}. This device keeps the new name.`, { force: true, duration: 8000 }); }
+    if (!isSheetOpen()) reconcileSoon();
     if (!hasAccount()) setTimeout(() => maybeShowRemovedNotice(), 300); // the owner removed this account: one-time notice
     const s = syncState();
     const sig = JSON.stringify([!!s.accountId, s.synced || []]);

@@ -10,7 +10,7 @@ import { infoBtn } from './info.js';
 import { fmtDateShort, toKey } from './dates.js';
 import * as S from './sync.js';
 import { avatarEl, openProfileEditor } from './profiles.js';
-import { photosOfProfiles, reassignProfileFiles } from './attachments.js';
+import { photosOfProfiles, reassignProfileFiles, exportFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { mountGoogle, googleConfigured } from './google.js';
 import { biometric } from './platform.js';
@@ -854,18 +854,24 @@ function afterSignIn({ created, error = null }) {
       else { ctx.rerender?.(); hook?.(); }
     };
     // The account already has its profile on this device: show it, tidy the device's own profiles (nothing hidden is left).
-    if (!created && getProfiles().some((p) => S.isSynced(p.id))) { reconcileDeviceProfiles().catch(() => {}).then(then); return; }
+    if (!created && getProfiles().some((p) => S.isSynced(p.id))) { reconcileDeviceProfiles().catch(reconcileFailed).then(then); return; }
     const candidates = getProfiles().filter((p) => !S.isSynced(p.id) && readProfileForSync(p.id));
     if (!candidates.length) { then(); return; }
     openPicker(candidates, { preselect: created, onDone: then });
   });
 }
 
+export const reconcileFailed = () => toast('Couldn’t add this device’s data yet; it’s safe and you’ll be asked again.', { force: true, duration: 7000 });
 /**
  * After a sign-in whose account has a profile (one profile per account): switch to it. A device profile without content is
  * dropped silently; one with content gets a choice: add it to the account's profile (default) or remove it from this device.
  */
-async function reconcileDeviceProfiles() {
+let reconciling = null;
+export function reconcileDeviceProfiles() {
+  if (!reconciling) reconciling = reconcileNow().finally(() => { reconciling = null; });
+  return reconciling;
+}
+async function reconcileNow() {
   const mine = getProfiles().find((p) => S.isSynced(p.id));
   if (!mine) return;
   if (getActiveProfile().id !== mine.id) switchProfile(mine.id);
@@ -884,7 +890,7 @@ async function mergeIntoMine(mine, p) {
   if (getActiveProfile().id !== mine.id) switchProfile(mine.id);
   const cur = readProfileState(mine.id), dev = readProfileState(p.id);
   if (!cur || !dev) return false;
-  const next = planCombine({ target: { pid: mine.id, meta: { name: mine.name, avatar: mine.avatar }, data: cur }, sources: [{ pid: p.id, meta: { name: p.name, avatar: p.avatar }, data: dev }], settingsFrom: mine.id, notifications: !!cur.settings.notifications, id: 'import', at: 0 }).data;
+  const next = planCombine({ target: { pid: mine.id, meta: { name: mine.name, avatar: mine.avatar }, data: cur }, sources: [{ pid: p.id, meta: { name: p.name, avatar: p.avatar }, data: dev }], settingsFrom: mine.id, notifications: !!cur.settings.notifications, id: 'import', at: 0, targetCategory: false, sourceCategory: false }).data;
   next.settings.onboarded = true;
   if (!replaceState(next)) return false;
   await reassignProfileFiles(p.id, mine.id).catch(() => {});
@@ -895,14 +901,19 @@ async function mergeIntoMine(mine, p) {
 async function removeDeviceProfile(mine, p, again) {
   const dev = readProfileState(p.id);
   if (!dev) return false;
-  const pick = await choose(`Remove ${p.name} from this device?`, 'Its data isn’t in your account. Removing it deletes it from this device.', [
+  const pick = await choose(`Remove ${p.name} from this device?`, 'Its data isn’t in your account. Removing it deletes it, and its photos, from this device. The backup file includes the photos.', [
     { value: 'export', label: 'Save a backup file first', style: 'primary' },
     { value: 'go', label: 'Remove', style: 'danger' },
     { value: null, label: 'Cancel', style: 'ghost' },
   ]);
   if (!pick) return false;
   if (pick === 'export') {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'daily-tracker', data: dev }, null, 2)], { type: 'application/json' }));
+    const payload = { app: 'daily-tracker', data: dev };
+    try {
+      const ids = [...new Set((dev.tasks || []).flatMap((t) => (t.attachments || []).map((a) => a.id)))];
+      if (ids.length) payload.attachments = await exportFiles(ids);
+    } catch { /* photos that can't be read are left out of the file */ }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
     const a = h('a', { href: url, download: `daily-tracker-${p.name.replace(/[^\w-]+/g, '-')}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -972,20 +983,20 @@ function openMergePicker(mine, rows0, onDone) {
     finished = true;
     sheet.close();
     const removes = rows.filter((r) => r.choice() === 'remove');
-    for (const r of removes) await removeDeviceProfile(mine, r.p, () => reconcileDeviceProfiles().catch(() => {}));
+    for (const r of removes) await removeDeviceProfile(mine, r.p, () => reconcileDeviceProfiles().catch(reconcileFailed));
     if (rows.some((r) => r.choice() === 'add')) toast('Added to your account', { force: true });
     onDone?.();
   };
   const sheet = openSheet({
     title: 'Sync this device’s data?', cls: 'acct',
     content: [
-      h('p.set-desc', 'This device has data that isn’t in your account. Add it to your account (nothing is lost, and nothing is added twice), or remove it from this device.'),
+      h('p.set-desc', 'This device has data that isn’t in your account. Add it to your account (nothing is lost, and nothing is added twice), or remove it from this device. “Decide later” keeps it safe on this device and asks again next time.'),
       h('ul.picker-list', { role: 'list' }, rows.map((r) => r.li)),
       err,
     ],
-    footer: [btn],
-    // Dismissed: the default (add to the account) applies, so no hidden second profile is left and nothing is lost.
-    onClose: async () => { if (finished) return; finished = true; for (const r of rows) await mergeIntoMine(mine, r.p).catch(() => {}); onDone?.(); },
+    footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Decide later'), btn],
+    // Closed: "Decide later". Nothing is merged or removed; the account's data stays active and the sheet comes back at the next start.
+    onClose: () => { if (finished) return; finished = true; onDone?.(); },
   });
 }
 

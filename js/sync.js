@@ -2322,7 +2322,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null, hhPrefs: null, hhPrefsOut: null, pendingDisplayName: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhGone: null, hhCompact: null }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null, hhPrefs: null, hhPrefsOut: null, pendingDisplayName: null, keepProfileName: null, displayNameRefusal: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhGone: null, hhCompact: null }),
   });
   unlockedBy = null;
   epoch++;
@@ -3231,10 +3231,12 @@ export async function setDisplayName(name) {
     throw new Error(plainError(e));
   }
   const saved = typeof r?.displayName === 'string' && r.displayName ? r.displayName : null;
-  patchState({ displayName: saved, pendingDisplayName: null });
+  patchState({ displayName: saved, pendingDisplayName: null, keepProfileName: null });
   changed();
   return saved;
 }
+/** The reason a retried name was refused (shown once), or null. */
+export function takeDisplayNameRefusal() { const r = readState().displayNameRefusal || null; if (r) patchState({ displayNameRefusal: null }); return r; }
 /** A display name that the server hasn't taken yet (offline when it was changed): it is sent again after the next sync. */
 export const displayNamePending = () => !!readState().pendingDisplayName;
 async function retryPendingDisplayName() {
@@ -3247,7 +3249,8 @@ async function retryPendingDisplayName() {
     patchState({ displayName: typeof r?.displayName === 'string' && r.displayName ? r.displayName : null, pendingDisplayName: null });
     changed();
   } catch (e) {
-    if (e?.status === 400 && readState().token === token) { patchState({ pendingDisplayName: null }); changed(); } // refused for good: the server's name returns with the next pull
+    // Refused for good: the profile keeps the name it has (the server's name comes back with the next pull, but isn't copied over it), and the reason is shown once.
+    if (e?.status === 400 && readState().token === token) { patchState({ pendingDisplayName: null, keepProfileName: pend.v || null, displayNameRefusal: plainError(e) }); changed(); }
   }
 }
 /** The name to show for the signed-in account: the display name, else the username. */

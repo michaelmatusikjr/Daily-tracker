@@ -115,7 +115,8 @@ const sameFamily = (label, base) => label === base || (label.startsWith(base + '
  * → { data, meta (name/avatar when T ≠ S, else null), markers: { P: marker }, summary }
  * Pure: no uid(), no Date.now() (id and at come in).
  */
-export function planCombine({ target, sources, settingsFrom, shadowKeysT = new Set(), id = '', at = 0, notifications = null }) {
+/** `targetCategory: false` leaves the target's own items exactly as they are (no category written: other devices' offline edits survive); `sourceCategory: false` gives the source items no category either. */
+export function planCombine({ target, sources, settingsFrom, shadowKeysT = new Set(), id = '', at = 0, notifications = null, targetCategory = true, sourceCategory = true }) {
   const T = target.pid;
   const all = [target, ...sources];
   const out = clone(target.data);
@@ -141,10 +142,12 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
   const count = (d) => ({ tasks: d.tasks.length, habits: d.habits.length, workouts: d.workouts.length, journal: Object.keys(d.journal || {}).length });
 
   // T's own items without a category get T's profile category (C3).
-  const tCat = profileCat(target, 0);
-  for (const t of out.tasks) if (!t.category || !out.categories.some((c) => c.id === t.category)) t.category = tCat;
-  for (const x of out.habits) if (!x.category || !out.categories.some((c) => c.id === x.category)) x.category = tCat;
-  summary.profiles.push({ pid: T, name: target.meta?.name, ...count(target.data), category: out.categories.find((c) => c.id === tCat)?.name });
+  const tCat = targetCategory ? profileCat(target, 0) : null;
+  if (tCat) {
+    for (const t of out.tasks) if (!t.category || !out.categories.some((c) => c.id === t.category)) t.category = tCat;
+    for (const x of out.habits) if (!x.category || !out.categories.some((c) => c.id === x.category)) x.category = tCat;
+  }
+  summary.profiles.push({ pid: T, name: target.meta?.name, ...count(target.data), category: tCat ? out.categories.find((c) => c.id === tCat)?.name : null });
 
   // Sleep: which source's entry is moved for a date T has none for: S's if S is a source, else the first one's.
   const sOrder = [...sources].sort((a, b) => (a.pid === settingsFrom ? -1 : b.pid === settingsFrom ? 1 : 0));
@@ -169,7 +172,7 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
       if (!out.categories.some((x) => x.id === nid)) out.categories.push({ id: nid, name: c.name, color: c.color });
       m.cats[c.id] = nid;
     }
-    m.cat = same ? null : profileCat(src, si + 1);
+    m.cat = same || !sourceCategory ? null : profileCat(src, si + 1);
     for (const x of [...d.tasks, ...d.habits]) if (x.category && !m.cats[x.category]) m.cats[x.category] = m.cat || x.category;
     const tid = (kind, x) => (same ? x : mergedId(P, kind, x));
     // Exercises: renamed on a name clash, never merged.

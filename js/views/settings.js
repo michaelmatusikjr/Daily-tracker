@@ -677,7 +677,7 @@ async function importFile(input) {
     if (choice === 'add') {
       // Backup profiles in the order of the file; T's own pid (or one combined into T) matches T's items by id.
       // (planCombine maps a profile retired into T exactly as the combine did, so its items are found again.)
-      next = planCombine({ target: { pid: T, meta: { name: profile.name, avatar: profile.avatar }, data: cur }, sources: list, settingsFrom: T, notifications: !!cur.settings.notifications, id: 'import', at: 0 }).data;
+      next = planCombine({ target: { pid: T, meta: { name: profile.name, avatar: profile.avatar }, data: cur }, sources: list, settingsFrom: T, notifications: !!cur.settings.notifications, id: 'import', at: 0, targetCategory: false }).data;
     } else {
       const [first, ...rest] = list;
       next = rest.length ? planCombine({ target: { ...first, data: stripped(first.data) }, sources: rest, settingsFrom: first.pid, notifications: !!cur.settings.notifications, id: 'import', at: 0 }).data : stripped(first.data);

@@ -1,8 +1,8 @@
 {
   "app": "daily-tracker",
-  "appVersion": "1.41.0",
+  "appVersion": "1.42.0",
   "format": "profiles",
-  "exportedAt": "2026-11-18T10:00:03.129Z",
+  "exportedAt": "2026-11-18T10:00:03.148Z",
   "activeId": "pa",
   "profiles": [
     {
@@ -106,13 +106,13 @@
             "fixedDay": false,
             "attachments": [
               {
-                "id": "fmwly9ujypyhiuo",
+                "id": "fmwly9ujyeepcm4",
                 "w": 60,
                 "h": 40,
                 "type": "image/jpeg"
               }
             ],
-            "updatedAt": 1794996002216
+            "updatedAt": 1794996002217
           }
         ],
         "habits": [],
@@ -129,7 +129,7 @@
   ],
   "attachments": [
     {
-      "id": "fmwly9ujypyhiuo",
+      "id": "fmwly9ujyeepcm4",
       "profileId": "pa",
       "taskId": "t1",
       "type": "image/jpeg",
