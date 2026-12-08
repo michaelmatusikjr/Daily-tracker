@@ -1811,7 +1811,7 @@ async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = nul
   const pk = await C.privateKeys(dataKey);
   rec.pEnc = pk.encKey; rec.pMac = pk.macKey;
   if (prev && prev.accountId === accountId && !changedKey && !prev.pEnc) patchState({ full: true, privPulled: null });
-  else if (!prev || prev.accountId !== accountId || changedKey || !prev.pEnc) patchState({ privPulled: null });
+  else if (!prev || prev.accountId !== accountId || changedKey || !prev.pEnc) patchState({ full: true, privPulled: null });
   if (changedKey) await keyChangeReset(accountId);
   await C.saveKeys(rec);
   keysMem = rec;
