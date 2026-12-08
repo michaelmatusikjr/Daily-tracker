@@ -32,6 +32,14 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.33.0', '1.31.0', '1.30.0', '1.29.0'];
 
 export const RELEASES = [
+  { version: '1.42.0', date: '2026-12-08',
+    items: [
+      { kind: 'feature', title: 'Household tab', text: 'In a household, Today has Mine and Household. Household is one schedule for everyone you can see: each row shows the person, the item and whether it\'s done, not yet or past due. Swipe to check off; press and hold for Edit, Open their day or Hide. Choose people picks whose items appear.' },
+      { kind: 'feature', title: 'Your account is you', text: 'Your name and picture are now one: Settings › Account › Name & picture. The menu behind your picture is your account menu.' },
+      { kind: 'feature', title: 'Signing in on a used device', text: 'If this device already has data when you sign in, you choose whether to add it to your account or remove it from the device. Nothing is hidden away.' },
+      { kind: 'feature', title: 'Undo for Replace my data', text: 'Replacing your data with a backup can be undone.' },
+    ],
+    fixes: ['A name change made offline is no longer undone at the next sync.'] },
   { version: '1.41.0', date: '2026-12-08',
     items: [
       { kind: 'feature', title: 'One profile per account', text: 'Your account is now your profile. If you have several profiles, a Combine profiles card walks you through putting them together: a backup is saved first, you pick whose settings to keep, and each old profile becomes a category so nothing gets mixed up. Undo is there for 10 minutes, and the backup from before stays in Settings › Your data for 30 days.' },
