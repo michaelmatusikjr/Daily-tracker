@@ -32,6 +32,9 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '1.38.2', date: '2026-12-08',
+    items: [],
+    fixes: ['Start a household works on a phone that first synced before 1.38: it now downloads your account once more instead of waiting for a download that never started.'] },
   { version: '1.38.1', date: '2026-12-08',
     items: [],
     fixes: ['Start a household works on a phone that signed in a while ago: the password you enter now unlocks the keys households need, and the app finishes syncing before it checks again.', 'When a household can’t start yet, the message now says why.'] },

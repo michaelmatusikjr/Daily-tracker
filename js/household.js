@@ -1085,9 +1085,11 @@ async function compactPass(c, { id, keyring, epoch, rule, sub }) {
 
 // ---------- flows the UI starts ----------
 const withLock = (fn) => I().withLock(fn);
-async function guardReady() {
+async function guardReady(keys = null, dk = null) {
   const r = await S.householdReady();
   if (!r.ok) fail('NOT_READY', readyText(r), { reason: r.reason });
+  // Keys and dataKey taken before the lock must still be this account's (another tab may have switched it; QA F2).
+  if (keys && (keys.accountId !== I().readState().accountId || (dk && (await I().getKeys())?.check !== keys.check))) fail('NOT_SIGNED_IN', 'The account changed on this device. Try again.');
 }
 // One message per reason (the catch-all hid which check failed). The code in brackets helps with a screenshot.
 function readyText(r) {
@@ -1120,6 +1122,8 @@ async function settle(dk) {
   for (let i = 0; i < 4; i++) {
     const r = await ready();
     if (r.ok || r.skipped || !['NOT_PULLED', 'NO_PRIVATE_KEYS', 'NO_KEY_PAIR', 'LEGACY_REGISTER_KEY'].includes(r.reason)) return;
+    // A device whose private keys came before 1.38 (privPulled didn't exist) never pulls everything again on its own.
+    if (r.reason === 'NOT_PULLED') I().patchState({ full: true });
     await S.ensurePrivateKeys(dk);
     await S.syncNow().catch(() => false); // joins a running cycle and runs one more after it
     await S.ensureKeyPair(dk);
@@ -1134,7 +1138,7 @@ export async function createHousehold({ name = '', unlockWith = {} } = {}) {
   const keys = await keysWithPair(dk);
   const me = keys.accountId;
   await withLock(async () => {
-    await guardReady(); // the guard and the create call under the same lock (Stage 1 as built #22)
+    await guardReady(keys, dk); // the guard and the create call under the same lock (Stage 1 as built #22)
     for (let attempt = 0; attempt < 2; attempt++) {
       const hid = C.b64u(C.randomBytes(16));
       const esH = C.newEpochSecret(), esO = C.newEpochSecret();
@@ -1255,7 +1259,7 @@ export async function acceptInvite(fragment, { unlockWith = {} } = {}) {
   const keys = await keysWithPair(dk);
   const me = keys.accountId;
   const out = await withLock(async () => {
-    await guardReady(); // the guard and the accept call under the same lock (Stage 1 as built #22)
+    await guardReady(keys, dk); // the guard and the accept call under the same lock (Stage 1 as built #22)
     const p = await peekInvite(fragment);
     if (p.inviter.accountId === me) fail('INVITE_INVALID', plain.INVITE_INVALID);
     const mac = await C.inviteMac(p.inv.secret, p.id, me, keys.pub, p.role);
@@ -1320,7 +1324,7 @@ export async function confirmJoin(inviteId, { unlockWith = {} } = {}) {
       fail('UNVERIFIED', `Couldn’t verify ${inv.username || 'this person'}. Send a new invite.`);
     }
     const p = inv.accountId, role = rec.role;
-    if (role === 'owner') await guardReady(); // grants of the own keyring (Stage 1 as built #22)
+    if (role === 'owner') await guardReady(keys, dk); // grants of the own keyring (Stage 1 as built #22)
     const entry = { pub: inv.pub, role, addedBy: me, addedAt: I().serverNow() };
     await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`roster/${p}`]: entry });
     await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${h.id}` }, { [`roster/${p}`]: entry });
@@ -1403,7 +1407,7 @@ export async function setRole(aid, role, { unlockWith = {} } = {}) {
       const t = (h.members || []).find((m) => m.accountId === aid);
       if (!t) fail('NOT_FOUND', 'Not in this household.');
       if (t.role === 'owner') return;
-      await guardReady(); // grants of the own keyring (Stage 1 as built #22)
+      await guardReady(keys, dk); // grants of the own keyring (Stage 1 as built #22)
       const trusted = await trustedNow(keys);
       if (!trusted[aid] || trusted[aid].pub !== t.pub) fail('UNVERIFIED', `Couldn’t verify ${t.username}.`);
       await setRosterRole(h, keys, aid, 'owner', trusted);

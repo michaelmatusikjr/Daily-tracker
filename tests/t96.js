@@ -566,7 +566,12 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
     assert(nu.code === 'NEED_UNLOCK', 'without the password: asks for it ' + JSON.stringify(nu));
     const qc = await H(Q.p, `return H.createHousehold({ name: 'Q', unlockWith: { password: a } });`, PW);
     assert(qc.household && qc.household.role === 'owner', 'with the password: the household starts ' + JSON.stringify(qc).slice(0, 200));
-    const msg = await H(Q.p, `S.hhInternals.patchState({ skipped: true }); try { await H.leave(); } catch {} return H.createHousehold({ name: 'Q2', unlockWith: { password: a } });`, PW);
+    // A device whose private keys came in 1.37 (before privPulled existed): never full-pulled since; Start asks for one.
+    const lv = await H(Q.p, `await H.deleteHousehold({ password: a }); S.hhInternals.patchState({ privPulled: null, full: false }); await S.syncNow(); return [(await H.ready()).reason, !!(await C.loadKeys()).pEnc, (await H.status()).household];`, PW);
+    assert(lv[0] === 'NOT_PULLED' && lv[1] === true && !lv[2], 'set-up: private keys, no full pull since, syncing alone doesn’t fix it ' + JSON.stringify(lv));
+    const q37 = await H(Q.p, `return H.createHousehold({ name: 'Q37', unlockWith: { password: a } });`, PW);
+    assert(q37.household && q37.household.role === 'owner', 'a 1.37 device: Start runs the full pull and the household starts ' + JSON.stringify(q37).slice(0, 200));
+    const msg = await H(Q.p, `S.hhInternals.patchState({ skipped: true }); await H.deleteHousehold({ password: a }); return H.createHousehold({ name: 'Q2', unlockWith: { password: a } });`, PW);
     assert(msg.code === 'NOT_READY' && /can’t be read/.test(msg.err) && /UNREADABLE/.test(msg.err), 'unreadable records: their own message ' + JSON.stringify(msg));
     await Q.ctx.close();
   }

@@ -1641,6 +1641,8 @@ async function householdApiKnown() { try { await serverGen(); return !!apiGen?.h
 const kpTried = new Set(); // accountIds this page already tried
 let kpBusy = null;
 export function ensureKeyPair(dk = null) {
+  // A run already busy (a sync cycle starts one without a dataKey): a caller's dataKey runs after it, never dropped (QA F1).
+  if (dk && kpBusy) return kpBusy.then(() => ensureKeyPair(dk));
   if (!kpBusy) kpBusy = keyPairOnce(dk).catch((e) => { console.warn('Household key:', e?.message || e); }).finally(() => { kpBusy = null; });
   return kpBusy;
 }
@@ -1650,6 +1652,7 @@ export function ensureKeyPair(dk = null) {
  */
 let pkBusy = null;
 export function ensurePrivateKeys(dk = null) {
+  if (dk && pkBusy) return pkBusy.then(() => ensurePrivateKeys(dk));
   if (!pkBusy) pkBusy = privateKeysOnce(dk).catch((e) => { console.warn('Private keys:', e?.message || e); }).finally(() => { pkBusy = null; });
   return pkBusy;
 }
