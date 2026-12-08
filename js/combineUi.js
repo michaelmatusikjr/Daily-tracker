@@ -190,6 +190,7 @@ export function initCombineUi() {
     import('./sync.js').then((S) => S.clearCombineNotes()).catch(() => {});
     for (const n of notes) {
       if (n.into) toast(`Your profiles were combined into ${n.name || 'one profile'}`, { force: true, duration: 6000 });
+      else if (n.workout) toast(`A workout in progress from ${n.from || 'a combined profile'} wasn’t moved: ${n.name || 'this profile'} already has one running.`, { force: true, duration: 7000 });
       else if (n.kept) toast(`${n.name || 'A profile'} was combined with other profiles on another device, so it wasn’t deleted`, { force: true, duration: 7000 });
     }
   };

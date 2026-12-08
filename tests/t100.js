@@ -89,6 +89,21 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   const j1 = plan.d.journal['2026-12-01']?.note || '';
   assert(/home note/.test(j1) && /work note/.test(j1) && /Work/.test(j1) && /— Work —\nonly work$/.test(plan.d.journal['2026-12-02']?.note || ''), 'P5 a shared journal day is joined with a block per profile; a source day is always labelled: ' + JSON.stringify(plan.d.journal).slice(0, 200));
   assert(plan.d.settings.theme === 'light', 'P6 settings come from the chosen profile');
+  // QA H2 / H3 / L1: short notes, edited blocks, labels used twice, no cut at the cap.
+  const qa = await R(L.p, `
+    const mk = (pid, name, journal) => ({ pid, meta: { name }, data: T.normalize({ ...T.defaultState(), journal }) });
+    const r1 = CB.planCombine({ target: mk('T', 'Me', { '2026-12-01': { note: 'Felt good, looked ok' } }), sources: [mk('A', 'Work', { '2026-12-01': { note: 'ok' } })], settingsFrom: 'T' });
+    const r2 = CB.planCombine({ target: mk('T', 'Michael', {}), sources: [mk('A', 'Me', { '2026-12-01': { note: 'first device note' } }), mk('B', 'Me', { '2026-12-01': { note: 'second device note' } })], settingsFrom: 'T' });
+    const r3 = CB.planCombine({ target: mk('T', 'Home', { '2026-12-01': { note: 'mine\\n\\n— Work —\\nedited by me' } }), sources: [mk('import', 'Work', { '2026-12-01': { note: 'original' } })], settingsFrom: 'T' });
+    const r4 = CB.planCombine({ target: mk('T', 'Home', { '2026-12-01': { note: 'mine\\n\\n— Work —\\noriginal' } }), sources: [mk('import', 'Work', { '2026-12-01': { note: 'original' } })], settingsFrom: 'T' });
+    const big = 'x'.repeat(25000), big2 = 'y'.repeat(25000);
+    const r5 = CB.planCombine({ target: mk('T', 'Home', { '2026-12-01': { note: big } }), sources: [mk('A', 'Work', { '2026-12-01': { note: big2 } })], settingsFrom: 'T' });
+    return { n1: r1.data.journal['2026-12-01'].note, n2: r2.data.journal['2026-12-01'].note, l2: [r2.markers.A.label, r2.markers.B.label], n3: r3.data.journal['2026-12-01'].note, n4: r4.data.journal['2026-12-01'].note, n5: r5.data.journal['2026-12-01'].note.length, ok5: r5.data.journal['2026-12-01'].note.includes(big) && r5.data.journal['2026-12-01'].note.includes(big2) };`);
+  assert(/— Work —\nok$/.test(qa.n1), 'Q1 (H2) a short note ("ok") contained in T\'s text is still added: ' + JSON.stringify(qa.n1));
+  assert(/first device note/.test(qa.n2) && /second device note/.test(qa.n2) && JSON.stringify(qa.l2) === '["Me","Me 2"]', 'Q2 (H3) two sources with the same name get their own blocks ("Me", "Me 2"), stored in the markers: ' + JSON.stringify(qa));
+  assert(/edited by me/.test(qa.n3) && /— Work 2 —\noriginal/.test(qa.n3), 'Q3 (H2) an import never reverts an edited block: its text goes into a new block');
+  assert(qa.n4 === 'mine\n\n— Work —\noriginal', 'Q4 the same block text again adds nothing (re-import)');
+  assert(qa.ok5 && qa.n5 > 50000, 'Q5 (L1) notes past 25 000 characters are put together whole, never cut: ' + qa.n5);
 
   // ===== Signed out: the guided sheet =====
   await L.p.evaluate(() => { location.hash = '#today'; }); await L.p.waitForTimeout(300);
@@ -215,6 +230,9 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   for (let i = 0; i < 2; i++) { await syncNow(A.p); await syncNow(B.p); }
   const apa = await profData(A.p, 'pa');
   assert(apa.tasks.find((t) => t.id === mid)?.title === 'edited offline on B', 'S8 A gets B\'s redirected edit');
+  const und = await R(A.p, `return await CB.undoCombine();`);
+  assert(und.ok === false && /Another device changed this profile/.test(und.reason || ''), 'S8b (M4) Undo is refused once another device\'s edit reached the combined profile: ' + JSON.stringify(und));
+  assert(JSON.stringify(await profiles(A.p)) === '["pa"]', 'S8c …and nothing was restored');
   const retired = (await lsJSON(B.p, 'dailyTracker:profiles')).retired || {};
   assert(retired.pb?.into === 'pa', 'S9 B remembers pb was combined into pa (deep links, photos)');
   // A fresh device signing in sees one profile.
@@ -222,6 +240,50 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   await R(C.p, `await S.signIn({ username: 'combo', password: '${PW}' }); await S.syncNow(); await S.syncNow();`);
   const cIds = await R(C.p, `return T.getProfiles().map((p) => p.id);`);
   assert(!cIds.includes('pb') && cIds.includes('pa'), 'S10 a new device sees only the combined profile: ' + JSON.stringify(cIds));
+
+  // ===== QA H1: combine → sync → Undo → combine again (tombstones in T's shadow) =====
+  const A2 = await openApp(browser, { profiles: [['pa', 'Home', HOME()], ['pb', 'Work', WORK()]] });
+  await R(A2.p, `await S.createAccount({ username: 'combo2', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pa', 'pb']); await S.syncNow();`);
+  const B2 = await openApp(browser, { profiles: null });
+  await R(B2.p, `await S.signIn({ username: 'combo2', password: '${PW}' }); await S.syncNow();`);
+  const c1 = await R(A2.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`);
+  await syncNow(A2.p); await syncNow(A2.p);
+  const u1 = await R(A2.p, `return await CB.undoCombine();`);
+  assert(c1.ok && u1.ok, 'H1a combined, synced, undone: ' + JSON.stringify(u1));
+  for (let i = 0; i < 2; i++) { await syncNow(A2.p); await syncNow(B2.p); }
+  const mid2 = await R(A2.p, `return CB.mergedId('pb', 'task', 't1');`);
+  const afterUndo = await profData(A2.p, 'pa');
+  assert(!afterUndo.tasks.some((t) => t.id === mid2) && (await profiles(A2.p)).length === 2, 'H1b after Undo: two profiles again, the moved copies gone from Home');
+  const c2 = await R(A2.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`);
+  assert(c2.ok, 'H1c combined again: ' + JSON.stringify(c2).slice(0, 120));
+  for (let i = 0; i < 3; i++) { await syncNow(A2.p); await syncNow(B2.p); }
+  const a2 = await profData(A2.p, 'pa'), b2 = await profData(B2.p, 'pa');
+  assert(a2.tasks.length === 3 && a2.habits.length === 2 && a2.tasks.some((t) => t.id === mid2), 'H1d A: nothing lost after combining again (' + a2.tasks.length + ' tasks)');
+  assert(b2 && b2.tasks.length === 3 && b2.habits.length === 2 && !(await R(B2.p, `return T.getProfiles().map((p) => p.id);`)).includes('pb'), 'H1e the other device too: ' + (b2 && b2.tasks.length));
+  const C2 = await openApp(browser, { profiles: null });
+  await R(C2.p, `await S.signIn({ username: 'combo2', password: '${PW}' }); await S.syncNow(); await S.syncNow();`);
+  assert((await profData(C2.p, 'pa'))?.tasks.length === 3, 'H1f the account holds everything (a new device)');
+
+  // ===== QA M1: a source unreadable on the other device never yields tombstones =====
+  const A3 = await openApp(browser, { profiles: [['pa', 'Home', HOME()], ['pb', 'Work', WORK()]] });
+  await R(A3.p, `await S.createAccount({ username: 'combo3', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pa', 'pb']); await S.syncNow();`);
+  const B3 = await openApp(browser, { profiles: null });
+  await R(B3.p, `await S.signIn({ username: 'combo3', password: '${PW}' }); await S.syncNow();`);
+  await R(B3.p, `T.switchProfile('pa');`);
+  await B3.p.evaluate(() => localStorage.setItem('dailyTracker:data:pb', '{"broken'));
+  assert((await R(A3.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`)).ok, 'M1a A combines');
+  await syncNow(A3.p); await syncNow(A3.p);
+  for (let i = 0; i < 3; i++) { await syncNow(B3.p); await syncNow(A3.p); }
+  const a3 = await profData(A3.p, 'pa'), b3 = await profData(B3.p, 'pa');
+  assert(a3.tasks.length === 3 && a3.habits.length === 2, 'M1b nothing deleted in the account by the device that couldn\'t read Work (' + a3.tasks.length + ')');
+  assert(b3.tasks.length === 3, 'M1c that device gets the combined profile from the account (' + b3.tasks.length + ')');
+
+  // ===== QA M2: Undo re-checks (an edit after combining refuses it) =====
+  const L2 = await openApp(browser, { profiles: [['pa', 'Home', HOME()], ['pb', 'Work', WORK()]] });
+  assert((await R(L2.p, `return await CB.startCombine({ include: ['pa', 'pb'], settingsFrom: 'pa' });`)).ok, 'M2a combined (signed out)');
+  await mutate(L2.p, 'pa', `s.tasks[0].title = 'edited after combining';`);
+  const u2 = await R(L2.p, `return await CB.undoCombine();`);
+  assert(u2.ok === false && /edited since/.test(u2.reason) && (await profiles(L2.p)).length === 1, 'M2b Undo is refused after an edit, nothing restored: ' + JSON.stringify(u2));
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();

@@ -261,7 +261,9 @@ const migrations = {
   // meta record may be a merge marker. Nothing to convert; the bump makes older apps (which would drop or cut these) pause.
   19: (data) => data,
 };
-export const JOURNAL_MAX = 25000;
+export const JOURNAL_MAX = 25000; // what the journal form lets you type
+/** What a stored note may hold: combined profiles' notes are put together and never cut (#151 L1). */
+export const JOURNAL_STORE_MAX = 200000;
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -748,7 +750,7 @@ export function normalize(data) {
     for (const [k, v] of Object.entries(data.journal)) {
       if (!isValidKey(k) || !isObj(v)) continue;
       // Old entries may carry a `mood`: the mood options are gone (1.24.0); the note is what stays.
-      const note = str(v.note, JOURNAL_MAX); // 1 000 before schema 20 (#151: combined profiles' notes are put together)
+      const note = str(v.note, JOURNAL_STORE_MAX); // 1 000 before schema 20 (#151: combined profiles' notes are put together)
       if (note) out.journal[k] = { note, ...(Number.isFinite(v.updatedAt) ? { updatedAt: v.updatedAt } : {}) };
     }
   }

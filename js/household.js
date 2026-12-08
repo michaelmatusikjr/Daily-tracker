@@ -779,20 +779,27 @@ function mergedMarker(sp, k) { const p = S.parseKey(k); return p ? sp.recs[`${p.
 /** Move pending task/habit/log edits of merged-away profiles to their target's keys (latest edit wins there). Returns the pids touched. */
 function redirectOwnerPending(sp) {
   const pids = new Set();
+  const live = (pid) => !!sp.recs[`${pid}/meta`]?.v && !sp.recs[`${pid}/meta`].v.merged;
   for (const [k, pe] of Object.entries(sp.pending)) {
-    const m = mergedMarker(sp, k);
-    const p = m && S.parseKey(k);
-    if (!p || !['task', 'habit', 'log'].includes(p.kind)) continue;
+    if (!mergedMarker(sp, k)) continue;
+    const p0 = S.parseKey(k);
+    if (!p0 || !['task', 'habit', 'log'].includes(p0.kind)) continue;
+    // Follow the merge chain (P → Q → T) to the final live target, one hop at a time.
+    let cur = { pid: p0.pid, k, v: pe.v }, guard = 0;
+    while (cur && !live(cur.pid) && guard++ < 20) {
+      const m = sp.recs[`${cur.pid}/meta`]?.v?.merged;
+      if (!m) { cur = null; break; }
+      const out = CB.redirectRecord(cur.pid, m, cur.k, cur.v, null);
+      cur = out ? { pid: m.into, k: out.k, v: out.v } : null;
+    }
+    if (!cur || guard > 20) continue; // dropped by the redirect: stays pending until it can go somewhere
+    if (!live(cur.pid)) continue; // no live target (yet): the edit stays pending, never lost
     delete sp.pending[k];
-    pids.add(p.pid);
-    const T = m.into;
-    if (!sp.recs[`${T}/meta`]?.v || sp.recs[`${T}/meta`].v.merged) continue; // no live target (yet): the edit can't go anywhere
-    const out = CB.redirectRecord(p.pid, m, k, pe.v, null);
-    if (!out) continue;
-    const r = sp.recs[out.k], cur = sp.pending[out.k];
-    if ((r && !I().newer(pe.t, pe.dev, r.t, r.dev)) || (cur && !I().newer(pe.t, pe.dev, cur.t, cur.dev))) continue;
-    sp.pending[out.k] = { v: out.v, t: pe.t, dev: pe.dev };
-    pids.add(T);
+    pids.add(p0.pid);
+    const r = sp.recs[cur.k], was = sp.pending[cur.k];
+    if ((r && !I().newer(pe.t, pe.dev, r.t, r.dev)) || (was && !I().newer(pe.t, pe.dev, was.t, was.dev))) continue;
+    sp.pending[cur.k] = { v: cur.v, t: pe.t, dev: pe.dev };
+    pids.add(cur.pid);
   }
   return pids;
 }

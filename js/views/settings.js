@@ -1,7 +1,7 @@
 import { appHeader } from '../header.js';
 import { h, segmented, toast, confirmDialog, iconBtn, choose, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
-import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, mutateProfileData } from '../store.js';
+import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, mutateProfileData, finalTarget } from '../store.js';
 import { pruneWeatherCache } from '../weather.js';
 import { ctx } from '../ctx.js';
 import { ACCENTS } from '../theme.js';
@@ -616,6 +616,13 @@ export async function exportData(withPhotos = true) {
   }
 }
 
+/** A single-profile backup that names its profile (profileId / profile.id) and is this profile's own (or of one combined
+ * into it): that id, so "Add" finds its items again instead of adding copies (#151 L4). Else null. */
+function ownSingle(raw, T) {
+  const id = typeof raw?.profileId === 'string' ? raw.profileId : typeof raw?.profile?.id === 'string' ? raw.profile.id : null;
+  return id && /^[A-Za-z0-9_-]{1,40}$/.test(id) && (id === T || finalTarget(id) === T) ? id : null;
+}
+
 async function importFile(input) {
   const file = input.files?.[0];
   input.value = '';
@@ -652,7 +659,7 @@ async function importFile(input) {
     const T = profile.id;
     const list = parsed.kind === 'multi'
       ? parsed.profiles.filter((p) => !p.unreadable).map((p) => ({ pid: p.id, meta: { name: p.name, avatar: p.avatar }, data: p.data }))
-      : [{ pid: 'import', meta: { name: 'Imported', avatar: profile.avatar }, data: parsed.data }];
+      : [{ pid: ownSingle(raw, T) || 'import', meta: { name: 'Imported', avatar: profile.avatar }, data: parsed.data }];
     const unreadable = parsed.kind === 'multi' ? parsed.profiles.filter((p) => p.unreadable).map((p) => p.name) : [];
     if (!list.length) { toast('That backup’s data can’t be read.', { force: true }); return; }
     const total = { tasks: [], habits: [], workouts: [] };

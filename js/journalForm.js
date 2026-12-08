@@ -10,7 +10,7 @@ import { blockedExternal } from './extGuard.js';
 export function openJournalForm(k) {
   if (blockedExternal('The journal')) return;
   const existing = getState().journal[k] || null;
-  const note = h('textarea.input.journal-note', { rows: 6, maxlength: Math.min(JOURNAL_MAX, Math.max(1000, (existing?.note || '').length + 1000)), placeholder: 'A few words about the day…', 'aria-label': 'Journal note', autofocus: true }, existing?.note || '');
+  const note = h('textarea.input.journal-note', { rows: 6, maxlength: Math.max((existing?.note || '').length, Math.min(JOURNAL_MAX, Math.max(1000, (existing?.note || '').length + 1000))), placeholder: 'A few words about the day…', 'aria-label': 'Journal note', autofocus: true }, existing?.note || '');
   const save = () => { sheet.close(); saveJournal(k, { note: note.value }); };
   const sheet = openSheet({
     title: `Journal · ${fmtDateLong(k)}`, cls: 'journal-sheet',

@@ -312,7 +312,9 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
       const A = await import('./js/attachments.js');
       await A.putFile({ id: 'dup2', profileId: 'q', taskId: null, blob: await (await fetch(png)).blob(), thumbBlob: null, type: 'image/png', w: 1, h: 1, size: 70, createdAt: 1 });
       window.__orig = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function (v, k) { if (v && v.id === 'second') throw new DOMException('full', 'QuotaExceededError'); return window.__orig.call(this, v, k); };
+      // #151: an import gives the photos of the tasks it adds fresh ids, so the second photo file put fails (not the id 'second').
+      window.__puts = 0;
+      IDBObjectStore.prototype.put = function (v, k) { if (v && v.blob && ++window.__puts === 2) throw new DOMException('full', 'QuotaExceededError'); return window.__orig.call(this, v, k); };
     }, png);
     require('fs').writeFileSync(path.join(require('os').tmpdir(), 't27-backup.json'), JSON.stringify(backup));
     await go(p, '#settings/all');

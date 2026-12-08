@@ -1276,6 +1276,24 @@ function redirectBatch(T, items, shadows, dev) {
   return true;
 }
 /**
+ * A workout in progress in a retired source (device-only key dailyTracker:active:P) moves to T, its exercise id mapped
+ * along the merge chain, when T has none; else it stays (under P's key) and a note says so. Returns that note or null.
+ */
+function moveActiveWorkout(P, T, mk) {
+  try {
+    const pk = 'dailyTracker:active:' + P, tk = 'dailyTracker:active:' + T;
+    const raw = localStorage.getItem(pk);
+    if (!raw) return null;
+    const a = JSON.parse(raw);
+    if (localStorage.getItem(tk) || !a || typeof a.exerciseId !== 'string') return { workout: true, from: mk.live.get(P)?.m?.label || '', name: getProfiles().find((p) => p.id === T)?.name || '' };
+    let id = a.exerciseId, cur = P, guard = 0;
+    while (cur !== T && guard++ < 20) { const m = mk.live.get(cur)?.m; if (!m) return null; id = CB.mergedId(cur, 'ex', id); cur = m.into; }
+    localStorage.setItem(tk, JSON.stringify({ ...a, exerciseId: id }));
+    localStorage.removeItem(pk);
+  } catch { /* storage full: the workout stays under P's key */ }
+  return null;
+}
+/**
  * After applying a pull: every live marker's source is retired here (SYNC.md › Retiring a source on another device): its
  * records and rows go into the target, then it is removed (photos follow). Rows of profiles retired earlier are redirected too.
  * Synchronous; returns { photos: [[P, T, Map photoId → taskId]] } for the caller to move afterwards.
@@ -1311,7 +1329,9 @@ function retireMerged(res, incoming, shadows, dev, appliedOther) {
       const shP = shadows.get(P) || {};
       const flat = pData ? flatten(P, prof, pData) : new Map();
       if (pData) diffProfile(P, prof, pData, shP, dev);
-      for (const k of new Set([...flat.keys(), ...Object.keys(shP)])) {
+      // P unreadable here: its shadow alone says nothing about what it holds (no tombstones from it); only the incoming
+      // rows above are redirected, and its raw data stays in the backups (removeProfileLocal keepBackups).
+      for (const k of pData ? new Set([...flat.keys(), ...Object.keys(shP)]) : []) {
         const kind = parseKey(k)?.kind;
         if (!kind || kind === 'meta' || kind === 'set') continue;
         const x = shP[k];
@@ -1343,13 +1363,14 @@ function retireMerged(res, incoming, shadows, dev, appliedOther) {
     if (!res.dirty.has(T)) continue;
     if (data?.settings?.notifications) mutateProfileData(T, (st) => { st.settings.notifications = true; });
     if (activeWas === P) switchProfile(T);
+    const wNote = moveActiveWorkout(P, T, mk);
     const photos = new Map();
     for (const t of data?.tasks || []) for (const a of t.attachments || []) photos.set(a.id, CB.mergedId(P, 'task', t.id));
     const unreadable = !data;
     if (!removeProfileLocal(P, { keepBackups: unreadable })) { res.cursorOk = false; continue; }
     out.photos.push([P, T, photos]);
     synced.delete(P); shadows.delete(P); res.dropped.add(P); res.dirty.delete(P);
-    s = patchState((x) => ({ synced: (x.synced || []).filter((id) => id !== P), known: { ...(x.known || {}), [P]: null }, combineNotes: activeWas === P ? [...(x.combineNotes || []), { into: T, name: getProfiles().find((p) => p.id === T)?.name || '' }].slice(-10) : x.combineNotes }));
+    s = patchState((x) => ({ synced: (x.synced || []).filter((id) => id !== P), known: { ...(x.known || {}), [P]: null }, combineNotes: activeWas === P || wNote ? [...(x.combineNotes || []), ...(activeWas === P ? [{ into: T, name: getProfiles().find((p) => p.id === T)?.name || '' }] : []), ...(wNote ? [wNote] : [])].slice(-10) : x.combineNotes }));
   }
   return out;
 }
@@ -1516,6 +1537,7 @@ function applyIncoming(incoming, full, dev, shadows, appliedOther) {
       next = applyRecords(data, dataWin);
       if (!applyRemoteProfile(pid, next)) { cursorOk = false; continue; } // storage full: try again later
       dataWin.forEach((r) => applied.set(r.k, r));
+      if (dataWin.some((r) => r.dev !== dev)) CB.noteRemoteApplied(pid); // another device changed it: no Undo of a combine into it
       if (pid !== getActiveProfile()?.id) appliedOther.v = true;
     }
     const metaWin = win.find((r) => r.p.kind === 'meta');
@@ -3661,6 +3683,7 @@ CB.setCombineSync({
   /** The target's shadow seeded with the moved records' own times (SYNC.md › The combining device › Write). */
   async seed(state, snap, plan) {
     const T = state.target;
+    const dev = deviceId();
     const sh = JSON.parse(JSON.stringify(snap.shadows?.[T] || {}));
     const meta = plan.meta ? { ...snap.profiles.find((x) => x.id === T).meta, ...plan.meta } : snap.profiles.find((x) => x.id === T).meta;
     const flat = flatten(T, meta, plan.data);
@@ -3671,12 +3694,17 @@ CB.setCombineSync({
         const kind = parseKey(k0)?.kind;
         if (!SEED_KINDS.has(kind)) continue;
         const k = CB.redirectKey(P, m, k0);
-        if (!k || sh[k]) continue;
-        if (flat.has(k)) sh[k] = [hashOf(flat.get(k)), e[1], e[2], 1];
-        else if (e[0] === null) sh[k] = [null, e[1], e[2], 1];
+        if (!k || (sh[k] && sh[k][0] !== null)) continue;
+        // T has a tombstone for it (deleted after an Undo, then combined again): a fresh time, so the copy beats it.
+        if (flat.has(k)) sh[k] = sh[k] ? [hashOf(flat.get(k)), nextT(sh[k]), dev, 1] : [hashOf(flat.get(k)), e[1], e[2], 1];
+        else if (e[0] === null && !sh[k]) sh[k] = [null, e[1], e[2], 1];
       }
     }
     await saveShadow(T, sh);
+  },
+  /** A write that was given up: T's shadow back to the snapshot's copy (nothing was pushed: the gate holds sync). */
+  async unseed(state, snap) {
+    if (snap.shadows?.[state.target]) await saveShadow(state.target, JSON.parse(JSON.stringify(snap.shadows[state.target])));
   },
   /** The synchronous sync-state step of the write (with commitCombine). */
   written(state, plan, snap) {

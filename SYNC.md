@@ -800,3 +800,16 @@ Offered on the Done step and in a toast while the page wasn't reloaded, < 10 min
 8. The old-tab legacy (pre-1.3) "Add as new profile" sheet is unchanged (it isn't an import).
 9. One combine at a time across tabs: `navigator.locks` `dailyTracker-combine` (start: `ifAvailable`; a resume at start waits, then re-reads the state).
 10. A source-only journal day is still labelled (`"\n\n— <name> —\n" + note`), so its block can be found again by redirects.
+
+### As built (QA round 1)
+11. **H1** The planner's "already in T" check uses only T's *live* shadow keys (tombstones left out); `seed` gives a moved copy whose key T has a tombstone for a fresh time (`nextT`), so it beats the tombstone (combine → Undo → combine again keeps everything, on every device).
+12. **H2/H3** Block labels are unique within T's journal and the plan: a source's label is its name, else `"<name> 2"`, `"<name> 3"` … (≤ 60), stored in the marker (`m.label`). A day is skipped only when T's whole note equals the source's note or a block named `<name>` / `<name> N` has exactly that text (sleep line aside); otherwise it goes into its own block, never replacing one (an edited block is never reverted by an import).
+13. **L1** Notes are never cut when put together: stored notes may hold up to 200 000 characters (`JOURNAL_STORE_MAX`); typing stays limited to 25 000 (the form allows at least the note's current length). A note too large for one sync record stays on the device and is counted as "too large to sync". Notes beyond 200 000 (8+ full notes on one day) would be cut by normalize: accepted.
+14. **M1** A source unreadable on another device: only the incoming rows are redirected (no tombstones from its shadow); its raw data stays in the backups.
+15. **M2** The "nothing changed since the snapshot" check runs again synchronously right before the write; a give-up after seeding puts T's shadow back (`unseed`). Undo checks again inside the lock.
+16. **M3** A household owner's pending edit to a merged profile follows the chain to the final live target; with no live target it stays pending.
+17. **M4** Any record from another device applied to the combined profile ends the Undo ("Another device changed this profile; Undo isn't possible. Your backup is in Settings › Your data."); Undo syncs first.
+18. **M5** A workout in progress in a source moves to the target on the device that retires it (exercise id mapped along the chain) when the target has none; else it stays and a note says so.
+19. **L2/L3** The snapshot of an unfinished combine is never pruned and its backup row shows while markers wait. A resume that gives up (or finds a 'started' state) marks the intent undone, so other devices stop waiting.
+20. **L4** A single-profile backup that names its profile (`profileId` / `profile.id`) equal to the current one (or one combined into it) is matched under that id.
+21. **L5/L6 accepted (QA):** two devices combining the same profiles at the same moment can leave duplicates (one marker wins; the other's copies stay), and an edge case past 500 categories may duplicate a category.

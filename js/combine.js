@@ -6,7 +6,7 @@
 //  - the local state machine (startCombine → snapped → written → done, resumeCombine, undoCombine) with its snapshot
 //    in IndexedDB `dailyTracker-combine`.
 import {
-  normalize, migrate, hashOf, PROFILE_COLORS, JOURNAL_MAX, getProfiles, getActiveProfile, readProfileState, rawProfileData,
+  normalize, migrate, hashOf, PROFILE_COLORS, getProfiles, getActiveProfile, readProfileState, rawProfileData,
   profileMeta, getActiveId, commitCombine, restoreCombine, getExternal, defaultState, freezeProfiles, ensureStored,
 } from './store.js';
 
@@ -94,11 +94,23 @@ function setBlock(note, label, { body, sleep } = {}) {
   return joinNote(n);
 }
 
+/** A block's text without its sleep line. */
+function blockText(body) { const lines = String(body || '').split('\n'); return /^Sleep: /.test(lines[lines.length - 1]) ? lines.slice(0, -1).join('\n') : String(body || ''); }
+/** Every block label used in a set of journal entries. */
+function labelsIn(journal) { const out = new Set(); for (const e of Object.values(journal || {})) for (const b of splitNote(e?.note).blocks) out.add(b.label); return out; }
+/** `base`, else `base 2`, `base 3` … : the first not in `taken` (≤ 60 characters). */
+function uniqueLabel(base, taken) {
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) { const suf = ` ${i}`; const l = base.slice(0, 60 - suf.length).trimEnd() + suf; if (!taken.has(l)) return l; }
+}
+const sameFamily = (label, base) => label === base || (label.startsWith(base + ' ') && /^\d+$/.test(label.slice(base.length + 1)));
+
 // ---------- the planner ----------
 /**
  * planCombine({ target, sources, settingsFrom, shadowKeysT, id, at, notifications })
  *  target / sources: { pid, meta: { name, avatar }, data (normalized), synced }, sources in the order shown.
- *  settingsFrom: the pid whose settings are kept. shadowKeysT: Set of every key in T's sync shadow (empty when not synced).
+ *  settingsFrom: the pid whose settings are kept. shadowKeysT: Set of the LIVE keys in T's sync shadow (tombstones left out:
+ *  an item T deleted after an Undo comes back with a re-combine; empty when not synced).
  *  notifications: whether any participant had notifications on here.
  * → { data, meta (name/avatar when T ≠ S, else null), markers: { P: marker }, summary }
  * Pure: no uid(), no Date.now() (id and at come in).
@@ -115,6 +127,7 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
   let todayMax = Math.max(-1, ...[...out.tasks, ...out.habits].filter((x) => Number.isFinite(x.todayOrder)).map((x) => x.todayOrder));
   const summary = { profiles: [], journalShared: 0, sleepShared: 0, renamed: [], linksDropped: [], settingsDropped: [], target: T, settingsFrom };
   const markers = {};
+  const usedLabels = labelsIn(out.journal); // block labels are unique within T's journal and this plan (#151 H3)
   const catByName = () => new Map(out.categories.map((c) => [nameKey(c.name), c.id]));
   const colorOf = (p, i) => (p.meta?.avatar?.type === 'emoji' && /^#[0-9a-f]{6}$/i.test(p.meta.avatar.color) ? p.meta.avatar.color : PROFILE_COLORS[i % PROFILE_COLORS.length]);
   const profileCat = (p, i) => {
@@ -144,7 +157,9 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
   sources.forEach((src, si) => {
     const P = src.pid, d = src.data;
     const same = P === T; // an import of T's own backup: ids are T's already
-    const label = String(src.meta?.name || 'Profile').trim().slice(0, 60) || 'Profile';
+    const base = String(src.meta?.name || 'Profile').trim().slice(0, 60) || 'Profile';
+    const label = uniqueLabel(base, usedLabels);
+    usedLabels.add(label);
     const m = { into: T, id, at, label, cat: null, cats: {}, exNames: {}, orderOff: orderMax + 1, todayOff: todayMax + 1 };
     // Categories: by name, else added under a mapped id. Dangling category ids (no such category) → the profile category.
     for (const c of d.categories || []) {
@@ -200,23 +215,25 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
       void also;
       for (const [hid, v] of Object.entries(d[field] || {})) if (movedHabits.has(hid)) out[field][tid('habit', hid)] = clone(v);
     }
-    // Journal: a labelled block per source (skipped when its text is already in T's note: a re-combine or re-import).
+    // Journal: a labelled block per source, under a label no other block has (never replacing one). Skipped when the
+    // same text is already there: T's whole note, or a block of this name (or "name 2" …) with exactly this text
+    // (a re-import or a re-combine).
     for (const [date, e] of Object.entries(d.journal || {})) {
       const cur = out.journal[date];
-      if (cur && cur.note.includes(e.note)) continue;
+      if (cur && (cur.note === e.note || splitNote(cur.note).blocks.some((b) => sameFamily(b.label, base) && blockText(b.body) === e.note))) continue;
       if (cur) summary.journalShared++;
       const note = setBlock(cur ? cur.note : '', label, { body: e.note });
-      out.journal[date] = { note: note.slice(0, JOURNAL_MAX), updatedAt: Math.max(cur?.updatedAt || 0, e.updatedAt || 0) || undefined };
+      out.journal[date] = { note, updatedAt: Math.max(cur?.updatedAt || 0, e.updatedAt || 0) || undefined };
       if (out.journal[date].updatedAt === undefined) delete out.journal[date].updatedAt;
     }
     for (const [date, e] of Object.entries(d.sleep || {})) {
       if (sleepFrom[date] === P) { out.sleep[date] = clone(e); continue; }
       const line = sleepLine(e);
       const cur = out.journal[date];
-      if (cur && cur.note.includes(line) && splitNote(cur.note).blocks.some((b) => b.label === label && b.body.includes(line))) continue;
+      if (cur && splitNote(cur.note).blocks.some((b) => sameFamily(b.label, base) && b.body.split('\n').pop() === line)) continue;
       summary.sleepShared++;
       const note = setBlock(cur ? cur.note : '', label, { sleep: line });
-      out.journal[date] = { note: note.slice(0, JOURNAL_MAX), ...(cur?.updatedAt ? { updatedAt: cur.updatedAt } : {}) };
+      out.journal[date] = { note, ...(cur?.updatedAt ? { updatedAt: cur.updatedAt } : {}) };
     }
     orderMax = Math.max(orderMax, ...out.tasks.map((t) => t.order || 0), ...out.habits.map((x) => x.order || 0));
     todayMax = Math.max(todayMax, ...[...out.tasks, ...out.habits].filter((x) => Number.isFinite(x.todayOrder)).map((x) => x.todayOrder));
@@ -290,12 +307,12 @@ export function redirectRecord(P, m, k, v, tState) {
     const cur = tState?.journal?.[date]?.note || '';
     if (kind === 'journal') {
       const note = setBlock(cur, m.label, { body: v ? v.note : null });
-      return { k: `${T}/journal/${date}`, v: note.trim() ? { note: note.slice(0, JOURNAL_MAX), updatedAt: v?.updatedAt || tState?.journal?.[date]?.updatedAt } : null, fresh: true };
+      return { k: `${T}/journal/${date}`, v: note.trim() ? { note, updatedAt: v?.updatedAt || tState?.journal?.[date]?.updatedAt } : null, fresh: true };
     }
     if (v && !tState?.sleep?.[date]) return { k: `${T}/sleep/${date}`, v: clone(v), fresh: true };
     const note = setBlock(cur, m.label, { sleep: v ? sleepLine(v) : null });
     if (note === cur) return null;
-    return { k: `${T}/journal/${date}`, v: note.trim() ? { note: note.slice(0, JOURNAL_MAX), ...(tState?.journal?.[date]?.updatedAt ? { updatedAt: tState.journal[date].updatedAt } : {}) } : null, fresh: true };
+    return { k: `${T}/journal/${date}`, v: note.trim() ? { note, ...(tState?.journal?.[date]?.updatedAt ? { updatedAt: tState.journal[date].updatedAt } : {}) } : null, fresh: true };
   }
   const nk = redirectKey(P, m, k);
   return nk ? { k: nk, v: redirectValue(P, m, k, v) } : null;
@@ -338,9 +355,10 @@ const UNDO_MS = 10 * 60000;
 export async function latestSnapshot() {
   const list = (await allSnapshots()) || [];
   const now = Date.now();
-  for (const s of list) if (now - (s.at || 0) > SNAP_DAYS * 86400000) await dropSnapshot(s.id);
   const cur = readCombine();
-  const live = list.filter((s) => now - (s.at || 0) <= SNAP_DAYS * 86400000 && (!cur || cur.id !== s.id || cur.step === 'done'));
+  const unfinished = (s) => !!cur && cur.id === s.id && cur.step !== 'done'; // never dropped; shown while markers wait too
+  for (const s of list) if (now - (s.at || 0) > SNAP_DAYS * 86400000 && !unfinished(s)) await dropSnapshot(s.id);
+  const live = list.filter((s) => now - (s.at || 0) <= SNAP_DAYS * 86400000 || unfinished(s));
   return live.sort((a, b) => b.at - a.at)[0] || null;
 }
 /** A snapshot as an ordinary multi-profile backup file (photos not included: they are still on this device). */
@@ -399,7 +417,7 @@ function planInput(state, snap) {
   };
   const target = one(state.target);
   const sources = state.sources.map(one);
-  const shadowKeysT = new Set(Object.keys(snap.shadows?.[state.target] || {}));
+  const shadowKeysT = new Set(Object.entries(snap.shadows?.[state.target] || {}).filter(([, e]) => Array.isArray(e) && e[0] !== null).map(([k]) => k));
   const notifications = [target, ...sources].some((p) => p.data?.settings?.notifications);
   return { target, sources, settingsFrom: state.settingsFrom, shadowKeysT, id: state.id, at: state.at, notifications };
 }
@@ -491,23 +509,29 @@ async function photoOwners(ids) {
 async function writeFromSnapshot(state, snap, { fresh = false } = {}) {
   // 1. Nothing may have changed since the snapshot (an edit slipped in before the gate): then nothing is written.
   const plan = planFromSnapshot(state, snap);
-  const planned = JSON.stringify(plan.data);
   const retiredHere = (pid) => !getProfiles().some((p) => p.id === pid);
-  for (const x of snap.profiles) {
+  const changedSince = () => snap.profiles.some((x) => {
     const now = rawProfileData(x.id);
-    if (now === x.raw) continue;
-    if (x.id === state.target && now !== null && hashOf(JSON.parse(now)) === hashOf(plan.data)) continue; // written before a crash
-    if (x.id !== state.target && now === null && retiredHere(x.id)) continue;
-    if (!fresh && now !== null && x.raw === null) continue;
+    if (now === x.raw) return false;
+    if (x.id === state.target && now !== null) { try { if (hashOf(JSON.parse(now)) === hashOf(plan.data)) return false; } catch { return true; } } // written before a crash
+    if (x.id !== state.target && now === null && retiredHere(x.id)) return false;
+    if (!fresh && now !== null && x.raw === null) return false;
+    return true;
+  });
+  const seeds = state.accountId && syncSide && state.synced.includes(state.target);
+  const giveUp = async () => {
+    if (seeds) await syncSide.unseed(state, snap); // T's shadow as it was (a crash may have seeded it already)
     writeCombine(null);
     await dropSnapshot(state.id);
     freezeProfiles(null);
     return { ok: false, reason: 'Something changed, please check again.', changed: true };
-  }
-  void planned;
+  };
+  if (changedSince()) return giveUp();
   // 2. Synced target: its shadow, seeded with the moved records' own times (js/sync.js).
-  if (state.accountId && syncSide && state.synced.includes(state.target)) await syncSide.seed(state, snap, plan);
+  if (seeds) await syncSide.seed(state, snap, plan);
   crashAt('midWrite');
+  // Again, synchronously right before the write (an edit may have landed while the shadow was saved).
+  if (changedSince()) return giveUp();
   // 3. One synchronous step: the target's data, the sources removed, the sync state.
   if (!commitCombine({ target: state.target, data: plan.data, meta: plan.meta, sources: state.sources, at: state.at, id: state.id })) {
     return { ok: false, reason: 'Not enough space on this device to combine; free some space.' };
@@ -556,14 +580,15 @@ export function resumeCombine() {
 async function resumeLocked() {
   const st = readCombine();
   if (!st) return false;
-  if (st.step === 'started') { writeCombine(null); freezeProfiles(null); return false; } // nothing changed yet
+  if (st.step === 'started') { writeCombine(null); freezeProfiles(null); if (syncSide && st.accountId) syncSide.abort(); return false; } // nothing changed yet; other devices stop waiting
   if (st.step === 'done') return false;
   const snap = await loadSnapshot(st.id);
-  if (!snap) { if (st.step === 'snapped') writeCombine(null); return false; }
+  if (!snap) { if (st.step === 'snapped') { writeCombine(null); if (syncSide && st.accountId) syncSide.abort(); } return false; }
   if (st.step === 'snapped') {
     const go = () => writeFromSnapshot(st, snap);
     const res = syncSide && st.accountId ? await syncSide.locked(go) : await go();
     undoInfo = null; // a reload ends the Undo window
+    if (syncSide && st.accountId && !res.ok) syncSide.abort();
     if (syncSide) syncSide.after();
     return res.ok;
   }
@@ -584,7 +609,7 @@ export function canUndo() {
   const st = readCombine();
   if (!undoInfo || !st || st.id !== undoInfo.id) return { ok: false, reason: 'Undo is only offered right after combining.' };
   if (Date.now() - undoInfo.at > UNDO_MS) return { ok: false, reason: 'More than 10 minutes have passed.' };
-  if (remoteTouched) return { ok: false, reason: 'Another device has changed the combined profile since.' };
+  if (remoteTouched) return { ok: false, reason: 'Another device changed this profile; Undo isn’t possible. Your backup is in Settings › Your data.' };
   const raw = rawProfileData(undoInfo.target);
   let h = null;
   try { h = raw ? hashOf(JSON.parse(raw)) : null; } catch { h = null; }
@@ -598,13 +623,15 @@ export async function undoCombine() {
   const st = readCombine();
   if (st.accountId && syncSide) {
     if (!navigator.onLine) return { ok: false, reason: 'You’re offline. Undo needs a connection.' };
-    await syncSide.syncNow();
+    await syncSide.syncNow(); // re-pull: an edit another device made to the combined profile (or redirected into it) refuses
     c = canUndo();
     if (!c.ok) return c;
   }
   const snap = await loadSnapshot(st.id);
   if (!snap) return { ok: false, reason: 'The copy from before combining is gone.' };
   const run = async () => {
+    const again = canUndo(); // inside the lock: nothing may have changed since the check above
+    if (!again.ok) return again;
     if (!restoreCombine({ profiles: snap.profiles, order: snap.order, activeId: snap.activeId })) return { ok: false, reason: 'Not enough space on this device.' };
     try { const { assignFiles } = await import('./attachments.js'); for (const [fid, o] of Object.entries(snap.photos || {})) await assignFiles([fid], o.taskId, o.profileId); } catch { /* best effort */ }
     if (syncSide) await syncSide.undo(st, snap);
