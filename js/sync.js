@@ -24,6 +24,7 @@ import { isValidKey } from './dates.js';
 import * as C from './syncCrypto.js';
 import { deleteProfileFiles, copyProfileFiles, deleteFiles } from './attachments.js';
 import * as F from './fileSync.js';
+import * as HH from './household.js';
 
 const STATE_KEY = 'dailyTracker:sync';
 const DEBOUNCE_MS = 1500;
@@ -37,6 +38,8 @@ const FETCH_TIMEOUT = 30000;
 export const DEVICE_ONLY_SETTINGS = new Set(['notifications', 'onboarded']);
 // The one account-level record (not part of any profile): the reminders register key (SYNC.md).
 export const ACCT_REGISTER_KEY = 'acct/registerKey';
+// Households: the public keys this account's devices verified (an account-private record, js/household.js).
+export const ACCT_HH_TRUST = 'acct/hh/trust';
 
 // ---------- persisted state (localStorage, shared by tabs) ----------
 // { dev, accountId, username, token, sessionId, serverUrl, synced: [pid], cursor, full, fresh: {pid: 1},
@@ -546,6 +549,12 @@ async function cycle() {
   try {
     const result = await runCycle(my, token, keys, dev);
     checkAlive(my, token);
+    // Then every other space this device has access to (household spaces, other accounts' profiles), each isolated:
+    // nothing there ever fails or blocks the own account's cycle.
+    try { await HH.afterOwn({ my, token, keys, dev, epoch: result.acctEpoch, own: result.own, alive: () => checkAlive(my, token) }); } catch (e) {
+      if (e instanceof Aborted) return false;
+      console.warn('Household sync:', e?.message || e);
+    }
     attempt = 0; clearTimeout(retryTimer); lastError = null;
     patchState({ lastOk: Date.now(), error: null, offline: false, offset: clockOffset, syncPause: null });
     progress = null; changed();
@@ -624,12 +633,12 @@ async function runCycle(my, token, keys, dev) {
   for (const pid of touched) await saveShadow(pid, shadows.get(pid));
   checkAlive(my, token);
   // ---- pull (all pages), then apply; a partial pull that finds new profiles is followed by a full one ----
-  let acctEpoch = 0;
+  let acctEpoch = 0, own = { rotateDue: false, oldRows: 0 };
   for (let round = 0; round < 3; round++) {
     s = readState();
     const full = !!s.full || !(s.cursor > 0);
-    const { records, seq, epoch: e } = await pullAll(my, token, full ? 0 : s.cursor);
-    acctEpoch = e;
+    const { records, seq, epoch: e, rotateDue, oldRows } = await pullAll(my, token, full ? 0 : s.cursor);
+    acctEpoch = e; own = { rotateDue, oldRows };
     checkAlive(my, token);
     const incoming = await decryptAll(my, token, keys, records, full);
     checkAlive(my, token);
@@ -642,6 +651,7 @@ async function runCycle(my, token, keys, dev) {
     const res = applyIncoming(incoming, full && !incoming.noKeys, dev, shadows, appliedOther);
     reassertPassed(incoming, shadows, res, dev);
     applyAcct(incoming);
+    applyHhTrust(incoming);
     // Records that couldn't be read or validated: what they refer to (e.g. photos) is unknown, so
     // photo clean-up in the account waits until a full pull reads everything (SYNC.md › Phase 2).
     if (incoming.skipped) patchState({ skipped: true });
@@ -669,8 +679,14 @@ async function runCycle(my, token, keys, dev) {
     if (full && res.cursorOk && !incoming.noKeys && !res.needFull && !incoming.skipped && keys.pEnc && keys.pMac && keys.check) patchState({ privPulled: keys.check });
     if (!res.needFull || !res.cursorOk || incoming.noKeys) break;
   }
+  // Households (js/household.js): new keys from grants, and the own keyring's due rotation, before pushing under the
+  // current epoch. Isolated: a failure here never stops the own account's sync (the push then waits as before).
+  try { acctEpoch = await HH.beforeOwnPush({ my, token, keys, dev, epoch: acctEpoch, ...own, alive: () => checkAlive(my, token) }); } catch (e) {
+    if (e instanceof Aborted) throw e;
+    console.warn('Household keys:', e?.message || e);
+  }
   await pushPending(my, token, keys, dev, shadows, acctEpoch);
-  return { appliedOther: appliedOther.v };
+  return { appliedOther: appliedOther.v, acctEpoch, own };
 }
 
 /**
@@ -892,9 +908,11 @@ async function pullAll(my, token, since) {
   const all = [];
   let seq = since;
   let spaceEpoch = 0; // the account keyring's current epoch (an older server: always 0)
+  let rotateDue = false, oldRows = 0;
   for (let page = 0; page < 10000; page++) {
     const r = await authed('GET', `/api/sync/pull?since=${seq}&limit=1000&epochs=1`);
     if (Number.isSafeInteger(r.epoch) && r.epoch >= 0) spaceEpoch = r.epoch;
+    rotateDue = r.rotateDue === true; oldRows = Number.isSafeInteger(r.oldRows) ? r.oldRows : 0;
     // A rename on another device (#142) arrives with the pull.
     if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }
     checkAlive(my, token);
@@ -906,7 +924,7 @@ async function pullAll(my, token, since) {
     if (!r.more) break;
   }
   noteAcctEpoch(spaceEpoch);
-  return { records: all, seq, epoch: spaceEpoch };
+  return { records: all, seq, epoch: spaceEpoch, rotateDue, oldRows };
 }
 
 /** Decrypt what's needed. Returns Map k → { p, v, t, dev } (latest per key), or throws { paused }. */
@@ -929,6 +947,13 @@ async function decryptAll(my, token, keys, records, full) {
       if (!rec || typeof rec.k !== 'string' || !rec.k.startsWith('acct/') || rec.t !== r.t || rec.dev !== r.dev || (await C.ridOf(keys.pMac, rec.k)) !== r.rid) {
         console.warn('Sync: skipped a record that could not be read');
         skipped++;
+        continue;
+      }
+      if (rec.k === ACCT_HH_TRUST) {
+        // The household public keys this account's devices verified (js/household.js): private, so only this account writes it.
+        const v = rec.v === undefined ? null : rec.v;
+        if (v !== null && !isObj(v)) { skipped++; continue; }
+        if (!out.hhTrust || newer(rec.t, rec.dev, out.hhTrust.t, out.hhTrust.dev)) out.hhTrust = { v, t: rec.t, dev: rec.dev };
         continue;
       }
       if (rec.k !== ACCT_REGISTER_KEY) continue; // a later version's account record: not for this app
@@ -1089,6 +1114,28 @@ function applyAcct(incoming) {
   const mine = registerKeyMeta();
   if (!mine.key && !mine.t) { applyRegisterKey(acct.v, acct.t, acct.dev); return; }
   if (newer(acct.t, acct.dev, mine.t, mine.dev)) applyRegisterKey(acct.v, acct.t, acct.dev);
+}
+
+/**
+ * The household trust record (private, acct/hh/trust): `hhTrust` = { v, t, dev } in state, latest edit wins. A local edit
+ * waiting to be pushed (`hhTrustOut`) that is older than what arrived is dropped (the newer one is taken instead).
+ */
+function applyHhTrust(incoming) {
+  const r = incoming.hhTrust;
+  if (!r) return;
+  const s = readState();
+  const cur = s.hhTrust;
+  if (cur && !newer(r.t, r.dev, cur.t, cur.dev)) return;
+  const out = s.hhTrustOut && !newer(r.t, r.dev, s.hhTrustOut.t, s.hhTrustOut.dev) ? s.hhTrustOut : null;
+  patchState({ hhTrust: { v: r.v, t: r.t, dev: r.dev }, hhTrustOut: out });
+}
+/** Household trust record edit on this device (js/household.js): pushed as a private record by the next cycle. */
+export function setHhTrust(v) {
+  const s = readState();
+  const prevT = Math.max(s.hhTrust?.t || 0, s.hhTrustOut?.t || 0);
+  const rec = { v, t: nextT([null, prevT]), dev: deviceId() };
+  patchState({ hhTrust: rec, hhTrustOut: rec });
+  return rec;
 }
 
 /**
@@ -1317,6 +1364,10 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   if (hhServer && Array.isArray(lg) && lg[2] === acctEpoch && (s.invited || (privAt && !newer(lg[0], lg[1], privAt[0], privAt[1])))) {
     acctItems.push({ acct: true, legacyTomb: true, k: ACCT_REGISTER_KEY, v: null, t: Math.max(Math.round(serverNow()), lg[0] + 1), dev });
   }
+  // The household trust record (private; only with the private keys and a 1.9.0 server).
+  if (hhServer && keys.pEnc && s.hhTrustOut && typeof s.hhTrustOut.t === 'number') {
+    acctItems.push({ acct: true, priv: true, trust: true, k: ACCT_HH_TRUST, v: s.hhTrustOut.v, t: s.hhTrustOut.t, dev: s.hhTrustOut.dev });
+  }
   items.unshift(...acctItems); // first: one push (atomic on the server)
   if (!items.length) { noteCantSync(shadows); return; }
   // Writes always use the keyring's current epoch (encrypted now, at push time: the outbox is plaintext bookkeeping, so a
@@ -1363,7 +1414,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     }
     retried.add(i);
     const t = Math.round(serverNow());
-    if (b.legacyTomb) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
+    if (b.legacyTomb || b.trust) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
     if (b.acct) {
       const m = registerKeyMeta();
       if (m.key !== b.v || m.t !== b.t) { removeIt(); return; } // changed meanwhile
@@ -1398,6 +1449,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     for (const b of batch) {
       // A legacy tombstone accepted or stale: done either way (a newer legacy write comes back with the next pull).
       if (b.legacyTomb) { patchState((x) => (Array.isArray(x.legacyRk) && x.legacyRk[0] < b.t ? { legacyRk: null } : {})); continue; }
+      if (b.trust) { patchState((x) => (x.hhTrustOut && x.hhTrustOut.t === b.t && x.hhTrustOut.dev === b.dev ? { hhTrustOut: null } : {})); continue; }
       if (b.acct) { const m = registerKeyMeta(); if (m.key === b.v && m.t === b.t) patchState(b.priv ? { rkp: [b.t, b.dev] } : { rk: [b.t, b.dev] }); continue; }
       if (b.del) { delete refusedD[b.pid]; if (dels[b.pid] === b.t) { delete dels[b.pid]; if (!(st.synced || []).includes(b.pid)) await dropShadow(b.pid); } continue; }
       const sh = shadows.get(b.pid);
@@ -1893,6 +1945,7 @@ async function resetForAccount(accountId) {
     const pres = await preserveForAccount(s);
     await clearShadows();
     await C.clearKeys().catch(() => {});
+    await HH.wipeLocal().catch(() => {}); // other people's data never stays when switching accounts
     keysMem = null;
     const local = new Set(getProfiles().map((p) => p.id));
     const kept = { ...Object.fromEntries(Object.entries(s.kept || {}).filter(([id]) => local.has(id))), ...pres.kept };
@@ -1910,7 +1963,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null }),
   });
   unlockedBy = null;
   epoch++;
@@ -1970,8 +2023,10 @@ async function passwordWrap(password, dk) {
   if (!back || back.some((x, i) => x !== dk[i])) throw new Error('Couldn’t wrap your key – try again.');
   return { pwSalt, newAuthKey: authKey, newWrappedPw: wrappedPw };
 }
-const createHeaders = (registerKey, inviteCode) => (inviteCode ? { 'X-Invite-Code': String(inviteCode).trim() } : { 'X-Register-Key': String(registerKey || '').trim() });
-function createError(e, inviteCode) {
+const createHeaders = (registerKey, inviteCode, hhHeader = null) => (hhHeader ? { 'X-Household-Invite': hhHeader } : inviteCode ? { 'X-Invite-Code': String(inviteCode).trim() } : { 'X-Register-Key': String(registerKey || '').trim() });
+function createError(e, inviteCode, hh = false) {
+  if (e.status === 403 && e.code === 'INVITE_SIGNUP_NOT_ALLOWED') return 'This household can only add people who already have an account. Sign in with your account, then open the link again.';
+  if (e.status === 403 && hh) return 'This invite link isn’t valid any more (it may have been used, revoked or expired). Ask for a new one.';
   if (e.status === 403) return inviteCode ? 'That invite code isn’t valid any more (it may have been used, revoked or expired). Ask for a new one.' : 'The register key doesn’t match the server’s.';
   if (e.status === 409 && e.code === 'UPDATE_APP') return 'The server needs a newer app version. Reload the app.';
   if (e.status === 409) return /Google/.test(e.message) ? 'This Google account already has an account here. Sign in with Google instead.' : 'That username is taken.';
@@ -1983,7 +2038,11 @@ function createError(e, inviteCode) {
  * Create an account. On a 1.8.0 server: random salts, no recovery key yet (it's offered after the passkey step,
  * addRecoveryKey); returns { recovery: null }. On an older server: as before, the recovery key is made and returned.
  */
-export async function createAccount({ username, password, registerKey, inviteCode = '' }) {
+export async function createAccount({ username, password, registerKey, inviteCode = '', householdInvite = null }) {
+  // A household invite link (SYNC.md › Households › Invites): `householdInvite` = the link's fragment; the account is made
+  // with X-Household-Invite instead of a register key or invite code. Joining itself follows (household.js acceptInvite).
+  const hhHeader = householdInvite ? await HH.signupHeader(householdInvite) : null;
+  if (hhHeader) { registerKey = ''; inviteCode = ''; }
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
   if (String(password).length < 10) throw new Error('The password needs at least 10 characters.');
@@ -2004,14 +2063,14 @@ export async function createAccount({ username, password, registerKey, inviteCod
     rec.fill(0);
   }
   let r;
-  try { r = await api('POST', '/api/account/create', body, { headers: createHeaders(registerKey, inviteCode) }); } catch (e) { throw new Error(createError(e, inviteCode)); }
+  try { r = await api('POST', '/api/account/create', body, { headers: createHeaders(registerKey, inviteCode, hhHeader) }); } catch (e) { throw new Error(createError(e, inviteCode, !!hhHeader)); }
   await resetForAccount(r.accountId);
   await storeKeys(r.accountId, dataKey, { wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, kdf: v2 ? 2 : 1 });
   startSession(r, uname, { created: true, via: 'create' });
   signinCtx = null;
   // The register key just typed is this device's (and so the account's) reminders key, unless one is set.
   // An account made with an invite code never gets one: the owner's key is not shared.
-  if (!inviteCode && !registerKeyMeta().key) setRegisterKey(registerKey);
+  if (!inviteCode && !hhHeader && !registerKeyMeta().key) setRegisterKey(registerKey);
   return { recovery: recText };
 }
 
@@ -3073,6 +3132,9 @@ export async function checkRemove() {
  * nothing happens and { ok: false, reason } comes back. Account data is never touched.
  */
 export async function signOut({ remove = false, lose = null } = {}) {
+  // Other people's profiles (households): every space is synced first; what still can't be sent is lost with the copies
+  // (the UI asks first: household.js signOutCheck).
+  if (!remove && isSignedIn() && !readState().signingOut && (await HH.hasLocalData().catch(() => false))) await syncNow().catch(() => false);
   if (remove) {
     const why = await checkRemove();
     if (typeof why === 'string') return { ok: false, reason: why };
@@ -3088,6 +3150,7 @@ export async function signOut({ remove = false, lose = null } = {}) {
     if (!remove) pres = await preserveForAccount(readState());
     await clearShadows();
     await C.clearKeys().catch(() => {});
+    await HH.wipeLocal().catch(() => {});
   };
   const finish = async () => {
     if (remove) {
@@ -3159,7 +3222,16 @@ export async function fileContext({ check = false } = {}) {
   const my = epoch, token = s.token;
   const keys = await getKeys();
   if (!keys || my !== epoch || readState().token !== token) return null;
-  return { accountId: s.accountId, token, keys, epoch: my, check };
+  // Photos and epochs (households): the own keyring's current epoch (the highest a pull reported) and the keys of every
+  // epoch this device holds, newest first (epoch 0 = the account's own keys).
+  const cur = s.hh?.maxSeen?.[s.accountId] || 0;
+  const epochs = [];
+  if (cur > 0) {
+    const kr = await C.loadKeyring(s.accountId).catch(() => null);
+    for (const e of Object.keys(kr?.epochs || {}).map(Number).filter((e) => e > 0 && e <= cur).sort((a, b) => b - a)) epochs.push({ e, keys: kr.epochs[e] });
+  }
+  epochs.push({ e: 0, keys });
+  return { accountId: s.accountId, token, keys, epoch: my, check, cur, epochs };
 }
 /** Is that session still the current one (no sign-out / account switch / expiry since)? A check context survives "signing out". */
 export function fileAlive(fc) {
@@ -3220,6 +3292,14 @@ export async function gcReady() {
   const r = await unsyncedReport();
   return !r.pending && !r.deletes && !r.tooLarge && !r.refused && !r.refusedDeletes && !r.unreadable.length;
 }
+
+// ---------- for households (js/household.js) ----------
+/** Internals household.js builds on (not for the UI). */
+export const hhInternals = {
+  api, authed, getKeys, keyOnHand, verifiedDataKey, deviceId, readState, patchState, changed, withLock,
+  editTime: (prevT) => nextT([null, prevT || 0]), serverNow: () => Math.round(serverNow()), epochKeysOf, newer,
+  applyRecords, emptyBase, ownerWritable, aborted: (e) => e instanceof Aborted, authKeyOf,
+};
 
 // ---------- wiring ----------
 let started = false;

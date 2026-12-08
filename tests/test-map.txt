@@ -2,7 +2,7 @@
 # A changed file matching no rule below (and not FULL/IGNORE) runs ALL suites: add a rule when you add an app file.
 # Regenerate a rough draft with `node tests/map-gen.js` (suites that name the file or its exports).
 # FULL: a change here runs every suite (data safety, storage, sync, service worker, server).
-FULL: sw.js js/store.js js/sync.js js/syncCrypto.js js/fileSync.js js/app.js index.html server/*
+FULL: sw.js js/store.js js/sync.js js/syncCrypto.js js/fileSync.js js/household.js js/app.js index.html server/*
 # IGNORE: no suite (docs and bookkeeping).
 IGNORE: *.md docs/* .gitignore tests/run-all.sh tests/affected.sh tests/test-map.txt tests/map-gen.js
 # Version bumps (sw.js VERSION / store.js APP_VERSION only) and release notes are checked by these:

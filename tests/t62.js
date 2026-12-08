@@ -97,9 +97,9 @@ const count = (p, sel) => p.locator(sel).count();
     assert(await count(p, '#google-slot-signin[hidden]') === 1, 'E5 the sign-in sheet has the hidden Google slot');
     // a failed sign-in: same error and the own-server hint (the server is unreachable here, so use the message path directly)
     await ctx.close();
-    assert(!fs.existsSync(__dirname + '/../js/household.js') && !fs.existsSync(__dirname + '/../js/householdConfig.js'), 'E6 the ToozBudgeting household files are gone');
+    assert(!fs.existsSync(__dirname + '/../js/householdConfig.js') && !/Tooz|budget/i.test(fs.existsSync(__dirname + '/../js/household.js') ? fs.readFileSync(__dirname + '/../js/household.js', 'utf8') : ''), 'E6 the ToozBudgeting household files are gone (js/household.js is the #149 households module now)');
     const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-    assert(!/household/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /secUpdate\.js/.test(sw) && /deviceLink\.js/.test(sw) && /acctUi\.js/.test(sw) && /1\.37\.0/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js too), version 1.37.0, acctUi.js, secUpdate.js, deviceLink.js');
+    assert(!/householdConfig|tooz/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /secUpdate\.js/.test(sw) && /deviceLink\.js/.test(sw) && /acctUi\.js/.test(sw) && /1\.37\.0/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js too), version 1.37.0, acctUi.js, secUpdate.js, deviceLink.js');
   }
   {
     // nudge: browser automation skips it unless dailyTracker:nudgeTest is set

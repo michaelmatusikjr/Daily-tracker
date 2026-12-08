@@ -8,7 +8,7 @@ import { isSignedIn, signOut, checkRemove } from './sync.js';
 import { disablePush } from './push.js';
 import { freezeStorage } from './store.js';
 
-const DBS = ['dailyTracker-files', 'dailyTracker-sync', 'dailyTracker-push'];
+const DBS = ['dailyTracker-files', 'dailyTracker-sync', 'dailyTracker-push', 'dailyTracker-household'];
 const MARKER = 'dailyTracker:erasing';
 const PUSH_KEY = 'dailyTracker:push';
 

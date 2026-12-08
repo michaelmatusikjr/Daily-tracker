@@ -82,13 +82,28 @@ export function photoNote() {
 // ---------- the pass ----------
 class Stop extends Error {}
 let chain = Promise.resolve(), queued = null, timer = null, stopped = false, ctl = null;
-const fidCache = { keys: null, map: new Map() };
+let fidCache = new WeakMap(); // keys → Map "<pid>/<id>" → fid
 async function fidOf(keys, pid, id) {
-  if (fidCache.keys !== keys) { fidCache.keys = keys; fidCache.map = new Map(); }
+  let m = fidCache.get(keys);
+  if (!m) { m = new Map(); fidCache.set(keys, m); }
   const k = `${pid}/${id}`;
-  let f = fidCache.map.get(k);
-  if (!f) { f = await C.fileIdOf(keys.macKey, pid, id); fidCache.map.set(k, f); }
+  let f = m.get(k);
+  if (!f) { f = await C.fileIdOf(keys.macKey, pid, id); m.set(k, f); }
   return f;
+}
+// Epochs (SYNC.md › Households › Re-encryption): a photo's file is under the fid of the epoch it was uploaded in and is never
+// re-encrypted. A photo is looked for under each epoch this device holds (newest first); new uploads use the current one.
+// An account that never had a rotation has only epoch 0 (its own keys): exactly one candidate, as before.
+const epochList = (fc) => (Array.isArray(fc.epochs) && fc.epochs.length ? fc.epochs : [{ e: 0, keys: fc.keys }]);
+async function candidatesOf(fc, pid, id) {
+  const out = [];
+  for (const x of epochList(fc)) out.push({ e: x.e, keys: x.keys, fid: await fidOf(x.keys, pid, id) });
+  return out;
+}
+/** r.fid / r.e / r.ek: the candidate the account has (newest epoch first), else the newest one (for an upload). */
+function pickFid(r, st) {
+  const c = r.cands.find((x) => st.have[x.fid]) || r.cands[0];
+  r.fid = c.fid; r.e = c.e; r.ek = c.keys;
 }
 const due = (st, fid, now) => !st.tries[fid] || !(st.tries[fid][1] > now);
 function fail(st, fid, why, now, wait = null) {
@@ -150,7 +165,7 @@ async function pass(opts) {
     let local;
     try { local = await fileIds(); } catch { return false; } // photo storage unavailable here
     alive();
-    for (const r of refs) r.fid = await fidOf(fc.keys, r.pid, r.id);
+    for (const r of refs) { r.cands = await candidatesOf(fc, r.pid, r.id); pickFid(r, st); }
     alive();
     let now = Date.now();
     let offline = false;
@@ -163,12 +178,15 @@ async function pass(opts) {
     // changed, and always before "Remove from this device" – the server may have lost the file, and
     // this device is then the one to upload it again.
     // Referenced again: its "unreferenced since" clock stops (a later delete starts a fresh 7 days).
-    for (const r of refs) { st.seen[r.fid] = 1; delete st.unref[r.fid]; }
+    for (const r of refs) for (const c of r.cands) { st.seen[c.fid] = 1; delete st.unref[c.fid]; }
     const stale = (r) => { const c = st.chk[r.fid]; return opts.uploadOnly || !c || now - c[0] >= RECHECK || c[1] !== r.rec; };
-    const recOf = new Map(refs.map((r) => [r.fid, r.rec]));
-    const ask = [...new Set(refs.filter((r) => local.has(r.id)
+    const recOf = new Map(refs.flatMap((r) => r.cands.map((c) => [c.fid, r.rec])));
+    // Not known to be in the account: every candidate is asked about (one per epoch this device holds).
+    const asking = refs.filter((r) => local.has(r.id)
       ? r.uploaded && (!st.have[r.fid] || stale(r))
-      : !st.have[r.fid] && due(st, r.fid, now)).map((r) => r.fid))];
+      : !st.have[r.fid] && due(st, r.fid, now));
+    const ask = [...new Set(asking.flatMap((r) => (st.have[r.fid] ? [r.fid] : r.cands.map((c) => c.fid))))];
+    const answered = new Set();
     for (let i = 0; i < ask.length && !offline; i += CHECK_BATCH) {
       const part = ask.slice(i, i + CHECK_BATCH);
       try {
@@ -178,11 +196,14 @@ async function pass(opts) {
         for (const f of part) {
           const rec = recOf.get(f) ?? '';
           if (have.has(f)) { st.have[f] = 1; st.chk[f] = [now, rec]; if (st.tries[f]?.[2] === 'gone') delete st.tries[f]; } else { delete st.have[f]; delete st.chk[f]; }
+          answered.add(f);
         }
-        // Missing from the account and from this device: look again later (another device may upload it).
-        const asked = new Set(part);
-        for (const r of refs) if (asked.has(r.fid) && !have.has(r.fid) && !local.has(r.id) && due(st, r.fid, now)) fail(st, r.fid, 'gone', now);
       } catch (e) { stopOn(e); offline = true; }
+    }
+    if (answered.size) {
+      for (const r of refs) pickFid(r, st);
+      // Missing from the account (under every epoch asked) and from this device: look again later (another device may upload it).
+      for (const r of asking) if (r.cands.every((c) => answered.has(c.fid)) && !st.have[r.fid] && !local.has(r.id) && due(st, r.fid, now)) fail(st, r.fid, 'gone', now);
     }
 
     // 2. Uploads: photos on this device whose task record is in the account, the server lacking them.
@@ -199,6 +220,7 @@ async function pass(opts) {
         stopOn(e);
         now = Date.now();
         if (e?.code === 'nofile') continue;
+        if (e?.code === 'nokeys') { fail(st, r.fid, 'net', now); continue; } // the current epoch's keys haven't arrived yet
         // Uploads paused until the Security update / Choose a password is done: try again later, downloads go on.
         if (e?.status === 403 && (e.code === 'SECURITY_UPDATE_REQUIRED' || e.code === 'PASSWORD_REQUIRED')) break;
         if (e?.code === 'large') { fail(st, r.fid, 'large', now, LARGE_RETRY); continue; }
@@ -318,11 +340,12 @@ async function uploadOne(r, fc, call, alive) {
   if (!rec?.blob) throw codeErr('nofile');
   const bytes = await payloadOf(rec);
   if (Math.ceil((bytes.length + 28) / 3) * 4 > FILE_MAX_CHARS) throw codeErr('large');
-  const ct = await C.encryptFile(fc.keys.encKey, r.fid, bytes);
+  // Uploads go under the account keyring's current epoch only (its fid and keys); without them yet: tried again later.
+  if (r.e !== (fc.cur || 0)) throw codeErr('nokeys');
+  const ct = await C.encryptFile(r.ek.encKey, r.fid, bytes);
   const text = C.b64u(ct);
   alive();
-  // epoch 0: photos use the account's own keys (fileIdOf / encryptFile with keys.macKey / encKey). Later epochs: stage 2.
-  const start = await call('POST', '/api/files/upload', { fid: r.fid, size: text.length, epoch: 0 });
+  const start = await call('POST', '/api/files/upload', { fid: r.fid, size: text.length, epoch: r.e });
   alive();
   if (start.have === true) return;
   const size = Number(start.chunkChars);
@@ -353,7 +376,7 @@ async function downloadOne(r, fc, call, alive) {
   if (text.length !== size) throw bad();
   let bytes;
   try { bytes = C.unb64u(text); } catch { throw bad(); }
-  const pt = await C.decryptFile(fc.keys.encKey, r.fid, bytes);
+  const pt = await C.decryptFile(r.ek.encKey, r.fid, bytes);
   if (!pt) throw bad();
   const p = parsePayload(pt);
   if (!p) throw bad();
@@ -370,12 +393,12 @@ async function downloadOne(r, fc, call, alive) {
 
 // ---------- clean-up in the account ----------
 /** fids every profile on this device refers to (synced or not), or null when one can't be read. */
-async function referencedHere(keys) {
+async function referencedHere(fc) {
   const out = new Set();
   for (const p of getProfiles()) {
     const st = readProfileState(p.id);
     if (!st) return null;
-    for (const t of st.tasks || []) for (const a of t.attachments || []) out.add(await fidOf(keys, p.id, a.id));
+    for (const t of st.tasks || []) for (const a of t.attachments || []) for (const c of await candidatesOf(fc, p.id, a.id)) out.add(c.fid);
   }
   return out;
 }
@@ -393,7 +416,7 @@ async function collect(fc, st, call, alive) {
     after = files[files.length - 1].fid;
     if (!FID_RE.test(after)) break;
   }
-  const refs = await referencedHere(fc.keys);
+  const refs = await referencedHere(fc);
   alive();
   if (!refs || !(await S.gcReady())) return;
   alive();
@@ -414,7 +437,7 @@ async function collect(fc, st, call, alive) {
   st.gcAt = now;
   if (!doomed.length) return;
   // Last look right before deleting: an edit, Undo or pull may have landed during the awaits above.
-  const again = await referencedHere(fc.keys);
+  const again = await referencedHere(fc);
   alive();
   if (!again || !(await S.gcReady())) return;
   alive();
@@ -452,9 +475,9 @@ export async function unsyncedPhotos() {
   if (!mine.length) return out;
   out.seen = [...new Set(mine.map((r) => r.id))];
   if (!fc) { out.pending = out.seen.length; out.ids = out.seen.slice(); return out; }
-  for (const r of mine) r.fid = await fidOf(fc.keys, r.pid, r.id);
+  for (const r of mine) { r.cands = await candidatesOf(fc, r.pid, r.id); r.fid = r.cands[0].fid; }
   const st = await loadState(fc.accountId);
-  const fids = [...new Set(mine.map((r) => r.fid))];
+  const fids = [...new Set(mine.flatMap((r) => r.cands.map((c) => c.fid)))];
   const have = new Set();
   try {
     for (let i = 0; i < fids.length; i += CHECK_BATCH) {
@@ -463,7 +486,9 @@ export async function unsyncedPhotos() {
       for (const f of Array.isArray(res.have) ? res.have : []) have.add(f);
     }
   } catch { out.pending = out.seen.length; out.ids = out.seen.slice(); return out; }
-  for (const f of fids) {
+  // A photo is in the account when any epoch's file of it is.
+  for (const r of mine) if (r.cands.some((c) => have.has(c.fid))) have.add(r.fid);
+  for (const f of [...new Set(mine.map((r) => r.fid))]) {
     if (have.has(f)) continue;
     const why = st.tries[f]?.[2];
     if (why === 'large') out.tooLarge++; else if (why === 'full') out.full++; else out.pending++;
