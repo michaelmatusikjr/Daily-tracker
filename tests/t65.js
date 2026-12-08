@@ -191,7 +191,7 @@ await (async () => {
         exported: Object.keys(S.exportPayload().profiles[0].data),
       };
     }, TODAY);
-    assert(r.oldV === 20 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
+    assert(r.oldV === 21 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
     assert(r.journal['2026-11-10'].note === 'kept' && r.journal['2026-11-10'].mood === undefined && !r.journal['2026-11-11'], 'G2 old journal entries load (note kept, mood dropped; a mood-only entry has nothing left)');
     assert(r.habits.b.plan === 'chronological' && r.habits.b.mode === 'plan' && !r.habits.c && !r.habits.d && r.habits.e.mode === 'any' && !r.habits.f, 'G3 import keeps a valid plan; an unknown plan or bad date makes a plain habit; a bad mode becomes “any”: ' + JSON.stringify(r.habits));
     assert(JSON.stringify(r.bible) === JSON.stringify({ b: { 1: [TODAY, TODAY, TODAY] } }) && JSON.stringify(r.runs) === JSON.stringify({ c: { r0: { 1: { legacy: [TODAY] } } } }), 'G4 progress validated (bad days, bad values, unknown habits dropped; kept for a habit whose plan was invalid): ' + JSON.stringify(r.bible));
@@ -393,7 +393,7 @@ await (async () => {
     const { ctx, p } = await open(browser, { data: base({ habits: [bib({ plan: 'days90', start: '2026-08-21', mode: 'any' }), habit('h2', 'Water')] }), expandMc: true });
     await seedTicks(p, { plan: 'days90', from: 1, to: 89, date: "D.addDays('2026-08-21', n - 1)" });
     let s = await stored(p);
-    assert(s.version === 20 && s.habits[0].bible.run === 'r0' && Object.keys(s.bible.hb).length === 89, 'A1 schema 12 data migrates: the plan becomes run r0 with its ticks: ' + s.version + JSON.stringify(s.habits[0].bible));
+    assert(s.version === 21 && s.habits[0].bible.run === 'r0' && Object.keys(s.bible.hb).length === 89, 'A1 schema 12 data migrates: the plan becomes run r0 with its ticks: ' + s.version + JSON.stringify(s.habits[0].bible));
     const logs0 = JSON.stringify(s.logs.hb);
     await row(p).locator('.bible-btn').click(); await p.waitForTimeout(450);
     const n = await p.locator('.sheet.bible-plan .bible-reading').count();
@@ -540,7 +540,7 @@ await (async () => {
     data.version = 12;
     const { ctx, p } = await open(browser, { data });
     let s = await stored(p);
-    assert(s.version === 20 && s.habits[0].bible.run === 'r0' && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: ['2026-11-02', null, null] }), 'E1 a plan habit keeps its ticks as run r0');
+    assert(s.version === 21 && s.habits[0].bible.run === 'r0' && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: ['2026-11-02', null, null] }), 'E1 a plan habit keeps its ticks as run r0');
     assert(!s.bible.hn && JSON.stringify(s.bibleRuns.hn.r0) === JSON.stringify({ 3: ['2026-11-03'], 4: { legacy: ['2026-11-04'] } }) && JSON.stringify(s.habits[1].bibleHistory) === JSON.stringify([{ run: 'r0', plan: null, start: '2026-11-03', mode: 'any', end: '2026-11-04', finished: false }]), 'E2 a plan-less habit’s leftover ticks become an ended run listed as an earlier plan (not loose ticks): ' + JSON.stringify([s.bibleRuns, s.habits[1].bibleHistory]));
     await go(p, '#habit/hn'); await p.click('#bible-add-plan'); await p.waitForTimeout(450);
     const past = await p.textContent('.sheet.bible-setup .bible-past');

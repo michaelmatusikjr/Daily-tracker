@@ -89,6 +89,7 @@ const SHELL = [
   './js/combine.js',
   './js/combineUi.js',
   './js/views/familyRows.js',
+  './js/householdTab.js',
   './js/fileSync.js',
   './js/account.js',
   './js/acctUi.js',

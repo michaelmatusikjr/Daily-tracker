@@ -19,7 +19,8 @@ import { openTaskView } from '../taskView.js';
 import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, addMonths, monthStart } from '../monthGrid.js';
 import { dayEntries } from '../family.js';
-import { familyRow, familyGroup } from './familyRows.js';
+import { familyRow } from './familyRows.js';
+import { tabSwitch, currentTab, householdView } from '../householdTab.js';
 import { combineCard } from '../combineUi.js';
 
 /** One habit row (check/count control, long-press menu). `timed`: shows its "by" time in a rail like timed tasks. */
@@ -243,6 +244,14 @@ export function renderToday() {
   if (ctx.ui.calOpen) fillCal();
   applyCal();
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
+  // Households (stage 4a): `Mine | Household`, only while the account is in a household. The Household tab is its own page.
+  const sw = tabSwitch();
+  if (sw) root.append(h('div.hh-switch-wrap', sw));
+  if (currentTab() === 'household') {
+    root.append(householdView(k));
+    onSwipe(root, { left: () => ctx.setDate(addDays(k, 1)), right: () => ctx.setDate(addDays(k, -1)) });
+    return root;
+  }
   const tip = settingsTip();
   if (tip) root.append(tip);
   const comb = isToday && getState().settings.onboarded ? combineCard() : null; // #151: the one-time "Combine your profiles" card
@@ -282,7 +291,7 @@ export function renderToday() {
   const missedHabits = dueHabits.filter((hb) => isHabitMissed(st, hb, k));
 
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
-  // Family items (households stage 3): assigned to me → in the lists below (Family tag); owners also get a "Family" group at the bottom.
+  // Family items (households stage 3): assigned to me → in the lists below (Family tag). The rest are in the Household tab (stage 4a).
   const fam = dayEntries(k);
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
   const famTimed = fam.mine.filter((e) => famTime(e));
@@ -296,7 +305,7 @@ export function renderToday() {
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
   const doneTasks = dayTasks.filter((t) => isTaskDone(t, k));
   const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)));
-  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !fam.group.length) {
+  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length) {
     root.append(h('section.card', emptyState(isToday ? '🌤️' : '🗓️', 'Nothing scheduled',
       'Tap + and type something like “Gym 6pm” or “Call mom tomorrow 14:30”.',
       h('button.btn.primary', { type: 'button', onclick: () => openQuickAdd() }, icon('plus', { size: 18 }), 'Add a task'))));
@@ -364,9 +373,6 @@ export function renderToday() {
 
   // ---- Future tasks (today's view only) ----
   if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
-
-  // ---- Family (owners): items assigned only to other people ----
-  if (fam.group.length) root.append(h('section.section.family-section', { 'aria-label': 'Family' }, sectionHead('Family', h('span.muted.small', String(fam.group.length)), 'user'), familyGroup(fam.group)));
 
   // ---- Journal entry (added from +; read-only here) ----
   const jc = journalEntryCard(k);

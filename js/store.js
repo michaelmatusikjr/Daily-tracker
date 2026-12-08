@@ -6,7 +6,7 @@ import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '1.40.0';
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -260,6 +260,9 @@ const migrations = {
   // 19 → 20 (#151 one profile per account): habits may carry `category`, journal notes may be up to 25 000 characters, a profile's
   // meta record may be a merge marker. Nothing to convert; the bump makes older apps (which would drop or cut these) pause.
   19: (data) => data,
+  // 20 → 21 (households stage 4a): nothing in a profile changes; the number makes older apps pause on the new account-private
+  // records `acct/hh/show` and `acct/hh/hidden` (the Household tab's choices), which carry sv 21.
+  20: (data) => data,
 };
 export const JOURNAL_MAX = 25000; // what the journal form lets you type
 /** What a stored note may hold: combined profiles' notes are put together and never cut (#151 L1). */

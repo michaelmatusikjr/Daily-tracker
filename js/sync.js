@@ -42,6 +42,10 @@ export const DEVICE_ONLY_SETTINGS = new Set(['notifications', 'onboarded']);
 export const ACCT_REGISTER_KEY = 'acct/registerKey';
 // Households: the public keys this account's devices verified (an account-private record, js/household.js).
 export const ACCT_HH_TRUST = 'acct/hh/trust';
+// Household tab choices (stage 4a; account-private): who is shown, and which items are hidden from the Household tab.
+export const ACCT_HH_SHOW = 'acct/hh/show';
+export const ACCT_HH_HIDDEN = 'acct/hh/hidden';
+const HH_PREFS = { show: ACCT_HH_SHOW, hidden: ACCT_HH_HIDDEN };
 // One profile per account (#151): a combine in progress on one of this account's devices (account-private).
 export const ACCT_COMBINE = 'acct/combine';
 
@@ -673,6 +677,7 @@ async function runCycle(my, token, keys, dev) {
     reassertPassed(incoming, shadows, res, dev);
     applyAcct(incoming);
     applyHhTrust(incoming);
+    applyHhPrefs(incoming);
     if (incoming.combine) patchState({ combineSeen: incoming.combine });
     // Records that couldn't be read or validated: what they refer to (e.g. photos) is unknown, so
     // photo clean-up in the account waits until a full pull reads everything (SYNC.md › Phase 2).
@@ -983,6 +988,15 @@ async function decryptAll(my, token, keys, records, full) {
         if (!out.hhTrust || newer(rec.t, rec.dev, out.hhTrust.t, out.hhTrust.dev)) out.hhTrust = { v, t: rec.t, dev: rec.dev };
         continue;
       }
+      if (rec.k === ACCT_HH_SHOW || rec.k === ACCT_HH_HIDDEN) {
+        // Household tab choices (stage 4a): an array or null, latest edit wins.
+        const v = rec.v === undefined ? null : rec.v;
+        if (v !== null && !Array.isArray(v)) { skipped++; continue; }
+        const name = rec.k === ACCT_HH_SHOW ? 'show' : 'hidden';
+        out.hhPrefs = out.hhPrefs || {};
+        if (!out.hhPrefs[name] || newer(rec.t, rec.dev, out.hhPrefs[name].t, out.hhPrefs[name].dev)) out.hhPrefs[name] = { v, t: rec.t, dev: rec.dev };
+        continue;
+      }
       if (rec.k === ACCT_COMBINE) {
         // A combine in progress on another device (#151): the Combine sheet waits for it.
         const v = rec.v === undefined ? null : rec.v;
@@ -1165,6 +1179,36 @@ function applyHhTrust(incoming) {
   if (cur && !newer(r.t, r.dev, cur.t, cur.dev)) return;
   const out = s.hhTrustOut && !newer(r.t, r.dev, s.hhTrustOut.t, s.hhTrustOut.dev) ? s.hhTrustOut : null;
   patchState({ hhTrust: { v: r.v, t: r.t, dev: r.dev }, hhTrustOut: out });
+}
+/** The Household tab choices (private, acct/hh/show and acct/hh/hidden): `hhPrefs[name]` = { v, t, dev }, latest edit wins; an own edit not pushed yet (`hhPrefsOut[name]`) older than what arrived is dropped. */
+function applyHhPrefs(incoming) {
+  const r = incoming.hhPrefs;
+  if (!r) return;
+  for (const name of Object.keys(HH_PREFS)) {
+    const x = r[name];
+    if (!x) continue;
+    const s = readState();
+    const cur = (s.hhPrefs || {})[name];
+    if (cur && !newer(x.t, x.dev, cur.t, cur.dev)) continue;
+    const outs = { ...(s.hhPrefsOut || {}) };
+    if (outs[name] && newer(x.t, x.dev, outs[name].t, outs[name].dev)) delete outs[name];
+    patchState({ hhPrefs: { ...(s.hhPrefs || {}), [name]: { v: x.v, t: x.t, dev: x.dev } }, hhPrefsOut: outs });
+  }
+}
+/** The Household tab choices: { show: [{aid,pid}] | null, hidden: [ref] | null } (null = never set). */
+export function getHhPrefs() {
+  const p = readState().hhPrefs || {};
+  return { show: Array.isArray(p.show?.v) ? p.show.v : null, hidden: Array.isArray(p.hidden?.v) ? p.hidden.v : null };
+}
+/** Edit one choice on this device (name 'show' | 'hidden'; v an array, or null to clear): pushed as a private record by the next cycle. */
+export function setHhPref(name, v) {
+  if (!HH_PREFS[name]) return null;
+  const s = readState();
+  const prevT = Math.max(s.hhPrefs?.[name]?.t || 0, s.hhPrefsOut?.[name]?.t || 0);
+  const rec = { v, t: nextT([null, prevT]), dev: deviceId() };
+  patchState({ hhPrefs: { ...(s.hhPrefs || {}), [name]: rec }, hhPrefsOut: { ...(s.hhPrefsOut || {}), [name]: rec } });
+  scheduleSync();
+  return rec;
 }
 /** Household trust record edit on this device (js/household.js): pushed as a private record by the next cycle. */
 export function setHhTrust(v) {
@@ -1626,6 +1670,10 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   if (hhServer && keys.pEnc && s.hhTrustOut && typeof s.hhTrustOut.t === 'number') {
     acctItems.push({ acct: true, priv: true, trust: true, k: ACCT_HH_TRUST, v: s.hhTrustOut.v, t: s.hhTrustOut.t, dev: s.hhTrustOut.dev });
   }
+  for (const [name, key] of Object.entries(HH_PREFS)) {
+    const o = (s.hhPrefsOut || {})[name];
+    if (hhServer && keys.pEnc && o && typeof o.t === 'number') acctItems.push({ acct: true, priv: true, pref: name, k: key, v: o.v, t: o.t, dev: o.dev });
+  }
   // #151: the combine intent (account-private), then the merge markers: only once no combined profile has anything pending (1)
   // left (its copies go up first), all of this account's markers in one push; and the repairs of void markers.
   if (hhServer && keys.pEnc && s.combineIntentOut && typeof s.combineIntentOut.t === 'number') {
@@ -1689,7 +1737,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
     }
     retried.add(i);
     const t = Math.round(serverNow());
-    if (b.legacyTomb || b.trust || b.intent || b.marker || b.repair) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
+    if (b.legacyTomb || b.trust || b.pref || b.intent || b.marker || b.repair) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
     if (b.acct) {
       const m = registerKeyMeta();
       if (m.key !== b.v || m.t !== b.t) { removeIt(); return; } // changed meanwhile
@@ -1725,6 +1773,7 @@ async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
       // A legacy tombstone accepted or stale: done either way (a newer legacy write comes back with the next pull).
       if (b.legacyTomb) { patchState((x) => (Array.isArray(x.legacyRk) && x.legacyRk[0] < b.t ? { legacyRk: null } : {})); continue; }
       if (b.trust) { patchState((x) => (x.hhTrustOut && x.hhTrustOut.t === b.t && x.hhTrustOut.dev === b.dev ? { hhTrustOut: null } : {})); continue; }
+      if (b.pref) { patchState((x) => { const o = { ...(x.hhPrefsOut || {}) }; if (o[b.pref] && o[b.pref].t === b.t && o[b.pref].dev === b.dev) delete o[b.pref]; return { hhPrefsOut: o }; }); continue; }
       if (b.intent) { patchState((x) => (x.combineIntentOut && x.combineIntentOut.t === b.t ? { combineIntentOut: null } : {})); continue; }
       if (b.repair) { patchState((x) => { const r = { ...(x.metaRepair || {}) }; if (r[b.pid]?.t === b.t) delete r[b.pid]; return { metaRepair: r }; }); continue; }
       if (b.marker) { markerAccepted(b); continue; }
@@ -2267,7 +2316,7 @@ function startSession(r, username, { created = false, via = null } = {}) {
     sessionAt: Date.now(), // a session < 15 min old counts as a proof for confirm-type changes (with keyAuth)
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null, // what can unlock a locked sign-in (see unlock)
     invited: !!r.invited, // made with an invite code: never uploads nor applies the owner's register key
-    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhGone: null, hhCompact: null }),
+    ...(same ? {} : { synced: [], cursor: 0, full: true, privPulled: null, fresh: {}, merge: {}, deletes: {}, waitReadable: {}, lastOk: null, pulled: created, known: {}, refusedDeletes: {}, cantSync: null, resumed: {}, rk: null, rkp: null, legacyRk: null, skipped: false, behind: false, hh: null, spaces: null, hhTrust: null, hhTrustOut: null, hhPrefs: null, hhPrefsOut: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhGone: null, hhCompact: null }),
   });
   unlockedBy = null;
   epoch++;

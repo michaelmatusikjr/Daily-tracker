@@ -2495,3 +2495,21 @@ body.aw-open { overflow: hidden; }
 .combine-veil { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: var(--bg, #fff); font-size: 16px; }
 .cat-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted, #667); }
 .cat-tag .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+/* Household tab (households stage 4a): the Mine | Household switch and the combined schedule */
+.hh-switch-wrap { margin: var(--s2) 0 var(--s3); }
+.hh-switch-wrap .segmented button { flex: 1; min-height: 38px; }
+.hh-tools { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; margin: 0 0 var(--s3); }
+.hh-tools .link-btn { display: inline-flex; align-items: center; gap: 6px; }
+.hh-list .hh-row { gap: var(--s3); }
+.hh-who { display: inline-flex; align-items: center; flex: none; }
+.hh-who > * + * { margin-left: -8px; }
+.hh-name { font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+.hh-status { flex: none; font-size: 12px; font-weight: 650; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: var(--surface-2); color: var(--text-3); }
+.hh-status.done { background: color-mix(in srgb, var(--success, #16a34a) 16%, transparent); color: color-mix(in srgb, var(--success, #16a34a) 75%, var(--text)); }
+.hh-status.pastdue { background: color-mix(in srgb, var(--warn, #d97706) 18%, transparent); color: color-mix(in srgb, var(--warn, #d97706) 80%, var(--text)); }
+.hh-row.is-hidden { opacity: .6; }
+.hh-choose { display: flex; flex-direction: column; gap: var(--s2); }
+.hh-choose-row { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }
+.hh-choose-row input { width: 22px; height: 22px; flex: none; }
+.hh-choose-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

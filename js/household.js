@@ -886,6 +886,38 @@ export function getOpenProfile() {
   return { ...ex, person: m ? shownName(m) : null, personFull: m ? withHandle(m) : null };
 }
 
+// ---------- the Household tab (stage 4a; js/householdTab.js) ----------
+/** Every other account's profile this device holds (owners only; members hold none): [{ aid, pid, name, avatar, data }]. */
+export async function tabProfiles() {
+  const out = [];
+  for (const [, p] of await hall('profiles').catch(() => [])) if (p?.aid && p.pid && p.data && p.meta) out.push({ aid: p.aid, pid: p.pid, name: p.meta.name || '', avatar: p.meta.avatar || null, data: p.data });
+  return out;
+}
+/**
+ * Change another person's profile without opening it (owners): fn(data) edits a copy; the changed task / habit / log records
+ * (the owner-writable kinds only) go through the same pending-edit path as an open profile (persistEdits). → true when stored.
+ */
+export async function editProfileData(aid, pid, fn) {
+  if (I().readState().hh?.role !== 'owner' || getExternal()?.aid === aid && getExternal()?.pid === pid) return false;
+  const rec = await hget('profiles', `${aid}/${pid}`).catch(() => null);
+  if (!rec?.data || !rec.meta) return false;
+  const before = JSON.parse(JSON.stringify(rec.data));
+  const after = JSON.parse(JSON.stringify(rec.data));
+  fn(after);
+  const a = S.flatten(pid, rec.meta, before), b = S.flatten(pid, rec.meta, after);
+  const edits = [];
+  for (const [k, v] of b) if (I().ownerWritable(k) && hashOf(a.get(k)) !== hashOf(v)) edits.push({ k, v: JSON.parse(JSON.stringify(v)) });
+  for (const k of a.keys()) if (I().ownerWritable(k) && !b.has(k)) edits.push({ k, v: null });
+  if (!edits.length) return false;
+  await persistEdits(aid, pid, edits);
+  if (I().readState().token) S.scheduleSync();
+  return true;
+}
+/** The Household tab's choices (account-private records `acct/hh/show`, `acct/hh/hidden`; latest edit wins): { show: [{aid,pid}] | null, hidden: [ref] | null }. */
+export const tabPrefs = () => S.getHhPrefs();
+/** Change one choice ('show' | 'hidden'); v = an array (or null for "never set"). Synced to this account's other devices. */
+export const setTabPref = (name, v) => S.setHhPref(name, v);
+
 // ---------- syncing one space ----------
 /**
  * Pull space `desc` ({ id, kind: 'acct' | 'items' | 'owners', keyring, aid? }), merge, (account spaces) rebuild changed

@@ -72,9 +72,3 @@ export function familyRow(e, { timed = false } = {}) {
   attachMenu(row, () => familyMenu(e), main);
   return row;
 }
-/** The owners' "Family" group: items assigned only to other people (until the Household tab). */
-export function familyGroup(entries) {
-  const list = h('ul.tasks.family-list');
-  for (const e of entries) list.append(familyRow(e));
-  return list;
-}

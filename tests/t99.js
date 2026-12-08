@@ -57,6 +57,9 @@ const dlg = (p) => p.locator('.sheet-root.open .sheet').last().textContent().the
 const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open button:text-is("${label}")`).last(); await b.waitFor({ timeout: 8000 }); await b.click(); await p.waitForTimeout(250); };
 const waitDlg = (p, re) => waitFor(async () => re.test(await dlg(p)), 10000);
 const toastText = (p) => text(p, '#toasts');
+/** Stage 4a: items assigned to others live in the Household tab (was Today's "Family" group). */
+const tabTo = async (p, t) => { await p.evaluate(async (v) => { localStorage.setItem('dailyTracker:todayTab', v); (await import('./js/ctx.js')).ctx.rerender(); }, t); await p.waitForTimeout(500); };
+const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText: title });
 
 (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
@@ -161,15 +164,20 @@ const toastText = (p) => text(p, '#toasts');
   const mOwnRows = (await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND writer IS NULL').bind(mid).first()).n;
   assert(mOwnRows >= 3, 'B9 the tick is a record in M\'s own account (writer null)');
   await go(O.p, '#today');
-  assert(await waitFor(async () => (await O.p.locator('.family-section li.family-row.done', { hasText: 'Take out trash' }).count()) === 1), 'B10 O sees it in the Family group, done');
-  assert(await O.p.locator('.family-section .family-who').count() >= 1, 'B11 the group row shows who it is for (avatar)');
+  await tabTo(O.p, 'household');
+  assert(await waitFor(async () => (await hhRow(O.p, 'Take out trash').filter({ has: O.p.locator('.hh-status.done') }).count()) === 1), 'B10 O sees it in the Household tab, done');
+  assert(await O.p.locator('li.hh-row[data-kind="family"] .hh-who').count() >= 1, 'B11 the row shows who it is for (avatar)');
+  await tabTo(O.p, 'mine');
+  assert(await O.p.locator('.family-section').count() === 0, 'B11b Mine has no Family group any more');
   // The person card shows too.
   const oFam = await H(O.p, `const e = F.dayEntries((await import('./js/dates.js')).todayKey()); return { group: e.group.map((x) => x.item.title + ':' + x.mode + ':' + x.done), mine: e.mine.map((x) => x.item.title) };`);
   assert(oFam.group.includes('Take out trash:only:true'), 'B12 the entry is "only", done: ' + JSON.stringify(oFam));
   // Untick (back to not done) by M.
   await M.p.locator('li.family-row', { hasText: 'Take out trash' }).locator('button.habit-check').click();
   await syncAll(M.p, O.p);
-  assert(await waitFor(async () => (await O.p.locator('.family-section li.family-row.done').count()) === 0), 'B13 unticking reaches O');
+  await tabTo(O.p, 'household');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-kind="family"].done').count()) === 0), 'B13 unticking reaches O');
+  await tabTo(O.p, 'mine');
   await M.p.locator('li.family-row', { hasText: 'Take out trash' }).locator('button.habit-check').click(); // done again for later
   await syncAll(M.p, O.p);
 
@@ -180,7 +188,9 @@ const toastText = (p) => text(p, '#toasts');
   assert(await count(hh.items_space) === itemsBefore + 1, 'C1 Anyone: one record in the items space (anyone can read it with the household key)');
   await go(M.p, '#today'); await go(P.p, '#today');
   assert(await waitFor(async () => /Feed the dog/.test(await text(M.p)) && /Feed the dog/.test(await text(P.p))), 'C2 M and P both see it');
-  assert(await O.p.locator('.family-section li.family-row', { hasText: 'Feed the dog' }).count() === 1 || await waitFor(async () => (await O.p.locator('.family-section li.family-row', { hasText: 'Feed the dog' }).count()) === 1), 'C3 O (not assigned) sees it in the Family group');
+  await tabTo(O.p, 'household');
+  assert(await waitFor(async () => (await hhRow(O.p, 'Feed the dog').count()) === 1), 'C3 O (not assigned) sees it in the Household tab');
+  await tabTo(O.p, 'mine');
   await M.p.locator('li.family-row', { hasText: 'Feed the dog' }).locator('button.habit-check').click();
   await syncAll(M.p, P.p, O.p);
   assert(await waitFor(async () => (await P.p.locator('li.family-row.done', { hasText: 'Feed the dog' }).count()) === 1), 'C4 one check by M completes it for P too');
@@ -193,7 +203,7 @@ const toastText = (p) => text(p, '#toasts');
   await syncAll(O.p, M.p, P.p);
   await go(O.p, '#today'); await go(M.p, '#today');
   assert(await waitFor(async () => (await O.p.locator('li.family-row', { hasText: 'Brush teeth' }).count()) === 1 && (await M.p.locator('li.family-row', { hasText: 'Brush teeth' }).count()) === 1), 'D1 both see it in their normal list');
-  assert(await O.p.locator('.family-section li.family-row', { hasText: 'Brush teeth' }).count() === 0, 'D2 it is not in O\'s Family group (O is assigned)');
+  assert(await O.p.locator('.family-section').count() === 0 && await O.p.locator('li.family-row', { hasText: 'Brush teeth' }).count() === 1, 'D2 it stays in O\'s Mine list (O is assigned)');
   const eid = await H(O.p, `const k = (await import('./js/dates.js')).todayKey(); return F.dayEntries(k).mine.find((x) => x.item.title === 'Brush teeth').id;`);
   await M.p.locator('li.family-row', { hasText: 'Brush teeth' }).locator('button.habit-check').click();
   await syncAll(M.p, O.p, P.p);
@@ -235,7 +245,9 @@ const toastText = (p) => text(p, '#toasts');
 
   // ===== Editing a family item (owner), moving between people =====
   await go(O.p, '#today');
-  await O.p.locator('.family-section li.family-row', { hasText: 'Take out trash' }).locator('button.task-main').click();
+  await tabTo(O.p, 'household');
+  await O.p.locator('li.hh-row[data-kind="family"]', { hasText: 'Take out trash' }).locator('button.task-main').click();
+  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Edit' }).click();
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   const ed = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row input')].filter((i) => i.checked).map((i) => i.dataset.aid));
   assert(ed.length === 1 && ed[0] === mid, 'F1 editing shows the current assignment (M only)');
@@ -243,6 +255,7 @@ const toastText = (p) => text(p, '#toasts');
   await O.p.click(`.sheet-root.open input[data-aid="${pid_}"]`);
   await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`); // now only P
   await clickDlg(O.p, 'Save');
+  await tabTo(O.p, 'mine');
   await syncAll(O.p, M.p, P.p);
   assert(await waitFor(async () => (await P.p.locator('li.family-row', { hasText: 'Take out trash' }).count()) === 1), 'F2 re-assigned to P: P sees it');
   await go(M.p, '#today');
@@ -363,7 +376,7 @@ const toastText = (p) => text(p, '#toasts');
     const r = await S.hhInternals.authed('GET', '/api/sync/pull?space=' + st.hh.spaces.items + '&since=0&epochs=1');
     const out = []; for (const row of r.records) { const rec = await C.decryptRecord(ek.encKey, row.rid, row.blob); if (rec && /^item\\//.test(rec.k)) out.push(rec.sv); }
     return { sv: out, schema: T.SCHEMA_VERSION };`);
-  assert(sv.schema === 20 && sv.sv.length >= 3 && sv.sv.every((x) => x === 20), 'J1 family item records carry sv 20 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
+  assert(sv.schema === 21 && sv.sv.length >= 3 && sv.sv.every((x) => x === 21), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
   assert(!(await syncSt(M.p)).skipped && (await syncSt(M.p)).paused === null || !(await syncSt(M.p)).paused, 'J2 the own sync of M is not paused or skipping with family records in its account');
   // A record from a newer schema in M's account (fam/): M's own sync pauses.
   const pausedBefore = (await syncSt(M.p)).paused;
@@ -377,7 +390,7 @@ const toastText = (p) => text(p, '#toasts');
   assert(plant === 'ok', 'J3 planted a newer-schema family record in M\'s account');
   await syncNow(M.p);
   const paused = (await syncSt(M.p)).paused;
-  assert(paused && paused.sv === 21, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
+  assert(paused && paused.sv === 22, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
   void pausedBefore;
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
