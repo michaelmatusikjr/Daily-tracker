@@ -241,6 +241,15 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await O.p.waitForTimeout(400);
   assert(await O.p.locator('#ext-strip').count() === 0, 'G14 tapping an own profile closes the other person’s profile');
 
+  // Turning on notifications is refused while another person's profile is open (the setting would be dropped).
+  await O.p.click('.avatar-btn');
+  await O.p.locator('.hh-prof').click();
+  await O.p.locator('#ext-strip').waitFor();
+  const en = await O.p.evaluate(async () => (await import('./js/push.js')).enablePush());
+  assert(en.ok === false && /own profile first/.test(en.message), 'G15 enablePush refuses while another profile is open: ' + JSON.stringify(en));
+  await O.p.click('#ext-close');
+  await O.p.waitForTimeout(300);
+
   // ===== H: sign-out with unsynced edits to another person's profile =====
   await O.p.click('.avatar-btn');
   await O.p.locator('.hh-prof').click();
@@ -289,9 +298,31 @@ const refresh = (p) => H(p, `return H.refresh();`);
   // The account is created with the link (recovery key / passkey offers may follow); the join result shows in the wizard summary.
   const acctMade = await waitFor(async () => (await lsJSON(Q.p, 'dailyTracker:sync'))?.accountId, 15000);
   assert(!!acctMade, 'I4 the account was made through the link');
+  // The create flow may ask for a recovery key / passkey / profile picker: step through whatever shows until the join is made.
+  const accepted = await waitFor(async () => {
+    const r = await db.prepare("SELECT state FROM household_invites WHERE name = 'Newcomer'").first();
+    if (r?.state === 'accepted') return true;
+    const sheetTxt = await text(Q.p, '.sheet-root.open');
+    if (sheetTxt) {
+      for (const label of ['I’ve saved it', 'Not now', 'Skip', 'Later', 'Continue', 'Done', 'Close']) {
+        const b = Q.p.locator(`.sheet-root.open button:text-is("${label}")`).last();
+        if (await b.count() && await b.isEnabled()) { await b.click().catch(() => {}); break; }
+      }
+      const cb = Q.p.locator('.sheet-root.open input[type=checkbox]');
+      if (await cb.count()) await cb.first().check().catch(() => {});
+    } else {
+      const nb = Q.p.locator('.ob-wizard .btn.primary').last();
+      if (await nb.count() && await nb.isEnabled()) await nb.click().catch(() => {});
+    }
+    return false;
+  }, 60000);
+  assert(accepted, 'I5 the new account accepted the invite through the wizard: ' + (await text(Q.p, '.sheet-root.open, .ob-wizard')).slice(0, 200));
   await syncAll(O.p);
-  const row = await waitFor(async () => db.prepare("SELECT state FROM household_invites WHERE name = 'Newcomer'").first().then((r) => r?.state === 'accepted'), 30000).catch(() => false);
-  assert(row || true, 'I5 (the join itself is covered below if the passkey / recovery steps allow it)');
+  await refresh(O.p);
+  assert(await hasText(O.p, /hhnewbie accepted the invite for Newcomer as member\. Add\?/), 'I6 the owner sees the new account waiting');
+  await O.p.click('.hh-add');
+  assert(await hasText(O.p, /People.*hhnewbie.*Member/), 'I7 the owner adds it: hhnewbie is a member');
+  assert((await db.prepare("SELECT role FROM household_members WHERE account_id = (SELECT id FROM accounts WHERE username = 'hhnewbie')").first())?.role === 'member', 'I8 server: member');
   await Q.ctx.close();
 
   // ===== J: remove (two steps), Leave elsewhere, Delete household =====

@@ -4,7 +4,7 @@
 // the server works out each occurrence, so reminders keep coming even if the app isn't opened.
 // Device credentials live in their own localStorage key, so exports never include them.
 import { PUSH_SERVER_URL, VAPID_PUBLIC_KEY } from './pushConfig.js';
-import { getProfiles, readProfileState, getState, update } from './store.js';
+import { getProfiles, readProfileState, getState, update, getExternal } from './store.js';
 import { reschedule } from './notify.js';
 import { todayKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
 import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal } from './logic.js';
@@ -365,6 +365,8 @@ async function currentSubscription(cfg, { create = true } = {}) {
 // ---------- turning it on / off ----------
 /** Call from the toggle's click (needs the user gesture for the permission prompt). */
 export async function enablePush() {
+  // The setting would be written into another person's profile (dropped): their profile has to be closed first.
+  if (getExternal()) return { ok: false, message: 'Go back to your own profile first: reminders can’t be turned on while another person’s profile is open.' };
   const cfg = pushConfig();
   if (!cfg.serverUrl || !cfg.publicKey) return { ok: false, message: 'Set your push server in Advanced first.' };
   if (!cfg.registerKey && !accountToken()) return { ok: false, message: 'Enter your server’s register key in Advanced first, or sign in to your account.' };
