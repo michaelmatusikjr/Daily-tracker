@@ -14,6 +14,7 @@
 import { PUSH_SERVER_URL } from './pushConfig.js';
 import { pushConfig, disablePush, scheduleSync as schedulePush, registerKeyMeta, applyRegisterKey, restampRegisterKey, setRegisterKeyStamper, validRegisterKey, setRegisterKey } from './push.js';
 import { reschedule } from './notify.js';
+import { setHouseholdKeys } from './pushKey.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
@@ -94,6 +95,10 @@ export function serverUrl() {
 }
 /** Accounts need a server (the reminders one). Without one the app stays fully local and says nothing. */
 export const accountsAvailable = () => !!serverUrl();
+/** The logout call's body: the push device of this browser, so the server unties it from the account (household pushes). */
+function logoutBody() {
+  try { const d = JSON.parse(localStorage.getItem('dailyTracker:push') || 'null')?.deviceId; return typeof d === 'string' && d ? { deviceId: d } : {}; } catch { return {}; }
+}
 export const isSignedIn = () => !!readState().token;
 /** Signed in to an account on this device (also while the session expired or keys are locked). */
 export const hasAccount = () => !!readState().accountId;
@@ -588,9 +593,12 @@ async function cycle() {
     cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
     retryPendingDisplayName().catch(() => {});
-    if (!keys.pEnc) ensurePrivateKeys(); // the account-private record keys, once the dataKey is on hand
-    if (!keys.notifyKey) ensureNotifyKeys(); // stage 4b: the own keyring's notify / watch keys
-    if (!keys.priv) ensureKeyPair(); // households: the account key pair, once the dataKey is on hand (no wait, no UI)
+    // One after another (each may write the keys record); none waits for the others to start and none blocks the cycle.
+    (async () => {
+      try { if (!keys.pEnc) await ensurePrivateKeys(); } catch { /* retried at the next cycle */ } // the account-private record keys, once the dataKey is on hand
+      try { if (!keys.notifyKey) await ensureNotifyKeys(); } catch { /* ignore */ } // stage 4b: the own keyring's notify / watch keys
+      try { if (!keys.priv) await ensureKeyPair(); } catch { /* ignore */ } // households: the account key pair (no wait, no UI)
+    })();
     F.scheduleFilePass(0); // photos upload / download in the background, never blocking records
     return true;
   } catch (e) {
@@ -2715,7 +2723,7 @@ async function relogin(password) {
   const old = s.token;
   await storeKeys(r.accountId, dk, { wrappedPw: r.wrappedPw, pwSalt: r.pwSalt || lk.salt, kdf: r.kdf || 1 });
   startSession(r, s.username, { via: s.via || 'password' });
-  api('POST', '/api/account/logout', {}, { token: old }).catch(() => {});
+  api('POST', '/api/account/logout', logoutBody(), { token: old }).catch(() => {});
   setCtx(r.accountId, r, { via: 'password', password: r.kdf === 1 ? String(password) : null });
   return afterLogin();
 }
@@ -2744,7 +2752,7 @@ async function dataKeyFromPassword(password) {
     // The password may have been changed on another device: get the current wrap with a short sign-in.
     let r;
     try { r = await api('POST', '/api/account/login', { username: s.username, authKey, deviceName: deviceName() }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong password' : plainError(e)); }
-    api('POST', '/api/account/logout', {}, { token: r.token }).catch(() => {});
+    api('POST', '/api/account/logout', logoutBody(), { token: r.token }).catch(() => {});
     dk = await C.unwrap(kek, r.wrappedPw);
     if (!dk) throw new Error('Wrong password');
     if (keys) { keys.wrappedPw = r.wrappedPw; await C.saveKeys(keys).catch(() => {}); }
@@ -3118,7 +3126,7 @@ async function legacyKeyFromPassword(password, ctx) {
   if (!dk) {
     let r;
     try { r = await api('POST', '/api/account/login', { username: s.username, authKey, deviceName: deviceName() }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong password' : plainError(e)); }
-    api('POST', '/api/account/logout', {}, { token: r.token }).catch(() => {});
+    api('POST', '/api/account/logout', logoutBody(), { token: r.token }).catch(() => {});
     wrappedPw = r.wrappedPw;
     dk = await C.unwrap(kek, wrappedPw);
     if (!dk) throw new Error('Wrong password');
@@ -3359,7 +3367,7 @@ async function linkFinish(L, r) {
   // The key O sent is for the public key N saw at the code step (a different pubO here means someone swapped it).
   if (L.pubO && r.pubO && r.pubO !== L.pubO) throw new Error('The approval didn’t match. Nothing was changed. Try again.');
   const dk = await C.linkUnwrap(L.priv, L.pubO || r.pubO, L.linkId, r.wrapped);
-  const bye = () => api('POST', '/api/account/logout', {}, { token: r.token }).catch(() => {});
+  const bye = () => api('POST', '/api/account/logout', logoutBody(), { token: r.token }).catch(() => {});
   if (!dk) { bye(); throw new Error('The approval couldn’t be read. Nothing was changed. Try again.'); }
   // Verify the key before keeping it: the account's first records must decrypt with it (an empty account is fine).
   const { encKey } = await C.dataKeys(dk);
@@ -3583,11 +3591,15 @@ export async function signOut({ remove = false, lose = null } = {}) {
   const ids = [...(s.synced || [])];
   let blocked = null, removed = false;
   const cleanup = async () => {
-    if (s.token) await api('POST', '/api/account/logout', {}, { token: s.token }).catch(() => {});
+    if (s.token) await api('POST', '/api/account/logout', logoutBody(), { token: s.token }).catch(() => {});
     if (!remove) pres = await preserveForAccount(readState());
     await clearShadows();
     await C.clearKeys().catch(() => {});
     await HH.wipeLocal().catch(() => {});
+    // Household pushes: the service worker's keys go (nobody else can read them) and this device is untied from the account
+    // (the logout call above does it on the server; the mark makes the next account tie it again).
+    await setHouseholdKeys(null).catch(() => {});
+    try { localStorage.removeItem('dailyTracker:watchDevice'); localStorage.removeItem('dailyTracker:watchSent'); localStorage.removeItem('dailyTracker:watchOut'); } catch { /* ignore */ }
   };
   const finish = async () => {
     if (remove) {

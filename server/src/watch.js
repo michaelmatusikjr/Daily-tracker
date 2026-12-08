@@ -26,6 +26,8 @@ export const WATCH_LIMITS = {
   maxDates: 400,
   maxGraceMin: 240,
   defaultGraceMin: 15,
+  maxLinkedDevices: 5,          // devices.account_id + household_devices per account (as maxDevicesPerAccount)
+  eventPushPerHour: 30,         // event pushes from one sender to one watcher
   maxEvents: 10,                // per request
   lateWindowMs: 15 * 60000,     // past-due pushes more than 15 min late are skipped, never sent late (as for reminders)
   newWatchGraceMs: 60000,
@@ -125,6 +127,7 @@ async function vapidOf(env) {
 const goneDelete = (env, id) => [
   env.DB.prepare('DELETE FROM rules WHERE device_id = ?1').bind(id),
   env.DB.prepare('DELETE FROM fired WHERE device_id = ?1').bind(id),
+  env.DB.prepare('DELETE FROM household_devices WHERE device_id = ?1').bind(id),
   env.DB.prepare('DELETE FROM devices WHERE id = ?1').bind(id),
 ];
 /**
@@ -153,7 +156,14 @@ async function sendAll(env, jobs, { fetchImpl = fetch } = {}) {
 }
 async function devicesOf(env, accountIds) {
   if (!accountIds.length) return new Map();
-  const rows = (await env.DB.prepare('SELECT id, account_id, endpoint, p256dh, auth FROM devices WHERE account_id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(accountIds)).all()).results;
+  // The account's own devices plus the register-key devices it tied to itself (household_devices; devices.account_id stays untouched).
+  const rows = (await env.DB.prepare(
+    `SELECT id, account_id, endpoint, p256dh, auth FROM devices WHERE account_id IN (SELECT value FROM json_each(?1))
+     UNION
+     SELECT d.id, h.account_id, d.endpoint, d.p256dh, d.auth FROM household_devices h JOIN devices d ON d.id = h.device_id
+      WHERE h.account_id IN (SELECT value FROM json_each(?1))
+        AND EXISTS (SELECT 1 FROM household_members m WHERE m.account_id = h.account_id)`,
+  ).bind(JSON.stringify(accountIds)).all()).results;
   const m = new Map();
   for (const r of rows) (m.get(r.account_id) || m.set(r.account_id, []).get(r.account_id)).push(r);
   return m;
@@ -218,7 +228,7 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const m = await membershipOf(env, aid);
     if (!m) throw NOT_IN();
     const rows = (await env.DB.prepare(
-      `SELECT w.watcher AS aid, a.username, a.display_name, SUM(CASE WHEN w.scope = 'item' THEN 1 ELSE 0 END) AS items, MAX(CASE WHEN w.scope = 'person' THEN 1 ELSE 0 END) AS person
+      `SELECT w.watcher AS aid, a.username, a.display_name, SUM(CASE WHEN w.scope = 'item' AND w.kinds LIKE '%"done"%' THEN 1 ELSE 0 END) AS items, MAX(CASE WHEN w.scope = 'person' THEN 1 ELSE 0 END) AS person
          FROM watches w JOIN accounts a ON a.id = w.watcher
         WHERE w.keyring = ?1 AND w.watcher != ?1 AND ${ENT('w.keyring', 'w.watcher')} GROUP BY w.watcher ORDER BY a.username`,
     ).bind(aid).all()).results;
@@ -259,13 +269,20 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
       const per = new Map(); // one push per watcher and event
       for (const w of ws) {
         let fresh = true;
-        if (w.scope === 'item') {
+        if (w.scope === 'person') {
+          // A person watch notifies once per item and date too (a random tag can't make it spam).
+          const r = await env.DB.prepare("INSERT OR IGNORE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(w.watcher, w.id, e.date, 'p:' + e.itemTag, now).run();
+          fresh = !!r.meta.changes;
+        } else {
           // The completion is recorded for every watch of the item (it cancels the past-due push); an item is notified once
           // per date (un-check and check again the same day: no second note).
           const r = await env.DB.prepare("INSERT OR IGNORE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, ?2, ?3, 'done', ?4)").bind(w.watcher, w.id, e.date, now).run();
           fresh = !!r.meta.changes;
         }
-        if (fresh && JSON.parse(w.kinds).includes('done')) per.set(w.watcher, true);
+        if (fresh && !per.has(w.watcher) && JSON.parse(w.kinds).includes('done')) {
+          // At most 30 event pushes an hour from one sender to one watcher.
+          if ((await rateBump(env, `evp:${aid}:${w.watcher}`, now)) <= L.eventPushPerHour) per.set(w.watcher, true);
+        }
       }
       for (const watcher of per.keys()) notify.push({ watcher, payload: householdPayload(e.keyring, e.epoch, e.id, e.enc, `hh:${e.id}`) });
     }
@@ -308,7 +325,17 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const row = await env.DB.prepare('SELECT token_hash FROM devices WHERE id = ?1').bind(b.deviceId).first();
     // The device's own token proves this is the caller's device (the session proves the account).
     if (!row || !timingSafeEqual(row.token_hash, await sha256Hex(b.token))) throw new HttpError(403, 'Unknown device');
-    await env.DB.prepare('UPDATE devices SET account_id = ?2 WHERE id = ?1').bind(b.deviceId, aid).run();
+    // devices.account_id is not touched (an account delete would remove the phone's row and reminders): the tie is its own table.
+    const dev = await env.DB.prepare('SELECT account_id FROM devices WHERE id = ?1').bind(b.deviceId).first();
+    if (dev?.account_id && dev.account_id !== aid) throw new HttpError(403, 'Unknown device');
+    if (!dev?.account_id) {
+      const have = await env.DB.prepare('SELECT 1 AS x FROM household_devices WHERE device_id = ?1 AND account_id = ?2').bind(b.deviceId, aid).first();
+      if (!have) {
+        const mine = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM devices WHERE account_id = ?1) + (SELECT COUNT(*) FROM household_devices WHERE account_id = ?1) AS n').bind(aid).first();
+        if (mine.n >= L.maxLinkedDevices) throw coded(409, 'This account already has the most devices with notifications; remove one first', 'DEVICE_LIMIT');
+        await env.DB.prepare('INSERT OR REPLACE INTO household_devices (device_id, account_id, created_at) VALUES (?1, ?2, ?3)').bind(b.deviceId, aid, now).run();
+      }
+    }
     return ok({ ok: true });
   }
 
@@ -335,23 +362,27 @@ export async function watchCron(env, now, { fetchImpl = fetch } = {}) {
   if (!due.length) return stats;
   const send = due.filter((w) => w.ent && !w.done && w.next_at > now - L.lateWindowMs && w.enc);
   stats.skipped = due.length - send.length;
-  const devs = await devicesOf(env, [...new Set(send.map((w) => w.watcher))]);
-  const jobs = [];
-  for (const w of send) for (const d of devs.get(w.watcher) || []) jobs.push({ dev: d, payload: householdPayload(w.keyring, w.epoch, w.id, w.enc, `hh:pd:${w.id}:${w.next_date}`) });
-  const res = await sendAll(env, jobs, { fetchImpl });
-  stats.sent = res.ok; stats.failed = res.failed;
+  // Mark first, send after: a failing batch can never repeat pushes every minute (a push lost beats one sent over and over).
   const stmts = [];
   for (const w of due) {
     if (!w.ent) { stmts.push(env.DB.prepare('DELETE FROM watches WHERE watcher = ?1 AND id = ?2').bind(w.watcher, w.id)); continue; }
-    const def = JSON.parse(w.rule);
-    const nx = nextFire(schedRule(def), def.tz, Math.max(w.next_at, now - L.lateWindowMs), { fired: new Set([w.next_date]) });
+    let nx = null;
+    try {
+      const def = JSON.parse(w.rule);
+      nx = nextFire(schedRule(def), def.tz, Math.max(w.next_at, now - L.lateWindowMs), { fired: new Set([w.next_date]) });
+    } catch (e) { console.error('watch next failed', w.id, e?.message); }
     stmts.push(
       env.DB.prepare("INSERT OR REPLACE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, ?2, ?3, 'sent', ?4)").bind(w.watcher, w.id, w.next_date, w.next_at),
       env.DB.prepare('UPDATE watches SET next_at = ?3, next_date = ?4 WHERE watcher = ?1 AND id = ?2').bind(w.watcher, w.id, nx ? nx.at : null, nx ? nx.date : null),
     );
   }
-  for (const id of res.gone) stmts.push(...goneDelete(env, id));
-  if (stmts.length) await env.DB.batch(stmts);
+  await env.DB.batch(stmts);
+  const devs = await devicesOf(env, [...new Set(send.map((w) => w.watcher))]);
+  const jobs = [];
+  for (const w of send) for (const d of devs.get(w.watcher) || []) jobs.push({ dev: d, payload: householdPayload(w.keyring, w.epoch, w.id, w.enc, `hh:pd:${w.id}:${w.next_date}`) });
+  const res = await sendAll(env, jobs, { fetchImpl });
+  stats.sent = res.ok; stats.failed = res.failed;
+  if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
   return stats;
 }
 
@@ -359,6 +390,7 @@ export async function watchCron(env, now, { fetchImpl = fetch } = {}) {
 export async function purgeWatches(env, now) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM watch_done WHERE at < ?1').bind(now - L.doneKeepMs),
+    env.DB.prepare('DELETE FROM household_devices WHERE NOT EXISTS (SELECT 1 FROM household_members m WHERE m.account_id = household_devices.account_id) OR NOT EXISTS (SELECT 1 FROM devices d WHERE d.id = household_devices.device_id)'),
     env.DB.prepare(`DELETE FROM watches WHERE NOT ${ENT('watches.keyring', 'watches.watcher')}`),
     env.DB.prepare('DELETE FROM watch_done WHERE NOT EXISTS (SELECT 1 FROM watches w WHERE w.watcher = watch_done.watcher AND w.id = watch_done.watch_id)'),
   ]);

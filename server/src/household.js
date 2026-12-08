@@ -394,6 +394,7 @@ function deleteHouseholdStatements(env, hh, members) {
     env.DB.prepare('DELETE FROM watches WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_members WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM households WHERE id = ?1').bind(hh.id),
+    env.DB.prepare('DELETE FROM household_devices WHERE NOT EXISTS (SELECT 1 FROM household_members m WHERE m.account_id = household_devices.account_id)'),
     ...dueStatements(env, due),
     pruneGrants(env, members.map((m) => m.account_id)),
   ];
@@ -754,6 +755,7 @@ export async function householdRoute(request, env, now, path, ip) {
       sessionLive(env, tokenHash), first, abortUnless(env), ...extra, ...rotStmts, ...dueStatements(env, dueAcc, dueRings, hid),
       ...(mm[2] ? [] : [env.DB.prepare("UPDATE household_invites SET state = 'revoked' WHERE household_id = ?1 AND created_by = ?2 AND state IN ('open', 'accepted')").bind(hid, target)]),
       pruneGrants(env),
+      env.DB.prepare('DELETE FROM household_devices WHERE NOT EXISTS (SELECT 1 FROM household_members m WHERE m.account_id = household_devices.account_id)'),
     ], async () => {
       await asOwner();
       const now2 = await membersOf(env, hid);
@@ -800,6 +802,7 @@ export async function householdRoute(request, env, now, path, ip) {
       ...dueStatements(env, dueAcc, dueRings, hid),
       env.DB.prepare("UPDATE household_invites SET state = 'revoked' WHERE household_id = ?1 AND created_by = ?2 AND state IN ('open', 'accepted')").bind(hid, aid),
       pruneGrants(env),
+      env.DB.prepare('DELETE FROM household_devices WHERE NOT EXISTS (SELECT 1 FROM household_members m WHERE m.account_id = household_devices.account_id)'),
     ], async () => {
       const now2 = await membersOf(env, hid);
       const me = now2.find((x) => x.account_id === aid);

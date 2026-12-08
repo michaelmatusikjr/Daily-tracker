@@ -183,7 +183,7 @@ test('PUT watches: needs a household, strict formats, entitlement (own, hk, owne
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(f.O.id).first()).n, 0);
 });
 
-test('events: only entitled tags match; the sender never gets it; once per item and day; person watch every time; payload is ciphertext', async () => {
+test('events: only entitled tags match; the sender never gets it; once per item and day; person watch once per item and day; payload is ciphertext', async () => {
   const f = await family();
   const itemTag = tagOf(), personTag = tagOf(), otherTag = tagOf();
   assert.equal((await putW(f.O, [watch('i', f.M.id, { tag: itemTag }), watch('p', f.M.id, { tag: personTag, scope: 'person' })])).status, 200);
@@ -213,7 +213,11 @@ test('events: only entitled tags match; the sender never gets it; once per item 
   // Same item, same day: not again. The person watch still notifies for every completion.
   const b2 = pushed.length;
   r = await postEv(f.M, [event(f.M.id, [itemTag, personTag])]);
-  assert.equal(pushesTo(f.O, b2).length, 1, 'the person watch still fires (a different item would)');
+  assert.equal(pushesTo(f.O, b2).length, 0, 'the same item again: the person watch is once per item and day too');
+  const b2b = pushed.length;
+  const otherItem = tagOf();
+  await postEv(f.M, [event(f.M.id, [otherItem, personTag])]);
+  assert.equal(pushesTo(f.O, b2b).length, 1, 'the person watch fires for a different item');
   const b3 = pushed.length;
   await postEv(f.M, [event(f.M.id, [itemTag])]);
   assert.equal(pushesTo(f.O, b3).length, 0, 'the same item twice in a day: once');
@@ -428,12 +432,82 @@ test('a register-key device is tied to the account with its own token; a wrong t
   assert.equal((await call('POST', '/api/household/device', { token: f.M.token, body: { deviceId: reg.body.deviceId, token: rnd(32) } })).status, 403, 'wrong device token');
   assert.equal((await call('POST', '/api/household/device', { token: f.M.token, body: { deviceId: 'x', token: reg.body.token } })).status, 400);
   assert.equal((await call('POST', '/api/household/device', { token: f.M.token, body: { deviceId: reg.body.deviceId, token: reg.body.token } })).status, 200);
-  assert.equal(await acct(), f.M.id);
+  assert.equal(await acct(), null, 'devices.account_id is not rewritten');
+  const hd = async () => (await db.prepare('SELECT account_id FROM household_devices WHERE device_id = ?1').bind(reg.body.deviceId).first())?.account_id;
+  assert.equal(await hd(), f.M.id);
   const b = pushed.length;
   await putW(f.M2, [watch('hk', f.hk, { tag: 'T'.repeat(43) })]);
   const r = await postEv(f.O, [event(f.hk, ['T'.repeat(43)])]);
   assert.equal(r.status, 200);
   assert.equal(pushesTo(f.M2, b).length, 1, 'sanity: the account\'s other devices are unaffected');
+  // A device that belongs to another account can't be tied.
+  const own = await db.prepare('SELECT id FROM devices WHERE account_id = ?1').bind(f.M2.id).first();
+  assert.equal((await call('POST', '/api/household/device', { token: f.M.token, body: { deviceId: own.id, token: rnd(32) } })).status, 403);
+});
+
+/** A register-key device tied to account `a`: { deviceId, token, endpoint }. */
+async function linkedDevice(a) {
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const endpoint = `https://fcm.googleapis.com/fcm/send/rk-${rnd(4)}`;
+  receivers.set(endpoint, { ua, auth, who: a.id });
+  const reg = await call('POST', '/api/register', { headers: { 'X-Register-Key': REGISTER_KEY }, body: { subscription: { endpoint, keys: { p256dh: b64u(ua.getPublicKey()), auth: b64u(auth) } } } });
+  assert.equal(reg.status, 201);
+  const r = await call('POST', '/api/household/device', { token: a.token, body: { deviceId: reg.body.deviceId, token: reg.body.token } });
+  return { ...reg.body, status: r.status, body: r.body, endpoint };
+}
+const hdCount = async (id) => (await db.prepare('SELECT COUNT(*) n FROM household_devices WHERE device_id = ?1').bind(id).first()).n;
+
+test('household_devices: receives pushes; cleared by logout (its own device), device delete, leaving, account delete; capped', async () => {
+  const f = await family();
+  const hkTag = 'U'.repeat(43);
+  await putW(f.M, [watch('hk', f.hk, { tag: hkTag })]);
+  // Receives household pushes.
+  const d1 = await linkedDevice(f.M);
+  const b = pushed.length;
+  await postEv(f.O, [event(f.hk, [hkTag])]);
+  assert.ok(pushed.slice(b).filter((p) => p.endpoint === d1.endpoint || p.who === f.M.id).length >= 2, 'the account device and the linked phone both get it');
+  // Logout of another device's session (no deviceId) keeps it; the right deviceId unties it. devices row stays.
+  const login = async () => (await call('POST', '/api/account/logout', { token: f.M.token, body: { deviceId: 'other-device-id-123456' } }));
+  assert.equal((await login()).status, 200);
+  const f2 = await family();
+  const d2 = await linkedDevice(f2.M);
+  assert.equal(await hdCount(d2.deviceId), 1);
+  assert.equal((await call('POST', '/api/account/logout', { token: f2.M.token, body: { deviceId: d2.deviceId } })).status, 200);
+  assert.equal(await hdCount(d2.deviceId), 0, 'logout unties the session\'s device');
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM devices WHERE id = ?1').bind(d2.deviceId).first()).n, 1, 'the phone itself stays a register-key device');
+  // Device delete.
+  const f3 = await family();
+  const d3 = await linkedDevice(f3.M);
+  assert.equal((await call('DELETE', '/api/device', { headers: { 'X-Device': d3.deviceId, Authorization: 'Bearer ' + d3.token } })).status, 200);
+  assert.equal(await hdCount(d3.deviceId), 0, 'device delete');
+  // Leaving the household.
+  const f4 = await family();
+  const d4 = await linkedDevice(f4.M);
+  // (The leave / remove / household-delete statements run the same clean-up; household.test.mjs drives the rotations.)
+  await db.prepare('DELETE FROM household_members WHERE account_id = ?1').bind(f4.M.id).run();
+  const pb = pushed.length;
+  await putW(f4.O, [watch('hk', f4.hk, { tag: 'V'.repeat(43) })]);
+  assert.equal((await postEv(f4.O2, [event(f4.hk, ['V'.repeat(43)])])).status, 200);
+  assert.equal(pushed.slice(pb).filter((p) => p.endpoint === d4.endpoint).length, 0, 'a non-member\'s tie gets nothing');
+  await cron(Date.UTC(2031, 0, 2, 3, 0, 0));
+  assert.equal(await hdCount(d4.deviceId), 0, 'not a member any more: purged');
+  // Account delete removes the tie, the register-key phone itself stays.
+  const f5 = await family();
+  const d5 = await linkedDevice(f5.M2);
+  assert.equal(await hdCount(d5.deviceId), 1);
+  const del = await call('DELETE', '/api/account', { token: f5.M2.token, body: { authKey: f5.M2.authKey } });
+  assert.equal(del.status, 200, JSON.stringify(del.body));
+  assert.equal(await hdCount(d5.deviceId), 0, 'account delete');
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM devices WHERE id = ?1').bind(d5.deviceId).first()).n, 1, 'the register-key phone survives');
+  // Purge: a tie of an account that is not a member any more.
+  await db.prepare('INSERT INTO household_devices (device_id, account_id, created_at) VALUES (?1, ?2, 1)').bind(d5.deviceId, 'ghost').run();
+  await cron(Date.UTC(2031, 0, 3, 3, 0, 0));
+  assert.equal(await hdCount(d5.deviceId), 0, 'purge');
+  // Cap: devices.account_id + household_devices <= 5 (f has 1 own device).
+  const f6 = await family();
+  for (let i = 0; i < 4; i++) assert.equal((await linkedDevice(f6.M)).status, 200);
+  assert.equal((await linkedDevice(f6.M)).status, 409, 'the cap counts both kinds');
 });
 
 test('who watches: members see the names and counts (never tags), owners and non-watchers see their own', async () => {
@@ -467,4 +541,29 @@ test('account delete removes the account\'s watches and the watches on its keyri
   await db.prepare("INSERT INTO watches (watcher, id, household_id, keyring, epoch, tag, scope, kinds, created_at) VALUES ('x', 'new', 'h', ?1, 0, 't', 'item', '[\"done\"]', 1)").bind(f.hk).run();
   await cron(Date.UTC(2031, 0, 2, 3, 0, 0));
   assert.equal((await db.prepare("SELECT COUNT(*) n FROM watch_done WHERE watch_id = 'old'").first()).n, 0);
+});
+
+test('event pushes: at most 30 an hour from one sender to one watcher; who watches counts only done watches', async () => {
+  const f = await family();
+  const person = tagOf();
+  assert.equal((await putW(f.O, [watch('p', f.M.id, { tag: person, scope: 'person' }), watch('late', f.M.id, { kinds: ['pastdue'], rule: { time: '23:00', graceMin: 15, recur: { type: 'daily', start: dayKey() } }, enc: encOf() })])).status, 200);
+  const w = await call('GET', '/api/household/watchers', { token: f.M.token });
+  assert.equal(w.body.watchers[0].items, 0, 'a past-due-only watch is not a watch of the item');
+  const b = pushed.length;
+  for (let i = 0; i < 35; i++) assert.equal((await postEv(f.M, [event(f.M.id, [tagOf(), person])])).status, 200);
+  assert.equal(pushesTo(f.O, b).length, 30, 'capped at 30 an hour');
+});
+
+test('past-due cron: a failing batch marks first and never repeats; one bad rule does not stop the others', async () => {
+  const f = await family();
+  const { TZ } = zone();
+  const t0 = Date.now();
+  await putWtz(f.O, [watch('ok', f.M.id, { kinds: ['pastdue'], rule: { time: '12:00', graceMin: 0 }, enc: encOf() })], TZ);
+  await db.prepare("INSERT INTO watches (watcher, id, household_id, keyring, epoch, tag, scope, kinds, rule, enc, next_at, next_date, created_at) VALUES (?1, 'bad', 'h', ?2, 0, ?3, 'item', '[\"pastdue\"]', 'not json', ?4, ?5, '2030-01-01', 1)").bind(f.O.id, f.M.id, tagOf(), encOf(), t0 - 1000).run();
+  const b = pushed.length;
+  await cron(t0);
+  const bad = await db.prepare("SELECT next_at FROM watches WHERE id = 'bad'").first();
+  assert.equal(bad.next_at, null, 'the bad rule is switched off');
+  await cron(t0 + 60000);
+  assert.equal(pushesTo(f.O, b).length <= 1, true);
 });

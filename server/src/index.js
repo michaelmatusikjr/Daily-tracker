@@ -183,7 +183,7 @@ async function route(request, env, now) {
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM devices').first();
     if (n >= max) throw new HttpError(503, 'Device limit reached');
     if (sessionAccount) {
-      const mine = await env.DB.prepare('SELECT COUNT(*) AS n FROM devices WHERE account_id = ?1').bind(sessionAccount).first();
+      const mine = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM devices WHERE account_id = ?1) + (SELECT COUNT(*) FROM household_devices WHERE account_id = ?1) AS n').bind(sessionAccount).first();
       if (mine.n >= LIMITS.maxDevicesPerAccount) throw new HttpError(409, `This account already has ${LIMITS.maxDevicesPerAccount} devices with notifications; remove one first`);
     }
     const body = await readJson(request, LIMITS.smallBody);
@@ -250,6 +250,7 @@ async function route(request, env, now) {
 }
 
 const deviceDeletes = (env, id) => ['rules', 'fired'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE device_id = ?1`).bind(id))
+  .concat(env.DB.prepare('DELETE FROM household_devices WHERE device_id = ?1').bind(id))
   .concat(env.DB.prepare('DELETE FROM devices WHERE id = ?1').bind(id));
 async function deleteDevice(env, id) { await env.DB.batch(deviceDeletes(env, id)); }
 
@@ -398,6 +399,7 @@ export async function purge(env, now = Date.now()) {
     env.DB.prepare('DELETE FROM fired WHERE at < ?1').bind(now - 3 * 86400000),
     env.DB.prepare('DELETE FROM rules WHERE device_id IN (SELECT id FROM devices WHERE last_seen < ?1)').bind(stale),
     env.DB.prepare('DELETE FROM fired WHERE device_id IN (SELECT id FROM devices WHERE last_seen < ?1)').bind(stale),
+    env.DB.prepare('DELETE FROM household_devices WHERE device_id IN (SELECT id FROM devices WHERE last_seen < ?1)').bind(stale),
     env.DB.prepare('DELETE FROM devices WHERE last_seen < ?1').bind(stale),
     // Hourly windows go after 2 hours; daily ones (key prefix 'd:', e.g. renames) after 2 days.
     env.DB.prepare("DELETE FROM rate WHERE win < ?1 AND key NOT LIKE 'd:%'").bind(Math.floor(now / 3600000) - 2),

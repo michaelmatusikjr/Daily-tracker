@@ -884,7 +884,13 @@ export async function accountRoute(request, env, now, path, ip) {
   }
 
   if (path === '/api/account/logout' && M === 'POST') {
-    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(tokenHash).run();
+    // The device the app tied to this account for household pushes (as the client sends it) is untied with the session.
+    let devId = null;
+    try { const b = await request.clone().json(); if (b && typeof b.deviceId === 'string' && b.deviceId.length <= 64) devId = b.deviceId; } catch { /* no body */ }
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(tokenHash),
+      env.DB.prepare('DELETE FROM household_devices WHERE device_id = ?1 AND account_id = ?2').bind(devId || '', aid),
+    ]);
     return ok({ ok: true });
   }
 
@@ -1083,6 +1089,7 @@ export function deleteAccountStatements(env, aid, { tombstone = false, now = 0 }
     env.DB.prepare('DELETE FROM rules WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
     env.DB.prepare('DELETE FROM fired WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
     env.DB.prepare('DELETE FROM devices WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM household_devices WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM records WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM file_chunks WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM file_uploads WHERE account_id = ?1').bind(aid),

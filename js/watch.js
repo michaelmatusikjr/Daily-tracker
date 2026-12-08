@@ -181,15 +181,17 @@ const pastDueText = (title, person, time, fmt) => ({ title: `${title} is past du
 /** Everything the server should hold for the current watch list (entries are plain here; `plain` is sealed on send). */
 async function build() {
   const out = [];
+  let incomplete = false; // keys or data this device lacks (yet): its list would be a partial copy, which must not replace the server's
   const today = todayKey();
   for (const w of watchList()) {
     const e = curEpoch(w.kr);
     const keys = e === null ? null : await ringKeys(w.kr, e);
-    if (!keys) continue; // no keys on this device (yet): not sent, kept in the list
+    if (!keys) { incomplete = true; continue; } // no keys on this device (yet): not sent, kept in the list
     if (w.scope === 'item') {
       const ent = { id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, w.ref), scope: 'item', kinds: ['done'], parent: w.id };
       if (w.kinds.includes('pastdue')) {
         const it = await itemOf(w);
+        if (!it) incomplete = true; // not pulled to this device (yet), or gone
         const rule = it && ruleFor(it.kind, it.item, today);
         if (rule) { ent.kinds = ['done', 'pastdue']; ent.rule = rule; ent.plain = pastDueText(w.title || it.item.title || it.item.name || '', w.person || it.person, rule.time, it.fmt); ent.keys = keys; }
       }
@@ -199,6 +201,7 @@ async function build() {
       if (!w.kinds.includes('pastdue')) continue;
       // The person's timed items, one past-due entry each (on this device: the server never sees what they are).
       const prof = (await HH.tabProfiles().catch(() => [])).filter((p) => p.aid === w.aid);
+      if (!prof.length) incomplete = true;
       for (const p of prof) {
         const st = p.data || {};
         const items = [...(st.tasks || []).map((x) => ['task', x]), ...(st.habits || []).map((x) => ['habit', x])];
@@ -220,7 +223,9 @@ async function build() {
     if (x.scope === 'item' && seen.has(key) && x.kinds.length === 1 && x.kinds[0] === 'pastdue') continue;
     seen.add(key); dedup.push(x);
   }
-  return dedup.slice(0, MAX_ENTRIES);
+  const res = dedup.slice(0, MAX_ENTRIES);
+  res.incomplete = incomplete;
+  return res;
 }
 const sigOf = (list, tz) => JSON.stringify([tz, list.map((x) => [x.id, x.keyring, x.epoch, x.tag, x.scope, x.kinds, x.rule || null, x.plain || null])]);
 const hashStr = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0; return String(h); };
@@ -234,7 +239,7 @@ export function scheduleSync(delay = 4000) {
 }
 const readSent = () => { try { return JSON.parse(localStorage.getItem(SENT_KEY) || 'null'); } catch { return null; } };
 const writeSent = (v) => { try { if (v) localStorage.setItem(SENT_KEY, JSON.stringify(v)); else localStorage.removeItem(SENT_KEY); } catch { /* ignore */ } };
-/** → 'sent' | 'same' | 'skip' | 'offline'. */
+/** → 'sent' | 'same' | 'skip' | 'offline' | 'incomplete'. */
 export async function sync({ force = false } = {}) {
   if (running) return running;
   running = (async () => {
@@ -242,6 +247,8 @@ export async function sync({ force = false } = {}) {
     const aid = myAid();
     const prev = readSent();
     const list = await build();
+    // A list that lacks keys or data this device doesn't have yet is not sent (the PUT replaces everything): the last one stays.
+    if (list.incomplete) return 'incomplete';
     if (!list.length && (!prev || prev.aid !== aid)) return 'same'; // nothing was ever sent
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
     const sig = hashStr(sigOf(list, tz));
@@ -394,7 +401,7 @@ export function watcherLine(w) {
 }
 
 // ---------- notification keys for the service worker ----------
-let keysSig = '';
+let keysSig = null;
 async function publishKeys() {
   const map = {};
   const keys = await I().getKeys().catch(() => null);

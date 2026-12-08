@@ -243,6 +243,18 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   nb = await nudge('Sweep');
   assert(/few times already/.test(await toastText(O.p)) && to(mid, nb).length === 0, 'G9 the fourth within the hour is refused: ' + await toastText(O.p));
 
+  // ===== A device that lacks data must not replace the server's list with a partial copy =====
+  const nBefore = (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n;
+  const r1 = await H(O.p, `
+    const list = S.getHhPrefs().watches;
+    const ghost = { ...list.find((w) => w.scope === 'item' && w.kinds.includes('pastdue')), id: 'ghostwatch1234567890a', ref: 'pm/task/not-pulled-yet' }; ghost.src = { ...ghost.src, itemId: 'not-pulled-yet' };
+    S.setHhPref('watches', [...list, ghost]);
+    const r = await W.sync({ force: true });
+    S.setHhPref('watches', list);
+    return r;`);
+  assert(r1 === 'incomplete', 'J1 an item whose data this device lacks → the list is not sent: ' + r1);
+  assert((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === nBefore, 'J2 the server\'s list is untouched');
+
   // ===== Who watches (a member), and a person with no watchers =====
   const wo = await H(M.p, `return await W.whoWatches();`);
   assert(wo.watchers.length === 1 && wo.watchers[0].accountId === oid && wo.watchers[0].person === true && wo.watchers[0].items === 1 && !JSON.stringify(wo).includes('tag'), 'H2 who watches M: ' + JSON.stringify(wo));

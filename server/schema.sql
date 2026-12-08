@@ -265,3 +265,10 @@ CREATE TABLE IF NOT EXISTS watch_done (
   PRIMARY KEY (watcher, watch_id, date, kind)
 );
 CREATE INDEX IF NOT EXISTS watch_done_at ON watch_done (at);
+-- Register-key push devices an account tied to itself to receive household pushes (devices.account_id is left alone).
+CREATE TABLE IF NOT EXISTS household_devices (
+  device_id  TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS household_devices_account ON household_devices (account_id);
