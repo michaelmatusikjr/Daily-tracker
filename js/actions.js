@@ -4,7 +4,7 @@ import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn, 
 import { planById } from './biblePlans.js';
 import { deleteFiles, copyFiles } from './attachments.js';
 import { ctx } from './ctx.js';
-import { toast, haptic, choose } from './ui.js';
+import { toast, haptic, choose, confirmDialog } from './ui.js';
 import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
 import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal } from './logic.js';
@@ -284,7 +284,10 @@ export function saveTask(data) {
 /** Photos of a deleted task are removed once Undo is no longer possible (unless it came back). */
 function deleteFilesLater(taskId, ids) {
   if (!ids.length) return;
+  const pid = getActiveProfile()?.id;
   setTimeout(() => {
+    // Only the own profile's data says whether the task came back: never judge it by another person's open profile.
+    if (getExternal() || getActiveProfile()?.id !== pid) return; // the startup clean-up catches them later
     if (getState().tasks.some((x) => x.id === taskId)) return; // restored with Undo
     deleteFiles(ids).catch(() => { /* startup clean-up will catch it */ });
   }, 8000);
@@ -333,10 +336,14 @@ export async function deleteTask(id, k) {
  * Delete a task that was archived by a move to the family (Settings › Storage › Archived tasks, 1.47.0), with Undo. It leaves the
  * list like any deleted task (so the deletion syncs the same way) and its photos go after the Undo window (deleteFilesLater).
  */
-export function deleteArchivedTask(id) {
+export async function deleteArchivedTask(id) {
   const st = getState();
   const t = st.tasks.find((x) => x.id === id && x.archived);
   if (!t || getExternal()) return false;
+  if (t.done || Object.keys(t.doneDates || {}).length) {
+    if (!(await confirmDialog(`Delete “${t.title}”?`, 'Its past check-offs will be removed from your history.', { ok: 'Delete', danger: true }))) return false;
+    if (!getState().tasks.some((x) => x.id === id && x.archived)) return false;
+  }
   const snapshot = JSON.parse(JSON.stringify(t));
   const index = st.tasks.indexOf(t);
   update((s) => { s.tasks = s.tasks.filter((x) => x.id !== id); });

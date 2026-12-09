@@ -12,6 +12,7 @@ import { openHhLink } from './householdTab.js';
 
 const WINDOW_DAYS = 90;
 let filter = null;          // an account id, or null = everyone
+let tries = 0;                // retries while the family model builds
 let windowDays = WINDOW_DAYS; // grows by 90 with "Show more"
 
 const dayOf = (e) => (e.at ? toKey(new Date(e.at)) : e.k);
@@ -31,10 +32,11 @@ async function open(e) {
 export function historyPage() {
   const m = F.model();
   const all = F.history();
+  if (m && all) tries = 0;
   if (!m || !all) {
     // The family model builds in the background the first time: look again shortly.
-    setTimeout(() => { if (location.hash === '#settings/household/history') ctx.rerender?.(); }, 700);
-    return [h('section.set-group', h('div.card.set-card', h('p.set-desc.pad', { id: 'hh-hist-empty' }, 'Loading…')))];
+    if (++tries <= 10) setTimeout(() => { if (location.hash === '#settings/household/history') ctx.rerender?.(); }, 700);
+    return [h('section.set-group', h('div.card.set-card', h('p.set-desc.pad', { id: 'hh-hist-empty' }, tries > 10 ? 'Couldn’t load the history. Sync and try again.' : 'Loading…')))];
   }
   const people = [...m.people.values()].sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
   if (filter && !people.some((p) => p.aid === filter)) filter = null;
@@ -67,4 +69,4 @@ export function historyPage() {
   return out;
 }
 /** Back to the defaults (each time the page is opened from the Household page). */
-export function resetHistory() { filter = null; windowDays = WINDOW_DAYS; }
+export function resetHistory() { filter = null; windowDays = WINDOW_DAYS; tries = 0; }

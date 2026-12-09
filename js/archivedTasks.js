@@ -27,20 +27,20 @@ export function openArchivedTask(id) {
     const line = (ic, text) => h('div.tv-line', icon(ic, { size: 16 }), h('span', text));
     const rec = isRecurring(t);
     body.replaceChildren(...[
-      h('p.tv-status', icon('archive', { size: 15 }), `${when(t)}. It no longer shows in your lists; its history stays.`),
+      h('p.tv-status', icon('archive', { size: 15 }), `${when(t)}. It no longer shows in your lists. Its past check-offs stay in your history until you delete it.`),
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'),
         line('calendar', fmtDateLong(t.date)),
         t.time ? line('clock', fmtTime(t.time, fmt)) : t.duration ? line('clock', `About ${t.duration} min`) : null,
         rec ? line('repeat', recurrenceLabel(t, weekdayLabels('short'))) : null),
       t.notes ? h('section.tv-section', { 'aria-label': 'Notes' }, h('h3.tv-head', 'Notes'), h('p.tv-notes', linkify(t.notes))) : null,
       t.attachments?.length ? photoSection(t) : null,
-      h('button.btn.block.danger-ghost.wrap', { type: 'button', id: 'archived-delete', onclick: () => { if (deleteArchivedTask(id)) sheet.close(); } }, icon('trash', { size: 18 }), 'Delete'),
+      h('button.btn.block.danger-ghost.wrap', { type: 'button', id: 'archived-delete', onclick: async () => { if (await deleteArchivedTask(id)) sheet.close(); } }, icon('trash', { size: 18 }), 'Delete'),
     ].filter(Boolean));
     return true;
   };
   const sheet = openSheet({ title: t0.title, content: body, cls: 'task-view-sheet archived-sheet', onClose: () => unsub() });
   render();
-  const unsub = subscribe(() => { if (!render()) sheet.close(); });
+  const unsub = subscribe(() => { if (getExternal() || !render()) sheet.close(); });
   return sheet;
 }
 
@@ -55,9 +55,9 @@ export function openArchivedList() {
       h('button.btn.ghost.small.archived-del', { type: 'button', 'aria-label': `Delete ${t.title}`, onclick: () => deleteArchivedTask(t.id) }, icon('trash', { size: 16 })))));
     return true;
   };
-  const sheet = openSheet({ title: 'Archived tasks', content: h('div.form', h('p.muted', 'Tasks you moved to the family. They are hidden from your lists. Open one to look at it, or delete it. You can undo a delete right after.'), list), cls: 'archived-sheet', onClose: () => unsub() });
+  const sheet = openSheet({ title: 'Archived tasks', content: h('div.form', h('p.muted', 'Tasks you moved to the family. They are hidden from your lists. Open one to look at it, or delete it. Deleting one also removes its past check-offs from your history. You can undo a delete right after.'), list), cls: 'archived-sheet', onClose: () => unsub() });
   render();
-  const unsub = subscribe(() => { if (!render()) sheet.close(); });
+  const unsub = subscribe(() => { if (getExternal() || !render()) sheet.close(); });
   return sheet;
 }
 

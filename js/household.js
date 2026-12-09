@@ -691,7 +691,7 @@ async function rebuildFam() {
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
-        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author };
+        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target }; // `target`: whose account holds the record (the person who did it)
         sig.push(`n${k}${t}${author}`);
       }
     }

@@ -91,7 +91,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const yest = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return keyOf(d); })();
 
   // ===== Setup: O owns a household with members M and P; O also has an archived task with a photo =====
-  const arch = task('a1', 'Old chore', { archived: true, archivedOn: yest, notes: 'Used to be mine', attachments: [{ id: 'fphoto1', w: 1, h: 1, type: 'image/png' }] });
+  const arch = task('a1', 'Old chore', { archived: true, archivedOn: yest, notes: 'Used to be mine', recur: { type: 'daily', days: [], interval: 2 }, doneDates: { [yest]: true }, attachments: [{ id: 'fphoto1', w: 1, h: 1, type: 'image/png' }] });
   const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'Owner chore'), arch] })]] });
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Max chore')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
@@ -169,6 +169,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert((await sortedHist(M)).includes('Deleted item') === false && (await H(M.p, `return F.history().filter((e) => e.deleted).map((e) => e.name);`)).join() === 'Max', 'E2 a member sees a deleted item only when it was their own check-off');
   assert((await H(P.p, `return F.history().filter((e) => e.deleted).length;`)) === 0, 'E3 P sees no deleted items (none were theirs)');
 
+  assert((await H(O.p, `return F.history().filter((e) => e.deleted).map((e) => e.name).sort().join();`)).length > 0 && (await H(P.p, `return F.history().filter((e) => e.deleted && e.name === 'Pat').length;`)) === 0, 'E4 deleted-item credit follows the record\'s person (Max\'s Feed the dog stays Max\'s)');
+
   // ===== Archived tasks =====
   await H(O.p, `const A = await import('./js/attachments.js'); await A.putFile({ id: 'fphoto1', profileId: 'po', taskId: 'a1', blob: new Blob(['x'], { type: 'image/png' }), thumbBlob: new Blob(['x'], { type: 'image/png' }), type: 'image/png', w: 1, h: 1, size: 1, createdAt: Date.now() });`);
   await go(O.p, '#settings/data');
@@ -180,7 +182,10 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await O.p.locator('.archived-open').click(); await O.p.waitForTimeout(600);
   const view = await text(O.p, '.archived-view');
   assert(/Used to be mine/.test(view) && /Photos \(1\)/.test(view) && await O.p.locator('.archived-view .tv-done, .archived-view .tv-edit').count() === 0, 'F4 its card is read-only (notes and photo, no Mark done or Edit)');
+  assert(/past check-offs stay in your history/.test(view), 'F4b the card says check-offs stay until deleted');
   await O.p.locator('#archived-delete').click(); await O.p.waitForTimeout(500);
+  assert(/past check-offs will be removed/.test(await text(O.p, '.sheet-root.open, .dialog, body')) && await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1');`) === true, 'F4c a task with check-offs asks first');
+  await O.p.locator('.sheet-root.open button, .dialog button', { hasText: /^Delete$/ }).last().click(); await O.p.waitForTimeout(500);
   assert(await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1');`) === false && /Deleted “Old chore”/.test(await toastText(O.p)), 'F5 Delete removes it with an Undo toast');
   await O.p.locator('#toasts .toast-action', { hasText: 'Undo' }).click(); await O.p.waitForTimeout(500);
   assert(await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1' && t.archived);`) === true, 'F6 Undo puts it back');
@@ -190,6 +195,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await go(O.p, '#settings/data');
   await O.p.locator('#archived-open').click(); await O.p.waitForTimeout(400);
   await O.p.locator('.archived-del').click(); await O.p.waitForTimeout(500);
+  await O.p.locator('.sheet-root.open button, .dialog button', { hasText: /^Delete$/ }).last().click(); await O.p.waitForTimeout(500);
   assert(await O.p.locator('.sheet-root.open').count() === 0 || !(await O.p.locator('.archived-row').count()), 'F8 deleting the last archived task closes the list');
   assert(await H(O.p, `const A = await import('./js/attachments.js'); return !!(await A.getFile('fphoto1'));`) === true, 'F9 the photo is still there inside the Undo window');
   assert(await waitFor(async () => (await H(O.p, `const A = await import('./js/attachments.js'); return !(await A.getFile('fphoto1'));`)) === true, 12000), 'F10 the photo is released after the Undo window');

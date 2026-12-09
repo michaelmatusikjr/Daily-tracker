@@ -127,12 +127,14 @@ export function history() {
         continue;
       }
       // The item is gone: the records say who did it (a "by" only when an owner wrote it, as in doneBy).
+      // (Any record with n >= 1 counts: a deleted item's target is unknown, so no habit target check.) An `only` record is skipped when an
+      // `any` one exists for the same day, so a moved item isn't listed twice.
       if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at); }
-      if (e.only) { if (owner || e.only.author === m.me) add(e.only.author, e.only.at); }
+      if (e.only && !e.any) { const who = e.only.target || e.only.author; if (owner || who === m.me) add(who, e.only.at); }
       for (const [aid, r] of Object.entries(e.per)) if (r.n > 0 && (owner || aid === m.me)) add(aid, r.at);
     }
   }
-  return out.sort((a, b) => b.at - a.at || (a.title < b.title ? -1 : 1));
+  return out.sort((a, b) => b.at - a.at || (a.title || '').localeCompare(b.title || ''));
 }
 
 // ---------- ticking ----------
