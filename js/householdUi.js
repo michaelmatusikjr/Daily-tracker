@@ -14,6 +14,7 @@ import { zoomable } from './assignUi.js';
 import { askPassword, busy as busyBtn, field } from './acctUi.js';
 import { copyText } from './invites.js';
 import { getActiveProfile, PROFILE_COLORS } from './store.js';
+import { historyPage, resetHistory } from './householdHistory.js';
 
 // ---------- small helpers ----------
 const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -90,6 +91,7 @@ export function householdPage(arg = null) {
   // One refresh when the page opens (syncs, then the page redraws through onChange).
   if (Date.now() - lastRefresh > 20000) { lastRefresh = Date.now(); HH.refresh().then(() => { if (/^#settings\/household/.test(location.hash)) ctx.rerender?.(); }).catch(() => {}); }
   const st = HH.status();
+  if (arg === 'history') return st.household ? historyPage() : [section('History', h('p.set-desc.pad', 'Join or start a household to see its history.'))]; // not an account id (those are 22 characters)
   if (arg) return personPage(st, arg);
   const out = [];
   if (st.gone) {
@@ -148,6 +150,8 @@ function inHousehold(st) {
     const names = st.canSeeMineNames;
     out.push(section('Who can see your data', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced data: ${names.join(', ')}` : 'No one else can see your synced data right now.')));
   }
+  out.push(section(null, h('button.set-row.acct-nav', { type: 'button', id: 'hh-history-row', onclick: () => { resetHistory(); ctx.go('settings/household/history'); } },
+    h('span.set-text', h('span.set-label', 'History'), h('span.set-desc', 'Who did what, and when')), icon('chevronRight', { size: 18 }))));
   const watchBox = watchSection(owner);
   if (watchBox) out.push(watchBox);
   if (owner) {

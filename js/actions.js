@@ -329,6 +329,25 @@ export async function deleteTask(id, k) {
   return true;
 }
 
+/**
+ * Delete a task that was archived by a move to the family (Settings › Storage › Archived tasks, 1.47.0), with Undo. It leaves the
+ * list like any deleted task (so the deletion syncs the same way) and its photos go after the Undo window (deleteFilesLater).
+ */
+export function deleteArchivedTask(id) {
+  const st = getState();
+  const t = st.tasks.find((x) => x.id === id && x.archived);
+  if (!t || getExternal()) return false;
+  const snapshot = JSON.parse(JSON.stringify(t));
+  const index = st.tasks.indexOf(t);
+  update((s) => { s.tasks = s.tasks.filter((x) => x.id !== id); });
+  deleteFilesLater(id, (t.attachments || []).map((a) => a.id));
+  toast(`Deleted “${t.title}”`, {
+    action: 'Undo',
+    onAction: () => update((s) => { if (!s.tasks.some((x) => x.id === snapshot.id)) s.tasks.splice(Math.min(index, s.tasks.length), 0, snapshot); }),
+  });
+  return true;
+}
+
 /** Skip one occurrence of a repeating task (an exception), with Undo. */
 export function skipTaskDay(id, k, msg = `Skipped ${fmtDateShort(k)}`) {
   const t = getState().tasks.find((x) => x.id === id);

@@ -29,9 +29,15 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = ['1.45.0', '1.44.0'];
+export const TOUR_KEEP = ['1.46.0', '1.45.0'];
 
 export const RELEASES = [
+  { version: '1.47.0', date: '2026-12-09',
+    items: [
+      { kind: 'feature', tour: true, snip: 'hhHistory', title: 'Household history', text: 'Settings › Household › History lists every family item anyone has completed, newest first and grouped by day, with who did it and when. Filter by person, and tap a line to open the item\'s details. Finished one-off items stay findable there.' },
+      { kind: 'feature', title: 'Archived tasks', text: 'Tasks you moved to the family used to be hidden for good. Settings › Storage › Archived tasks (shown when you have some) lets you look at each one and delete it, with Undo. Deleting also frees its photos.' },
+    ],
+    fixes: [] },
   { version: '1.46.0', date: '2026-12-09',
     items: [
       { kind: 'feature', tour: true, snip: 'hhWatchKinds', title: 'Choose what a watch tells you', text: 'When you turn Watch on, pick Done, Past due or Both. Change it later from the same menu: Change watch…. Both is the default, as before.' },
@@ -338,6 +344,8 @@ export const SNIPS = {
     h('div.snip-in.d2.card', h('b', '✓ Feed the dogs'), h('span.muted.small', 'Done by Sam'))),
   hhWatchKinds: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Watch this item'), h('span.muted.small', '○ Done   ○ Past due   ◉ Both'))),
+  hhHistory: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Yesterday'), h('span.muted.small.hist-line', h('span', 'Feed the dogs · Sam'), h('span', '7:12 PM')), h('span.muted.small.hist-line', h('span', 'Take out trash · Maddie'), h('span', '6:40 PM')))),
   hhNudgePick: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Nudge…'), h('span.muted.small', '☑ Sam   ☑ Maddie   ☐ Alex'))),
   missedDone: () => h('div.snip.snip-mc', { 'aria-hidden': 'true' },

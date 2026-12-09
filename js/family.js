@@ -105,6 +105,36 @@ export function itemById(id) {
   return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open } : null;
 }
 
+// ---------- history (1.47.0, #168) ----------
+/**
+ * Every completion of the household's family items this device may show, newest first: { id, k (the occurrence's day), at (ms),
+ * aid, name, title, kind, deleted }. Entitlement is the Household tab's: owners see everything; a member sees the items assigned
+ * to them and open ones (and, for a deleted item, only their own check-offs). Null without a household.
+ */
+export function history() {
+  const m = model();
+  if (!m) return null;
+  const owner = m.role === 'owner';
+  const nameOf = (aid) => m.people.get(aid)?.name || 'Someone';
+  const out = [];
+  for (const [id, days] of m.done) {
+    const it = m.items.get(id);
+    if (it && !owner && !it.who.includes(m.me) && !it.open) continue;
+    for (const [k, e] of days) {
+      const add = (aid, at) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it });
+      if (it) {
+        for (const aid of doneBy(m, it, k)) add(aid, it.mode === 'only' ? e.only?.at : it.mode === 'anyone' ? anyRec(it, e)?.at : e.per[aid]?.at);
+        continue;
+      }
+      // The item is gone: the records say who did it (a "by" only when an owner wrote it, as in doneBy).
+      if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at); }
+      if (e.only) { if (owner || e.only.author === m.me) add(e.only.author, e.only.at); }
+      for (const [aid, r] of Object.entries(e.per)) if (r.n > 0 && (owner || aid === m.me)) add(aid, r.at);
+    }
+  }
+  return out.sort((a, b) => b.at - a.at || (a.title < b.title ? -1 : 1));
+}
+
 // ---------- ticking ----------
 /** May the current user change this entry's completion? (their own; an owner for `only` items and `anyone` items of others) */
 export function canTick(e) {

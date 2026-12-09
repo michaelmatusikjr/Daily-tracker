@@ -106,7 +106,7 @@ export function renderSettings(arg = null) {
   const hhArg = arg === 'household' ? '' : /^household\//.test(arg || '') ? arg.slice(10) : null; // #settings/household[/<account id>]
   const sub = hhArg !== null ? 'household' : arg === 'all' || arg === 'ownserver' || ACCT_SUBS[arg] ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
   const cat = ALL_CATS.find((c) => c.id === sub);
-  const title = sub === 'household' ? 'Household' : sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
+  const title = sub === 'household' ? (hhArg === 'history' ? 'History' : 'Household') : sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
   const back = !sub ? { label: 'Back to Today', onclick: () => ctx.go('today') }
     : sub === 'household' ? (hhArg ? { label: 'Back to Household', onclick: () => ctx.go('settings/household') } : { label: 'Back to Settings', onclick: () => ctx.go('settings') })
     : sub === 'ownserver' ? { label: 'Back to Advanced', onclick: () => ctx.go('settings/advanced') }

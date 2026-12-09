@@ -8,6 +8,7 @@ import { todayKey, toKey, addMonths, addDays, fmtDateShort, isValidKey } from '.
 import { getFile, deleteFiles, profileUsage, fmtBytes } from './attachments.js';
 import { isSynced } from './sync.js';
 import { ctx } from './ctx.js';
+import { archivedRow } from './archivedTasks.js';
 
 const UNDO_MS = 10000;      // how long the Undo toast stays
 const PHOTO_DELAY_MS = 15000; // photos are removed only after that, and only if the tasks didn't come back
@@ -225,7 +226,8 @@ export function storageSection(wrapGroup) {
     line('This device', deviceEl),
     h('div.set-row.col',
       h('div.set-text', h('span.set-label', 'Clear completed tasks'), h('span.set-desc', 'Free space by deleting old completed tasks and their photos. You can undo right after.')),
-      h('div.set-actions', h('button.btn.secondary.small', { type: 'button', onclick: () => openClearSheet() }, icon('trash', { size: 16 }), 'Clear completed tasks…'))));
+      h('div.set-actions', h('button.btn.secondary.small', { type: 'button', onclick: () => openClearSheet() }, icon('trash', { size: 16 }), 'Clear completed tasks…'))),
+    archivedRow());
   sec.id = 'set-storage';
   return sec;
 }

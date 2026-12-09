@@ -57,7 +57,7 @@ const MISSING_TEXT = { downloading: 'Downloading…', full: 'Not enough space on
 const missingText = (pid, id) => MISSING_TEXT[photoStatus(pid, id)] || MISSING_TEXT.elsewhere;
 
 /** Thumbnail grid; tapping one opens the full-screen viewer. */
-function photoSection(t) {
+export function photoSection(t) {
   const list = t.attachments;
   const pid = getActiveProfile()?.id;
   const items = list.map((a, i) => {

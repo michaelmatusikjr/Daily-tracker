@@ -2541,3 +2541,10 @@ body.aw-open { overflow: hidden; }
 .avatar-viewer-close { min-width: 120px; }
 .assign-open { margin-top: var(--s2); }
 .meta.done-by-text { color: var(--muted); }
+/* Household history (1.47.0) */
+.hh-hist-chips { margin: var(--s2) 0 var(--s4); }
+.hh-hist-row { gap: var(--s3); justify-content: flex-start; text-align: left; }
+.hh-hist-row .set-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hh-hist-row.deleted .set-label { color: var(--text-3); font-style: italic; }
+.hh-hist-row.acct-nav > svg:last-child { margin-left: auto; }
+.snip-hhn .hist-line { display: flex; justify-content: space-between; gap: 8px; }

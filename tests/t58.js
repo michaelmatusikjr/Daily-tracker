@@ -19,8 +19,8 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   for (const pre of ['1.19.0', null]) {
     const { ctx, p } = await openWith(browser, seed(), { preset: pre });
     const before = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
-    assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1, `A1 updating to 1.46.0 shows the automatic tour: its 1 tour page, no kept ones (seen=${pre})`);
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.46.0', 'A2 seen version recorded');
+    assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1, `A1 updating to 1.47.0 shows the automatic tour: its 1 tour page, no kept ones (seen=${pre})`);
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.47.0', 'A2 seen version recorded');
     const before2 = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(before2 === before, 'A6 profile data untouched');
     await p.reload(); await p.waitForTimeout(2200);
@@ -32,7 +32,7 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   {
     const { ctx, p } = await openWith(browser, base({ settings: { onboarded: false, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }), { preset: null });
     assert(await p.locator('.ob-whatsnew').count() === 0, 'B1 no What’s new tour on a new install');
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.46.0', 'B2 version recorded silently');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.47.0', 'B2 version recorded silently');
     await ctx.close();
   }
 
@@ -53,24 +53,24 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   // Settings: release notes + replay.
   {
     const { ctx, p } = await openWith(browser, seed(), { preset: '1.31.0' });
-    assert(await p.locator('.ob-whatsnew .wn-card').count() === 1, 'D1 updating from 1.31.0 to 1.46.0 tours only the current release (1 page)');
+    assert(await p.locator('.ob-whatsnew .wn-card').count() === 1, 'D1 updating from 1.31.0 to 1.47.0 tours only the current release (1 page)');
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await p.waitForTimeout(1500);
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.46.0', 'D1b the version is recorded');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '1.47.0', 'D1b the version is recorded');
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
     const titles = await p.locator('.wn-rel-title').allTextContents();
-    const expectTitles = ['Version 1.46.0', 'Version 1.45.0', 'Version 1.44.0', 'Version 1.43.0', 'Version 1.42.0', 'Version 1.41.0', 'Version 1.40.0', 'Version 1.39.1', 'Version 1.39.0', 'Version 1.38.2', 'Version 1.38.1', 'Version 1.38.0', 'Version 1.37.0', 'Version 1.36.0', 'Version 1.35.0', 'Version 1.34.0', 'Version 1.33.1', 'Version 1.33.0', 'Version 1.32.0', 'Version 1.31.1', 'Version 1.31.0', 'Version 1.30.0', 'Version 1.29.0', 'Version 1.28.2', 'Version 1.28.1', 'Version 1.27.0', 'Version 1.26.0', 'Version 1.25.4', 'Version 1.25.3', 'Version 1.25.2', 'Version 1.25.1', 'Version 1.25.0', 'Version 1.24.0', 'Version 1.23.1', 'Version 1.23.0', 'Version 1.22.0', 'Version 1.21.0', 'Version 1.20.0', 'Initial release'];
-    assert(titles.length === 39 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
+    const expectTitles = ['Version 1.47.0', 'Version 1.46.0', 'Version 1.45.0', 'Version 1.44.0', 'Version 1.43.0', 'Version 1.42.0', 'Version 1.41.0', 'Version 1.40.0', 'Version 1.39.1', 'Version 1.39.0', 'Version 1.38.2', 'Version 1.38.1', 'Version 1.38.0', 'Version 1.37.0', 'Version 1.36.0', 'Version 1.35.0', 'Version 1.34.0', 'Version 1.33.1', 'Version 1.33.0', 'Version 1.32.0', 'Version 1.31.1', 'Version 1.31.0', 'Version 1.30.0', 'Version 1.29.0', 'Version 1.28.2', 'Version 1.28.1', 'Version 1.27.0', 'Version 1.26.0', 'Version 1.25.4', 'Version 1.25.3', 'Version 1.25.2', 'Version 1.25.1', 'Version 1.25.0', 'Version 1.24.0', 'Version 1.23.1', 'Version 1.23.0', 'Version 1.22.0', 'Version 1.21.0', 'Version 1.20.0', 'Initial release'];
+    assert(titles.length === 40 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
     assert((await p.textContent('.wn-notes')).includes('Press and hold') && (await p.textContent('.wn-notes')).includes('Dec 1') && (await p.textContent('.wn-notes')).includes('Sleep tracking'), 'D3 notes text and short date');
-    assert(await p.locator('.sheet-foot button:has-text("Replay tour")').count() === 1, 'D4 Replay tour offered (the current release has tour pages; TOUR_KEEP keeps 1.45.0 and 1.44.0)');
+    assert(await p.locator('.sheet-foot button:has-text("Replay tour")').count() === 1, 'D4 Replay tour offered (the current release has tour pages; TOUR_KEEP keeps 1.46.0 and 1.45.0)');
     assert(await p.evaluate(() => JSON.stringify(Object.keys(JSON.parse(localStorage.getItem('dailyTracker:data:p'))).includes('whatsNewSeen'))) === 'false', 'D6 not in profile data');
     await ctx.close();
   }
 
   // Reduced motion: no animation on snips.
   {
-    const { ctx, p } = await openWith(browser, seed(), { preset: '1.46.0', reduce: true });
+    const { ctx, p } = await openWith(browser, seed(), { preset: '1.47.0', reduce: true });
     await p.evaluate(async () => { const m = await import('./js/whatsNew.js'); const r = m.RELEASES.find((x) => x.version === '1.25.0'); m.showWhatsNewTour({ ...r, items: r.items.map((it) => ({ ...it, tour: true })) }); }); await p.waitForTimeout(900);
     const names = await p.evaluate(() => [...document.querySelectorAll('.ob-whatsnew .snip-cat.on, .ob-whatsnew .snip-finger, .ob-whatsnew .snip-pad, .ob-whatsnew .snip-plus, .ob-whatsnew .snip-in, .ob-whatsnew .snip-pick-on, .ob-whatsnew .snip-month, .ob-whatsnew .snip-custom, .ob-whatsnew .snip-emoji, .ob-whatsnew .snip-liftrow, .ob-whatsnew .snip-well, .ob-whatsnew .snip-gbtn, .ob-whatsnew .snip-pass, .ob-whatsnew .snip-unlock, .ob-whatsnew .snip-rate-on, .ob-whatsnew .snip-bible-tick, .ob-whatsnew .snip-box-on, .ob-whatsnew .snip-fbtn, .ob-whatsnew .snip-newplan, .ob-whatsnew .snip-acctrow.on')].map((e) => getComputedStyle(e).animationName));
     assert(names.length > 0 && names.every((n) => n === 'none'), 'E1 reduced motion: no snip animation (' + names.join(',') + ')');
@@ -78,7 +78,7 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   }
   // Motion on: the hold snip animates.
   {
-    const { ctx, p } = await openWith(browser, seed(), { preset: '1.46.0' });
+    const { ctx, p } = await openWith(browser, seed(), { preset: '1.47.0' });
     await p.evaluate(async () => { const m = await import('./js/whatsNew.js'); const r = m.RELEASES.find((x) => x.version === '1.25.0'); m.showWhatsNewTour({ ...r, items: r.items.map((it) => ({ ...it, tour: true })) }); }); await p.waitForTimeout(900);
     const n = await p.evaluate(() => getComputedStyle(document.querySelector('.ob-whatsnew .wn-card.active .snip-fbtn')).animationName);
     assert(n === 'snipGPress', 'E2 snip animates normally (' + n + ')');
