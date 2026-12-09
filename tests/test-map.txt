@@ -9,7 +9,7 @@ IGNORE: *.md docs/* .gitignore tests/run-all.sh tests/affected.sh tests/test-map
 VERSION: t58 t62
 js/whatsNew.js: t58 t62
 # Reminders / push (also run `cd server && npm test` when js/logic.js or recurrence changes)
-js/push.js js/pushKey.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66 t108 t17 t110
+js/push.js js/pushKey.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66 t108 t17 t110 t112
 # Core data and rules
 js/actions.js: t3 t10 t12 t14 t16 t18 t20 t21 t25 t26 t27 t28 t34 t35 t37 t39 t45 t51 t53 t54 t59 t65 t67 t69 t77
 js/logic.js: t3 t20 t28 t37 t44 t53 t54 t59 t65 t66 t69 t77
@@ -32,10 +32,10 @@ js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t20 t21 t
 # Weather
 js/weather.js js/weatherUi.js: t32 t33 t35
 # Views
-js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16
+js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69
 js/views/completed.js: t25 t44 t59
-js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92
+js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
 # Accounts, profiles, onboarding, invites
 js/account.js js/acctUi.js js/secUpdate.js js/deviceLink.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t94 t95 t98 t102
 js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67
@@ -44,10 +44,10 @@ js/theme.js: t37 t61
 js/pwa.js js/icons.js: t1 t58 nullcheck
 
 # Households UI (#149 stage 2b)
-js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62
+js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111
 
 # Family items (#149 stage 3)
-js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109
+js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111
 js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62
 
 # Household Watch, notifications, Nudge (#149 stage 4b)
@@ -59,3 +59,7 @@ js/notifyLog.js: t110 t108 t17-sw t102
 
 # 2.0 rotation, household reminders, thanks (#171)
 js/hhRemind.js js/thanks.js js/family.js js/familyRemind.js js/assignUi.js js/familyDetails.js: t113 t99 t101 t109
+
+# Release 2.0.0 UI cluster (#171): personal order of people, Settings › Household › Habits & Tasks, upcoming reminders sheet
+js/householdOrder.js js/householdItems.js: t111 t97 t101 t107
+js/upcomingReminders.js: t112

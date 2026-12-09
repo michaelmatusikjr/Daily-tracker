@@ -216,7 +216,7 @@ let passkeyOffers = 0;
   await L.p.click('#setup-notify-on');
   await waitFor(async () => (await wizTitle(L.p)) === 'Notifications are on', 15000);
   assert(await wizTitle(L.p) === 'Notifications are on', 'L15 one tap turns notifications on');
-  const dev = (await db.prepare('SELECT COUNT(*) n FROM devices').first()).n;
+  const dev = (await db.prepare('SELECT COUNT(*) n FROM devices WHERE account_id = ?').bind(acc1.id).first()).n; // (the owner's own device signs up by itself now, #171.6)
   assert(dev === 1, 'L16 the device signed up for reminders through the account session (no register key): ' + dev);
   await L.p.click('#setup-test');
   await waitFor(async () => (await L.p.evaluate(() => window.__notifs.length)) === 1);
@@ -280,12 +280,11 @@ let passkeyOffers = 0;
   await R.p.click('#setup-notify-next'); // Skip for now
   await R.p.click('#setup-finish'); await R.p.waitForTimeout(500);
   await go(R.p, '#settings/reminders');
-  assert(await count(R.p, '#acct-setup') === 1, 'R9 notifications skipped: Settings › Reminders offers "Set up notifications"');
-  await R.p.click('#acct-setup'); await R.p.waitForTimeout(400);
-  assert(await wizard(R.p) === 1 && await wizTitle(R.p) === 'Get reminders', 'R10 …which opens the wizard at the notifications step');
-  await R.p.click('#setup-notify-on');
-  await waitFor(async () => (await wizTitle(R.p)) === 'Notifications are on', 15000);
-  assert(await wizTitle(R.p) === 'Notifications are on' && (await db.prepare('SELECT COUNT(*) n FROM devices').first()).n === 2, 'R11 turned on later: second device registered via the session');
+  // #171.6: the permission was already allowed (the fake grants it), so closed-app reminders turn on by themselves once signed in: no button, no switch.
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM devices WHERE account_id = (SELECT id FROM accounts WHERE username = 'pat')").first()).n === 1, 15000), 'R9 notifications skipped in the wizard, but with the permission allowed the device signs up by itself');
+  assert(await count(R.p, '#push-allow') === 0 && await count(R.p, '#acct-setup') === 0 && await count(R.p, '[aria-label="Remind me even when the app is closed"]') === 0, 'R9b Settings › Reminders has no button, no Get set up row and no switch');
+  await R.p.evaluate(async () => (await import('./js/ctx.js')).ctx.startInviteFlow({ start: 'notify' })); await R.p.waitForTimeout(400);
+  assert(await wizard(R.p) === 1 && await wizTitle(R.p) === 'Notifications are on', 'R10 the wizard (opened again) says notifications are on');
   await R.p.keyboard.press('Escape'); await R.p.waitForTimeout(400);
   assert(await wizard(R.p) === 0, 'R12 Escape closes the wizard');
 

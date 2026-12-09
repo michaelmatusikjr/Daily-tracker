@@ -19,7 +19,7 @@ import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
-import { pushCoversForNotes, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, afterDataRemoved } from '../push.js';
+import { pushCoversForNotes, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, pushNeeds, autoEnablePush, enablePush, disablePush, afterDataRemoved } from '../push.js';
 import { accountSection, profilesSection, accountSignInPage, accountDevicesPage } from '../account.js';
 import { friendsBlock } from '../friends.js';
 import { inviteRow } from '../invites.js';
@@ -27,6 +27,7 @@ import { infoBtn } from '../info.js';
 import { colorSwatch } from '../colorPick.js';
 import { avatarEl } from '../profiles.js';
 import { householdPage, householdCat } from '../householdUi.js';
+import { openUpcomingReminders, upcomingReminders } from '../upcomingReminders.js';
 import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
@@ -106,9 +107,9 @@ export function renderSettings(arg = null) {
   const hhArg = arg === 'household' ? '' : /^household\//.test(arg || '') ? arg.slice(10) : null; // #settings/household[/<account id>]
   const sub = hhArg !== null ? 'household' : arg === 'all' || arg === 'ownserver' || ACCT_SUBS[arg] ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
   const cat = ALL_CATS.find((c) => c.id === sub);
-  const title = sub === 'household' ? (hhArg === 'history' ? 'History' : 'Household') : sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
+  const title = sub === 'household' ? 'Household' : sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
   const back = !sub ? { label: 'Back to Today', onclick: () => ctx.go('today') }
-    : sub === 'household' ? (hhArg ? { label: 'Back to Household', onclick: () => ctx.go('settings/household') } : { label: 'Back to Settings', onclick: () => ctx.go('settings') })
+    : sub === 'household' ? (hhArg && hhArg !== 'history' && hhArg !== 'items' ? { label: 'Back to Household', onclick: () => ctx.go('settings/household') } : { label: 'Back to Settings', onclick: () => ctx.go('settings') })
     : sub === 'ownserver' ? { label: 'Back to Advanced', onclick: () => ctx.go('settings/advanced') }
       : ACCT_SUBS[sub] ? { label: 'Back to Account', onclick: () => ctx.go('settings/account') }
       : { label: 'Back to Settings', onclick: () => ctx.go('settings') };
@@ -403,7 +404,8 @@ function secReminders() {
   const rStatus = reminderStatus();
   const active = activeReminders();
   const notifOn = rStatus === 'ok';
-  const count = active.total;
+  const hhRem = new Set(upcomingReminders().filter((r) => r.household).map((r) => r.key.split(':')[1])).size; // #171.7: household items assigned to you that remind
+  const count = active.total + hhRem;
   const countText = `${count} reminder${count === 1 ? '' : 's'}`;
   let banner = null;
   if (count && !notifOn) {
@@ -411,9 +413,9 @@ function secReminders() {
       h('span', h('b', `${countText} won’t appear. `), reminderProblem(rStatus) || ''),
       rStatus === 'needs-install' ? h('button.link-btn.inline', { type: 'button', onclick: () => { ctx.ui.scrollTo = 'set-install'; ctx.go('settings/general'); } }, 'How to add it') : null);
   } else if (count) {
-    banner = h('div.reminder-banner.ok', { role: 'status' }, icon('bell', { size: 18 }), h('span', pushCoversForNotes()
-      ? `${countText} set.`
-      : `${countText} set. They appear while Daily Tracker is open or was recently used.`));
+    // #171.7: tapping it lists the next 7 days of reminders (this device's, household items assigned to you included).
+    banner = h('div.reminder-banner.ok', { role: 'status' }, icon('bell', { size: 18 }), h('button.link-btn.reminder-count', { type: 'button', id: 'rem-count', 'aria-haspopup': 'dialog', onclick: () => openUpcomingReminders() }, `${countText} set.`),
+      pushCoversForNotes() ? null : h('span', ' They appear while Daily Tracker is open or was recently used.'));
   }
   let notifDesc = pushCoversForNotes() ? null : 'Reminders fire while the app is open or was recently used. Browsers cannot guarantee reminders when the app is fully closed.';
   if (rStatus === 'needs-install') notifDesc = 'On iPhone, add the app to your Home Screen first to enable notifications.';
@@ -441,7 +443,7 @@ function secReminders() {
 
 /** "Get set up" (moved here from Account): closed-app reminders aren't on for this signed-in device yet. */
 function getSetUpRow() {
-  if (!hasAccount() || !pushConfigured() || pushEnabled()) return null;
+  if (!hasAccount() || !pushConfigured() || pushNeeds() !== 'install') return null; // #171.6: only where the app has to be added to the Home Screen first
   return h('div.set-row.col',
     h('span.set-label', 'Get set up'),
     h('span.set-desc', 'Closed-app reminders aren’t on for this device yet. The setup guide turns them on in a few taps and sends a test notification.'),
@@ -452,7 +454,7 @@ function getSetUpRow() {
 function reminderHowItWorks() {
   return h('div.set-row', h('div.set-text', h('span.set-label', 'How reminders work', infoBtn('How reminders work', [
     'While the app is open or was used recently, reminders come from your phone itself. Phones can’t promise that when the app is fully closed.',
-    'To get reminders even with the app closed, a small server sends them as push notifications. It needs an account on a server (from an invite) and the “Remind me even when the app is closed” switch.',
+    'To get reminders even with the app closed, a small server sends them as push notifications. It turns on by itself once you’re signed in and notifications are allowed (on an iPhone or iPad, add Daily Tracker to your Home Screen first).',
     'The server can’t read your reminder text: it is encrypted on your phone first.',
   ]))));
 }
@@ -506,25 +508,31 @@ function secAdvanced() {
 
 /** "Remind me even when the app is closed" (only when a push server is configured) + Advanced. */
 function pushRows() {
+  // #171.6: no switch. Closed-app reminders turn themselves on when this device can (installed app, or a browser with push, signed
+  // in, permission granted); what's left for the person is one "Allow notifications" tap, re-allowing, or adding the app to the Home Screen.
   const rows = [];
-  if (pushConfigured()) {
-    const on = pushEnabled();
+  if (!pushConfigured()) return rows;
+  autoEnablePush(); // no-op unless everything is in place; never asks for permission by itself
+  const need = pushNeeds();
+  const note = (cls, text) => h(`p.set-desc.pad.push-status.${cls}`, { role: 'status', 'aria-live': 'polite' }, text);
+  if (need === 'on') {
     const ps = pushStatus();
+    if (ps.kind !== 'on' && ps.kind !== 'pending') rows.push(note(ps.kind, ps.text)); // working: nothing to say
+  } else if (need === 'allow') {
     let busy = false;
-    rows.push(row('Remind me even when the app is closed', null, toggle(on, 'Remind me even when the app is closed', async (want) => {
-      if (busy) return;
-      busy = true;
-      if (want) {
+    rows.push(h('div.set-row.col', h('span.set-label', 'Allow notifications'), h('span.set-desc', 'Reminders then arrive even when the app is closed.'),
+      h('div.set-actions', h('button.btn.primary.small', { type: 'button', id: 'push-allow', onclick: async () => {
+        if (busy) return;
+        busy = true;
         const r = await enablePush();
         if (!r.ok || r.warning) toast(r.ok ? r.warning : r.message, { duration: 8000, force: true });
-      } else {
-        await disablePush();
-      }
-      busy = false;
-      ctx.rerender();
-    })));
-    rows.push(h(`p.set-desc.pad.push-status.${ps.kind}`, { role: 'status', 'aria-live': 'polite' }, ps.text));
-  }
+        busy = false;
+        ctx.rerender();
+      } }, icon('bell', { size: 16 }), 'Allow notifications'))));
+  } else if (need === 'denied') rows.push(note('blocked', `Notifications are blocked, so reminders won’t arrive when the app is closed. ${blockedHelp()}`));
+  else if (need === 'install') rows.push(note('ios', 'To get reminders when the app is closed, add Daily Tracker to your Home Screen: tap Share, then Add to Home Screen (iOS 16.4 or later), and open it from there.'));
+  else if (need === 'signin') rows.push(note('signin', 'Sign in to get reminders when the app is closed.'));
+  else if (need === 'unsupported') rows.push(note('unsupported', 'This browser can’t receive push notifications.'));
   return rows;
 }
 

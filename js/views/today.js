@@ -243,6 +243,8 @@ export function renderToday() {
   applyCal();
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
   // Households (stage 4a): `Mine | Household`, only while the account is in a household. The Household tab is its own page.
+  // The weather sits above the tabs and shows on both (#171.12).
+  root.append(weatherSlot(k));
   const sw = tabSwitch();
   if (sw) root.append(h('div.hh-switch-wrap', sw));
   if (currentTab() === 'household') {
@@ -251,7 +253,6 @@ export function renderToday() {
   }
   const tip = settingsTip();
   if (tip) root.append(tip);
-  root.append(weatherSlot(k));
 
   // ---- Overdue (rollover) ----
   if (isToday) {
@@ -291,6 +292,8 @@ export function renderToday() {
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
   const famTimed = fam.mine.filter((e) => famTime(e));
   const famAnytime = fam.mine.filter((e) => !famTime(e));
+  // #171.2: "Anyone can do": open household items due that day that aren't mine (a tick shows "Done by …", and they drop off the next day).
+  const famOpen = fam.group.filter((e) => e.open);
   const famLi = (e, timed) => {
     const li = typeBar(familyRow(e, { timed }), e.kind === 'habit' ? 'Habit' : 'Task');
     if (timed) li.querySelector('.type-bar').after(e.kind === 'habit' ? h('span.task-time', h('small', 'by'), h('span', fmtTime(famTime(e), fmt))) : h('span.task-time', h('span', fmtTime(famTime(e), fmt))));
@@ -300,7 +303,7 @@ export function renderToday() {
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
   const doneTasks = dayTasks.filter((t) => isTaskDone(t, k));
   const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)));
-  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length) {
+  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOpen.length) {
     root.append(h('section.card', emptyState(isToday ? '🌤️' : '🗓️', 'Nothing scheduled',
       'Tap + and type something like “Gym 6pm” or “Call mom tomorrow 14:30”.',
       h('button.btn.primary', { type: 'button', onclick: () => openQuickAdd() }, icon('plus', { size: 18 }), 'Add a task'))));
@@ -362,6 +365,13 @@ export function renderToday() {
     const list = h('ul.tasks.no-goal-list');
     for (const hb of noGoalHabits) list.append(habitRow(st, hb, k, today));
     root.append(h('section.section.no-goal-section', { 'aria-label': 'Habits with no goal' }, sectionHead('No goal', h('span.muted.small', 'tap + to add one'), 'plus'), list));
+  }
+
+  if (famOpen.length) {
+    const open = [...famOpen.filter((e) => famTime(e)).sort((a, b) => timeToMin(famTime(a)) - timeToMin(famTime(b))), ...famOpen.filter((e) => !famTime(e))];
+    const doneN = open.filter((e) => e.done).length;
+    root.append(h('section.section.anyone-section', { 'aria-label': 'Anyone can do' }, sectionHead('Anyone can do', h('span.muted.small', `${doneN}/${open.length}`), 'user'),
+      h('ul.tasks.family-open', open.map((e) => { const li = famLi(e, false); li.dataset.open = '1'; return li; }))));
   }
 
   menuHint(habits.length + timed.length + anytime.length > 0);

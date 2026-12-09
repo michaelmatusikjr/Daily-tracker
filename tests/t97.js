@@ -198,10 +198,10 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await go(O.p, '#today');
   await O.p.click('.avatar-btn');
   await O.p.locator('.sheet-root.open .menu-heading').waitFor();
-  assert(/Household/.test(await text(O.p, '.sheet-root.open .menu-heading')) && await O.p.locator('.hh-prof').count() === 1, 'G1 profile menu: Household heading with the member’s profile');
-  assert(/Max/.test(await text(O.p, '.hh-prof')), 'G2 (#167) shown as the person’s name (here the invite name; no profile name)');
+  assert(/Household/.test(await text(O.p, '.sheet-root.open .menu-heading')) && await O.p.locator('.hh-prof:not(.hh-prof-me)').count() === 1, 'G1 profile menu: Household heading with the member’s profile');
+  assert(/Max/.test(await text(O.p, '.hh-prof:not(.hh-prof-me)')), 'G2 (#167) shown as the person’s name (here the invite name; no profile name)');
   await shot(O.p, 'g-profile-menu');
-  await O.p.click('.hh-prof');
+  await O.p.click('.hh-prof:not(.hh-prof-me)');
   await O.p.locator('#ext-strip').waitFor({ timeout: 8000 });
   assert(/Max.*’s day/.test(await text(O.p, '#ext-strip')) && await O.p.locator('#ext-close').count() === 1, 'G3 header strip names the person and has Back to mine');
   assert(await hasText(O.p, /homework/), 'G4 the other person’s tasks are shown');
@@ -227,7 +227,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   assert(!((await O.p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:po')).tasks.map((t) => t.id))).includes('m2')), 'G11 nothing leaked into the own profile');
   // Opening again and closing through the profile menu's own profile row
   await O.p.click('.avatar-btn');
-  await O.p.locator('.hh-prof').click();
+  await O.p.locator('.hh-prof:not(.hh-prof-me)').click();
   await O.p.locator('#ext-strip').waitFor();
   await O.p.click('.avatar-btn');
   assert(await O.p.locator('.hh-prof.active').count() === 1 && await O.p.locator('.profile-item.active:not(.hh-prof)').count() === 0, 'G12 menu marks the open household profile, not the own one');
@@ -239,7 +239,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
 
   // Turning on notifications is refused while another person's profile is open (the setting would be dropped).
   await O.p.click('.avatar-btn');
-  await O.p.locator('.hh-prof').click();
+  await O.p.locator('.hh-prof:not(.hh-prof-me)').click();
   await O.p.locator('#ext-strip').waitFor();
   const en = await O.p.evaluate(async () => (await import('./js/push.js')).enablePush());
   assert(en.ok === false && /own day first/.test(en.message), 'G15 enablePush refuses while another profile is open: ' + JSON.stringify(en));
@@ -248,7 +248,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
 
   // ===== H: sign-out with unsynced edits to another person's profile =====
   await O.p.click('.avatar-btn');
-  await O.p.locator('.hh-prof').click();
+  await O.p.locator('.hh-prof:not(.hh-prof-me)').click();
   await O.p.locator('#ext-strip').waitFor();
   await O.ctx.setOffline(true);
   await H(O.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === 'm1'); if (t) t.title = 'homework (offline edit)'; });`);

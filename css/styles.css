@@ -1693,6 +1693,7 @@ html.kb-open .ob-panel { max-height: var(--vv-h, 100dvh); min-height: 0; }
 .sw-complete { background: #12924a; }
 .sw-missed { background: #64748b; }
 .sw-edit { background: #d97706; }
+.sw-nudge { background: #7c3aed; color: #fff; }
 .sw-delete { background: #d92d20; }
 .swipe-select { width: auto; min-width: 150px; }
 
@@ -2455,6 +2456,12 @@ body.aw-open { overflow: hidden; }
 /* ---- Households (#149): Settings › Household, the profile menu section, the strip for another person's profile ---- */
 .hh-head .hh-name, .hh-person-head .hh-name { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
 .hh-person { gap: var(--s3); justify-content: flex-start; }
+.hh-person-line { display: flex; align-items: center; background: var(--surface); }
+.hh-person-line > .hh-person { flex: 1; min-width: 0; }
+.hh-people .dragging { border-radius: var(--r-md); }
+.hh-page-tabs { margin: 0 0 var(--s3); }
+.hh-page-tabs .segmented button { flex: 1; min-height: 38px; }
+.hh-item-row .set-desc { overflow-wrap: anywhere; }
 .hh-person .set-text { flex: 1; min-width: 0; }
 .hh-person.acct-nav > svg:last-child { margin-left: auto; }
 .hh-you { color: var(--text-3); font-weight: 500; }
@@ -2469,10 +2476,10 @@ body.aw-open { overflow: hidden; }
 .hh-error { margin: var(--s3) var(--s1) 0; }
 .menu-heading { margin: var(--s3) 10px var(--s2); font-size: 13px; font-weight: 650; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
 .hh-profile-list .device-only-label { font-size: 12px; color: var(--text-3); font-weight: 500; }
-.ext-strip { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s2); padding: 8px 12px; border-radius: var(--r-md); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
-.ext-strip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 13px; color: var(--text-2); }
-.ext-strip-text strong { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
-.ext-strip .btn { flex: none; }
+.ext-strip { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s2); padding: 3px 4px 3px 12px; min-height: 32px; border-radius: 999px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.ext-strip-text { flex: 1; min-width: 0; display: flex; align-items: center; font-size: 13px; color: var(--text-2); }
+.ext-strip-text strong { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-strip .btn { flex: none; min-height: 28px; padding: 2px 12px; font-size: 13px; border-radius: 999px; }
 .ext-note { margin: var(--s4) 0; }
 
 /* Display name (#150): the @handle under a shown name */
@@ -2507,8 +2514,6 @@ body.aw-open { overflow: hidden; }
 /* Household tab (households stage 4a): the Mine | Household switch and the combined schedule */
 .hh-switch-wrap { margin: var(--s2) 0 var(--s3); }
 .hh-switch-wrap .segmented button { flex: 1; min-height: 38px; }
-.hh-tools { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; margin: 0 0 var(--s3); }
-.hh-tools .link-btn { display: inline-flex; align-items: center; gap: 6px; }
 .hh-list .hh-row { gap: var(--s3); }
 .hh-who { display: inline-flex; align-items: center; flex: none; }
 .hh-who > * + * { margin-left: -8px; }
@@ -2518,7 +2523,6 @@ body.aw-open { overflow: hidden; }
 .hh-status { flex: none; font-size: 12px; font-weight: 650; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: var(--surface-2); color: var(--text-3); }
 .hh-status.done { background: color-mix(in srgb, var(--success, #16a34a) 16%, transparent); color: color-mix(in srgb, var(--success, #16a34a) 75%, var(--text)); }
 .hh-status.pastdue { background: color-mix(in srgb, var(--warn, #d97706) 18%, transparent); color: color-mix(in srgb, var(--warn, #d97706) 80%, var(--text)); }
-.hh-row.is-hidden { opacity: .6; }
 .hh-missed-list .hh-row { opacity: .72; }
 .hh-status.missed { background: var(--surface-2); color: var(--text-3); }
 .hh-choose { display: flex; flex-direction: column; gap: var(--s2); }
@@ -2570,3 +2574,10 @@ button.notif-row:hover { background: var(--surface-2); }
 .notif-body { color: var(--text-2); font-size: var(--fs-sm, 0.9em); overflow-wrap: anywhere; }
 .notif-time { flex: none; color: var(--text-2); font-size: 0.8em; white-space: nowrap; }
 .notif-empty { display: flex; align-items: center; gap: var(--s2); }
+
+/* #171.7 upcoming reminders sheet */
+.reminder-count { font: inherit; font-weight: 700; padding: 0; text-decoration: underline; color: inherit; text-align: left; }
+.upcoming .up-list { list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.up-row { display: flex; align-items: baseline; gap: var(--s3); padding: 8px 0; border-bottom: 1px solid var(--border, color-mix(in srgb, var(--text) 10%, transparent)); }
+.up-time { flex: none; min-width: 74px; font-variant-numeric: tabular-nums; font-weight: 650; }
+.up-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
