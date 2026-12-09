@@ -3,8 +3,8 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // (port 8840). Owner O (two devices), members M and P. Covers: the Mine | Household switch (only in a household, last tab kept
 // per device), the combined schedule of the household's items (#169: family tasks and habits only; avatars, who it is for, status
 // done / not yet / past due, time order then anytime, the Family tag), a member sees the items assigned to them, swipe and
-// press-and-hold actions (check off / un-check under the family rules, Edit, Hide / Show hidden), hide and show syncing to a second
-// device of the same account (account-private record acct/hh/hidden, latest edit wins), and that Mine has no temporary Family group.
+// press-and-hold actions (check off / un-check under the family rules, Edit; hiding was removed in 2.0.0), a second
+// device of the same account, and that Mine has no temporary Family group.
 // (Stage 4b added Watch and Nudge to the menu: t103; #169 removed the personal rows and "Choose people": t109.)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -161,12 +161,12 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(!/Owner chore|Pat chore/.test(await text(M.p)), 'E3 other people\'s personal items never show to a member');
   const mMenu = async () => { await hold(M.p, rowSel('Take out trash')); const it = await menuItems(M.p); await M.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); return it; };
   const mi = await mMenu();
-  assert(mi.includes('Check off') && !mi.includes('Edit') && !mi.some((x) => /Open .* day/.test(x)) && mi.includes('Hide from my Household tab'), 'E4 a member\'s menu: Check off and Hide, no Edit: ' + mi.join('|'));
+  assert(mi.join('|') === 'Check off|View details', 'E4 a member\'s menu: Check off and View details only (no Edit, Watch or Hide, #171.11): ' + mi.join('|'));
 
   // ===== Swipe and press-and-hold (owner) =====
   await hold(O.p, rowSel('Late chore'));
   const oi = await menuItems(O.p);
-  assert(oi.join('|') === ['Check off', 'View details', 'Edit', 'Watch this item…', 'Watch Max…', 'Nudge…', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on a family item for another person: ' + oi.join('|'));
+  assert(oi.join('|') === ['Check off', 'View details', 'Edit'].join('|'), 'F1 press-and-hold on a family item for another person: ' + oi.join('|'));
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await swipe(O.p, rowSel('Late chore'), -100);
   const under = await O.p.locator('.swipe-under.side-left .sw-btn').allInnerTexts();
@@ -180,7 +180,8 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   await swipe(O.p, rowSel('Late chore'), -300); // full swipe = the outer action again: un-check
   assert(await waitFor(async () => (await statusOf(O.p, 'Late chore')) === 'pastdue'), 'F6 a full swipe un-checks it (back to Past due)');
   // Family items: Only (by an owner), Everyone (own part only), Anyone.
-  await swipe(O.p, rowSel('Take out trash'), -300);
+  await swipe(O.p, rowSel('Take out trash'), -100);
+  await O.p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click();
   assert(await waitFor(async () => (await statusOf(O.p, 'Take out trash')) === 'done'), 'G1 an owner can check off an Only item for the person');
   await syncAll(O.p, M.p);
   await go(M.p, '#today');
@@ -205,34 +206,23 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(await waitFor(async () => !!(await O.p.evaluate(() => document.querySelector('.sheet-root.open input[placeholder^="What do you need"]')?.value === 'Take out trash'))), 'H1 Edit opens the task form of the household item');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
-  // ===== Hide / show hidden; a second device of O =====
+  // ===== Hiding was removed (#171.11): an old stored list is cleared, everything shows again; a second device of O =====
+  await H(O.p, `H.setTabPref('hidden', ['item/does-not-matter']); return true;`);
+  await go(O.p, '#today'); await showTab(O.p, 'Mine'); await showTab(O.p, 'Household');
+  assert(await waitFor(async () => (await H(O.p, `return H.tabPrefs().hidden;`)) === null), 'I1 the old "hidden" list is cleared');
+  assert(await row(O.p, 'Brush teeth').count() === 1 && await O.p.locator('.hh-hidden-btn, .hh-tools').count() === 0, 'I2 every item shows, no "Show hidden items"');
   await hold(O.p, rowSel('Brush teeth'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Hide from my Household tab' }).click();
-  await O.p.waitForTimeout(400);
-  assert(await row(O.p, 'Brush teeth').count() === 0, 'I1 a hidden item leaves the Household tab');
-  assert(/Show hidden items \(1\)/.test(await text(O.p, '.hh-tools')), 'I2 a "Show hidden items" entry appears');
-  const hidden = (await H(O.p, `return H.tabPrefs();`)).hidden;
-  assert(hidden && hidden.length === 1 && /^item\//.test(hidden[0]), 'I3 the choice is a list of refs: ' + JSON.stringify(hidden));
-  await O.p.locator('.hh-hidden-btn').click(); await O.p.waitForTimeout(300);
-  assert(await row(O.p, 'Brush teeth').count() === 1 && /Hidden/.test(await row(O.p, 'Brush teeth').first().textContent()), 'I4 Show hidden items brings it back, marked Hidden');
-  await hold(O.p, rowSel('Brush teeth'));
-  assert((await menuItems(O.p)).includes('Show in my Household tab'), 'I5 its menu offers to show it again');
+  assert(!(await menuItems(O.p)).some((x) => /Hide|hidden|Watch|watching/i.test(x)), 'I3 the menu has no Hide / Show hidden / Watch entries: ' + (await menuItems(O.p)).join('|'));
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
-  await O.p.locator('.hh-hidden-btn').click(); await O.p.waitForTimeout(300); // stop showing
   // Second device of O.
   const O2 = await openApp(browser, { profiles: [['px', 'Second', data()]] });
   await H(O2.p, `await S.signIn({ username: 'hhowner', password: '${PW}' }); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow(); await S.syncNow();`);
   await syncAll(O.p, O2.p);
-  assert(await waitFor(async () => { await syncNow(O2.p); const pr = await H(O2.p, `return H.tabPrefs();`); return pr.hidden?.length === 1; }, 20000), 'K1 the hidden list reaches the other device of the same account');
   await go(O2.p, '#today');
   assert(await waitFor(async () => (await O2.p.locator('.hh-switch').count()) === 1), 'K2 the other device shows the switch');
   assert((await O2.p.locator('.hh-switch button[aria-selected="true"]').innerText()) === 'Mine', 'K3 the last tab is per device (this one starts on Mine)');
   await showTab(O2.p, 'Household');
-  assert(await waitFor(async () => (await O2.p.locator('li.hh-row').count()) > 0 && (await row(O2.p, 'Brush teeth').count()) === 0 && (await row(O2.p, 'Late chore').count()) === 1), 'K4 the same items are hidden there');
-  // Latest edit wins: O2 clears the list.
-  await H(O2.p, `H.setTabPref('hidden', null);`);
-  await syncAll(O2.p, O.p);
-  assert(await waitFor(async () => { await syncNow(O.p); return (await H(O.p, `return H.tabPrefs();`)).hidden === null; }, 20000), 'K5 latest edit wins: the newer "hidden" record replaces the older one');
+  assert(await waitFor(async () => (await O2.p.locator('li.hh-row').count()) > 0 && (await row(O2.p, 'Brush teeth').count()) === 1 && (await row(O2.p, 'Late chore').count()) === 1), 'K4 the same items show there');
   const recs = await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND private = 1').bind(oid).first();
   assert(recs.n >= 1, 'K6 the choices are account-private records (never readable by owners): ' + recs.n);
   const sv = await H(O.p, `return T.SCHEMA_VERSION;`);

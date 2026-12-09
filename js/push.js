@@ -208,7 +208,7 @@ export function pushStatus() {
   const s = loadState();
   if (isIOS() && !isStandalone()) return { kind: 'ios', text: 'On iPhone and iPad this needs Daily Tracker added to your Home Screen (Share › Add to Home Screen) and iOS 16.4 or later.' };
   if (!pushSupported()) return { kind: 'unsupported', text: 'This browser can’t receive push notifications.' };
-  if (!s.on) return { kind: 'off', text: 'When on, your server sends the reminders, so they arrive even when the app is closed. Things you complete on another device can’t reach the server until you open the app here.' };
+  if (!s.on) return { kind: 'off', text: 'Turning on closed-app reminders…' };
   if (Notification.permission === 'denied') return { kind: 'blocked', text: `Notifications are blocked – closed-app reminders can’t appear. ${blockedHelp()}` };
   const old = problemOld(s);
   if (s.pending && !navigator.onLine && old) return { kind: 'offline', text: 'Waiting to sync (offline). Your latest changes will be sent when you’re back online. Reminders come from this device meanwhile.' };
@@ -219,6 +219,35 @@ export function pushStatus() {
   if (s.pending || !s.lastOk) return { kind: 'pending', text: 'Syncing reminders with your server…' };
   if (s.overLimit) return { kind: 'server', text: `You have ${s.overLimit} reminders; your server takes 500. The first 500 are sent from the server; the rest only appear while the app is open.` };
   return { kind: 'on', text: `On – reminders are sent from your server (last synced ${new Date(s.lastOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).` };
+}
+
+// ---------- automatic closed-app reminders (#171.6) ----------
+/**
+ * What this device needs for closed-app reminders; there is no switch any more. 'none' (no reminder server), 'on' (enabled),
+ * 'install' (iPhone / iPad browser tab: Add to Home Screen first), 'signin' (no account and no register key), 'unsupported'
+ * (this browser can't do push), 'denied' (blocked: re-allow in the device's settings), 'allow' (needs one tap to allow
+ * notifications), 'auto' (everything is there: it turns itself on, see autoEnablePush).
+ */
+export function pushNeeds() {
+  if (!pushConfigured()) return 'none';
+  if (pushEnabled()) return 'on';
+  if (isIOS() && !isStandalone()) return 'install';
+  if (!accountToken() && !pushConfig().registerKey) return 'signin';
+  if (!pushSupported()) return 'unsupported';
+  const p = Notification.permission;
+  return p === 'denied' ? 'denied' : p === 'default' ? 'allow' : 'auto';
+}
+let autoBusy = false, autoAt = 0, autoOff = false; // autoOff: push was turned off on purpose in this session (server changed, data erased): not turned on again until the next app open
+/**
+ * Turn closed-app reminders on by itself when nothing is missing and the permission is already granted (installed app on any
+ * device, or a browser that supports push without installing); never asks for permission without a tap. Someone who had turned
+ * the old switch off gets it on too. Quiet on failure (tried again on the next open, at most once a minute).
+ */
+export async function autoEnablePush() {
+  if (autoBusy || autoOff || getExternal() || Date.now() - autoAt < 60000) return false;
+  if (pushNeeds() !== 'auto') return false;
+  autoBusy = true; autoAt = Date.now();
+  try { const r = await enablePush(); return !!r.ok; } catch { return false; } finally { autoBusy = false; }
 }
 
 /** Ask the server how it is (config + timer heartbeat). Local timers come back when it's unhealthy. */
@@ -392,8 +421,15 @@ async function currentSubscription(cfg, { create = true } = {}) {
 }
 
 // ---------- turning it on / off ----------
-/** Call from the toggle's click (needs the user gesture for the permission prompt). */
-export async function enablePush() {
+let enabling = null;
+/** Turn closed-app reminders on. Call from a tap ("Allow notifications", the setup guide): the permission prompt needs the user gesture. One at a time; already on = nothing to do. */
+export function enablePush() {
+  if (enabling) return enabling;
+  if (pushEnabled() && loadState().deviceId && !getExternal()) return Promise.resolve({ ok: true });
+  enabling = doEnablePush().finally(() => { enabling = null; });
+  return enabling;
+}
+async function doEnablePush() {
   // The setting would be written into another person's profile (dropped): their profile has to be closed first.
   if (getExternal()) return { ok: false, message: 'Go back to your own day first: reminders can’t be turned on while another person’s day is open.' };
   const cfg = pushConfig();
@@ -411,6 +447,7 @@ export async function enablePush() {
   } catch (e) {
     return { ok: false, message: `Couldn’t turn it on: ${plainError(e)}.` };
   }
+  autoOff = false;
   // Reminders only exist for profiles with notifications on: switch them on for this profile.
   if (!getState().settings.notifications) update((s) => { s.settings.notifications = true; });
   changed();
@@ -421,6 +458,7 @@ export async function enablePush() {
 
 /** Turn off: forget the device on the server (retried later if offline) and unsubscribe. */
 export async function disablePush() {
+  autoOff = true;
   const s = loadState();
   clearTimeout(debounceTimer); clearTimeout(retryTimer);
   writeJSON(STATE_KEY, { pendingDelete: s.deviceId ? { serverUrl: s.serverUrl, deviceId: s.deviceId, token: s.token } : null });
@@ -581,7 +619,7 @@ async function reRegister() {
 /** On app open: retry a queued delete, follow a rotated subscription, and sync. */
 export async function pushOnOpen() {
   await flushPendingDelete();
-  if (!pushEnabled()) return;
+  if (!pushEnabled()) { await autoEnablePush(); return; }
   const s = loadState();
   try {
     if (Notification.permission === 'granted') {
@@ -599,7 +637,7 @@ export async function pushOnOpen() {
 export function initPush() {
   window.addEventListener('online', () => { if (loadState().pending) syncNow(); flushPendingDelete(); checkHealth(); });
   document.addEventListener('visibilitychange', () => {
-    if (!pushEnabled()) return;
+    if (!pushEnabled()) { if (document.visibilityState === 'visible') autoEnablePush(); return; }
     if (document.visibilityState === 'hidden') syncNow({ keepalive: true });
     else checkHealth();
   });

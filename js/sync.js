@@ -50,7 +50,9 @@ export const ACCT_HH_HIDDEN = 'acct/hh/hidden';
 export const ACCT_HH_WATCHES = 'acct/hh/watches';
 // #169: this person's follow choices for household items: [{ t: 'f', id, on, kinds? }] (js/watch.js `followOf`); latest edit wins.
 export const ACCT_HH_FOLLOW = 'acct/hh/follow';
-const HH_PREFS = { show: ACCT_HH_SHOW, hidden: ACCT_HH_HIDDEN, watches: ACCT_HH_WATCHES, follow: ACCT_HH_FOLLOW };
+// #171.3: this person's own order of the household's people (account ids; account-private, latest edit wins).
+export const ACCT_HH_ORDER = 'acct/hh/order';
+const HH_PREFS = { show: ACCT_HH_SHOW, hidden: ACCT_HH_HIDDEN, watches: ACCT_HH_WATCHES, follow: ACCT_HH_FOLLOW, order: ACCT_HH_ORDER };
 const HH_PREF_OF_KEY = Object.fromEntries(Object.entries(HH_PREFS).map(([n, k]) => [k, n]));
 // One profile per account (#151): a combine in progress on one of this account's devices (account-private).
 export const ACCT_COMBINE = 'acct/combine';
@@ -1216,7 +1218,7 @@ function applyHhPrefs(incoming) {
     patchState({ hhPrefs: { ...(s.hhPrefs || {}), [name]: { v: x.v, t: x.t, dev: x.dev } }, hhPrefsOut: outs });
   }
 }
-/** The Household tab choices: { show: [{aid}] | null, hidden: [ref] | null, watches: [watch] | null, follow: [{t,id,on,kinds}] | null } (null = never set). */
+/** The Household tab choices: { show: [{aid}] | null, hidden: [ref] | null, watches: [watch] | null, follow: [{t,id,on,kinds}] | null, order: [account id] | null } (null = never set). */
 export function getHhPrefs() {
   const p = readState().hhPrefs || {};
   const cap = (v, ok) => (Array.isArray(v) ? v.filter(ok).slice(0, 500) : null);
@@ -1224,7 +1226,8 @@ export function getHhPrefs() {
   const ref = (x) => typeof x === 'string' && x.length > 0 && x.length <= 300;
   const watch = (x) => !!x && typeof x === 'object' && typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 64 && (x.scope === 'item' || x.scope === 'person');
   const fol = (x) => !!x && typeof x === 'object' && x.t === 'f' && typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 40 && typeof x.on === 'boolean';
-  return { show: cap(p.show?.v, person), hidden: cap(p.hidden?.v, ref), watches: cap(p.watches?.v, watch), follow: cap(p.follow?.v, fol) };
+  const aidStr = (x) => typeof x === 'string' && x.length > 0 && x.length <= 80;
+  return { show: cap(p.show?.v, person), hidden: cap(p.hidden?.v, ref), watches: cap(p.watches?.v, watch), follow: cap(p.follow?.v, fol), order: cap(p.order?.v, aidStr) };
 }
 /** Edit one choice on this device (name 'show' | 'hidden' | 'watches' | 'follow'; v an array, or null to clear): pushed as a private record by the next cycle. */
 export function setHhPref(name, v) {

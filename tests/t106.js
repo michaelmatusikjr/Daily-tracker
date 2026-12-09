@@ -65,6 +65,25 @@ const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${
 const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
 const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
+
+// 2.0.0 (#171.11): Watch left the row menu (Follow lives in the details; swipes: left = Check off, Nudge…; right = Edit, View details).
+const swipe = async (p, sel, dx, steps = 5) => {
+  await p.evaluate(({ sel, dx, steps }) => {
+    const el = document.querySelector(sel); const r = el.getBoundingClientRect();
+    const x0 = r.left + r.width * 0.5, y0 = r.top + r.height / 2;
+    const mk = (x, y) => new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
+    const fire = (type, x, y, list = true) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list ? [mk(x, y)] : [], targetTouches: list ? [mk(x, y)] : [], changedTouches: [mk(x, y)] }));
+    fire('touchstart', x0, y0);
+    for (let i = 1; i <= steps; i++) fire('touchmove', x0 + (dx * i) / steps, y0);
+    fire('touchend', x0 + dx, y0, false);
+  }, { sel, dx, steps });
+  await p.waitForTimeout(450);
+};
+const swipeBtns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return p.locator(`li.hh-row[data-title="${title}"] .sw-btn`).allInnerTexts().then((a) => a.map((x) => x.trim())); };
+const nudgeSwipe = async (p, title) => { await swipe(p, rowSel(title), -100); await p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Nudge' }).click(); await p.waitForTimeout(400); };
+/** Watch an item / a person through the API (the menu entries are gone). */
+const watchRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return await W.toggleItem(r, k); }, [title, kinds, TODAY]);
+const setKindsRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return W.setKinds({ ref: W.targetOfRow(r).ref }, k); }, [title, kinds, TODAY]);
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const listeners = {}; const shown = [];
@@ -140,27 +159,19 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const dbKinds = async () => (await db.prepare('SELECT kinds, scope FROM watches WHERE watcher = ?1 ORDER BY id').bind(oid).all()).results.map((r) => r.scope + ':' + r.kinds).sort().join(' ');
 
   // ===== Per-watch choice =====
-  await menuClick(O.p, 'Late task', 'Watch this item');
-  const radios = await O.p.locator('.hh-kind-row input[type=radio]').count();
-  assert(radios === 3 && await O.p.locator('.hh-kind-row[data-kind="both"] input').isChecked(), 'B1 turning Watch on asks Done / Past due / Both, Both preselected');
-  await O.p.locator('.hh-kind-row[data-kind="done"]').click(); await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
+  await watchRow(O.p, 'Late task', ['done']); await O.p.waitForTimeout(500);
   let wl = await H(O.p, `return S.getHhPrefs().watches;`);
   assert(wl.length === 1 && wl[0].kinds.join() === 'done', 'B2 "Done" is saved as the watch kinds: ' + JSON.stringify(wl[0].kinds));
-  assert(/Watching/.test(await toastText(O.p)) && /done/.test(await toastText(O.p)), 'B3 the toast says what it covers');
   assert(await waitFor(async () => (await dbKinds()) === 'item:["done"]', 15000), 'B4 the server holds a done-only entry (a timed item, no past-due rule): ' + await dbKinds());
   const b0 = pushed.length;
   await famDone('Late task');
   assert(await waitFor(async () => to(oid, b0).length === 1, 15000), 'B5 a done watch notifies when the item is done');
   // change to Past due only
-  assert((await wkinds('Late task')).includes('Change watch (Done)…'), 'B6 the menu offers Change watch (Done)…');
-  await menuClick(O.p, 'Late task', 'Change watch');
-  assert(await O.p.locator('.hh-kind-row[data-kind="done"] input').isChecked(), 'B7 the sheet opens on the current choice');
-  await O.p.locator('.hh-kind-row[data-kind="pastdue"]').click(); await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
+  await setKindsRow(O.p, 'Late task', ['pastdue']); await O.p.waitForTimeout(500);
   wl = await H(O.p, `return S.getHhPrefs().watches;`);
   assert(wl[0].kinds.join() === 'pastdue', 'B8 changed to Past due without turning the watch off');
   // Evening task: past-due only; the server must not notify on done
-  await menuClick(O.p, 'Evening task', 'Watch this item');
-  await O.p.locator('.hh-kind-row[data-kind="pastdue"]').click(); await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
+  await watchRow(O.p, 'Evening task', ['pastdue']); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await dbKinds()).includes('item:["pastdue"]'), 15000), 'B9 the server holds a past-due-only entry with its rule: ' + await dbKinds());
   const pdRows = (await db.prepare("SELECT rule, enc FROM watches WHERE watcher = ?1 AND kinds = '[\"pastdue\"]'").bind(oid).all()).results;
   assert(pdRows.some((r) => JSON.parse(r.rule).time === '23:59' && r.enc), 'B10 rule and ciphertext are there');
@@ -173,13 +184,10 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await closeSheets(O.p);
 
   // L4: an item with no time can't be past due
-  await menuClick(O.p, 'Sweep', 'Watch this item');
-  assert(await O.p.locator('.hh-kind-row[data-kind="pastdue"] input').isDisabled() && await O.p.locator('.hh-kind-row[data-kind="both"] input').isDisabled() && await O.p.locator('.hh-kind-row[data-kind="done"] input').isChecked() && /can.t be past due/.test(await text(O.p, '.sheet-root.open')), 'B13 no time: Past due and Both are disabled with a note, Done is chosen');
-  await closeSheets(O.p);
+  assert((await O.p.evaluate(async ([d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); return W.canBePastDue(T.dayRows(d).rows.find((x) => x.title === 'Sweep')); }, [TODAY])) === false, 'B13 an item with no time can\'t be past due');
 
   // ===== Person watch hears about family items =====
-  await menuClick(O.p, 'Water plants', 'Watch Max');
-  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
+  await H(O.p, `return await W.togglePerson('${mid}', 'Max', ['done', 'pastdue']);`); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await H(O.p, `return S.getHhPrefs().watches.some((w) => w.scope === 'person' && w.kinds.join() === 'done,pastdue');`)) === true), 'C1 the person watch defaults to Both');
   assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 2, 15000), 'C2 it reached the server (habits + tasks entries)');
   const b2 = pushed.length;
@@ -197,8 +205,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await H(M.p, `const F2 = await import('./js/family.js'); const e = F2.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Walk the dog'); await F2.setCount(x, x.target);`);
   assert(await waitFor(async () => to(oid, b3b).length === 1, 15000), 'C4b a second family item by the same person the same day still notifies the person watcher');
   // an item watch on the same family item too → still one notification
-  await menuClick(O.p, 'Brush teeth', 'Watch this item');
-  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
+  await watchRow(O.p, 'Brush teeth', null); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'item' AND keyring LIKE 'hk:%'").bind(oid).first()).n === 1, 15000), 'C5 O also watches the Everyone item');
   const b4 = pushed.length;
   await H(M.p, `const F2 = await import('./js/family.js'); const e = F2.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); await F2.setCount(x, x.target);`);

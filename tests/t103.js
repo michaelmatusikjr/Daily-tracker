@@ -71,6 +71,25 @@ const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.wait
 const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
 const prow = (id, title) => ({ kind: 'task', aid: MID, pid: 'pm', id, title, personName: 'Max' });
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
+
+// 2.0.0 (#171.11): Watch left the row menu (Follow lives in the details; swipes: left = Check off, Nudge…; right = Edit, View details).
+const swipe = async (p, sel, dx, steps = 5) => {
+  await p.evaluate(({ sel, dx, steps }) => {
+    const el = document.querySelector(sel); const r = el.getBoundingClientRect();
+    const x0 = r.left + r.width * 0.5, y0 = r.top + r.height / 2;
+    const mk = (x, y) => new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
+    const fire = (type, x, y, list = true) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list ? [mk(x, y)] : [], targetTouches: list ? [mk(x, y)] : [], changedTouches: [mk(x, y)] }));
+    fire('touchstart', x0, y0);
+    for (let i = 1; i <= steps; i++) fire('touchmove', x0 + (dx * i) / steps, y0);
+    fire('touchend', x0 + dx, y0, false);
+  }, { sel, dx, steps });
+  await p.waitForTimeout(450);
+};
+const swipeBtns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return p.locator(`li.hh-row[data-title="${title}"] .sw-btn`).allInnerTexts().then((a) => a.map((x) => x.trim())); };
+const nudgeSwipe = async (p, title) => { await swipe(p, rowSel(title), -100); await p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Nudge' }).click(); await p.waitForTimeout(400); };
+/** Watch an item / a person through the API (the menu entries are gone). */
+const watchRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return await W.toggleItem(r, k); }, [title, kinds, TODAY]);
+const setKindsRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return W.setKinds({ ref: W.targetOfRow(r).ref }, k); }, [title, kinds, TODAY]);
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const listeners = {}; const shown = [];
@@ -145,12 +164,15 @@ let MID = null;
   // ===== The menu =====
   await hold(O.p, rowSel('Fam sweep'));
   let mi = await menuItems(O.p);
-  assert(mi.includes('Watch this item…') && mi.includes('Watch Max…') && mi.includes('Nudge…') && mi.includes('View details'), 'B1 an owner\'s menu on another person\'s item has Watch, Watch <person> and Nudge: ' + mi.join('|'));
+  assert(mi.includes('View details') && !mi.some((x) => /Watch|Nudge|Hide/.test(x)), 'B1 (#171.11) the menu has no Watch, Nudge or Hide entries any more: ' + mi.join('|'));
   await closeSheets(O.p);
-  await hold(M.p, rowSel('Brush teeth'));
-  mi = await menuItems(M.p);
-  assert(mi.includes('Watch this item…') && !mi.some((x) => /Nudge/.test(x)), 'B3 a member can watch a family item but has no Nudge: ' + mi.join('|'));
-  await closeSheets(M.p);
+  let sb = await swipeBtns(O.p, 'Fam sweep', -100);
+  assert(sb.length === 2 && /Check off/.test(sb[0]) && /Nudge/.test(sb[1]), 'B2 an owner\'s swipe left: inner Check off, outer Nudge…: ' + sb.join('|'));
+  await O.p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow());
+  await O.p.waitForTimeout(400);
+  sb = await swipeBtns(M.p, 'Brush teeth', -100);
+  assert(sb.length === 1 && /Check off/.test(sb[0]), 'B3 a member\'s swipe left has Check off only (no Nudge): ' + sb.join('|'));
+  await M.p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow());
 
   // ===== Watch an item; the server holds opaque tags only =====
   // (#169: another person's personal items are no longer rows in the Household tab; the Watch API is driven directly)
@@ -233,7 +255,7 @@ let MID = null;
 
   // ===== Nudge =====
   const nudge = async (title) => { // #162: "Nudge…" opens the picker (the assignee is pre-ticked); send
-    const b = pushed.length; await menuClick(O.p, title, 'Nudge…'); const cb = O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`); if (!(await cb.isChecked())) await cb.check(); await O.p.locator('#hh-nudge-send').click(); await O.p.waitForTimeout(600); return b; };
+    const b = pushed.length; await nudgeSwipe(O.p, title); const cb = O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`); if (!(await cb.isChecked())) await cb.check(); await O.p.locator('#hh-nudge-send').click(); await O.p.waitForTimeout(600); return b; };
   let nb = await nudge('Fam sweep');
   assert(/Nudged Max/.test(await toastText(O.p)) && to(mid, nb).length === 1, 'G1 Nudge sends the person a push');
   sh = await swPush(M.p, to(mid, nb)[0].payload);

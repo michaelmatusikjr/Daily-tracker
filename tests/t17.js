@@ -47,7 +47,8 @@ async function openApp(browser, { profiles = [['p', 'Me', data()]], config = { s
     if (window.ServiceWorkerRegistration) Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', { configurable: true, get: () => pm });
     if (!window.PushManager) window.PushManager = function PushManager() {};
     // Headless Chromium reports notifications as denied: pretend the user allowed them.
-    if (window.Notification) { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' }); Notification.requestPermission = async () => 'granted'; }
+    // 2.0.0 (#171.6): it starts as "not asked yet" (so nothing turns on by itself); the "Allow notifications" button asks (kept per tab).
+    if (window.Notification) { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => sessionStorage.getItem('__perm') || 'default' }); Notification.requestPermission = async () => { sessionStorage.setItem('__perm', 'granted'); return 'granted'; }; }
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
     for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
@@ -70,7 +71,10 @@ const decrypt = (enc, id) => KP.evaluate(async ([enc, id]) => {
 }, [enc, id]).catch(() => ({}));
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(300));
 const pushState = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:push') || 'null'));
-const toggleSel = '[aria-label="Remind me even when the app is closed"]';
+const toggleSel = '#push-allow'; // 2.0.0: no switch; "Allow notifications" turns closed-app reminders on (permission 'default')
+const pushKind = (p) => p.evaluate(async () => (await import('./js/push.js')).pushStatus().kind);
+const pushOff = (p) => p.evaluate(async () => (await import('./js/push.js')).disablePush());
+const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enablePush());
 
 (async () => {
   // ---- Start the real Worker (Miniflare + local D1) on a port ----
@@ -127,13 +131,13 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   const calls = [];
   p.on('request', (r) => { if (r.url().startsWith(PUSH)) calls.push(r.method() + ' ' + new URL(r.url()).pathname); });
   await go(p, '#settings/all');
-  assert(await p.locator(toggleSel).count() === 1, 'E1 configured: toggle shown');
+  assert(await p.locator(toggleSel).count() === 1 && await p.locator('[aria-label="Remind me even when the app is closed"]').count() === 0, 'E1 configured, permission not asked yet: one "Allow notifications" button, no switch (#171.6)');
   await cron(Date.now()); // the server's timer has run (heartbeat)
   await p.click(toggleSel); await p.waitForTimeout(1500);
   let st = await pushState(p);
   assert(st?.on && /^[\w-]{22}$/.test(st.deviceId) && st.token && st.lastOk, 'E2 subscribed, registered and synced');
   assert(await p.evaluate(() => window.__fakePush.subscribes === 1 && window.__fakePush.opts.userVisibleOnly === true && window.__fakePush.opts.applicationServerKey.length === 65), 'E2 pushManager.subscribe({userVisibleOnly:true, applicationServerKey})');
-  assert((await p.textContent('.push-status')).startsWith('On – reminders are sent from your server'), 'E3 status: On');
+  assert(await p.locator('.push-status').count() === 0, 'E3 it works: nothing is said about it (#171.6)');
   let r = await rules();
   assert(r.length === 1 && r[0].rule_id === 'p:t:t1' && r[0].def.url === './#open/task/p/t1/{date}' && r[0].def.recur.type === 'none' && r[0].next_date === soonKey, 'E4 server got one rule (done one-off skipped): ' + JSON.stringify(r.map((x) => x.rule_id)));
   assert((await db.prepare('SELECT tz FROM devices').first()).tz === await p.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'E4 device time zone stored');
@@ -179,7 +183,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   assert((await p.textContent('.push-status')).startsWith('Waiting to sync (offline)'), 'O1 status: Waiting to sync (offline)');
   assert(!(await p.evaluate(async () => (await import('./js/push.js')).pushCoversForNotes())), 'O2 notes show while unsynced past the grace');
   await ctx.setOffline(false); await p.waitForTimeout(1500);
-  assert((await rules()).some((x) => x.def.body.startsWith('Offline task – ')) && (await p.textContent('.push-status')).startsWith('On'), 'O3 synced when back online');
+  assert((await rules()).some((x) => x.def.body.startsWith('Offline task – ')) && (await pushKind(p)) === 'on', 'O3 synced when back online');
 
   // ===== Server error → retry with backoff =====
   let fail = true;
@@ -190,7 +194,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   assert((await p.textContent('.push-status')).includes('Couldn’t sync: Your server had a problem'), 'R1 error status in plain words');
   fail = false;
   await p.waitForTimeout(5500);
-  assert((await rules()).some((x) => x.def.body.startsWith('Retry task – ')) && (await p.textContent('.push-status')).startsWith('On'), 'R2 retried automatically (backoff 5 s)');
+  assert((await rules()).some((x) => x.def.body.startsWith('Retry task – ')) && (await pushKind(p)) === 'on', 'R2 retried automatically (backoff 5 s)');
   await p.unroute(PUSH + '/api/schedule');
 
   // ===== Subscription rotation on open =====
@@ -254,12 +258,12 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   // ===== Turning it off =====
   calls.length = 0;
   await go(p, '#settings/all');
-  await p.click(toggleSel); await p.waitForTimeout(1200);
+  await pushOff(p); await p.waitForTimeout(1200);
   st = await pushState(p);
   assert(calls.includes('DELETE /api/device') && await devices() === 0, 'F1 off: DELETE /api/device, server forgot the device');
   assert(!st?.on && !st?.token && await p.evaluate(() => window.__fakePush.unsubscribes >= 1), 'F2 off: unsubscribed, token removed');
   assert(!(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'F3 off: local timers back');
-  await p.click(toggleSel); await p.waitForTimeout(1500);
+  await pushOn(p); await p.waitForTimeout(1500);
   assert(await devices() === 1, 'F4 on again');
   await p.evaluate(async () => { const P = await import('./js/push.js'); const S = await import('./js/store.js'); const fresh = S.defaultState(); fresh.settings = { ...S.getState().settings, notifications: false }; S.replaceState(fresh); await P.afterDataRemoved(); });
   await p.waitForTimeout(500);
@@ -372,7 +376,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     await q.click(toggleSel); await q.waitForTimeout(1500);
     const covers = () => q.evaluate(async () => (await import('./js/push.js')).pushCoversReminders());
     const timers = () => q.evaluate(async () => { const N = await import('./js/notify.js'); return N.reminderOccurrences(Date.now(), Date.now() + 36 * 3600000).length; });
-    assert(await covers() && (await q.textContent('.push-status')).startsWith('On'), 'Z1 healthy: server covers reminders');
+    assert(await covers() && (await pushKind(q)) === 'on', 'Z1 healthy: server covers reminders');
     const fake = async (h, label, want) => {
       await q.route(PUSH + '/api/health', (route) => (h === 'down' ? route.abort() : route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: false, time: Date.now(), vapidPublic: true, vapidPublicKey: vapid.publicKey, vapidPrivate: true, registerKey: true, db: true, lastCronAt: Date.now(), lastCronError: null, ...h }) })));
       await q.evaluate(async () => (await import('./js/push.js')).checkHealth());
@@ -390,7 +394,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     await fake('down', 'Z8 server unreachable', 'Can’t reach your server');
     assert(await timers() >= 1, 'Z8 the in-app reminder occurrences are planned locally');
     await q.evaluate(async () => (await import('./js/push.js')).checkHealth()); await q.waitForTimeout(300);
-    assert(await covers() && (await q.textContent('.push-status')).startsWith('On'), 'Z9 healthy again → server covers again');
+    assert(await covers() && (await pushKind(q)) === 'on', 'Z9 healthy again → server covers again');
     // Blocked permission
     await q.evaluate(() => { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' }); });
     await go(q, '#calendar'); await go(q, '#settings/all');
@@ -398,9 +402,9 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     await q.evaluate(() => { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' }); });
     // Wrong register key → plain wording
     await q.evaluate(() => { const c = JSON.parse(localStorage.getItem('dailyTracker:pushConfig')); c.registerKey = 'not-the-key'; localStorage.setItem('dailyTracker:pushConfig', JSON.stringify(c)); });
-    await q.click(toggleSel); await q.waitForTimeout(1200); // off
-    await q.click(toggleSel); await q.waitForTimeout(1500); // on → refused
-    assert((await q.textContent('#toasts')).includes('The register key doesn’t match your server’s'), 'M1 wrong register key → plain message');
+    await pushOff(q); await q.waitForTimeout(1200); // off
+    const refused = await pushOn(q); // on → refused
+    assert((refused.message || '').includes('The register key doesn’t match your server’s'), 'M1 wrong register key → plain message: ' + JSON.stringify(refused));
     await c7.close();
   }
 
@@ -412,7 +416,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
     await go(q, '#settings/all');
     await q.click(toggleSel); await q.waitForTimeout(2500);
     assert((await q.textContent('.push-status')).includes('You have 503 reminders; your server takes 500') && !(await q.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O4 >500 rules: status says so; local timers stay on for the rest');
-    await q.click(toggleSel); await q.waitForTimeout(800);
+    await pushOff(q); await q.waitForTimeout(800);
     await c8.close();
   }
 

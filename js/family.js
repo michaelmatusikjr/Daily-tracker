@@ -9,6 +9,7 @@
 //   every household person sees it on their Household tab and can tick it (the one `done/<id>/<date>` record names who did it).
 // Completions: `only` → `fam/<hid>/done/<id>/<date>` in that account; anyone → `done/<id>/<date>`; everyone → `done/<id>/<date>/<aid>`.
 import * as HH from './household.js';
+import { sortPeople } from './householdOrder.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey } from './dates.js';
@@ -25,12 +26,11 @@ export function canAssign() {
   const m = model();
   return !!m && m.role === 'owner' && m.people.size >= 2 && !getExternal();
 }
-/** Everyone in the household for "Assign to": the current user first, then the others by name. */
+/** Everyone in the household for "Assign to": in this person's own order (#171.3; js/householdOrder.js), by default you first, then the others by name. */
 export function assignees() {
   const m = model();
   if (!m) return [];
-  const all = [...m.people.values()];
-  return [...all.filter((p) => p.me), ...all.filter((p) => !p.me).sort((a, b) => a.name.localeCompare(b.name))];
+  return sortPeople([...m.people.values()]);
 }
 export const isOwner = () => model()?.role === 'owner';
 export const personOf = (aid) => model()?.people.get(aid) || null;

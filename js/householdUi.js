@@ -4,7 +4,7 @@
 // h() (never innerHTML). Wording follows SYNC.md › Households › "Profiles of other people on an owner's device" and
 // "Invites, joining, roles, leaving".
 import { openNotifications } from './notifyLog.js';
-import { h, openSheet, toast, confirmDialog, choose, segmented } from './ui.js';
+import { h, openSheet, toast, confirmDialog, choose, segmented, tabs, makeSortable } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import * as S from './sync.js';
@@ -18,6 +18,8 @@ import { askPassword, busy as busyBtn, field } from './acctUi.js';
 import { copyText } from './invites.js';
 import { getActiveProfile, PROFILE_COLORS } from './store.js';
 import { historyPage, resetHistory } from './householdHistory.js';
+import { sortPeople, saveOrder } from './householdOrder.js';
+import { itemsPage, resetItems } from './householdItems.js';
 
 // ---------- small helpers ----------
 const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -105,7 +107,9 @@ export function householdPage(arg = null) {
   // One refresh when the page opens (syncs, then the page redraws through onChange).
   if (Date.now() - lastRefresh > 20000) { lastRefresh = Date.now(); HH.refresh().then(() => { if (/^#settings\/household/.test(location.hash)) ctx.rerender?.(); }).catch(() => {}); }
   const st = HH.status();
-  if (arg === 'history') return st.household ? historyPage() : [section('History', h('p.set-desc.pad', 'Join or start a household to see its history.'))]; // not an account id (those are 22 characters)
+  // #171.5: tabs People | History | Habits & Tasks (`#settings/household[/history | /items]`; neither word is an account id, those are 22 characters).
+  if (arg === 'history') return st.household ? [hhTabBar('history'), ...historyPage()] : [section('History', h('p.set-desc.pad', 'Join or start a household to see its history.'))];
+  if (arg === 'items') return st.household ? [hhTabBar('items'), ...itemsPage()] : [section('Habits & Tasks', h('p.set-desc.pad', 'Join or start a household to see its habits and tasks.'))];
   if (arg) return personPage(st, arg);
   const out = [];
   if (st.gone) {
@@ -121,6 +125,9 @@ export function householdPage(arg = null) {
   out.push(...inHousehold(st));
   return out;
 }
+
+const hhTabBar = (cur) => h('div.hh-page-tabs', tabs([{ value: 'people', label: 'People' }, { value: 'history', label: 'History' }, { value: 'items', label: 'Habits & Tasks' }], cur,
+  (v) => { if (v === 'history') resetHistory(); if (v === 'items') resetItems(); ctx.go(v === 'people' ? 'settings/household' : 'settings/household/' + v); }, { label: 'Household', idPrefix: 'hh-page-tab' }));
 
 function noHousehold(st) {
   if (st.joining) {
@@ -147,25 +154,31 @@ function inHousehold(st) {
   const hh = st.household;
   const owner = hh.role === 'owner';
   const out = [];
-  // People
-  const rows = st.people.map((p) => {
+  // People, in this person's own order (#171.3): the drag handles save it as an account-private record.
+  const ordered = sortPeople(st.people);
+  const canDrag = ordered.length > 1;
+  const rows = ordered.map((p) => {
     const body = [personAvatar(p), h('span.set-text',
       h('span.set-label', shown(p), p.me ? h('span.hh-you', ' · you') : null),
       (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
       h('span.set-desc', roleName(p.role), !p.verified ? h('span.hh-warn', ' · Couldn’t verify') : null)),
     ];
-    if (owner && !p.me) return h('button.set-row.acct-nav.hh-person', { type: 'button', 'data-aid': p.accountId, onclick: () => ctx.go('settings/household/' + encodeURIComponent(p.accountId)) }, ...body, icon('chevronRight', { size: 18 }));
-    return h('div.set-row.hh-person', { 'data-aid': p.accountId }, ...body);
+    const main = owner && !p.me
+      ? h('button.set-row.acct-nav.hh-person', { type: 'button', 'data-aid': p.accountId, onclick: () => ctx.go('settings/household/' + encodeURIComponent(p.accountId)) }, ...body, icon('chevronRight', { size: 18 }))
+      : h('div.set-row.hh-person', { 'data-aid': p.accountId }, ...body);
+    return h('div.hh-person-line', { dataset: { id: p.accountId } }, main,
+      canDrag ? h('button.drag-handle', { type: 'button', 'data-fk': 'hh-dh-' + p.accountId, 'aria-label': `Reorder ${shown(p)} (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   });
+  const peopleCard = h('div.card.set-card.hh-people', rows);
+  if (canDrag) makeSortable(peopleCard, { onReorder: (ids) => { saveOrder(ids); ctx.rerender?.(); } });
+  out.push(hhTabBar('people'));
   out.push(section(null, h('div.set-row.hh-head', h('span.set-text', h('span.set-label.hh-name', hh.name || 'Your household'), h('span.set-desc', `You are ${article(hh.role)}`)))));
-  out.push(section('People', ...rows));
+  out.push(h('section.set-group', h('h2.set-title', 'People'), peopleCard, canDrag ? h('p.set-desc.pad.hh-order-note', 'Drag to put people in the order you like. It’s your own order, on your devices.') : null));
   if (st.unverified.length) out.push(section(null, h('p.set-desc.pad', `Couldn’t verify ${st.unverified.map((u) => full(st.people.find((p) => p.username === u) || { username: u })).join(', ')}. Nothing is shared with ${st.unverified.length === 1 ? 'them' : 'them'} until an owner invites them again.`)));
   if (!owner) {
     const names = st.canSeeMineNames;
     out.push(section('Who can see your data', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced data: ${names.join(', ')}` : 'No one else can see your synced data right now.')));
   }
-  out.push(section(null, h('button.set-row.acct-nav', { type: 'button', id: 'hh-history-row', onclick: () => { resetHistory(); ctx.go('settings/household/history'); } },
-    h('span.set-text', h('span.set-label', 'History'), h('span.set-desc', 'Who did what, and when')), icon('chevronRight', { size: 18 }))));
   const watchBox = watchSection(owner);
   if (watchBox) out.push(watchBox);
   if (owner) {
@@ -408,8 +421,18 @@ export function profileMenuSection(closeMenu) {
   if (!st.household || st.household.role !== 'owner') return [];
   const open = HH.getOpenProfile();
   const items = [];
-  for (const p of st.people) {
-    if (p.me) continue;
+  for (const p of sortPeople(st.people)) {
+    if (p.me) {
+      // #171.1: your own account is in the list too; tapping it goes back to yours (same as "Back to mine").
+      const mine = getActiveProfile();
+      items.push(h('li', h(`button.profile-item.hh-prof.hh-prof-me${open ? '' : '.active'}`, {
+        type: 'button', 'data-aid': p.accountId, 'aria-current': open ? null : 'true', 'aria-label': open ? 'Back to my day' : 'My day',
+        onclick: () => { closeMenu(); if (open) HH.closeProfile(); },
+      }, avatarEl({ name: shown(p), avatar: mine?.avatar }, 44),
+      h('span.profile-text', h('span.profile-name', shown(p)), h('span.device-only-label', 'You')),
+      !open ? icon('check', { size: 20, cls: 'profile-check' }) : null)));
+      continue;
+    }
     const pr = p.profiles[0]; // an account has one profile: the person's day
     if (!pr) continue;
     const active = open && open.aid === p.accountId;
@@ -426,7 +449,7 @@ export function profileMenuSection(closeMenu) {
     h('span.profile-text', h('span.profile-name', shown(p)), h('span.device-only-label', 'Household')),
     active ? icon('check', { size: 20, cls: 'profile-check' }) : null)));
   }
-  if (!items.length) return [];
+  if (items.length < 2) return [];
   return [h('h3.menu-heading', 'Household'), h('ul.profile-list.hh-profile-list', { role: 'list' }, items)];
 }
 
@@ -436,8 +459,8 @@ export function externalStrip() {
   const open = HH.getOpenProfile();
   if (!open) return null;
   const person = open.personFull || open.person || 'Someone';
-  return h('div.ext-strip', { role: 'status', id: 'ext-strip' },
-    h('span.ext-strip-text', h('strong', `${person}’s day`), h('span', 'You can edit tasks, habits and logs. The rest is read-only.')),
+  return h('div.ext-strip', { role: 'status', id: 'ext-strip' }, // #171.1: a slim pill; the explanation text is gone
+    h('span.ext-strip-text', h('strong', `${person}’s day`)),
     h('button.btn.secondary.small', { type: 'button', id: 'ext-close', onclick: () => HH.closeProfile() }, 'Back to mine'));
 }
 /** The profile (name + avatar) shown on the avatar button: the other person's while theirs is open. */

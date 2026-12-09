@@ -1,7 +1,7 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // #149 stage 1: the Settings cleanup. The real Worker in Miniflare. The signed-in Account page shows only the head,
 // the profiles, two navigating rows (Ways to sign in, Signed-in devices) and Sign out / Delete account; each sub-page
-// opens and goes back; "Get set up" is in Reminders; Friends and invites (owner) are in Advanced.
+// opens and goes back; "Allow notifications" is in Reminders; Friends and invites (owner) are in Advanced.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -116,7 +116,7 @@ const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceL
 
   // ===== C: Get set up in Reminders =====
   await go(O.p, '#settings/reminders');
-  assert(await O.p.locator('#acct-setup').count() === 1, 'C1 Reminders offers Get set up (closed-app reminders are not on)');
+  assert((await O.p.locator('#push-allow').count()) + (await O.p.locator('.push-status').count()) === 1 && await O.p.locator('#acct-setup').count() === 0, 'C1 (#171.6) Reminders offers one "Allow notifications" button, or the blocked help (headless Chromium reports denied; no switch; Get set up only where the app must be added to the Home Screen first)');
 
   // ===== D: Friends and invites (owner) in Advanced =====
   await go(O.p, '#settings/advanced');

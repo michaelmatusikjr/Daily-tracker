@@ -124,9 +124,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
 
   // ===== The page =====
   await go(O.p, '#settings/household');
-  assert(await waitFor(async () => (await O.p.locator('#hh-history-row').count()) === 1), 'B1 Settings › Household has a History row');
-  await O.p.locator('#hh-history-row').click(); await O.p.waitForTimeout(600);
-  assert((await O.p.evaluate(() => location.hash)) === '#settings/household/history' && await waitFor(async () => (await O.p.locator('.hh-hist-row').count()) === 4), 'B2 the row opens #settings/household/history: 4 completions for the owner (' + await O.p.locator('.hh-hist-row').count() + ')');
+  assert(await waitFor(async () => (await O.p.locator('#hh-page-tab-history').count()) === 1), 'B1 Settings › Household has a History tab (#171.5)');
+  await O.p.locator('#hh-page-tab-history').click(); await O.p.waitForTimeout(600);
+  assert((await O.p.evaluate(() => location.hash)) === '#settings/household/history' && await waitFor(async () => (await O.p.locator('.hh-hist-row').count()) === 4), 'B2 the tab opens #settings/household/history: 4 completions for the owner (' + await O.p.locator('.hh-hist-row').count() + ')');
   assert(/^today$/i.test((await O.p.locator('.hh-hist-day .set-title').first().innerText()).trim()), 'B3 grouped by day, "Today" first');
   const lines = await O.p.locator('.hh-hist-row').allInnerTexts();
   assert(lines.some((l) => /Feed the dog/.test(l) && /Max · \d\d:\d\d/.test(l.replace(/\s+/g, ' '))) && lines.some((l) => /Mow lawn/.test(l) && /Pat/.test(l)), 'B4 each line shows the item, the person and the time: ' + lines.map((l) => l.replace(/\s+/g, ' ')).join(' | '));
@@ -140,7 +140,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await O.p.locator('.sheet-root.open .sheet-title', { hasText: 'Feed the dog' }).count() === 1 && /Done/.test(await text(O.p, '.sheet-root.open')), 'B7 tapping a line opens the item\'s details card');
   await closeSheets(O.p);
   const back = await O.p.locator('.app-head button, .app-head .back, header button').first().innerText().catch(() => '');
-  assert(/Back to Household/.test(await O.p.evaluate(() => [...document.querySelectorAll('header [aria-label], header button')].map((e) => (e.getAttribute('aria-label') || '') + e.textContent).join('|'))), 'B8 the page\'s back button goes to Household (' + back.trim() + ')');
+  assert(/Back to Settings/.test(await O.p.evaluate(() => [...document.querySelectorAll('header [aria-label], header button')].map((e) => (e.getAttribute('aria-label') || '') + e.textContent).join('|'))), 'B8 the History tab\'s back button goes to Settings (' + back.trim() + ')');
 
   // ===== Who may see what =====
   assert((await sortedHist(M)) === 'Brush teeth|Max|false ; Brush teeth|hhowner|false ; Feed the dog|Max|false', 'C1 a member sees the items assigned to them (not P\'s Mow lawn): ' + await sortedHist(M));
@@ -155,7 +155,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const oldKey = keyOf(old);
   await H(O.p, `const e = F.entryById([...H.famModel().items.values()].find((i) => i.fields.title === 'Feed the dog').id); await H.famWrite([{ space: 'done', k: H.famKey.anyDone(e.id, '${oldKey}'), v: { n: 1, at: ${old.getTime()}, by: '${oid}' } }]);`);
   await syncAll(O.p, M.p, O.p);
-  await go(O.p, '#settings/household'); await O.p.locator('#hh-history-row').click(); await O.p.waitForTimeout(700);
+  await go(O.p, '#settings/household'); await O.p.locator('#hh-page-tab-history').click(); await O.p.waitForTimeout(700);
   assert(await O.p.locator('.hh-hist-row').count() === 4 && await O.p.locator('#hh-hist-more').count() === 1, 'D1 an entry older than 90 days is hidden behind Show more');
   await O.p.locator('#hh-hist-more').click(); await O.p.waitForTimeout(400);
   assert(await O.p.locator('.hh-hist-row').count() === 5 && await O.p.locator('#hh-hist-more').count() === 0, 'D2 Show more adds it (and the button goes)');

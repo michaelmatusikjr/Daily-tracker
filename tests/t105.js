@@ -70,6 +70,25 @@ const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${
 const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
 const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
+
+// 2.0.0 (#171.11): Watch left the row menu (Follow lives in the details; swipes: left = Check off, Nudge…; right = Edit, View details).
+const swipe = async (p, sel, dx, steps = 5) => {
+  await p.evaluate(({ sel, dx, steps }) => {
+    const el = document.querySelector(sel); const r = el.getBoundingClientRect();
+    const x0 = r.left + r.width * 0.5, y0 = r.top + r.height / 2;
+    const mk = (x, y) => new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
+    const fire = (type, x, y, list = true) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list ? [mk(x, y)] : [], targetTouches: list ? [mk(x, y)] : [], changedTouches: [mk(x, y)] }));
+    fire('touchstart', x0, y0);
+    for (let i = 1; i <= steps; i++) fire('touchmove', x0 + (dx * i) / steps, y0);
+    fire('touchend', x0 + dx, y0, false);
+  }, { sel, dx, steps });
+  await p.waitForTimeout(450);
+};
+const swipeBtns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return p.locator(`li.hh-row[data-title="${title}"] .sw-btn`).allInnerTexts().then((a) => a.map((x) => x.trim())); };
+const nudgeSwipe = async (p, title) => { await swipe(p, rowSel(title), -100); await p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Nudge' }).click(); await p.waitForTimeout(400); };
+/** Watch an item / a person through the API (the menu entries are gone). */
+const watchRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return await W.toggleItem(r, k); }, [title, kinds, TODAY]);
+const setKindsRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return W.setKinds({ ref: W.targetOfRow(r).ref }, k); }, [title, kinds, TODAY]);
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const listeners = {}; const shown = [];
@@ -151,8 +170,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const pPlan = await H(P.p, `const e = F.dayEntries('${TODAY}'); return { n: [...e.mine, ...e.group].map((x) => x.item.title), can: F.canTick([...e.mine, ...e.group].find((x) => x.item.title === 'Feed dogs')) };`);
   assert(pPlan.can === true && !pPlan.n.includes('Water lawn'), 'A5 the member can tick it (canTick): ' + JSON.stringify(pPlan));
   // Watch it, then P ticks it.
-  await menuClick(O.p, 'Feed dogs', 'Watch this item');
-  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
+  await watchRow(O.p, 'Feed dogs', null); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n >= 1, 15000), 'A6 the owner watches it');
   const b0 = pushed.length;
   await menuClick(P.p, 'Feed dogs', 'Check off');
@@ -204,8 +222,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Feed dogs"]').count()) === 1), 'C0 the owner sees the item again');
   await hold(O.p, rowSel('Feed dogs'));
   let mi = await menuItems(O.p);
-  assert(mi.includes('Nudge…') && mi.includes('View details') && !mi.some((x) => /^Nudge \w/.test(x)), 'C1 the menu has Nudge… and View details: ' + mi.join('|'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Nudge…' }).first().click(); await O.p.waitForTimeout(400);
+  assert(mi.includes('View details') && !mi.some((x) => /Nudge/.test(x)), 'C1 (#171.11) the menu has View details and no Nudge: ' + mi.join('|'));
+  await closeSheets(O.p);
+  await nudgeSwipe(O.p, 'Feed dogs');
   const names = await O.p.locator('.hh-nudge-row .hh-choose-name').allInnerTexts();
   assert(names.length === 2 && !names.includes('hhowner') && names.includes('Max') && names.includes('Pat'), 'C2 everyone but you is listed: ' + names.join(','));
   assert(await O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`).isChecked() && !(await O.p.locator(`.hh-nudge-row[data-aid="${pid_}"] input`).isChecked()), 'C3 the assignee who hasn\'t done it is pre-ticked, the others are not');
@@ -221,11 +240,14 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await H(P.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Feed dogs'); await F.setCount(x, 1);`);
   await syncAll(P.p, O.p);
   assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Feed dogs"].done').count()) === 1, 12000), 'C7 done again (by Pat)');
-  await hold(O.p, rowSel('Feed dogs'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Nudge…' }).first().click(); await O.p.waitForTimeout(400);
+  await O.p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow());
+  assert((await swipeBtns(O.p, 'Feed dogs', -100)).every((x) => !/Nudge/.test(x)), 'C7b (#171.11) a done row has no Nudge swipe');
+  await O.p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow());
+  await O.p.evaluate(async () => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const d = (await import('./js/dates.js')).todayKey(); const r = T.dayRows(d).rows.find((x) => x.title === 'Feed dogs'); T.openNudgePicker(r); });
+  await O.p.waitForTimeout(400);
   assert((await O.p.locator('.hh-nudge-row input:checked').count()) === 0 && await O.p.locator('#hh-nudge-send').isDisabled(), 'C8 a finished item pre-ticks nobody; Send is off until someone is picked');
   await closeSheets(O.p);
-  assert((await H(M.p, `return F.model().role;`)) === 'member' && !(await (async () => { await hold(M.p, rowSel('Feed dogs')); const x = await menuItems(M.p); await closeSheets(M.p); return x.some((y) => /Nudge/.test(y)); })()), 'C9 members have no Nudge…');
+  assert((await H(M.p, `return F.model().role;`)) === 'member' && !(await swipeBtns(M.p, 'Feed dogs', -100)).some((y) => /Nudge/.test(y)), 'C9 members have no Nudge…');
 
   // ===== #169: View details =====
   await hold(O.p, rowSel('Feed dogs'));
