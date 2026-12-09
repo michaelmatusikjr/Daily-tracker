@@ -10,7 +10,7 @@ import { ctx } from './ctx.js';
 import * as HH from './household.js';
 import * as F from './family.js';
 import * as W from './watch.js';
-import { familyTag, doneAvatars, personAvatar } from './assignUi.js';
+import { familyTag, doneAvatars, doneByText, personAvatar } from './assignUi.js';
 import { makeSwipeable } from './rowSwipe.js';
 import { attachMenu, showMenu } from './itemMenu.js';
 import { openTaskForm, openHabitForm } from './forms.js';
@@ -227,19 +227,62 @@ async function watchAction(fn, onText, offText) {
   try { const r = await fn(); toast(r === 'on' ? onText + W.onNote() : offText, { force: true }); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
   ctx.rerender();
 }
-/** The link a nudge opens for the nudged person: their own item (#156). */
-function nudgeLink(r) {
+/** The link a nudge opens for the nudged person `aid` (#156): their own item, an owner's view of someone else's, a family item. */
+function nudgeLink(r, aid) {
   if (!r) return null;
   if (r.kind === 'family') return W.familyItemLink(r.id, r.k);
-  return W.ownItemLink(r.kind, r.pid, r.id, r.k);
+  if (aid === r.aid) return W.ownItemLink(r.kind, r.pid, r.id, r.k);
+  return F.personOf(aid)?.role === 'owner' ? W.personalItemLink(r.aid, r.pid, r.kind, r.id, r.k) : null; // a member can't open another person's item
 }
-async function nudgeAction(aid, name, r = null) {
-  try {
-    const { delivered } = await W.nudge(aid, name, r ? { title: r.title, url: nudgeLink(r) } : null);
-    toast(delivered ? `Nudged ${name}` : `${name} hasn’t turned on notifications, so the nudge didn’t arrive.`, { force: true });
-  } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
+/** Who a nudge about this row should pre-tick (#162): the assignees who haven't done it yet (never yourself). */
+function nudgeDefaults(r) {
+  const m = F.model();
+  if (r.kind === 'family') {
+    const e = r.family;
+    if (e.done && e.mode !== 'everyone') return [];
+    return e.who.filter((a) => a !== m.me && !e.doneBy.includes(a));
+  }
+  return !r.done && r.aid && r.aid !== m.me ? [r.aid] : [];
 }
-/** Menu entries: Watch this item, Watch <person> (someone else's rows), Nudge <person> (owners). */
+/** "Nudge…": a list of every household person but you (assignees who haven't done it are ticked); sends one nudge each (#162). */
+export function openNudgePicker(r) {
+  const m = F.model();
+  if (!m) return null;
+  const pre = new Set(nudgeDefaults(r));
+  const people = [...m.people.values()].filter((p) => !p.me).sort((a, b) => a.name.localeCompare(b.name));
+  const checked = new Map(people.map((p) => [p.aid, pre.has(p.aid)]));
+  const rows = people.map((p) => h('label.hh-choose-row.hh-nudge-row', { dataset: { aid: p.aid } },
+    h('input', { type: 'checkbox', checked: checked.get(p.aid), 'aria-label': `Nudge ${p.name}`, onchange: (e) => { checked.set(p.aid, e.target.checked); sync(); } }),
+    h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p, 30)), h('span.hh-choose-name', p.name)));
+  const send = h('button.btn.primary', { type: 'button', id: 'hh-nudge-send', onclick: async () => {
+    const picked = people.filter((p) => checked.get(p.aid));
+    if (!picked.length) return;
+    send.disabled = true;
+    sheet.close();
+    const res = await W.nudgeMany(picked.map((p) => ({ aid: p.aid, name: p.name })), { title: r.title, url: (aid) => nudgeLink(r, aid) });
+    toast(nudgeSummary(res), { force: true });
+  } }, 'Send nudge');
+  const sync = () => { const n = people.filter((p) => checked.get(p.aid)).length; send.disabled = !n; send.textContent = n > 1 ? `Send ${n} nudges` : 'Send nudge'; };
+  const sheet = openSheet({
+    title: 'Nudge…',
+    content: h('div.hh-choose.hh-nudge', h('p.muted.small', `Send a gentle push about “${r.title}”.`), rows.length ? rows : h('p.muted', 'There’s no one else in the household.')),
+    footer: h('div.sheet-actions', send),
+  });
+  sync();
+  return sheet;
+}
+/** One toast for a batch of nudges: who got one, who didn't and why. */
+function nudgeSummary(res) {
+  const ok = res.filter((x) => x.status === 'sent').map((x) => x.name);
+  const quiet = res.filter((x) => x.status === 'quiet').map((x) => x.name);
+  const failed = res.filter((x) => x.status === 'failed');
+  const parts = [];
+  if (ok.length) parts.push(`Nudged ${ok.join(', ')}`);
+  if (quiet.length) parts.push(`${quiet.join(', ')} ${quiet.length > 1 ? 'haven’t' : 'hasn’t'} turned on notifications, so ${quiet.length > 1 ? 'those nudges' : 'that nudge'} didn’t arrive`);
+  for (const f of failed) parts.push(`${f.name}: ${f.message}`);
+  return parts.join('. ') + '.';
+}
+/** Menu entries: Watch this item, Watch <person> (someone else's rows), Nudge… (owners). */
 function watchItems(r) {
   if (!W.available() || r.planned || r.status === 'missed') return []; // nothing to nudge or watch once marked missed (QA L2)
   const t = W.targetOfRow(r);
@@ -254,15 +297,26 @@ function watchItems(r) {
     const name = t.person || r.personName || 'them';
     const on = !!W.personWatch(t.aid);
     out.push({ label: on ? `Stop watching ${name}` : `Watch ${name}`, icon: 'eye', run: () => watchAction(() => W.togglePerson(t.aid, name), `Watching ${name}. You’ll be told when they finish something or a timed item is past due.`, `No longer watching ${name}.`) });
-    if (isOwner()) out.push({ label: `Nudge ${name}`, icon: 'bell', run: () => nudgeAction(t.aid, name, r) });
   }
+  if (isOwner() && !(t.personal && mine)) out.push({ label: 'Nudge…', icon: 'bell', run: () => openNudgePicker(r) });
   return out;
+}
+
+/** "View details" (#169): the same opener a "completed" / past-due notification uses (openHhLink). */
+async function viewDetails(r) {
+  const link = r.kind === 'family' ? W.familyItemLink(r.id, r.k) : W.personalItemLink(r.aid, r.pid, r.kind, r.id, r.k);
+  const own = await openHhLink(link); // the signed-in person's own item comes back as a plain link
+  if (own) {
+    const open = r.kind === 'task' ? (await import('./taskView.js')).openTaskView : (await import('./habitSheet.js')).openHabitView;
+    open(r.id, r.k, { fromNotification: false });
+  }
 }
 
 /** The press-and-hold menu of a row. */
 function rowMenu(r, ui) {
   const items = [];
   if (r.can) items.push({ label: r.done ? 'Mark not done' : 'Check off', icon: r.done ? 'undo' : 'check', run: () => setRowDone(r, !r.done) });
+  items.push({ label: 'View details', icon: 'eye', run: () => viewDetails(r) });
   if (isOwner()) items.push({ label: 'Edit', icon: 'edit', run: () => editRow(r) });
   if (r.kind !== 'family' && !r.me) items.push({ label: `Open ${r.personName}’s day`, icon: 'user', run: () => openDay(r) });
   items.push(...watchItems(r));
@@ -292,7 +346,7 @@ function rowEl(r, ui) {
   if (r.kind === 'family') {
     meta.push(familyTag());
     if (r.family.mode === 'everyone') meta.push(doneAvatars(r.family.doneBy));
-    else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(doneAvatars(r.family.doneBy));
+    else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(r.family.open ? doneByText(r.family) : doneAvatars(r.family.doneBy));
   }
   if (r.time) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
   if (r.hidden) meta.push(h('span.meta.hh-hidden-tag', 'Hidden'));
@@ -384,6 +438,7 @@ function openFamilyDetails(e) {
     h(`div.tv-state${e.done ? '.done' : ''}`, e.done ? icon('check', { size: 14 }) : null, e.done ? 'Done' : 'Not done', e.target > 1 ? ` · ${e.n} of ${e.target}${f.goal?.unit ? ' ' + f.goal.unit : ''}` : ''),
     h('section.tv-section', { 'aria-label': 'Details' },
       line('user', modeText + (e.mode !== 'only' && people.length ? ': ' + people.map((p) => p.name).join(', ') : '')),
+      e.open ? line('check', 'Anyone in the household can check it off') : null,
       time ? line('clock', e.kind === 'task' ? fmtTime(time, fmt) : `Complete by ${fmtTime(time, fmt)}`) : null,
       e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),

@@ -420,7 +420,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     h('div.recur-extra.inline', addBtn, photoInput), photoStatus);
 
   // Assign to (owners with a household; stage 3): who the item is for. Anyone else than just the current user makes it a family item.
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode } : null, onChange: () => syncAssign() });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, open: opts.family.open } : null, onChange: () => syncAssign() });
   const famNote = h('p.field-hint', 'Shared items don’t carry photos or reminders.');
   function syncAssign() {
     const shared = !!assign && !assign.value().personal;
@@ -468,15 +468,15 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     data.fixedDay = fixedDay.checked;
     // Family items (stage 3): not just the current user → saved as a family item (or moved between the profile and the family).
     const fam = opts.family || null;
-    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, personal: false } : null);
+    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, open: fam.open, personal: false } : null);
     if (fam || (a && !a.personal)) {
       (async () => {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data, who: a.who, mode: a.mode }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data, who: a.who, mode: a.mode }));
-          else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data, who: a.who, mode: a.mode, open: a.open }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data, who: a.who, mode: a.mode, open: a.open }));
+          else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, open: a.open });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
         if (ok) sheet.close();
       })();
@@ -750,7 +750,7 @@ export function openHabitForm(habit, opts = {}) {
   const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode } : null });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, open: opts.family.open } : null });
   const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
     h('div.habit-name-row', preview, field('Name', name)),
@@ -789,15 +789,15 @@ export function openHabitForm(habit, opts = {}) {
     }
     // Family items (stage 3): not just the current user → a family item (or moved between the profile and the family).
     const fam = opts.family || null;
-    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, personal: false } : null);
+    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, open: fam.open, personal: false } : null);
     if (fam || (a && !a.personal)) {
       (async () => {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode }));
-          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, open: a.open }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, open: a.open }));
+          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, open: a.open });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
         if (ok) sheet.close();
       })();

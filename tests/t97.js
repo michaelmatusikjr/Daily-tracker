@@ -168,15 +168,13 @@ const refresh = (p) => H(p, `return H.refresh();`);
   assert(await hasText(M.p, /Smiths/, '.hh-head'), 'E1 the member sees the household name');
   assert(await hasText(M.p, /These people can see your synced data: hhowner/), 'E2 "These people can see your synced profiles: hhowner"');
   assert(await M.p.locator('.hh-person.acct-nav').count() === 0 && await M.p.locator('#hh-invite').count() === 0 && await M.p.locator('#hh-delete').count() === 0, 'E3 members can’t open people, invite or delete');
-  assert(await M.p.locator('#hh-leave').count() === 1, 'E4 members can leave');
+  assert(await M.p.locator('#hh-leave').count() === 0 && /ask an owner to remove you/.test(await text(M.p, '#hh-member-note')), 'E4 (#165) members can’t leave: no Leave button, "ask an owner to remove you"');
   await shot(M.p, 'e-member-view');
-  await M.p.click('#hh-leave');
-  await waitDlg(M.p, /Leave the household\?/);
-  await clickDlg(M.p, 'Continue');
-  await waitDlg(M.p, /Leave Smiths\?/);
-  await clickDlg(M.p, 'Cancel');
-  await M.p.waitForTimeout(300);
-  assert(/Smiths/.test(await text(M.p, '.hh-head')) && !(await M.p.locator('.sheet-root.open').count()), 'E5 Leave is two steps; cancelling the second keeps you in');
+  assert((await H(M.p, `return await H.leave().then(() => null).catch((e) => e.code || e.message);`)) !== null, 'E5 (#165) the server refuses a member leaving');
+  assert(/Smiths/.test(await text(M.p, '.hh-head')), 'E5b still in the household');
+  // #167: without a display name, the owner sees the name typed on the invite ("Max") with the username under it
+  await refresh(O.p); await go(O.p, '#settings/household');
+  assert(/Max/.test(await text(O.p, '.hh-person.acct-nav')) && /@hhmember/.test(await text(O.p, '.hh-person.acct-nav')), 'E6 (#167) the invite name shows for a person without a display name: ' + (await text(O.p, '.hh-person.acct-nav')).slice(0, 120));
 
   // ===== F: person page, roles =====
   await refresh(O.p);
@@ -201,11 +199,11 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await O.p.click('.avatar-btn');
   await O.p.locator('.sheet-root.open .menu-heading').waitFor();
   assert(/Household/.test(await text(O.p, '.sheet-root.open .menu-heading')) && await O.p.locator('.hh-prof').count() === 1, 'G1 profile menu: Household heading with the member’s profile');
-  assert(/hhmember/.test(await text(O.p, '.hh-prof')) && !/Max/.test(await text(O.p, '.hh-prof')), 'G2 shown as just the person’s name (display name or username), not the profile name');
+  assert(/Max/.test(await text(O.p, '.hh-prof')), 'G2 (#167) shown as the person’s name (here the invite name; no profile name)');
   await shot(O.p, 'g-profile-menu');
   await O.p.click('.hh-prof');
   await O.p.locator('#ext-strip').waitFor({ timeout: 8000 });
-  assert(/hhmember’s day/.test(await text(O.p, '#ext-strip')) && await O.p.locator('#ext-close').count() === 1, 'G3 header strip names the person and has Back to mine');
+  assert(/Max.*’s day/.test(await text(O.p, '#ext-strip')) && await O.p.locator('#ext-close').count() === 1, 'G3 header strip names the person and has Back to mine');
   assert(await hasText(O.p, /homework/), 'G4 the other person’s tasks are shown');
   await shot(O.p, 'g-external-strip');
   // Read-only guards
@@ -260,7 +258,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await O.p.locator('.acct-bottom button:has-text("Sign out")').click();
   await clickDlg(O.p, 'Keep copies on this device');
   await waitDlg(O.p, /haven’t synced and will be lost|hasn’t synced and will be lost/);
-  assert(/change/.test(await dlg(O.p)) && /hhmember’s data/.test(await dlg(O.p)), 'H1 the sign-out confirm names the person and the pending changes: ' + (await dlg(O.p)).slice(0, 160));
+  assert(/change/.test(await dlg(O.p)) && /Max’s data/.test(await dlg(O.p)), 'H1 the sign-out confirm names the person and the pending changes: ' + (await dlg(O.p)).slice(0, 160));
   await shot(O.p, 'h-signout-confirm');
   await clickDlg(O.p, 'Cancel');
   await O.p.waitForTimeout(300);

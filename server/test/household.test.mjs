@@ -420,13 +420,13 @@ test('rotation table: remove owner, owner leaves, demote, promote, member leaves
   assert.equal(notHeld.body.stored, 0);
   const notEnt = await call('POST', '/api/household/grants', { token: o.token, body: { grants: [{ keyring: ok, epoch: 2, grantee: m.id, wrapped: wrapped() }] } });
   assert.equal(notEnt.body.stored, 0);
-  // Member leaves: own keyring rotation (grant to self only), hk due.
+  // Members can't leave (#165): refused before anything else, with or without rotations; only an owner removes them.
   const lv0 = await call('POST', '/api/household/leave', { token: m.token, body: { rotations: [] } });
-  assert.equal(lv0.body.code, 'ROTATION_REQUIRED');
+  assert.equal(lv0.status, 403); assert.equal(lv0.body.code, 'MEMBER_CANNOT_LEAVE');
   const lv = await call('POST', '/api/household/leave', { token: m.token, body: { rotations: [R(m.id, 2, [m.id])] } });
-  assert.equal(lv.status, 200, JSON.stringify(lv.body));
-  assert.equal((await hhOf(o)).keyrings.find((k) => k.id === hk).rotateDue, true);
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM key_grants WHERE keyring = ?1 AND grantee != ?1').bind(m.id).first()).n, 0);
+  assert.equal(lv.body.code, 'MEMBER_CANNOT_LEAVE');
+  assert.ok(await db.prepare('SELECT 1 FROM household_members WHERE account_id = ?1').bind(m.id).first(), 'still a member');
+  await db.prepare('DELETE FROM household_members WHERE account_id = ?1').bind(m.id).run(); // (removal is covered above) the rest needs m gone
   // Owner o2 leaves: own keyring rotation; hk, ok and every other account's keyring due.
   const ol = await call('POST', '/api/household/leave', { token: o2.token, body: { rotations: [R(o2.id, (await accRow(o2.id)).epoch, [o2.id])] } });
   assert.equal(ol.status, 200, JSON.stringify(ol.body));

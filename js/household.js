@@ -51,7 +51,7 @@
 //        synced and will be lost"; call before sync.signOut)
 //   ackGone(), ackNotice(id)
 //   Family items (stage 3; the UI uses js/family.js): famModel() (sync) → { hid, me, role, owners, people: Map aid → { aid, username,
-//        name, avatar, role, me }, items: Map id → { id, kind, mode, who, fields, loc, author }, done: Map id → Map date →
+//        name, avatar, role, me }, items: Map id → { id, kind, mode, who, fields, loc, author, open }, done: Map id → Map date →
 //        { any, per: { aid }, only } } | null;  famWrite([{ space: 'items' | 'done' | 'own' | <accountId>, k, v }]) (v null
 //        deletes; queued, pushed by the next sync; NOT_ALLOWED for what the writer rules forbid);  famNorm(k, v, sv);
 //        famKey.*;  onFamilyChange(fn) → unsubscribe;  famAvailable().
@@ -557,7 +557,7 @@ const PERSON_RE = /^person\/([A-Za-z0-9_-]{22})$/;
 const MAX_WHO = 12;
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
-  const { kind, mode, who, ...rest } = v;
+  const { kind, mode, who, open, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
   if (items ? !(mode === 'anyone' || mode === 'everyone') : mode !== 'only') return { ok: false };
   let w = null;
@@ -570,7 +570,9 @@ function famNormItem(v, id, sv, items) {
   delete rest.attachments; // photos stay in the profile they were added in
   const r = S.validateValue({ kind, id }, rest, sv);
   if (!r.ok || !r.v) return { ok: false };
-  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...r.v } };
+  // #161: `open` (items space, "anyone" completion only): anyone in the household may check the item off, not just its assignees.
+  const isOpen = items && open === true && mode === 'anyone';
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(isOpen ? { open: true } : {}), ...r.v } };
 }
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
@@ -667,9 +669,9 @@ async function rebuildFam() {
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
         const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
-        const { kind, mode, who: _w, ...fields } = v;
+        const { kind, mode, who: _w, open, ...fields } = v;
         if (!who.length) continue;
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author });
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone' });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;
@@ -1821,6 +1823,8 @@ export async function removeMember(aid, { unlockWith = {} } = {}) {
 
 /** Leave the household (the own keyring rotates; a last person leaving deletes it). Copies of others' data go. */
 export async function leave({ unlockWith = {} } = {}) {
+  // Members can't leave (#165): only an owner removes them. Checked before any key work (the server refuses it too).
+  if (readView()?.role !== 'owner') throw Object.assign(new Error('Only an owner can remove you from the household.'), { code: 'MEMBER_CANNOT_LEAVE' });
   const me = (await I().getKeys())?.accountId;
   await membershipChange({
     unlockWith,
@@ -1878,8 +1882,10 @@ async function loadProfilesList() {
 }
 /** The name to show for a person (display name, else the username); p has { displayName?, username? }. */
 /** Name + @handle when a display name differs from the username: for every identity / trust sentence (names aren't unique). */
-export const withHandle = (p) => (p && p.displayName && p.displayName !== p.username ? `${p.displayName} (@${p.username})` : (p && p.username) || '');
-export const shownName = (p) => (p && (p.displayName || p.username)) || '';
+// #167: without a display name, the name the owner typed on the invite ("Maddie") is shown, with the username under it.
+const nameOf = (p) => (p && (p.displayName || p.inviteName)) || '';
+export const withHandle = (p) => (nameOf(p) && nameOf(p) !== p.username ? `${nameOf(p)} (@${p.username})` : (p && p.username) || '');
+export const shownName = (p) => (p && (nameOf(p) || p.username)) || '';
 export function status() {
   const st = I().readState();
   const h = readView();
@@ -1887,7 +1893,7 @@ export function status() {
   const unverified = Array.isArray(st.hhUnverified) ? st.hhUnverified : [];
   const members = h?.members || [];
   const people = members.map((m) => ({
-    accountId: m.accountId, username: m.username, displayName: m.displayName || null, role: m.role, me: m.accountId === me, joinedAt: m.joinedAt,
+    accountId: m.accountId, username: m.username, displayName: m.displayName || null, inviteName: m.inviteName || null, role: m.role, me: m.accountId === me, joinedAt: m.joinedAt,
     verified: m.accountId === me || !unverified.includes(m.username), profiles: profilesCache.get(m.accountId) || [],
   }));
   const tr = trustRec();

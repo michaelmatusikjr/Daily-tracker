@@ -158,7 +158,9 @@ export async function membershipOf(env, aid) {
 }
 async function membersOf(env, hid) {
   return (await env.DB.prepare(
-    `SELECT m.account_id, m.role, m.joined_at, a.username, a.display_name, k.pub FROM household_members m JOIN accounts a ON a.id = m.account_id
+    `SELECT m.account_id, m.role, m.joined_at, a.username, a.display_name, k.pub,
+       (SELECT i.name FROM household_invites i WHERE i.account_id = m.account_id AND i.household_id = m.household_id AND i.state = 'confirmed' ORDER BY i.created_at DESC LIMIT 1) AS invite_name
+       FROM household_members m JOIN accounts a ON a.id = m.account_id
        LEFT JOIN account_keys k ON k.account_id = m.account_id WHERE m.household_id = ?1 ORDER BY m.joined_at, m.account_id`,
   ).bind(hid).all()).results;
 }
@@ -313,7 +315,7 @@ async function householdView(env, account, now) {
     id: hid, createdAt: hh.created_at, role: m.role,
     spaces: { items: hh.items_space, done: hh.done_space, ...(owner ? { owners: hh.owners_space } : {}) },
     keyrings,
-    members: members.map((x) => ({ accountId: x.account_id, username: x.username, displayName: x.display_name || null, role: x.role, joinedAt: x.joined_at, pub: x.pub || null })),
+    members: members.map((x) => ({ accountId: x.account_id, username: x.username, displayName: x.display_name || null, inviteName: x.invite_name || null, role: x.role, joinedAt: x.joined_at, pub: x.pub || null })),
     missing,
   };
   if (owner) {
@@ -772,6 +774,8 @@ export async function householdRoute(request, env, now, path, ip) {
     const rotations = rotationList(b.rotations);
     const m = await membershipOf(env, aid);
     if (!m) throw NOT_IN();
+    // Members can't leave: only an owner removes them (#165, user 2026-12-09).
+    if (m.role !== 'owner') throw coded(403, 'Only an owner can remove you from the household', 'MEMBER_CANNOT_LEAVE');
     await requireKeyAuth(env, account, b.keyAuth, ip, now);
     const hid = m.household_id;
     const members = await membersOf(env, hid);

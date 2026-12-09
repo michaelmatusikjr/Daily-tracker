@@ -397,20 +397,26 @@ test('nudge: owners only, formats, epoch, delivered count, 3/h per pair, 20/day 
   const win = Math.floor(Date.now() / 86400000);
   await db.prepare('INSERT INTO rate (key, win, count) VALUES (?1, ?2, 20) ON CONFLICT(key) DO UPDATE SET count = 20, win = ?2').bind(`d:nudgeto:${f.M2.id}`, win).run();
   assert.equal((await nudge(f.O2, f.M2.id)).status, 429);
-  // Mute: only members of a household; the recipient turns nudges off → 409 MUTED, nothing counted, nothing sent.
+  // Mute: only people in a household; members can't turn nudges off (#166): 403, and an old mute flag is ignored.
   assert.equal((await call('POST', '/api/household/nudge/mute', { token: (await account()).token, body: { mute: true } })).status, 403);
   assert.equal((await call('POST', '/api/household/nudge/mute', { token: f.M.token, body: { mute: 'yes' } })).status, 400);
-  assert.equal((await call('POST', '/api/household/nudge/mute', { token: f.M.token, body: { mute: true } })).body.muteNudges, true);
-  const cnt = async () => (await db.prepare('SELECT count FROM rate WHERE key = ?1').bind(`nudge:${f.O2.id}:${f.M.id}`).first())?.count;
+  const mm = await call('POST', '/api/household/nudge/mute', { token: f.M.token, body: { mute: true } });
+  assert.equal(mm.status, 403); assert.equal(mm.body.code, 'NOT_OWNER');
+  await db.prepare('UPDATE household_members SET mute_nudges = 1 WHERE account_id = ?1').bind(f.M.id).run(); // a flag from before 1.12.0
+  assert.equal((await nudge(f.O2, f.M.id)).status, 200, 'a member\'s old mute is ignored');
+  await db.prepare('UPDATE household_members SET mute_nudges = 0 WHERE account_id = ?1').bind(f.M.id).run();
+  // An owner can turn nudges off → 409 MUTED, nothing counted, nothing sent.
+  assert.equal((await call('POST', '/api/household/nudge/mute', { token: f.O2.token, body: { mute: true } })).body.muteNudges, true);
+  const cnt = async () => (await db.prepare('SELECT count FROM rate WHERE key = ?1').bind(`nudge:${f.O.id}:${f.O2.id}`).first())?.count;
   const c0 = await cnt();
   const b2 = pushed.length;
-  const muted = await nudge(f.O2, f.M.id);
+  const muted = await nudge(f.O, f.O2.id);
   assert.equal(muted.status, 409); assert.equal(muted.body.code, 'MUTED');
   assert.equal(await cnt(), c0, 'a muted nudge is not counted');
-  assert.equal(pushesTo(f.M, b2).length, 0);
-  assert.equal((await call('GET', '/api/household/watchers', { token: f.M.token })).body.muteNudges, true);
-  await call('POST', '/api/household/nudge/mute', { token: f.M.token, body: { mute: false } });
-  assert.equal((await nudge(f.O2, f.M.id)).status, 200);
+  assert.equal(pushesTo(f.O2, b2).length, 0);
+  assert.equal((await call('GET', '/api/household/watchers', { token: f.O2.token })).body.muteNudges, true);
+  await call('POST', '/api/household/nudge/mute', { token: f.O2.token, body: { mute: false } });
+  assert.equal((await nudge(f.O, f.O2.id)).status, 200);
   // A person with no device that accepts notifications: delivered 0 (and the limits still count).
   const lonely = await account();
   await join(f.O, lonely);

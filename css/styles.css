@@ -2532,3 +2532,12 @@ body.aw-open { overflow: hidden; }
 .snip-miss .habit-row:last-child { border-color: var(--miss-warn); box-shadow: 0 0 0 1px var(--miss-warn); background: color-mix(in srgb, var(--miss-warn) 9%, var(--surface)); }
 .snip-miss .habit-row:last-child .miss-text { color: var(--miss-warn); font-weight: 800; }
 .snip-hhn .card { display: flex; flex-direction: column; gap: 4px; padding: var(--s3) var(--s4); }
+
+/* Household photo viewer (#163) and "anyone can check it off" (#161) */
+.avatar-zoom { cursor: zoom-in; }
+.avatar-viewer { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: rgba(0, 0, 0, .86); padding: var(--s4); touch-action: pan-x; }
+.avatar-viewer-img { width: min(86vw, 420px); height: min(86vw, 420px); max-height: 70vh; object-fit: cover; border-radius: 50%; background: var(--surface-3); box-shadow: 0 8px 40px rgba(0, 0, 0, .5); }
+.avatar-viewer-name { margin: 0; color: #fff; font-weight: 600; }
+.avatar-viewer-close { min-width: 120px; }
+.assign-open { margin-top: var(--s2); }
+.meta.done-by-text { color: var(--muted); }

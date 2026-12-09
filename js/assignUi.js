@@ -6,8 +6,38 @@ import { PROFILE_COLORS } from './store.js';
 import * as F from './family.js';
 
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-/** A person's avatar (their card's, else a coloured disc with their initials). */
-export const personAvatar = (p, size = 28) => avatarEl({ name: p.name || p.username || '?', avatar: p.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username || p.name || '') % PROFILE_COLORS.length] } }, size);
+/**
+ * A larger view of a household person's photo (#163): tap, swipe down, Esc or Close to dismiss. Only photos open.
+ * `avatar` = the person's avatar ({ type: 'photo', data }), `name` = who it is.
+ */
+export function openAvatarViewer(avatar, name) {
+  if (avatar?.type !== 'photo' || typeof avatar.data !== 'string') return null;
+  const prev = document.activeElement;
+  const close = () => { root.remove(); document.removeEventListener('keydown', onKey, true); if (prev?.focus) try { prev.focus(); } catch { /* ignore */ } };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  let y0 = null;
+  const root = h('div.avatar-viewer', { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${name || 'Person'}’s photo`,
+    onclick: close,
+    ontouchstart: (e) => { y0 = e.touches[0]?.clientY ?? null; },
+    ontouchmove: (e) => { if (y0 !== null && (e.touches[0]?.clientY ?? y0) - y0 > 70) { y0 = null; close(); } },
+  },
+  h('img.avatar-viewer-img', { src: avatar.data, alt: name ? `${name}’s photo` : 'Photo' }),
+  name ? h('p.avatar-viewer-name', name) : null,
+  h('button.btn.avatar-viewer-close', { type: 'button', onclick: (e) => { e.stopPropagation(); close(); } }, 'Close'));
+  document.body.append(root);
+  document.addEventListener('keydown', onKey, true);
+  root.querySelector('.avatar-viewer-close').focus();
+  return { close };
+}
+/** Make a person's photo avatar open the viewer when tapped (initials / emoji avatars do nothing); the tap never reaches the row. */
+export function zoomable(el, avatar, name) {
+  if (avatar?.type !== 'photo') return el;
+  el.classList.add('avatar-zoom');
+  el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openAvatarViewer(avatar, name); });
+  return el;
+}
+/** A person's avatar (their card's, else a coloured disc with their initials). A photo opens larger when tapped (#163). */
+export const personAvatar = (p, size = 28) => zoomable(avatarEl({ name: p.name || p.username || '?', avatar: p.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username || p.name || '') % PROFILE_COLORS.length] } }, size), p.avatar, p.name || p.username);
 /** The small "Family" tag in a row's meta line. */
 export const familyTag = () => h('span.meta.family-tag', { title: 'A family item' }, 'Family');
 /** Avatars of the people who have done an item (Everyone items: who has done it today). */
@@ -15,6 +45,13 @@ export function doneAvatars(aids, size = 18) {
   const list = aids.map((a) => F.personOf(a)).filter(Boolean);
   if (!list.length) return null;
   return h('span.meta.done-avatars', { 'aria-label': `Done by ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, size)));
+}
+
+/** "Done by Sam" for an open item (#161: anyone can check it off) that is done; null otherwise. */
+export function doneByText(e) {
+  if (!e.open || !e.done || !e.doneBy?.length) return null;
+  const p = F.personOf(e.doneBy[0]);
+  return h('span.meta.done-by-text', `Done by ${p ? (p.me ? 'you' : p.name) : 'someone'}`);
 }
 
 /**
@@ -29,10 +66,16 @@ export function assignField({ initial = null, onChange = () => {} } = {}) {
   const chosen = new Set(initial?.who?.length ? initial.who.filter((a) => people.some((p) => p.aid === a)) : [me]);
   if (!chosen.size) chosen.add(me);
   let mode = initial?.mode === 'anyone' ? 'anyone' : 'everyone';
+  let open = !!initial?.open;
   const list = h('div.assign-list', { role: 'group', 'aria-label': 'Assign to' });
   const toggle = h('div.assign-mode');
   const hint = h('p.field-hint.assign-hint');
+  // #161: anyone in the household can check it off (not for "just you", nor for "everyone selected must complete").
+  const openBox = h('input', { type: 'checkbox', id: 'assign-open', checked: open, onchange: () => { open = openBox.checked; onChange(value()); } });
+  const openRow = h('label.check-row.assign-open', openBox, h('span', 'Anyone in the household can check it off'));
+  const openOk = () => !(chosen.size === 1 && chosen.has(me)) && !(chosen.size >= 2 && mode === 'everyone');
   const draw = () => {
+    openRow.hidden = !openOk();
     toggle.hidden = chosen.size < 2;
     hint.textContent = chosen.size === 1 && !chosen.has(me)
       ? 'Only that person (and the owners) will see it.'
@@ -52,12 +95,12 @@ export function assignField({ initial = null, onChange = () => {} } = {}) {
   toggle.append(segmented([
     { value: 'everyone', label: 'Everyone selected must complete' },
     { value: 'anyone', label: 'Anyone selected can complete' },
-  ], mode, (v) => { mode = v; onChange(value()); }, { label: 'Who completes it' }));
+  ], mode, (v) => { mode = v; draw(); onChange(value()); }, { label: 'Who completes it' }));
   function value() {
     const who = people.map((p) => p.aid).filter((a) => chosen.has(a));
-    return { who, mode, personal: who.length === 1 && who[0] === me };
+    return { who, mode, personal: who.length === 1 && who[0] === me, open: open && openOk() };
   }
   draw();
-  const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), list, toggle, hint);
+  const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), list, toggle, openRow, hint);
   return { el, value };
 }

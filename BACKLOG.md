@@ -32,28 +32,10 @@ Decisions (user):
 - **Build split 4a (Household tab): Done 1.42.0** (schema 21; `js/householdTab.js`, `tests/t101.js`; choices: SYNC.md › Stage 4a as built). **Build split 4b (Watch, done / past due, Nudge): Done 1.43.0** (server 1.11.0 deployed 2026-12-08, migration 0009 **applied live**) (server 1.11.0, migration **0009_household_watch.sql**, `js/watch.js`, `server/src/watch.js`, `tests/t103.js`; choices: SYNC.md › Stage 4b as built; Opus QA: approve with fixes M1–M4, L1–L4 fixed). **All #149 stages done.** Follow-ups: #168.
 - **Stages:** (1) Settings cleanup – Done 1.36.0; (2a) foundation – Done 1.37.0; (2b) households, roles, invites, key sharing, owners viewing/editing members' profiles – Done 1.38.0; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
 
-### 161. Family items: "Anyone in the household can check it off" (user, 2026-12-09: option "Toggle: anyone can check")
-- Assign to (owners) gets a switch **Anyone in the household can check it off**. The item still shows on the assignees' Today as now; every other household person sees it on their Household tab and can tick it there; the row then says who did it ("Done by Sam"). Watchers get the usual "<item> completed by <member>" notification.
-- Accepted: with the switch on, an item assigned to one person lives in the shared items space (`item/<id>`, readable by every household device), not in that person's account (`fam/<hid>/item/<id>`). Turning the switch on/off on an existing item is a move (confirm + Undo, like #149 stage 3 moves). Data-safety → opus QA.
-
-### 162. Nudge: pick who to nudge (user, 2026-12-09: "Pick from everyone")
-- "Nudge…" in a row's menu opens a list of every household person (avatar + name, checkboxes; not yourself); the assignees who haven't done it are pre-ticked. One tap sends each picked person a nudge ("<owner> nudged you to <item>", #156), with the existing limits and mute; the toast says who got it and who didn't.
-
-### 163. Tap a household person's photo to see it bigger (user, 2026-12-09)
-- Tapping a household person's avatar photo (Household tab rows, Settings › Household people, person page, Assign to list) opens it large in a simple viewer (tap / swipe down / Close to dismiss). Avatars without a photo (initials) don't open anything. Small: no options needed.
-
 ### 164. Owner-made password reset link (user, 2026-12-09: option "Owner makes a reset link")
 - On a household person's page, an owner taps **Make a password reset link**. The owner's device unwraps that person's data key (owners already hold it) and seals it under a one-time secret that exists only in the link (`#reset=…`); the server stores the sealed key + a hash of a token derived from the secret, never the secret. The link works once, expires after 24 h, and using it sets a new password (new authKey + wrappedPw) and signs out the person's other devices (like recovery). Owners can reset other owners the same way; members can't make links. The person is told (push/next sign-in) that a reset link was made for them.
 - New server route(s) + migration; data-safety → opus design (SYNC.md section first) + opus QA. Every household key call sends `keyAuth` (SYNC.md #14).
 
-### 165. Members can't leave a household (user, 2026-12-09)
-- Only an owner can remove a member. Settings › Household shows no Leave for members; the server refuses `leave` from a member (403). Owners keep Leave / Delete household.
-
-### 166. Members can't opt out of nudges (user, 2026-12-09)
-- Remove "Let owners nudge me" for members; the server ignores `mute_nudges` for members (and refuses the mute call from a member). Owners keep the switch (other owners can nudge them).
-
-### 167. Household names: fall back to the invite name (user, 2026-12-09)
-- People without a display name (#150) show their username (e.g. "maddiematusik"). Show the name the owner typed on the invite ("Maddie") instead, with the @username under it, until they set their own display name.
 ### 168. Household follow-ups (main session, 2026-12-09; from #149 stages 3–4b)
 Not started; low priority while the user is the only person in the household. Show the user 3 options for any new screen first (CLAUDE.md › New features).
 - **Family-item history:** no completion history view for family items (who did what, when).
@@ -65,6 +47,16 @@ Not started; low priority while the user is the only person in the household. Sh
 - **Smaller notes (SYNC.md › Stage 4b as built):** the offline event outbox keeps at most 1 day / 20 events; past due uses the watcher's time zone; a device that can't build the full watch list skips mirroring it (a deleted watched item blocks that device's mirror until the watch is removed).
 
 ## Done
+
+### Release 1.45.0 – Done – #161 #162 #163 #165 #166 #167 #169 #170 (2026-12-09; server 1.12.0, no migration; tests t105 + updated t58 t62 t96 t97 t101 t103; server tests)
+Release notes list all items; tour pages for #161 (hhOpen) and #162 (hhNudgePick); **TOUR_KEEP = ['1.44.0']**.
+- **#161 Anyone can check it off.** Assign to (owners) has the switch "Anyone in the household can check it off" (`#assign-open`; hidden for "just you" and for "everyone selected must complete"). An open item is stored in the items space as mode `anyone` with `open: true` (famNorm accepts `open` only there; `famModel` items carry `open`), whoever is assigned. Every household person sees it on the Household tab (members too: `dayEntries` includes open items; `canTick` allows anyone) and ticks it; the single `done/<id>/<date>` record names who did it ("Done by Sam" / "Done by you", `doneByText`); watchers get the usual notification. Turning the switch on/off on an existing item moves it (items space ⇄ the person's account): confirm + carried-over check-offs + Undo (`saveItem` in js/family.js; cancelling changes nothing). No schema change.
+- **#162 Nudge picker.** "Nudge…" (owners; not on your own items) opens a sheet with every household person but you; assignees who haven't done it are pre-ticked (none for a finished item). `W.nudgeMany` sends one nudge each (per-recipient link); one summary toast ("Nudged Max. Pat hasn't turned on notifications, so that nudge didn't arrive.").
+- **#163 Photo viewer.** `zoomable` / `openAvatarViewer` in js/assignUi.js: a photo avatar (Household rows, Assign to, Settings › Household people and person page) opens large; tap, swipe down, Esc or Close dismisses; initials/emoji avatars don't open; the tap never reaches the row, label or button.
+- **#165–#167 (server 1.12.0).** Members can't leave (403 MEMBER_CANNOT_LEAVE; no Leave button, a note says to ask an owner); the nudge mute is owner-only (members' mute ignored, call refused); a person without a display name shows the invite name with @username under it (`inviteName`).
+- **#169 View details.** First item in the Household row menu (`viewDetails` → `openHhLink`, the notification opener); an own item opens its task / habit view. Family details card mentions "Anyone in the household can check it off". No swipe (the swipe has no room).
+- **#170 Short notifications.** Done: "✓ <item>" / "Completed by <member>"; nudge: "<owner> nudged you" / "<item>"; past due: "⏰ <item>" / "Past due · <member> · was due <time>".
+- Judgement calls: an open item with one assignee is stored as mode `anyone` (one check completes it, by anyone); `open` is not offered with "Everyone selected must complete"; past check-offs are copied across a move (the owner becomes the author of copied records); Nudge… is hidden on your own personal items.
 
 ### Release 1.44.0 – Done – #152–#159 (2026-12-09; tests t104 + updated t37 t39 t58 t59 t62 t92 t98 t101 t103)
 Release notes list all items; tour pages for #152+#153 (missWarn), #155 (hhMissed), #156 (hhNudge), #157 (hhDone); **TOUR_KEEP = []**.

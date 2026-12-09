@@ -151,7 +151,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await H(O.p, `return H.refresh();`);
   await go(O.p, '#settings/household');
   const rowText2 = await waitFor(async () => { const rows = await O.p.locator('.hh-person').allTextContents(); const r = rows.find((x) => /hhmember/.test(x) && !/MickMatus02/.test(x)); return r ? r.replace(/\s+/g, ' ') : null; });
-  assert(rowText2 && !/@hhmember/.test(rowText2), 'E4 O sees plain hhmember again: ' + rowText2);
+  assert(rowText2 && /Max/.test(rowText2) && /@hhmember/.test(rowText2) && !/MickMatus02/.test(rowText2), 'E4 (#167) O sees the invite name with @hhmember under it again: ' + rowText2);
   // Set again for the next part (the toast text names it)
   await H(M.p, `return S.setDisplayName('Max M');`);
 

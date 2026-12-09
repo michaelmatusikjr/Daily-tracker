@@ -29,9 +29,21 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = [];
+export const TOUR_KEEP = ['1.44.0'];
 
 export const RELEASES = [
+  { version: '1.45.0', date: '2026-12-09',
+    items: [
+      { kind: 'feature', tour: true, snip: 'hhOpen', title: 'Anyone can check it off', text: 'When an owner assigns an item, a new switch "Anyone in the household can check it off" lets everyone see it on their Household tab and tick it. The row then says "Done by Sam", and watchers are told as usual.' },
+      { kind: 'feature', tour: true, snip: 'hhNudgePick', title: 'Nudge anyone', text: 'Nudge… in a Household row opens a list of everyone in the household. The people who haven\'t done the item are ticked; pick who to nudge and send. One message tells you who got it.' },
+      { kind: 'feature', title: 'Tap a photo to see it bigger', text: 'In the Household tab, Settings › Household and Assign to, tapping someone\'s photo opens it large. Tap, swipe down or press Close to dismiss.' },
+      { kind: 'feature', title: 'View details in the Household tab', text: 'Press and hold any Household row and choose View details to open the same details card a notification opens.' },
+      { kind: 'change', title: 'Members can\'t leave a household', text: 'Only an owner can remove a member, so Settings › Household no longer offers Leave to members. Owners keep Leave and Delete household.' },
+      { kind: 'change', title: 'Members can\'t turn nudges off', text: 'Let owners nudge me is now an owner-only switch; members always receive nudges.' },
+      { kind: 'change', title: 'Names from your invite', text: 'Until someone sets their own name, the household shows the name the owner typed on the invite (for example Maddie) with their @username under it, instead of just the username.' },
+      { kind: 'change', title: 'Shorter household notifications', text: 'Notifications put the item first so it isn\'t cut off on an iPhone: "✓ Feed the dogs" / "Completed by Sam", "Sam nudged you" / "Feed the dogs", and "⏰ Feed the dogs" / "Past due · Sam · was due 6:00 PM".' },
+    ],
+    fixes: [] },
   { version: '1.44.0', date: '2026-12-09',
     items: [
       { kind: 'feature', tour: true, snip: 'missWarn', title: 'Missed-habit warnings', text: 'A daily habit you missed yesterday turns amber on Today; missed two days or more, it turns red and bold. Weekly habits warn the same way: amber when you missed last week\'s goal, red when you missed it several weeks in a row, until you meet this week\'s goal.' },
@@ -311,9 +323,14 @@ export const SNIPS = {
     h('div.section-head.snip-in', h('h2.section-title', icon('check', { size: 16 }), 'Missed · 2'), h('span.muted.small', icon('chevronDown', { size: 16 }))),
     h('div.snip-in.d2', { style: { opacity: '.7' } }, habitRow('🧹', 'Sweep', 'Sam · Marked missed', h('span.hh-status.missed', 'Missed'), '#0ea5e9'))),
   hhNudge: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
-    h('div.snip-in.card', h('b', 'Sam nudged you to Take vitamins'), h('span.muted.small', 'Tap to open it'))),
+    h('div.snip-in.card', h('b', 'Sam nudged you'), h('span.muted.small', 'Take vitamins'))),
   hhDone: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
-    h('div.snip-in.card', h('b', 'Take vitamins completed by Alex'), h('span.muted.small', 'Tap to see the details'))),
+    h('div.snip-in.card', h('b', '✓ Take vitamins'), h('span.muted.small', 'Completed by Alex'))),
+  hhOpen: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Feed the dogs'), h('span.muted.small', 'Family · Anyone can check it off')),
+    h('div.snip-in.d2.card', h('b', '✓ Feed the dogs'), h('span.muted.small', 'Done by Sam'))),
+  hhNudgePick: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Nudge…'), h('span.muted.small', '☑ Sam   ☑ Maddie   ☐ Alex'))),
   missedDone: () => h('div.snip.snip-mc', { 'aria-hidden': 'true' },
     h('div.section-head.snip-in', h('h2.section-title', icon('check', { size: 16 }), 'Missed and completed'), h('span.muted.small', '2')),
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'Done 6:40 AM', h('span.habit-check.done', icon('check', { size: 22 })), '#8b5cf6')),

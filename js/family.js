@@ -5,6 +5,8 @@
 //   only the current user            → an ordinary item in the profile (not a family item; unchanged)
 //   exactly one other person         → `only`: that person's account (`fam/<hid>/item/<id>`)
 //   two or more people (any of them) → the items space, `anyone` (one check completes it) or `everyone` (a check each)
+//   `open` (#161, "Anyone in the household can check it off"): always the items space with mode `anyone`, whoever is assigned;
+//   every household person sees it on their Household tab and can tick it (the one `done/<id>/<date>` record names who did it).
 // Completions: `only` → `fam/<hid>/done/<id>/<date>` in that account; anyone → `done/<id>/<date>`; everyone → `done/<id>/<date>/<aid>`.
 import * as HH from './household.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
@@ -73,13 +75,13 @@ export function dayEntries(k) {
   const settings = getState().settings;
   for (const it of m.items.values()) {
     const mine = it.who.includes(m.me);
-    if (!mine && m.role !== 'owner') continue;
+    if (!mine && m.role !== 'owner' && !it.open) continue;
     if (!isDue(m, it, k, settings)) continue;
     const target = targetOf(it);
     const by = doneBy(m, it, k);
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length === it.who.length) : by.length > 0;
-    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, n, target, done, doneBy: by, mine, date: k };
+    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, n, target, done, doneBy: by, mine, date: k };
     (mine ? out.mine : out.group).push(e);
   }
   return out;
@@ -93,7 +95,7 @@ export function entryById(id, k = todayKey()) {
 export function itemById(id) {
   const m = model();
   const it = m?.items.get(id);
-  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc } : null;
+  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open } : null;
 }
 
 // ---------- ticking ----------
@@ -102,7 +104,7 @@ export function canTick(e) {
   const m = model();
   if (!m) return false;
   if (e.mode === 'everyone') return e.mine; // everyone: each person ticks their own
-  return e.mine || m.role === 'owner';
+  return e.mine || m.role === 'owner' || !!e.open; // an open item (#161): anyone in the household
 }
 // Stage 4b: js/watch.js tells the watchers when an item is completed (this module can't import it: it imports this one).
 const doneHooks = new Set();
@@ -142,7 +144,8 @@ function cleanFields(kind, data, base = null) {
   return f;
 }
 /** Where `who` puts an item: { mode, space (a HH.famWrite space), key } for this household. */
-function placeFor(m, id, who, mode, entry = null) {
+function placeFor(m, id, who, mode, entry = null, open = false) {
+  if (open) return { mode: 'anyone', space: 'items', key: famKey.item(id) };
   // An Only item already assigned to the current user stays where it is while Assign to is untouched (L5).
   if (who.length === 1 && (who[0] !== m.me || (entry?.mode === 'only' && entry.who[0] === m.me))) return { mode: 'only', space: who[0] === m.me ? 'own' : who[0], key: famKey.onlyItem(m.hid, id) };
   return { mode, space: 'items', key: famKey.item(id) };
@@ -151,34 +154,67 @@ const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e
 const keyOfEntry = (m, e) => (e.mode === 'only' ? famKey.onlyItem(m.hid, e.id) : famKey.item(e.id));
 /** The stored value of an entry (what the records hold). */
 function valueOf(e) {
-  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...e.who] }), ...clone(e.item) };
+  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...e.who] }), ...(e.open ? { open: true } : {}), ...clone(e.item) };
 }
 /**
  * Create or change a family item (owners). `entry` = the existing entry (or null), `kind`, `data` = the form's task / habit
  * fields, `who` = the chosen people (not just the current user), `mode` = 'anyone' | 'everyone' (used for 2+ people).
  * Returns the item id.
  */
-export async function saveItem({ entry = null, kind, data, who, mode = 'everyone' }) {
+export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', open = false }) {
   const m = model();
   if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
   const people = who.filter((a) => m.people.has(a));
   if (!people.length) throw new Error('Choose at least one person.');
   const id = entry?.id || uid();
-  const place = placeFor(m, id, people, mode, entry);
+  // Open ("anyone can check it off") needs someone else involved and the "anyone" way of completing.
+  const isOpen = !!open && !(people.length === 1 && people[0] === m.me) && !(people.length >= 2 && mode === 'everyone');
+  const place = placeFor(m, id, people, mode, entry, isOpen);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
-  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...fields };
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...(isOpen ? { open: true } : {}), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];
-  if (entry && (spaceOfEntry(m, entry) !== place.space || keyOfEntry(m, entry) !== place.key)) ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: null });
+  const moved = !!entry && (spaceOfEntry(m, entry) !== place.space || keyOfEntry(m, entry) !== place.key);
+  const undo = [];
+  if (moved) {
+    ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: null });
+    undo.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: valueOf(entry) }, { space: place.space, k: place.key, v: null });
+  }
+  // Turning "anyone can check it off" on or off moves the item between a person's account and the shared items: confirm, carry
+  // the check-offs over, and offer Undo (like the stage 3 moves).
+  const toggled = !!entry && moved && !!entry.open !== isOpen;
+  if (toggled) {
+    const name = taskName(kind, data);
+    const ok = await confirmDialog(isOpen ? `Let anyone check off “${name}”?` : `Make “${name}” only for the people it’s assigned to?`,
+      isOpen ? 'It moves to the shared household items, so every person can see it on their Household tab and check it off. Past check-offs come with it.' : 'It moves back to the people it’s assigned to, and the rest of the household stops seeing it. Past check-offs come with it.',
+      { ok: 'Move' });
+    if (!ok) return null;
+    for (const [date, e] of m.done.get(entry.id) || []) {
+      if (entry.mode === 'only' && e.only) {
+        const k = famKey.anyDone(id, date);
+        ops.push({ space: 'done', k, v: { n: e.only.n, at: e.only.at, by: m.me } }); undo.push({ space: 'done', k, v: null });
+      } else if (entry.mode === 'anyone' && e.any && place.mode === 'only') {
+        const k = famKey.onlyDone(m.hid, id, date), space = people[0] === m.me ? 'own' : people[0];
+        ops.push({ space, k, v: { n: e.any.n, at: e.any.at, by: m.me } }); undo.push({ space, k, v: null });
+      }
+    }
+  }
   await HH.famWrite(ops);
   ctx.rerender();
+  if (toggled) {
+    const name = taskName(kind, data);
+    toast(isOpen ? `“${name}” can now be checked off by anyone` : `“${name}” is back to its assigned people`, {
+      action: 'Undo',
+      onAction: async () => { await HH.famWrite(undo).catch(() => {}); ctx.rerender(); },
+    });
+  }
   return id;
 }
 /** Did the user change "Assign to" of this entry (the people, or Everyone / Anyone for 2+)? */
 export function assignChanged(entry, a) {
   const same = a.who.length === entry.who.length && a.who.every((x) => entry.who.includes(x));
-  return !same || (a.who.length > 1 && a.mode !== entry.mode);
+  return !same || (a.who.length > 1 && a.mode !== entry.mode) || !!a.open !== !!entry.open;
 }
 /** Delete a family item (owners), with Undo. */
 export async function deleteItem(e) {
@@ -202,7 +238,7 @@ const taskName = (kind, f) => (kind === 'task' ? f.title : f.name);
  * personal one off the list, Undo puts everything back. `data` = the form's fields. Returns true when moved.
  * Both are archived (their history stays in this profile; a task is hidden from today on).
  */
-export async function moveToFamily({ kind, personalId, data, who, mode }) {
+export async function moveToFamily({ kind, personalId, data, who, mode, open = false }) {
   const st = getState();
   const list = kind === 'task' ? st.tasks : st.habits;
   const orig = list.find((x) => x.id === personalId);
@@ -217,7 +253,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode }) {
   const snap = clone(orig);
   const index = list.indexOf(orig);
   let id;
-  try { id = await saveItem({ entry: null, kind, data, who, mode }); } catch (e) { toast(e.message, { force: true }); return false; }
+  try { id = await saveItem({ entry: null, kind, data, who, mode, open }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
   update((s) => {
     const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
     if (x) { x.archived = true; if (kind === 'task') x.archivedOn = todayKey(); x.updatedAt = Date.now(); }

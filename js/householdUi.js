@@ -10,6 +10,7 @@ import * as S from './sync.js';
 import * as HH from './household.js';
 import * as W from './watch.js';
 import { avatarEl } from './profiles.js';
+import { zoomable } from './assignUi.js';
 import { askPassword, busy as busyBtn, field } from './acctUi.js';
 import { copyText } from './invites.js';
 import { getActiveProfile, PROFILE_COLORS } from './store.js';
@@ -21,7 +22,7 @@ const article = (r) => (r === 'owner' ? 'an owner' : 'a member');
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const shown = HH.shownName;
 const full = HH.withHandle;
-const personAvatar = (p, size = 40) => avatarEl({ name: p.username, avatar: p.profiles?.[0]?.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size);
+const personAvatar = (p, size = 40) => zoomable(avatarEl({ name: p.username, avatar: p.profiles?.[0]?.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size), p.profiles?.[0]?.avatar, shown(p)); // #163: a photo opens larger
 const CANCELLED = Symbol('cancelled');
 
 /** The page's one error line (shown under the list; cleared by the next successful action). */
@@ -134,7 +135,7 @@ function inHousehold(st) {
   const rows = st.people.map((p) => {
     const body = [personAvatar(p), h('span.set-text',
       h('span.set-label', shown(p), p.me ? h('span.hh-you', ' · you') : null),
-      p.displayName ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
+      (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
       h('span.set-desc', roleName(p.role), !p.verified ? h('span.hh-warn', ' · Couldn’t verify') : null)),
     ];
     if (owner && !p.me) return h('button.set-row.acct-nav.hh-person', { type: 'button', 'data-aid': p.accountId, onclick: () => ctx.go('settings/household/' + encodeURIComponent(p.accountId)) }, ...body, icon('chevronRight', { size: 18 }));
@@ -147,7 +148,7 @@ function inHousehold(st) {
     const names = st.canSeeMineNames;
     out.push(section('Who can see your data', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced data: ${names.join(', ')}` : 'No one else can see your synced data right now.')));
   }
-  const watchBox = watchSection();
+  const watchBox = watchSection(owner);
   if (watchBox) out.push(watchBox);
   if (owner) {
     // Waiting to join
@@ -176,16 +177,18 @@ function inHousehold(st) {
   if (st.needsUnlock) out.push(h('p.set-desc.pad', 'A household key update is waiting. It finishes the next time you unlock Daily Tracker on this device.'));
   // Leave / Delete
   const ownerCount = st.people.filter((p) => p.role === 'owner').length;
-  out.push(h('div.set-actions.pad.hh-bottom',
+  // Members can't leave (#165): only an owner removes them.
+  out.push(owner ? h('div.set-actions.pad.hh-bottom',
     h('button.btn.secondary.small', { type: 'button', id: 'hh-leave', onclick: () => leaveFlow(st, ownerCount) }, icon('logOut', { size: 16 }), 'Leave household'),
-    owner ? h('button.btn.danger-ghost.small', { type: 'button', id: 'hh-delete', onclick: () => deleteFlow(st) }, 'Delete household') : null));
+    h('button.btn.danger-ghost.small', { type: 'button', id: 'hh-delete', onclick: () => deleteFlow(st) }, 'Delete household'))
+    : h('p.set-desc.pad.hh-member-note', { id: 'hh-member-note' }, 'To leave the household, ask an owner to remove you.'));
   return out;
 }
 
 // ---------- who watches you, and nudges (stage 4b) ----------
 let watchCache = null; // { at, data }
 /** "Who watches": the people who watch your items (members see who watches them), and the switch for nudges. Null without the 1.11.0 server. */
-function watchSection() {
+function watchSection(isOwner) {
   if (!W.available()) return null;
   const lines = h('div.hh-watchers', { id: 'hh-watchers' });
   const sw = h('span.hh-nudge-switch');
@@ -203,8 +206,9 @@ function watchSection() {
   if (!watchCache || Date.now() - watchCache.at > 15000) {
     W.whoWatches().then((data) => { watchCache = { at: Date.now(), data }; if (lines.isConnected) draw(data); }).catch(() => { if (!watchCache && lines.isConnected) lines.replaceChildren(h('p.set-desc.pad', 'Couldn’t check right now.')); });
   }
+  // Members can't opt out of nudges (#166); owners keep the switch (another owner can nudge them).
   return section('Who watches', lines,
-    h('div.set-row', h('span.set-text', h('span.set-label', 'Let owners nudge me'), h('span.set-desc', 'An owner can send you a gentle reminder. Turn this off to stop them.')), sw));
+    isOwner ? h('div.set-row', h('span.set-text', h('span.set-label', 'Let owners nudge me'), h('span.set-desc', 'Another owner can send you a gentle reminder. Turn this off to stop them.')), sw) : null);
 }
 
 function expiryText(ms) {
@@ -238,7 +242,7 @@ function personPage(st, aid) {
   if (!st.household || !p) return [section('Person', h('p.set-desc.pad', 'This person isn’t in the household (any more).'), h('div.set-actions', h('button.btn.secondary.small', { type: 'button', onclick: back }, 'Back to Household')))];
   const owner = st.household.role === 'owner';
   const name = shown(p);
-  const out = [section(null, h('div.set-row.hh-person-head', personAvatar(p, 56), h('span.set-text', h('span.set-label.hh-name', name, p.me ? ' · you' : ''), p.displayName ? h('span.set-desc.hh-handle', `@${p.username}`) : null, h('span.set-desc', roleName(p.role)),
+  const out = [section(null, h('div.set-row.hh-person-head', personAvatar(p, 56), h('span.set-text', h('span.set-label.hh-name', name, p.me ? ' · you' : ''), (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null, h('span.set-desc', roleName(p.role)),
     !p.verified ? h('span.set-desc.hh-warn', 'Couldn’t verify this person') : null,
     null)))];
   if (owner && !p.me) {

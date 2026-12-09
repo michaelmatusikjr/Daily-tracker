@@ -142,7 +142,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   // ===== The menu =====
   await hold(O.p, rowSel('Sweep'));
   let mi = await menuItems(O.p);
-  assert(mi.includes('Watch: notify me when done / past due') && mi.includes('Watch hhmember') && mi.includes('Nudge hhmember'), 'B1 an owner\'s menu on another person\'s item has Watch, Watch <person> and Nudge: ' + mi.join('|'));
+  assert(mi.includes('Watch: notify me when done / past due') && mi.includes('Watch Max') && mi.includes('Nudge…') && mi.includes('View details'), 'B1 an owner\'s menu on another person\'s item has Watch, Watch <person> and Nudge: ' + mi.join('|'));
   await closeSheets(O.p);
   await hold(O.p, rowSel('Owner chore'));
   mi = await menuItems(O.p);
@@ -177,7 +177,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const p1 = to(oid, b0)[0].payload;
   assert(p1.hh && p1.hh.kr === mid && p1.hh.e === 0 && typeof p1.hh.enc === 'string' && p1.url === './#today' && !JSON.stringify(p1).includes('Sweep'), 'D3 the payload carries only ciphertext: ' + JSON.stringify(p1).slice(0, 120));
   let sh = await swPush(O.p, p1);
-  assert(sh.length === 1 && sh[0].title === 'Sweep completed by hhmember' && new RegExp('/#open/hh/' + mid + '/pm/task/m3/' + TODAY + '$').test(sh[0].url), 'D4 (#157) the real service worker decrypts it: "' + (sh[0] && sh[0].title) + '" -> ' + (sh[0] && sh[0].url));
+  assert(sh.length === 1 && sh[0].title === '✓ Sweep' && sh[0].body === 'Completed by Max' && new RegExp('/#open/hh/' + mid + '/pm/task/m3/' + TODAY + '$').test(sh[0].url), 'D4 (#157) the real service worker decrypts it: "' + (sh[0] && sh[0].title) + '" -> ' + (sh[0] && sh[0].url));
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m3', '${TODAY}'); A.toggleTask('m3', '${TODAY}');`);
   await sleep(1500);
   assert(to(oid, b0).length === 1, 'D5 un-check and check again the same day: no second push');
@@ -211,14 +211,14 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 20000), cron: '* * * * *' });
   assert(await waitFor(async () => to(oid, b1).length === 1, 10000), 'E4 the cron sent the past-due push to O');
   sh = await swPush(O.p, to(oid, b1)[0].payload);
-  assert(sh[0].title === 'Evening task is past due' && /hhmember/.test(sh[0].body) && /23:59/.test(sh[0].body) && /#open\/hh\/.+\/task\/m2\/today$/.test(sh[0].url), 'E5 the service worker shows "<item> is past due": ' + JSON.stringify(sh[0]));
+  assert(sh[0].title === '⏰ Evening task' && /^Past due · Max · was due 23:59$/.test(sh[0].body) && /#open\/hh\/.+\/task\/m2\/today$/.test(sh[0].url), 'E5 the service worker shows "<item> is past due": ' + JSON.stringify(sh[0]));
   const b2 = pushed.length;
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 80000), cron: '* * * * *' });
   assert(to(oid, b2).length === 0, 'E6 never twice');
 
   // ===== Watch a whole person =====
-  await menuClick(O.p, 'Water plants', 'Watch hhmember');
-  assert(/Watching hhmember/.test(await toastText(O.p)), 'F1 Watch <person> confirms');
+  await menuClick(O.p, 'Water plants', 'Watch Max');
+  assert(/Watching Max/.test(await toastText(O.p)), 'F1 Watch <person> confirms');
   assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 1, 15000), 'F2 a person watch reached the server');
   const rows = (await db.prepare('SELECT id, scope, kinds FROM watches WHERE watcher = ?1').bind(oid).all()).results;
   assert(rows.some((r) => r.scope === 'item' && r.kinds === '["pastdue"]'), 'F3 expanded on this device into past-due entries for the person\'s timed items (' + rows.length + ' rows)');
@@ -226,7 +226,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m5', '${TODAY}');`);
   assert(await waitFor(async () => to(oid, b3).length === 1, 15000), 'F4 anything the person finishes notifies the person watcher');
   sh = await swPush(O.p, to(oid, b3)[0].payload);
-  assert(sh[0].title === 'Water plants completed by hhmember' && /#open\/hh\/.+\/task\/m5\//.test(sh[0].url), 'F5 "' + sh[0].title + '" -> ' + sh[0].url);
+  assert(sh[0].title === '✓ Water plants' && sh[0].body === 'Completed by Max' && /#open\/hh\/.+\/task\/m5\//.test(sh[0].url), 'F5 "' + sh[0].title + '" -> ' + sh[0].url);
   const b4 = pushed.length;
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m1', '${TODAY}');`);
   assert(await waitFor(async () => to(oid, b4).length >= 1, 15000), 'F6 the person watch also covers the timed item');
@@ -238,22 +238,18 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND tag = ?2").bind(oid, wrow.tag).first()).n === 0, 15000), 'F9 and from the server');
 
   // ===== Nudge =====
-  const nudge = async (title) => { const b = pushed.length; await menuClick(O.p, title, 'Nudge hhmember'); return b; };
+  const nudge = async (title) => { // #162: "Nudge…" opens the picker (the assignee is pre-ticked); send
+    const b = pushed.length; await menuClick(O.p, title, 'Nudge…'); const cb = O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`); if (!(await cb.isChecked())) await cb.check(); await O.p.locator('#hh-nudge-send').click(); await O.p.waitForTimeout(600); return b; };
   let nb = await nudge('Sweep');
-  assert(/Nudged hhmember/.test(await toastText(O.p)) && to(mid, nb).length === 1, 'G1 Nudge sends the person a push');
+  assert(/Nudged Max/.test(await toastText(O.p)) && to(mid, nb).length === 1, 'G1 Nudge sends the person a push');
   sh = await swPush(M.p, to(mid, nb)[0].payload);
-  assert(sh[0].title === 'hhowner nudged you to Sweep' && new RegExp('/#open/task/pm/m3/' + TODAY + '$').test(sh[0].url), 'G2 (#156) the person\'s service worker reads it under their own keyring: "' + sh[0].title + '" -> ' + sh[0].url);
+  assert(sh[0].title === 'hhowner nudged you' && sh[0].body === 'Sweep' && new RegExp('/#open/task/pm/m3/' + TODAY + '$').test(sh[0].url), 'G2 (#156) the person\'s service worker reads it under their own keyring: "' + sh[0].title + '" -> ' + sh[0].url);
   assert((await H(M.p, `return await W.nudge('${pid_}', 'x').then(() => null).catch((e) => e.code);`)) === 'NOT_OWNER', 'G3 a member cannot nudge');
   // Mute (Settings › Household, the member's own switch)
   await go(M.p, '#settings/household');
-  assert(await waitFor(async () => (await M.p.locator('#hh-nudge-switch').count()) === 1), 'G4 Settings › Household has "Let owners nudge me"');
+  assert(await waitFor(async () => /watch/i.test(await text(M.p, '#hh-watchers'))) && (await M.p.locator('#hh-nudge-switch').count()) === 0, 'G4 (#166) members have no "Let owners nudge me" switch');
   assert(/hhowner watches you and 2 of your items|hhowner watches you and 1 of your item/.test(await text(M.p, '#hh-watchers')) || await waitFor(async () => /hhowner watches/.test(await text(M.p, '#hh-watchers'))), 'H1 a member sees who watches: ' + await text(M.p, '#hh-watchers'));
-  await M.p.locator('#hh-nudge-switch').click();
-  assert(await waitFor(async () => (await db.prepare('SELECT mute_nudges m FROM household_members WHERE account_id = ?1').bind(mid).first()).m === 1), 'G5 turning the switch off mutes nudges on the server');
-  nb = await nudge('Sweep');
-  assert(/turned nudges off/.test(await toastText(O.p)) && to(mid, nb).length === 0, 'G6 a muted person gets nothing and the owner is told: ' + await toastText(O.p));
-  await M.p.locator('#hh-nudge-switch').click();
-  assert(await waitFor(async () => (await db.prepare('SELECT mute_nudges m FROM household_members WHERE account_id = ?1').bind(mid).first()).m === 0), 'G7 turned on again');
+  assert((await H(M.p, `return await W.setMuteNudges(true).then(() => null).catch((e) => e.code || e.message);`)) !== null, 'G5 (#166) a member can’t mute nudges');
   nb = await nudge('Sweep'); nb = await nudge('Sweep');
   assert(to(mid, nb).length === 1, 'G8 the third nudge still goes');
   nb = await nudge('Sweep');

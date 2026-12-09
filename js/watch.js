@@ -176,7 +176,7 @@ async function itemOf(w) {
   const item = st && (kind === 'task' ? (st.tasks || []).find((t) => t.id === itemId) : (st.habits || []).find((x) => x.id === itemId));
   return item ? { kind, item, person: w.person || '', fmt: st.settings?.timeFormat } : null;
 }
-const pastDueText = (title, person, time, fmt, url = null) => ({ title: `${title} is past due`.slice(0, 160), body: `${person ? person + ' · ' : ''}due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240), ...(url ? { url } : {}) });
+const pastDueText = (title, person, time, fmt, url = null) => ({ title: `⏰ ${title}`.slice(0, 160), body: `Past due · ${person ? person + ' · ' : ''}was due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240), ...(url ? { url } : {}) });
 
 /** Everything the server should hold for the current watch list (entries are plain here; `plain` is sealed on send). */
 async function build() {
@@ -347,7 +347,7 @@ export function linkOfSrc(src, date) {
 /** Someone completed `ref` of keyring `kr` (`person`: the keyring is a person's account, so a watch on them matches too). `url`: where tapping opens (#157). */
 export function itemDone({ keyring, ref, person, name, title, url }) {
   if (!available()) return;
-  const text = { title: `${title || 'An item'} completed${name ? ' by ' + name : ''}`.slice(0, 160), body: 'Daily Tracker household' };
+  const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: name ? `Completed by ${name}` : 'Completed' }; // iOS shows ~30 characters of the title (#170)
   if (url) text.url = url;
   deliver({ keyring, ref, person: !!person, date: todayKey(), text });
 }
@@ -386,7 +386,7 @@ F.onFamilyDone((e) => {
 // ---------- nudge ----------
 /**
  * Send `aid` a gentle push (owners). → { delivered }. Rejects WatchError with a plain message.
- * `item` = { title, url } names the habit / task in the text ("<owner> nudged you to <item>", #156) and opens it when tapped.
+ * `item` = { title, url } names the habit / task in the body (title "<owner> nudged you", body "<item>", #156 / #170) and opens it when tapped.
  */
 export async function nudge(aid, name, item = null) {
   if (!available() || !isOwner()) throw new WatchError('NOT_OWNER', 'Only owners can nudge.');
@@ -395,7 +395,7 @@ export async function nudge(aid, name, item = null) {
   if (!keys) throw new WatchError('NO_KEYS', 'This device doesn’t hold the keys for that yet. Sync once and try again.');
   const me = F.personOf(myAid())?.name || 'Someone';
   const id = rnd22();
-  const text = item && item.title ? { title: `${me} nudged you to ${item.title}`.slice(0, 160), body: 'Tap to open it' } : { title: `${me} nudged you`, body: 'Open Daily Tracker' };
+  const text = { title: `${me} nudged you`.slice(0, 160), body: item && item.title ? String(item.title).slice(0, 240) : 'Open Daily Tracker' }; // #170: the item is the body
   if (item && item.url) text.url = item.url;
   const enc = await seal(keys.notifyKey, id, text);
   try { return { delivered: (await I().authed('POST', '/api/household/nudge', { to: aid, epoch: e, id, enc })).delivered || 0 }; } catch (err) {
@@ -405,6 +405,18 @@ export async function nudge(aid, name, item = null) {
     if (err?.status === 0) throw new WatchError('OFFLINE', 'You’re offline.');
     throw new WatchError('FAILED', S.plainError(err));
   }
+}
+
+/**
+ * Nudge several people (#162): people = [{ aid, name }], one nudge each (the usual limits and mute apply per person).
+ * → [{ aid, name, status: 'sent' | 'quiet' (no notifications on) | 'failed', message? }]; never throws.
+ */
+export async function nudgeMany(people, item = null) {
+  const out = [];
+  for (const p of people) {
+    try { const r = await nudge(p.aid, p.name, item && { title: item.title, url: typeof item.url === 'function' ? item.url(p.aid) : item.url }); out.push({ aid: p.aid, name: p.name, status: r.delivered ? 'sent' : 'quiet' }); } catch (e) { out.push({ aid: p.aid, name: p.name, status: 'failed', message: e?.message || 'That didn’t work.' }); }
+  }
+  return out;
 }
 
 // ---------- who watches me, nudge mute ----------

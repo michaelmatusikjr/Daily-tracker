@@ -304,11 +304,12 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const enc = encOf(b.enc, 'enc');
     if (b.to === aid) throw bad('You can’t nudge yourself');
     const to = await env.DB.prepare(
-      `SELECT m.mute_nudges, a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.account_id = ?1 AND m.household_id = ?2`,
+      `SELECT m.mute_nudges, m.role, a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.account_id = ?1 AND m.household_id = ?2`,
     ).bind(b.to, m.household_id).first();
     if (!to) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
     if (to.epoch !== b.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: b.to, epoch: to.epoch });
-    if (to.mute_nudges) throw coded(409, 'This person has turned nudges off', 'MUTED');
+    // Members can't opt out of nudges (#166): only an owner's mute counts.
+    if (to.mute_nudges && to.role === 'owner') throw coded(409, 'This person has turned nudges off', 'MUTED');
     // Limits count every accepted attempt (also when the person has no device with notifications).
     if ((await rateBump(env, `nudge:${aid}:${b.to}`, now)) > L.nudge.perPair) throw coded(429, 'You nudged them a few times already – try again later', 'NUDGE_LIMIT');
     if ((await rateBump(env, `d:nudgeto:${b.to}`, now)) > L.nudge.perRecipientDay) throw coded(429, 'They have been nudged enough for today', 'NUDGE_LIMIT');
@@ -343,6 +344,9 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     await rateLimit(env, 'hh:' + aid, 120, now);
     const b = await readObject(request, L.smallBody);
     if (typeof b.mute !== 'boolean') throw bad('mute must be true or false');
+    const me = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1').bind(aid).first();
+    if (!me) throw NOT_IN();
+    if (me.role !== 'owner' && b.mute) throw coded(403, 'Only owners can turn nudges off', 'NOT_OWNER');
     const r = await env.DB.prepare('UPDATE household_members SET mute_nudges = ?2 WHERE account_id = ?1').bind(aid, b.mute ? 1 : 0).run();
     if (!r.meta.changes) throw NOT_IN();
     return ok({ ok: true, muteNudges: b.mute });

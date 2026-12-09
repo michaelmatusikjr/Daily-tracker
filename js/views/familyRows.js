@@ -10,7 +10,7 @@ import { fmtTime, fmtDuration } from '../dates.js';
 import { recurrenceLabel, isRecurring } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
-import { familyTag, doneAvatars, personAvatar } from '../assignUi.js';
+import { familyTag, doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
 /** Owners edit a family item in the same form as any task / habit. */
@@ -43,7 +43,7 @@ export function familyRow(e, { timed = false } = {}) {
   const canTick = F.canTick(e);
   const meta = [familyTag()];
   if (e.mode === 'everyone') meta.push(doneAvatars(e.doneBy));
-  else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(doneAvatars(e.doneBy));
+  else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.open ? doneByText(e) : doneAvatars(e.doneBy));
   if (!e.mine) meta.push(whoAvatars(e));
   if (e.kind === 'task') {
     if (f.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(f.time, fmt)));

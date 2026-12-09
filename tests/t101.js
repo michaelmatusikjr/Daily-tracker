@@ -139,7 +139,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const titles = await O.p.locator('li.hh-row .task-title').allInnerTexts();
   for (const t of ['Owner chore', 'Owner run', 'Late task', 'Evening task', 'Sweep', 'Done early', 'Max read', 'Pat chore', 'Take out trash', 'Brush teeth', 'Feed the dog']) assert(titles.includes(t), 'B2 row: ' + t);
   assert(await O.p.locator('li.hh-row .hh-who .avatar, li.hh-row .hh-who > *').count() >= 11, 'B3 every row has an avatar');
-  assert(/hhmember/.test(await row(O.p, 'Late task').first().textContent()) && /hhpartner/.test(await row(O.p, 'Pat chore').first().textContent()) && /hhowner/.test(await row(O.p, 'Owner chore').first().textContent()), 'B4 rows show the account name');
+  assert(/Max/.test(await row(O.p, 'Late task').first().textContent()) && /Pat/.test(await row(O.p, 'Pat chore').first().textContent()) && /hhowner/.test(await row(O.p, 'Owner chore').first().textContent()), 'B4 rows show the account name');
   assert(!/·/.test(await row(O.p, 'Late task').first().locator('.hh-name').innerText()), 'B5 the profile name is added only when a person has several profiles');
   assert((await statusOf(O.p, 'Late task')) === 'pastdue' && /Past due/.test(await row(O.p, 'Late task').first().textContent()), 'C1 a timed item whose time has passed today is "Past due"');
   assert((await statusOf(O.p, 'Evening task')) === 'pending' && /Not yet/.test(await row(O.p, 'Evening task').first().textContent()), 'C2 a later timed item is "Not yet"');
@@ -153,11 +153,11 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(!(await O.p.locator('.hh-schedule li.hh-row .task-title, .hh-anytime li.hh-row .task-title').allInnerTexts()).includes('Skipped job'), 'C8 a missed item is not in Schedule or Anytime');
   await O.p.click('#hh-missed-toggle'); await O.p.waitForTimeout(250);
   const mrow = O.p.locator('#hh-missed-list li.hh-row[data-title="Skipped job"]');
-  assert(await mrow.isVisible() && /hhmember/.test(await mrow.textContent()) && /Missed/.test(await mrow.locator('.hh-status').textContent()) && await mrow.locator('.hh-who > *').count() >= 1 && parseFloat(await mrow.evaluate((e) => getComputedStyle(e).opacity)) < 1, 'C9 expanded: dimmed row with avatar, name and a Missed status');
+  assert(await mrow.isVisible() && /Max/.test(await mrow.textContent()) && /Missed/.test(await mrow.locator('.hh-status').textContent()) && await mrow.locator('.hh-who > *').count() >= 1 && parseFloat(await mrow.evaluate((e) => getComputedStyle(e).opacity)) < 1, 'C9 expanded: dimmed row with avatar, name and a Missed status');
   await O.p.click('#hh-missed-toggle'); await O.p.waitForTimeout(250);
   assert(await O.p.locator('#hh-missed-list').isHidden(), 'C10 collapses again');
   const fam = row(O.p, 'Take out trash').first();
-  assert(/Family/.test(await fam.textContent()) && /hhmember/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 a family item has the Family tag, the person it is for and its status');
+  assert(/Family/.test(await fam.textContent()) && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 a family item has the Family tag, the person it is for and its status');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');
   assert(!/Watch|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103)');
 
@@ -174,7 +174,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   // ===== Swipe and press-and-hold (owner) =====
   await hold(O.p, rowSel('Late task'));
   const oi = await menuItems(O.p);
-  assert(oi.join('|') === ['Check off', 'Edit', 'Open hhmember’s day', 'Watch: notify me when done / past due', 'Watch hhmember', 'Nudge hhmember', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on another person\'s item: ' + oi.join('|'));
+  assert(oi.join('|') === ['Check off', 'View details', 'Edit', 'Open Max’s day', 'Watch: notify me when done / past due', 'Watch Max', 'Nudge…', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on another person\'s item: ' + oi.join('|'));
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await swipe(O.p, rowSel('Late task'), -100);
   const under = await O.p.locator('.swipe-under.side-left .sw-btn').allInnerTexts();
@@ -235,8 +235,8 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   await go(O.p, '#today');
   await showTab(O.p, 'Household');
   await hold(O.p, rowSel('Pat chore'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Open hhpartner’s day' }).click();
-  assert(await waitFor(async () => O.p.evaluate(async () => (await import('./js/household.js')).getOpenProfile()?.person === 'hhpartner')), 'H3 "Open <person>\'s day" switches to that person\'s profile');
+  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Open Pat’s day' }).click();
+  assert(await waitFor(async () => O.p.evaluate(async () => (await import('./js/household.js')).getOpenProfile()?.person === 'Pat')), 'H3 "Open <person>\'s day" switches to that person\'s profile');
   assert(await O.p.locator('.hh-switch').count() === 0, 'H4 no switch while another person\'s profile is open');
   await O.p.evaluate(async () => (await import('./js/household.js')).closeProfile());
   await O.p.waitForTimeout(500);
