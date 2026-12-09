@@ -78,7 +78,8 @@ export function showInstallFirst({ code = '', householdLink = '', onContinue = n
         h('h2.ob-title', title),
         h('p.ob-text', text),
         codeBox,
-        kind !== 'ios-safari' || householdLink ? copyRow('Copy link', () => copyText(link, 'Link copied'), 'setup-copy-link') : null,
+        kind !== 'ios-safari' || householdLink ? copyRow(householdLink ? 'Copy invite' : 'Copy link', () => copyText(link, householdLink ? 'Invite copied' : 'Link copied'), 'setup-copy-link') : null,
+        householdLink && kind === 'ios-safari' ? h('p.setup-hint', 'Safari and the Home Screen app don’t share anything. Copy the invite now, add the app to your Home Screen, open it, tap “I have an invite” and paste it there.') : null,
         h('ol.setup-steps', steps)),
       h('div.ob-first-actions',
         h('button.btn.ghost.ob-choice', { type: 'button', id: 'setup-continue-browser', onclick: async () => {
@@ -156,11 +157,11 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
   };
 
   function codeStep() {
-    const input = h('input.input.mono.setup-code-input', { type: 'text', id: 'setup-code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxlength: 80, 'aria-label': 'Invite code', placeholder: 'XXXX-XXXX', value: current ? formatCode(current) : '' });
+    const input = h('input.input.mono.setup-code-input', { type: 'text', id: 'setup-code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': 'Invite code or link', placeholder: 'XXXX-XXXX or a household link', value: current ? formatCode(current) : '' });
     const submit = async (btn) => {
       setErr('');
       // A pasted household invite link (from a message) instead of a code.
-      const hl = /#hh=/.test(input.value) ? HH.parseInviteLink(input.value) : null;
+      const hl = HH.inviteFromText(input.value);
       if (hl) {
         await busyBtn(btn, 'Checking…', async () => {
           try { const pk = await HH.peekInvite(hl); hhInvite = hl; hhInviter = HH.withHandle(pk.inviter); } catch (e) { setErr(e?.message || 'This invite link can’t be verified.'); return; }
@@ -184,15 +185,17 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
       setErr('');
       let t = '';
       try { t = await navigator.clipboard.readText(); } catch { setErr('Couldn’t read the clipboard – paste into the box instead.'); return; }
+      const link = HH.inviteFromText(t); // a household invite link (#158)
+      if (link) { input.value = (/#hh=[^\s"'<>]+/.exec(t) || [''])[0]; return; }
       const n = extractCode(t);
-      if (!n) { setErr('There’s no invite code on the clipboard.'); return; }
+      if (!n) { setErr('There’s no invite code or invite link on the clipboard.'); return; }
       input.value = formatCode(n);
     }, 'setup-paste') : null;
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next.click(); } });
     return {
       art: '🎟️', title: 'Your invite code',
-      text: current ? 'We found the code from your link. Tap Continue.' : 'Type or paste the code you were sent. It looks like 7K3Q-X9PM.',
-      content: [h('label.field.acct-field', h('span.field-label', 'Invite code'), input), err],
+      text: current ? 'We found the code from your link. Tap Continue.' : 'Type or paste the code you were sent (it looks like 7K3Q-X9PM), or paste a household invite link.',
+      content: [h('label.field.acct-field', h('span.field-label', 'Invite code or link'), input), err],
       actions: [next, paste, skip('Skip this step', 'account', 'setup-skip-code')], focus: '#setup-code',
     };
   }

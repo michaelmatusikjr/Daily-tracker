@@ -1,6 +1,6 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache.
 // Bump VERSION whenever any app file changes so clients get the update.
-const VERSION = '1.43.0';
+const VERSION = '1.44.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -216,7 +216,9 @@ async function decryptHousehold(hh) {
     const raw = unb64(String(hh.enc));
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: new TextEncoder().encode(String(hh.id)) }, key, raw.slice(12));
     const o = JSON.parse(new TextDecoder().decode(pt));
-    return { title: String(o.title || '').slice(0, 160), body: String(o.body || '').slice(0, 240) };
+    // #156/#157: the tap target travels inside the ciphertext; only a relative "#open/…" hash is ever used (the server's url otherwise).
+    const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : null;
+    return { title: String(o.title || '').slice(0, 160), body: String(o.body || '').slice(0, 240), url };
   } catch { return null; }
 }
 
@@ -227,7 +229,7 @@ async function onPush(event) {
   if (d.hh && typeof d.hh === 'object') {
     // Never an error and never a missing notification: iOS needs every push to show one.
     const t = await decryptHousehold(d.hh);
-    const opts = { body: t ? t.body : 'Open Daily Tracker to see it', data: { url: appUrl(d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    const opts = { body: t ? t.body : 'Open Daily Tracker to see it', data: { url: appUrl(t && t.url ? t.url : d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
     return self.registration.showNotification(t && t.title ? t.title : 'Household update', opts);
   }

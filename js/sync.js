@@ -1960,6 +1960,11 @@ export function syncStatus() {
   if (!s.lastOk) return { kind: 'busy', text: 'Syncing…' };
   return { kind: 'ok', text: syncedAgo(s.lastOk) };
 }
+/** Only when sync is NOT working (#159): { kind, text } for error / offline / paused / signed out / locked / update-the-app, else null. */
+export function syncTrouble() {
+  const st = syncStatus();
+  return st && !['ok', 'busy'].includes(st.kind) ? st : null;
+}
 function syncedAgo(at) {
   const d = Date.now() - at;
   if (d < 90000) return 'Synced just now';

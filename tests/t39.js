@@ -191,7 +191,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await syncNow(A.p);
   assert((await profData(A.p, 'pm')).tasks.some((t) => t.id === 'off1'), 'O3 the offline edit syncs after reconnecting (persisted queue)');
   await go(B.p, '#settings/all');
-  assert(/Synced just now/.test(await B.p.locator('.acct-status').textContent()), 'O4 status: "Synced just now"');
+  assert(await B.p.locator('.acct-status').count() === 0 && await B.p.locator('#acct-sync-now').count() === 0 && !/synced/i.test(await B.p.textContent('.acct-panel')), 'O4 (#159) back online: nothing about sync on the Account page');
 
   // ===== Latest edit wins (both offline, B edits later; B pushes first, then A) =====
   await A.ctx.setOffline(true); await B.ctx.setOffline(true);

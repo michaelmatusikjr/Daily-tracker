@@ -31,7 +31,7 @@ import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
-import { hasAccount, isSynced, forgetKept, syncState, syncStatus, accountsAvailable } from '../sync.js';
+import { hasAccount, isSynced, forgetKept, syncState, syncTrouble, accountsAvailable } from '../sync.js';
 import { profileUsage, fmtBytes, storageMessage, exportSize, exportFiles, importFiles, deleteFiles, deleteProfileFiles, reIdPhotos } from '../attachments.js';
 
 /** The free colour picker next to the ready-made swatches: previews live, saves only on Done (#81), Cancel restores. */
@@ -136,14 +136,14 @@ export function renderSettings(arg = null) {
 function settingsHome() {
   const profile = getActiveProfile();
   const s = syncState();
-  let line;
-  if (hasAccount()) { const st = syncStatus(); line = `Signed in as ${s.displayName || s.username || 'your account'}${st?.kind === 'ok' ? ` · ${st.text.toLowerCase()}` : ''}`; }
+  let line, trouble = null;
+  if (hasAccount()) { const st = syncTrouble(); line = `Signed in as ${s.displayName || s.username || 'your account'}`; trouble = st ? st.text : null; }
   else line = accountsAvailable() ? 'On this device only · tap to sign in or back up' : 'On this device only';
   const cat = (c) => h('button.set-cat', { type: 'button', 'data-cat': c.id, onclick: () => ctx.go('settings/' + c.id) },
     h('span.set-cat-ic', icon(c.ic, { size: 18 })), h('span.set-text', h('span.set-label', c.title), h('span.set-desc', c.sub)), icon('chevronRight', { size: 18 }));
   return h('div.set-home',
     h('button.card.set-acct-card', { type: 'button', id: 'set-home-account', 'aria-label': `${profile.name}: account and sync`, onclick: () => ctx.go('settings/account') },
-      avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line), h('span.set-desc', 'Name, account and sync')), icon('chevronRight', { size: 18 })),
+      avatarEl(profile, 44), h('span.set-text', h('span.set-label', profile.name), h('span.set-desc', line), trouble ? h('span.set-desc.sync-trouble', { id: 'set-home-trouble', role: 'status' }, icon('alert', { size: 13 }), ' ' + trouble) : null, h('span.set-desc', 'Name, account and sync')), icon('chevronRight', { size: 18 })),
     (() => { const r = householdCat(() => ctx.go('settings/household')); return r ? h('div.card.set-cat-list', r) : null; })(),
     h('div.card.set-cat-list', CATS.filter((c) => !c.when || c.when(getState())).map(cat)),
     h('div.card.set-cat-list', CATS_2.map(cat)),

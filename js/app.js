@@ -93,6 +93,14 @@ function buildNav() {
  * "#today" first, so back/reload don't trigger it again.
  */
 function openDeepLink(hash = location.hash) {
+  if (/^#open\/hhf?\//.test(hash)) { // a household notification (#156/#157): the item's details card, in that person's day when it isn't the signed-in person's own
+    try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
+    closeAllSheets();
+    ctx.ui.date = todayKey();
+    render();
+    import('./householdTab.js').then((mod) => mod.openHhLink(hash)).then((own) => { if (own) openDeepLink(own); }).catch(() => {});
+    return;
+  }
   const m = /^#open\/(task|habit|journal)\/([^/]+)\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
   try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
   closeAllSheets();

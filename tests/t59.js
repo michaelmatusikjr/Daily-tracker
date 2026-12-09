@@ -82,11 +82,11 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
       const task = st.tasks.find((x) => x.id === 't3');
       return { doneToday: L.isTaskDone(task, today), doneOld: L.isTaskDone(task, old), onToday: L.tasksOn(st, today).some((x) => x.id === 't3'), onOld: L.tasksOn(st, old).some((x) => x.id === 't3'), prog: L.dayProgress(st, today), progOld: L.dayProgress(st, old), overdue: L.overdueTasks(st, today).length, between: L.tasksOn(st, '2026-11-16').some((x) => x.id === 't3') };
     }, [TODAY, OLD]);
-    assert(calc.doneToday && !calc.doneOld && calc.onToday && calc.onOld && !calc.between, 'B4 done on the day finished, not done on its due day (and nowhere in between)');
-    assert(calc.prog.tasks.done >= 1 && calc.progOld.tasks.total >= 1 && calc.progOld.tasks.done === 0 && calc.overdue === 0, 'B5 today counts it as completed; its due day still counts it as not completed');
+    assert(calc.doneToday && !calc.doneOld && calc.onToday && !calc.onOld && !calc.between, 'B4 (#154) lives only on the day finished: not on its due day or in between');
+    assert(calc.prog.tasks.done >= 1 && calc.progOld.tasks.done === 0 && calc.overdue === 0, 'B5 today counts it as completed; its due day no longer counts it');
     // history: its due day shows it open
     await prevDay(p, 3);
-    assert(await p.locator('.task:has-text("Old errand")').count() === 1 && await p.locator('.task.done:has-text("Old errand")').count() === 0, 'B6 the due day shows it not done');
+    assert(await p.locator('.task:has-text("Old errand")').count() === 0, 'B6 (#154) the due day no longer shows it');
     // Completed tasks list files it under the day it was finished
     await go(p, '#completed');
     const ct = await p.textContent('body');
@@ -131,7 +131,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     const copy = st.tasks.find((x) => x.lateOf);
     assert(copy && copy.lateOf.id === 't4' && copy.lateOf.date === YDAY && copy.done && copy.date === TODAY && copy.recur.type === 'none', 'C1 a late occurrence of a repeating task is recorded as a done copy dated today');
     assert(!st.tasks.find((x) => x.id === 't4').doneDates[YDAY], 'C2 the occurrence stays not done on its own day');
-    assert(await p.locator('.task.done:has-text("Water plants")').count() === 0, 'C3 yesterday still shows it not done');
+    assert(await p.locator('.task:has-text("Water plants")').count() === 0, 'C3 (#154) yesterday no longer shows the occurrence finished late');
     await p.click('button[aria-label="Next day"]'); await p.waitForTimeout(300);
     const row = await p.textContent(`${mc} .task:has-text("Water plants")`);
     assert(/from Nov 17/.test(row), 'C4 today lists it "from Nov 17" (' + row.trim() + ')');

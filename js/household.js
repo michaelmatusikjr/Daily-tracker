@@ -1574,6 +1574,11 @@ export function parseInviteLink(s) {
   const i = str.indexOf('#');
   return C.parseInviteFragment(i >= 0 ? str.slice(i) : str);
 }
+/** A household invite link anywhere in pasted text (a whole message works): the parsed invite, or null. */
+export function inviteFromText(text) {
+  const m = /#hh=[^\s"'<>]+/.exec(String(text || ''));
+  return m ? parseInviteLink(m[0]) : null;
+}
 /** The invite in this page's address (removed from the address and history), or null. */
 export function inviteFromLocation() {
   const inv = parseInviteLink(location.hash || '');

@@ -176,7 +176,7 @@ async function itemOf(w) {
   const item = st && (kind === 'task' ? (st.tasks || []).find((t) => t.id === itemId) : (st.habits || []).find((x) => x.id === itemId));
   return item ? { kind, item, person: w.person || '', fmt: st.settings?.timeFormat } : null;
 }
-const pastDueText = (title, person, time, fmt) => ({ title: `${title} is past due`.slice(0, 160), body: `${person ? person + ' · ' : ''}due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240) });
+const pastDueText = (title, person, time, fmt, url = null) => ({ title: `${title} is past due`.slice(0, 160), body: `${person ? person + ' · ' : ''}due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240), ...(url ? { url } : {}) });
 
 /** Everything the server should hold for the current watch list (entries are plain here; `plain` is sealed on send). */
 async function build() {
@@ -193,7 +193,7 @@ async function build() {
         const it = await itemOf(w);
         if (!it) incomplete = true; // not pulled to this device (yet), or gone
         const rule = it && ruleFor(it.kind, it.item, today);
-        if (rule) { ent.kinds = ['done', 'pastdue']; ent.rule = rule; ent.plain = pastDueText(w.title || it.item.title || it.item.name || '', w.person || it.person, rule.time, it.fmt); ent.keys = keys; }
+        if (rule) { ent.kinds = ['done', 'pastdue']; ent.rule = rule; ent.plain = pastDueText(w.title || it.item.title || it.item.name || '', w.person || it.person, rule.time, it.fmt, linkOfSrc(w.src, 'today')); ent.keys = keys; }
       }
       out.push(ent);
     } else {
@@ -210,7 +210,7 @@ async function build() {
           if (!rule) continue;
           const ref = `${p.pid}/${kind}/${x.id}`;
           out.push({ id: `${w.id.slice(0, 11)}_${(await sha22('x:' + ref)).slice(0, 20)}`, keyring: w.kr, epoch: e, tag: await tagOf(keys, ref), scope: 'item', kinds: ['pastdue'], rule, parent: w.id,
-            plain: pastDueText(kind === 'task' ? x.title : x.name, w.person, rule.time, st.settings?.timeFormat), keys });
+            plain: pastDueText(kind === 'task' ? x.title : x.name, w.person, rule.time, st.settings?.timeFormat, personalItemLink(p.aid, p.pid, kind, x.id, 'today')), keys });
         }
       }
     }
@@ -327,10 +327,29 @@ export async function flushOutbox() {
   writeOut([]);
   for (const d of list) await deliver(d);
 }
-/** Someone completed `ref` of keyring `kr` (`person`: the keyring is a person's account, so a watch on them matches too). */
-export function itemDone({ keyring, ref, person, name, title }) {
+// ---------- notification tap targets (#156, #157) ----------
+// The url travels inside the encrypted text ({ title, body, url }), so the server never sees item names or ids. The service
+// worker uses it only when it is a same-scope relative "#open/…" hash. Forms (js/app.js openDeepLink, householdTab.js openHhLink):
+//   #open/<task|habit>/<pid>/<id>/<date>       the signed-in person's own item (a nudge)
+//   #open/hh/<aid>/<pid>/<task|habit>/<id>/<date>   an item of another account (the details card; owners open that person's day)
+//   #open/hhf/<id>/<date>                      a family item
+// <date> may be "today" (a past-due rule repeats; it means the day the notification is tapped).
+const uc = encodeURIComponent;
+export const ownItemLink = (kind, pid, id, date) => `#open/${kind}/${uc(pid)}/${uc(id)}/${date}`;
+export const personalItemLink = (aid, pid, kind, id, date) => `#open/hh/${uc(aid)}/${uc(pid)}/${kind}/${uc(id)}/${date}`;
+export const familyItemLink = (id, date) => `#open/hhf/${uc(id)}/${date}`;
+/** The details link of a watch target (targetOfRow's `src`), or null. */
+export function linkOfSrc(src, date) {
+  if (!src) return null;
+  return src.t === 'f' ? familyItemLink(src.itemId, date) : personalItemLink(src.aid, src.pid, src.kind, src.itemId, date);
+}
+
+/** Someone completed `ref` of keyring `kr` (`person`: the keyring is a person's account, so a watch on them matches too). `url`: where tapping opens (#157). */
+export function itemDone({ keyring, ref, person, name, title, url }) {
   if (!available()) return;
-  deliver({ keyring, ref, person: !!person, date: todayKey(), text: { title: `${name ? name + ' did ' : 'Done: '}${title}`.slice(0, 160), body: 'Daily Tracker household' } });
+  const text = { title: `${title || 'An item'} completed${name ? ' by ' + name : ''}`.slice(0, 160), body: 'Daily Tracker household' };
+  if (url) text.url = url;
+  deliver({ keyring, ref, person: !!person, date: todayKey(), text });
 }
 
 // Own check-offs (and an owner's while another person's day is open) are seen as changes of the open profile's state.
@@ -354,26 +373,31 @@ function onStore(st, info = {}) {
   if (!was || was.key !== key || Object.keys(info).length) return; // first look, another profile or day, or a change that didn't come from this device's own edit
   if (!aid || !available()) return;
   const person = F.personOf(aid)?.name || '';
-  for (const [ref, x] of cur) if (!was.refs.has(ref)) itemDone({ keyring: aid, ref, person: true, name: person, title: x.title });
+  for (const [ref, x] of cur) if (!was.refs.has(ref)) itemDone({ keyring: aid, ref, person: true, name: person, title: x.title, url: personalItemLink(aid, pid, x.kind, x.id, todayKey()) });
 }
 F.onFamilyDone((e) => {
   const m = F.model();
   if (!m) return;
   const only = e.mode === 'only';
   const aid = only ? e.who[0] : m.me;
-  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '' });
+  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
 });
 
 // ---------- nudge ----------
-/** Send `aid` a gentle push (owners). → { delivered }. Rejects WatchError with a plain message. */
-export async function nudge(aid, name) {
+/**
+ * Send `aid` a gentle push (owners). → { delivered }. Rejects WatchError with a plain message.
+ * `item` = { title, url } names the habit / task in the text ("<owner> nudged you to <item>", #156) and opens it when tapped.
+ */
+export async function nudge(aid, name, item = null) {
   if (!available() || !isOwner()) throw new WatchError('NOT_OWNER', 'Only owners can nudge.');
   const e = curEpoch(aid);
   const keys = e === null ? null : await ringKeys(aid, e);
   if (!keys) throw new WatchError('NO_KEYS', 'This device doesn’t hold the keys for that yet. Sync once and try again.');
   const me = F.personOf(myAid())?.name || 'Someone';
   const id = rnd22();
-  const enc = await seal(keys.notifyKey, id, { title: `${me} nudged you`, body: 'Open Daily Tracker' });
+  const text = item && item.title ? { title: `${me} nudged you to ${item.title}`.slice(0, 160), body: 'Tap to open it' } : { title: `${me} nudged you`, body: 'Open Daily Tracker' };
+  if (item && item.url) text.url = item.url;
+  const enc = await seal(keys.notifyKey, id, text);
   try { return { delivered: (await I().authed('POST', '/api/household/nudge', { to: aid, epoch: e, id, enc })).delivered || 0 }; } catch (err) {
     if (err?.code === 'MUTED') throw new WatchError('MUTED', `${name || 'They'} turned nudges off.`);
     if (err?.code === 'NUDGE_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /enough for today/.test(err.message) ? `${name || 'They'} have been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);

@@ -1478,19 +1478,19 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 :root, [data-theme="light"] {
   --bar-habit-bg: #0f766e; --bar-habit-fg: #ffffff;
   --bar-task-bg: #475569; --bar-task-fg: #ffffff;
-  --miss-warn: #b91c1c;
+  --miss-warn: #b91c1c; --miss-note: #b45309;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bar-habit-bg: #2dd4bf; --bar-habit-fg: #052e2a;
     --bar-task-bg: #a8b4c8; --bar-task-fg: #10141c;
-    --miss-warn: #fb923c;
+    --miss-warn: #f87171; --miss-note: #fbbf24;
   }
 }
 [data-theme="dark"] {
   --bar-habit-bg: #2dd4bf; --bar-habit-fg: #052e2a;
   --bar-task-bg: #a8b4c8; --bar-task-fg: #10141c;
-  --miss-warn: #fb923c;
+  --miss-warn: #f87171; --miss-note: #fbbf24;
 }
 .has-bar > .type-bar {
   position: absolute; left: 0; top: 0; bottom: 0; width: 17px; display: flex; align-items: center; justify-content: center;
@@ -1508,7 +1508,10 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 .habit-row.has-bar { padding-left: 23px; position: relative; }
 .task.has-bar.timed, .habit-row.has-bar.timed { padding-left: 27px; }
 .habit-row.miss-warn { border-color: var(--miss-warn); background: color-mix(in srgb, var(--miss-warn) 9%, var(--surface)); }
-.habit-row.miss-warn .miss-text { color: var(--miss-warn); font-weight: 700; }
+.habit-row.miss-warn { box-shadow: 0 0 0 1px var(--miss-warn); }
+.habit-row.miss-warn .miss-text { color: var(--miss-warn); font-weight: 800; }
+.habit-row.miss-note { border-color: var(--miss-note); background: color-mix(in srgb, var(--miss-note) 8%, var(--surface)); }
+.habit-row.miss-note .miss-text { color: var(--miss-note); font-weight: 700; }
 .future-section .future-more { margin-top: var(--s2); }
 .future-row .future-date { color: var(--text-2); font-weight: 600; }
 /* v1.14 notification open */
@@ -2285,7 +2288,7 @@ body.aw-open { overflow: hidden; }
 .aw-board b { font-size: 40px; font-weight: 820; line-height: 1.05; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
 .aw-board small { font-size: 15px; color: var(--text-2); font-weight: 650; }
 .aw-cell.aw-w b { font-size: 52px; }
-.aw-board .aw-bodyword { font-size: 26px; line-height: 1.7; letter-spacing: -.01em; }
+.aw-board .aw-cell.aw-w b.aw-bodyword { font-size: 18px; font-weight: 760; line-height: 2.4; letter-spacing: 0; display: block; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
 .aw-of { font-size: 12px; color: var(--text-2); font-weight: 600; }
 .aw-set.work b { color: var(--accent); }
 .aw-next { height: 74px; width: 100%; margin-top: 10px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 18px; font-weight: 780; }
@@ -2511,6 +2514,8 @@ body.aw-open { overflow: hidden; }
 .hh-status.done { background: color-mix(in srgb, var(--success, #16a34a) 16%, transparent); color: color-mix(in srgb, var(--success, #16a34a) 75%, var(--text)); }
 .hh-status.pastdue { background: color-mix(in srgb, var(--warn, #d97706) 18%, transparent); color: color-mix(in srgb, var(--warn, #d97706) 80%, var(--text)); }
 .hh-row.is-hidden { opacity: .6; }
+.hh-missed-list .hh-row { opacity: .72; }
+.hh-status.missed { background: var(--surface-2); color: var(--text-3); }
 .hh-choose { display: flex; flex-direction: column; gap: var(--s2); }
 .hh-choose-row { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }
 .hh-choose-row input { width: 22px; height: 22px; flex: none; }
@@ -2520,3 +2525,10 @@ body.aw-open { overflow: hidden; }
 .acct-menu-head { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s3); }
 .acct-menu-head .profile-text { display: flex; flex-direction: column; min-width: 0; }
 .acct-nameblock .acct-cred-line { align-items: center; gap: var(--s3); }
+.acct-syncblock .acct-status { margin-top: 8px; }
+/* What's new snips (1.44.0) */
+.snip-miss .habit-row:first-child { border-color: var(--miss-note); background: color-mix(in srgb, var(--miss-note) 8%, var(--surface)); }
+.snip-miss .habit-row:first-child .miss-text { color: var(--miss-note); font-weight: 700; }
+.snip-miss .habit-row:last-child { border-color: var(--miss-warn); box-shadow: 0 0 0 1px var(--miss-warn); background: color-mix(in srgb, var(--miss-warn) 9%, var(--surface)); }
+.snip-miss .habit-row:last-child .miss-text { color: var(--miss-warn); font-weight: 800; }
+.snip-hhn .card { display: flex; flex-direction: column; gap: 4px; padding: var(--s3) var(--s4); }

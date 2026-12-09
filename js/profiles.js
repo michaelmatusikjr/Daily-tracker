@@ -5,7 +5,7 @@ import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { imageSources, hasTransparency, blobFromSrc } from './habitIcon.js';
 import { getActiveProfile, updateProfile, PROFILE_COLORS } from './store.js';
 import { ctx } from './ctx.js';
-import { hasAccount, syncState, syncStatus, setDisplayName, displayNamePending } from './sync.js';
+import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending } from './sync.js';
 import { profileMenuSection } from './householdUi.js';
 import * as HH from './household.js';
 
@@ -79,7 +79,7 @@ export function openProfileMenu() {
   const s = syncState();
   const signedIn = hasAccount();
   const shown = signedIn ? (s.displayName || active.name) : active.name;
-  const st = signedIn ? syncStatus() : null;
+  const st = signedIn ? syncTrouble() : null;
   const action = (ic, label, onclick, cls = '') => h(`button.menu-item${cls}`, { type: 'button', onclick }, icon(ic, { size: 20 }), h('span', label));
   const head = h('div.acct-menu-head', avatarEl(active, 44),
     h('span.profile-text', h('span.profile-name', { id: 'menu-name' }, shown),

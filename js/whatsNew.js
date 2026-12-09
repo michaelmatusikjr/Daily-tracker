@@ -29,9 +29,20 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = ['1.33.0', '1.31.0', '1.30.0', '1.29.0'];
+export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '1.44.0', date: '2026-12-09',
+    items: [
+      { kind: 'feature', tour: true, snip: 'missWarn', title: 'Missed-habit warnings', text: 'A daily habit you missed yesterday turns amber on Today; missed two days or more, it turns red and bold. Weekly habits warn the same way: amber when you missed last week\'s goal, red when you missed it several weeks in a row, until you meet this week\'s goal.' },
+      { kind: 'change', title: 'Late tasks show only where they were finished', text: 'A task you finish late now shows on the day you finished it and no longer sits on its earlier due days as not done. Undo brings it back.' },
+      { kind: 'change', tour: true, snip: 'hhMissed', title: 'Missed items stay in the Household tab', text: 'Items someone marked as missed now show in a Missed section at the bottom of the Household tab (collapsed, dimmed, with the person\'s avatar) instead of disappearing.' },
+      { kind: 'change', tour: true, snip: 'hhNudge', title: 'Nudges name the item', text: 'A nudge now says what it is about: "Sam nudged you to Take vitamins", and tapping it opens that habit or task.' },
+      { kind: 'change', tour: true, snip: 'hhDone', title: 'Done notifications open the details', text: 'Watch notifications now read "Take vitamins completed by Alex". Tapping one opens the item\'s details, even for another person\'s item or a family item.' },
+      { kind: 'change', title: 'Household invite links work as the code', text: 'The invite link you were sent works in every invite box: paste it into "I have an invite" in the installed app, or into Create account. No register key is needed. The Safari install screen has a Copy invite button.' },
+      { kind: 'change', title: 'Quieter Account page', text: 'Settings › Account no longer shows sync details while everything works. If sync stops (offline, an error, paused or signed out) a warning appears there, on the Settings card and in the account menu, with Try again where it helps. Your username shows in your profile row.' },
+    ],
+    fixes: ['The word Bodyweight on the workout board now fits its cell instead of being far too big.'] },
   { version: '1.43.0', date: '2026-12-08',
     items: [
       { kind: 'feature', title: 'Watch', text: 'In the Household tab, press and hold an item and choose Watch to be notified when it\'s done or past due, or watch a whole person. Members can see who watches their items in Settings › Household.' },
@@ -293,6 +304,16 @@ export const SNIPS = {
     habitRow('💧', 'Water', '3 of 8 glasses', h('span.habit-check.snip-circle', h('span.snip-finger')), '#0ea5e9'),
     h('div.counter-pad.snip-pad', { style: { '--c': '#0ea5e9' } },
       h('span.cp-btn.snip-minus', '−'), h('span.cp-value', '3'), h('span.cp-btn.snip-plus', '+'))),
+  missWarn: () => h('div.snip.snip-miss', { 'aria-hidden': 'true' },
+    h('div.snip-in', habitRow('📚', 'Read', h('span.miss-text', 'Missed yesterday'), h('span.habit-check'), '#f59e0b')),
+    h('div.snip-in.d2', habitRow('🏃', 'Run 3×', h('span.miss-text', 'Missed goal 2 weeks in a row'), h('span.habit-check'), '#ef4444'))),
+  hhMissed: () => h('div.snip.snip-hhm', { 'aria-hidden': 'true' },
+    h('div.section-head.snip-in', h('h2.section-title', icon('check', { size: 16 }), 'Missed · 2'), h('span.muted.small', icon('chevronDown', { size: 16 }))),
+    h('div.snip-in.d2', { style: { opacity: '.7' } }, habitRow('🧹', 'Sweep', 'Sam · Marked missed', h('span.hh-status.missed', 'Missed'), '#0ea5e9'))),
+  hhNudge: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Sam nudged you to Take vitamins'), h('span.muted.small', 'Tap to open it'))),
+  hhDone: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Take vitamins completed by Alex'), h('span.muted.small', 'Tap to see the details'))),
   missedDone: () => h('div.snip.snip-mc', { 'aria-hidden': 'true' },
     h('div.section-head.snip-in', h('h2.section-title', icon('check', { size: 16 }), 'Missed and completed'), h('span.muted.small', '2')),
     h('div.snip-in', habitRow('🙏', 'Morning prayer', 'Done 6:40 AM', h('span.habit-check.done', icon('check', { size: 22 })), '#8b5cf6')),

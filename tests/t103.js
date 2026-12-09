@@ -177,12 +177,28 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const p1 = to(oid, b0)[0].payload;
   assert(p1.hh && p1.hh.kr === mid && p1.hh.e === 0 && typeof p1.hh.enc === 'string' && p1.url === './#today' && !JSON.stringify(p1).includes('Sweep'), 'D3 the payload carries only ciphertext: ' + JSON.stringify(p1).slice(0, 120));
   let sh = await swPush(O.p, p1);
-  assert(sh.length === 1 && sh[0].title === 'hhmember did Sweep' && /\/#today$/.test(sh[0].url), 'D4 the real service worker decrypts it: "' + (sh[0] && sh[0].title) + '"');
+  assert(sh.length === 1 && sh[0].title === 'Sweep completed by hhmember' && new RegExp('/#open/hh/' + mid + '/pm/task/m3/' + TODAY + '$').test(sh[0].url), 'D4 (#157) the real service worker decrypts it: "' + (sh[0] && sh[0].title) + '" -> ' + (sh[0] && sh[0].url));
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m3', '${TODAY}'); A.toggleTask('m3', '${TODAY}');`);
   await sleep(1500);
   assert(to(oid, b0).length === 1, 'D5 un-check and check again the same day: no second push');
   const wd = await db.prepare("SELECT COUNT(*) n FROM watch_done WHERE watcher = ?1 AND kind = 'done'").bind(oid).first();
   assert(wd.n === 1, 'D6 the server noted the completion for that watch and date');
+
+  // ===== #157: the notification's link opens the item's details =====
+  const link1 = await H(M.p, `return W.personalItemLink('${mid}', 'pm', 'task', 'm3', '${TODAY}');`);
+  const ownBack = await H(M.p, `const m = await import('./js/householdTab.js'); return await m.openHhLink(a);`, link1);
+  assert(ownBack === `#open/task/pm/m3/${TODAY}`, 'D7 for the person\'s own item the link becomes the ordinary reminder link: ' + ownBack);
+  const link2 = await H(O.p, `return W.personalItemLink('${mid}', 'pm', 'task', 'm3', '${TODAY}');`);
+  await H(O.p, `const m = await import('./js/householdTab.js'); return await m.openHhLink(a);`, link2);
+  assert(await waitFor(async () => (await O.p.locator('.task-view-sheet').count()) === 1 && /Sweep/.test(await text(O.p, '.task-view-sheet'))), 'D8 an owner opening another person\'s item sees its details card');
+  assert((await H(O.p, `return H.getOpenProfile()?.aid;`)) === mid, 'D9 that person\'s day is open behind it');
+  await closeSheets(O.p);
+  await H(O.p, `return H.closeProfile();`);
+  await O.p.waitForTimeout(400);
+  const famId = await H(O.p, `return F.dayEntries('${TODAY}').mine.concat(F.dayEntries('${TODAY}').group).find((e) => e.item.title === 'Brush teeth')?.id;`);
+  await H(O.p, `const m = await import('./js/householdTab.js'); return await m.openHhLink(W.familyItemLink(a, '${TODAY}'));`, famId);
+  assert(await waitFor(async () => (await O.p.locator('.task-view-sheet').count()) === 1 && /Brush teeth/.test(await text(O.p, '.task-view-sheet')) && /Everyone does it/.test(await text(O.p, '.task-view-sheet'))), 'D10 a family item opens its details card');
+  await closeSheets(O.p);
 
   // ===== Past due: the server cron =====
   await menuClick(O.p, 'Evening task', 'Watch: notify me');
@@ -195,7 +211,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 20000), cron: '* * * * *' });
   assert(await waitFor(async () => to(oid, b1).length === 1, 10000), 'E4 the cron sent the past-due push to O');
   sh = await swPush(O.p, to(oid, b1)[0].payload);
-  assert(sh[0].title === 'Evening task is past due' && /hhmember/.test(sh[0].body) && /23:59/.test(sh[0].body), 'E5 the service worker shows "<item> is past due": ' + JSON.stringify(sh[0]));
+  assert(sh[0].title === 'Evening task is past due' && /hhmember/.test(sh[0].body) && /23:59/.test(sh[0].body) && /#open\/hh\/.+\/task\/m2\/today$/.test(sh[0].url), 'E5 the service worker shows "<item> is past due": ' + JSON.stringify(sh[0]));
   const b2 = pushed.length;
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 80000), cron: '* * * * *' });
   assert(to(oid, b2).length === 0, 'E6 never twice');
@@ -210,7 +226,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m5', '${TODAY}');`);
   assert(await waitFor(async () => to(oid, b3).length === 1, 15000), 'F4 anything the person finishes notifies the person watcher');
   sh = await swPush(O.p, to(oid, b3)[0].payload);
-  assert(sh[0].title === 'hhmember did Water plants', 'F5 "' + sh[0].title + '"');
+  assert(sh[0].title === 'Water plants completed by hhmember' && /#open\/hh\/.+\/task\/m5\//.test(sh[0].url), 'F5 "' + sh[0].title + '" -> ' + sh[0].url);
   const b4 = pushed.length;
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m1', '${TODAY}');`);
   assert(await waitFor(async () => to(oid, b4).length >= 1, 15000), 'F6 the person watch also covers the timed item');
@@ -226,7 +242,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   let nb = await nudge('Sweep');
   assert(/Nudged hhmember/.test(await toastText(O.p)) && to(mid, nb).length === 1, 'G1 Nudge sends the person a push');
   sh = await swPush(M.p, to(mid, nb)[0].payload);
-  assert(sh[0].title === 'hhowner nudged you', 'G2 the person\'s service worker reads it under their own keyring: "' + sh[0].title + '"');
+  assert(sh[0].title === 'hhowner nudged you to Sweep' && new RegExp('/#open/task/pm/m3/' + TODAY + '$').test(sh[0].url), 'G2 (#156) the person\'s service worker reads it under their own keyring: "' + sh[0].title + '" -> ' + sh[0].url);
   assert((await H(M.p, `return await W.nudge('${pid_}', 'x').then(() => null).catch((e) => e.code);`)) === 'NOT_OWNER', 'G3 a member cannot nudge');
   // Mute (Settings › Household, the member's own switch)
   await go(M.p, '#settings/household');
@@ -260,6 +276,20 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(wo.watchers.length === 1 && wo.watchers[0].accountId === oid && wo.watchers[0].person === true && wo.watchers[0].items === 1 && !JSON.stringify(wo).includes('tag'), 'H2 who watches M: ' + JSON.stringify(wo));
   assert(/hhowner watches you and 1 of your item\b/.test(W_line(wo.watchers[0])), 'H3 wording: ' + W_line(wo.watchers[0]));
   assert((await H(P.p, `return (await W.whoWatches()).watchers.length;`)) === 0, 'H4 nobody watches P');
+
+  // ===== The tap target inside the ciphertext: only a relative #open/ hash is ever used =====
+  const forged = async (url) => {
+    const enc = await H(O.p, `const rec = await C.loadKeyring('${mid}'); return await W.seal(rec.epochs[0].notifyKey, 'forge1', { title: 'T', body: 'B', url: a });`, url);
+    return swPush(O.p, { hh: { kr: mid, e: 0, id: 'forge1', enc }, url: './#today' });
+  };
+  sh = await forged('https://evil.example/x');
+  assert(sh.length === 1 && sh[0].title === 'T' && /\/#today$/.test(sh[0].url) && !/evil/.test(sh[0].url), 'K1 an absolute url inside the payload is ignored (the server\'s is used): ' + sh[0].url);
+  sh = await forged('#today');
+  assert(/\/#today$/.test(sh[0].url), 'K2 a hash that is not #open/… is ignored');
+  sh = await forged('#open/../../x');
+  assert(!/\.\./.test(sh[0].url), 'K3 a path-climbing #open url is ignored: ' + sh[0].url);
+  sh = await forged('#open/task/pm/m3/' + TODAY);
+  assert(/#open\/task\/pm\/m3\//.test(sh[0].url), 'K4 a valid #open/… url is used: ' + sh[0].url);
 
   // ===== The generic fallback =====
   sh = await swPush(O.p, { hh: { kr: 'z'.repeat(22), e: 0, id: 'abc', enc: 'AAAA' }, url: './#today', tag: 'x' });

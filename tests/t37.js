@@ -83,12 +83,12 @@ const ids = (p, sel) => p.locator(sel).evaluateAll((els) => els.map((e) => e.dat
     const row = (id) => p.locator(`.habit-row[data-id="${id}"]`);
     const txt = async (id) => (await row(id).innerText()).replace(/\n/g, ' ');
     assert(await row('h0').count() === 1 && !(await txt('h0')).includes('Missed'), 'A1 done yesterday: no warning');
-    assert(!(await txt('h1')).includes('Missed') && !(await row('h1').getAttribute('class')).includes('miss-warn'), 'A2 one missed day: no warning');
+    assert((await txt('h1')).includes('Missed yesterday') && (await row('h1').getAttribute('class')).includes('miss-note') && !(await row('h1').getAttribute('class')).includes('miss-warn'), 'A2 (#152) one missed day: milder amber "Missed yesterday"');
     assert((await txt('h2')).includes('Missed 2 days') && (await row('h2').getAttribute('class')).includes('miss-warn'), 'A3 2 days: "Missed 2 days" + warning class');
     assert((await txt('h3')).includes('Missed 3 days'), 'A4 3 days: "Missed 3 days"');
     assert((await txt('h4')).includes('Missed 2 days'), 'A5 days marked missed count');
     assert(!(await txt('h5')).includes('Missed'), 'A6 done today: no warning');
-    assert(!(await txt('h6')).includes('Missed') && !(await txt('h8')).includes('Missed'), 'A7 weekly / some-days habits unaffected');
+    assert(!/Missed \d+ days/.test(await txt('h6')) && !(await txt('h8')).includes('Missed'), 'A7 weekly habits never say "Missed N days"; some-days habits unaffected');
     assert(!(await txt('h7')).includes('Missed'), 'A8 habit created yesterday: no warning');
     const cA = await row('h2').evaluate((e) => getComputedStyle(e).borderTopColor), cB = await row('h0').evaluate((e) => getComputedStyle(e).borderTopColor);
     assert(cA !== cB, 'A9 warning row has a different border colour');

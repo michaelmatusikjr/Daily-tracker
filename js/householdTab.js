@@ -15,9 +15,9 @@ import { makeSwipeable } from './rowSwipe.js';
 import { attachMenu, showMenu } from './itemMenu.js';
 import { openTaskForm, openHabitForm } from './forms.js';
 import { toggleTask, toggleHabitDay } from './actions.js';
-import { tasksOn, isTaskMissed, isTaskDone, activeHabits, isDueOn, habitStart, isWeekly, isNoGoal, habitDone, habitVal, habitTarget, habitShownTime, isRecurring, isHabitMissed } from './logic.js';
+import { tasksOn, isTaskMissed, isTaskDone, activeHabits, isDueOn, habitStart, isWeekly, isNoGoal, habitDone, habitVal, habitTarget, habitShownTime, isRecurring, isHabitMissed, recurrenceLabel } from './logic.js';
 import { planOn } from './bibleLogic.js';
-import { todayKey, nowMin, timeToMin, fmtTime } from './dates.js';
+import { todayKey, nowMin, timeToMin, fmtTime, weekdayLabels } from './dates.js';
 import { editEntry } from './views/familyRows.js';
 
 const TAB_KEY = 'dailyTracker:todayTab';
@@ -60,7 +60,7 @@ function statusOf(done, time, k) {
   if (k === todayKey() && time && timeToMin(time) < nowMin()) return 'pastdue';
   return 'pending';
 }
-export const STATUS_TEXT = { done: 'Done', pending: 'Not yet', pastdue: 'Past due', notdone: 'Not done' };
+export const STATUS_TEXT = { done: 'Done', pending: 'Not yet', pastdue: 'Past due', notdone: 'Not done', missed: 'Missed' };
 
 /** The refs of hidden items. Personal: `<pid>/<kind>/<id>`; family: `item/<id>` (items space) or `fam/<hid>/item/<id>` (an Only item). */
 const refOf = (r) => (r.family ? (r.family.loc === 'items' ? `item/${r.id}` : `fam/${F.model().hid}/item/${r.id}`) : `${r.pid}/${r.kind}/${r.id}`);
@@ -102,35 +102,37 @@ function personalCan(r, st) {
 /** The rows of day k: [{ key, ref, kind, id, k, title, time, status, done, person, people[], family?, item, pid, aid, me, can, hidden, doneBy? }]. */
 export function dayRows(k, { showHidden = false } = {}) {
   const m = F.model();
-  if (!m) return { rows: [], hiddenCount: 0 };
+  if (!m) return { rows: [], missed: [], hiddenCount: 0 };
   const hidden = hiddenSet();
   const shown = showFn();
   const rows = [];
+  const missed = []; // marked missed (#155): they stay visible in the collapsible "Missed" section
   let hiddenCount = 0;
   const push = (r) => {
     r.ref = refOf(r);
     r.hidden = hidden.has(r.ref);
     if (r.hidden) { hiddenCount++; if (!showHidden) return; }
-    rows.push(r);
+    (r.status === 'missed' ? missed : rows).push(r);
   };
   for (const pr of profileList()) {
     if (!shown(pr.aid)) continue;
     const st = pr.data;
     for (const t of tasksOn(st, k)) {
-      if (isTaskMissed(t, k)) continue;
+      const isMiss = isTaskMissed(t, k);
       const done = isTaskDone(t, k);
       const time = t.time || null;
-      const r = { kind: 'task', id: t.id, k, title: t.title, time, done, status: statusOf(done, time, k), item: t, pid: pr.pid, aid: pr.aid, me: pr.me, person: pr.person, personName: pr.name, planned: false, noGoal: false, recurring: isRecurring(t) };
-      r.can = personalCan(r, st);
+      const r = { kind: 'task', id: t.id, k, title: t.title, time, done, status: isMiss ? 'missed' : statusOf(done, time, k), item: t, pid: pr.pid, aid: pr.aid, me: pr.me, person: pr.person, personName: pr.name, planned: false, noGoal: false, recurring: isRecurring(t) };
+      r.can = isMiss ? false : personalCan(r, st);
       push(r);
     }
     for (const hb of activeHabits(st)) {
       if (isNoGoal(hb) || !(habitStart(st, hb) <= k || k >= hb.createdAt)) continue;
-      if (!(isWeekly(hb) || isDueOn(st, hb, k)) || isHabitMissed(st, hb, k)) continue;
+      const isMiss = isHabitMissed(st, hb, k);
+      if (!(isWeekly(hb) || isDueOn(st, hb, k)) && !isMiss) continue;
       const done = habitDone(st, hb, k);
       const time = timeOf('habit', hb, k, st);
-      const r = { kind: 'habit', id: hb.id, k, title: hb.name, time, done, status: statusOf(done, time, k), item: hb, pid: pr.pid, aid: pr.aid, me: pr.me, person: pr.person, personName: pr.name, planned: !!planOn(hb, k, st.bible?.[hb.id]), noGoal: false };
-      r.can = personalCan(r, st);
+      const r = { kind: 'habit', id: hb.id, k, title: hb.name, time, done, status: isMiss ? 'missed' : statusOf(done, time, k), item: hb, pid: pr.pid, aid: pr.aid, me: pr.me, person: pr.person, personName: pr.name, planned: !!planOn(hb, k, st.bible?.[hb.id]), noGoal: false };
+      r.can = isMiss ? false : personalCan(r, st);
       push(r);
     }
   }
@@ -142,7 +144,7 @@ export function dayRows(k, { showHidden = false } = {}) {
     const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: statusOf(e.done, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() };
     push(r);
   }
-  return { rows, hiddenCount };
+  return { rows, missed, hiddenCount };
 }
 
 // ---------- ticking ----------
@@ -185,7 +187,7 @@ export async function setRowDone(r, value) {
   }
   const ok = await HH.editProfileData(r.aid, r.pid, (data) => (r.kind === 'task' ? setTaskDoneIn(data, r.id, r.k, value) : setHabitDoneIn(data, r.id, r.k, value)));
   if (!ok) { toast('That couldn’t be saved. Sync once and try again.', { force: true }); return false; }
-  if (value && !r.done) W.itemDone({ keyring: r.aid, ref: `${r.pid}/${r.kind}/${r.id}`, person: true, name: r.personName, title: r.title }); // the watchers (stage 4b)
+  if (value && !r.done) W.itemDone({ keyring: r.aid, ref: `${r.pid}/${r.kind}/${r.id}`, person: true, name: r.personName, title: r.title, url: W.personalItemLink(r.aid, r.pid, r.kind, r.id, todayKey()) }); // the watchers (stage 4b)
   await load(true);
   ctx.rerender();
   return true;
@@ -219,9 +221,15 @@ async function watchAction(fn, onText, offText) {
   try { const r = await fn(); toast(r === 'on' ? onText + W.onNote() : offText, { force: true }); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
   ctx.rerender();
 }
-async function nudgeAction(aid, name) {
+/** The link a nudge opens for the nudged person: their own item (#156). */
+function nudgeLink(r) {
+  if (!r) return null;
+  if (r.kind === 'family') return W.familyItemLink(r.id, r.k);
+  return W.ownItemLink(r.kind, r.pid, r.id, r.k);
+}
+async function nudgeAction(aid, name, r = null) {
   try {
-    const { delivered } = await W.nudge(aid, name);
+    const { delivered } = await W.nudge(aid, name, r ? { title: r.title, url: nudgeLink(r) } : null);
     toast(delivered ? `Nudged ${name}` : `${name} hasn’t turned on notifications, so the nudge didn’t arrive.`, { force: true });
   } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
 }
@@ -240,7 +248,7 @@ function watchItems(r) {
     const name = t.person || r.personName || 'them';
     const on = !!W.personWatch(t.aid);
     out.push({ label: on ? `Stop watching ${name}` : `Watch ${name}`, icon: 'eye', run: () => watchAction(() => W.togglePerson(t.aid, name), `Watching ${name}. You’ll be told when they finish something or a timed item is past due.`, `No longer watching ${name}.`) });
-    if (isOwner()) out.push({ label: `Nudge ${name}`, icon: 'bell', run: () => nudgeAction(t.aid, name) });
+    if (isOwner()) out.push({ label: `Nudge ${name}`, icon: 'bell', run: () => nudgeAction(t.aid, name, r) });
   }
   return out;
 }
@@ -321,14 +329,14 @@ export function householdView(k) {
   const m = F.model();
   const showHidden = !!ctx.ui.hhShowHidden;
   if (cache === null) load().catch(() => {});
-  const { rows, hiddenCount } = dayRows(k, { showHidden });
+  const { rows, missed, hiddenCount } = dayRows(k, { showHidden });
   const ui = { hiddenCount, showHidden };
   const root = h('div.hh-tab', { id: 'today-tab-panel', role: 'tabpanel', 'aria-labelledby': 'today-tab-household' });
   const tools = [];
   if (m.role === 'owner') tools.push(h('button.link-btn.hh-choose-btn', { type: 'button', onclick: () => openChoosePeople() }, icon('user', { size: 15 }), 'Choose people'));
   if (hiddenCount) tools.push(h('button.link-btn.hh-hidden-btn', { type: 'button', onclick: () => { ctx.ui.hhShowHidden = !showHidden; ctx.rerender(); } }, showHidden ? 'Stop showing hidden items' : `Show hidden items (${hiddenCount})`));
   if (tools.length) root.append(h('div.hh-tools', tools));
-  if (!rows.length) {
+  if (!rows.length && !missed.length) {
     root.append(h('section.card.hh-empty', h('p.muted', m.role === 'owner' ? 'Nothing on the household’s schedule for this day. Choose people, or add family items by assigning a task or habit to several people.' : 'No family items for this day.')));
     return root;
   }
@@ -337,7 +345,79 @@ export function householdView(k) {
   const anytime = rows.filter((r) => !r.time);
   if (timed.length) root.append(h('section.section.hh-schedule', sectionHead('Schedule', null, 'clock'), h('ul.tasks.hh-list', timed.map((r) => rowEl(r, ui)))));
   if (anytime.length) root.append(h('section.section.hh-anytime', sectionHead('Anytime', h('span.muted.small', `${anytime.filter((r) => r.done).length}/${anytime.length}`), 'list'), h('ul.tasks.hh-list', anytime.map((r) => rowEl(r, ui)))));
+  if (missed.length) root.append(missedSection(missed, ui));
   return root;
+}
+
+/** "Missed · N" (#155): items marked missed stay on the tab, dimmed with the person's avatar, collapsed by default (resets like Today's "Missed and completed"). */
+function missedSection(missed, ui) {
+  const list = h('ul.tasks.hh-list.hh-missed-list', { id: 'hh-missed-list' }, missed.map((r) => rowEl(r, ui)));
+  const open = !!ctx.ui.mcOpen;
+  list.hidden = !open;
+  const chev = h('span.mc-chev', { 'aria-hidden': 'true' }, icon('chevronDown', { size: 16 }));
+  const toggle = h('button.mc-toggle', { type: 'button', id: 'hh-missed-toggle', 'aria-expanded': String(open), 'aria-controls': 'hh-missed-list', onclick: () => {
+    ctx.ui.mcOpen = list.hidden;
+    list.hidden = !ctx.ui.mcOpen;
+    toggle.setAttribute('aria-expanded', String(ctx.ui.mcOpen));
+  } }, sectionHead(`Missed · ${missed.length}`, h('span.muted.small', chev), 'check'));
+  return h('section.section.missed-section.hh-missed', { 'aria-label': 'Missed' }, toggle, list);
+}
+
+// ---------- notification links (#156, #157; the forms are described in js/watch.js) ----------
+/** A read-only details card for a family item (owners also get Edit). */
+function openFamilyDetails(e) {
+  const st = getState();
+  const f = e.item;
+  const name = e.kind === 'task' ? f.title : f.name;
+  const fmt = st.settings.timeFormat;
+  const people = (e.who || []).map((a) => F.personOf(a)).filter(Boolean);
+  const modeText = e.mode === 'everyone' ? 'Everyone does it' : e.mode === 'only' ? 'Only ' + (people[0]?.name || 'one person') : 'Anyone can do it';
+  const time = e.kind === 'task' ? f.time : f.target;
+  const line = (ic, ...kids) => h('div.tv-line', icon(ic, { size: 16 }), h('span', ...kids));
+  const content = h('div.task-view.family-details', [
+    h(`div.tv-state${e.done ? '.done' : ''}`, e.done ? icon('check', { size: 14 }) : null, e.done ? 'Done' : 'Not done', e.target > 1 ? ` · ${e.n} of ${e.target}${f.goal?.unit ? ' ' + f.goal.unit : ''}` : ''),
+    h('section.tv-section', { 'aria-label': 'Details' },
+      line('user', modeText + (e.mode !== 'only' && people.length ? ': ' + people.map((p) => p.name).join(', ') : '')),
+      time ? line('clock', e.kind === 'task' ? fmtTime(time, fmt) : `Complete by ${fmtTime(time, fmt)}`) : null,
+      e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
+      e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
+  ].filter(Boolean));
+  const sheet = openSheet({ title: name, content, cls: 'task-view-sheet', footer: isOwner() ? h('div.sheet-actions', h('button.btn.primary', { type: 'button', onclick: () => { sheet.close(); editEntry(e); } }, 'Edit')) : null });
+  return sheet;
+}
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * A household notification's link (#open/hh/… or #open/hhf/…): opens the item's details card. Another person's item opens
+ * that person's day first (owners; the same as "Open <person>'s day"). → the plain own-item link when the item is the
+ * signed-in person's own (the caller opens it like a reminder), else null.
+ */
+export async function openHhLink(hash) {
+  let parts;
+  try { parts = String(hash).split('/').map((x) => decodeURIComponent(x)); } catch { parts = []; }
+  const fam = parts[1] === 'hhf';
+  const date = (fam ? parts[3] : parts[6]) === 'today' ? todayKey() : (fam ? parts[3] : parts[6]);
+  let m = F.model();
+  for (let i = 0; !m && i < 24; i++) { await new Promise((r) => setTimeout(r, 250)); m = F.model(); } // a cold launch: the household loads after the app
+  if (!date || !DATE_RE.test(date) || (fam ? parts.length !== 4 : parts.length !== 7)) { toast('That notification’s link isn’t valid.', { force: true }); return null; }
+  if (!m) { toast('Open that from the household once you’re signed in.', { force: true }); return null; }
+  if (fam) {
+    const id = parts[2];
+    const e = F.entryById(id, date) || (() => { const it = F.itemById(id); return it ? { ...it, done: false, n: 0, target: 1, doneBy: [], mine: false, date } : null; })();
+    if (!e) { toast('That item was deleted.', { force: true }); return null; }
+    openFamilyDetails(e);
+    return null;
+  }
+  const [, , aid, pid, kind, id] = parts;
+  if (kind !== 'task' && kind !== 'habit') return null;
+  if (aid === m.me) return W.ownItemLink(kind, pid, id, date);
+  if (!(await HH.openProfile(aid, pid))) { toast('Couldn’t open that person’s day yet. Sync once and try again.', { force: true }); return null; }
+  ctx.setDate(date);
+  const st = getState();
+  const exists = kind === 'task' ? st.tasks.some((t) => t.id === id) : st.habits.some((x) => x.id === id);
+  if (!exists) { toast('That item was deleted.', { force: true }); return null; }
+  const open = kind === 'task' ? (await import('./taskView.js')).openTaskView : (await import('./habitSheet.js')).openHabitView;
+  setTimeout(() => open(id, date, { fromNotification: false }), 250);
+  return null;
 }
 
 /** The `Mine | Household` switch (only while the account is in a household). */

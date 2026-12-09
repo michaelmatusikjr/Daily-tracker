@@ -98,7 +98,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const habit = (id, name) => ({ id, name, color: '#6366f1', icon: '', goal: { type: 'check' }, schedule: { type: 'daily' }, createdAt: '2026-01-01', order: 1, archived: false });
   const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'Owner chore')], habits: [habit('oh1', 'Owner run')] })]] });
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({
-    tasks: [{ ...task('m1', 'Late task'), time: '00:01' }, { ...task('m2', 'Evening task'), time: '23:59' }, task('m3', 'Sweep'), { ...task('m4', 'Done early'), done: true }],
+    tasks: [{ ...task('m1', 'Late task'), time: '00:01' }, { ...task('m2', 'Evening task'), time: '23:59' }, task('m3', 'Sweep'), { ...task('m4', 'Done early'), done: true }, { ...task('m6', 'Skipped job'), missedDates: { [TODAY]: true } }],
     habits: [habit('mh1', 'Max read')],
   })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
@@ -148,6 +148,14 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(order.indexOf('Late task') >= 0 && order.indexOf('Late task') < order.indexOf('Evening task'), 'C4 the Schedule is in time order: ' + order.join(' > '));
   assert(order.indexOf('Take out trash') < order.indexOf('Evening task'), 'C5 23:58 comes before 23:59');
   assert((await O.p.locator('.hh-anytime li.hh-row .task-title').allInnerTexts()).includes('Sweep') && !(await O.p.locator('.hh-anytime li.hh-row .task-title').allInnerTexts()).includes('Late task'), 'C6 untimed items are under Anytime');
+  // #155: a missed item stays on the tab, in a collapsed "Missed" section, dimmed, with the person's avatar
+  assert(await O.p.locator('#hh-missed-toggle').count() === 1 && /Missed · 1/.test(await O.p.textContent('#hh-missed-toggle')) && (await O.p.getAttribute('#hh-missed-toggle', 'aria-expanded')) === 'false' && await O.p.locator('#hh-missed-list').isHidden(), 'C7 (#155) "Missed · 1" is there, collapsed by default');
+  assert(!(await O.p.locator('.hh-schedule li.hh-row .task-title, .hh-anytime li.hh-row .task-title').allInnerTexts()).includes('Skipped job'), 'C8 a missed item is not in Schedule or Anytime');
+  await O.p.click('#hh-missed-toggle'); await O.p.waitForTimeout(250);
+  const mrow = O.p.locator('#hh-missed-list li.hh-row[data-title="Skipped job"]');
+  assert(await mrow.isVisible() && /hhmember/.test(await mrow.textContent()) && /Missed/.test(await mrow.locator('.hh-status').textContent()) && await mrow.locator('.hh-who > *').count() >= 1 && parseFloat(await mrow.evaluate((e) => getComputedStyle(e).opacity)) < 1, 'C9 expanded: dimmed row with avatar, name and a Missed status');
+  await O.p.click('#hh-missed-toggle'); await O.p.waitForTimeout(250);
+  assert(await O.p.locator('#hh-missed-list').isHidden(), 'C10 collapses again');
   const fam = row(O.p, 'Take out trash').first();
   assert(/Family/.test(await fam.textContent()) && /hhmember/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 a family item has the Family tag, the person it is for and its status');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');

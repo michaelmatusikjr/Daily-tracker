@@ -8,8 +8,8 @@ export function occursOn(t, k) {
   if (k < t.date) return false;
   // Moved to the family (archived, with the day it was): its past stays in the history, it no longer shows from that day on.
   if (t.archived && (!t.archivedOn || k >= t.archivedOn)) return false;
-  // A one-off finished late (#73) also lives on the day it was finished: it counts there, and stays "not done" on its due date.
-  if (t.doneOn && k === t.doneOn && !isRecurring(t)) return true;
+  // A one-off finished late (#73, #154) lives only on the day it was finished: it no longer shows (as not done) on its due day or any earlier one.
+  if (t.done && t.doneOn && !isRecurring(t)) return k === t.doneOn;
   if (t.clearedBefore && k < t.clearedBefore) return false; // history cleared (Settings › Storage): those days no longer exist
   if (t.exceptions?.includes(k)) return false;
   const r = t.recur || { type: 'none' };
@@ -69,7 +69,15 @@ export function futureTasks(state, today = todayKey()) {
   return { soon: out.filter((x) => x.date <= edge), later: out.filter((x) => x.date > edge) };
 }
 
-export const tasksOn = (state, k) => state.tasks.filter((t) => occursOn(t, k));
+/**
+ * Tasks on day k. A repeating task's occurrence that was finished late (#73) is hidden on its own day (#154): a done
+ * copy with `lateOf` = { id, date: k } carries the completion on the day it was finished instead.
+ */
+export function tasksOn(state, k) {
+  const late = new Set();
+  for (const y of state.tasks) if (y.lateOf && y.lateOf.date === k) late.add(y.lateOf.id);
+  return state.tasks.filter((t) => occursOn(t, k) && !(late.size && isRecurring(t) && late.has(t.id)));
+}
 
 export function splitTasks(tasks) {
   const timed = tasks.filter((t) => t.time).sort((a, b) => a.time.localeCompare(b.time) || a.order - b.order);
@@ -277,6 +285,37 @@ export function missedDaysRun(state, h, today = todayKey()) {
     n++;
   }
   return n;
+}
+
+/**
+ * How many whole weeks in a row, ending with last week, an X-per-week habit's goal was missed (#153).
+ * Meeting this week's goal clears it; weeks that began before the habit existed aren't counted.
+ * Archived, no-goal and non-weekly habits give 0.
+ */
+export function missedWeeksRun(state, h, today = todayKey()) {
+  if (h.archived || h.schedule?.type !== 'perWeek' || isNoGoal(h)) return 0;
+  const thisWeek = habitWeekStart(state, today);
+  const times = Math.max(1, h.schedule.times || 1);
+  if (weekCount(state, h, thisWeek) >= times) return 0;
+  const start = habitStart(state, h);
+  let n = 0;
+  for (let w = addDays(thisWeek, -7); w >= start && n < 520; w = addDays(w, -7)) {
+    if (weekCount(state, h, w) >= times) break;
+    n++;
+  }
+  return n;
+}
+
+/** The warning Today shows on a habit (#152/#153): { level: 'warn' (amber, 1 missed) | 'urgent' (red, 2+), text } or null. */
+export function habitMissWarning(state, h, today = todayKey()) {
+  if (h.schedule?.type === 'perWeek') {
+    const n = missedWeeksRun(state, h, today);
+    if (!n) return null;
+    return n === 1 ? { level: 'warn', n, text: "Missed last week's goal" } : { level: 'urgent', n, text: `Missed goal ${n} weeks in a row` };
+  }
+  const n = missedDaysRun(state, h, today);
+  if (!n || (n === 1 && habitStart(state, h) >= addDays(today, -1))) return null; // a habit made yesterday isn't "missed" yet
+  return n === 1 ? { level: 'warn', n, text: 'Missed yesterday' } : { level: 'urgent', n, text: `Missed ${n} days` };
 }
 
 /** Is the habit expected on that weekday (for day-based schedules)? perWeek: any day counts. */

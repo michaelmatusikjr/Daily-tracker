@@ -16,6 +16,7 @@ import { mountGoogle, googleConfigured } from './google.js';
 import { biometric } from './platform.js';
 import { field, pwInput, userInput, cap, busy, secretPicker, SECRET_WORD, askPassword, passkeyInfo, passkeyHint, confirmSkipRecovery, showRecoveryKey } from './acctUi.js';
 import { openSecurityUpdate, setUpdateHooks, finishUpdateButton } from './secUpdate.js';
+import * as HH from './household.js';
 import { openApproveSignIn, approveBlock } from './deviceLink.js';
 import { confirmSignOutLoss } from './householdUi.js';
 
@@ -136,11 +137,13 @@ function signedOutView(deletable = false) {
 }
 
 function statusLine() {
-  const st = S.syncStatus();
+  const st = S.syncTrouble(); // nothing about sync shows while it works (#159)
   if (!st) return null;
   const kids = [h('span', st.text)];
   if (st.kind === 'update') kids.push(h('button.btn.primary.small', { type: 'button', onclick: () => location.reload() }, icon('refresh', { size: 16 }), 'Reload'));
   if (st.kind === 'paused') kids.push(finishUpdateButton(() => ctx.rerender?.()));
+  // Not syncing: "Try again" retries (no standing button while it works).
+  if (st.kind === 'error' || st.kind === 'offline') kids.push(h('button.btn.ghost.small', { type: 'button', id: 'acct-sync-retry', onclick: async (e) => { await busy(e.currentTarget, 'Trying…', null, () => S.syncNow()); ctx.rerender?.(); } }, icon('refresh', { size: 16 }), 'Try again'));
   return h(`p.acct-status.${st.kind}`, { role: 'status', 'aria-live': 'polite' }, ...kids);
 }
 
@@ -151,25 +154,28 @@ function cantSyncLine() {
 }
 
 function signedInView(rerender, deletable = false) {
-  const s = S.syncState();
   const st = S.syncStatus();
   const out = [];
   const info = cachedInfo();
-  // Summary (#140), with "Finish the security update" while the account is unswitched.
-  out.push(h('div.set-row.acct-head',
-    h('span.acct-user', icon('user', { size: 20 })),
-    h('div.set-text', h('span.set-label', { id: 'acct-shown' }, S.shownAccountName(s) || 'Account'), s.displayName && s.username ? h('span.set-desc.acct-handle', { id: 'acct-handle' }, `@${s.username}`) : null, statusLine(), cantSyncLine(),
-      info?.kdf === 1 && st?.kind !== 'paused' && st?.kind !== 'expired' && st?.kind !== 'locked' ? h('div.set-actions.acct-update-row', finishUpdateButton(rerender)) : null),
-    st && ['ok', 'error', 'offline', 'paused'].includes(st.kind) ? h('button.btn.ghost.small', { type: 'button', onclick: async (e) => { await busy(e.currentTarget, 'Syncing…', null, () => S.syncNow()); rerender(); } }, icon('refresh', { size: 16 }), 'Sync now') : null));
+  // #159: nothing sits above the profile row, and no sync button or "last synced" on this page. A warning block (above Sign out)
+  // shows only when sync is NOT working: offline, error, paused, signed out, update the app, can't upload.
+  const syncBlock = () => {
+    const kids = [statusLine(), cantSyncLine(),
+      info?.kdf === 1 && st?.kind !== 'paused' && st?.kind !== 'expired' && st?.kind !== 'locked' ? h('div.set-actions.acct-update-row', finishUpdateButton(rerender)) : null].filter(Boolean);
+    return kids.length ? h('div.set-row.col.acct-syncblock', kids) : null;
+  };
   if (st?.kind === 'expired') {
+    { const b = syncBlock(); if (b) out.push(b); }
     out.push(h('div.set-actions.pad',
-      h('button.btn.primary.small', { type: 'button', onclick: () => openSignIn({ username: s.username }) }, 'Sign in again'),
+      h('button.btn.primary.small', { type: 'button', onclick: () => openSignIn({ username: S.syncState().username }) }, 'Sign in again'),
       h('button.btn.ghost.small', { type: 'button', onclick: () => openSignOut() }, 'Sign out')));
     return out;
   }
-  if (st?.kind === 'locked') { out.push(unlockForm(rerender)); return out; }
+  if (st?.kind === 'locked') { const b = syncBlock(); if (b) out.push(b); out.push(unlockForm(rerender)); return out; }
   out.push(nameAndPicture(rerender));
   out.push(navRows(rerender));
+  const sb = syncBlock();
+  if (sb) out.push(sb);
   out.push(h('div.set-actions.pad.acct-bottom',
     h('button.btn.secondary.small', { type: 'button', onclick: () => openSignOut() }, icon('logOut', { size: 16 }), 'Sign out'),
     h('button.btn.danger-ghost.small', { type: 'button', onclick: () => openDeleteAccount() }, 'Delete account')));
@@ -208,9 +214,8 @@ function nameAndPicture(rerender, { signedIn = true } = {}) {
   return h('div.set-row.col.acct-block.acct-nameblock',
     h('div.acct-cred-line',
       avatarEl(p, 40),
-      h('div.set-text', h('span.set-label', 'Name & picture'), h('span.set-desc', { id: 'acct-name' }, shown)),
+      h('div.set-text', h('span.set-label', 'Name & picture'), h('span.set-desc', { id: 'acct-name' }, shown), signedIn && s.username ? h('span.set-desc.acct-handle', { id: 'acct-handle' }, `@${s.username}`) : null),
       h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openProfileEditor(p, { onDone: () => rerender() }) }, 'Change')),
-    avail && signedIn && synced ? h('span.badge.ok.small-badge', icon('cloud', { size: 13 }), 'Synced') : null,
     avail && signedIn && !synced ? h('div.acct-prof-local', h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only'), canSync ? h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account') : null) : null,
     waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s data to it.') : null,
     err);
@@ -531,9 +536,9 @@ function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, 
   const pw = pwInput('Password', 'new-password'), pw2 = pwInput('Confirm password', 'new-password');
   // With an invite code the server's register key is not needed (and never shared).
   const reg = inviteCode || householdInvite ? null : h('input.input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'Register key', value: pushConfig().registerKey || '' });
-  const inv = inviteCode || householdInvite ? null : h('input.input', { type: 'text', autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', 'aria-label': 'Invite code' });
+  const inv = inviteCode || householdInvite ? null : h('input.input', { type: 'text', autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', 'aria-label': 'Invite code or link', placeholder: 'Code, or a household invite link' });
   const regField = reg ? field('Register key', reg, 'The key of your server (the same one as for reminders).') : null;
-  const invField = inv ? h('div', { hidden: true }, field('Invite code', inv)) : null;
+  const invField = inv ? h('div', { hidden: true }, field('Invite code or link', inv)) : null;
   const useInvite = inv ? h('button.link-btn', { type: 'button', id: 'acct-use-invite', onclick: () => { const on = invField.hidden; invField.hidden = !on; regField.hidden = on; useInvite.textContent = on ? 'Use the register key instead' : 'I have an invite code'; } }, 'I have an invite code') : null;
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, 'Create account');
@@ -548,9 +553,19 @@ function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, 
     if (!user.value.trim()) { err.textContent = 'Choose a username.'; return; }
     if (pw.value.length < 10) { err.textContent = 'The password needs at least 10 characters.'; return; }
     if (pw.value !== pw2.value) { err.textContent = 'The passwords don’t match.'; return; }
-    const code = inviteCode || (inv && !invField.hidden ? inv.value.trim() : '');
-    if (!code && !householdInvite && reg && !reg.value.trim()) { err.textContent = inv ? 'Enter the server’s register key or an invite code.' : 'Enter the server’s register key.'; return; }
-    const args = { username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode: code, ...(householdInvite ? { householdInvite } : {}) };
+    const typed = inv && !invField.hidden ? inv.value.trim() : '';
+    // A pasted household invite link works as the invite code (#158): the account joins that household, no register key.
+    let hhInv = householdInvite;
+    if (!inviteCode && !hhInv && typed) {
+      const hl = HH.inviteFromText(typed);
+      if (hl) {
+        try { await HH.peekInvite(hl); } catch (e) { err.textContent = e?.message || 'This invite link can’t be verified.'; return; }
+        hhInv = hl;
+      }
+    }
+    const code = inviteCode || (hhInv ? '' : typed);
+    if (!code && !hhInv && reg && !reg.value.trim()) { err.textContent = inv ? 'Enter the server’s register key or an invite code.' : 'Enter the server’s register key.'; return; }
+    const args = { username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode: code, ...(hhInv ? { householdInvite: hhInv } : {}) };
     const r = await busy(btn, 'Creating…', err, () => (google ? S.createAccountWithGoogle({ ...google, ...args }) : S.createAccount(args)));
     if (!r) {
       // The Google answer can be used once: a failed attempt needs Google again.

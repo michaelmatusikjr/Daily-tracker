@@ -32,37 +32,30 @@ Decisions (user):
 - **Build split 4a (Household tab): Done 1.42.0** (schema 21; `js/householdTab.js`, `tests/t101.js`; choices: SYNC.md › Stage 4a as built). **Build split 4b (Watch, done / past due, Nudge): Done 1.43.0** (server 1.11.0 deployed 2026-12-08, migration 0009 **applied live**) (server 1.11.0, migration **0009_household_watch.sql**, `js/watch.js`, `server/src/watch.js`, `tests/t103.js`; choices: SYNC.md › Stage 4b as built; Opus QA: approve with fixes M1–M4, L1–L4 fixed). **All #149 stages done.** Left open: no family-item history view; owners can't tick an Everyone item for someone else; archived tasks can't be viewed/deleted in the UI; owners can't view other people's photos; family completions don't notify person-watchers; no per-watch done/past-due choice.
 - **Stages:** (1) Settings cleanup – Done 1.36.0; (2a) foundation – Done 1.37.0; (2b) households, roles, invites, key sharing, owners viewing/editing members' profiles – Done 1.38.0; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
 
-### Release 1.44.0 plan (user, 2026-12-09): #152–#159
-Release notes: all items; tour pages (`tour: true`) for #152+#153 (missed-habit warnings) and #155–#157 (household notifications); **TOUR_KEEP = []** (drop all earlier kept pages).
+### 161. Family items: "Anyone in the household can check it off" (user, 2026-12-09: option "Toggle: anyone can check")
+- Assign to (owners) gets a switch **Anyone in the household can check it off**. The item still shows on the assignees' Today as now; every other household person sees it on their Household tab and can tick it there; the row then says who did it ("Done by Sam"). Watchers get the usual "<item> completed by <member>" notification.
+- Accepted: with the switch on, an item assigned to one person lives in the shared items space (`item/<id>`, readable by every household device), not in that person's account (`fam/<hid>/item/<id>`). Turning the switch on/off on an existing item is a move (confirm + Undo, like #149 stage 3 moves). Data-safety → opus QA.
 
-### 152. Daily habit missed warnings: 1 day and 2+ days (user, 2026-12-09)
-- Keep today's "Missed N days" for a daily habit missed 2+ days in a row (`missedDaysRun`), but make it look **more urgent** (red, bolder, e.g. a red accent on the row).
-- New: missed **1 day** (yesterday only) → a milder note + colour ("Missed yesterday", amber).
+### 162. Nudge: pick who to nudge (user, 2026-12-09: "Pick from everyone")
+- "Nudge…" in a row's menu opens a list of every household person (avatar + name, checkboxes; not yourself); the assignees who haven't done it are pre-ticked. One tap sends each picked person a nudge ("<owner> nudged you to <item>", #156), with the existing limits and mute; the toast says who got it and who didn't.
 
-### 153. Weekly habits: missed weekly goal warnings (user, 2026-12-09)
-- Like #152 for weekly habits: goal missed last week → amber "Missed last week's goal"; missed 2+ weeks in a row → red urgent "Missed goal N weeks in a row". Until the goal is met for the current week (mirror how #152 clears).
+### 163. Tap a household person's photo to see it bigger (user, 2026-12-09)
+- Tapping a household person's avatar photo (Household tab rows, Settings › Household people, person page, Assign to list) opens it large in a simple viewer (tap / swipe down / Close to dismiss). Avatars without a photo (initials) don't open anything. Small: no options needed.
 
-### 154. Tasks finished late show only on the day they were done (user, 2026-12-09)
-- A task finished late (#73) keeps appearing as done on the day it was finished (unchanged). New: it no longer shows on its earlier due day(s) as not done (Today, calendar, day progress), for **one-off and repeating** tasks (repeating: the occurrence that has a `lateOf` copy is hidden on its own day).
-
-### 155. Household tab: missed items stay visible (user, 2026-12-09)
-- When a person marks a task/habit as missed, it isn't removed from the Household tab: it shows in a collapsible "Missed" section (collapsed by default), dimmed, with the person's avatar.
-
-### 156. Nudge notification names the item and opens it (user, 2026-12-09)
-- Text: "<owner> nudged you to <habit/task name>". Tapping it opens that habit/task for the nudged person (like a reminder deep link). The url travels inside the encrypted payload (the server never sees item names); the service worker accepts only a same-scope `#open/…` url.
-
-### 157. Watch "done" notification text and tap target (user, 2026-12-09)
-- Text: "<habit/task name> completed by <member>". Tapping opens that habit's or task's details card (the View-task sheet / habit details) with all its information, including another person's or a family item.
-
-### 158. Household invite: the link works as the invite code (user, 2026-12-09: option "link works as code")
-- Problem: invitee adds the app to the Home Screen first; the installed app has lost the link and Create account asks for the register key.
-- The invite share message says: add to Home Screen, open the app, tap "I have an invite", paste this link. Every invite-code box (setup wizard code step, Create account's invite field, account sheet "I have an invite code") accepts a pasted household link (fix: the setup box had `maxlength: 80`, too short for the link; "Paste from clipboard" must recognise the link) and then never asks for the register key. Safari's install screen gets a "Copy invite" button. Encryption checks unchanged.
-
-### 159. Account page: one Sync now button (user, 2026-12-09)
-- Settings › Account page: remove all the sync items; one **Sync now** button at the bottom (just above Sign out / Delete account) with the **last synced** time under it. Remove the line above the profile row completely and show the username in the profile row.
+### 164. Owner-made password reset link (user, 2026-12-09: option "Owner makes a reset link")
+- On a household person's page, an owner taps **Make a password reset link**. The owner's device unwraps that person's data key (owners already hold it) and seals it under a one-time secret that exists only in the link (`#reset=…`); the server stores the sealed key + a hash of a token derived from the secret, never the secret. The link works once, expires after 24 h, and using it sets a new password (new authKey + wrappedPw) and signs out the person's other devices (like recovery). Owners can reset other owners the same way; members can't make links. The person is told (push/next sign-in) that a reset link was made for them.
+- New server route(s) + migration; data-safety → opus design (SYNC.md section first) + opus QA. Every household key call sends `keyAuth` (SYNC.md #14).
 
 ## Done
 
-### Release 1.43.0 – Done – #149 stage 4b (Watch, notifications, Nudge; server 1.11.0)
-- See #149 › Build split 4b; SYNC.md › Stage 4b as built. Notes only; TOUR_KEEP unchanged.
+### Release 1.44.0 – Done – #152–#159 (2026-12-09; tests t104 + updated t37 t39 t58 t59 t62 t92 t98 t101 t103)
+Release notes list all items; tour pages for #152+#153 (missWarn), #155 (hhMissed), #156 (hhNudge), #157 (hhDone); **TOUR_KEEP = []**.
+- **#152 / #153 Missed-habit warnings.** `habitMissWarning` / `missedWeeksRun` in `js/logic.js`. Daily: 1 missed day = amber "Missed yesterday" (`.miss-note`; not shown for a habit created yesterday), 2+ days = red, bolder "Missed N days" with an accent ring (`.miss-warn`). Weekly: last week's goal missed = amber "Missed last week's goal"; 2+ weeks in a row = red "Missed goal N weeks in a row"; meeting this week's goal clears it; weeks that began before the habit existed don't count; archived / no-goal habits never warn. Today only (the Habits tab shows no warning).
+- **#154 Late tasks live only on the day finished.** `occursOn`: a one-off with `done` + `doneOn` occurs only on `doneOn`; `tasksOn` hides a repeating occurrence on day d when a `lateOf: { id, date: d }` copy exists. Undo / un-check restores the display. The server's `recur.js` is unchanged (a done task never fires a reminder anyway).
+- **#155 Household tab Missed section.** `dayRows` returns `missed`; collapsible "Missed · N" at the bottom (collapsed by default, shares Today's `ctx.ui.mcOpen` reset), dimmed rows with avatar, name and a "Missed" pill.
+- **#156 Nudge names the item.** "<owner> nudged you to <item>"; `url` is inside the encrypted payload (`{title, body, url}`); `sw.js` `decryptHousehold` uses it only when it is a relative `#open/…` hash. Link forms (js/watch.js): `#open/<kind>/<pid>/<id>/<date>` (own item), `#open/hh/<aid>/<pid>/<kind>/<id>/<date>` (another account's item), `#open/hhf/<id>/<date>` (family item); `<date>` may be `today`.
+- **#157 Done / past-due notifications.** "<item> completed by <member>"; tap → `openHhLink` (js/householdTab.js, called from app.js `openDeepLink`): an owner opens the person's day (like "Open <person>'s day") and the View-task / habit sheet; a family item opens a read-only details card (owners get Edit). Past-due watch notifications carry the same link (`…/today`).
+- **#158 Invite link works as the code.** `HH.inviteFromText` finds a `#hh=` link inside pasted text; setup wizard box no longer `maxlength: 80` and "Paste from clipboard" recognises the link; Create account's invite box accepts it (peek, then the household path, no register key); Safari install screen "Copy invite" + hint; the share text and sheet say how to use it.
+- **#159 Account page.** Nothing above the profile row; the username (`#acct-handle`) is in it; the "Synced" badge is gone; **scope change (user, 2026-12-09): no Sync now button and no "last synced" anywhere on the page while sync works.** Only when sync is NOT working (`S.syncTrouble()`: error, offline, paused, signed out, locked, update the app) a warning block above Sign out shows the status (error/offline: a "Try again" retry button); the same warning shows on Settings home's account card and in the profile menu.
+- **#160 Bodyweight word on the workout board.** The WEIGHT cell's `b.aw-bodyword` was overridden by `.aw-cell.aw-w b` (52px); now 18px, centred, no overflow (t104 checks it).
 - **Standing decision (#151):** one profile per account; the account is the profile (also in CLAUDE.md).
