@@ -136,7 +136,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + 80, y }] });
       for (let i = 1; i <= 4; i++) { await p.waitForTimeout(20); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 80 - i * 40, y }] }); }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
-      assert((await p.textContent('.page-title')).includes('15') && !(await menuOpen(p)), 'T14 swipe-to-change-day still works');
+      assert((await p.textContent('.page-title')).includes('14') && !(await menuOpen(p)), 'T14 swiping no longer changes the day (#169)');
     }
     await ctx.close();
   }

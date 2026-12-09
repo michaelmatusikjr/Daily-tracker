@@ -19,7 +19,7 @@ import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
-import { pushCoversReminders, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, hideTextOn, setHideText, afterDataRemoved } from '../push.js';
+import { pushCoversReminders, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, afterDataRemoved } from '../push.js';
 import { accountSection, profilesSection, accountSignInPage, accountDevicesPage } from '../account.js';
 import { friendsBlock } from '../friends.js';
 import { inviteRow } from '../invites.js';
@@ -453,7 +453,7 @@ function reminderHowItWorks() {
   return h('div.set-row', h('div.set-text', h('span.set-label', 'How reminders work', infoBtn('How reminders work', [
     'While the app is open or was used recently, reminders come from your phone itself. Phones can’t promise that when the app is fully closed.',
     'To get reminders even with the app closed, a small server sends them as push notifications. It needs an account on a server (from an invite) and the “Remind me even when the app is closed” switch.',
-    'The server can’t read your reminder text: it is encrypted on your phone first. “Hide reminder text” hides it on the lock screen as well.',
+    'The server can’t read your reminder text: it is encrypted on your phone first.',
   ]))));
 }
 
@@ -524,10 +524,6 @@ function pushRows() {
       ctx.rerender();
     })));
     rows.push(h(`p.set-desc.pad.push-status.${ps.kind}`, { role: 'status', 'aria-live': 'polite' }, ps.text));
-    if (on) {
-      rows.push(row('Hide reminder text', 'Notifications say “You have a reminder – tap to open” – no task or habit names are sent to your server or shown on the lock screen.',
-        toggle(hideTextOn(), 'Hide reminder text', (v) => { setHideText(v); ctx.rerender(); })));
-    }
   }
   return rows;
 }

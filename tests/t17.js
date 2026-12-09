@@ -168,19 +168,14 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   assert(pushed.filter((x) => x.payload.body.startsWith('A – ')).length === 36, 'D5 daily rule keeps firing 35 days later with no new PUT');
   void later;
 
-  // ===== Hide text =====
-  await go(p, '#settings/all');
-  await p.click('[aria-label="Hide reminder text"]'); await p.waitForTimeout(1200);
-  r = await rules();
-  assert(r.length && r.every((x) => x.def.title === 'Daily Tracker' && x.def.body === 'You have a reminder – tap to open' && /^\.\/#open\/task\/p\/[^/]+\/\{date\}$/.test(x.def.url)), 'H1 hide text: generic text, same deep link, no names reach the server');
-  await p.click('[aria-label="Hide reminder text"]'); await p.waitForTimeout(1200);
-  assert((await rules()).some((x) => x.def.body.startsWith('Dentist – ')), 'H2 hide text off again');
-
   // ===== Offline queue =====
   await ctx.setOffline(true);
   await p.evaluate(async ([k, tm]) => { const A = await import('./js/actions.js'); A.saveTask({ title: 'Offline task', date: k, time: tm, reminder: 0 }); }, [soonKey, hm(soon)]);
   await p.waitForTimeout(2600);
-  await go(p, '#settings/all');
+  // #169: a problem younger than 5 minutes keeps the server copy; age it past the grace period
+  assert(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders()), 'O0 within the 5-minute grace the server copy still counts');
+  await p.evaluate(() => { const k = 'dailyTracker:push'; const s = JSON.parse(localStorage.getItem(k)); s.problemSince = Date.now() - 6 * 60000; localStorage.setItem(k, JSON.stringify(s)); }); 
+  await go(p, '#today'); await go(p, '#settings/all');
   assert((await p.textContent('.push-status')).startsWith('Waiting to sync (offline)'), 'O1 status: Waiting to sync (offline)');
   assert(!(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O2 local timers take over while unsynced');
   await ctx.setOffline(false); await p.waitForTimeout(1500);
@@ -191,6 +186,7 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   await p.route(PUSH + '/api/schedule', (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue()));
   await p.evaluate(async ([k, tm]) => { const A = await import('./js/actions.js'); A.saveTask({ title: 'Retry task', date: k, time: tm, reminder: 0 }); }, [soonKey, hm(soon)]);
   await p.waitForTimeout(2600);
+  await p.evaluate(() => { const k = 'dailyTracker:push'; const s = JSON.parse(localStorage.getItem(k)); s.problemSince = Date.now() - 6 * 60000; localStorage.setItem(k, JSON.stringify(s)); }); await go(p, '#today'); await go(p, '#settings/all');
   assert((await p.textContent('.push-status')).includes('Couldn’t sync: Your server had a problem'), 'R1 error status in plain words');
   fail = false;
   await p.waitForTimeout(5500);

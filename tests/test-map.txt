@@ -9,7 +9,7 @@ IGNORE: *.md docs/* .gitignore tests/run-all.sh tests/affected.sh tests/test-map
 VERSION: t58 t62
 js/whatsNew.js: t58 t62
 # Reminders / push (also run `cd server && npm test` when js/logic.js or recurrence changes)
-js/push.js js/pushKey.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66
+js/push.js js/pushKey.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66 t108 t17
 # Core data and rules
 js/actions.js: t3 t10 t12 t14 t16 t18 t20 t21 t25 t26 t27 t28 t34 t35 t37 t39 t45 t51 t53 t54 t59 t65 t67 t69 t77
 js/logic.js: t3 t20 t28 t37 t44 t53 t54 t59 t65 t66 t69 t77
@@ -25,14 +25,14 @@ js/keyboard.js js/noZoom.js: t27 t54
 # Bible plans
 js/bibleLogic.js js/biblePlan.js js/biblePlans.js: biblePlans bibleLogic t65 t69
 # Workouts
-js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell
+js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell t108
 # Journal, sleep, stats
 js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66
 js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t20 t21 t31 t34 t51 t66 t69
 # Weather
 js/weather.js js/weatherUi.js: t32 t33 t35
 # Views
-js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65
+js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69
 js/views/completed.js: t25 t44 t59
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92

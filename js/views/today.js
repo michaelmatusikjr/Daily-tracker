@@ -1,4 +1,4 @@
-import { h, iconBtn, onSwipe, makeSortable, emptyState, sectionHead, toast, isSheetOpen } from '../ui.js';
+import { h, iconBtn, makeSortable, emptyState, sectionHead, toast, isSheetOpen } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState, getActiveProfile } from '../store.js';
 import { appHeader } from '../header.js';
@@ -184,7 +184,6 @@ export function renderToday() {
     h('span.ws-num', String(fromKey(d).getDate())),
     h('span.ws-bar', { style: { '--p': p.total ? p.pct : 0 }, 'data-empty': p.total ? null : '' })));
   }
-  onSwipe(strip, { left: () => ctx.setDate(addDays(k, 7)), right: () => ctx.setDate(addDays(k, -7)) });
 
   // ---- Pull-down month calendar (v1.18): the strip opens into the full month; scrolling or tapping a day closes it ----
   const calPanel = h('div.cal-panel', { id: 'cal-panel' });
@@ -248,7 +247,6 @@ export function renderToday() {
   if (sw) root.append(h('div.hh-switch-wrap', sw));
   if (currentTab() === 'household') {
     root.append(householdView(k));
-    onSwipe(root, { left: () => ctx.setDate(addDays(k, 1)), right: () => ctx.setDate(addDays(k, -1)) });
     return root;
   }
   const tip = settingsTip();
@@ -375,7 +373,6 @@ export function renderToday() {
   const jc = journalEntryCard(k);
   if (jc) root.append(jc);
 
-  onSwipe(root, { left: () => ctx.setDate(addDays(k, 1)), right: () => ctx.setDate(addDays(k, -1)) });
   return root;
 }
 

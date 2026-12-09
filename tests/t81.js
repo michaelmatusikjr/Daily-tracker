@@ -431,6 +431,18 @@ const days = (n) => { const d = new Date(2026, 10, 17 - n); return `${d.getFullY
 const sq = Array.from({ length: 70 }, (_, i) => wo('s' + i, days(i * 2), 'sq', [{ weight: 100 + (69 - i), sets: 3, reps: 5 }]));
 const runs = [wo('r1', '2026-11-16', 'run', [], { distance: 3, time: 1500 }), wo('r2', '2026-10-02', 'run', [], { distance: 5, time: 2400 }), wo('r3', '2026-01-05', 'run', [], { distance: 2, time: 900 })];
 const all = [...sq, ...runs];
+/** Swipe a workout card left past the delete threshold (#169). */
+const swipeDel = async (p, sel) => {
+  await p.evaluate((sel) => {
+    const el = document.querySelector(sel), r = el.getBoundingClientRect();
+    const x0 = r.right - 20, y0 = r.top + r.height / 2;
+    const mk = (x, y) => new Touch({ identifier: 9, target: el, clientX: x, clientY: y });
+    const fire = (t, x, y, l = true) => el.dispatchEvent(new TouchEvent(t, { bubbles: true, cancelable: true, touches: l ? [mk(x, y)] : [], changedTouches: [mk(x, y)] }));
+    fire('touchstart', x0, y0); for (let i = 1; i <= 5; i++) fire('touchmove', x0 - 60 * i, y0); fire('touchend', x0 - 300, y0, false);
+  }, sel);
+  await p.waitForTimeout(400);
+};
+
 const txt = (p, sel) => p.textContent(sel).then((t) => t.replace(/\s+/g, ' ').trim());
 const rows = (p) => p.locator('.wo-history-list .wo-entry').count();
 
@@ -500,7 +512,7 @@ await (async () => {
     assert(await p.locator('.wo-history-list').count() === 0 && /No workouts in this range/.test(await txt(p, '.wo-history-panel')) && await txt(p, '.wo-count') === '0 workouts in range', 'E3 an empty range shows the empty state');
     // after a re-render (a delete elsewhere) the filters are kept
     await p.click('.wo-range[data-range="all"]'); await p.waitForTimeout(300);
-    await p.click('.wo-history-list .wo-entry >> nth=0 >> .wo-del'); await p.waitForTimeout(500);
+    await swipeDel(p, '.wo-history-list .wo-entry'); await p.waitForTimeout(500);
     assert(await rows(p) === 2 && await txt(p, '.wo-count') === '2 workouts', 'E4 deleting (with Undo) re-renders with the same filter: ' + await rows(p));
     await p.click('.wo-switch button:has-text("Exercises")'); await p.waitForTimeout(400);
     assert(await p.locator('.ex-tile').count() >= 1 && await p.locator('.wo-history-list').count() === 0, 'E5 back to Exercises: the tiles');

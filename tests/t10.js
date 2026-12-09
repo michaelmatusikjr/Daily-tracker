@@ -36,6 +36,18 @@ async function open(browser, { legacy = null, width = 390, init = null, perms = 
   return { ctx, p };
 }
 const idx = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')));
+/** Swipe a workout card left past the delete threshold (#169). */
+const swipeDel = async (p, sel) => {
+  await p.evaluate((sel) => {
+    const el = document.querySelector(sel), r = el.getBoundingClientRect();
+    const x0 = r.right - 20, y0 = r.top + r.height / 2;
+    const mk = (x, y) => new Touch({ identifier: 9, target: el, clientX: x, clientY: y });
+    const fire = (t, x, y, l = true) => el.dispatchEvent(new TouchEvent(t, { bubbles: true, cancelable: true, touches: l ? [mk(x, y)] : [], changedTouches: [mk(x, y)] }));
+    fire('touchstart', x0, y0); for (let i = 1; i <= 5; i++) fire('touchmove', x0 - 60 * i, y0); fire('touchend', x0 - 300, y0, false);
+  }, sel);
+  await p.waitForTimeout(400);
+};
+
 const stored = (p) => p.evaluate(() => { const i = JSON.parse(localStorage.getItem('dailyTracker:profiles')); return JSON.parse(localStorage.getItem('dailyTracker:data:' + i.activeId)); });
 const S = (p, fn) => p.evaluate(fn);
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(250));
@@ -234,7 +246,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const sqId0 = (await stored(p)).exercises.find((e) => e.name === 'Squats').id;
     await go(p, '#exercise/' + sqId0);
     assert(await p.locator('.wo-entry .pr-badge.current').count() === 1, 'W2 🏆 badge on the record entry');
-    await p.click('.wo-entry:has(.pr-badge.current) .wo-del'); await p.waitForTimeout(200);
+    await swipeDel(p, '.wo-entry:has(.pr-badge.current)'); await p.waitForTimeout(200);
     assert(await p.locator('.pr-badge').count() === 0, 'W2 records recompute after delete');
     await p.click('#toasts .toast-action'); await p.waitForTimeout(200);
     assert(await p.locator('.pr-badge.current').count() === 1, 'W2 Undo restores the record');
@@ -293,7 +305,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await logWorkout(p, { name: 'Walk', time: '20' });
     assert(JSON.stringify(await hv('2026-11-12')) === '[1,true]', 'L1 logging checks the habit (auto)');
     await go(p, '#exercise/' + (await stored(p)).exercises.find((e) => e.name === 'Walk').id);
-    await p.click('.wo-entry .wo-del >> nth=0'); await p.waitForTimeout(200);
+    await swipeDel(p, '.wo-entry'); await p.waitForTimeout(200);
     // other workouts still exist today (Walk 45, Plank) → still checked
     assert(JSON.stringify(await hv('2026-11-12')) === '[1,true]', 'L2 still checked while another workout remains that day');
     await p.click('#toasts .toast-action'); await p.waitForTimeout(200);

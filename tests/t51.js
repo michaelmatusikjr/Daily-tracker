@@ -63,7 +63,7 @@ await (async () => {
     assert((await p.locator('.swipe-under').count()) === 0 && !(await p.locator(t4).evaluate((e) => e.style.transform)), 'E1 vertical movement does not swipe the row');
     // a swipe starting elsewhere still changes the day
     await swipe(p, '.section-title', -120, { startX: 0.1 });
-    assert(/Nov 19/.test(await dateOf(p)), 'F1 swiping elsewhere still changes the day: ' + await dateOf(p));
+    assert(/Nov 18/.test(await dateOf(p)), 'F1 swiping elsewhere no longer changes the day (#169): ' + await dateOf(p));
     await ctx.close();
   }
   {
@@ -94,7 +94,7 @@ await (async () => {
     await p.locator('#toasts .toast-action').click(); await p.waitForTimeout(300);
     assert((await stored(p)).tasks.some((t) => t.id === 't2'), 'H4 Undo restores it');
     await swipe(p, '.task[data-id="t3"] .task-main', -120, { startX: 0.5 });
-    assert(/Nov 19/.test(await dateOf(p)), 'H5 a side set to Off: the swipe changes the day instead');
+    assert(/Nov 18/.test(await dateOf(p)), 'H5 a side set to Off: the swipe does nothing (no day swipe since #169)');
     await go(p, '#settings/all');
     const sel = p.locator('select[data-side="left"][data-pos="outer"]');
     assert((await sel.inputValue()) === 'off' && (await p.locator('select.swipe-select').count()) === 4, 'I1 Settings shows four swipe selects');
