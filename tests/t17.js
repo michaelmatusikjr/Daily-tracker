@@ -173,11 +173,11 @@ const toggleSel = '[aria-label="Remind me even when the app is closed"]';
   await p.evaluate(async ([k, tm]) => { const A = await import('./js/actions.js'); A.saveTask({ title: 'Offline task', date: k, time: tm, reminder: 0 }); }, [soonKey, hm(soon)]);
   await p.waitForTimeout(2600);
   // #169: a problem younger than 5 minutes keeps the server copy; age it past the grace period
-  assert(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders()), 'O0 within the 5-minute grace the server copy still counts');
+  assert(await p.evaluate(async () => (await import('./js/push.js')).pushCoversForNotes()) && !(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O0 within the 5-minute grace the notes stay quiet but local timers already run (F1)');
   await p.evaluate(() => { const k = 'dailyTracker:push'; const s = JSON.parse(localStorage.getItem(k)); s.problemSince = Date.now() - 6 * 60000; localStorage.setItem(k, JSON.stringify(s)); }); 
   await go(p, '#today'); await go(p, '#settings/all');
   assert((await p.textContent('.push-status')).startsWith('Waiting to sync (offline)'), 'O1 status: Waiting to sync (offline)');
-  assert(!(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O2 local timers take over while unsynced');
+  assert(!(await p.evaluate(async () => (await import('./js/push.js')).pushCoversForNotes())), 'O2 notes show while unsynced past the grace');
   await ctx.setOffline(false); await p.waitForTimeout(1500);
   assert((await rules()).some((x) => x.def.body.startsWith('Offline task – ')) && (await p.textContent('.push-status')).startsWith('On'), 'O3 synced when back online');
 

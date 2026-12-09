@@ -232,6 +232,20 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await syncAll(O.p, M.p, P.p);
   assert(await waitFor(async () => to(mid, c1).length >= 1 && to(pid_, c1).length >= 1, 20000), 'E6 two people assigned: each is told');
 
+  // F7: two items assigned to the same person in one go: ONE push listing both; a refused push tells the owner
+  const f7 = pushed.length;
+  await O.p.evaluate(() => { window.__tt = []; new MutationObserver(() => { const t = document.getElementById('toasts')?.textContent; if (t) window.__tt.push(t); }).observe(document.getElementById('toasts'), { childList: true, subtree: true, characterData: true }); });
+  const f7r = await H(O.p, `return await Promise.all([F.saveItem({ kind: 'task', data: { title: 'Batch A', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' }), F.saveItem({ kind: 'task', data: { title: 'Batch B', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' })]);`);
+  assert(await waitFor(async () => to(pid_, f7).length >= 1, 20000), 'E7 two items for one person → a push arrives (' + JSON.stringify(f7r) + ' / ' + await toastText(O.p) + ')');
+  await sleep(2500);
+  assert(to(pid_, f7).length === 1, 'E8 exactly ONE push for both items (' + to(pid_, f7).length + ')');
+  sh = await swPush(P.p, to(pid_, f7)[0].payload);
+  assert(sh[0] && sh[0].title === 'hhowner assigned you 2 tasks' && /Batch A/.test(sh[0].body) && /Batch B/.test(sh[0].body), 'E9 it lists both: ' + JSON.stringify(sh[0]));
+  await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Batch C', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' });`);
+  await sleep(4000);
+  await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Batch D', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' });`);
+  assert(await waitFor(async () => /Couldn’t notify .* \(too many notices this hour\)/.test(await toastText(O.p)), 20000), 'E10 the server refused (hourly limit): the owner sees a toast: ' + JSON.stringify(await O.p.evaluate(() => window.__tt)));
+
   // ===== #8 (b) reminders for Only / Everyone tasks =====
   const mRules = await M.p.evaluate(async () => (await import('./js/push.js')).buildRules().rules.filter((r) => r.id.startsWith('fam:')));
   const gr = mRules.find((r) => r.id === `fam:${items.garden}`);
@@ -276,6 +290,32 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await sleep(1500);
   const lateCat = [oid, mid, pid_].flatMap((aid) => to(aid, g1)).filter((x) => x.payload?.hh);
   assert(lateCat.length === 0, 'G7 an Anyone task someone completed before it was due: no push to anyone (and none repeated for the other)');
+
+  // F2: a follow choice decides the past-due push of an Anyone task
+  const pastFor = async (X) => (await H(X.p, `const a = await W.autoEntries('${TODAY}', {}); return a.filter((x) => x.kinds.includes('pastdue') && x.plain?.title === '⏰ Feed fish').length;`));
+  assert((await pastFor(O)) === 1 && (await pastFor(M)) === 1, 'I1 no follow choice: the owner and the assigned person get past due');
+  for (const [X, nm] of [[O, 'owner'], [M, 'assigned']]) {
+    await H(X.p, `W.followItem('${items.fish}', true, ['done']);`);
+    assert((await pastFor(X)) === 0, `I2 (${nm}) following with Done only: no past-due entry`);
+    await H(X.p, `W.followItem('${items.fish}', false);`);
+    assert((await pastFor(X)) === 0, `I3 (${nm}) following turned off: no past-due entry`);
+    await H(X.p, `W.followItem('${items.fish}', true, ['done', 'pastdue']);`);
+    assert((await pastFor(X)) === 1, `I4 (${nm}) following with Past due: the entry is back`);
+  }
+  // F4: a watch whose household item is gone is dropped; the list is still sent
+  await H(O.p, `S.setHhPref('watches', [...W.watchList(), { id: 'zzgone1', scope: 'item', ref: 'item/gone1', kr: 'hk:' + F.model().hid, src: { t: 'f', itemId: 'gone1' }, title: 'Gone', person: '', kinds: ['done', 'pastdue'], at: Date.now() }]);`);
+  const sres = await H(O.p, `return await W.sync({ force: true });`);
+  assert(sres !== 'incomplete' && !(await H(O.p, `return W.watchList().some((w) => w.id === 'zzgone1');`)), 'I5 the watch of a deleted household item is dropped, the list is not held back (' + sres + ')');
+  // F3: a link to an item that is not on this device yet waits for the sync; an unknown one says it could not load it
+  items.fresh = await mkItem(O, 'Fresh chore', [pid_], 'only');
+  await syncAll(O.p); // uploaded by O; P has not pulled it
+  assert(!(await H(P.p, `return !!F.itemById('${items.fresh}');`)), 'J1 P does not have the new item yet');
+  const op = await H(P.p, `const m = await import('./js/householdTab.js'); return await m.openHhLink(a);`, '#open/hhf/' + items.fresh + '/today');
+  assert(op === null && await waitFor(async () => /Fresh chore/.test(await text(P.p, '.task-view-sheet')), 12000), 'J2 a link opened before the item arrived pulls it and opens the card');
+  await closeSheets(P.p);
+  await H(P.p, `const m = await import('./js/householdTab.js'); return await m.openHhLink(a);`, '#open/hhf/nosuchitem/today');
+  const tt = await toastText(P.p);
+  assert(/Couldn’t load that item yet/.test(tt) && !/deleted/.test(tt), 'J3 an item that never arrives: "Couldn’t load that item yet", not "deleted": ' + tt);
 
   // ===== #9 the owner viewing another person\'s Today; the Household tab =====
   await go(O.p, '#today'); await showTab(O.p, 'Household');

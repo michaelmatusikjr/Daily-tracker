@@ -224,11 +224,11 @@ export async function setCountFor(e, aid, n) {
   if (!m || m.role !== 'owner' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
   e = entryById(e.id, e.date) || e; // the latest state
-  const was = e.doneBy.includes(aid);
-  if (was === (n > 0)) return true; // already in the wanted state
-  const v = n > 0 ? { n: Math.min(9999, Math.max(n, e.target)), at: Date.now(), by: m.me } : null;
+  const prevN = everyoneRecord(e, aid)?.n || 0;
+  if (n === prevN || (n <= 0 && prevN <= 0)) return true; // already in the wanted state
+  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: m.me } : null; // one tap adds one, like the person's own (F9)
   try { await HH.famWrite([{ space: 'done', k: famKey.everyDone(e.id, e.date, aid), v }]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n > 0 && !was && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, aid); } catch { /* never blocks a check-off */ } }
+  if (n >= e.target && prevN < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, aid); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }

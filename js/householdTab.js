@@ -282,8 +282,22 @@ export async function openHhLink(hash) {
   if (!m) { toast('Open that from the household once you’re signed in.', { force: true }); return null; }
   if (fam) {
     const id = parts[2];
-    const e = F.entryById(id, date) || (() => { const it = F.itemById(id); return it ? { ...it, done: false, n: 0, target: 1, doneBy: [], mine: false, date } : null; })();
-    if (!e) { toast('That item was deleted.', { force: true }); return null; }
+    const find = () => F.entryById(id, date) || (() => { const it = F.itemById(id); return it ? { ...it, done: false, n: 0, target: 1, doneBy: [], mine: false, date } : null; })();
+    let e = find();
+    if (!e) {
+      // Not on this device yet (a new item from a notification): pull and wait up to ~10 s before giving up (F3).
+      await new Promise((resolve) => {
+        let off = () => {};
+        const done = () => { clearTimeout(to); off(); resolve(); };
+        const to = setTimeout(done, 10000);
+        off = HH.onFamilyChange(() => { if (find()) done(); });
+        const pull = () => import('./sync.js').then((S) => S.syncNow()).then(() => { if (find()) done(); else if (Date.now() - t0 < 7500) setTimeout(pull, 2500); }).catch(() => {});
+        const t0 = Date.now();
+        pull();
+      });
+      e = find();
+    }
+    if (!e) { toast('Couldn’t load that item yet. Sync once and try again.', { force: true }); return null; }
     openFamilyDetails(e);
     return null;
   }

@@ -37,14 +37,18 @@ const wo = (id, date, lines) => ({ id, date, exerciseId: 'sq', lines, weightUnit
       const now = Date.now();
       const x = new Function('now', 'return ' + extra)(now);
       localStorage.setItem('dailyTracker:push', JSON.stringify({ on: true, deviceId: 'd', token: 't', lastOk: now - 10000, health: { reachable: true, db: true, vapidPublic: true, vapidPrivate: true, registerKey: true, at: now, lastCronAt: now, time: now }, ...x }));
-      return { covers: P.pushCoversReminders(), kind: P.pushStatus().kind };
+      return { strict: P.pushCoversReminders(), covers: P.pushCoversForNotes(), reach: P.reminderReach(), kind: P.pushStatus().kind };
     }, extra);
     let r = await cover('({ pending: false, error: null })');
     assert(r.covers, 'C0 baseline: the server copy covers reminders');
     r = await cover("({ pending: true, error: 'Reminder sync timed out', problemSince: now - 60000 })");
-    assert(r.covers && r.kind !== 'error', 'C1 a problem younger than 5 minutes: still covered, no error shown (' + r.kind + ')');
+    assert(r.covers && r.kind !== 'error', 'C1 a problem younger than 5 minutes: notes stay quiet, no error shown (' + r.kind + ')');
+    assert(r.strict === false, 'C1b F1: local timers take over at once while pending/failing (strict cover is false)');
+    assert(r.reach === null, 'C1c F1: the "only while open" note does not flash during a young problem');
+    r = await cover("({ pending: true, error: null, problemSince: undefined })");
+    assert(!r.covers && r.reach, 'C1d F1: pending with no problemSince counts as old');
     r = await cover("({ pending: true, error: 'Reminder sync timed out', problemSince: now - 6 * 60000 })");
-    assert(!r.covers && r.kind === 'error', 'C2 a problem older than 5 minutes: local timers back, error shown (' + r.kind + ')');
+    assert(!r.covers && r.kind === 'error', 'C2 a problem older than 5 minutes: notes + error shown (' + r.kind + ')');
     await ctx.close();
   }
   {

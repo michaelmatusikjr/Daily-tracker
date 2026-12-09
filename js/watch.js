@@ -27,6 +27,7 @@ import { todayKey, addDays, fmtTime, isValidKey } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
 import { setHouseholdKeys } from './pushKey.js';
 import { pushEnabled, accountToken } from './push.js';
+import { toast } from './ui.js';
 import './familyRemind.js'; // registers the household reminders with js/push.js and js/notify.js (#169)
 
 const I = () => S.hhInternals;
@@ -247,7 +248,9 @@ async function build() {
   const out = [];
   let incomplete = false; // keys or data this device lacks (yet): its list would be a partial copy, which must not replace the server's
   const today = todayKey();
+  const gone = new Set(); // watches of household items that no longer exist (the model is loaded): dropped from the list (F4)
   for (const w of watchList()) {
+    if (w.scope === 'item' && w.src?.t === 'f' && F.model() && !F.itemById(w.src.itemId)) { gone.add(w.id); continue; }
     const e = curEpoch(w.kr);
     const keys = e === null ? null : await ringKeys(w.kr, e);
     if (!keys) { incomplete = true; continue; } // no keys on this device (yet): not sent, kept in the list
@@ -285,6 +288,7 @@ async function build() {
       }
     }
   }
+  if (gone.size) { const kept = watchList().filter((w) => !gone.has(w.id)); S.setHhPref('watches', kept.length ? kept : null); emitChange(); }
   const auto = { incomplete: false, fmt: getState().settings?.timeFormat };
   out.push(...await autoEntries(today, auto));
   if (auto.incomplete) incomplete = true;
@@ -311,7 +315,7 @@ const joinNames = (names) => (names.length <= 1 ? names[0] || '' : `${names.slic
  *  - Everyone tasks: followers get Done only (the first completion would cancel a past-due push for all).
  * `incomplete` is set on the returned list when keys are missing.
  */
-async function autoEntries(today, state) {
+export async function autoEntries(today, state) {
   const m = F.model();
   const out = [];
   if (!m) return out;
@@ -330,13 +334,15 @@ async function autoEntries(today, state) {
     let wantDone = follows && fk.includes('done');
     let wantPast = follows && fk.includes('pastdue') && it.mode !== 'everyone' && !(only && assigned);
     if (it.mode === 'anyone') {
-      const gets = assigned ? pref?.on !== false : owner && (pref ? pref.on : Array.isArray(it.followers) ? it.followers.includes(me) : true);
+      // A follow choice wins: it must be on AND include Past due (F2); with none, the default applies.
+      const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
+      const gets = assigned ? (pref ? prefPast : true) : owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
       if (gets) wantPast = true;
     }
     if (!wantDone && !wantPast) continue;
     const e0 = curEpoch(kr);
     const keys = e0 === null ? null : await ringKeys(kr, e0);
-    if (!keys) { state.incomplete = true; continue; }
+    if (!keys) continue; // no keys for this one (yet): skip it alone, never hold back the whole list (F4)
     const id = `a${(await sha22('a:' + ref)).slice(0, 21)}`;
     const base = { id, keyring: kr, epoch: e0, tag: await tagOf(keys, ref), scope: 'item', parent: id };
     let ent = null;
@@ -484,9 +490,10 @@ export function linkOfSrc(src, date) {
 }
 
 /** Someone completed `ref` of keyring `kr` (`person`: the keyring is a person's account, so a watch on them matches too). `url`: where tapping opens (#157). */
-export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, name, title, url }) {
+export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, name, title, url, by }) {
   if (!available()) return;
-  const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: name ? `Completed by ${name}` : 'Completed' }; // iOS shows ~30 characters of the title (#170)
+  // `by`: an owner ticked it for `name` (F9): "<owner> checked off <task> for <person>".
+  const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: by && name ? `${by} checked off ${title || 'it'} for ${name}`.slice(0, 240) : name ? `Completed by ${name}` : 'Completed' }; // iOS shows ~30 characters of the title (#170)
   if (url) text.url = url;
   deliver({ keyring, ref, person: !!person, pkind: person || also ? (kind === 'habit' ? 'habit' : 'task') : null, also: also || null, alsoRef: alsoRef || null, date: todayKey(), text });
 }
@@ -519,7 +526,7 @@ F.onFamilyDone((e, forAid) => {
   if (!m) return;
   const only = e.mode === 'only';
   const aid = only ? e.who[0] : forAid || m.me; // forAid: an owner ticked an Everyone item for that person
-  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, kind: e.kind, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
+  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, kind: e.kind, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', by: aid !== m.me ? F.personOf(m.me)?.name || 'An owner' : null, title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
 });
 
 // ---------- nudge ----------
@@ -552,25 +559,41 @@ async function sendPush(aid, name, text) {
 
 // ---------- "<creator> assigned you <task>" (#169) ----------
 /**
- * Tell the people just assigned a household item ({ id, kind, title, who: [aid] }; owners only, called by js/family.js after the save).
- * Waits for one sync so the item is on their device when they tap it; tapping opens the item's details card. Uses the nudge route, so
- * its limits apply (3 an hour per person; a person who turned nudges off isn't reached). Never throws. → [{ aid, status }].
+ * Tell the people just assigned household items ({ id, title, who: [aid] } each; owners only, called by js/family.js after the save).
+ * One push per person listing everything they were just assigned (saves within a moment are batched): "<creator> assigned you
+ * <task>", or "<creator> assigned you 3 tasks" with the titles; tapping opens the (first) item's details card. Waits for one sync so
+ * the items are on their device when they tap. Uses the nudge route, so its limits apply (3 an hour per person; a person who turned
+ * nudges off isn't reached): the owner gets a toast then. Never throws. → [{ aid, status }].
  */
-export async function assignPush({ id, title, who }) {
+export async function assignPush(items) {
   const out = [];
-  if (!available() || !isOwner() || !who?.length) return out;
+  const list = (Array.isArray(items) ? items : [items]).filter((x) => x && x.who?.length);
+  if (!available() || !isOwner() || !list.length) return out;
   await S.syncNow().catch(() => false);
   const me = F.personOf(myAid())?.name || 'Someone';
-  for (const aid of who) {
-    if (aid === myAid()) continue;
+  const by = new Map(); // aid → [{ id, title }]
+  for (const it of list) for (const aid of it.who) { if (aid !== myAid()) (by.get(aid) || by.set(aid, []).get(aid)).push({ id: it.id, title: String(it.title || 'a task') }); }
+  for (const [aid, its] of by) {
+    const name = F.personOf(aid)?.name || '';
+    const text = its.length === 1
+      ? { title: `${me} assigned you`.slice(0, 160), body: its[0].title.slice(0, 240), url: familyItemLink(its[0].id, 'today') }
+      : { title: `${me} assigned you ${its.length} tasks`.slice(0, 160), body: its.map((x) => x.title).join(', ').slice(0, 240), url: familyItemLink(its[0].id, 'today') };
     try {
-      const r = await sendPush(aid, F.personOf(aid)?.name || '', { title: `${me} assigned you`.slice(0, 160), body: String(title || 'a task').slice(0, 240), url: familyItemLink(id, 'today') });
+      const r = await sendPush(aid, name, text);
       out.push({ aid, status: r.delivered ? 'sent' : 'quiet' });
-    } catch (e) { out.push({ aid, status: 'failed', message: e?.message || '' }); }
+    } catch (e) {
+      out.push({ aid, status: 'failed', message: e?.message || '' });
+      if ((e?.code === 'LIMIT' || e?.code === 'MUTED') && !document.querySelector('#toasts .toast-action')) toast(`Couldn’t notify ${name || 'them'} (${e.code === 'LIMIT' ? 'too many notices this hour' : 'they turned notices off'})`, { force: true });
+    }
   }
   return out;
 }
-F.onFamilyAssigned((a) => { assignPush(a).catch(() => {}); });
+let assignQueue = [], assignTimer = null;
+F.onFamilyAssigned((a) => {
+  assignQueue.push(a);
+  clearTimeout(assignTimer);
+  assignTimer = setTimeout(() => { const q = assignQueue; assignQueue = []; assignPush(q).catch(() => {}); }, 1500);
+});
 
 /**
  * Nudge several people (#162): people = [{ aid, name }], one nudge each (the usual limits and mute apply per person).

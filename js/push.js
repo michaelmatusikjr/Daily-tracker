@@ -42,7 +42,7 @@ function saveState(patch) {
   return s;
 }
 /** True when a sync problem has lasted longer than the grace period. */
-const problemOld = (s) => !!(s.pending || s.error) && !!s.problemSince && Date.now() - s.problemSince >= GRACE_MS;
+const problemOld = (s) => !!(s.pending || s.error) && (!s.problemSince || Date.now() - s.problemSince >= GRACE_MS);
 let graceTimer = null;
 function armGrace(s) {
   clearTimeout(graceTimer); graceTimer = null;
@@ -182,18 +182,26 @@ function plainError(e) {
 }
 
 /** True while the server holds an up-to-date schedule AND its timer is running: local timers then stay off. */
-export function pushCoversReminders() {
+export function pushCoversReminders() { return coversWith((s) => !s.pending && !s.error); }
+
+/**
+ * UI-only twin of pushCoversReminders(): a brief pending/error (a normal sync) still counts as covered for the
+ * notes/banners, so they don't flash; local timers still use the strict version (shared tags mean no doubles) (#169).
+ */
+export function pushCoversForNotes() { return coversWith((s) => !problemOld(s)); }
+
+function coversWith(problemFree) {
   // No permission, no notifications at all – so nothing is "covered".
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   const s = loadState();
   const h = s.health;
-  return !!(s.on && pushConfigured() && s.lastOk && Date.now() - s.lastOk < STALE_AFTER && !problemOld(s) && !s.overLimit
+  return !!(s.on && pushConfigured() && s.lastOk && Date.now() - s.lastOk < STALE_AFTER && problemFree(s) && !s.overLimit
     && h && Date.now() - h.at < HEALTH_MAX_AGE && !healthProblem(h));
 }
 
 /** The caveat shown when reminders will NOT arrive while the app is closed (null when they will). */
 export const OPEN_APP_ONLY = 'Reminders fire while the app is open or was recently used.';
-export const reminderReach = () => (pushCoversReminders() ? null : OPEN_APP_ONLY);
+export const reminderReach = () => (pushCoversForNotes() ? null : OPEN_APP_ONLY);
 
 /** Human status for Settings. { kind: 'on'|'pending'|'offline'|'error'|'off'|'ios'|'blocked'|'server', text, help? } */
 export function pushStatus() {

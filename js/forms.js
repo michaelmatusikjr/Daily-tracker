@@ -18,7 +18,7 @@ import { closeAllSheets } from './ui.js';
 import { dow, fmtTime, fmtDuration, relativeLabel, weekdayLabels, isValidKey, todayKey } from './dates.js';
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
-import { pushCoversReminders, onPushChange } from './push.js';
+import { pushCoversForNotes, onPushChange } from './push.js';
 import { getActiveProfile } from './store.js';
 import { addPhoto, fileUrl, deleteFiles, assignFiles, MAX_PER_TASK } from './attachments.js';
 import { photoStatus as syncedPhotoStatus } from './fileSync.js';
@@ -41,7 +41,7 @@ function reminderNotice(hasReminder) {
       // 'default'/'off' are fixed automatically when the reminder is chosen or saved.
       el.className = 'reminder-note ok';
       // Only say something when reminders WON'T arrive while the app is closed.
-      if (pushCoversReminders()) { el.replaceChildren(); el.hidden = true; return; }
+      if (pushCoversForNotes()) { el.replaceChildren(); el.hidden = true; return; }
       el.replaceChildren(icon('bell', { size: 15 }), h('span', 'You’ll get a notification while Daily Tracker is open or was recently used.'));
       return;
     }
