@@ -125,7 +125,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(200); // intro → "Me" (empty name)
     await p.evaluate(async () => (await import('./js/store.js')).updateProfile((await import('./js/store.js')).getActiveProfile().id, { name: 'Sam' }));
     const tabs = await p.$$eval('.nav-item', (e) => e.filter((x) => x.offsetParent !== null).map((x) => x.querySelector('.nav-label').textContent));
-    assert(JSON.stringify(tabs) === '["Today","Habits","Workouts","Stats","Journal"]', 'N tabs: Today, Habits, Workouts, Stats, Journal');
+    assert(JSON.stringify(tabs) === '["Today","Workouts","Stats","Journal"]', 'N tabs: Today, Workouts, Stats, Journal (2.1.0: no Habits tab)');
     assert(await p.locator('.avatar-btn').count() === 1, 'N avatar on Today');
     await go(p, '#habits');
     assert(await p.locator('.avatar-btn').count() === 1, 'N avatar on every tab (v1.14 fixed header)');

@@ -5,10 +5,21 @@ import { activeHabits as allHabits, isNoGoal, streaks, completionRate, isWeekly,
 import { habitInsights, habitGrid } from '../statsLogic.js';
 import { todayKey, fmtDateShort } from '../dates.js';
 import { habitIcon, habitTitle } from '../habitIcon.js';
+import { habitsManagePanel } from './habits.js';
+
+/** A stats row that opens the habit's detail page when tapped (2.1.0, #172 item 13). */
+const rateRow = (hb, dataset, ...kids) => h('li.rate-row.rate-open', { style: { '--c': hb.color }, dataset, tabindex: '0', role: 'link', 'aria-label': `${hb.name}: open details`,
+  onclick: () => ctx.go('habit/' + hb.id), onkeydown: (e) => { if (e.key === 'Enter') ctx.go('habit/' + hb.id); } }, ...kids);
 
 const pctStr = (x) => (x === null || Number.isNaN(x) ? '—' : Math.round(x * 100) + '%');
 
 export function habitStatsPanel(st) {
+  const root = statsBody(st);
+  root.append(habitsManagePanel()); // 2.1.0: adding, ordering, archiving live here now (no Habits tab)
+  return root;
+}
+
+function statsBody(st) {
   const today = todayKey();
   const habits = allHabits(st).filter((hb) => !isNoGoal(hb)); // no-goal habits have no streak or rate
   const noGoal = allHabits(st).filter((hb) => isNoGoal(hb));
@@ -27,7 +38,7 @@ export function habitStatsPanel(st) {
     // Weekly habits: weeks hit / weeks counted (current week only once met).
     const wk = isWeekly(hb) ? { r: weeklyRate(st, hb, 30, today), a: weeklyRate(st, hb, null, today) } : null;
     const sub = wk ? `${wk.r.hit} of ${wk.r.counted} week${wk.r.counted === 1 ? '' : 's'} · all time ${wk.a.hit} of ${wk.a.counted}` : `All time ${pctStr(all)}`;
-    list.append(h('li.rate-row', { style: { '--c': hb.color } },
+    list.append(rateRow(hb, {},
       h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)),
       h('div.rate-main',
         h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', pctStr(r30))),
@@ -46,7 +57,7 @@ function noGoalCard(st, habits, today) {
   const list = h('ul.rate-list.nogoal-stats', { id: 'nogoal-stats' });
   for (const hb of habits) {
     const n = noGoalStats(st, hb, today);
-    list.append(h('li.rate-row', { style: { '--c': hb.color }, dataset: { habit: hb.id } },
+    list.append(rateRow(hb, { habit: hb.id },
       h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)),
       h('div.rate-main',
         h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', `${n.total} total`)),

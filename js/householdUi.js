@@ -414,6 +414,20 @@ export async function maybeShowGone() {
 }
 
 // ---------- profile menu: the Household section ----------
+/**
+ * #172.10: when the owner has other people to open, the account row at the top of the avatar menu is the tappable one for your own
+ * view (and carries the check while your own view is shown). null = nobody else, the row stays plain. `closeMenu()` closes the sheet.
+ */
+export function ownRowAction(closeMenu) {
+  if (!S.hasAccount()) return null;
+  const st = HH.status();
+  if (!st.household || st.household.role !== 'owner') return null;
+  if (!st.people.some((p) => !p.me && p.profiles[0])) return null;
+  const open = HH.getOpenProfile();
+  const me = st.people.find((p) => p.me);
+  return { current: !open, aid: me?.accountId || '', onclick: () => { closeMenu(); if (open) HH.closeProfile(); } };
+}
+
 /** `closeMenu()` closes the profile sheet. Returns [] when there is nothing to show. */
 export function profileMenuSection(closeMenu) {
   if (!S.hasAccount()) return [];
@@ -422,17 +436,7 @@ export function profileMenuSection(closeMenu) {
   const open = HH.getOpenProfile();
   const items = [];
   for (const p of sortPeople(st.people)) {
-    if (p.me) {
-      // #171.1: your own account is in the list too; tapping it goes back to yours (same as "Back to mine").
-      const mine = getActiveProfile();
-      items.push(h('li', h(`button.profile-item.hh-prof.hh-prof-me${open ? '' : '.active'}`, {
-        type: 'button', 'data-aid': p.accountId, 'aria-current': open ? null : 'true', 'aria-label': open ? 'Back to my day' : 'My day',
-        onclick: () => { closeMenu(); if (open) HH.closeProfile(); },
-      }, avatarEl({ name: shown(p), avatar: mine?.avatar }, 44),
-      h('span.profile-text', h('span.profile-name', shown(p)), h('span.device-only-label', 'You')),
-      !open ? icon('check', { size: 20, cls: 'profile-check' }) : null)));
-      continue;
-    }
+    if (p.me) continue; // your own account is the row above this heading (ownRowAction)
     const pr = p.profiles[0]; // an account has one profile: the person's day
     if (!pr) continue;
     const active = open && open.aid === p.accountId;
@@ -449,7 +453,7 @@ export function profileMenuSection(closeMenu) {
     h('span.profile-text', h('span.profile-name', shown(p)), h('span.device-only-label', 'Household')),
     active ? icon('check', { size: 20, cls: 'profile-check' }) : null)));
   }
-  if (items.length < 2) return [];
+  if (items.length < 1) return [];
   return [h('h3.menu-heading', 'Household'), h('ul.profile-list.hh-profile-list', { role: 'list' }, items)];
 }
 

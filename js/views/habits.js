@@ -1,6 +1,5 @@
 import { h, iconBtn, makeSortable, emptyState, sectionHead } from '../ui.js';
 import { icon } from '../icons.js';
-import { appHeader } from '../header.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { activeHabits, streaks, scheduleLabel, habitVal, habitTarget, isNoGoal } from '../logic.js';
@@ -19,19 +18,19 @@ const withMenu = (hb, li) => { attachMenu(li, () => habitMenu(hb.id), li.querySe
 /** Times logged over the 7 days ending today. */
 const weekTotal = (st, hb, today) => { let n = 0; for (let i = 0; i < 7; i++) n += habitVal(st, hb, addDays(today, -i)); return n; };
 
-export function renderHabits() {
+/**
+ * Stats > Habits > "Your habits" (2.1.0, #172 item 13: the Habits tab is gone): everything the tab did. Open a habit (details),
+ * today's tick, the long-press menu (archive, delete...), reorder the Anytime ones, add a habit or the examples, the Archived list with Restore.
+ */
+export function habitsManagePanel() {
   const st = getState();
   const today = todayKey();
   const habits = activeHabits(st);
   const archived = st.habits.filter((x) => x.archived);
-  const root = h('div.view.view-habits');
   const dayNames = weekdayLabels('short');
-
-  root.append(appHeader({
-    title: 'Habits',
-  }));
-  const body = h('div.tab-panel', { id: 'habits-tab-panel' });
-  root.append(body);
+  const body = h('section.habits-manage', { id: 'habits-manage', 'aria-label': 'Your habits' },
+    h('div.section-head', h('h2.section-title', 'Your habits'),
+      h('button.btn.small.secondary', { type: 'button', id: 'habit-new', 'aria-label': 'New habit', onclick: () => openHabitForm(null) }, icon('plus', { size: 16 }), 'New habit')));
 
   if (!habits.length) {
     body.append(h('section.card', emptyState('🌱', 'No habits yet',
@@ -106,5 +105,5 @@ export function renderHabits() {
     }
     body.append(sec);
   }
-  return root;
+  return body;
 }

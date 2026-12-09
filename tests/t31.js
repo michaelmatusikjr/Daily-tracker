@@ -125,7 +125,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
   {
     const { ctx, p, cdp } = await open(browser);
     const nav = await p.$$eval('#nav .nav-item', (a) => a.map((x) => x.textContent.trim() + ':' + getComputedStyle(x).display));
-    assert(nav.filter((x) => !x.endsWith('none')).map((x) => x.split(':')[0]).join(',') === 'Today,Habits,Workouts,Stats,Journal', 'C1 tab bar order: ' + nav.join(','));
+    assert(nav.filter((x) => !x.endsWith('none')).map((x) => x.split(':')[0]).join(',') === 'Today,Workouts,Stats,Journal', 'C1 tab bar order: ' + nav.join(','));
     assert(await p.locator('#nav a[href="#stats"]').count() === 1, 'C2 Stats is a tab (1.30.0)');
     await p.click('#nav a[href="#journal"]'); await p.waitForTimeout(350);
     assert((await p.textContent('h1.page-title')) === 'Journal', 'C3 Journal tab opens');
@@ -173,11 +173,11 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     const { ctx, p } = await open(browser);
     await go(p, '#habits');
     assert(await p.locator('.page-head .icon-btn[aria-label="New habit"]').count() === 0, 'D1 no "+" at the top of Habits');
-    assert(await p.locator('.fab').getAttribute('aria-label') === 'New habit', 'D2 bottom + stays');
-    assert(await p.locator('[role=tablist]').count() === 0, 'D3 Habits has no sub-tabs any more (1.30.0)');
+    assert(await p.locator('#habit-new').count() === 1, 'D2 (2.1.0) #habits opens Stats › Habits, which has a New habit button');
+    assert(await p.locator('#habits-manage [role=tablist]').count() === 0, 'D3 the habit list has no sub-tabs of its own');
     assert(await p.locator('.habit-card').count() === 2, 'D4 Active habits lists habits');
     await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(350);
-    assert(await p.locator('.habit-card').count() === 0 && /Floss/.test(await p.textContent('.rate-list')), 'D5 Stats › Habits shows habit stats');
+    assert(/Floss/.test(await p.textContent('.rate-list')), 'D5 Stats › Habits shows habit stats');
     assert(!/Daily completion|Best day of the week|This week|Your progress/.test(await p.textContent('.view-stats')), 'D6 general stats are gone');
     await go(p, '#calendar'); await go(p, '#stats');
     assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Habits', 'D7 section remembered while navigating');

@@ -96,7 +96,7 @@ async function openTaskFormWithTime(p) {
   }
   {
     const { ctx, p } = await open(browser, { init: notifStub('granted', 'granted'), data: base() });
-    await p.click('a[data-tab="habits"]'); await p.click('.fab'); await p.waitForTimeout(300);
+    await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(300); await p.click('#habit-new'); await p.waitForTimeout(300);
     await p.fill('.sheet .habit-name-row input', 'Stretch');
     await p.click('.sheet button:has-text("By a time")'); await p.waitForTimeout(200);
     await p.selectOption('.sheet .field:has-text("Warn me before") select', '15'); await p.waitForTimeout(300);

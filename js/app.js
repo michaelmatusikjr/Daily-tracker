@@ -8,7 +8,6 @@ import { icon } from './icons.js';
 import { applyTheme } from './theme.js';
 import { todayKey, monthStart, isValidKey } from './dates.js';
 import { renderToday, resetCalendar } from './views/today.js';
-import { renderHabits } from './views/habits.js';
 import { renderHabitDetail } from './views/habitDetail.js';
 import { renderStats } from './views/stats.js';
 import { renderJournal } from './views/journal.js';
@@ -54,7 +53,6 @@ import { finalTarget, getRetired } from './store.js';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: 'today' },
-  { id: 'habits', label: 'Habits', icon: 'habits' },
   { id: 'workouts', label: 'Workouts', icon: 'dumbbell' },
   { id: 'stats', label: 'Stats', icon: 'stats' },
   { id: 'journal', label: 'Journal', icon: 'book' },
@@ -62,13 +60,13 @@ const TABS = [
 ];
 // On phones Settings has no tab: it opens from the profile menu (avatar on Today) or #settings.
 // The wide-screen side nav also lists it.
-const TITLES = { completed: 'Completed', today: 'Today', habits: 'Habits', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', journal: 'Journal', settings: 'Settings' };
+const TITLES = { completed: 'Completed', today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', journal: 'Journal', settings: 'Settings' };
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 let lastRoute = null;
 let lastTabIdx = -1;
-const tabIdxOf = (name) => TABS.findIndex((t) => t.id === (name === 'habit' ? 'habits' : name === 'exercise' ? 'workouts' : name));
+const tabIdxOf = (name) => TABS.findIndex((t) => t.id === (name === 'habit' ? 'stats' : name === 'exercise' ? 'workouts' : name));
 let lastToday = todayKey();
 
 function parseRoute() {
@@ -76,6 +74,8 @@ function parseRoute() {
   const arg = rest.join('/');
   // The Calendar tab is gone: an old "#calendar" link opens Today with the month calendar pulled down.
   if (name === 'calendar') return { name: 'today', arg: null, legacyCalendar: true };
+  // 2.1.0: the Habits tab is gone; an old "#habits" link opens Stats › Habits (#172 item 13).
+  if (name === 'habits') return { name: 'stats', arg: null, legacyHabits: true };
   return { name: TITLES[name] ? name : 'today', arg: arg ? decodeURIComponent(arg) : null };
 }
 
@@ -214,7 +214,8 @@ function findByIdentity(id, sel) {
 
 function render() {
   if (location.hash.startsWith('#open/')) { openDeepLink(); return; }
-  let { name, arg, legacyCalendar } = parseRoute();
+  let { name, arg, legacyCalendar, legacyHabits } = parseRoute();
+  if (legacyHabits) { ctx.ui.statsSection = 'habits'; try { history.replaceState(null, '', '#stats'); } catch { /* ignore */ } }
   if (legacyCalendar) { ctx.ui.calOpen = true; ctx.ui.calMonth = monthStart(ctx.ui.date); try { history.replaceState(null, '', '#today'); } catch { /* ignore */ } }
   // "#today/2026-11-20" (from a reminder notification) opens that day, then the URL tidies up.
   if (name === 'today' && arg && /^\d{4}-\d{2}-\d{2}$/.test(arg)) {
@@ -237,7 +238,6 @@ function render() {
   const fid = !fk && !changedRoute && ae && ae !== document.body && ae !== main && main.contains(ae) ? focusIdentity(ae, FOCUSABLE) : null;
   let view;
   switch (name) {
-    case 'habits': view = renderHabits(); break;
     case 'habit': view = renderHabitDetail(arg); break;
     case 'stats': view = renderStats(); break;
     case 'journal': view = renderJournal(); break;
@@ -265,7 +265,7 @@ function render() {
   main.replaceChildren(view);
   trackHeaderHeight(view.querySelector('.app-head'));
   ctx.anim.clear();
-  const activeTab = name === 'habit' ? 'habits' : name === 'exercise' ? 'workouts' : name;
+  const activeTab = name === 'habit' ? 'stats' : name === 'exercise' ? 'workouts' : name;
   nav.querySelectorAll('.nav-item').forEach((a) => {
     if (a.dataset.tab === activeTab) {
       if (changedRoute && lastRoute !== null && a.getAttribute('aria-current') !== 'page') {
@@ -279,7 +279,7 @@ function render() {
   document.title = `${TITLES[name]} · Daily Tracker`;
   fab.hidden = name === 'settings' || name === 'stats';
   if (name !== 'today') { ctx.ui.calOpen = false; resetCalendar(); }
-  fab.setAttribute('aria-label', name === 'habits' || name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : name === 'journal' ? 'New journal entry' : 'Quick add');
+  fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : name === 'journal' ? 'New journal entry' : 'Quick add');
   if (changedRoute) {
     window.scrollTo(0, 0);
     if (lastRoute !== null) main.focus({ preventScroll: true });
@@ -364,7 +364,7 @@ function rollover() {
 const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick: () => {
   if (isSheetOpen()) return; // ignore double-taps while a sheet is open
   const { name } = parseRoute();
-  if (name === 'habits' || name === 'habit') openHabitForm(null);
+  if (name === 'habit') openHabitForm(null);
   else if (name === 'workouts') openStartOrLog();
   else if (name === 'exercise') openWorkoutForm(null, { exerciseId: parseRoute().arg });
   else if (name === 'journal') openJournalForm(todayKey());
