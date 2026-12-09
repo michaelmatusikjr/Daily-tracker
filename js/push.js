@@ -25,15 +25,31 @@ const HEALTH_MAX_AGE = 2 * 3600000; // a health result older than this no longer
 // Bump to make every device send its whole schedule again (encrypted) the next time it syncs, even when nothing changed (#67):
 // rules stored on the server before the reminder text was encrypted (1.18.0) have no readable text and fire a generic
 // "Reminder"; the server only fixes them when the device sends the schedule again.
-const RESEAL_VERSION = 1;
+const RESEAL_VERSION = 2; // 2: the Hide reminder text option was removed; devices that had it on now send the real text
 const SYNC_WAIT_MS = 20000, SYNC_TIMEOUT_MS = 60000;
+const GRACE_MS = 5 * 60000; // a sync problem (pending/error) younger than this still counts as "the server has my schedule" (#169)
 const STALE_AFTER = 36 * 3600000; // an upload older than this no longer counts as "the server has my schedule"
 
 // ---------- persisted state ----------
 function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } }
 function writeJSON(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage full: next sync retries */ } }
 const loadState = () => readJSON(STATE_KEY) || {};
-function saveState(patch) { const s = { ...loadState(), ...patch }; writeJSON(STATE_KEY, s); return s; }
+function saveState(patch) {
+  const s = { ...loadState(), ...patch };
+  // When the current problem (pending / error) began; cleared as soon as neither is set (#169).
+  if (s.pending || s.error) { if (!s.problemSince) s.problemSince = Date.now(); } else if (s.problemSince) delete s.problemSince;
+  writeJSON(STATE_KEY, s); armGrace(s);
+  return s;
+}
+/** True when a sync problem has lasted longer than the grace period. */
+const problemOld = (s) => !!(s.pending || s.error) && !!s.problemSince && Date.now() - s.problemSince >= GRACE_MS;
+let graceTimer = null;
+function armGrace(s) {
+  clearTimeout(graceTimer); graceTimer = null;
+  if (!(s.pending || s.error) || !s.problemSince) return;
+  const left = s.problemSince + GRACE_MS - Date.now();
+  if (left > 0) graceTimer = setTimeout(() => { graceTimer = null; reschedule(); changed(); }, left + 50); // grace over: local timers take over
+}
 
 const listeners = new Set();
 export function onPushChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
@@ -171,7 +187,7 @@ export function pushCoversReminders() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   const s = loadState();
   const h = s.health;
-  return !!(s.on && pushConfigured() && s.lastOk && Date.now() - s.lastOk < STALE_AFTER && !s.pending && !s.error && !s.overLimit
+  return !!(s.on && pushConfigured() && s.lastOk && Date.now() - s.lastOk < STALE_AFTER && !problemOld(s) && !s.overLimit
     && h && Date.now() - h.at < HEALTH_MAX_AGE && !healthProblem(h));
 }
 
@@ -186,8 +202,9 @@ export function pushStatus() {
   if (!pushSupported()) return { kind: 'unsupported', text: 'This browser can’t receive push notifications.' };
   if (!s.on) return { kind: 'off', text: 'When on, your server sends the reminders, so they arrive even when the app is closed. Things you complete on another device can’t reach the server until you open the app here.' };
   if (Notification.permission === 'denied') return { kind: 'blocked', text: `Notifications are blocked – closed-app reminders can’t appear. ${blockedHelp()}` };
-  if (s.pending && !navigator.onLine) return { kind: 'offline', text: 'Waiting to sync (offline). Your latest changes will be sent when you’re back online. Reminders come from this device meanwhile.' };
-  if (s.error) return { kind: 'error', text: `Couldn’t sync: ${s.error}. Retrying automatically; reminders come from this device meanwhile.` };
+  const old = problemOld(s);
+  if (s.pending && !navigator.onLine && old) return { kind: 'offline', text: 'Waiting to sync (offline). Your latest changes will be sent when you’re back online. Reminders come from this device meanwhile.' };
+  if (s.error && old) return { kind: 'error', text: `Couldn’t sync: ${s.error}. Retrying automatically; reminders come from this device meanwhile.` };
   if (s.lastOk && Date.now() - s.lastOk > STALE_AFTER) return { kind: 'error', text: `Your reminders haven’t reached the server since ${new Date(s.lastOk).toLocaleDateString([], { month: 'short', day: 'numeric' })}. Reminders come from this device meanwhile; trying again.` };
   const hp = healthProblem(s.health);
   if (hp) return { kind: 'server', text: `${hp} Reminders come from this device meanwhile (only while it’s open or recently used).` };
@@ -212,12 +229,8 @@ export async function checkHealth() {
   changed();
   return h;
 }
-export const hideTextOn = () => !!loadState().hideText;
-export function setHideText(on) { saveState({ hideText: !!on, hash: null }); changed(); scheduleSync(0); }
 
 // ---------- rules ----------
-export const HIDDEN_TITLE = 'Daily Tracker';
-export const HIDDEN_BODY = 'You have a reminder – tap to open';
 const safeId = (x) => String(x).replace(/[^\w:.-]/g, '_');
 const RECUR = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'interval']);
 const nearDates = (keys, from, to) => [...new Set(keys)].filter((k) => k >= from && k <= to).sort().slice(-400);
@@ -230,7 +243,7 @@ export const deepLink = (kind, profileId, id, date = '{date}') => `./#open/${kin
  * profile with notifications on. Times are local and already minus the reminder lead; a lead that
  * crosses midnight sets offsetDays (fire on an earlier day than the occurrence).
  */
-export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {}) {
+export function buildRules({ today = todayKey() } = {}) {
   const profiles = getProfiles();
   const multi = profiles.length > 1;
   const from = addDays(today, -1), to = addDays(today, NEAR_DAYS);
@@ -240,7 +253,7 @@ export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {})
     if (!st || !st.settings.notifications) continue;
     const fmt = st.settings.timeFormat;
     const pname = multi ? profile.name : '';
-    const text = (o) => { if (hideText) return { title: HIDDEN_TITLE, body: HIDDEN_BODY }; const r = reminderText({ ...o, profile: pname, fmt }); return { title: r.title.slice(0, 120), body: r.body.slice(0, 240) }; };
+    const text = (o) => { const r = reminderText({ ...o, profile: pname, fmt }); return { title: r.title.slice(0, 120), body: r.body.slice(0, 240) }; };
     for (const t of st.tasks) {
       if (t.archived) continue; // moved to the family
       // A timed task reminds `reminder` minutes before its start; an Anytime one at its reminderAt time of day.
@@ -268,7 +281,7 @@ export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {})
       for (let k = from; k <= to; k = addDays(k, 1)) if (d.done(st, k)) skip.push(k);
       rules.push({
         id: safeId(`${profile.id}:dr:${d.id}`).slice(0, 128), kind: 'task',
-        ...(hideText ? { title: HIDDEN_TITLE, body: HIDDEN_BODY } : { title: d.title.slice(0, 120), body: d.body.slice(0, 240) }),
+        title: d.title.slice(0, 120), body: d.body.slice(0, 240),
         url: deepLink('journal', profile.id, d.id), tag: `${profile.id}:dr:${d.id}:{date}`.slice(0, 128),
         time: d.time, offsetDays: 0, recur: { type: 'daily', start: from }, exceptions: [], skipDates: nearDates(skip, from, to),
       });
@@ -395,7 +408,7 @@ export async function enablePush() {
 export async function disablePush() {
   const s = loadState();
   clearTimeout(debounceTimer); clearTimeout(retryTimer);
-  writeJSON(STATE_KEY, { hideText: s.hideText || false, pendingDelete: s.deviceId ? { serverUrl: s.serverUrl, deviceId: s.deviceId, token: s.token } : null });
+  writeJSON(STATE_KEY, { pendingDelete: s.deviceId ? { serverUrl: s.serverUrl, deviceId: s.deviceId, token: s.token } : null });
   changed();
   reschedule(); // local timers take over again
   // Unsubscribe on this device first (no network), so no more pushes arrive here even if the server can't be reached below.
@@ -472,13 +485,17 @@ export async function syncNow({ keepalive = false, force = false } = {}) {
       return false;
     }
   })();
-  inflight = Promise.race([guarded, new Promise((r) => setTimeout(() => {
+  let guardTimer = null, settled = false;
+  const guard = new Promise((r) => { guardTimer = setTimeout(() => {
+    if (settled) return; // a late timeout never overwrites a newer result
     console.warn('Daily Tracker: reminder sync is taking too long; trying again');
     saveState({ pending: true, error: 'Reminder sync timed out' }); changed(); reschedule();
     clearTimeout(retryTimer); retryTimer = setTimeout(() => syncNow({ force: true }), BACKOFF[Math.min(attempt++, BACKOFF.length - 1)]);
     r(false);
-  }, SYNC_TIMEOUT_MS))]);
-  try { return await inflight; } finally { inflight = null; }
+  }, SYNC_TIMEOUT_MS); });
+  inflight = Promise.race([guarded, guard]);
+  const mine = inflight;
+  try { return await inflight; } finally { settled = true; clearTimeout(guardTimer); if (inflight === mine) inflight = null; }
 }
 
 async function syncCore({ keepalive, force }) {

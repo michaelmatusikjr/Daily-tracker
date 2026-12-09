@@ -1,6 +1,6 @@
 // Workouts tab (history by day + filter), exercise detail (records, totals, chart)
 // and exercise management.
-import { h, s, iconBtn, segmented, tabs, emptyState, openSheet, choose, confirmDialog, makeSortable } from '../ui.js';
+import { h, s, iconBtn, segmented, tabs, emptyState, openSheet, choose, confirmDialog, makeSortable, claimSwipe } from '../ui.js';
 import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState, update, getActiveProfile } from '../store.js';
@@ -47,20 +47,52 @@ export function setTimesText(w) {
   return parts.join(' · ') + ` · Total ${fmtClock(t.reduce((n, x) => n + x.s, 0))}`;
 }
 
-/** One workout entry row: tap to edit, trash to delete (with Undo). */
-function entryRow(w, st, records, { showName = true, latest = null } = {}) {
+/** Swipe a history card left to delete it (with Undo); a short swipe springs back. */
+function swipeToDelete(card, onDelete) {
+  let sx = null, sy = 0, dx = 0, mode = null;
+  const reset = () => { card.style.transition = 'transform .18s'; card.style.transform = ''; card.parentElement?.classList.remove('swiping'); };
+  card.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; mode = null; card.style.transition = 'none';
+  }, { passive: true });
+  card.addEventListener('touchmove', (e) => {
+    if (sx === null) return;
+    const mx = e.touches[0].clientX - sx, my = e.touches[0].clientY - sy;
+    if (!mode && (Math.abs(mx) > 8 || Math.abs(my) > 8)) mode = Math.abs(mx) > Math.abs(my) * 1.4 ? 'x' : 'y';
+    if (mode !== 'x') return;
+    claimSwipe();
+    dx = Math.min(0, mx);
+    card.parentElement.classList.add('swiping');
+    card.style.transform = `translateX(${dx}px)`;
+  }, { passive: true });
+  const end = () => {
+    if (sx === null) return;
+    const done = mode === 'x' && dx < -Math.min(110, card.offsetWidth * 0.4);
+    sx = null; mode = null;
+    if (done) { card.style.transition = 'transform .15s'; card.style.transform = 'translateX(-110%)'; setTimeout(onDelete, 120); } else reset();
+  };
+  card.addEventListener('touchend', end);
+  card.addEventListener('touchcancel', () => { sx = null; mode = null; reset(); });
+}
+
+/** One workout entry row: tap to edit, long-press for more. In History (`dayNum`) it has the day number beside it and swipes left to delete (with Undo). */
+function entryRow(w, st, records, { showName = true, latest = null, dayNum = false } = {}) {
   const ex = exerciseById(st, w.exerciseId);
   const summary = workoutSummary(w, ex, st.settings);
   const pop = ctx.anim.has('w-' + w.id);
-  const li = h(`li.wo-entry${pop ? '.pop' : ''}`, { dataset: { id: w.id } },
+  const card = h(`div.wo-entry${pop ? '.pop' : ''}`, { dataset: { id: w.id } },
     h('button.wo-main', { type: 'button', onclick: () => openWorkoutForm(w), 'aria-label': `Edit ${ex?.name || 'workout'}: ${summary}` },
       h('span.wo-icon', { 'aria-hidden': 'true' }, typeIcon(ex)),
       h('span.wo-text',
         h('span.wo-title', showName ? ex?.name || 'Workout' : dayLabel(w.date), prBadge(records.get(w.id), w.id, latest)),
         h('span.wo-summary', summary),
         setTimesText(w) ? h('span.wo-times', setTimesText(w)) : null,
-        w.note ? h('span.wo-note', w.note) : null)),
-    iconBtn('trash', `Delete ${ex?.name || 'workout'} on ${fmtDateShort(w.date)}`, () => deleteWorkout(w.id), 'wo-del'));
+        w.note ? h('span.wo-note', w.note) : null)));
+  const del = () => deleteWorkout(w.id);
+  const li = h('li.wo-hrow', { dataset: { id: w.id } },
+    dayNum ? h('span.wo-daynum', { 'aria-hidden': 'true' }, String(Number(w.date.slice(8, 10)))) : null,
+    h('div.wo-swipe', card, h('div.wo-delbg', { 'aria-hidden': 'true' }, icon('trash', { size: 20 }), 'Delete')));
+  swipeToDelete(card, del);
   attachMenu(li, () => workoutMenu(w.id), li.querySelector('.wo-main'));
   return li;
 }
@@ -288,7 +320,7 @@ function historyPanel(st, f) {
         list.append(h('section.wo-month-group', h('h3.wo-month', fmtMonthYear(w.date)), curUl));
       }
       const r = exOf.has(w.exerciseId) ? recOf(w.exerciseId) : { records: new Map(), latest: null };
-      curUl.append(entryRow(w, st, r.records, { showName: true, latest: r.latest }));
+      curUl.append(entryRow(w, st, r.records, { showName: true, latest: r.latest, dayNum: true }));
     }
     shown = Math.min(entries.length, shown + HISTORY_PAGE);
     sentinel.hidden = shown >= entries.length;

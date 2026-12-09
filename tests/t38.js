@@ -58,8 +58,6 @@ const occ = (p) => p.evaluate(async () => (await import('./js/notify.js')).remin
     assert(JSON.stringify(t('hw:h1')) === '["30 min left","Read Bible – complete by 12:00 PM"]', 'W5 habit warning: ' + t('hw:h1'));
     const o = Object.fromEntries((await occ(p)).map((x) => [x.key, x]));
     assert(o['t:t1:2026-11-18'].title === 'Now' && o['t:t1:2026-11-18'].body === 'Dentist – 6:00 PM' && o['t:t2:2026-11-18'].title === 'in 15 min' && o['t:t4:2026-11-18'].title === 'Today' && o['hw:h1:2026-11-18'].title === '30 min left' && o['hw:h1:2026-11-18'].body === 'Read Bible – complete by 12:00 PM', 'W6 local occurrences use the same wording');
-    const hr = await rules(p, true);
-    assert(hr.length === 5 && hr.every((r) => r.title === 'Daily Tracker' && r.body === 'You have a reminder – tap to open' && !/Dentist|Bible|Mick/.test(JSON.stringify(r))), 'W7 hide text: generic title/body, no names');
     // a local notification actually fires with the new text (push off → local timers)
     await p.clock.runFor(2 * 3600000 + 5000); await p.waitForTimeout(300);
     const n = await p.evaluate(() => window.__n);
@@ -76,8 +74,6 @@ const occ = (p) => p.evaluate(async () => (await import('./js/notify.js')).remin
     assert(by(':t:t1').title === 'Mick · Now' && by(':t:t1').body === 'Dentist – 18:00', 'W9 multi-profile prefix + 24h clock: ' + by(':t:t1').title + ' / ' + by(':t:t1').body);
     assert(by(':hw:h1').title === 'Mick · 30 min left' && by(':hw:h1').body === 'Read Bible – complete by 12:00', 'W10 habit 24h: ' + by(':hw:h1').body);
     assert(by(':t:s1').title === 'Sam · in 30 min' && by(':t:s1').body === 'Sam task – 9:00 AM', 'W11 other profile: ' + by(':t:s1').title);
-    const hr = await rules(p, true);
-    assert(hr.every((x) => x.title === 'Daily Tracker' && !/Mick|Sam/.test(JSON.stringify(x))), 'W12 hide text hides profile names too');
     await ctx.close();
   }
 

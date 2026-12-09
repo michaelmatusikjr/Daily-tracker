@@ -1002,8 +1002,13 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .wo-day-head { margin: 0 4px var(--s2); font-size: 14px; font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
 .wo-day-head b { color: var(--text); font-weight: 720; }
 .wo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.wo-hrow { display: flex; align-items: stretch; gap: var(--s3); }
+.wo-swipe { position: relative; flex: 1; min-width: 0; border-radius: 16px; overflow: hidden; }
+.wo-daynum { flex: none; width: 44px; align-self: stretch; display: flex; align-items: center; justify-content: center; margin-left: var(--s3); font-size: 30px; font-weight: 760; line-height: 1; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.wo-delbg { position: absolute; inset: 0; z-index: 0; display: none; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 20px; background: var(--danger, #d64545); color: #fff; font-weight: 700; border-radius: 16px; }
+.wo-swipe.swiping .wo-delbg { display: flex; }
 .wo-entry {
-  display: flex; align-items: center; gap: 2px; background: var(--surface); border-radius: 16px;
+  position: relative; z-index: 1; touch-action: pan-y; display: flex; align-items: center; gap: 2px; background: var(--surface); border-radius: 16px;
   box-shadow: var(--shadow-sm); border: 1px solid var(--card-border); padding: 4px 4px 4px 0;
 }
 .wo-entry.pop { animation: pop .45s var(--ease); }
@@ -1013,7 +1018,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .wo-title { font-weight: 650; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .wo-summary { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wo-note { font-size: 13px; color: var(--text-3); font-style: italic; overflow-wrap: anywhere; }
-.wo-del { color: var(--text-3); }
 .wo-times { font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* #147: Workouts tab History */
 .wo-switch { width: 100%; margin-bottom: var(--s3); }

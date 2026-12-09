@@ -88,10 +88,6 @@ await (async () => {
   assert(en.ok && s.on && s.lastOk && !s.error && !s.pending, 'A1 enabling with realistic data uploads without error (' + JSON.stringify(en) + ' ' + (s && s.error) + ')');
   assert(built.n >= 12 && rows.length === built.n && JSON.stringify(rows) === JSON.stringify([...built.ids].sort()), 'A2 the server stored every rule the app built (' + rows.length + ' of ' + built.n + ')');
   assert(built.ids.some((i) => i.includes(':hw:h3:8')) && !built.ids.some((i) => i.includes('h7')) && !built.ids.some((i) => i.includes('h6')), 'A3 per-instance rules present; no-goal and before-midnight habits send none');
-  // hidden text profile setting
-  const hid = await p.evaluate(async () => { const P = await import('./js/push.js'); P.setHideText(true); await new Promise((r) => setTimeout(r, 1500)); return JSON.parse(localStorage.getItem('dailyTracker:push')); });
-  assert(hid.hideText && !hid.error && hid.lastOk, 'A4 hidden-text schedule is accepted too (' + hid.error + ')');
-  await p.evaluate(async () => { (await import('./js/push.js')).setHideText(false); await new Promise((r) => setTimeout(r, 1500)); });
   // forced upload on open
   const lastSeen = (await db.prepare('SELECT last_seen FROM devices').first()).last_seen;
   await p.evaluate(async () => { const P = await import('./js/push.js'); await P.pushOnOpen(); });
@@ -107,7 +103,8 @@ await (async () => {
     let threw = false, res;
     try { res = await P.syncNow({ force: true }); } catch { threw = true; }
     crypto.subtle.encrypt = orig;
-    return { threw, res, state: JSON.parse(localStorage.getItem('dailyTracker:push')), status: P.pushStatus() };
+    const sk = 'dailyTracker:push', s0 = JSON.parse(localStorage.getItem(sk)); const young = P.pushStatus().kind; s0.problemSince = Date.now() - 6 * 60000; localStorage.setItem(sk, JSON.stringify(s0)); // #169: shown after the 5-minute grace
+    return { threw, res, young, state: JSON.parse(localStorage.getItem('dailyTracker:push')), status: P.pushStatus() };
   });
   assert(!r.threw && r.res === false && r.state.error && r.state.pending && r.status.kind === 'error', 'B1 a sealing failure is recorded (error + pending) and shown, not thrown (' + r.status.kind + ': ' + r.state.error + ')');
   assert(warns.some((w) => /reminder sync failed/.test(w)), 'B2 and warned about in the console');

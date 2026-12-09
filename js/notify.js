@@ -5,7 +5,7 @@ import { getProfiles, readProfileState } from './store.js';
 import { todayKey, addDays, dateAt, fmtTime, timeToMin, minToTime } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, isDueOn, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
 import { habitText } from './habitIcon.js';
-import { pushCoversReminders, deepLink, hideTextOn, HIDDEN_TITLE, HIDDEN_BODY } from './push.js';
+import { pushCoversReminders, deepLink } from './push.js';
 
 const FIRED_KEY = 'dailyTracker:fired';
 let timers = [];
@@ -110,8 +110,7 @@ export function reschedule() {
       if (!s2 || !s2.settings.notifications || !r.stillDue(s2) || loadFired()[fk]) return;
       markFired(fk);
       // Same tag and deep link as the pushed copy of this occurrence.
-      if (hideTextOn()) showNotification(HIDDEN_TITLE, HIDDEN_BODY, r.key, r.url);
-      else showNotification(r.title, r.body, r.key, r.url);
+      showNotification(r.title, r.body, r.key, r.url);
     }, Math.max(0, r.at - now)));
   }
 }

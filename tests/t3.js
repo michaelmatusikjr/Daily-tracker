@@ -188,9 +188,9 @@ await (async () => {
   // 4. swipes
   const title0 = await p.locator('.page-title').textContent();
   await swipe(p, '.week-strip', -120);
-  assert((await p.locator('.page-title').textContent()).includes('17'), '4 week strip swipe → next week');
+  assert((await p.locator('.page-title').textContent()).includes(title0.replace(/\D+/g, '')), '4 week strip swipe no longer changes the day (#169)');
   await swipe(p, '.view-today', 120);
-  assert((await p.locator('.page-title').textContent()).includes('16'), '4 day swipe on page');
+  assert((await p.locator('.page-title').textContent()).includes(title0.replace(/\D+/g, '')), '4 day swipe on page no longer changes the day (#169)');
   // 19. leave and return via Today tab resets the date
   await p.click('a[data-tab="habits"]'); await p.waitForTimeout(200);
   await p.click('a[data-tab="today"]'); await p.waitForTimeout(300);
