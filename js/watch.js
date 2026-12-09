@@ -556,7 +556,8 @@ async function sendPush(aid, name, text, route = '/api/household/nudge') {
     return { delivered: res.delivered || 0 };
   } catch (err) {
     if (err?.code === 'MUTED') throw new WatchError('MUTED', `${name || 'They'} turned nudges off.`);
-    if (err?.code === 'NUDGE_LIMIT' || err?.code === 'ASSIGN_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /today/.test(err.message) ? `${name || 'They'} ${name ? 'has' : 'have'} been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);
+    if (err?.code === 'ASSIGN_LIMIT') throw new WatchError('LIMIT', /today/.test(err.message || '') ? `${name || 'They'} already got a lot of assignment notices today.` : `Too many assignment notices to ${name || 'them'} this hour. Try again later.`);
+    if (err?.code === 'NUDGE_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /today/.test(err.message) ? `${name || 'They'} ${name ? 'has' : 'have'} been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);
     if (err?.code === 'EPOCH') throw new WatchError('EPOCH', 'The keys just changed. Sync once and try again.');
     if (err?.status === 0) throw new WatchError('OFFLINE', 'You’re offline.');
     throw new WatchError('FAILED', S.plainError(err));
@@ -591,7 +592,7 @@ export async function assignPush(items) {
   }
   if (failed && failed.e?.code !== 'OFFLINE' && !document.querySelector('#toasts .toast-action')) {
     const name = F.personOf(failed.aid)?.name || 'them';
-    toast(`Couldn’t notify ${name}${failed.e?.code === 'LIMIT' ? ' (too many notices this hour)' : ''}`, { force: true });
+    toast(`Couldn’t notify ${name}${failed.e?.code === 'LIMIT' ? (/today/.test(failed.e.message || '') ? ' (too many notices today)' : ' (too many notices this hour)') : ''}`, { force: true });
   }
   return out;
 }

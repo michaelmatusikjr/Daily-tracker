@@ -9,7 +9,7 @@
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
-import { getExternal, getActiveProfile, readProfileState, update, NLOG_CAP, NLOG_ID_RE, normNlogEntry } from './store.js';
+import { getExternal, getActiveProfile, readProfileState, update, NLOG_CAP, NLOG_ID_RE, NLOG_SLOTS, normNlogEntry } from './store.js';
 
 export const DB = 'dailyTracker-notifs', STORE = 'log';
 export const KEEP_MS = 7 * 86400000, DEDUPE_MS = 10 * 60000;
@@ -41,7 +41,25 @@ export function hashOf(url) {
   try { const u = new URL(url || './', location.href); return u.origin === location.origin && /^#(open\/[^\s]{1,400}|today)$/.test(u.hash) && !u.hash.includes('..') ? u.hash : ''; } catch { return ''; }
 }
 const newId = (at) => at.toString(36) + Math.random().toString(36).slice(2, 6).padEnd(4, '0');
-const same = (a, b) => a.title === b.title && a.body === b.body && a.tag === b.tag && Math.abs(a.at - b.at) < DEDUPE_MS;
+/** The same notification (also shown on two devices): within 10 minutes, the same tag, or the same title and body. */
+const same = (a, b) => Math.abs(a.at - b.at) < DEDUPE_MS && ((!!a.tag && a.tag === b.tag) || (a.title === b.title && a.body === b.body));
+/** Newest first, entries older than 7 days dropped, duplicates across devices counted once. */
+function tidy(list, now = Date.now()) {
+  const out = [];
+  for (const e of list.filter((x) => x.at >= now - KEEP_MS).sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))) if (!out.some((k) => same(k, e))) out.push(e);
+  return out;
+}
+/** This device's slot ids: a stable 5-character device id (localStorage; a new one after Erase) + a ring counter, so one device never uses more than NLOG_SLOTS keys. */
+function nextSlot() {
+  let dev = '', n = 0;
+  try {
+    dev = localStorage.getItem('dailyTracker:nlogDev') || '';
+    if (!/^[a-z0-9]{5}$/.test(dev)) { dev = Array.from({ length: 5 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join(''); localStorage.setItem('dailyTracker:nlogDev', dev); }
+    n = Number(localStorage.getItem('dailyTracker:nlogN')) || 0;
+    localStorage.setItem('dailyTracker:nlogN', String((n + 1) % NLOG_SLOTS));
+  } catch { dev = dev || 'nodev'; n = Math.floor(Math.random() * NLOG_SLOTS); }
+  return `${dev}${n % NLOG_SLOTS}`;
+}
 
 /** Add an entry to this device's inbox (the same tag, title and body within 10 minutes counts once), then move the inbox on. */
 export async function recordNotification({ title, body, url = '', tag = '', at = Date.now() }) {
@@ -59,29 +77,34 @@ export async function recordNotification({ title, body, url = '', tag = '', at =
  * Move the inbox into the profile's synced `nlog`, dropping entries older than 7 days and keeping the newest NLOG_CAP. Not while
  * another person's profile is open (their data is shown instead of ours; it runs again when ours is back). Never throws.
  */
-let flushing = null;
+let flushing = null, dirty = false;
 export function flushNotifications(now = Date.now()) {
-  if (flushing) return flushing;
+  if (flushing) { dirty = true; return flushing; } // L5: run once more after the running flush
   flushing = (async () => {
     try {
       if (getExternal()) return false;
-      const inbox = ((await tx('readonly', (s) => s.getAll())) || []).filter((e) => e && NLOG_ID_RE.test(String(e.id)));
+      const inbox = ((await tx('readonly', (s) => s.getAll())) || []).filter((e) => e && typeof e.id === 'string');
       const cur = getActiveProfile() && readProfileState(getActiveProfile().id);
       const stale = cur && Object.values(cur.nlog || {}).some((e) => e.at < now - KEEP_MS);
       if (!inbox.length && !stale) return false;
-      update((st) => {
+      let aborted = false;
+      const ok = update((st) => {
+        if (getExternal()) { aborted = true; return; } // M3: another person's profile came open meanwhile: nothing is written into it
         const log = st.nlog || (st.nlog = {});
         for (const e of inbox) {
           const rec = normNlogEntry(e);
-          if (!rec || rec.at < now - KEEP_MS || log[e.id] || Object.values(log).some((x) => same(x, rec))) continue;
-          log[e.id] = rec;
+          if (!rec || rec.at < now - KEEP_MS || Object.values(log).some((x) => same(x, rec))) continue;
+          log[nextSlot()] = rec; // overwrites the oldest slot of this device once the ring is full
         }
         const ids = Object.keys(log).sort((a, b) => log[b].at - log[a].at || (a < b ? -1 : 1));
         ids.forEach((id, i) => { if (log[id].at < now - KEEP_MS || i >= NLOG_CAP) delete log[id]; });
       });
-      if (inbox.length) await tx('readwrite', (s) => { inbox.forEach((e) => s.delete(e.id)); return null; });
-      return true;
-    } catch { return false; } finally { flushing = null; }
+      if (!aborted && ok && inbox.length) await tx('readwrite', (s) => { inbox.forEach((e) => s.delete(e.id)); return null; });
+      return !aborted && !!ok;
+    } catch { return false; } finally {
+      flushing = null;
+      if (dirty) { dirty = false; flushNotifications(); }
+    }
   })();
   return flushing;
 }
@@ -91,15 +114,15 @@ async function ownEntries() {
   const now = Date.now();
   const st = getActiveProfile() && readProfileState(getActiveProfile().id);
   const out = new Map(Object.entries(st?.nlog || {}));
-  try { for (const e of (await tx('readonly', (s) => s.getAll())) || []) { const r = normNlogEntry(e); if (r && NLOG_ID_RE.test(String(e.id)) && !out.has(e.id)) out.set(e.id, r); } } catch { /* ignore */ }
-  return [...out].map(([id, e]) => ({ id, ...e })).filter((e) => e.at >= now - KEEP_MS).sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+  try { for (const e of (await tx('readonly', (s) => s.getAll())) || []) { const r = normNlogEntry(e); if (r && !out.has('i:' + e.id)) out.set('i:' + e.id, r); } } catch { /* ignore */ }
+  return tidy([...out].map(([id, e]) => ({ id, ...e })), now);
 }
 /** Another person's history (owners): the `nlog` of their profile as this device holds it. */
 async function personEntries(aid) {
   const HH = await import('./household.js');
   const p = (await HH.tabProfiles()).find((x) => x.aid === aid);
   const now = Date.now();
-  return Object.entries(p?.data?.nlog || {}).map(([id, e]) => ({ id, ...e })).filter((e) => e.at >= now - KEEP_MS).sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+  return tidy(Object.entries(p?.data?.nlog || {}).map(([id, e]) => ({ id, ...e })), now);
 }
 /** Entries newest first (own, or of person `aid` for an owner). */
 export const listNotifications = (aid = null) => (aid ? personEntries(aid) : ownEntries());

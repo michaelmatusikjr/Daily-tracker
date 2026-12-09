@@ -248,7 +248,7 @@ async function logShown(title, body, url, tag) {
       const rec = { at: now, title: String(title || '').slice(0, 160), body: String(body || '').slice(0, 240), url: hash, tag: String(tag || '').slice(0, 128) };
       if (!rec.title && !rec.body) return;
       const all = (await run('readonly', (s) => s.getAll())) || [];
-      if (all.some((e) => e.title === rec.title && e.body === rec.body && e.tag === rec.tag && Math.abs(now - e.at) < 600000)) return;
+      if (all.some((e) => Math.abs(now - e.at) < 600000 && ((!!rec.tag && rec.tag === e.tag) || (e.title === rec.title && e.body === rec.body)))) return;
       const sorted = all.sort((a, b) => b.at - a.at);
       const drop = sorted.filter((e, i) => e.at < now - 7 * 86400000 || i >= 199);
       const id = now.toString(36) + Math.random().toString(36).slice(2, 6).padEnd(4, '0');
@@ -257,6 +257,9 @@ async function logShown(title, body, url, tag) {
     } finally { db.close(); }
   } catch { /* history is best effort */ }
 }
+
+/** The history is written AFTER the notification is shown, and waits at most about 1 s (a blocked database never delays or prevents a notification). */
+const logQuick = (title, body, url, tag) => Promise.race([logShown(title, body, url, tag), new Promise((r) => setTimeout(r, 1000))]);
 
 /** A reminder sent by the push server (see server/): { enc, id, url, tag }; enc = the encrypted { title, body }. */
 async function onPush(event) {
@@ -268,8 +271,8 @@ async function onPush(event) {
     const opts = { body: t ? t.body : 'Open Daily Tracker to see it', data: { url: appUrl(t && t.url ? t.url : d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
     const title = t && t.title ? t.title : 'Household update';
-    await logShown(title, opts.body, opts.data.url, d.tag);
-    return self.registration.showNotification(title, opts);
+    await self.registration.showNotification(title, opts);
+    return logQuick(title, opts.body, opts.data.url, d.tag);
   }
   // iOS requires every push to show a notification: when the text can't be read, a generic one (the app then re-sends its rules).
   let title = 'Reminder', body = 'Open Daily Tracker to see it';
@@ -285,8 +288,8 @@ async function onPush(event) {
   }
   const opts = { body, data: { url: appUrl(d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
   if (d.tag) opts.tag = String(d.tag); // same tag as an in-app reminder for the same occurrence: no duplicates
-  await logShown(title, body, opts.data.url, d.tag);
-  return self.registration.showNotification(title, opts);
+  await self.registration.showNotification(title, opts);
+  return logQuick(title, body, opts.data.url, d.tag);
 }
 self.addEventListener('push', (event) => { event.waitUntil(onPush(event)); });
 

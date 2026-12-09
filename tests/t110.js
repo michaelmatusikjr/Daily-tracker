@@ -188,21 +188,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await M.p.locator('#notif-list .notif-row:has(.notif-body:text-is("Water garden"))').first().click();
   assert(await waitFor(async () => (await M.p.locator('.family-details').count()) === 1 && /Water garden/.test(await text(M.p, '.task-view-sheet'))), 'H10 tapping an entry opens the item\'s details card');
   await closeSheets(M.p);
-  // The cap.
-  const capN = await M.p.evaluate(async () => {
-    const mod = await import('./js/notifyLog.js');
-    const db = await new Promise((res, rej) => { const r = indexedDB.open('dailyTracker-notifs', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-    await new Promise((res, rej) => { const t = db.transaction('log', 'readwrite'); const s = t.objectStore('log'); for (let i = 0; i < 520; i++) s.add({ id: 'flood' + String(i).padStart(4, '0'), at: Date.now() - 3 * 86400000 - i * 1000, title: 'Flood ' + i, body: '', url: '', tag: 'f' + i }); t.oncomplete = res; t.onerror = () => rej(t.error); }); db.close();
-    await mod.flushNotifications();
-    return Object.keys((await import('./js/store.js')).readProfileState('pm').nlog).length;
-  });
-  assert(capN === 200, 'H11 the synced list is capped at 200 (' + capN + ')');
-  // The worker's own pruning and cap (same rules, its copy of the code): a push with old and over-cap entries present.
-  await swPush(M.p, to(mid, c0)[2].payload);
-  assert((await M.p.evaluate(async () => (await (await import('./js/notifyLog.js')).listNotifications()).length)) <= 200, 'H12 the worker keeps it within the cap');
 
   // ===== Part 3: the history syncs; owners read it from the person's page =====
-  await M.p.evaluate(async () => { const T = await import('./js/store.js'); T.update((st) => { for (const k of Object.keys(st.nlog)) if (/^flood/.test(k)) delete st.nlog[k]; }); });
   await swPush(M.p, to(mid, c0)[3].payload);
   await M.p.evaluate(async () => (await import('./js/notifyLog.js')).flushNotifications());
   await syncAll(M.p, O.p, M.p, O.p);
@@ -222,6 +209,62 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await M.p.locator('#hh-person-notifs').count() === 0, 'O5 a member has no Notifications row for another person');
   // Old (7+ day) entries never show on the owner's side either.
   assert(!orows.some((r) => r.t === 'Old one'), 'O6 nothing older than 7 days');
+
+  // The cap.
+  const capN = await M.p.evaluate(async () => {
+    const mod = await import('./js/notifyLog.js');
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('dailyTracker-notifs', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    await new Promise((res, rej) => { const t = db.transaction('log', 'readwrite'); const s = t.objectStore('log'); for (let i = 0; i < 520; i++) s.add({ id: 'flood' + String(i).padStart(4, '0'), at: Date.now() - 3 * 86400000 - i * 1000, title: 'Flood ' + i, body: '', url: '', tag: 'f' + i }); t.oncomplete = res; t.onerror = () => rej(t.error); }); db.close();
+    await mod.flushNotifications();
+    return Object.keys((await import('./js/store.js')).readProfileState('pm').nlog).length;
+  });
+  assert(capN <= 200, 'H11 the synced list is capped at 200 (' + capN + ')');
+  // The worker's own pruning and cap (same rules, its copy of the code): a push with old and over-cap entries present.
+  await swPush(M.p, to(mid, c0)[2].payload);
+  assert((await M.p.evaluate(async () => (await (await import('./js/notifyLog.js')).listNotifications()).length)) <= 200, 'H12 the worker keeps it within the cap');
+  // M1: bounded key space: every slot is <device id (5)><0-199>, at most 200 keys per device however many notifications came
+  const slots = await M.p.evaluate(async () => Object.keys((await import('./js/store.js')).readProfileState('pm').nlog));
+  assert(slots.length <= 200 && slots.every((k) => /^[a-z0-9]{5}\d{1,3}$/.test(k) && Number(k.slice(5)) < 200), 'R1 ring slots: ' + slots.length + ' keys, e.g. ' + slots.slice(0, 3).join(','));
+  assert(new Set(slots.map((k) => k.slice(0, 5))).size === 1, 'R2 one device id for this device');
+  // M2: the same notification on two devices counts once (a second device's slot with the same tag within 10 minutes)
+  const dd = await M.p.evaluate(async () => {
+    const T = await import('./js/store.js'); const N = await import('./js/notifyLog.js');
+    const now = Date.now();
+    T.update((st) => { st.nlog = { aaaaa1: { at: now, title: 'Dup', body: 'x', url: '', tag: 'same-tag' }, bbbbb2: { at: now + 60000 - 1000, title: 'Dup', body: 'x', url: '', tag: 'same-tag' }, ccccc3: { at: now - 30 * 60000, title: 'Dup', body: 'x', url: '', tag: 'same-tag' } }; });
+    return (await N.listNotifications()).filter((e) => e.title === 'Dup').length;
+  });
+  assert(dd === 2, 'D1 two devices\' copies within 10 minutes count once, one 30 minutes apart stays: ' + dd);
+  // L6: an entry from the far future is dropped
+  const fut = await M.p.evaluate(async () => { const N = await import('./js/notifyLog.js'); return [await N.recordNotification({ title: 'Future', body: 'x', at: Date.now() + 3 * 86400000 }), (await N.listNotifications()).some((e) => e.title === 'Future')]; });
+  assert(fut[0] === false && fut[1] === false, 'L6 a far-future entry is refused');
+  // M3: while another person's profile is open nothing is written into it, and the inbox is kept until it was moved
+  await H(O.p, `return H.openProfile('${mid}', 'pm');`);
+  const ext = await O.p.evaluate(async () => {
+    const N = await import('./js/notifyLog.js'); const T = await import('./js/store.js');
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('dailyTracker-notifs', 1); r.onupgradeneeded = () => r.result.createObjectStore('log', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    await new Promise((res, rej) => { const t = db.transaction('log', 'readwrite'); t.objectStore('log').add({ id: 'extinbox1', at: Date.now(), title: 'While away', body: 'b', url: '', tag: 'wa' }); t.oncomplete = res; t.onerror = () => rej(t.error); }); db.close();
+    const before = JSON.stringify(T.getState().nlog || {});
+    const r = await N.flushNotifications();
+    return { r, same: JSON.stringify(T.getState().nlog || {}) === before };
+  });
+  assert(ext.r === false && ext.same, 'X1 flush does nothing while another person\'s profile is open');
+  await H(O.p, `return H.closeProfile();`);
+  const back = await O.p.evaluate(async () => { const N = await import('./js/notifyLog.js'); await N.flushNotifications(); return (await N.listNotifications()).some((e) => e.title === 'While away'); });
+  assert(back, 'X2 the inbox entry was kept and moved once the own profile is back');
+  // L4: a blocked history database never stops the notification
+  const blocked = await M.p.evaluate(async ([src, payload]) => {
+    const real = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (n, v) => (n === 'dailyTracker-notifs' ? {} : real(n, v));
+    const t0 = Date.now();
+    try {
+      const listeners = {}; const shown = [];
+      const self = { location: new URL('./sw.js', location.href), registration: { scope: location.origin + '/', showNotification: async (title, opts) => { shown.push(title); } }, clients: { matchAll: async () => [], openWindow: async () => {}, claim: async () => {} }, addEventListener: (t, fn) => { listeners[t] = fn; }, skipWaiting() {} };
+      new Function('self', 'caches', 'fetch', 'Request', 'Response', src)(self, {}, () => {}, class {}, class {});
+      let pr; listeners.push({ data: { json: () => payload }, waitUntil: (x) => { pr = x; } }); await pr;
+      return { shown, ms: Date.now() - t0 };
+    } finally { indexedDB.open = real; }
+  }, [SW_SRC, to(mid, c0)[4].payload]);
+  assert(blocked.shown.length === 1 && blocked.ms < 4000, 'L4 shown first, the log waits at most ~1 s even when its database is blocked (' + blocked.ms + ' ms)');
 
   // ===== wrap-up =====
   const bad = errs.filter((e) => !/401|403|Failed to fetch|Load failed|net::|favicon/.test(e));

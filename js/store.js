@@ -467,10 +467,12 @@ function listOrphanRuns(out) {
 }
 
 /** One notification-history entry (#170) → { at, title, body, url, tag } or null. url: a relative '#open/…' or '#today' hash, else ''. */
-export const NLOG_ID_RE = /^[a-z0-9]{6,24}$/;
+/** Slot ids (#170): <device id, 5 characters><slot number 0–199>; a device's notifications use at most NLOG_SLOTS keys (a ring). */
+export const NLOG_ID_RE = /^[a-z0-9]{6,8}$/;
+export const NLOG_SLOTS = 200;
 export const NLOG_CAP = 200;
 export function normNlogEntry(v) {
-  if (!isObj(v) || !Number.isFinite(v.at) || v.at <= 0) return null;
+  if (!isObj(v) || !Number.isFinite(v.at) || v.at <= 0 || v.at > Date.now() + 86400000) return null; // L6: nothing from the far future
   const title = str(v.title, 160), body = str(v.body, 240);
   if (!title && !body) return null;
   const url = typeof v.url === 'string' && /^#(open\/[^\s]{1,400}|today)$/.test(v.url) && !v.url.includes('..') ? v.url : '';

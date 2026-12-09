@@ -3620,6 +3620,8 @@ export async function signOut({ remove = false, lose = null } = {}) {
     // Household pushes: the service worker's keys go (nobody else can read them) and this device is untied from the account
     // (the logout call above does it on the server; the mark makes the next account tie it again).
     await setHouseholdKeys(null).catch(() => {});
+    // The notification inbox (#170) goes with the removed profile, as Erase this device does.
+    if (remove) await new Promise((res) => { try { const r = indexedDB.deleteDatabase('dailyTracker-notifs'); const t = setTimeout(res, 2500); r.onsuccess = r.onerror = () => { clearTimeout(t); res(); }; } catch { res(); } });
     try { localStorage.removeItem('dailyTracker:watchDevice'); localStorage.removeItem('dailyTracker:watchSent'); localStorage.removeItem('dailyTracker:watchOut'); } catch { /* ignore */ }
   };
   const finish = async () => {
