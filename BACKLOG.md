@@ -32,6 +32,35 @@ Decisions (user):
 - **Build split 4a (Household tab): Done 1.42.0** (schema 21; `js/householdTab.js`, `tests/t101.js`; choices: SYNC.md › Stage 4a as built). **Build split 4b (Watch, done / past due, Nudge): Done 1.43.0** (server 1.11.0 deployed 2026-12-08, migration 0009 **applied live**) (server 1.11.0, migration **0009_household_watch.sql**, `js/watch.js`, `server/src/watch.js`, `tests/t103.js`; choices: SYNC.md › Stage 4b as built; Opus QA: approve with fixes M1–M4, L1–L4 fixed). **All #149 stages done.** Left open: no family-item history view; owners can't tick an Everyone item for someone else; archived tasks can't be viewed/deleted in the UI; owners can't view other people's photos; family completions don't notify person-watchers; no per-watch done/past-due choice.
 - **Stages:** (1) Settings cleanup – Done 1.36.0; (2a) foundation – Done 1.37.0; (2b) households, roles, invites, key sharing, owners viewing/editing members' profiles – Done 1.38.0; (3) family items; (4) the Family board, Watch, notifications (done / past due), Nudge.
 
+### Release 1.44.0 plan (user, 2026-12-09): #152–#159
+Release notes: all items; tour pages (`tour: true`) for #152+#153 (missed-habit warnings) and #155–#157 (household notifications); **TOUR_KEEP = []** (drop all earlier kept pages).
+
+### 152. Daily habit missed warnings: 1 day and 2+ days (user, 2026-12-09)
+- Keep today's "Missed N days" for a daily habit missed 2+ days in a row (`missedDaysRun`), but make it look **more urgent** (red, bolder, e.g. a red accent on the row).
+- New: missed **1 day** (yesterday only) → a milder note + colour ("Missed yesterday", amber).
+
+### 153. Weekly habits: missed weekly goal warnings (user, 2026-12-09)
+- Like #152 for weekly habits: goal missed last week → amber "Missed last week's goal"; missed 2+ weeks in a row → red urgent "Missed goal N weeks in a row". Until the goal is met for the current week (mirror how #152 clears).
+
+### 154. Tasks finished late show only on the day they were done (user, 2026-12-09)
+- A task finished late (#73) keeps appearing as done on the day it was finished (unchanged). New: it no longer shows on its earlier due day(s) as not done (Today, calendar, day progress), for **one-off and repeating** tasks (repeating: the occurrence that has a `lateOf` copy is hidden on its own day).
+
+### 155. Household tab: missed items stay visible (user, 2026-12-09)
+- When a person marks a task/habit as missed, it isn't removed from the Household tab: it shows in a collapsible "Missed" section (collapsed by default), dimmed, with the person's avatar.
+
+### 156. Nudge notification names the item and opens it (user, 2026-12-09)
+- Text: "<owner> nudged you to <habit/task name>". Tapping it opens that habit/task for the nudged person (like a reminder deep link). The url travels inside the encrypted payload (the server never sees item names); the service worker accepts only a same-scope `#open/…` url.
+
+### 157. Watch "done" notification text and tap target (user, 2026-12-09)
+- Text: "<habit/task name> completed by <member>". Tapping opens that habit's or task's details card (the View-task sheet / habit details) with all its information, including another person's or a family item.
+
+### 158. Household invite: the link works as the invite code (user, 2026-12-09: option "link works as code")
+- Problem: invitee adds the app to the Home Screen first; the installed app has lost the link and Create account asks for the register key.
+- The invite share message says: add to Home Screen, open the app, tap "I have an invite", paste this link. Every invite-code box (setup wizard code step, Create account's invite field, account sheet "I have an invite code") accepts a pasted household link (fix: the setup box had `maxlength: 80`, too short for the link; "Paste from clipboard" must recognise the link) and then never asks for the register key. Safari's install screen gets a "Copy invite" button. Encryption checks unchanged.
+
+### 159. Account page: one Sync now button (user, 2026-12-09)
+- Settings › Account page: remove all the sync items; one **Sync now** button at the bottom (just above Sign out / Delete account) with the **last synced** time under it. Remove the line above the profile row completely and show the username in the profile row.
+
 ## Done
 
 ### Release 1.43.0 – Done – #149 stage 4b (Watch, notifications, Nudge; server 1.11.0)
