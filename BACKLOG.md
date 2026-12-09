@@ -49,7 +49,9 @@ Not started; low priority while the user is the only person in the household. Sh
 - ~~**Per-watch choice**~~ **Done 1.46.0:** Done / Past due / Both (default Both) chosen in a small sheet when turning Watch on, changed from the same menu ("Change watch (…)…"); `kinds` is used end to end (the server already honoured it; a past-due-only watch still sends its entry so a completion cancels the push).
 - **Smaller notes (SYNC.md › Stage 4b as built):** the offline event outbox keeps at most 1 day / 20 events; past due uses the watcher's time zone; deleting an archived (or any) watched task leaves the watcher's list incomplete until the watch is removed; a device that can't build the full watch list skips mirroring it (a deleted watched item blocks that device's mirror until the watch is removed).
 
-### 171. Release 2.0.0: household, reminders, rotation, thanks (user, 2026-12-09)
+## Done
+
+### 171. Release 2.0.0 – Done 2.0.0 (2026-12-09; server 2.0.0, migration 0010 applied live; schema 23; tests t111 t112 t113 + updated suites): household, reminders, rotation, thanks
 1.49 is on `main` (user: go ahead, 2026-12-09). Decisions below are the user's answers; don't ask them again. Notification history = 1.49's `nlog` (#170).
 
 #### Items and decisions
@@ -89,15 +91,4 @@ Not started; low priority while the user is the only person in the household. Sh
 #### Build/test
 - Builders: sonnet (one per cluster: A = #1 #2 #3 #5 #11 #12; B = #6 #7 #8; C = #9; D = #4 #10 + server). Opus: QA of push/server/rotation diffs. New Miniflare suites start at port **8848**.
 - Full `tests/run-all.sh` once (sync, push, server touched); live deploy order per CLAUDE.md.
-
-## Done
-
-### Release 1.49.0 – Done – #170 (2026-12-09; server 1.13.0 deployed, no migration; schema 22; tests t110 + updated t58 t62 t109 and schema-number suites)
-- **Assignment push: option A (user).** Each assignment sends its own push right away when the owner saves, through a **new server route separate from Nudge** (not blocked by "Let owners nudge me"; limit removed or much higher, e.g. ~30/hour per sender→recipient; sealed under the recipient's account keyring notifyKey like nudges). Tap opens the item's details card. Replaces 1.48.0's use of the nudge route (and its batching/"couldn't notify" toast where no longer needed).
-- **Notification history (user's design):** the avatar (profile) menu gets an item **Notifications** opening a sheet with every notification this person received, **newest first** (reminders, assigned, follow/watch done & past due, not-completed-by, nudges). Tapping an entry opens the relevant item's details (same target as the push). **No unread indicators anywhere.** Tapping a push still opens the item, not the history. Entries are kept **7 days**, then deleted.
-- **Scope addition (user, 2026-12-09):** "I also want to see the notification history for each member including owners from their section in the household tab in settings. It follows the same rules as their notification history." So Settings › Household › <person> (owners, for every other person) has a **Notifications** row opening that person's history sheet (same list, newest first, 7 days, no unread marks, tap opens the item when the owner can open it: household items). Members never see anyone else's. The history therefore **syncs**: built as profile data `nlog` (schema 22, records `<pid>/nlog/<id>`, one per notification); entries reach owners only after the person's app has opened and synced.
-- **Release notes (user):** 1.49.0 tour page = Notification history only; `TOUR_KEEP` = only this release (empty list).
-- Open design points for the builder (decide, smallest safe choice): where history is recorded (service worker on push/show into IndexedDB is device-local; say so in SYNC.md), entries without a target item (nudges) are shown but not tappable or open the person; user text only via text nodes.
-- QA (opus): approve with fixes; M1 (bounded per-device ring slots for nlog keys), M2, M3, L4–L8 fixed. Older apps (≤1.48) pause sync until updated (schema 22).
-
-**#171 logic/server builder (built, uncommitted-QA pending):** items 4, 8, 9, 10, 11 (Follow on habits, item watches migrated into Follow). Schema 23 (rotation). Server 2.0.0, migration 0010. Open points: (a) strict reminder field: a household task with no reminder set no longer gets 1.48's automatic lead-0 reminder; (b) "Give this day to…" is in the details card and Today's family menu, not the Household tab menu; (c) personal-item watches are not migrated; (d) reminders use the scheduling owner's time zone; (e) thanks/dofor are sealed under the household keyring (a member holds no other member's keys).
+- QA (opus): approve with fixes; M1–M5, L1–L6, L8, L9 fixed. "Give this day to…" removed (user). Not covered by a browser test: rotation when someone leaves the household; Thank-you card timing on app open. Open: reminders use the scheduling owner's time zone; owner + assignee copies of a household reminder share a tag (check on iPhone that it doesn't alert twice).
