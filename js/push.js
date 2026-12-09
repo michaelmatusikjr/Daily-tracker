@@ -222,6 +222,12 @@ const safeId = (x) => String(x).replace(/[^\w:.-]/g, '_');
 const RECUR = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'interval']);
 const nearDates = (keys, from, to) => [...new Set(keys)].filter((k) => k >= from && k <= to).sort().slice(-400);
 
+/**
+ * Household reminders (#169): js/familyRemind.js registers itself here (it can't be imported from this module: it needs the household
+ * layer, which imports js/sync.js, which imports this file). rules(today, from, to) → plain rules like buildRules'; occurrences(days, from, until) → notify.js's.
+ */
+export const familyProvider = { rules: () => [], occurrences: () => [] };
+
 /** Deep link to one occurrence; "{date}" is filled in per occurrence (server and local timers). */
 export const deepLink = (kind, profileId, id, date = '{date}') => `./#open/${kind}/${encodeURIComponent(profileId)}/${encodeURIComponent(id)}/${date}`;
 
@@ -301,6 +307,7 @@ export function buildRules({ hideText = hideTextOn(), today = todayKey() } = {})
       }
     }
   }
+  try { rules.push(...familyProvider.rules(today, from, to)); } catch { /* household reminders never block the rest */ }
   const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
   return { tz, rules: rules.slice(0, MAX_RULES), total: rules.length };
 }

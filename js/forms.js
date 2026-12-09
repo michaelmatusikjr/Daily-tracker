@@ -22,7 +22,7 @@ import { pushCoversReminders, onPushChange } from './push.js';
 import { getActiveProfile } from './store.js';
 import { addPhoto, fileUrl, deleteFiles, assignFiles, MAX_PER_TASK } from './attachments.js';
 import { photoStatus as syncedPhotoStatus } from './fileSync.js';
-import { assignField } from './assignUi.js';
+import { assignField, followersField } from './assignUi.js';
 import * as Fam from './family.js';
 
 export const HABIT_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#f59e0b', '#10b981', '#14b8a6', '#0ea5e9', '#64748b'];
@@ -422,10 +422,12 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   // Assign to (owners with a household; stage 3): who the item is for. Anyone else than just the current user makes it a family item.
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, open: opts.family.open } : null, onChange: () => syncAssign() });
   const famNote = h('p.field-hint', 'Shared items don’t carry photos or reminders.');
+  const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
   function syncAssign() {
     const shared = !!assign && !assign.value().personal;
     famNote.hidden = !shared;
     photoField.hidden = shared;
+    if (follow) follow.el.hidden = !shared;
   }
   const err = h('p.form-error', { role: 'alert' });
   const form = h('form.form', {
@@ -446,6 +448,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     daysRow, intervalRow,
     fixedRow,
     assign?.el || null,
+    follow?.el || null,
     assign ? famNote : null,
     err);
   time.id = 'task-time';
@@ -474,9 +477,9 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data, who: a.who, mode: a.mode, open: a.open }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data, who: a.who, mode: a.mode, open: a.open }));
-          else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, open: a.open });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data, who: a.who, mode: a.mode, open: a.open, followers: follow?.value() }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data, who: a.who, mode: a.mode, open: a.open, followers: follow?.value() }));
+          else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, open: a.open, followers: follow?.value() });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
         if (ok) sheet.close();
       })();

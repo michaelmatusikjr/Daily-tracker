@@ -133,6 +133,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await syncAll(O.p, M.p, P.p, O.p);
   await H(O.p, `return H.refresh();`);
   const dogs = await H(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Feed dogs', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'], mode: 'anyone', open: true });`);
+  await H(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Pat family chore', date: '${TODAY}', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' });`);
   const water = await H(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Water lawn', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'], mode: 'everyone' });`);
   await syncAll(O.p, M.p, P.p, O.p, P.p);
   for (const [aid, n] of [[oid, 'dev-owner'], [mid, 'dev-member']]) await addDevice(aid, n); // P has no push device on purpose
@@ -226,13 +227,6 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await closeSheets(O.p);
   assert((await H(M.p, `return F.model().role;`)) === 'member' && !(await (async () => { await hold(M.p, rowSel('Feed dogs')); const x = await menuItems(M.p); await closeSheets(M.p); return x.some((y) => /Nudge/.test(y)); })()), 'C9 members have no Nudge…');
 
-  // M2: only people entitled to the item are listed (owners, the item's person): P can't be told what Max's private task is.
-  await hold(O.p, rowSel('Late task'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Nudge…' }).first().click(); await O.p.waitForTimeout(400);
-  const names2 = await O.p.locator('.hh-nudge-row .hh-choose-name').allInnerTexts();
-  assert(names2.length === 1 && names2[0] === 'Max', 'C10 (M2) a private item of Max can only be nudged to Max (not Pat): ' + names2.join(','));
-  await closeSheets(O.p);
-
   // ===== #169: View details =====
   await hold(O.p, rowSel('Feed dogs'));
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await O.p.waitForTimeout(600);
@@ -242,18 +236,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await M.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await M.p.waitForTimeout(600);
   assert(await M.p.locator('.family-details').count() === 1 && await M.p.locator('.task-view-sheet .btn.primary:has-text("Edit")').count() === 0, 'D2 a member gets the read-only card (no Edit)');
   await closeSheets(M.p);
-  await hold(O.p, rowSel('Owner chore'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await O.p.waitForTimeout(800);
-  assert(await waitFor(async () => (await O.p.locator('.task-view-sheet').count()) === 1 && /Owner chore/.test(await text(O.p, '.task-view-sheet'))), 'D3 the owner\'s own item opens the task view');
-  await closeSheets(O.p);
-  await hold(O.p, rowSel('Late task'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await O.p.waitForTimeout(800);
-  assert(await waitFor(async () => (await O.p.locator('.task-view-sheet').count()) === 1 && /Late task/.test(await text(O.p, '.task-view-sheet'))) && (await H(O.p, `return H.getOpenProfile()?.aid;`)) === mid, 'D4 another person\'s item opens their day and its details (as a notification does)');
-  await closeSheets(O.p); await H(O.p, `return H.closeProfile();`); await O.p.waitForTimeout(500);
-
   // ===== #163: a photo avatar opens larger =====
   await go(O.p, '#today'); await showTab(O.p, 'Household');
-  const photo = O.p.locator('li.hh-row[data-title="Late task"] .avatar.photo.avatar-zoom');
+  const photo = O.p.locator('li.hh-row[data-title="Feed dogs"] .avatar.photo.avatar-zoom');
   assert(await waitFor(async () => (await photo.count()) === 1), 'E1 Max\'s photo avatar in a Household row is tappable');
   await photo.click(); await O.p.waitForTimeout(300);
   assert(await O.p.locator('.avatar-viewer .avatar-viewer-img').isVisible() && (await O.p.locator('.sheet-root.open').count()) === 0, 'E2 it opens the viewer and the tap did NOT open the row\'s menu');
@@ -266,14 +251,14 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await photo.focus(); await O.p.keyboard.press('Enter'); await O.p.waitForTimeout(200);
   assert(await O.p.locator('.avatar-viewer').count() === 1, 'E2c Enter opens it');
   await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(200);
-  assert((await O.p.locator('li.hh-row[data-title="Pat chore"] .avatar-zoom').count()) === 0, 'E5 an avatar without a photo (initials) isn\'t tappable');
-  await O.p.locator('li.hh-row[data-title="Pat chore"] .hh-who .avatar').click(); await O.p.waitForTimeout(250);
+  assert((await O.p.locator('li.hh-row[data-title="Pat family chore"] .avatar-zoom').count()) === 0, 'E5 an avatar without a photo (initials) isn\'t tappable');
+  await O.p.locator('li.hh-row[data-title="Pat family chore"] .hh-who .avatar').click(); await O.p.waitForTimeout(250);
   assert((await O.p.locator('.avatar-viewer').count()) === 0, 'E6 tapping initials opens nothing');
   // Assign to list: the tap opens the viewer and does not toggle the checkbox.
   await H(O.p, `const f = await import('./js/forms.js'); f.openTaskForm();`); await O.p.waitForTimeout(600);
-  const chk = O.p.locator(`.assign-row input[data-aid="${mid}"]`);
+  const chk = O.p.locator(`.assign-row[data-aid="${mid}"]`);
   const was = await chk.isChecked();
-  await O.p.locator('.assign-row:has(input[data-aid="' + mid + '"]) .avatar-zoom').click(); await O.p.waitForTimeout(250);
+  await O.p.locator('.assign-row[data-aid=\"' + mid + '\"] .avatar-zoom').click(); await O.p.waitForTimeout(250);
   assert(await O.p.locator('.avatar-viewer').count() === 1 && (await chk.isChecked()) === was, 'E7 in Assign to the photo opens the viewer without ticking the person');
   await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(200);
   assert(await O.p.locator('.avatar-viewer').count() === 0, 'E8 Escape closes the viewer');

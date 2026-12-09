@@ -4,7 +4,11 @@
 // The watch list is the account-private record `acct/hh/watches` (js/sync.js; latest edit wins across the watcher's devices):
 //   item:   { id, scope: 'item',   ref, kr, src, title, person, kinds: ['done','pastdue'], at }
 //           src = { t: 'p', aid, pid, kind: 'task'|'habit', itemId } (a person's task / habit) or { t: 'f', itemId } (a family item)
-//   person: { id, scope: 'person', aid, kr: aid, person, kinds: ['done','pastdue'], at }
+//   person: { id, scope: 'person', aid, kr: aid, person, kinds: [union], by: { habit: kinds|null, task: kinds|null }, at }
+//           (#169: Follow habits / Follow tasks, each with its own Done / Past due / Both; no `by` = both, with `kinds`)
+// Household tasks: the owners listed in the item's `followers`, and anyone who followed it in its details (the account-private
+// record `acct/hh/follow`, js/family.js `following`), watch it through AUTOMATIC entries built here (`autoEntries`): never in the list.
+// An Anyone task also tells every assigned person and the following owners when it's past due ("<task> has not been completed by …").
 // Any of the watcher's devices mirrors it to the server (`PUT /api/household/watches`, full replace) as OPAQUE entries:
 //   tag = b64url(HMAC(watchKey of the item's keyring at its current epoch, "w:" + ref))  ("w:*" = the person)
 // A person watch is expanded here into one past-due entry per timed item of that person's profile. The text of a past-due
@@ -23,6 +27,7 @@ import { todayKey, addDays, fmtTime, isValidKey } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
 import { setHouseholdKeys } from './pushKey.js';
 import { pushEnabled, accountToken } from './push.js';
+import './familyRemind.js'; // registers the household reminders with js/push.js and js/notify.js (#169)
 
 const I = () => S.hhInternals;
 const te = new TextEncoder();
@@ -59,7 +64,7 @@ async function ringKeys(kr, e) {
   return k?.notifyKey && k?.watchKey ? k : null;
 }
 const concat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
-/** The watch tag of `ref` ("*" = the whole person) under keys `k`. */
+/** The watch tag of `ref` ("*habit" / "*task" = a whole person's habits / tasks, #169) under keys `k`. */
 export async function tagOf(k, ref) { return C.b64u(new Uint8Array(await crypto.subtle.sign('HMAC', k.watchKey, te.encode('w:' + ref)))); }
 /** b64url(iv ‖ AES-GCM(JSON)) with aad = id (the service worker reads it with the same key). */
 export async function seal(notifyKey, id, obj) {
@@ -80,6 +85,31 @@ export const kindsLabel = (k) => { const n = normKinds(k); return n.length === 2
 export const watchList = () => S.getHhPrefs().watches || [];
 export const itemWatch = (ref) => watchList().find((w) => w.scope === 'item' && w.ref === ref) || null;
 export const personWatch = (aid) => watchList().find((w) => w.scope === 'person' && w.aid === aid) || null;
+/** What a person watch follows: { habit: kinds|null, task: kinds|null } (a watch made before #169 follows both with its `kinds`). */
+export function personBy(w) {
+  if (!w) return { habit: null, task: null };
+  const ok = (k) => (Array.isArray(k) && k.length ? normKinds(k) : null);
+  if (w.by && typeof w.by === 'object') return { habit: ok(w.by.habit), task: ok(w.by.task) };
+  const k = normKinds(w.kinds);
+  return { habit: k, task: k };
+}
+const unionKinds = (by) => normKinds([...(by.habit || []), ...(by.task || [])]);
+/** Follow (or stop following) a person's habits or tasks: `what` 'habit' | 'task', `kinds` null = off. → 'on' | 'off'. Rejects WatchError. */
+export async function setPersonFollow(aid, name, what, kinds) {
+  if (!available()) throw new WatchError('UNAVAILABLE', 'Following isn’t available right now.');
+  if (!aid || aid === myAid()) throw new WatchError('UNAVAILABLE', 'You can’t follow yourself.');
+  const list = [...watchList()];
+  const i = list.findIndex((w) => w.scope === 'person' && w.aid === aid);
+  const by = { ...personBy(i >= 0 ? list[i] : null), [what]: kinds ? normKinds(kinds) : null };
+  if (!by.habit && !by.task) { if (i >= 0) { list.splice(i, 1); saveList(list); } return 'off'; }
+  if (i < 0) {
+    await needKeys(aid);
+    if (list.length >= 100) throw new WatchError('LIMIT', 'You can watch up to 100 items and people. Stop watching one first.');
+    list.push({ id: await sha22('p:' + aid), scope: 'person', aid, kr: aid, person: String(name || '').slice(0, 60), kinds: unionKinds(by), by, at: Date.now() });
+  } else list[i] = { ...list[i], person: String(name || list[i].person || '').slice(0, 60), kinds: unionKinds(by), by, at: Date.now() };
+  saveList(list);
+  return 'on';
+}
 const saveList = (list) => { S.setHhPref('watches', list.length ? list : null); scheduleSync(0); emitChange(); };
 const listeners = new Set();
 /** fn() runs when the watch list changes (to redraw rows). */
@@ -133,7 +163,8 @@ export async function togglePerson(aid, name, kinds = null) {
   if (had >= 0) { list.splice(had, 1); saveList(list); return 'off'; }
   await needKeys(aid);
   if (list.length >= 100) throw new WatchError('LIMIT', 'You can watch up to 100 items and people. Stop watching one first.');
-  list.push({ id: await sha22('p:' + aid), scope: 'person', aid, kr: aid, person: String(name || '').slice(0, 60), kinds: normKinds(kinds), at: Date.now() });
+  const k0 = normKinds(kinds);
+  list.push({ id: await sha22('p:' + aid), scope: 'person', aid, kr: aid, person: String(name || '').slice(0, 60), kinds: k0, by: { habit: k0, task: k0 }, at: Date.now() });
   saveList(list);
   return 'on';
 }
@@ -144,9 +175,15 @@ export function setKinds(target, kinds) {
   if (i < 0) return false;
   const k = normKinds(kinds);
   if (JSON.stringify(list[i].kinds) === JSON.stringify(k)) return false;
-  list[i] = { ...list[i], kinds: k, at: Date.now() };
+  list[i] = { ...list[i], kinds: k, ...(list[i].scope === 'person' ? { by: { habit: k, task: k } } : {}), at: Date.now() };
   saveList(list);
   return true;
+}
+/** Follow (on, with `kinds` 'done' / 'pastdue' / both) or stop following a household item in its details (#169). */
+export function followItem(id, on, kinds = null) {
+  F.setFollow(id, on, kinds);
+  scheduleSync(0);
+  emitChange();
 }
 /** Can this row ever be past due (a time of day and a schedule that maps)? */
 export async function canBePastDue(r) {
@@ -226,14 +263,18 @@ async function build() {
       if (!ent && kd) ent = { id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, w.ref), scope: 'item', kinds: ['done'], parent: w.id };
       if (ent) out.push(ent); // "past due only" on an item without a time: nothing to send
     } else {
-      if (kd) out.push({ id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, '*'), scope: 'person', kinds: ['done'], parent: w.id });
-      if (!kp) continue;
+      const by = personBy(w);
+      for (const what of ['habit', 'task']) {
+        const kk = by[what];
+        if (kk?.includes('done')) out.push({ id: `${w.id}${what === 'habit' ? 'h' : 't'}`, keyring: w.kr, epoch: e, tag: await tagOf(keys, '*' + what), scope: 'person', kinds: ['done'], parent: w.id });
+      }
+      if (!(by.habit?.includes('pastdue') || by.task?.includes('pastdue'))) continue;
       // The person's timed items, one past-due entry each (on this device: the server never sees what they are).
       const prof = (await HH.tabProfiles().catch(() => [])).filter((p) => p.aid === w.aid);
       if (!prof.length) incomplete = true;
       for (const p of prof) {
         const st = p.data || {};
-        const items = [...(st.tasks || []).map((x) => ['task', x]), ...(st.habits || []).map((x) => ['habit', x])];
+        const items = [...(by.task?.includes('pastdue') ? (st.tasks || []).map((x) => ['task', x]) : []), ...(by.habit?.includes('pastdue') ? (st.habits || []).map((x) => ['habit', x]) : [])];
         for (const [kind, x] of items) {
           const rule = ruleFor(kind, x, today);
           if (!rule) continue;
@@ -244,6 +285,9 @@ async function build() {
       }
     }
   }
+  const auto = { incomplete: false, fmt: getState().settings?.timeFormat };
+  out.push(...await autoEntries(today, auto));
+  if (auto.incomplete) incomplete = true;
   // Items the person already watches on their own win over the expansion's copy of the same item.
   const seen = new Set(); // items that already have a past-due entry
   const dedup = [];
@@ -256,6 +300,62 @@ async function build() {
   const res = dedup.slice(0, MAX_ENTRIES);
   res.incomplete = incomplete;
   return res;
+}
+// ---------- household tasks: the automatic entries (#169) ----------
+const joinNames = (names) => (names.length <= 1 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/**
+ * The entries this device mirrors for household tasks it follows or is assigned (never kept in the watch list):
+ *  - a follower (the item's `followers`, or who followed it in its details, unless they unfollowed): Done and Past due;
+ *  - an Anyone task: every assigned person and the following owners get Past due, "<task> has not been completed by <assigned names>";
+ *    a person following it also gets Done;
+ *  - Everyone tasks: followers get Done only (the first completion would cancel a past-due push for all).
+ * `incomplete` is set on the returned list when keys are missing.
+ */
+async function autoEntries(today, state) {
+  const m = F.model();
+  const out = [];
+  if (!m) return out;
+  const me = myAid(), owner = m.role === 'owner';
+  for (const it of m.items.values()) {
+    if (it.kind !== 'task') continue;
+    const e = F.itemById(it.id);
+    const only = it.mode === 'only';
+    const ref = only ? `fam/${m.hid}/item/${it.id}` : `item/${it.id}`;
+    const kr = only ? it.who[0] : `hk:${m.hid}`;
+    if (itemWatch(ref)) continue; // watched on its own
+    const pref = F.followPref(it.id);
+    const follows = F.following(e, m);
+    const assigned = it.who.includes(me);
+    const fk = normKinds(pref?.kinds);
+    let wantDone = follows && fk.includes('done');
+    let wantPast = follows && fk.includes('pastdue') && it.mode !== 'everyone' && !(only && assigned);
+    if (it.mode === 'anyone') {
+      const gets = assigned ? pref?.on !== false : owner && (pref ? pref.on : Array.isArray(it.followers) ? it.followers.includes(me) : true);
+      if (gets) wantPast = true;
+    }
+    if (!wantDone && !wantPast) continue;
+    const e0 = curEpoch(kr);
+    const keys = e0 === null ? null : await ringKeys(kr, e0);
+    if (!keys) { state.incomplete = true; continue; }
+    const id = `a${(await sha22('a:' + ref)).slice(0, 21)}`;
+    const base = { id, keyring: kr, epoch: e0, tag: await tagOf(keys, ref), scope: 'item', parent: id };
+    let ent = null;
+    if (wantPast) {
+      const days = F.doneDays(it.id);
+      const rule = ruleFor('task', { ...it.fields, done: days.length > 0, doneDates: Object.fromEntries(days.map((d) => [d, true])) }, today);
+      if (rule) {
+        const names = joinNames(it.who.map((a) => F.personOf(a)?.name).filter(Boolean));
+        const title = it.fields.title || '';
+        const plain = it.mode === 'anyone'
+          ? { title: `⏰ ${title}`.slice(0, 160), body: `${title} has not been completed by ${names}`.slice(0, 240), url: familyItemLink(it.id, 'today') }
+          : { ...pastDueText(title, names, rule.time, state.fmt, familyItemLink(it.id, 'today')) };
+        ent = { ...base, kinds: wantDone ? ['done', 'pastdue'] : ['pastdue'], rule, plain, keys };
+      }
+    }
+    if (!ent && wantDone) ent = { ...base, kinds: ['done'] };
+    if (ent) out.push(ent);
+  }
+  return out;
 }
 const sigOf = (list, tz) => JSON.stringify([tz, list.map((x) => [x.id, x.keyring, x.epoch, x.tag, x.scope, x.kinds, x.rule || null, x.plain || null])]);
 const hashStr = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0; return String(h); };
@@ -328,18 +428,18 @@ async function linkDevice() {
 // ---------- done: telling the watchers ----------
 const readOut = () => { try { const v = JSON.parse(localStorage.getItem(OUT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 const writeOut = (v) => { try { if (v.length) localStorage.setItem(OUT_KEY, JSON.stringify(v.slice(-20))); else localStorage.removeItem(OUT_KEY); } catch { /* ignore */ } };
-/** Post one completion: { keyring, ref, person (also the person's tag), also (a person's account id: tell the watchers of that whole person too), text: { title, body }, date }. → 'sent' | 'none' | 'skip'; throws on a network error. */
+/** Post one completion: { keyring, ref, pkind ('habit' | 'task': also the person's tag of that kind), also (a person's account id: tell the watchers of that whole person too), text: { title, body }, date }. → 'sent' | 'none' | 'skip'; throws on a network error. */
 async function post(d) {
   if (!available()) return 'skip';
   const id = rnd22(); // shared by the item event and the person event: both notifications carry the same tag, so a watcher of both sees one
-  let res = await postOne(d.keyring, d.ref, !!d.person, d, id);
+  let res = await postOne(d.keyring, d.ref, d.person ? d.pkind || null : null, d, id);
   if (d.also && d.also !== d.keyring) {
-    try { const r2 = await postOne(d.also, d.alsoRef || null, true, d, id); if (r2 === 'sent') res = 'sent'; } catch (e) { if (e?.status === 0) throw e; /* not entitled to that person (any more): the item's watchers were told */ }
+    try { const r2 = await postOne(d.also, d.alsoRef || null, d.pkind || null, d, id); if (r2 === 'sent') res = 'sent'; } catch (e) { if (e?.status === 0) throw e; /* not entitled to that person (any more): the item's watchers were told */ }
   }
   return res;
 }
-/** One event on keyring `keyring`: tags = [the item's, the person's (`person`)]; `ref` null = the person's tag only. */
-async function postOne(keyring, ref, person, d, id) {
+/** One event on keyring `keyring`: tags = [the item's, the person's of that kind (`pkind`)]; `ref` null = the person's tag only. */
+async function postOne(keyring, ref, pkind, d, id) {
   let epoch = curEpoch(keyring);
   if (epoch === null) return 'skip';
   let keys = await ringKeys(keyring, epoch);
@@ -349,7 +449,7 @@ async function postOne(keyring, ref, person, d, id) {
   const watched = new Set(Array.isArray(w.tags) ? w.tags : []);
   const tags = [];
   if (ref) tags.push(await tagOf(keys, ref));
-  if (person) tags.push(await tagOf(keys, '*'));
+  if (pkind) tags.push(await tagOf(keys, '*' + pkind));
   if (!tags.some((t) => watched.has(t))) return 'none';
   await I().authed('POST', '/api/household/events', { events: [{ keyring, epoch, tags, date: d.date, id, enc: await seal(keys.notifyKey, id, d.text) }] });
   return 'sent';
@@ -384,11 +484,11 @@ export function linkOfSrc(src, date) {
 }
 
 /** Someone completed `ref` of keyring `kr` (`person`: the keyring is a person's account, so a watch on them matches too). `url`: where tapping opens (#157). */
-export function itemDone({ keyring, ref, person, also, alsoRef, name, title, url }) {
+export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, name, title, url }) {
   if (!available()) return;
   const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: name ? `Completed by ${name}` : 'Completed' }; // iOS shows ~30 characters of the title (#170)
   if (url) text.url = url;
-  deliver({ keyring, ref, person: !!person, also: also || null, alsoRef: alsoRef || null, date: todayKey(), text });
+  deliver({ keyring, ref, person: !!person, pkind: person || also ? (kind === 'habit' ? 'habit' : 'task') : null, also: also || null, alsoRef: alsoRef || null, date: todayKey(), text });
 }
 
 // Own check-offs (and an owner's while another person's day is open) are seen as changes of the open profile's state.
@@ -412,14 +512,14 @@ function onStore(st, info = {}) {
   if (!was || was.key !== key || Object.keys(info).length) return; // first look, another profile or day, or a change that didn't come from this device's own edit
   if (!aid || !available()) return;
   const person = F.personOf(aid)?.name || '';
-  for (const [ref, x] of cur) if (!was.refs.has(ref)) itemDone({ keyring: aid, ref, person: true, name: person, title: x.title, url: personalItemLink(aid, pid, x.kind, x.id, todayKey()) });
+  for (const [ref, x] of cur) if (!was.refs.has(ref)) itemDone({ keyring: aid, ref, person: true, kind: x.kind, name: person, title: x.title, url: personalItemLink(aid, pid, x.kind, x.id, todayKey()) });
 }
 F.onFamilyDone((e, forAid) => {
   const m = F.model();
   if (!m) return;
   const only = e.mode === 'only';
   const aid = only ? e.who[0] : forAid || m.me; // forAid: an owner ticked an Everyone item for that person
-  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
+  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, kind: e.kind, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
 });
 
 // ---------- nudge ----------
@@ -429,13 +529,17 @@ F.onFamilyDone((e, forAid) => {
  */
 export async function nudge(aid, name, item = null) {
   if (!available() || !isOwner()) throw new WatchError('NOT_OWNER', 'Only owners can nudge.');
+  const me = F.personOf(myAid())?.name || 'Someone';
+  const text = { title: `${me} nudged you`.slice(0, 160), body: item && item.title ? String(item.title).slice(0, 240) : 'Open Daily Tracker' }; // #170: the item is the body
+  if (item && item.url) text.url = item.url;
+  return sendPush(aid, name, text);
+}
+/** One push to `aid` through the nudge route (owners only; text sealed under that person's account notifyKey). → { delivered }. Rejects WatchError. */
+async function sendPush(aid, name, text) {
   const e = curEpoch(aid);
   const keys = e === null ? null : await ringKeys(aid, e);
   if (!keys) throw new WatchError('NO_KEYS', 'This device doesn’t hold the keys for that yet. Sync once and try again.');
-  const me = F.personOf(myAid())?.name || 'Someone';
   const id = rnd22();
-  const text = { title: `${me} nudged you`.slice(0, 160), body: item && item.title ? String(item.title).slice(0, 240) : 'Open Daily Tracker' }; // #170: the item is the body
-  if (item && item.url) text.url = item.url;
   const enc = await seal(keys.notifyKey, id, text);
   try { return { delivered: (await I().authed('POST', '/api/household/nudge', { to: aid, epoch: e, id, enc })).delivered || 0 }; } catch (err) {
     if (err?.code === 'MUTED') throw new WatchError('MUTED', `${name || 'They'} turned nudges off.`);
@@ -445,6 +549,28 @@ export async function nudge(aid, name, item = null) {
     throw new WatchError('FAILED', S.plainError(err));
   }
 }
+
+// ---------- "<creator> assigned you <task>" (#169) ----------
+/**
+ * Tell the people just assigned a household item ({ id, kind, title, who: [aid] }; owners only, called by js/family.js after the save).
+ * Waits for one sync so the item is on their device when they tap it; tapping opens the item's details card. Uses the nudge route, so
+ * its limits apply (3 an hour per person; a person who turned nudges off isn't reached). Never throws. → [{ aid, status }].
+ */
+export async function assignPush({ id, title, who }) {
+  const out = [];
+  if (!available() || !isOwner() || !who?.length) return out;
+  await S.syncNow().catch(() => false);
+  const me = F.personOf(myAid())?.name || 'Someone';
+  for (const aid of who) {
+    if (aid === myAid()) continue;
+    try {
+      const r = await sendPush(aid, F.personOf(aid)?.name || '', { title: `${me} assigned you`.slice(0, 160), body: String(title || 'a task').slice(0, 240), url: familyItemLink(id, 'today') });
+      out.push({ aid, status: r.delivered ? 'sent' : 'quiet' });
+    } catch (e) { out.push({ aid, status: 'failed', message: e?.message || '' }); }
+  }
+  return out;
+}
+F.onFamilyAssigned((a) => { assignPush(a).catch(() => {}); });
 
 /**
  * Nudge several people (#162): people = [{ aid, name }], one nudge each (the usual limits and mute apply per person).

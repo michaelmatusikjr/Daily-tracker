@@ -2477,9 +2477,10 @@ body.aw-open { overflow: hidden; }
 /* Family items (households stage 3): the Family tag, who-has-done-it avatars, and the "Assign to" field */
 .meta.family-tag { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .meta.done-avatars, .meta.family-who { display: inline-flex; align-items: center; gap: 2px; }
-.assign-list { display: flex; flex-direction: column; }
-.assign-row { gap: var(--s3); }
-.assign-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.assign-list { display: flex; flex-direction: column; gap: var(--s2); }
+.assign-row { gap: var(--s3); cursor: pointer; min-height: 62px; user-select: none; -webkit-user-select: none; }
+.assign-row.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--card-border)); }
+.assign-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 630; }
 .assign-mode { margin-top: var(--s2); }
 .assign-mode .segmented button { white-space: normal; }
 .family-row .task-main[aria-disabled="true"] { cursor: default; }
@@ -2540,6 +2541,12 @@ body.aw-open { overflow: hidden; }
 .avatar-viewer-name { margin: 0; color: #fff; font-weight: 600; }
 .avatar-viewer-close { min-width: 120px; }
 .assign-open { margin-top: var(--s2); }
+/* Follow (#169): the "Followed by" list, the details card's Follow row and the person page's Follow rows */
+.followers-list { gap: 0; }
+.follower-row { gap: var(--s3); min-height: 44px; }
+.fd-follow-wrap .set-row { padding: 6px 0; border-bottom: none; }
+.fd-follow-wrap .set-actions { margin: 0; }
+.hh-follow-row .hh-follow-change { margin-left: auto; }
 .meta.done-by-text { color: var(--muted); }
 /* Household history (1.47.0) */
 .hh-hist-chips { margin: var(--s2) 0 var(--s4); }

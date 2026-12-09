@@ -69,6 +69,7 @@ const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).c
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
 const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const prow = (id, title) => ({ kind: 'task', aid: MID, pid: 'pm', id, title, personName: 'Max' });
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
@@ -79,6 +80,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   return shown;
 }, [SW_SRC, payload]);
 
+let MID = null;
 (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const receivers = new Map(); // endpoint → { ua, auth, who }
@@ -119,7 +121,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
     await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
   }
-  const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId;
+  const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId; MID = mid;
   await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);
   await syncAll(O.p);
   for (const [X, nm] of [[M, 'Max'], [P, 'Pat']]) {
@@ -132,21 +134,18 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   }
   await syncAll(O.p, M.p, P.p, O.p);
   await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Brush teeth', date: '${TODAY}', recur: { type: 'none' } }, who: ['${oid}', '${mid}'], mode: 'everyone' });`);
+  await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Fam sweep', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'], mode: 'only' });`);
   await syncAll(O.p, M.p, P.p, O.p);
   for (const [aid, n] of [[oid, 'dev-owner'], [mid, 'dev-member'], [pid_, 'dev-partner']]) await addDevice(aid, n);
   await go(O.p, '#today'); await go(M.p, '#today');
   await showTab(O.p, 'Household'); await showTab(M.p, 'Household');
   assert(await waitFor(async () => (await H(O.p, `return W.available();`)) === true && (await H(M.p, `return W.available();`)) === true, 15000), 'A1 Watch is available to the owner and the member (server 1.11.0, household)');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 6), 'A2 the owner\'s Household tab lists the items');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Fam sweep"]').count()) === 1) && (await O.p.locator('li.hh-row[data-title="Brush teeth"]').count()) === 1, 'A2 the owner\'s Household tab lists the household items');
 
   // ===== The menu =====
-  await hold(O.p, rowSel('Sweep'));
+  await hold(O.p, rowSel('Fam sweep'));
   let mi = await menuItems(O.p);
   assert(mi.includes('Watch this item…') && mi.includes('Watch Max…') && mi.includes('Nudge…') && mi.includes('View details'), 'B1 an owner\'s menu on another person\'s item has Watch, Watch <person> and Nudge: ' + mi.join('|'));
-  await closeSheets(O.p);
-  await hold(O.p, rowSel('Owner chore'));
-  mi = await menuItems(O.p);
-  assert(!mi.some((x) => /Watch|Nudge/.test(x)), 'B2 no Watch or Nudge on your own item: ' + mi.join('|'));
   await closeSheets(O.p);
   await hold(M.p, rowSel('Brush teeth'));
   mi = await menuItems(M.p);
@@ -154,9 +153,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await closeSheets(M.p);
 
   // ===== Watch an item; the server holds opaque tags only =====
-  await menuClick(O.p, 'Sweep', 'Watch this item');
-  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
-  assert(/Watching/.test(await toastText(O.p)) && /Notifications/.test(await toastText(O.p)), 'C1 a toast says it is on (and, as notifications aren\'t on for this device, how to get them with the app closed)');
+  // (#169: another person's personal items are no longer rows in the Household tab; the Watch API is driven directly)
+  assert((await H(O.p, `return await W.toggleItem(a.r, a.k);`, { r: prow('m3', 'Sweep'), k: ['done'] })) === 'on', 'C1 watching a personal item of M turns on');
   const wl = (await H(O.p, `return S.getHhPrefs().watches;`)) || [];
   assert(wl.length === 1 && wl[0].scope === 'item' && wl[0].ref === 'pm/task/m3' && wl[0].kr === mid && wl[0].kinds.join() === 'done', 'C2 the watch list is a private record: ' + JSON.stringify(wl[0]));
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 1, 15000), 'C3 the watch reached the server');
@@ -164,10 +162,6 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(wrow.keyring === mid && wrow.tag.length === 43 && wrow.scope === 'item' && wrow.kinds === '["done"]' && wrow.epoch === 0, 'C4 an opaque tag under M\'s keyring (Sweep has no time: done only)');
   const all = JSON.stringify((await db.prepare('SELECT * FROM watches').all()).results);
   assert(!/Sweep|pm\/task|m3/.test(all), 'C5 the server never sees the item or its name');
-  assert(await O.p.locator('li.hh-row[data-title="Sweep"] .hh-watch-tag').count() === 1, 'C6 the row shows "Watching"');
-  await hold(O.p, rowSel('Sweep'));
-  assert((await menuItems(O.p)).includes('Stop watching this'), 'C7 the menu now offers to stop');
-  await closeSheets(O.p);
   assert(await waitFor(async () => { const n = await H(O.p, `const { householdKeyNames } = await import('./js/pushKey.js'); return await householdKeyNames();`); return Array.isArray(n) && n.includes(mid + '|0') && n.includes(oid + '|0'); }, 15000), 'C8 the app keeps its notification keys where the service worker can read them');
 
   // ===== M checks it off → O's push, read by the real service worker =====
@@ -202,8 +196,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await closeSheets(O.p);
 
   // ===== Past due: the server cron =====
-  await menuClick(O.p, 'Evening task', 'Watch this item');
-  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
+  await H(O.p, `return await W.toggleItem(a.r, a.k);`, { r: prow('m2', 'Evening task'), k: ['done', 'pastdue'] });
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 2, 15000), 'E1 a second watch (a timed item)');
   const pd = await db.prepare("SELECT * FROM watches WHERE watcher = ?1 AND kinds LIKE '%pastdue%'").bind(oid).first();
   assert(pd && pd.next_at > Date.now() && pd.enc && pd.enc.length > 24 && !/Evening/.test(JSON.stringify(pd)), 'E2 a past-due watch holds a rule and ciphertext only');
@@ -219,10 +212,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(to(oid, b2).length === 0, 'E6 never twice');
 
   // ===== Watch a whole person =====
-  await menuClick(O.p, 'Water plants', 'Watch Max…');
-  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
-  assert(/Watching Max/.test(await toastText(O.p)), 'F1 Watch <person> confirms');
-  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 1, 15000), 'F2 a person watch reached the server');
+  await H(O.p, `return await W.togglePerson('${mid}', 'Max', ['done', 'pastdue']);`);
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 2, 15000), 'F2 a person watch reached the server (one entry per kind: habits and tasks, #169)');
   const rows = (await db.prepare('SELECT id, scope, kinds FROM watches WHERE watcher = ?1').bind(oid).all()).results;
   assert(rows.some((r) => r.scope === 'item' && r.kinds === '["pastdue"]'), 'F3 expanded on this device into past-due entries for the person\'s timed items (' + rows.length + ' rows)');
   const b3 = pushed.length;
@@ -236,26 +227,26 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await sleep(800);
   assert(to(oid, b4).length === 1, 'F7 a completion notifies a watcher once even when two watches match');
   // The owner checking an item off for M: the owner is the sender (not notified); the item watcher on the member's own account would be.
-  await menuClick(O.p, 'Sweep', 'Stop watching');
+  await H(O.p, `return await W.toggleItem(a);`, prow('m3', 'Sweep'));
   assert(await waitFor(async () => (await H(O.p, `return S.getHhPrefs().watches.length;`)) === 2), 'F8 Stop watching removes it from the list');
   assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND tag = ?2").bind(oid, wrow.tag).first()).n === 0, 15000), 'F9 and from the server');
 
   // ===== Nudge =====
   const nudge = async (title) => { // #162: "Nudge…" opens the picker (the assignee is pre-ticked); send
     const b = pushed.length; await menuClick(O.p, title, 'Nudge…'); const cb = O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`); if (!(await cb.isChecked())) await cb.check(); await O.p.locator('#hh-nudge-send').click(); await O.p.waitForTimeout(600); return b; };
-  let nb = await nudge('Sweep');
+  let nb = await nudge('Fam sweep');
   assert(/Nudged Max/.test(await toastText(O.p)) && to(mid, nb).length === 1, 'G1 Nudge sends the person a push');
   sh = await swPush(M.p, to(mid, nb)[0].payload);
-  assert(sh[0].title === 'hhowner nudged you' && sh[0].body === 'Sweep' && new RegExp('/#open/task/pm/m3/' + TODAY + '$').test(sh[0].url), 'G2 (#156) the person\'s service worker reads it under their own keyring: "' + sh[0].title + '" -> ' + sh[0].url);
+  assert(sh[0].title === 'hhowner nudged you' && sh[0].body === 'Fam sweep' && /#open\/hhf\//.test(sh[0].url), 'G2 (#156) the person\'s service worker reads it under their own keyring: "' + sh[0].title + '" -> ' + sh[0].url);
   assert((await H(M.p, `return await W.nudge('${pid_}', 'x').then(() => null).catch((e) => e.code);`)) === 'NOT_OWNER', 'G3 a member cannot nudge');
   // Mute (Settings › Household, the member's own switch)
   await go(M.p, '#settings/household');
   assert(await waitFor(async () => /watch/i.test(await text(M.p, '#hh-watchers'))) && (await M.p.locator('#hh-nudge-switch').count()) === 0, 'G4 (#166) members have no "Let owners nudge me" switch');
   assert(/hhowner watches you and 2 of your items|hhowner watches you and 1 of your item/.test(await text(M.p, '#hh-watchers')) || await waitFor(async () => /hhowner watches/.test(await text(M.p, '#hh-watchers'))), 'H1 a member sees who watches: ' + await text(M.p, '#hh-watchers'));
   assert((await H(M.p, `return await W.setMuteNudges(true).then(() => null).catch((e) => e.code || e.message);`)) !== null, 'G5 (#166) a member can’t mute nudges');
-  nb = await nudge('Sweep'); nb = await nudge('Sweep');
+  nb = await nudge('Fam sweep'); nb = await nudge('Fam sweep');
   assert(to(mid, nb).length === 1, 'G8 the third nudge still goes');
-  nb = await nudge('Sweep');
+  nb = await nudge('Fam sweep');
   assert(/few times already/.test(await toastText(O.p)) && to(mid, nb).length === 0, 'G9 the fourth within the hour is refused: ' + await toastText(O.p));
 
   // ===== A device that lacks data must not replace the server's list with a partial copy =====

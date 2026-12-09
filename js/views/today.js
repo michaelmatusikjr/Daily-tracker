@@ -1,6 +1,6 @@
 import { h, iconBtn, onSwipe, makeSortable, emptyState, sectionHead, toast, isSheetOpen } from '../ui.js';
 import { icon } from '../icons.js';
-import { getState, getActiveProfile } from '../store.js';
+import { getState, getActiveProfile, getExternal } from '../store.js';
 import { appHeader } from '../header.js';
 import { ctx } from '../ctx.js';
 import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, weekCount, isTaskMissed, isTaskDone, habitWarns, isHabitMissed, habitMissWarning, isRecurring, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
@@ -289,7 +289,7 @@ export function renderToday() {
 
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
   // Family items (households stage 3): assigned to me → in the lists below (Family tag). The rest are in the Household tab (stage 4a).
-  const fam = dayEntries(k);
+  const fam = dayEntries(k, getExternal()?.aid || null); // another person's Today (owners): the household items assigned to them, as they see them (#169)
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
   const famTimed = fam.mine.filter((e) => famTime(e));
   const famAnytime = fam.mine.filter((e) => !famTime(e));

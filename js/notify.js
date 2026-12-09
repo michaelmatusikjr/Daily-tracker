@@ -5,6 +5,7 @@ import { getProfiles, readProfileState } from './store.js';
 import { todayKey, addDays, dateAt, fmtTime, timeToMin, minToTime } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, isDueOn, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
 import { habitText } from './habitIcon.js';
+import { familyProvider } from './push.js';
 import { pushCoversReminders, deepLink, hideTextOn, HIDDEN_TITLE, HIDDEN_BODY } from './push.js';
 
 const FIRED_KEY = 'dailyTracker:fired';
@@ -88,6 +89,7 @@ export function reminderOccurrences(from, until, { profiles = getProfiles() } = 
       }
     }
   }
+  try { out.push(...familyProvider.occurrences(days, from, until)); } catch { /* household reminders never block the rest */ } // #169
   return out.sort((a, b) => a.at - b.at);
 }
 

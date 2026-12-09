@@ -38,7 +38,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$ROOT" >/dev/null 2>&1
 python3 -m http.server 8081 --bind 127.0.0.1 --directory "$TMP" >/dev/null 2>&1 & P2=$!
 sleep 1
 
-ALL=(parse biblePlans bibleLogic t1 t3 t4 t9 t10 t12 t14 t16 t17 t17-sw t18 t20 t21 t25 t26 t27 t28 t30 t31 t32 t33 t34 t35 t37 t38 t39 t40 t41 t43 t44 t45 t47 t48 t49 t51 t53 t54 t58 t59 t60 t61 t62 t63 t64 t65 t66 t67 t68 t69 t77 t81 t84 t86 t87 t88 t92 t94 t95 t96 t97 t98 t99 t100 t101 t102 t103 t104 t105 t106 t107 barbell nullcheck)
+ALL=(parse biblePlans bibleLogic t1 t3 t4 t9 t10 t12 t14 t16 t17 t17-sw t18 t20 t21 t25 t26 t27 t28 t30 t31 t32 t33 t34 t35 t37 t38 t39 t40 t41 t43 t44 t45 t47 t48 t49 t51 t53 t54 t58 t59 t60 t61 t62 t63 t64 t65 t66 t67 t68 t69 t77 t81 t84 t86 t87 t88 t92 t94 t95 t96 t97 t98 t99 t100 t101 t102 t103 t104 t105 t106 t107 t109 barbell nullcheck)
 SUITES=("$@")
 FULL=0
 if [ ${#SUITES[@]} -eq 0 ]; then SUITES=("${ALL[@]}"); FULL=1; fi
