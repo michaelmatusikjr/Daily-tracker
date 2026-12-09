@@ -1,6 +1,6 @@
 // "Assign to" (households stage 3, BACKLOG #149): the people checkboxes in the task and habit forms (owners only), the
 // small avatar used for family items, and the "Family" tag. All user text goes in as text nodes.
-import { h, segmented } from './ui.js';
+import { h, segmented, makeSortable } from './ui.js';
 import { avatarEl } from './profiles.js';
 import { icon } from './icons.js';
 import { PROFILE_COLORS } from './store.js';
@@ -50,98 +50,149 @@ export function doneAvatars(aids, size = 18) {
   return h('span.meta.done-avatars', { 'aria-label': `Done by ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, size)));
 }
 
-/** "Done by Sam" for an open item (#161: anyone can check it off) that is done; null otherwise. */
+/** "Done by Sam" for an Anyone item with helpers (2.1 `also`; #161 open items) that is done; null otherwise. */
 export function doneByText(e) {
-  if (!e.open || !e.done || !e.doneBy?.length) return null;
+  if (!e.also || !e.done || !e.doneBy?.length) return null;
   const p = F.personOf(e.doneBy[0]);
   return h('span.meta.done-by-text', `Done by ${p ? (p.me ? 'you' : p.name) : 'someone'}`);
 }
 
 /**
- * The "Assign to" field. `initial` = { who: [aid], mode } of the item being edited (a personal item: nothing). Returns
- * { el, value() } where value() = { who: [aid…] (never empty), mode, personal } (personal: only the current user is checked),
- * or null when the form shouldn't offer it (not an owner, no one to assign to, another person's profile open).
+ * The "Assign to" field (2.1, #172 items 1–4; mockups/assignments.html, mockups/turn-order.html). `initial` = { who: [aid], mode, also }
+ * of the item being edited (a personal item: nothing). Returns { el, value(), refresh() } where value() = { who: [aid…] (never empty;
+ * Take turns: in turn order), mode ('everyone' | 'anyone' | 'rotate'), also ('all' | [aid…] | null: "Let others check it off"),
+ * personal (only the current user and no helpers) }, or null when the form shouldn't offer it (not an owner, no one to assign to,
+ * another person's profile open). `rotation()` = Take turns is possible (a task that repeats).
  */
-export function assignField({ initial = null, onChange = () => {}, rotation = () => false } = {}) {
+export function assignField({ initial = null, onChange = () => {}, rotation = () => false, kind = 'task' } = {}) {
   if (!F.canAssign()) return null;
   const people = F.assignees();
   const me = people.find((p) => p.me)?.aid;
-  const chosen = new Set(initial?.who?.length ? initial.who.filter((a) => people.some((p) => p.aid === a)) : [me]);
+  const known = (a) => people.some((p) => p.aid === a);
+  const chosen = new Set(initial?.who?.length ? initial.who.filter(known) : [me]);
   if (!chosen.size) chosen.add(me);
-  let mode = initial?.mode === 'anyone' || initial?.mode === 'rotate' ? initial.mode : 'everyone';
-  // "Take turns" (#171 item 9; tasks that repeat): `order` = the turn order, the chosen people in the order shown.
-  let order = initial?.mode === 'rotate' && initial.who?.length ? initial.who.filter((a) => people.some((p) => p.aid === a)) : [];
-  const orderBox = h('div.assign-order', { role: 'group', 'aria-label': 'Turn order' });
-  let open = !!initial?.open;
+  // "Who completes it" (2+ people): Everyone separately | Anyone can complete; Take turns is a switch under Anyone (repeating tasks).
+  let mode = initial?.mode === 'anyone' || initial?.mode === 'rotate' ? 'anyone' : 'everyone';
+  let turnsOn = initial?.mode === 'rotate';
+  let order = initial?.mode === 'rotate' && initial.who?.length ? initial.who.filter(known) : [];
+  // "Let others check it off": 'all' (everyone else in the household) or the picked people (never the assigned ones).
+  const a0 = initial?.also === 'all' ? 'all' : Array.isArray(initial?.also) ? initial.also.filter(known) : null;
+  let helpersOn = a0 === 'all' || (Array.isArray(a0) && a0.length > 0);
+  let helpAll = a0 === 'all' || !helpersOn; // switching it on starts with "Everyone else in the household"
+  const picked = new Set(Array.isArray(a0) ? a0 : []);
   const rows = [];
   const list = h('div.assign-list', { role: 'group', 'aria-label': 'Assign to' });
-  const toggle = h('div.assign-mode');
+  const modeBox = h('div.assign-mode');
+  const turnsBox = h('div.assign-turns');
+  const orderBox = h('div.assign-order', { role: 'group', 'aria-label': 'Turn order' });
+  const helpBox = h('div.assign-help');
+  const helpPick = h('div.assign-help-list', { role: 'group', 'aria-label': 'Who else can check it off' });
   const hint = h('p.field-hint.assign-hint');
-  // #161: anyone in the household can check it off (not for "just you", nor for "everyone selected must complete").
-  const openBox = h('input', { type: 'checkbox', id: 'assign-open', checked: open, onchange: () => { open = openBox.checked; onChange(value()); } });
-  const openRow = h('label.check-row.assign-open', openBox, h('span', 'Anyone in the household can check it off'));
-  const rotOk = () => chosen.size >= 2 && !!rotation();
-  const openOk = () => !(chosen.size === 1 && chosen.has(me)) && !(chosen.size >= 2 && (mode === 'everyone' || mode === 'rotate'));
+  const live = h('p.sr-only', { 'aria-live': 'polite' });
+  const rotOk = () => chosen.size >= 2 && mode === 'anyone' && !!rotation();
+  const rotating = () => turnsOn && rotOk();
+  const helpOk = () => !(chosen.size >= 2 && mode === 'everyone'); // never for Everyone separately
   const turns = () => {
     order = [...order.filter((a) => chosen.has(a)), ...people.map((p) => p.aid).filter((a) => chosen.has(a) && !order.includes(a))];
     return order;
   };
-  const drawOrder = () => {
-    orderBox.hidden = !(mode === 'rotate' && rotOk());
-    if (orderBox.hidden) return;
-    const list = turns();
-    orderBox.replaceChildren(h('p.field-hint', 'Take turns in this order, by calendar: the first occurrence goes to the first person. Owners can give a single day to someone else.'),
-      ...list.map((aid, i) => {
-        const p = people.find((x) => x.aid === aid);
-        const move = (d) => { const j = i + d; if (j < 0 || j >= list.length) return; const o = [...list]; [o[i], o[j]] = [o[j], o[i]]; order = o; drawOrder(); onChange(value()); };
-        return h('div.assign-order-row', { dataset: { aid } }, h('span.assign-order-n', String(i + 1)), personAvatar(p, 28), h('span.assign-name', p.me ? `${p.name} (you)` : p.name),
-          h('button.btn.ghost.small.assign-up', { type: 'button', disabled: i === 0, 'aria-label': `Move ${p.name} earlier`, onclick: () => move(-1) }, icon('chevronUp', { size: 16 })),
-          h('button.btn.ghost.small.assign-down', { type: 'button', disabled: i === list.length - 1, 'aria-label': `Move ${p.name} later`, onclick: () => move(1) }, icon('chevronDown', { size: 16 })));
-      }));
-  };
-  const draw = () => {
-    if (mode === 'rotate' && !rotOk()) mode = 'everyone';
-    openRow.hidden = !openOk();
-    toggle.hidden = chosen.size < 2;
+  const nameOf = (p) => (p.me ? `${p.name} (you)` : p.name);
+  const sw = (id, label, on, flip) => h('button.switch', { type: 'button', role: 'switch', id, 'aria-checked': String(on), 'aria-label': label, onclick: flip }, h('span.knob'));
+  const changed = () => { draw(); onChange(value()); };
+
+  // ---- Take turns: numbers 1..n fixed on the left, the person cards on the right with a ≡ handle (drag, or arrow keys on the handle).
+  function drawOrder() {
+    orderBox.hidden = !rotating();
+    if (orderBox.hidden) { orderBox.replaceChildren(); return; }
+    const ids = turns();
+    const cards = h('div.assign-order-cards', ids.map((aid, i) => {
+      const p = people.find((x) => x.aid === aid);
+      return h('div.assign-order-card', { dataset: { id: aid, aid } }, personAvatar(p, 36), h('span.assign-name', nameOf(p)),
+        h('button.drag-handle.assign-grip', { type: 'button', 'data-fk': 'turn-' + aid, 'aria-label': `Turn ${i + 1}: ${nameOf(p)}. Move with the arrow keys` }, icon('grip', { size: 20 })));
+    }));
+    makeSortable(cards, { onReorder: (next, moved) => {
+      order = next.filter((a) => chosen.has(a));
+      const p = people.find((x) => x.aid === moved);
+      live.textContent = p ? `${nameOf(p)} is now turn ${order.indexOf(moved) + 1} of ${order.length}` : '';
+      drawOrder(); onChange(value());
+      orderBox.querySelector(`[data-fk="turn-${moved}"]`)?.focus();
+    } });
+    orderBox.replaceChildren(h('p.field-hint', 'Order of turns: the first time it’s due goes to 1, the next to 2, and so on.'),
+      h('div.assign-order-grid', h('div.assign-order-nums', { 'aria-hidden': 'true' }, ids.map((_, i) => h('span.assign-order-n', String(i + 1)))), cards));
+  }
+  function drawMode() {
+    modeBox.hidden = chosen.size < 2;
+    turnsBox.hidden = !rotOk();
+    if (!modeBox.hidden) {
+      modeBox.replaceChildren(h('span.field-label.assign-sub', 'Who completes it'), segmented([
+        { value: 'everyone', label: 'Everyone separately' },
+        { value: 'anyone', label: 'Anyone can complete' },
+      ], mode, (v) => { mode = v; changed(); }, { label: 'Who completes it' }),
+      mode === 'everyone' ? h('p.field-hint', 'Each person gets their own copy to check off, like a separate task for each. Edit it once and it changes for all of them.') : null);
+    }
+    if (!turnsBox.hidden) {
+      turnsBox.replaceChildren(h('div.set-row.assign-switch-row', h('span.set-label', 'Take turns'), sw('assign-turns', 'Take turns', turnsOn, () => { turnsOn = !turnsOn; changed(); })),
+        turnsOn ? h('p.field-hint', 'Only the person whose turn it is gets it and the reminder.') : null);
+    }
+  }
+  function drawHelpers() {
+    helpBox.hidden = !helpOk();
+    if (helpBox.hidden) return;
+    const others = people.filter((p) => !chosen.has(p.aid));
+    for (const a of [...picked]) if (chosen.has(a)) picked.delete(a);
+    const one = chosen.size === 1 ? people.find((p) => chosen.has(p.aid)) : null;
+    const note = one ? (kind === 'habit' ? 'Makes it a Family habit. The people below can check it off too.' : `Makes it a Family task. ${one.me ? 'You get' : `${one.name} gets`} the reminder; the people below can check it off too.`) : 'The people below can check it off too. Reminders still go only to the people it’s assigned to.';
+    helpPick.hidden = !helpersOn;
+    if (helpersOn) {
+      const allBox = h('input', { type: 'checkbox', id: 'assign-help-all', checked: helpAll, onchange: () => { helpAll = allBox.checked; changed(); } });
+      helpPick.replaceChildren(h('label.check-row.assign-help-all', allBox, h('span', 'Everyone else in the household')),
+        ...others.map((p) => {
+          const box = h('input', { type: 'checkbox', checked: helpAll || picked.has(p.aid), disabled: helpAll, 'aria-label': `${nameOf(p)} can check it off`, dataset: { aid: p.aid },
+            onchange: () => { if (box.checked) picked.add(p.aid); else picked.delete(p.aid); onChange(value()); } });
+          return h('label.check-row.assign-help-row', { dataset: { aid: p.aid } }, box, personAvatar(p, 22), h('span.assign-name', nameOf(p)));
+        }));
+    }
+    helpBox.replaceChildren(h('div.set-row.assign-switch-row', h('span.set-label', 'Let others check it off'), sw('assign-help', 'Let others check it off', helpersOn, () => { helpersOn = !helpersOn; changed(); })),
+      helpersOn ? h('p.field-hint', note) : null, helpPick);
+  }
+  function draw() {
     drawMode();
     drawOrder();
-    hint.textContent = chosen.size === 1 && !chosen.has(me)
-      ? 'Only that person (and the owners) will see it.'
-      : chosen.size === 1 ? 'Just you: an ordinary item in your own list.' : '';
+    drawHelpers();
+    const helping = helpersOn && helpOk();
+    hint.textContent = chosen.size === 1 && !helping ? (chosen.has(me) ? 'Just you: an ordinary item in your own list.' : 'Only that person (and the owners) will see it.') : '';
     hint.hidden = !hint.textContent;
-  };
+  }
   // Large rows like a Today habit row (#169): avatar, name, a round check circle on the right; the whole row toggles.
   for (const p of people) {
     const circle = h('span.habit-check.check', { 'aria-hidden': 'true', style: { '--c': 'var(--accent)' } }, icon('check', { size: 22 }));
-    const row = h('div.task.assign-row', { role: 'checkbox', tabindex: '0', 'aria-checked': String(chosen.has(p.aid)), 'aria-label': `Assign to ${p.name}${p.me ? ' (you)' : ''}`, dataset: { aid: p.aid } },
-      personAvatar(p, 36), h('span.assign-name', p.me ? `${p.name} (you)` : p.name), circle);
+    const row = h('div.task.assign-row', { role: 'checkbox', tabindex: '0', 'aria-checked': String(chosen.has(p.aid)), 'aria-label': `Assign to ${nameOf(p)}`, dataset: { aid: p.aid } },
+      personAvatar(p, 36), h('span.assign-name', nameOf(p)), circle);
     const paint = () => { const on = chosen.has(p.aid); row.setAttribute('aria-checked', String(on)); circle.classList.toggle('done', on); row.classList.toggle('on', on); };
     const flip = () => {
       if (!chosen.has(p.aid)) chosen.add(p.aid);
       else if (chosen.size > 1) chosen.delete(p.aid);
       else return; // someone always has it
-      rows.forEach((fn) => fn()); draw(); onChange(value());
+      rows.forEach((fn) => fn()); changed();
     };
     row.addEventListener('click', flip);
     row.addEventListener('keydown', (e) => { if (e.target === row && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); } });
     rows.push(paint); paint();
     list.append(row);
   }
-  function drawMode() {
-    toggle.replaceChildren(segmented([
-      { value: 'everyone', label: 'Everyone selected must complete' },
-      { value: 'anyone', label: 'Anyone selected can complete' },
-      ...(rotOk() ? [{ value: 'rotate', label: 'Take turns' }] : []),
-    ], mode, (v) => { mode = v; draw(); onChange(value()); }, { label: 'Who completes it' }));
-  }
   function value() {
     const sel = people.map((p) => p.aid).filter((a) => chosen.has(a));
-    const rotating = mode === 'rotate' && rotOk();
-    const who = rotating ? turns() : sel;
-    return { who, mode: rotating ? 'rotate' : mode === 'rotate' ? 'everyone' : mode, personal: who.length === 1 && who[0] === me, open: open && openOk() };
+    const rot = rotating();
+    const who = rot ? turns() : sel;
+    let also = null;
+    if (helpersOn && helpOk()) {
+      if (helpAll) also = 'all';
+      else { const l = people.map((p) => p.aid).filter((a) => picked.has(a) && !chosen.has(a)); also = l.length ? l : null; }
+    }
+    return { who, mode: who.length < 2 ? (also ? 'anyone' : 'everyone') : rot ? 'rotate' : mode, also, personal: who.length === 1 && who[0] === me && !also };
   }
   draw();
-  const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), list, toggle, orderBox, openRow, hint);
+  const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), list, modeBox, turnsBox, orderBox, helpBox, hint, live);
   return { el, value, refresh: draw };
 }
 

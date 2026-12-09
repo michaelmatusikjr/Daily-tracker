@@ -63,7 +63,7 @@ export function openFamilyDetails(e) {
   const name = e.kind === 'task' ? f.title : f.name;
   const fmt = st.settings.timeFormat;
   const people = (e.who || []).map((a) => F.personOf(a)).filter(Boolean);
-  const modeText = e.mode === 'everyone' ? 'Everyone does it' : e.mode === 'only' ? 'Only ' + (people[0]?.name || 'one person') : e.mode === 'rotate' ? 'Taking turns' : 'Anyone can do it';
+  const modeText = e.mode === 'everyone' ? 'Everyone does it' : e.mode === 'only' ? 'Only ' + (people[0]?.name || 'one person') : e.mode === 'rotate' ? 'Taking turns' : people.length === 1 ? 'For' : 'Anyone can do it';
   const turnName = e.mode === 'rotate' && e.turn ? F.personOf(e.turn)?.name || 'Someone' : null;
   const time = e.kind === 'task' ? f.time : f.target;
   const line = (ic, ...kids) => h('div.tv-line', icon(ic, { size: 16 }), h('span', ...kids));
@@ -73,7 +73,7 @@ export function openFamilyDetails(e) {
     h('section.tv-section', { 'aria-label': 'Details' },
       line('user', modeText + (e.mode !== 'only' && people.length ? ': ' + people.map((p) => p.name).join(', ') : '')),
       turnName ? line('repeat', h('span.fd-turn', `${turnName}’s turn${e.date ? ' on ' + fmtDateShort(e.date) : ''}`)) : null,
-      e.open ? line('check', 'Anyone in the household can check it off') : null,
+      e.also ? line('check', e.also === 'all' ? 'Everyone else in the household can check it off' : `Also checked off by: ${e.also.map((a) => F.personOf(a)?.name).filter(Boolean).join(', ') || 'no one'}`) : null,
       time ? line('clock', e.kind === 'task' ? fmtTime(time, fmt) : `Complete by ${fmtTime(time, fmt)}`) : null,
       e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),

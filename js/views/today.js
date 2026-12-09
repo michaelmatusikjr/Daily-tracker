@@ -18,7 +18,7 @@ import { planById } from '../biblePlans.js';
 import { openTaskView } from '../taskView.js';
 import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, addMonths, monthStart } from '../monthGrid.js';
-import { dayEntries } from '../family.js';
+import { dayEntries, isFamily } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { tabSwitch, currentTab, householdView } from '../householdTab.js';
 
@@ -61,10 +61,10 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   return attachRowSwipe(typeBar(attachLi(li, () => habitMenu(hb.id, k)), 'Habit'), 'habit', hb.id, k);
 }
 
-/** The coloured left-edge bar that tells habits from tasks (its text doubles as the row's type for screen readers). */
+/** The coloured left-edge bar that tells habits from tasks and Family items (#172 item 9; its text doubles as the row's type for screen readers). */
 function typeBar(li, label) {
   li.classList.add('has-bar');
-  li.prepend(h(`span.type-bar.${label === 'Habit' ? 'bar-habit' : 'bar-task'}`, h('span', label)));
+  li.prepend(h(`span.type-bar.${label === 'Habit' ? 'bar-habit' : label === 'Family' ? 'bar-family' : 'bar-task'}`, h('span', label)));
   return li;
 }
 
@@ -292,10 +292,12 @@ export function renderToday() {
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
   const famTimed = fam.mine.filter((e) => famTime(e));
   const famAnytime = fam.mine.filter((e) => !famTime(e));
-  // #171.2: "Anyone can do": open household items due that day that aren't mine (a tick shows "Done by …", and they drop off the next day).
-  const famOpen = fam.group.filter((e) => e.open);
+  // "Anyone can do" (#171.2, #172 items 4, 5): Family items I can check off that aren't in my own list: helper items (`also`) and other
+  // people's turns of a Take turns item I'm in (a tick shows "Done by …" / "done by", and they drop off the next day). Owners use the
+  // Household tab for the rest.
+  const famOpen = fam.group.filter((e) => e.canDo);
   const famLi = (e, timed) => {
-    const li = typeBar(familyRow(e, { timed }), e.kind === 'habit' ? 'Habit' : 'Task');
+    const li = typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
     if (timed) li.querySelector('.type-bar').after(e.kind === 'habit' ? h('span.task-time', h('small', 'by'), h('span', fmtTime(famTime(e), fmt))) : h('span.task-time', h('span', fmtTime(famTime(e), fmt))));
     return li;
   };

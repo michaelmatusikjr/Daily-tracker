@@ -273,7 +273,7 @@ await (async () => {
       }
       const multi = m.validateImport({ app: 'daily-tracker', format: 'profiles', activeId: 'a', profiles: [{ id: 'a', name: 'A', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: { version: 5, settings: { onboarded: true }, tasks: [], habits: [] } }] });
       out.multi = multi.profiles[0].data.settings.weather;
-      try { m.validateImport({ version: 24, settings: {}, tasks: [], habits: [] }); out.newer = 'accepted'; } catch (e) { out.newer = e.message; }
+      try { m.validateImport({ version: 25, settings: {}, tasks: [], habits: [] }); out.newer = 'accepted'; } catch (e) { out.newer = e.message; }
       const locs = Array.from({ length: 14 }, (_, i) => ({ id: 'x' + i, name: 'N' + i, lat: 10 + i, lon: 20 }));
       const dirty = m.validateImport({ version: 6, settings: { weather: { units: 'K', selected: 'nope', locations: [
         ...locs,
@@ -289,8 +289,8 @@ await (async () => {
       return out;
     });
     const def = { on: true, units: 'F', selected: 'current', locations: [] }; // old data: weather stays on (1.29.0)
-    assert(res.version === 23, 'H1 SCHEMA_VERSION is 20');
-    for (const v of [1, 2, 3, 4, 5]) assert(JSON.stringify(res['v' + v].weather) === JSON.stringify(def) && res['v' + v].version === 23 && res['v' + v].task === 'Old', `H2 v${v} backup imports with default weather settings`);
+    assert(res.version === 24, 'H1 SCHEMA_VERSION is 20');
+    for (const v of [1, 2, 3, 4, 5]) assert(JSON.stringify(res['v' + v].weather) === JSON.stringify(def) && res['v' + v].version === 24 && res['v' + v].task === 'Old', `H2 v${v} backup imports with default weather settings`);
     assert(JSON.stringify(res.multi) === JSON.stringify(def), 'H3 multi-profile backup of v5 data gets the default');
     assert(/newer version/.test(res.newer), 'H4 newer-than-supported backups are still rejected: ' + res.newer);
     assert(res.dirty.units === 'F' && res.dirty.selected === 'x0' && res.dirty.n === 10, 'H5 bad units sanitised, a missing selected city → the first saved one, locations capped at 10: ' + JSON.stringify(res.dirty));
@@ -307,7 +307,7 @@ await (async () => {
     const v5 = { version: 5, settings: { onboarded: true, theme: 'light' }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [] };
     const { ctx, p } = await open(browser, { data: v5, geo: false });
     const s = await stored(p);
-    assert(s.version === 23 && JSON.stringify(s.settings.weather) === JSON.stringify({ on: true, units: 'F', selected: 'current', locations: [] }), 'H11 stored v5 profile migrates to v15 with default weather');
+    assert(s.version === 24 && JSON.stringify(s.settings.weather) === JSON.stringify({ on: true, units: 'F', selected: 'current', locations: [] }), 'H11 stored v5 profile migrates to v15 with default weather');
     await ctx.close();
   }
 

@@ -1,5 +1,5 @@
-// Rows for family items (households stage 3): in Today's normal list (with a "Family" tag) and in the owners' "Family"
-// group. All text goes in as text nodes (h() children). Ticks go through js/family.js (records in the household spaces).
+// Rows for family items (households stage 3): in Today's normal list and its "Anyone can do" group (the type bar says Family
+// for Family items, #172 item 9). All text goes in as text nodes (h() children). Ticks go through js/family.js (records in the household spaces).
 import { h, ring } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
@@ -10,7 +10,7 @@ import { fmtTime, fmtDuration } from '../dates.js';
 import { recurrenceLabel, isRecurring } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
-import { familyTag, doneAvatars, doneByText, personAvatar } from '../assignUi.js';
+import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
 /** Owners edit a family item in the same form as any task / habit. */
@@ -49,9 +49,10 @@ export function familyRow(e, { timed = false } = {}) {
   const fmt = st.settings.timeFormat;
   const f = e.item;
   const canTick = F.canTick(e);
-  const meta = [familyTag()];
+  // #172 item 9: the row's type bar says Family (Anyone / Take turns) or Task / Habit (Everyone separately, Only): no extra tag here.
+  const meta = [];
   if (e.mode === 'everyone') meta.push(doneAvatars(e.doneBy));
-  else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.open ? doneByText(e) : doneAvatars(e.doneBy));
+  else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.also ? doneByText(e) : doneAvatars(e.doneBy));
   else if (e.mode === 'rotate') meta.push(turnText(e));
   if (!e.mine && e.mode !== 'rotate') meta.push(whoAvatars(e));
   if (e.kind === 'task') {

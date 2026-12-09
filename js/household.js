@@ -51,7 +51,7 @@
 //        synced and will be lost"; call before sync.signOut)
 //   ackGone(), ackNotice(id)
 //   Family items (stage 3; the UI uses js/family.js): famModel() (sync) → { hid, me, role, owners, people: Map aid → { aid, username,
-//        name, avatar, role, me }, items: Map id → { id, kind, mode, who, fields, loc, author, open, followers (account ids | null) }, done: Map id → Map date →
+//        name, avatar, role, me }, items: Map id → { id, kind, mode, who, fields, loc, author, also ('all' | [aid] | null: who else may check it off, 2.1), followers (account ids | null) }, done: Map id → Map date →
 //        { any, per: { aid }, only } } | null;  famWrite([{ space: 'items' | 'done' | 'own' | <accountId>, k, v }]) (v null
 //        deletes; queued, pushed by the next sync; NOT_ALLOWED for what the writer rules forbid);  famNorm(k, v, sv);
 //        famKey.*;  onFamilyChange(fn) → unsubscribe;  famAvailable().
@@ -566,9 +566,23 @@ export function normRot(r) {
   if (Array.isArray(r.prev)) for (const x of r.prev.slice(-MAX_PREV)) if (isObj(x) && typeof x.from === 'string' && DATE_RE.test(x.from) && Array.isArray(x.who) && x.who.length >= 1 && x.who.length <= MAX_WHO && x.who.every((a) => typeof a === 'string' && ID_RE.test(a))) prev.push({ from: x.from, who: [...new Set(x.who)] });
   return { from: r.from, ...(prev.length ? { prev } : {}) };
 }
+/**
+ * 2.1 (#172 item 2): `also` = who else may check an items-space Anyone / Take turns item off: 'all' (everyone else in the household,
+ * including people who join later) or a list of account ids. A bad value is null (the field is dropped, never the item).
+ */
+export function normAlso(a) {
+  if (a === 'all') return 'all';
+  if (Array.isArray(a) && a.length >= 1 && a.length <= MAX_WHO && a.every((x) => typeof x === 'string' && ID_RE.test(x))) return [...new Set(a)];
+  return null;
+}
+/** The `also` of a stored items-space value: its own field, else the pre-2.1 boolean `open: true` (Anyone only) = 'all'. */
+export function alsoOf(v) {
+  if (!isObj(v) || !(v.mode === 'anyone' || v.mode === 'rotate')) return null;
+  return normAlso(v.also) || (v.open === true && v.mode === 'anyone' ? 'all' : null);
+}
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
-  const { kind, mode, who, open, followers, rot, ...rest } = v;
+  const { kind, mode, who, open: _open, also: _also, followers, rot, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
   if (items ? !(mode === 'anyone' || mode === 'everyone' || mode === 'rotate') : mode !== 'only') return { ok: false };
   // #171 item 9: "Take turns" = a task shared by 2+ named people (never 'all'), with the rotation's start; `who` is the turn order.
@@ -584,11 +598,11 @@ function famNormItem(v, id, sv, items) {
   delete rest.attachments; // photos stay in the profile they were added in
   const r = S.validateValue({ kind, id }, rest, sv);
   if (!r.ok || !r.v) return { ok: false };
-  // #161: `open` (items space, "anyone" completion only): anyone in the household may check the item off, not just its assignees.
-  const isOpen = items && open === true && mode === 'anyone';
+  // 2.1: `also` replaces #161's `open` (converted here: `open: true` on an Anyone item = 'all'); items space, Anyone / Take turns only.
+  const helpers = items ? alsoOf(v) : null;
   // #169: `followers` = the owners (account ids) who follow the item's done / past-due; absent = nobody was chosen at creation (older items). Bad entries drop the field, never the item.
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
-  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(isOpen ? { open: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
 }
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
@@ -686,10 +700,13 @@ async function rebuildFam() {
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
         const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
-        const { kind, mode, who: _w, open, followers, rot, ...fields } = v;
+        const { kind, mode, who: _w, open: _o, also: _a, followers, rot, ...fields } = v;
         if (!who.length) continue;
+        // 2.1 `also` (older stored copies may still say `open: true`): 'all', or the listed people still in the household who aren't assigned.
+        const a0 = alsoOf(v);
+        const also = a0 === 'all' ? 'all' : Array.isArray(a0) ? a0.filter((a) => members.has(a) && !who.includes(a)) : null;
         // `rot` (Take turns): `who` = the people still in the household, in turn order; `order` = the stored order INCLUDING people who left, so the cycle length never changes (a departed person's turns go to the next one in line: js/family.js turnOf).
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone', followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, also: also && also.length ? also : null, followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;

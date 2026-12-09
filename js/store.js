@@ -6,7 +6,7 @@ import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '2.0.0';
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -271,6 +271,10 @@ const migrations = {
   // 22 → 23 (2.0 rotation): household family items may carry mode 'rotate' with `rot` and done records a `turn`. Nothing in a profile
   // changes; the bump makes older apps, which would not know the mode, pause on those records.
   22: (data) => data,
+  // 23 → 24 (2.1 assignments, #172 item 7): household items-space items may carry `also` ('all' | [aid…]: who else may check it off),
+  // which replaces the boolean `open` (read as `also: 'all'`). Nothing in a profile changes; the bump makes older apps, which would drop
+  // `also` when an owner re-saved the item, pause on household records instead.
+  23: (data) => data,
 };
 export const JOURNAL_MAX = 25000; // what the journal form lets you type
 /** What a stored note may hold: combined profiles' notes are put together and never cut (#151 L1). */

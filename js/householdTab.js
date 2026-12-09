@@ -87,8 +87,8 @@ function nudgeEntitled(r) {
   const m = F.model();
   const out = new Set([...m.owners]);
   const e = r.family;
-  if (e.open) for (const a of m.people.keys()) out.add(a);
-  else for (const a of e.who) out.add(a);
+  for (const a of e.who) out.add(a);
+  for (const a of m.people.keys()) if (F.helps(e, a)) out.add(a); // 2.1: the helpers (`also`) may see it too
   return out;
 }
 /** Who a nudge about this row should pre-tick (#162): the assignees who haven't done it yet (never yourself). */
@@ -197,9 +197,9 @@ function rowEl(r) {
   const meta = [];
   const name = r.personName;
   meta.push(h('span.hh-name', name));
-  meta.push(familyTag());
+  if (F.isFamily(r.family)) meta.push(familyTag()); // #172 item 9: only Family items (Anyone, Take turns) carry it
   if (r.family.mode === 'everyone') meta.push(doneAvatars(r.family.doneBy));
-  else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(r.family.open ? doneByText(r.family) : doneAvatars(r.family.doneBy));
+  else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(r.family.also ? doneByText(r.family) : doneAvatars(r.family.doneBy));
   else if (r.family.mode === 'rotate') meta.push(turnText(r.family));
   if (r.time) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
   const wt = W.available() ? W.targetOfRow(r) : null;

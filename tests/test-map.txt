@@ -32,7 +32,7 @@ js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t20 t21 t
 # Weather
 js/weather.js js/weatherUi.js: t32 t33 t35
 # Views
-js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111
+js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69
 js/views/completed.js: t25 t44 t59
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
@@ -47,7 +47,7 @@ js/pwa.js js/icons.js: t1 t58 nullcheck
 js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111
 
 # Family items (#149 stage 3)
-js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111
+js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114
 js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62
 
 # Household Watch, notifications, Nudge (#149 stage 4b)
@@ -58,7 +58,7 @@ js/combine.js: t100 t10 t39 t54 t62 t67 t92 t97 nullcheck
 js/notifyLog.js: t110 t108 t17-sw t102
 
 # 2.0 rotation, household reminders, thanks (#171)
-js/hhRemind.js js/thanks.js js/family.js js/familyRemind.js js/assignUi.js js/familyDetails.js: t113 t99 t101 t109
+js/hhRemind.js js/thanks.js js/family.js js/familyRemind.js js/assignUi.js js/familyDetails.js: t113 t99 t101 t109 t114
 
 # Release 2.0.0 UI cluster (#171): personal order of people, Settings › Household › Habits & Tasks, upcoming reminders sheet
 js/householdOrder.js js/householdItems.js: t111 t97 t101 t107

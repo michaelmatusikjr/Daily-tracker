@@ -15,19 +15,19 @@ import { openFamilyDetails } from './familyDetails.js';
 let sub = 'habits'; // 'habits' | 'tasks' (kept while the page is open)
 export const resetItems = () => { sub = 'habits'; };
 
-/** The household items this person may see: owners all; members the ones assigned to them and open ones. */
+/** The household items this person may see: owners all; members the ones assigned to them and the ones they may check off (`also`). */
 export function visibleItems() {
   const m = F.model();
   if (!m) return null;
   const owner = m.role === 'owner';
-  return [...m.items.values()].filter((it) => owner || it.who.includes(m.me) || it.open);
+  return [...m.items.values()].filter((it) => owner || it.who.includes(m.me) || F.helps(it, m.me));
 }
 /** Who an item is for, as one line: a rotation in turn order (hook for #171.9), else this person's own people order. */
 export function whoLine(it) {
   const m = F.model();
   const ppl = it.who.map((a) => m.people.get(a)).filter(Boolean);
   if (it.mode === 'rotate') return 'Takes turns: ' + ppl.map((p) => (p.me ? 'You' : p.name)).join(' → ');
-  if (it.open && ppl.length === 0) return 'Anyone';
+  if (it.also === 'all' && ppl.length === 0) return 'Anyone';
   const names = sortPeople(ppl).map((p) => (p.me ? 'You' : p.name));
   if (ppl.length >= m.people.size && m.people.size > 1) return it.mode === 'anyone' ? 'Anyone' : 'Everyone';
   return (it.mode === 'anyone' && ppl.length > 1 ? 'Anyone of ' : '') + names.join(', ');

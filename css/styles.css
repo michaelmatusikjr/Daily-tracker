@@ -1482,18 +1482,21 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 :root, [data-theme="light"] {
   --bar-habit-bg: #0f766e; --bar-habit-fg: #ffffff;
   --bar-task-bg: #475569; --bar-task-fg: #ffffff;
+  --bar-family-bg: #a21caf; --bar-family-fg: #ffffff; /* #172 item 9: 6.3:1 */
   --miss-warn: #b91c1c; --miss-note: #b45309;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bar-habit-bg: #2dd4bf; --bar-habit-fg: #052e2a;
     --bar-task-bg: #a8b4c8; --bar-task-fg: #10141c;
+    --bar-family-bg: #f0abfc; --bar-family-fg: #3b0742; /* 9.2:1 */
     --miss-warn: #f87171; --miss-note: #fbbf24;
   }
 }
 [data-theme="dark"] {
   --bar-habit-bg: #2dd4bf; --bar-habit-fg: #052e2a;
   --bar-task-bg: #a8b4c8; --bar-task-fg: #10141c;
+  --bar-family-bg: #f0abfc; --bar-family-fg: #3b0742;
   --miss-warn: #f87171; --miss-note: #fbbf24;
 }
 .has-bar > .type-bar {
@@ -1508,6 +1511,7 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 }
 .type-bar.bar-habit { background: var(--bar-habit-bg); color: var(--bar-habit-fg); }
 .type-bar.bar-task { background: var(--bar-task-bg); color: var(--bar-task-fg); }
+.type-bar.bar-family { background: var(--bar-family-bg); color: var(--bar-family-fg); }
 .task.has-bar { padding-left: 29px; }
 .habit-row.has-bar { padding-left: 23px; position: relative; }
 .task.has-bar.timed, .habit-row.has-bar.timed { padding-left: 27px; }
@@ -2486,7 +2490,7 @@ body.aw-open { overflow: hidden; }
 .acct-handle { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
 
 /* Family items (households stage 3): the Family tag, who-has-done-it avatars, and the "Assign to" field */
-.meta.family-tag { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.meta.family-tag { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--bar-family-bg); color: var(--bar-family-fg); }
 .meta.done-avatars, .meta.family-who { display: inline-flex; align-items: center; gap: 2px; }
 .assign-list { display: flex; flex-direction: column; gap: var(--s2); }
 .assign-row { gap: var(--s3); cursor: pointer; min-height: 62px; user-select: none; -webkit-user-select: none; }
@@ -2494,6 +2498,19 @@ body.aw-open { overflow: hidden; }
 .assign-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 630; }
 .assign-mode { margin-top: var(--s2); }
 .assign-mode .segmented button { white-space: normal; }
+/* 2.1 (#172): Take turns + turn order (numbers fixed on the left, cards with a drag handle; mockups/turn-order.html), Let others check it off */
+.assign-sub { display: block; margin: var(--s3) 0 var(--s2); }
+.assign-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 2px var(--s1); border-bottom: none; }
+.assign-order-grid { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; }
+.assign-order-nums, .assign-order-cards { display: flex; flex-direction: column; gap: 8px; }
+.assign-order-n { height: 60px; display: grid; place-items: center; font-weight: 800; font-size: 17px; color: var(--accent); background: var(--accent-soft); border-radius: 12px; }
+.assign-order-card { height: 60px; display: flex; align-items: center; gap: var(--s3); padding: 0 4px 0 12px; background: var(--surface); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--shadow-sm); user-select: none; -webkit-user-select: none; transition: transform .18s var(--ease); }
+.assign-order-card.dragging { transition: none; z-index: 2; box-shadow: var(--shadow-lg, 0 18px 48px rgba(20,24,40,.22)); }
+.assign-order-cards.is-sorting .assign-order-card:not(.dragging) { transition: transform .18s var(--ease); }
+.assign-grip { width: 44px; height: 44px; display: grid; place-items: center; touch-action: none; }
+.assign-help-list { display: flex; flex-direction: column; gap: 2px; margin-top: var(--s1); }
+.assign-help-all { border-bottom: 1px solid var(--surface-3); padding-bottom: var(--s2); margin-bottom: 2px; }
+.assign-help-row { gap: var(--s3); min-height: 40px; }
 .family-row .task-main[aria-disabled="true"] { cursor: default; }
 
 /* #151 one profile per account: the Combine card, sheet and the "finishing" veil */

@@ -152,7 +152,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   await go(M.p, '#today');
   assert(await waitFor(async () => /Take out trash/.test(await text(M.p))), 'B3 M sees it on Today');
   const mRow = M.p.locator('li.family-row', { hasText: 'Take out trash' });
-  assert(/Family/.test(await mRow.textContent()), 'B4 the row has the Family tag');
+  assert(/^Task/.test(((await mRow.textContent()) || '').trim()) && await mRow.locator('.type-bar.bar-task').count() === 1 && await mRow.locator('.family-tag').count() === 0, 'B4 an Only item looks like an ordinary task (Task bar, no Family tag; 2.1 #172 item 9)');
   assert(await M.p.locator('li.family-row .task-main[aria-disabled="true"]').count() === 1, 'B5 M can\'t open it for editing');
   const mMenu = await M.p.evaluate(async () => { const F = await import('./js/family.js'); const k = (await import('./js/dates.js')).todayKey(); const R = await import('./js/views/familyRows.js'); return R.familyMenu(F.dayEntries(k).mine[0]).items.map((i) => i.label); });
   assert(JSON.stringify(mMenu) === JSON.stringify(['Mark done', 'View details']), 'B6 M\'s menu only offers checking it off: ' + JSON.stringify(mMenu));
@@ -377,7 +377,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
     const r = await S.hhInternals.authed('GET', '/api/sync/pull?space=' + st.hh.spaces.items + '&since=0&epochs=1');
     const out = []; for (const row of r.records) { const rec = await C.decryptRecord(ek.encKey, row.rid, row.blob); if (rec && /^item\\//.test(rec.k)) out.push(rec.sv); }
     return { sv: out, schema: T.SCHEMA_VERSION };`);
-  assert(sv.schema === 23 && sv.sv.length >= 3 && sv.sv.every((x) => x === 23), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
+  assert(sv.schema === 24 && sv.sv.length >= 3 && sv.sv.every((x) => x === 24), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
   assert(!(await syncSt(M.p)).skipped && (await syncSt(M.p)).paused === null || !(await syncSt(M.p)).paused, 'J2 the own sync of M is not paused or skipping with family records in its account');
   // A record from a newer schema in M's account (fam/): M's own sync pauses.
   const pausedBefore = (await syncSt(M.p)).paused;
@@ -391,7 +391,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(plant === 'ok', 'J3 planted a newer-schema family record in M\'s account');
   await syncNow(M.p);
   const paused = (await syncSt(M.p)).paused;
-  assert(paused && paused.sv === 24, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
+  assert(paused && paused.sv === 25, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
   void pausedBefore;
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
