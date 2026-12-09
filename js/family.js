@@ -128,7 +128,17 @@ export async function setCount(e, n) {
   else if (e.mode === 'anyone') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n >= e.target && e.n < e.target) for (const fn of doneHooks) { try { fn(e); } catch { /* never blocks a check-off */ } }
+  if (n >= e.target && e.n < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e); } catch { /* never blocks a check-off */ } }
+  ctx.rerender();
+  return true;
+}
+/** The stored completion record of `aid` for an Everyone entry ({ n, at } or null), to put back on Undo. */
+export const everyoneRecord = (e, aid) => { const r = model()?.done.get(e.id)?.get(e.date)?.per[aid]; return r ? { n: r.n, at: r.at } : null; };
+/** Owners only: put back a record read with everyoneRecord (Undo of a removed check-off). */
+export async function restoreFor(e, aid, rec) {
+  const m = model();
+  if (!m || m.role !== 'owner' || !rec) return false;
+  try { await HH.famWrite([{ space: 'done', k: famKey.everyDone(e.id, e.date, aid), v: { n: rec.n, at: rec.at, by: aid } }]); } catch { return false; }
   ctx.rerender();
   return true;
 }
@@ -137,10 +147,12 @@ export async function setCountFor(e, aid, n) {
   const m = model();
   if (!m || m.role !== 'owner' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
+  e = entryById(e.id, e.date) || e; // the latest state
   const was = e.doneBy.includes(aid);
+  if (was === (n > 0)) return true; // already in the wanted state
   const v = n > 0 ? { n: Math.min(9999, Math.max(n, e.target)), at: Date.now(), by: m.me } : null;
   try { await HH.famWrite([{ space: 'done', k: famKey.everyDone(e.id, e.date, aid), v }]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n > 0 && !was) for (const fn of doneHooks) { try { fn(e, aid); } catch { /* never blocks a check-off */ } }
+  if (n > 0 && !was && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, aid); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }

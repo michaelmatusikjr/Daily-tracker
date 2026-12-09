@@ -158,7 +158,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
   assert(/Watching/.test(await toastText(O.p)) && /Notifications/.test(await toastText(O.p)), 'C1 a toast says it is on (and, as notifications aren\'t on for this device, how to get them with the app closed)');
   const wl = (await H(O.p, `return S.getHhPrefs().watches;`)) || [];
-  assert(wl.length === 1 && wl[0].scope === 'item' && wl[0].ref === 'pm/task/m3' && wl[0].kr === mid && wl[0].kinds.join() === 'done,pastdue', 'C2 the watch list is a private record: ' + JSON.stringify(wl[0]));
+  assert(wl.length === 1 && wl[0].scope === 'item' && wl[0].ref === 'pm/task/m3' && wl[0].kr === mid && wl[0].kinds.join() === 'done', 'C2 the watch list is a private record: ' + JSON.stringify(wl[0]));
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 1, 15000), 'C3 the watch reached the server');
   const wrow = await db.prepare('SELECT * FROM watches WHERE watcher = ?1').bind(oid).first();
   assert(wrow.keyring === mid && wrow.tag.length === 43 && wrow.scope === 'item' && wrow.kinds === '["done"]' && wrow.epoch === 0, 'C4 an opaque tag under M\'s keyring (Sweep has no time: done only)');

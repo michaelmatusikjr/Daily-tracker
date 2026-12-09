@@ -51,6 +51,7 @@ Not started; low priority while the user is the only person in the household. Sh
 
 ### Release 1.46.0 – Done – #168 (part: person-watch for family items, check off for someone, per-watch choice) (2026-12-09; app only, server stays 1.12.0, no migration; tests t106 + updated t58 t62 t101 t103 t105)
 - Watch menu: "Watch this item…" / "Watch <person>…" open the Done / Past due / Both sheet; "Change watch (…)…" edits it. Family-item completions also go to the person's watchers (one notification even with an item watch). Owners: "Check off for…" on an Everyone row.
+- Known (L5): a device still on 1.45 may re-mirror "done" for past-due-only watches until it reloads.
 - Rest of #168 stays open (history view, archived tasks, other people's photos, smaller notes).
 
 ### Release 1.45.0 – Done – #161 #162 #163 #165 #166 #167 #169 #170 (2026-12-09; server 1.12.0, no migration; tests t105 + updated t58 t62 t96 t97 t101 t103; server tests)

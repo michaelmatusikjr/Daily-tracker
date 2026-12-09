@@ -170,6 +170,11 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(wdn.n >= 1, 'B12 but the completion is still noted (it cancels the past-due push)');
   await closeSheets(O.p);
 
+  // L4: an item with no time can't be past due
+  await menuClick(O.p, 'Sweep', 'Watch this item');
+  assert(await O.p.locator('.hh-kind-row[data-kind="pastdue"] input').isDisabled() && await O.p.locator('.hh-kind-row[data-kind="both"] input').isDisabled() && await O.p.locator('.hh-kind-row[data-kind="done"] input').isChecked() && /can.t be past due/.test(await text(O.p, '.sheet-root.open')), 'B13 no time: Past due and Both are disabled with a note, Done is chosen');
+  await closeSheets(O.p);
+
   // ===== Person watch hears about family items =====
   await menuClick(O.p, 'Water plants', 'Watch Max');
   await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
@@ -183,6 +188,12 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await waitFor(async () => to(oid, b3).length === 1, 15000), 'C3 an Anyone family item M completes notifies O who watches M as a person');
   let sh = await swPush(O.p, to(oid, b3)[0].payload);
   assert(sh.length === 1 && sh[0].title === '✓ Feed the dog' && sh[0].body === 'Completed by Max', 'C4 the real service worker reads it: ' + JSON.stringify(sh[0]));
+  // M1: a second family item the same person finishes the same day notifies the person watcher again
+  await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Walk the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}', '${pid_}'], mode: 'anyone' });`);
+  await syncAll(O.p, M.p, O.p, M.p);
+  const b3b = pushed.length;
+  await H(M.p, `const F2 = await import('./js/family.js'); const e = F2.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Walk the dog'); await F2.setCount(x, x.target);`);
+  assert(await waitFor(async () => to(oid, b3b).length === 1, 15000), 'C4b a second family item by the same person the same day still notifies the person watcher');
   // an item watch on the same family item too → still one notification
   await menuClick(O.p, 'Brush teeth', 'Watch this item');
   await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
@@ -231,6 +242,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(/Done · tap to undo/.test(await O.p.locator('.hh-checkfor-row').innerText()), 'D11 the picker shows Max as done');
   await O.p.locator('.hh-checkfor-row').click(); await O.p.waitForTimeout(800);
   assert(await waitFor(async () => (await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); return x.doneBy.includes('${mid}');`)) === false), 'D12 tapping again undoes it');
+  await O.p.locator('#toasts .toast-action', { hasText: 'Undo' }).click(); await O.p.waitForTimeout(800);
+  assert(await waitFor(async () => (await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); return x.doneBy.includes('${mid}');`)) === true), 'D13 the removal has an Undo that puts the check-off back');
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();

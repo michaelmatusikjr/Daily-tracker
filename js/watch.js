@@ -115,6 +115,7 @@ export async function toggleItem(r, kinds = null) {
   if (!t) throw new WatchError('UNAVAILABLE', 'That item can’t be watched.');
   const list = [...watchList()];
   const had = list.findIndex((w) => w.scope === 'item' && w.ref === t.ref);
+  if (had >= 0 && kinds) { setKinds({ ref: t.ref }, kinds); return 'on'; } // a choice made on an existing watch: ensure on, never remove
   if (had >= 0) { list.splice(had, 1); saveList(list); return 'off'; }
   await needKeys(t.kr);
   if (list.length >= 100) throw new WatchError('LIMIT', 'You can watch up to 100 items and people. Stop watching one first.');
@@ -128,6 +129,7 @@ export async function togglePerson(aid, name, kinds = null) {
   if (!aid || aid === myAid()) throw new WatchError('UNAVAILABLE', 'You can’t watch yourself.');
   const list = [...watchList()];
   const had = list.findIndex((w) => w.scope === 'person' && w.aid === aid);
+  if (had >= 0 && kinds) { setKinds({ aid }, kinds); return 'on'; }
   if (had >= 0) { list.splice(had, 1); saveList(list); return 'off'; }
   await needKeys(aid);
   if (list.length >= 100) throw new WatchError('LIMIT', 'You can watch up to 100 items and people. Stop watching one first.');
@@ -145,6 +147,13 @@ export function setKinds(target, kinds) {
   list[i] = { ...list[i], kinds: k, at: Date.now() };
   saveList(list);
   return true;
+}
+/** Can this row ever be past due (a time of day and a schedule that maps)? */
+export async function canBePastDue(r) {
+  const t = targetOfRow(r);
+  if (!t) return false;
+  const it = await itemOf({ src: t.src, person: t.person });
+  return !!(it && ruleFor(it.kind, it.item, todayKey()));
 }
 /** The note shown after turning a watch on (only when the notification won't reach a closed app). */
 export const onNote = () => pushNote();
@@ -325,7 +334,7 @@ async function post(d) {
   const id = rnd22(); // shared by the item event and the person event: both notifications carry the same tag, so a watcher of both sees one
   let res = await postOne(d.keyring, d.ref, !!d.person, d, id);
   if (d.also && d.also !== d.keyring) {
-    try { const r2 = await postOne(d.also, null, true, d, id); if (r2 === 'sent') res = 'sent'; } catch (e) { if (e?.status === 0) throw e; /* not entitled to that person (any more): the item's watchers were told */ }
+    try { const r2 = await postOne(d.also, d.alsoRef || null, true, d, id); if (r2 === 'sent') res = 'sent'; } catch (e) { if (e?.status === 0) throw e; /* not entitled to that person (any more): the item's watchers were told */ }
   }
   return res;
 }
@@ -375,11 +384,11 @@ export function linkOfSrc(src, date) {
 }
 
 /** Someone completed `ref` of keyring `kr` (`person`: the keyring is a person's account, so a watch on them matches too). `url`: where tapping opens (#157). */
-export function itemDone({ keyring, ref, person, also, name, title, url }) {
+export function itemDone({ keyring, ref, person, also, alsoRef, name, title, url }) {
   if (!available()) return;
   const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: name ? `Completed by ${name}` : 'Completed' }; // iOS shows ~30 characters of the title (#170)
   if (url) text.url = url;
-  deliver({ keyring, ref, person: !!person, also: also || null, date: todayKey(), text });
+  deliver({ keyring, ref, person: !!person, also: also || null, alsoRef: alsoRef || null, date: todayKey(), text });
 }
 
 // Own check-offs (and an owner's while another person's day is open) are seen as changes of the open profile's state.
@@ -410,7 +419,7 @@ F.onFamilyDone((e, forAid) => {
   if (!m) return;
   const only = e.mode === 'only';
   const aid = only ? e.who[0] : forAid || m.me; // forAid: an owner ticked an Everyone item for that person
-  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, also: only ? null : aid, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
+  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
 });
 
 // ---------- nudge ----------

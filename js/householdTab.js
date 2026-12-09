@@ -300,14 +300,15 @@ const KIND_NOTE = { both: 'done or past due', done: 'done', pastdue: 'past due' 
  * The small choice sheet of a watch (1.46.0): Done, Past due or Both. `current` = the watch's kinds when changing one; `onPick(kinds)`
  * runs on Save / Watch. Both is the default.
  */
-export function openWatchKindsSheet({ title, current = null, onPick }) {
+export function openWatchKindsSheet({ title, current = null, onPick, canPastDue = true }) {
   let sel = current ? (W.normKinds(current).length === 2 ? 'both' : W.normKinds(current)[0]) : 'both';
+  if (!canPastDue && sel !== 'done') sel = 'done';
   const rows = KIND_CHOICES.map(([id, label, sub]) => h('label.hh-choose-row.hh-kind-row', { dataset: { kind: id } },
-    h('input', { type: 'radio', name: 'hh-watch-kind', value: id, checked: sel === id, onchange: () => { sel = id; } }),
+    h('input', { type: 'radio', name: 'hh-watch-kind', value: id, checked: sel === id, disabled: !canPastDue && id !== 'done', onchange: () => { sel = id; } }),
     h('span.hh-choose-name', h('strong', label), h('span.muted.small', ' · ' + sub))));
   const sheet = openSheet({
     title,
-    content: h('div.hh-choose', h('p.muted.small', 'What should this watch tell you? You can change it later from the same menu.'), rows),
+    content: h('div.hh-choose', h('p.muted.small', 'What should this watch tell you? You can change it later from the same menu.'), rows, canPastDue ? null : h('p.muted.small.hh-kind-note', 'No time set, so it can’t be past due.')),
     footer: h('div.sheet-actions', h('button.btn.primary', { type: 'button', id: 'hh-watch-save', onclick: () => { const k = KIND_CHOICES.find((c) => c[0] === sel)[3]; sheet.close(); onPick(k); } }, current ? 'Save' : 'Watch')),
   });
   return sheet;
@@ -324,8 +325,8 @@ function watchItems(r) {
     const w = W.itemWatch(t.ref);
     if (w) {
       out.push({ label: 'Stop watching this', icon: 'bell', run: () => watchAction(() => W.toggleItem(r), '', 'No longer watching this.') });
-      out.push({ label: `Change watch (${W.kindsLabel(w.kinds)})…`, icon: 'edit', run: () => openWatchKindsSheet({ title: 'Watch this item', current: w.kinds, onPick: (k) => { W.setKinds({ ref: t.ref }, k); toast(`Watching: you’ll be told when it’s ${kindWord(k)}.`, { force: true }); ctx.rerender(); } }) });
-    } else out.push({ label: 'Watch this item…', icon: 'bell', run: () => openWatchKindsSheet({ title: 'Watch this item', onPick: (k) => watchAction(() => W.toggleItem(r, k), `Watching. You’ll be told when it’s ${kindWord(k)}.`, '') }) });
+      out.push({ label: `Change watch (${W.kindsLabel(w.kinds)})…`, icon: 'edit', run: async () => openWatchKindsSheet({ title: 'Watch this item', canPastDue: await W.canBePastDue(r), current: w.kinds, onPick: (k) => { W.setKinds({ ref: t.ref }, k); toast(`Watching: you’ll be told when it’s ${kindWord(k)}.`, { force: true }); ctx.rerender(); } }) });
+    } else out.push({ label: 'Watch this item…', icon: 'bell', run: async () => openWatchKindsSheet({ title: 'Watch this item', canPastDue: await W.canBePastDue(r), onPick: (k) => watchAction(() => W.toggleItem(r, k), `Watching. You’ll be told when it’s ${kindWord(k)}.`, '') }) });
   }
   if (t.personal && t.aid && !mine) {
     const name = t.person || r.personName || 'them';
@@ -349,7 +350,7 @@ export function openCheckForPicker(r) {
     title: `Check off for…`,
     content: h('div.hh-choose.hh-checkfor', h('p.muted.small', `“${r.title}”. Tap a person to check it off for them, or tap again to undo.`), people.length ? people.map((p) => {
       const done = e.doneBy.includes(p.aid);
-      return h('button.hh-choose-row.hh-checkfor-row', { type: 'button', dataset: { aid: p.aid, done: String(done) }, onclick: async () => { sheet.close(); if (await F.setCountFor(e, p.aid, done ? 0 : e.target)) { await load(true); ctx.rerender(); toast(done ? `${p.name}’s check-off removed.` : `Checked off for ${p.name}.`, { force: true }); } } },
+      return h('button.hh-choose-row.hh-checkfor-row', { type: 'button', dataset: { aid: p.aid, done: String(done) }, onclick: async () => { sheet.close(); const prev = done ? F.everyoneRecord(e, p.aid) : null; if (await F.setCountFor(e, p.aid, done ? 0 : e.target)) { await load(true); ctx.rerender(); if (done && prev) toast(`${p.name}’s check-off removed.`, { force: true, action: 'Undo', onAction: async () => { await F.restoreFor(e, p.aid, prev); await load(true); ctx.rerender(); } }); else toast(done ? `${p.name}’s check-off removed.` : `Checked off for ${p.name}.`, { force: true }); } } },
         h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p, 30)), h('span.hh-choose-name', p.name), h('span.muted.small', done ? 'Done · tap to undo' : 'Not done'));
     }) : h('p.muted', 'There’s no one else on this item.')),
   });
