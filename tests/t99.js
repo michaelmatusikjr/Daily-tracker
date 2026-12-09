@@ -273,6 +273,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   await waitDlg(O.p, /Move “owner chore” to the family\?/);
   assert(/Undo is offered|Past check-offs/.test(await dlg(O.p)), 'G1 the move asks first');
   await clickDlg(O.p, 'Move');
+  const movedToast = await waitFor(async () => /Moved “owner chore” to the family/.test(await toastText(O.p))); // before a later "couldn’t notify" toast can replace it
   await syncAll(O.p, M.p);
   const histOf = () => O.p.evaluate(async ([y]) => { const T = await import('./js/store.js'); const L = await import('./js/logic.js'); const D = await import('./js/dates.js'); const CE = await import('./js/views/completed.js'); const st = T.getState(); const t = st.tasks.find((x) => x.id === 'o1'); return { archived: !!t?.archived, on: t?.archivedOn || null, today: L.tasksOn(st, D.todayKey()).some((x) => x.id === 'o1'), past: L.tasksOn(st, y).some((x) => x.id === 'o1'), completed: CE.completedEntries(st).some((e) => e.t.id === 'o1' && e.k === y), future: L.futureTasks(st).soon.some((e) => e.t.id === 'o1') }; }, [yest]);
   const hAfter = await histOf();
@@ -280,7 +281,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(!/owner chore/.test(await text(O.p)) || await O.p.locator('li.family-row', { hasText: 'owner chore' }).count() === 1, 'G2b Today shows no personal copy');
   await go(M.p, '#today');
   assert(await waitFor(async () => (await M.p.locator('li.family-row', { hasText: 'owner chore' }).count()) === 1), 'G3 it is M\'s family item now');
-  assert(/Moved “owner chore” to the family/.test(await toastText(O.p)), 'G4 a toast offers Undo');
+  assert(movedToast, 'G4 a toast offers Undo');
   await O.p.locator('#toasts button:has-text("Undo")').click();
   await syncAll(O.p, M.p);
   const hBack = await histOf();

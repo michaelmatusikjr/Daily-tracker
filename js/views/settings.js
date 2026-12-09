@@ -19,7 +19,7 @@ import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
-import { pushCoversReminders, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, afterDataRemoved } from '../push.js';
+import { pushCoversForNotes, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, enablePush, disablePush, afterDataRemoved } from '../push.js';
 import { accountSection, profilesSection, accountSignInPage, accountDevicesPage } from '../account.js';
 import { friendsBlock } from '../friends.js';
 import { inviteRow } from '../invites.js';
@@ -411,11 +411,11 @@ function secReminders() {
       h('span', h('b', `${countText} won’t appear. `), reminderProblem(rStatus) || ''),
       rStatus === 'needs-install' ? h('button.link-btn.inline', { type: 'button', onclick: () => { ctx.ui.scrollTo = 'set-install'; ctx.go('settings/general'); } }, 'How to add it') : null);
   } else if (count) {
-    banner = h('div.reminder-banner.ok', { role: 'status' }, icon('bell', { size: 18 }), h('span', pushCoversReminders()
+    banner = h('div.reminder-banner.ok', { role: 'status' }, icon('bell', { size: 18 }), h('span', pushCoversForNotes()
       ? `${countText} set.`
       : `${countText} set. They appear while Daily Tracker is open or was recently used.`));
   }
-  let notifDesc = pushCoversReminders() ? null : 'Reminders fire while the app is open or was recently used. Browsers cannot guarantee reminders when the app is fully closed.';
+  let notifDesc = pushCoversForNotes() ? null : 'Reminders fire while the app is open or was recently used. Browsers cannot guarantee reminders when the app is fully closed.';
   if (rStatus === 'needs-install') notifDesc = 'On iPhone, add the app to your Home Screen first to enable notifications.';
   else if (rStatus === 'unsupported') notifDesc = 'This browser does not support notifications.';
   else if (rStatus === 'denied') notifDesc = `Notifications are blocked for this app. ${blockedHelp()}`;

@@ -7,6 +7,7 @@ import { dateAt } from './dates.js';
 import { reminderText, occursOn } from './logic.js';
 import { getProfiles, readProfileState } from './store.js';
 import * as HH from './household.js';
+import * as S from './sync.js';
 import { familyProvider, scheduleSync as schedulePush } from './push.js';
 import { reschedule } from './notify.js';
 
@@ -38,7 +39,23 @@ function remindable() {
 }
 
 /** Push-server rules for the assigned household tasks (the shape of js/push.js `buildRules`; plain text, sealed by the caller). */
+const CACHE_KEY = 'dailyTracker:famRules';
+const readCache = () => { try { const v = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const writeCache = (v) => { try { if (v && v.length) localStorage.setItem(CACHE_KEY, JSON.stringify(v)); else localStorage.removeItem(CACHE_KEY); } catch { /* ignore */ } };
+/** Is this account in a household (so the model is merely not loaded yet, rather than absent)? */
+const householdExpected = () => { try { return !!S.hhInternals.readState().hh?.id; } catch { return false; } };
+
 export function familyReminderRules(today, from, to) {
+  if (!F.model()) {
+    // The household isn't loaded yet (app just opened): reuse the last rules so an upload doesn't drop them (F6).
+    if (!householdExpected()) { writeCache(null); return []; }
+    return readCache().filter((r) => r.recur?.type !== 'none' || !r.date || r.date >= from);
+  }
+  const rules = familyRules(today, from, to);
+  writeCache(rules);
+  return rules;
+}
+function familyRules(today, from, to) {
   const { on, fmt } = wanted();
   if (!on) return [];
   const rules = [];
