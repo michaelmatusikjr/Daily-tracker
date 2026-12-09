@@ -230,9 +230,20 @@ async function watchAction(fn, onText, offText) {
 /** The link a nudge opens for the nudged person `aid` (#156): their own item, an owner's view of someone else's, a family item. */
 function nudgeLink(r, aid) {
   if (!r) return null;
-  if (r.kind === 'family') return W.familyItemLink(r.id, r.k);
+  if (r.kind === 'family') return nudgeEntitled(r).has(aid) ? W.familyItemLink(r.id, r.k) : null;
   if (aid === r.aid) return W.ownItemLink(r.kind, r.pid, r.id, r.k);
   return F.personOf(aid)?.role === 'owner' ? W.personalItemLink(r.aid, r.pid, r.kind, r.id, r.k) : null; // a member can't open another person's item
+}
+/** Who may be told what an item is (M2): owners, the item's person, and for shared items every assignee (everyone when open). */
+function nudgeEntitled(r) {
+  const m = F.model();
+  const out = new Set([...m.owners]);
+  if (r.kind === 'family') {
+    const e = r.family;
+    if (e.open) for (const a of m.people.keys()) out.add(a);
+    else for (const a of e.who) out.add(a);
+  } else if (r.aid) out.add(r.aid);
+  return out;
 }
 /** Who a nudge about this row should pre-tick (#162): the assignees who haven't done it yet (never yourself). */
 function nudgeDefaults(r) {
@@ -249,7 +260,8 @@ export function openNudgePicker(r) {
   const m = F.model();
   if (!m) return null;
   const pre = new Set(nudgeDefaults(r));
-  const people = [...m.people.values()].filter((p) => !p.me).sort((a, b) => a.name.localeCompare(b.name));
+  const ent = nudgeEntitled(r);
+  const people = [...m.people.values()].filter((p) => !p.me && ent.has(p.aid)).sort((a, b) => a.name.localeCompare(b.name));
   const checked = new Map(people.map((p) => [p.aid, pre.has(p.aid)]));
   const rows = people.map((p) => h('label.hh-choose-row.hh-nudge-row', { dataset: { aid: p.aid } },
     h('input', { type: 'checkbox', checked: checked.get(p.aid), 'aria-label': `Nudge ${p.name}`, onchange: (e) => { checked.set(p.aid, e.target.checked); sync(); } }),
@@ -279,7 +291,7 @@ function nudgeSummary(res) {
   const parts = [];
   if (ok.length) parts.push(`Nudged ${ok.join(', ')}`);
   if (quiet.length) parts.push(`${quiet.join(', ')} ${quiet.length > 1 ? 'haven’t' : 'hasn’t'} turned on notifications, so ${quiet.length > 1 ? 'those nudges' : 'that nudge'} didn’t arrive`);
-  for (const f of failed) parts.push(`${f.name}: ${f.message}`);
+  for (const f of failed) parts.push(String(f.message).replace(/[.]+$/, ''));
   return parts.join('. ') + '.';
 }
 /** Menu entries: Watch this item, Watch <person> (someone else's rows), Nudge… (owners). */
@@ -305,11 +317,8 @@ function watchItems(r) {
 /** "View details" (#169): the same opener a "completed" / past-due notification uses (openHhLink). */
 async function viewDetails(r) {
   const link = r.kind === 'family' ? W.familyItemLink(r.id, r.k) : W.personalItemLink(r.aid, r.pid, r.kind, r.id, r.k);
-  const own = await openHhLink(link); // the signed-in person's own item comes back as a plain link
-  if (own) {
-    const open = r.kind === 'task' ? (await import('./taskView.js')).openTaskView : (await import('./habitSheet.js')).openHabitView;
-    open(r.id, r.k, { fromNotification: false });
-  }
+  const own = await openHhLink(link); // the signed-in person's own item comes back as a plain link: opened like a reminder tap
+  if (own) ctx.openDeepLink(own);
 }
 
 /** The press-and-hold menu of a row. */

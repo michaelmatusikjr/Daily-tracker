@@ -678,7 +678,7 @@ async function rebuildFam() {
         const [, id, date, aid] = m;
         if (aid ? !(author === aid || owners.has(author)) || !members.has(aid) : !members.has(author)) continue;
         const e = doneOf(id, date);
-        if (aid) e.per[aid] = { n: v.n, at: v.at, author }; else e.any = { n: v.n, at: v.at, author };
+        if (aid) e.per[aid] = { n: v.n, at: v.at, author }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null };
         sig.push(`d${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = PERSON_RE.exec(k))) {
         if (v === null || author !== m[1]) continue;

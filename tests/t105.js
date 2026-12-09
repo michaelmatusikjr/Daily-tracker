@@ -186,7 +186,16 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await clickDlg(O.p, 'Cancel');
   await O.p.evaluate(() => window.__mv2); await O.p.waitForTimeout(300);
   assert((await H(O.p, `return F.itemById('${water}').open;`)) === false, 'B5 cancelling the confirm leaves the item as it was');
-  await syncAll(O.p, M.p, P.p);
+  // M1: moving an item to open keeps WHO did the past check-offs (not the owner who moved it).
+  await H(M.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Water lawn'); await F.setCount(x, 1);`);
+  await syncAll(M.p, O.p, M.p, O.p);
+  await H(O.p, `const e = F.itemById('${water}'); window.__mv3 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', open: true });`);
+  await waitDlg(O.p, /Let anyone check off “Water lawn”\?/);
+  await clickDlg(O.p, 'Move');
+  await O.p.evaluate(() => window.__mv3); await O.p.waitForTimeout(500);
+  const wby = await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Water lawn'); return { open: x.open, done: x.done, by: x.doneBy };`);
+  assert(wby.open && wby.done && wby.by.length === 1 && wby.by[0] === mid, 'B6 (M1/L1) the check-off carried over still names Max, not the owner who moved it: ' + JSON.stringify(wby));
+  await syncAll(O.p, M.p, P.p, O.p);
 
   // ===== #162: the Nudge… picker =====
   await go(O.p, '#today'); await showTab(O.p, 'Household');
@@ -215,6 +224,13 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert((await O.p.locator('.hh-nudge-row input:checked').count()) === 0 && await O.p.locator('#hh-nudge-send').isDisabled(), 'C8 a finished item pre-ticks nobody; Send is off until someone is picked');
   await closeSheets(O.p);
   assert((await H(M.p, `return F.model().role;`)) === 'member' && !(await (async () => { await hold(M.p, rowSel('Feed dogs')); const x = await menuItems(M.p); await closeSheets(M.p); return x.some((y) => /Nudge/.test(y)); })()), 'C9 members have no Nudge…');
+
+  // M2: only people entitled to the item are listed (owners, the item's person): P can't be told what Max's private task is.
+  await hold(O.p, rowSel('Late task'));
+  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Nudge…' }).first().click(); await O.p.waitForTimeout(400);
+  const names2 = await O.p.locator('.hh-nudge-row .hh-choose-name').allInnerTexts();
+  assert(names2.length === 1 && names2[0] === 'Max', 'C10 (M2) a private item of Max can only be nudged to Max (not Pat): ' + names2.join(','));
+  await closeSheets(O.p);
 
   // ===== #169: View details =====
   await hold(O.p, rowSel('Feed dogs'));
@@ -245,6 +261,10 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await photo.click(); await O.p.waitForTimeout(200);
   await O.p.locator('.avatar-viewer').click({ position: { x: 5, y: 5 } }); await O.p.waitForTimeout(200);
   assert((await O.p.locator('.avatar-viewer').count()) === 0, 'E4 a tap dismisses it');
+  assert((await photo.getAttribute('role')) === 'button' && (await photo.getAttribute('tabindex')) === '0', 'E2b (L9) the photo is focusable and a button');
+  await photo.focus(); await O.p.keyboard.press('Enter'); await O.p.waitForTimeout(200);
+  assert(await O.p.locator('.avatar-viewer').count() === 1, 'E2c Enter opens it');
+  await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(200);
   assert((await O.p.locator('li.hh-row[data-title="Pat chore"] .avatar-zoom').count()) === 0, 'E5 an avatar without a photo (initials) isn\'t tappable');
   await O.p.locator('li.hh-row[data-title="Pat chore"] .hh-who .avatar').click(); await O.p.waitForTimeout(250);
   assert((await O.p.locator('.avatar-viewer').count()) === 0, 'E6 tapping initials opens nothing');

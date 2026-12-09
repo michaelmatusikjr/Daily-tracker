@@ -399,8 +399,17 @@ test('rotation table: remove owner, owner leaves, demote, promote, member leaves
   assert.equal(await curEpoch(o, hk), 1); assert.equal(await curEpoch(o, ok), 1);
   assert.equal(all().length, 4);
   // Demote o2: ok + every other account's keyring rotate (o2 keeps hk; o2's own keyring keeps its owners).
+  await db.prepare('UPDATE household_members SET mute_nudges = 1 WHERE account_id = ?1').bind(o2.id).run();
   const dm = await call('POST', `/api/household/members/${o2.id}/role`, { token: o.token, body: { role: 'member', rotations: [R(ok, 1, [o.id]), R(o.id, 1, [o.id]), R(m.id, 1, [m.id, o.id])] } });
   assert.equal(dm.status, 200, JSON.stringify(dm.body));
+  assert.equal((await db.prepare('SELECT mute_nudges FROM household_members WHERE account_id = ?1').bind(o2.id).first()).mute_nudges, 0, 'L6 demoting clears the nudge mute');
+  // L5: the invite name is only a fallback for people without a display name
+  const named = (await hhOf(o)).members.filter((x) => x.inviteName);
+  if (named.length) {
+    await db.prepare('UPDATE accounts SET display_name = ?2 WHERE id = ?1').bind(named[0].accountId, 'Own Name').run();
+    assert.equal((await hhOf(o)).members.find((x) => x.accountId === named[0].accountId).inviteName, null, 'L5 no inviteName once there is a display name');
+    await db.prepare('UPDATE accounts SET display_name = NULL WHERE id = ?1').bind(named[0].accountId).run();
+  }
   assert.equal((await hhOf(o2)).role, 'member');
   assert.equal((await pull(o2, { space: hh.spaces.owners })).body.code, 'NOT_IN_HOUSEHOLD');
   assert.ok(!(await call('GET', '/api/household/grants', { token: o2.token })).body.grants.some((g) => g.keyring === ok || g.keyring === m.id || g.keyring === o.id));

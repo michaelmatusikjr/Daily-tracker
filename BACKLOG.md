@@ -56,6 +56,7 @@ Release notes list all items; tour pages for #161 (hhOpen) and #162 (hhNudgePick
 - **#165–#167 (server 1.12.0).** Members can't leave (403 MEMBER_CANNOT_LEAVE; no Leave button, a note says to ask an owner); the nudge mute is owner-only (members' mute ignored, call refused); a person without a display name shows the invite name with @username under it (`inviteName`).
 - **#169 View details.** First item in the Household row menu (`viewDetails` → `openHhLink`, the notification opener); an own item opens its task / habit view. Family details card mentions "Anyone in the household can check it off". No swipe (the swipe has no room).
 - **#170 Short notifications.** Done: "✓ <item>" / "Completed by <member>"; nudge: "<owner> nudged you" / "<item>"; past due: "⏰ <item>" / "Past due · <member> · was due <time>".
+- Accepted (QA): devices still on 1.44 drop `open` when editing such an item (older code doesn't know the flag).
 - Judgement calls: an open item with one assignee is stored as mode `anyone` (one check completes it, by anyone); `open` is not offered with "Everyone selected must complete"; past check-offs are copied across a move (the owner becomes the author of copied records); Nudge… is hidden on your own personal items.
 
 ### Release 1.44.0 – Done – #152–#159 (2026-12-09; tests t104 + updated t37 t39 t58 t59 t62 t92 t98 t101 t103)

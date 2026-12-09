@@ -400,7 +400,7 @@ export async function nudge(aid, name, item = null) {
   const enc = await seal(keys.notifyKey, id, text);
   try { return { delivered: (await I().authed('POST', '/api/household/nudge', { to: aid, epoch: e, id, enc })).delivered || 0 }; } catch (err) {
     if (err?.code === 'MUTED') throw new WatchError('MUTED', `${name || 'They'} turned nudges off.`);
-    if (err?.code === 'NUDGE_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /enough for today/.test(err.message) ? `${name || 'They'} have been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);
+    if (err?.code === 'NUDGE_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /enough for today/.test(err.message) ? `${name || 'They'} ${name ? 'has' : 'have'} been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);
     if (err?.code === 'EPOCH') throw new WatchError('EPOCH', 'The keys just changed. Sync once and try again.');
     if (err?.status === 0) throw new WatchError('OFFLINE', 'You’re offline.');
     throw new WatchError('FAILED', S.plainError(err));

@@ -38,11 +38,13 @@ export const personOf = (aid) => model()?.people.get(aid) || null;
 // ---------- Today ----------
 const targetOf = (it) => (it.kind === 'habit' ? (it.fields.goal?.type === 'none' ? 1 : habitTarget(it.fields)) : 1);
 /** The count of the shape that matters on `date`: `only` / `anyone`: the one record; `everyone`: the current user's own. */
+/** The one completion record of an `anyone` item on a day. An open item keeps a tick made in the person's account during a move (L1). */
+const anyRec = (it, e) => e.any || (it.open ? e.only : null) || null;
 function countFor(m, it, date) {
   const e = m.done.get(it.id)?.get(date);
   if (!e) return 0;
   if (it.mode === 'only') return e.only?.n || 0;
-  if (it.mode === 'anyone') return e.any?.n || 0;
+  if (it.mode === 'anyone') return anyRec(it, e)?.n || 0;
   return e.per[m.me]?.n || 0;
 }
 /** Who has completed it on `date` (account ids; for `anyone` the one who ticked it). */
@@ -51,7 +53,12 @@ function doneBy(m, it, date) {
   if (!e) return [];
   const target = targetOf(it);
   if (it.mode === 'only') return e.only && e.only.n >= target ? [it.who[0]] : [];
-  if (it.mode === 'anyone') return e.any && e.any.n >= target ? [e.any.author] : [];
+  if (it.mode === 'anyone') {
+    const r = anyRec(it, e);
+    if (!r || r.n < target) return [];
+    // `by` (who did it, kept when an owner moved the check-off along) is trusted only when an owner wrote the record (M1).
+    return [r.by && m.people.has(r.by) && m.owners.has(r.author) ? r.by : r.author];
+  }
   return it.who.filter((a) => (e.per[a]?.n || 0) >= target);
 }
 function isDue(m, it, k, settings) {
@@ -193,10 +200,10 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
     for (const [date, e] of m.done.get(entry.id) || []) {
       if (entry.mode === 'only' && e.only) {
         const k = famKey.anyDone(id, date);
-        ops.push({ space: 'done', k, v: { n: e.only.n, at: e.only.at, by: m.me } }); undo.push({ space: 'done', k, v: null });
+        ops.push({ space: 'done', k, v: { n: e.only.n, at: e.only.at, by: e.only.author && m.people.has(e.only.author) ? e.only.author : m.me } }); undo.push({ space: 'done', k, v: null });
       } else if (entry.mode === 'anyone' && e.any && place.mode === 'only') {
         const k = famKey.onlyDone(m.hid, id, date), space = people[0] === m.me ? 'own' : people[0];
-        ops.push({ space, k, v: { n: e.any.n, at: e.any.at, by: m.me } }); undo.push({ space, k, v: null });
+        ops.push({ space, k, v: { n: e.any.n, at: e.any.at, by: e.any.by && m.people.has(e.any.by) ? e.any.by : e.any.author || m.me } }); undo.push({ space, k, v: null });
       }
     }
   }
@@ -206,7 +213,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
     const name = taskName(kind, data);
     toast(isOpen ? `“${name}” can now be checked off by anyone` : `“${name}” is back to its assigned people`, {
       action: 'Undo',
-      onAction: async () => { await HH.famWrite(undo).catch(() => {}); ctx.rerender(); },
+      onAction: async () => { try { await HH.famWrite(undo); } catch { toast('Couldn’t undo the move', { force: true }); } ctx.rerender(); },
     });
   }
   return id;

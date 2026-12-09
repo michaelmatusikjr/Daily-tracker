@@ -315,7 +315,7 @@ async function householdView(env, account, now) {
     id: hid, createdAt: hh.created_at, role: m.role,
     spaces: { items: hh.items_space, done: hh.done_space, ...(owner ? { owners: hh.owners_space } : {}) },
     keyrings,
-    members: members.map((x) => ({ accountId: x.account_id, username: x.username, displayName: x.display_name || null, inviteName: x.invite_name || null, role: x.role, joinedAt: x.joined_at, pub: x.pub || null })),
+    members: members.map((x) => ({ accountId: x.account_id, username: x.username, displayName: x.display_name || null, inviteName: x.display_name ? null : (x.invite_name || null), role: x.role, joinedAt: x.joined_at, pub: x.pub || null })),
     missing,
   };
   if (owner) {
@@ -739,7 +739,7 @@ export async function householdRoute(request, env, now, path, ip) {
           WHERE ${ENT('k', '?1')} AND ${HOLDS('k', 'e', '?2')} AND e <= ${CUR('k')}`).bind(target, aid, now, JSON.stringify(grants.map((g) => ({ k: g.keyring, e: g.epoch, w: g.wrapped }))))] : [];
       } else {
         if (owners.length <= 1) throw LAST_OWNER();
-        first = env.DB.prepare(`UPDATE household_members SET role = 'member' WHERE account_id = ?1 AND household_id = ?2 AND role = 'owner' AND ${guardOwner} AND ${ownersCount} > 1`).bind(target, hid, aid);
+        first = env.DB.prepare(`UPDATE household_members SET role = 'member', mute_nudges = 0 WHERE account_id = ?1 AND household_id = ?2 AND role = 'owner' AND ${guardOwner} AND ${ownersCount} > 1`).bind(target, hid, aid);
         if (target === aid) {
           // Demoting yourself: you lose the owner key, so you can't make its next epoch: due for the remaining owners.
           dueRings = ['ok']; dueAcc = members.filter((x) => x.account_id !== aid).map((x) => x.account_id);

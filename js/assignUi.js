@@ -33,7 +33,9 @@ export function openAvatarViewer(avatar, name) {
 export function zoomable(el, avatar, name) {
   if (avatar?.type !== 'photo') return el;
   el.classList.add('avatar-zoom');
+  el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); el.setAttribute('aria-label', `View ${name || 'person'}’s photo`); el.removeAttribute('aria-hidden');
   el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openAvatarViewer(avatar, name); });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openAvatarViewer(avatar, name); } });
   return el;
 }
 /** A person's avatar (their card's, else a coloured disc with their initials). A photo opens larger when tapped (#163). */

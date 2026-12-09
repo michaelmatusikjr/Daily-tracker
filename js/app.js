@@ -359,6 +359,7 @@ const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick
 } }, icon('plus', { size: 28 }));
 
 ctx.rerender = render;
+ctx.openDeepLink = (hash) => openDeepLink(hash); // the Household tab's "View details" for an own item (#169)
 ctx.setDate = (k) => { ctx.ui.date = k; if (parseRoute().name === 'today') render(); };
 ctx.go = (route) => {
   if (location.hash === '#' + route) render(); else location.hash = '#' + route;
