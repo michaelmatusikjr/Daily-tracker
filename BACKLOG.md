@@ -49,6 +49,28 @@ Not started; low priority while the user is the only person in the household. Sh
 - ~~**Per-watch choice**~~ **Done 1.46.0:** Done / Past due / Both (default Both) chosen in a small sheet when turning Watch on, changed from the same menu ("Change watch (…)…"); `kinds` is used end to end (the server already honoured it; a past-due-only watch still sends its entry so a completion cancels the push).
 - **Smaller notes (SYNC.md › Stage 4b as built):** the offline event outbox keeps at most 1 day / 20 events; past due uses the watcher's time zone; deleting an archived (or any) watched task leaves the watcher's list incomplete until the watch is removed; a device that can't build the full watch list skips mirroring it (a deleted watched item blocks that device's mirror until the watch is removed).
 
+### 172. Release 2.1.0: task assignments rework + UI batch (user, 2026-12-09; plan + mockups approved: `mockups/assignments.html`, `mockups/turn-order.html`)
+Decisions are the user's; don't ask again.
+
+**A. Assignments (tasks and habits; data change: schema bump, Opus QA).**
+1. **One person, no option** (just me, or one other person): that person's own item, not Family (ordinary Task look). For another person it stays an Only item; owners follow by default (Followed by, all owners ticked). **Owners can check it off straight from the Household tab** (user changed this from the mockup's "Open Emma's view"; keep today's ability).
+2. **"Let others check it off"** switch (any assignment except Everyone separately), revealing a picker: **"Everyone else in the household"** (stored as `'all'`, covers people who join later) or specific people (checkboxes, unassigned people only). New field on items-space items (e.g. `also: 'all' | [aid…]`), replaces the boolean `open`. Turning it on for one person (even yourself) makes it a shared **Family** item (items space, mode `anyone`, `who: [that person]`). Helpers aren't reminded; reminders stay with the assignees / the turn person (no server change).
+3. **2+ people:** segmented **Everyone separately | Anyone can complete** (replaces "Everyone selected must complete / Anyone selected can complete / Take turns").
+   - Everyone separately: stays one item with per-person checks (edit once → all); shown as an ordinary Task in each person's own list (no Family colour/tag); owners follow; owners can still check off for someone (1.46.0 "Check off for…").
+   - Anyone can complete: Family; shows in **each assignee's own list**; one check completes for all.
+4. **Take turns**: a switch shown only under Anyone can complete (repeating tasks only, as now). On → the **turn order**: numbers 1..n fixed on the left, full-size person cards on the right with a ≡ drag handle (pointer drag, keyboard alternative e.g. move up/down for a11y), per `mockups/turn-order.html`. The turn person sees it in their own list ("Your turn"); everyone else in the turn order (any day) and the helpers see it under **Anyone can do** ("Emma's turn"). Everyone in the order can check it off on any day.
+5. **Anyone can do** group on Mine = Family items I can check off but that aren't in my own list (helper items, other people's turns). Owners don't see every Family item there unless assigned / picked; they use the Household tab.
+6. **Family** = items-space Anyone (incl. one person + helpers) and Take turns items. Everyone separately and Only items are not Family.
+7. **Old data converts automatically:** `open: true` → `also: 'all'`; everything else keeps its meaning. Old clients must not drop the new field (schema bump; they pause household sync until updated).
+
+**B. UI items.**
+8. **Weather line** (Today header): location left (ellipsis before it would touch the hi/lo), hi/lo centred, precipitation right-aligned to the right edge of the rows below.
+9. **Family colour**: Family items get their own colour bar, and the vertical bar label reads **Family** instead of Task. Works with every theme/accent and meets contrast (like `--bar-task-*`, `--bar-habit-*`).
+10. **Avatar menu**: no separate line for your own account under HOUSEHOLD; the account row above the HOUSEHOLD header is the tappable one for your own view, and carries the check when your own view is shown.
+11. **Household tab rows**: same look, feel and swipe animation as Mine rows (swipe actions stay as they are).
+12. **Habit detail sheet**: remove "tap to toggle today"; move the month calendar to the top (tapping days to complete still works).
+13. **Remove the Habits tab** from the bottom nav; each habit on Stats › Habits opens the habit detail sheet when tapped; remaining tabs spread evenly. Anything only reachable from the Habits tab (e.g. adding/reordering/archiving habits) must stay reachable: builder reports where it moved.
+
 ## Done
 
 ### 171. Release 2.0.0 – Done 2.0.0 (2026-12-09; server 2.0.0, migration 0010 applied live; schema 23; tests t111 t112 t113 + updated suites): household, reminders, rotation, thanks
