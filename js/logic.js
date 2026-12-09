@@ -42,6 +42,36 @@ export const lateFrom = (t, k) => {
 /** Marked "missed" for day k (and not done: done always wins). Only hides it from Today's lists. */
 export const isTaskMissed = (t, k) => !!t.missedDates?.[k] && !isTaskDone(t, k);
 
+// ---------- Rotation ("Take turns", #171 item 9) ----------
+const ROT_MAX_SCAN = 5000;
+/**
+ * The number of occurrences of task `t` on the days `from` (inclusive) up to `k` (exclusive): the Nth occurrence's turn is N mod people.
+ * Counts only days the task occurs on (a skipped day, `exceptions`, isn't an occurrence); a missed turn is still counted, so it never
+ * shifts the order. -1 when k is before `from`. Scans at most ROT_MAX_SCAN days back from k.
+ */
+export function occurrenceIndex(t, from, k) {
+  const start = from > t.date ? from : t.date;
+  if (k < start) return -1;
+  const type = t.recur?.type || 'none';
+  if (type === 'none') return 0;
+  let n = 0;
+  const lo = diffDays(start, k) > ROT_MAX_SCAN ? addDays(k, -ROT_MAX_SCAN) : start;
+  for (let d = lo; d < k; d = addDays(d, 1)) if (occursOn(t, d)) n++;
+  return n;
+}
+/**
+ * Whose turn the occurrence on day `k` is: an account id from `who` (the turn order), or null (before the rotation started).
+ * `rot` = { from: 'YYYY-MM-DD' (the start of the rotation: the task's start or the day it was last edited), swaps: { [date]: aid } }.
+ * An owner's per-day "Give this day to…" (`swaps`) wins when that person is in `who`.
+ */
+export function rotationTurn(t, who, rot, k) {
+  if (!Array.isArray(who) || !who.length) return null;
+  const sw = rot?.swaps?.[k];
+  if (sw && who.includes(sw)) return sw;
+  const i = occurrenceIndex(t, rot?.from || t.date, k);
+  return i < 0 ? null : who[i % who.length];
+}
+
 /** Window (days after today) for Today's "Future tasks"; later ones sit behind an expander. */
 export const FUTURE_DAYS = 14;
 

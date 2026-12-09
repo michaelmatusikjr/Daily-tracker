@@ -129,15 +129,17 @@ export const listNotifications = (aid = null) => (aid ? personEntries(aid) : own
 export const fmtWhen = (ms) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** The sheet: every notification this device showed in the last 7 days. A tap opens what the notification opened. */
-export async function openNotifications({ aid = null, name = '' } = {}) {
+export async function openNotifications({ aid = null, name = '', focus = '' } = {}) {
   const body = h('div.notif-list', { id: 'notif-list' }, h('p.muted', 'Loading…'));
   const sheet = openSheet({ title: 'Notifications', content: [h('p.muted.small', aid ? `What ${name || 'they'} got on their devices in the last 7 days. It shows once their app has been opened and synced.` : 'What your devices showed you in the last 7 days.'), body] });
   const canOpen = (e) => !!e.url && (!aid || e.url.startsWith('#open/hhf/')); // another person's own tasks aren't in your app
   const rows = await listNotifications(aid);
   body.replaceChildren(...(rows.length ? rows.map((e) => {
     const inner = [h('span.notif-main', h('span.notif-title', e.title || 'Notification'), e.body ? h('span.notif-body', e.body) : null), h('span.notif-time', fmtWhen(e.at))];
+    const hit = !!focus && e.tag === focus; // a thanks push opens the history at its entry (#171 item 10)
     return canOpen(e)
-      ? h('button.notif-row', { type: 'button', dataset: { url: e.url }, onclick: () => { sheet.close(); if (e.url.startsWith('#open/')) ctx.openDeepLink?.(e.url); else location.hash = e.url; } }, ...inner)
-      : h('div.notif-row.static', ...inner);
+      ? h('button.notif-row' + (hit ? '.focus' : ''), { type: 'button', dataset: { url: e.url }, onclick: () => { sheet.close(); if (e.url.startsWith('#open/')) ctx.openDeepLink?.(e.url); else location.hash = e.url; } }, ...inner)
+      : h('div.notif-row.static' + (hit ? '.focus' : ''), ...inner);
   }) : [h('p.muted.notif-empty', icon('bell', { size: 18 }), ' Nothing in the last 7 days.')]));
+  body.querySelector('.focus')?.scrollIntoView?.({ block: 'center' });
 }

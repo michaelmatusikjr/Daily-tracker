@@ -206,7 +206,7 @@ test('events: only entitled tags match; the sender never gets it; once per item 
   assert.equal(r.body.watchers, 1);
   const got = pushesTo(f.O, before);
   assert.equal(got.length, 1, 'the owner who watches the item and the person gets ONE push');
-  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: ev.id, enc: ev.enc }, url: './#today', tag: `hh:${ev.id}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: ev.id, enc: ev.enc, kind: 'done' }, url: './#today', tag: `hh:${ev.id}` });
   assert.equal(pushesTo(f.O2, before).length, 0, 'a different tag: no push');
   assert.equal(pushesTo(f.M, before).length, 0, 'never the sender');
   assert.equal(pushesTo(f.M2, before).length, 0);
@@ -282,7 +282,7 @@ test('past due: scheduled with recur.js, sent at due + grace, not when done, nev
   await cron(due + 10 * 60000 + 20000);
   let got = pushesTo(f.O, b0);
   assert.equal(got.length, 1);
-  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: 'pd', enc: encA }, url: './#today', tag: `hh:pd:pd:${today}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: 'pd', enc: encA, kind: 'pastdue' }, url: './#today', tag: `hh:pd:pd:${today}` });
   const b1 = pushed.length;
   await cron(due + 11 * 60000);
   assert.equal(pushesTo(f.O, b1).length, 0, 'never twice');
@@ -384,7 +384,7 @@ test('nudge: owners only, formats, epoch, delivered count, 3/h per pair, 20/day 
   assert.equal(r.body.delivered, 1);
   const got = pushesTo(f.M, b);
   assert.equal(got.length, 1);
-  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1 }, url: './#today', tag: `nudge:${f.M.id}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1, kind: 'nudge' }, url: './#today', tag: `nudge:${f.M.id}` });
   assert.equal(pushesTo(f.O, b).length, 0);
   // Per pair: 3 per hour; another owner has their own count.
   assert.equal((await nudge(f.O, f.M.id)).status, 200);
@@ -441,7 +441,7 @@ test('assign (#170): owners only, formats, epoch, own limits (30/h per pair, 200
   assert.equal(r.status, 200);
   const got = pushesTo(f.M, before);
   assert.ok(got.length >= 1, 'a push went out');
-  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1 }, url: './#today', tag: `assign:${id1}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1, kind: 'assign' }, url: './#today', tag: `assign:${id1}` });
   // Not blocked by an owner's nudge mute.
   await call('POST', '/api/household/nudge/mute', { token: f.O2.token, body: { mute: true } });
   assert.equal((await assign(f.O, f.O2.id)).status, 200, 'assign ignores the nudge mute');
@@ -608,4 +608,164 @@ test('past-due cron: a failing batch marks first and never repeats; one bad rule
   assert.equal(bad.next_at, null, 'the bad rule is switched off');
   await cron(t0 + 60000);
   assert.equal(pushesTo(f.O, b).length <= 1, true);
+});
+
+// ---------- server 2.0.0: household reminders, thanks, push kind (migration 0010) ----------
+const MIG10 = split(readFileSync(new URL('../migrations/0010_household_reminders.sql', import.meta.url), 'utf8'));
+const rem = (id, to, extra = {}) => ({ id, to, keyring: 'x', epoch: 0, tag: tagOf(), encEpoch: 0, ptag: 'fam:itemA', rule: { time: '10:00', offsetDays: 0, recur: { type: 'daily', start: dayKey() }, exceptions: [], skipDates: [] }, enc: encOf(), ...extra });
+const putR = (a, items, tz = 'UTC') => call('PUT', '/api/household/reminders', { token: a.token, body: { tz, items } });
+
+test('2.0: health advertises householdRemindApi / householdThanksApi; migration 0010 is repeatable', async () => {
+  const h = (await call('GET', '/api/health')).body;
+  assert.equal(h.householdRemindApi, 1); assert.equal(h.householdThanksApi, 1);
+  for (const s of MIG10) await db.prepare(s).run();
+  for (const s of MIG10) await db.prepare(s).run();
+  const t = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('hh_reminders', 'hh_reminder_done')").all()).results.map((r) => r.name).sort();
+  assert.deepEqual(t, ['hh_reminder_done', 'hh_reminders']);
+});
+
+test('PUT reminders: owners only, strict formats, recipients, epoch, entitlement, full replace per item, stale rev, limits', async () => {
+  const f = await family();
+  const R = (id, to, x = {}) => rem(id, to, { keyring: f.hk, ...x });
+  assert.equal((await putR(f.M, [{ item: 'itemA', rev: 1, reminders: [] }])).status, 403, 'members cannot schedule');
+  assert.equal((await call('GET', '/api/household/reminders', { token: f.M.token })).status, 403);
+  assert.equal((await call('PUT', '/api/household/reminders', { body: { tz: 'UTC', items: [] } })).status, 401);
+  const badBody = async (it, why, tz = 'UTC') => assert.equal((await putR(f.O, [it], tz)).status, 400, why);
+  await badBody({ item: 'it em', rev: 1, reminders: [] }, 'bad item id');
+  await badBody({ item: 'itemA', rev: -1, reminders: [] }, 'bad rev');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a b', f.M.id)] }, 'bad id');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a', 'nope')] }, 'bad to');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { tag: 'x' })] }, 'bad tag');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { ptag: 'fam:other' })] }, 'ptag must name the item');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { rule: { time: '25:00', recur: { type: 'daily', start: dayKey() } } })] }, 'bad time');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { rule: { time: '10:00', offsetDays: 2, recur: { type: 'daily', start: dayKey() } } })] }, 'bad offset');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { enc: 'x' })] }, 'bad enc');
+  await badBody({ item: 'itemA', rev: 1, reminders: [R('a', f.M.id)] }, 'bad tz', 'Mars/Olympus');
+  assert.equal((await putR(f.O, [])).status, 400, 'at least one item');
+  assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: Array.from({ length: 13 }, (_, i) => R('r' + i, f.M.id)) }])).status, 400, 'at most 12 per item');
+  assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', f.O.id)] }])).status, 400, 'not for yourself');
+  assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', (await account()).id)] }])).status, 404, 'not in the household');
+  const ep = await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { encEpoch: 1 })] }]);
+  assert.equal(ep.status, 409); assert.equal(ep.body.code, 'EPOCH');
+  assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { keyring: f.M2.id })] }])).status, 200, 'an owner reads every member keyring');
+  const ent = await putR(f.O2, [{ item: 'itemZ', rev: 1, reminders: [R('y', f.M.id, { keyring: `ok:${f.hid}x` })] }]);
+  assert.ok(ent.status === 400 || ent.status === 403, 'a made-up keyring: ' + ent.status);
+  // Stored.
+  let ok = await putR(f.O, [{ item: 'itemA', rev: 5, reminders: [R('a', f.M.id), R('b', f.M2.id)] }]);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body)); assert.equal(ok.body.rows, 2); assert.deepEqual(ok.body.stale, []);
+  const rows = (await db.prepare('SELECT id, owner, recipient, item, rev, next_at FROM hh_reminders WHERE household_id = ?1 ORDER BY id').bind(f.hid).all()).results;
+  assert.deepEqual(rows.map((r) => [r.id, r.recipient, r.item, r.rev]), [['a', f.M.id, 'itemA', 5], ['b', f.M2.id, 'itemA', 5]]);
+  assert.ok(rows.every((r) => r.owner === f.O.id && r.next_at > 0));
+  // Full replace per item; another owner can replace; an older rev is refused as stale and changes nothing.
+  ok = await putR(f.O2, [{ item: 'itemA', rev: 6, reminders: [R('c', f.M.id)] }]);
+  assert.equal(ok.status, 200);
+  assert.deepEqual((await db.prepare('SELECT id FROM hh_reminders WHERE household_id = ?1').bind(f.hid).all()).results.map((r) => r.id), ['c']);
+  const st = await putR(f.O, [{ item: 'itemA', rev: 5, reminders: [R('old', f.M.id)] }]);
+  assert.equal(st.status, 200); assert.deepEqual(st.body.stale, ['itemA']);
+  assert.deepEqual((await db.prepare('SELECT id FROM hh_reminders WHERE household_id = ?1').bind(f.hid).all()).results.map((r) => r.id), ['c'], 'a stale device changed nothing');
+  const list = await call('GET', '/api/household/reminders', { token: f.O.token });
+  assert.deepEqual(list.body.items, [{ item: 'itemA', rev: 6, count: 1 }]);
+  // An empty list deletes the item's rows.
+  assert.equal((await putR(f.O, [{ item: 'itemA', rev: 7, reminders: [] }])).status, 200);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM hh_reminders WHERE household_id = ?1').bind(f.hid).first()).n, 0);
+  // Household limit.
+  for (let i = 0; i < 400; i++) await db.prepare("INSERT INTO hh_reminders (household_id, id, item, owner, recipient, keyring, epoch, tag, enc_epoch, ptag, rule, enc, rev, created_at) VALUES (?1, ?2, 'fill', ?3, ?4, 'x', 0, 't', 0, 'fam:fill', '{}', 'e', 0, 1)").bind(f.hid, 'f' + i, f.O.id, f.M.id).run();
+  const lim = await putR(f.O, [{ item: 'itemB', rev: 1, reminders: [R('n', f.M.id, { ptag: 'fam:itemB' })] }]);
+  assert.equal(lim.status, 409); assert.equal(lim.body.code, 'REMIND_LIMIT');
+});
+
+test('reminder cron: sent to the recipients only, text untouched, kind reminder, cancelled by a completion event, never late, a demoted owner stops it', async () => {
+  const f = await family();
+  const now = Date.now();
+  const { TZ, today, at } = zone(now);
+  const due = Math.ceil((now + 3600000) / 60000) * 60000;
+  const itemTag = tagOf();
+  const enc1 = encOf(), enc2 = encOf();
+  const rule = (extra = {}) => ({ time: at(due), offsetDays: 0, recur: { type: 'none' }, date: today, exceptions: [], skipDates: [], ...extra });
+  const r1 = rem('m1', f.M.id, { keyring: f.hk, tag: itemTag, rule: rule(), enc: enc1 });
+  const r2 = rem('m2', f.M2.id, { keyring: f.hk, tag: itemTag, rule: rule(), enc: enc2 });
+  assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [r1, r2] }], TZ)).status, 200);
+  // Listening: the completing device learns the reminder's tag (no watcher exists).
+  const w = await call('GET', `/api/household/watched?keyring=${encodeURIComponent(f.hk)}`, { token: f.M.token });
+  assert.ok(w.body.tags.includes(itemTag), 'a reminder listens for completions');
+  const b0 = pushed.length;
+  await cron(due - 60000);
+  assert.equal(pushed.length, b0, 'not before the time');
+  await cron(due + 20000);
+  const m1 = pushesTo(f.M, b0), m2 = pushesTo(f.M2, b0);
+  assert.equal(m1.length, 1); assert.equal(m2.length, 1);
+  assert.deepEqual(m1[0].payload, { hh: { kr: f.M.id, e: 0, id: 'm1', enc: enc1, kind: 'reminder' }, url: './#today', tag: `fam:itemA:${today}` });
+  assert.equal(pushesTo(f.O, b0).length, 0, 'never the owner who scheduled it');
+  const b1 = pushed.length;
+  await cron(due + 80000);
+  assert.equal(pushed.length, b1, 'never twice');
+  assert.equal((await db.prepare("SELECT next_at FROM hh_reminders WHERE id = 'm1'").first()).next_at, null);
+
+  // A completion event cancels that day's reminder.
+  const mk = (id, to, tag, ex = {}) => rem(id, to, { keyring: f.hk, tag, ptag: 'fam:itemB', rule: rule(), ...ex });
+  const itemTag2 = tagOf();
+  assert.equal((await putR(f.O, [{ item: 'itemB', rev: 1, reminders: [mk('x1', f.M.id, itemTag2)] }], TZ)).status, 200);
+  const x = await db.prepare("SELECT next_at FROM hh_reminders WHERE id = 'x1'").first();
+  assert.ok(x.next_at > 0);
+  assert.equal((await postEv(f.M2, [event(f.hk, [itemTag2], { date: today })])).status, 200);
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM hh_reminder_done WHERE id = 'x1'").first()).n, 1, 'the event marked the day done');
+  const b2 = pushed.length;
+  await cron(x.next_at + 20000);
+  assert.equal(pushesTo(f.M, b2).length, 0, 'a completed day is not reminded');
+  // A demoted owner's reminders are not sent.
+  assert.equal((await putR(f.O, [{ item: 'itemC', rev: 1, reminders: [mk('y1', f.M.id, tagOf(), { ptag: 'fam:itemC' })] }], TZ)).status, 200);
+  const y = await db.prepare("SELECT next_at FROM hh_reminders WHERE id = 'y1'").first();
+  const b3 = pushed.length;
+  await db.prepare("UPDATE household_members SET role = 'member' WHERE account_id = ?1").bind(f.O.id).run();
+  await cron(y.next_at + 20000);
+  assert.equal(pushesTo(f.M, b3).length, 0, 'the owner who scheduled it is no longer an owner');
+  await db.prepare("UPDATE household_members SET role = 'owner' WHERE account_id = ?1").bind(f.O.id).run();
+  // Late: a cron 20 minutes after its time skips it.
+  assert.equal((await putR(f.O, [{ item: 'itemD', rev: 1, reminders: [mk('z1', f.M.id, tagOf(), { ptag: 'fam:itemD' })] }], TZ)).status, 200);
+  const z = await db.prepare("SELECT next_at FROM hh_reminders WHERE id = 'z1'").first();
+  const b4 = pushed.length;
+  await cron(z.next_at + 20 * 60000);
+  assert.equal(pushesTo(f.M, b4).length, 0, 'never sent late');
+});
+
+test('reminders: the daily purge removes rows of a former owner', async () => {
+  const f = await family();
+  await putR(f.O2, [{ item: 'itemP', rev: 1, reminders: [rem('p1', f.M.id, { keyring: f.hk, ptag: 'fam:itemP' })] }]);
+  await db.prepare("UPDATE household_members SET role = 'member' WHERE account_id = ?1").bind(f.O2.id).run();
+  await cron(Date.UTC(2032, 0, 1, 3, 0, 0));
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM hh_reminders WHERE id = 'p1'").first()).n, 0, 'purged: its owner is no longer an owner');
+});
+
+test('thanks route: members may thank owners (and owners members), kinds, recipient epoch, limits, payload kind', async () => {
+  const f = await family();
+  const T = (a, to, x = {}) => call('POST', '/api/household/thanks', { token: a.token, body: { to: to.id, epoch: 0, id: id22(), enc: encOf(), kind: 'thanks', ...x } });
+  const b0 = pushed.length;
+  const body = { to: f.O.id, epoch: 0, id: id22(), enc: encOf(), kind: 'thanks' };
+  const r = await call('POST', '/api/household/thanks', { token: f.M.token, body });
+  assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.delivered, 1);
+  const got = pushesTo(f.O, b0);
+  assert.equal(got.length, 1);
+  assert.deepEqual(got[0].payload, { hh: { kr: f.O.id, e: 0, id: body.id, enc: body.enc, kind: 'thanks' }, url: './#today', tag: `thanks:${body.id}` });
+  assert.equal(pushesTo(f.M, b0).length, 0);
+  assert.equal((await T(f.O, f.M, { kind: 'dofor' })).status, 200, 'an owner sends a "did it for you"');
+  assert.equal((await T(f.M, f.M2, { kind: 'dofor' })).status, 200, 'a member to a member');
+  // Sealed under the household keyring (a member holds no other member's own keys): kr = the household keyring, its epoch
+  const b1 = pushed.length;
+  const hb = { keyring: f.hk, epoch: 0, id: id22(), enc: encOf() };
+  assert.equal((await T(f.M, f.M2, hb)).status, 200, 'sealed under the household keyring');
+  assert.equal(pushesTo(f.M2, b1)[0].payload.hh.kr, f.hk);
+  assert.equal((await T(f.M, f.M2, { ...hb, epoch: 5 })).status, 409, 'the household keyring epoch is checked');
+  assert.equal((await T(f.M, f.M2, { ...hb, keyring: `ok:${f.hid}` })).status, 400, 'only the household keyring');
+  assert.equal((await T(f.M, f.O, { kind: 'nudge' })).status, 400, 'unknown kind');
+  assert.equal((await T(f.M, f.M)).status, 400, 'not yourself');
+  assert.equal((await T(f.M, f.O, { epoch: 1 })).status, 409, 'epoch');
+  assert.equal((await T(f.M, await account())).status, 404, 'not in the household');
+  assert.equal((await T(await account(), f.O)).status, 403, 'sender not in a household');
+  assert.equal((await T(f.M, f.O, { id: 'x' })).status, 400);
+  // Nudge mute doesn't block thanks; the per-pair limit: 20 an hour.
+  await db.prepare('UPDATE household_members SET mute_nudges = 1 WHERE account_id = ?1').bind(f.O.id).run();
+  let last = 200;
+  for (let i = 0; i < 25 && last === 200; i++) last = (await T(f.M2, f.O)).status;
+  assert.equal(last, 429, 'the hourly limit');
+  assert.equal((await T(f.M2, f.O)).body.code, 'THANKS_LIMIT');
 });

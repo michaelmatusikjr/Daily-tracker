@@ -95,6 +95,8 @@ const SHELL = [
   './js/householdHistory.js',
   './js/archivedTasks.js',
   './js/watch.js',
+  './js/hhRemind.js',
+  './js/thanks.js',
   './js/fileSync.js',
   './js/account.js',
   './js/acctUi.js',
@@ -209,7 +211,20 @@ async function decryptReminder(enc, id) {
 }
 
 /**
- * A household push { hh: { kr, e, id, enc } } (a watched item done / past due, a nudge; SYNC.md › Stage 4b as built): enc = base64url(iv ‖
+ * What an unreadable household push says, by its non-secret `kind` (server 2.0.0; SYNC.md › 2.0 rotation, thanks, push kind, follow #4).
+ * Never "Household update" with nothing to tap: its tap opens Notification history (#open/notifs).
+ */
+const HH_UNREADABLE = {
+  done: ['A task you follow was completed', 'Open Daily Tracker to see which'],
+  pastdue: ['A task you follow is past due', 'Open Daily Tracker to see which'],
+  nudge: ['Someone nudged you', 'Open Daily Tracker to see more'],
+  assign: ['You were assigned a task', 'Open Daily Tracker to see it'],
+  reminder: ['A household reminder', 'Open Daily Tracker to see it'],
+  thanks: ['Someone said thank you', 'Open Daily Tracker to read it'],
+  dofor: ['Someone did a task for you', 'Open Daily Tracker to say thanks'],
+};
+/**
+ * A household push { hh: { kr, e, id, enc, kind } } (a watched item done / past due, a nudge; SYNC.md › Stage 4b as built): enc = base64url(iv ‖
  * AES-GCM({ title, body })) under the notifyKey of keyring `kr` at epoch `e` (kept by the page in the `hh` map, js/pushKey.js),
  * AAD = id. Returns { title, body } or null when this device can't read it (the caller shows a generic notification).
  */
@@ -268,9 +283,13 @@ async function onPush(event) {
   if (d.hh && typeof d.hh === 'object') {
     // Never an error and never a missing notification: iOS needs every push to show one.
     const t = await decryptHousehold(d.hh);
-    const opts = { body: t ? t.body : 'Open Daily Tracker to see it', data: { url: appUrl(t && t.url ? t.url : d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    // Unreadable (no key for that keyring and epoch): a kind-specific text, the tap opens Notification history, and the page is told to
+    // republish its keys and sync (flag `hhUnreadable`, read by js/pushKey.js).
+    const generic = HH_UNREADABLE[d.hh.kind] || ['Household update', 'Open Daily Tracker to see it'];
+    if (!t) { try { await pushKv('readwrite', (s) => s.put(Date.now(), 'hhUnreadable')); } catch { /* ignore */ } }
+    const opts = { body: t ? t.body : generic[1], data: { url: appUrl(t ? (t.url || d.url) : './#open/notifs') }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
-    const title = t && t.title ? t.title : 'Household update';
+    const title = t && t.title ? t.title : generic[0];
     await self.registration.showNotification(title, opts);
     return logQuick(title, opts.body, opts.data.url, d.tag);
   }

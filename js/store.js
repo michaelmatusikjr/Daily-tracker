@@ -6,7 +6,7 @@ import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '1.49.0';
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -268,6 +268,9 @@ const migrations = {
   // days; records `<pid>/nlog/<id>`). Nothing to convert (normalize() adds the empty object); the bump makes older apps, which
   // would count the new records as unreadable, pause instead.
   21: (data) => data,
+  // 22 → 23 (2.0 rotation): household family items may carry mode 'rotate' with `rot` and done records a `turn`. Nothing in a profile
+  // changes; the bump makes older apps, which would not know the mode, pause on those records.
+  22: (data) => data,
 };
 export const JOURNAL_MAX = 25000; // what the journal form lets you type
 /** What a stored note may hold: combined profiles' notes are put together and never cut (#151 L1). */
@@ -327,6 +330,8 @@ function normTask(t, i) {
     done: !!t.done,
     // "Must be done on this day": kept out of Today's Future tasks. Optional (absent = false), so no migration.
     ...(t.fixedDay === true ? { fixedDay: true } : {}),
+    // A household task whose form says "no reminder" (2.0): a timed Only / Everyone task made before 2.0 is reminded at its time unless this is set. Optional.
+    ...(t.noRemind === true ? { noRemind: true } : {}),
     // Moved to the family (households stage 3): kept for its history, hidden from `archivedOn` on. Optional, so no migration.
     ...(t.archived === true && isValidKey(t.archivedOn) ? { archived: true, archivedOn: t.archivedOn } : {}),
     // A repeating task's occurrence completed early (#26): this done copy records it; un-checking or deleting it gives the occurrence back.

@@ -25,7 +25,7 @@ import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
 import { todayKey, addDays, fmtTime, isValidKey } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
-import { setHouseholdKeys } from './pushKey.js';
+import { setHouseholdKeys, householdKeyNames, takeHouseholdUnreadable } from './pushKey.js';
 import { pushEnabled, accountToken } from './push.js';
 import { toast } from './ui.js';
 import './familyRemind.js'; // registers the household reminders with js/push.js and js/notify.js (#169)
@@ -35,6 +35,7 @@ const te = new TextEncoder();
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const MAX_ENTRIES = 200;
 const GRACE_MIN = 15;
+const ROT_HORIZON = 35; // days ahead a Take turns past-due rule is valid (re-sent every day the app is open)
 const RESEND_MS = 12 * 3600000;
 const OUT_KEY = 'dailyTracker:watchOut';
 const SENT_KEY = 'dailyTracker:watchSent';
@@ -51,14 +52,14 @@ const myAid = () => I().readState().accountId || null;
 const isOwner = () => F.model()?.role === 'owner';
 
 // ---------- keys ----------
-function curEpoch(kr) {
+export function curEpoch(kr) {
   const s = I().readState();
   const info = (s.hhView?.keyrings || []).find((k) => k.id === kr);
   if (info && Number.isSafeInteger(info.epoch)) return info.epoch;
   return kr === s.accountId ? s.hh?.maxSeen?.[s.accountId] || 0 : null;
 }
 /** { notifyKey, watchKey } of keyring `kr` at epoch `e`, or null when this device doesn't hold them. */
-async function ringKeys(kr, e) {
+export async function ringKeys(kr, e) {
   const keys = await I().getKeys();
   if (!keys) return null;
   const k = kr === keys.accountId ? await I().epochKeysOf(keys, e) : (await C.loadKeyring(kr))?.epochs?.[e] || null;
@@ -297,7 +298,7 @@ async function build() {
   const dedup = [];
   for (const x of out.sort((a, b) => (a.parent === a.id ? 0 : 1) - (b.parent === b.id ? 0 : 1))) {
     const key = `${x.keyring}|${x.tag}|${x.scope}`;
-    if (x.scope === 'item' && seen.has(key) && x.kinds.length === 1 && x.kinds[0] === 'pastdue') continue;
+    if (x.scope === 'item' && !x.noDedup && seen.has(key) && x.kinds.length === 1 && x.kinds[0] === 'pastdue') continue;
     if (x.kinds.includes('pastdue')) seen.add(key);
     dedup.push(x);
   }
@@ -312,7 +313,11 @@ const joinNames = (names) => (names.length <= 1 ? names[0] || '' : `${names.slic
  *  - a follower (the item's `followers`, or who followed it in its details, unless they unfollowed): Done and Past due;
  *  - an Anyone task: every assigned person and the following owners get Past due, "<task> has not been completed by <assigned names>";
  *    a person following it also gets Done;
- *  - Everyone tasks: followers get Done only (the first completion would cancel a past-due push for all).
+ *  - Everyone tasks: followers get Done only (the first completion would cancel a past-due push for all);
+ *  - Take turns (#171 item 9): past due only for that day's person: an assigned person gets one entry that skips the days that aren't
+ *    their turn, a following owner one entry per person in the rotation (same tag, each skipping the other turns); rules end after
+ *    ROT_HORIZON days (the device sends a fresh list every day it is open);
+ *  - habits too (#171 item 11: Follow is available on household habits).
  * `incomplete` is set on the returned list when keys are missing.
  */
 export async function autoEntries(today, state) {
@@ -321,7 +326,6 @@ export async function autoEntries(today, state) {
   if (!m) return out;
   const me = myAid(), owner = m.role === 'owner';
   for (const it of m.items.values()) {
-    if (it.kind !== 'task') continue;
     const e = F.itemById(it.id);
     const only = it.mode === 'only';
     const ref = only ? `fam/${m.hid}/item/${it.id}` : `item/${it.id}`;
@@ -333,11 +337,17 @@ export async function autoEntries(today, state) {
     const fk = normKinds(pref?.kinds);
     let wantDone = follows && fk.includes('done');
     let wantPast = follows && fk.includes('pastdue') && it.mode !== 'everyone' && !(only && assigned);
+    let rotTargets = [];
     if (it.mode === 'anyone') {
       // A follow choice wins: it must be on AND include Past due (F2); with none, the default applies.
       const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
       const gets = assigned ? (pref ? prefPast : true) : owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
       if (gets) wantPast = true;
+    } else if (it.mode === 'rotate') {
+      const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
+      const ownerFollows = owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
+      rotTargets = ownerFollows ? it.who : assigned && (pref ? prefPast : true) ? [me] : [];
+      wantPast = rotTargets.length > 0;
     }
     if (!wantDone && !wantPast) continue;
     const e0 = curEpoch(kr);
@@ -346,12 +356,32 @@ export async function autoEntries(today, state) {
     const id = `a${(await sha22('a:' + ref)).slice(0, 21)}`;
     const base = { id, keyring: kr, epoch: e0, tag: await tagOf(keys, ref), scope: 'item', parent: id };
     let ent = null;
-    if (wantPast) {
+    const title = (it.kind === 'task' ? it.fields.title : it.fields.name) || '';
+    if (wantPast && it.mode === 'rotate') {
+      // One entry per person whose turns this device reports (same tag: a completion cancels all of them; they skip each other's days).
       const days = F.doneDays(it.id);
-      const rule = ruleFor('task', { ...it.fields, done: days.length > 0, doneDates: Object.fromEntries(days.map((d) => [d, true])) }, today);
+      const rule0 = ruleFor('task', { ...it.fields, done: days.length > 0, doneDates: Object.fromEntries(days.map((d) => [d, true])) }, today);
+      if (rule0) {
+        const until = addDays(today, ROT_HORIZON);
+        let first = true;
+        for (const aid of rotTargets) {
+          const skip = [];
+          for (let d = addDays(today, -1); d <= until; d = addDays(d, 1)) if (F.turnOf(m, it, d) !== aid) skip.push(d);
+          const rule = { ...rule0, skipDates: [...new Set([...rule0.skipDates, ...skip])].sort().slice(-400), until };
+          const name = F.personOf(aid)?.name || 'someone';
+          const rid = `a${(await sha22('a:' + ref + ':' + aid)).slice(0, 21)}`;
+          out.push({ ...base, id: rid, parent: rid, noDedup: true, kinds: wantDone && first ? ['done', 'pastdue'] : ['pastdue'], rule, keys,
+            plain: { title: `⏰ ${title}`.slice(0, 160), body: `${title} has not been completed by ${name}`.slice(0, 240), url: familyItemLink(it.id, 'today') } });
+          first = false;
+        }
+        continue;
+      }
+    } else if (wantPast) {
+      const days = F.doneDays(it.id);
+      const missed = Object.fromEntries(days.map((d) => [d, true]));
+      const rule = ruleFor(it.kind, it.kind === 'task' ? { ...it.fields, done: days.length > 0, doneDates: missed } : { ...it.fields, missed: { ...(it.fields.missed || {}), ...missed } }, today);
       if (rule) {
         const names = joinNames(it.who.map((a) => F.personOf(a)?.name).filter(Boolean));
-        const title = it.fields.title || '';
         const plain = it.mode === 'anyone'
           ? { title: `⏰ ${title}`.slice(0, 160), body: `${title} has not been completed by ${names}`.slice(0, 240), url: familyItemLink(it.id, 'today') }
           : { ...pastDueText(title, names, rule.time, state.fmt, familyItemLink(it.id, 'today')) };
@@ -542,21 +572,24 @@ export async function nudge(aid, name, item = null) {
   return sendPush(aid, name, text);
 }
 /** One push to `aid` through the nudge route (owners only; text sealed under that person's account notifyKey). → { delivered }. Rejects WatchError. */
-async function sendPush(aid, name, text, route = '/api/household/nudge') {
-  const e = curEpoch(aid);
-  const keys = e === null ? null : await ringKeys(aid, e);
+async function sendPush(aid, name, text, route = '/api/household/nudge', extra = null, forcedId = null, ring = null) {
+  const e = curEpoch(ring || aid);
+  const keys = e === null ? null : await ringKeys(ring || aid, e);
   if (!keys) throw new WatchError('NO_KEYS', 'This device doesn’t hold the keys for that yet. Sync once and try again.');
-  const id = rnd22();
+  const id = forcedId || rnd22();
   const enc = await seal(keys.notifyKey, id, text);
-  const post = (r) => I().authed('POST', r, { to: aid, epoch: e, id, enc });
+  const post = (r) => I().authed('POST', r, { to: aid, epoch: e, id, enc, ...(ring ? { keyring: ring } : {}), ...(extra || {}) });
   try {
     let res;
-    // An older server (before 1.13.0) has no assign route: use the nudge route there.
-    try { res = await post(route); } catch (err) { if (route !== '/api/household/nudge' && err?.status === 404 && !err?.code) res = await post('/api/household/nudge'); else throw err; }
-    return { delivered: res.delivered || 0 };
+    // An older server (before 1.13.0) has no assign route: use the nudge route there. (The thanks route has no such fallback: members can't nudge.)
+    try { res = await post(route); } catch (err) { if (route === '/api/household/assign' && err?.status === 404 && !err?.code) res = await post('/api/household/nudge'); else throw err; }
+    return { delivered: res.delivered || 0, id };
   } catch (err) {
     if (err?.code === 'MUTED') throw new WatchError('MUTED', `${name || 'They'} turned nudges off.`);
     if (err?.code === 'ASSIGN_LIMIT') throw new WatchError('LIMIT', /today/.test(err.message || '') ? `${name || 'They'} already got a lot of assignment notices today.` : `Too many assignment notices to ${name || 'them'} this hour. Try again later.`);
+    if (err?.code === 'THANKS_LIMIT') throw new WatchError('LIMIT', 'You’ve sent a lot of notices to them lately. Try again later.');
+    if (err?.code === 'NOT_IN_HOUSEHOLD') throw new WatchError('FAILED', `${name || 'They'} isn’t in the household any more.`);
+    if (err?.status === 404 && route === '/api/household/thanks') throw new WatchError('UNAVAILABLE', 'The server doesn’t support this yet.');
     if (err?.code === 'NUDGE_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /today/.test(err.message) ? `${name || 'They'} ${name ? 'has' : 'have'} been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);
     if (err?.code === 'EPOCH') throw new WatchError('EPOCH', 'The keys just changed. Sync once and try again.');
     if (err?.status === 0) throw new WatchError('OFFLINE', 'You’re offline.');
@@ -599,6 +632,17 @@ export async function assignPush(items) {
 F.onFamilyAssigned((a) => { assignPush([a]).catch(() => {}); });
 
 /**
+ * One notice through the thanks route (#171 item 10; any household person to any other): `kind` 'dofor' ("<doer> did <task> for you") or
+ * 'thanks' (the reply). Text sealed under that person's account notifyKey like a nudge. → { delivered, id }. Rejects WatchError.
+ */
+export async function sendNotice(aid, name, kind, text) {
+  if (!available() || !F.model()) throw new WatchError('UNAVAILABLE', 'Notices aren’t available right now.');
+  const id = rnd22();
+  const r = await sendPush(aid, name, typeof text === 'function' ? text(id) : text, '/api/household/thanks', { kind }, id, `hk:${F.model().hid}`); // sealed under the HOUSEHOLD keyring: a member holds no other member's own keys
+  return { delivered: r.delivered, id };
+}
+
+/**
  * Nudge several people (#162): people = [{ aid, name }], one nudge each (the usual limits and mute apply per person).
  * → [{ aid, name, status: 'sent' | 'quiet' (no notifications on) | 'failed', message? }]; never throws.
  */
@@ -628,11 +672,17 @@ export function watcherLine(w) {
 }
 
 // ---------- notification keys for the service worker ----------
-let keysSig = null;
-async function publishKeys() {
+/**
+ * Put the notify keys this device holds where the service worker can read them (`hh` in dailyTracker-push). It compares with what is
+ * STORED (not a memory copy: sign-out empties the stored map), never wipes the map while the keys are merely unavailable (a locked or
+ * still-loading app), and runs on every sync / household change, when the page comes back and when the worker flagged an unreadable push.
+ */
+export async function publishKeys({ force = false } = {}) {
   const map = {};
+  const st = I().readState();
   const keys = await I().getKeys().catch(() => null);
-  if (keys && I().readState().token && keys.notifyKey) {
+  if (st.token && st.accountId && !keys) return; // locked / not loaded yet: what the worker has stays
+  if (keys && st.token && keys.notifyKey) {
     map[`${keys.accountId}|0`] = keys.notifyKey;
     const rings = new Set([keys.accountId, ...(I().readState().hhView?.keyrings || []).map((k) => k.id)]);
     for (const kr of rings) {
@@ -641,9 +691,39 @@ async function publishKeys() {
     }
   }
   const sig = Object.keys(map).sort().join(',');
-  if (sig === keysSig) return;
+  let stored = null;
+  try { stored = (await householdKeyNames()).join(','); } catch { /* unreadable: write */ }
+  if (!force && sig === stored) return;
   await setHouseholdKeys(map);
-  keysSig = sig;
+}
+/** The worker showed a household push it couldn't read: republish the keys and sync (the next push may then be readable). */
+async function checkUnreadable() {
+  let flagged = false;
+  try { flagged = await takeHouseholdUnreadable(); } catch { /* ignore */ }
+  if (flagged) { await publishKeys({ force: true }).catch(() => {}); S.syncNow().catch(() => {}); }
+}
+
+// ---------- item watches → Follow (#171 item 11) ----------
+/**
+ * Follow is the one way to follow a household item now (its details card). Every item watch of a household item (`src.t === 'f'`) is
+ * moved into Follow with the same kinds, and removed from the watch list; watches of other people's own items and person watches stay.
+ * Idempotent; runs when the household model is loaded. → the number moved.
+ */
+export function migrateItemWatches() {
+  const m = F.model();
+  if (!m) return 0;
+  const keep = [];
+  let n = 0;
+  for (const w of watchList()) {
+    if (w.scope === 'item' && w.src?.t === 'f' && typeof w.src.itemId === 'string' && m.items.has(w.src.itemId)) {
+      if (!F.followPref(w.src.itemId)?.on) F.setFollow(w.src.itemId, true, normKinds(w.kinds));
+      n++;
+      continue;
+    }
+    keep.push(w);
+  }
+  if (n) saveList(keep);
+  return n;
 }
 
 // ---------- start ----------
@@ -657,6 +737,8 @@ export function initWatch() {
   const tick = () => {
     refreshApi().then(() => {
       publishKeys().catch(() => {});
+      checkUnreadable().catch(() => {});
+      try { migrateItemWatches(); } catch { /* retried at the next sync */ }
       if (!available()) return;
       linkDevice().catch(() => {});
       scheduleSync(2500);
@@ -665,9 +747,12 @@ export function initWatch() {
   };
   let tickTimer = null;
   S.onSyncChange(() => { clearTimeout(tickTimer); tickTimer = setTimeout(tick, 1200); });
-  HH.onChange(() => scheduleSync(2500));
+  HH.onChange(() => { scheduleSync(2500); publishKeys().catch(() => {}); });
+  HH.onFamilyChange(() => { try { migrateItemWatches(); } catch { /* ignore */ } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { publishKeys().catch(() => {}); checkUnreadable().catch(() => {}); } });
+  window.addEventListener('focus', () => { publishKeys().catch(() => {}); });
   window.addEventListener('online', () => { flushOutbox().catch(() => {}); scheduleSync(1000); });
   setTimeout(tick, 1500);
 }
 // Tests and tools.
-export const _test = { post, build, ruleFor, tagOf, seal, curEpoch, ringKeys, flushOutbox, publishKeys };
+export const _test = { post, build, ruleFor, tagOf, seal, curEpoch, ringKeys, flushOutbox, publishKeys, sendPush };

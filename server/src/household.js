@@ -394,6 +394,8 @@ function deleteHouseholdStatements(env, hh, members) {
     env.DB.prepare('DELETE FROM household_invites WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM key_grants WHERE keyring IN (?1, ?2)').bind(`hk:${hh.id}`, `ok:${hh.id}`),
     env.DB.prepare('DELETE FROM watches WHERE household_id = ?1').bind(hh.id),
+    env.DB.prepare('DELETE FROM hh_reminders WHERE household_id = ?1').bind(hh.id),
+    env.DB.prepare('DELETE FROM hh_reminder_done WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_members WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM households WHERE id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_devices WHERE NOT EXISTS (SELECT 1 FROM household_members m WHERE m.account_id = household_devices.account_id)'),
@@ -416,6 +418,7 @@ export async function accountDeleteStatements(env, aid, { deleteHousehold = fals
     env.DB.prepare("DELETE FROM household_invites WHERE (created_by = ?1 AND state IN ('open', 'accepted')) OR account_id = ?1").bind(aid),
     env.DB.prepare('DELETE FROM watches WHERE watcher = ?1 OR keyring = ?1').bind(aid),
     env.DB.prepare('DELETE FROM watch_done WHERE watcher = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM hh_reminders WHERE owner = ?1 OR recipient = ?1').bind(aid),
   ];
   if (!m) return { guard: [abortIf(env, 'EXISTS (SELECT 1 FROM household_members WHERE account_id = ?1)', aid)], stmts: tail };
   const hh = await householdRow(env, m.household_id);
@@ -475,7 +478,7 @@ export async function householdRoute(request, env, now, path, ip) {
   const keysRate = () => rateLimit(env, 'hkey:' + aid, H.rate.keys, now);
   const myKey = () => env.DB.prepare('SELECT pub, wrapped_priv FROM account_keys WHERE account_id = ?1').bind(aid).first();
   // Stage 4b (server 1.11.0): Watch, events, Nudge (server/src/watch.js).
-  if (/^\/api\/household\/(watches|watched|watchers|events|nudge|nudge\/mute|assign|device)$/.test(path)) return watchRoute({ request, env, now, path, ip, account, ok });
+  if (/^\/api\/household\/(watches|watched|watchers|events|nudge|nudge\/mute|assign|device|reminders|thanks)$/.test(path)) return watchRoute({ request, env, now, path, ip, account, ok });
   /** The caller's membership as an owner (403 NOT_IN_HOUSEHOLD otherwise). */
   const asOwner = async () => {
     const m = await membershipOf(env, aid);

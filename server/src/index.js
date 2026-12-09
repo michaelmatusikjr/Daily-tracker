@@ -10,7 +10,7 @@ import { linkRoute } from './link.js';
 import { invitesRoute } from './invites.js';
 import { filesRoute, purgeFiles } from './files.js';
 import { householdRoute, purgeHousehold } from './household.js';
-import { watchCron, purgeWatches } from './watch.js';
+import { watchCron, purgeWatches, remindCron } from './watch.js';
 import { importVapidKeys, sendPush } from './webpush.js';
 import { nextFire, isDateKey, isValidTimeZone, localToUTC, addDays } from './recur.js';
 
@@ -305,6 +305,9 @@ export async function health(env, now = Date.now()) {
     displayNameApi: 1,
     // 1: server 1.11.0's Watch / events / Nudge (SYNC.md › Stage 4b as built). Without it the app hides Watch and Nudge.
     householdWatchApi: 1,
+    // 1: server 2.0.0's household reminders (PUT /api/household/reminders) and thanks route (SYNC.md › 2.0 household reminders).
+    householdRemindApi: 1,
+    householdThanksApi: 1,
   };
 }
 
@@ -386,6 +389,7 @@ async function cronRun(env, now, { fetchImpl = fetch } = {}) {
   }
   // Households (stage 4b): past-due notifications of watched items. Never allowed to stop the reminders above.
   try { const w = await watchCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('watch cron failed', e?.message); }
+  try { const w = await remindCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('household reminder cron failed', e?.message); }
   // Daily purge (once a day at 03:00 UTC).
   const d = new Date(now);
   if (d.getUTCHours() === 3 && d.getUTCMinutes() === 0) { await purge(env, now); stats.purged = true; }

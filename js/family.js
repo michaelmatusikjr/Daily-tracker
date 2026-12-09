@@ -11,8 +11,8 @@
 import * as HH from './household.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
-import { todayKey } from './dates.js';
-import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly } from './logic.js';
+import { todayKey, addDays } from './dates.js';
+import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, rotationTurn } from './logic.js';
 import { ctx } from './ctx.js';
 
 const { famKey } = HH;
@@ -40,11 +40,13 @@ const targetOf = (it) => (it.kind === 'habit' ? (it.fields.goal?.type === 'none'
 /** The count of the shape that matters on `date`: `only` / `anyone`: the one record; `everyone`: the current user's own. */
 /** The one completion record of an `anyone` item on a day. An open item keeps a tick made in the person's account during a move (L1). */
 const anyRec = (it, e) => e.any || (it.open ? e.only : null) || null;
+/** One check completes it for everyone: Anyone and Take turns ("rotate", #171 item 9). */
+const single = (it) => it.mode === 'anyone' || it.mode === 'rotate';
 function countFor(m, it, date, as = m.me) {
   const e = m.done.get(it.id)?.get(date);
   if (!e) return 0;
   if (it.mode === 'only') return e.only?.n || 0;
-  if (it.mode === 'anyone') return anyRec(it, e)?.n || 0;
+  if (single(it)) return anyRec(it, e)?.n || 0;
   return e.per[as]?.n || 0;
 }
 /** Who has completed it on `date` (account ids; for `anyone` the one who ticked it). */
@@ -53,13 +55,23 @@ function doneBy(m, it, date) {
   if (!e) return [];
   const target = targetOf(it);
   if (it.mode === 'only') return e.only && e.only.n >= target ? [it.who[0]] : [];
-  if (it.mode === 'anyone') {
+  if (single(it)) {
     const r = anyRec(it, e);
     if (!r || r.n < target) return [];
     // `by` (who did it, kept when an owner moved the check-off along) is trusted only when an owner wrote the record (M1).
     return [r.by && m.people.has(r.by) && m.owners.has(r.author) ? r.by : r.author];
   }
   return it.who.filter((a) => (e.per[a]?.n || 0) >= target);
+}
+/**
+ * Whose turn a "Take turns" item is on day `k`: the person the completion record names (history never changes), else the rotation's
+ * rule (js/logic.js `rotationTurn`: occurrence number mod people, an owner's swap first); null before the rotation started.
+ */
+export function turnOf(m, it, k) {
+  if (it.mode !== 'rotate' || !it.rot) return null;
+  const rec = m.done.get(it.id)?.get(k)?.any;
+  if (rec?.turn && it.who.includes(rec.turn)) return rec.turn;
+  return rotationTurn(it.fields, it.who, it.rot, k);
 }
 function isDue(m, it, k, settings) {
   const f = it.fields;
@@ -84,14 +96,18 @@ export function dayEntries(k, as = null) {
   const who = as && as !== m.me && m.people.has(as) ? as : m.me;
   const settings = getState().settings;
   for (const it of m.items.values()) {
-    const mine = it.who.includes(who);
-    if (!mine && m.role !== 'owner' && !it.open) continue;
+    const rotate = it.mode === 'rotate';
+    const turn = rotate ? turnOf(m, it, k) : null;
+    // Take turns: on Today (`mine`) only that day's person has it; the other people in it see it on the Household tab (the group).
+    const mine = rotate ? turn === who : it.who.includes(who);
+    if (!mine && m.role !== 'owner' && !it.open && !(rotate && it.who.includes(who))) continue;
+    if (rotate && !turn) continue; // before the rotation started
     if (!isDue(m, it, k, settings)) continue;
     const target = targetOf(it);
     const by = doneBy(m, it, k);
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length === it.who.length) : by.length > 0;
-    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, followers: it.followers || null, n, target, done, doneBy: by, mine, date: k, ...(who !== m.me ? { as: who } : {}) };
+    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, followers: it.followers || null, n, target, done, doneBy: by, mine, date: k, ...(rotate ? { rot: it.rot, turn } : {}), ...(who !== m.me ? { as: who } : {}) };
     (mine ? out.mine : out.group).push(e);
   }
   return out;
@@ -105,7 +121,7 @@ export function entryById(id, k = todayKey()) {
 export function itemById(id) {
   const m = model();
   const it = m?.items.get(id);
-  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, followers: it.followers || null } : null;
+  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, followers: it.followers || null, rev: it.rev || 0, ...(it.rot ? { rot: it.rot } : {}) } : null;
 }
 
 /** The days (date keys) on which an item is complete: for `aid` (an Everyone item: that person's own check), else by anyone. For reminders and past-due texts. */
@@ -137,15 +153,16 @@ export function history() {
     const it = m.items.get(id);
     if (it && !owner && !it.who.includes(m.me) && !it.open) continue;
     for (const [k, e] of days) {
-      const add = (aid, at) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it });
+      // `turn` (Take turns): whose turn it was; the line reads "<turn>'s turn · done by <name>" (#171 item 9).
+      const add = (aid, at, turn = null) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it, ...(turn ? { turn, turnName: nameOf(turn) } : {}) });
       if (it) {
-        for (const aid of doneBy(m, it, k)) add(aid, it.mode === 'only' ? e.only?.at : it.mode === 'anyone' ? anyRec(it, e)?.at : e.per[aid]?.at);
+        for (const aid of doneBy(m, it, k)) add(aid, it.mode === 'only' ? e.only?.at : single(it) ? anyRec(it, e)?.at : e.per[aid]?.at, it.mode === 'rotate' ? turnOf(m, it, k) : null);
         continue;
       }
       // The item is gone: the records say who did it (a "by" only when an owner wrote it, as in doneBy).
       // (Any record with n >= 1 counts: a deleted item's target is unknown, so no habit target check.) An `only` record is skipped when an
       // `any` one exists for the same day, so a moved item isn't listed twice.
-      if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at); }
+      if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at, e.any.turn || null); }
       if (e.only && !e.any) { const who = e.only.target || e.only.author; if (owner || who === m.me) add(who, e.only.at); }
       for (const [aid, r] of Object.entries(e.per)) if (r.n > 0 && (owner || aid === m.me)) add(aid, r.at);
     }
@@ -160,12 +177,17 @@ export function canTick(e) {
   if (!m) return false;
   if (e.as) return m.role === 'owner' && e.mine; // an owner on someone else's Today: for them (an Everyone item: through setCountFor)
   if (e.mode === 'everyone') return e.mine; // everyone: each person ticks their own
+  if (e.mode === 'rotate') return m.role === 'owner' || e.who.includes(m.me); // Take turns: anyone in it may do the turn (the record keeps both names)
   return e.mine || m.role === 'owner' || !!e.open; // an open item (#161): anyone in the household
 }
 // Stage 4b: js/watch.js tells the watchers when an item is completed (this module can't import it: it imports this one).
 const doneHooks = new Set();
 /** fn(entry, aid?) runs after an entry became complete on its day (checked off from Today, the Household tab or a menu); `aid` = the person it was ticked for (an owner's check-off for someone). */
 export function onFamilyDone(fn) { doneHooks.add(fn); return () => doneHooks.delete(fn); }
+// #171 item 8: js/hhRemind.js removes the server's reminders of an item that was deleted.
+const deleteHooks = new Set();
+/** fn(id) runs after a family item was deleted from the household (deleteItem, or moved to the owner's own list). */
+export function onFamilyDeleted(fn) { deleteHooks.add(fn); return () => deleteHooks.delete(fn); }
 // #169: js/watch.js tells people who were just assigned an item (it can't be imported here, it imports this module).
 const assignHooks = new Set();
 /** fn({ id, kind, title, who: [aid], time }) runs after a family item was saved with these people newly assigned (never the creator). */
@@ -198,10 +220,10 @@ export async function setCount(e, n) {
   if (!m || !canTick(e)) return false;
   if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n); // on their behalf (#169)
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
-  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: m.me } : null;
+  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: m.me, ...(e.mode === 'rotate' && e.turn ? { turn: e.turn } : {}) } : null;
   let op;
   if (e.mode === 'only') op = { space: e.who[0] === m.me ? 'own' : e.who[0], k: famKey.onlyDone(m.hid, e.id, e.date), v };
-  else if (e.mode === 'anyone') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
+  else if (e.mode === 'anyone' || e.mode === 'rotate') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
   if (n >= e.target && e.n < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, e.as); } catch { /* never blocks a check-off */ } }
@@ -243,8 +265,9 @@ export function tap(e) {
 function cleanFields(kind, data, base = null) {
   const f = clone(data);
   for (const key of ['attachments', 'done', 'doneDates', 'doneAt', 'completedAt', 'doneOn', 'missedDates', 'missed', 'exceptions', 'earlyOf', 'lateOf', 'clearedBefore', 'todayOrder', 'updatedAt', 'bible', 'bibleHistory', 'planOffer', 'archived', 'newCategory']) delete f[key];
-  f.category = null; f.reminder = null; f.reminderAt = null;
-  if (kind === 'habit') { delete f.category; delete f.reminderAt; }
+  // #171 item 8: a household task keeps its reminder (the owner's device schedules it for the assignees); habits have none.
+  f.category = null;
+  if (kind === 'habit') { f.reminder = null; delete f.category; delete f.reminderAt; } else { f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; if (data.noRemind === true && f.reminder === null && !(typeof f.reminderAt === 'string' && f.reminderAt)) f.noRemind = true; else delete f.noRemind; f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; f.reminderAt = typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt) ? f.reminderAt : null; }
   if (kind === 'task') delete f.warn;
   f.createdAt = base?.createdAt ?? (kind === 'habit' ? todayKey() : Date.now());
   f.order = base?.order ?? 0;
@@ -261,11 +284,12 @@ const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e
 const keyOfEntry = (m, e) => (e.mode === 'only' ? famKey.onlyItem(m.hid, e.id) : famKey.item(e.id));
 /** The stored value of an entry (what the records hold). */
 function valueOf(e) {
-  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...e.who] }), ...(e.open ? { open: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
+  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...e.who] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.open ? { open: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
 }
 /**
  * Create or change a family item (owners). `entry` = the existing entry (or null), `kind`, `data` = the form's task / habit
- * fields, `who` = the chosen people (not just the current user), `mode` = 'anyone' | 'everyone' (used for 2+ people).
+ * fields, `who` = the chosen people (not just the current user; for 'rotate' in turn order), `mode` = 'anyone' | 'everyone' | 'rotate'
+ * (used for 2+ people; 'rotate' = Take turns, tasks only).
  * Returns the item id.
  */
 export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', open = false, followers }) {
@@ -275,12 +299,21 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   if (!people.length) throw new Error('Choose at least one person.');
   const id = entry?.id || uid();
   // Open ("anyone can check it off") needs someone else involved and the "anyone" way of completing.
-  const isOpen = !!open && !(people.length === 1 && people[0] === m.me) && !(people.length >= 2 && mode === 'everyone');
+  if (mode === 'rotate' && (kind !== 'task' || people.length < 2)) mode = 'everyone';
+  const isOpen = !!open && !(people.length === 1 && people[0] === m.me) && !(people.length >= 2 && (mode === 'everyone' || mode === 'rotate'));
   const place = placeFor(m, id, people, mode, entry, isOpen);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
   // #169: the owners who follow it (the form's "Followed by"); not given = what the item had.
   const fol = followers === undefined ? entry?.followers || null : [...new Set(followers.filter((a) => m.owners.has(a)))];
-  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...(isOpen ? { open: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
+  // Take turns: the rotation starts on the task's start day (a new item) or today (people / order edited); a "Give this day to…" swap stays while the order does.
+  let rot = null;
+  if (place.mode === 'rotate') {
+    const prev = entry?.mode === 'rotate' ? entry.rot : null;
+    const sameOrder = !!prev && entry.who.length === people.length && entry.who.every((a, i) => a === people[i]);
+    const keepFrom = addDays(todayKey(), -60);
+    rot = sameOrder ? { from: prev.from, swaps: Object.fromEntries(Object.entries(prev.swaps || {}).filter(([d, a]) => d >= keepFrom && people.includes(a))) } : { from: entry ? todayKey() : (typeof data.date === 'string' ? data.date : todayKey()), swaps: {} };
+  }
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...(rot ? { rot } : {}), ...(isOpen ? { open: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];
@@ -326,7 +359,28 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
 /** Did the user change "Assign to" of this entry (the people, or Everyone / Anyone for 2+)? */
 export function assignChanged(entry, a) {
   const same = a.who.length === entry.who.length && a.who.every((x) => entry.who.includes(x));
-  return !same || (a.who.length > 1 && a.mode !== entry.mode) || !!a.open !== !!entry.open;
+  const order = a.mode === 'rotate' && entry.mode === 'rotate' && a.who.some((x, i) => x !== entry.who[i]); // Take turns: the order matters
+  return !same || order || (a.who.length > 1 && a.mode !== entry.mode) || !!a.open !== !!entry.open;
+}
+/**
+ * "Give this day to…" (owners; #171 item 9): swap one day's turn of a Take turns item to `aid` (null / the natural turn clears the swap).
+ * Written into the item's record (`rot.swaps`), so it syncs like any edit. → true when saved.
+ */
+export async function giveDay(id, date, aid) {
+  const m = model();
+  const it = m?.items.get(id);
+  if (!m || m.role !== 'owner' || !it || it.mode !== 'rotate' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (aid && !it.who.includes(aid))) return false;
+  const swaps = { ...(it.rot.swaps || {}) };
+  const natural = rotationTurn(it.fields, it.who, { from: it.rot.from, swaps: {} }, date);
+  if (!aid || aid === natural) delete swaps[date]; else swaps[date] = aid;
+  const cur = itemById(id);
+  const value = valueOf({ ...cur, rot: { from: it.rot.from, swaps } });
+  const n = HH.famNorm(famKey.item(id), value, SCHEMA_VERSION);
+  if (!n.ok) return false;
+  try { await HH.famWrite([{ space: 'items', k: famKey.item(id), v: n.v }]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
+  ctx.rerender();
+  if (aid && aid !== m.me && aid !== natural) for (const fn of assignHooks) { try { fn({ id, kind: it.kind, title: taskName(it.kind, it.fields), who: [aid], time: it.fields.time || null }); } catch { /* never blocks a save */ } }
+  return true;
 }
 /** Delete a family item (owners), with Undo. */
 export async function deleteItem(e) {
@@ -334,6 +388,7 @@ export async function deleteItem(e) {
   if (!m || m.role !== 'owner') return false;
   const space = spaceOfEntry(m, e), key = keyOfEntry(m, e), snap = valueOf(e);
   await HH.famWrite([{ space, k: key, v: null }]);
+  for (const fn of deleteHooks) { try { fn(e.id); } catch { /* never blocks a delete */ } }
   ctx.rerender();
   const name = e.item.title || e.item.name;
   toast(`Deleted “${name}” for the family`, {
@@ -408,6 +463,7 @@ export async function moveToPersonal({ entry, data }) {
   // The family item goes first: if that fails nothing was created (no duplicate); then the personal copy.
   const space = spaceOfEntry(m, entry), key = keyOfEntry(m, entry), snap = valueOf(entry);
   try { await HH.famWrite([{ space, k: key, v: null }]); } catch (err) { toast(err.message || 'That couldn’t be moved.', { force: true }); return false; }
+  for (const fn of deleteHooks) { try { fn(entry.id); } catch { /* ignore */ } }
   update((s) => {
     if (kind === 'task') {
       const maxOrder = s.tasks.reduce((x, t) => Math.max(x, t.order || 0), 0);

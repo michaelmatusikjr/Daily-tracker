@@ -6,7 +6,7 @@ import { getState } from '../store.js';
 import { habitIcon } from '../habitIcon.js';
 import { attachMenu } from '../itemMenu.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
-import { fmtTime, fmtDuration } from '../dates.js';
+import { fmtTime, fmtDuration, todayKey } from '../dates.js';
 import { recurrenceLabel, isRecurring } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
@@ -26,6 +26,7 @@ export function familyMenu(e) {
   if (F.canTick(e)) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
   items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
   if (F.isOwner()) {
+    if (e.mode === 'rotate' && e.turn && e.date >= todayKey()) items.push({ label: 'Give this day to…', icon: 'user', run: async () => (await import('../familyDetails.js')).openGiveDay(e) });
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
     items.push({ label: 'Delete', icon: 'trash', danger: true, run: () => F.deleteItem(e) });
   }
@@ -36,6 +37,13 @@ function whoAvatars(e) {
   const list = e.who.map((a) => F.personOf(a)).filter(Boolean);
   return h('span.meta.family-who', { 'aria-label': `For ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, 18)));
 }
+/** "Maddie's turn" (Take turns), plus "done by Sam" once it is done by someone else. */
+export function turnText(e) {
+  const t = F.personOf(e.turn);
+  const by = e.done && e.doneBy?.length ? F.personOf(e.doneBy[0]) : null;
+  const doer = by && by.aid !== e.turn ? `, done by ${by.me ? 'you' : by.name}` : '';
+  return h('span.meta.family-turn', { title: 'Taking turns' }, icon('repeat', { size: 13 }), `${t ? (t.me ? 'Your' : t.name + '’s') : 'Someone’s'} turn${doer}`);
+}
 /** One family row. `timed`: its start time sits in a rail like timed tasks. */
 export function familyRow(e, { timed = false } = {}) {
   const st = getState();
@@ -45,7 +53,8 @@ export function familyRow(e, { timed = false } = {}) {
   const meta = [familyTag()];
   if (e.mode === 'everyone') meta.push(doneAvatars(e.doneBy));
   else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.open ? doneByText(e) : doneAvatars(e.doneBy));
-  if (!e.mine) meta.push(whoAvatars(e));
+  else if (e.mode === 'rotate') meta.push(turnText(e));
+  if (!e.mine && e.mode !== 'rotate') meta.push(whoAvatars(e));
   if (e.kind === 'task') {
     if (f.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(f.time, fmt)));
     if (f.duration) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtDuration(f.duration)));

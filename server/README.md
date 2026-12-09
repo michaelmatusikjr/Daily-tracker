@@ -243,3 +243,13 @@ Households stage 4b (backlog #149; SYNC.md › Stage 4b as built). Owners and me
 - **Past due:** a watch's `rule` is the reminder rule shape plus `graceMin`; the cron (same run as reminders, `src/watch.js`) sends it at due time + grace unless an event marked that date done, up to 15 minutes late, never later. `watch_done` rows are purged after 3 days; watches nobody may read any more are purged daily.
 - **Assignment push (server 1.13.0, #170; no migration):** `POST /api/household/assign { to, epoch, id, enc }`, owners only, same checks as Nudge (recipient in the household, current epoch → 409 `EPOCH`) but **separate from Nudge**: not blocked by "Let owners nudge me", own limits in the existing `rate` table (30/hour per sender→recipient, 200/day per recipient, 429 `ASSIGN_LIMIT`), push tag `assign:<id>`. Answers `{ delivered }`. An app on a 1.12 server falls back to the nudge route on 404.
 - Tests: `test/household-watch.test.mjs`.
+
+## Household reminders, thanks and push kind (release 2.0.0 of the server)
+
+Backlog #171 items 8, 10 and 4 (SYNC.md › 2.0 household reminders; 2.0 rotation, thanks, push kind, follow).
+
+- **Upgrading an existing database:** back up D1, run `npm run db:migrate:0010` **once, before deploying 2.0.0** (new tables `hh_reminders` and `hh_reminder_done`; repeatable), then `npx wrangler deploy`, then publish the app. No secret changes.
+- `GET` / `PUT /api/household/reminders` (owners): the owner's device schedules reminders for the people a household task is assigned to (full replace per item, ≤ 30 items, ≤ 12 rows per item, ≤ 400 rows; `stale` by `rev`, EPOCH 409, NOT_ENTITLED, REMIND_LIMIT 409). The cron sends each row at its due time unless a completion event cancelled that date (`hh_reminder_done`), with the same notification tag as the assignee's own copy.
+- `POST /api/household/thanks { to, epoch, id, enc, kind: 'thanks' | 'dofor', keyring? }`: any member to any member (not the owner-only Nudge rule); `keyring: 'hk:<household id>'` seals under the household keyring. Limits: `thanks` 20/hour per pair, 100/day per recipient; `dofor` 30/hour, 200/day (429 `THANKS_LIMIT`).
+- Every household push payload carries a non-secret `hh.kind` (`done | pastdue | nudge | assign | reminder | thanks | dofor`).
+- Health: `householdRemindApi: 1`, `householdThanksApi: 1`. Tests: `test/household-watch.test.mjs`.

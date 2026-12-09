@@ -14,7 +14,7 @@ import { familyTag, doneAvatars, doneByText, personAvatar } from './assignUi.js'
 import { makeSwipeable } from './rowSwipe.js';
 import { attachMenu, showMenu } from './itemMenu.js';
 import { todayKey, nowMin, timeToMin, fmtTime } from './dates.js';
-import { editEntry } from './views/familyRows.js';
+import { editEntry, turnText } from './views/familyRows.js';
 import { openFamilyDetails, openWatchKindsSheet, kindWord } from './familyDetails.js';
 
 export { openWatchKindsSheet };
@@ -53,7 +53,7 @@ export function dayRows(k, { showHidden = false } = {}) {
   const fam = F.dayEntries(k);
   for (const e of [...fam.mine, ...fam.group]) {
     const time = famTime(e);
-    const names = e.who.map((a) => F.personOf(a)).filter(Boolean);
+    const names = (e.mode === 'rotate' ? [e.turn] : e.who).map((a) => F.personOf(a)).filter(Boolean); // Take turns: the person whose turn it is that day
     const all = names.length >= m.people.size;
     const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: statusOf(e.done, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() };
     r.ref = refOf(r);
@@ -107,6 +107,7 @@ function nudgeDefaults(r) {
   const m = F.model();
   const e = r.family;
   if (e.done && e.mode !== 'everyone') return [];
+  if (e.mode === 'rotate') return e.turn && e.turn !== m.me ? [e.turn] : []; // Take turns: only whose turn it is
   return e.who.filter((a) => a !== m.me && !e.doneBy.includes(a));
 }
 /** "Nudge…": a list of every household person but you (assignees who haven't done it are ticked); sends one nudge each (#162). */
@@ -230,6 +231,7 @@ function rowEl(r, ui) {
   meta.push(familyTag());
   if (r.family.mode === 'everyone') meta.push(doneAvatars(r.family.doneBy));
   else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(r.family.open ? doneByText(r.family) : doneAvatars(r.family.doneBy));
+  else if (r.family.mode === 'rotate') meta.push(turnText(r.family));
   if (r.time) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
   if (r.hidden) meta.push(h('span.meta.hh-hidden-tag', 'Hidden'));
   const wt = W.available() ? W.targetOfRow(r) : null;

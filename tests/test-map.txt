@@ -56,3 +56,6 @@ js/watch.js js/pushKey.js: t103 t101 t17 t17-sw t96 t97 t54 t105 t106
 # One profile per account (#151)
 js/combine.js: t100 t10 t39 t54 t62 t67 t92 t97 nullcheck
 js/notifyLog.js: t110 t108 t17-sw t102
+
+# 2.0 rotation, household reminders, thanks (#171)
+js/hhRemind.js js/thanks.js js/family.js js/familyRemind.js js/assignUi.js js/familyDetails.js: t113 t99 t101 t109

@@ -286,7 +286,7 @@ let MID = null;
   assert(sh.length === 1 && sh[0].title === 'Household update' && /Open Daily Tracker/.test(sh[0].body), 'I1 a household push this device holds no key for shows a generic notification');
   const good = to(oid, b1)[0].payload;
   sh = await swPush(O.p, { ...good, hh: { ...good.hh, enc: good.hh.enc.slice(0, -4) + 'AAAA' } });
-  assert(sh.length === 1 && sh[0].title === 'Household update', 'I2 a push that fails to decrypt shows the generic notification, never an error');
+  assert(sh.length === 1 && sh[0].title === 'A task you follow is past due', 'I2 a push that fails to decrypt shows the generic notification, never an error');
   sh = await swPush(O.p, { hh: null, url: './#today' });
   assert(sh.length === 1, 'I3 a malformed push still shows a notification');
 

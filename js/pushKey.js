@@ -83,6 +83,12 @@ export async function encryptJson(rec, ruleId, obj) {
 // database under `hh` = { "<keyring>|<epoch>": CryptoKey }, so the service worker can read them (sw.js has its own copy of the
 // reading side). They are replaced whole on every update, and emptied when the account signs out.
 const HH_ID = 'hh';
+/** True (once) when the service worker showed a household push it could not read (no key for its keyring and epoch); cleared by this call. */
+export async function takeHouseholdUnreadable() {
+  const flagged = !!(await idb('readonly', (s) => s.get('hhUnreadable')));
+  if (flagged) await idb('readwrite', (s) => s.delete('hhUnreadable'));
+  return flagged;
+}
 /** Replace the stored map (`null` / empty clears it). */
 export const setHouseholdKeys = (map) => idb('readwrite', (s) => (map && Object.keys(map).length ? s.put(map, HH_ID) : s.delete(HH_ID)));
 /** The stored map's names ("<keyring>|<epoch>"), for a cheap "did anything change" check (tests too). */

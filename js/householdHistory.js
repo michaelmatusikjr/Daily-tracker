@@ -59,7 +59,7 @@ export function historyPage() {
     out.push(h('section.set-group.hh-hist-day', { dataset: { day: k } }, h('h2.set-title', dayLabel(k, today)),
       h('div.card.set-card', list.map((e) => {
         const title = e.deleted ? 'Deleted item' : (e.title || 'Untitled');
-        const body = [h('span.set-text', h('span.set-label', title), h('span.set-desc', `${e.name} · ${e.at ? clock(e.at, fmt) : fmtDateShort(e.k)}`))];
+        const body = [h('span.set-text', h('span.set-label', title), h('span.set-desc', `${e.turn ? (e.turn === e.aid ? `${e.turnName}’s turn` : `${e.turnName}’s turn · done by ${e.name}`) : e.name} · ${e.at ? clock(e.at, fmt) : fmtDateShort(e.k)}`))];
         const attrs = { dataset: { id: e.id, k: e.k, aid: e.aid, deleted: String(e.deleted) } };
         if (e.deleted) return h('div.set-row.hh-hist-row.deleted', attrs, ...body);
         return h('button.set-row.acct-nav.hh-hist-row', { type: 'button', ...attrs, onclick: () => open(e) }, ...body, icon('chevronRight', { size: 18 }));

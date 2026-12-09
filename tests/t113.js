@@ -1,0 +1,177 @@
+const __ROOT = require('path').resolve(__dirname, '..');
+// 2.0 (#171 items 8-11): rotation, household reminders on the server, thanks, follow. Real Worker in Miniflare (port 8849).
+// (helpers copied from t101) Households stage 4a: the Household tab on Today (js/householdTab.js; SYNC.md › Stage 4a as built). Real Worker in Miniflare
+// (port 8840). Owner O (two devices), members M and P. Covers: the Mine | Household switch (only in a household, last tab kept
+// per device), the combined schedule of the household's items (#169: family tasks and habits only; avatars, who it is for, status
+// done / not yet / past due, time order then anytime, the Family tag), a member sees the items assigned to them, swipe and
+// press-and-hold actions (check off / un-check under the family rules, Edit, Hide / Show hidden), hide and show syncing to a second
+// device of the same account (account-private record acct/hh/hidden, latest edit wins), and that Mine has no temporary Family group.
+// (Stage 4b added Watch and Nudge to the menu: t103; #169 removed the personal rows and "Choose people": t109.)
+const { chromium } = require('playwright');
+const fs = require('fs');
+const SERVER_DIR = __ROOT + '/server';
+const APP = 'http://localhost:8080/';
+const API = 'http://127.0.0.1:8849';
+const RKEY = 'reg-key-for-sync-tests-1';
+const PW = 'correct horse battery';
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+const errs = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad = (n) => String(n).padStart(2, '0');
+const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const TODAY = keyOf(new Date());
+const task = (id, title) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1 });
+const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
+
+async function openApp(browser, { profiles = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1 });
+  await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
+  await ctx.addInitScript(([profs, api, rkey]) => {
+    if (localStorage.getItem('dailyTracker:pushConfig')) return;
+    if (profs) {
+      localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
+      for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
+    }
+    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
+  }, [profiles, API, RKEY]);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+  await p.goto(APP); await p.waitForTimeout(500);
+  return { ctx, p };
+}
+const lsJSON = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x) || 'null'), k);
+const syncSt = (p) => lsJSON(p, 'dailyTracker:sync');
+const profData = (p, id) => lsJSON(p, 'dailyTracker:data:' + id);
+const syncNow = (p) => p.evaluate(async () => (await import('./js/sync.js')).syncNow());
+const waitFor = async (fn, ms = 10000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => false); if (v) return v; await sleep(200); } return v; };
+/** Run code in the page with S (sync), H (household), F (family), C (crypto), T (store); errors come back as { err, code }. */
+const H = (p, src, arg) => p.evaluate(async ([s, a]) => {
+  const S = await import('./js/sync.js'); const HH = await import('./js/household.js'); const F = await import('./js/family.js'); const C = await import('./js/syncCrypto.js'); const T = await import('./js/store.js');
+  try { return await new Function('S', 'H', 'F', 'C', 'T', 'a', 'return (async () => {' + s + '})()')(S, HH, F, C, T, a); } catch (e) { return { err: e.message, code: e.code || null }; }
+}, [src, arg]);
+const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(400));
+const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ')).catch(() => '');
+const dlg = (p) => p.locator('.sheet-root.open .sheet').last().textContent().then((t) => (t || '').replace(/\s+/g, ' ')).catch(() => ''); // the top-most dialog
+const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open button:text-is("${label}")`).last(); await b.waitFor({ timeout: 8000 }); await b.click(); await p.waitForTimeout(250); };
+const waitDlg = (p, re) => waitFor(async () => re.test(await dlg(p)), 10000);
+const toastText = (p) => text(p, '#toasts');
+
+const swipe = async (p, sel, dx, steps = 5) => {
+  await p.evaluate(({ sel, dx, steps }) => {
+    const el = document.querySelector(sel); const r = el.getBoundingClientRect();
+    const x0 = r.left + r.width * 0.5, y0 = r.top + r.height / 2;
+    const mk = (x, y) => new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
+    const fire = (type, x, y, list = true) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: list ? [mk(x, y)] : [], targetTouches: list ? [mk(x, y)] : [], changedTouches: [mk(x, y)] }));
+    fire('touchstart', x0, y0);
+    for (let i = 1; i <= steps; i++) fire('touchmove', x0 + (dx * i) / steps, y0);
+    fire('touchend', x0 + dx, y0, false);
+  }, { sel, dx, steps });
+  await p.waitForTimeout(450);
+};
+const hold = async (p, sel, ms = 650) => {
+  const fire = (type) => p.evaluate(([s, t]) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 3, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); }, [sel, type]);
+  await fire('pointerdown'); await p.waitForTimeout(ms); await fire('pointerup'); await p.waitForTimeout(300);
+};
+const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts().then((a) => a.map((x) => x.trim()));
+const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
+const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
+const row = (p, title) => p.locator('li.hh-row', { hasText: title });
+const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const statusOf = (p, title) => row(p, title).first().getAttribute('data-status');
+
+(async () => {
+  const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
+  const mf = new Miniflare({
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8849, host: '127.0.0.1',
+    d1Databases: ['DB'],
+    bindings: { VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://localhost:8080', REGISTER_KEY: RKEY, MAX_ACCOUNTS: '20' },
+  });
+  await mf.ready;
+  const db = await mf.getD1Database('DB');
+  for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
+  const browser = await chromium.launch();
+  const syncAll = async (...pages) => { for (let i = 0; i < 3; i++) for (const p of pages) await syncNow(p); };
+
+  // ===== Setup: O owns a household with members M and P; M and P have their own tasks and habits =====
+  const habit = (id, name) => ({ id, name, color: '#6366f1', icon: '', goal: { type: 'check' }, schedule: { type: 'daily' }, createdAt: '2026-01-01', order: 1, archived: false });
+  const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'Owner chore')], habits: [habit('oh1', 'Owner run')] })]] });
+  const M = await openApp(browser, { profiles: [['pm', 'Max', data({
+    tasks: [{ ...task('m1', 'Late task'), time: '00:01' }, { ...task('m2', 'Evening task'), time: '23:59' }, task('m3', 'Sweep'), { ...task('m4', 'Done early'), done: true }, { ...task('m6', 'Skipped job'), missedDates: { [TODAY]: true } }],
+    habits: [habit('mh1', 'Max read')],
+  })]] });
+  const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
+  for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+  }
+  const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId;
+  await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);
+  await syncAll(O.p);
+  for (const [X, nm] of [[M, 'Max'], [P, 'Pat']]) {
+    const inv = await H(O.p, `return H.makeInvite({ name: '${nm}', role: 'member' });`);
+    await H(X.p, `return H.acceptInvite(a);`, inv.link);
+    await syncAll(O.p);
+    await H(O.p, `return H.refresh();`);
+    await H(O.p, `return H.confirmJoin(a);`, inv.id);
+    await syncAll(X.p, O.p, X.p);
+  }
+  await syncAll(O.p, M.p, P.p, O.p);
+  await syncAll(O.p, M.p, P.p, O.p);
+
+  // ===== #9 Take turns =====
+  const rid = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Dishes', date: '${TODAY}', recur: { type: 'daily' } }, who: ['${mid}', '${pid_}'], mode: 'rotate' });`);
+  await syncAll(O.p, M.p, P.p, O.p);
+  const itm = await H(M.p, `const it = F.itemById(a); return it && { mode: it.mode, who: it.who, rot: it.rot };`, rid);
+  assert(itm && itm.mode === 'rotate' && itm.who[0] === mid && itm.rot && itm.rot.from === TODAY, 'R1 a Take turns item syncs with mode, order and anchor: ' + JSON.stringify(itm));
+  const turns = await H(M.p, `const m = F.model(), it = m.items.get(a); const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }; return [0, 1, 2].map((n) => F.turnOf(m, it, d(n)));`, rid);
+  assert(turns[0] === mid && turns[1] === pid_ && turns[2] === mid, 'R2 the turn goes round by occurrence: ' + JSON.stringify(turns));
+  const mineM = await H(M.p, `const e = F.dayEntries('${TODAY}'); return [e.mine.map((x) => x.id), e.group.map((x) => x.id)];`);
+  const mineP = await H(P.p, `const e = F.dayEntries('${TODAY}'); return [e.mine.map((x) => x.id), e.group.map((x) => x.id)];`);
+  assert(mineM[0].includes(rid) && !mineP[0].includes(rid) && mineP[1].includes(rid), 'R3 only the turn person has it in their own day; the other sees it in the group: ' + JSON.stringify([mineM, mineP]));
+  assert((await H(O.p, `return F.giveDay('${rid}', '${TODAY}', '${pid_}');`)) === true, 'R4 an owner gives today to the other person');
+  await syncAll(O.p, M.p, P.p, O.p);
+  const mineP2 = await H(P.p, `return F.dayEntries('${TODAY}').mine.map((x) => x.id);`);
+  assert(mineP2.includes(rid), 'R5 the swapped day is now the other person\'s turn');
+  assert((await H(M.p, `return F.giveDay('${rid}', '${TODAY}', '${mid}');`)) === false, 'R6 a member cannot give a day');
+  await H(M.p, `const d = F.dayEntries('${TODAY}'); const e = d.group.concat(d.mine).find((x) => x.id === a); return F.setCount(e, 1);`, rid);
+  await syncAll(M.p, O.p, P.p);
+  const hist = await H(O.p, `return F.history().filter((r) => r.id === a).map((r) => ({ turn: r.turn, aid: r.aid }));`, rid);
+  assert(hist.length === 1 && hist[0].turn === pid_ && hist[0].aid === mid, 'R7 the done record stores turn and doer: ' + JSON.stringify(hist));
+
+  // ===== #8 household reminders scheduled by the owner's device =====
+  const rid2 = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Pills', date: '${TODAY}', time: '08:00', reminder: 15, recur: { type: 'daily' } }, who: ['${mid}'] });`);
+  await syncAll(O.p, M.p, O.p);
+  await O.p.evaluate(async () => { const mod = await import('./js/hhRemind.js'); await mod.sync({ force: true }); });
+  const cnt = async (w = '1=1') => (await db.prepare('SELECT COUNT(*) AS n FROM hh_reminders WHERE ' + w).first()).n;
+  assert(await waitFor(async () => (await cnt()) >= 1), 'S1 the owner device uploaded the reminder rows: ' + (await cnt()));
+  const rows = (await db.prepare('SELECT recipient FROM hh_reminders').all()).results;
+  assert(rows.every((r) => r.recipient === mid), 'S2 the rows are for the assignee only (not the owner)');
+  await H(O.p, `const d = F.dayEntries('${TODAY}'); return F.deleteItem(d.mine.concat(d.group).find((x) => x.id === a));`, rid2);
+  await syncAll(O.p);
+  await O.p.evaluate(async () => { const mod = await import('./js/hhRemind.js'); await mod.sync({ force: true }); });
+  assert(await waitFor(async () => (await cnt()) === 0), 'S3 deleting the item clears its server rows: ' + (await cnt()));
+
+  // ===== #10 Thank you =====
+  const aid = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Feed the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}', '${pid_}'], mode: 'anyone' });`);
+  await syncAll(O.p, M.p, P.p, O.p);
+  await H(P.p, `const d = F.dayEntries('${TODAY}'); const e = d.mine.concat(d.group).find((x) => x.id === a); return F.setCount(e, 1);`, aid);
+  await syncAll(P.p, M.p, O.p);
+  const pend = await M.p.evaluate(async () => (await import('./js/thanks.js')).pending().map((x) => ({ id: x.id, aid: x.aid, forYou: x.forYou })));
+  assert(pend.some((x) => x.id === aid && x.aid === pid_ && x.forYou), 'T1 a completion by someone else of my assigned task is pending thanks: ' + JSON.stringify(pend));
+  const chips = await M.p.evaluate(async () => { const t = await import('./js/thanks.js'); t.showPending(); await new Promise((r) => setTimeout(r, 300)); return [...document.querySelectorAll('.thanks-chip')].map((b) => b.textContent); });
+  assert(chips.length === 3 && chips[0] === 'Thank you!', 'T2 the card offers the three quick replies: ' + JSON.stringify(chips));
+  await M.p.locator('.thanks-chip', { hasText: 'Lifesaver!' }).click();
+  assert(await waitFor(async () => (await M.p.evaluate(async () => (await import('./js/thanks.js')).pending().length)) === 0), 'T3 one thanks per completion: none pending after replying');
+  const lg = await waitFor(async () => { const l = await M.p.evaluate(async () => (await (await import('./js/notifyLog.js')).listNotifications()).map((e) => e.tag + '|' + e.title)); return l.some((x) => /^thanks-sent:/.test(x)) && l; });
+  assert(lg && lg.some((x) => /You thanked/.test(x)), 'T4 the sent thanks is logged in Notification history: ' + JSON.stringify(lg));
+  await M.p.evaluate(() => { location.hash = '#open/notifs/thanks%3Aabc'; });
+  assert(await waitDlg(M.p, /Notifications/), 'T5 #open/notifs opens Notification history');
+
+  // ===== #11 Follow works on household habits =====
+  const hb = await H(O.p, `return F.saveItem({ kind: 'habit', data: { name: 'Walk', goal: { type: 'check' }, schedule: { type: 'daily' }, color: '#6366f1', icon: '' }, who: ['${mid}'] });`);
+  assert(!!hb && typeof hb === 'string', 'F1 a household habit saves: ' + JSON.stringify(hb));
+  assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
+  await browser.close(); await mf.dispose();
+})().catch((e) => { console.log('FAIL: ' + (e.stack || e)); process.exit(1); });

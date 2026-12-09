@@ -50,7 +50,9 @@ export const ACCT_HH_HIDDEN = 'acct/hh/hidden';
 export const ACCT_HH_WATCHES = 'acct/hh/watches';
 // #169: this person's follow choices for household items: [{ t: 'f', id, on, kinds? }] (js/watch.js `followOf`); latest edit wins.
 export const ACCT_HH_FOLLOW = 'acct/hh/follow';
-const HH_PREFS = { show: ACCT_HH_SHOW, hidden: ACCT_HH_HIDDEN, watches: ACCT_HH_WATCHES, follow: ACCT_HH_FOLLOW };
+// #171 item 10: the completions this person already answered or skipped with a thank-you: [{ k: '<item>|<date>|<doer>', at }] (js/thanks.js); latest edit wins.
+export const ACCT_HH_THANKED = 'acct/hh/thanked';
+const HH_PREFS = { show: ACCT_HH_SHOW, hidden: ACCT_HH_HIDDEN, watches: ACCT_HH_WATCHES, follow: ACCT_HH_FOLLOW, thanked: ACCT_HH_THANKED };
 const HH_PREF_OF_KEY = Object.fromEntries(Object.entries(HH_PREFS).map(([n, k]) => [k, n]));
 // One profile per account (#151): a combine in progress on one of this account's devices (account-private).
 export const ACCT_COMBINE = 'acct/combine';
@@ -1224,9 +1226,10 @@ export function getHhPrefs() {
   const ref = (x) => typeof x === 'string' && x.length > 0 && x.length <= 300;
   const watch = (x) => !!x && typeof x === 'object' && typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 64 && (x.scope === 'item' || x.scope === 'person');
   const fol = (x) => !!x && typeof x === 'object' && x.t === 'f' && typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 40 && typeof x.on === 'boolean';
-  return { show: cap(p.show?.v, person), hidden: cap(p.hidden?.v, ref), watches: cap(p.watches?.v, watch), follow: cap(p.follow?.v, fol) };
+  const thx = (x) => !!x && typeof x === 'object' && typeof x.k === 'string' && x.k.length > 0 && x.k.length <= 120 && Number.isFinite(x.at);
+  return { show: cap(p.show?.v, person), hidden: cap(p.hidden?.v, ref), watches: cap(p.watches?.v, watch), follow: cap(p.follow?.v, fol), thanked: cap(p.thanked?.v, thx) };
 }
-/** Edit one choice on this device (name 'show' | 'hidden' | 'watches' | 'follow'; v an array, or null to clear): pushed as a private record by the next cycle. */
+/** Edit one choice on this device (name 'show' | 'hidden' | 'watches' | 'follow' | 'thanked'; v an array, or null to clear): pushed as a private record by the next cycle. */
 export function setHhPref(name, v) {
   if (!HH_PREFS[name]) return null;
   const s = readState();
@@ -2009,7 +2012,7 @@ async function serverGen() {
   const url = readState().serverUrl || serverUrl();
   if (apiGen && apiGen.url === url) return apiGen.v;
   const r = await api('GET', '/api/health', undefined, { url });
-  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1, hh: !!r && r.householdApi === 1, dn: !!r && r.displayNameApi === 1, hw: !!r && r.householdWatchApi === 1 };
+  apiGen = { url, v: r && r.accountApi === 2 ? 2 : 1, hh: !!r && r.householdApi === 1, dn: !!r && r.displayNameApi === 1, hw: !!r && r.householdWatchApi === 1, hr: !!r && r.householdRemindApi === 1, ht: !!r && r.householdThanksApi === 1 };
   return apiGen.v;
 }
 /** The account server has households (server 1.9.0, `householdApi: 1`); offline or an older server: false. */
@@ -2018,6 +2021,9 @@ export async function householdApi() { try { await serverGen(); return !!apiGen?
 export async function displayNameApi() { try { await serverGen(); return !!apiGen?.dn; } catch { return false; } }
 /** The account server has Watch and Nudge (server 1.11.0, `householdWatchApi: 1`); offline or an older server: false. */
 export async function householdWatchApi() { try { await serverGen(); return !!apiGen?.hw; } catch { return false; } }
+/** The account server schedules household reminders (server 2.0.0, `householdRemindApi: 1`) / has the thanks route (`householdThanksApi: 1`); offline or older: false. */
+export async function householdRemindApi() { try { await serverGen(); return !!apiGen?.hr; } catch { return false; } }
+export async function householdThanksApi() { try { await serverGen(); return !!apiGen?.ht; } catch { return false; } }
 /** As householdApi, but null when it can't be known right now (offline, a server error). */
 async function householdApiKnown() { try { await serverGen(); return !!apiGen?.hh; } catch { return null; } }
 
@@ -3770,7 +3776,7 @@ export async function gcReady() {
 // ---------- for households (js/household.js) ----------
 /** Internals household.js builds on (not for the UI). */
 export const hhInternals = {
-  api, authed, householdWatchApi, getKeys, keyOnHand, verifiedDataKey, deviceId, readState, patchState, changed, withLock,
+  api, authed, householdWatchApi, householdRemindApi, householdThanksApi, getKeys, keyOnHand, verifiedDataKey, deviceId, readState, patchState, changed, withLock,
   editTime: (prevT) => nextT([null, prevT || 0]), serverNow: () => Math.round(serverNow()), epochKeysOf, newer,
   applyRecords, emptyBase, ownerWritable, aborted: (e) => e instanceof Aborted, authKeyOf,
 };

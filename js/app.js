@@ -45,6 +45,8 @@ import { takeDisplayNameRefusal } from './sync.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced } from './sync.js';
 import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { initWatch } from './watch.js';
+import { initHhRemind } from './hhRemind.js';
+import { initThanks, showPending } from './thanks.js';
 import { refreshWeather } from './weather.js';
 import { mergedId } from './combine.js';
 import { flushNotifications } from './notifyLog.js';
@@ -94,12 +96,22 @@ function buildNav() {
  * "#today" first, so back/reload don't trigger it again.
  */
 function openDeepLink(hash = location.hash) {
+  if (/^#open\/notifs(\/|$)/.test(hash)) { // Notification history, at one entry (a thanks push, an unreadable household push; #171 items 4 and 10)
+    try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
+    closeAllSheets();
+    ctx.ui.date = todayKey();
+    render();
+    let focus = '';
+    try { focus = decodeURIComponent(hash.slice('#open/notifs/'.length)); } catch { /* ignore */ }
+    import('./notifyLog.js').then((mod) => mod.openNotifications({ focus })).catch(() => {});
+    return;
+  }
   if (/^#open\/hhf?\//.test(hash)) { // a household notification (#156/#157): the item's details card, in that person's day when it isn't the signed-in person's own
     try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
     closeAllSheets();
     ctx.ui.date = todayKey();
     render();
-    import('./householdTab.js').then((mod) => mod.openHhLink(hash)).then((own) => { if (own) openDeepLink(own); }).catch(() => {});
+    import('./householdTab.js').then((mod) => mod.openHhLink(hash)).then((own) => { if (own) openDeepLink(own); else setTimeout(() => { try { showPending(); } catch { /* ignore */ } }, 700); }).catch(() => {});
     return;
   }
   const m = /^#open\/(task|habit|journal)\/([^/]+)\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
@@ -585,6 +597,8 @@ function init() {
   initPush();
   initSync();
   initWatch(); // households stage 4b: Watch / done notifications / the service worker's keys
+  initHhRemind(); // 2.0: household reminders scheduled on the server by the owner's device
+  initThanks(); // 2.0: the Thank-you card and the "did it for you" notice
   // A signed-in, unswitched account gets its Security update once per start; requests to approve a new device (#138).
   setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
   if (accountsAvailable()) initApprovals();

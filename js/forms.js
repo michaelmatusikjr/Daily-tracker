@@ -29,6 +29,8 @@ export const HABIT_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f9731
 const CATEGORY_COLORS = ['#3b82f6', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#64748b'];
 export const EMOJIS = ['✅', '💧', '🏃', '🧘', '📚', '✍️', '🥗', '🍎', '😴', '🛏️', '🦷', '💊', '🧠', '🎯', '💪', '🚶', '🚴', '🏊', '🎸', '🎨', '🧹', '🌱', '☀️', '🌙', '📵', '💰', '🙏', '❤️', '📝', '🗣️', '☕', '🚭'];
 
+/** A household task whose form says "No reminder" (2.0): tasks made before 2.0 are reminded at their time unless this is set (js/familyRemind.js). */
+const noRem = (d) => ({ ...d, noRemind: d.reminder == null && !d.reminderAt });
 /** Live note under a reminder field: explains if the reminder can't fire and how to fix it. */
 function reminderNotice(hasReminder) {
   const el = h('div.reminder-note', { role: 'status', 'aria-live': 'polite' });
@@ -371,6 +373,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     recur.type = recurSel.value;
     daysRow.hidden = recur.type !== 'weekly';
     intervalRow.hidden = recur.type !== 'interval';
+    assign?.refresh?.(); // "Take turns" needs a repeating task
   };
   recurSel.addEventListener('change', syncRecur);
   // "Must be done on this day": keeps the task out of Today's Future tasks (can't be done ahead of time).
@@ -420,8 +423,8 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     h('div.recur-extra.inline', addBtn, photoInput), photoStatus);
 
   // Assign to (owners with a household; stage 3): who the item is for. Anyone else than just the current user makes it a family item.
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, open: opts.family.open } : null, onChange: () => syncAssign() });
-  const famNote = h('p.field-hint', 'Shared items don’t carry photos or reminders.');
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, open: opts.family.open } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' });
+  const famNote = h('p.field-hint', 'Shared items don’t carry photos. A reminder goes to the people it’s assigned to (on their turn, for Take turns).');
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
   function syncAssign() {
     const shared = !!assign && !assign.value().personal;
@@ -477,8 +480,8 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data, who: a.who, mode: a.mode, open: a.open, followers: follow?.value() }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data, who: a.who, mode: a.mode, open: a.open, followers: follow?.value() }));
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, open: a.open, followers: follow?.value() }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, open: a.open, followers: follow?.value() }));
           else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, open: a.open, followers: follow?.value() });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
         if (ok) sheet.close();

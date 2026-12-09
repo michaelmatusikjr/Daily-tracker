@@ -556,11 +556,23 @@ const ITEM_RE = /^item\/([A-Za-z0-9_-]{1,40})$/;
 const DONE_RE = /^done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]{22}))?$/;
 const PERSON_RE = /^person\/([A-Za-z0-9_-]{22})$/;
 const MAX_WHO = 12;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_SWAPS = 90;
+/** The rotation part of a "Take turns" item (#171 item 9): { from: 'YYYY-MM-DD', swaps: { [date]: account id } } or null when `from` is bad. */
+export function normRot(r) {
+  if (!isObj(r) || typeof r.from !== 'string' || !DATE_RE.test(r.from)) return null;
+  const swaps = {};
+  if (isObj(r.swaps)) for (const [d, a] of Object.entries(r.swaps).sort().slice(-MAX_SWAPS)) if (DATE_RE.test(d) && typeof a === 'string' && ID_RE.test(a)) swaps[d] = a;
+  return { from: r.from, swaps };
+}
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
-  const { kind, mode, who, open, followers, ...rest } = v;
+  const { kind, mode, who, open, followers, rot, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
-  if (items ? !(mode === 'anyone' || mode === 'everyone') : mode !== 'only') return { ok: false };
+  if (items ? !(mode === 'anyone' || mode === 'everyone' || mode === 'rotate') : mode !== 'only') return { ok: false };
+  // #171 item 9: "Take turns" = a task shared by 2+ named people (never 'all'), with the rotation's start and swaps; `who` is the turn order.
+  const rotation = mode === 'rotate' ? normRot(rot) : null;
+  if (mode === 'rotate' && (kind !== 'task' || !rotation || !Array.isArray(who) || new Set(who).size < 2)) return { ok: false };
   let w = null;
   if (items) {
     if (who === 'all') w = 'all';
@@ -575,12 +587,13 @@ function famNormItem(v, id, sv, items) {
   const isOpen = items && open === true && mode === 'anyone';
   // #169: `followers` = the owners (account ids) who follow the item's done / past-due; absent = nobody was chosen at creation (older items). Bad entries drop the field, never the item.
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
-  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(isOpen ? { open: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(isOpen ? { open: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
 }
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
   if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > 9999 || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
-  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by } };
+  // #171 item 9: `turn` = whose turn the occurrence was (a "Take turns" completion; `by` is who did it).
+  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}) } };
 }
 /** Validate and normalise a family record's value: { ok, v } (v null = a tombstone). */
 export function famNorm(k, v, sv) {
@@ -672,16 +685,17 @@ async function rebuildFam() {
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
         const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
-        const { kind, mode, who: _w, open, followers, ...fields } = v;
+        const { kind, mode, who: _w, open, followers, rot, ...fields } = v;
         if (!who.length) continue;
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone', followers: Array.isArray(followers) ? followers : null });
+        // `rot` (Take turns): `who` keeps the stored turn order; people who left are dropped (the turn then goes to the next in line).
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone', followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01', swaps: {} } } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;
         const [, id, date, aid] = m;
         if (aid ? !(author === aid || owners.has(author)) || !members.has(aid) : !members.has(author)) continue;
         const e = doneOf(id, date);
-        if (aid) e.per[aid] = { n: v.n, at: v.at, author }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null };
+        if (aid) e.per[aid] = { n: v.n, at: v.at, author }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null };
         sig.push(`d${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = PERSON_RE.exec(k))) {
         if (v === null || author !== m[1]) continue;
@@ -690,7 +704,7 @@ async function rebuildFam() {
       } else if (target && (m = FAM_ITEM_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(owners.has(author) || (sp.kind === 'own' && author === me)) || !members.has(target)) continue;
         const { kind, mode, followers, ...fields } = v;
-        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author, followers: Array.isArray(followers) ? followers : null });
+        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author, followers: Array.isArray(followers) ? followers : null, rev: Math.floor(Number(t)) || 0 });
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
@@ -727,6 +741,14 @@ export function famModel() {
 }
 /** Is there a household whose family items this device may show? */
 export const famAvailable = () => !!readView();
+/** Have this device's pulls of the household's items and done spaces completed once? (#171 item 8: a device with an empty model must never conclude an item was deleted.) */
+export async function famPulled() {
+  const h = readView();
+  if (!h?.spaces?.items || !h.spaces.done) return false;
+  const a = await hget('spaces', h.spaces.items).catch(() => null);
+  const b = await hget('spaces', h.spaces.done).catch(() => null);
+  return !!a?.pulled && !!b?.pulled;
+}
 /**
  * Queue family records: ops = [{ space: 'items' | 'done' | 'own' | <accountId>, k, v }] (v null = delete). Each lands in
  * that space's outbox (the same pending mechanism as every household edit) and is pushed by the next sync, which starts now.
