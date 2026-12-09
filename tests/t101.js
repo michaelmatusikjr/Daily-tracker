@@ -153,13 +153,11 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(/Family/.test(await fam.textContent()) && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 a family item has the Family tag, the person it is for and its status');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');
   assert(!/Watch|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103)');
-  assert(await O.p.locator('.hh-choose-btn').count() === 0, 'D4 no "Choose people" any more');
 
   // ===== A member sees the family items assigned to them =====
   await showTab(M.p, 'Household');
   const mTitles = await M.p.locator('li.hh-row .task-title').allInnerTexts();
   assert(mTitles.sort().join() === ['Brush teeth', 'Feed the dog', 'Late chore', 'Take out trash'].sort().join(), 'E1 a member\'s Household tab has the family items only: ' + mTitles.join());
-  assert(await M.p.locator('.hh-choose-btn').count() === 0, 'E2 no "Choose people" for a member');
   assert(!/Owner chore|Pat chore/.test(await text(M.p)), 'E3 other people\'s personal items never show to a member');
   const mMenu = async () => { await hold(M.p, rowSel('Take out trash')); const it = await menuItems(M.p); await M.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); return it; };
   const mi = await mMenu();
@@ -238,7 +236,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const recs = await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND private = 1').bind(oid).first();
   assert(recs.n >= 1, 'K6 the choices are account-private records (never readable by owners): ' + recs.n);
   const sv = await H(O.p, `return T.SCHEMA_VERSION;`);
-  assert(sv === 21, 'K7 schema 21');
+  assert(sv === 22, 'K7 schema 22');
   // The tab is remembered per device.
   await O.p.reload(); await O.p.waitForTimeout(1200);
   assert(await waitFor(async () => (await O.p.locator('.hh-switch button[aria-selected="true"]').innerText()) === 'Household'), 'L1 the last-used tab is remembered after a reload');

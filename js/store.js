@@ -6,7 +6,7 @@ import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
 export const APP_VERSION = '1.48.0';
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
@@ -158,6 +158,7 @@ export function defaultState() {
     exercises: [],
     workouts: [],
     autoHabit: {}, // { [habitId]: { [date]: true } } days checked by the workout link
+    nlog: {}, // { [entryId]: { at, title, body, url, tag } } notifications this person's devices showed in the last 7 days (#170)
   };
 }
 
@@ -263,6 +264,10 @@ const migrations = {
   // 20 → 21 (households stage 4a): nothing in a profile changes; the number makes older apps pause on the new account-private
   // records `acct/hh/show` and `acct/hh/hidden` (the Household tab's choices), which carry sv 21.
   20: (data) => data,
+  // 21 → 22 (#170 notification history): the profile gets `nlog` ({ [entry id]: { at, title, body, url, tag } }, newest ≤ 200, kept 7
+  // days; records `<pid>/nlog/<id>`). Nothing to convert (normalize() adds the empty object); the bump makes older apps, which
+  // would count the new records as unreadable, pause instead.
+  21: (data) => data,
 };
 export const JOURNAL_MAX = 25000; // what the journal form lets you type
 /** What a stored note may hold: combined profiles' notes are put together and never cut (#151 L1). */
@@ -459,6 +464,26 @@ function listOrphanRuns(out) {
     }
     if (add.length) hb.bibleHistory = [...add.sort((a, b) => (a.start < b.start ? -1 : 1)), ...(hb.bibleHistory || [])];
   }
+}
+
+/** One notification-history entry (#170) → { at, title, body, url, tag } or null. url: a relative '#open/…' or '#today' hash, else ''. */
+export const NLOG_ID_RE = /^[a-z0-9]{6,24}$/;
+export const NLOG_CAP = 200;
+export function normNlogEntry(v) {
+  if (!isObj(v) || !Number.isFinite(v.at) || v.at <= 0) return null;
+  const title = str(v.title, 160), body = str(v.body, 240);
+  if (!title && !body) return null;
+  const url = typeof v.url === 'string' && /^#(open\/[^\s]{1,400}|today)$/.test(v.url) && !v.url.includes('..') ? v.url : '';
+  return { at: Math.floor(v.at), title, body, url, tag: str(v.tag, 128) };
+}
+/** { [id]: entry }: valid ids and entries only, the newest NLOG_CAP. */
+export function normNlog(v) {
+  const out = {};
+  if (!isObj(v)) return out;
+  const list = Object.entries(v).filter(([id]) => NLOG_ID_RE.test(id)).map(([id, e]) => [id, normNlogEntry(e)]).filter(([, e]) => e);
+  list.sort((a, b) => b[1].at - a[1].at || (a[0] < b[0] ? -1 : 1));
+  for (const [id, e] of list.slice(0, NLOG_CAP)) out[id] = e;
+  return out;
 }
 
 /** { 'YYYY-MM-DD': { rating, asleep, woke, wakeups } } sleep entries (#53); entries with nothing in them are dropped. */
@@ -765,6 +790,7 @@ export function normalize(data) {
   if (isObj(data.sleep)) {
     for (const [k, v] of Object.entries(data.sleep).slice(0, 20000)) { const e = isValidKey(k) ? normSleepEntry(v) : null; if (e) out.sleep[k] = e; }
   }
+  out.nlog = normNlog(data.nlog);
   ({ bible: out.bible, bibleRuns: out.bibleRuns } = normBibleProgress(data.bible, data.bibleRuns, out.habits));
   listOrphanRuns(out);
   return out;

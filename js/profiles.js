@@ -8,6 +8,7 @@ import { ctx } from './ctx.js';
 import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending } from './sync.js';
 import { profileMenuSection } from './householdUi.js';
 import * as HH from './household.js';
+import { openNotifications } from './notifyLog.js';
 
 const AVATAR_EMOJIS = ['', '😀', '😎', '🦊', '🐼', '🐱', '🐶', '🦁', '🐸', '🌻', '⭐', '🚀', '⚽', '🎧', '🌈', '🍀'];
 
@@ -90,6 +91,7 @@ export function openProfileMenu() {
     ...profileMenuSection(() => sheet.close()),
     h('div.menu-items',
       action('check', 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
+      action('bell', 'Notifications', () => { sheet.close(); openNotifications(); }),
       action('settings', 'Settings', () => { sheet.close(); ctx.go('settings'); })),
   ];
   const sheet = openSheet({ title: 'Account', content });

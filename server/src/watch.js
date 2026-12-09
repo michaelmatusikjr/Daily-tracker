@@ -6,6 +6,7 @@
 //   GET  /api/household/watched?keyring=<id>   → { epoch, tags }   tags of other people's watches on that keyring (the caller must hold it)
 //   POST /api/household/events    { events: [{ keyring, epoch, tags[1..2], date, id, enc }] }   → { watchers, delivered }
 //   POST /api/household/nudge     { to, epoch, id, enc }   (owners only)  → { delivered }
+//   POST /api/household/assign    { to, epoch, id, enc }   (owners only; #170, server 1.13.0)  → { delivered }   "X assigned you Y": own limits, not blocked by Nudge mute
 //   POST /api/household/nudge/mute { mute }   → { ok, muteNudges }
 //   POST /api/household/device    { deviceId, token }   → { ok }   ties this push device to the session's account (devices made with the
 //                                  register key have no account; household pushes go to the account's devices)
@@ -36,6 +37,7 @@ export const WATCH_LIMITS = {
   concurrency: 6,
   rate: { watches: 120, events: 600 },       // per hour, per account
   nudge: { perPair: 3, perRecipientDay: 20 },
+  assign: { perPair: 30, perRecipientDay: 200 },   // #170: assignment pushes (separate from Nudge; no mute)
 };
 const L = WATCH_LIMITS;
 const bad = (m, extra) => new HttpError(400, m, extra);
@@ -315,6 +317,30 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     if ((await rateBump(env, `d:nudgeto:${b.to}`, now)) > L.nudge.perRecipientDay) throw coded(429, 'They have been nudged enough for today', 'NUDGE_LIMIT');
     const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
     const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `nudge:${b.to}`) })), { fetchImpl });
+    if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
+    return ok({ delivered: res.ok });
+  }
+
+  if (path === '/api/household/assign' && M === 'POST') {
+    // #170: "<owner> assigned you <item>". Same checks as Nudge (owner, recipient in the household, current epoch), but its own
+    // limits and no mute: being assigned something is not a nudge.
+    const m = await membershipOf(env, aid);
+    if (!m || m.role !== 'owner') throw coded(403, 'Only owners can assign', 'NOT_OWNER');
+    const b = await readObject(request, L.smallBody);
+    if (typeof b.to !== 'string' || !ID22.test(b.to)) throw bad('Invalid to');
+    if (!Number.isSafeInteger(b.epoch) || b.epoch < 0) throw bad('Invalid epoch');
+    if (typeof b.id !== 'string' || !ID22.test(b.id)) throw bad('Invalid id');
+    const enc = encOf(b.enc, 'enc');
+    if (b.to === aid) throw bad('You can’t notify yourself');
+    const to = await env.DB.prepare(
+      `SELECT a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.account_id = ?1 AND m.household_id = ?2`,
+    ).bind(b.to, m.household_id).first();
+    if (!to) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
+    if (to.epoch !== b.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: b.to, epoch: to.epoch });
+    if ((await rateBump(env, `assign:${aid}:${b.to}`, now)) > L.assign.perPair) throw coded(429, 'Too many assignment notices this hour', 'ASSIGN_LIMIT');
+    if ((await rateBump(env, `d:assignto:${b.to}`, now)) > L.assign.perRecipientDay) throw coded(429, 'Too many assignment notices for them today', 'ASSIGN_LIMIT');
+    const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
+    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `assign:${b.id}`) })), { fetchImpl });
     if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
     return ok({ delivered: res.ok });
   }

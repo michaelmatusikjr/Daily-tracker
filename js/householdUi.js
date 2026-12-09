@@ -3,6 +3,7 @@
 // The data and crypto layer is js/household.js (API in its top comment); nothing here touches keys. All text goes through
 // h() (never innerHTML). Wording follows SYNC.md › Households › "Profiles of other people on an owner's device" and
 // "Invites, joining, roles, leaving".
+import { openNotifications } from './notifyLog.js';
 import { h, openSheet, toast, confirmDialog, choose, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
@@ -284,6 +285,9 @@ function personPage(st, aid) {
   if (owner && !p.me) {
     const fol = followSection(aid, name);
     if (fol) out.push(fol);
+    // #170: this person's notification history (owners; same list and 7-day rule as their own).
+    out.push(section('Notifications', h('div.set-row', h('span.set-text', h('span.set-label', 'Notifications'), h('span.set-desc', `What ${name} got on their devices, last 7 days`)),
+      h('button.btn.secondary.small', { type: 'button', id: 'hh-person-notifs', onclick: () => openNotifications({ aid, name }) }, 'View'))));
     const toOwner = p.role !== 'owner';
     const change = async () => {
       const ok = await confirmDialog(toOwner ? `Make ${name} an owner?` : `Make ${name} a member?`,

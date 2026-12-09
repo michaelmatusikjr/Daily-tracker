@@ -424,6 +424,42 @@ test('nudge: owners only, formats, epoch, delivered count, 3/h per pair, 20/day 
   assert.equal(z.status, 200); assert.equal(z.body.delivered, 0);
 });
 
+test('assign (#170): owners only, formats, epoch, own limits (30/h per pair, 200/day), not blocked by nudge mute, separate from nudge counters', async () => {
+  const f = await family();
+  const assign = (a, to, extra = {}) => call('POST', '/api/household/assign', { token: a.token, body: { to, epoch: 0, id: id22(), enc: encOf(), ...extra } });
+  assert.equal((await assign(f.M, f.M2.id)).body.code, 'NOT_OWNER', 'a member cannot assign');
+  assert.equal((await assign(await account(), f.M.id)).status, 403, 'not in a household');
+  assert.equal((await assign(f.O, f.O.id)).status, 400, 'not yourself');
+  assert.equal((await assign(f.O, 'x')).status, 400);
+  assert.equal((await assign(f.O, f.M.id, { enc: 'x' })).status, 400);
+  assert.equal((await assign(f.O, f.M.id, { id: 'x' })).status, 400);
+  assert.equal((await assign(f.O, id22())).status, 404);
+  assert.equal((await assign(f.O, f.M.id, { epoch: 2 })).body.code, 'EPOCH');
+  const before = pushed.length;
+  const id1 = id22(), e1 = encOf();
+  const r = await assign(f.O, f.M.id, { id: id1, enc: e1 });
+  assert.equal(r.status, 200);
+  const got = pushesTo(f.M, before);
+  assert.ok(got.length >= 1, 'a push went out');
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1 }, url: './#today', tag: `assign:${id1}` });
+  // Not blocked by an owner's nudge mute.
+  await call('POST', '/api/household/nudge/mute', { token: f.O2.token, body: { mute: true } });
+  assert.equal((await assign(f.O, f.O2.id)).status, 200, 'assign ignores the nudge mute');
+  await call('POST', '/api/household/nudge/mute', { token: f.O2.token, body: { mute: false } });
+  // Its own counters: 30 an hour per pair (the 3 nudges an hour don't apply), another pair counted separately.
+  for (let i = 0; i < 29; i++) assert.equal((await assign(f.O, f.M.id)).status, 200);
+  const lim = await assign(f.O, f.M.id);
+  assert.equal(lim.status, 429); assert.equal(lim.body.code, 'ASSIGN_LIMIT');
+  assert.equal((await assign(f.O2, f.M.id)).status, 200, 'another sender is counted separately');
+  assert.equal((await assign(f.O, f.M2.id)).status, 200, 'another recipient is counted separately');
+  const nud = await call('POST', '/api/household/nudge', { token: f.O.token, body: { to: f.M.id, epoch: 0, id: id22(), enc: encOf() } });
+  assert.equal(nud.status, 200, 'the nudge counters are untouched');
+  // Per-recipient daily cap.
+  const win = Math.floor(Date.now() / 86400000);
+  await db.prepare('INSERT INTO rate (key, win, count) VALUES (?1, ?2, 200) ON CONFLICT(key) DO UPDATE SET count = 200, win = ?2').bind(`d:assignto:${f.M2.id}`, win).run();
+  assert.equal((await assign(f.O2, f.M2.id)).status, 429);
+});
+
 test('a register-key device is tied to the account with its own token; a wrong token or a stranger changes nothing', async () => {
   const f = await family();
   // A device made with the register key (as the server owner's own phone) belongs to no account.
