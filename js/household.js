@@ -1574,9 +1574,11 @@ export function parseInviteLink(s) {
   const i = str.indexOf('#');
   return C.parseInviteFragment(i >= 0 ? str.slice(i) : str);
 }
+/** Exactly the link fragment's shape, so trailing punctuation ("…m.", "(…m)") is left out. */
+export const INVITE_RE = /#hh=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}\.[mo](?![A-Za-z0-9_-])/;
 /** A household invite link anywhere in pasted text (a whole message works): the parsed invite, or null. */
 export function inviteFromText(text) {
-  const m = /#hh=[^\s"'<>]+/.exec(String(text || ''));
+  const m = INVITE_RE.exec(String(text || ''));
   return m ? parseInviteLink(m[0]) : null;
 }
 /** The invite in this page's address (removed from the address and history), or null. */

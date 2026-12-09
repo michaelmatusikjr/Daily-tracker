@@ -169,6 +169,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
         });
         return;
       }
+      if (/#hh=/i.test(input.value)) { setErr('That invite link is incomplete. Copy the whole link and try again.'); return; }
       const n = extractCode(input.value);
       if (!n) { setErr('That doesn’t look like an invite code. It has 8 letters and digits, like 7K3Q-X9PM.'); return; }
       input.value = formatCode(n);
@@ -186,7 +187,8 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
       let t = '';
       try { t = await navigator.clipboard.readText(); } catch { setErr('Couldn’t read the clipboard – paste into the box instead.'); return; }
       const link = HH.inviteFromText(t); // a household invite link (#158)
-      if (link) { input.value = (/#hh=[^\s"'<>]+/.exec(t) || [''])[0]; return; }
+      if (link) { input.value = (HH.INVITE_RE.exec(t) || [''])[0]; return; }
+      if (/#hh=/i.test(t)) { setErr('That invite link is incomplete. Copy the whole link and try again.'); return; }
       const n = extractCode(t);
       if (!n) { setErr('There’s no invite code or invite link on the clipboard.'); return; }
       input.value = formatCode(n);

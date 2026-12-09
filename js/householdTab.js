@@ -151,6 +151,12 @@ export function dayRows(k, { showHidden = false } = {}) {
 function setTaskDoneIn(data, id, k, value) {
   const x = data.tasks.find((y) => y.id === id);
   if (!x) return;
+  // Un-ticking a late / early copy of a repeating task removes the copy (like giveBackLate / giveBackEarly), so the occurrence shows again.
+  if (!value && (x.lateOf || x.earlyOf)) {
+    if (x.earlyOf) { const s = data.tasks.find((y) => y.id === x.earlyOf.id); if (s?.exceptions) { s.exceptions = s.exceptions.filter((d) => d !== x.earlyOf.date); s.updatedAt = Date.now(); } }
+    data.tasks = data.tasks.filter((y) => y !== x);
+    return;
+  }
   if (isRecurring(x)) {
     x.doneDates = x.doneDates || {};
     if (value) { x.doneDates[k] = true; x.doneAt = { ...(x.doneAt || {}), [k]: Date.now() }; }
@@ -235,7 +241,7 @@ async function nudgeAction(aid, name, r = null) {
 }
 /** Menu entries: Watch this item, Watch <person> (someone else's rows), Nudge <person> (owners). */
 function watchItems(r) {
-  if (!W.available() || r.planned) return [];
+  if (!W.available() || r.planned || r.status === 'missed') return []; // nothing to nudge or watch once marked missed (QA L2)
   const t = W.targetOfRow(r);
   if (!t) return [];
   const out = [];

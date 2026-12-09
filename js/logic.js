@@ -75,7 +75,7 @@ export function futureTasks(state, today = todayKey()) {
  */
 export function tasksOn(state, k) {
   const late = new Set();
-  for (const y of state.tasks) if (y.lateOf && y.lateOf.date === k) late.add(y.lateOf.id);
+  for (const y of state.tasks) if (y.lateOf && y.done && !y.archived && y.lateOf.date === k) late.add(y.lateOf.id);
   return state.tasks.filter((t) => occursOn(t, k) && !(late.size && isRecurring(t) && late.has(t.id)));
 }
 

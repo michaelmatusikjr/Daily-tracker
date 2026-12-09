@@ -217,7 +217,7 @@ async function decryptHousehold(hh) {
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: new TextEncoder().encode(String(hh.id)) }, key, raw.slice(12));
     const o = JSON.parse(new TextDecoder().decode(pt));
     // #156/#157: the tap target travels inside the ciphertext; only a relative "#open/…" hash is ever used (the server's url otherwise).
-    const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : null;
+    const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%!*'()\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : null;
     return { title: String(o.title || '').slice(0, 160), body: String(o.body || '').slice(0, 240), url };
   } catch { return null; }
 }

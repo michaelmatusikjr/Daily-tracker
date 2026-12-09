@@ -18,7 +18,7 @@ import { field, pwInput, userInput, cap, busy, secretPicker, SECRET_WORD, askPas
 import { openSecurityUpdate, setUpdateHooks, finishUpdateButton } from './secUpdate.js';
 import * as HH from './household.js';
 import { openApproveSignIn, approveBlock } from './deviceLink.js';
-import { confirmSignOutLoss } from './householdUi.js';
+import { confirmSignOutLoss, acceptNow } from './householdUi.js';
 
 const nameKey = (n) => String(n || '').trim().toLowerCase();
 const dateOf = (ms) => (Number.isFinite(ms) ? fmtDateShort(toKey(new Date(ms))) : '');
@@ -138,7 +138,7 @@ function signedOutView(deletable = false) {
 
 function statusLine() {
   const st = S.syncTrouble(); // nothing about sync shows while it works (#159)
-  if (!st) return null;
+  if (!st || st.kind === 'cant') return null; // the details are in cantSyncLine()
   const kids = [h('span', st.text)];
   if (st.kind === 'update') kids.push(h('button.btn.primary.small', { type: 'button', onclick: () => location.reload() }, icon('refresh', { size: 16 }), 'Reload'));
   if (st.kind === 'paused') kids.push(finishUpdateButton(() => ctx.rerender?.()));
@@ -556,16 +556,20 @@ function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, 
     const typed = inv && !invField.hidden ? inv.value.trim() : '';
     // A pasted household invite link works as the invite code (#158): the account joins that household, no register key.
     let hhInv = householdInvite;
+    let joinAfter = null; // a link pasted here (QA H1): the new account joins right after it's made
     if (!inviteCode && !hhInv && typed) {
       const hl = HH.inviteFromText(typed);
+      if (!hl && /#hh=/i.test(typed)) { err.textContent = 'That invite link is incomplete. Copy the whole link and try again.'; return; }
       if (hl) {
+        if (google) { err.textContent = 'A household invite can’t be used with Google sign-up yet. Cancel, then create the account with a username and password.'; return; }
         try { await HH.peekInvite(hl); } catch (e) { err.textContent = e?.message || 'This invite link can’t be verified.'; return; }
-        hhInv = hl;
+        hhInv = hl; joinAfter = hl;
       }
     }
+    if (hhInv && google) { err.textContent = 'A household invite can’t be used with Google sign-up yet. Cancel, then create the account with a username and password.'; return; }
     const code = inviteCode || (hhInv ? '' : typed);
     if (!code && !hhInv && reg && !reg.value.trim()) { err.textContent = inv ? 'Enter the server’s register key or an invite code.' : 'Enter the server’s register key.'; return; }
-    const args = { username: user.value, password: pw.value, registerKey: reg ? reg.value : '', inviteCode: code, ...(hhInv ? { householdInvite: hhInv } : {}) };
+    const args = { username: user.value, password: pw.value, registerKey: reg && !hhInv ? reg.value : '', inviteCode: code, ...(hhInv ? { householdInvite: hhInv } : {}) };
     const r = await busy(btn, 'Creating…', err, () => (google ? S.createAccountWithGoogle({ ...google, ...args }) : S.createAccount(args)));
     if (!r) {
       // The Google answer can be used once: a failed attempt needs Google again.
@@ -574,6 +578,8 @@ function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, 
     }
     created = true;
     sheet.close();
+    // The account was made with a pasted household link: ask to join now (the owner then confirms), like the setup wizard does.
+    pendingJoin = joinAfter; // asked in afterSignIn, after the passkey and recovery key steps
     // An older server makes the recovery key with the account (required there): shown first, as before.
     if (r.recovery) { showRecoveryKey(r.recovery).then(() => afterSignIn({ created: true })); return; }
     afterSignIn({ created: true });
@@ -843,6 +849,15 @@ async function recoveryKeyStep() {
  * recovery key (#138), then which of this device's profiles to sync. A sign-in: the picker, then the passkey offer
  * (only when shouldOfferPasskey says so).
  */
+let pendingJoin = null; // a household link pasted into Create account (QA H1)
+async function joinPending() {
+  const inv = pendingJoin;
+  pendingJoin = null;
+  if (!inv) return;
+  const j = await acceptNow(inv);
+  if (j.ok) toast(`${j.text}. They add you from their Settings › Household.`, { force: true, duration: 6000 });
+  else await choose('Couldn’t join the household', `${j.text} Open the invite link again to retry.`, [{ value: null, label: 'OK', style: 'primary' }]);
+}
 function afterSignIn({ created, error = null }) {
   // The account must be downloaded completely before this device's profiles can be added to it.
   if (!created && !S.syncState().pulled) { openDownloadFailed(error, () => afterSignIn({ created })); return; }
@@ -858,7 +873,7 @@ function afterSignIn({ created, error = null }) {
     if (await S.checkServer()) await recoveryKeyStep();
   };
   const after = async () => { if (!created && (await shouldOfferPasskey())) await offerPasskey(); };
-  before().catch(() => {}).then(() => {
+  before().catch(() => {}).then(() => joinPending().catch(() => {})).then(() => {
     if (first && !removed && getProfiles().length <= 1) { after().catch(() => {}).finally(() => { first.onDone({ offerPicker: true }); }); return; } // empty account: tour first
     let advanced = false; // runs once, whether the picker was finished or dismissed
     const then = async () => {

@@ -46,6 +46,15 @@ Decisions (user):
 - On a household person's page, an owner taps **Make a password reset link**. The owner's device unwraps that person's data key (owners already hold it) and seals it under a one-time secret that exists only in the link (`#reset=…`); the server stores the sealed key + a hash of a token derived from the secret, never the secret. The link works once, expires after 24 h, and using it sets a new password (new authKey + wrappedPw) and signs out the person's other devices (like recovery). Owners can reset other owners the same way; members can't make links. The person is told (push/next sign-in) that a reset link was made for them.
 - New server route(s) + migration; data-safety → opus design (SYNC.md section first) + opus QA. Every household key call sends `keyAuth` (SYNC.md #14).
 
+### 165. Members can't leave a household (user, 2026-12-09)
+- Only an owner can remove a member. Settings › Household shows no Leave for members; the server refuses `leave` from a member (403). Owners keep Leave / Delete household.
+
+### 166. Members can't opt out of nudges (user, 2026-12-09)
+- Remove "Let owners nudge me" for members; the server ignores `mute_nudges` for members (and refuses the mute call from a member). Owners keep the switch (other owners can nudge them).
+
+### 167. Household names: fall back to the invite name (user, 2026-12-09)
+- People without a display name (#150) show their username (e.g. "maddiematusik"). Show the name the owner typed on the invite ("Maddie") instead, with the @username under it, until they set their own display name.
+
 ## Done
 
 ### Release 1.44.0 – Done – #152–#159 (2026-12-09; tests t104 + updated t37 t39 t58 t59 t62 t92 t98 t101 t103)
@@ -58,4 +67,5 @@ Release notes list all items; tour pages for #152+#153 (missWarn), #155 (hhMisse
 - **#158 Invite link works as the code.** `HH.inviteFromText` finds a `#hh=` link inside pasted text; setup wizard box no longer `maxlength: 80` and "Paste from clipboard" recognises the link; Create account's invite box accepts it (peek, then the household path, no register key); Safari install screen "Copy invite" + hint; the share text and sheet say how to use it.
 - **#159 Account page.** Nothing above the profile row; the username (`#acct-handle`) is in it; the "Synced" badge is gone; **scope change (user, 2026-12-09): no Sync now button and no "last synced" anywhere on the page while sync works.** Only when sync is NOT working (`S.syncTrouble()`: error, offline, paused, signed out, locked, update the app) a warning block above Sign out shows the status (error/offline: a "Try again" retry button); the same warning shows on Settings home's account card and in the profile menu.
 - **#160 Bodyweight word on the workout board.** The WEIGHT cell's `b.aw-bodyword` was overridden by `.aw-cell.aw-w b` (52px); now 18px, centred, no overflow (t104 checks it).
+- **QA (opus): approve with fixes, all fixed:** H1 a link pasted into Create account now joins after sign-up (Google sign-up with a link refused; t97 K); M1 only a done late copy hides its occurrence, un-ticking a late/early copy on the Household tab removes it; M2 exact `#hh=` pattern (`HH.INVITE_RE`), trailing punctuation ok; L1 no sync for 24 h while online, and items that can't sync, warn; L2 no Nudge/Watch on missed rows; L3 sw.js url pattern allows `!*'()`.
 - **Standing decision (#151):** one profile per account; the account is the profile (also in CLAUDE.md).

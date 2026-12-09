@@ -322,6 +322,40 @@ const refresh = (p) => H(p, `return H.refresh();`);
   assert((await db.prepare("SELECT role FROM household_members WHERE account_id = (SELECT id FROM accounts WHERE username = 'hhnewbie')").first())?.role === 'member', 'I8 server: member');
   await Q.ctx.close();
 
+  // ===== K (#158 QA H1): a household link pasted into Create account makes the account AND asks to join =====
+  {
+    await O.p.click('#hh-invite');
+    await O.p.locator('.sheet-root.open input[aria-label="Their name"]').fill('Quinn');
+    await O.p.click('#hh-invite-make');
+    const linkQ = await waitFor(async () => O.p.inputValue('#hh-link'));
+    await clickDlg(O.p, 'Done');
+    const Q = await openApp(browser, { profiles: [['pq', 'Quinn', data()]] });
+    await Q.p.evaluate(async () => { (await import('./js/account.js')).openCreateSheet(); });
+    await Q.p.waitForSelector('#acct-use-invite', { timeout: 5000 });
+    await Q.p.click('#acct-use-invite');
+    const inputs = Q.p.locator('.sheet-root.open form input[type="text"]');
+    await inputs.first().fill('hhquinn');
+    const pws = Q.p.locator('.sheet-root.open input[type="password"]');
+    await pws.nth(0).fill(PW); await pws.nth(1).fill(PW);
+    await inputs.last().fill('Join my household: ' + linkQ + '.'); // trailing punctuation from a message (QA M2)
+    await Q.p.click('.sheet-root.open .sheet-foot .btn.primary');
+    // walk the sign-up steps (passkey offer, recovery key, picker) by declining each
+    const joined = await waitFor(async () => {
+      const b = Q.p.locator('.sheet-root.open button').filter({ hasText: /^(Cancel|Not now|Skip|Continue anyway|OK)$/ });
+      if (await b.count()) { await b.last().click().catch(() => {}); await Q.p.waitForTimeout(200); }
+      const r = await db.prepare("SELECT state FROM household_invites WHERE name = 'Quinn'").first();
+      return r && r.state !== 'open' ? r.state : null;
+    }, 20000).catch(() => null);
+    const acc = await db.prepare("SELECT id, invited FROM accounts WHERE username = 'hhquinn'").first();
+    assert(!!acc, 'K1 the account is created from a pasted household link (with trailing punctuation)');
+    assert(joined === 'accepted', 'K2 the new account asks to join: invite state ' + joined);
+    await syncAll(O.p);
+    await refresh(O.p);
+    assert(await hasText(O.p, /hhquinn accepted the invite for Quinn/), 'K3 the owner sees the pending join to confirm');
+    await O.p.locator('.hh-waiting', { hasText: 'hhquinn' }).locator('.hh-notthem').click().catch(() => {});
+    await Q.ctx.close();
+  }
+
   // ===== J: remove (two steps), Leave elsewhere, Delete household =====
   await go(O.p, '#settings/household');
   await refresh(O.p);

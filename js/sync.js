@@ -1963,7 +1963,14 @@ export function syncStatus() {
 /** Only when sync is NOT working (#159): { kind, text } for error / offline / paused / signed out / locked / update-the-app, else null. */
 export function syncTrouble() {
   const st = syncStatus();
-  return st && !['ok', 'busy'].includes(st.kind) ? st : null;
+  if (st && !['ok', 'busy'].includes(st.kind)) return st;
+  if (!st) return null;
+  const s = readState();
+  // A stall without an error (QA L1): online but nothing reached the server for a day.
+  if (st.kind === 'ok' && s.lastOk && Date.now() - s.lastOk > 24 * 3600000) return { kind: 'error', text: `Hasn’t synced since ${syncedAgo(s.lastOk).replace(/^Synced /, '')}. Retrying automatically.` };
+  const c = s.cantSync || {};
+  if (c.tooLarge || c.refused || c.deletes) return { kind: 'cant', text: 'Some changes can’t sync. See Settings › Account.' };
+  return null;
 }
 function syncedAgo(at) {
   const d = Date.now() - at;
