@@ -127,13 +127,15 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   }
   await syncAll(O.p, M.p, P.p, O.p);
   await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Brush teeth', date: '${TODAY}', recur: { type: 'none' } }, who: ['${oid}', '${mid}'], mode: 'everyone' });
+    for (const [t, tm] of [['Late task', '00:01'], ['Evening task', '23:59'], ['Sweep', null], ['Water plants', null]]) await F.saveItem({ kind: 'task', data: { title: t, date: '${TODAY}', time: tm, recur: { type: 'none' } }, who: ['${mid}'], mode: 'only' });
     await F.saveItem({ kind: 'task', data: { title: 'Feed the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}', '${pid_}'], mode: 'anyone' });`);
   await syncAll(O.p, M.p, P.p, O.p);
   for (const [aid, n] of [[oid, 'dev-owner'], [mid, 'dev-member'], [pid_, 'dev-partner']]) await addDevice(aid, n);
   await go(O.p, '#today'); await go(M.p, '#today');
   await showTab(O.p, 'Household'); await showTab(M.p, 'Household');
   assert(await waitFor(async () => (await H(O.p, `return W.available();`)) === true && (await H(M.p, `return W.available();`)) === true, 15000), 'A1 Watch is available');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 7), 'A2 the owner\'s Household tab lists the items');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 6), 'A2 the owner\'s Household tab lists the items');
+  const famDone = (title) => H(M.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === a); await F.setCount(x, x.target);`, title);
   const wkinds = async (title) => { await hold(O.p, rowSel(title)); const mi = await menuItems(O.p); await closeSheets(O.p); return mi; };
   const dbKinds = async () => (await db.prepare('SELECT kinds, scope FROM watches WHERE watcher = ?1 ORDER BY id').bind(oid).all()).results.map((r) => r.scope + ':' + r.kinds).sort().join(' ');
 
@@ -147,7 +149,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(/Watching/.test(await toastText(O.p)) && /done/.test(await toastText(O.p)), 'B3 the toast says what it covers');
   assert(await waitFor(async () => (await dbKinds()) === 'item:["done"]', 15000), 'B4 the server holds a done-only entry (a timed item, no past-due rule): ' + await dbKinds());
   const b0 = pushed.length;
-  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m1', '${TODAY}');`);
+  await famDone('Late task');
   assert(await waitFor(async () => to(oid, b0).length === 1, 15000), 'B5 a done watch notifies when the item is done');
   // change to Past due only
   assert((await wkinds('Late task')).includes('Change watch (Done)…'), 'B6 the menu offers Change watch (Done)…');
@@ -160,10 +162,10 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await menuClick(O.p, 'Evening task', 'Watch this item');
   await O.p.locator('.hh-kind-row[data-kind="pastdue"]').click(); await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await dbKinds()).includes('item:["pastdue"]'), 15000), 'B9 the server holds a past-due-only entry with its rule: ' + await dbKinds());
-  const pdRow = await db.prepare("SELECT rule, enc, kinds FROM watches WHERE watcher = ?1 AND kinds = '[\"pastdue\"]'").bind(oid).first();
-  assert(pdRow && JSON.parse(pdRow.rule).time === '23:59' && pdRow.enc, 'B10 rule and ciphertext are there');
+  const pdRows = (await db.prepare("SELECT rule, enc FROM watches WHERE watcher = ?1 AND kinds = '[\"pastdue\"]'").bind(oid).all()).results;
+  assert(pdRows.some((r) => JSON.parse(r.rule).time === '23:59' && r.enc), 'B10 rule and ciphertext are there');
   const b1 = pushed.length;
-  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m2', '${TODAY}');`);
+  await famDone('Evening task');
   await sleep(2500);
   assert(to(oid, b1).length === 0, 'B11 a past-due-only watch does not notify when the item is done');
   const wdn = await db.prepare("SELECT COUNT(*) n FROM watch_done WHERE watcher = ?1 AND kind = 'done'").bind(oid).first();
@@ -179,9 +181,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await menuClick(O.p, 'Water plants', 'Watch Max');
   await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await H(O.p, `return S.getHhPrefs().watches.some((w) => w.scope === 'person' && w.kinds.join() === 'done,pastdue');`)) === true), 'C1 the person watch defaults to Both');
-  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 1, 15000), 'C2 it reached the server');
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 2, 15000), 'C2 it reached the server (habits + tasks entries)');
   const b2 = pushed.length;
-  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m5', '${TODAY}');`);
+  await famDone('Water plants');
   await waitFor(async () => to(oid, b2).length >= 1, 15000);
   const b3 = pushed.length;
   await H(M.p, `const F2 = await import('./js/family.js'); const e = F2.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Feed the dog'); await F2.setCount(x, x.target);`);
@@ -232,7 +234,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const prow = O.p.locator('.hh-checkfor-row');
   assert(await prow.count() === 1 && /Max/.test(await prow.innerText()) && /Not done/.test(await prow.innerText()), 'D5 the picker lists the item\'s other people who haven\'t done it: ' + await prow.allInnerTexts());
   await prow.click(); await O.p.waitForTimeout(800);
-  assert(/Checked off for Max/.test(await toastText(O.p)), 'D6 a toast confirms');
+  assert(/Checked off for Max/.test(await toastText(O.p)), 'D6 a toast confirms: ' + await toastText(O.p));
   assert(await waitFor(async () => (await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); return x.doneBy.includes('${mid}');`)) === true), 'D7 Max counts as having done it (the layer accepts the owner\'s record)');
   assert(await O.p.locator('li.hh-row[data-title="Brush teeth"] .hh-who-done, li.hh-row[data-title="Brush teeth"] [class*="done"]').count() > 0, 'D8 the row shows who did it');
   assert(await waitFor(async () => to(pid_, b5).length >= 1, 15000), 'D9 ticking for Max tells P (who watches Max)');

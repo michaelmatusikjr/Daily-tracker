@@ -113,15 +113,15 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   let rows = await O.p.locator('.sheet-root.open .assign-row').count();
-  const firstChecked = await O.p.evaluate(() => { const r = document.querySelector('.sheet-root.open .assign-row input'); return { aid: r.dataset.aid, checked: r.checked }; });
+  const firstChecked = await O.p.evaluate(() => { const r = document.querySelector('.sheet-root.open .assign-row'); return { aid: r.dataset.aid, checked: r.getAttribute('aria-checked') === 'true' }; });
   assert(rows === 3 && firstChecked.aid === oid && firstChecked.checked, 'A1 task form: "Assign to" lists everyone, the current user first and checked');
   assert(/hhowner \(you\)/.test(await text(O.p, '.sheet-root.open .assign-list')), 'A2 the current user is marked "(you)"');
   assert(await O.p.locator('.sheet-root.open .assign-mode').isHidden(), 'A3 no Everyone / Anyone toggle with one person checked');
-  await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`);
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   assert(await O.p.locator('.sheet-root.open .assign-mode').isVisible(), 'A4 the toggle appears when two people are checked');
-  await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`);
-  await O.p.click(`.sheet-root.open input[data-aid="${oid}"]`); // the last one can't be unchecked
-  assert(await O.p.isChecked(`.sheet-root.open input[data-aid="${oid}"]`), 'A5 the last person stays checked');
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`); // the last one can't be unchecked
+  assert(await O.p.isChecked(`.sheet-root.open .assign-row[data-aid="${oid}"]`), 'A5 the last person stays checked');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await M.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await M.p.waitForSelector('.sheet-root.open .form');
@@ -137,9 +137,9 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
     await X.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
     await X.p.waitForSelector('.sheet-root.open .assign-field');
     await X.p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill(title);
-    const cur = await X.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row input')].filter((i) => i.checked).map((i) => i.dataset.aid));
-    for (const a of aids) if (!cur.includes(a)) await X.p.click(`.sheet-root.open input[data-aid="${a}"]`); // check first: the last person can't be unchecked
-    for (const a of cur) if (!aids.includes(a)) await X.p.click(`.sheet-root.open input[data-aid="${a}"]`);
+    const cur = await X.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.dataset.aid));
+    for (const a of aids) if (!cur.includes(a)) await X.p.click(`.sheet-root.open .assign-row[data-aid="${a}"]`); // check first: the last person can't be unchecked
+    for (const a of cur) if (!aids.includes(a)) await X.p.click(`.sheet-root.open .assign-row[data-aid="${a}"]`);
     if (mode) await X.p.click(`.sheet-root.open .assign-mode button:has-text("${mode === 'anyone' ? 'Anyone' : 'Everyone'}")`);
     await clickDlg(X.p, 'Add task');
   };
@@ -155,7 +155,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(/Family/.test(await mRow.textContent()), 'B4 the row has the Family tag');
   assert(await M.p.locator('li.family-row .task-main[aria-disabled="true"]').count() === 1, 'B5 M can\'t open it for editing');
   const mMenu = await M.p.evaluate(async () => { const F = await import('./js/family.js'); const k = (await import('./js/dates.js')).todayKey(); const R = await import('./js/views/familyRows.js'); return R.familyMenu(F.dayEntries(k).mine[0]).items.map((i) => i.label); });
-  assert(JSON.stringify(mMenu) === JSON.stringify(['Mark done']), 'B6 M\'s menu only offers checking it off: ' + JSON.stringify(mMenu));
+  assert(JSON.stringify(mMenu) === JSON.stringify(['Mark done', 'View details']), 'B6 M\'s menu only offers checking it off: ' + JSON.stringify(mMenu));
   const denied = await H(M.p, `try { await H.famWrite([{ space: 'items', k: 'item/zzz', v: {} }]); return 'wrote'; } catch (e) { return e.code; }`);
   assert(denied === 'NOT_ALLOWED', 'B7 M can\'t write family items (' + denied + ')');
   await mRow.locator('button.habit-check').click();
@@ -249,11 +249,11 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   await O.p.locator('li.hh-row[data-kind="family"]', { hasText: 'Take out trash' }).locator('button.task-main').click();
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Edit' }).click();
   await O.p.waitForSelector('.sheet-root.open .assign-field');
-  const ed = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row input')].filter((i) => i.checked).map((i) => i.dataset.aid));
+  const ed = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.dataset.aid));
   assert(ed.length === 1 && ed[0] === mid, 'F1 editing shows the current assignment (M only)');
-  await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`); // keep M checked: add P
-  await O.p.click(`.sheet-root.open input[data-aid="${pid_}"]`);
-  await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`); // now only P
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`); // keep M checked: add P
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`); // now only P
   await clickDlg(O.p, 'Save');
   await tabTo(O.p, 'mine');
   await syncAll(O.p, M.p, P.p);
@@ -267,8 +267,8 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   const yest = await O.p.evaluate(async () => { const T = await import('./js/store.js'); const D = await import('./js/dates.js'); const y = D.addDays(D.todayKey(), -1); T.update((s) => { const t = s.tasks.find((x) => x.id === 'o1'); t.date = y; t.recur = { type: 'daily', days: [], interval: 2 }; t.doneDates = { [y]: true }; t.doneAt = { [y]: Date.now() - 86400000 }; }); return y; });
   await O.p.evaluate(async () => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === 'o1')); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
-  await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`);
-  await O.p.click(`.sheet-root.open input[data-aid="${oid}"]`);
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
   await clickDlg(O.p, 'Save');
   await waitDlg(O.p, /Move “owner chore” to the family\?/);
   assert(/Undo is offered|Past check-offs/.test(await dlg(O.p)), 'G1 the move asks first');
@@ -293,7 +293,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   await go(O.p, '#today');
   await O.p.locator('li.family-row', { hasText: 'Brush teeth' }).locator('button.task-main').click();
   await O.p.waitForSelector('.sheet-root.open .assign-field');
-  await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`);
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   await clickDlg(O.p, 'Save');
   await waitDlg(O.p, /Move “Brush teeth” to your own list\?/);
   await clickDlg(O.p, 'Move');
@@ -312,7 +312,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openHabitForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await O.p.locator('.sheet-root.open input[placeholder^="e.g. Drink water"]').fill('Drink water');
-  await O.p.click(`.sheet-root.open input[data-aid="${mid}"]`);
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   await clickDlg(O.p, 'Create habit');
   await syncAll(O.p, M.p);
   await go(M.p, '#today');

@@ -1,11 +1,11 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // Households stage 4a: the Household tab on Today (js/householdTab.js; SYNC.md › Stage 4a as built). Real Worker in Miniflare
 // (port 8840). Owner O (two devices), members M and P. Covers: the Mine | Household switch (only in a household, last tab kept
-// per device), the combined schedule (avatars, names, status done / not yet / past due, time order then anytime, family items
-// with the Family tag), a member sees family items only, swipe and press-and-hold actions (check off / un-check under the
-// owner-write and family rules, Edit, Open <person>'s day, Hide / Show hidden), Choose people, hide and show syncing to a
-// second device of the same account (account-private records acct/hh/show and acct/hh/hidden, latest edit wins), and that
-// Mine no longer has the temporary Family group. (Stage 4b added Watch and Nudge to the menu: t103.)
+// per device), the combined schedule of the household's items (#169: family tasks and habits only; avatars, who it is for, status
+// done / not yet / past due, time order then anytime, the Family tag), a member sees the items assigned to them, swipe and
+// press-and-hold actions (check off / un-check under the family rules, Edit, Hide / Show hidden), hide and show syncing to a second
+// device of the same account (account-private record acct/hh/hidden, latest edit wins), and that Mine has no temporary Family group.
+// (Stage 4b added Watch and Nudge to the menu: t103; #169 removed the personal rows and "Choose people": t109.)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -120,7 +120,8 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   // Family items: Only M "Take out trash" (timed 23:58), Everyone O+M "Brush teeth", Anyone M+P "Feed the dog".
   await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Take out trash', date: '${TODAY}', time: '23:58', recur: { type: 'none' } }, who: ['${mid}'] });
     await F.saveItem({ kind: 'task', data: { title: 'Brush teeth', date: '${TODAY}', recur: { type: 'none' } }, who: ['${oid}', '${mid}'], mode: 'everyone' });
-    await F.saveItem({ kind: 'task', data: { title: 'Feed the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}', '${pid_}'], mode: 'anyone' });`);
+    await F.saveItem({ kind: 'task', data: { title: 'Feed the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}', '${pid_}'], mode: 'anyone' });
+    await F.saveItem({ kind: 'task', data: { title: 'Late chore', date: '${TODAY}', time: '00:01', recur: { type: 'none' } }, who: ['${mid}'] });`);
   await syncAll(O.p, M.p, P.p, O.p);
   await go(O.p, '#today'); await go(M.p, '#today');
 
@@ -133,38 +134,31 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(await solo.p.locator('.hh-switch').count() === 0, 'A5 no switch without a household');
   await solo.ctx.close();
 
-  // ===== The owner's combined schedule =====
+  // ===== The owner's combined schedule (household items only, #169) =====
   await showTab(O.p, 'Household');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 11), 'B1 the Household tab lists everyone\'s items');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 4), 'B1 the Household tab lists the household items');
   const titles = await O.p.locator('li.hh-row .task-title').allInnerTexts();
-  for (const t of ['Owner chore', 'Owner run', 'Late task', 'Evening task', 'Sweep', 'Done early', 'Max read', 'Pat chore', 'Take out trash', 'Brush teeth', 'Feed the dog']) assert(titles.includes(t), 'B2 row: ' + t);
-  assert(await O.p.locator('li.hh-row .hh-who .avatar, li.hh-row .hh-who > *').count() >= 11, 'B3 every row has an avatar');
-  assert(/Max/.test(await row(O.p, 'Late task').first().textContent()) && /Pat/.test(await row(O.p, 'Pat chore').first().textContent()) && /hhowner/.test(await row(O.p, 'Owner chore').first().textContent()), 'B4 rows show the account name');
-  assert(!/·/.test(await row(O.p, 'Late task').first().locator('.hh-name').innerText()), 'B5 the profile name is added only when a person has several profiles');
-  assert((await statusOf(O.p, 'Late task')) === 'pastdue' && /Past due/.test(await row(O.p, 'Late task').first().textContent()), 'C1 a timed item whose time has passed today is "Past due"');
-  assert((await statusOf(O.p, 'Evening task')) === 'pending' && /Not yet/.test(await row(O.p, 'Evening task').first().textContent()), 'C2 a later timed item is "Not yet"');
-  assert((await statusOf(O.p, 'Sweep')) === 'pending' && (await statusOf(O.p, 'Done early')) === 'done' && /Done/.test(await row(O.p, 'Done early').first().textContent()), 'C3 untimed: not yet / done');
+  for (const t of ['Take out trash', 'Brush teeth', 'Feed the dog', 'Late chore']) assert(titles.includes(t), 'B2 row: ' + t);
+  assert(titles.length === 4 && !titles.some((t) => ['Owner chore', 'Owner run', 'Late task', 'Evening task', 'Sweep', 'Done early', 'Max read', 'Pat chore'].includes(t)), 'B2b household items only, no personal items: ' + titles.join('|'));
+  assert(await O.p.locator('li.hh-row .hh-who .avatar, li.hh-row .hh-who > *').count() >= 4, 'B3 every row has an avatar');
+  assert(/Max/.test(await row(O.p, 'Late chore').first().textContent()) && /Everyone|Max/.test(await row(O.p, 'Brush teeth').first().textContent()), 'B4 rows show who it is for');
+  assert((await statusOf(O.p, 'Late chore')) === 'pastdue' && /Past due/.test(await row(O.p, 'Late chore').first().textContent()), 'C1 a timed item whose time has passed today is "Past due"');
+  assert((await statusOf(O.p, 'Take out trash')) === 'pending' && /Not yet/.test(await row(O.p, 'Take out trash').first().textContent()), 'C2 a later timed item is "Not yet"');
   const order = await O.p.locator('.hh-schedule li.hh-row .task-title').allInnerTexts();
-  assert(order.indexOf('Late task') >= 0 && order.indexOf('Late task') < order.indexOf('Evening task'), 'C4 the Schedule is in time order: ' + order.join(' > '));
-  assert(order.indexOf('Take out trash') < order.indexOf('Evening task'), 'C5 23:58 comes before 23:59');
-  assert((await O.p.locator('.hh-anytime li.hh-row .task-title').allInnerTexts()).includes('Sweep') && !(await O.p.locator('.hh-anytime li.hh-row .task-title').allInnerTexts()).includes('Late task'), 'C6 untimed items are under Anytime');
-  // #155: a missed item stays on the tab, in a collapsed "Missed" section, dimmed, with the person's avatar
-  assert(await O.p.locator('#hh-missed-toggle').count() === 1 && /Missed · 1/.test(await O.p.textContent('#hh-missed-toggle')) && (await O.p.getAttribute('#hh-missed-toggle', 'aria-expanded')) === 'false' && await O.p.locator('#hh-missed-list').isHidden(), 'C7 (#155) "Missed · 1" is there, collapsed by default');
-  assert(!(await O.p.locator('.hh-schedule li.hh-row .task-title, .hh-anytime li.hh-row .task-title').allInnerTexts()).includes('Skipped job'), 'C8 a missed item is not in Schedule or Anytime');
-  await O.p.click('#hh-missed-toggle'); await O.p.waitForTimeout(250);
-  const mrow = O.p.locator('#hh-missed-list li.hh-row[data-title="Skipped job"]');
-  assert(await mrow.isVisible() && /Max/.test(await mrow.textContent()) && /Missed/.test(await mrow.locator('.hh-status').textContent()) && await mrow.locator('.hh-who > *').count() >= 1 && parseFloat(await mrow.evaluate((e) => getComputedStyle(e).opacity)) < 1, 'C9 expanded: dimmed row with avatar, name and a Missed status');
-  await O.p.click('#hh-missed-toggle'); await O.p.waitForTimeout(250);
-  assert(await O.p.locator('#hh-missed-list').isHidden(), 'C10 collapses again');
+  assert(order.indexOf('Late chore') >= 0 && order.indexOf('Late chore') < order.indexOf('Take out trash'), 'C4 the Schedule is in time order: ' + order.join(' > '));
+  const any = await O.p.locator('.hh-anytime li.hh-row .task-title').allInnerTexts();
+  assert(any.includes('Brush teeth') && any.includes('Feed the dog') && !any.includes('Late chore'), 'C6 untimed items are under Anytime');
+  assert(await O.p.locator('#hh-missed-toggle').count() === 0, 'C7 no "Missed" section (family items are never marked missed)');
   const fam = row(O.p, 'Take out trash').first();
   assert(/Family/.test(await fam.textContent()) && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 a family item has the Family tag, the person it is for and its status');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');
   assert(!/Watch|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103)');
+  assert(await O.p.locator('.hh-choose-btn').count() === 0, 'D4 no "Choose people" any more');
 
-  // ===== A member sees family items only =====
+  // ===== A member sees the family items assigned to them =====
   await showTab(M.p, 'Household');
   const mTitles = await M.p.locator('li.hh-row .task-title').allInnerTexts();
-  assert(mTitles.sort().join() === ['Brush teeth', 'Feed the dog', 'Take out trash'].sort().join(), 'E1 a member\'s Household tab has the family items only: ' + mTitles.join());
+  assert(mTitles.sort().join() === ['Brush teeth', 'Feed the dog', 'Late chore', 'Take out trash'].sort().join(), 'E1 a member\'s Household tab has the family items only: ' + mTitles.join());
   assert(await M.p.locator('.hh-choose-btn').count() === 0, 'E2 no "Choose people" for a member');
   assert(!/Owner chore|Pat chore/.test(await text(M.p)), 'E3 other people\'s personal items never show to a member');
   const mMenu = async () => { await hold(M.p, rowSel('Take out trash')); const it = await menuItems(M.p); await M.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); return it; };
@@ -172,30 +166,21 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(mi.includes('Check off') && !mi.includes('Edit') && !mi.some((x) => /Open .* day/.test(x)) && mi.includes('Hide from my Household tab'), 'E4 a member\'s menu: Check off and Hide, no Edit: ' + mi.join('|'));
 
   // ===== Swipe and press-and-hold (owner) =====
-  await hold(O.p, rowSel('Late task'));
+  await hold(O.p, rowSel('Late chore'));
   const oi = await menuItems(O.p);
-  assert(oi.join('|') === ['Check off', 'View details', 'Edit', 'Open Max’s day', 'Watch this item…', 'Watch Max…', 'Nudge…', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on another person\'s item: ' + oi.join('|'));
+  assert(oi.join('|') === ['Check off', 'View details', 'Edit', 'Watch this item…', 'Watch Max…', 'Nudge…', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on a family item for another person: ' + oi.join('|'));
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
-  await swipe(O.p, rowSel('Late task'), -100);
+  await swipe(O.p, rowSel('Late chore'), -100);
   const under = await O.p.locator('.swipe-under.side-left .sw-btn').allInnerTexts();
   assert(under.some((x) => /Check off/.test(x)), 'F2 a partial swipe left reveals Check off: ' + under.join('|'));
   await O.p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click();
   await O.p.waitForTimeout(500);
-  assert((await statusOf(O.p, 'Late task')) === 'done', 'F3 checking off another person\'s task marks it done');
+  assert((await statusOf(O.p, 'Late chore')) === 'done', 'F3 checking off an Only item for the person marks it done');
   await syncAll(O.p, M.p);
-  assert(await waitFor(async () => (await profData(M.p, 'pm')).tasks.find((t) => t.id === 'm1').done === true), 'F4 the owner\'s check-off reaches the member\'s own profile');
-  const mt = (await profData(M.p, 'pm')).tasks.find((t) => t.id === 'm1');
-  assert(mt.completedAt > 0 && !(await profData(O.p, 'po')).tasks.some((t) => t.title === 'Late task'), 'F5 it is recorded as a completion; O\'s own profile is untouched');
-  await swipe(O.p, rowSel('Late task'), -300); // full swipe = the outer action again: un-check
-  assert(await waitFor(async () => (await statusOf(O.p, 'Late task')) === 'pastdue'), 'F6 a full swipe un-checks it (back to Past due)');
-  // A habit of another person.
-  await swipe(O.p, rowSel('Max read'), -300);
-  assert(await waitFor(async () => (await statusOf(O.p, 'Max read')) === 'done'), 'F7 a habit of another person can be checked off');
-  await syncAll(O.p, M.p);
-  assert(await waitFor(async () => ((await profData(M.p, 'pm')).logs.mh1 || {})[TODAY] === 1), 'F8 the habit log reaches the member');
-  // Own item (the ordinary action).
-  await swipe(O.p, rowSel('Owner chore'), -300);
-  assert(await waitFor(async () => (await statusOf(O.p, 'Owner chore')) === 'done') && (await profData(O.p, 'po')).tasks.find((t) => t.id === 'o1').done === true, 'F9 the owner\'s own item uses the ordinary check-off');
+  await go(M.p, '#today');
+  assert(await waitFor(async () => (await H(M.p, `return F.dayEntries('${TODAY}').mine.find((e) => e.item.title === 'Late chore')?.done;`)) === true), 'F4 the owner\'s check-off reaches the member');
+  await swipe(O.p, rowSel('Late chore'), -300); // full swipe = the outer action again: un-check
+  assert(await waitFor(async () => (await statusOf(O.p, 'Late chore')) === 'pastdue'), 'F6 a full swipe un-checks it (back to Past due)');
   // Family items: Only (by an owner), Everyone (own part only), Anyone.
   await swipe(O.p, rowSel('Take out trash'), -300);
   assert(await waitFor(async () => (await statusOf(O.p, 'Take out trash')) === 'done'), 'G1 an owner can check off an Only item for the person');
@@ -214,73 +199,44 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   await swipe(M.p, rowSel('Feed the dog'), -300);
   await syncAll(M.p, O.p, P.p);
   assert(await waitFor(async () => (await statusOf(O.p, 'Feed the dog')) === 'done'), 'G7 an Anyone item done by one person is done for the household');
-  // Future day: no check-offs for others.
-  const tomorrow = await O.p.evaluate(async () => { const d = await import('./js/dates.js'); return d.addDays(d.todayKey(), 1); });
-  await O.p.evaluate((d) => import('./js/ctx.js').then((m) => m.ctx.setDate(d)), tomorrow);
-  await O.p.waitForTimeout(500);
-  await hold(O.p, rowSel('Owner chore')).catch(() => {});
-  await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
-  await O.p.evaluate((d) => import('./js/ctx.js').then((m) => m.ctx.setDate(d)), TODAY);
-  await O.p.waitForTimeout(400);
 
-  // ===== Edit and Open day (the external-profile path) =====
-  await hold(O.p, rowSel('Sweep'));
+  // ===== Edit =====
+  await hold(O.p, rowSel('Take out trash'));
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Edit' }).click();
   await O.p.waitForSelector('.sheet-root.open .form', { timeout: 8000 });
-  assert(await waitFor(async () => !!(await O.p.evaluate(() => document.querySelector('.sheet-root.open input[placeholder^="What do you need"]')?.value === 'Sweep'))), 'H1 Edit opens the task form of another person\'s item');
+  assert(await waitFor(async () => !!(await O.p.evaluate(() => document.querySelector('.sheet-root.open input[placeholder^="What do you need"]')?.value === 'Take out trash'))), 'H1 Edit opens the task form of the household item');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
-  assert(await O.p.evaluate(async () => !!(await import('./js/household.js')).getOpenProfile()), 'H2 editing opened that person\'s profile (the existing external path)');
-  await O.p.evaluate(async () => (await import('./js/household.js')).closeProfile());
-  await O.p.waitForTimeout(400);
-  await go(O.p, '#today');
-  await showTab(O.p, 'Household');
-  await hold(O.p, rowSel('Pat chore'));
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Open Pat’s day' }).click();
-  assert(await waitFor(async () => O.p.evaluate(async () => (await import('./js/household.js')).getOpenProfile()?.person === 'Pat')), 'H3 "Open <person>\'s day" switches to that person\'s profile');
-  assert(await O.p.locator('.hh-switch').count() === 0, 'H4 no switch while another person\'s profile is open');
-  await O.p.evaluate(async () => (await import('./js/household.js')).closeProfile());
-  await O.p.waitForTimeout(500);
-  assert(await tabBtn(O.p, 'Household').getAttribute('aria-selected') === 'true', 'H5 back on the Household tab (last tab kept)');
 
-  // ===== Hide / show hidden; Choose people; a second device of O =====
-  await hold(O.p, rowSel('Sweep'));
+  // ===== Hide / show hidden; a second device of O =====
+  await hold(O.p, rowSel('Brush teeth'));
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Hide from my Household tab' }).click();
   await O.p.waitForTimeout(400);
-  assert(await row(O.p, 'Sweep').count() === 0, 'I1 a hidden item leaves the Household tab');
+  assert(await row(O.p, 'Brush teeth').count() === 0, 'I1 a hidden item leaves the Household tab');
   assert(/Show hidden items \(1\)/.test(await text(O.p, '.hh-tools')), 'I2 a "Show hidden items" entry appears');
   const hidden = (await H(O.p, `return H.tabPrefs();`)).hidden;
-  assert(hidden && hidden.length === 1 && /^pm\/task\/m3$/.test(hidden[0]), 'I3 the choice is a list of refs: ' + JSON.stringify(hidden));
+  assert(hidden && hidden.length === 1 && /^item\//.test(hidden[0]), 'I3 the choice is a list of refs: ' + JSON.stringify(hidden));
   await O.p.locator('.hh-hidden-btn').click(); await O.p.waitForTimeout(300);
-  assert(await row(O.p, 'Sweep').count() === 1 && /Hidden/.test(await row(O.p, 'Sweep').first().textContent()), 'I4 Show hidden items brings it back, marked Hidden');
-  await hold(O.p, rowSel('Sweep'));
+  assert(await row(O.p, 'Brush teeth').count() === 1 && /Hidden/.test(await row(O.p, 'Brush teeth').first().textContent()), 'I4 Show hidden items brings it back, marked Hidden');
+  await hold(O.p, rowSel('Brush teeth'));
   assert((await menuItems(O.p)).includes('Show in my Household tab'), 'I5 its menu offers to show it again');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await O.p.locator('.hh-hidden-btn').click(); await O.p.waitForTimeout(300); // stop showing
-  // Choose people
-  await O.p.locator('.hh-choose-btn').click();
-  await O.p.waitForSelector('.sheet-root.open .hh-choose');
-  const boxes = await O.p.locator('.sheet-root.open .hh-choose-row input').count();
-  assert(boxes === 3 && (await O.p.locator('.sheet-root.open .hh-choose-row input:checked').count()) === 3, 'J1 Choose people lists every person, all checked by default');
-  await O.p.locator(`.sheet-root.open .hh-choose-row[data-key="${pid_}"] input`).uncheck();
-  await O.p.click('#hh-choose-save'); await O.p.waitForTimeout(500);
-  assert(await row(O.p, 'Pat chore').count() === 0 && await row(O.p, 'Late task').count() === 1, 'J2 unchecking a person hides their items (family items stay)');
-  assert(await row(O.p, 'Feed the dog').count() === 1, 'J3 family items always show');
   // Second device of O.
   const O2 = await openApp(browser, { profiles: [['px', 'Second', data()]] });
   await H(O2.p, `await S.signIn({ username: 'hhowner', password: '${PW}' }); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow(); await S.syncNow();`);
   await syncAll(O.p, O2.p);
-  assert(await waitFor(async () => { await syncNow(O2.p); const pr = await H(O2.p, `return H.tabPrefs();`); return pr.hidden?.length === 1 && pr.show?.length === 2; }, 20000), 'K1 the hidden list and the chosen people reach the other device of the same account');
+  assert(await waitFor(async () => { await syncNow(O2.p); const pr = await H(O2.p, `return H.tabPrefs();`); return pr.hidden?.length === 1; }, 20000), 'K1 the hidden list reaches the other device of the same account');
   await go(O2.p, '#today');
   assert(await waitFor(async () => (await O2.p.locator('.hh-switch').count()) === 1), 'K2 the other device shows the switch');
   assert((await O2.p.locator('.hh-switch button[aria-selected="true"]').innerText()) === 'Mine', 'K3 the last tab is per device (this one starts on Mine)');
   await showTab(O2.p, 'Household');
-  assert(await waitFor(async () => (await O2.p.locator('li.hh-row').count()) > 0 && (await row(O2.p, 'Sweep').count()) === 0 && (await row(O2.p, 'Pat chore').count()) === 0 && (await row(O2.p, 'Late task').count()) === 1), 'K4 the same items are hidden and the same people shown there');
-  // Latest edit wins: O2 shows Pat again, O (device 1) later hides Max read.
-  await H(O2.p, `H.setTabPref('show', null);`);
+  assert(await waitFor(async () => (await O2.p.locator('li.hh-row').count()) > 0 && (await row(O2.p, 'Brush teeth').count()) === 0 && (await row(O2.p, 'Late chore').count()) === 1), 'K4 the same items are hidden there');
+  // Latest edit wins: O2 clears the list.
+  await H(O2.p, `H.setTabPref('hidden', null);`);
   await syncAll(O2.p, O.p);
-  assert(await waitFor(async () => { await syncNow(O.p); return (await H(O.p, `return H.tabPrefs();`)).show === null; }, 20000), 'K5 latest edit wins: the newer "show" record replaces the older one');
+  assert(await waitFor(async () => { await syncNow(O.p); return (await H(O.p, `return H.tabPrefs();`)).hidden === null; }, 20000), 'K5 latest edit wins: the newer "hidden" record replaces the older one');
   const recs = await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND private = 1').bind(oid).first();
-  assert(recs.n >= 3, 'K6 the choices are account-private records (never readable by owners): ' + recs.n);
+  assert(recs.n >= 1, 'K6 the choices are account-private records (never readable by owners): ' + recs.n);
   const sv = await H(O.p, `return T.SCHEMA_VERSION;`);
   assert(sv === 21, 'K7 schema 21');
   // The tab is remembered per device.

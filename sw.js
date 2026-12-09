@@ -85,6 +85,8 @@ const SHELL = [
   './js/householdUi.js',
   './js/extGuard.js',
   './js/family.js',
+  './js/familyDetails.js',
+  './js/familyRemind.js',
   './js/assignUi.js',
   './js/combine.js',
   './js/views/familyRows.js',

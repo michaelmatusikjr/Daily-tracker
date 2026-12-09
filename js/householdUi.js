@@ -9,6 +9,8 @@ import { ctx } from './ctx.js';
 import * as S from './sync.js';
 import * as HH from './household.js';
 import * as W from './watch.js';
+import * as F from './family.js';
+import { openWatchKindsSheet } from './familyDetails.js';
 import { avatarEl } from './profiles.js';
 import { zoomable } from './assignUi.js';
 import { askPassword, busy as busyBtn, field } from './acctUi.js';
@@ -23,7 +25,18 @@ const article = (r) => (r === 'owner' ? 'an owner' : 'a member');
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const shown = HH.shownName;
 const full = HH.withHandle;
-const personAvatar = (p, size = 40) => zoomable(avatarEl({ name: p.username, avatar: p.profiles?.[0]?.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size), p.profiles?.[0]?.avatar, shown(p)); // #163: a photo opens larger
+/**
+ * The photo / avatar of a household person (#169): their person card's (the household model, which the own account has too),
+ * else the first profile of theirs this device holds (owners), else, for you, the active profile's.
+ */
+function avatarOf(p) {
+  const card = F.model()?.people.get(p.accountId)?.avatar;
+  if (card) return card;
+  const pr = (p.profiles || []).find((x) => x.avatar);
+  if (pr) return pr.avatar;
+  return p.me ? getActiveProfile()?.avatar || null : null;
+}
+const personAvatar = (p, size = 40) => { const av = avatarOf(p); return zoomable(avatarEl({ name: p.username, avatar: av || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size), av, shown(p)); }; // #163: a photo opens larger
 const CANCELLED = Symbol('cancelled');
 
 /** The page's one error line (shown under the list; cleared by the next successful action). */
@@ -240,6 +253,25 @@ async function deleteFlow(st) {
 }
 
 // ---------- the person page ----------
+/** Follow habits / Follow tasks (#169): per person, each on / off with Done / Past due / Both. Owners, for other people, with the 1.11.0 server. */
+function followSection(aid, name) {
+  if (!W.available()) return null;
+  const by = W.personBy(W.personWatch(aid));
+  const set = async (what, kinds, on) => {
+    try { await W.setPersonFollow(aid, name, what, kinds); toast(kinds ? `Following ${name}’s ${what === 'habit' ? 'habits' : 'tasks'}.${W.onNote()}` : `No longer following ${name}’s ${what === 'habit' ? 'habits' : 'tasks'}.`, { force: true }); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
+    void on; ctx.rerender?.();
+  };
+  const row = (what, label) => {
+    const kinds = by[what];
+    const on = !!kinds;
+    const title = what === 'habit' ? `Follow ${name}’s habits` : `Follow ${name}’s tasks`;
+    const sw = h('button.switch', { type: 'button', role: 'switch', id: `hh-follow-${what}`, 'aria-checked': String(on), 'aria-label': label,
+      onclick: () => { if (on) set(what, null); else openWatchKindsSheet({ title, okLabel: 'Follow', intro: `What should following tell you? You can change it here later.`, onPick: (k) => set(what, k) }); } }, h('span.knob'));
+    return h('div.set-row.hh-follow-row', { 'data-what': what }, h('span.set-text', h('span.set-label', label), h('span.set-desc', { class: 'hh-follow-kinds' }, on ? W.kindsLabel(kinds) : 'Off')),
+      on ? h('button.link-btn.hh-follow-change', { type: 'button', 'aria-label': `Change what following ${name}’s ${what}s tells you`, onclick: () => openWatchKindsSheet({ title, current: kinds, okLabel: 'Save', intro: 'What should following tell you?', onPick: (k) => set(what, k) }) }, 'Change…') : null, sw);
+  };
+  return section('Follow', row('habit', 'Follow habits'), row('task', 'Follow tasks'));
+}
 function personPage(st, aid) {
   const p = st.people.find((x) => x.accountId === aid);
   const back = () => ctx.go('settings/household');
@@ -250,6 +282,8 @@ function personPage(st, aid) {
     !p.verified ? h('span.set-desc.hh-warn', 'Couldn’t verify this person') : null,
     null)))];
   if (owner && !p.me) {
+    const fol = followSection(aid, name);
+    if (fol) out.push(fol);
     const toOwner = p.role !== 'owner';
     const change = async () => {
       const ok = await confirmDialog(toOwner ? `Make ${name} an owner?` : `Make ${name} a member?`,

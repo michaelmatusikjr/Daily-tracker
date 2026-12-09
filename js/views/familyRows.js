@@ -24,6 +24,7 @@ export function editEntry(e) {
 export function familyMenu(e) {
   const items = [];
   if (F.canTick(e)) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
+  items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
   if (F.isOwner()) {
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
     items.push({ label: 'Delete', icon: 'trash', danger: true, run: () => F.deleteItem(e) });

@@ -2,6 +2,7 @@
 // small avatar used for family items, and the "Family" tag. All user text goes in as text nodes.
 import { h, segmented } from './ui.js';
 import { avatarEl } from './profiles.js';
+import { icon } from './icons.js';
 import { PROFILE_COLORS } from './store.js';
 import * as F from './family.js';
 
@@ -69,6 +70,7 @@ export function assignField({ initial = null, onChange = () => {} } = {}) {
   if (!chosen.size) chosen.add(me);
   let mode = initial?.mode === 'anyone' ? 'anyone' : 'everyone';
   let open = !!initial?.open;
+  const rows = [];
   const list = h('div.assign-list', { role: 'group', 'aria-label': 'Assign to' });
   const toggle = h('div.assign-mode');
   const hint = h('p.field-hint.assign-hint');
@@ -84,15 +86,22 @@ export function assignField({ initial = null, onChange = () => {} } = {}) {
       : chosen.size === 1 ? 'Just you: an ordinary item in your own list.' : '';
     hint.hidden = !hint.textContent;
   };
+  // Large rows like a Today habit row (#169): avatar, name, a round check circle on the right; the whole row toggles.
   for (const p of people) {
-    const box = h('input', { type: 'checkbox', checked: chosen.has(p.aid), 'aria-label': `Assign to ${p.name}${p.me ? ' (you)' : ''}`, dataset: { aid: p.aid } });
-    box.addEventListener('change', () => {
-      if (box.checked) chosen.add(p.aid);
+    const circle = h('span.habit-check.check', { 'aria-hidden': 'true', style: { '--c': 'var(--accent)' } }, icon('check', { size: 22 }));
+    const row = h('div.task.assign-row', { role: 'checkbox', tabindex: '0', 'aria-checked': String(chosen.has(p.aid)), 'aria-label': `Assign to ${p.name}${p.me ? ' (you)' : ''}`, dataset: { aid: p.aid } },
+      personAvatar(p, 36), h('span.assign-name', p.me ? `${p.name} (you)` : p.name), circle);
+    const paint = () => { const on = chosen.has(p.aid); row.setAttribute('aria-checked', String(on)); circle.classList.toggle('done', on); row.classList.toggle('on', on); };
+    const flip = () => {
+      if (!chosen.has(p.aid)) chosen.add(p.aid);
       else if (chosen.size > 1) chosen.delete(p.aid);
-      else box.checked = true; // someone always has it
-      draw(); onChange(value());
-    });
-    list.append(h('label.check-row.assign-row', box, personAvatar(p, 28), h('span.assign-name', p.me ? `${p.name} (you)` : p.name)));
+      else return; // someone always has it
+      rows.forEach((fn) => fn()); draw(); onChange(value());
+    };
+    row.addEventListener('click', flip);
+    row.addEventListener('keydown', (e) => { if (e.target === row && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); } });
+    rows.push(paint); paint();
+    list.append(row);
   }
   toggle.append(segmented([
     { value: 'everyone', label: 'Everyone selected must complete' },
@@ -105,4 +114,28 @@ export function assignField({ initial = null, onChange = () => {} } = {}) {
   draw();
   const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), list, toggle, openRow, hint);
   return { el, value };
+}
+
+/**
+ * "Followed by" (#169; tasks): the owners who are told when the household task is done or past due, all checked by default. `initial` =
+ * the followers of the task being edited; `mine` = it is an existing household task (one made before this list existed has none, so
+ * nothing changes unless the person edits the list). Returns { el, value() } with value() = [aid…] (the checked owners), or
+ * undefined when an older task's list wasn't touched.
+ */
+export function followersField({ initial = null, mine = false } = {}) {
+  const m = F.model();
+  if (!m || m.role !== 'owner') return null;
+  const owners = [...m.owners].map((a) => m.people.get(a)).filter(Boolean).sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
+  if (!owners.length) return null;
+  const legacy = !Array.isArray(initial) && mine;
+  const chosen = new Set(Array.isArray(initial) ? initial : legacy ? [] : owners.map((p) => p.aid));
+  let touched = false;
+  const list = h('div.assign-list.followers-list', { role: 'group', 'aria-label': 'Followed by' });
+  for (const p of owners) {
+    const box = h('input', { type: 'checkbox', checked: chosen.has(p.aid), 'aria-label': `Followed by ${p.name}${p.me ? ' (you)' : ''}`, dataset: { aid: p.aid }, onchange: () => { touched = true; if (box.checked) chosen.add(p.aid); else chosen.delete(p.aid); } });
+    list.append(h('label.check-row.follower-row', box, personAvatar(p, 24), h('span.assign-name', p.me ? `${p.name} (you)` : p.name)));
+  }
+  const el = h('div.field.followers-field', { role: 'group', 'aria-label': 'Followed by' }, h('span.field-label', 'Followed by'), list,
+    h('p.field-hint', 'Followers are told when it’s done or past due. Each owner can change this in the task’s details.'));
+  return { el, value: () => (legacy && !touched ? undefined : owners.map((p) => p.aid).filter((a) => chosen.has(a))) };
 }

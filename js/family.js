@@ -40,12 +40,12 @@ const targetOf = (it) => (it.kind === 'habit' ? (it.fields.goal?.type === 'none'
 /** The count of the shape that matters on `date`: `only` / `anyone`: the one record; `everyone`: the current user's own. */
 /** The one completion record of an `anyone` item on a day. An open item keeps a tick made in the person's account during a move (L1). */
 const anyRec = (it, e) => e.any || (it.open ? e.only : null) || null;
-function countFor(m, it, date) {
+function countFor(m, it, date, as = m.me) {
   const e = m.done.get(it.id)?.get(date);
   if (!e) return 0;
   if (it.mode === 'only') return e.only?.n || 0;
   if (it.mode === 'anyone') return anyRec(it, e)?.n || 0;
-  return e.per[m.me]?.n || 0;
+  return e.per[as]?.n || 0;
 }
 /** Who has completed it on `date` (account ids; for `anyone` the one who ticked it). */
 function doneBy(m, it, date) {
@@ -72,23 +72,26 @@ function isDue(m, it, k, settings) {
 }
 /**
  * The family items for day `k`: `mine` = assigned to the current user (shown in Today's normal list, with a Family tag);
- * `group` = owners only: items assigned only to other people (Today's "Family" group). Each entry:
- * { id, kind, mode, who, item (the task / habit fields), loc, n, target, done, doneBy, mine, date }.
+ * `group` = owners only: items assigned only to other people (the Household tab). Each entry:
+ * { id, kind, mode, who, item (the task / habit fields), loc, n, target, done, doneBy, mine, date, as }.
+ * `as` (an owner looking at another person's Today, #169): that person's account id: `mine` / `n` / `done` are then theirs, the
+ * rows look as they do for that person, and ticking one is done on their behalf (`canTick`, `setCount`).
  */
-export function dayEntries(k) {
+export function dayEntries(k, as = null) {
   const m = model();
   const out = { mine: [], group: [] };
   if (!m) return out;
+  const who = as && as !== m.me && m.people.has(as) ? as : m.me;
   const settings = getState().settings;
   for (const it of m.items.values()) {
-    const mine = it.who.includes(m.me);
+    const mine = it.who.includes(who);
     if (!mine && m.role !== 'owner' && !it.open) continue;
     if (!isDue(m, it, k, settings)) continue;
     const target = targetOf(it);
     const by = doneBy(m, it, k);
-    const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k);
+    const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length === it.who.length) : by.length > 0;
-    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, n, target, done, doneBy: by, mine, date: k };
+    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, followers: it.followers || null, n, target, done, doneBy: by, mine, date: k, ...(who !== m.me ? { as: who } : {}) };
     (mine ? out.mine : out.group).push(e);
   }
   return out;
@@ -102,7 +105,20 @@ export function entryById(id, k = todayKey()) {
 export function itemById(id) {
   const m = model();
   const it = m?.items.get(id);
-  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open } : null;
+  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, open: !!it.open, followers: it.followers || null } : null;
+}
+
+/** The days (date keys) on which an item is complete: for `aid` (an Everyone item: that person's own check), else by anyone. For reminders and past-due texts. */
+export function doneDays(id, aid = null) {
+  const m = model();
+  const it = m?.items.get(id);
+  if (!it) return [];
+  const out = [];
+  for (const [date] of m.done.get(id) || []) {
+    const by = doneBy(m, it, date);
+    if (it.mode === 'everyone' ? (aid ? by.includes(aid) : by.length === it.who.length) : by.length > 0) out.push(date);
+  }
+  return out.sort();
 }
 
 // ---------- history (1.47.0, #168) ----------
@@ -142,6 +158,7 @@ export function history() {
 export function canTick(e) {
   const m = model();
   if (!m) return false;
+  if (e.as) return m.role === 'owner' && e.mine; // an owner on someone else's Today: for them (an Everyone item: through setCountFor)
   if (e.mode === 'everyone') return e.mine; // everyone: each person ticks their own
   return e.mine || m.role === 'owner' || !!e.open; // an open item (#161): anyone in the household
 }
@@ -149,10 +166,37 @@ export function canTick(e) {
 const doneHooks = new Set();
 /** fn(entry, aid?) runs after an entry became complete on its day (checked off from Today, the Household tab or a menu); `aid` = the person it was ticked for (an owner's check-off for someone). */
 export function onFamilyDone(fn) { doneHooks.add(fn); return () => doneHooks.delete(fn); }
+// #169: js/watch.js tells people who were just assigned an item (it can't be imported here, it imports this module).
+const assignHooks = new Set();
+/** fn({ id, kind, title, who: [aid], time }) runs after a family item was saved with these people newly assigned (never the creator). */
+export function onFamilyAssigned(fn) { assignHooks.add(fn); return () => assignHooks.delete(fn); }
+
+// ---------- following (#169) ----------
+/** This person's stored follow choice for a family item: { t, id, on, kinds? } or null (account-private record `acct/hh/follow`). */
+export const followPref = (id) => (HH.tabPrefs().follow || []).find((x) => x.id === id) || null;
+/**
+ * Does the signed-in person follow this family item (its done / past-due notifications)? Their own choice in the item's details wins;
+ * else an owner follows when the item's creator left them in "Followed by" (older items carry no list: nobody follows by default).
+ */
+export function following(e, m = model()) {
+  if (!m || !e) return false;
+  const p = followPref(e.id);
+  if (p) return p.on;
+  return m.role === 'owner' && Array.isArray(e.followers) && e.followers.includes(m.me);
+}
+/** Store the follow choice for an item (on / off, kinds 'done' | 'pastdue' list or null = both); entries of items that are gone are dropped. */
+export function setFollow(id, on, kinds = null) {
+  const m = model();
+  const list = (HH.tabPrefs().follow || []).filter((x) => x.id !== id && (!m || m.items.has(x.id)));
+  list.push({ t: 'f', id, on: !!on, ...(on && Array.isArray(kinds) && kinds.length ? { kinds: kinds.filter((k) => k === 'done' || k === 'pastdue') } : {}) });
+  HH.setTabPref('follow', list.slice(-300));
+}
+
 /** Set the completion count of an entry on its day (0 clears it). */
 export async function setCount(e, n) {
   const m = model();
   if (!m || !canTick(e)) return false;
+  if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n); // on their behalf (#169)
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
   const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: m.me } : null;
   let op;
@@ -160,7 +204,7 @@ export async function setCount(e, n) {
   else if (e.mode === 'anyone') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n >= e.target && e.n < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e); } catch { /* never blocks a check-off */ } }
+  if (n >= e.target && e.n < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, e.as); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }
@@ -217,14 +261,14 @@ const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e
 const keyOfEntry = (m, e) => (e.mode === 'only' ? famKey.onlyItem(m.hid, e.id) : famKey.item(e.id));
 /** The stored value of an entry (what the records hold). */
 function valueOf(e) {
-  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...e.who] }), ...(e.open ? { open: true } : {}), ...clone(e.item) };
+  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...e.who] }), ...(e.open ? { open: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
 }
 /**
  * Create or change a family item (owners). `entry` = the existing entry (or null), `kind`, `data` = the form's task / habit
  * fields, `who` = the chosen people (not just the current user), `mode` = 'anyone' | 'everyone' (used for 2+ people).
  * Returns the item id.
  */
-export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', open = false }) {
+export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', open = false, followers }) {
   const m = model();
   if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
   const people = who.filter((a) => m.people.has(a));
@@ -234,7 +278,9 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   const isOpen = !!open && !(people.length === 1 && people[0] === m.me) && !(people.length >= 2 && mode === 'everyone');
   const place = placeFor(m, id, people, mode, entry, isOpen);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
-  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...(isOpen ? { open: true } : {}), ...fields };
+  // #169: the owners who follow it (the form's "Followed by"); not given = what the item had.
+  const fol = followers === undefined ? entry?.followers || null : [...new Set(followers.filter((a) => m.owners.has(a)))];
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: people }), ...(isOpen ? { open: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];
@@ -265,6 +311,9 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   }
   await HH.famWrite(ops);
   ctx.rerender();
+  // #169: people newly assigned (not the creator) are told (js/watch.js `assignPush`).
+  const added = people.filter((a) => a !== m.me && !(entry?.who || []).includes(a));
+  if (added.length) for (const fn of assignHooks) { try { fn({ id, kind, title: taskName(kind, data), who: added, time: kind === 'task' ? data.time || null : data.target || null }); } catch { /* never blocks a save */ } }
   if (toggled) {
     const name = taskName(kind, data);
     toast(isOpen ? `“${name}” can now be checked off by anyone` : `“${name}” is back to its assigned people`, {
@@ -301,7 +350,7 @@ const taskName = (kind, f) => (kind === 'task' ? f.title : f.name);
  * personal one off the list, Undo puts everything back. `data` = the form's fields. Returns true when moved.
  * Both are archived (their history stays in this profile; a task is hidden from today on).
  */
-export async function moveToFamily({ kind, personalId, data, who, mode, open = false }) {
+export async function moveToFamily({ kind, personalId, data, who, mode, open = false, followers }) {
   const st = getState();
   const list = kind === 'task' ? st.tasks : st.habits;
   const orig = list.find((x) => x.id === personalId);
@@ -316,7 +365,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode, open = f
   const snap = clone(orig);
   const index = list.indexOf(orig);
   let id;
-  try { id = await saveItem({ entry: null, kind, data, who, mode, open }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
+  try { id = await saveItem({ entry: null, kind, data, who, mode, open, followers }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
   update((s) => {
     const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
     if (x) { x.archived = true; if (kind === 'task') x.archivedOn = todayKey(); x.updatedAt = Date.now(); }

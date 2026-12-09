@@ -51,7 +51,7 @@
 //        synced and will be lost"; call before sync.signOut)
 //   ackGone(), ackNotice(id)
 //   Family items (stage 3; the UI uses js/family.js): famModel() (sync) → { hid, me, role, owners, people: Map aid → { aid, username,
-//        name, avatar, role, me }, items: Map id → { id, kind, mode, who, fields, loc, author, open }, done: Map id → Map date →
+//        name, avatar, role, me }, items: Map id → { id, kind, mode, who, fields, loc, author, open, followers (account ids | null) }, done: Map id → Map date →
 //        { any, per: { aid }, only } } | null;  famWrite([{ space: 'items' | 'done' | 'own' | <accountId>, k, v }]) (v null
 //        deletes; queued, pushed by the next sync; NOT_ALLOWED for what the writer rules forbid);  famNorm(k, v, sv);
 //        famKey.*;  onFamilyChange(fn) → unsubscribe;  famAvailable().
@@ -87,6 +87,7 @@ function changed() {
     do {
       changeBusy.again = false;
       await loadProfilesList().catch(() => {});
+      fillAvatars();
       await refreshName().catch(() => {});
       listeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
       try { I().changed(); } catch { /* ignore */ }
@@ -557,7 +558,7 @@ const PERSON_RE = /^person\/([A-Za-z0-9_-]{22})$/;
 const MAX_WHO = 12;
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
-  const { kind, mode, who, open, ...rest } = v;
+  const { kind, mode, who, open, followers, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
   if (items ? !(mode === 'anyone' || mode === 'everyone') : mode !== 'only') return { ok: false };
   let w = null;
@@ -572,7 +573,9 @@ function famNormItem(v, id, sv, items) {
   if (!r.ok || !r.v) return { ok: false };
   // #161: `open` (items space, "anyone" completion only): anyone in the household may check the item off, not just its assignees.
   const isOpen = items && open === true && mode === 'anyone';
-  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(isOpen ? { open: true } : {}), ...r.v } };
+  // #169: `followers` = the owners (account ids) who follow the item's done / past-due; absent = nobody was chosen at creation (older items). Bad entries drop the field, never the item.
+  const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(isOpen ? { open: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
 }
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
@@ -669,9 +672,9 @@ async function rebuildFam() {
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
         const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
-        const { kind, mode, who: _w, open, ...fields } = v;
+        const { kind, mode, who: _w, open, followers, ...fields } = v;
         if (!who.length) continue;
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone' });
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone', followers: Array.isArray(followers) ? followers : null });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;
@@ -686,8 +689,8 @@ async function rebuildFam() {
         sig.push(`p${k}${t}`);
       } else if (target && (m = FAM_ITEM_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(owners.has(author) || (sp.kind === 'own' && author === me)) || !members.has(target)) continue;
-        const { kind, mode, ...fields } = v;
-        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author });
+        const { kind, mode, followers, ...fields } = v;
+        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author, followers: Array.isArray(followers) ? followers : null });
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
@@ -700,12 +703,22 @@ async function rebuildFam() {
   const people = new Map();
   for (const [aid, m] of members) {
     const c = cards.get(aid);
-    people.set(aid, { aid, username: m.username, name: shownName(m) || c?.name || '', avatar: c?.avatar || null, role: m.role, me: aid === me });
+    people.set(aid, { aid, username: m.username, name: shownName(m) || c?.name || '', avatar: c?.avatar || profileAvatarOf(aid, me) || null, role: m.role, me: aid === me });
     sig.push(`m${aid}${shownName(m)}${m.role}${c ? hashOf(c.avatar || '') + c.name : ''}`);
   }
   const model = { hid: h.id, me, role: h.role, owners, people, items, done };
   setFam(model, sig.sort().join('|'));
   return model;
+}
+/** A person's avatar when their card has none (#169): their first profile this device holds (owners); for this account its own synced profile. */
+function profileAvatarOf(aid, me = I().readState().accountId) {
+  if (aid === me) return ownAvatar();
+  return (profilesCache.get(aid) || []).find((p) => p.avatar)?.avatar || null;
+}
+/** After the profile list refreshed: people whose card has no photo get their profile's. */
+function fillAvatars() {
+  if (!famCache) return;
+  for (const p of famCache.people.values()) if (!p.avatar) { const av = profileAvatarOf(p.aid, famCache.me); if (av) p.avatar = av; }
 }
 /** The family model now (sync, from the cache): null without a household. Builds it in the background the first time. */
 export function famModel() {
@@ -738,20 +751,43 @@ export async function famWrite(ops) {
   await rebuildFam();
   if (I().readState().token) S.scheduleSync(0);
 }
+/**
+ * This account's avatar for its person card (#169): the first synced, non-merged profile (ids sorted, so two devices agree) that has an
+ * avatar the sync accepts; null when none does. (A photo the sync can't take must not stop the card from being written.)
+ */
+export function ownAvatar() {
+  const merged = I().readState().merged || {};
+  const ids = [...S.syncedIds()].filter((id) => !merged[id]).sort();
+  const profs = getProfiles();
+  let first = null;
+  for (const id of ids) {
+    const av = profs.find((p) => p.id === id)?.avatar;
+    if (!av) continue;
+    const r = S.validateValue({ kind: 'meta' }, { name: 'x', avatar: av }, SCHEMA_VERSION);
+    if (!r.ok || !r.v?.avatar) continue;
+    if (r.v.avatar.type === 'photo') return r.v.avatar; // a photo wins over an emoji / colour avatar of another profile
+    first = first || r.v.avatar;
+  }
+  return first;
+}
+/** The card { name, avatar } this account writes, or null when even the name-only card is refused (a photo the sync can't take is left out). */
+function personCardOf(st) {
+  const name = st.displayName || st.username || 'Me';
+  let r = S.validateValue({ kind: 'meta' }, { name, avatar: ownAvatar() }, SCHEMA_VERSION);
+  if (!r.ok || !r.v) { console.warn('Household: person card refused, trying without the photo'); r = S.validateValue({ kind: 'meta' }, { name, avatar: null }, SCHEMA_VERSION); }
+  return r.ok && r.v ? r.v : null;
+}
 /** This account's person card (name, avatar) in the done space, rewritten only when it changed. */
 async function ensurePersonCard(h, keys) {
   if (!h.spaces?.done) return;
   const st = I().readState();
-  // The avatar of the first synced profile in a stable order (never a device-only one), so two devices of this account agree (M3).
-  const sid = [...S.syncedIds()].sort()[0];
-  const p0 = sid ? getProfiles().find((p) => p.id === sid) : null;
-  const card = S.validateValue({ kind: 'meta' }, { name: st.displayName || st.username || 'Me', avatar: p0?.avatar || null }, SCHEMA_VERSION);
-  if (!card.ok || !card.v) return;
+  const card = personCardOf(st);
+  if (!card) return;
   const sp = await hget('spaces', h.spaces.done).catch(() => null);
   const key = famKey.person(keys.accountId);
   const cur = sp?.pending?.[key] ? sp.pending[key].v : sp?.recs?.[key]?.v;
-  if (cur && hashOf(cur) === hashOf(card.v)) return;
-  await putRecords(h.spaces.done, { kind: 'done', keyring: `hk:${h.id}` }, { [key]: card.v });
+  if (cur && hashOf(cur) === hashOf(card)) return;
+  await putRecords(h.spaces.done, { kind: 'done', keyring: `hk:${h.id}` }, { [key]: card });
 }
 
 // ---------- other people's profiles (an owner's device) ----------
