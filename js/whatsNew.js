@@ -29,9 +29,17 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = ['1.46.0', '1.45.0'];
+export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '1.49.0', date: '2026-12-09',
+    items: [
+      { kind: 'feature', tour: true, snip: 'notifHistory', title: 'Notification history', text: 'Your avatar menu has Notifications: everything your devices showed you in the last 7 days, newest first. Tap one to open the item.' },
+      { kind: 'feature', title: 'Owners see notification history', text: 'Owners can open Settings › Household › a person › Notifications to see what that person got. Entries appear after that person opens the app.' },
+      { kind: 'change', title: 'Assignment notifications are instant', text: 'Being assigned a task now sends its own notification right away. It is no longer limited like nudges, and muting nudges doesn\'t block it.' },
+    ],
+    fixes: [],
+  },
   { version: '1.48.0', date: '2026-12-09',
     items: [
       { kind: 'feature', title: 'Follow people', text: 'On a person\'s page in Settings › Household, owners can turn on Follow habits and Follow tasks, and choose Done, Past due or Both for each.' },
@@ -361,6 +369,8 @@ export const SNIPS = {
     h('div.snip-in.card', h('b', 'Watch this item'), h('span.muted.small', '○ Done   ○ Past due   ◉ Both'))),
   hhHistory: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Yesterday'), h('span.muted.small.hist-line', h('span', 'Feed the dogs · Sam'), h('span', '7:12 PM')), h('span.muted.small.hist-line', h('span', 'Take out trash · Maddie'), h('span', '6:40 PM')))),
+  notifHistory: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Notifications'), h('span.muted.small.hist-line', h('span', 'Sam assigned you · Feed the dogs'), h('span', 'Dec 9, 7:12 PM')), h('span.muted.small.hist-line', h('span', 'Take out trash'), h('span', 'Dec 9, 6:40 PM')))),
   hhNudgePick: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Nudge…'), h('span.muted.small', '☑ Sam   ☑ Maddie   ☐ Alex'))),
   missedDone: () => h('div.snip.snip-mc', { 'aria-hidden': 'true' },
