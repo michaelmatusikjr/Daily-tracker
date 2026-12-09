@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mockup: Assign to / Take turns order</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --surface: #fff; --surface-2: #f1f3f8; --surface-3: #e4e7ef;
+    --text: #161926; --text-2: #4f566b; --text-3: #7c8396; --accent: #5b5bd6; --on-accent: #fff;
+    --card-border: rgba(20,24,40,.06); --shadow-sm: 0 1px 2px rgba(20,24,40,.05), 0 1px 4px rgba(20,24,40,.04);
+    --shadow-lg: 0 18px 48px rgba(20,24,40,.22);
+    --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1016; --surface: #171a23; --surface-2: #1f232e; --surface-3: #2b303d; --text: #eef0f6; --text-2: #b4bacb; --text-3: #8a91a5; --accent: #9a9bfa; --on-accent: #10121a; --card-border: rgba(255,255,255,.06); color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+  .sheet { max-width: 440px; margin: 0 auto; background: var(--surface); border-radius: 20px; padding: 20px 16px; box-shadow: var(--shadow-sm); }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .note { font-size: 13px; color: var(--text-3); margin: 0 0 18px; }
+  .label { font-size: 13px; font-weight: 650; color: var(--text-2); margin: 18px 0 8px; display: block; }
+  .people { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px 4px 4px; background: var(--surface-2); font-size: 14px; font-weight: 600; border: 1.5px solid transparent; }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); }
+  .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+  .segmented { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; }
+  .segmented button { flex: 1; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 6px; border-radius: 9px; }
+  .segmented button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  @media (prefers-color-scheme: dark) { .segmented button[aria-checked="true"] { background: var(--surface-3); } }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px 4px; }
+  .row span { font-weight: 600; }
+  .switch { width: 51px; height: 31px; border-radius: 999px; background: var(--surface-3); border: 0; position: relative; flex: none; transition: background .2s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: transform .2s; }
+  .switch[aria-checked="true"] { background: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); }
+  .hint { font-size: 13px; color: var(--text-3); margin: 6px 2px 10px; }
+  .hidden { display: none !important; }
+
+  /* The turn order: numbers fixed on the left, cards drag on the right */
+  .order { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; }
+  .nums, .cards { display: flex; flex-direction: column; gap: 8px; }
+  .num { height: 60px; display: grid; place-items: center; font-weight: 800; font-size: 17px; color: var(--accent); background: var(--accent-soft); border-radius: 12px; }
+  .cards { position: relative; }
+  .card { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 12px; background: var(--surface); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--shadow-sm); font-weight: 630; font-size: 16px; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+  @media (prefers-color-scheme: dark) { .card { background: var(--surface-2); } }
+  .card .name { flex: 1; }
+  .card .av { width: 36px; height: 36px; font-size: 14px; }
+  .handle { width: 44px; height: 44px; display: grid; place-items: center; color: var(--text-3); cursor: grab; touch-action: none; }
+  .card.drag { transition: none; z-index: 2; box-shadow: var(--shadow-lg); transform: scale(1.03); }
+  .callout { margin-top: 22px; font-size: 13px; color: var(--text-2); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <h1>New task: Take out the trash</h1>
+  <p class="note">Mockup only: try the choices and drag the cards by their ≡ handle.</p>
+
+  <span class="label">Assign to</span>
+  <div class="people">
+    <span class="chip on"><span class="av" style="background:#5b5bd6">MM</span>Michael (you)</span>
+    <span class="chip on"><span class="av" style="background:#0d7f74">SA</span>Sarah</span>
+    <span class="chip on"><span class="av" style="background:#d61f5c">EM</span>Emma</span>
+    <span class="chip on"><span class="av" style="background:#b45309">JA</span>Jack</span>
+  </div>
+
+  <span class="label">Who completes it</span>
+  <div class="segmented" role="radiogroup" id="mode">
+    <button role="radio" aria-checked="false" data-v="everyone">Everyone separately</button>
+    <button role="radio" aria-checked="true" data-v="anyone">Anyone can complete</button>
+  </div>
+
+  <div id="anyoneBox">
+    <div class="row"><span>Take turns</span><button class="switch" role="switch" aria-checked="true" id="turns" aria-label="Take turns"></button></div>
+    <div id="orderBox">
+      <p class="hint">Order of turns: the first time it’s due goes to 1, the next to 2, and so on.</p>
+      <div class="order">
+        <div class="nums" id="nums"></div>
+        <div class="cards" id="cards"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout">On Today, a task set to <b>Anyone can complete</b> (with or without <b>Take turns</b>) shows under <b>Anyone can do</b>. <b>Everyone separately</b> shows in each person’s own list.</div>
+</div>
+
+<script>
+  const people = [['MM','Michael (you)','#5b5bd6'],['SA','Sarah','#0d7f74'],['EM','Emma','#d61f5c'],['JA','Jack','#b45309']];
+  const nums = document.getElementById('nums'), cards = document.getElementById('cards');
+  const GRIP = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
+  people.forEach((p, i) => {
+    nums.insertAdjacentHTML('beforeend', `<div class="num">${i + 1}</div>`);
+    cards.insertAdjacentHTML('beforeend', `<div class="card"><span class="av" style="background:${p[2]}">${p[0]}</span><span class="name">${p[1]}</span><span class="handle" aria-label="Drag to reorder">${GRIP}</span></div>`);
+  });
+  const STEP = 68; // card height 60 + gap 8
+  cards.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.handle'); if (!handle) return;
+    const card = handle.closest('.card'); const list = [...cards.children];
+    const from = list.indexOf(card); let to = from; const y0 = e.clientY;
+    card.classList.add('drag'); handle.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const dy = ev.clientY - y0;
+      to = Math.max(0, Math.min(list.length - 1, from + Math.round(dy / STEP)));
+      card.style.transform = `translateY(${dy}px) scale(1.03)`;
+      list.forEach((c, i) => { if (c === card) return;
+        const shift = (from < to && i > from && i <= to) ? -STEP : (from > to && i < from && i >= to) ? STEP : 0;
+        c.style.transform = shift ? `translateY(${shift}px)` : ''; });
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up);
+      list.forEach((c) => { c.style.transition = 'none'; c.style.transform = ''; });
+      card.classList.remove('drag');
+      const ref = list.filter((c) => c !== card)[to]; cards.insertBefore(card, ref || null);
+      requestAnimationFrame(() => list.forEach((c) => { c.style.transition = ''; }));
+    };
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+  });
+  const mode = document.getElementById('mode'), anyoneBox = document.getElementById('anyoneBox'), turns = document.getElementById('turns'), orderBox = document.getElementById('orderBox');
+  mode.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    mode.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    anyoneBox.classList.toggle('hidden', b.dataset.v !== 'anyone'); });
+  turns.addEventListener('click', () => { const on = turns.getAttribute('aria-checked') !== 'true'; turns.setAttribute('aria-checked', String(on)); orderBox.classList.toggle('hidden', !on); });
+</script>
+</body>
+</html>
