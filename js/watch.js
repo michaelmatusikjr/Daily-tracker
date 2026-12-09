@@ -70,6 +70,13 @@ const sha22 = async (text) => C.b64u(new Uint8Array(await crypto.subtle.digest('
 const rnd22 = () => C.b64u(C.randomBytes(16));
 
 // ---------- the list ----------
+/** A watch's kinds as a clean list: 'done', 'pastdue' or both (anything else = both, the default). */
+export const normKinds = (k) => {
+  const a = Array.isArray(k) ? ['done', 'pastdue'].filter((x) => k.includes(x)) : [];
+  return a.length ? a : ['done', 'pastdue'];
+};
+/** "Done", "Past due" or "Done and past due". */
+export const kindsLabel = (k) => { const n = normKinds(k); return n.length === 2 ? 'Done and past due' : n[0] === 'done' ? 'Done' : 'Past due'; };
 export const watchList = () => S.getHhPrefs().watches || [];
 export const itemWatch = (ref) => watchList().find((w) => w.scope === 'item' && w.ref === ref) || null;
 export const personWatch = (aid) => watchList().find((w) => w.scope === 'person' && w.aid === aid) || null;
@@ -102,7 +109,7 @@ async function needKeys(kr) {
   if (e === null || !(await ringKeys(kr, e))) throw new WatchError('NO_KEYS', 'This device doesn’t hold the keys for that yet. Sync once and try again.');
 }
 /** Watch (or stop watching) one item. → 'on' | 'off'. Rejects WatchError. */
-export async function toggleItem(r) {
+export async function toggleItem(r, kinds = null) {
   if (!available()) throw new WatchError('UNAVAILABLE', 'Watching isn’t available right now.');
   const t = targetOfRow(r);
   if (!t) throw new WatchError('UNAVAILABLE', 'That item can’t be watched.');
@@ -111,12 +118,12 @@ export async function toggleItem(r) {
   if (had >= 0) { list.splice(had, 1); saveList(list); return 'off'; }
   await needKeys(t.kr);
   if (list.length >= 100) throw new WatchError('LIMIT', 'You can watch up to 100 items and people. Stop watching one first.');
-  list.push({ id: await sha22('i:' + t.ref), scope: 'item', ref: t.ref, kr: t.kr, src: t.src, title: String(t.title || '').slice(0, 120), person: String(t.person || '').slice(0, 60), kinds: ['done', 'pastdue'], at: Date.now() });
+  list.push({ id: await sha22('i:' + t.ref), scope: 'item', ref: t.ref, kr: t.kr, src: t.src, title: String(t.title || '').slice(0, 120), person: String(t.person || '').slice(0, 60), kinds: normKinds(kinds), at: Date.now() });
   saveList(list);
   return 'on';
 }
 /** Watch (or stop watching) a whole person (their own profile, never yourself). → 'on' | 'off'. */
-export async function togglePerson(aid, name) {
+export async function togglePerson(aid, name, kinds = null) {
   if (!available()) throw new WatchError('UNAVAILABLE', 'Watching isn’t available right now.');
   if (!aid || aid === myAid()) throw new WatchError('UNAVAILABLE', 'You can’t watch yourself.');
   const list = [...watchList()];
@@ -124,9 +131,20 @@ export async function togglePerson(aid, name) {
   if (had >= 0) { list.splice(had, 1); saveList(list); return 'off'; }
   await needKeys(aid);
   if (list.length >= 100) throw new WatchError('LIMIT', 'You can watch up to 100 items and people. Stop watching one first.');
-  list.push({ id: await sha22('p:' + aid), scope: 'person', aid, kr: aid, person: String(name || '').slice(0, 60), kinds: ['done', 'pastdue'], at: Date.now() });
+  list.push({ id: await sha22('p:' + aid), scope: 'person', aid, kr: aid, person: String(name || '').slice(0, 60), kinds: normKinds(kinds), at: Date.now() });
   saveList(list);
   return 'on';
+}
+/** Change what an existing watch (an item `ref`, or a person: pass `{ aid }`) tells you: 'done', 'pastdue' or both. → true when it changed. */
+export function setKinds(target, kinds) {
+  const list = [...watchList()];
+  const i = list.findIndex((w) => (target.aid ? w.scope === 'person' && w.aid === target.aid : w.scope === 'item' && w.ref === target.ref));
+  if (i < 0) return false;
+  const k = normKinds(kinds);
+  if (JSON.stringify(list[i].kinds) === JSON.stringify(k)) return false;
+  list[i] = { ...list[i], kinds: k, at: Date.now() };
+  saveList(list);
+  return true;
 }
 /** The note shown after turning a watch on (only when the notification won't reach a closed app). */
 export const onNote = () => pushNote();
@@ -187,18 +205,20 @@ async function build() {
     const e = curEpoch(w.kr);
     const keys = e === null ? null : await ringKeys(w.kr, e);
     if (!keys) { incomplete = true; continue; } // no keys on this device (yet): not sent, kept in the list
+    const wk = normKinds(w.kinds), kd = wk.includes('done'), kp = wk.includes('pastdue');
     if (w.scope === 'item') {
-      const ent = { id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, w.ref), scope: 'item', kinds: ['done'], parent: w.id };
-      if (w.kinds.includes('pastdue')) {
+      let ent = null;
+      if (kp) {
         const it = await itemOf(w);
         if (!it) incomplete = true; // not pulled to this device (yet), or gone
         const rule = it && ruleFor(it.kind, it.item, today);
-        if (rule) { ent.kinds = ['done', 'pastdue']; ent.rule = rule; ent.plain = pastDueText(w.title || it.item.title || it.item.name || '', w.person || it.person, rule.time, it.fmt, linkOfSrc(w.src, 'today')); ent.keys = keys; }
+        if (rule) ent = { id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, w.ref), scope: 'item', kinds: kd ? ['done', 'pastdue'] : ['pastdue'], parent: w.id, rule, plain: pastDueText(w.title || it.item.title || it.item.name || '', w.person || it.person, rule.time, it.fmt, linkOfSrc(w.src, 'today')), keys };
       }
-      out.push(ent);
+      if (!ent && kd) ent = { id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, w.ref), scope: 'item', kinds: ['done'], parent: w.id };
+      if (ent) out.push(ent); // "past due only" on an item without a time: nothing to send
     } else {
-      out.push({ id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, '*'), scope: 'person', kinds: ['done'], parent: w.id });
-      if (!w.kinds.includes('pastdue')) continue;
+      if (kd) out.push({ id: w.id, keyring: w.kr, epoch: e, tag: await tagOf(keys, '*'), scope: 'person', kinds: ['done'], parent: w.id });
+      if (!kp) continue;
       // The person's timed items, one past-due entry each (on this device: the server never sees what they are).
       const prof = (await HH.tabProfiles().catch(() => [])).filter((p) => p.aid === w.aid);
       if (!prof.length) incomplete = true;
@@ -216,12 +236,13 @@ async function build() {
     }
   }
   // Items the person already watches on their own win over the expansion's copy of the same item.
-  const seen = new Set();
+  const seen = new Set(); // items that already have a past-due entry
   const dedup = [];
   for (const x of out.sort((a, b) => (a.parent === a.id ? 0 : 1) - (b.parent === b.id ? 0 : 1))) {
     const key = `${x.keyring}|${x.tag}|${x.scope}`;
     if (x.scope === 'item' && seen.has(key) && x.kinds.length === 1 && x.kinds[0] === 'pastdue') continue;
-    seen.add(key); dedup.push(x);
+    if (x.kinds.includes('pastdue')) seen.add(key);
+    dedup.push(x);
   }
   const res = dedup.slice(0, MAX_ENTRIES);
   res.incomplete = incomplete;
@@ -298,21 +319,30 @@ async function linkDevice() {
 // ---------- done: telling the watchers ----------
 const readOut = () => { try { const v = JSON.parse(localStorage.getItem(OUT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 const writeOut = (v) => { try { if (v.length) localStorage.setItem(OUT_KEY, JSON.stringify(v.slice(-20))); else localStorage.removeItem(OUT_KEY); } catch { /* ignore */ } };
-/** Post one completion: { keyring, ref, person (also the person's tag), text: { title, body }, date }. → 'sent' | 'none' | 'skip'; throws on a network error. */
+/** Post one completion: { keyring, ref, person (also the person's tag), also (a person's account id: tell the watchers of that whole person too), text: { title, body }, date }. → 'sent' | 'none' | 'skip'; throws on a network error. */
 async function post(d) {
   if (!available()) return 'skip';
-  let epoch = curEpoch(d.keyring);
+  const id = rnd22(); // shared by the item event and the person event: both notifications carry the same tag, so a watcher of both sees one
+  let res = await postOne(d.keyring, d.ref, !!d.person, d, id);
+  if (d.also && d.also !== d.keyring) {
+    try { const r2 = await postOne(d.also, null, true, d, id); if (r2 === 'sent') res = 'sent'; } catch (e) { if (e?.status === 0) throw e; /* not entitled to that person (any more): the item's watchers were told */ }
+  }
+  return res;
+}
+/** One event on keyring `keyring`: tags = [the item's, the person's (`person`)]; `ref` null = the person's tag only. */
+async function postOne(keyring, ref, person, d, id) {
+  let epoch = curEpoch(keyring);
   if (epoch === null) return 'skip';
-  let keys = await ringKeys(d.keyring, epoch);
+  let keys = await ringKeys(keyring, epoch);
   if (!keys) return 'skip';
-  const w = await I().authed('GET', `/api/household/watched?keyring=${encodeURIComponent(d.keyring)}`);
-  if (Number.isSafeInteger(w.epoch) && w.epoch !== epoch) { epoch = w.epoch; keys = await ringKeys(d.keyring, epoch); if (!keys) return 'skip'; }
+  const w = await I().authed('GET', `/api/household/watched?keyring=${encodeURIComponent(keyring)}`);
+  if (Number.isSafeInteger(w.epoch) && w.epoch !== epoch) { epoch = w.epoch; keys = await ringKeys(keyring, epoch); if (!keys) return 'skip'; }
   const watched = new Set(Array.isArray(w.tags) ? w.tags : []);
-  const tags = [await tagOf(keys, d.ref)];
-  if (d.person) tags.push(await tagOf(keys, '*'));
+  const tags = [];
+  if (ref) tags.push(await tagOf(keys, ref));
+  if (person) tags.push(await tagOf(keys, '*'));
   if (!tags.some((t) => watched.has(t))) return 'none';
-  const id = rnd22();
-  await I().authed('POST', '/api/household/events', { events: [{ keyring: d.keyring, epoch, tags, date: d.date, id, enc: await seal(keys.notifyKey, id, d.text) }] });
+  await I().authed('POST', '/api/household/events', { events: [{ keyring, epoch, tags, date: d.date, id, enc: await seal(keys.notifyKey, id, d.text) }] });
   return 'sent';
 }
 async function deliver(d) {
@@ -345,11 +375,11 @@ export function linkOfSrc(src, date) {
 }
 
 /** Someone completed `ref` of keyring `kr` (`person`: the keyring is a person's account, so a watch on them matches too). `url`: where tapping opens (#157). */
-export function itemDone({ keyring, ref, person, name, title, url }) {
+export function itemDone({ keyring, ref, person, also, name, title, url }) {
   if (!available()) return;
   const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: name ? `Completed by ${name}` : 'Completed' }; // iOS shows ~30 characters of the title (#170)
   if (url) text.url = url;
-  deliver({ keyring, ref, person: !!person, date: todayKey(), text });
+  deliver({ keyring, ref, person: !!person, also: also || null, date: todayKey(), text });
 }
 
 // Own check-offs (and an owner's while another person's day is open) are seen as changes of the open profile's state.
@@ -375,12 +405,12 @@ function onStore(st, info = {}) {
   const person = F.personOf(aid)?.name || '';
   for (const [ref, x] of cur) if (!was.refs.has(ref)) itemDone({ keyring: aid, ref, person: true, name: person, title: x.title, url: personalItemLink(aid, pid, x.kind, x.id, todayKey()) });
 }
-F.onFamilyDone((e) => {
+F.onFamilyDone((e, forAid) => {
   const m = F.model();
   if (!m) return;
   const only = e.mode === 'only';
-  const aid = only ? e.who[0] : m.me;
-  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
+  const aid = only ? e.who[0] : forAid || m.me; // forAid: an owner ticked an Everyone item for that person
+  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, also: only ? null : aid, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
 });
 
 // ---------- nudge ----------

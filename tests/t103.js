@@ -142,7 +142,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   // ===== The menu =====
   await hold(O.p, rowSel('Sweep'));
   let mi = await menuItems(O.p);
-  assert(mi.includes('Watch: notify me when done / past due') && mi.includes('Watch Max') && mi.includes('Nudge…') && mi.includes('View details'), 'B1 an owner\'s menu on another person\'s item has Watch, Watch <person> and Nudge: ' + mi.join('|'));
+  assert(mi.includes('Watch this item…') && mi.includes('Watch Max…') && mi.includes('Nudge…') && mi.includes('View details'), 'B1 an owner\'s menu on another person\'s item has Watch, Watch <person> and Nudge: ' + mi.join('|'));
   await closeSheets(O.p);
   await hold(O.p, rowSel('Owner chore'));
   mi = await menuItems(O.p);
@@ -150,11 +150,12 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await closeSheets(O.p);
   await hold(M.p, rowSel('Brush teeth'));
   mi = await menuItems(M.p);
-  assert(mi.includes('Watch: notify me when done / past due') && !mi.some((x) => /Nudge/.test(x)), 'B3 a member can watch a family item but has no Nudge: ' + mi.join('|'));
+  assert(mi.includes('Watch this item…') && !mi.some((x) => /Nudge/.test(x)), 'B3 a member can watch a family item but has no Nudge: ' + mi.join('|'));
   await closeSheets(M.p);
 
   // ===== Watch an item; the server holds opaque tags only =====
-  await menuClick(O.p, 'Sweep', 'Watch: notify me');
+  await menuClick(O.p, 'Sweep', 'Watch this item');
+  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
   assert(/Watching/.test(await toastText(O.p)) && /Notifications/.test(await toastText(O.p)), 'C1 a toast says it is on (and, as notifications aren\'t on for this device, how to get them with the app closed)');
   const wl = (await H(O.p, `return S.getHhPrefs().watches;`)) || [];
   assert(wl.length === 1 && wl[0].scope === 'item' && wl[0].ref === 'pm/task/m3' && wl[0].kr === mid && wl[0].kinds.join() === 'done,pastdue', 'C2 the watch list is a private record: ' + JSON.stringify(wl[0]));
@@ -201,7 +202,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await closeSheets(O.p);
 
   // ===== Past due: the server cron =====
-  await menuClick(O.p, 'Evening task', 'Watch: notify me');
+  await menuClick(O.p, 'Evening task', 'Watch this item');
+  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 2, 15000), 'E1 a second watch (a timed item)');
   const pd = await db.prepare("SELECT * FROM watches WHERE watcher = ?1 AND kinds LIKE '%pastdue%'").bind(oid).first();
   assert(pd && pd.next_at > Date.now() && pd.enc && pd.enc.length > 24 && !/Evening/.test(JSON.stringify(pd)), 'E2 a past-due watch holds a rule and ciphertext only');
@@ -217,7 +219,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(to(oid, b2).length === 0, 'E6 never twice');
 
   // ===== Watch a whole person =====
-  await menuClick(O.p, 'Water plants', 'Watch Max');
+  await menuClick(O.p, 'Water plants', 'Watch Max…');
+  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
   assert(/Watching Max/.test(await toastText(O.p)), 'F1 Watch <person> confirms');
   assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'person'").bind(oid).first()).n === 1, 15000), 'F2 a person watch reached the server');
   const rows = (await db.prepare('SELECT id, scope, kinds FROM watches WHERE watcher = ?1').bind(oid).all()).results;

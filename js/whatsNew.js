@@ -29,9 +29,16 @@ import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
-export const TOUR_KEEP = ['1.44.0'];
+export const TOUR_KEEP = ['1.45.0', '1.44.0'];
 
 export const RELEASES = [
+  { version: '1.46.0', date: '2026-12-09',
+    items: [
+      { kind: 'feature', tour: true, snip: 'hhWatchKinds', title: 'Choose what a watch tells you', text: 'When you turn Watch on, pick Done, Past due or Both. Change it later from the same menu: Change watch…. Both is the default, as before.' },
+      { kind: 'feature', title: 'Watch a person, hear about family items', text: 'If you watch a person, you are now also told when they complete a shared family item (Anyone, Everyone or Only), not just their own items. You still get one notification, even if you also watch that item.' },
+      { kind: 'feature', title: 'Check off for someone (owners)', text: 'For an "Everyone does it" item, owners can press and hold its Household row and choose Check off for… to tick it for another person, or undo it. The row then shows who did it.' },
+    ],
+    fixes: [] },
   { version: '1.45.0', date: '2026-12-09',
     items: [
       { kind: 'feature', tour: true, snip: 'hhOpen', title: 'Anyone can check it off', text: 'When an owner assigns an item, a new switch "Anyone in the household can check it off" lets everyone see it on their Household tab and tick it. The row then says "Done by Sam", and watchers are told as usual.' },
@@ -329,6 +336,8 @@ export const SNIPS = {
   hhOpen: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Feed the dogs'), h('span.muted.small', 'Family · Anyone can check it off')),
     h('div.snip-in.d2.card', h('b', '✓ Feed the dogs'), h('span.muted.small', 'Done by Sam'))),
+  hhWatchKinds: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Watch this item'), h('span.muted.small', '○ Done   ○ Past due   ◉ Both'))),
   hhNudgePick: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Nudge…'), h('span.muted.small', '☑ Sam   ☑ Maddie   ☐ Alex'))),
   missedDone: () => h('div.snip.snip-mc', { 'aria-hidden': 'true' },

@@ -40,14 +40,18 @@ Decisions (user):
 ### 168. Household follow-ups (main session, 2026-12-09; from #149 stages 3–4b)
 Not started; low priority while the user is the only person in the household. Show the user 3 options for any new screen first (CLAUDE.md › New features).
 - **Family-item history:** no completion history view for family items (who did what, when).
-- **Everyone items on someone's behalf:** owners can't tick an "Everyone does it" item for another person from the UI (the data layer already accepts it).
+- ~~**Everyone items on someone's behalf**~~ **Done 1.46.0:** owners get "Check off for…" on an Everyone row (picker of the item's other people; tap again to undo); `F.setCountFor`.
 - **Archived tasks:** tasks archived by a move to the family can't be viewed or deleted in the UI; their photos stay referenced and are never cleaned up.
 - **Other people's photos:** owners can't view photos on another person's tasks (left open since stage 2).
-- **Person-watch for family items:** completing a family item doesn't notify someone who watches that whole person.
-- **Per-watch choice:** a watch always covers both "done" and "past due"; no per-watch choice.
+- ~~**Person-watch for family items**~~ **Done 1.46.0:** an Anyone / Everyone completion also posts a second event on the doer's (or the person ticked for) account keyring with the same event id, so a person watcher is told and a watcher of both sees one notification (same tag). Client only; the server is unchanged.
+- ~~**Per-watch choice**~~ **Done 1.46.0:** Done / Past due / Both (default Both) chosen in a small sheet when turning Watch on, changed from the same menu ("Change watch (…)…"); `kinds` is used end to end (the server already honoured it; a past-due-only watch still sends its entry so a completion cancels the push).
 - **Smaller notes (SYNC.md › Stage 4b as built):** the offline event outbox keeps at most 1 day / 20 events; past due uses the watcher's time zone; a device that can't build the full watch list skips mirroring it (a deleted watched item blocks that device's mirror until the watch is removed).
 
 ## Done
+
+### Release 1.46.0 – Done – #168 (part: person-watch for family items, check off for someone, per-watch choice) (2026-12-09; app only, server stays 1.12.0, no migration; tests t106 + updated t58 t62 t101 t103 t105)
+- Watch menu: "Watch this item…" / "Watch <person>…" open the Done / Past due / Both sheet; "Change watch (…)…" edits it. Family-item completions also go to the person's watchers (one notification even with an item watch). Owners: "Check off for…" on an Everyone row.
+- Rest of #168 stays open (history view, archived tasks, other people's photos, smaller notes).
 
 ### Release 1.45.0 – Done – #161 #162 #163 #165 #166 #167 #169 #170 (2026-12-09; server 1.12.0, no migration; tests t105 + updated t58 t62 t96 t97 t101 t103; server tests)
 Release notes list all items; tour pages for #161 (hhOpen) and #162 (hhNudgePick); **TOUR_KEEP = ['1.44.0']**.

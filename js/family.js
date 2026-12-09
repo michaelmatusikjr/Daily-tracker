@@ -115,7 +115,7 @@ export function canTick(e) {
 }
 // Stage 4b: js/watch.js tells the watchers when an item is completed (this module can't import it: it imports this one).
 const doneHooks = new Set();
-/** fn(entry) runs after an entry became complete on its day (checked off from Today, the Household tab or a menu). */
+/** fn(entry, aid?) runs after an entry became complete on its day (checked off from Today, the Household tab or a menu); `aid` = the person it was ticked for (an owner's check-off for someone). */
 export function onFamilyDone(fn) { doneHooks.add(fn); return () => doneHooks.delete(fn); }
 /** Set the completion count of an entry on its day (0 clears it). */
 export async function setCount(e, n) {
@@ -129,6 +129,18 @@ export async function setCount(e, n) {
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
   if (n >= e.target && e.n < e.target) for (const fn of doneHooks) { try { fn(e); } catch { /* never blocks a check-off */ } }
+  ctx.rerender();
+  return true;
+}
+/** Owners only: check an "Everyone does it" entry off (n > 0) or back on (0) for `aid`, another person of the item (1.46.0). */
+export async function setCountFor(e, aid, n) {
+  const m = model();
+  if (!m || m.role !== 'owner' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
+  if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
+  const was = e.doneBy.includes(aid);
+  const v = n > 0 ? { n: Math.min(9999, Math.max(n, e.target)), at: Date.now(), by: m.me } : null;
+  try { await HH.famWrite([{ space: 'done', k: famKey.everyDone(e.id, e.date, aid), v }]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
+  if (n > 0 && !was) for (const fn of doneHooks) { try { fn(e, aid); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }

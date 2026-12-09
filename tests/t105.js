@@ -2,7 +2,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // Release 1.45.0 (BACKLOG #161 #162 #163 #169 #170): an item "anyone in the household can check it off" (it lives in the shared items
 // space, members see and tick it, "Done by <name>", moving with confirm + Undo), the Nudge… picker (everyone but you, assignees who
 // haven't done it pre-ticked, one summary toast), a photo avatar opens larger (initials don't; the tap never reaches the row), View
-// details in Household rows, and the shorter notification texts. Real Worker in Miniflare (port 8843), fake push devices.
+// details in Household rows, and the shorter notification texts. Real Worker in Miniflare (port 8843), fake push devices. (The past-due notification text is asserted in t103 E5.)
 const { chromium } = require('playwright');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -150,7 +150,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const pPlan = await H(P.p, `const e = F.dayEntries('${TODAY}'); return { n: [...e.mine, ...e.group].map((x) => x.item.title), can: F.canTick([...e.mine, ...e.group].find((x) => x.item.title === 'Feed dogs')) };`);
   assert(pPlan.can === true && !pPlan.n.includes('Water lawn'), 'A5 the member can tick it (canTick): ' + JSON.stringify(pPlan));
   // Watch it, then P ticks it.
-  await menuClick(O.p, 'Feed dogs', 'Watch: notify me');
+  await menuClick(O.p, 'Feed dogs', 'Watch this item');
+  await O.p.locator('#hh-watch-save').click(); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n >= 1, 15000), 'A6 the owner watches it');
   const b0 = pushed.length;
   await menuClick(P.p, 'Feed dogs', 'Check off');
@@ -283,18 +284,6 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await O.p.locator('.hh-person.acct-nav .avatar.avatar-zoom').first().click(); await O.p.waitForTimeout(250);
   assert(await O.p.locator('.avatar-viewer').count() === 1 && /household$/.test(await O.p.evaluate(() => location.hash)), 'E10 it opens the viewer and the row (a button to the person page) did not navigate');
   await O.p.locator('.avatar-viewer-close').click();
-
-  // ===== #170: past due text =====
-  await go(O.p, '#today'); await showTab(O.p, 'Household');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Evening task"]').count()) === 1, 12000), 'F0 the owner sees the timed item');
-  await menuClick(O.p, 'Evening task', 'Watch: notify me');
-  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND kinds LIKE '%pastdue%'").bind(oid).first()).n === 1, 15000), 'F1 a past-due watch reached the server');
-  const pd = await db.prepare("SELECT * FROM watches WHERE watcher = ?1 AND kinds LIKE '%pastdue%'").bind(oid).first();
-  const b1 = pushed.length;
-  await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 20000), cron: '* * * * *' });
-  assert(await waitFor(async () => to(oid, b1).length === 1, 10000), 'F2 the cron sent the past-due push');
-  sh = await swPush(O.p, to(oid, b1)[0].payload);
-  assert(sh[0].title === '⏰ Evening task' && /^Past due · Max · was due 23:59$/.test(sh[0].body), 'F3 (#170) past due: title "⏰ <item>", body "Past due · <member> · was due <time>": ' + JSON.stringify([sh[0].title, sh[0].body]));
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();

@@ -174,7 +174,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   // ===== Swipe and press-and-hold (owner) =====
   await hold(O.p, rowSel('Late task'));
   const oi = await menuItems(O.p);
-  assert(oi.join('|') === ['Check off', 'View details', 'Edit', 'Open Max’s day', 'Watch: notify me when done / past due', 'Watch Max', 'Nudge…', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on another person\'s item: ' + oi.join('|'));
+  assert(oi.join('|') === ['Check off', 'View details', 'Edit', 'Open Max’s day', 'Watch this item…', 'Watch Max…', 'Nudge…', 'Hide from my Household tab'].join('|'), 'F1 press-and-hold on another person\'s item: ' + oi.join('|'));
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await swipe(O.p, rowSel('Late task'), -100);
   const under = await O.p.locator('.swipe-under.side-left .sw-btn').allInnerTexts();

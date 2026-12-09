@@ -294,7 +294,26 @@ function nudgeSummary(res) {
   for (const f of failed) parts.push(String(f.message).replace(/[.]+$/, ''));
   return parts.join('. ') + '.';
 }
-/** Menu entries: Watch this item, Watch <person> (someone else's rows), Nudge… (owners). */
+const KIND_CHOICES = [['both', 'Both', 'Done and past due', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Past due', 'Tell me only when it’s past due', ['pastdue']]];
+const KIND_NOTE = { both: 'done or past due', done: 'done', pastdue: 'past due' };
+/**
+ * The small choice sheet of a watch (1.46.0): Done, Past due or Both. `current` = the watch's kinds when changing one; `onPick(kinds)`
+ * runs on Save / Watch. Both is the default.
+ */
+export function openWatchKindsSheet({ title, current = null, onPick }) {
+  let sel = current ? (W.normKinds(current).length === 2 ? 'both' : W.normKinds(current)[0]) : 'both';
+  const rows = KIND_CHOICES.map(([id, label, sub]) => h('label.hh-choose-row.hh-kind-row', { dataset: { kind: id } },
+    h('input', { type: 'radio', name: 'hh-watch-kind', value: id, checked: sel === id, onchange: () => { sel = id; } }),
+    h('span.hh-choose-name', h('strong', label), h('span.muted.small', ' · ' + sub))));
+  const sheet = openSheet({
+    title,
+    content: h('div.hh-choose', h('p.muted.small', 'What should this watch tell you? You can change it later from the same menu.'), rows),
+    footer: h('div.sheet-actions', h('button.btn.primary', { type: 'button', id: 'hh-watch-save', onclick: () => { const k = KIND_CHOICES.find((c) => c[0] === sel)[3]; sheet.close(); onPick(k); } }, current ? 'Save' : 'Watch')),
+  });
+  return sheet;
+}
+const kindWord = (kinds) => KIND_NOTE[W.normKinds(kinds).length === 2 ? 'both' : W.normKinds(kinds)[0]];
+/** Menu entries: Watch this item, Watch <person> (someone else's rows), Nudge… (owners). Each Watch asks Done / Past due / Both; an existing one can be changed. */
 function watchItems(r) {
   if (!W.available() || r.planned || r.status === 'missed') return []; // nothing to nudge or watch once marked missed (QA L2)
   const t = W.targetOfRow(r);
@@ -302,16 +321,39 @@ function watchItems(r) {
   const out = [];
   const mine = t.aid && F.model()?.me === t.aid;
   if (!mine) {
-    const on = !!W.itemWatch(t.ref);
-    out.push({ label: on ? 'Stop watching this' : 'Watch: notify me when done / past due', icon: 'bell', run: () => watchAction(() => W.toggleItem(r), 'Watching. You’ll be told when it’s done or past due.', 'No longer watching this.') });
+    const w = W.itemWatch(t.ref);
+    if (w) {
+      out.push({ label: 'Stop watching this', icon: 'bell', run: () => watchAction(() => W.toggleItem(r), '', 'No longer watching this.') });
+      out.push({ label: `Change watch (${W.kindsLabel(w.kinds)})…`, icon: 'edit', run: () => openWatchKindsSheet({ title: 'Watch this item', current: w.kinds, onPick: (k) => { W.setKinds({ ref: t.ref }, k); toast(`Watching: you’ll be told when it’s ${kindWord(k)}.`, { force: true }); ctx.rerender(); } }) });
+    } else out.push({ label: 'Watch this item…', icon: 'bell', run: () => openWatchKindsSheet({ title: 'Watch this item', onPick: (k) => watchAction(() => W.toggleItem(r, k), `Watching. You’ll be told when it’s ${kindWord(k)}.`, '') }) });
   }
   if (t.personal && t.aid && !mine) {
     const name = t.person || r.personName || 'them';
-    const on = !!W.personWatch(t.aid);
-    out.push({ label: on ? `Stop watching ${name}` : `Watch ${name}`, icon: 'eye', run: () => watchAction(() => W.togglePerson(t.aid, name), `Watching ${name}. You’ll be told when they finish something or a timed item is past due.`, `No longer watching ${name}.`) });
+    const w = W.personWatch(t.aid);
+    if (w) {
+      out.push({ label: `Stop watching ${name}`, icon: 'eye', run: () => watchAction(() => W.togglePerson(t.aid, name), '', `No longer watching ${name}.`) });
+      out.push({ label: `Change watch of ${name} (${W.kindsLabel(w.kinds)})…`, icon: 'edit', run: () => openWatchKindsSheet({ title: `Watch ${name}`, current: w.kinds, onPick: (k) => { W.setKinds({ aid: t.aid }, k); toast(`Watching ${name}: you’ll be told when something is ${kindWord(k)}.`, { force: true }); ctx.rerender(); } }) });
+    } else out.push({ label: `Watch ${name}…`, icon: 'eye', run: () => openWatchKindsSheet({ title: `Watch ${name}`, onPick: (k) => watchAction(() => W.togglePerson(t.aid, name, k), `Watching ${name}. You’ll be told when ${k.length === 1 && k[0] === 'pastdue' ? 'a timed item is past due' : k.length === 1 ? 'they finish something' : 'they finish something or a timed item is past due'}.`, '') }) });
   }
   if (isOwner() && !(t.personal && mine)) out.push({ label: 'Nudge…', icon: 'bell', run: () => openNudgePicker(r) });
   return out;
+}
+
+/** "Check off for <person>…" (owners, an "Everyone does it" item): who of the item's people haven't done it, and who has (un-check). */
+export function openCheckForPicker(r) {
+  const m = F.model();
+  const e = r.family;
+  if (!m || !e || e.mode !== 'everyone' || m.role !== 'owner') return null;
+  const people = e.who.filter((a) => a !== m.me).map((a) => F.personOf(a)).filter(Boolean);
+  const sheet = openSheet({
+    title: `Check off for…`,
+    content: h('div.hh-choose.hh-checkfor', h('p.muted.small', `“${r.title}”. Tap a person to check it off for them, or tap again to undo.`), people.length ? people.map((p) => {
+      const done = e.doneBy.includes(p.aid);
+      return h('button.hh-choose-row.hh-checkfor-row', { type: 'button', dataset: { aid: p.aid, done: String(done) }, onclick: async () => { sheet.close(); if (await F.setCountFor(e, p.aid, done ? 0 : e.target)) { await load(true); ctx.rerender(); toast(done ? `${p.name}’s check-off removed.` : `Checked off for ${p.name}.`, { force: true }); } } },
+        h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p, 30)), h('span.hh-choose-name', p.name), h('span.muted.small', done ? 'Done · tap to undo' : 'Not done'));
+    }) : h('p.muted', 'There’s no one else on this item.')),
+  });
+  return sheet;
 }
 
 /** "View details" (#169): the same opener a "completed" / past-due notification uses (openHhLink). */
@@ -326,6 +368,7 @@ function rowMenu(r, ui) {
   const items = [];
   if (r.can) items.push({ label: r.done ? 'Mark not done' : 'Check off', icon: r.done ? 'undo' : 'check', run: () => setRowDone(r, !r.done) });
   items.push({ label: 'View details', icon: 'eye', run: () => viewDetails(r) });
+  if (isOwner() && r.kind === 'family' && r.family.mode === 'everyone' && r.family.who.some((a) => a !== F.model().me) && r.k <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: () => openCheckForPicker(r) });
   if (isOwner()) items.push({ label: 'Edit', icon: 'edit', run: () => editRow(r) });
   if (r.kind !== 'family' && !r.me) items.push({ label: `Open ${r.personName}’s day`, icon: 'user', run: () => openDay(r) });
   items.push(...watchItems(r));
