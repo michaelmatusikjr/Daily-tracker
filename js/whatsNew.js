@@ -32,6 +32,21 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = ['1.46.0', '1.45.0'];
 
 export const RELEASES = [
+  { version: '1.48.0', date: '2026-12-09',
+    items: [
+      { kind: 'feature', title: 'Follow people', text: 'On a person\'s page in Settings › Household, owners can turn on Follow habits and Follow tasks, and choose Done, Past due or Both for each.' },
+      { kind: 'feature', title: 'Follow household tasks', text: 'Follow or unfollow a household task in its details. When you create a household task, Followed by lists every owner, all checked to start.' },
+      { kind: 'feature', title: 'Household notifications', text: 'People are told when a task is assigned to them, and tapping the notification opens it. Tasks for one person, or that everyone must do, remind each person at their time. When a task anyone can do is past due, the people it\'s assigned to and the owners are told who hasn\'t done it.' },
+      { kind: 'feature', title: 'Household tab: household items only', text: 'The Household tab on Today now lists only household tasks and habits, and the Choose people option is gone. When an owner opens someone\'s Today, it also shows the household items assigned to that person, just as they see them.' },
+      { kind: 'feature', title: 'Bigger Assign to rows', text: 'Assign to lists each person in a large row with their photo, name and a round check. Tap anywhere on the row to pick them.' },
+      { kind: 'feature', title: 'Workout history days', text: 'Each workout in your history shows its day of the month in large type on the left. Swipe a workout left to delete it, with Undo. The trash icon is gone.' },
+      { kind: 'feature', title: 'Change days from the calendar', text: 'Swiping Today no longer moves to another day. Use the week strip or the calendar.' },
+      { kind: 'feature', title: 'Hide reminder text removed', text: 'Reminders always show their text.' },
+    ],
+    fixes: [
+      'Reminder sync no longer says it timed out about once a minute. A short sync problem now shows a warning only after 5 minutes.',
+      'Your own photo shows on Settings › Household, and every owner\'s photo shows on the Household tab.',
+    ] },
   { version: '1.47.0', date: '2026-12-09',
     items: [
       { kind: 'feature', tour: true, snip: 'hhHistory', title: 'Household history', text: 'Settings › Household › History lists every family item anyone has completed, newest first and grouped by day, with who did it and when. Filter by person, and tap a line to open the item\'s details. Finished one-off items stay findable there.' },
