@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mockup: how task assignments work</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --surface: #fff; --surface-2: #f1f3f8; --surface-3: #e4e7ef;
+    --text: #161926; --text-2: #4f566b; --text-3: #7c8396; --accent: #5b5bd6; --on-accent: #fff;
+    --card-border: rgba(20,24,40,.06); --shadow-sm: 0 1px 2px rgba(20,24,40,.05), 0 1px 4px rgba(20,24,40,.04);
+    --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    --bar-task-bg: #475569; --bar-task-fg: #fff; --bar-habit-bg: #0f766e; --bar-habit-fg: #fff;
+    --bar-fam-bg: #a21caf; --bar-fam-fg: #fff;
+    --danger: #d92d20;
+    color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1016; --surface: #171a23; --surface-2: #1f232e; --surface-3: #2b303d; --text: #eef0f6; --text-2: #b4bacb; --text-3: #8a91a5; --accent: #9a9bfa; --on-accent: #10121a; --card-border: rgba(255,255,255,.06); color-scheme: dark;
+      --bar-task-bg: #a8b4c8; --bar-task-fg: #10141c; --bar-habit-bg: #2dd4bf; --bar-habit-fg: #052e2a; --bar-fam-bg: #f0abfc; --bar-fam-fg: #3b0742; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; line-height: 1.4; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 6px; }
+  h2 { font-size: 17px; margin: 28px 0 10px; }
+  p.lead { color: var(--text-2); margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 14px; overflow: hidden; font-size: 14px; box-shadow: var(--shadow-sm); }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--surface-3); vertical-align: top; }
+  th { background: var(--surface-2); font-size: 12.5px; color: var(--text-2); }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .tag.fam { background: var(--bar-fam-bg); color: var(--bar-fam-fg); }
+  .tag.tk { background: var(--bar-task-bg); color: var(--bar-task-fg); }
+  .frames { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .frame { width: 340px; max-width: 100%; }
+  .cap { font-size: 13px; font-weight: 700; color: var(--text-2); margin: 0 0 6px; }
+  .sheet { background: var(--surface); border-radius: 20px; padding: 16px 14px; box-shadow: var(--shadow-sm); }
+  .sheet h3 { font-size: 16px; margin: 0 0 2px; }
+  .label { font-size: 13px; font-weight: 650; color: var(--text-2); margin: 14px 0 7px; display: block; }
+  .prow { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 4px 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--card-border); box-shadow: var(--shadow-sm); margin-bottom: 6px; font-weight: 630; font-size: 15px; }
+  @media (prefers-color-scheme: dark) { .prow, .card { background: var(--surface-2); } }
+  .prow.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .prow .n { flex: 1; }
+  .chk { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--surface-3); display: grid; place-items: center; flex: none; }
+  .chk.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .chk.sq { border-radius: 7px; }
+  .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+  .av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+  .segmented { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; }
+  .segmented span { flex: 1; text-align: center; color: var(--text-2); font-size: 13.5px; font-weight: 600; padding: 8px 4px; border-radius: 9px; }
+  .segmented span.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  @media (prefers-color-scheme: dark) { .segmented span.on { background: var(--surface-3); } }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px 2px; font-weight: 600; font-size: 15px; }
+  .switch { width: 46px; height: 28px; border-radius: 999px; background: var(--surface-3); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { left: 20px; }
+  .hint { font-size: 12.5px; color: var(--text-3); margin: 5px 2px 8px; }
+  .mini { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+  .mini label { display: flex; align-items: center; gap: 10px; padding: 7px 4px; font-size: 14.5px; font-weight: 600; }
+  .mini label.all { border-bottom: 1px solid var(--surface-3); padding-bottom: 9px; margin-bottom: 2px; }
+  .order { display: grid; grid-template-columns: 32px 1fr; gap: 6px 8px; }
+  .num { height: 52px; display: grid; place-items: center; font-weight: 800; color: var(--accent); background: var(--accent-soft); border-radius: 12px; }
+  .card { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 10px; background: var(--surface); border: 1px solid var(--card-border); border-radius: 13px; box-shadow: var(--shadow-sm); font-weight: 630; }
+  .card .n { flex: 1; }
+  .grip { color: var(--text-3); width: 36px; display: grid; place-items: center; }
+
+  /* Today rows */
+  .today { background: var(--bg); border-radius: 20px; padding: 12px 10px; border: 1px solid var(--surface-3); }
+  .seg-top { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px; margin-bottom: 10px; }
+  .seg-top span { flex: 1; text-align: center; font-size: 13.5px; font-weight: 650; padding: 7px; border-radius: 9px; color: var(--text-2); }
+  .seg-top span.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .grp { font-size: 12px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); margin: 12px 4px 6px; }
+  .task { position: relative; display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 6px 10px 6px 29px; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-sm); border: 1px solid var(--card-border); margin-bottom: 7px; }
+  .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 17px; border-radius: 15px 0 0 15px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .bar span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+  .bar.bt { background: var(--bar-task-bg); color: var(--bar-task-fg); }
+  .bar.fam { background: var(--bar-fam-bg); color: var(--bar-fam-fg); }
+  .tmain { flex: 1; min-width: 0; }
+  .tt { font-size: 15.5px; font-weight: 560; }
+  .tm { font-size: 12.5px; color: var(--text-3); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .pill { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .open-btn { font-size: 12.5px; font-weight: 650; color: var(--accent); border: 1.5px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
+  ol.plan { padding-left: 20px; } ol.plan li { margin-bottom: 6px; }
+  .note { background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow-sm); font-size: 14px; color: var(--text-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>How task assignments would work</h1>
+  <p class="lead">Mockup for approval: nothing is built yet. Family colour shown here is a placeholder magenta (final colour checked for contrast in every theme and accent).</p>
+
+  <h2>1. The rules in one table</h2>
+  <table>
+    <tr><th>In the form</th><th>Who has it on Today</th><th>Who can check it off</th><th>Kind</th></tr>
+    <tr><td>Just me</td><td>Me</td><td>Me</td><td><span class="tag tk">Task</span></td></tr>
+    <tr><td>One other person (Emma)</td><td>Emma</td><td>Emma. An owner opens Emma's view to check it off for her.</td><td><span class="tag tk">Task</span> owners follow it</td></tr>
+    <tr><td>One person + <b>Let others check it off</b></td><td>That person; the others see it under <b>Anyone can do</b></td><td>That person + the people picked</td><td><span class="tag fam">Family</span></td></tr>
+    <tr><td>2+ people, <b>Everyone separately</b></td><td>Each of them, as their own task</td><td>Each person their own (owners can still check it off for someone)</td><td><span class="tag tk">Task</span> owners follow it</td></tr>
+    <tr><td>2+ people, <b>Anyone can complete</b></td><td>Each of them, in their own list</td><td>Any of them (+ anyone picked under Let others check it off). One check completes it for all.</td><td><span class="tag fam">Family</span></td></tr>
+    <tr><td>2+ people, Anyone + <b>Take turns</b></td><td>Only the person whose turn it is; the others see it under <b>Anyone can do</b></td><td>Everyone in the turn order + anyone picked</td><td><span class="tag fam">Family</span></td></tr>
+  </table>
+  <p class="hint">Owners can always check off Family tasks (from Mine or the Household tab). “Followed by” (owners told when done or overdue) stays in the form, all owners ticked by default.</p>
+
+  <h2>2. The form</h2>
+  <div class="frames">
+    <div class="frame">
+      <p class="cap">A · One person, others can help</p>
+      <div class="sheet">
+        <h3>Water the plants</h3>
+        <span class="label">Assign to</span>
+        <div class="prow"><span class="av" style="background:#5b5bd6">MM</span><span class="n">Michael (you)</span><span class="chk"></span></div>
+        <div class="prow"><span class="av" style="background:#0d7f74">SA</span><span class="n">Sarah</span><span class="chk"></span></div>
+        <div class="prow on"><span class="av" style="background:#d61f5c">EM</span><span class="n">Emma</span><span class="chk on">✓</span></div>
+        <div class="prow"><span class="av" style="background:#b45309">JA</span><span class="n">Jack</span><span class="chk"></span></div>
+        <div class="srow">Let others check it off <span class="switch on"></span></div>
+        <p class="hint">Makes it a Family task. Emma gets the reminder; the people below can check it off too.</p>
+        <div class="mini">
+          <label class="all"><span class="chk sq"></span>Everyone else in the household</label>
+          <label><span class="chk sq on">✓</span><span class="av sm" style="background:#5b5bd6">MM</span>Michael (you)</label>
+          <label><span class="chk sq on">✓</span><span class="av sm" style="background:#0d7f74">SA</span>Sarah</label>
+          <label><span class="chk sq"></span><span class="av sm" style="background:#b45309">JA</span>Jack</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="frame">
+      <p class="cap">B · Feed the dogs: 2 take turns, 3 can sign off</p>
+      <div class="sheet">
+        <h3>Feed the dogs</h3>
+        <span class="label">Assign to</span>
+        <div class="prow"><span class="av" style="background:#5b5bd6">MM</span><span class="n">Michael (you)</span><span class="chk"></span></div>
+        <div class="prow on"><span class="av" style="background:#0d7f74">SA</span><span class="n">Sarah</span><span class="chk on">✓</span></div>
+        <div class="prow on"><span class="av" style="background:#d61f5c">EM</span><span class="n">Emma</span><span class="chk on">✓</span></div>
+        <div class="prow"><span class="av" style="background:#b45309">JA</span><span class="n">Jack</span><span class="chk"></span></div>
+        <span class="label">Who completes it</span>
+        <div class="segmented"><span>Everyone separately</span><span class="on">Anyone can complete</span></div>
+        <div class="srow">Take turns <span class="switch on"></span></div>
+        <p class="hint">Only the person whose turn it is gets it and the reminder.</p>
+        <div class="order">
+          <div class="num">1</div><div class="card"><span class="av" style="background:#0d7f74">SA</span><span class="n">Sarah</span><span class="grip">≡</span></div>
+          <div class="num">2</div><div class="card"><span class="av" style="background:#d61f5c">EM</span><span class="n">Emma</span><span class="grip">≡</span></div>
+        </div>
+        <div class="srow">Let others check it off <span class="switch on"></span></div>
+        <div class="mini">
+          <label class="all"><span class="chk sq"></span>Everyone else in the household</label>
+          <label><span class="chk sq"></span><span class="av sm" style="background:#5b5bd6">MM</span>Michael (you)</label>
+          <label><span class="chk sq on">✓</span><span class="av sm" style="background:#b45309">JA</span>Jack</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="frame">
+      <p class="cap">C · Everyone separately</p>
+      <div class="sheet">
+        <h3>Make your bed</h3>
+        <span class="label">Assign to</span>
+        <div class="prow"><span class="av" style="background:#5b5bd6">MM</span><span class="n">Michael (you)</span><span class="chk"></span></div>
+        <div class="prow on"><span class="av" style="background:#0d7f74">SA</span><span class="n">Sarah</span><span class="chk on">✓</span></div>
+        <div class="prow on"><span class="av" style="background:#d61f5c">EM</span><span class="n">Emma</span><span class="chk on">✓</span></div>
+        <div class="prow on"><span class="av" style="background:#b45309">JA</span><span class="n">Jack</span><span class="chk on">✓</span></div>
+        <span class="label">Who completes it</span>
+        <div class="segmented"><span class="on">Everyone separately</span><span>Anyone can complete</span></div>
+        <p class="hint">Each person gets their own copy to check off, like a separate task for each. Edit it once and it changes for all of them.</p>
+        <span class="label">Followed by</span>
+        <div class="mini"><label><span class="chk sq on">✓</span><span class="av sm" style="background:#5b5bd6">MM</span>Michael (you)</label></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>3. Today</h2>
+  <div class="frames">
+    <div class="frame">
+      <p class="cap">D · Emma's Mine tab, on her turn</p>
+      <div class="today">
+        <div class="seg-top"><span class="on">Mine</span><span>Household</span></div>
+        <div class="task"><div class="bar bt"><span>TASK</span></div><div class="tmain"><div class="tt">Make your bed</div><div class="tm">Anytime</div></div><span class="chk"></span></div>
+        <div class="task"><div class="bar fam"><span>FAMILY</span></div><div class="tmain"><div class="tt">Feed the dogs</div><div class="tm">7:00 AM <span class="pill">Your turn</span></div></div><span class="chk"></span></div>
+        <div class="task"><div class="bar fam"><span>FAMILY</span></div><div class="tmain"><div class="tt">Water the plants</div><div class="tm">Anytime</div></div><span class="chk"></span></div>
+        <div class="task"><div class="bar bt"><span>TASK</span></div><div class="tmain"><div class="tt">Practice piano</div><div class="tm">4:00 PM</div></div><span class="chk"></span></div>
+        <div class="grp">Anyone can do</div>
+        <div class="task"><div class="bar fam"><span>FAMILY</span></div><div class="tmain"><div class="tt">Unload the dishwasher</div><div class="tm"><span class="av sm" style="background:#0d7f74">SA</span><span class="av sm" style="background:#b45309">JA</span> Sarah, Jack</div></div><span class="chk"></span></div>
+      </div>
+    </div>
+
+    <div class="frame">
+      <p class="cap">E · Jack's Mine tab (helper, not on the turns)</p>
+      <div class="today">
+        <div class="seg-top"><span class="on">Mine</span><span>Household</span></div>
+        <div class="task"><div class="bar bt"><span>TASK</span></div><div class="tmain"><div class="tt">Make your bed</div><div class="tm">Anytime</div></div><span class="chk"></span></div>
+        <div class="task"><div class="bar fam"><span>FAMILY</span></div><div class="tmain"><div class="tt">Unload the dishwasher</div><div class="tm">Anytime</div></div><span class="chk"></span></div>
+        <div class="grp">Anyone can do</div>
+        <div class="task"><div class="bar fam"><span>FAMILY</span></div><div class="tmain"><div class="tt">Feed the dogs</div><div class="tm">7:00 AM <span class="av sm" style="background:#d61f5c">EM</span> Emma’s turn</div></div><span class="chk"></span></div>
+      </div>
+    </div>
+
+    <div class="frame">
+      <p class="cap">F · An owner's Household tab</p>
+      <div class="today">
+        <div class="seg-top"><span>Mine</span><span class="on">Household</span></div>
+        <div class="task"><div class="bar fam"><span>FAMILY</span></div><div class="tmain"><div class="tt">Feed the dogs</div><div class="tm">7:00 AM <span class="av sm" style="background:#d61f5c">EM</span> Emma’s turn</div></div><span class="chk"></span></div>
+        <div class="task"><div class="bar bt"><span>TASK</span></div><div class="tmain"><div class="tt">Practice piano</div><div class="tm">4:00 PM <span class="av sm" style="background:#d61f5c">EM</span> Emma</div></div><span class="open-btn">Open Emma’s view</span></div>
+        <div class="task"><div class="bar bt"><span>TASK</span></div><div class="tmain"><div class="tt">Make your bed</div><div class="tm"><span class="av sm" style="background:#0d7f74">SA</span><span class="av sm" style="background:#d61f5c">EM</span><span class="av sm" style="background:#b45309">JA</span> 1 of 3 done</div></div><span class="chk"></span></div>
+      </div>
+      <p class="hint">Family tasks check off right here. A one-person task shows its status; to check it off, the owner opens that person's view (as you described).</p>
+    </div>
+  </div>
+
+  <h2>4. What changes under the hood</h2>
+  <div class="note">
+    <ol class="plan">
+      <li><b>New “can also check it off” list</b> on shared tasks and habits (a list of people, or “everyone else in the household”, which also covers people who join later). It replaces today's on/off “Anyone in the household can check it off”.</li>
+      <li><b>One person + Let others check it off</b> becomes a shared Family task (even when that one person is you). Without it, a one-person task stays that person's own task, as today.</li>
+      <li><b>Everyone separately</b> and one-person tasks no longer get the Family colour or tag; they look like ordinary tasks in each person's list. Owners still follow them.</li>
+      <li><b>Take turns</b>: Today shows the task in your own list on your turn, and under “Anyone can do” for the rest of the turn order and the helpers on other days.</li>
+      <li><b>Old tasks convert automatically</b>: “Anyone in the household can check it off” becomes “everyone else in the household”; everything else keeps its meaning.</li>
+      <li><b>Data safety</b>: a schema bump (older app versions pause syncing household data until they update, so they can't drop the new list), validation of the new field, tests, and an adversarial QA review. No server change is needed (reminders still go only to the assignees / the turn person).</li>
+      <li>Ships together with your other items (weather line, Family colour + label, avatar menu, Household swipe animation, habit detail sheet, Habits tab removal).</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>
