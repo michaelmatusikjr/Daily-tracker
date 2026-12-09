@@ -2559,3 +2559,14 @@ body.aw-open { overflow: hidden; }
 .hh-hist-row.deleted .set-label { color: var(--text-3); font-style: italic; }
 .hh-hist-row.acct-nav > svg:last-child { margin-left: auto; }
 .snip-hhn .hist-line { display: flex; justify-content: space-between; gap: 8px; }
+
+/* Notification history (#170) */
+.notif-list { display: flex; flex-direction: column; margin-top: var(--s2); }
+.notif-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); width: 100%; min-height: 52px; padding: var(--s3) var(--s2); text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; font: inherit; }
+button.notif-row { cursor: pointer; }
+button.notif-row:hover { background: var(--surface-2); }
+.notif-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.notif-title { font-weight: 600; overflow-wrap: anywhere; }
+.notif-body { color: var(--text-2); font-size: var(--fs-sm, 0.9em); overflow-wrap: anywhere; }
+.notif-time { flex: none; color: var(--text-2); font-size: 0.8em; white-space: nowrap; }
+.notif-empty { display: flex; align-items: center; gap: var(--s2); }

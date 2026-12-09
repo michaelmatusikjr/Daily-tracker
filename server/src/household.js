@@ -475,7 +475,7 @@ export async function householdRoute(request, env, now, path, ip) {
   const keysRate = () => rateLimit(env, 'hkey:' + aid, H.rate.keys, now);
   const myKey = () => env.DB.prepare('SELECT pub, wrapped_priv FROM account_keys WHERE account_id = ?1').bind(aid).first();
   // Stage 4b (server 1.11.0): Watch, events, Nudge (server/src/watch.js).
-  if (/^\/api\/household\/(watches|watched|watchers|events|nudge|nudge\/mute|device)$/.test(path)) return watchRoute({ request, env, now, path, ip, account, ok });
+  if (/^\/api\/household\/(watches|watched|watchers|events|nudge|nudge\/mute|assign|device)$/.test(path)) return watchRoute({ request, env, now, path, ip, account, ok });
   /** The caller's membership as an owner (403 NOT_IN_HOUSEHOLD otherwise). */
   const asOwner = async () => {
     const m = await membershipOf(env, aid);

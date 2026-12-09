@@ -18,7 +18,7 @@ import { setHouseholdKeys } from './pushKey.js';
 import {
   SCHEMA_VERSION, getProfiles, getActiveProfile, subscribe, readProfileForSync, applyRemoteProfile, addRemoteProfile,
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
-  readPreMigration, clearPreMigration, migrateExercise, normalizers, normWorkoutLines, normSleepEntry, normBibleDay, RUN_RE, hashStr, hashOf, uid, ensureStored, readProfileState, mutateProfileData,
+  readPreMigration, clearPreMigration, migrateExercise, normalizers, normWorkoutLines, normSleepEntry, normNlogEntry, NLOG_ID_RE, normBibleDay, RUN_RE, hashStr, hashOf, uid, ensureStored, readProfileState, mutateProfileData,
   switchProfile, setRetired, getRetired,
 } from './store.js';
 import * as CB from './combine.js';
@@ -208,6 +208,7 @@ export function flatten(pid, meta, s) {
   for (const [hid, days] of Object.entries(s.autoHabit || {})) for (const d of Object.keys(days || {})) m.set(`${pid}/auto/${hid}/${d}`, true);
   for (const [d, e] of Object.entries(s.journal || {})) m.set(`${pid}/journal/${d}`, e);
   for (const [d, e] of Object.entries(s.sleep || {})) m.set(`${pid}/sleep/${d}`, e);
+  for (const [id, e] of Object.entries(s.nlog || {})) m.set(`${pid}/nlog/${id}`, e); // notification history (#170)
   // Bible plan ticks (#101): one record per run and plan day. The current run's ticks are under its run id (habit.bible.run), ended runs'
   // under theirs, so ending, starting or picking up a run never rewrites a tick record (only the habit record changes).
   const runOf = new Map((s.habits || []).map((x) => [x.id, x.bible?.run || 'r0']));
@@ -217,7 +218,7 @@ export function flatten(pid, meta, s) {
   return m;
 }
 
-const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|sleep|bible|btick|set)(?:\/(.+))?$/;
+const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|sleep|bible|btick|set|nlog)(?:\/(.+))?$/;
 const DATED_RE = /^(.+)\/(\d{4}-\d{2}-\d{2})$/;
 /** k → { pid, kind, id, date } or null. */
 export function parseKey(k) {
@@ -231,6 +232,7 @@ export function parseKey(k) {
     return d && isValidKey(d[2]) ? { pid, kind, id: d[1], date: d[2] } : null;
   }
   if (kind === 'journal' || kind === 'sleep') return isValidKey(rest) ? { pid, kind, date: rest } : null;
+  if (kind === 'nlog') return NLOG_ID_RE.test(rest) ? { pid, kind, id: rest } : null; // #170: one record per notification
   const okDay = (d) => Number(d) >= 1 && Number(d) <= PLAN_DAYS && String(Number(d)) === d;
   // `bible/<hid>/<day>`: written by schema 11–12 apps (before plan runs); read as the ticks of run 'r0' (see legacyBibleAlias).
   if (kind === 'bible') { const b = /^(.+)\/(\d{1,3})$/.exec(rest); return b && okDay(b[2]) ? { pid, kind, id: b[1], day: b[2] } : null; }
@@ -298,6 +300,7 @@ export function validateValue(p, v, sv) {
         return j ? { ok: true, v: j } : { ok: false };
       }
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
+      case 'nlog': { const e = normNlogEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'bible': case 'btick': {
         // A record from a v1.24.0 device (sv < 12) has one tick per passage: marked, and expanded to chapter rows by normalize() once the habit's plan is known.
         const e = normBibleDay(isObj(v) && Array.isArray(v.legacy) ? v.legacy : v);
@@ -405,6 +408,9 @@ function applyRecords(s, recs) {
       if (v === null) delete next.journal[p.date]; else next.journal[p.date] = v;
     } else if (p.kind === 'sleep') {
       if (v === null) delete next.sleep[p.date]; else next.sleep[p.date] = v;
+    } else if (p.kind === 'nlog') {
+      next.nlog = next.nlog || {};
+      if (v === null) delete next.nlog[p.id]; else next.nlog[p.id] = v;
     } else if (p.kind === 'btick') {
       const runs = ticks[p.id] || (ticks[p.id] = {});
       const days = runs[p.run] || (runs[p.run] = {});
@@ -3614,6 +3620,8 @@ export async function signOut({ remove = false, lose = null } = {}) {
     // Household pushes: the service worker's keys go (nobody else can read them) and this device is untied from the account
     // (the logout call above does it on the server; the mark makes the next account tie it again).
     await setHouseholdKeys(null).catch(() => {});
+    // The notification inbox (#170) goes with the removed profile, as Erase this device does.
+    if (remove) await new Promise((res) => { try { const r = indexedDB.deleteDatabase('dailyTracker-notifs'); const t = setTimeout(res, 2500); r.onsuccess = r.onerror = () => { clearTimeout(t); res(); }; } catch { res(); } });
     try { localStorage.removeItem('dailyTracker:watchDevice'); localStorage.removeItem('dailyTracker:watchSent'); localStorage.removeItem('dailyTracker:watchOut'); } catch { /* ignore */ }
   };
   const finish = async () => {

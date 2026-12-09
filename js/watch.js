@@ -542,28 +542,35 @@ export async function nudge(aid, name, item = null) {
   return sendPush(aid, name, text);
 }
 /** One push to `aid` through the nudge route (owners only; text sealed under that person's account notifyKey). → { delivered }. Rejects WatchError. */
-async function sendPush(aid, name, text) {
+async function sendPush(aid, name, text, route = '/api/household/nudge') {
   const e = curEpoch(aid);
   const keys = e === null ? null : await ringKeys(aid, e);
   if (!keys) throw new WatchError('NO_KEYS', 'This device doesn’t hold the keys for that yet. Sync once and try again.');
   const id = rnd22();
   const enc = await seal(keys.notifyKey, id, text);
-  try { return { delivered: (await I().authed('POST', '/api/household/nudge', { to: aid, epoch: e, id, enc })).delivered || 0 }; } catch (err) {
+  const post = (r) => I().authed('POST', r, { to: aid, epoch: e, id, enc });
+  try {
+    let res;
+    // An older server (before 1.13.0) has no assign route: use the nudge route there.
+    try { res = await post(route); } catch (err) { if (route !== '/api/household/nudge' && err?.status === 404 && !err?.code) res = await post('/api/household/nudge'); else throw err; }
+    return { delivered: res.delivered || 0 };
+  } catch (err) {
     if (err?.code === 'MUTED') throw new WatchError('MUTED', `${name || 'They'} turned nudges off.`);
-    if (err?.code === 'NUDGE_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /enough for today/.test(err.message) ? `${name || 'They'} ${name ? 'has' : 'have'} been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);
+    if (err?.code === 'ASSIGN_LIMIT') throw new WatchError('LIMIT', /today/.test(err.message || '') ? `${name || 'They'} already got a lot of assignment notices today.` : `Too many assignment notices to ${name || 'them'} this hour. Try again later.`);
+    if (err?.code === 'NUDGE_LIMIT') throw new WatchError('LIMIT', err.status === 429 && /today/.test(err.message) ? `${name || 'They'} ${name ? 'has' : 'have'} been nudged enough for today.` : `You nudged ${name || 'them'} a few times already. Try again in an hour.`);
     if (err?.code === 'EPOCH') throw new WatchError('EPOCH', 'The keys just changed. Sync once and try again.');
     if (err?.status === 0) throw new WatchError('OFFLINE', 'You’re offline.');
     throw new WatchError('FAILED', S.plainError(err));
   }
 }
 
-// ---------- "<creator> assigned you <task>" (#169) ----------
+// ---------- "<creator> assigned you <task>" (#169, #170) ----------
 /**
- * Tell the people just assigned household items ({ id, title, who: [aid] } each; owners only, called by js/family.js after the save).
- * One push per person listing everything they were just assigned (saves within a moment are batched): "<creator> assigned you
- * <task>", or "<creator> assigned you 3 tasks" with the titles; tapping opens the (first) item's details card. Waits for one sync so
- * the items are on their device when they tap. Uses the nudge route, so its limits apply (3 an hour per person; a person who turned
- * nudges off isn't reached): the owner gets a toast then. Never throws. → [{ aid, status }].
+ * Tell the people just assigned household items ({ id, title, who: [aid] } each; owners only, called by js/family.js after the
+ * save). One push per assignment (item and person), sent right away: "<creator> assigned you", body the task / habit; tapping opens
+ * its details card. Waits for one sync so the item is on their device when they tap. Uses its own server route (#170: not Nudge:
+ * the nudge mute and the nudge limits don't apply; 30 an hour per person). The owner gets a toast only for a real failure
+ * (offline, keys, limit). Never throws. → [{ aid, id, status }].
  */
 export async function assignPush(items) {
   const out = [];
@@ -571,29 +578,25 @@ export async function assignPush(items) {
   if (!available() || !isOwner() || !list.length) return out;
   await S.syncNow().catch(() => false);
   const me = F.personOf(myAid())?.name || 'Someone';
-  const by = new Map(); // aid → [{ id, title }]
-  for (const it of list) for (const aid of it.who) { if (aid !== myAid()) (by.get(aid) || by.set(aid, []).get(aid)).push({ id: it.id, title: String(it.title || 'a task') }); }
-  for (const [aid, its] of by) {
-    const name = F.personOf(aid)?.name || '';
-    const text = its.length === 1
-      ? { title: `${me} assigned you`.slice(0, 160), body: its[0].title.slice(0, 240), url: familyItemLink(its[0].id, 'today') }
-      : { title: `${me} assigned you ${its.length} tasks`.slice(0, 160), body: its.map((x) => x.title).join(', ').slice(0, 240), url: familyItemLink(its[0].id, 'today') };
+  let failed = null;
+  for (const it of list) for (const aid of new Set(it.who)) {
+    if (aid === myAid()) continue;
+    const text = { title: `${me} assigned you`.slice(0, 160), body: String(it.title || 'a task').slice(0, 240), url: familyItemLink(it.id, 'today') };
     try {
-      const r = await sendPush(aid, name, text);
-      out.push({ aid, status: r.delivered ? 'sent' : 'quiet' });
+      const r = await sendPush(aid, F.personOf(aid)?.name || '', text, '/api/household/assign');
+      out.push({ aid, id: it.id, status: r.delivered ? 'sent' : 'quiet' });
     } catch (e) {
-      out.push({ aid, status: 'failed', message: e?.message || '' });
-      if ((e?.code === 'LIMIT' || e?.code === 'MUTED') && !document.querySelector('#toasts .toast-action')) toast(`Couldn’t notify ${name || 'them'} (${e.code === 'LIMIT' ? 'too many notices this hour' : 'they turned notices off'})`, { force: true });
+      out.push({ aid, id: it.id, status: 'failed', message: e?.message || '' });
+      failed = failed || { aid, e };
     }
+  }
+  if (failed && failed.e?.code !== 'OFFLINE' && !document.querySelector('#toasts .toast-action')) {
+    const name = F.personOf(failed.aid)?.name || 'them';
+    toast(`Couldn’t notify ${name}${failed.e?.code === 'LIMIT' ? (/today/.test(failed.e.message || '') ? ' (too many notices today)' : ' (too many notices this hour)') : ''}`, { force: true });
   }
   return out;
 }
-let assignQueue = [], assignTimer = null;
-F.onFamilyAssigned((a) => {
-  assignQueue.push(a);
-  clearTimeout(assignTimer);
-  assignTimer = setTimeout(() => { const q = assignQueue; assignQueue = []; assignPush(q).catch(() => {}); }, 1500);
-});
+F.onFamilyAssigned((a) => { assignPush([a]).catch(() => {}); });
 
 /**
  * Nudge several people (#162): people = [{ aid, name }], one nudge each (the usual limits and mute apply per person).

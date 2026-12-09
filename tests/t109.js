@@ -232,19 +232,18 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await syncAll(O.p, M.p, P.p);
   assert(await waitFor(async () => to(mid, c1).length >= 1 && to(pid_, c1).length >= 1, 20000), 'E6 two people assigned: each is told');
 
-  // F7: two items assigned to the same person in one go: ONE push listing both; a refused push tells the owner
+  // #170: two items assigned to the same person in one go: ONE push each (own route, not batched)
   const f7 = pushed.length;
   await O.p.evaluate(() => { window.__tt = []; new MutationObserver(() => { const t = document.getElementById('toasts')?.textContent; if (t) window.__tt.push(t); }).observe(document.getElementById('toasts'), { childList: true, subtree: true, characterData: true }); });
   const f7r = await H(O.p, `return await Promise.all([F.saveItem({ kind: 'task', data: { title: 'Batch A', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' }), F.saveItem({ kind: 'task', data: { title: 'Batch B', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' })]);`);
-  assert(await waitFor(async () => to(pid_, f7).length >= 1, 20000), 'E7 two items for one person → a push arrives (' + JSON.stringify(f7r) + ' / ' + await toastText(O.p) + ')');
-  await sleep(2500);
-  assert(to(pid_, f7).length === 1, 'E8 exactly ONE push for both items (' + to(pid_, f7).length + ')');
-  sh = await swPush(P.p, to(pid_, f7)[0].payload);
-  assert(sh[0] && sh[0].title === 'hhowner assigned you 2 tasks' && /Batch A/.test(sh[0].body) && /Batch B/.test(sh[0].body), 'E9 it lists both: ' + JSON.stringify(sh[0]));
-  await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Batch C', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' });`);
-  await sleep(4000);
-  await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Batch D', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' });`);
-  assert(await waitFor(async () => /Couldn’t notify .* \(too many notices this hour\)/.test(await toastText(O.p)), 20000), 'E10 the server refused (hourly limit): the owner sees a toast: ' + JSON.stringify(await O.p.evaluate(() => window.__tt)));
+  assert(await waitFor(async () => to(pid_, f7).length >= 2, 20000), 'E7 two items for one person → two pushes arrive (' + JSON.stringify(f7r) + ')');
+  await sleep(2000);
+  assert(to(pid_, f7).length === 2, 'E8 exactly one push per assignment (' + to(pid_, f7).length + ')');
+  const f7s = (await Promise.all(to(pid_, f7).map((x) => swPush(P.p, x.payload)))).map((x) => x[0]);
+  assert(f7s.every((x) => x && x.title === 'hhowner assigned you') && f7s.some((x) => x.body === 'Batch A') && f7s.some((x) => x.body === 'Batch B'), 'E9 each names its task: ' + JSON.stringify(f7s));
+  for (const t of ['C', 'D', 'E', 'F']) await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Batch ${t}', date: '${TODAY}', time: '23:59', recur: { type: 'none' } }, who: ['${pid_}'], mode: 'only' });`);
+  assert(await waitFor(async () => to(pid_, f7).length >= 6, 25000), 'E10 no hourly cap of 3 like Nudge: all six assignments arrive (' + to(pid_, f7).length + ')');
+  assert(!/Couldn’t notify/.test(JSON.stringify(await O.p.evaluate(() => window.__tt))), 'E11 no "Couldn’t notify" toast');
 
   // ===== #8 (b) reminders for Only / Everyone tasks =====
   const mRules = await M.p.evaluate(async () => (await import('./js/push.js')).buildRules().rules.filter((r) => r.id.startsWith('fam:')));

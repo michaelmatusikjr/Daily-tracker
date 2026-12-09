@@ -5,6 +5,7 @@ import { getProfiles, readProfileState } from './store.js';
 import { todayKey, addDays, dateAt, fmtTime, timeToMin, minToTime } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, isDueOn, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
 import { habitText } from './habitIcon.js';
+import { recordNotification } from './notifyLog.js';
 import { pushCoversReminders, deepLink, familyProvider } from './push.js';
 
 const FIRED_KEY = 'dailyTracker:fired';
@@ -31,11 +32,13 @@ function markFired(key) {
 
 export async function showNotification(title, body, tag, url = './') {
   const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url } };
+  // #170: the history (js/notifyLog.js); the Settings / setup test notifications aren't kept.
+  const log = () => { if (tag !== 'test' && tag !== 'setup-test') recordNotification({ title, body, url, tag }); };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) { await reg.showNotification(title, opts); return true; }
+    if (reg) { await reg.showNotification(title, opts); log(); return true; }
   } catch { /* fall through */ }
-  try { new Notification(title, opts); return true; } catch { return false; }
+  try { new Notification(title, opts); log(); return true; } catch { return false; }
 }
 
 /**

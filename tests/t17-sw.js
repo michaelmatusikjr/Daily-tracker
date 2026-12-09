@@ -47,7 +47,7 @@ function load({ windows = [], kv = new Map() } = {}) {
     addEventListener: (t, fn) => { listeners[t] = fn; },
     skipWaiting: () => {},
   };
-  vm.runInNewContext(fs.readFileSync((__ROOT + '/sw.js'), 'utf8'), { self, caches: {}, fetch: () => {}, URL, Request: class {}, Response: class {}, console, indexedDB: fakeIdb(kv), crypto: webcrypto, atob, TextEncoder, TextDecoder, Uint8Array, JSON, Date, String, Promise });
+  vm.runInNewContext(fs.readFileSync((__ROOT + '/sw.js'), 'utf8'), { self, caches: {}, fetch: () => {}, setTimeout, URL, Request: class {}, Response: class {}, console, indexedDB: fakeIdb(kv), crypto: webcrypto, atob, TextEncoder, TextDecoder, Uint8Array, JSON, Date, String, Promise });
   const fire = async (type, ev) => { let p; ev.waitUntil = (x) => { p = x; }; listeners[type](ev); await p; };
   return { fire, log, kv };
 }

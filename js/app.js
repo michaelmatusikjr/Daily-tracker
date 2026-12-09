@@ -47,6 +47,7 @@ import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { initWatch } from './watch.js';
 import { refreshWeather } from './weather.js';
 import { mergedId } from './combine.js';
+import { flushNotifications } from './notifyLog.js';
 import { finalTarget, getRetired } from './store.js';
 
 const TABS = [
@@ -437,9 +438,11 @@ function init() {
     window.scrollTo(0, window.scrollY); // drops any horizontal offset, keeps the vertical position
   }
   window.addEventListener('pageshow', resumeSafety);
+  flushNotifications(); // #170: at start
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     resumeSafety();
+    flushNotifications();
     rollover();
     forceWeather(); // first, so the render below doesn't start a second forecast request
     if (!document.body.classList.contains('sheet-open')) render();
@@ -507,6 +510,7 @@ function init() {
   });
   // When another tab activates a new version, reload so we never run old code against new data.
   navigator.serviceWorker?.addEventListener?.('message', (e) => {
+    if (e.data?.type === 'NOTIF_LOGGED') flushNotifications(); // #170: the worker showed a push: move it into the synced history
     if (e.data?.type === 'APP_UPDATED' && e.data.version && e.data.version !== APP_VERSION_STR) safeReload(e.data.version);
     // A tapped reminder notification: show its day in this window.
     if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string') {
