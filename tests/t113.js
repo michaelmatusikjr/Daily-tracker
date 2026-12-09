@@ -130,15 +130,20 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const mineM = await H(M.p, `const e = F.dayEntries('${TODAY}'); return [e.mine.map((x) => x.id), e.group.map((x) => x.id)];`);
   const mineP = await H(P.p, `const e = F.dayEntries('${TODAY}'); return [e.mine.map((x) => x.id), e.group.map((x) => x.id)];`);
   assert(mineM[0].includes(rid) && !mineP[0].includes(rid) && mineP[1].includes(rid), 'R3 only the turn person has it in their own day; the other sees it in the group: ' + JSON.stringify([mineM, mineP]));
-  assert((await H(O.p, `return F.giveDay('${rid}', '${TODAY}', '${pid_}');`)) === true, 'R4 an owner gives today to the other person');
-  await syncAll(O.p, M.p, P.p, O.p);
-  const mineP2 = await H(P.p, `return F.dayEntries('${TODAY}').mine.map((x) => x.id);`);
-  assert(mineP2.includes(rid), 'R5 the swapped day is now the other person\'s turn');
-  assert((await H(M.p, `return F.giveDay('${rid}', '${TODAY}', '${mid}');`)) === false, 'R6 a member cannot give a day');
-  await H(M.p, `const d = F.dayEntries('${TODAY}'); const e = d.group.concat(d.mine).find((x) => x.id === a); return F.setCount(e, 1);`, rid);
-  await syncAll(M.p, O.p, P.p);
+  // P (not the turn person today) checks it off: the record keeps whose turn it was and who did it
+  await H(P.p, `const d = F.dayEntries('${TODAY}'); const e = d.group.concat(d.mine).find((x) => x.id === a); return F.setCount(e, 1);`, rid);
+  await syncAll(P.p, O.p, M.p);
   const hist = await H(O.p, `return F.history().filter((r) => r.id === a).map((r) => ({ turn: r.turn, aid: r.aid }));`, rid);
-  assert(hist.length === 1 && hist[0].turn === pid_ && hist[0].aid === mid, 'R7 the done record stores turn and doer: ' + JSON.stringify(hist));
+  assert(hist.length === 1 && hist[0].turn === mid && hist[0].aid === pid_, 'R7 the done record stores turn and doer: ' + JSON.stringify(hist));
+
+  // QA L5b: changing the order keeps past days' turns (the old rotation stays as `prev`)
+  const d3 = await H(O.p, `const x = new Date(); x.setDate(x.getDate() - 3); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');`);
+  const rid3 = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Laundry', date: '${d3}', recur: { type: 'daily' } }, who: ['${mid}', '${pid_}'], mode: 'rotate' });`);
+  await syncAll(O.p, M.p, O.p);
+  const before = await H(O.p, `const m = F.model(), it = m.items.get(a); const out = []; for (let n = 3; n >= 0; n--) { const x = new Date(); x.setDate(x.getDate() - n); out.push(F.turnOf(m, it, x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'))); } return out;`, rid3);
+  await H(O.p, `const e = F.itemById(a); return F.saveItem({ entry: e, kind: 'task', data: e.item, who: ['${pid_}', '${mid}'], mode: 'rotate' });`, rid3);
+  const after = await H(O.p, `const m = F.model(), it = m.items.get(a); const out = []; for (let n = 3; n >= 0; n--) { const x = new Date(); x.setDate(x.getDate() - n); out.push(F.turnOf(m, it, x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'))); } return out;`, rid3);
+  assert(JSON.stringify(before.slice(0, 3)) === JSON.stringify(after.slice(0, 3)) && after[3] === pid_, 'R8 reordering keeps the past turns and the new order starts today: ' + JSON.stringify([before, after]));
 
   // ===== #8 household reminders scheduled by the owner's device =====
   const rid2 = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Pills', date: '${TODAY}', time: '08:00', reminder: 15, recur: { type: 'daily' } }, who: ['${mid}'] });`);

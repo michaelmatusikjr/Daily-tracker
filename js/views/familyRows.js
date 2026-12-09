@@ -6,7 +6,7 @@ import { getState } from '../store.js';
 import { habitIcon } from '../habitIcon.js';
 import { attachMenu } from '../itemMenu.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
-import { fmtTime, fmtDuration, todayKey } from '../dates.js';
+import { fmtTime, fmtDuration } from '../dates.js';
 import { recurrenceLabel, isRecurring } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
@@ -26,7 +26,6 @@ export function familyMenu(e) {
   if (F.canTick(e)) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
   items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
   if (F.isOwner()) {
-    if (e.mode === 'rotate' && e.turn && e.date >= todayKey()) items.push({ label: 'Give this day to…', icon: 'user', run: async () => (await import('../familyDetails.js')).openGiveDay(e) });
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
     items.push({ label: 'Delete', icon: 'trash', danger: true, run: () => F.deleteItem(e) });
   }

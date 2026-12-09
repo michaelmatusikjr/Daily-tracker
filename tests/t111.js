@@ -1,5 +1,5 @@
 const __ROOT = require('path').resolve(__dirname, '..');
-// Release 2.0.0, UI cluster (BACKLOG #171 items 1, 2, 3, 5, 11, 12). Real Worker in Miniflare (port 8848). Owner O, members M and P.
+// Release 2.0.0, UI cluster (BACKLOG #171 items 1, 2, 3, 5, 11, 12). Real Worker in Miniflare (port 8850). Owner O, members M and P.
 // Covers: the slim "<person>'s day" pill and the avatar menu listing your own account first (1); the "Anyone can do" group on Mine
 // for open household items (2); the personal order of people: drag handle (keyboard), account-private record, used by Settings and
 // "Assign to" (3); Settings › Household tabs People | History | Habits & Tasks with the item lists and the details card (5); the
@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
 const APP = 'http://localhost:8080/';
-const API = 'http://127.0.0.1:8848';
+const API = 'http://127.0.0.1:8850';
 const RKEY = 'reg-key-for-sync-tests-1';
 const PW = 'correct horse battery';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
@@ -78,7 +78,7 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
     modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
-    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8848, host: '127.0.0.1',
+    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8850, host: '127.0.0.1',
     d1Databases: ['DB'],
     bindings: { VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://localhost:8080', REGISTER_KEY: RKEY, MAX_ACCOUNTS: '20' },
   });
@@ -190,6 +190,7 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   assert(await waitFor(async () => JSON.stringify(await ids()) === JSON.stringify(after)), 'R8 the order is kept after a reload');
 
   // ===== #5 tabs: People | History | Habits & Tasks =====
+  await O.p.waitForTimeout(1500); await closeSheets(O.p); // the Thank-you card may open on app open (reload)
   const tabNames = await O.p.locator('.hh-page-tabs [role="tab"]').allInnerTexts();
   assert(tabNames.join('|') === 'People|History|Habits & Tasks', 'T1 the tabs: ' + tabNames.join('|'));
   assert(await O.p.locator('#hh-history-row').count() === 0, 'T2 the old History row is gone');

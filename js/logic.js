@@ -61,13 +61,10 @@ export function occurrenceIndex(t, from, k) {
 }
 /**
  * Whose turn the occurrence on day `k` is: an account id from `who` (the turn order), or null (before the rotation started).
- * `rot` = { from: 'YYYY-MM-DD' (the start of the rotation: the task's start or the day it was last edited), swaps: { [date]: aid } }.
- * An owner's per-day "Give this day to…" (`swaps`) wins when that person is in `who`.
+ * `rot` = { from: 'YYYY-MM-DD' (the start of the rotation: the task's start or the day it was last edited) }.
  */
 export function rotationTurn(t, who, rot, k) {
   if (!Array.isArray(who) || !who.length) return null;
-  const sw = rot?.swaps?.[k];
-  if (sw && who.includes(sw)) return sw;
   const i = occurrenceIndex(t, rot?.from || t.date, k);
   return i < 0 ? null : who[i % who.length];
 }

@@ -557,20 +557,21 @@ const DONE_RE = /^done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0
 const PERSON_RE = /^person\/([A-Za-z0-9_-]{22})$/;
 const MAX_WHO = 12;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_SWAPS = 90;
-/** The rotation part of a "Take turns" item (#171 item 9): { from: 'YYYY-MM-DD', swaps: { [date]: account id } } or null when `from` is bad. */
+const MAX_PREV = 6;
+/** The rotation part of a "Take turns" item (#171 item 9): { from: 'YYYY-MM-DD', prev?: [{ from, who }] } or null when `from` is bad. */
 export function normRot(r) {
   if (!isObj(r) || typeof r.from !== 'string' || !DATE_RE.test(r.from)) return null;
-  const swaps = {};
-  if (isObj(r.swaps)) for (const [d, a] of Object.entries(r.swaps).sort().slice(-MAX_SWAPS)) if (DATE_RE.test(d) && typeof a === 'string' && ID_RE.test(a)) swaps[d] = a;
-  return { from: r.from, swaps };
+  // `prev` (QA L5b): the earlier rotations [{ from, who }] (oldest first): days before `from` keep the turns they had when the order was changed.
+  const prev = [];
+  if (Array.isArray(r.prev)) for (const x of r.prev.slice(-MAX_PREV)) if (isObj(x) && typeof x.from === 'string' && DATE_RE.test(x.from) && Array.isArray(x.who) && x.who.length >= 1 && x.who.length <= MAX_WHO && x.who.every((a) => typeof a === 'string' && ID_RE.test(a))) prev.push({ from: x.from, who: [...new Set(x.who)] });
+  return { from: r.from, ...(prev.length ? { prev } : {}) };
 }
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
   const { kind, mode, who, open, followers, rot, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
   if (items ? !(mode === 'anyone' || mode === 'everyone' || mode === 'rotate') : mode !== 'only') return { ok: false };
-  // #171 item 9: "Take turns" = a task shared by 2+ named people (never 'all'), with the rotation's start and swaps; `who` is the turn order.
+  // #171 item 9: "Take turns" = a task shared by 2+ named people (never 'all'), with the rotation's start; `who` is the turn order.
   const rotation = mode === 'rotate' ? normRot(rot) : null;
   if (mode === 'rotate' && (kind !== 'task' || !rotation || !Array.isArray(who) || new Set(who).size < 2)) return { ok: false };
   let w = null;
@@ -687,8 +688,8 @@ async function rebuildFam() {
         const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
         const { kind, mode, who: _w, open, followers, rot, ...fields } = v;
         if (!who.length) continue;
-        // `rot` (Take turns): `who` keeps the stored turn order; people who left are dropped (the turn then goes to the next in line).
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone', followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01', swaps: {} } } : {}), rev: Math.floor(Number(t)) || 0 });
+        // `rot` (Take turns): `who` = the people still in the household, in turn order; `order` = the stored order INCLUDING people who left, so the cycle length never changes (a departed person's turns go to the next one in line: js/family.js turnOf).
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, open: open === true && mode === 'anyone', followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;

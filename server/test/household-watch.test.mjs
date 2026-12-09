@@ -745,7 +745,7 @@ test('thanks route: members may thank owners (and owners members), kinds, recipi
   assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.delivered, 1);
   const got = pushesTo(f.O, b0);
   assert.equal(got.length, 1);
-  assert.deepEqual(got[0].payload, { hh: { kr: f.O.id, e: 0, id: body.id, enc: body.enc, kind: 'thanks' }, url: './#today', tag: `thanks:${body.id}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.O.id, e: 0, id: body.id, enc: body.enc, kind: 'thanks', from: f.M.id }, url: './#today', tag: `thanks:${body.id}` });
   assert.equal(pushesTo(f.M, b0).length, 0);
   assert.equal((await T(f.O, f.M, { kind: 'dofor' })).status, 200, 'an owner sends a "did it for you"');
   assert.equal((await T(f.M, f.M2, { kind: 'dofor' })).status, 200, 'a member to a member');
@@ -754,6 +754,7 @@ test('thanks route: members may thank owners (and owners members), kinds, recipi
   const hb = { keyring: f.hk, epoch: 0, id: id22(), enc: encOf() };
   assert.equal((await T(f.M, f.M2, hb)).status, 200, 'sealed under the household keyring');
   assert.equal(pushesTo(f.M2, b1)[0].payload.hh.kr, f.hk);
+  assert.equal(pushesTo(f.M2, b1)[0].payload.hh.from, f.M.id, 'the server names the sender (plaintext, proven by the session)');
   assert.equal((await T(f.M, f.M2, { ...hb, epoch: 5 })).status, 409, 'the household keyring epoch is checked');
   assert.equal((await T(f.M, f.M2, { ...hb, keyring: `ok:${f.hid}` })).status, 400, 'only the household keyring');
   assert.equal((await T(f.M, f.O, { kind: 'nudge' })).status, 400, 'unknown kind');
@@ -768,4 +769,34 @@ test('thanks route: members may thank owners (and owners members), kinds, recipi
   for (let i = 0; i < 25 && last === 200; i++) last = (await T(f.M2, f.O)).status;
   assert.equal(last, 429, 'the hourly limit');
   assert.equal((await T(f.M2, f.O)).body.code, 'THANKS_LIMIT');
+});
+
+test('QA M1: a sent reminder counts as fired, so a re-upload within the late window cannot send it again', async () => {
+  const f = await family();
+  const now = Date.now();
+  const { TZ, today, at } = zone(now);
+  const due = Math.ceil((now + 3600000) / 60000) * 60000;
+  const mk = () => rem('d1', f.M.id, { keyring: f.hk, ptag: 'fam:itemD', tag: tagOf(), rule: { time: at(due), offsetDays: 0, recur: { type: 'daily', start: today }, exceptions: [], skipDates: [] } });
+  assert.equal((await putR(f.O, [{ item: 'itemD', rev: 1, reminders: [mk()] }], TZ)).status, 200);
+  const b0 = pushed.length;
+  await cron(due + 20000);
+  assert.equal(pushesTo(f.M, b0).length, 1, 'sent once');
+  assert.equal((await putR(f.O, [{ item: 'itemD', rev: 2, reminders: [mk()] }], TZ)).status, 200, 're-upload');
+  await cron(due + 80000);
+  assert.equal(pushesTo(f.M, b0).length, 1, 'not sent again');
+});
+
+test('QA M2: the stale check survives an empty list and a delete', async () => {
+  const f = await family();
+  const { TZ, today, at } = zone(Date.now());
+  const mk = () => rem('s1', f.M.id, { keyring: f.hk, ptag: 'fam:itemS', tag: tagOf(), rule: { time: at(Date.now() + 7200000), offsetDays: 0, recur: { type: 'none' }, date: today, exceptions: [], skipDates: [] } });
+  assert.equal((await putR(f.O, [{ item: 'itemS', rev: 5, reminders: [mk()] }], TZ)).body.stale.length, 0);
+  assert.equal((await putR(f.O, [{ item: 'itemS', rev: 6, reminders: [] }], TZ)).body.stale.length, 0, 'an empty list is accepted');
+  const r = await putR(f.O, [{ item: 'itemS', rev: 3, reminders: [mk()] }], TZ);
+  assert.deepEqual(r.body.stale, ['itemS'], 'an older device cannot bring the rows back');
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM hh_reminders WHERE item = ?1').bind('itemS').first()).n, 0);
+  const g = await call('GET', '/api/household/reminders', { token: f.O.token });
+  assert.ok(g.body.items.some((x) => x.item === 'itemS' && x.rev === 6 && x.count === 0));
+  assert.equal((await putR(f.O, [{ item: 'itemS', rev: Number.MAX_SAFE_INTEGER, reminders: [] }], TZ)).status, 200, 'a delete');
+  assert.deepEqual((await putR(f.O, [{ item: 'itemS', rev: 9, reminders: [mk()] }], TZ)).body.stale, ['itemS'], 'a deleted item stays deleted');
 });

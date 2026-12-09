@@ -395,6 +395,7 @@ function deleteHouseholdStatements(env, hh, members) {
     env.DB.prepare('DELETE FROM key_grants WHERE keyring IN (?1, ?2)').bind(`hk:${hh.id}`, `ok:${hh.id}`),
     env.DB.prepare('DELETE FROM watches WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM hh_reminders WHERE household_id = ?1').bind(hh.id),
+    env.DB.prepare('DELETE FROM hh_reminder_items WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM hh_reminder_done WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_members WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM households WHERE id = ?1').bind(hh.id),

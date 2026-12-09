@@ -289,7 +289,14 @@ async function onPush(event) {
     if (!t) { try { await pushKv('readwrite', (s) => s.put(Date.now(), 'hhUnreadable')); } catch { /* ignore */ } }
     const opts = { body: t ? t.body : generic[1], data: { url: appUrl(t ? (t.url || d.url) : './#open/notifs') }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
-    const title = t && t.title ? t.title : generic[0];
+    let title = t && t.title ? t.title : generic[0];
+    // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the ciphertext is ignored. The ciphertext's title is the
+    // message (thanks) or the task (dofor).
+    if (t && (d.hh.kind === 'thanks' || d.hh.kind === 'dofor')) {
+      let who = 'Someone';
+      try { const names = await pushKv('readonly', (s) => s.get('hhNames')); if (names && typeof d.hh.from === 'string' && typeof names[d.hh.from] === 'string' && names[d.hh.from]) who = names[d.hh.from]; } catch { /* unknown sender: "Someone" */ }
+      title = (d.hh.kind === 'thanks' ? `${who}: ${t.title || 'Thank you!'}` : `${who} did ${t.title || 'a task'} for you`).slice(0, 160);
+    }
     await self.registration.showNotification(title, opts);
     return logQuick(title, opts.body, opts.data.url, d.tag);
   }

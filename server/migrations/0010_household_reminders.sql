@@ -33,3 +33,10 @@ CREATE TABLE IF NOT EXISTS hh_reminder_done (
   PRIMARY KEY (household_id, id, date)
 );
 CREATE INDEX IF NOT EXISTS hh_reminder_done_at ON hh_reminder_done (at);
+-- The last accepted rev of each item's reminder list (kept even when the list is empty, so a delete / an older device can't be undone).
+CREATE TABLE IF NOT EXISTS hh_reminder_items (
+  household_id TEXT NOT NULL,
+  item         TEXT NOT NULL,
+  rev          INTEGER NOT NULL,
+  PRIMARY KEY (household_id, item)
+);

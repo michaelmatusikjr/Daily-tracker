@@ -68,9 +68,6 @@ export function openFamilyDetails(e) {
   const time = e.kind === 'task' ? f.time : f.target;
   const line = (ic, ...kids) => h('div.tv-line', icon(ic, { size: 16 }), h('span', ...kids));
   const follow = followRow(e);
-  // Owners: swap this day's turn of a Take turns item ("Give this day to…").
-  const give = F.isOwner() && e.mode === 'rotate' && e.turn && e.date >= todayKey()
-    ? h('section.tv-section', { 'aria-label': 'Turn' }, h('button.btn.secondary.fd-give', { type: 'button', id: 'fd-give-day', onclick: () => openGiveDay(e) }, 'Give this day to…')) : null;
   const content = h('div.task-view.family-details', [
     h(`div.tv-state${e.done ? '.done' : ''}`, e.done ? icon('check', { size: 14 }) : null, e.done ? 'Done' : 'Not done', e.target > 1 ? ` · ${e.n} of ${e.target}${f.goal?.unit ? ' ' + f.goal.unit : ''}` : ''),
     h('section.tv-section', { 'aria-label': 'Details' },
@@ -81,29 +78,9 @@ export function openFamilyDetails(e) {
       e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
     follow ? h('section.tv-section', { 'aria-label': 'Follow' }, follow.el) : null,
-    give,
+    
   ].filter(Boolean));
   const sheet = openSheet({ title: name, content, cls: 'task-view-sheet', footer: F.isOwner() ? h('div.sheet-actions', h('button.btn.primary', { type: 'button', onclick: () => { sheet.close(); editEntry(e); } }, 'Edit')) : null });
   return sheet;
 }
 
-/**
- * "Give this day to…" (owners; Take turns, #171 item 9): pick who has `e.date`'s turn; "Usual turn" puts the rotation back.
- * Saves through js/family.js `giveDay` (an exception in the item's record), then closes.
- */
-export function openGiveDay(e) {
-  const people = (e.who || []).map((a) => F.personOf(a)).filter(Boolean);
-  if (!people.length) return null;
-  let sel = e.turn;
-  const rows = people.map((p) => h('label.hh-choose-row', { dataset: { aid: p.aid } },
-    h('input', { type: 'radio', name: 'give-day', value: p.aid, checked: sel === p.aid, onchange: () => { sel = p.aid; } }),
-    h('span.hh-choose-name', h('strong', p.me ? `${p.name} (you)` : p.name))));
-  const sheet = openSheet({
-    title: 'Give this day to…',
-    content: h('div.hh-choose', h('p.muted.small', `Who has “${e.item.title || e.item.name}” on ${fmtDateShort(e.date)}? Only this day changes; the turns after it stay as they were.`), rows),
-    footer: h('div.sheet-actions',
-      h('button.btn.secondary', { type: 'button', id: 'give-day-reset', onclick: async () => { sheet.close(); if (await F.giveDay(e.id, e.date, null)) toast('Back to the usual turn.', { force: true }); } }, 'Usual turn'),
-      h('button.btn.primary', { type: 'button', id: 'give-day-save', onclick: async () => { sheet.close(); if (sel && sel !== e.turn && await F.giveDay(e.id, e.date, sel)) toast(`${F.personOf(sel)?.name || 'They'} has ${fmtDateShort(e.date)}.`, { force: true }); } }, 'Give')),
-  });
-  return sheet;
-}

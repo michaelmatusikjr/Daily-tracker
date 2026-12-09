@@ -285,7 +285,9 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const clearTime = h('button.btn.ghost.small', { type: 'button', onclick: () => { time.value = ''; time.dispatchEvent(new Event('input')); } }, 'Clear');
   const duration = select([['', 'No duration'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1.5 hours'], [120, '2 hours'], [180, '3 hours'], [240, '4 hours']], d.duration || '');
   if (d.duration && ![15, 30, 45, 60, 90, 120, 180, 240].includes(d.duration)) duration.append(h('option', { value: String(d.duration), selected: true }, fmtDuration(d.duration)));
-  const reminder = select([['', 'No reminder'], [0, 'At start time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before']], d.reminder ?? '');
+  // An older household task (before 2.0) with a time, for Only / Everyone people, was reminded at its start time: the form shows that, so saving doesn't silently turn it off.
+  const legacyRemind = !!opts.family && !!d.time && (opts.family.mode === 'only' || opts.family.mode === 'everyone') && d.reminder == null && !d.reminderAt && !d.noRemind;
+  const reminder = select([['', 'No reminder'], [0, 'At start time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before']], d.reminder ?? (legacyRemind ? 0 : ''));
   const reminderField = field('Reminder', reminder);
   // Anytime tasks (no start time): remind at a chosen time of day instead of "N min before".
   const reminderAt = h('input.input', { type: 'time', value: d.reminderAt || '', 'aria-label': 'Reminder time' });

@@ -14,7 +14,7 @@
 //   PUT  /api/household/reminders { tz, items: [{ item, rev, reminders: [{ id, to, keyring, epoch, tag, encEpoch, ptag, rule, enc }] }] }
 //        (owners only; server 2.0.0, migration 0010)  full replace per item  → { ok, items, rows, stale }   household task reminders for the assignees
 //   GET  /api/household/reminders  (owners)  → { items: [{ item, rev, count }] }
-//   POST /api/household/thanks    { to, epoch, id, enc, kind: 'thanks' | 'dofor', keyring? (default `to`; or 'hk:<household id>') }  (any member to any member; server 2.0.0)  → { delivered }
+//   POST /api/household/thanks    { to, epoch, id, enc, kind: 'thanks' | 'dofor', keyring? (default `to`; or 'hk:<household id>') }  (any member to any member; sealed under the household keyring; the server adds the proven sender as plaintext hh.from; server 2.0.0)  → { delivered }
 //
 // Cron: `watchCron` sends the past-due pushes (at due time + grace, unless that date was marked done by an event); `remindCron` sends the
 // household reminders an owner's device scheduled (SYNC.md › 2.0 household reminders). Every household push carries a non-secret `kind`.
@@ -183,7 +183,8 @@ async function devicesOf(env, accountIds) {
 }
 /** The push payload of a household notification. `kind` is not secret (the server knows which route sent it): the service worker shows a kind-specific text when it can't decrypt. */
 export const PUSH_KINDS = ['done', 'pastdue', 'nudge', 'assign', 'reminder', 'thanks', 'dofor'];
-const householdPayload = (kr, e, id, enc, tag, kind) => ({ hh: { kr, e, id, enc, kind }, url: './#today', tag });
+// `from` (thanks / dofor only): the sender's account id, set by the SERVER from the session (the ciphertext's own sender name is never trusted).
+const householdPayload = (kr, e, id, enc, tag, kind, from = null) => ({ hh: { kr, e, id, enc, kind, ...(from ? { from } : {}) }, url: './#today', tag });
 
 /** A household reminder rule: { time (the fire time), offsetDays -1..1, recur, date, exceptions, skipDates, until }; fire time = time + offsetDays like a reminder rule. */
 export function validateRemindRule(r, name = 'rule') {
@@ -415,7 +416,8 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
 
   if (path === '/api/household/thanks' && M === 'POST') {
     // 2.0: "<doer> did <task> for you" (kind dofor) and the reply "Thank you" (kind thanks). Any household member to any other member
-    // (not the owner-only Nudge rule), the recipient's current epoch, their own limits; text sealed under the recipient's account notifyKey.
+    // (not the owner-only Nudge rule), their own limits. The text is sealed under the HOUSEHOLD keyring's notifyKey (every member can read it) or the
+    // recipient's own; either way the sender is proven only by the server: it puts the sender's account id (`hh.from`, plaintext) next to the ciphertext.
     const m = await membershipOf(env, aid);
     if (!m) throw NOT_IN();
     const b = await readObject(request, L.smallBody);
@@ -442,7 +444,7 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     if ((await rateBump(env, `${b.kind}:${aid}:${b.to}`, now)) > lim.perPair) throw coded(429, 'Too many notices this hour', 'THANKS_LIMIT');
     if ((await rateBump(env, `d:${b.kind}to:${b.to}`, now)) > lim.perRecipientDay) throw coded(429, 'Too many notices for them today', 'THANKS_LIMIT');
     const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
-    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(kr, b.epoch, b.id, enc, `${b.kind}:${b.id}`, b.kind) })), { fetchImpl });
+    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(kr, b.epoch, b.id, enc, `${b.kind}:${b.id}`, b.kind, aid) })), { fetchImpl });
     if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
     return ok({ delivered: res.ok });
   }
@@ -451,7 +453,7 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     await read();
     const m = await membershipOf(env, aid);
     if (!m || m.role !== 'owner') throw coded(403, 'Only owners can schedule household reminders', 'NOT_OWNER');
-    const rows = (await env.DB.prepare('SELECT item, MAX(rev) AS rev, COUNT(*) AS n FROM hh_reminders WHERE household_id = ?1 GROUP BY item ORDER BY item LIMIT 1000').bind(m.household_id).all()).results;
+    const rows = (await env.DB.prepare('SELECT i.item AS item, i.rev AS rev, (SELECT COUNT(*) FROM hh_reminders r WHERE r.household_id = i.household_id AND r.item = i.item) AS n FROM hh_reminder_items i WHERE i.household_id = ?1 ORDER BY i.item LIMIT 1000').bind(m.household_id).all()).results;
     return ok({ items: rows.map((r) => ({ item: r.item, rev: r.rev, count: r.n })) });
   }
 
@@ -482,20 +484,24 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
       ).bind(JSON.stringify(keyrings), aid).all()).results;
       if (bad_.length) throw coded(403, 'You can only schedule what you can read', 'NOT_ENTITLED', { ids: bad_.map((r) => r.id) });
     }
-    const have = (await env.DB.prepare('SELECT item, MAX(rev) AS rev, COUNT(*) AS n FROM hh_reminders WHERE household_id = ?1 GROUP BY item').bind(hid).all()).results;
-    const haveBy = new Map(have.map((r) => [r.item, r]));
+    // The item's last accepted rev lives in hh_reminder_items (so an empty list, a delete, still guards against an older device).
+    const have = (await env.DB.prepare('SELECT item, COUNT(*) AS n FROM hh_reminders WHERE household_id = ?1 GROUP BY item').bind(hid).all()).results;
+    const haveBy = new Map(have.map((r) => [r.item, r.n]));
+    const revBy = new Map((await env.DB.prepare('SELECT item, rev FROM hh_reminder_items WHERE household_id = ?1 AND item IN (SELECT value FROM json_each(?2))').bind(hid, JSON.stringify(items.map((x) => x.item))).all()).results.map((r) => [r.item, r.rev]));
+    // One query each for the rows of all the request's items and for the completions of all its rows (D1 subrequest budget).
+    const known = new Map((await env.DB.prepare('SELECT id, created_at FROM hh_reminders WHERE household_id = ?1 AND item IN (SELECT value FROM json_each(?2))').bind(hid, JSON.stringify(items.map((x) => x.item))).all()).results.map((r) => [r.id, r.created_at]));
+    const allIds = items.flatMap((x) => x.reminders.map((r) => r.id));
+    const doneBy = new Map();
+    if (allIds.length) for (const d of (await env.DB.prepare('SELECT id, date FROM hh_reminder_done WHERE household_id = ?1 AND id IN (SELECT value FROM json_each(?2))').bind(hid, JSON.stringify(allIds)).all()).results) (doneBy.get(d.id) || doneBy.set(d.id, new Set()).get(d.id)).add(d.date);
     const stale = [];
     let total = have.reduce((a, r) => a + r.n, 0);
     const stmts = [];
     for (const it of items) {
-      const old = haveBy.get(it.item);
-      if (old && old.rev > it.rev) { stale.push(it.item); continue; }
-      total += it.reminders.length - (old?.n || 0);
+      const oldRev = revBy.get(it.item);
+      if (oldRev !== undefined && oldRev > it.rev) { stale.push(it.item); continue; }
+      total += it.reminders.length - (haveBy.get(it.item) || 0);
       if (total > L.maxRemindRows) throw coded(409, 'Too many household reminders', 'REMIND_LIMIT');
-      const known = new Map((await env.DB.prepare('SELECT id, created_at FROM hh_reminders WHERE household_id = ?1 AND item = ?2').bind(hid, it.item).all()).results.map((r) => [r.id, r.created_at]));
-      const doneRows = it.reminders.length ? (await env.DB.prepare('SELECT id, date FROM hh_reminder_done WHERE household_id = ?1 AND id IN (SELECT value FROM json_each(?2))').bind(hid, JSON.stringify(it.reminders.map((r) => r.id))).all()).results : [];
-      const doneBy = new Map();
-      for (const d of doneRows) (doneBy.get(d.id) || doneBy.set(d.id, new Set()).get(d.id)).add(d.date);
+      stmts.push(env.DB.prepare('INSERT INTO hh_reminder_items (household_id, item, rev) VALUES (?1, ?2, ?3) ON CONFLICT (household_id, item) DO UPDATE SET rev = excluded.rev').bind(hid, it.item, it.rev));
       stmts.push(env.DB.prepare('DELETE FROM hh_reminders WHERE household_id = ?1 AND item = ?2').bind(hid, it.item));
       for (const r of it.reminders) {
         const def = { ...r.rule, tz };
@@ -620,6 +626,8 @@ export async function remindCron(env, now, { fetchImpl = fetch } = {}) {
       nx = nextFire({ time: def.time, offsetDays: def.offsetDays, recur: def.recur, date: def.date, exceptions: def.exceptions, skipDates: def.skipDates, until: def.until }, def.tz, Math.max(r.next_at, now - L.lateWindowMs), { fired: new Set([r.next_date]) });
     } catch (e) { console.error('household reminder next failed', r.id, e?.message); }
     stmts.push(env.DB.prepare('UPDATE hh_reminders SET next_at = ?3, next_date = ?4 WHERE household_id = ?1 AND id = ?2').bind(r.household_id, r.id, nx ? nx.at : null, nx ? nx.date : null));
+    // A sent (or skipped) occurrence counts as fired: a re-upload within the late window can't send it again.
+    if (r.next_date) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO hh_reminder_done (household_id, id, date, at) VALUES (?1, ?2, ?3, ?4)').bind(r.household_id, r.id, r.next_date, now));
   }
   await env.DB.batch(stmts);
   const devs = await devicesOf(env, [...new Set(send.map((r) => r.recipient))]);

@@ -25,7 +25,7 @@ import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
 import { todayKey, addDays, fmtTime, isValidKey } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
-import { setHouseholdKeys, householdKeyNames, takeHouseholdUnreadable } from './pushKey.js';
+import { setHouseholdKeys, householdKeyNames, takeHouseholdUnreadable, setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled, accountToken } from './push.js';
 import { toast } from './ui.js';
 import './familyRemind.js'; // registers the household reminders with js/push.js and js/notify.js (#169)
@@ -633,7 +633,7 @@ F.onFamilyAssigned((a) => { assignPush([a]).catch(() => {}); });
 
 /**
  * One notice through the thanks route (#171 item 10; any household person to any other): `kind` 'dofor' ("<doer> did <task> for you") or
- * 'thanks' (the reply). Text sealed under that person's account notifyKey like a nudge. → { delivered, id }. Rejects WatchError.
+ * 'thanks' (the reply). Sealed under the HOUSEHOLD keyring `hk:<hid>` (every member holds it; a member holds no other member's own keys): any household member can read it, and the sender is proven only by the server (`hh.from`). → { delivered, id }. Rejects WatchError.
  */
 export async function sendNotice(aid, name, kind, text) {
   if (!available() || !F.model()) throw new WatchError('UNAVAILABLE', 'Notices aren’t available right now.');
@@ -693,8 +693,13 @@ export async function publishKeys({ force = false } = {}) {
   const sig = Object.keys(map).sort().join(',');
   let stored = null;
   try { stored = (await householdKeyNames()).join(','); } catch { /* unreadable: write */ }
-  if (!force && sig === stored) return;
-  await setHouseholdKeys(map);
+  if (force || sig !== stored) await setHouseholdKeys(map);
+  // The people's names (a thanks push is titled with its sender, proven by the server's `hh.from`).
+  try {
+    const names = {};
+    for (const p of F.model()?.people?.values() || []) if (p.aid && p.name) names[p.aid] = String(p.name).slice(0, 60);
+    if (Object.keys(names).length && JSON.stringify(names) !== JSON.stringify(await householdNames())) await setHouseholdNames(names);
+  } catch { /* ignore */ }
 }
 /** The worker showed a household push it couldn't read: republish the keys and sync (the next push may then be readable). */
 async function checkUnreadable() {
@@ -716,7 +721,9 @@ export function migrateItemWatches() {
   let n = 0;
   for (const w of watchList()) {
     if (w.scope === 'item' && w.src?.t === 'f' && typeof w.src.itemId === 'string' && m.items.has(w.src.itemId)) {
-      if (!F.followPref(w.src.itemId)?.on) F.setFollow(w.src.itemId, true, normKinds(w.kinds));
+      // An Everyone item has no past-due (nobody can be "late" for all): a follow of it holds done only (SYNC.md › 2.0 #9 Watch → Follow).
+      const kinds = m.items.get(w.src.itemId).mode === 'everyone' ? ['done'] : normKinds(w.kinds);
+      if (!F.followPref(w.src.itemId)?.on) F.setFollow(w.src.itemId, true, kinds.length === 2 ? null : kinds);
       n++;
       continue;
     }

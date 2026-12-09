@@ -68,13 +68,12 @@ function markDone(keys) {
 /** Send `message` to each person of `list` (one thanks per completion) and log it. → { sent, failed }. */
 export async function sendThanks(list, message) {
   const m = F.model();
-  const me = F.personOf(m?.me)?.name || 'Someone';
   const msg = String(message || '').trim().slice(0, 140) || REPLIES[0];
   let sent = 0, failed = 0;
   const marked = [];
   for (const p of list) {
     try {
-      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: `${me}: ${msg}`.slice(0, 160), body: `Thanks for ${p.title}`.slice(0, 240), url: notifLink(`thanks:${id}`) }));
+      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: msg, body: `Thanks for ${p.title}`.slice(0, 240), url: notifLink(`thanks:${id}`) })); // the sender's name is added by the receiver from the server's `hh.from`
       sent++; marked.push(p.key);
       recordNotification({ title: `You thanked ${p.name}`.slice(0, 160), body: `${msg} · ${p.title}`.slice(0, 240), url: '', tag: `thanks-sent:${r.id}` }).catch(() => {});
     } catch (e) {
@@ -96,7 +95,7 @@ export function showPending({ auto = false } = {}) {
   if (cardOpen) return null;
   const list = pending();
   if (!list.length) return null;
-  if (auto && (document.querySelector('.sheet-root.open') || list.every((p) => shown.has(p.key)))) return null;
+  if (auto && (document.body.classList.contains('sheet-open') || list.every((p) => shown.has(p.key)))) return null;
   const card = list.slice(0, MAX_CARD);
   card.forEach((p) => shown.add(p.key));
   cardOpen = true;
@@ -128,23 +127,49 @@ export function recipientsOf(m, e, forAid = null) {
   if (e.mode === 'rotate') return e.turn && e.turn !== m.me ? [e.turn] : [];
   return e.who.filter((a) => a !== m.me);
 }
+const DOFOR_KEY = 'dailyTracker:dofor';
+/** Once per (item, date, recipient) on this device: un-checking and checking again doesn't notify again. */
+function firstDofor(key) {
+  try {
+    const now = Date.now();
+    const cur = JSON.parse(localStorage.getItem(DOFOR_KEY) || '{}');
+    const kept = Object.fromEntries(Object.entries(cur).filter(([, at]) => now - at < 3 * 86400000));
+    if (kept[key]) return false;
+    kept[key] = now;
+    localStorage.setItem(DOFOR_KEY, JSON.stringify(kept));
+    return true;
+  } catch { return true; }
+}
 async function didForYou(e, forAid) {
   const m = F.model();
   if (!m || !W.available() || !(await S.hhInternals.householdThanksApi())) return;
-  const me = F.personOf(m.me)?.name || 'Someone';
   const title = (e.kind === 'task' ? e.item.title : e.item.name) || 'a task';
   for (const aid of recipientsOf(m, e, forAid)) {
-    try { await W.sendNotice(aid, F.personOf(aid)?.name || '', 'dofor', { title: `${me} did ${title} for you`.slice(0, 160), body: 'Tap to say thanks'.slice(0, 240), url: W.familyItemLink(e.id, todayKey()) }); } catch { /* a notice is best effort */ }
+    if (!firstDofor(`${e.id}|${e.date}|${aid}`)) continue;
+    // The receiver titles it "<sender> did <task> for you" with the sender the server vouches for (`hh.from`).
+    try { await W.sendNotice(aid, F.personOf(aid)?.name || '', 'dofor', { title: title.slice(0, 160), body: 'Tap to say thanks', url: W.familyItemLink(e.id, todayKey()) }); } catch { /* a notice is best effort */ }
   }
 }
 F.onFamilyDone((e, forAid) => { didForYou(e, forAid).catch(() => {}); });
 
-let started = false, timer = null;
-/** Show the card on the next app open (the household has synced by then). Call once at start. */
+let started = false, armed = true;
+/**
+ * On app open: the card for the completions already known on this device (the household model loaded from storage; no waiting for a
+ * sync), as soon as no other sheet / menu is open (otherwise when it closes). Completions learned later through sync wait for the next
+ * open: never mid-use. A tap on a done / did-it-for-you notification shows it right away (js/app.js).
+ */
 export function initThanks() {
   if (started) return;
   started = true;
-  const later = (ms = 4000) => { clearTimeout(timer); timer = setTimeout(() => { try { showPending({ auto: true }); } catch { /* never blocks the app */ } }, ms); };
-  setTimeout(() => later(1500), 8000);
+  const idle = () => !document.body.classList.contains('sheet-open');
+  let tries = 0;
+  const attempt = () => {
+    if (!armed || !idle()) return;
+    if (!F.model() || !F.history()) { if (++tries < 8) setTimeout(attempt, 500); else armed = false; return; } // the model loads from storage in a moment; not ready within ~4 s: the next open
+    armed = false;
+    setTimeout(() => { try { showPending({ auto: true }); } catch { /* never blocks the app */ } }, 400);
+  };
+  new MutationObserver(attempt).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  setTimeout(attempt, 800);
 }
 export const _test = { pending, keyOf, forMe };

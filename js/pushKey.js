@@ -91,5 +91,8 @@ export async function takeHouseholdUnreadable() {
 }
 /** Replace the stored map (`null` / empty clears it). */
 export const setHouseholdKeys = (map) => idb('readwrite', (s) => (map && Object.keys(map).length ? s.put(map, HH_ID) : s.delete(HH_ID)));
+/** Household people's display names { <account id>: name } for the service worker (a thanks push shows the SERVER-proven sender's name from here). */
+export const setHouseholdNames = (map) => idb('readwrite', (s) => (map && Object.keys(map).length ? s.put(map, 'hhNames') : s.delete('hhNames')));
+export const householdNames = async () => (await idb('readonly', (s) => s.get('hhNames'))) || {};
 /** The stored map's names ("<keyring>|<epoch>"), for a cheap "did anything change" check (tests too). */
 export const householdKeyNames = async () => Object.keys((await idb('readonly', (s) => s.get(HH_ID))) || {}).sort();

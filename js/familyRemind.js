@@ -96,7 +96,7 @@ function familyRules(today, from, to) {
       url: link(id), tag: safe(`fam:${id}:{date}`),
       time: minToTime(((rem.mins % 1440) + 1440) % 1440), offsetDays: Math.floor(rem.mins / 1440),
       recur: recur === 'none' ? { type: 'none' } : { type: recur, start: f.date, ...(recur === 'weekly' ? { days: f.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, f.recur.interval || 1) } : {}) },
-      exceptions: [], skipDates: near([...done, ...(rot ? notTurnDays(m, it, me, from, until) : [])], from, rot ? until : to),
+      exceptions: near(f.exceptions || [], from, '9999-12-31'), skipDates: near([...done, ...(rot ? notTurnDays(m, it, me, from, until) : [])], from, rot ? until : to),
       ...(rot ? { until } : {}),
     };
     if (recur === 'none') r.date = f.date;

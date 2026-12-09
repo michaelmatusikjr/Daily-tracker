@@ -246,6 +246,7 @@ let autoBusy = false, autoAt = 0, autoOff = false; // autoOff: push was turned o
 export async function autoEnablePush() {
   if (autoBusy || autoOff || getExternal() || Date.now() - autoAt < 60000) return false;
   if (pushNeeds() !== 'auto') return false;
+  if (!getState().settings.notifications) return false; // the automatic path never switches reminders on by itself (QA M5)
   autoBusy = true; autoAt = Date.now();
   try { const r = await enablePush(); return !!r.ok; } catch { return false; } finally { autoBusy = false; }
 }

@@ -69,6 +69,7 @@ export async function remindersFor(m, it, today = todayKey()) {
       skipDates: near([...done, ...(rot ? notTurnDays(m, it, aid, from, until) : [])], from, rot ? until : addDays(today, 60)),
       ...(rot ? { until } : {}),
     };
+    if (rule.offsetDays < -1 || rule.offsetDays > 1) continue; // the server only takes -1..1: skip this row, never fail the whole chunk
     if (recur === 'none') rule.date = f.date;
     const t = reminderText({ kind: rem.timed ? 'task' : 'anytime', name: f.title, profile: 'Household', lead: rem.lead, time: f.time, fmt: getState().settings?.timeFormat || '12' });
     const plain = { title: t.title.slice(0, 120), body: t.body.slice(0, 240), url: W.familyItemLink(it.id, 'today') };
@@ -109,19 +110,22 @@ export function sync({ force = false } = {}) {
       const onServer = srv.get(it.id);
       if (!rows.length && !(it.id in sent) && !(onServer && onServer.rev <= (it.rev || 0))) continue; // never had any, has none
       if (!force && sent[it.id] === sig) continue;
-      changes.push({ item: it.id, rev: it.rev || 0, reminders: rows.map(({ plain, ...r }) => r), sig, empty: !rows.length });
+      // A rev from the future can only come from a device with a wrong clock: it must not strand later edits.
+      const rev = onServer && onServer.rev > Date.now() + 300000 ? onServer.rev + 1 : it.rev || 0;
+      changes.push({ item: it.id, rev, reminders: rows.map(({ plain, ...r }) => r), sig, empty: !rows.length });
     }
     // Items this device sent before that are gone from the (loaded) model: delete their rows.
-    for (const id of Object.keys(sent)) if (!m.items.has(id)) changes.push({ item: id, rev: Date.now(), reminders: [], sig: null, gone: true });
+    for (const id of Object.keys(sent)) if (!m.items.has(id)) changes.push({ item: id, rev: Number.MAX_SAFE_INTEGER, reminders: [], sig: null, gone: true });
     if (!changes.length) return 'same';
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
-    for (let i = 0; i < changes.length; i += 30) {
-      const part = changes.slice(i, i + 30);
+    for (let i = 0; i < changes.length; i += 10) { // few items per request: the server's database budget
+      const part = changes.slice(i, i + 10);
       try {
         const r = await I().authed('PUT', '/api/household/reminders', { tz, items: part.map((c) => ({ item: c.item, rev: c.rev, reminders: c.reminders })) });
         const stale = new Set(r?.stale || []);
         for (const c of part) {
-          if (c.empty || c.gone) delete next[c.item]; else if (!stale.has(c.item)) next[c.item] = c.sig;
+          if (stale.has(c.item)) continue; // refused as stale: stays pending (sent again at the next cycle)
+          if (c.empty || c.gone) delete next[c.item]; else next[c.item] = c.sig;
         }
         writeSent({ aid, items: next });
       } catch (e) {
@@ -145,12 +149,15 @@ const readDel = () => { try { const v = JSON.parse(localStorage.getItem(DEL_KEY)
 async function flushDeletes() {
   const ids = readDel();
   if (!ids.length || !(await api())) return;
+  const batch = ids.slice(0, 10);
   try {
-    await I().authed('PUT', '/api/household/reminders', { tz: 'UTC', items: ids.slice(0, 30).map((item) => ({ item, rev: Date.now(), reminders: [] })) });
-    const left = ids.slice(30);
+    const r = await I().authed('PUT', '/api/household/reminders', { tz: 'UTC', items: batch.map((item) => ({ item, rev: Number.MAX_SAFE_INTEGER, reminders: [] })) });
+    const stale = new Set(r?.stale || []); // refused as stale: stays queued, never dropped
+    const left = [...ids.slice(10), ...batch.filter((x) => stale.has(x))];
     if (left.length) localStorage.setItem(DEL_KEY, JSON.stringify(left)); else localStorage.removeItem(DEL_KEY);
     const prev = readSent();
-    if (prev) { for (const id of ids.slice(0, 30)) delete prev.items[id]; writeSent(prev); }
+    if (prev) { for (const id of batch) if (!stale.has(id)) delete prev.items[id]; writeSent(prev); }
+    if (ids.length > 10) setTimeout(() => flushDeletes().catch(() => {}), 300);
   } catch (e) { if (e?.status === 404 && !e?.code) apiOff = true; /* offline or refused: tried again at the next sync */ }
 }
 F.onFamilyDeleted((id) => {
@@ -170,6 +177,9 @@ export function initHhRemind() {
   window.addEventListener('online', () => schedule(1500));
   setInterval(() => schedule(1000), 6 * 3600000);
   setTimeout(() => { flushDeletes().catch(() => {}); schedule(2000); }, 2500);
-  S.onSyncChange(() => flushDeletes().catch(() => {}));
+  S.onSyncChange(() => {
+    if (!I().readState().token) { try { localStorage.removeItem(DEL_KEY); localStorage.removeItem(SENT_KEY); } catch { /* ignore */ } return; } // signed out: nothing of this account stays queued
+    flushDeletes().catch(() => {});
+  });
 }
 export const _test = { remindersFor, sync };
