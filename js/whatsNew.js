@@ -46,6 +46,8 @@ export const RELEASES = [
     ],
     fixes: [
       'Thank-you notes now say who sent them, and Notification history shows the sender and the message.',
+      'Notifications say what was done and by whom, and tapping one opens that item. Household notifications no longer fall back to a vague "open the app to see".',
+      'Setting your first reminder turns on reminders with the app closed right away, instead of on the next app open.',
       'When someone completes a household task you follow, you get one notification instead of two.',
       'The weather line lines up: the place on the left (shortened if needed), high and low in the middle, rain on the right.',
       'Viewing someone else\'s day shows just their name in the bar, without the username.',
