@@ -21,6 +21,8 @@ export const RELEASES = [
   { version: '2.4.1', date: '2026-12-10',
     items: [
       { kind: 'change', title: 'Done notifications wait for the sync', text: 'When someone checks off an item you follow, the notification is sent only after their check-off has synced, so it’s already done when you open the app. If they close the app too quickly, the notification comes the next time they open it.' },
+      { kind: 'change', title: 'Checking off from someone’s Today', text: 'When an owner checks off a task while viewing a member’s Today, it counts as if the member did it, so the member isn’t asked to say thanks.' },
+      { kind: 'change', title: 'Thank-you cards show once', text: 'A thank-you card appears the first time you open the app after someone did your task. If you close it without answering, it doesn’t come back. Long-press the task and choose Send a thank you anytime.' },
     ],
     fixes: ['A check-off now starts syncing right away instead of after a short pause.'] },
   { version: '2.4.0', date: '2026-12-10',

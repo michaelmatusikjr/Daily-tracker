@@ -183,7 +183,7 @@ let MID = null;
   const wrow = await db.prepare('SELECT * FROM watches WHERE watcher = ?1').bind(oid).first();
   assert(wrow.keyring === mid && wrow.tag.length === 43 && wrow.scope === 'item' && wrow.kinds === '["done"]' && wrow.epoch === 0, 'C4 an opaque tag under M\'s keyring (Sweep has no time: done only)');
   const all = JSON.stringify((await db.prepare('SELECT * FROM watches').all()).results);
-  assert(!/Sweep|pm\/task|m3/.test(all), 'C5 the server never sees the item or its name');
+  assert(!/Sweep|pm\/task/.test(all), 'C5 the server never sees the item or its name (not "m3": a random tag can hold those 2 letters)');
   assert(await waitFor(async () => { const n = await H(O.p, `const { householdKeyNames } = await import('./js/pushKey.js'); return await householdKeyNames();`); return Array.isArray(n) && n.includes(mid + '|0') && n.includes(oid + '|0'); }, 15000), 'C8 the app keeps its notification keys where the service worker can read them');
 
   // ===== M checks it off → O's push, read by the real service worker =====
