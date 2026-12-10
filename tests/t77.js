@@ -1,5 +1,5 @@
 // v1.29.0: #104 cardio distances by unit, #105 1-rep max switch + own sets × reps, #106 workout → habit lines (schema 14),
-// #107 weather on Today on/off + asked at first run. Phone size.
+// (the #107 weather parts were removed in 2.2.0). Phone size.
 const { chromium, assert, habit, base, open, stored, go, finish, errs, TODAY } = require('./h118.js');
 const URL = 'http://127.0.0.1:8080/';
 const lift = (id, date, lines, exerciseId = 'sq') => ({ id, date, exerciseId, lines, weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date) });
@@ -181,135 +181,13 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
         older: Y.validateValue(key, { habitId: 'h1', types: ['cardio'] }, 13),
         olderNone: Y.validateValue(key, { habitId: null, types: ['strength', 'bodyweight', 'cardio'] }, 13),
         junk: Y.validateValue(key, 'x', 14),
-        weatherOld: Y.validateValue(Y.parseKey('p/set/weather'), { units: 'C', selected: 'current', locations: [] }, 13),
-        weatherNew: Y.validateValue(Y.parseKey('p/set/weather'), { on: false, units: 'C', selected: 'current', locations: [] }, 14),
       };
     });
     assert(JSON.stringify(r.local) === '[{"habitId":"h1","types":["cardio"]}]', 'C19 the record carries the list: ' + JSON.stringify(r.local));
     assert(JSON.stringify(r.newer.v) === '[{"habitId":"h2","types":["strength"]},{"habitId":"h1","types":["strength","bodyweight","cardio"]}]', 'C20 a remote list is validated (a habit on one line only, repeats dropped; missing types = all): ' + JSON.stringify(r.newer.v));
     assert(JSON.stringify(r.older.v) === '[{"habitId":"h1","types":["cardio"]}]' && JSON.stringify(r.olderNone.v) === '[]', 'C21 an older single link is read as line 1 (or no lines)');
     assert(r.junk.ok === false, 'C22 junk is refused');
-    assert(r.weatherOld.v.on === true && r.weatherNew.v.on === false, 'C23 a weather record from an older app is "on", a new one keeps its value: ' + JSON.stringify([r.weatherOld.v.on, r.weatherNew.v.on]));
     await ctx.close();
-  }
-
-  // ===== D. #107 weather on Today =====
-  const geoStub = () => { window.__geo = 0; Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(ok) { window.__geo++; setTimeout(() => ok({ coords: { latitude: 33.2, longitude: -96.6, accuracy: 20 } }), 10); }, watchPosition() { window.__geo++; return 1; }, clearWatch() {} } }); };
-  const weatherRoutes = async (ctx) => {
-    await ctx.route('**/api.open-meteo.com/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ timezone: 'America/Chicago', daily: { time: ['2026-11-18', '2026-11-19'], weather_code: [1, 2], temperature_2m_max: [60, 62], temperature_2m_min: [40, 41], precipitation_probability_max: [10, 20] } }) }));
-    await ctx.route('**/geocoding-api.open-meteo.com/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: [{ name: 'McKinney', admin1: 'Texas', country_code: 'US', latitude: 33.2, longitude: -96.6 }] }) }));
-    await ctx.route('**/api.bigdatacloud.net/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ city: 'Testville' }) }));
-    await ctx.route('**/nominatim.openstreetmap.org/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ address: { city: 'Testville' } }) }));
-    await ctx.route('**/api.weather.gov/**', (r) => r.abort());
-  };
-  const openW = async (data, hash = '') => {
-    const o = await open(browser, { data, hash: '' });
-    return o;
-  };
-  {
-    // D1 migration: a profile with weather settings and no `on` keeps weather on
-    const { ctx, p } = await open(browser, { data: v13({ settings: settings13({ weather: { units: 'C', selected: 'current', locations: [] } }) }) });
-    const w = await evalIn(p, async () => (await import('./js/store.js')).getState().settings.weather);
-    assert(w.on === true && w.units === 'C', 'D1 existing profiles keep weather on: ' + JSON.stringify(w));
-    await ctx.close();
-  }
-  {
-    const o = await open(browser, { data: base() });
-    const w = await evalIn(o.p, async () => { const S = await import('./js/store.js'); return { def: S.defaultState().settings.weather.on, norm: S.normWeather(undefined).on, mig: S.migrate({ version: 13, tasks: [], habits: [], settings: {} }).settings.weather.on }; });
-    assert(w.def === false && w.norm === false, 'D2 new profiles default to weather off: ' + JSON.stringify(w));
-    assert(w.mig === true, 'D3 an old backup without weather settings imports with weather on: ' + w.mig);
-    await o.ctx.close();
-  }
-  {
-    // D4 off: no weather line, no forecast fetch, no geolocation call at all
-    const fetched = [];
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', hasTouch: true, isMobile: true });
-    await ctx.addInitScript(geoStub);
-    await weatherRoutes(ctx);
-    ctx.on('request', (r) => { if (/open-meteo|bigdatacloud|nominatim|weather\.gov/.test(r.url())) fetched.push(r.url()); });
-    await ctx.addInitScript((d) => { if (localStorage.getItem('dailyTracker:profiles')) return; localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}'); },
-      JSON.stringify(base({ version: 14, settings: settings13({ weather: { on: false, units: 'F', selected: 'current', locations: [] } }) })));
-    const p = await ctx.newPage();
-    await p.clock.install({ time: new Date(2026, 10, 18, 10, 0) });
-    p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
-    await p.goto(URL); await p.waitForTimeout(1500);
-    assert(await p.locator('.weather-line').count() === 0, 'D4 weather off: no weather line on Today');
-    assert(await p.evaluate(() => window.__geo) === 0 && fetched.length === 0, 'D5 weather off: no geolocation call and no weather request: ' + (await p.evaluate(() => window.__geo)) + ' ' + fetched.join());
-    await go(p, '#settings/general');
-    assert(await p.getAttribute('#set-weather-on', 'aria-checked') === 'false', 'D6 Settings › General has the switch, off');
-    await go(p, '#settings');
-    assert(await p.locator('.set-cat[data-cat="weather"]').count() === 0, 'D7 the Weather settings page is not listed while weather is off');
-    await go(p, '#settings/general');
-    // turning it on asks where first, with the note
-    await p.click('#set-weather-on'); await p.waitForTimeout(500);
-    assert(await p.locator('.sheet-root.open .wx-place').count() === 2 && /Rather not share your location\? Pick a city instead; the forecast works the same\./.test(await p.textContent('.sheet-root.open')), 'D8 turning it on offers My location / Pick a city, with the note');
-    assert((await stored(p)).settings.weather.on === false && await p.evaluate(() => window.__geo) === 0, 'D9 nothing changes and no location is asked until a choice is made');
-    // Pick a city
-    await p.click('.sheet-root.open .wx-place:has-text("Pick a city")'); await p.waitForTimeout(500);
-    await p.fill('.sheet-root.open input[type="search"]', 'McKinney'); await p.click('.sheet-root.open .btn.primary'); await p.waitForTimeout(700);
-    await p.click('.sheet-root.open .wx-result'); await p.waitForTimeout(600);
-    let w = (await stored(p)).settings.weather;
-    assert(w.on === true && w.locations.length === 1 && w.selected === w.locations[0].id, 'D10 a picked city turns weather on and selects it: ' + JSON.stringify(w));
-    assert(await p.evaluate(() => window.__geo) === 0, 'D11 a picked city never asks for the location');
-    await go(p, '#today'); await p.waitForTimeout(1200);
-    assert(await p.locator('.weather-line').count() === 1 && /McKinney/.test(await p.textContent('.weather-line')), 'D12 Today shows the city weather line');
-    assert(await p.evaluate(() => window.__geo) === 0, 'D13 still no geolocation call with a city selected (even after refreshes)');
-    // off again
-    await go(p, '#settings/general');
-    await p.click('#set-weather-on'); await p.waitForTimeout(400);
-    assert((await stored(p)).settings.weather.on === false && (await stored(p)).settings.weather.locations.length === 1, 'D14 turning it off keeps the saved city');
-    // My location: the only path that asks
-    await p.click('#set-weather-on'); await p.waitForTimeout(500);
-    await p.click('.sheet-root.open .wx-place:has-text("My location")'); await p.waitForTimeout(800);
-    w = (await stored(p)).settings.weather;
-    assert(w.on === true && w.selected === 'current' && await p.evaluate(() => window.__geo) >= 1, 'D15 My location turns it on and asks for the location: ' + (await p.evaluate(() => window.__geo)));
-    await p.evaluate(() => { location.hash = '#settings'; });
-    await p.waitForTimeout(500);
-    assert(await p.locator('.set-cat[data-cat="weather"]').count() === 1, 'D16 the Weather page is listed again while weather is on');
-    await ctx.close();
-  }
-  {
-    // D17 first run: a Weather step; skip = off; My location asks; a city does not
-    const mk = async (flag = true) => {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-      await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
-      await ctx.addInitScript(geoStub);
-      await weatherRoutes(ctx);
-      if (flag) await ctx.addInitScript(() => localStorage.setItem('dailyTracker:firstRunTest', '1'));
-      const p = await ctx.newPage();
-      p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
-      await p.goto(URL); await p.waitForTimeout(800);
-      await p.click('#ob-device-only'); await p.waitForTimeout(500); await p.click('.sheet-root.open .btn.primary'); await p.waitForTimeout(700);
-      return { ctx, p };
-    };
-    const toWeather = async (p) => { await p.click('#fr-next'); await p.waitForTimeout(200); await p.click('#fr-next'); await p.waitForTimeout(250); };
-    const act = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:' + JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId)));
-    {
-      const { ctx, p } = await mk();
-      await toWeather(p);
-      assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'weather' && /Rather not share your location\? Pick a city instead/.test(await p.textContent('.ob-firstrun')), 'D17 the first-run form has a Weather step with the note');
-      assert(await p.locator('.ob-firstrun .set-pick[aria-checked="true"]').count() === 0, 'D18 nothing is selected at first (skip = no weather, 1.32.0)');
-      await p.click('#fr-skip-all'); await p.waitForTimeout(600);
-      assert((await act(p))?.settings?.weather?.on !== true && await p.evaluate(() => window.__geo) === 0, 'D19 skipping leaves weather off and asks for nothing');
-      await ctx.close();
-    }
-    {
-      const { ctx, p } = await mk();
-      await toWeather(p);
-      await p.click('.ob-firstrun .set-pick[data-weather="current"]'); await p.waitForTimeout(800);
-      assert((await act(p)).settings.weather.on === true && await p.evaluate(() => window.__geo) >= 1, 'D20 "My location" in the first-run form turns weather on and asks for the location');
-      await ctx.close();
-    }
-    {
-      const { ctx, p } = await mk();
-      await toWeather(p);
-      await p.click('.ob-firstrun .set-pick[data-weather="city"]'); await p.waitForTimeout(500);
-      await p.fill('.sheet-root.open input[type="search"]', 'McKinney'); await p.click('.sheet-root.open .btn.primary'); await p.waitForTimeout(700);
-      await p.click('.sheet-root.open .wx-result'); await p.waitForTimeout(600);
-      const w = (await act(p)).settings.weather;
-      assert(w.on === true && w.locations.length === 1 && await p.evaluate(() => window.__geo) === 0 && await p.getAttribute('.ob-firstrun .set-pick[data-weather="city"]', 'aria-checked') === 'true', 'D21 "Pick a city" in the first-run form turns weather on without asking for the location');
-      await ctx.close();
-    }
   }
 
   // ===== E. #108 Bible habit example + wider detection =====
@@ -328,7 +206,7 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     await ctx.close();
   }
 
-  // ===== F. QA round: Undo + back-fill, stash fill, deleted city, strength ids, line cap =====
+  // ===== F. QA round: Undo + back-fill, stash fill, strength ids, line cap =====
   {
     const hs = [habit('h1', 'Exercise', { order: 1 })];
     const ws = [run('r1', '2026-11-16', 1, 600), run('r2', '2026-11-17', 1, 600)];
@@ -348,29 +226,12 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     await ctx.close();
   }
   {
-    // F4 an older stash (without weather) is completed from the data being migrated
+    // F4 an older stash (without workoutHabit) is completed from the data being migrated
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-    await ctx.addInitScript((d) => { if (localStorage.getItem('dailyTracker:profiles')) return; localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:premig:p', JSON.stringify({ workoutHabit: { habitIds: ['h1'], filter: 'any' } })); }, JSON.stringify(v13({ settings: settings13({ weather: { units: 'C', selected: 'current', locations: [] } }) })));
+    await ctx.addInitScript((d) => { if (localStorage.getItem('dailyTracker:profiles')) return; localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:premig:p', JSON.stringify({ workoutHabit: { habitIds: ['h1'], filter: 'any' } })); }, JSON.stringify(v13({ settings: settings13({}) })));
     const p = await ctx.newPage(); await p.goto(URL); await p.waitForTimeout(800);
     const st = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:premig:p') || 'null'));
-    assert(st && st.weather && st.weather.units === 'C' && st.workoutHabit.habitIds, 'F4 the stash keeps its old keys and gains the missing weather: ' + JSON.stringify(st));
-    await ctx.close();
-  }
-  {
-    // F5 deleting the selected city never falls back to the device location
-    const wx = { on: true, units: 'F', selected: 'a', locations: [{ id: 'a', name: 'Alpha', lat: 1, lon: 1 }, { id: 'b', name: 'Beta', lat: 2, lon: 2 }] };
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-    await ctx.addInitScript(geoStub); await weatherRoutes(ctx);
-    await ctx.addInitScript((d) => { if (localStorage.getItem('dailyTracker:profiles')) return; localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] })); localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}'); }, JSON.stringify(base({ version: 14, settings: settings13({ weather: wx }) })));
-    const p = await ctx.newPage(); await p.goto(URL); await p.waitForTimeout(1200);
-    await evalIn(p, async () => (await import('./js/actions.js')).deleteWeatherLocation('a')); await p.waitForTimeout(300);
-    assert((await stored(p)).settings.weather.selected === 'b', 'F5 deleting the selected city selects another saved city');
-    await evalIn(p, async () => (await import('./js/actions.js')).deleteWeatherLocation('b')); await p.waitForTimeout(800);
-    const w = (await stored(p)).settings.weather;
-    assert(w.selected === 'none' && w.on === true, 'F6 with no city left: nothing selected, weather stays on');
-    assert(/Add a city/.test(await p.textContent('.weather-line')) && await p.evaluate(() => window.__geo) === 0, 'F7 Today asks for a city and never calls geolocation');
-    const n = await evalIn(p, async () => { const S = await import('./js/store.js'); const Y = await import('./js/sync.js'); return { gone: S.normWeather({ on: true, selected: 'zz', locations: [{ id: 'q', name: 'Q', lat: 1, lon: 1 }] }).selected, none: S.normWeather({ on: true, selected: 'zz', locations: [] }).selected, cur: S.normWeather({ on: true, selected: 'current', locations: [] }).selected }; });
-    assert(n.gone === 'q' && n.none === 'none' && n.cur === 'current', 'F8 a selected city that is missing (also via sync) → another saved city, else none: ' + JSON.stringify(n));
+    assert(st && st.workoutHabit.habitIds, 'F4 the stash keeps its old keys and gains the missing workoutHabit: ' + JSON.stringify(st));
     await ctx.close();
   }
   {

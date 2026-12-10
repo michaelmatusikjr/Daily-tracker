@@ -999,57 +999,6 @@ export function addBiblePlan(hid, b, opts = {}) {
   return startBiblePlan(hid, b, opts);
 }
 
-// ---------- Weather settings ----------
-export function setWeatherUnits(units) {
-  update((s) => { s.settings.weather.units = units === 'C' ? 'C' : 'F'; });
-}
-/** Weather on Today on/off (#107). Turning it on for "My location" selects the current location (a chosen city is selected by addWeatherLocation). */
-export function setWeatherOn(on, place = null) {
-  update((s) => { s.settings.weather.on = !!on; if (on && place === 'current') s.settings.weather.selected = 'current'; });
-}
-export function selectWeatherLocation(id) {
-  update((s) => {
-    const w = s.settings.weather;
-    w.selected = id !== 'current' && w.locations.some((l) => l.id === id) ? id : 'current';
-  });
-}
-/** Save a location ({name, lat, lon}) and select it. Coordinates are rounded to 2 decimals (~1 km). Returns false when full. */
-export function addWeatherLocation({ name, lat, lon }) {
-  const r = (n) => Math.round(n * 100) / 100;
-  let ok = true;
-  update((s) => {
-    const w = s.settings.weather;
-    const same = w.locations.find((l) => l.lat === r(lat) && l.lon === r(lon));
-    if (same) { w.selected = same.id; return; }
-    if (w.locations.length >= 10) { ok = false; return; }
-    const loc = { id: uid(), name: String(name || '').trim().slice(0, 80) || 'Saved location', lat: r(lat), lon: r(lon) };
-    w.locations.push(loc);
-    w.selected = loc.id;
-  });
-  return ok;
-}
-export function deleteWeatherLocation(id) {
-  const w0 = getState().settings.weather;
-  const idx = w0.locations.findIndex((l) => l.id === id);
-  if (idx < 0) return;
-  const loc = { ...w0.locations[idx] };
-  const wasSelected = w0.selected === id;
-  update((s) => {
-    const w = s.settings.weather;
-    w.locations = w.locations.filter((l) => l.id !== id);
-    if (w.selected === id) w.selected = w.locations[0]?.id || 'none'; // never falls back to the device location on its own
-  });
-  toast(`Removed ${loc.name}`, {
-    action: 'Undo',
-    onAction: () => update((s) => {
-      const w = s.settings.weather;
-      if (w.locations.some((l) => l.id === id) || w.locations.length >= 10) return;
-      w.locations.splice(Math.min(idx, w.locations.length), 0, loc);
-      if (wasSelected) w.selected = id;
-    }),
-  });
-}
-
 // ---------- Examples ----------
 export function seedExamples() {
   const today = todayKey();

@@ -131,7 +131,7 @@ const { chromium, assert, open, finish } = require('./h118.js');
 await (async () => {
   const browser = await chromium.launch();
   const { ctx, p } = await open(browser, { clock: false, touch: false });
-  await ctx.route(/workers\.dev|weather\.gov|open-meteo|nominatim|bigdatacloud/, (r) => r.abort());
+  await ctx.route(/workers\.dev/, (r) => r.abort());
   await p.click('.avatar-btn'); await p.waitForTimeout(400);
   assert(await p.locator('.acct-menu-head .device-only-text').count() === 1 && await p.locator('.profile-list li.device-only').count() === 0, 'A1 the account menu says "On this device only" (no profile list)');
   await ctx.close();

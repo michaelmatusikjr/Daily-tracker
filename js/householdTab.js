@@ -14,6 +14,7 @@ import { sortPeople } from './householdOrder.js';
 import { doneAvatars, doneByText, personAvatar } from './assignUi.js';
 import { makeSwipeable } from './rowSwipe.js';
 import { attachMenu, showMenu } from './itemMenu.js';
+import { thankMenuItem } from './thanks.js';
 import { todayKey, nowMin, timeToMin, fmtTime } from './dates.js';
 import { editEntry, turnText } from './views/familyRows.js';
 import { habitIcon } from './habitIcon.js';
@@ -167,6 +168,8 @@ function rowMenu(r) {
   const items = [];
   if (r.can) items.push({ label: r.done ? 'Mark not done' : 'Check off', icon: r.done ? 'undo' : 'check', run: () => setRowDone(r, !r.done) });
   items.push({ label: 'View details', icon: 'eye', run: () => viewDetails(r) });
+  const thx = thankMenuItem(r.family); // done by someone else: "Send a thank you"
+  if (thx) items.push(thx);
   if (isOwner() && r.family.mode === 'everyone' && r.family.who.some((a) => a !== F.model().me) && r.k <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: () => openCheckForPicker(r) });
   if (isOwner()) items.push({ label: 'Edit', icon: 'edit', run: () => editRow(r) });
   return { title: r.title, items };

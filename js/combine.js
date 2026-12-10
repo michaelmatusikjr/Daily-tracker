@@ -564,7 +564,6 @@ async function finishWrite(state, snap, plan) {
   if (syncSide) await syncSide.finish(state);
   else if (!state.accountId) { state.step = 'done'; writeCombine(state); }
   try { (await import('./push.js')).afterDataRemoved(); } catch { /* optional */ }
-  try { (await import('./weather.js')).pruneWeatherCache(); } catch { /* optional */ }
 }
 /** js/sync.js: the markers were accepted (or there were none to push). */
 export function markDone(id) { const s = readCombine(); if (s && s.id === id && s.step === 'written') { s.step = 'done'; writeCombine(s); } }

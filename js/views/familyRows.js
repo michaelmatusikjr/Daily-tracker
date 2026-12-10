@@ -11,6 +11,7 @@ import { recurrenceLabel, isRecurring } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
 import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
+import { thankMenuItem } from '../thanks.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
 /** Owners edit a family item in the same form as any task / habit. */
@@ -25,6 +26,8 @@ export function familyMenu(e) {
   const items = [];
   if (F.canTick(e)) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
   items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
+  const thx = thankMenuItem(e); // done by someone else: "Send a thank you"
+  if (thx) items.push(thx);
   if (F.isOwner()) {
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
     items.push({ label: 'Delete', icon: 'trash', danger: true, run: () => F.deleteItem(e) });

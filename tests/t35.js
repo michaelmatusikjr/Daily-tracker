@@ -2,7 +2,7 @@
 (async () => {
 // ================= from t35.js =================
 try {
-// v1.13.4: no weather "updated" note / no pull-to-refresh; takeovers without Undo; "by" above the time; task check on the right like habits.
+// v1.13.4: no pull-to-refresh; takeovers without Undo; "by" above the time; task check on the right like habits.
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const APP = 'http://127.0.0.1:8080/';
@@ -20,7 +20,6 @@ async function open(browser, data, { init = null, clock = null } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
   // v1.23.0 (#80): "Missed and completed" starts collapsed; this suite uses its rows.
   await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
-  for (const re of [/open-meteo\.com/, /weather\.gov/, /nominatim/, /bigdatacloud/, /zippopotam/]) await ctx.route(re, (r) => r.abort());
   await ctx.addInitScript(([d, extra]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
@@ -41,18 +40,11 @@ const box = (p, sel) => p.locator(sel).first().boundingBox();
 await (async () => {
   const browser = await chromium.launch();
 
-  // ===== 1. weather: no "updated" note, no pull-to-refresh =====
+  // ===== 1. no pull-to-refresh =====
   {
     const NOW = new Date(2026, 10, 18, 10, 0);
-    const days = Array.from({ length: 8 }, (_, i) => `2026-11-${18 + i}`);
-    const cache = { '39.78,-89.65': { fetchedAt: NOW.getTime() - 3 * 3600 * 1000, tz: 'America/Chicago', days: Object.fromEntries(days.map((k) => [k, { hi: 22.2, lo: 10.6, pop: 20, code: 2 }])) } };
-    const init = { 'dailyTracker:weatherCache': JSON.stringify(cache), 'dailyTracker:weatherPos': JSON.stringify({ lat: 39.78, lon: -89.65, name: 'Springfield', at: NOW.getTime() }) };
-    const { ctx, p } = await open(browser, base({ settings: { onboarded: true, theme: 'light', weekStart: 1, weather: { units: 'F', selected: 'a1', locations: [{ id: 'a1', name: 'Springfield', lat: 39.78, lon: -89.65 }] } } }), { init, clock: NOW });
-    await p.waitForTimeout(2500);
-    const t = await p.locator('.weather-slot').innerText();
-    assert(t.includes('72° / 51°'), 'A1 old cached forecast still shown: ' + t.replace(/\n/g, ' '));
-    assert(await p.locator('.wx-stale-note').count() === 0 && !/updated/i.test(t), 'A2 no "updated …" note');
-    assert(await p.locator('.weather-line.stale').count() === 1, 'A3 stale dimming kept');
+    const { ctx, p } = await open(browser, base(), { clock: NOW });
+    await p.waitForTimeout(500);
     const cdp = await ctx.newCDPSession(p);
     const tt = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     await tt('touchStart', 200, 200); await tt('touchMove', 205, 230); await tt('touchMove', 205, 320); await p.waitForTimeout(100);
@@ -148,7 +140,6 @@ const data = (theme) => ({
 
 async function open(browser, theme) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: theme });
-  for (const re of [/open-meteo\.com/, /weather\.gov/, /nominatim/, /bigdatacloud/, /zippopotam/]) await ctx.route(re, (r) => r.abort());
   await ctx.addInitScript((d) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));

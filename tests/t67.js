@@ -117,9 +117,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'workouts', 'C3 next step: workouts');
     await p.click('.ob-firstrun .segmented button:has-text("kg")'); await p.click('.ob-firstrun .segmented button:has-text("km")');
     await p.click('.ob-firstrun .set-pick[data-best="5x5"]'); await p.click('#fr-next'); await p.waitForTimeout(250);
-    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'weather', 'C4 next step: weather (1.29.0)');
-    await p.click('#fr-next'); await p.waitForTimeout(250);
-    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'week', 'C4b then week start');
+    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'week', 'C4 next step: week start');
     await p.click('.ob-firstrun .segmented button:has-text("Sunday")'); await p.click('#fr-next'); await p.waitForTimeout(250);
     assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'look' && await p.textContent('#fr-next') === 'Done', 'C5 last step: appearance, with Done');
     await p.click('.ob-firstrun .segmented button:has-text("Dark")'); await p.click('.ob-firstrun .swatch[aria-label="Teal"]');
@@ -143,7 +141,7 @@ const wk = (extra = {}) => base({ exercises, ...extra });
   {
     const { ctx, p } = await fresh(true);
     await deviceOnly(p);
-    for (let i = 0; i < 4; i++) { await p.click('#fr-skip-step'); await p.waitForTimeout(200); }
+    for (let i = 0; i < 3; i++) { await p.click('#fr-skip-step'); await p.waitForTimeout(200); }
     assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'look', 'C10 every step can be skipped on its own');
     await p.click('#fr-next'); await p.waitForTimeout(500);
     assert(await p.locator('.onboarding:not(.ob-firstrun)').count() === 1, 'C11 …and the last one finishes the form');

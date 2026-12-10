@@ -47,7 +47,6 @@ import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { initWatch } from './watch.js';
 import { initHhRemind } from './hhRemind.js';
 import { initThanks, showPending } from './thanks.js';
-import { refreshWeather } from './weather.js';
 import { mergedId } from './combine.js';
 import { flushNotifications } from './notifyLog.js';
 import { finalTarget, getRetired } from './store.js';
@@ -391,12 +390,6 @@ function init() {
   applyTheme(getState().settings);
   buildNav();
   document.body.append(fab);
-  // Forced weather refresh (fresh position + forecast) when the selected location is "current".
-  const forceWeather = (always = false) => {
-    const w = getState().settings.weather;
-    if (getState().settings.onboarded && w && w.on && (always || w.selected === 'current')) refreshWeather(w, { auto: true });
-  };
-  forceWeather(); // once per app launch, before the first render so its own refresh doesn't double up
   render();
   syncTheme(); // the first render may have switched profile (cold launch from a notification)
   let scheduleTimer;
@@ -457,7 +450,6 @@ function init() {
     resumeSafety();
     flushNotifications();
     rollover();
-    forceWeather(); // first, so the render below doesn't start a second forecast request
     if (!document.body.classList.contains('sheet-open')) render();
     reschedule();
   });

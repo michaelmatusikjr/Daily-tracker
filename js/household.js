@@ -58,7 +58,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 import * as S from './sync.js';
 import * as C from './syncCrypto.js';
-import { SCHEMA_VERSION, hashOf, getProfiles, setExternalBackend, getExternal, replaceExternalData, closeExternal, openExternal } from './store.js';
+import { SCHEMA_VERSION, RETIRED_SETTINGS, hashOf, getProfiles, setExternalBackend, getExternal, replaceExternalData, closeExternal, openExternal } from './store.js';
 import { isValidKey } from './dates.js';
 import * as CB from './combine.js';
 
@@ -502,6 +502,7 @@ async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 
       if (typeof r.writer === 'string' && r.writer && r.writer !== aid && !I().ownerWritable(rec.k)) continue;
       const p = S.parseKey(rec.k);
       if (!p || p.kind === 'bible') { if (!p) skipped++; continue; }
+      if (p.kind === 'set' && RETIRED_SETTINGS.has(p.id)) continue; // a removed setting (2.2.0): ignored, not skipped
       const val = S.validateValue(p, v0, rec.sv);
       if (!val.ok) { skipped++; continue; }
       v = val.v;

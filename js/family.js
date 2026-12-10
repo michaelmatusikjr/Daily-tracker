@@ -85,6 +85,22 @@ function doneBy(m, it, date) {
   return it.who.filter((a) => (e.per[a]?.n || 0) >= target);
 }
 /**
+ * Who actually checked off `aid`'s completion (Only / Everyone: the record's writer, an owner when done on their behalf; Anyone /
+ * Take turns: `aid` already is the doer). Falls back to `aid`.
+ */
+function writerOf(m, it, e, aid) {
+  const r = it.mode === 'only' ? e?.only : it.mode === 'everyone' ? e?.per[aid] : null;
+  return r && r.author && m.people.has(r.author) ? r.author : aid;
+}
+/** The doers of day entry `e` (from dayEntries / entryById): [{ aid (whose completion), by (who did it) }]. */
+export function doersOf(e) {
+  const m = model();
+  const it = m && e && m.items.get(e.id);
+  if (!it) return [];
+  const rec = m.done.get(e.id)?.get(e.date);
+  return (e.doneBy || []).map((aid) => ({ aid, by: writerOf(m, it, rec, aid) }));
+}
+/**
  * Whose turn a "Take turns" item is on day `k`: the person the completion record names (history never changes), else the rotation's
  * rule (js/logic.js `rotationTurn`: occurrence number mod people, an owner's swap first); null before the rotation started.
  */
@@ -193,7 +209,11 @@ export function history() {
       // `turn` (Take turns): whose turn it was; the line reads "<turn>'s turn · done by <name>" (#171 item 9).
       const add = (aid, at, turn = null) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it, ...(turn ? { turn, turnName: nameOf(turn) } : {}) });
       if (it) {
-        for (const aid of doneBy(m, it, k)) add(aid, it.mode === 'only' ? e.only?.at : single(it) ? anyRec(it, e)?.at : e.per[aid]?.at, it.mode === 'rotate' ? turnOf(m, it, k) : null);
+        for (const aid of doneBy(m, it, k)) {
+          add(aid, it.mode === 'only' ? e.only?.at : single(it) ? anyRec(it, e)?.at : e.per[aid]?.at, it.mode === 'rotate' ? turnOf(m, it, k) : null);
+          const by = writerOf(m, it, e, aid);
+          if (by !== aid) out[out.length - 1].by = by; // an owner checked it off for this person (2.2.0: the thank-you goes to the owner)
+        }
         continue;
       }
       // The item is gone: the records say who did it (a "by" only when an owner wrote it, as in doneBy).

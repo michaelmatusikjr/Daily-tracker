@@ -1,5 +1,5 @@
 const __ROOT = require('path').resolve(__dirname, '..');
-// Display name + handle (#150, server 1.10.0). Real Worker in Miniflare (port 8838). Owner O and member M in one household.
+// Display name + handle (#150, server 1.10.0). Real Worker in Miniflare (port 8852). Owner O and member M in one household.
 // Covers: the Name row in Settings › Account (Not set · Add → saved, Change, cleared again), the account summary with
 // "@username" under the name, validation errors, the name in another member's People list with the @handle, sign-in
 // still by the lowercase username only, and an older server (no displayNameApi, no displayName in answers) hides the row.
@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
 const APP = 'http://localhost:8080/';
-const API = 'http://127.0.0.1:8838';
+const API = 'http://127.0.0.1:8852';
 const RKEY = 'reg-key-for-sync-tests-1';
 const PW = 'correct horse battery';
 const SHOTS = process.env.SHOT_DIR || '';
@@ -58,7 +58,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
     modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
-    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8838, host: '127.0.0.1',
+    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8852, host: '127.0.0.1',
     d1Databases: ['DB'],
     bindings: { VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://localhost:8080', REGISTER_KEY: RKEY, MAX_ACCOUNTS: '20' },
   });

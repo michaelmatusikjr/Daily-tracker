@@ -32,6 +32,13 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '2.2.0', date: '2026-12-10',
+    items: [
+      { kind: 'feature', tour: true, snip: 'thankMenu', title: 'Send a thank you', text: 'Press and hold any household task someone else completed and tap Send a thank you. Pick a quick reply or write your own; they get it as a notification.' },
+      { kind: 'change', title: 'Thank-you prompts for your tasks', text: 'The thank-you card now comes up only when a task assigned to you was done by someone else: your own task, your turn on a Take turns task, or an Anyone can complete task you\'re assigned to. Following a task, or being one of the others who can check it off, no longer brings it up. Each completion is asked about only once: close the card and it won\'t come back (press and hold the task to thank them later).' },
+      { kind: 'change', title: 'Weather is gone', text: 'The weather line on Today and its settings have been removed, and the app no longer asks for your location.' },
+    ],
+    fixes: [] },
   { version: '2.1.0', date: '2026-12-10',
     items: [
       { kind: 'change', title: 'Assigning household tasks', text: 'With two or more people, choose Everyone separately (each person does their own) or Anyone can complete (one check does it for all). Anyone can complete shows in each person\'s own list.' },
@@ -49,7 +56,6 @@ export const RELEASES = [
       'Notifications say what was done and by whom, and tapping one opens that item. Household notifications no longer fall back to a vague "open the app to see".',
       'Setting your first reminder turns on reminders with the app closed right away, instead of on the next app open.',
       'When someone completes a household task you follow, you get one notification instead of two.',
-      'The weather line lines up: the place on the left (shortened if needed), high and low in the middle, rain on the right.',
       'Viewing someone else\'s day shows just their name in the bar, without the username.',
     ] },
   { version: '2.0.0', date: '2026-12-09',
@@ -66,7 +72,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Someone else\'s day', text: 'Viewing another person\'s day shows a slim bar with their name and Back to mine. Your own account is at the top of the avatar menu: tap it to go back too.' },
       { kind: 'change', title: 'Household tab swipes', text: 'Swipe left to check off (all the way: Nudge). Swipe right to edit (all the way: View details). Watch and Hide are gone from the press-and-hold menu: follow items from their details, and hidden items show again.' },
       { kind: 'change', title: 'Follow household habits', text: 'Household habits can be followed from their details too. Items you watched before are now followed.' },
-      { kind: 'change', title: 'Weather on top', text: 'On Today, the weather sits above the Mine and Household tabs.' },
     ],
     fixes: [
       'Household notifications that showed only "Household update" now show their text; one that can\'t be read still says what kind it is and opens Notification history.',
@@ -259,7 +264,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Your own sets × reps records', tour: true, text: 'In Settings › Workouts, switch the 1-rep max on or off and add any sets × reps best you like, such as 3×8 or 4×6. Your existing picks and records carry over.', snip: 'strengthOwn' },
       { kind: 'feature', title: 'A Bible reading example', text: 'The example habit is now “Read Bible” and offers a Bible reading plan when you add the examples. Habits named like Scripture or “Time in the Word” offer a plan too.', snip: 'biblePlan' },
       { kind: 'feature', title: 'Several habits per workout', text: 'Check off a habit now takes lines: each line links one habit to the kinds of workout that check it (strength, bodyweight, cardio). Your current link is line 1; use Add line for more.', snip: 'habitLines' },
-      { kind: 'change', title: 'Weather on Today is a choice', text: 'Settings › General has a Weather on Today switch. When it is off, no weather is shown or fetched and your location is never asked for. Turning it on asks whether to use your location or a city. Your current profiles keep weather on; new ones start with it off.', snip: 'weatherSwitch' },
     ],
     fixes: [] },
   // 1.28.2 removes Tooz the bear from the app (user, 2026-12-02); 1.28.1 undid 1.28.0. 1.28.1 is silent; 1.28.2 lists the change as a fix.
@@ -294,7 +298,6 @@ export const RELEASES = [
   { version: '1.25.1', date: '2026-12-01',
     items: [],
     fixes: [
-      'Weather for your current location works again when the main weather service is overloaded: in the US the app now falls back to the National Weather Service.',
       'Tapping a habit on a future day now says that habits can only be completed on the day (or later), instead of doing nothing.',
       'The Bible plan button now reads “Show me the next day’s readings”, since you can keep reading ahead.',
     ] },
@@ -327,7 +330,7 @@ export const RELEASES = [
     fixes: [] },
   { version: '1.23.0', date: '2026-11-30',
     items: [
-      { kind: 'look', title: 'Settings in categories', text: 'Settings is now a short list: General, Today & tasks, Reminders, Weather, Workouts and more. Tap one to open its page. A small ⓘ next to the less obvious settings explains them.', snip: 'setCats' },
+      { kind: 'look', title: 'Settings in categories', text: 'Settings is now a short list: General, Today & tasks, Reminders, Workouts and more. Tap one to open its page. A small ⓘ next to the less obvious settings explains them.', snip: 'setCats' },
       { kind: 'feature', title: 'Your friends, and deleting an account', text: 'If you run the server: Settings › Account & sync lists the friends you invited, when they last synced and how much space they use. You can delete an account; their data stays on their own phone, and their app tells them once.', snip: 'friendList' },
       { kind: 'feature', title: 'Use your own server', text: 'Settings › Advanced › Use your own server walks you through moving to a free server of your own: back up, copy a ready-made prompt for an AI assistant that guides you, connect, create your account and import.', snip: 'ownServer' },
       { kind: 'change', title: 'A clearer first screen', text: 'The first screen leads with Sign in. Using the app without an account is still fine, but it comes after a short warning, and now and then the app offers to back up or sign in.', snip: 'firstScreen' },
@@ -412,6 +415,9 @@ export const SNIPS = {
   thanks: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Sam did Feed the dogs for you'), h('span.muted.small', 'Thank you!   You’re the best   Lifesaver!')),
     h('div.snip-in.d2.card', h('b', 'You: Thank you!'), h('span.muted.small', 'Sent to Sam'))),
+  thankMenu: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', '✓ Feed the dogs'), h('span.muted.small', 'Done by Sam')),
+    h('div.snip-in.d2.card', h('b', 'Send a thank you'), h('span.muted.small', 'Thank you!   You’re the best   Lifesaver!'))),
   notifHistory: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Notifications'), h('span.muted.small.hist-line', h('span', 'Sam assigned you · Feed the dogs'), h('span', 'Dec 9, 7:12 PM')), h('span.muted.small.hist-line', h('span', 'Take out trash'), h('span', 'Dec 9, 6:40 PM')))),
   hhNudgePick: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
@@ -453,7 +459,7 @@ export const SNIPS = {
   iconTwist: () => h('div.snip.snip-icontw', { 'aria-hidden': 'true' },
     h('div.snip-frame', h('span.snip-emoji', '🦊'), h('span.snip-twofinger.a'), h('span.snip-twofinger.b'))),
   setCats: () => h('div.snip.snip-cats', { 'aria-hidden': 'true' },
-    h('div.card.set-cat-list', [['Reminders', 'bell'], ['Weather', 'cloud'], ['Workouts', 'dumbbell']].map(([t, ic], i) => h(`div.set-cat.snip-cat${i === 0 ? '.on' : ''}`, h('span.set-cat-ic', icon(ic, { size: 18 })), h('span.set-text', h('span.set-label', t)), icon('chevronRight', { size: 18 }))))),
+    h('div.card.set-cat-list', [['Reminders', 'bell'], ['Workouts', 'dumbbell'], ['Journal & sleep', 'book']].map(([t, ic], i) => h(`div.set-cat.snip-cat${i === 0 ? '.on' : ''}`, h('span.set-cat-ic', icon(ic, { size: 18 })), h('span.set-text', h('span.set-label', t)), icon('chevronRight', { size: 18 }))))),
   acctRows: () => h('div.snip.snip-acct', { 'aria-hidden': 'true' },
     h('div.card', [['Ways to sign in', 'Password · Face ID · Google'], ['Signed-in devices', 'This device and 2 others']].map(([t, d], i) => h(`div.set-row.acct-nav.snip-acctrow${i === 0 ? '.on' : ''}`, h('span.set-text', h('span.set-label', t), h('span.set-desc', d)), icon('chevronRight', { size: 18 }))))),
   friendList: () => h('div.snip.snip-friends', { 'aria-hidden': 'true' },
@@ -498,12 +504,8 @@ export const SNIPS = {
       h('div.inline-form', h('span.input', '3'), h('span.rec-x', '×'), h('span.input', '8'), h('span.btn.secondary.snip-box-on', icon('plus', { size: 16 }), 'Add')))),
   habitLines: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
     h('div.card', [['Exercise', 'Strength, Cardio'], ['Move', 'All workouts']].map(([a, b], i) => h('div.wh-line', h('div.wh-line-head', h('span.set-label', `Line ${i + 1}`)), h('div.wh-line-body', h('span.input', a), h(`span.input${i === 1 ? '.snip-box-on' : ''}`, b)))))),
-  weatherSwitch: () => h('div.snip.snip-records', { 'aria-hidden': 'true' },
-    h('div.card', h('div.set-row', h('span.set-label', 'Weather on Today'), h('span.switch.snip-box-on', { 'aria-checked': 'true' }, h('span.knob'))),
-      h('div.set-pick', { 'aria-checked': 'true' }, h('span.set-box.radio', icon('check', { size: 16 })), h('span.set-label', 'My location')),
-      h('div.set-pick', { 'aria-checked': 'false' }, h('span.set-box.radio'), h('span.set-label', 'Pick a city')))),
   firstSetup: () => h('div.snip.snip-first', { 'aria-hidden': 'true' },
-    h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Weather'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
+    h('span.btn.secondary.block', 'Habit reminders'), h('span.btn.secondary.block', 'Workouts'), h('span.btn.secondary.block', 'Week start'), h('span.btn.secondary.block', 'Appearance')),
   statsTab: () => h('div.snip.snip-stats', { 'aria-hidden': 'true' },
     h('div.snip-seg', ['Overview', 'Habits', 'Workouts', 'Journal'].map((t, i) => h(`span${i === 0 ? '.on' : ''}`, t))),
     h('div.snip-tiles', h('div.snip-tile.grow', h('b', '82%'), h('small', 'Habits')), h('div.snip-tile', h('b', '12'), h('small', 'Workouts')), h('div.snip-tile', h('b', '21/30'), h('small', 'Journal')))),

@@ -68,7 +68,7 @@ const URL = 'http://127.0.0.1:8080/';
       return { ctx, p };
     };
     const { ctx, p } = await mk();
-    for (const step of ['reminders', 'workouts', 'weather', 'week', 'look']) {
+    for (const step of ['reminders', 'workouts', 'week', 'look']) {
       assert(await p.getAttribute('.ob-firstrun', 'data-step') === step, 'D0 step ' + step);
       assert(await p.locator('.ob-firstrun [aria-checked="true"]').count() === 0, `D1 nothing is selected on the ${step} step`);
       assert(/preferences/i.test(await p.textContent('.ob-firstrun .fr-intro')), `D2 the ${step} step says these are your preferences`);

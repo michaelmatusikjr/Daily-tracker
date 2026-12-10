@@ -29,8 +29,6 @@ js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/bar
 # Journal, sleep, stats
 js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66
 js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t20 t21 t31 t34 t51 t66 t69 t115
-# Weather
-js/weather.js js/weatherUi.js: t32 t33 t35 t115
 # Views
 js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115

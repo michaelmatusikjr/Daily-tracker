@@ -11,7 +11,6 @@ import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
 import { openQuickAdd } from '../forms.js';
 import { attachMenu, habitMenu, taskMenu, showMenu, journalMenu } from '../itemMenu.js';
 import { openJournalForm, entryBody } from '../journalForm.js';
-import { weatherSlot } from '../weatherUi.js';
 import { habitIcon } from '../habitIcon.js';
 import { planStatus, behindText, planOn } from '../bibleLogic.js';
 import { planById } from '../biblePlans.js';
@@ -243,8 +242,6 @@ export function renderToday() {
   applyCal();
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
   // Households (stage 4a): `Mine | Household`, only while the account is in a household. The Household tab is its own page.
-  // The weather sits above the tabs and shows on both (#171.12).
-  root.append(weatherSlot(k));
   const sw = tabSwitch();
   if (sw) root.append(h('div.hh-switch-wrap', sw));
   if (currentTab() === 'household') {

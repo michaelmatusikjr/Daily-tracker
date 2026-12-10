@@ -2,7 +2,6 @@ import { appHeader } from '../header.js';
 import { h, segmented, toast, confirmDialog, iconBtn, choose, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, mutateProfileData, finalTarget } from '../store.js';
-import { pruneWeatherCache } from '../weather.js';
 import { ctx } from '../ctx.js';
 import { ACCENTS } from '../theme.js';
 import { todayKey } from '../dates.js';
@@ -12,8 +11,7 @@ import { showOnboarding } from '../onboarding.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
-import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineTypes, setWeatherUnits, setWeatherOn } from '../actions.js';
-import { askWeatherPlace } from '../weatherUi.js';
+import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineTypes } from '../actions.js';
 import { strengthSpecs, MAX_SETS, MAX_REPS, linkable, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
 import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES } from '../store.js';
 import { habitText } from '../habitIcon.js';
@@ -89,7 +87,6 @@ const CATS = [
   { id: 'general', title: 'General', sub: 'Theme, units, install', ic: 'sun' },
   { id: 'today', title: 'Today & tasks', sub: 'Defaults, swipes, categories', ic: 'check' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
-  { id: 'weather', title: 'Weather', sub: 'Temperature unit', ic: 'cloud', when: (st) => st.settings.weather.on },
   { id: 'workouts', title: 'Workouts', sub: 'Units, linked habit', ic: 'dumbbell' },
   { id: 'journal', title: 'Journal & sleep', sub: 'Sleep tracking, reminders', ic: 'book' },
 ];
@@ -126,10 +123,10 @@ export function renderSettings(arg = null) {
     return root;
   }
   const nodes = sub === 'all' ? [
-    ...secAccount(true), ...secGeneral(), ...secWeather(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
+    ...secAccount(true), ...secGeneral(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
   ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(true), importFile })]
     : sub === 'account/signin' ? [accountSignInPage()] : sub === 'account/devices' ? [accountDevicesPage()]
-    : { general: secGeneral, today: secToday, reminders: secReminders, weather: secWeather, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
+    : { general: secGeneral, today: secToday, reminders: secReminders, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
   root.append(...nodes.filter(Boolean));
   return root;
 }
@@ -150,13 +147,6 @@ function settingsHome() {
     h('div.card.set-cat-list', CATS_2.map(cat)),
     h('div.card.set-cat-list', cat(CAT_ADV)),
     h('p.set-version', `Daily Tracker ${APP_VERSION}`, !isStandalone() ? [' · ', h('button.link-btn', { type: 'button', onclick: () => ctx.go('settings/general') }, 'Install the app')] : null));
-}
-
-/** The Weather on Today switch (#107): on asks where first (nothing changes until a choice is made), off just turns it off. */
-function weatherToggle(on) {
-  const t = toggle(on, 'Weather on Today', (next) => (next ? askWeatherPlace() : setWeatherOn(false)));
-  t.id = 'set-weather-on';
-  return t;
 }
 
 function secGeneral() {
@@ -190,8 +180,6 @@ function secGeneral() {
     group('Preferences',
       row('Week starts on', null, segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], set.weekStart, (v) => setSetting('weekStart', v), { label: 'Week starts on', small: true })),
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
-    group('Weather',
-      row('Weather on Today', set.weather.on ? 'Shows the forecast under the week strip. Weather settings are in the Weather page.' : 'Show the forecast under the week strip. You choose where first: your location or a city.', weatherToggle(set.weather.on))),
     group('App', installCtl),
     group('What’s new',
       h('p.set-desc.pad', 'What changed in each version of Daily Tracker.'),
@@ -245,14 +233,6 @@ function secToday() {
         },
       }, catInput, h('button.btn.secondary', { type: 'submit' }, icon('plus', { size: 16 }), 'Add'))),
   ];
-}
-
-function secWeather() {
-  const set = getState().settings;
-  if (!set.weather.on) return []; // the weather settings are only here while weather is on (Settings › General)
-  return [group('Weather',
-    row('Temperature', null, segmented([{ value: 'F', label: '°F' }, { value: 'C', label: '°C' }], set.weather.units, (v) => setWeatherUnits(v), { label: 'Temperature unit', small: true })),
-    h('p.set-desc.pad', 'Approximate location is sent to the weather service (about 1 km for the forecast, about 100 m to look up the city name). Change the location from the pin on Today’s weather line.'))];
 }
 
 /** A multi-select row: a checkbox on the left, label + optional description (#83, #84). */
@@ -721,6 +701,5 @@ async function resetAll() {
   deleteProfileFiles(pid); // its photos go too
   ctx.setDate(todayKey());
   toast('Your data was reset');
-  pruneWeatherCache();
   afterDataRemoved(); // turns closed-app reminders off when nothing needs them any more
 }

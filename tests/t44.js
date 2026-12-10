@@ -11,7 +11,6 @@ const errs = [];
 await (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-  for (const re of [/open-meteo\.com/, /weather\.gov/, /nominatim/, /bigdatacloud/, /zippopotam/]) await ctx.route(re, (r) => r.abort());
   await ctx.addInitScript(() => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
@@ -51,7 +50,6 @@ await (async () => {
   // ===== 1.15.1 QA fixes: scroll restore only for the user's own re-render; focus by identity =====
   {
     const c2 = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-    for (const re of [/open-meteo\.com/, /weather\.gov/, /nominatim/, /bigdatacloud/, /zippopotam/]) await c2.route(re, (r) => r.abort());
     await c2.addInitScript(() => {
       window.__scrolls = 0;
       const orig = window.scrollTo.bind(window);

@@ -20,6 +20,7 @@ import {
   updateProfileRemote, removeProfileLocal, reIdProfile, migrate, normalize, defaultState, defaultSettings,
   readPreMigration, clearPreMigration, migrateExercise, normalizers, normWorkoutLines, normSleepEntry, normNlogEntry, NLOG_ID_RE, normBibleDay, RUN_RE, hashStr, hashOf, uid, ensureStored, readProfileState, mutateProfileData,
   switchProfile, setRetired, getRetired,
+  RETIRED_SETTINGS,
 } from './store.js';
 import * as CB from './combine.js';
 import { PLAN_DAYS } from './bibleLogic.js';
@@ -852,7 +853,6 @@ function preMigHashes(pid) {
   if (!b) return null;
   const m = new Map();
   if (isObj(b.workoutHabit)) m.set(`${pid}/set/workoutHabit`, hashOf(b.workoutHabit));
-  if (isObj(b.weather)) m.set(`${pid}/set/weather`, hashOf(b.weather)); // schema 14 adds `on`
   if (isObj(b.workoutRecords)) m.set(`${pid}/set/workoutRecords`, hashOf(b.workoutRecords)); // schema 15 drops marathons
   // Schema 16 adds `implement` (bodyweight type → strength): each exercise's hash before, and the hash the migration alone makes of it (`exMigrated`).
   // A change counts as the migration only when the record is exactly that; a real edit made right after the upgrade is not hidden by it.
@@ -1079,6 +1079,7 @@ async function decryptAll(my, token, keys, records, full) {
     if (rec.k.startsWith('acct/')) continue; // a later version's account record: not for this app
     let p = parseKey(rec.k);
     if (!p) { console.warn('Sync: skipped a record with an unknown key'); skipped++; continue; }
+    if (p.kind === 'set' && RETIRED_SETTINGS.has(p.id)) continue; // a removed setting (an older device may still write it): ignored, not "skipped"
     const val = validateValue(p, rec.v === undefined ? null : rec.v, rec.sv);
     if (!val.ok) { console.warn('Sync: skipped a record that failed validation', p.kind); skipped++; continue; }
     let k = rec.k;

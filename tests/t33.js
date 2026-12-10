@@ -1,46 +1,26 @@
-// v1.12.1: Settings Defaults layout, habit reminder removed, weather ZIP + forced refresh + pull-to-refresh, 3-item weather line.
+// v1.12.1: Settings Defaults layout, habit reminder removed, retired weather settings/caches are dropped on load.
 const { chromium } = require('playwright');
 const APP = 'http://127.0.0.1:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 const errs = [];
 const NOW = new Date(2026, 10, 18, 10, 0);
 const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const DAYS = Array.from({ length: 8 }, (_, i) => dkey(new Date(Date.now() + i * 86400000))); // the forecast starts today (the app uses the real clock here)
-const CORS = { 'access-control-allow-origin': '*' };
 const habit = (id, name, o = {}) => ({ id, name, emoji: '✅', color: '#6366f1', schedule: { type: 'daily', days: [] }, goal: { type: 'check', target: 1, unit: '' }, reminder: null, target: null, archived: false, order: 1, createdAt: '2026-11-01', ...o });
 const base = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: true, ...(o.settings || {}) }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o, ...(o.settings ? { settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: true, ...o.settings } } : {}) });
-const forecastJson = () => ({ timezone: 'America/Chicago', daily: { time: DAYS, temperature_2m_max: DAYS.map(() => 22.2), temperature_2m_min: DAYS.map(() => 10.6), precipitation_probability_max: DAYS.map(() => 10), weather_code: DAYS.map(() => 0) } });
-
-async function open(browser, { data = base(), geo = true, zip = 'ok', width = 390 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: 'block', hasTouch: true, ...(geo ? { geolocation: { latitude: 33.19721, longitude: -96.61543 }, permissions: ['geolocation', 'notifications'] } : {}) });
-  const net = { forecast: [], zip: [], reverse: [], search: [] };
-  await ctx.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => { net.forecast.push(r.request().url()); r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(forecastJson()) }); });
-  await ctx.route(/geocoding-api\.open-meteo\.com/, (r) => { net.search.push(r.request().url()); r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{}' }); });
-  await ctx.route(/api\.bigdatacloud\.net/, (r) => r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ city: 'Celina' }) }));
-  await ctx.route(/nominatim\.openstreetmap\.org/, (r) => {
-    const u = r.request().url();
-    if (/\/search\?/.test(u)) { net.osmZip = (net.osmZip || []).concat(u); return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: /postalcode=75072/.test(u) ? JSON.stringify([{ lat: '33.1675', lon: '-96.7266', display_name: '75072, McKinney, Collin County, Texas, United States', address: { city: 'McKinney', state: 'Texas' } }]) : '[]' }); }
-    net.reverse.push(u); r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ address: { city: 'McKinney', suburb: 'Downtown' } }) });
-  });
-  await ctx.route(/api\.zippopotam\.us/, (r) => {
-    net.zip.push(r.request().url());
-    if (r.request().url().endsWith('/75070')) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ 'post code': '75070', country: 'United States', places: [{ 'place name': 'McKinney', longitude: '-96.6', latitude: '33.2', state: 'Texas', 'state abbreviation': 'TX' }] }) });
-    return r.fulfill({ status: 404, headers: CORS, contentType: 'application/json', body: '{}' });
-  });
-  await ctx.addInitScript((d) => {
+async function open(browser, { data = base(), width = 390, init = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: 'block', hasTouch: true, permissions: ['notifications'] });
+  await ctx.addInitScript(([d, x]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    window.__geo = 0;
-    const g = navigator.geolocation, orig = g.getCurrentPosition.bind(g);
-    g.getCurrentPosition = (ok, err, opts) => { window.__geo++; window.__geoOpts = opts; return orig(ok, err, opts); };
-  }, JSON.stringify(data));
+    if (x) for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v);
+  }, [JSON.stringify(data), init]);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
   await p.goto(APP); await p.waitForTimeout(900);
-  return { ctx, p, net };
+  return { ctx, p };
 }
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(350));
 const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
@@ -110,58 +90,15 @@ const touch = async (cdp, type, x, y) => cdp.send('Input.dispatchTouchEvent', { 
     await ctx.close();
   }
 
-  // ===== 3a. ZIP search =====
+  // ===== 3. Retired weather data is dropped on load (2.2.0) =====
   {
-    const { ctx, p, net } = await open(browser);
-    await p.evaluate(async () => { const W = await import('./js/weatherUi.js'); W.openAddLocation(); });
-    await p.waitForTimeout(300);
-    assert(await p.getAttribute('.sheet input', 'placeholder') === 'City or ZIP code', 'C1 placeholder');
-    await p.fill('.sheet input', '75070'); await p.press('.sheet input', 'Enter'); await p.waitForTimeout(600);
-    const t = await p.textContent('.wx-results');
-    assert(net.zip.length === 1 && net.zip[0].endsWith('/us/75070') && net.search.length === 0, 'C2 ZIP uses zippopotam only');
-    assert(t.includes('McKinney') && t.includes('TX, US 75070'), 'C3 result shows McKinney: ' + t);
-    await p.fill('.sheet input', '00000'); await p.press('.sheet input', 'Enter'); await p.waitForTimeout(600);
-    assert(await p.textContent('.wx-note') === 'No matches. Check the spelling or ZIP code.' && net.search.length === 0, 'C4 404 everywhere → no-match note');
-    await p.fill('.sheet input', '75072'); await p.press('.sheet input', 'Enter'); await p.waitForTimeout(800);
-    const t2 = await p.textContent('.wx-results');
-    assert(net.zip.at(-1).endsWith('/us/75072') && (net.osmZip || []).some((u) => /postalcode=75072/.test(u)) && t2.includes('McKinney') && t2.includes('75072'), 'C5 ZIP missing from zippopotam (75072) → OpenStreetMap finds McKinney: ' + t2);
-    await ctx.close();
-  }
-
-  // ===== 3b. Forced refresh, 3-decimal name lookup =====
-  {
-    const { ctx, p, net } = await open(browser);
-    const f0 = net.forecast.length, g0 = await p.evaluate(() => window.__geo), r0 = net.reverse.length;
-    assert(f0 >= 1 && g0 >= 1 && r0 >= 1, `D0 startup fetched (forecast ${f0}, geo ${g0}, reverse ${r0})`);
-    assert(/lat=33\.197&lon=-96\.615/.test(net.reverse[0]), 'D1 reverse geocode uses 3 decimals: ' + net.reverse[0]);
-    assert(/latitude=33\.2&longitude=-96\.62/.test(net.forecast[0]), 'D2 forecast keeps 2 decimals: ' + net.forecast[0]);
-    await p.evaluate(async () => { const W = await import('./js/weather.js'); const S = await import('./js/store.js'); await Promise.all([W.refreshWeather(S.getState().settings.weather), W.refreshWeather(S.getState().settings.weather)]); });
-    const opts = await p.evaluate(() => window.__geoOpts);
-    assert(await p.evaluate(() => window.__geo) === g0 + 1, 'D3 forced refresh re-reads the position once (no stacking)');
-    assert(opts && opts.maximumAge === 0 && opts.enableHighAccuracy === true, 'D4 fresh high-accuracy position: ' + JSON.stringify(opts));
-    assert(net.forecast.length === f0 + 1, 'D5 forced refresh refetches despite fresh cache');
-    assert(net.reverse.length === r0, 'D6 same 3-decimal key → name not looked up again');
-    assert(/McKinney/.test(await p.textContent('.wx-pill')), 'D7 pill shows city');
-    await ctx.close();
-  }
-
-  // ===== 4. weather line =====
-  {
-    const { ctx, p, net } = await open(browser);
+    const data = base({ settings: { weather: { on: true, units: 'F', selected: 'a1', locations: [{ id: 'a1', name: 'Springfield', lat: 39.78, lon: -89.65 }] } } });
+    const { ctx, p } = await open(browser, { data, init: { 'dailyTracker:weatherCache': '{"x":1}', 'dailyTracker:weatherPos': '{"lat":1,"lon":2}' } });
     await p.waitForTimeout(500);
-    // weather line
-    const b = await p.evaluate(() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect(); const L = r('.weather-line'); const P = r('.wx-pill'), T = r('.wx-temps'), O = r('.wx-pop'); return { L, P, T, O, txt: document.querySelector('.wx-temps')?.textContent, pop: document.querySelector('.wx-pop')?.textContent }; });
-    assert(b.P && b.T && b.O && b.P.right <= b.T.left && b.T.right <= b.O.left, 'F1 pill | temps | pop in order, no overlap');
-    const cx = (r) => (r.left + r.right) / 2;
-    void cx;
-    assert(Math.abs(b.P.left - b.L.left) < 2, 'F2a pill at the left edge (v1.13.6)');
-    const g3 = b.L.right - b.O.right; // 2.1.0 (#172.8): pill left, hi/lo centred, rain chance flush with the right edge (t115 checks the rest)
-    assert(Math.abs(g3) < 2 && Math.abs((b.T.left + b.T.right) / 2 - (b.L.left + b.L.right) / 2) < 2, `F2b temps centred and rain chance flush right: ${g3.toFixed(1)}`);
-    assert(/72° \/ 51°/.test(b.txt) && /10%/.test(b.pop) && b.P.height < 40, `F3 contents: ${b.txt} / ${b.pop}`);
-    assert(!/null|undefined/.test(await p.textContent('.weather-slot')), 'F5 no stray null/undefined text in the slot');
-    const mid = (b.T.left + b.T.right) / 2, lmid = (b.L.left + b.L.right) / 2;
-    assert(Math.abs(mid - lmid) < 60, 'F4 temps roughly centred');
-    await p.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/today.png' : '/tmp/t33-today.png' });
+    const r = await p.evaluate(async () => ({ st: (await import('./js/store.js')).getState().settings.weather, cache: localStorage.getItem('dailyTracker:weatherCache'), pos: localStorage.getItem('dailyTracker:weatherPos') }));
+    assert(r.st === undefined, 'C1 settings.weather is undefined after load: ' + JSON.stringify(r.st));
+    assert(r.cache === null && r.pos === null, 'C2 weatherCache / weatherPos removed from localStorage: ' + JSON.stringify([r.cache, r.pos]));
+    assert(await p.locator('.weather-line, .weather-slot').count() === 0, 'C3 no weather line on Today');
     await ctx.close();
   }
 

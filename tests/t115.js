@@ -1,6 +1,5 @@
 const __ROOT = require('path').resolve(__dirname, '..');
-// Release 2.1.0, UI batch part B (BACKLOG #172 items 8, 10, 11, 12, 13). Miniflare Worker on port 8852 (items 10 and 11 need a household).
-// 8  weather line: location left (ellipsis, never over the hi/lo), hi/lo centred, rain chance flush with the rows' right edge (320 and 390 px).
+// Release 2.1.0, UI batch part B (BACKLOG #172 items 10, 11, 12, 13; item 8, the weather line, was removed in 2.2.0). Miniflare Worker on port 8852 (items 10 and 11 need a household).
 // 10 avatar menu: the account row above HOUSEHOLD is the tappable one for your own view (carries the check); no own line under the heading.
 // 11 Household tab rows look like Mine rows (type bar, check button on the right, same swipe layer); swipe actions unchanged.
 // 12 habit detail: no "tap to toggle today" control; the month calendar leads and tapping a day still completes it.
@@ -26,21 +25,15 @@ const habitData = (name) => ({ name, color: '#6366f1', icon: '', goal: { type: '
 const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
 const shotDir = process.env.SHOT_DIR || null;
 
-const days = Array.from({ length: 8 }, (_, i) => keyOf(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + i)));
-const cache = { '39.78,-89.65': { fetchedAt: Date.now(), tz: 'America/Chicago', days: Object.fromEntries(days.map((k) => [k, { hi: 22.2, lo: 10.6, pop: 20, code: 2 }])) } };
-const wxSettings = (name) => ({ onboarded: true, theme: 'light', weekStart: 1, timeFormat: '24', weather: { on: true, units: 'F', selected: 'a1', locations: [{ id: 'a1', name, lat: 39.78, lon: -89.65 }] } });
 
 async function openPlain(browser, d, { width = 390, height = 844, hash = '' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1 });
-  for (const re of [/open-meteo\.com/, /weather\.gov/, /nominatim/, /bigdatacloud/, /zippopotam/]) await ctx.route(re, (r) => r.abort());
-  await ctx.addInitScript(([dd, c]) => {
+  await ctx.addInitScript((dd) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', dd);
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:weatherCache', JSON.stringify(c));
-    localStorage.setItem('dailyTracker:weatherPos', JSON.stringify({ lat: 39.78, lon: -89.65, name: 'x', at: Date.now() }));
-  }, [JSON.stringify(d), cache]);
+  }, JSON.stringify(d));
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
@@ -104,30 +97,6 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
   const db = await mf.getD1Database('DB');
   for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
   const browser = await chromium.launch();
-
-  // ===== 8: the weather line =====
-  const LONG = 'Springfield, a very long location name that cannot fit';
-  for (const [width, label] of [[390, '390'], [320, '320']]) {
-    const { ctx, p } = await openPlain(browser, data({ settings: wxSettings(LONG), tasks: [task('t1', 'Water plants')], habits: [habit('h1', 'Stretch')] }), { width });
-    assert(await waitFor(async () => (await p.locator('.weather-line .wx-temps').count()) === 1 && /°/.test(await text(p, '.wx-temps'))), `W1 (${label}) the weather line shows hi/lo`);
-    const pill = await box(p, '.wx-pill'), temps = await box(p, '.wx-temps'), pop = await box(p, '.wx-pop'), line = await box(p, '.weather-line'), row = await box(p, 'li.task, li.habit-row');
-    assert(pill.r <= temps.l + 0.5, `W2 (${label}) a long location ends before the hi/lo (pill right ${pill.r.toFixed(1)} <= temps left ${temps.l.toFixed(1)})`);
-    assert(await p.locator('.wx-pill .wx-name').evaluate((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis'), `W3 (${label}) the long name is cut with an ellipsis`);
-    const mid = (temps.l + temps.r) / 2, lineMid = (line.l + line.r) / 2;
-    assert(Math.abs(mid - lineMid) <= 1.5, `W4 (${label}) hi/lo is centred (${mid.toFixed(1)} vs ${lineMid.toFixed(1)})`);
-    assert(Math.abs(pop.r - row.r) <= 1, `W5 (${label}) the rain chance's right edge lines up with the rows below (${pop.r.toFixed(1)} vs ${row.r.toFixed(1)})`);
-    assert(temps.r <= pop.l + 0.5, `W6 (${label}) hi/lo does not touch the rain chance`);
-    await shot(p, 'weather-' + width);
-    await ctx.close();
-  }
-  {
-    const { ctx, p } = await openPlain(browser, data({ settings: wxSettings('Springfield'), tasks: [task('t1', 'Water plants')] }), { width: 390 });
-    await waitFor(async () => (await p.locator('.weather-line .wx-pop').count()) === 1);
-    const pill = await box(p, '.wx-pill'), line = await box(p, '.weather-line');
-    assert(Math.abs(pill.l - line.l) <= 1 && (await p.locator('.wx-pill .wx-name').evaluate((e) => e.scrollWidth <= e.clientWidth)), 'W7 a short location sits flush left, not cut');
-    await shot(p, 'weather-short');
-    await ctx.close();
-  }
 
   // ===== 13: no Habits tab; Stats › Habits =====
   {

@@ -7,9 +7,6 @@ import { icon } from './icons.js';
 import { getState, update } from './store.js';
 import { ACCENTS } from './theme.js';
 import { QUICK_STRENGTH, strengthSpec, recordPrefs } from './workouts.js';
-import { setWeatherOn } from './actions.js';
-import { openAddLocation } from './weatherUi.js';
-import { refreshWeather, resetRetries } from './weather.js';
 import { ensureReminderPermission } from './reminders.js';
 
 const KEY = 'dailyTracker:firstRunTest';
@@ -69,23 +66,6 @@ export function openFirstRunSetup({ onDone = null } = {}) {
           h('div.fr-row', h('span.set-label', 'Distance'), segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], picked.has('du') ? s.distanceUnit : null, (v) => pick('du', 'distanceUnit', v), { label: 'Distance unit', small: true })),
           h('span.set-label', 'Strength bests to track'), box,
           h('p.set-desc', 'Want 3×8 or 4×6? Add your own sets × reps in Settings › Workouts.')];
-      } },
-    { id: 'weather', title: 'Weather on Today', text: 'Show the forecast under the week strip? You can change this any time in Settings.',
-      body: () => {
-        const box = h('div.set-checks');
-        const draw = () => {
-          const w = st0().weather;
-          const city = w.locations.find((l) => l.id === w.selected);
-          const mode = !picked.has('weather') ? null : !w.on ? 'off' : city ? 'city' : 'current';
-          const wpick = (id, label, desc, onclick) => h('button.set-pick', { type: 'button', role: 'radio', 'aria-checked': String(mode === id), dataset: { weather: id }, onclick },
-            h('span.set-box.radio', { 'aria-hidden': 'true' }, mode === id ? icon('check', { size: 16 }) : null), h('span.set-text', h('span.set-label', label), desc ? h('span.set-desc', desc) : null));
-          box.replaceChildren(
-            wpick('off', 'No weather', null, () => { picked.add('weather'); setWeatherOn(false); draw(); }),
-            wpick('current', 'My location', 'Your device asks permission first.', () => { picked.add('weather'); setWeatherOn(true, 'current'); resetRetries(); refreshWeather(st0().weather); draw(); }),
-            wpick('city', city ? `A city: ${city.name}` : 'Pick a city', 'Search for a city or ZIP code.', () => { openAddLocation({ onPick: () => { picked.add('weather'); setWeatherOn(true); draw(); } }); }));
-        };
-        draw();
-        return [box, h('p.set-desc', 'Rather not share your location? Pick a city instead; the forecast works the same.')];
       } },
     { id: 'week', title: 'Week start', text: 'Which day your weeks begin on (calendars, weekly habits and stats).',
       body: () => [segmented([{ value: 0, label: 'Sunday' }, { value: 1, label: 'Monday' }], picked.has('week') ? st0().weekStart : null, (v) => pick('week', 'weekStart', v), { label: 'Week starts on' })] },

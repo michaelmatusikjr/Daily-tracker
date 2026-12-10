@@ -59,7 +59,6 @@ await (async () => {
   await place('Add profile: name', imp('profiles.js', 'm.openProfileEditor(null);'), '.sheet input[type=text]');
   await place('Create account (invite): username', imp('account.js', 'm.openCreateWithInvite({ code: "ABCD-EFGH", onDone() {}, onCancel() {} });'), '.sheet input[autocomplete="username"], .sheet input[type=text]');
   await place('Create account (invite): password', imp('account.js', 'm.openCreateWithInvite({ code: "ABCD-EFGH", onDone() {}, onCancel() {} });'), '.sheet input[type=password]');
-  await place('Add weather location', imp('weatherUi.js', 'm.openAddLocation();'), '.sheet input');
   await place('Settings: new category (page)', '0', 'input[aria-label="New category name"]', { hash: '#settings/all' });
   await place('Settings: push server URL (page)', 'document.querySelector("details.push-advanced").open = true', 'details.push-advanced input', { hash: '#settings/all' });
   await place('Journal tab: search (header)', '0', '.journal-search', { hash: '#journal', d: { ...data, journal: { '2026-11-17': { mood: 3, note: 'hello', updatedAt: 1 } } } });

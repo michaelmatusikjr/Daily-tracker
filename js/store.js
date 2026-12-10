@@ -5,7 +5,7 @@ import { PLANS } from './biblePlans.js';
 import { expandLegacyTicks, PLAN_DAYS } from './bibleLogic.js';
 import { DEFAULT_RECORD_PREFS, recordPrefs, IMPLEMENT_IDS } from './workouts.js';
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 export const SCHEMA_VERSION = 24;
 /** The workout types that can check off the linked habit (#89); all of them = "any workout". */
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
@@ -103,8 +103,6 @@ export function defaultSettings() {
     // Default reminders for new tasks: Anytime tasks remind at anytimeReminderTime on their day;
     // timed tasks remind at the time of the event. Never changes existing tasks.
     taskDefaults: { on: true, anytimeReminderTime: '06:00' },
-    // Weather line on Today: units, which location is shown ('current' or a saved location's id) and saved cities.
-    weather: defaultWeather(),
     // Row swipe actions on Today and Habits: swiping partway shows `inner` and `outer`; swiping all the way runs `outer`.
     swipe: defaultSwipe(),
   };
@@ -138,10 +136,13 @@ export function normSwipe(v) {
   return def;
 }
 
-/** `on`: the weather line on Today (#107). New profiles start with it off; profiles from before 1.29.0 keep it on (migration 13). */
-export function defaultWeather() {
-  return { on: false, units: 'F', selected: 'current', locations: [] };
-}
+/**
+ * Settings that were removed from the app (2.2.0: the Today forecast line and its settings). normalize() drops them from stored data,
+ * backups and synced records; js/sync.js ignores their records (an older device may still write one) and never uploads them.
+ */
+export const RETIRED_SETTINGS = new Set(['weather']);
+/** Device-only keys of removed features, cleared once at load (2.2.0: the forecast cache and the last known position). */
+const RETIRED_KEYS = ['dailyTracker:weatherCache', 'dailyTracker:weatherPos'];
 
 export function defaultState() {
   return {
@@ -179,7 +180,7 @@ const migrations = {
       return { ...rest, target };
     }),
   }),
-  // v5 → v6: profile setting `weather` (units, selected location, saved cities); normalize() fills in the default.
+  // v5 → v6: a profile setting that was removed in 2.2.0 (RETIRED_SETTINGS); nothing to convert.
   5: (data) => data,
   // v6 → v7: optional task `clearedBefore` (repeating task history cleared before that day). The bump makes older apps
   // (which would drop the field and bring the days back as missed) pause syncing instead of re-uploading the task.
@@ -225,13 +226,9 @@ const migrations = {
   // current plan's, and drop the history) pause syncing instead.
   12: (data) => data,
   // v13 → v14 (1.29.0): #106 `settings.workoutHabit` becomes a list of lines (the single link is line 1; normalize() converts it, as it needs
-  // the habits), #107 `settings.weather.on` (profiles that exist keep their weather line on), #104/#105 only widen what `workoutRecords` may hold.
-  // The bump makes older apps (which would read a list as "no link" and drop `on`) pause syncing instead.
-  13: (data) => {
-    const w = data.settings?.weather;
-    if (!data.settings || (isObj(w) && typeof w.on === 'boolean')) return data;
-    return { ...data, settings: { ...data.settings, weather: { ...(isObj(w) ? w : {}), on: true } } };
-  },
+  // the habits), #104/#105 only widen what `workoutRecords` may hold (its other change was to a setting removed in 2.2.0).
+  // The bump makes older apps (which would read a list as "no link") pause syncing instead.
+  13: (data) => data,
   // v14 → v15 (1.31.0): #118 a workout entry may carry `repsDone` (reps completed when not all were: a failed lift; entries without it were
   // successful), #115 `settings.exerciseOrder`, #117 half marathon / marathon leave `workoutRecords.distances` (normalize() drops them).
   // Nothing to convert; the bump makes older apps (which would drop `repsDone` and the order) pause syncing instead.
@@ -286,30 +283,6 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const clipPoints = (v, max) => { const a = Array.from(v); return a.length <= max ? v : a.slice(0, max).join(''); };
 const str = (v, max = 500) => (typeof v === 'string' ? v.slice(0, max) : '');
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** Weather settings: units F/C, at most 10 saved locations with valid coordinates, selected id must exist. */
-export function normWeather(w) {
-  const out = defaultWeather();
-  if (!isObj(w)) return out;
-  out.on = typeof w.on === 'boolean' ? w.on : true; // a stored weather setting without `on` is from before 1.29.0: weather was on
-  if (w.units === 'C') out.units = 'C';
-  const seen = new Set();
-  for (const l of Array.isArray(w.locations) ? w.locations : []) {
-    if (out.locations.length >= 10) break;
-    if (!isObj(l)) continue;
-    const lat = typeof l.lat === 'number' ? l.lat : NaN, lon = typeof l.lon === 'number' ? l.lon : NaN;
-    const name = str(l.name, 80).trim();
-    let id = str(l.id, 40);
-    if (!name || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-    if (!id || id === 'current' || seen.has(id)) id = uid();
-    seen.add(id);
-    out.locations.push({ id, name, lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
-  }
-  const sel = str(w.selected, 40);
-  // 'current' = the device location; 'none' = no place chosen (needs a city; never asks for the location); a missing city → another saved one, else 'none'.
-  out.selected = out.locations.some((l) => l.id === sel) || sel === 'none' ? sel : sel === 'current' || !sel ? 'current' : out.locations[0]?.id || 'none';
-  return out;
-}
 
 function normTask(t, i) {
   if (!isObj(t) || !str(t.title).trim()) return null;
@@ -764,7 +737,7 @@ export function normalize(data) {
     on: typeof td.on === 'boolean' ? td.on : def.settings.taskDefaults.on,
     anytimeReminderTime: TIME_RE.test(td.anytimeReminderTime) ? td.anytimeReminderTime : def.settings.taskDefaults.anytimeReminderTime,
   };
-  out.settings.weather = normWeather(out.settings.weather);
+  for (const k of RETIRED_SETTINGS) delete out.settings[k];
   out.settings.swipe = normSwipe(out.settings.swipe);
   out.settings.sleep = normSleep(out.settings.sleep);
   out.settings.exerciseOrder = Array.isArray(out.settings.exerciseOrder)
@@ -1049,7 +1022,7 @@ function stashStoredIfOld(id) {
 // were before it. Sync compares them with its shadow so a late upgrade is not mistaken for a fresh edit that beats newer remote edits.
 const preMigKey = (id) => 'dailyTracker:premig:' + id;
 function preMigBits(parsed) {
-  return { workoutHabit: parsed.settings?.workoutHabit, weather: parsed.settings?.weather, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit,
+  return { workoutHabit: parsed.settings?.workoutHabit, workoutRecords: parsed.settings?.workoutRecords, bible: parsed.bible, autoHabit: parsed.autoHabit,
     // Schema 16 drops task `priority`: per task that had it, [old hash, hash without priority] (the upgrade itself is not an edit).
     // Hashes, not the tasks, so a nearly full device still has room for the stash.
     exercises: parsed.exercises,
@@ -1057,7 +1030,7 @@ function preMigBits(parsed) {
 }
 function stashPreMigration(id, parsed) {
   try {
-    // An older stash (from an earlier migration) may lack keys this migration rewrites (e.g. `weather`): fill only the missing ones.
+    // An older stash (from an earlier migration) may lack keys this migration rewrites (e.g. `workoutRecords`): fill only the missing ones.
     const old = lsGet(preMigKey(id));
     const bits = preMigBits(parsed);
     if (old === null) localStorage.setItem(preMigKey(id), JSON.stringify(bits));
@@ -1104,6 +1077,7 @@ export function load() {
     const at = index.migratedLegacy?.at || 0;
     if (lsGet(BASELINE_KEY) !== null && lsGet(LEGACY_KEY) === null && Date.now() - at > BASELINE_TTL) localStorage.removeItem(BASELINE_KEY);
   } catch { /* ignore */ }
+  try { for (const k of RETIRED_KEYS) localStorage.removeItem(k); } catch { /* ignore */ }
   if (index.activeId) loadProfileData(index.activeId); else state = defaultState();
   return state;
 }

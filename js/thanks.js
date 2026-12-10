@@ -1,12 +1,16 @@
 // Thank you (#171 item 10; SYNC.md › 2.0 rotation, thanks, push kind, follow #6; server route POST /api/household/thanks).
 //  - "<doer> did <task> for you": when someone checks off a household task that was assigned to other people (Only: that person; Take turns:
 //    the turn person; Anyone: the other assigned people; an owner's tick of an Everyone item: that person), the doer's device tells them.
-//  - The Thank-you card: for completions of items this person follows and of their own assigned tasks done by someone else, newest
-//    first, from the last 7 days. It shows on the next app open and when a household notification is tapped. Quick replies or your own
-//    words; Skip. One thanks per completion (answered and skipped ones are the account-private record `acct/hh/thanked`); several
+//  - The Thank-you card: only for this person's own assigned tasks done by someone else (Only: the one person; Take turns: the person
+//    whose turn it was; Anyone: the assigned people, never the helpers "Let others check it off"; Everyone: that person's own check, when
+//    someone else wrote it), newest first, from the last 7 days. Following an item never prompts a thanks (2.2). It shows on the next app open and when a household notification is tapped.
+//    Each completion is put on the card automatically only ONCE (2.2.0): once shown it is marked prompted (`p: 1` in
+//    `acct/hh/thanked`, so other devices don't ask again); only tapping a did-it-for-you notification shows a prompted, unanswered one
+//    again, and the long-press "Send a thank you" is always there. Quick replies or your own words; Skip. One thanks per completion (answered and skipped ones are the account-private record `acct/hh/thanked`); several
 //    pending completions show as ONE stacked card.
 //  - The thanks arrives as a push; tapping it opens Notification history at that entry (`#open/notifs/<tag>`); sent thanks are also
 //    logged in the sender's own history. All text goes in as text nodes.
+//  - "Send a thank you" (long-press menu of any household item done by someone else, `thankMenuItem`): the same card for that item.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import * as F from './family.js';
@@ -31,18 +35,20 @@ function forMe(m, entry, row) {
   if (!entry) return false;
   if (entry.mode === 'only') return entry.who[0] === m.me;
   if (entry.mode === 'rotate') return (row.turn || F.turnOf(m, m.items.get(entry.id), row.k)) === m.me;
-  if (entry.mode === 'anyone') return entry.who.includes(m.me);
-  return false; // Everyone: each person's own check; an owner's tick for me is the `dofor` notice
+  if (entry.mode === 'anyone') return entry.who.includes(m.me); // the assigned people; helpers (`also`) aren't in `who`
+  if (entry.mode === 'everyone') return row.aid === m.me; // my own check, written by someone else (`by`)
+  return false;
 }
 /**
- * The completions this person could thank, newest first: [{ key, id, k, aid (who did it), name, title, at, forYou }].
- * Done by someone else, in the last 7 days, of an item this person follows or that was assigned to them, not answered or skipped yet.
+ * The completions this person is prompted to thank, newest first: [{ key, id, k, aid (who did it), name, title, at, forYou }].
+ * Done by someone else, in the last 7 days, of a task assigned to this person (`forMe`), not answered or skipped yet.
  */
-export function pending(now = Date.now()) {
+export function pending(now = Date.now(), { prompted = true } = {}) {
   const m = F.model();
   const hist = F.history();
   if (!m || !hist) return [];
-  const done = new Set((HH.tabPrefs().thanked || []).map((x) => x.k));
+  // Answered / skipped entries always hide a completion; prompted-only ones (`p`) hide it from the automatic card (`prompted: false`).
+  const done = new Set((HH.tabPrefs().thanked || []).filter((x) => !x.p || !prompted).map((x) => x.k));
   const out = [];
   for (const row of hist) {
     const doer = row.by || row.aid;
@@ -51,9 +57,8 @@ export function pending(now = Date.now()) {
     if (done.has(key)) continue;
     const entry = F.itemById(row.id);
     if (!entry) continue;
-    const forYou = forMe(m, entry, row);
-    if (!forYou && !F.following(entry, m)) continue;
-    out.push({ key, id: row.id, k: row.k, aid: doer, name: F.personOf(doer)?.name || row.name || 'Someone', title: row.title || 'a task', at: row.at, forYou });
+    if (!forMe(m, entry, row)) continue;
+    out.push({ key, id: row.id, k: row.k, aid: doer, name: F.personOf(doer)?.name || row.name || 'Someone', title: row.title || 'a task', at: row.at, forYou: true });
   }
   return out;
 }
@@ -65,6 +70,15 @@ function markDone(keys) {
   HH.setTabPref('thanked', [...cur, ...keys.map((k) => ({ k, at: now }))].slice(-200));
 }
 
+/** Remember these completions as shown on the card (`p: 1`): the automatic card never asks about them again (2.2.0). */
+function markPrompted(keys) {
+  const cur = HH.tabPrefs().thanked || [];
+  const have = new Set(cur.map((x) => x.k));
+  const add = keys.filter((k) => !have.has(k));
+  if (!add.length) return;
+  const now = Date.now();
+  HH.setTabPref('thanked', [...cur.filter((x) => x.at > now - ANSWERED_MS), ...add.map((k) => ({ k, at: now, p: 1 }))].slice(-200));
+}
 /** Send `message` to each person of `list` (one thanks per completion) and log it. → { sent, failed }. */
 export async function sendThanks(list, message) {
   const m = F.model();
@@ -93,11 +107,16 @@ const shown = new Set(); // completions already put on a card in this launch (cl
  */
 export function showPending({ auto = false } = {}) {
   if (cardOpen) return null;
-  const list = pending();
+  const list = pending(Date.now(), { prompted: !auto }); // the automatic card: only completions never put on a card before
   if (!list.length) return null;
   if (auto && (document.body.classList.contains('sheet-open') || list.every((p) => shown.has(p.key)))) return null;
   const card = list.slice(0, MAX_CARD);
   card.forEach((p) => shown.add(p.key));
+  markPrompted(card.map((p) => p.key)); // asked once: closing it without answering doesn't bring it back on the next open
+  return openCard(card, list.length, true);
+}
+/** The Thank-you sheet for `card` (`total`: how many are pending; `skip`: Skip marks them answered, else it only closes). */
+function openCard(card, total = card.length, skip = true) {
   cardOpen = true;
   let custom = '';
   const lines = card.map((p) => h('li.thanks-line', { dataset: { aid: p.aid, id: p.id } }, h('span.thanks-text', p.forYou ? `${p.name} did “${p.title}” for you` : `${p.name} did “${p.title}”`)));
@@ -109,13 +128,34 @@ export function showPending({ auto = false } = {}) {
   };
   const send = h('button.btn.primary.thanks-send', { type: 'button', disabled: true, onclick: () => done(custom) }, 'Send');
   const chips = h('div.chips.thanks-chips', { role: 'group', 'aria-label': 'Quick replies' }, REPLIES.map((r) => h('button.chip.thanks-chip', { type: 'button', onclick: () => done(r) }, r)));
+  const several = total > 1 || card.length > 1;
   const sheet = openSheet({
-    title: list.length > 1 ? 'Say thanks' : `Thank ${card[0].name}`,
-    content: h('div.thanks-card', h('p.muted.small', list.length > 1 ? 'They did these. One note goes to each.' : 'They did this.'), h('ul.thanks-list', lines), chips, h('div.thanks-custom', input, send)),
-    footer: h('div.sheet-actions', h('button.btn.secondary.thanks-skip', { type: 'button', onclick: () => { sheet.close(); markDone(card.map((p) => p.key)); } }, 'Skip')),
+    title: several ? 'Say thanks' : `Thank ${card[0].name}`,
+    content: h('div.thanks-card', h('p.muted.small', several ? 'They did these. One note goes to each.' : 'They did this.'), h('ul.thanks-list', lines), chips, h('div.thanks-custom', input, send)),
+    footer: h('div.sheet-actions', h('button.btn.secondary.thanks-skip', { type: 'button', onclick: () => { sheet.close(); if (skip) markDone(card.map((p) => p.key)); } }, skip ? 'Skip' : 'Cancel')),
     onClose: () => { cardOpen = false; },
   });
   return sheet;
+}
+/**
+ * The people who completed household entry `e` (a js/family.js day entry) other than this person, as card lines; [] when none.
+ * Any household item counts here (not only ones assigned to this person): this is the "Send a thank you" menu choice.
+ */
+export function thanksFor(e) {
+  const m = F.model();
+  // Everyone: each finished share counts (the item isn't "done" until all are); the others: once it is done.
+  if (!m || !e || (e.mode !== 'everyone' && !e.done) || !Array.isArray(e.doneBy)) return [];
+  const title = (e.kind === 'task' ? e.item?.title : e.item?.name) || 'a task';
+  const k = e.date || todayKey();
+  const entry = F.itemById(e.id);
+  const seen = new Set();
+  return F.doersOf({ ...e, date: k }).filter(({ by }) => by && by !== m.me && m.people.has(by) && !seen.has(by) && seen.add(by))
+    .map(({ aid, by }) => ({ key: keyOf(e.id, k, by), id: e.id, k, aid: by, name: F.personOf(by)?.name || 'Someone', title, at: Date.now(), forYou: forMe(m, entry, { aid, k, turn: e.turn || null }) }));
+}
+/** The long-press menu item "Send a thank you" for entry `e`, or null (not done by someone else, or no notices on this device). */
+export function thankMenuItem(e) {
+  if (!W.available() || !thanksFor(e).length) return null;
+  return { label: 'Send a thank you', icon: 'sparkles', run: () => { const list = thanksFor(e); if (list.length && !cardOpen) openCard(list, list.length, false); } };
 }
 
 // ---------- "<doer> did <task> for you" ----------
@@ -172,4 +212,4 @@ export function initThanks() {
   new MutationObserver(attempt).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   setTimeout(attempt, 800);
 }
-export const _test = { pending, keyOf, forMe };
+export const _test = { pending, keyOf, forMe, thanksFor };

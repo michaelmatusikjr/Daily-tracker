@@ -4,7 +4,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // for open household items (2); the personal order of people: drag handle (keyboard), account-private record, used by Settings and
 // "Assign to" (3); Settings › Household tabs People | History | Habits & Tasks with the item lists and the details card (5); the
 // Household tab rows' menu (no Watch / Hide) and swipes (left: Check off, Nudge…; right: Edit, View details; members: one each) and the
-// old hidden list being cleared (11); the weather above the tabs (12). (#6 and #7: t112.)
+// old hidden list being cleared (11). (#6 and #7: t112.)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -118,13 +118,7 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   await go(O.p, '#today'); await go(M.p, '#today');
   assert(await waitFor(async () => (await H(M.p, `return F.model()?.items.size;`)) >= 4, 20000), 'S0 the household items reached the member');
 
-  // ===== #12 weather above the tabs =====
   assert(await waitFor(async () => (await O.p.locator('.hh-switch').count()) === 1), 'W0 the switch shows');
-  const order = (p) => p.evaluate(() => { const w = document.querySelector('.weather-slot'), t = document.querySelector('.hh-switch-wrap'); return !!w && !!t && !!(w.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING); });
-  assert(await order(O.p), 'W1 the weather slot is above the Mine | Household tabs (Mine)');
-  await showTab(O.p, 'Household');
-  assert(await order(O.p), 'W2 …and on the Household tab too');
-  await showTab(O.p, 'Mine');
 
   // ===== #2 "Anyone can do" on Mine =====
   assert(await waitFor(async () => (await M.p.locator('.anyone-section li[data-id]').count()) === 1), 'A1 a member sees the open item they aren\'t assigned to in an "Anyone can do" group on Mine');
