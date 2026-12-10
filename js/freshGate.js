@@ -21,6 +21,10 @@ const held = new Map(); // key -> { fn, resolve }
 let pill = null;
 let showTimer = null;
 let seq = 0;
+let lastPress = null;
+const pending = new Set();
+/** The app goes to the background: run whatever is held now (no toast). */
+function releaseNow() { if (updating) release(true); }
 
 export const isUpdating = () => updating;
 
@@ -28,7 +32,14 @@ export const isUpdating = () => updating;
 export function initFreshGate(api) {
   sync = api;
   window.addEventListener('offline', () => { if (updating) release(false); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') startGate(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') startGate(); else releaseNow(); });
+  // Held actions live only in memory: when the app goes to the background (and iOS may end it) they run now, on this device's copy,
+  // quietly (QA H1); the regular sync sends them.
+  window.addEventListener('pagehide', releaseNow);
+  document.addEventListener('freeze', releaseNow);
+  // A held tap shows a pending state at once (QA L4): remember what was pressed.
+  document.addEventListener('pointerdown', (e) => { lastPress = { el: e.target, at: Date.now() }; }, true);
+  document.addEventListener('click', (e) => { lastPress = { el: e.target, at: Date.now() }; }, true);
   startGate();
 }
 
@@ -61,6 +72,8 @@ function release(fresh) {
   hidePill();
   const list = [...held.values()];
   held.clear();
+  for (const el of pending) { el.classList.remove('held-pending'); el.removeAttribute('aria-busy'); }
+  pending.clear();
   if (!list.length) return;
   for (const { fn, resolve } of list) {
     let r;
@@ -87,9 +100,21 @@ export function hold(key, fn) {
   const k = key == null ? '#' + (++seq) : String(key);
   const prev = held.get(k);
   if (prev) { held.delete(k); prev.resolve(undefined); }
+  markPending();
   return new Promise((resolve) => held.set(k, { fn, resolve }));
 }
 
+/** The control just pressed (if any) shows that its action is waiting. */
+function markPending() {
+  if (!lastPress || Date.now() - lastPress.at > 1500 || !(lastPress.el instanceof Element)) return;
+  const el = lastPress.el.closest('button, [role="checkbox"], [role="button"], input, li');
+  if (!el || !el.isConnected) return;
+  el.classList.add('held-pending');
+  el.setAttribute('aria-busy', 'true');
+  pending.add(el);
+}
+/** A held action whose item changed so that it no longer applies (not due that day any more, no longer theirs to tick). */
+export function changedToast() { toast('This changed on another device, so nothing was changed.', { force: true }); }
 /** A held action whose item was deleted meanwhile. */
 export function goneToast(what = 'This') { toast(`${what} was deleted on another device, so nothing was changed.`, { force: true }); }
 

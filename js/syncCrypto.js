@@ -429,6 +429,8 @@ export function parseInviteFragment(frag) {
 }
 /** Keyring storage on this device: `kr:<keyring>` = { epochs: { [e]: { encKey, macKey, notifyKey, watchKey } }, maxSeen }. */
 export const loadKeyring = (kr) => idb('keys', 'readonly', (s) => s.get('kr:' + kr)).catch(() => null);
+/** loadKeyring without swallowing a read error (null = not stored). */
+export const loadKeyringStrict = (kr) => idb('keys', 'readonly', (s) => s.get('kr:' + kr)).then((r) => r || null);
 export const saveKeyring = (kr, rec) => idb('keys', 'readwrite', (s) => s.put(rec, 'kr:' + kr));
 /**
  * Store epoch `e` of keyring `kr` from its secret (non-extractable keys only). `readOnly`: a key only for reading old rows

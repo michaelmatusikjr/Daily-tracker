@@ -206,7 +206,7 @@ test('events: only entitled tags match; the sender never gets it; once per item 
   assert.equal(r.body.watchers, 1);
   const got = pushesTo(f.O, before);
   assert.equal(got.length, 1, 'the owner who watches the item and the person gets ONE push');
-  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: ev.id, enc: ev.enc, kind: 'done' }, url: './#today', tag: `hh:${ev.id}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: ev.id, enc: ev.enc, kind: 'done', from: f.M.id }, url: './#today', tag: `hh:${ev.id}` });
   assert.equal(pushesTo(f.O2, before).length, 0, 'a different tag: no push');
   assert.equal(pushesTo(f.M, before).length, 0, 'never the sender');
   assert.equal(pushesTo(f.M2, before).length, 0);
@@ -236,6 +236,7 @@ test('events: only entitled tags match; the sender never gets it; once per item 
   const b6 = pushed.length;
   assert.equal((await postEv(f.M, [event(f.hk, [hkTag])])).status, 200);
   assert.equal(pushesTo(f.O, b6).length, 1);
+  assert.equal(pushesTo(f.O, b6)[0].payload.hh.from, f.M.id, 'a done push names its proven poster (#172 item 18)');
   // 2.1 (#172 item 14): a family completion posts the same event id on the household keyring and on the doer's keyring; a watcher
   // of both the item and the person gets ONE push (iOS doesn't collapse two pushes with the same tag).
   const hkTag2 = tagOf(), pTag2 = tagOf();
@@ -245,6 +246,10 @@ test('events: only entitled tags match; the sender never gets it; once per item 
   assert.equal((await postEv(f.M, [famEv])).status, 200);
   assert.equal((await postEv(f.M, [event(f.M.id, [tagOf(), pTag2], { id: famEv.id, enc: famEv.enc })])).status, 200);
   assert.equal(pushesTo(f.O, b7).length, 1, 'the same completion on two keyrings: one push');
+  const evRate = async () => (await db.prepare('SELECT COALESCE(SUM(count), 0) AS c FROM rate WHERE key = ?1').bind(`evp:${f.M.id}:${f.O.id}`).first()).c;
+  const rate0 = await evRate();
+  assert.equal((await postEv(f.M, [event(f.M.id, [tagOf(), pTag2], { id: famEv.id, enc: famEv.enc })])).status, 200);
+  assert.equal(await evRate(), rate0, 'a repeat post of the same event id does not count against the hourly allowance (QA L1)');
   // Not entitled / wrong epoch / bad shapes.
   assert.equal((await postEv(f.M, [event(f.M2.id, [itemTag])])).status, 403, 'a member cannot post for another member');
   const ep = await postEv(f.M, [event(f.M.id, [itemTag], { epoch: 1 })]);
@@ -393,7 +398,7 @@ test('nudge: owners only, formats, epoch, delivered count, 3/h per pair, 20/day 
   assert.equal(r.body.delivered, 1);
   const got = pushesTo(f.M, b);
   assert.equal(got.length, 1);
-  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1, kind: 'nudge' }, url: './#today', tag: `nudge:${f.M.id}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1, kind: 'nudge', from: f.O.id }, url: './#today', tag: `nudge:${f.M.id}` });
   assert.equal(pushesTo(f.O, b).length, 0);
   // Per pair: 3 per hour; another owner has their own count.
   assert.equal((await nudge(f.O, f.M.id)).status, 200);
@@ -450,7 +455,7 @@ test('assign (#170): owners only, formats, epoch, own limits (30/h per pair, 200
   assert.equal(r.status, 200);
   const got = pushesTo(f.M, before);
   assert.ok(got.length >= 1, 'a push went out');
-  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1, kind: 'assign' }, url: './#today', tag: `assign:${id1}` });
+  assert.deepEqual(got[0].payload, { hh: { kr: f.M.id, e: 0, id: id1, enc: e1, kind: 'assign', from: f.O.id }, url: './#today', tag: `assign:${id1}` });
   // Not blocked by an owner's nudge mute.
   await call('POST', '/api/household/nudge/mute', { token: f.O2.token, body: { mute: true } });
   assert.equal((await assign(f.O, f.O2.id)).status, 200, 'assign ignores the nudge mute');

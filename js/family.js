@@ -18,7 +18,7 @@ import { toast, confirmDialog } from './ui.js';
 import { todayKey, addDays } from './dates.js';
 import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, rotationTurn } from './logic.js';
 import { ctx } from './ctx.js';
-import { hold, goneToast } from './freshGate.js';
+import { hold, goneToast, changedToast } from './freshGate.js';
 
 /** 2.1 (#172 item 17): the same entry in the latest model (after a sync), or null when it is gone. */
 function freshEntry(e) {
@@ -27,7 +27,7 @@ function freshEntry(e) {
 }
 /** While the app is updating: hold `fn(fresh entry)` until the sync is done (null = run now). */
 function heldEntry(key, e, fn) {
-  return hold(key, () => { const f = freshEntry(e); if (!f) { goneToast('This'); return false; } return fn(f); });
+  return hold(key, () => { const f = freshEntry(e); if (!f) { if (itemById(e.id)) changedToast(); else goneToast('This'); return false; } return fn(f); });
 }
 
 const { famKey } = HH;
@@ -383,13 +383,24 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       isOpen ? 'It becomes a shared Family item, so the people you picked can see it and check it off. Past check-offs come with it.' : 'It moves back to the person it’s assigned to, and the others stop seeing it. Past check-offs come with it.',
       { ok: 'Move' });
     if (!ok) return null;
-    for (const [date, e] of m.done.get(entry.id) || []) {
+    // The check-offs MOVE (QA M1): the source side's records are removed (Undo puts them back), so an un-tick after the move can't
+    // fall back to the old record, and moving back never brings back a tick that was taken off meanwhile.
+    const srcSpace = spaceOfEntry(m, entry);
+    // Moved from the latest state: a check-off taken off on another device just now must not be carried (or come back with Undo).
+    try { const S = await import('./sync.js'); await Promise.race([S.syncNow(), new Promise((r) => setTimeout(r, 5000))]); } catch { /* offline: this device's copy */ }
+    const fresh = model() || m;
+    for (const [date, e] of fresh.done.get(entry.id) || []) {
       if (entry.mode === 'only' && e.only) {
-        const k = famKey.anyDone(id, date);
-        ops.push({ space: 'done', k, v: { n: e.only.n, at: e.only.at, by: e.only.author && m.people.has(e.only.author) ? e.only.author : m.me } }); undo.push({ space: 'done', k, v: null });
+        const k = famKey.anyDone(id, date), was = { n: e.only.n, at: e.only.at, by: e.only.author && m.people.has(e.only.author) ? e.only.author : m.me };
+        const sk = famKey.onlyDone(m.hid, entry.id, date);
+        ops.push({ space: 'done', k, v: was }, { space: srcSpace, k: sk, v: null });
+        undo.push({ space: 'done', k, v: null }, { space: srcSpace, k: sk, v: { n: e.only.n, at: e.only.at, by: was.by } });
       } else if (entry.mode === 'anyone' && e.any && place.mode === 'only') {
         const k = famKey.onlyDone(m.hid, id, date), space = people[0] === m.me ? 'own' : people[0];
-        ops.push({ space, k, v: { n: e.any.n, at: e.any.at, by: e.any.by && m.people.has(e.any.by) ? e.any.by : e.any.author || m.me } }); undo.push({ space, k, v: null });
+        const was = { n: e.any.n, at: e.any.at, by: e.any.by && m.people.has(e.any.by) ? e.any.by : e.any.author || m.me };
+        const sk = famKey.anyDone(entry.id, date);
+        ops.push({ space, k, v: was }, { space: 'done', k: sk, v: null });
+        undo.push({ space, k, v: null }, { space: 'done', k: sk, v: { ...was, ...(e.any.turn ? { turn: e.any.turn } : {}) } });
       }
     }
   }
@@ -454,6 +465,8 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, op
   const index = list.indexOf(orig);
   let id;
   try { id = await saveItem({ entry: null, kind, data, who, mode, also, open, followers }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
+  // The personal item's check-offs come with it (QA M2): the current user's, as Anyone / Take turns or their own Everyone records.
+  const carried = await carryOwnDone(kind, orig, id);
   update((s) => {
     const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
     if (x) { x.archived = true; if (kind === 'task') x.archivedOn = todayKey(); x.updatedAt = Date.now(); }
@@ -462,7 +475,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, op
     action: 'Undo',
     onAction: async () => {
       const e = itemById(id);
-      if (e) await HH.famWrite([{ space: spaceOfEntry(model(), e), k: keyOfEntry(model(), e), v: null }]).catch(() => {});
+      if (e) await HH.famWrite([{ space: spaceOfEntry(model(), e), k: keyOfEntry(model(), e), v: null }, ...carried.map((k) => ({ space: 'done', k, v: null }))]).catch(() => {});
       update((s) => {
         const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
         if (x) { x.archived = !!snap.archived; if (kind === 'task') { if (snap.archived) x.archivedOn = snap.archivedOn; else delete x.archivedOn; } x.updatedAt = Date.now(); }
@@ -472,6 +485,33 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, op
     },
   });
   return true;
+}
+/** The days a personal task / habit was completed: { date: { n, at } } (the newest CARRY_MAX). */
+const CARRY_MAX = 120;
+function ownDoneDays(kind, x) {
+  const out = {};
+  if (kind === 'task') {
+    if (isRecurring(x)) for (const d of Object.keys(x.doneDates || {})) { if (x.doneDates[d]) out[d] = { n: 1, at: x.doneAt?.[d] || Date.now() }; }
+    else if (x.done) out[x.doneOn || x.date] = { n: 1, at: x.completedAt || Date.now() };
+  } else {
+    const logs = getState().logs[x.id] || {};
+    for (const [d, n] of Object.entries(logs)) if (Number(n) > 0) out[d] = { n: Math.min(9999, Number(n)), at: x.doneAt?.[d] || Date.now() };
+  }
+  return Object.fromEntries(Object.entries(out).filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, CARRY_MAX));
+}
+/** Write the personal item's check-offs onto the new family item `id`. → the done keys written (for Undo). Never throws. */
+async function carryOwnDone(kind, orig, id) {
+  const m = model(), e = itemById(id);
+  if (!m || !e) return [];
+  const days = ownDoneDays(kind, orig);
+  let keyOf = null;
+  if (e.mode === 'anyone' || e.mode === 'rotate') keyOf = (d) => famKey.anyDone(id, d);
+  else if (e.mode === 'everyone' && e.who.includes(m.me)) keyOf = (d) => famKey.everyDone(id, d, m.me);
+  if (!keyOf || !Object.keys(days).length) return [];
+  const ops = Object.entries(days).map(([d, r]) => ({ space: 'done', k: keyOf(d), v: { n: r.n, at: r.at, by: m.me } }));
+  try { await HH.famWrite(ops); } catch { return []; }
+  ctx.rerender();
+  return ops.map((o) => o.k);
 }
 /**
  * Move a family item back to the current profile (owners): the personal copy gets the current user's own completions,
