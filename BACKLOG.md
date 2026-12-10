@@ -71,6 +71,11 @@ Decisions are the user's; don't ask again.
 12. **Habit detail sheet**: remove "tap to toggle today"; move the month calendar to the top (tapping days to complete still works).
 13. **Remove the Habits tab** from the bottom nav; each habit on Stats › Habits opens the habit detail sheet when tapped; remaining tabs spread evenly. Anything only reachable from the Habits tab (e.g. adding/reordering/archiving habits) must stay reachable: builder reports where it moved.
 
+**C. Fixes added (user, 2026-12-10).**
+14. **Duplicate "Completed by" notification:** when a member completed a household task ("Feed the dogs (PM)", Maddie), the owner got the same "✓ … Completed by Maddie" notification twice. Find the cause (e.g. follow + person-watch both sending, two events/devices, tag not collapsing on iOS) and make it one.
+15. **Thank-you notes:** the thanked person's notification must say who it's from (today it says something like "open the app to see"), and in the app they must see who sent it and the message.
+16. **Viewing another person's day:** the banner shows only their display name: no username, no parentheses.
+
 ## Done
 
 ### 171. Release 2.0.0 – Done 2.0.0 (2026-12-09; server 2.0.0, migration 0010 applied live; schema 23; tests t111 t112 t113 + updated suites): household, reminders, rotation, thanks
