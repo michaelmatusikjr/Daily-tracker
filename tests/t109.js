@@ -153,7 +153,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
 
   // ===== #3 Followed by (the task form) =====
   const fol = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .followers-field input[type=checkbox]')].map((i) => ({ aid: i.dataset.aid, on: i.checked })));
-  assert(fol.length === 2 && fol.find((f) => f.aid === oid)?.on && fol.some((f) => f.aid === pid_ && !f.on) && !fol.some((f) => f.aid === mid), 'C1 "Followed by" lists the owners (not the member); only the creator is checked by default (nobody follows another person\'s task automatically): ' + JSON.stringify(fol));
+  assert(fol.length === 2 && fol.every((f) => f.on) && fol.some((f) => f.aid === oid) && fol.some((f) => f.aid === pid_) && !fol.some((f) => f.aid === mid), 'C1 "Followed by" lists the owners (not the member), all checked by default: ' + JSON.stringify(fol));
   await O.p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill('Walk dogs');
   await O.p.locator('.sheet-root.open #task-time').fill('23:58');
   await O.p.locator(`.sheet-root.open .followers-field input[data-aid="${oid}"]`).setChecked(false); // the creator doesn't follow it

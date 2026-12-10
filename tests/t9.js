@@ -89,7 +89,7 @@ async function openTaskFormWithTime(p) {
   {
     const { ctx, p } = await open(browser, { init: notifStub('default', 'granted'), data: base() });
     await openTaskFormWithTime(p);
-    await p.selectOption('.sheet select >> nth=1', '10'); await p.waitForTimeout(300);
+    await p.selectOption('.sheet select >> nth=0', '10'); await p.waitForTimeout(300);
     assert(await p.evaluate(() => window.__asked) === 1 && (await stored(p)).settings.notifications === true, 'R1 default → asked, granted → notifications on');
     assert(await p.locator('.toast').count() === 0, 'R1 no confirmation toast (the switch shows the state)');
     await ctx.close();
@@ -108,7 +108,7 @@ async function openTaskFormWithTime(p) {
     const { ctx, p } = await open(browser, { init: notifStub('denied', 'denied'), data });
     assert(await p.locator('.habit-row .warn-badge').count() === 1, 'R3 blocked: habit badge');
     await openTaskFormWithTime(p);
-    await p.selectOption('.sheet select >> nth=1', '10'); await p.waitForTimeout(200);
+    await p.selectOption('.sheet select >> nth=0', '10'); await p.waitForTimeout(200);
     assert((await p.locator('.reminder-note.warn').textContent()).includes("Notifications are blocked for this app – reminders won't appear"), 'R3 blocked warning on form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
@@ -119,7 +119,7 @@ async function openTaskFormWithTime(p) {
   {
     const { ctx, p } = await open(browser, { init: 'delete window.Notification;', data: base(), ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1' });
     await openTaskFormWithTime(p);
-    await p.selectOption('.sheet select >> nth=1', '10'); await p.waitForTimeout(200);
+    await p.selectOption('.sheet select >> nth=0', '10'); await p.waitForTimeout(200);
     assert((await p.locator('.reminder-note.warn').textContent()).includes('Home Screen'), 'R4 iOS tab: Home Screen explanation');
     await p.click('.reminder-note .link-btn'); await p.waitForTimeout(700);
     assert(await p.locator('#set-install').isVisible(), 'R4 link opens install instructions');

@@ -23,7 +23,7 @@ const wo = (id, date, lines) => ({ id, date, exerciseId: 'sq', lines, weightUnit
     const r = await p.evaluate(async (today) => {
       localStorage.setItem('dailyTracker:push', JSON.stringify({ hideText: true }));
       const P = await import('./js/push.js');
-      return { gone: P.hideTextOn === undefined && P.setHideText === undefined, rules: P.buildRules({ today }).rules.map((x) => x.title + '|' + x.body) };
+      return { gone: P.hideTextOn === undefined && P.setHideText === undefined, rules: P.buildRules({ today }).rules.filter((x) => !x.id.includes(':noon:')).map((x) => x.title + '|' + x.body) };
     }, TODAY);
     assert(r.gone, 'B1 hideTextOn / setHideText are gone');
     assert(r.rules.length === 1 && /Dentist/.test(r.rules[0]), 'B2 a stored hideText:true is ignored: real text in the rules: ' + r.rules);

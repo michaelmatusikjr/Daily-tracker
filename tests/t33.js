@@ -35,7 +35,7 @@ const touch = async (cdp, type, x, y) => cdp.send('Input.dispatchTouchEvent', { 
     await go(p, '#settings/all');
     const r = await p.evaluate(() => {
       const out = {};
-      for (const id of ['set-anytime-reminder', 'set-habit-warn']) {
+      for (const id of ['set-habit-warn']) {
         const el = document.getElementById(id), row = el.closest('.set-row'), text = row.querySelector('.set-text');
         const a = text.getBoundingClientRect(), b = el.getBoundingClientRect(), rr = row.getBoundingClientRect();
         out[id] = { textW: a.width, textRight: a.right, ctlLeft: b.left, ctlRight: b.right, rowRight: rr.right, ctlW: b.width };

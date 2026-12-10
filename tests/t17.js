@@ -88,6 +88,7 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
       const body = Buffer.from(await r.arrayBuffer());
       let payload = null;
       try { payload = JSON.parse(ece.decrypt(body, { version: 'aes128gcm', privateKey: ua, authSecret: auth }).toString()); if (payload.enc) { const t = await decrypt(payload.enc, payload.id); payload.title = t.title; payload.body = t.body; } } catch (e) { payload = { error: e.message }; }
+      if (String(payload?.tag || '').includes(':noon:')) return new Response(null, { status: pushStatus }); // 2.4.0 noon check-in: t116
       pushed.push({ url: r.url, payload });
       return new Response(null, { status: pushStatus });
     },
@@ -99,7 +100,7 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
   const rules = async () => {
     const rows = (await db.prepare('SELECT rule_id, def, next_at, next_date FROM rules ORDER BY rule_id').all()).results.map((r) => ({ ...r, def: JSON.parse(r.def) }));
     for (const r of rows) { assert(!('title' in r.def) && !('body' in r.def) && typeof r.def.enc === 'string', 'ENC the server stores ciphertext only: ' + r.rule_id); const t = await decrypt(r.def.enc, r.def.id); r.def.title = t.title; r.def.body = t.body; }
-    return rows;
+    return rows.filter((r) => !r.rule_id.includes(':noon:')); // the noon check-in (2.4.0) is t116's
   };
   const devices = async () => (await db.prepare('SELECT COUNT(*) n FROM devices').first()).n;
 
@@ -298,7 +299,7 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
         const { tz: zone, rules: rs } = P.buildRules({ hideText: false });
         const from = Date.now(), until = from + 45 * 86400000;
         const server = [];
-        for (const rule of rs) {
+        for (const rule of rs.filter((x) => !x.id.includes(':noon:'))) { // the noon check-in has no in-app timer (t116)
           let t = from;
           for (;;) { const n = R.nextFire(rule, zone, t); if (!n || n.at > until) break; server.push(`${rule.tag.replace('{date}', n.date)}@${n.at}`); t = n.at; }
         }

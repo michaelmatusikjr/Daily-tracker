@@ -48,27 +48,19 @@ await (async () => {
     assert(st.tasks[0].reminder === null && !st.tasks[0].reminderAt && st.settings.taskDefaults.on === true && st.settings.taskDefaults.anytimeReminderTime === '06:00', 'Q0 defaults on, 06:00; existing task untouched');
     await quickAdd(p, 'Dentist tomorrow');
     let t = await byTitle(p, 'Dentist');
-    assert(t && t.time === null && t.reminder === null && t.reminderAt === '06:00' && t.date === '2026-11-19', 'Q1 Anytime task with a date → reminder at 06:00 on its day (' + JSON.stringify({ time: t?.time, r: t?.reminder, at: t?.reminderAt }) + ')');
+    assert(t && t.time === null && t.reminder === null && t.reminderAt === null && t.date === '2026-11-19', 'Q1 Anytime task: no default reminder since 2.4.0 (' + JSON.stringify({ time: t?.time, r: t?.reminder, at: t?.reminderAt }) + ')');
     await quickAdd(p, 'Gym 6pm');
     t = await byTitle(p, 'Gym');
     assert(t && t.time === '18:00' && t.reminder === 0 && !t.reminderAt, 'Q2 timed task → reminder at the time of the event (lead 0)');
     assert((await byTitle(p, 'Old task')).reminder === null && !(await byTitle(p, 'Old task')).reminderAt, 'Q3 existing tasks not changed');
-    // Settings: change the time, then turn off
     await go(p, 'settings/all');
-    assert(await p.locator('#set-anytime-reminder').inputValue() === '06:00', 'Q4 Settings shows the Anytime reminder time');
-    await p.fill('#set-anytime-reminder', '07:15'); await p.locator('#set-anytime-reminder').dispatchEvent('change'); await p.waitForTimeout(300);
-    assert((await stored(p)).settings.taskDefaults.anytimeReminderTime === '07:15', 'Q5 time saved per profile');
-    await go(p, 'today');
-    await quickAdd(p, 'Pay rent');
-    assert((await byTitle(p, 'Pay rent')).reminderAt === '07:15', 'Q6 new Anytime task uses the new time');
-    assert((await byTitle(p, 'Dentist')).reminderAt === '06:00', 'Q7 earlier tasks keep theirs');
-    await go(p, 'settings/all');
+    assert(await p.locator('#set-anytime-reminder').count() === 0, 'Q4 no Anytime reminder time in Settings');
     await p.click('.set-row:has-text("Default reminders for new tasks") .switch'); await p.waitForTimeout(300);
-    assert((await stored(p)).settings.taskDefaults.on === false && await p.locator('#set-anytime-reminder').count() === 0, 'Q8 toggle off hides the time picker');
+    assert((await stored(p)).settings.taskDefaults.on === false, 'Q8 the default can be turned off');
     await go(p, 'today');
-    await quickAdd(p, 'Water plants'); await quickAdd(p, 'Call Bo 3pm');
-    const a = await byTitle(p, 'Water plants'), b = await byTitle(p, 'Call Bo');
-    assert(a.reminderAt === null && a.reminder === null && b.reminder === null && b.time === '15:00', 'Q9 defaults off → no reminders added');
+    await quickAdd(p, 'Call Bo 3pm');
+    const b = await byTitle(p, 'Call Bo');
+    assert(b.reminder === null && b.time === '15:00', 'Q9 defaults off → no reminders added');
     await ctx.close();
   }
 
@@ -77,14 +69,10 @@ await (async () => {
     const { ctx, p } = await open(browser, base({ tasks: [task('t1', 'Has reminder', { reminderAt: '08:30' }), task('t2', 'Timed', { time: '13:00', reminder: 15 })] }));
     await p.click('button.fab'); await p.waitForTimeout(400);
     await p.fill('.qa-input', 'Big one'); await p.click('button:has-text("More options")'); await p.waitForTimeout(500);
-    assert(await p.locator(`${S} #task-remind-at`).inputValue() === '06:00' && await p.locator(`${S} #task-remind-at`).isVisible(), 'T1 new Anytime task: Reminder at 06:00 pre-filled');
+    assert(await p.locator(`${S} #task-remind-at`).isHidden() && await p.locator(`${S} select`).first().isHidden(), 'T1 new Anytime task: no reminder control until a time is entered');
     await p.fill(`${S} #task-time`, '16:00'); await p.locator(`${S} #task-time`).dispatchEvent('input'); await p.waitForTimeout(200);
-    assert(await p.locator(`${S} #task-remind-at`).isHidden() && (await p.locator(`${S} select`).evaluateAll((e) => e.map((x) => x.value))).includes('0'), 'T2 choosing a time switches the default to "At start time"');
-    await p.click(`${S} button:has-text("Clear")`); await p.waitForTimeout(200);
-    assert(await p.locator(`${S} #task-remind-at`).inputValue() === '06:00', 'T3 clearing the time brings the Anytime default back');
-    // Explicit none stays none
-    await p.click(`${S} button:has-text("None")`); await p.waitForTimeout(200);
-    assert(await p.locator(`${S} #task-remind-at`).inputValue() === '', 'T4 None clears the reminder');
+    assert(await p.locator(`${S} #task-remind-at`).isHidden() && (await p.locator(`${S} select`).evaluateAll((e) => e.map((x) => x.value))).includes('0'), 'T2 choosing a time shows the reminder, "At the time"');
+    await p.selectOption(`${S} select >> nth=0`, ''); await p.waitForTimeout(100);
     await p.fill(`${S} #task-time`, '17:00'); await p.locator(`${S} #task-time`).dispatchEvent('input'); await p.waitForTimeout(200);
     assert(!(await p.locator(`${S} select`).evaluateAll((e) => e.map((x) => x.value))).includes('0'), 'T5 after an explicit choice, a time no longer swaps in the default');
     await p.click(`${S} .sheet-foot .btn.primary`); await p.waitForTimeout(500);

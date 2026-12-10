@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mockup: Settings › Reminders layouts</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --surface: #fff; --surface-2: #f1f3f8; --surface-3: #e4e7ef; --border: rgba(20,24,40,.08);
+    --text: #161926; --text-2: #4f566b; --text-3: #7c8396; --accent: #4f46e5; --accent-soft: #eef0ff; --on-accent: #fff;
+    --shadow-sm: 0 1px 2px rgba(20,24,40,.05), 0 1px 4px rgba(20,24,40,.04);
+    color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #dfe2ea; color: var(--text); padding: 18px; line-height: 1.35; }
+  .frames { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+  .col { width: 390px; }
+  .label { font-size: 17px; font-weight: 800; margin: 0 0 4px; }
+  .note { font-size: 13px; color: var(--text-2); margin: 0 0 10px; }
+  .phone { width: 390px; background: var(--bg); border-radius: 40px; overflow: hidden; box-shadow: 0 10px 30px rgba(20,24,40,.18); border: 8px solid #111; padding: 52px 14px 24px; }
+  .head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .back { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: var(--accent); }
+  .title { font-size: 21px; font-weight: 780; }
+  .card { background: var(--surface); border-radius: 18px; box-shadow: var(--shadow-sm); padding: 2px 16px; margin-bottom: 18px; }
+  .gtitle { font-size: 13px; font-weight: 720; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); margin: 0 4px 8px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: none; }
+  .txt { flex: 1; min-width: 0; }
+  .lbl { font-weight: 650; font-size: 15.5px; }
+  .desc { font-size: 13px; color: var(--text-3); margin-top: 2px; }
+  .sw { width: 50px; height: 30px; border-radius: 15px; background: var(--surface-3); position: relative; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .sw.on { background: var(--accent); } .sw.on::after { left: 23px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 12px; background: var(--surface-2); padding: 9px 14px; font-weight: 650; font-size: 14px; }
+  .linkish { color: var(--accent); font-weight: 650; font-size: 14px; }
+  .acts { display: flex; gap: 14px; align-items: center; padding: 4px 0 14px; }
+  .when { display: inline-block; margin-top: 4px; padding: 4px 10px; border-radius: 9px; background: var(--surface-2); font-size: 13px; font-weight: 650; color: var(--text-2); }
+  .kind { font-size: 11px; font-weight: 750; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
+  .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; flex: none; font-size: 14px; }
+  .av.m { background: linear-gradient(135deg,#60a5fa,#2563eb); } .av.p { background: linear-gradient(135deg,#f9a8d4,#db2777); } .av.k { background: linear-gradient(135deg,#86efac,#16a34a); }
+  .sub { font-size: 12.5px; color: var(--text-3); padding: 10px 0 0; }
+
+  /* A: big-cell grid */
+  .grid { display: grid; grid-template-columns: minmax(60px, 1fr) 54px 54px 6px 54px 54px; gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .grid.h { padding: 12px 0 4px; border: none; font-size: 11.5px; font-weight: 750; color: var(--text-3); text-align: center; }
+  .grid.h .grp { grid-column: span 2; text-transform: uppercase; letter-spacing: .05em; }
+  .grid .who { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 15px; min-width: 0; }
+  .grid .who.stack { flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--text-2); }
+  .grid .who.stack span:last-child { max-width: 64px; }
+  .grid .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell { height: 48px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; font-size: 20px; color: transparent; border: 1.5px solid var(--surface-3); }
+  .cell.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .grid:last-child { border-bottom: none; }
+  .grid2 { grid-template-columns: 1fr 54px 54px; }
+
+  /* B: pill chips */
+  .person { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .person:last-child { border-bottom: none; }
+  .pname { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15.5px; margin-bottom: 10px; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chip { height: 44px; border-radius: 22px; border: 1.5px solid var(--surface-3); background: var(--surface); display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 650; font-size: 14px; color: var(--text-2); }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .chip .ck { font-size: 15px; }
+
+  /* C: expandable rows */
+  .xrow { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .xrow:last-child { border-bottom: none; }
+  .xhead { display: flex; align-items: center; gap: 10px; }
+  .chev { color: var(--text-3); font-size: 18px; }
+  .seglbl { font-size: 13px; font-weight: 700; color: var(--text-2); margin: 12px 0 6px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-2); border-radius: 12px; padding: 3px; }
+  .seg span { height: 40px; display: grid; place-items: center; font-weight: 650; font-size: 14px; color: var(--text-2); border-radius: 10px; }
+  .seg span.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+</style>
+</head>
+<body>
+<div class="frames">
+
+<template id="top">
+  <div class="card">
+    <div class="row"><div class="txt"><div class="lbl">Notifications</div><div class="desc">On for this device</div></div><div class="sw on"></div></div>
+    <div class="acts"><span class="btn">🔔 Send test</span><span class="linkish">How reminders work</span></div>
+  </div>
+  <div class="gtitle">My Reminders</div>
+  <div class="card">
+    <div class="row"><div class="txt"><div class="kind">Habit</div><div class="lbl">Read 20 min</div><span class="when">10 min before 9:00 PM ▾</span></div><div class="sw on"></div></div>
+    <div class="row"><div class="txt"><div class="kind">Repeating task · Weekdays</div><div class="lbl">Take vitamins</div><span class="when">At 8:00 AM ▾</span></div><div class="sw on"></div></div>
+    <div class="row"><div class="txt"><div class="kind">Task · Dec 12</div><div class="lbl">Dentist</div><span class="when">30 min before 3:00 PM ▾</span></div><div class="sw on"></div></div>
+    <div class="row"><div class="txt"><div class="kind">Task · Dec 14</div><div class="lbl">Call the bank</div><span class="when">At 10:00 AM ▾</span></div><div class="sw"></div></div>
+  </div>
+</template>
+
+<!-- A -->
+<div class="col">
+  <p class="label">A · Big-cell grid</p>
+  <p class="note">The grid you liked, with large tiles: the whole tile toggles. Everyone at a glance, one tap per change.</p>
+  <div class="phone">
+    <div class="head"><span class="back">‹</span><span class="title">Reminders</span></div>
+    <div class="slot"></div>
+    <div class="gtitle">Household Member Notifications</div>
+    <div class="card">
+      <div class="grid h"><span></span><span class="grp">Habits</span><span></span><span class="grp">Tasks</span></div>
+      <div class="grid h" style="padding-top:0"><span></span><span>Done</span><span>Late</span><span></span><span>Done</span><span>Late</span></div>
+      <div class="grid"><div class="who stack"><span class="av m">M</span><span>Maddie</span></div><div class="cell on">✓</div><div class="cell"></div><span></span><div class="cell on">✓</div><div class="cell on">✓</div></div>
+      <div class="grid"><div class="who stack"><span class="av p">P</span><span>Pat</span></div><div class="cell"></div><div class="cell"></div><span></span><div class="cell on">✓</div><div class="cell"></div></div>
+      <div class="grid"><div class="who stack"><span class="av k">K</span><span>Kai</span></div><div class="cell"></div><div class="cell"></div><span></span><div class="cell"></div><div class="cell"></div></div>
+    </div>
+    <div class="gtitle">Household Tasks &amp; Habits</div>
+    <div class="card">
+      <div class="grid grid2 h"><span></span><span>Done</span><span>Late</span></div>
+      <div class="grid grid2"><div class="who"><span>Feed the dogs</span></div><div class="cell on">✓</div><div class="cell on">✓</div></div>
+      <div class="grid grid2"><div class="who"><span>Trash night</span></div><div class="cell on">✓</div><div class="cell"></div></div>
+      <div class="grid grid2"><div class="who"><span>Practice piano</span></div><div class="cell"></div><div class="cell on">✓</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- B -->
+<div class="col">
+  <p class="label">B · Pill chips per person</p>
+  <p class="note">Four labelled chips per person, two per line. No column headers to read; a bit taller.</p>
+  <div class="phone">
+    <div class="head"><span class="back">‹</span><span class="title">Reminders</span></div>
+    <div class="slot"></div>
+    <div class="gtitle">Household Member Notifications</div>
+    <div class="card">
+      <div class="person"><div class="pname"><span class="av m">M</span>Maddie</div><div class="chips"><span class="chip on"><span class="ck">✓</span>Habits done</span><span class="chip">Habits late</span><span class="chip on"><span class="ck">✓</span>Tasks done</span><span class="chip on"><span class="ck">✓</span>Tasks late</span></div></div>
+      <div class="person"><div class="pname"><span class="av p">P</span>Pat</div><div class="chips"><span class="chip">Habits done</span><span class="chip">Habits late</span><span class="chip on"><span class="ck">✓</span>Tasks done</span><span class="chip">Tasks late</span></div></div>
+    </div>
+    <div class="gtitle">Household Tasks &amp; Habits</div>
+    <div class="card">
+      <div class="person"><div class="pname">Feed the dogs</div><div class="chips"><span class="chip on"><span class="ck">✓</span>Done</span><span class="chip on"><span class="ck">✓</span>Late</span></div></div>
+      <div class="person"><div class="pname">Trash night</div><div class="chips"><span class="chip on"><span class="ck">✓</span>Done</span><span class="chip">Late</span></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- C -->
+<div class="col">
+  <p class="label">C · Tap-to-expand rows</p>
+  <p class="note">A one-line summary per person; tap to open two large Off / Done / Late / Both switches under it.</p>
+  <div class="phone">
+    <div class="head"><span class="back">‹</span><span class="title">Reminders</span></div>
+    <div class="slot"></div>
+    <div class="gtitle">Household Member Notifications</div>
+    <div class="card">
+      <div class="xrow"><div class="xhead"><span class="av m">M</span><div class="txt"><div class="lbl">Maddie</div><div class="desc">Habits: done · Tasks: done and late</div></div><span class="chev">▾</span></div>
+        <div class="seglbl">Habits</div><div class="seg"><span>Off</span><span class="on">Done</span><span>Late</span><span>Both</span></div>
+        <div class="seglbl">Tasks</div><div class="seg"><span>Off</span><span>Done</span><span>Late</span><span class="on">Both</span></div></div>
+      <div class="xrow"><div class="xhead"><span class="av p">P</span><div class="txt"><div class="lbl">Pat</div><div class="desc">Tasks: done</div></div><span class="chev">▸</span></div></div>
+      <div class="xrow"><div class="xhead"><span class="av k">K</span><div class="txt"><div class="lbl">Kai</div><div class="desc">Off</div></div><span class="chev">▸</span></div></div>
+    </div>
+    <div class="gtitle">Household Tasks &amp; Habits</div>
+    <div class="card">
+      <div class="xrow"><div class="xhead"><div class="txt"><div class="lbl">Feed the dogs</div><div class="desc">Done and late</div></div><span class="chev">▸</span></div></div>
+      <div class="xrow"><div class="xhead"><div class="txt"><div class="lbl">Trash night</div><div class="desc">Done</div></div><span class="chev">▸</span></div></div>
+    </div>
+  </div>
+</div>
+
+</div>
+<script>
+  const t = document.getElementById('top');
+  for (const s of document.querySelectorAll('.slot')) s.replaceWith(t.content.cloneNode(true));
+</script>
+</body>
+</html>
