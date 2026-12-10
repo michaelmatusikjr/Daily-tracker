@@ -510,7 +510,7 @@ async function fillFollows(box) {
     const e = F.itemById(id);
     if (!e || !F.following(e, m)) continue;
     if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue; // a one-time task that's done
-    const kinds = e.mode === 'everyone' ? ['done'] : F.followPref(id)?.kinds;
+    const kinds = F.followPref(id)?.kinds;
     const who = e.mode === 'only' && e.who[0] ? `${nameOf(e.who[0])}’s` : 'Household';
     rows.push(followRow((e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled', `${who} ${e.kind === 'habit' ? 'habit' : 'task'} · ${W.kindsLabel(kinds)}`,
       () => ctx.openDeepLink?.(W.familyItemLink(id, 'today')), { dataset: { follow: `family:${id}` } }));

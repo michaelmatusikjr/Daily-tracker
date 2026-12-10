@@ -256,13 +256,14 @@ export function onFamilyAssigned(fn) { assignHooks.add(fn); return () => assignH
 export const followPref = (id) => (HH.tabPrefs().follow || []).find((x) => x.id === id) || null;
 /**
  * Does the signed-in person follow this family item (its done / past-due notifications)? Their own choice in the item's details wins;
- * else an owner follows when the item's creator left them in "Followed by" (older items carry no list: nobody follows by default).
+ * else an owner follows when the item's creator left them in "Followed by"; an older item without a list is followed by every owner
+ * (user, 2026-12-10: owners follow household tasks and habits; members only get what they're assigned).
  */
 export function following(e, m = model()) {
   if (!m || !e) return false;
   const p = followPref(e.id);
   if (p) return p.on;
-  return m.role === 'owner' && Array.isArray(e.followers) && e.followers.includes(m.me);
+  return m.role === 'owner' && (Array.isArray(e.followers) ? e.followers.includes(m.me) : true);
 }
 /** Store the follow choice for an item (on / off, kinds 'done' | 'pastdue' list or null = both); entries of items that are gone are dropped. */
 export function setFollow(id, on, kinds = null) {

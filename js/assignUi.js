@@ -197,7 +197,7 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
 }
 
 /**
- * "Followed by" (#169; tasks): the owners who are told when the household task is done or past due; only you are checked by default. `initial` =
+ * "Followed by" (#169; tasks): the owners who are told when the household task or habit is done or past due, all checked by default. `initial` =
  * the followers of the task being edited; `mine` = it is an existing household task (one made before this list existed has none, so
  * nothing changes unless the person edits the list). Returns { el, value() } with value() = [aid…] (the checked owners), or
  * undefined when an older task's list wasn't touched.
@@ -208,7 +208,7 @@ export function followersField({ initial = null, mine = false } = {}) {
   const owners = [...m.owners].map((a) => m.people.get(a)).filter(Boolean).sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
   if (!owners.length) return null;
   const legacy = !Array.isArray(initial) && mine;
-  const chosen = new Set(Array.isArray(initial) ? initial : legacy ? [] : owners.filter((p) => p.me).map((p) => p.aid)); // only you by default: nobody follows another person's new task automatically
+  const chosen = new Set(Array.isArray(initial) ? initial : owners.map((p) => p.aid)); // every owner by default, and an older item without a list is followed by every owner (user, 2026-12-10)
   let touched = false;
   const list = h('div.assign-list.followers-list', { role: 'group', 'aria-label': 'Followed by' });
   for (const p of owners) {
@@ -216,6 +216,6 @@ export function followersField({ initial = null, mine = false } = {}) {
     list.append(h('label.check-row.follower-row', box, personAvatar(p, 24), h('span.assign-name', p.me ? `${p.name} (you)` : p.name)));
   }
   const el = h('div.field.followers-field', { role: 'group', 'aria-label': 'Followed by' }, h('span.field-label', 'Followed by'), list,
-    h('p.field-hint', 'Followers are told when it’s done or past due. Each owner can change this in the task’s details.'));
+    h('p.field-hint', 'Followers are told when it’s done or past due. Each owner can change this in its details.'));
   return { el, value: () => (legacy && !touched ? undefined : owners.map((p) => p.aid).filter((a) => chosen.has(a))) };
 }

@@ -201,19 +201,14 @@ function secToday() {
   warnOpts.sort((x, y) => x[0] - y[0]);
   const warnSel = h('select.input', { 'aria-label': 'Habit warning before the complete-by time', id: 'set-habit-warn', onchange: (e) => setSetting('habitWarnDefault', Number(e.target.value)) },
     warnOpts.map(([m, l]) => h('option', { value: String(m), selected: m === set.habitWarnDefault }, l)));
-  const anyTime = h('input.input', {
-    type: 'time', id: 'set-anytime-reminder', value: td.anytimeReminderTime, 'aria-label': 'Reminder time for Anytime tasks',
-    onchange: (e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) setSetting('taskDefaults', { ...td, anytimeReminderTime: e.target.value }); else e.target.value = td.anytimeReminderTime; },
-  });
   const infoRow = (label, info, desc, control) => h('div.set-row', h('div.set-text', h('span.set-label', label, info), desc ? h('span.set-desc', desc) : null), control);
   return [
     // Swipe actions on Today rows (v1.22: a mockup row; tap a button to choose its action).
     group('Swipe actions', swipeMockup(set)),
     group('Defaults',
-      infoRow('Default reminders for new tasks', infoBtn('Default reminders', ['New tasks get a reminder automatically: Anytime tasks at the time below, timed tasks at the time of the event.', 'You can still change or remove the reminder on any task. Tasks you already have are not changed.']),
-        'New tasks get a reminder: Anytime tasks at the time below, timed tasks at the time of the event. You can change or remove it on any task. Existing tasks are not changed.',
+      infoRow('Default reminders for new tasks', infoBtn('Default reminders', ['New tasks with a time get a reminder at that time automatically.', 'You can still change or remove the reminder on any task. Tasks you already have are not changed.']),
+        'New tasks with a time remind you at that time. You can change or remove it on any task. Existing tasks are not changed.',
         toggle(td.on, 'Default reminders for new tasks', (on) => setSetting('taskDefaults', { ...td, on }))),
-      td.on ? row('Anytime reminder time', 'When Anytime tasks remind you on their day.', anyTime) : null,
       infoRow('Habit warning', infoBtn('Habit warning', ['For a habit with a “complete by” time, you get a heads-up this long before the time if it isn’t done yet, for example “10 minutes left”.', 'Each habit can change or turn off its own warning.']),
         'For habits with a “complete by” time: “N minutes left” if it isn’t done yet. Each habit can change or turn off its own.', warnSel)),
     group('Categories',

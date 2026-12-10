@@ -39,7 +39,8 @@ function followRow(e) {
   const m = F.model();
   if (!m || !W.available()) return null;
   const what = e.kind === 'habit' ? 'habit' : 'task';
-  const canPast = !!W.ruleFor(e.kind, e.item) && e.mode !== 'everyone';
+  // 2.4.0: Everyone items have past due too (each person separately); "X / week" habits are past due at the end of the week.
+  const canPast = !!W.ruleFor(e.kind, e.item, undefined, { done: [] });
   const wrap = h('div.fd-follow-wrap');
   const pick = (current, cb) => openWatchKindsSheet({ title: `Follow this ${what}`, current, canPastDue: canPast, okLabel: current ? 'Save' : 'Follow', intro: 'What should following tell you? You can change it here later.', onPick: cb });
   const set = (v, k = null) => { W.followItem(e.id, v, k); draw(); toast(v ? `Following this ${what}.` + W.onNote() : `No longer following this ${what}.`, { force: true }); };

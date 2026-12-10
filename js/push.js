@@ -6,8 +6,8 @@
 import { PUSH_SERVER_URL, VAPID_PUBLIC_KEY } from './pushConfig.js';
 import { getProfiles, readProfileState, getState, update, getExternal } from './store.js';
 import { reschedule } from './notify.js';
-import { todayKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
-import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal } from './logic.js';
+import { todayKey, toKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
+import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal, tasksOn, isTaskDone, isTaskMissed } from './logic.js';
 import { isIOS, isStandalone } from './pwa.js';
 import { blockedHelp } from './reminders.js';
 import { habitText } from './habitIcon.js';
@@ -279,6 +279,21 @@ const nearDates = (keys, from, to) => [...new Set(keys)].filter((k) => k >= from
  */
 export const familyProvider = { rules: () => [], occurrences: () => [] };
 
+// ---------- the noon check-in (2.4.0) ----------
+const NOON = '12:00', NOON_DAYS = 13, OPEN_KEY = 'dailyTracker:openedAm';
+/** Personal tasks on day k that aren't done or marked missed (household items aren't in the profile's tasks). */
+export const noonCount = (st, k) => tasksOn(st, k).filter((t) => !t.archived && !isTaskDone(t, k) && !isTaskMissed(t, k)).length;
+export const noonText = (n, profile = '') => ({ title: `${profile ? profile + ': ' : ''}Today’s tasks`, body: `You have ${n} task${n === 1 ? '' : 's'} scheduled for today.` });
+/** Was the app opened before noon on day k (this device)? */
+export function openedBeforeNoon(k = todayKey()) { try { return localStorage.getItem(OPEN_KEY) === k; } catch { return false; } }
+/** The app is open: before noon, today's check-in isn't needed any more (the schedule is re-sent once). */
+export function markOpened(now = new Date()) {
+  if (now.getHours() >= 12) return;
+  const k = toKey(now);
+  try { if (localStorage.getItem(OPEN_KEY) === k) return; localStorage.setItem(OPEN_KEY, k); } catch { return; }
+  scheduleSync(0);
+}
+
 /** Deep link to one occurrence; "{date}" is filled in per occurrence (server and local timers). */
 export const deepLink = (kind, profileId, id, date = '{date}') => `./#open/${kind}/${encodeURIComponent(profileId)}/${encodeURIComponent(id)}/${date}`;
 
@@ -328,6 +343,19 @@ export function buildRules({ today = todayKey() } = {}) {
         title: d.title.slice(0, 120), body: d.body.slice(0, 240),
         url: deepLink('journal', profile.id, d.id), tag: `${profile.id}:dr:${d.id}:{date}`.slice(0, 128),
         time: d.time, offsetDays: 0, recur: { type: 'daily', start: from }, exceptions: [], skipDates: nearDates(skip, from, to),
+      });
+    }
+    // Noon check-in (2.4.0, user 2026-12-10): "You have N tasks scheduled for today" at 12:00 on a day with personal tasks
+    // left, unless the app was opened before noon that day (openedBeforeNoon; the rule for today is then dropped).
+    for (let k = today; k <= addDays(today, NOON_DAYS); k = addDays(k, 1)) {
+      if (k === today && openedBeforeNoon(today)) continue;
+      const n = noonCount(st, k);
+      if (!n) continue;
+      const nt = noonText(n, pname);
+      rules.push({
+        id: safeId(`${profile.id}:noon:${k}`).slice(0, 128), kind: 'task', title: nt.title, body: nt.body,
+        url: './#today', tag: `${profile.id}:noon:{date}`.slice(0, 128),
+        time: NOON, offsetDays: 0, recur: { type: 'none' }, date: k, exceptions: [], skipDates: [],
       });
     }
     for (const hb of activeHabits(st)) {
@@ -637,7 +665,9 @@ export async function pushOnOpen() {
 /** Wire the triggers: online, page hidden/shown, hourly health + twice-daily refresh. */
 export function initPush() {
   window.addEventListener('online', () => { if (loadState().pending) syncNow(); flushPendingDelete(); checkHealth(); });
+  markOpened();
   document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') markOpened();
     if (!pushEnabled()) { if (document.visibilityState === 'visible') autoEnablePush(); return; }
     if (document.visibilityState === 'hidden') syncNow({ keepalive: true });
     else checkHealth();

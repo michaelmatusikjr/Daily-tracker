@@ -318,18 +318,19 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const date = h('input.input', { type: 'date', value: d.date, required: true });
   const time = h('input.input', { type: 'time', value: d.time || '' });
   const clearTime = h('button.btn.ghost.small', { type: 'button', onclick: () => { time.value = ''; time.dispatchEvent(new Event('input')); } }, 'Clear');
-  const duration = select([['', 'No duration'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1.5 hours'], [120, '2 hours'], [180, '3 hours'], [240, '4 hours']], d.duration || '');
-  if (d.duration && ![15, 30, 45, 60, 90, 120, 180, 240].includes(d.duration)) duration.append(h('option', { value: String(d.duration), selected: true }, fmtDuration(d.duration)));
   // An older household task (before 2.0) with a time, for Only / Everyone people, was reminded at its start time: the form shows that, so saving doesn't silently turn it off.
   const legacyRemind = !!opts.family && !!d.time && (opts.family.mode === 'only' || opts.family.mode === 'everyone') && d.reminder == null && !d.reminderAt && !d.noRemind;
-  const reminder = select([['', 'No reminder'], [0, 'At start time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before']], d.reminder ?? (legacyRemind ? 0 : ''));
+  const reminder = select([['', 'No reminder'], [0, 'At the time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before']], d.reminder ?? (legacyRemind ? 0 : ''));
   const reminderField = field('Reminder', reminder);
   // Anytime tasks (no start time): remind at a chosen time of day instead of "N min before".
   const reminderAt = h('input.input', { type: 'time', value: d.reminderAt || '', 'aria-label': 'Reminder time' });
   const clearAt = h('button.btn.ghost.small', { type: 'button', onclick: () => { reminderAt.value = ''; touched = true; syncTime(); } }, 'None');
   const reminderAtField = h('div.field', h('label.field-label', { for: 'task-remind-at' }, 'Reminder at ', clearAt), reminderAt);
   reminderAt.id = 'task-remind-at';
-  const timeExtras = h('div.grid-2', field('Duration', duration), reminderField, reminderAtField);
+  // 2.4.0: no Duration field (a stored duration is kept); the reminder shows once a time is entered. An older Anytime task's
+  // "Reminder at" still shows while it has one, so it can be cleared.
+  const keepAt = !!d.reminderAt;
+  const timeExtras = h('div.grid-2', reminderField, reminderAtField);
   const hasReminder = () => (time.value ? reminder.value !== '' : !!reminderAt.value);
   const taskNotice = reminderNotice(hasReminder);
   // Once the user touches a reminder control, picking a time no longer swaps in the default.
@@ -345,7 +346,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   function syncTime() {
     const has = !!time.value;
     reminderField.hidden = !has;
-    reminderAtField.hidden = has;
+    reminderAtField.hidden = has || !keepAt;
     clearAt.hidden = !reminderAt.value;
     taskNotice?.refresh();
     clearTime.hidden = !has;
@@ -480,7 +481,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     field('Title', title),
     field('Notes', notes),
     photoField,
-    h('div.grid-2', field('Date', date), h('div.field', h('label.field-label', { for: 'task-time' }, 'Start time ', clearTime), time)),
+    h('div.grid-2', field('Date', date), h('div.field', h('label.field-label', { for: 'task-time' }, 'Time ', clearTime), time)),
     timeExtras,
     taskNotice.el,
     groupField('Category', catWrap),
@@ -500,7 +501,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     const data = {
       title: title.value.trim(), notes: notes.value.trim(), date: date.value,
       time: hasTime ? time.value : null,
-      duration: duration.value ? Number(duration.value) : null,
+      duration: d.duration || null, // no Duration field since 2.4.0: a stored one is kept
       reminder: hasTime && reminder.value !== '' ? Number(reminder.value) : null,
       reminderAt: !hasTime && /^\d{2}:\d{2}$/.test(reminderAt.value) ? reminderAt.value : null,
       category: category === '__new' ? (dry ? '__new' : pendingCat ? ensureCategory(pendingCat) : null) : category,
@@ -811,7 +812,10 @@ export function openHabitForm(habit, opts = {}) {
   const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also } : null, kind: 'habit' });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also } : null, kind: 'habit', onChange: () => syncFollow() });
+  // Household habits have "Followed by" too (user, 2026-12-10): every owner by default, like household tasks.
+  const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null;
+  function syncFollow() { if (follow) follow.el.hidden = !assign || assign.value().personal; }
   const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
     h('div.habit-name-row', preview, field('Name', name)),
@@ -825,7 +829,9 @@ export function openHabitForm(habit, opts = {}) {
     warnField,
     habitNotice.el,
     assign?.el || null,
+    follow?.el || null,
     err);
+  syncFollow();
   noGoalOnly.push(schedField, completeByField);
   syncSched(); syncGoal(); syncBy();
 
@@ -868,9 +874,9 @@ export function openHabitForm(habit, opts = {}) {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also }));
-          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
+          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) sheet.close();
       })();

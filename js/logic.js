@@ -180,7 +180,8 @@ export function dailyReminders(state, profile = '') {
 export function taskDefaultReminder(state, time) {
   const td = state.settings?.taskDefaults;
   if (!td?.on) return { reminder: null, reminderAt: null };
-  return time ? { reminder: 0, reminderAt: null } : { reminder: null, reminderAt: td.anytimeReminderTime || '06:00' };
+  // 2.4.0 (user, 2026-12-10): Anytime tasks get no default reminder (the noon "tasks scheduled for today" notice covers them).
+  return time ? { reminder: 0, reminderAt: null } : { reminder: null, reminderAt: null };
 }
 
 /** Minutes before the target to warn about a habit (0 = no warning): its own setting, else the profile default. */

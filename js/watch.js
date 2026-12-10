@@ -23,7 +23,7 @@ import * as C from './syncCrypto.js';
 import * as HH from './household.js';
 import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
-import { todayKey, addDays, fmtTime, isValidKey } from './dates.js';
+import { todayKey, addDays, fmtTime, isValidKey, startOfWeek } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
 import { setHouseholdKeys, householdKeys, takeHouseholdUnreadable, setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled, accountToken } from './push.js';
@@ -237,7 +237,7 @@ const near = (keys, from) => [...new Set(keys)].filter((k) => isValidKey(k) && k
  * skipDates } in the reminder-rule shape the server validates and schedules (server/src/recur.js); null when it has no time of
  * day or a schedule that doesn't map (weekly "X per week", no goal, archived).
  */
-export function ruleFor(kind, x, today = todayKey()) {
+export function ruleFor(kind, x, today = todayKey(), opt = {}) {
   const from = addDays(today, -1);
   if (!x) return null;
   if (kind === 'task') {
@@ -256,6 +256,17 @@ export function ruleFor(kind, x, today = todayKey()) {
   let recur;
   if (type === 'daily') recur = { type: 'daily', start };
   else if (type === 'days' && (x.schedule.days || []).length) recur = { type: 'weekly', start, days: [...x.schedule.days] };
+  else if (type === 'perWeek' && Array.isArray(opt.done)) {
+    // "X / week" (2.4.0; household habits, where the completions are known: `opt.done` = the day keys): past due at its time on the
+    // last day of the week when the week's goal isn't met. Weeks already at the goal skip that day.
+    const ws = Number.isInteger(opt.weekStart) ? opt.weekStart : 1, times = Math.max(1, x.schedule.times || 1);
+    const skip = [];
+    for (let w = startOfWeek(from, ws); w <= addDays(today, 21); w = addDays(w, 7)) {
+      const end = addDays(w, 6);
+      if (opt.done.filter((k) => k >= w && k <= end).length >= times) skip.push(end);
+    }
+    return { time: x.target, graceMin: GRACE_MIN, recur: { type: 'weekly', start, days: [(ws + 6) % 7] }, exceptions: [], skipDates: near([...skip, ...Object.keys(x.missed || {})], from) };
+  }
   else return null;
   return { time: x.target, graceMin: GRACE_MIN, recur, exceptions: [], skipDates: near(Object.keys(x.missed || {}), from) };
 }
@@ -345,7 +356,8 @@ const joinNames = (names) => (names.length <= 1 ? names[0] || '' : `${names.slic
  *  - a follower (the item's `followers`, or who followed it in its details, unless they unfollowed): Done and Past due;
  *  - an Anyone task: every assigned person and the following owners get Past due, "<task> has not been completed by <assigned names>";
  *    a person following it also gets Done;
- *  - Everyone tasks: followers get Done only (the first completion would cancel a past-due push for all);
+ *  - Everyone items: followers get Done on the household keyring, and Past due per person (2.4.0): one entry per assigned person on
+ *    that person's account keyring (tag of famx/<hid>/<id>, which only that person's check-off posts); an assigned person their own;
  *  - Take turns (#171 item 9): past due only for that day's person: an assigned person gets one entry that skips the days that aren't
  *    their turn, a following owner one entry per person in the rotation (same tag, each skipping the other turns); rules end after
  *    ROT_HORIZON days (the device sends a fresh list every day it is open);
@@ -369,17 +381,40 @@ export async function autoEntries(today, state) {
     const fk = normKinds(pref?.kinds);
     let wantDone = follows && fk.includes('done');
     let wantPast = follows && fk.includes('pastdue') && it.mode !== 'everyone' && !(only && assigned);
-    let rotTargets = [];
-    if (it.mode === 'anyone') {
+    let rotTargets = [], everyTargets = [];
+    if (it.mode === 'everyone') {
+      // 2.4.0: past due for each person separately (an owner following it: everyone assigned; an assigned person: themselves).
+      // Each entry sits on that person's account keyring with the tag of `famx/<hid>/<id>`, which their own check-off also posts
+      // (F.onFamilyDone → itemDone `also`), so one person's check-off cancels only their own.
+      const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
+      const ownerFollows = owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
+      everyTargets = ownerFollows ? it.who : assigned && (pref ? prefPast : true) ? [me] : [];
+    } else if (it.mode === 'anyone') {
       // A follow choice wins: it must be on AND include Past due (F2); with none, the default applies.
       const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
-      const gets = assigned ? (pref ? prefPast : true) : owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : it.author === me);
+      const gets = assigned ? (pref ? prefPast : true) : owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
       if (gets) wantPast = true;
     } else if (it.mode === 'rotate') {
       const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
-      const ownerFollows = owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : it.author === me);
+      const ownerFollows = owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
       rotTargets = ownerFollows ? it.who : assigned && (pref ? prefPast : true) ? [me] : [];
       wantPast = rotTargets.length > 0;
+    }
+    if (everyTargets.length) {
+      const title0 = (it.kind === 'task' ? it.fields.title : it.fields.name) || '';
+      const pref0 = `famx/${m.hid}/${it.id}`;
+      for (const aid of everyTargets) {
+        const days = F.doneDays(it.id, aid);
+        const rule = pastRule(it, days, today, state);
+        if (!rule) continue;
+        const ep = curEpoch(aid);
+        const k2 = ep === null ? null : await ringKeys(aid, ep);
+        if (!k2) continue; // this device doesn't hold that person's keys
+        const rid = `a${(await sha22('ae:' + ref + ':' + aid)).slice(0, 21)}`;
+        const name = F.personOf(aid)?.name || 'someone';
+        out.push({ id: rid, keyring: aid, epoch: ep, tag: await tagOf(k2, pref0), scope: 'item', parent: rid, noDedup: true, kinds: ['pastdue'], rule, keys: k2,
+          plain: aid === me ? pastDueText(title0, '', rule.time, state.fmt, familyItemLink(it.id, 'today')) : { title: `⏰ ${title0}`.slice(0, 160), body: `${title0} has not been completed by ${name}`.slice(0, 240), url: familyItemLink(it.id, 'today') } });
+      }
     }
     if (!wantDone && !wantPast) continue;
     const e0 = curEpoch(kr);
@@ -409,9 +444,7 @@ export async function autoEntries(today, state) {
         continue;
       }
     } else if (wantPast) {
-      const days = F.doneDays(it.id);
-      const missed = Object.fromEntries(days.map((d) => [d, true]));
-      const rule = ruleFor(it.kind, it.kind === 'task' ? { ...it.fields, done: days.length > 0, doneDates: missed } : { ...it.fields, missed: { ...(it.fields.missed || {}), ...missed } }, today);
+      const rule = pastRule(it, F.doneDays(it.id), today, state);
       if (rule) {
         const names = joinNames(it.who.map((a) => F.personOf(a)?.name).filter(Boolean));
         const plain = it.mode === 'anyone'
@@ -424,6 +457,13 @@ export async function autoEntries(today, state) {
     if (ent) out.push(ent);
   }
   return out;
+}
+/** The past-due rule of a household item given the days it is complete (`days`). */
+function pastRule(it, days, today, state) {
+  const done = Object.fromEntries(days.map((d) => [d, true]));
+  if (it.kind === 'task') return ruleFor('task', { ...it.fields, done: days.length > 0, doneDates: done }, today);
+  const perWeek = it.fields.schedule?.type === 'perWeek';
+  return ruleFor('habit', perWeek ? it.fields : { ...it.fields, missed: { ...(it.fields.missed || {}), ...done } }, today, { done: days, weekStart: state?.weekStart ?? getState().settings?.weekStart ?? 1 });
 }
 const sigOf = (list, tz) => JSON.stringify([tz, list.map((x) => [x.id, x.keyring, x.epoch, x.tag, x.scope, x.kinds, x.rule || null, x.plain || null])]);
 const hashStr = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0; return String(h); };
