@@ -236,6 +236,15 @@ test('events: only entitled tags match; the sender never gets it; once per item 
   const b6 = pushed.length;
   assert.equal((await postEv(f.M, [event(f.hk, [hkTag])])).status, 200);
   assert.equal(pushesTo(f.O, b6).length, 1);
+  // 2.1 (#172 item 14): a family completion posts the same event id on the household keyring and on the doer's keyring; a watcher
+  // of both the item and the person gets ONE push (iOS doesn't collapse two pushes with the same tag).
+  const hkTag2 = tagOf(), pTag2 = tagOf();
+  await putW(f.O, [watch('fam2', f.hk, { tag: hkTag2 }), watch('p2', f.M.id, { tag: pTag2, scope: 'person' })]);
+  const b7 = pushed.length;
+  const famEv = event(f.hk, [hkTag2]);
+  assert.equal((await postEv(f.M, [famEv])).status, 200);
+  assert.equal((await postEv(f.M, [event(f.M.id, [tagOf(), pTag2], { id: famEv.id, enc: famEv.enc })])).status, 200);
+  assert.equal(pushesTo(f.O, b7).length, 1, 'the same completion on two keyrings: one push');
   // Not entitled / wrong epoch / bad shapes.
   assert.equal((await postEv(f.M, [event(f.M2.id, [itemTag])])).status, 403, 'a member cannot post for another member');
   const ep = await postEv(f.M, [event(f.M.id, [itemTag], { epoch: 1 })]);

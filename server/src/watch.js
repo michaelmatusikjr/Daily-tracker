@@ -350,7 +350,12 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
           if ((await rateBump(env, `evp:${aid}:${w.watcher}`, now)) <= L.eventPushPerHour) per.set(w.watcher, true);
         }
       }
-      for (const watcher of per.keys()) notify.push({ watcher, payload: householdPayload(e.keyring, e.epoch, e.id, e.enc, `hh:${e.id}`, 'done') });
+      for (const watcher of per.keys()) {
+        // 2.1 (#172 item 14): one push per watcher and event id. A family completion posts the same id on the household keyring (item
+        // followers) and on the doer's keyring (person watches); a watcher of both got two pushes, and iOS doesn't collapse them by tag.
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, '#ev', ?2, ?3, ?4)").bind(watcher, e.date, 'e:' + e.id, now).run();
+        if (r.meta.changes) notify.push({ watcher, payload: householdPayload(e.keyring, e.epoch, e.id, e.enc, `hh:${e.id}`, 'done') });
+      }
       // 2.0: a completion cancels the household reminders of that item (that person's, for Everyone) on that day.
       await env.DB.prepare(
         `INSERT OR IGNORE INTO hh_reminder_done (household_id, id, date, at)

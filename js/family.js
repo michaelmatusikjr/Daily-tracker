@@ -18,6 +18,17 @@ import { toast, confirmDialog } from './ui.js';
 import { todayKey, addDays } from './dates.js';
 import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, rotationTurn } from './logic.js';
 import { ctx } from './ctx.js';
+import { hold, goneToast } from './freshGate.js';
+
+/** 2.1 (#172 item 17): the same entry in the latest model (after a sync), or null when it is gone. */
+function freshEntry(e) {
+  const d = dayEntries(e.date, e.as || null);
+  return [...d.mine, ...d.group].find((x) => x.id === e.id) || null;
+}
+/** While the app is updating: hold `fn(fresh entry)` until the sync is done (null = run now). */
+function heldEntry(key, e, fn) {
+  return hold(key, () => { const f = freshEntry(e); if (!f) { goneToast('This'); return false; } return fn(f); });
+}
 
 const { famKey } = HH;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -242,6 +253,7 @@ export function setFollow(id, on, kinds = null) {
 
 /** Set the completion count of an entry on its day (0 clears it). */
 export async function setCount(e, n) {
+  { const g = heldEntry(`fam:${e.id}:${e.date}:${e.as || ''}`, e, (f) => setCount(f, n)); if (g) return g; }
   const m = model();
   if (!m || !canTick(e)) return false;
   if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n); // on their behalf (#169)
@@ -268,6 +280,7 @@ export async function restoreFor(e, aid, rec) {
 }
 /** Owners only: check an "Everyone does it" entry off (n > 0) or back on (0) for `aid`, another person of the item (1.46.0). */
 export async function setCountFor(e, aid, n) {
+  { const g = heldEntry(`fam:${e.id}:${e.date}:${aid}`, e, (f) => setCountFor(f, aid, n)); if (g) return g; }
   const m = model();
   if (!m || m.role !== 'owner' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
@@ -283,6 +296,8 @@ export async function setCountFor(e, aid, n) {
 /** One tap: check off / count one more; a full habit goes back to 0 on the next tap. */
 export function tap(e) {
   const full = e.n >= e.target;
+  // Held (#172 item 17): a check-off keeps its wanted state (another device may have ticked it meanwhile); a count adds one.
+  { const g = heldEntry(e.target > 1 ? null : `fam:${e.id}:${e.date}:${e.as || ''}`, e, (f) => (e.target > 1 ? tap(f) : (f.n >= f.target) === full ? tap(f) : true)); if (g) return g; }
   return setCount(e, full ? 0 : e.n + 1);
 }
 

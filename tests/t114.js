@@ -4,7 +4,8 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // with "Everyone else in the household" or picked people), `also` on items-space items (validation, `open: true` → `also: 'all'`,
 // re-save keeps it), one person + helpers = Family, helper can check off / non-helper member can't (and doesn't see it), the turn
 // person vs "Anyone can do" grouping, Everyone separately and Only look like ordinary tasks, the Family bar (class, label, contrast
-// in light and dark), owners still check off an Only task from the Household tab.
+// in light and dark), owners still check off an Only task from the Household tab. I: #172 item 17, sync before editing on open
+// (two devices of one account: held ticks / forms after a stale resume, offline and failed sync, the form's field diff).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -76,6 +77,15 @@ const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts(
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
 const row = (p, title) => p.locator('li.hh-row', { hasText: title });
+/** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
+const SW_SRC = fs.readFileSync(__ROOT + '/sw.js', 'utf8');
+const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
+  const listeners = {}; const shown = [];
+  const self = { location: new URL('./sw.js', location.href), registration: { scope: location.origin + '/', showNotification: async (title, opts) => { shown.push({ title, body: opts.body, tag: opts.tag, url: opts.data.url }); } }, clients: { matchAll: async () => [], openWindow: async () => {}, claim: async () => {} }, addEventListener: (t, fn) => { listeners[t] = fn; }, skipWaiting() {} };
+  new Function('self', 'caches', 'fetch', 'Request', 'Response', src)(self, {}, () => {}, class {}, class {});
+  let pr; listeners.push({ data: { json: () => payload, text: () => JSON.stringify(payload) }, waitUntil: (x) => { pr = x; } }); await pr;
+  return shown;
+}, [SW_SRC, payload]);
 const sel = (p, s) => p.locator('.sheet-root.open ' + s);
 const lum = (rgb) => { const c = rgb.match(/\d+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -283,6 +293,121 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const tr = await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return e && { mode: e.mode, loc: e.loc, also: e.also, done: e.done };`, trash);
   assert(tr && tr.mode === 'anyone' && tr.loc === 'items' && tr.also === 'all' && tr.done, 'G2 it is a Family item now and the check-off came with it: ' + JSON.stringify(tr));
   assert((await ent(Q, trash))?.canDo === true, 'G3 with "Everyone else", every other member can do it');
+
+  // ===== H. #172 item 15: a thank-you note names its sender, readable or not, and the app shows sender + message =====
+  // P seals a thanks for M under the household keyring, as W.sendNotice does (the server adds `from` = the proven sender).
+  const tk = await P.p.evaluate(async () => {
+    const W = await import('./js/watch.js'); const F = await import('./js/family.js');
+    const kr = 'hk:' + F.model().hid; const e = W.curEpoch(kr); const k = await W.ringKeys(kr, e);
+    const id = 'thx' + Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+    const enc = await W._test.seal(k.notifyKey, id, { title: 'Lifesaver!', body: 'Thanks for Water the plants', url: '#open/notifs/' + encodeURIComponent('thanks:' + id) });
+    return { kr, e, id, enc };
+  });
+  const thanksPush = { hh: { kr: tk.kr, e: tk.e, id: tk.id, enc: tk.enc, kind: 'thanks', from: pid_ }, url: './#today', tag: 'thanks:' + tk.id };
+  await M.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
+  let shown = await swPush(M.p, thanksPush);
+  assert(shown.length === 1 && shown[0].title === 'Pat: Lifesaver!' && shown[0].body === 'Thanks for Water the plants', 'H1 a readable thanks is titled "<sender>: <message>": ' + JSON.stringify(shown));
+  // The worker can't read it (no key for that epoch): it still names the sender, and keeps the sealed text for the app.
+  await M.p.evaluate(async () => { const K = await import('./js/pushKey.js'); await K.setHouseholdKeys({}); });
+  // A second note (another message: the history drops a repeat of the same text within 10 minutes).
+  const tk2 = await P.p.evaluate(async ([kr, e]) => {
+    const W = await import('./js/watch.js'); const k = await W.ringKeys(kr, e);
+    const id = 'thy' + Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+    return { id, enc: await W._test.seal(k.notifyKey, id, { title: 'You rock', body: 'Thanks for Feed the dogs', url: '#open/notifs/' + encodeURIComponent('thanks:' + id) }) };
+  }, [tk.kr, tk.e]);
+  const unread = { ...thanksPush, hh: { ...thanksPush.hh, id: tk2.id, enc: tk2.enc }, tag: 'thanks:' + tk2.id };
+  shown = await swPush(M.p, unread);
+  assert(shown.length === 1 && shown[0].title === 'Pat said thank you', 'H2 an unreadable thanks still says who it is from: ' + JSON.stringify(shown));
+  const hist = await M.p.evaluate(async (tag) => (await (await import('./js/notifyLog.js')).listNotifications()).filter((e) => e.tag === tag).map((e) => ({ title: e.title, body: e.body })), unread.tag);
+  assert(hist.length === 1 && hist[0].title === 'Pat: You rock' && hist[0].body === 'Thanks for Feed the dogs', 'H3 in the app (Notification history) it shows the sender and the message: ' + JSON.stringify(hist));
+  await M.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
+
+  // ===== I. #172 item 17: sync before editing on open (two devices of one account) =====
+  const FA = await openApp(browser, { profiles: [['pf', 'Fay', data({ tasks: [task('ft1', 'Buy milk'), task('ft2', 'Call mom'), task('ft3', 'Pay rent')] })]] });
+  await H(FA.p, `await S.createAccount({ username: 'hhfresh', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pf']); await S.syncNow();`);
+  const FB = await openApp(browser, {});
+  let slowMs = 0, failApi = false;
+  await FB.ctx.route('http://127.0.0.1:8851/**', async (r) => { try { if (failApi) return await r.abort(); if (slowMs) await sleep(slowMs); return await r.continue(); } catch { /* the page went offline meanwhile */ } });
+  await H(FB.p, `await S.signIn({ username: 'hhfresh', password: '${PW}' }); await S.syncNow(); await S.syncNow();`);
+  await waitFor(async () => (await profData(FB.p, 'pf'))?.tasks?.length === 3);
+  await FB.p.evaluate(async () => { const T = await import('./js/store.js'); if (T.getActiveProfile()?.id !== 'pf') T.switchProfile('pf'); });
+  await FB.p.waitForTimeout(300);
+  const tasksB = async () => Object.fromEntries(((await profData(FB.p, 'pf'))?.tasks || []).map((t) => [t.id, { title: t.title, done: !!t.done, notes: t.notes }]));
+  const staleB = () => FB.p.evaluate(() => { const k = 'dailyTracker:sync'; const s = JSON.parse(localStorage.getItem(k)); s.lastOk = Date.now() - 120000; localStorage.setItem(k, JSON.stringify(s)); });
+  const resumeB = () => FB.p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const updatingB = () => FB.p.evaluate(() => document.documentElement.dataset.updating === '1');
+  const actB = (src) => FB.p.evaluate(async (x) => { const A = await import('./js/actions.js'); new Function('A', x)(A); }, src);
+  // A renames "Buy milk" and ticks "Call mom"; B still has the old copy.
+  await H(FA.p, `T.update((s) => { const a = s.tasks.find((t) => t.id === 'ft1'); a.title = 'Buy oat milk'; a.updatedAt = Date.now(); }); (await import('./js/actions.js')).setTaskDone('ft2', '${TODAY}', true); await S.syncNow();`);
+  await staleB();
+  slowMs = 700;
+  await resumeB();
+  assert(await updatingB(), 'I1 a resume with a stale copy starts updating');
+  // B ticks both right away (on its stale copy "Call mom" is not done, so B wants it done; it must not be flipped back).
+  await actB(`A.toggleTask('ft1', '${TODAY}'); A.toggleTask('ft2', '${TODAY}');`);
+  await FB.p.waitForTimeout(350);
+  const mid1 = await tasksB();
+  assert(!mid1.ft1.done && await FB.p.locator('.updating-pill').isVisible() && /Updating…/.test(await text(FB.p, '.updating-pill')), 'I2 while updating the tick is held (not applied yet) and "Updating…" shows: ' + JSON.stringify(mid1));
+  assert(await waitFor(async () => !(await updatingB()), 15000), 'I3 the gate releases after the sync');
+  await FB.p.waitForTimeout(300);
+  const after1 = await tasksB();
+  assert(after1.ft1.title === 'Buy oat milk' && after1.ft1.done && after1.ft2.done, 'I4 A\'s change survives and B\'s held ticks apply after the sync (no flip back): ' + JSON.stringify(after1));
+  assert(!/Couldn’t get the latest/.test(await toastText(FB.p)) && await FB.p.locator('.updating-pill').count() === 0, 'I5 no "couldn’t get" toast after a good sync; the indicator is gone');
+  slowMs = 0;
+  await syncNow(FB.p); await syncNow(FA.p);
+  const onA = (await profData(FA.p, 'pf')).tasks.find((t) => t.id === 'ft1');
+  assert(onA.done && onA.title === 'Buy oat milk', 'I6 device A gets B\'s tick on its renamed task');
+  // Fresh enough (last sync < 30 s ago): no gate, edits run at once.
+  await resumeB();
+  assert(!(await updatingB()), 'I7 a resume right after a sync does not hold anything');
+  // Offline while updating: the gate releases, the held action runs on the device's copy, with one toast.
+  await staleB();
+  slowMs = 5000;
+  await resumeB();
+  assert(await updatingB(), 'I8 updating again (stale)');
+  await actB(`A.toggleTask('ft3', '${TODAY}');`);
+  await FB.ctx.setOffline(true);
+  assert(await waitFor(async () => !(await updatingB()), 3000), 'I9 going offline releases the gate');
+  await FB.p.waitForTimeout(300);
+  { const t10 = await toastText(FB.p); assert((await tasksB()).ft3.done && /Couldn’t get the latest changes/.test(t10), 'I10 the held tick ran on this device’s copy, with the toast: ' + JSON.stringify((await tasksB()).ft3) + ' ' + t10); }
+  await FB.ctx.setOffline(false); slowMs = 0;
+  // A failing sync also releases it.
+  await FB.p.waitForTimeout(5500); // the slow request from I8 finishes
+  await staleB(); failApi = true;
+  await resumeB();
+  if (await updatingB()) await actB(`A.toggleTask('ft3', '${TODAY}');`);
+  assert(await waitFor(async () => !(await updatingB()), 9000) && !(await tasksB()).ft3.done, 'I11 a failed sync releases the gate and the held un-tick runs');
+  failApi = false;
+  await FB.p.evaluate(() => { document.querySelector('#toasts').innerHTML = ''; });
+  await syncNow(FB.p); await syncNow(FA.p); await syncNow(FB.p);
+  // Opening an edit form waits for the sync and then shows the latest copy.
+  await H(FA.p, `T.update((s) => { const a = s.tasks.find((t) => t.id === 'ft3'); a.title = 'Pay the rent'; a.updatedAt = Date.now(); }); await S.syncNow();`);
+  await staleB(); slowMs = 700;
+  await resumeB();
+  await FB.p.evaluate(async () => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === 'ft3')); });
+  await FB.p.waitForTimeout(200);
+  assert(await FB.p.locator('.sheet-root.open').count() === 0, 'I12 the edit form waits while updating');
+  await FB.p.waitForSelector('.sheet-root.open input[placeholder^="What do you need"]', { timeout: 15000 });
+  assert((await FB.p.inputValue('.sheet-root.open input[placeholder^="What do you need"]')) === 'Pay the rent', 'I13 …and opens with the latest copy');
+  slowMs = 0;
+  // Form field-diff: B changes only the notes while A renames the task; saving keeps A's new title.
+  await FB.p.fill('.sheet-root.open textarea[placeholder^="Notes"]', 'Note from B');
+  await H(FA.p, `T.update((s) => { const a = s.tasks.find((t) => t.id === 'ft3'); a.title = 'Pay rent on the 1st'; a.updatedAt = Date.now(); }); await S.syncNow();`);
+  await syncNow(FB.p);
+  assert(await waitFor(async () => (await tasksB()).ft3.title === 'Pay rent on the 1st'), 'I14 A\'s rename reached B while the form is open');
+  await FB.p.click('.sheet-root.open button:text-is("Save")');
+  await FB.p.waitForTimeout(300);
+  const ft3 = (await tasksB()).ft3;
+  assert(ft3.title === 'Pay rent on the 1st' && ft3.notes === 'Note from B', 'I15 the form saves only the changed field (A\'s rename survives): ' + JSON.stringify(ft3));
+  // A held action on an item deleted meanwhile: a short toast, nothing else.
+  await H(FA.p, `T.update((s) => { s.tasks = s.tasks.filter((t) => t.id !== 'ft2'); }); await S.syncNow();`);
+  await staleB(); slowMs = 700;
+  await resumeB();
+  await actB(`A.toggleTask('ft2', '${TODAY}');`);
+  assert(await waitFor(async () => !(await updatingB()), 15000), 'I16 released');
+  await FB.p.waitForTimeout(300);
+  assert(!(await tasksB()).ft2 && /deleted on another device/.test(await toastText(FB.p)), 'I17 a held action on a deleted item: toast, nothing brought back');
+  slowMs = 0;
 
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

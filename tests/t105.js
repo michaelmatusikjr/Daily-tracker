@@ -162,9 +162,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
 
   // ===== #161: Anyone in the household can check it off =====
   const it = await H(O.p, `return F.itemById('${dogs}');`);
-  assert(it.open === true && it.loc === 'items' && it.mode === 'anyone' && it.who.length === 1 && it.who[0] === mid, 'A1 an item for ONE person with the switch on lives in the items space (open, anyone mode): ' + JSON.stringify({ o: it.open, l: it.loc, m: it.mode }));
+  assert(it.also === 'all' && it.loc === 'items' && it.mode === 'anyone' && it.who.length === 1 && it.who[0] === mid, 'A1 an item for ONE person with the switch on lives in the items space (open, anyone mode): ' + JSON.stringify({ o: it.open, l: it.loc, m: it.mode }));
   const it2 = await H(O.p, `return F.itemById('${water}');`);
-  assert(it2.open === false && it2.loc !== 'items' || it2.mode === 'everyone', 'A2 the same without the switch: not open (' + it2.loc + ' / ' + it2.mode + ')');
+  assert(!it2.also && it2.loc !== 'items' || it2.mode === 'everyone', 'A2 the same without the switch: not open (' + it2.loc + ' / ' + it2.mode + ')');
   assert(await waitFor(async () => (await P.p.locator('li.hh-row[data-title="Feed dogs"]').count()) === 1), 'A3 a member who isn\'t assigned sees the open item on the Household tab');
   assert((await P.p.locator('li.hh-row[data-title="Water lawn"]').count()) === 0, 'A4 …and not the item that isn\'t open');
   const pPlan = await H(P.p, `const e = F.dayEntries('${TODAY}'); return { n: [...e.mine, ...e.group].map((x) => x.item.title), can: F.canTick([...e.mine, ...e.group].find((x) => x.item.title === 'Feed dogs')) };`);
@@ -189,31 +189,31 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
 
   // Turning the switch off is a move: confirm + Undo.
   await H(O.p, `const e = F.itemById('${dogs}'); window.__mv = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', open: false });`);
-  await waitDlg(O.p, /Make “Feed dogs” only for the people it’s assigned to\?/);
+  await waitDlg(O.p, /Make “Feed dogs” only for the person it’s assigned to\?/);
   await clickDlg(O.p, 'Move');
   await O.p.evaluate(() => window.__mv); await O.p.waitForTimeout(500);
   const mv = await H(O.p, `return F.itemById('${dogs}');`);
-  assert(mv && mv.open === false && mv.loc !== 'items' && mv.mode === 'only', 'B1 switch off: the item moved to the person\'s account (' + (mv && mv.loc) + ')');
-  assert(/back to its assigned people/.test(await toastText(O.p)), 'B2 a toast with Undo: ' + await toastText(O.p));
+  assert(mv && !mv.also && mv.loc !== 'items' && mv.mode === 'only', 'B1 switch off: the item moved to the person\'s account (' + (mv && mv.loc) + ')');
+  assert(/back to its assigned person/.test(await toastText(O.p)), 'B2 a toast with Undo: ' + await toastText(O.p));
   await syncAll(O.p, P.p);
   assert(await waitFor(async () => (await P.p.locator('li.hh-row[data-title="Feed dogs"]').count()) === 0), 'B3 the other member no longer sees it');
   await O.p.locator('#toasts button:has-text("Undo")').click(); await O.p.waitForTimeout(800);
   const un = await H(O.p, `return F.itemById('${dogs}');`);
-  assert(un && un.open === true && un.loc === 'items', 'B4 Undo puts it back, open, in the items space');
+  assert(un && un.also === 'all' && un.loc === 'items', 'B4 Undo puts it back, open, in the items space');
   // Turning it on for the other item (water lawn) and cancelling the confirm changes nothing.
   await H(O.p, `const e = F.itemById('${water}'); window.__mv2 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', open: true });`);
-  await waitDlg(O.p, /Let anyone check off “Water lawn”\?/);
+  await waitDlg(O.p, /Let others check off “Water lawn”\?/);
   await clickDlg(O.p, 'Cancel');
   await O.p.evaluate(() => window.__mv2); await O.p.waitForTimeout(300);
-  assert((await H(O.p, `return F.itemById('${water}').open;`)) === false, 'B5 cancelling the confirm leaves the item as it was');
+  assert((await H(O.p, `return F.itemById('${water}').also;`)) === null, 'B5 cancelling the confirm leaves the item as it was');
   // M1: moving an item to open keeps WHO did the past check-offs (not the owner who moved it).
   await H(M.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Water lawn'); await F.setCount(x, 1);`);
   await syncAll(M.p, O.p, M.p, O.p);
   await H(O.p, `const e = F.itemById('${water}'); window.__mv3 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', open: true });`);
-  await waitDlg(O.p, /Let anyone check off “Water lawn”\?/);
+  await waitDlg(O.p, /Let others check off “Water lawn”\?/);
   await clickDlg(O.p, 'Move');
   await O.p.evaluate(() => window.__mv3); await O.p.waitForTimeout(500);
-  const wby = await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Water lawn'); return { open: x.open, done: x.done, by: x.doneBy };`);
+  const wby = await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Water lawn'); return { open: !!x.also, done: x.done, by: x.doneBy };`);
   assert(wby.open && wby.done && wby.by.length === 1 && wby.by[0] === mid, 'B6 (M1/L1) the check-off carried over still names Max, not the owner who moved it: ' + JSON.stringify(wby));
   await syncAll(O.p, M.p, P.p, O.p);
 

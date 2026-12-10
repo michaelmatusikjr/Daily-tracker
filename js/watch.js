@@ -73,6 +73,29 @@ export async function seal(notifyKey, id, obj) {
   const iv = C.randomBytes(12);
   return C.b64u(concat(iv, new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(String(id)) }, notifyKey, te.encode(JSON.stringify(obj))))));
 }
+/**
+ * 2.1 (#172 item 15): open a household push the service worker couldn't read ({ kr, e, id, enc, kind, from }, kept in its history entry)
+ * with this page's keys. → { title, body, url } as the worker would have shown it (thanks / dofor titled with the server-proven sender
+ * `from`), or null when this device still doesn't hold the key.
+ */
+export async function openSealed(hh) {
+  try {
+    if (!hh || typeof hh.kr !== 'string' || !Number.isSafeInteger(hh.e) || typeof hh.enc !== 'string' || typeof hh.id !== 'string') return null;
+    const k = await ringKeys(hh.kr, hh.e).catch(() => null);
+    if (!k) return null;
+    const raw = C.unb64u(hh.enc);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode(String(hh.id)) }, k.notifyKey, raw.slice(12));
+    const o = JSON.parse(new TextDecoder().decode(pt));
+    let title = String(o.title || '').slice(0, 160);
+    const body = String(o.body || '').slice(0, 240);
+    const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%!*'()\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : '';
+    if (hh.kind === 'thanks' || hh.kind === 'dofor') {
+      const who = (typeof hh.from === 'string' && F.personOf(hh.from)?.name) || 'Someone';
+      title = (hh.kind === 'thanks' ? `${who}: ${title || 'Thank you!'}` : `${who} did ${title || 'a task'} for you`).slice(0, 160);
+    }
+    return { title, body, url };
+  } catch { return null; }
+}
 const sha22 = async (text) => C.b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(text)))).slice(0, 22);
 const rnd22 = () => C.b64u(C.randomBytes(16));
 

@@ -86,6 +86,7 @@ const SHELL = [
   './js/householdUi.js',
   './js/extGuard.js',
   './js/family.js',
+  './js/freshGate.js',
   './js/familyDetails.js',
   './js/familyRemind.js',
   './js/assignUi.js',
@@ -248,7 +249,7 @@ async function decryptHousehold(hh) {
 // Notification history (#170; js/notifyLog.js is the page's side: same database, entry shape and rules). Every notification this worker
 // shows is first written to this device's INBOX; the app moves the inbox into the profile's synced history when it is open (it is
 // told below). Entries older than 7 days are dropped and at most 200 are kept. Best effort: never stops the notification.
-async function logShown(title, body, url, tag) {
+async function logShown(title, body, url, tag, hh = null) {
   try {
     const db = await new Promise((resolve, reject) => {
       const req = indexedDB.open('dailyTracker-notifs', 1);
@@ -270,14 +271,14 @@ async function logShown(title, body, url, tag) {
       const sorted = all.sort((a, b) => b.at - a.at);
       const drop = sorted.filter((e, i) => e.at < now - 7 * 86400000 || i >= 199);
       const id = now.toString(36) + Math.random().toString(36).slice(2, 6).padEnd(4, '0');
-      await run('readwrite', (s) => { s.add({ id, ...rec }); drop.forEach((e) => s.delete(e.id)); return null; });
+      await run('readwrite', (s) => { s.add({ id, ...rec, ...(hh ? { hh } : {}) }); drop.forEach((e) => s.delete(e.id)); return null; });
       try { for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) c.postMessage({ type: 'NOTIF_LOGGED' }); } catch { /* no window */ }
     } finally { db.close(); }
   } catch { /* history is best effort */ }
 }
 
 /** The history is written AFTER the notification is shown, and waits at most about 1 s (a blocked database never delays or prevents a notification). */
-const logQuick = (title, body, url, tag) => Promise.race([logShown(title, body, url, tag), new Promise((r) => setTimeout(r, 1000))]);
+const logQuick = (title, body, url, tag, hh = null) => Promise.race([logShown(title, body, url, tag, hh), new Promise((r) => setTimeout(r, 1000))]);
 
 /** A reminder sent by the push server (see server/): { enc, id, url, tag }; enc = the encrypted { title, body }. */
 async function onPush(event) {
@@ -294,14 +295,18 @@ async function onPush(event) {
     if (d.tag) opts.tag = String(d.tag);
     let title = t && t.title ? t.title : generic[0];
     // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the ciphertext is ignored. The ciphertext's title is the
-    // message (thanks) or the task (dofor).
-    if (t && (d.hh.kind === 'thanks' || d.hh.kind === 'dofor')) {
-      let who = 'Someone';
+    // message (thanks) or the task (dofor). 2.1 (#172 item 15): an unreadable one still names its sender (the page's `hhNames` map: the
+    // server only adds the account id, which it knows anyway; no text leaves the end-to-end encryption).
+    if (d.hh.kind === 'thanks' || d.hh.kind === 'dofor') {
+      let who = null;
       try { const names = await pushKv('readonly', (s) => s.get('hhNames')); if (names && typeof d.hh.from === 'string' && typeof names[d.hh.from] === 'string' && names[d.hh.from]) who = names[d.hh.from]; } catch { /* unknown sender: "Someone" */ }
-      title = (d.hh.kind === 'thanks' ? `${who}: ${t.title || 'Thank you!'}` : `${who} did ${t.title || 'a task'} for you`).slice(0, 160);
+      if (t) title = (d.hh.kind === 'thanks' ? `${who || 'Someone'}: ${t.title || 'Thank you!'}` : `${who || 'Someone'} did ${t.title || 'a task'} for you`).slice(0, 160);
+      else if (who) title = (d.hh.kind === 'thanks' ? `${who} said thank you` : `${who} did a task for you`).slice(0, 160);
     }
     await self.registration.showNotification(title, opts);
-    return logQuick(title, opts.body, opts.data.url, d.tag);
+    // Unreadable: the sealed text goes into the history entry too, so the app can open it once it holds the key (js/notifyLog.js).
+    const sealed = t ? null : { kr: String(d.hh.kr || ''), e: Number(d.hh.e) || 0, id: String(d.hh.id || ''), enc: String(d.hh.enc || ''), kind: String(d.hh.kind || ''), ...(typeof d.hh.from === 'string' ? { from: d.hh.from } : {}) };
+    return logQuick(title, opts.body, opts.data.url, d.tag, sealed);
   }
   // iOS requires every push to show a notification: when the text can't be read, a generic one (the app then re-sends its rules).
   let title = 'Reminder', body = 'Open Daily Tracker to see it';

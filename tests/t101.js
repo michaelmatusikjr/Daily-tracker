@@ -150,7 +150,8 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(any.includes('Brush teeth') && any.includes('Feed the dog') && !any.includes('Late chore'), 'C6 untimed items are under Anytime');
   assert(await O.p.locator('#hh-missed-toggle').count() === 0, 'C7 no "Missed" section (family items are never marked missed)');
   const fam = row(O.p, 'Take out trash').first();
-  assert(/Family/.test(await fam.textContent()) && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 a family item has the Family tag, the person it is for and its status');
+  assert(await fam.locator('.family-tag').count() === 0 && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 an Only item shows the person it is for and its status, no Family tag (2.1 #172 item 9)');
+  assert(await row(O.p, 'Feed the dog').first().locator('.family-tag').count() === 1, 'D1b an Anyone item has the Family tag');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');
   assert(!/Watch|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103)');
 

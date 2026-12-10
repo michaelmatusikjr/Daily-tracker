@@ -42,7 +42,8 @@ import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
 import { reconcileDeviceProfiles, reconcileFailed } from './account.js';
 import { takeDisplayNameRefusal } from './sync.js';
-import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced } from './sync.js';
+import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced, isSignedIn, syncNow } from './sync.js';
+import { initFreshGate } from './freshGate.js';
 import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { initWatch } from './watch.js';
 import { initHhRemind } from './hhRemind.js';
@@ -596,6 +597,7 @@ function init() {
   registerSW();
   initPush();
   initSync();
+  initFreshGate({ isSignedIn, syncNow, syncState }); // 2.1 (#172 item 17): edits wait for the first sync after an open / resume
   initWatch(); // households stage 4b: Watch / done notifications / the service worker's keys
   initHhRemind(); // 2.0: household reminders scheduled on the server by the owner's device
   initThanks(); // 2.0: the Thank-you card and the "did it for you" notice

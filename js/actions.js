@@ -11,6 +11,15 @@ import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal }
 import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPLEMENT_IDS } from './workouts.js';
 import { celebratePR } from './prCelebration.js';
+import { hold, goneToast } from './freshGate.js';
+
+// 2.1 (#172 item 17): while the app is updating after an open / resume, edits are held and run after the sync against the
+// fresh state. `held` returns the held action's promise, or null when the action should run now.
+const taskThere = (id) => () => getState().tasks.some((x) => x.id === id);
+const habitThere = (id) => () => getState().habits.some((x) => x.id === id);
+function held(key, there, fn, what) {
+  return hold(key, () => { if (there && !there()) { goneToast(what); return undefined; } return fn(); });
+}
 
 function celebrateIfDone(k, before, undo = null) {
   const after = dayProgress(getState(), k);
@@ -26,6 +35,7 @@ function celebrateIfDone(k, before, undo = null) {
 
 /** Explicitly set a task occurrence's completion (used by toggle and by undo). */
 export function setTaskDone(id, k, value) {
+  const g = held(`task:${id}:${k}`, taskThere(id), () => setTaskDone(id, k, value), 'This task'); if (g) return g;
   update((s) => {
     const x = s.tasks.find((y) => y.id === id);
     if (!x) return;
@@ -57,6 +67,7 @@ export function setMissed(kind, id, k, on, { silent = false } = {}) {
   const list = kind === 'task' ? 'tasks' : 'habits';
   const item = getState()[list].find((x) => x.id === id);
   if (!item) return;
+  const g = held(`${kind}:${id}:${k}`, kind === 'task' ? taskThere(id) : habitThere(id), () => setMissed(kind, id, k, on, { silent }), kind === 'task' ? 'This task' : 'This habit'); if (g) return g;
   update((s) => {
     const x = s[list].find((y) => y.id === id);
     if (!x) return;
@@ -76,6 +87,11 @@ export function toggleTask(id, k) {
   const st = getState();
   const t = st.tasks.find((x) => x.id === id);
   if (!t) return;
+  { // held: the wanted state, not a flip (another device may have ticked it meanwhile)
+    const want = !isTaskDone(t, k);
+    const g = held(`task:${id}:${k}`, taskThere(id), () => { const x = getState().tasks.find((y) => y.id === id); if (x && isTaskDone(x, k) !== want) toggleTask(id, k); }, 'This task');
+    if (g) return g;
+  }
   const was = isTaskDone(t, k);
   if (was && t.earlyOf && !isRecurring(t)) { giveBackEarly(t); return; }
   if (was && t.lateOf && !isRecurring(t)) { giveBackLate(t); return; }
@@ -185,6 +201,7 @@ export function completeTaskEarly(id, k) {
   const t = st.tasks.find((x) => x.id === id);
   const today = todayKey();
   if (!t || k <= today) return;
+  { const g = held(`task:${id}:${k}`, taskThere(id), () => completeTaskEarly(id, k), 'This task'); if (g) return g; }
   const before = dayProgress(st, today);
   ctx.anim.add('t-' + id);
   let undo;
@@ -242,6 +259,7 @@ function giveBackEarly(copy) {
 }
 
 export function moveToToday(ids) {
+  { const g = held(`today:${ids.join(',')}`, () => ids.some((id) => taskThere(id)()), () => moveToToday(ids.filter((id) => taskThere(id)())), 'This task'); if (g) return g; }
   const today = todayKey();
   const prev = new Map();
   update((s) => {
@@ -298,6 +316,7 @@ export async function deleteTask(id, k) {
   const st = getState();
   const t = st.tasks.find((x) => x.id === id);
   if (!t) return false;
+  { const g = held(`task:${id}`, taskThere(id), () => deleteTask(id, k), 'This task'); if (g) return g.then((r) => !!r); }
   // Another person's photos live in their account, not on this device: only they can delete a task that has photos.
   if (getExternal() && (t.attachments || []).length) { toast('This task has photos, so only its owner can delete it.', { force: true }); return false; }
   if (isRecurring(t)) {
@@ -359,6 +378,7 @@ export async function deleteArchivedTask(id) {
 export function skipTaskDay(id, k, msg = `Skipped ${fmtDateShort(k)}`) {
   const t = getState().tasks.find((x) => x.id === id);
   if (!t) return;
+  { const g = held(`task:${id}:${k}`, taskThere(id), () => skipTaskDay(id, k, msg), 'This task'); if (g) return g; }
   const wasDone = !!t.doneDates?.[k];
   update((s) => {
     const x = s.tasks.find((y) => y.id === id);
@@ -381,6 +401,7 @@ export function skipTaskDay(id, k, msg = `Skipped ${fmtDateShort(k)}`) {
 export function moveTask(id, date) {
   const t = getState().tasks.find((x) => x.id === id);
   if (!t || !date || t.date === date) return;
+  { const g = held(`task:${id}`, taskThere(id), () => moveTask(id, date), 'This task'); if (g) return g; }
   const prev = t.date, prevOn = t.doneOn;
   update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) { x.date = date; delete x.doneOn; x.updatedAt = Date.now(); } });
   const label = date === todayKey() ? 'today' : date === addDays(todayKey(), 1) ? 'tomorrow' : fmtDateShort(date);
@@ -394,6 +415,7 @@ export function moveTask(id, date) {
 export function duplicateTask(id) {
   const t = getState().tasks.find((x) => x.id === id);
   if (!t) return;
+  { const g = held(`dup:${id}`, taskThere(id), () => duplicateTask(id), 'This task'); if (g) return g; }
   const copy = { ...JSON.parse(JSON.stringify(t)), id: uid(), done: false, doneDates: {}, createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 };
   delete copy.missedDates; // a copy starts clean, not missed
   delete copy.completedAt; delete copy.doneAt;
@@ -463,6 +485,7 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   const before = dayProgress(st, k);
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
+  { const g = held(`habit:${id}:${k}`, habitThere(id), () => setHabitValue(id, k, v, { silentUndo }), 'This habit'); if (g) return g; }
   if (planOn(h, k, st.bible[id]) && !silentUndo) { ctx.openBiblePlan?.(id, k); return; } // a plan habit is completed by reading its passages (a plain check before its start date)
   const prev = habitVal(st, h, k);
   const value = Math.max(0, Math.min(9999, v));
@@ -517,6 +540,11 @@ export function bumpHabit(id, k, delta) {
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
   const cur = habitVal(st, h, k);
+  if (h.goal.type === 'check') { // held: the wanted state, not a flip
+    const want = cur >= 1 ? 0 : 1;
+    const g = held(`habit:${id}:${k}`, habitThere(id), () => { const st2 = getState(); const x = st2.habits.find((y) => y.id === id); if (x && (habitVal(st2, x, k) >= 1 ? 1 : 0) !== want) bumpHabit(id, k, delta); }, 'This habit');
+    if (g) return g;
+  } else { const g = held(null, habitThere(id), () => bumpHabit(id, k, delta), 'This habit'); if (g) return g; } // each "one more" counts
   if (h.goal.type === 'check') {
     setHabitValue(id, k, cur >= 1 ? 0 : 1);
   } else {
@@ -531,6 +559,7 @@ export function resetHabitDay(id, k) {
   const hb = st.habits.find((x) => x.id === id);
   if (!hb) return;
   if (planOn(hb, k, st.bible[id])) { ctx.openBiblePlan?.(id, k); return; }
+  { const g = held(`habit:${id}:${k}`, habitThere(id), () => resetHabitDay(id, k), 'This habit'); if (g) return g; }
   const prev = habitVal(st, hb, k);
   if (!prev) return;
   setHabitValue(id, k, 0);
@@ -543,6 +572,11 @@ export function toggleHabitDay(id, k) {
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
   if (isNoGoal(h)) { bumpHabit(id, k, 1); return; } // no goal: a tap adds one
+  { // held: the wanted state, not a flip
+    const want = habitVal(st, h, k) >= habitTarget(h);
+    const g = held(`habit:${id}:${k}`, habitThere(id), () => { const st2 = getState(); const x = st2.habits.find((y) => y.id === id); if (x && (habitVal(st2, x, k) >= habitTarget(x)) === want) toggleHabitDay(id, k); }, 'This habit');
+    if (g) return g;
+  }
   setHabitValue(id, k, habitVal(st, h, k) >= habitTarget(h) ? 0 : habitTarget(h));
 }
 
@@ -656,6 +690,7 @@ function unlinkWorkoutHabit(s, id) {
 }
 
 export function setArchived(id, archived) {
+  { const g = held(`habit:${id}`, habitThere(id), () => setArchived(id, archived), 'This habit'); if (g) return g; }
   update((s) => { const x = s.habits.find((y) => y.id === id); if (x) { x.archived = archived; x.updatedAt = Date.now(); } if (archived) unlinkWorkoutHabit(s, id); });
   toast(archived ? 'Habit archived' : 'Habit restored', {
     action: 'Undo',
@@ -667,6 +702,7 @@ export function deleteHabit(id) {
   const st = getState();
   const habit = st.habits.find((x) => x.id === id);
   if (!habit) return;
+  { const g = held(`habit:${id}`, habitThere(id), () => deleteHabit(id), 'This habit'); if (g) return g; }
   const snap = JSON.parse(JSON.stringify(habit));
   const logs = st.logs[id] ? { ...st.logs[id] } : null;
   const auto = st.autoHabit[id] ? { ...st.autoHabit[id] } : null;
@@ -701,6 +737,7 @@ function putJournal(k, entry) {
 
 /** Save the journal entry for day k. An empty note removes the entry (with Undo if one existed). */
 export function saveJournal(k, { note }) {
+  { const g = held(`journal:${k}`, null, () => saveJournal(k, { note }), null); if (g) return g; }
   const prev = journalEntry(k) ? { ...journalEntry(k) } : null;
   const n = String(note || '').slice(0, JOURNAL_STORE_MAX);
   const empty = !n.trim();
@@ -712,6 +749,7 @@ export function saveJournal(k, { note }) {
 
 /** Delete the entry for day k, with Undo. */
 export function deleteJournal(k) {
+  { const g = held(`journal:${k}`, null, () => deleteJournal(k), null); if (g) return g; }
   const prev = journalEntry(k) ? { ...journalEntry(k) } : null;
   if (!prev) return;
   putJournal(k, null);
@@ -721,6 +759,7 @@ export function deleteJournal(k) {
 // ---------- Sleep (#53) ----------
 /** Save the sleep entry for day k (the morning it is recorded). Every field is optional; an entry with nothing in it is removed. */
 export function saveSleep(k, { rating = null, asleep = null, woke = null, wakeups = null } = {}) {
+  { const g = held(`sleep:${k}`, null, () => saveSleep(k, { rating, asleep, woke, wakeups }), null); if (g) return g; }
   const prev = getState().sleep[k] ? { ...getState().sleep[k] } : null;
   const entry = normSleepEntry({ rating, asleep, woke, wakeups, updatedAt: Date.now() });
   if (!entry && !prev) return;
@@ -729,10 +768,12 @@ export function saveSleep(k, { rating = null, asleep = null, woke = null, wakeup
 }
 /** "Skip today": nothing recorded and the check-in isn't asked again that day. Never overwrites a real entry. */
 export function skipSleepToday(k) {
+  { const g = held(`sleep:${k}`, null, () => skipSleepToday(k), null); if (g) return g; }
   if (getState().sleep[k]) return;
   update((s) => { s.sleep[k] = { rating: null, asleep: null, woke: null, wakeups: null, skipped: true, updatedAt: Date.now() }; });
 }
 export function deleteSleep(k) {
+  { const g = held(`sleep:${k}`, null, () => deleteSleep(k), null); if (g) return g; }
   const prev = getState().sleep[k] ? { ...getState().sleep[k] } : null;
   if (!prev) return;
   update((s) => { delete s.sleep[k]; });
@@ -773,6 +814,7 @@ export function toggleBibleReading(hid, n, idx, k) {
   const hb = st.habits.find((x) => x.id === hid);
   if (!hb?.bible) return;
   const before = dayProgress(st, k);
+  { const g = held(`bible:${hid}:${n}:${idx}:${k}`, habitThere(hid), () => toggleBibleReading(hid, n, idx, k), 'This habit'); if (g) return g; }
   const wasDone = habitVal(st, hb, k) >= 1;
   const prog = st.bible[hid] || {};
   const next = toggleReading(prog, hb.bible.plan, n, idx, k);

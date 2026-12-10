@@ -24,6 +24,40 @@ import { addPhoto, fileUrl, deleteFiles, assignFiles, MAX_PER_TASK } from './att
 import { photoStatus as syncedPhotoStatus } from './fileSync.js';
 import { assignField, followersField } from './assignUi.js';
 import * as Fam from './family.js';
+import { hold, goneToast } from './freshGate.js';
+
+// 2.1 (#172 item 17): while the app is updating after an open / resume, opening a task / habit form waits for the sync and then
+// opens with the latest copy of the item (gone → a short toast). Returns true when the open was held.
+function heldOpen(kind, item, opts, open) {
+  const fam = opts.family || null;
+  const id = fam ? fam.id : item?.id;
+  return !!hold(`form:${kind}:${id || 'new'}`, () => {
+    if (!id) return open(item, opts);
+    if (fam) {
+      const live = Fam.itemById(id);
+      if (!live) return goneToast('This');
+      const full = { ...fam, ...live };
+      return open(full.item, { ...opts, family: full });
+    }
+    const cur = getState()[kind === 'task' ? 'tasks' : 'habits'].find((x) => x.id === id);
+    if (!cur) return goneToast(kind === 'task' ? 'This task' : 'This habit');
+    return open(cur, opts);
+  });
+}
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/**
+ * The form saves only what the user changed (#172 item 17): a field the user left as the form showed it when it opened (= the item as
+ * stored then, `opened`) takes the item's current stored value instead, so a change synced from another device meanwhile survives.
+ */
+function onlyChanged(data, initial, opened, current) {
+  if (!initial || !opened || !current) return data;
+  for (const k of Object.keys(data)) {
+    if (!(k in initial) || !same(data[k], initial[k])) continue; // changed by the user
+    if (!same(initial[k], opened[k])) continue; // the form showed something else than was stored (a default or an older form): keep it
+    data[k] = current[k] === undefined ? undefined : JSON.parse(JSON.stringify(current[k]));
+  }
+  return data;
+}
 
 export const HABIT_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#f59e0b', '#10b981', '#14b8a6', '#0ea5e9', '#64748b'];
 const CATEGORY_COLORS = ['#3b82f6', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#64748b'];
@@ -264,6 +298,7 @@ export function openQuickAdd() {
  * opts.family: the family entry being edited (households stage 3; `task` is then its fields). Owners get "Assign to".
  */
 export function openTaskForm(task, defaults = {}, opts = {}) {
+  if (heldOpen('task', task, opts, (t, o) => openTaskForm(t, defaults, o))) return;
   const st = getState();
   const isNew = !task;
   const d = task ? JSON.parse(JSON.stringify(task)) : {
@@ -459,25 +494,33 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   time.id = 'task-time';
   syncTime(); syncRecur(); syncAssign();
 
-  function submit() {
-    const t = title.value.trim();
-    if (!t) { err.textContent = 'Please give the task a title.'; title.focus(); return; }
-    if (!isValidKey(date.value)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
+  // The task fields as the form shows them (`dry`: no new category is made).
+  function collect(dry = false) {
     const hasTime = /^\d{2}:\d{2}$/.test(time.value);
     const data = {
-      title: t, notes: notes.value.trim(), date: date.value,
+      title: title.value.trim(), notes: notes.value.trim(), date: date.value,
       time: hasTime ? time.value : null,
       duration: duration.value ? Number(duration.value) : null,
       reminder: hasTime && reminder.value !== '' ? Number(reminder.value) : null,
       reminderAt: !hasTime && /^\d{2}:\d{2}$/.test(reminderAt.value) ? reminderAt.value : null,
-      category: category === '__new' ? (pendingCat ? ensureCategory(pendingCat) : null) : category,
-      recur: { type: recur.type, days: recur.days, interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)) },
+      category: category === '__new' ? (dry ? '__new' : pendingCat ? ensureCategory(pendingCat) : null) : category,
+      recur: { type: recur.type, days: [...recur.days], interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)) },
     };
     data.fixedDay = fixedDay.checked;
+    return data;
+  }
+  const initial = isNew ? null : collect(true); // what the form showed when it opened (#172 item 17)
+  const opened = isNew ? null : JSON.parse(JSON.stringify(opts.family ? opts.family.item : task));
+  function submit() {
+    const t = title.value.trim();
+    if (!t) { err.textContent = 'Please give the task a title.'; title.focus(); return; }
+    if (!isValidKey(date.value)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
+    const data = collect();
     // Family items (stage 3): not just the current user → saved as a family item (or moved between the profile and the family).
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
     if (fam || (a && !a.personal)) {
+      if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
       (async () => {
         let ok;
         try {
@@ -494,9 +537,15 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       // Deleted in another window while this form was open: don't bring it back.
       if (!getState().tasks.some((x) => x.id === task.id)) { sheet.close(); toast('This task was deleted in another window, so the changes weren’t saved.'); return; }
       data.id = task.id;
+      onlyChanged(data, initial, opened, getState().tasks.find((x) => x.id === task.id));
     }
     if ((data.reminder !== null || data.reminderAt) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     data.attachments = photos.list.map((a) => ({ id: a.id, w: a.w, h: a.h, type: a.type }));
+    // Photos untouched in this form: keep the stored list (photos added on another device meanwhile stay; #172 item 17).
+    if (!isNew && same(data.attachments.map((x) => x.id), (opened.attachments || []).map((x) => x.id))) {
+      const cur = getState().tasks.find((x) => x.id === task.id);
+      if (cur) data.attachments = JSON.parse(JSON.stringify(cur.attachments || []));
+    }
     const savedId = saveTask(data);
     // Photos: point new files at the task; delete the ones removed in this edit.
     const kept = new Set(photos.list.map((a) => a.id));
@@ -568,6 +617,7 @@ function categoryChips(initial) {
 }
 
 export function openHabitForm(habit, opts = {}) {
+  if (heldOpen('habit', habit, opts, (x, o) => openHabitForm(x, o))) return;
   const isNew = !habit;
   const d = habit ? JSON.parse(JSON.stringify(habit)) : {
     name: '', emoji: '✅', color: HABIT_COLORS[Math.floor(Math.random() * HABIT_COLORS.length)],
@@ -776,9 +826,9 @@ export function openHabitForm(habit, opts = {}) {
   noGoalOnly.push(schedField, completeByField);
   syncSched(); syncGoal(); syncBy();
 
-  function submit() {
+  // The habit fields as the form shows them.
+  function collect() {
     const n = name.value.trim();
-    if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
     const data = {
       name: n, emoji: d.emoji || '✅', icon: d.icon ? { type: 'image', data: d.icon.data } : undefined, color: d.color,
       schedule: scheduleFor(habit?.schedule, d.schedule), // kept (and ignored) for a no-goal habit
@@ -795,10 +845,19 @@ export function openHabitForm(habit, opts = {}) {
       while (ts.length < countN()) ts.push(ts[ts.length - 1]);
       data.targets = ts.sort(); data.target = data.targets[0]; // `target` = the earliest time
     }
+    return data;
+  }
+  const initial = isNew ? null : collect(); // what the form showed when it opened (#172 item 17)
+  const opened = isNew ? null : JSON.parse(JSON.stringify(opts.family ? opts.family.item : habit));
+  function submit() {
+    const n = name.value.trim();
+    if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
+    const data = collect();
     // Family items (stage 3): not just the current user → a family item (or moved between the profile and the family).
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
     if (fam || (a && !a.personal)) {
+      if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
       (async () => {
         let ok;
         try {
@@ -812,7 +871,7 @@ export function openHabitForm(habit, opts = {}) {
       return;
     }
     if ((data.target && warnActive()) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
-    if (!isNew) data.id = habit.id;
+    if (!isNew) { data.id = habit.id; onlyChanged(data, initial, opened, getState().habits.find((x) => x.id === habit.id)); }
     // A new habit that looks like Bible reading: the reading plan is offered the first time it is completed (#124), not now.
     if (isNew && looksLikeBibleReading(n)) data.planOffer = true;
     const curBible = isNew ? null : getState().habits.find((x) => x.id === habit.id)?.bible;

@@ -63,3 +63,5 @@ js/hhRemind.js js/thanks.js js/family.js js/familyRemind.js js/assignUi.js js/fa
 # Release 2.0.0 UI cluster (#171): personal order of people, Settings › Household › Habits & Tasks, upcoming reminders sheet
 js/householdOrder.js js/householdItems.js: t111 t97 t101 t107
 js/upcomingReminders.js: t112
+# 2.1 (#172 item 17): the sync gate holds every edit action while updating
+js/freshGate.js: t114 t3 t54 t99 t101 t41 t40

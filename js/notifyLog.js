@@ -74,6 +74,26 @@ export async function recordNotification({ title, body, url = '', tag = '', at =
   } catch { return false; }
 }
 /**
+ * 2.1 (#172 item 15): inbox entries of household pushes the service worker couldn't read carry the sealed text (`hh`). Open them with
+ * this page's keys and write the readable title / body / tap target back (a thanks then says who sent it and what they wrote).
+ * → the ids still sealed and younger than a day (they stay in the inbox until the keys arrive; older ones move on as they are).
+ */
+async function openSealedEntries(inbox, now) {
+  const keep = new Set();
+  const sealed = inbox.filter((e) => e.hh && typeof e.hh === 'object');
+  if (!sealed.length) return keep;
+  let W = null;
+  try { W = await import('./watch.js'); } catch { /* not available */ }
+  for (const e of sealed) {
+    const t = W ? await W.openSealed(e.hh) : null;
+    if (t) {
+      Object.assign(e, { title: t.title || e.title, body: t.body, url: t.url || e.url }); delete e.hh;
+      try { await tx('readwrite', (s) => s.put(e)); } catch { /* moved below anyway */ }
+    } else if (now - (e.at || 0) < 86400000) keep.add(e.id);
+  }
+  return keep;
+}
+/**
  * Move the inbox into the profile's synced `nlog`, dropping entries older than 7 days and keeping the newest NLOG_CAP. Not while
  * another person's profile is open (their data is shown instead of ours; it runs again when ours is back). Never throws.
  */
@@ -83,7 +103,9 @@ export function flushNotifications(now = Date.now()) {
   flushing = (async () => {
     try {
       if (getExternal()) return false;
-      const inbox = ((await tx('readonly', (s) => s.getAll())) || []).filter((e) => e && typeof e.id === 'string');
+      const all = ((await tx('readonly', (s) => s.getAll())) || []).filter((e) => e && typeof e.id === 'string');
+      const held = await openSealedEntries(all, now);
+      const inbox = all.filter((e) => !held.has(e.id));
       const cur = getActiveProfile() && readProfileState(getActiveProfile().id);
       const stale = cur && Object.values(cur.nlog || {}).some((e) => e.at < now - KEEP_MS);
       if (!inbox.length && !stale) return false;
