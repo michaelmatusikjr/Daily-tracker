@@ -62,10 +62,11 @@ async function openApp(browser, { profiles = null, rkey = null, ua = null, stand
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(300));
 const lsJSON = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x) || 'null'), k);
 const syncSt = (p) => lsJSON(p, 'dailyTracker:sync');
-const sheetTitle = (p) => p.locator('.sheet-root.open .sheet-title').last().textContent().catch(() => null);
+// Read at once (no auto-wait): a locator's textContent() waits 30 s when no sheet is open.
+const sheetTitle = (p) => p.evaluate(() => { const t = [...document.querySelectorAll('.sheet-root.open .sheet-title')].pop(); return t ? t.textContent : null; }).catch(() => null);
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 const wizard = (p) => p.locator('.ob-wizard').count();
-const wizTitle = (p) => p.locator('.ob-wizard .ob-title').textContent().catch(() => null);
+const wizTitle = (p) => p.evaluate(() => document.querySelector('.ob-wizard .ob-title')?.textContent ?? null).catch(() => null);
 const count = (p, sel) => p.locator(sel).count();
 
 /** Owner: make an invite in the Settings sheet. Returns { code, link }. */
