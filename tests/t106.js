@@ -156,7 +156,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 6), 'A2 the owner\'s Household tab lists the items');
   const famDone = (title) => H(M.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === a); await F.setCount(x, x.target);`, title);
   const wkinds = async (title) => { await hold(O.p, rowSel(title)); const mi = await menuItems(O.p); await closeSheets(O.p); return mi; };
-  const dbKinds = async () => (await db.prepare('SELECT kinds, scope FROM watches WHERE watcher = ?1 ORDER BY id').bind(oid).all()).results.map((r) => r.scope + ':' + r.kinds).sort().join(' ');
+  const dbKinds = async () => (await db.prepare('SELECT kinds, scope FROM watches WHERE watcher = ?1 AND id IN (SELECT value FROM json_each(?2)) ORDER BY id').bind(oid, JSON.stringify(((await H(O.p, 'return W.watchList();')) || []).map((w) => w.id))).all()).results.map((r) => r.scope + ':' + r.kinds).sort().join(' '); // the watch list's own entries (2.4.0: owners also follow household items automatically)
 
   // ===== Per-watch choice =====
   await watchRow(O.p, 'Late task', ['done']); await O.p.waitForTimeout(500);
@@ -206,7 +206,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await waitFor(async () => to(oid, b3b).length === 1, 15000), 'C4b a second family item by the same person the same day still notifies the person watcher');
   // an item watch on the same family item too → still one notification
   await watchRow(O.p, 'Brush teeth', null); await O.p.waitForTimeout(500);
-  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'item' AND keyring LIKE 'hk:%'").bind(oid).first()).n === 1, 15000), 'C5 O also watches the Everyone item');
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = 'item' AND keyring LIKE 'hk:%'").bind(oid).first()).n >= 1, 15000), 'C5 O also watches the Everyone item (2.4.0: and every older household item it follows by default)');
   const b4 = pushed.length;
   await H(M.p, `const F2 = await import('./js/family.js'); const e = F2.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); await F2.setCount(x, x.target);`);
   assert(await waitFor(async () => to(oid, b4).length >= 1, 15000), 'C6 completing the watched family item notifies O');

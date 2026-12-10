@@ -68,6 +68,32 @@ const S = '.sheet-root:last-child';
     await ctx.close();
   }
 
+  // ---- Settings › Reminders: the top card first, then My Reminders with in-place switches and timing ----
+  {
+    const habit = { id: 'h1', name: 'Read', icon: '📖', color: '#6366f1', schedule: { type: 'daily' }, goal: { type: 'check' }, target: '21:00', createdAt: '2026-11-01', archived: false, order: 1 };
+    const more = [...tasks, task('e', 'Gym', { date: TOMORROW, time: '18:00' }), task('f', 'Past one', { time: '08:00', reminder: 0 }), task('g', 'Weekly call', { time: '09:00', reminder: 10, recur: { type: 'weekly', days: [1], interval: 2 } })];
+    const data = base(more); data.habits = [habit];
+    const { ctx, p } = await open(browser, data, new Date(2026, 10, 18, 13, 0));
+    await p.evaluate(() => { location.hash = '#settings/reminders'; }); await p.waitForTimeout(600);
+    const order = await p.evaluate(() => [...document.querySelectorAll('.view-settings .set-group')].map((g) => g.id || g.className));
+    assert(/rem-top/.test(order[0]) && order[1] === 'set-my-reminders', 'M1 the Notifications card is first, then My Reminders: ' + order.join(' | '));
+    assert(/my reminders/i.test(await p.textContent('#set-my-reminders .set-title')) && await p.locator('#rem-count').count() === 0, 'M2 "My Reminders"; no upcoming-reminders list');
+    const keys = await p.locator('#set-my-reminders [data-rem]').evaluateAll((els) => els.map((e) => e.dataset.rem));
+    assert(JSON.stringify(keys) === JSON.stringify(['habit:h1', 'task:g', 'task:b', 'task:e']), 'M3 habits, repeating tasks, then upcoming one-time tasks (no time-less, done or past ones): ' + keys.join(','));
+    const swOf = (k) => p.locator(`#set-my-reminders [data-rem="${k}"] .switch`);
+    assert((await swOf('task:e').getAttribute('aria-checked')) === 'false' && /Off/.test(await p.textContent('[data-rem="task:e"]')), 'M4 a task without a reminder shows Off');
+    await swOf('task:e').click(); await p.waitForTimeout(400);
+    const st = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
+    assert((await st()).tasks.find((t) => t.id === 'e').reminder === 0, 'M5 switching it on reminds at the time');
+    await p.selectOption('[data-rem="task:e"] select.rem-when', '15'); await p.waitForTimeout(400);
+    assert((await st()).tasks.find((t) => t.id === 'e').reminder === 15, 'M6 timing changed in the row');
+    await p.selectOption('[data-rem="habit:h1"] select.rem-when', '60'); await p.waitForTimeout(400);
+    assert((await st()).habits[0].warn === 60, 'M7 a habit\'s warning changed in the row');
+    await swOf('habit:h1').click(); await p.waitForTimeout(400);
+    assert((await st()).habits[0].warn === 0, 'M8 a habit\'s reminder switched off');
+    await ctx.close();
+  }
+
   const bad = errs.filter((e) => !/Failed to fetch|net::|favicon|401|403/.test(e));
   assert(bad.length === 0, 'Z no page errors: ' + bad.slice(0, 3).join(' | '));
   await browser.close();

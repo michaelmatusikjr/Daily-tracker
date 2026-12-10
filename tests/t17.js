@@ -416,7 +416,7 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
     await cron(Date.now());
     await go(q, '#settings/all');
     await q.click(toggleSel); await q.waitForTimeout(2500);
-    assert((await q.textContent('.push-status')).includes('You have 503 reminders; your server takes 500') && !(await q.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O4 >500 rules: status says so; local timers stay on for the rest');
+    assert(/You have 5\d\d reminders; your server takes 500/.test(await q.textContent('.push-status')) && !(await q.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'O4 >500 rules: status says so; local timers stay on for the rest');
     await pushOff(q); await q.waitForTimeout(800);
     await c8.close();
   }

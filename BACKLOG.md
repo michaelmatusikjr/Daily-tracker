@@ -51,6 +51,12 @@ Not started; low priority while the user is the only person in the household. Sh
 
 ## Done
 
+### 176. Follow defaults, task form, noon notice, Reminders page – Done 2.4.0 (2026-12-10; tests t116, t109, t30, t17) (user, 2026-12-10)
+- Follows: "Followed by" on household tasks **and habits** has every owner checked by default; items without a follower list count as followed by every owner (`F.following`). Owners never auto-follow members' personal items. Members get a household item's notices only when assigned. Everyone-mode items send per-person past due ("<task> has not been completed by <name>"); X-times-a-week habits can have past due (weekly rule on the week's last day).
+- Task form: no Duration (kept on save); "Time"; reminder select only after a time is entered ("At the time" = 0); no default anytime reminder (the old 6 AM default is gone).
+- Noon notice (`js/push.js`): one-off rules today…+13 at 12:00, "You have N task(s) scheduled for today." → `#today`, only for open personal tasks; opening the app before noon (`dailyTracker:openedAm`) skips today's.
+- Settings › Reminders (option C from `mockups/reminders-layouts.html`): top card (notifications switch, Send test, How reminders work); My Reminders (`js/myReminders.js`: habits, repeating tasks, open one-time tasks; lead select + switch); Household Member Notifications (tap-to-expand rows, Off | Done | Late | Both for habits and tasks; turning a kind off asks whether to remove that person's single follows too); Household Tasks & Habits (followed items, same rows). Upcoming list removed from this page.
+
 ### 175. Household follows and menu – Done 2.3.0 (2026-12-10; tests t109, t51, t54) (user, 2026-12-10)
 - Account menu: household people say Owner / Member; while another person's day is open, Completed tasks / Notifications / Settings open theirs (Settings = `#settings/household/<aid>`).
 - Settings › Reminders › Household notifications (`followsGroup()` in `js/householdUi.js`): person follows (→ their page), single person items (sheet: Change… / Stop following; `W.unwatchItem`), household items followed (→ details card). Done one-time tasks are left out.

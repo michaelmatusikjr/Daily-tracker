@@ -153,7 +153,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(await fam.locator('.type-bar.bar-family').count() === 0 && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 an Only item shows the person it is for and its status, no Family tag (2.1 #172 item 9)');
   assert(await row(O.p, 'Feed the dog').first().locator('.type-bar.bar-family').count() === 1, 'D1b an Anyone item has the Family bar');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');
-  assert(!/Watch|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103)');
+  assert(!/Watch(?!ing)|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103): ' + ((await text(O.p)).match(/.{0,40}(Watch|Nudge).{0,40}/) || [''])[0]);
 
   // ===== A member sees the family items assigned to them =====
   await showTab(M.p, 'Household');

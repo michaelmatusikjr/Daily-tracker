@@ -24,8 +24,9 @@ import { inviteRow } from '../invites.js';
 import { infoBtn } from '../info.js';
 import { colorSwatch } from '../colorPick.js';
 import { avatarEl } from '../profiles.js';
-import { householdPage, householdCat, followsGroup } from '../householdUi.js';
-import { openUpcomingReminders, upcomingReminders } from '../upcomingReminders.js';
+import { householdPage, householdCat, memberNotifGroup, householdItemsGroup } from '../householdUi.js';
+import { myRemindersRows } from '../myReminders.js';
+import { upcomingReminders } from '../upcomingReminders.js';
 import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
@@ -382,21 +383,16 @@ function secReminders() {
   const hhRem = new Set(upcomingReminders().filter((r) => r.household).map((r) => r.key.split(':')[1])).size; // #171.7: household items assigned to you that remind
   const count = active.total + hhRem;
   const countText = `${count} reminder${count === 1 ? '' : 's'}`;
-  let banner = null;
-  if (count && !notifOn) {
-    banner = h('div.reminder-banner.warn', { role: 'status' }, icon('bellOff', { size: 18 }),
-      h('span', h('b', `${countText} won’t appear. `), reminderProblem(rStatus) || ''),
-      rStatus === 'needs-install' ? h('button.link-btn.inline', { type: 'button', onclick: () => { ctx.ui.scrollTo = 'set-install'; ctx.go('settings/general'); } }, 'How to add it') : null);
-  } else if (count) {
-    // #171.7: tapping it lists the next 7 days of reminders (this device's, household items assigned to you included).
-    banner = h('div.reminder-banner.ok', { role: 'status' }, icon('bell', { size: 18 }), h('button.link-btn.reminder-count', { type: 'button', id: 'rem-count', 'aria-haspopup': 'dialog', onclick: () => openUpcomingReminders() }, `${countText} set.`),
-      pushCoversForNotes() ? null : h('span', ' They appear while Daily Tracker is open or was recently used.'));
-  }
+  // Only a problem is worth a banner now (2.4.0: My Reminders lists what is set; no upcoming list).
+  const banner = count && !notifOn ? h('div.reminder-banner.warn', { role: 'status' }, icon('bellOff', { size: 18 }),
+    h('span', h('b', `${countText} won’t appear. `), reminderProblem(rStatus) || ''),
+    rStatus === 'needs-install' ? h('button.link-btn.inline', { type: 'button', onclick: () => { ctx.ui.scrollTo = 'set-install'; ctx.go('settings/general'); } }, 'How to add it') : null) : null;
   let notifDesc = pushCoversForNotes() ? null : 'Reminders fire while the app is open or was recently used. Browsers cannot guarantee reminders when the app is fully closed.';
   if (rStatus === 'needs-install') notifDesc = 'On iPhone, add the app to your Home Screen first to enable notifications.';
   else if (rStatus === 'unsupported') notifDesc = 'This browser does not support notifications.';
   else if (rStatus === 'denied') notifDesc = `Notifications are blocked for this app. ${blockedHelp()}`;
-  return [group('Reminders',
+  // 2.4.0 (user, 2026-12-10): the switch, Send test and How reminders work come first, above My Reminders.
+  const top = h('section.set-group.rem-top', h('div.card.set-card',
     banner,
     getSetUpRow(),
     row('Notifications', notifDesc, toggle(notifOn, 'Notifications', async (on) => {
@@ -413,7 +409,8 @@ function secReminders() {
       type: 'button', onclick: async () => { const ok = await showNotification('Daily Tracker', 'Notifications are working 👍', 'test'); if (!ok) toast('Could not show a notification'); },
     }, icon('bell', { size: 16 }), 'Send test')) : null,
     ...pushRows(),
-    reminderHowItWorks()), followsGroup()];
+    reminderHowItWorks()));
+  return [top, h('section.set-group', { id: 'set-my-reminders' }, h('h2.set-title', 'My Reminders'), h('div.card.set-card', myRemindersRows())), memberNotifGroup(), householdItemsGroup()];
 }
 
 /** "Get set up" (moved here from Account): closed-app reminders aren't on for this signed-in device yet. */

@@ -81,7 +81,7 @@ const SHELL = [
   './js/sync.js',
   './js/syncCrypto.js',
   './js/household.js',
-  './js/householdUi.js',
+  './js/householdUi.js', './js/myReminders.js',
   './js/extGuard.js',
   './js/family.js',
   './js/freshGate.js',

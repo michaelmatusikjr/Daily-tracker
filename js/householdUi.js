@@ -464,64 +464,101 @@ export function openPerson() {
   return open ? { aid: open.aid, name: open.person || 'Someone' } : null;
 }
 
-// ---------- Settings › Reminders: what household notifications you follow ----------
-/**
- * Everything you follow in the household: whole people (their habits / tasks), single tasks or habits of a person, and household
- * items (followed in their details, or left in "Followed by" when they were made). A one-time task that is already done isn't
- * listed. A tap changes it: a person opens their page (Follow habits / Follow tasks), a household item its details card, a
- * person's single item a small sheet. null without a household with Follow.
- */
-export function followsGroup() {
-  if (!S.hasAccount() || !W.available()) return null;
-  const box = h('div.hh-follows', { id: 'hh-follows' }, h('p.set-desc.pad', 'Loading…'));
-  fillFollows(box).catch(() => box.replaceChildren(h('p.set-desc.pad', 'Couldn’t load this list. Try again later.')));
-  return h('section.set-group', { id: 'set-hh-follows' }, h('h2.set-title', 'Household notifications'), h('div.card.set-card', box));
+// ---------- Settings › Reminders: Household Member Notifications + Household Tasks & Habits (2.4.0, option C) ----------
+// Each person / item is a row with a one-line summary; a tap opens Off | Done | Late | Both right under it (open rows are kept in
+// ctx.ui.remOpen). People: owners only (their personal habits and tasks; household items are the second list). Turning a category
+// down asks whether the habits / tasks of that person followed one by one should drop the same notifications too.
+const KIND_OPTS = [{ value: 'off', label: 'Off' }, { value: 'done', label: 'Done' }, { value: 'pastdue', label: 'Late' }, { value: 'both', label: 'Both' }];
+const toChoice = (k) => (!k ? 'off' : W.normKinds(k).length === 2 ? 'both' : W.normKinds(k)[0]);
+const fromChoice = (c) => (c === 'off' ? null : c === 'both' ? ['done', 'pastdue'] : [c]);
+const kindWords = (k) => (!k ? 'off' : W.normKinds(k).length === 2 ? 'done and late' : W.normKinds(k)[0] === 'done' ? 'done' : 'late');
+const openSet = () => (ctx.ui.remOpen = ctx.ui.remOpen || new Set());
+const rerender = () => ctx.rerender?.();
+
+function expandRow({ key, head, sub, body, attrs = {} }) {
+  const open = openSet().has(key);
+  return h(`div.rem-x${open ? '.open' : ''}`, { dataset: { remx: key }, ...attrs },
+    h('button.rem-x-head', { type: 'button', 'aria-expanded': String(open), onclick: () => { const o = openSet(); if (o.has(key)) o.delete(key); else o.add(key); rerender(); } },
+      head, h('span.set-text', ...sub), icon(open ? 'chevronDown' : 'chevronRight', { size: 18 })),
+    open ? h('div.rem-x-body', body()) : null);
 }
-const followRow = (label, desc, onclick, attrs = {}) => h('button.set-cat.hh-follow-item', { type: 'button', onclick, ...attrs },
-  h('span.set-text', h('span.set-label', label), h('span.set-desc', desc)), icon('chevronRight', { size: 18 }));
-async function fillFollows(box) {
+
+/** Household Member Notifications (owners): one expandable row per other person. null when there is nobody to follow. */
+export function memberNotifGroup() {
+  if (!S.hasAccount() || !W.available()) return null;
   const st = HH.status();
-  const nameOf = (aid, fallback) => { const p = st.people.find((x) => x.accountId === aid); return p ? shown(p) : fallback || 'Someone'; };
-  const rows = [];
-  // Whole people.
-  for (const w of W.watchList().filter((x) => x.scope === 'person')) {
-    const by = W.personBy(w), name = nameOf(w.aid, w.person);
-    for (const what of ['habit', 'task']) {
-      if (!by[what]) continue;
-      rows.push(followRow(`${name}’s ${what === 'habit' ? 'habits' : 'tasks'}`, `Everything · ${W.kindsLabel(by[what])}`, () => ctx.go('settings/household/' + encodeURIComponent(w.aid)), { dataset: { follow: `person:${w.aid}:${what}` } }));
+  if (!st.household || st.household.role !== 'owner') return null;
+  const people = sortPeople(st.people).filter((p) => !p.me);
+  if (!people.length) return null;
+  const rows = people.map((p) => {
+    const name = shown(p), aid = p.accountId;
+    const by = W.personBy(W.personWatch(aid));
+    const single = W.watchList().filter((w) => w.scope === 'item' && w.src?.t === 'p' && w.src.aid === aid);
+    const summary = !by.habit && !by.task ? 'Off' : [by.habit ? `Habits: ${kindWords(by.habit)}` : null, by.task ? `Tasks: ${kindWords(by.task)}` : null].filter(Boolean).join(' · ');
+    return expandRow({
+      key: 'p:' + aid, attrs: { 'data-aid': aid },
+      head: avatarEl({ name: p.username, avatar: avatarOf(p) || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, 34),
+      sub: [h('span.set-label', name), h('span.set-desc.rem-sum', summary + (single.length ? ` · ${single.length} followed one by one` : ''))],
+      body: () => [
+        h('span.rem-seg-label', 'Habits'), segmented(KIND_OPTS, toChoice(by.habit), (c) => setMember(aid, name, 'habit', by.habit, fromChoice(c)), { label: `${name}’s habits` }),
+        h('span.rem-seg-label', 'Tasks'), segmented(KIND_OPTS, toChoice(by.task), (c) => setMember(aid, name, 'task', by.task, fromChoice(c)), { label: `${name}’s tasks` }),
+        single.length ? h('div.rem-singles', h('span.rem-seg-label', 'Followed one by one'), ...single.map((w) => h('div.rem-single', h('span', `${w.title || 'Untitled'} · ${w.src.kind === 'habit' ? 'habit' : 'task'} · ${kindWords(w.kinds)}`),
+          h('button.link-btn', { type: 'button', onclick: () => { W.unwatchItem(w.ref); toast(`No longer following ${w.title || 'it'}.`, { force: true }); rerender(); } }, 'Stop')))) : null,
+      ],
+    });
+  });
+  return h('section.set-group', { id: 'set-hh-members' }, h('h2.set-title', 'Household Member Notifications'), h('div.card.set-card', rows));
+}
+
+/** Set Follow habits / tasks of a person; kinds that are turned off may also come off that person's items followed one by one. */
+async function setMember(aid, name, what, before, after) {
+  const gone = W.normKinds(before || []).filter((k) => before && !(after || []).includes(k));
+  const singles = gone.length ? W.watchList().filter((w) => w.scope === 'item' && w.src?.t === 'p' && w.src.aid === aid && w.src.kind === what && W.normKinds(w.kinds).some((k) => gone.includes(k))) : [];
+  try { await W.setPersonFollow(aid, name, what, after); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); rerender(); return; }
+  if (singles.length) {
+    const words = gone.length === 2 ? 'done and late' : gone[0] === 'done' ? 'done' : 'late';
+    const list = singles.map((w) => w.title || 'Untitled').join(', ');
+    const ok = (await choose(`Also for ${what === 'habit' ? 'habits' : 'tasks'} you follow one by one?`,
+      `You also follow ${singles.length === 1 ? 'one of' : `${singles.length} of`} ${name}’s ${what === 'habit' ? 'habits' : 'tasks'} on its own (${list}). Stop the “${words}” notifications for ${singles.length === 1 ? 'it' : 'those'} too?`,
+      [{ value: true, label: 'Remove them too', style: 'primary' }, { value: false, label: 'Keep them', style: 'ghost' }])) === true;
+    if (ok) for (const w of singles) {
+      const left = W.normKinds(w.kinds).filter((k) => !gone.includes(k));
+      if (left.length && left.length < W.normKinds(w.kinds).length) W.setKinds({ ref: w.ref }, left);
+      else if (!left.length) W.unwatchItem(w.ref);
     }
   }
-  // Single tasks / habits of a person.
-  const items = W.watchList().filter((x) => x.scope === 'item' && x.src?.t === 'p');
-  const profs = items.length ? await HH.tabProfiles().catch(() => []) : [];
-  for (const w of items) {
-    const pr = profs.find((p) => p.aid === w.src.aid && p.pid === w.src.pid);
-    const list = w.src.kind === 'habit' ? pr?.data?.habits : pr?.data?.tasks;
-    const it = list ? list.find((x) => x.id === w.src.itemId) : null;
-    if (pr && !it) continue; // deleted
-    if (it && w.src.kind === 'task' && !isRecurring(it) && it.done) continue; // a one-time task that's done
-    const title = (it ? it.title || it.name : w.title) || 'A task';
-    const name = nameOf(w.src.aid, w.person);
-    rows.push(followRow(title, `${name}’s ${w.src.kind === 'habit' ? 'habit' : 'task'} · ${W.kindsLabel(w.kinds)}`, () => personItemSheet(w, title), { dataset: { follow: `item:${w.ref}` } }));
-  }
-  // Household tasks and habits.
-  const m = F.model();
-  for (const id of m ? m.items.keys() : []) {
-    const e = F.itemById(id);
-    if (!e || !F.following(e, m)) continue;
-    if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue; // a one-time task that's done
-    const kinds = F.followPref(id)?.kinds;
-    const who = e.mode === 'only' && e.who[0] ? `${nameOf(e.who[0])}’s` : 'Household';
-    rows.push(followRow((e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled', `${who} ${e.kind === 'habit' ? 'habit' : 'task'} · ${W.kindsLabel(kinds)}`,
-      () => ctx.openDeepLink?.(W.familyItemLink(id, 'today')), { dataset: { follow: `family:${id}` } }));
-  }
-  box.replaceChildren(...(rows.length ? rows : [h('p.set-desc.pad.hh-follows-empty', 'You don’t follow anyone or any household task. Follow a person from Settings › Household, or a task or habit from its details.')]));
+  rerender();
 }
-function personItemSheet(w, title) {
-  const sheet = openSheet({ title, content: [h('p.muted.small', `You’re told when it’s ${W.kindsLabel(w.kinds).toLowerCase()}.`),
-    h('div.sheet-actions',
-      h('button.btn.secondary', { type: 'button', id: 'hh-follow-item-change', onclick: () => { sheet.close(); openWatchKindsSheet({ title, current: w.kinds, okLabel: 'Save', intro: 'What should following tell you?', onPick: (k) => { W.setKinds({ ref: w.ref }, k); ctx.rerender?.(); } }); } }, 'Change…'),
-      h('button.btn.danger-ghost', { type: 'button', id: 'hh-follow-item-stop', onclick: () => { sheet.close(); W.unwatchItem(w.ref); toast('No longer following it.', { force: true }); ctx.rerender?.(); } }, 'Stop following'))] });
+
+/** Household Tasks & Habits: every household item you follow (or turned off on this page during this visit). */
+export function householdItemsGroup() {
+  if (!S.hasAccount() || !W.available()) return null;
+  const m = F.model();
+  if (!m) return null;
+  const seen = (ctx.ui.remItemsSeen = ctx.ui.remItemsSeen || new Set());
+  const rows = [];
+  for (const id of m.items.keys()) {
+    const e = F.itemById(id);
+    if (!e) continue;
+    const on = F.following(e, m);
+    if (!on && !seen.has(id)) continue;
+    if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue; // a one-time task that's done
+    seen.add(id);
+    const kinds = on ? W.normKinds(F.followPref(id)?.kinds) : null;
+    const canPast = !!W.ruleFor(e.kind, e.item, undefined, { done: [] });
+    const title = (e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled';
+    const opts = canPast ? KIND_OPTS : KIND_OPTS.filter((o) => o.value === 'off' || o.value === 'done');
+    rows.push(expandRow({
+      key: 'i:' + id, attrs: { 'data-item': id },
+      head: null,
+      sub: [h('span.set-label', title), h('span.set-desc.rem-sum', `${e.kind === 'habit' ? 'Habit' : 'Task'} · ${on ? kindWords(kinds).replace(/^./, (c) => c.toUpperCase()) : 'Off'}`)],
+      body: () => [segmented(opts, on ? toChoice(kinds) : 'off', (c) => { const k = fromChoice(c); W.followItem(id, !!k, k); rerender(); }, { label: `Notifications for ${title}` }),
+        canPast ? null : h('p.set-desc.rem-note', 'No time set, so it can’t be late.'),
+        h('button.link-btn.rem-open', { type: 'button', onclick: () => ctx.openDeepLink?.(W.familyItemLink(id, 'today')) }, `Open ${e.kind === 'habit' ? 'habit' : 'task'}`)],
+    }));
+  }
+  const body = rows.length ? rows : [h('p.set-desc.pad.hh-follows-empty', 'You don’t follow any household task or habit. Follow one from its details.')];
+  return h('section.set-group', { id: 'set-hh-items' }, h('h2.set-title', 'Household Tasks & Habits'), h('div.card.set-card', body));
 }
 
 // ---------- the header strip while another person's profile is open ----------

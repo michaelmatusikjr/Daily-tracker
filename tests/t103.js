@@ -179,7 +179,7 @@ let MID = null;
   assert((await H(O.p, `return await W.toggleItem(a.r, a.k);`, { r: prow('m3', 'Sweep'), k: ['done'] })) === 'on', 'C1 watching a personal item of M turns on');
   const wl = (await H(O.p, `return S.getHhPrefs().watches;`)) || [];
   assert(wl.length === 1 && wl[0].scope === 'item' && wl[0].ref === 'pm/task/m3' && wl[0].kr === mid && wl[0].kinds.join() === 'done', 'C2 the watch list is a private record: ' + JSON.stringify(wl[0]));
-  assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 1, 15000), 'C3 the watch reached the server');
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND id IN (SELECT value FROM json_each(?2))").bind(oid, JSON.stringify(await H(O.p, 'return W.watchList().map((w) => w.id);'))).first()).n === 1, 15000), 'C3 the watch reached the server (the watch list’s own entries; 2.4.0 owners also follow household items automatically)');
   const wrow = await db.prepare('SELECT * FROM watches WHERE watcher = ?1').bind(oid).first();
   assert(wrow.keyring === mid && wrow.tag.length === 43 && wrow.scope === 'item' && wrow.kinds === '["done"]' && wrow.epoch === 0, 'C4 an opaque tag under M\'s keyring (Sweep has no time: done only)');
   const all = JSON.stringify((await db.prepare('SELECT * FROM watches').all()).results);
@@ -219,7 +219,7 @@ let MID = null;
 
   // ===== Past due: the server cron =====
   await H(O.p, `return await W.toggleItem(a.r, a.k);`, { r: prow('m2', 'Evening task'), k: ['done', 'pastdue'] });
-  assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n === 2, 15000), 'E1 a second watch (a timed item)');
+  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND id IN (SELECT value FROM json_each(?2))").bind(oid, JSON.stringify(await H(O.p, 'return W.watchList().map((w) => w.id);'))).first()).n === 2, 15000), 'E1 a second watch (a timed item) (the watch list’s own entries; 2.4.0 owners also follow household items automatically)');
   const pd = await db.prepare("SELECT * FROM watches WHERE watcher = ?1 AND kinds LIKE '%pastdue%'").bind(oid).first();
   assert(pd && pd.next_at > Date.now() && pd.enc && pd.enc.length > 24 && !/Evening/.test(JSON.stringify(pd)), 'E2 a past-due watch holds a rule and ciphertext only');
   const rule = JSON.parse(pd.rule);
@@ -285,8 +285,8 @@ let MID = null;
 
   // ===== Who watches (a member), and a person with no watchers =====
   const wo = await H(M.p, `return await W.whoWatches();`);
-  assert(wo.watchers.length === 1 && wo.watchers[0].accountId === oid && wo.watchers[0].person === true && wo.watchers[0].items === 1 && !JSON.stringify(wo).includes('tag'), 'H2 who watches M: ' + JSON.stringify(wo));
-  assert(/hhowner watches you and 1 of your item\b/.test(W_line(wo.watchers[0])), 'H3 wording: ' + W_line(wo.watchers[0]));
+  assert(wo.watchers.length === 1 && wo.watchers[0].accountId === oid && wo.watchers[0].person === true && wo.watchers[0].items >= 1 && !JSON.stringify(wo).includes('tag'), 'H2 who watches M: ' + JSON.stringify(wo));
+  assert(/hhowner watches you and \d+ of your items?\b/.test(W_line(wo.watchers[0])), 'H3 wording (2.4.0: household items followed per person count too): ' + W_line(wo.watchers[0]));
   assert((await H(P.p, `return (await W.whoWatches()).watchers.length;`)) === 0, 'H4 nobody watches P');
 
   // ===== The tap target inside the ciphertext: only a relative #open/ hash is ever used =====

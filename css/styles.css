@@ -2438,3 +2438,23 @@ button.notif-row:hover { background: var(--surface-2); }
 .thanks-sheet .sheet-foot { justify-content: center; }
 .thanks-sheet .thanks-skip { color: var(--text-2); }
 @media (prefers-reduced-motion: reduce) { .thanks-tile { transition: none; } .thanks-tile:active { transform: none; } }
+
+/* ---------- Settings › Reminders (2.4.0): My Reminders rows, expandable household rows ---------- */
+.rem-row { align-items: center; }
+.rem-row .set-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rem-kind { font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+.rem-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; color: var(--text-3); margin-top: 2px; }
+.rem-when { appearance: none; -webkit-appearance: none; border: none; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 650; padding: 5px 10px; min-height: 32px; }
+.rem-time { width: auto; min-height: 32px; padding: 4px 8px; font-size: 13px; }
+.rem-x { border-bottom: 1px solid var(--border); }
+.rem-x:last-child { border-bottom: none; }
+.rem-x-head { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: 12px 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rem-x-head .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rem-x-head > svg { color: var(--text-3); flex: none; }
+.rem-x-body { padding: 0 0 var(--s3); display: flex; flex-direction: column; gap: 6px; }
+.rem-x-body .segmented button { flex: 1; min-height: 40px; }
+.rem-seg-label { font-size: 13px; font-weight: 700; color: var(--text-2); margin-top: 6px; }
+.rem-singles { display: flex; flex-direction: column; gap: 4px; }
+.rem-single { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); font-size: 13px; color: var(--text-2); }
+.rem-note { margin: 0; }
+.rem-open { align-self: flex-start; }
