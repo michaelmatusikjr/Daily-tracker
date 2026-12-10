@@ -159,8 +159,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const dbKinds = async () => (await db.prepare('SELECT kinds, scope FROM watches WHERE watcher = ?1 AND id IN (SELECT value FROM json_each(?2)) ORDER BY id').bind(oid, JSON.stringify(((await H(O.p, 'return W.watchList();')) || []).map((w) => w.id))).all()).results.map((r) => r.scope + ':' + r.kinds).sort().join(' '); // the watch list's own entries (2.4.0: owners also follow household items automatically)
 
   // ===== Per-watch choice =====
-  await watchRow(O.p, 'Late task', ['done']); await O.p.waitForTimeout(500);
-  let wl = await H(O.p, `return S.getHhPrefs().watches;`);
+  await watchRow(O.p, 'Late task', ['done']);
+  // Wait for the save itself (a fixed sleep raced it under load).
+  let wl = await waitFor(async () => { const w = await H(O.p, `return S.getHhPrefs().watches;`); return w && w.length ? w : null; }, 8000);
   assert(wl.length === 1 && wl[0].kinds.join() === 'done', 'B2 "Done" is saved as the watch kinds: ' + JSON.stringify(wl[0].kinds));
   assert(await waitFor(async () => (await dbKinds()) === 'item:["done"]', 15000), 'B4 the server holds a done-only entry (a timed item, no past-due rule): ' + await dbKinds());
   const b0 = pushed.length;

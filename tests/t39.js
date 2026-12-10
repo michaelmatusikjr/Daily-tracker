@@ -53,7 +53,8 @@ const profData = (p, id) => lsJSON(p, 'dailyTracker:data:' + id);
 const profiles = (p) => lsJSON(p, 'dailyTracker:profiles').then((x) => x.profiles);
 const syncNow = (p) => p.evaluate(async () => (await import('./js/sync.js')).syncNow());
 const mutate = (p, id, fnSrc) => p.evaluate(async ([id, src]) => { const s = await import('./js/store.js'); return s.mutateProfileData(id, new Function('s', src)); }, [id, fnSrc]);
-const sheetTitle = (p) => p.locator('.sheet-root.open .sheet-title').last().textContent().catch(() => null);
+// Read at once (no auto-wait): a locator's textContent() waits 30 s when no sheet is open.
+const sheetTitle = (p) => p.evaluate(() => { const t = [...document.querySelectorAll('.sheet-root.open .sheet-title')].pop(); return t ? t.textContent : null; }).catch(() => null);
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 
 
@@ -413,7 +414,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.fill('.sheet-root.open [aria-label="New password"]', NEWPW);
   await A.p.fill('.sheet-root.open [aria-label="Confirm new password"]', NEWPW);
   await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await waitFor(async () => /Password changed/.test(await A.p.locator('.toast-msg').textContent().catch(() => '')), 15000);
+  await waitFor(async () => /Password changed/.test(await A.p.locator('.toast-msg').textContent({ timeout: 500 }).catch(() => '')), 15000);
   assert(/Password changed/.test(await A.p.locator('.toast-msg').textContent()), 'C1 password changed');
   await syncNow(B.p);
   assert(!(await syncSt(B.p)).token && (await syncSt(B.p)).expired && await syncNow(A.p) === true, 'C1b a password change signs the other devices out (this one stays)');

@@ -57,7 +57,8 @@ const syncNow = (p) => p.evaluate(async () => (await import('./js/sync.js')).syn
 const mutate = (p, id, fnSrc) => p.evaluate(async ([id, src]) => { const s = await import('./js/store.js'); return s.mutateProfileData(id, new Function('s', src)); }, [id, fnSrc]);
 const addTask = (p, pid, id, title) => mutate(p, pid, `s.tasks.push({ id: '${id}', title: '${title}', date: '${TODAY}', recur: { type: 'none' }, doneDates: {}, exceptions: [], order: 9, createdAt: 1 });`);
 const hasTask = async (p, pid, id) => ((await profData(p, pid))?.tasks || []).some((t) => t.id === id);
-const sheetTitle = (p) => p.locator('.sheet-root.open .sheet-title').last().textContent().catch(() => null);
+// Read at once (no auto-wait): a locator's textContent() waits 30 s when no sheet is open.
+const sheetTitle = (p) => p.evaluate(() => { const t = [...document.querySelectorAll('.sheet-root.open .sheet-title')].pop(); return t ? t.textContent : null; }).catch(() => null);
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 const clickSheet = (p, text) => p.click(`.sheet-root.open .sheet-foot button:has-text("${text}")`);
 const toasts = (p) => (p.__toasts || []).join(' | ');
@@ -322,7 +323,7 @@ await (async () => {
     await waitFor(async () => (await sheetTitle(P.p)) === 'Your recovery key', 8000);
     await P.p.check('#rec-saved');
     await P.p.click('.sheet-root.open .sheet-foot .btn.primary');
-    await waitFor(async () => (await P.p.locator('.sheet-root.open #secu-next').last().textContent().catch(() => '')) === 'Finish', 8000);
+    await waitFor(async () => (await P.p.locator('.sheet-root.open #secu-next').last().textContent({ timeout: 500 }).catch(() => '')) === 'Finish', 8000);
     await P.p.locator('.sheet-root.open #secu-next').last().click();
     await waitFor(async () => (await acct('pia')).kdf === 2, 15000);
     await waitFor(async () => (await records('pia')) > n0, 10000);
@@ -388,7 +389,8 @@ const lsJSON = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x) ||
 const syncSt = (p) => lsJSON(p, 'dailyTracker:sync');
 const profData = (p, id) => lsJSON(p, 'dailyTracker:data:' + id);
 const hasTask = async (p, pid, id) => ((await profData(p, pid))?.tasks || []).some((t) => t.id === id);
-const sheetTitle = (p) => p.locator('.sheet-root.open .sheet-title').last().textContent().catch(() => null);
+// Read at once (no auto-wait): a locator's textContent() waits 30 s when no sheet is open.
+const sheetTitle = (p) => p.evaluate(() => { const t = [...document.querySelectorAll('.sheet-root.open .sheet-title')].pop(); return t ? t.textContent : null; }).catch(() => null);
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 const clickSheet = (p, text) => p.click(`.sheet-root.open .sheet-foot button:has-text("${text}")`);
 const toasts = (p) => (p.__toasts || []).join(' | ');
