@@ -277,8 +277,8 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await go(O.p, '#today');
   await O.p.evaluate(() => localStorage.setItem('dailyTracker:todayTab', 'household'));
   await go(O.p, '#calendar'); await go(O.p, '#today');
-  const tags = await O.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('li.hh-row')].map((li) => [li.dataset.title, !!li.querySelector('.family-tag')])));
-  assert(tags['Practice piano'] === false && tags['Make your bed'] === false && tags['Water the plants'] === true, 'F3 on the Household tab only Family items carry the Family tag: ' + JSON.stringify(tags));
+  const tags = await O.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('li.hh-row')].map((li) => [li.dataset.title, !!li.querySelector('.type-bar.bar-family')])));
+  assert(tags['Practice piano'] === false && tags['Make your bed'] === false && tags['Water the plants'] === true, 'F3 on the Household tab only Family items carry the Family bar: ' + JSON.stringify(tags));
 
   // ===== G. Turning helpers on for an Only item moves it (confirm) and keeps today's check-off =====
   const trash = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Take out trash', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'] });`);

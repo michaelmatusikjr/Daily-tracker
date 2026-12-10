@@ -6,7 +6,7 @@ import { imageSources, hasTransparency, blobFromSrc } from './habitIcon.js';
 import { getActiveProfile, updateProfile, PROFILE_COLORS } from './store.js';
 import { ctx } from './ctx.js';
 import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending } from './sync.js';
-import { profileMenuSection } from './householdUi.js';
+import { profileMenuSection, ownRowAction } from './householdUi.js';
 import * as HH from './household.js';
 import { openNotifications } from './notifyLog.js';
 
@@ -82,10 +82,12 @@ export function openProfileMenu() {
   const shown = signedIn ? (s.displayName || active.name) : active.name;
   const st = signedIn ? syncTrouble() : null;
   const action = (ic, label, onclick, cls = '') => h(`button.menu-item${cls}`, { type: 'button', onclick }, icon(ic, { size: 20 }), h('span', label));
-  const head = h('div.acct-menu-head', avatarEl(active, 44),
+  const own = signedIn ? ownRowAction(() => sheet.close()) : null; // #172.10: the account row returns to your own view
+  const head = h(own ? 'button.acct-menu-head.hh-prof-me.profile-item' : 'div.acct-menu-head', own ? { type: 'button', onclick: own.onclick, 'data-aid': own.aid, 'aria-current': own.current ? 'true' : null, 'aria-label': own.current ? 'My day' : 'Back to my day' } : {}, avatarEl(active, 44),
     h('span.profile-text', h('span.profile-name', { id: 'menu-name' }, shown),
       signedIn && s.username && s.displayName && s.displayName !== s.username ? h('span.device-only-label', `@${s.username}`) : null,
-      signedIn ? (st ? h('span.device-only-label', st.text) : null) : h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only'))));
+      signedIn ? (st ? h('span.device-only-label', st.text) : null) : h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only'))),
+    own && own.current ? icon('check', { size: 20, cls: 'profile-check' }) : null);
   const content = [
     head,
     ...profileMenuSection(() => sheet.close()),

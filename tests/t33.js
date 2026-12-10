@@ -155,8 +155,8 @@ const touch = async (cdp, type, x, y) => cdp.send('Input.dispatchTouchEvent', { 
     const cx = (r) => (r.left + r.right) / 2;
     void cx;
     assert(Math.abs(b.P.left - b.L.left) < 2, 'F2a pill at the left edge (v1.13.6)');
-    const g1 = b.T.left - b.P.right, g2 = b.O.left - b.T.right, g3 = b.L.right - b.O.right;
-    assert(Math.abs(g1 - g2) < 3 && Math.abs(g2 - g3) < 3, `F2b temps and rain evenly spaced: ${g1.toFixed(1)} / ${g2.toFixed(1)} / ${g3.toFixed(1)}`);
+    const g3 = b.L.right - b.O.right; // 2.1.0 (#172.8): pill left, hi/lo centred, rain chance flush with the right edge (t115 checks the rest)
+    assert(Math.abs(g3) < 2 && Math.abs((b.T.left + b.T.right) / 2 - (b.L.left + b.L.right) / 2) < 2, `F2b temps centred and rain chance flush right: ${g3.toFixed(1)}`);
     assert(/72° \/ 51°/.test(b.txt) && /10%/.test(b.pop) && b.P.height < 40, `F3 contents: ${b.txt} / ${b.pop}`);
     assert(!/null|undefined/.test(await p.textContent('.weather-slot')), 'F5 no stray null/undefined text in the slot');
     const mid = (b.T.left + b.T.right) / 2, lmid = (b.L.left + b.L.right) / 2;

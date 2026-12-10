@@ -165,7 +165,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(mOwnRows >= 3, 'B9 the tick is a record in M\'s own account (writer null)');
   await go(O.p, '#today');
   await tabTo(O.p, 'household');
-  assert(await waitFor(async () => (await hhRow(O.p, 'Take out trash').filter({ has: O.p.locator('.hh-status.done') }).count()) === 1), 'B10 O sees it in the Household tab, done');
+  assert(await waitFor(async () => (await hhRow(O.p, 'Take out trash').filter({ has: O.p.locator('.habit-check.done') }).count()) === 1), 'B10 O sees it in the Household tab, done');
   assert(await O.p.locator('li.hh-row[data-kind="family"] .hh-who').count() >= 1, 'B11 the row shows who it is for (avatar)');
   await tabTo(O.p, 'mine');
   assert(await O.p.locator('.family-section').count() === 0, 'B11b Mine has no Family group any more');

@@ -143,15 +143,15 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(await O.p.locator('li.hh-row .hh-who .avatar, li.hh-row .hh-who > *').count() >= 4, 'B3 every row has an avatar');
   assert(/Max/.test(await row(O.p, 'Late chore').first().textContent()) && /Everyone|Max/.test(await row(O.p, 'Brush teeth').first().textContent()), 'B4 rows show who it is for');
   assert((await statusOf(O.p, 'Late chore')) === 'pastdue' && /Past due/.test(await row(O.p, 'Late chore').first().textContent()), 'C1 a timed item whose time has passed today is "Past due"');
-  assert((await statusOf(O.p, 'Take out trash')) === 'pending' && /Not yet/.test(await row(O.p, 'Take out trash').first().textContent()), 'C2 a later timed item is "Not yet"');
+  assert((await statusOf(O.p, 'Take out trash')) === 'pending', 'C2 a later timed item is pending (2.1.0: no status pill, an unchecked round button)');
   const order = await O.p.locator('.hh-schedule li.hh-row .task-title').allInnerTexts();
   assert(order.indexOf('Late chore') >= 0 && order.indexOf('Late chore') < order.indexOf('Take out trash'), 'C4 the Schedule is in time order: ' + order.join(' > '));
   const any = await O.p.locator('.hh-anytime li.hh-row .task-title').allInnerTexts();
   assert(any.includes('Brush teeth') && any.includes('Feed the dog') && !any.includes('Late chore'), 'C6 untimed items are under Anytime');
   assert(await O.p.locator('#hh-missed-toggle').count() === 0, 'C7 no "Missed" section (family items are never marked missed)');
   const fam = row(O.p, 'Take out trash').first();
-  assert(await fam.locator('.family-tag').count() === 0 && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 an Only item shows the person it is for and its status, no Family tag (2.1 #172 item 9)');
-  assert(await row(O.p, 'Feed the dog').first().locator('.family-tag').count() === 1, 'D1b an Anyone item has the Family tag');
+  assert(await fam.locator('.type-bar.bar-family').count() === 0 && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 an Only item shows the person it is for and its status, no Family tag (2.1 #172 item 9)');
+  assert(await row(O.p, 'Feed the dog').first().locator('.type-bar.bar-family').count() === 1, 'D1b an Anyone item has the Family bar');
   assert(await row(O.p, 'Brush teeth').first().locator('.done-avatars').count() === 0, 'D2 an Everyone item nobody has done shows no done-avatars yet');
   assert(!/Watch|Nudge/.test(await text(O.p)), 'D3 Watch and Nudge live in the menu, not on the rows (stage 4b; t103)');
 

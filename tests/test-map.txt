@@ -28,26 +28,26 @@ js/bibleLogic.js js/biblePlan.js js/biblePlans.js: biblePlans bibleLogic t65 t69
 js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell t108
 # Journal, sleep, stats
 js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66
-js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t20 t21 t31 t34 t51 t66 t69
+js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t20 t21 t31 t34 t51 t66 t69 t115
 # Weather
-js/weather.js js/weatherUi.js: t32 t33 t35
+js/weather.js js/weatherUi.js: t32 t33 t35 t115
 # Views
 js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114
-js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69
+js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115
 js/views/completed.js: t25 t44 t59
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
 # Accounts, profiles, onboarding, invites
-js/account.js js/acctUi.js js/secUpdate.js js/deviceLink.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t94 t95 t98 t102
+js/account.js js/acctUi.js js/secUpdate.js js/deviceLink.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t94 t95 t98 t102 t115
 js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67
 js/eraseDevice.js: t86
 js/theme.js: t37 t61
 js/pwa.js js/icons.js: t1 t58 nullcheck
 
 # Households UI (#149 stage 2b)
-js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111
+js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111 t115
 
 # Family items (#149 stage 3)
-js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114
+js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115
 js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62
 
 # Household Watch, notifications, Nudge (#149 stage 4b)

@@ -5,8 +5,6 @@ import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { streaks, completionRate, totalCompletions, scheduleLabel, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime } from '../dates.js';
-import { habitControl } from './widgets.js';
-import { attachMenu, habitMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
 import { setArchived, deleteHabit, toggleHabitDay } from '../actions.js';
 import { looksLikeBibleReading, finishedOn } from '../bibleLogic.js';
@@ -14,6 +12,8 @@ import { openNewPlan } from '../biblePlan.js';
 import { onCounterHold } from '../counterPad.js';
 import { openHabitForm } from '../forms.js';
 
+/** Back from a habit: Stats › Habits (the Habits tab is gone, #172 item 13). */
+const backToStats = () => { ctx.ui.statsSection = 'habits'; ctx.go('stats'); };
 const pct = (r) => (r === null ? '—' : Math.round(r * 100) + '%');
 
 export function renderHabitDetail(id) {
@@ -21,7 +21,7 @@ export function renderHabitDetail(id) {
   const hb = st.habits.find((x) => x.id === id);
   const root = h('div.view.view-detail');
   if (!hb) {
-    root.append(h('div.card', h('p', 'This habit no longer exists.'), h('a.btn.secondary', { href: '#habits' }, 'Back to habits')));
+    root.append(h('div.card', h('p', 'This habit no longer exists.'), h('a.btn.secondary', { href: '#stats' }, 'Back to Stats')));
     return root;
   }
   const today = todayKey();
@@ -31,7 +31,7 @@ export function renderHabitDetail(id) {
   const dayNames = weekdayLabels('short');
 
   root.append(appHeader({
-    cls: 'detail', back: { label: 'Back to habits', onclick: () => ctx.go('habits') },
+    cls: 'detail', back: { label: 'Back to Stats', onclick: backToStats },
     title: [h('span.title-emoji', { 'aria-hidden': 'true' }, habitIcon(hb)), ' ', hb.name],
     actions: [iconBtn('edit', 'Edit habit', () => openHabitForm(hb))],
   }));
@@ -39,16 +39,14 @@ export function renderHabitDetail(id) {
     (() => { const c = hb.category && st.categories.find((x) => x.id === hb.category); return c ? h('span.cat-tag.habit-cat', ' · ', h('span.dot', { style: { background: c.color } }), c.name) : null; })())); // #151
 
   const none = isNoGoal(hb); // no goal (#47): per-day counts only, no streak or rates
-  // Hero: today's control
+  // 2.1.0 (#172 item 12): the month calendar leads (tap a day to complete); no "tap to toggle today" control.
+  root.append(monthCalendar(hb));
+  // Today's status (text only; the calendar and Today's list do the checking).
   const status = none ? `${v} ${v === 1 ? 'time' : 'times'} today` : v >= target ? 'Done for today' : hb.goal.type === 'count' ? `${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} today` : 'Not done yet today';
-  const hero = h('section.card.detail-hero', { style: { '--c': hb.color } },
-    habitControl(hb, today, { big: true }),
+  root.append(h('section.card.detail-hero', { style: { '--c': hb.color } },
     h('div',
       h('p.progress-big', status),
-      h('p.progress-sub', hb.goal.type === 'count' || none ? 'Tap to add one · hold for more options' : 'Tap to toggle today'),
-      hb.target && !none ? h('p.progress-break', h('span', icon('clock', { size: 13 }), 'Complete by ' + fmtTime(hb.target, st.settings.timeFormat))) : null));
-  attachMenu(hero, () => habitMenu(hb.id, today), hero.querySelector('button'));
-  root.append(hero);
+      hb.target && !none ? h('p.progress-break', h('span', icon('clock', { size: 13 }), 'Complete by ' + fmtTime(hb.target, st.settings.timeFormat))) : null)));
 
   const unit = s.unit === 'week' ? 'weeks' : 'days';
   if (none) {
@@ -68,7 +66,6 @@ export function renderHabitDetail(id) {
     statCard('✅', String(totalCompletions(st, hb)), 'Total completions')));
 
   root.append(heatmap(hb));
-  root.append(monthCalendar(hb));
 
   root.append(h('section.detail-actions',
     // A Bible-looking habit (or one that had a plan) without a plan can get one (#91); a finished plan offers a new one (#101).
@@ -79,7 +76,7 @@ export function renderHabitDetail(id) {
       type: 'button',
       onclick: async () => {
         if (await confirmDialog('Delete habit?', `“${hb.name}” and all of its history will be removed.`, { ok: 'Delete', danger: true })) {
-          ctx.go('habits');
+          backToStats();
           deleteHabit(hb.id);
         }
       },

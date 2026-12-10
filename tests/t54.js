@@ -146,7 +146,7 @@ await (async () => {
   // D (62): no stray minus button on a counted habit; press and hold opens the -/+ pad, whose minus removes one.
   {
     const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
-    const routes = [['#today', '.habit-row:has-text("Water") .habit-count'], ['#habits', '.habit-card:has-text("Water") .habit-count'], ['#habit/h2', '.habit-count']];
+    const routes = [['#today', '.habit-row:has-text("Water") .habit-count'], ['#habits', '.habit-card:has-text("Water") .habit-count']];
     for (const [hash, sel] of routes) {
       await go(p, hash);
       const v0 = (await stored(p)).logs.h2?.[TODAY] || 0;

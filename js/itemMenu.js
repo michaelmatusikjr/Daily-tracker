@@ -129,7 +129,7 @@ export function habitMenu(id, k = todayKey()) {
         label: 'Delete', icon: 'trash', danger: true,
         run: async () => {
           if (!(await confirmDialog('Delete habit?', `“${hb.name}” and all of its history will be removed.`, { ok: 'Delete', danger: true }))) return;
-          if (location.hash === '#habit/' + id) ctx.go('habits');
+          if (location.hash === '#habit/' + id) { ctx.ui.statsSection = 'habits'; ctx.go('stats'); }
           deleteHabit(id);
         },
       },

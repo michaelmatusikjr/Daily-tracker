@@ -51,7 +51,7 @@ await (async () => {
   assert(await p.locator('.task', { hasText: 'Daily review' }).count() === 1, 'series continues day after');
   await p.click('.chip-btn:has-text("Today")'); await p.waitForTimeout(300);
   // Habits: create count habit
-  await p.click('a[href="#habits"].nav-item'); await p.waitForTimeout(300);
+  await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(300);
   await p.click('text=Create a habit'); await p.waitForTimeout(300);
   await p.fill('.sheet .habit-name-row input', 'Water');
   await p.click('.sheet .segmented button:has-text("Count")');
@@ -192,7 +192,7 @@ await (async () => {
   await swipe(p, '.view-today', 120);
   assert((await p.locator('.page-title').textContent()).includes(title0.replace(/\D+/g, '')), '4 day swipe on page no longer changes the day (#169)');
   // 19. leave and return via Today tab resets the date
-  await p.click('a[data-tab="habits"]'); await p.waitForTimeout(200);
+  await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(200);
   await p.click('a[data-tab="today"]'); await p.waitForTimeout(300);
   assert((await p.locator('.page-title').textContent()) === title0, '19 Today tab resets to today');
   await p.evaluate(() => { location.hash = '#calendar'; }); await p.waitForTimeout(400); // v1.18: the month calendar opens from Today
@@ -264,8 +264,8 @@ await (async () => {
   assert((await p.locator('.journal-entry').textContent()).includes('hello'), '28 journal entry shows on Today');
 
   // 21. ZWJ emoji
-  await p.click('a[data-tab="habits"]'); await p.waitForTimeout(200);
-  await p.click('.fab'); await p.waitForTimeout(300);
+  await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(200);
+  await p.click('#habit-new'); await p.waitForTimeout(300);
   await p.fill('.sheet .habit-name-row input', 'Code');
   await p.fill('.sheet input[aria-label="Custom emoji"]', '👩‍💻x');
   await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
@@ -275,7 +275,7 @@ await (async () => {
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   assert(!overflow, '8/9 no horizontal overflow on detail at 320px');
   await p.screenshot({ path: SP + '/q-detail-320.png', fullPage: true });
-  await p.click('a[data-tab="habits"]'); await p.waitForTimeout(300);
+  await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(300);
   await p.screenshot({ path: SP + '/q-habits-320.png', fullPage: true });
 
   // 23. weekly default follows date

@@ -207,7 +207,7 @@ await (async () => {
   {
     const { ctx, p } = await open(browser, { data: full() });
     const nav = await p.$$eval('#nav .nav-item', (a) => a.filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent.trim()));
-    assert(nav.join(',') === 'Today,Habits,Workouts,Stats,Journal', 'A1 Stats sits between Workouts and Journal: ' + nav.join(','));
+    assert(nav.join(',') === 'Today,Workouts,Stats,Journal', 'A1 Stats sits between Workouts and Journal: ' + nav.join(','));
     await p.click('#nav a[href="#stats"]'); await p.waitForTimeout(500);
     assert((await p.textContent('h1.page-title')) === 'Stats' && (await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats', 'A2 the tab opens Stats');
     const segs = await p.$$eval('[role=tablist][aria-label="Stats section"] [role=tab]', (t) => t.map((x) => x.textContent.trim()));
@@ -299,7 +299,7 @@ await (async () => {
   // ===== F. the old entry points are gone =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    for (const h of ['#habits', '#workouts', '#journal']) { await go(p, h); assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0, `F1 ${h} has no Stats sub-tab`); }
+    for (const h of ['#workouts', '#journal']) { await go(p, h); assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0, `F1 ${h} has no Stats sub-tab`); }
     await p.locator('.avatar-btn').click(); await p.waitForTimeout(500);
     const menu = await p.locator('.sheet .menu-items .menu-item').allInnerTexts();
     assert(!menu.some((t) => t.trim() === 'Stats'), 'F2 the profile menu has no Stats: ' + menu);

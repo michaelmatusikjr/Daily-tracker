@@ -153,8 +153,8 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   await O.p.evaluate(async () => (await import('./js/profiles.js')).openProfileMenu());
   await O.p.waitForSelector('.hh-profile-list', { timeout: 8000 });
   const list = await O.p.locator('.hh-profile-list .hh-prof').evaluateAll((els) => els.map((e) => ({ me: e.classList.contains('hh-prof-me'), aid: e.dataset.aid })));
-  assert(list.length === 3 && list[0].me === true && list[0].aid === oid, 'P1 the avatar menu lists your own account first: ' + JSON.stringify(list.map((x) => x.me)));
-  assert(await O.p.locator('.hh-prof-me.active').count() === 1, 'P2 it is the active one while your own day is open');
+  assert(list.length === 2 && list.every((x) => !x.me) && await O.p.locator('.acct-menu-head.hh-prof-me').count() === 1, 'P1 (2.1.0) no separate line for your own account under HOUSEHOLD; the account row above is the tappable one: ' + JSON.stringify(list.map((x) => x.me)));
+  assert(await O.p.locator('.acct-menu-head.hh-prof-me .profile-check').count() === 1, 'P2 it carries the check while your own day is open');
   await O.p.locator(`.hh-prof[data-aid="${mid}"]`).click();
   await O.p.locator('#ext-strip').waitFor({ timeout: 8000 });
   const strip = await text(O.p, '#ext-strip');
@@ -164,7 +164,7 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   await closeSheets(O.p); await O.p.waitForTimeout(500);
   await O.p.evaluate(async () => (await import('./js/profiles.js')).openProfileMenu());
   await O.p.waitForSelector('.sheet-root.open .hh-profile-list', { timeout: 8000 });
-  assert(await O.p.locator('.sheet-root.open .hh-prof-me').count() === 1 && await O.p.locator('.sheet-root.open .hh-prof-me.active').count() === 0, 'P5 while another day is open your account is listed but not marked');
+  assert(await O.p.locator('.sheet-root.open .acct-menu-head.hh-prof-me').count() === 1 && await O.p.locator('.sheet-root.open .hh-prof-me .profile-check').count() === 0, 'P5 while another day is open the account row has no check');
   await O.p.locator('.sheet-root.open .hh-prof-me').click();
   assert(await waitFor(async () => (await O.p.locator('#ext-strip').count()) === 0), 'P6 tapping your own account goes back to yours (same as Back to mine)');
   void mp; void mPid;
