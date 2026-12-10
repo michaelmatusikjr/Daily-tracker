@@ -53,7 +53,8 @@ const profData = (p, id) => lsJSON(p, 'dailyTracker:data:' + id);
 const profiles = (p) => lsJSON(p, 'dailyTracker:profiles').then((x) => x.profiles);
 const syncNow = (p) => p.evaluate(async () => (await import('./js/sync.js')).syncNow());
 const mutate = (p, id, fnSrc) => p.evaluate(async ([id, src]) => { const s = await import('./js/store.js'); return s.mutateProfileData(id, new Function('s', src)); }, [id, fnSrc]);
-const sheetTitle = (p) => p.locator('.sheet-root.open .sheet-title').last().textContent().catch(() => null);
+// Read at once (no auto-wait): a locator's textContent() waits 30 s when no sheet is open.
+const sheetTitle = (p) => p.evaluate(() => { const t = [...document.querySelectorAll('.sheet-root.open .sheet-title')].pop(); return t ? t.textContent : null; }).catch(() => null);
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 
 
