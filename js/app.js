@@ -104,7 +104,7 @@ function openDeepLink(hash = location.hash) {
     render();
     let focus = '';
     try { focus = decodeURIComponent(hash.slice('#open/notifs/'.length)); } catch { /* ignore */ }
-    import('./notifyLog.js').then((mod) => mod.openNotifications({ focus })).catch(() => {});
+    import('./notifyLog.js').then(async (mod) => { const to = await mod.itemLinkOf(focus).catch(() => null); if (to) openDeepLink(to); else mod.openNotifications({ focus }); }).catch(() => {});
     return;
   }
   if (/^#open\/hhf?\//.test(hash)) { // a household notification (#156/#157): the item's details card, in that person's day when it isn't the signed-in person's own

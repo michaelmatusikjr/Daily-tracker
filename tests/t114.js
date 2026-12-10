@@ -5,7 +5,8 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // re-save keeps it), one person + helpers = Family, helper can check off / non-helper member can't (and doesn't see it), the turn
 // person vs "Anyone can do" grouping, Everyone separately and Only look like ordinary tasks, the Family bar (class, label, contrast
 // in light and dark), owners still check off an Only task from the Household tab. I: #172 item 17, sync before editing on open
-// (two devices of one account: held ticks / forms after a stale resume, offline and failed sync, the form's field diff).
+// (two devices of one account: held ticks / forms after a stale resume, offline and failed sync, the form's field diff). J: #172 item 18,
+// notifications name the item and the person, the worker keeps its household keys, and a tap (also an unreadable one's) opens the item.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -293,6 +294,41 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const tr = await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return e && { mode: e.mode, loc: e.loc, also: e.also, done: e.done };`, trash);
   assert(tr && tr.mode === 'anyone' && tr.loc === 'items' && tr.also === 'all' && tr.done, 'G2 it is a Family item now and the check-off came with it: ' + JSON.stringify(tr));
   assert((await ent(Q, trash))?.canDo === true, 'G3 with "Everyone else", every other member can do it');
+  // QA M1: the check-off MOVED (the Only record is gone), so un-ticking the carried day sticks.
+  const doneOf = (X, id) => H(X.p, `const e = F.dayEntries('${TODAY}'); const x = e.mine.concat(e.group).find((y) => y.id === a); return x ? x.done : null;`, id);
+  await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return F.setCount(e, 0);`, trash);
+  await syncAll(M.p, O.p, M.p);
+  assert((await doneOf(M, trash)) === false && (await doneOf(O, trash)) === false, 'G4 un-ticking the carried day after helpers on sticks (no fall back to the old Only record)');
+  // Reverse: helpers off (back to Only) carries today's tick and removes the shared record; un-tick while Only, then helpers on again: no old tick comes back.
+  await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return F.setCount(e, 1);`, trash);
+  await syncAll(M.p, O.p);
+  await H(O.p, `const e = F.itemById(a); window.__mv = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: null });`, trash);
+  assert(await waitDlg(O.p, /only for the person/), 'G5 helpers off asks first');
+  await clickDlg(O.p, 'Move');
+  await O.p.evaluate(() => window.__mv);
+  await syncAll(O.p, M.p, O.p);
+  const g5 = await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return e && { mode: e.mode, done: e.done };`, trash);
+  assert(g5 && g5.mode === 'only' && g5.done, 'G6 back to Only with the tick: ' + JSON.stringify(g5));
+  await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return F.setCount(e, 0);`, trash);
+  await syncAll(M.p, O.p);
+  await H(O.p, `const e = F.itemById(a); window.__mv = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: 'all' });`, trash);
+  await waitDlg(O.p, /Let others check off/); await clickDlg(O.p, 'Move');
+  await O.p.evaluate(() => window.__mv);
+  await syncAll(O.p, M.p, O.p);
+  assert((await doneOf(M, trash)) === false && (await doneOf(O, trash)) === false, 'G7 helpers on again: the tick taken off while Only does not come back');
+  // QA M2: "Just you" + helpers moves a personal task to the family WITH its check-offs (a repeating task's days; a habit's counts).
+  const YDAY = keyOf(new Date(Date.now() - 86400000));
+  await H(O.p, `T.update((s) => { s.tasks.push({ id: 'ownrep', title: 'Walk the dog', notes: '', date: '${YDAY}', time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'daily', days: [], interval: 2 }, done: false, doneDates: { '${YDAY}': true, '${TODAY}': true }, doneAt: { '${TODAY}': 123456 }, exceptions: [], order: 9, createdAt: 1 });
+    s.habits.push({ id: 'ownhab', name: 'Glasses of water', emoji: '💧', color: '#0ea5e9', schedule: { type: 'daily', days: [], times: 3 }, goal: { type: 'count', target: 3, unit: '' }, target: null, reminder: null, archived: false, createdAt: '${YDAY}', order: 9 }); s.logs.ownhab = { '${TODAY}': 2, '${YDAY}': 3 }; });`);
+  await H(O.p, `const t = T.getState().tasks.find((x) => x.id === 'ownrep'); window.__mv = F.moveToFamily({ kind: 'task', personalId: 'ownrep', data: t, who: [a], mode: 'anyone', also: 'all' });`, oid);
+  await clickDlg(O.p, 'Move'); await O.p.evaluate(() => window.__mv);
+  await H(O.p, `const h = T.getState().habits.find((x) => x.id === 'ownhab'); window.__mv = F.moveToFamily({ kind: 'habit', personalId: 'ownhab', data: h, who: [a], mode: 'anyone', also: 'all' });`, oid);
+  await clickDlg(O.p, 'Move'); await O.p.evaluate(() => window.__mv);
+  await syncAll(O.p, M.p, O.p);
+  const m2 = await H(M.p, `const pick = (k, n) => F.dayEntries(k).group.concat(F.dayEntries(k).mine).find((x) => (x.item.title || x.item.name) === n);
+    const w = pick('${TODAY}', 'Walk the dog'), wy = pick('${YDAY}', 'Walk the dog'), g = pick('${TODAY}', 'Glasses of water'), gy = pick('${YDAY}', 'Glasses of water');
+    return { w: w && w.done, wy: wy && wy.done, g: g && g.n, gy: gy && gy.n, mode: w && w.mode };`);
+  assert(m2.w && m2.wy && m2.g === 2 && m2.gy === 3 && m2.mode === 'anyone', 'G8 a personal task / habit moved to the family with helpers keeps its check-offs: ' + JSON.stringify(m2));
 
   // ===== H. #172 item 15: a thank-you note names its sender, readable or not, and the app shows sender + message =====
   // P seals a thanks for M under the household keyring, as W.sendNotice does (the server adds `from` = the proven sender).
@@ -360,6 +396,24 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   // Fresh enough (last sync < 30 s ago): no gate, edits run at once.
   await resumeB();
   assert(!(await updatingB()), 'I7 a resume right after a sync does not hold anything');
+  // QA H1: going to the background runs the held actions at once (iOS may end the app), quietly.
+  await staleB(); slowMs = 3000;
+  await resumeB();
+  assert(await updatingB(), 'I7b updating (stale)');
+  await go(FB.p, '#today');
+  const clicked = await FB.p.evaluate(() => { const el = document.querySelector('[data-id="ft1"] .check'); if (!el) return 'none: ' + location.hash + ' ' + [...document.querySelectorAll('[data-id]')].map((x) => x.tagName + '#' + x.dataset.id).slice(0, 12).join(','); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); el.click(); return 'ok'; });
+  if (clicked !== 'ok') console.log('debug I7b: ' + clicked);
+  await FB.p.waitForTimeout(100);
+  const pend = await FB.p.locator('.held-pending').count();
+  const before7 = (await tasksB()).ft1.done;
+  await FB.p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  const after7 = (await tasksB()).ft1.done;
+  assert(before7 === true && after7 === false && !(await updatingB()) && !/Couldn’t get/.test(await toastText(FB.p)), 'I7c hidden: the held un-tick ran at once, quietly: ' + before7 + ' ' + after7);
+  assert(pend === 1, 'I7d the held tap showed a pending state (QA L4): ' + pend);
+  await FB.p.evaluate(() => { delete document.visibilityState; });
+  await FB.p.waitForTimeout(3200); slowMs = 0;
+  await actB(`A.toggleTask('ft1', '${TODAY}');`);
+  await syncNow(FB.p);
   // Offline while updating: the gate releases, the held action runs on the device's copy, with one toast.
   await staleB();
   slowMs = 5000;
@@ -408,6 +462,47 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await FB.p.waitForTimeout(300);
   assert(!(await tasksB()).ft2 && /deleted on another device/.test(await toastText(FB.p)), 'I17 a held action on a deleted item: toast, nothing brought back');
   slowMs = 0;
+
+  // ===== J. #172 item 18: every notification says what and who, and opens the item =====
+  const names = (X) => X.p.evaluate(async () => (await import('./js/pushKey.js')).householdKeyNames());
+  await O.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
+  const hkName = (await names(O)).find((n) => n.startsWith('hk:'));
+  assert(!!hkName, 'J1 the worker has the household key: ' + (await names(O)).join(','));
+  // The root cause: a keyring that can't be read at that moment (iOS after a resume) no longer strips its key from the worker's map.
+  await O.p.evaluate(async (kr) => { const W = await import('./js/watch.js'); W._test.failRead = kr; await W.publishKeys({ force: true }); W._test.failRead = null; }, hkName.split('|')[0]);
+  assert((await names(O)).includes(hkName), 'J2 a failed keyring read keeps the household key the worker already has');
+  // A done push for "Water the plants" (household keyring), sealed as Max's device does; `from` = the server-proven poster.
+  const wpId = await H(O.p, `const d = F.dayEntries('${TODAY}'); return d.mine.concat(d.group).find((x) => x.item.title === 'Water the plants').id;`);
+  const sealDone = (body) => M.p.evaluate(async ([kr, wpId, body]) => {
+    const W = await import('./js/watch.js'); const e = W.curEpoch(kr); const k = await W.ringKeys(kr, e);
+    const id = 'dn' + Math.random().toString(36).slice(2, 12).padEnd(10, '0').slice(0, 20);
+    return { kr, e, id, enc: await W._test.seal(k.notifyKey, id, { title: '✓ Water the plants', body, url: W.familyItemLink(wpId, 'today') }) };
+  }, [hkName.split('|')[0], wpId, body]);
+  const donePush = (x) => ({ hh: { kr: x.kr, e: x.e, id: x.id, enc: x.enc, kind: 'done', from: mid }, url: './#today', tag: 'hh:' + x.id });
+  let d1 = await sealDone('Completed by Max');
+  shown = await swPush(O.p, donePush(d1));
+  assert(shown.length === 1 && shown[0].title === '✓ Water the plants' && shown[0].body === 'Completed by Max' && /#open\/hhf\//.test(shown[0].url), 'J3 a readable done push names the task and the person and opens the item: ' + JSON.stringify(shown));
+  d1 = await sealDone('Completed');
+  shown = await swPush(O.p, donePush(d1));
+  assert(shown[0].body === 'Completed by Max', 'J4 no name inside: the proven poster names it: ' + shown[0].body);
+  // Unreadable (the worker has no key): the person now, the item once the app opens it.
+  await O.p.evaluate(async () => { const K = await import('./js/pushKey.js'); await K.setHouseholdKeys({}); });
+  const d2 = await sealDone('Completed by Max at noon'); // another text: the history drops a repeat of the same text within 10 minutes
+  shown = await swPush(O.p, donePush(d2));
+  assert(shown.length === 1 && shown[0].title === 'A task you follow was completed' && /Checked off by Max/.test(shown[0].body) && shown[0].url.endsWith('#open/notifs/' + encodeURIComponent('hh:' + d2.id)), 'J5 unreadable: who did it, and the tap opens its history entry: ' + JSON.stringify(shown));
+  shown = await swPush(O.p, { hh: { kr: mid, e: 0, id: 'pd' + d2.id.slice(2), enc: d2.enc, kind: 'pastdue' }, url: './#today', tag: 'hh:pd:x' });
+  assert(shown[0].title === 'Max’s task is past due', 'J6 an unreadable past due of a person’s task names the person: ' + shown[0].title);
+  shown = await swPush(O.p, { hh: { kr: mid, e: 0, id: 'nu' + d2.id.slice(2), enc: d2.enc, kind: 'nudge', from: oid }, url: './#today', tag: 'nudge:x' });
+  const oName = await H(O.p, `return F.personOf(a).name;`, oid);
+  assert(shown[0].title === `${oName} nudged you`, 'J7 an unreadable nudge names the sender: ' + shown[0].title);
+  const hist2 = await O.p.evaluate(async (tag) => (await (await import('./js/notifyLog.js')).listNotifications()).filter((e) => e.tag === tag).map((e) => ({ title: e.title, body: e.body, url: e.url })), 'hh:' + d2.id);
+  assert(hist2.length === 1 && hist2[0].title === '✓ Water the plants' && hist2[0].body === 'Completed by Max at noon' && /^#open\/hhf\//.test(hist2[0].url), 'J8 Notification history shows the real item and person and opens it: ' + JSON.stringify(hist2));
+  await O.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
+  // Tapping the unreadable notification: the app goes on to the item's details card.
+  await go(O.p, '#today');
+  await O.p.evaluate((h) => { location.hash = h; }, '#open/notifs/' + encodeURIComponent('hh:' + d2.id));
+  assert(await waitFor(async () => /Water the plants/.test(await dlg(O.p)) && !/^Notifications/.test(await dlg(O.p))), 'J9 the tap opens the item, not just the history: ' + (await dlg(O.p)).slice(0, 80));
+  await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(300);
 
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

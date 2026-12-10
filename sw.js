@@ -289,17 +289,34 @@ async function onPush(event) {
     const t = await decryptHousehold(d.hh);
     // Unreadable (no key for that keyring and epoch): a kind-specific text, the tap opens Notification history, and the page is told to
     // republish its keys and sync (flag `hhUnreadable`, read by js/pushKey.js).
-    const generic = HH_UNREADABLE[d.hh.kind] || ['Household update', 'Open Daily Tracker to see it'];
+    let generic = HH_UNREADABLE[d.hh.kind] || ['Household update', 'Open Daily Tracker to see it'];
     if (!t) { try { await pushKv('readwrite', (s) => s.put(Date.now(), 'hhUnreadable')); } catch { /* ignore */ } }
-    const opts = { body: t ? t.body : generic[1], data: { url: appUrl(t ? (t.url || d.url) : './#open/notifs') }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    // 2.1 (#172 item 18): the people's names (the page's `hhNames` map). `from` = the server-proven sender (done, nudge, assign, thanks,
+    // did-it-for-you); a person's own keyring `kr` (not hk:/ok:) = whose item it is (a person watch, a past-due of their task).
+    let names = {};
+    try { names = (await pushKv('readonly', (s) => s.get('hhNames'))) || {}; } catch { /* unknown: generic */ }
+    const nameOf = (aid) => (typeof aid === 'string' && typeof names[aid] === 'string' && names[aid]) || null;
+    const sender = nameOf(d.hh.from), owner = /^(hk|ok):/.test(String(d.hh.kr || '')) ? null : nameOf(d.hh.kr);
+    if (!t) {
+      // As specific as the encryption allows: the person, and the item once the app is opened (Notification history opens it with the app's keys).
+      if (d.hh.kind === 'done' && sender) generic = ['A task you follow was completed', `Checked off by ${sender}. Tap to see which.`];
+      else if (d.hh.kind === 'pastdue' && owner) generic = [`${owner}’s task is past due`, 'Tap to see which'];
+      else if (d.hh.kind === 'nudge' && sender) generic = [`${sender} nudged you`, 'Tap to see which task'];
+      else if (d.hh.kind === 'assign' && sender) generic = [`${sender} assigned you a task`, 'Tap to see which'];
+    }
+    // Readable but without a name (the doer's device didn't know it): the proven poster.
+    let tBody = t ? t.body : '';
+    if (t && d.hh.kind === 'done' && (!tBody || tBody === 'Completed') && sender) tBody = `Completed by ${sender}`;
+    // An unreadable one opens Notification history at its entry; the app opens the sealed text there and goes on to the item.
+    const tapTo = t ? (t.url || d.url) : './#open/notifs' + (d.tag ? '/' + encodeURIComponent(String(d.tag)) : '');
+    const opts = { body: t ? tBody : generic[1], data: { url: appUrl(tapTo) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
     let title = t && t.title ? t.title : generic[0];
     // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the ciphertext is ignored. The ciphertext's title is the
     // message (thanks) or the task (dofor). 2.1 (#172 item 15): an unreadable one still names its sender (the page's `hhNames` map: the
     // server only adds the account id, which it knows anyway; no text leaves the end-to-end encryption).
     if (d.hh.kind === 'thanks' || d.hh.kind === 'dofor') {
-      let who = null;
-      try { const names = await pushKv('readonly', (s) => s.get('hhNames')); if (names && typeof d.hh.from === 'string' && typeof names[d.hh.from] === 'string' && names[d.hh.from]) who = names[d.hh.from]; } catch { /* unknown sender: "Someone" */ }
+      const who = sender;
       if (t) title = (d.hh.kind === 'thanks' ? `${who || 'Someone'}: ${t.title || 'Thank you!'}` : `${who || 'Someone'} did ${t.title || 'a task'} for you`).slice(0, 160);
       else if (who) title = (d.hh.kind === 'thanks' ? `${who} said thank you` : `${who} did a task for you`).slice(0, 160);
     }

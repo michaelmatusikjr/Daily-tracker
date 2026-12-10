@@ -814,7 +814,12 @@ export function toggleBibleReading(hid, n, idx, k) {
   const hb = st.habits.find((x) => x.id === hid);
   if (!hb?.bible) return;
   const before = dayProgress(st, k);
-  { const g = held(`bible:${hid}:${n}:${idx}:${k}`, habitThere(hid), () => toggleBibleReading(hid, n, idx, k), 'This habit'); if (g) return g; }
+  { // held: the wanted state (ticked or not), not a flip (QA M3)
+    const ticked = () => !!getState().bible[hid]?.[n]?.[idx];
+    const want = !ticked();
+    const g = held(`bible:${hid}:${n}:${idx}:${k}`, habitThere(hid), () => { if (ticked() !== want) toggleBibleReading(hid, n, idx, k); }, 'This habit');
+    if (g) return g;
+  }
   const wasDone = habitVal(st, hb, k) >= 1;
   const prog = st.bible[hid] || {};
   const next = toggleReading(prog, hb.bible.plan, n, idx, k);

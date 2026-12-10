@@ -53,6 +53,8 @@ export async function ensureReminderPermission() {
   if (status === 'ok' || status === 'denied' || status === 'unsupported' || status === 'needs-install') return status;
   if (status === 'off') {
     setNotifications(true);
+    // The permission is already there: closed-app reminders sign this device up now too (they only wait for this setting; 2.0 QA M5).
+    import('./push.js').then((m) => m.autoEnablePush()).catch(() => {});
     toast('Notifications turned on so your reminder can appear');
     return 'ok';
   }
@@ -61,6 +63,7 @@ export async function ensureReminderPermission() {
   try { result = await Notification.requestPermission(); } catch { result = Notification.permission; }
   if (result === 'granted') {
     setNotifications(true);
+    import('./push.js').then((m) => m.autoEnablePush()).catch(() => {});
     return 'ok';
   }
   if (result === 'denied') toast('Notifications were blocked, so reminders won’t appear', { duration: 6000 });

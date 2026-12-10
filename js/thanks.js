@@ -73,9 +73,9 @@ export async function sendThanks(list, message) {
   const marked = [];
   for (const p of list) {
     try {
-      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: msg, body: `Thanks for ${p.title}`.slice(0, 240), url: notifLink(`thanks:${id}`) })); // the sender's name is added by the receiver from the server's `hh.from`
+      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: msg, body: `Thanks for ${p.title}`.slice(0, 240), url: W.familyItemLink(p.id, p.k) })); // #172 item 18: a tap opens the task; the sender's name is added by the receiver from the server's `hh.from`
       sent++; marked.push(p.key);
-      recordNotification({ title: `You thanked ${p.name}`.slice(0, 160), body: `${msg} · ${p.title}`.slice(0, 240), url: '', tag: `thanks-sent:${r.id}` }).catch(() => {});
+      recordNotification({ title: `You thanked ${p.name}`.slice(0, 160), body: `${msg} · ${p.title}`.slice(0, 240), url: W.familyItemLink(p.id, p.k), tag: `thanks-sent:${r.id}` }).catch(() => {});
     } catch (e) {
       failed++;
       if (e?.code === 'NOT_IN_HOUSEHOLD' || e?.code === 'FAILED') marked.push(p.key); // they left: no point asking again

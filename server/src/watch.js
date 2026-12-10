@@ -346,16 +346,16 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
           fresh = !!r.meta.changes;
         }
         if (fresh && !per.has(w.watcher) && JSON.parse(w.kinds).includes('done')) {
+          per.set(w.watcher, false);
+          // 2.1 (#172 item 14): one push per watcher and event id. A family completion posts the same id on the household keyring
+          // (item followers) and on the doer's keyring (person watches); a watcher of both got two pushes, and iOS doesn't collapse
+          // them by tag. Checked before the rate count, so a repeat post doesn't use up the hourly allowance (QA L1).
+          const r = await env.DB.prepare("INSERT OR IGNORE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, '#ev', ?2, ?3, ?4)").bind(w.watcher, e.date, 'e:' + e.id, now).run();
           // At most 30 event pushes an hour from one sender to one watcher.
-          if ((await rateBump(env, `evp:${aid}:${w.watcher}`, now)) <= L.eventPushPerHour) per.set(w.watcher, true);
+          if (r.meta.changes && (await rateBump(env, `evp:${aid}:${w.watcher}`, now)) <= L.eventPushPerHour) per.set(w.watcher, true);
         }
       }
-      for (const watcher of per.keys()) {
-        // 2.1 (#172 item 14): one push per watcher and event id. A family completion posts the same id on the household keyring (item
-        // followers) and on the doer's keyring (person watches); a watcher of both got two pushes, and iOS doesn't collapse them by tag.
-        const r = await env.DB.prepare("INSERT OR IGNORE INTO watch_done (watcher, watch_id, date, kind, at) VALUES (?1, '#ev', ?2, ?3, ?4)").bind(watcher, e.date, 'e:' + e.id, now).run();
-        if (r.meta.changes) notify.push({ watcher, payload: householdPayload(e.keyring, e.epoch, e.id, e.enc, `hh:${e.id}`, 'done') });
-      }
+      for (const [watcher, send] of per) if (send) notify.push({ watcher, payload: householdPayload(e.keyring, e.epoch, e.id, e.enc, `hh:${e.id}`, 'done', aid) }); // 2.1 (#172 item 18): `from` = the proven poster
       // 2.0: a completion cancels the household reminders of that item (that person's, for Everyone) on that day.
       await env.DB.prepare(
         `INSERT OR IGNORE INTO hh_reminder_done (household_id, id, date, at)
@@ -390,7 +390,7 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     if ((await rateBump(env, `nudge:${aid}:${b.to}`, now)) > L.nudge.perPair) throw coded(429, 'You nudged them a few times already – try again later', 'NUDGE_LIMIT');
     if ((await rateBump(env, `d:nudgeto:${b.to}`, now)) > L.nudge.perRecipientDay) throw coded(429, 'They have been nudged enough for today', 'NUDGE_LIMIT');
     const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
-    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `nudge:${b.to}`, 'nudge') })), { fetchImpl });
+    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `nudge:${b.to}`, 'nudge', aid) })), { fetchImpl });
     if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
     return ok({ delivered: res.ok });
   }
@@ -414,7 +414,7 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     if ((await rateBump(env, `assign:${aid}:${b.to}`, now)) > L.assign.perPair) throw coded(429, 'Too many assignment notices this hour', 'ASSIGN_LIMIT');
     if ((await rateBump(env, `d:assignto:${b.to}`, now)) > L.assign.perRecipientDay) throw coded(429, 'Too many assignment notices for them today', 'ASSIGN_LIMIT');
     const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
-    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `assign:${b.id}`, 'assign') })), { fetchImpl });
+    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `assign:${b.id}`, 'assign', aid) })), { fetchImpl });
     if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
     return ok({ delivered: res.ok });
   }

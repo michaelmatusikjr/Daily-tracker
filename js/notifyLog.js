@@ -146,6 +146,15 @@ async function personEntries(aid) {
   const now = Date.now();
   return tidy(Object.entries(p?.data?.nlog || {}).map(([id, e]) => ({ id, ...e })), now);
 }
+/**
+ * 2.1 (#172 item 18): the item a history entry (by tag) opens, once its text is readable (an unreadable household push opens the history
+ * at its entry; the app opens the sealed text with its keys and goes on to the item). Thank-you notes stay in the history (their message).
+ */
+export async function itemLinkOf(tag) {
+  if (!tag || /^thanks:/.test(tag)) return null;
+  const e = (await listNotifications()).find((x) => x.tag === tag);
+  return e && typeof e.url === 'string' && /^#open\/(?!notifs)/.test(e.url) ? e.url : null;
+}
 /** Entries newest first (own, or of person `aid` for an owner). */
 export const listNotifications = (aid = null) => (aid ? personEntries(aid) : ownEntries());
 export const fmtWhen = (ms) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

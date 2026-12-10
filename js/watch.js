@@ -25,7 +25,7 @@ import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
 import { todayKey, addDays, fmtTime, isValidKey } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
-import { setHouseholdKeys, householdKeyNames, takeHouseholdUnreadable, setHouseholdNames, householdNames } from './pushKey.js';
+import { setHouseholdKeys, householdKeys, takeHouseholdUnreadable, setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled, accountToken } from './push.js';
 import { toast } from './ui.js';
 import './familyRemind.js'; // registers the household reminders with js/push.js and js/notify.js (#169)
@@ -87,7 +87,9 @@ export async function openSealed(hh) {
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode(String(hh.id)) }, k.notifyKey, raw.slice(12));
     const o = JSON.parse(new TextDecoder().decode(pt));
     let title = String(o.title || '').slice(0, 160);
-    const body = String(o.body || '').slice(0, 240);
+    let body = String(o.body || '').slice(0, 240);
+    // A done note without a name (the doer's name wasn't known on their device): the server-proven poster (#172 item 18).
+    if (hh.kind === 'done' && (!body || body === 'Completed') && typeof hh.from === 'string' && F.personOf(hh.from)?.name) body = `Completed by ${F.personOf(hh.from).name}`.slice(0, 240);
     const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%!*'()\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : '';
     if (hh.kind === 'thanks' || hh.kind === 'dofor') {
       const who = (typeof hh.from === 'string' && F.personOf(hh.from)?.name) || 'Someone';
@@ -705,17 +707,28 @@ export async function publishKeys({ force = false } = {}) {
   const st = I().readState();
   const keys = await I().getKeys().catch(() => null);
   if (st.token && st.accountId && !keys) return; // locked / not loaded yet: what the worker has stays
-  if (keys && st.token && keys.notifyKey) {
-    map[`${keys.accountId}|0`] = keys.notifyKey;
-    const rings = new Set([keys.accountId, ...(I().readState().hhView?.keyrings || []).map((k) => k.id)]);
+  // 2.1 (#172 item 18, the root cause of "A task you follow was completed – Open Daily Tracker to see which"): the map used to be
+  // rebuilt from scratch, so one failed keyring read (iOS often fails the first IndexedDB call after a resume, exactly when this runs)
+  // or a device without the own epoch-0 notify key wrote a map WITHOUT the household keys, and every household push was unreadable
+  // until the next publish. Now: the household keyrings don't depend on the own notify key, and a still-entitled keyring that can't
+  // be read right now keeps the keys the worker already has. Only keyrings this account no longer has are dropped.
+  let prev = {};
+  try { prev = await householdKeys(); } catch { prev = null; }
+  let missed = false;
+  if (keys && st.token) {
+    if (keys.notifyKey) map[`${keys.accountId}|0`] = keys.notifyKey;
+    const rings = new Set([keys.accountId, ...(st.hhView?.keyrings || []).map((k) => k.id)]);
     for (const kr of rings) {
-      const rec = await C.loadKeyring(kr).catch(() => null);
-      for (const [e, k] of Object.entries(rec?.epochs || {})) if (k?.notifyKey && !(kr === keys.accountId && e === '0')) map[`${kr}|${e}`] = k.notifyKey;
+      let rec = null;
+      try { if (_test.failRead === kr) throw new Error('test: read fails'); rec = await C.loadKeyringStrict(kr); } catch { missed = true; }
+      for (const [e, k] of Object.entries(rec?.epochs || {})) if (k?.notifyKey && !(kr === keys.accountId && e === '0' && keys.notifyKey)) map[`${kr}|${e}`] = k.notifyKey;
+      // Not readable now (or not stored yet): keep what the worker has for this keyring.
+      for (const [name, key] of Object.entries(prev || {})) if (name.startsWith(kr + '|') && !(name in map)) map[name] = key;
     }
   }
+  if (prev === null && missed) return; // nothing readable at all: leave the worker's keys as they are
   const sig = Object.keys(map).sort().join(',');
-  let stored = null;
-  try { stored = (await householdKeyNames()).join(','); } catch { /* unreadable: write */ }
+  const stored = prev ? Object.keys(prev).sort().join(',') : null;
   if (force || sig !== stored) await setHouseholdKeys(map);
   // The people's names (a thanks push is titled with its sender, proven by the server's `hh.from`).
   try {
@@ -785,4 +798,4 @@ export function initWatch() {
   setTimeout(tick, 1500);
 }
 // Tests and tools.
-export const _test = { post, build, ruleFor, tagOf, seal, curEpoch, ringKeys, flushOutbox, publishKeys, sendPush };
+export const _test = { post, build, ruleFor, tagOf, seal, curEpoch, ringKeys, flushOutbox, publishKeys, sendPush, failRead: null };

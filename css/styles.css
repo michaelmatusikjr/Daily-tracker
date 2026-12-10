@@ -2616,3 +2616,6 @@ button.notif-row:hover { background: var(--surface-2); }
 .updating-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #6366f1); animation: updating-pulse 1s ease-in-out infinite alternate; }
 @keyframes updating-pulse { from { opacity: .35; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .updating-dot { animation: none; } }
+/* QA L4: a tap held while "Updating…" shows it is waiting (it runs once the sync is done). */
+.held-pending { opacity: .55; outline: 2px dashed var(--accent, #6366f1); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) { .held-pending { transition: opacity .15s; } }

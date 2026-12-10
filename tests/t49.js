@@ -280,9 +280,15 @@ let passkeyOffers = 0;
   await R.p.click('#setup-notify-next'); // Skip for now
   await R.p.click('#setup-finish'); await R.p.waitForTimeout(500);
   await go(R.p, '#settings/reminders');
-  // #171.6: the permission was already allowed (the fake grants it), so closed-app reminders turn on by themselves once signed in: no button, no switch.
-  assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM devices WHERE account_id = (SELECT id FROM accounts WHERE username = 'pat')").first()).n === 1, 15000), 'R9 notifications skipped in the wizard, but with the permission allowed the device signs up by itself');
+  // #171.6 + 2.0 QA M5: the permission is already allowed (the fake grants it), but notifications were skipped in the wizard, so nothing
+  // signs up yet (the automatic path never switches reminders on by itself); no button, no switch.
+  const patDevices = async () => (await db.prepare("SELECT COUNT(*) n FROM devices WHERE account_id = (SELECT id FROM accounts WHERE username = 'pat')").first()).n;
+  await R.p.waitForTimeout(1500);
+  assert(await patDevices() === 0, 'R9 notifications skipped in the wizard: the device does not sign up by itself');
   assert(await count(R.p, '#push-allow') === 0 && await count(R.p, '#acct-setup') === 0 && await count(R.p, '[aria-label="Remind me even when the app is closed"]') === 0, 'R9b Settings › Reminders has no button, no Get set up row and no switch');
+  // The first reminder set (e.g. in a task form) switches notifications on, and with the permission there the device signs up at once.
+  await R.p.evaluate(async () => (await import('./js/reminders.js')).ensureReminderPermission());
+  assert(await waitFor(async () => (await patDevices()) === 1, 15000), 'R9c setting a reminder turns notifications on and the device signs up by itself');
   await R.p.evaluate(async () => (await import('./js/ctx.js')).ctx.startInviteFlow({ start: 'notify' })); await R.p.waitForTimeout(400);
   assert(await wizard(R.p) === 1 && await wizTitle(R.p) === 'Notifications are on', 'R10 the wizard (opened again) says notifications are on');
   await R.p.keyboard.press('Escape'); await R.p.waitForTimeout(400);
