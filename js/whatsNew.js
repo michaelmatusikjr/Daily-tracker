@@ -27,11 +27,19 @@ import { icon } from './icons.js';
 import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 import { biometric } from './platform.js';
+import { REPLY_ART } from './thanksArt.js';
+
+const REPLIES_SNIP = ['Thank you!', 'You’re the best', 'Lifesaver!']; // as js/thanks.js REPLIES (not imported: thanks.js pulls in sync)
 
 /** Older releases whose `tour: true` pages stay in the replayed tour (see the header). */
 export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '2.2.1', date: '2026-12-10',
+    items: [
+      { kind: 'look', tour: true, snip: 'thanksCard', title: 'A clearer thank-you card', text: 'The card now says who did which task, for you, and when. Tap one of three illustrated replies to send it right away, or Add a message to write your own. Not now closes it.' },
+    ],
+    fixes: [] },
   { version: '2.2.0', date: '2026-12-10',
     items: [
       { kind: 'feature', tour: true, snip: 'thankMenu', title: 'Send a thank you', text: 'Press and hold any household task someone else completed and tap Send a thank you. Pick a quick reply or write your own; they get it as a notification.' },
@@ -415,6 +423,9 @@ export const SNIPS = {
   thanks: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', 'Sam did Feed the dogs for you'), h('span.muted.small', 'Thank you!   You’re the best   Lifesaver!')),
     h('div.snip-in.d2.card', h('b', 'You: Thank you!'), h('span.muted.small', 'Sent to Sam'))),
+  thanksCard: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
+    h('div.snip-in.card', h('b', 'Sam covered for you'), h('span.muted.small', '“Feed the dogs” · today, 7:12 AM')),
+    h('div.snip-in.d2.thanks-tiles', REPLIES_SNIP.map((t, i) => h('span.thanks-tile', REPLY_ART[i](), h('span.thanks-tile-label', t))))),
   thankMenu: () => h('div.snip.snip-hhn', { 'aria-hidden': 'true' },
     h('div.snip-in.card', h('b', '✓ Feed the dogs'), h('span.muted.small', 'Done by Sam')),
     h('div.snip-in.d2.card', h('b', 'Send a thank you'), h('span.muted.small', 'Thank you!   You’re the best   Lifesaver!'))),

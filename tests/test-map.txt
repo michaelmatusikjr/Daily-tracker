@@ -56,7 +56,7 @@ js/combine.js: t100 t10 t39 t54 t62 t67 t92 t97 nullcheck
 js/notifyLog.js: t110 t108 t17-sw t102
 
 # 2.0 rotation, household reminders, thanks (#171)
-js/hhRemind.js js/thanks.js js/family.js js/familyRemind.js js/assignUi.js js/familyDetails.js: t113 t99 t101 t109 t114
+js/hhRemind.js js/thanks.js js/thanksArt.js js/family.js js/familyRemind.js js/assignUi.js js/familyDetails.js: t113 t99 t101 t109 t114
 
 # Release 2.0.0 UI cluster (#171): personal order of people, Settings › Household › Habits & Tasks, upcoming reminders sheet
 js/householdOrder.js js/householdItems.js: t111 t97 t101 t107

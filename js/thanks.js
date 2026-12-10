@@ -18,7 +18,10 @@ import * as HH from './household.js';
 import * as S from './sync.js';
 import * as W from './watch.js';
 import { recordNotification } from './notifyLog.js';
-import { todayKey } from './dates.js';
+import { todayKey, toKey, addDays, fmtTime, fmtDateShort, pad } from './dates.js';
+import { getState } from './store.js';
+import { personAvatar } from './assignUi.js';
+import { REPLY_ART } from './thanksArt.js';
 
 export const REPLIES = ['Thank you!', 'You’re the best', 'Lifesaver!'];
 const KEEP_MS = 7 * 86400000;     // pending thanks older than this are dropped (as the notification history)
@@ -119,23 +122,45 @@ export function showPending({ auto = false } = {}) {
 function openCard(card, total = card.length, skip = true) {
   cardOpen = true;
   let custom = '';
-  const lines = card.map((p) => h('li.thanks-line', { dataset: { aid: p.aid, id: p.id } }, h('span.thanks-text', p.forYou ? `${p.name} did “${p.title}” for you` : `${p.name} did “${p.title}”`)));
-  const input = h('input.input.thanks-input', { type: 'text', maxlength: 140, placeholder: 'Or write your own…', 'aria-label': 'Your own message', oninput: (e) => { custom = e.target.value; send.disabled = !custom.trim(); } });
+  const one = card.length === 1 && total <= 1;
+  const p0 = card[0];
+  const person = F.personOf(p0.aid) || { name: p0.name };
+  // 2.2.1 (user's pick B, mockups/thanks.html): who did which task, for you, and when; then one-tap replies with drawings.
+  const head = one
+    ? h('div.thanks-head', personAvatar(person, 40), h('div.thanks-what', h('span.thanks-task', `“${p0.title}”`), h('span.thanks-when', whenText(p0.at))))
+    : h('ul.thanks-list', card.map((p) => h('li.thanks-line', { dataset: { aid: p.aid, id: p.id } },
+      personAvatar(F.personOf(p.aid) || { name: p.name }, 28),
+      h('div.thanks-what', h('span.thanks-task', `${p.name} · “${p.title}”`), h('span.thanks-when', `${p.forYou ? 'For you · ' : ''}${whenText(p.at)}`)))));
+  const input = h('input.input.thanks-input', { type: 'text', maxlength: 140, placeholder: 'Write a message…', 'aria-label': 'Your own message', oninput: (e) => { custom = e.target.value; send.disabled = !custom.trim(); } });
   const done = async (msg) => {
     sheet.close();
     const r = await sendThanks(card, msg);
-    toast(r.failed && !r.sent ? 'Couldn’t send your thanks. Try again later.' : r.failed ? `Thanks sent (${r.failed} didn’t go through).` : 'Thanks sent.', { force: true });
+    toast(r.failed && !r.sent ? 'Couldn’t send your thanks. Try again later.' : r.failed ? `Thanks sent (${r.failed} didn’t go through).` : one ? `Thanks sent to ${p0.name}.` : 'Thanks sent.', { force: true });
   };
   const send = h('button.btn.primary.thanks-send', { type: 'button', disabled: true, onclick: () => done(custom) }, 'Send');
-  const chips = h('div.chips.thanks-chips', { role: 'group', 'aria-label': 'Quick replies' }, REPLIES.map((r) => h('button.chip.thanks-chip', { type: 'button', onclick: () => done(r) }, r)));
-  const several = total > 1 || card.length > 1;
+  const custRow = h('div.thanks-custom', { hidden: true }, input, send);
+  const addMsg = h('button.btn.secondary.block.thanks-add', { type: 'button', 'aria-expanded': 'false', onclick: () => {
+    custRow.hidden = false; addMsg.hidden = true; addMsg.setAttribute('aria-expanded', 'true'); input.focus();
+  } }, icon('edit', { size: 16 }), 'Add a message');
+  const tiles = h('div.thanks-tiles', { role: 'group', 'aria-label': 'Quick replies: one tap sends it' },
+    REPLIES.map((r, i) => h('button.thanks-chip.thanks-tile', { type: 'button', onclick: () => done(r) }, REPLY_ART[i](), h('span.thanks-tile-label', r))));
+  const title = one ? (p0.forYou ? `${p0.name} covered for you` : `Thank ${p0.name}`) : 'Say thanks';
   const sheet = openSheet({
-    title: several ? 'Say thanks' : `Thank ${card[0].name}`,
-    content: h('div.thanks-card', h('p.muted.small', several ? 'They did these. One note goes to each.' : 'They did this.'), h('ul.thanks-list', lines), chips, h('div.thanks-custom', input, send)),
-    footer: h('div.sheet-actions', h('button.btn.secondary.thanks-skip', { type: 'button', onclick: () => { sheet.close(); if (skip) markDone(card.map((p) => p.key)); } }, skip ? 'Skip' : 'Cancel')),
+    title,
+    cls: 'thanks-sheet',
+    content: h('div.thanks-card', head, one ? null : h('p.muted.small.thanks-each', 'Each of them gets your thanks.'), tiles, addMsg, custRow),
+    footer: h('div.sheet-actions', h('button.btn.ghost.thanks-skip', { type: 'button', onclick: () => { sheet.close(); if (skip) markDone(card.map((p) => p.key)); } }, 'Not now')),
     onClose: () => { cardOpen = false; },
   });
   return sheet;
+}
+/** "today, 6:12 AM" / "yesterday, 6:12 AM" / "Dec 8, 6:12 AM" (short month; the user's time format). '' when unknown. */
+function whenText(at) {
+  if (!Number.isFinite(at) || at <= 0) return '';
+  const d = new Date(at);
+  const k = toKey(d), today = todayKey();
+  const t = fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat);
+  return `${k === today ? 'today' : k === addDays(today, -1) ? 'yesterday' : fmtDateShort(k)}, ${t}`;
 }
 /**
  * The people who completed household entry `e` (a js/family.js day entry) other than this person, as card lines; [] when none.
@@ -150,7 +175,7 @@ export function thanksFor(e) {
   const entry = F.itemById(e.id);
   const seen = new Set();
   return F.doersOf({ ...e, date: k }).filter(({ by }) => by && by !== m.me && m.people.has(by) && !seen.has(by) && seen.add(by))
-    .map(({ aid, by }) => ({ key: keyOf(e.id, k, by), id: e.id, k, aid: by, name: F.personOf(by)?.name || 'Someone', title, at: Date.now(), forYou: forMe(m, entry, { aid, k, turn: e.turn || null }) }));
+    .map(({ aid, by, at }) => ({ key: keyOf(e.id, k, by), id: e.id, k, aid: by, name: F.personOf(by)?.name || 'Someone', title, at, forYou: forMe(m, entry, { aid, k, turn: e.turn || null }) }));
 }
 /** The long-press menu item "Send a thank you" for entry `e`, or null (not done by someone else, or no notices on this device). */
 export function thankMenuItem(e) {

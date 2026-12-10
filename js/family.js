@@ -92,13 +92,14 @@ function writerOf(m, it, e, aid) {
   const r = it.mode === 'only' ? e?.only : it.mode === 'everyone' ? e?.per[aid] : null;
   return r && r.author && m.people.has(r.author) ? r.author : aid;
 }
-/** The doers of day entry `e` (from dayEntries / entryById): [{ aid (whose completion), by (who did it) }]. */
+/** The doers of day entry `e` (from dayEntries / entryById): [{ aid (whose completion), by (who did it), at (when, ms, or 0) }]. */
 export function doersOf(e) {
   const m = model();
   const it = m && e && m.items.get(e.id);
   if (!it) return [];
   const rec = m.done.get(e.id)?.get(e.date);
-  return (e.doneBy || []).map((aid) => ({ aid, by: writerOf(m, it, rec, aid) }));
+  const atOf = (aid) => (it.mode === 'only' ? rec?.only?.at : single(it) ? anyRec(it, rec || {})?.at : rec?.per[aid]?.at);
+  return (e.doneBy || []).map((aid) => ({ aid, by: writerOf(m, it, rec, aid), at: Number.isFinite(atOf(aid)) ? atOf(aid) : 0 }));
 }
 /**
  * Whose turn a "Take turns" item is on day `k`: the person the completion record names (history never changes), else the rotation's

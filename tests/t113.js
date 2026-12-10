@@ -228,7 +228,14 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
     const d = F.dayEntries(today); R.familyMenu(d.mine.concat(d.group).find((x) => x.id === a)).items.find((x) => x.label === 'Send a thank you').run();
   }, [aid, TODAY]);
   assert(await waitDlg(O.p, /Thank Pat/), 'T12 the thank-you card opens for the doer: ' + (await dlg(O.p)));
-  assert(/Cancel/.test(await dlg(O.p)), 'T13 the menu card has Cancel (not Skip)');
+  assert(/Not now/.test(await dlg(O.p)), 'T13 the card has Not now');
+  const card = await O.p.evaluate(() => { const sh = [...document.querySelectorAll('.sheet-root.open .sheet')].pop();
+    return { tiles: [...sh.querySelectorAll('.thanks-tile')].map((t) => ({ label: t.textContent.trim(), art: !!t.querySelector('svg.thanks-art') })),
+      what: sh.querySelector('.thanks-task')?.textContent || '', when: sh.querySelector('.thanks-when')?.textContent || '',
+      msgHidden: sh.querySelector('.thanks-custom').hidden, emoji: /\p{Extended_Pictographic}/u.test(sh.textContent) }; });
+  assert(card.tiles.length === 3 && card.tiles.every((t) => t.art) && card.tiles[0].label === 'Thank you!', 'T13a three reply tiles with drawings: ' + JSON.stringify(card));
+  assert(/Feed the dog/.test(card.what) && /^(today|yesterday|[A-Z][a-z]{2} \d+), /.test(card.when), 'T13b the card names the task and when it was done: ' + JSON.stringify(card));
+  assert(card.msgHidden && !card.emoji, 'T13c the message box opens on demand; no emoji: ' + JSON.stringify(card));
   await O.p.locator('.thanks-chip', { hasText: 'Thank you!' }).click();
   assert(await waitFor(async () => /Thanks sent/.test(await toastText(O.p)), 10000), 'T14 the thanks is sent: ' + (await toastText(O.p)));
 

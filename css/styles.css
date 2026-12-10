@@ -2589,3 +2589,35 @@ button.notif-row:hover { background: var(--surface-2); }
 /* QA L4: a tap held while "Updating…" shows it is waiting (it runs once the sync is done). */
 .held-pending { opacity: .55; outline: 2px dashed var(--accent, #6366f1); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) { .held-pending { transition: opacity .15s; } }
+
+/* ---------- 2.2.1: the thank-you card (one-tap replies with drawings; js/thanks.js, js/thanksArt.js) ---------- */
+.thanks-head { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s3); }
+.thanks-what { display: flex; flex-direction: column; min-width: 0; }
+.thanks-task { font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
+.thanks-when { font-size: 13px; color: var(--text-2); }
+.thanks-when:empty { display: none; }
+.thanks-list { list-style: none; margin: 0 0 var(--s2); padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.thanks-line { display: flex; align-items: center; gap: var(--s2); }
+.thanks-each { margin: 0 0 var(--s2); }
+.thanks-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: var(--s2) 0 var(--s3); }
+.thanks-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 104px; padding: 12px 6px 10px;
+  border: 1px solid transparent; border-radius: 18px; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer;
+  transition: transform .12s ease, border-color .12s ease;
+}
+.thanks-tile:active { transform: scale(.96); }
+.thanks-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.thanks-tile-label { line-height: 1.2; text-align: center; }
+.thanks-art { flex: none; --ta-soft: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); }
+.thanks-art .ta-bg { fill: var(--ta-soft); }
+.thanks-art .ta-line { stroke: var(--text); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.thanks-art .ta-nofill { fill: none; }
+.thanks-art .ta-paper { fill: var(--surface); }
+.thanks-art .ta-fill { fill: var(--accent); }
+.thanks-add { justify-content: center; gap: 6px; }
+.thanks-custom { display: flex; gap: var(--s2); align-items: center; }
+.thanks-custom[hidden] { display: none; }
+.thanks-custom .thanks-input { flex: 1; min-width: 0; }
+.thanks-sheet .sheet-foot { justify-content: center; }
+.thanks-sheet .thanks-skip { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .thanks-tile { transition: none; } .thanks-tile:active { transform: none; } }
