@@ -271,7 +271,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
   await clickDlg(O.p, 'Save');
   await waitDlg(O.p, /Move “owner chore” to the family\?/);
-  assert(/Undo is offered|Past check-offs/.test(await dlg(O.p)), 'G1 the move asks first');
+  assert(/Undo is offered|Past check-offs|past check-offs come with it/.test(await dlg(O.p)), 'G1 the move asks first');
   await clickDlg(O.p, 'Move');
   const movedToast = await waitFor(async () => /Moved “owner chore” to the family/.test(await toastText(O.p))); // before a later "couldn’t notify" toast can replace it
   await syncAll(O.p, M.p);

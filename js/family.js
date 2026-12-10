@@ -383,12 +383,25 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       isOpen ? 'It becomes a shared Family item, so the people you picked can see it and check it off. Past check-offs come with it.' : 'It moves back to the person it’s assigned to, and the others stop seeing it. Past check-offs come with it.',
       { ok: 'Move' });
     if (!ok) return null;
+    // One move of an item at a time (a second Save, 2.1 QA): the later one bails.
+    if (movingNow.has(entry.id)) { toast(`“${name}” is already being moved.`, { force: true }); return null; }
+    movingNow.add(entry.id);
+  }
+  try {
+  if (toggled) {
+    const name = taskName(kind, data);
     // The check-offs MOVE (QA M1): the source side's records are removed (Undo puts them back), so an un-tick after the move can't
     // fall back to the old record, and moving back never brings back a tick that was taken off meanwhile.
     const srcSpace = spaceOfEntry(m, entry);
     // Moved from the latest state: a check-off taken off on another device just now must not be carried (or come back with Undo).
     try { const S = await import('./sync.js'); await Promise.race([S.syncNow(), new Promise((r) => setTimeout(r, 5000))]); } catch { /* offline: this device's copy */ }
     const fresh = model() || m;
+    // Already moved meanwhile (a second Save, or another device): nothing to do twice (2.1 QA).
+    const now = itemById(entry.id);
+    if (!now || spaceOfEntry(fresh, now) !== spaceOfEntry(m, entry) || keyOfEntry(fresh, now) !== keyOfEntry(m, entry)) {
+      toast(now ? `“${name}” was just changed. Open it again to edit it.` : `“${name}” was deleted meanwhile.`, { force: true });
+      return null;
+    }
     for (const [date, e] of fresh.done.get(entry.id) || []) {
       if (entry.mode === 'only' && e.only) {
         const k = famKey.anyDone(id, date), was = { n: e.only.n, at: e.only.at, by: e.only.author && m.people.has(e.only.author) ? e.only.author : m.me };
@@ -405,6 +418,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
     }
   }
   await HH.famWrite(ops);
+  } finally { if (toggled) movingNow.delete(entry.id); }
   ctx.rerender();
   // #169: people newly assigned (not the creator) are told (js/watch.js `assignPush`).
   const added = people.filter((a) => a !== m.me && !(entry?.who || []).includes(a));
@@ -418,6 +432,8 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   }
   return id;
 }
+/** Items being moved between a person's account and the shared items right now (one move at a time). */
+const movingNow = new Set();
 /** A comparable form of `also` ('all' | sorted ids | ''). */
 const alsoSig = (x) => (x === 'all' ? 'all' : Array.isArray(x) ? [...x].sort().join(',') : '');
 /** Did the user change "Assign to" of this entry (the people, Everyone / Anyone / Take turns for 2+, or the helpers)? */
@@ -457,8 +473,8 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, op
   const name = taskName(kind, data);
   const ok = await confirmDialog(`Move “${name}” to the family?`,
     kind === 'habit'
-      ? 'It moves out of your own list and is shared as you chose. Past check-offs stay in your history (the habit is archived here).'
-      : 'It moves out of your own list and is shared as you chose. Past check-offs stay in your history (the task is archived here).',
+      ? 'It moves out of your own list and is shared as you chose. Its past check-offs come with it, so the people it’s shared with see them too.'
+      : 'It moves out of your own list and is shared as you chose. Its past check-offs come with it, so the people it’s shared with see them too.',
     { ok: 'Move' });
   if (!ok) return false;
   const snap = clone(orig);
@@ -495,7 +511,7 @@ function ownDoneDays(kind, x) {
     else if (x.done) out[x.doneOn || x.date] = { n: 1, at: x.completedAt || Date.now() };
   } else {
     const logs = getState().logs[x.id] || {};
-    for (const [d, n] of Object.entries(logs)) if (Number(n) > 0) out[d] = { n: Math.min(9999, Number(n)), at: x.doneAt?.[d] || Date.now() };
+    for (const [d, raw] of Object.entries(logs)) { const n = Math.min(9999, Math.round(Number(raw))); if (Number.isFinite(n) && n >= 1) out[d] = { n, at: x.doneAt?.[d] || Date.now() }; }
   }
   return Object.fromEntries(Object.entries(out).filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, CARRY_MAX));
 }

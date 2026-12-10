@@ -787,7 +787,10 @@ export async function famWrite(ops) {
     if (!by.has(desc.id)) by.set(desc.id, { desc, recs: {} });
     by.get(desc.id).recs[op.k] = op.v;
   }
-  for (const { desc, recs } of by.values()) await putRecords(desc.id, desc, recs);
+  // One request per space; spaces that receive records go first and spaces that only lose records last (2.1 QA: a move writes the new
+  // item / check-offs before the source copies are deleted, so a failure half-way never loses a check-off; at worst both exist).
+  const groups = [...by.values()].sort((a, b) => Number(Object.values(b.recs).some((v) => v !== null)) - Number(Object.values(a.recs).some((v) => v !== null)));
+  for (const { desc, recs } of groups) await putRecords(desc.id, desc, recs);
   await rebuildFam();
   if (I().readState().token) S.scheduleSync(0);
 }
