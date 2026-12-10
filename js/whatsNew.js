@@ -32,6 +32,24 @@ import { biometric } from './platform.js';
 export const TOUR_KEEP = [];
 
 export const RELEASES = [
+  { version: '2.1.0', date: '2026-12-10',
+    items: [
+      { kind: 'change', title: 'Assigning household tasks', text: 'With two or more people, choose Everyone separately (each person does their own) or Anyone can complete (one check does it for all). Anyone can complete shows in each person\'s own list.' },
+      { kind: 'feature', title: 'Let others check it off', text: 'Switch on Let others check it off and pick who can help: everyone else in the household, or just the people you choose. It works for one person too, even yourself, and makes it a Family task.' },
+      { kind: 'change', title: 'Take turns order', text: 'Take turns is now a switch under Anyone can complete. Drag the people\'s cards next to the numbers to set the order. Helpers you pick can check it off too.' },
+      { kind: 'look', title: 'Family colour', text: 'Family tasks have their own colour and say Family on their side bar. A task for just one person, or Everyone separately, looks like an ordinary task.' },
+      { kind: 'change', title: 'Up to date before you edit', text: 'When you open the app, it gets the latest changes first (Updating…). Anything you tap meanwhile happens right after, on the latest version, so you don\'t undo someone else\'s change. Edit forms only save what you changed.' },
+      { kind: 'change', title: 'Habits live in Stats', text: 'The Habits tab is gone. Stats › Habits lists your habits (add, reorder, archive) and tapping a habit opens its page.' },
+      { kind: 'change', title: 'Habit page', text: 'The month calendar is at the top: tap days to mark them done. The separate tap-to-toggle-today button is gone.' },
+      { kind: 'look', title: 'Household tab', text: 'Rows on the Household tab look and swipe like the rows on Mine.' },
+      { kind: 'change', title: 'Your account in the avatar menu', text: 'Tap your own account at the top of the avatar menu to go back to your day; it shows the check while you\'re on it.' },
+    ],
+    fixes: [
+      'Thank-you notes now say who sent them, and Notification history shows the sender and the message.',
+      'When someone completes a household task you follow, you get one notification instead of two.',
+      'The weather line lines up: the place on the left (shortened if needed), high and low in the middle, rain on the right.',
+      'Viewing someone else\'s day shows just their name in the bar, without the username.',
+    ] },
   { version: '2.0.0', date: '2026-12-09',
     items: [
       { kind: 'feature', tour: true, snip: 'thanks', title: 'Say thank you', text: 'When someone does a task for you, or finishes one you follow, a card lets you thank them with a quick reply or your own message. They get it as a notification, and both of you find it in Notification history.' },
