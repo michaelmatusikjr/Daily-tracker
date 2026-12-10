@@ -631,12 +631,12 @@ function onStore(st, info = {}) {
   const person = F.personOf(aid)?.name || '';
   for (const [ref, x] of cur) if (!was.refs.has(ref)) itemDone({ keyring: aid, ref, person: true, kind: x.kind, name: person, title: x.title, url: personalItemLink(aid, pid, x.kind, x.id, todayKey()) });
 }
-F.onFamilyDone((e, forAid) => {
+F.onFamilyDone((e, forAid, { asThem = false } = {}) => {
   const m = F.model();
   if (!m) return;
   const only = e.mode === 'only';
   const aid = only ? e.who[0] : forAid || m.me; // forAid: an owner ticked an Everyone item for that person
-  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, kind: e.kind, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', by: aid !== m.me ? F.personOf(m.me)?.name || 'An owner' : null, title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
+  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, kind: e.kind, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', by: aid !== m.me && !asThem ? F.personOf(m.me)?.name || 'An owner' : null, title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, todayKey()) });
 });
 
 // ---------- nudge ----------

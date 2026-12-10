@@ -90,6 +90,8 @@ function doneBy(m, it, date) {
  */
 function writerOf(m, it, e, aid) {
   const r = it.mode === 'only' ? e?.only : it.mode === 'everyone' ? e?.per[aid] : null;
+  // 2.4.1: an owner who checks it off from that person's own Today does it AS them (`by` = the person, trusted only when an owner wrote it, as in doneBy).
+  if (r && r.by === aid && r.author && m.owners.has(r.author)) return aid;
   return r && r.author && m.people.has(r.author) ? r.author : aid;
 }
 /** The doers of day entry `e` (from dayEntries / entryById): [{ aid (whose completion), by (who did it), at (when, ms, or 0) }]. */
@@ -240,7 +242,7 @@ export function canTick(e) {
 }
 // Stage 4b: js/watch.js tells the watchers when an item is completed (this module can't import it: it imports this one).
 const doneHooks = new Set();
-/** fn(entry, aid?) runs after an entry became complete on its day (checked off from Today, the Household tab or a menu); `aid` = the person it was ticked for (an owner's check-off for someone). */
+/** fn(entry, aid?, { asThem }) runs after an entry became complete on its day (checked off from Today, the Household tab or a menu); `aid` = the person it was ticked for (an owner's check-off for someone); `asThem`: from that person's own Today, so it counts as theirs (2.4.1). */
 export function onFamilyDone(fn) { doneHooks.add(fn); return () => doneHooks.delete(fn); }
 // #171 item 8: js/hhRemind.js removes the server's reminders of an item that was deleted.
 const deleteHooks = new Set();
@@ -278,15 +280,16 @@ export async function setCount(e, n) {
   { const g = heldEntry(`fam:${e.id}:${e.date}:${e.as || ''}`, e, (f) => setCount(f, n)); if (g) return g; }
   const m = model();
   if (!m || !canTick(e)) return false;
-  if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n); // on their behalf (#169)
+  if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n, { asThem: true }); // from their Today: as them (#169; 2.4.1)
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
-  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: m.me, ...(e.mode === 'rotate' && e.turn ? { turn: e.turn } : {}) } : null;
+  // 2.4.1: checked off from another person's Today (`e.as`): the same as if that person did it (no thank-you, no "did it for you").
+  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: e.as || m.me, ...(e.mode === 'rotate' && e.turn ? { turn: e.turn } : {}) } : null;
   let op;
   if (e.mode === 'only') op = { space: e.who[0] === m.me ? 'own' : e.who[0], k: famKey.onlyDone(m.hid, e.id, e.date), v };
   else if (e.mode === 'anyone' || e.mode === 'rotate') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n >= e.target && e.n < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, e.as); } catch { /* never blocks a check-off */ } }
+  if (n >= e.target && e.n < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, e.as, { asThem: !!e.as }); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }
@@ -301,17 +304,17 @@ export async function restoreFor(e, aid, rec) {
   return true;
 }
 /** Owners only: check an "Everyone does it" entry off (n > 0) or back on (0) for `aid`, another person of the item (1.46.0). */
-export async function setCountFor(e, aid, n) {
-  { const g = heldEntry(`fam:${e.id}:${e.date}:${aid}`, e, (f) => setCountFor(f, aid, n)); if (g) return g; }
+export async function setCountFor(e, aid, n, { asThem = false } = {}) {
+  { const g = heldEntry(`fam:${e.id}:${e.date}:${aid}`, e, (f) => setCountFor(f, aid, n, { asThem })); if (g) return g; }
   const m = model();
   if (!m || m.role !== 'owner' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
   e = entryById(e.id, e.date) || e; // the latest state
   const prevN = everyoneRecord(e, aid)?.n || 0;
   if (n === prevN || (n <= 0 && prevN <= 0)) return true; // already in the wanted state
-  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: m.me } : null; // one tap adds one, like the person's own (F9)
+  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: asThem ? aid : m.me } : null; // one tap adds one, like the person's own (F9); `asThem`: from their Today (2.4.1)
   try { await HH.famWrite([{ space: 'done', k: famKey.everyDone(e.id, e.date, aid), v }]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n >= e.target && prevN < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, aid); } catch { /* never blocks a check-off */ } }
+  if (n >= e.target && prevN < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, aid, { asThem }); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }

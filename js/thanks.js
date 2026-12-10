@@ -5,8 +5,8 @@
 //    whose turn it was; Anyone: the assigned people, never the helpers "Let others check it off"; Everyone: that person's own check, when
 //    someone else wrote it), newest first, from the last 7 days. Following an item never prompts a thanks (2.2). It shows on the next app open and when a household notification is tapped.
 //    Each completion is put on the card automatically only ONCE (2.2.0): once shown it is marked prompted (`p: 1` in
-//    `acct/hh/thanked`, so other devices don't ask again); only tapping a did-it-for-you notification shows a prompted, unanswered one
-//    again, and the long-press "Send a thank you" is always there. Quick replies or your own words; Skip. One thanks per completion (answered and skipped ones are the account-private record `acct/hh/thanked`); several
+//    `acct/hh/thanked`, so other devices don't ask again); closed or not answered, it never comes back by itself (2.4.1: a notification
+//    tap doesn't bring it back either); the long-press "Send a thank you" is always there. Quick replies or your own words; Skip. One thanks per completion (answered and skipped ones are the account-private record `acct/hh/thanked`); several
 //    pending completions show as ONE stacked card.
 //  - The thanks arrives as a push; tapping it opens Notification history at that entry (`#open/notifs/<tag>`); sent thanks are also
 //    logged in the sender's own history. All text goes in as text nodes.
@@ -110,7 +110,7 @@ const shown = new Set(); // completions already put on a card in this launch (cl
  */
 export function showPending({ auto = false } = {}) {
   if (cardOpen) return null;
-  const list = pending(Date.now(), { prompted: !auto }); // the automatic card: only completions never put on a card before
+  const list = pending(Date.now(), { prompted: false }); // only completions never put on a card before (2.4.1: a notification tap too)
   if (!list.length) return null;
   if (auto && (document.body.classList.contains('sheet-open') || list.every((p) => shown.has(p.key)))) return null;
   const card = list.slice(0, MAX_CARD);
@@ -185,7 +185,9 @@ export function thankMenuItem(e) {
 
 // ---------- "<doer> did <task> for you" ----------
 /** The accounts to tell when `e` was checked off by this person (never the doer). `forAid`: ticked on someone's behalf. */
-export function recipientsOf(m, e, forAid = null) {
+export function recipientsOf(m, e, forAid = null, { asThem = false } = {}) {
+  // 2.4.1: checked off from that person's own Today: as if they did it (their assigned others are told; never the owner who tapped).
+  if (asThem && forAid) return recipientsOf({ ...m, me: forAid }, e).filter((a) => a !== m.me);
   if (e.mode === 'everyone') return forAid && forAid !== m.me ? [forAid] : [];
   if (forAid && forAid !== m.me) return [forAid];
   if (e.mode === 'only') return e.who[0] && e.who[0] !== m.me ? [e.who[0]] : [];
@@ -205,17 +207,17 @@ function firstDofor(key) {
     return true;
   } catch { return true; }
 }
-async function didForYou(e, forAid) {
+async function didForYou(e, forAid, opts = {}) {
   const m = F.model();
   if (!m || !W.available() || !(await S.hhInternals.householdThanksApi())) return;
   const title = (e.kind === 'task' ? e.item.title : e.item.name) || 'a task';
-  for (const aid of recipientsOf(m, e, forAid)) {
+  for (const aid of recipientsOf(m, e, forAid, opts)) {
     if (!firstDofor(`${e.id}|${e.date}|${aid}`)) continue;
     // The receiver titles it "<sender> did <task> for you" with the sender the server vouches for (`hh.from`).
     try { await W.sendNotice(aid, F.personOf(aid)?.name || '', 'dofor', { title: title.slice(0, 160), body: 'Tap to say thanks', url: W.familyItemLink(e.id, todayKey()) }); } catch { /* a notice is best effort */ }
   }
 }
-F.onFamilyDone((e, forAid) => { didForYou(e, forAid).catch(() => {}); });
+F.onFamilyDone((e, forAid, opts) => { didForYou(e, forAid, opts).catch(() => {}); });
 
 let started = false, armed = true;
 /**

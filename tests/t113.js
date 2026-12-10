@@ -195,7 +195,10 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const once2 = await P.p.evaluate(async (id) => { const t = await import('./js/thanks.js');
     return { auto: !!t.showPending({ auto: true }), autoList: t.pending(Date.now(), { prompted: false }).map((x) => x.id), all: t.pending().map((x) => x.id) }; }, hid2);
   assert(!once2.auto && !once2.autoList.includes(hid2), 'T9b closed unanswered: not prompted again automatically: ' + JSON.stringify(once2));
-  assert(once2.all.includes(hid2), 'T9c still unanswered (a did-it-for-you tap can show it again): ' + JSON.stringify(once2));
+  assert(once2.all.includes(hid2), 'T9c still unanswered (the long-press Send a thank you still offers it): ' + JSON.stringify(once2));
+  const tapAgain = await P.p.evaluate(async () => { const t = await import('./js/thanks.js'); const sh = t.showPending(); if (sh) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return !!sh; });
+  await P.p.keyboard.press('Escape'); await P.p.waitForTimeout(300);
+  assert(!tapAgain, '2.4.1 T9d a notification tap doesn\'t bring back a card that was already shown once');
 
   // 2.2.0 (QA 1): an owner checking off someone's Only task, or their share of an Everyone task, is credited to the owner.
   const onlyId = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Mow the lawn', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'] });`);
@@ -212,6 +215,22 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const mmenu = await M.p.evaluate(async ([a, today]) => { const F = await import('./js/family.js'); const T = await import('./js/thanks.js'); const d = F.dayEntries(today); return T.thanksFor(d.mine.concat(d.group).find((x) => x.id === a)).map((x) => x.name); }, [onlyId, TODAY]);
   assert(mmenu.length === 1, 'T18 Max can thank the owner from the menu: ' + JSON.stringify(mmenu));
   await M.p.evaluate(async () => { const t = await import('./js/thanks.js'); const l = t.pending(); if (l.length) await t.sendThanks(l, 'Thank you!'); });
+
+  // 2.4.1: an owner checking off from Max's own Today does it AS Max: no thank-you prompt, Max is the doer.
+  const asOnly = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Feed the fish', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'] });`);
+  const asEv = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Brush teeth', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}', '${pid_}'], mode: 'everyone' });`);
+  await syncAll(O.p, M.p, O.p);
+  const asRes = await H(O.p, `const d = F.dayEntries('${TODAY}', '${mid}'); const all = d.mine.concat(d.group); const o = all.find((x) => x.id === a[0]); const ev = all.find((x) => x.id === a[1]);
+    if (!o || !ev || o.as !== '${mid}') return 'missing ' + JSON.stringify([!!o, !!ev, o && o.as]); const r1 = await F.setCount(o, 1); const r2 = await F.setCount(ev, 1); return [r1, r2];`, [asOnly, asEv]);
+  assert(Array.isArray(asRes) && asRes[0] === true && asRes[1] === true, 'T19 the owner checks off from Max\'s Today: ' + JSON.stringify(asRes));
+  await syncAll(O.p, M.p, O.p, M.p);
+  const asDoers = await M.p.evaluate(async ([a, b, today]) => { const F = await import('./js/family.js'); const d = F.dayEntries(today); const all = d.mine.concat(d.group);
+    return [a, b].map((id) => { const e = all.find((x) => x.id === id); return e ? F.doersOf(e).map((x) => x.aid + '>' + x.by) : 'missing'; }); }, [asOnly, asEv, TODAY]);
+  assert(JSON.stringify(asDoers) === JSON.stringify([[mid + '>' + mid], [mid + '>' + mid]]), 'T20 both count as done by Max himself: ' + JSON.stringify(asDoers));
+  const asPend = await M.p.evaluate(async (ids) => (await import('./js/thanks.js')).pending().filter((x) => ids.includes(x.id)).length, [asOnly, asEv]);
+  assert(asPend === 0, 'T21 Max is not prompted to thank anyone for them: ' + asPend);
+  const asMenu = await M.p.evaluate(async ([a, today]) => { const F = await import('./js/family.js'); const T = await import('./js/thanks.js'); const d = F.dayEntries(today); return T.thanksFor(d.mine.concat(d.group).find((x) => x.id === a)).length; }, [asOnly, TODAY]);
+  assert(asMenu === 0, 'T22 no Send a thank you for it either: ' + asMenu);
 
   // 2.2.0: long-press "Send a thank you" on any household task someone else completed (the owner here only follows it).
   assert(await waitFor(() => O.p.evaluate(async () => (await import('./js/watch.js')).available()), 10000), 'T10a notices are available on the owner device');
