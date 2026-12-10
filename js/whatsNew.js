@@ -18,6 +18,15 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.4.0', date: '2026-12-10',
+    items: [
+      { kind: 'look', title: 'A new Reminders page', text: 'Settings › Reminders starts with the notifications switch. My Reminders lists your habits, repeating tasks and upcoming one-time tasks, each with its time and an on/off switch. Below it, tap a household member or a household task or habit to choose Off, Done, Late or Both right there.' },
+      { kind: 'change', title: 'Owners follow household items', text: 'Every owner follows a new household task or habit by default (uncheck anyone in Followed by). Members get its notifications only when it’s assigned to them. Owners don’t follow members’ own tasks and habits unless they choose to.' },
+      { kind: 'change', title: 'Simpler task form', text: 'Duration is gone, Start time is now Time, and the reminder choice appears once a time is set. New tasks no longer get a 6 AM reminder.' },
+      { kind: 'feature', title: 'Noon check-in', text: 'If you haven’t opened the app by noon and still have tasks for today, a notification tells you how many. Tap it to open Today.' },
+      { kind: 'change', title: 'Another person’s Settings', text: 'While you’re looking at someone’s account, Settings shows their own Settings as they see it (view-only), and the banner says “<name>’s account”.' },
+    ],
+    fixes: ['Habits done a few times a week, and Everyone household items, can now send a late notification.'] },
   { version: '2.3.0', date: '2026-12-10',
     items: [
       { kind: 'feature', title: 'Household notifications list', text: 'Settings › Reminders now lists everyone and every household task or habit you follow. Tap one to change what it tells you or stop following it. One-time tasks that are already done aren’t shown.' },
