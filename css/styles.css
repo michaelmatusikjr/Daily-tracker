@@ -1706,40 +1706,13 @@ html, body { overscroll-behavior-y: none; }
 @keyframes checkOut { from { opacity: 1; transform: scale(1); color: #fff; } to { opacity: 0; transform: scale(.4); } }
 @media (prefers-reduced-motion: reduce) { .habit-check.uncheck, .habit-check.uncheck svg { animation: none; } }
 
-/* What's new tour + snips (js/whatsNew.js). Snips use the app's own classes, so light/dark and the accent follow. */
-.wn-card { justify-content: flex-start; gap: var(--s2); overflow-y: auto; overscroll-behavior: contain; }
-/* a long card (e.g. many fixes) scrolls inside the panel; the Next button stays on screen */
-.ob-whatsnew { grid-template-rows: minmax(0, 1fr); }
-.ob-whatsnew .ob-panel { max-height: 100%; }
-.ob-whatsnew .ob-track { min-height: 0; }
+/* What's new: release notes as text (js/whatsNew.js). */
 .wn-badge { align-self: center; font-size: 12px; font-weight: 760; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text, var(--accent)); }
 .wn-badge.k-change { background: color-mix(in srgb, var(--warn, #f59e0b) 18%, transparent); color: var(--text-2); }
-.wn-badge.k-fixes { background: var(--surface-3); color: var(--text-2); }
 .wn-badge.small { margin-left: 6px; font-size: 10px; padding: 1px 7px; vertical-align: 1px; }
-.snip { position: relative; width: min(320px, 100%); min-height: 150px; margin: var(--s3) auto var(--s3); display: flex; flex-direction: column; justify-content: center; gap: var(--s2); text-align: left; pointer-events: none; }
-.snip-icon { align-items: center; color: var(--accent); }
-.snip .habit-row { box-shadow: var(--shadow-sm); }
-.snip .habit-sub { white-space: nowrap; }
-.snip .counter-pad.snip-pad { position: absolute; right: 0; top: 88px; z-index: 1; animation: none; }
-.snip-circle { display: grid; place-items: center; }
-.snip-finger { width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--text) 25%, transparent); opacity: 0; }
-.snip-pad { opacity: 0; transform: translateY(-6px) scale(.96); }
-.wn-fixes { text-align: left; margin: var(--s2) 0 0; padding-left: 1.2em; max-width: 34ch; color: var(--text-2); font-size: 15px; display: flex; flex-direction: column; gap: 6px; }
-/* animations run only while their card is the visible one */
-.wn-card.active .snip-finger { animation: snipFinger 4s ease-in-out infinite; }
-.wn-card.active .snip-pad { animation: snipPad 4s ease-in-out infinite; }
-.wn-card.active .snip-plus { animation: snipPlus 4s ease-in-out infinite; }
-.wn-card.active .snip-in { animation: snipIn .6s var(--ease) both; }
-.wn-card.active .snip-in.d2 { animation-delay: .35s; }
-@keyframes snipFinger { 0%, 12% { opacity: 0; transform: scale(1.6); } 25%, 55% { opacity: 1; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes snipPad { 0%, 35% { opacity: 0; transform: translateY(-6px) scale(.96); } 45%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px) scale(.96); } }
-@keyframes snipPlus { 0%, 60% { background: color-mix(in srgb, var(--c) 16%, transparent); } 68%, 78% { background: var(--c); color: #fff; } 90%, 100% { background: color-mix(in srgb, var(--c) 16%, transparent); } }
-@keyframes snipIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-/* Without motion: the final state, no animation (the pad is simply shown next to the circle). */
-@media (prefers-reduced-motion: reduce) {
-  .wn-card .snip-finger, .wn-card .snip-pad, .wn-card .snip-plus, .wn-card .snip-in { animation: none !important; }
-  .snip-pad { opacity: 1; transform: none; }
-}
+
+
+
 /* Settings > What's new */
 .wn-notes { display: flex; flex-direction: column; gap: var(--s5); padding-bottom: var(--s3); }
 .wn-rel-title { font-size: 17px; font-weight: 760; margin: 0 0 var(--s1); display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
@@ -1837,61 +1810,7 @@ select.input option { background: var(--surface); color: var(--text); }
 .icon-adjust-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s2); }
 .avatar-image-panel { display: grid; gap: var(--s2); margin-top: var(--s2); }
 
-/* What's new snips, v1.22.0 */
-.snip-select { display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
-.snip-caret { width: 12px; height: 6px; background: linear-gradient(45deg, transparent 50%, var(--accent) 50%) 0 0 / 6px 6px no-repeat, linear-gradient(135deg, var(--accent) 50%, transparent 50%) 6px 0 / 6px 6px no-repeat; }
-.snip-list { display: grid; gap: 4px; padding: var(--s2); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm); }
-.snip-list .pick-item { min-height: 40px; font-size: 15px; }
-.wn-card.active .snip-pick-on { animation: snipPickOn 3.2s ease-in-out infinite; }
-@keyframes snipPickOn { 0%, 30% { background: var(--surface-2); border-color: transparent; color: var(--text); } 45%, 100% { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); } }
-.snip-calbox { position: relative; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-sm); padding: 10px 10px 18px; overflow: hidden; }
-.snip-strip, .snip-month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 13px; font-weight: 650; }
-.snip-day.on, .snip-cell.on { background: var(--accent); color: var(--on-accent); border-radius: 10px; }
-.snip-day, .snip-cell { padding: 5px 0; }
-.snip-month { overflow: hidden; max-height: 0; opacity: 0; }
-.snip-grab { position: absolute; left: 50%; bottom: 6px; margin-left: -19px; }
-.wn-card.active .snip-month { animation: snipMonth 4s var(--ease) infinite; }
-@keyframes snipMonth { 0%, 15% { max-height: 0; opacity: 0; } 40%, 70% { max-height: 180px; opacity: 1; } 95%, 100% { max-height: 0; opacity: 0; } }
-.snip-accent .swatch { width: 30px; height: 30px; }
-.snip-accent-demo { display: flex; gap: var(--s3); align-items: center; justify-content: center; }
-.snip-custom { animation: none; }
-.wn-card.active .snip-custom { animation: snipHue 5s linear infinite; }
-.wn-card.active .snip-accent-demo { animation: snipHueAccent 5s linear infinite; }
-@keyframes snipHue { 0%, 100% { --c: #7c3aed; } 33% { --c: #db2777; } 66% { --c: #0891b2; } }
-@keyframes snipHueAccent { 0%, 100% { --accent: #7c3aed; } 33% { --accent: #db2777; } 66% { --accent: #0891b2; } }
-.snip-swm .swm-line { padding: 0; }
-.snip-swm .swm-btn { width: 50px; }
-.snip-swm .swm-btn.outer { width: 56px; }
-.wn-card.active .snip-swm .swm-row { animation: snipSwm 4.4s var(--ease) infinite; }
-@keyframes snipSwm { 0%, 10%, 100% { transform: none; } 30%, 45% { transform: translateX(12px); } 60%, 75% { transform: translateX(-12px); } }
-.snip-icontw { align-items: center; }
-.snip-frame { position: relative; width: 120px; height: 120px; border-radius: 26px; background: var(--surface); box-shadow: var(--shadow-sm); display: grid; place-items: center; overflow: hidden; }
-.snip-emoji { font-size: 56px; line-height: 1; }
-.snip-twofinger { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--text) 25%, transparent); opacity: 0; }
-.snip-twofinger.a { left: 22px; top: 80px; } .snip-twofinger.b { right: 22px; top: 22px; }
-.wn-card.active .snip-emoji { animation: snipTwist 4s ease-in-out infinite; }
-.wn-card.active .snip-twofinger { animation: snipFinger 4s ease-in-out infinite; }
-@keyframes snipTwist { 0%, 15% { transform: none; } 45%, 70% { transform: rotate(28deg) scale(1.45); } 100% { transform: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .wn-card .snip-pick-on, .wn-card .snip-month, .wn-card .snip-custom, .wn-card .snip-accent-demo, .wn-card .snip-swm .swm-row, .wn-card .snip-emoji, .wn-card .snip-twofinger { animation: none !important; }
-  .snip-pick-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-  .snip-month { max-height: 180px; opacity: 1; }
-  .snip-emoji { transform: rotate(28deg) scale(1.3); }
-}
-.snip-liftbox { position: relative; height: 70px; }
-.snip-liftslot { position: absolute; inset: 0; border-radius: 14px; background: color-mix(in srgb, var(--text) 9%, var(--bg)); box-shadow: inset 0 3px 7px rgba(0,0,0,.22); display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 0 6px; }
-.snip-liftslot .swm-btn { width: 74px; min-height: 56px; border-radius: 12px; }
-.snip-liftrow { position: absolute; inset: 0; border-radius: 14px; background: var(--surface); border: 0; will-change: transform; }
-.wn-card.active .snip-liftrow { animation: snipLift 4.4s var(--ease) infinite; }
-.wn-card.active .snip-well.w1 { animation: snipWell 4.4s var(--ease) infinite; }
-.wn-card.active .snip-well.w2 { animation: snipWell 4.4s var(--ease) .25s infinite; }
-.snip-well { transform: scale(.5); opacity: 0; }
-@keyframes snipLift { 0%, 8% { transform: none; box-shadow: none; } 20% { transform: translateX(-30px) scale(1.07); box-shadow: 0 12px 26px rgba(20,24,40,.28); } 45%, 75% { transform: translateX(-170px) scale(1.07); box-shadow: 0 12px 26px rgba(20,24,40,.28); } 92%, 100% { transform: none; box-shadow: none; } }
-@keyframes snipWell { 0%, 18% { transform: scale(.5); opacity: 0; } 38%, 75% { transform: scale(1); opacity: 1; } 92%, 100% { transform: scale(.5); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .wn-card .snip-liftrow, .wn-card .snip-well { animation: none !important; }
-  .snip-liftrow { transform: translateX(-170px); } .snip-well { transform: none; opacity: 1; }
-}
+ 
 
 /* ---- 1.23.0: Settings categories, info buttons, friends ---- */
 .info-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; padding: 0; border-radius: 50%; border: 1.5px solid var(--text-3); background: transparent; color: var(--text-3); font: italic 700 12px/1 Georgia, serif; vertical-align: 1px; cursor: pointer; position: relative; }
@@ -1965,32 +1884,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .sheet.dialog:has(.color-row) .sheet-foot .btn.primary { min-width: 0; }
 @media (max-width: 360px) { .swatch-color.color-big { width: 56px; } .color-chip { width: 36px; height: 36px; } }
 
-/* What's new snips, v1.23.0 */
-.snip-cats .set-cat-list, .snip-friends .card, .snip-own .card { width: 100%; }
-.wn-card.active .snip-cat.on { animation: snipCat 3.6s ease-in-out infinite; }
-@keyframes snipCat { 0%, 30% { background: transparent; } 50%, 100% { background: var(--accent-soft); } }
-.snip-friends .friend-list li { padding: 8px 12px; }
-.wn-card.active .snip-friend-gone { animation: snipGone 4s ease-in-out infinite; }
-@keyframes snipGone { 0%, 50% { opacity: 1; } 75%, 100% { opacity: .25; } }
-.snip-own .own-steps > li { padding: 8px 0 8px 40px; }
-.snip-own .own-steps > li::before { top: 6px; }
-.wn-card.active .snip-step { animation: snipStep 5s ease-in-out infinite; }
-.wn-card.active .snip-step:nth-child(2) { animation-delay: .8s; } .wn-card.active .snip-step:nth-child(3) { animation-delay: 1.6s; } .wn-card.active .snip-step:nth-child(4) { animation-delay: 2.4s; }
-@keyframes snipStep { 0%, 20% { opacity: .45; } 40%, 100% { opacity: 1; } }
-.snip-first { display: flex; flex-direction: column; gap: var(--s2); width: 100%; max-width: 260px; margin: 0 auto; }
-.snip-small { font-size: 13px; }
-.snip-g { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-weight: 700; font-size: 13px; color: var(--accent); border: 1px solid var(--border); margin-right: 8px; }
-.snip-pass { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, transparent); font-size: 14px; }
-.snip-pass-label { color: var(--text-2); }
-.snip-dots { letter-spacing: 2px; }
-.wn-card.active .snip-google .snip-gbtn { animation: snipGPress 3.6s ease-in-out infinite; }
-.wn-card.active .snip-google .snip-pass { animation: snipGIn 3.6s ease-in-out infinite; }
-.wn-card.active .snip-google .snip-unlock { animation: snipGIn2 3.6s ease-in-out infinite; }
-@keyframes snipGPress { 0%, 8%, 22%, 100% { transform: scale(1); } 14% { transform: scale(0.96); } }
-@keyframes snipGIn { 0%, 22% { opacity: 0; transform: translateY(6px); } 34%, 100% { opacity: 1; transform: none; } }
-@keyframes snipGIn2 { 0%, 55% { opacity: 0; transform: translateY(6px); } 68%, 100% { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-google .snip-gbtn, .wn-card.active .snip-google .snip-pass, .wn-card.active .snip-google .snip-unlock { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-cat.on, .wn-card.active .snip-friend-gone, .wn-card.active .snip-step { animation: none; } }
+  
 
 /* Bible reading-plan habit (#75, v1.24.0) */
 .bible-btn {
@@ -2065,24 +1959,11 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .ob-firstrun .fr-foot-btns { display: flex; gap: var(--s2); }
 .ob-firstrun .ob-dot[aria-selected="true"] { background: var(--accent); }
 
-/* What's new snips, v1.24.0 */
-.snip-sleep, .snip-bible, .snip-records { display: flex; flex-direction: column; gap: var(--s3); width: 100%; max-width: 280px; margin: 0 auto; }
-.snip-sleep .sleep-rate { padding: 6px 0; }
-.wn-card.active .snip-rate-on { animation: snipRate 3.6s ease-in-out infinite; }
-@keyframes snipRate { 0%, 25% { background: var(--surface-2); color: var(--text); } 45%, 100% { background: var(--accent); color: var(--on-accent, #fff); } }
-.wn-card.active .snip-bible-tick { animation: snipTick 3.6s ease-in-out infinite; }
-@keyframes snipTick { 0%, 25% { background: transparent; color: transparent; } 45%, 100% { background: var(--c); color: #fff; } }
-.snip-records .set-pick { cursor: default; padding: 8px 12px; }
-.wn-card.active .snip-box-on { animation: snipBox 3.6s ease-in-out infinite; }
-@keyframes snipBox { 0%, 25% { background: transparent; } 45%, 100% { background: var(--accent); border-color: var(--accent); } }
-@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-rate-on, .wn-card.active .snip-bible-tick, .wn-card.active .snip-box-on { animation: none; } .snip-rate-on { background: var(--accent); color: var(--on-accent, #fff); } .snip-bible-tick { background: var(--c); color: #fff; } }
-/* Bible plan runs (1.27.0, #101): past plans list and the What's new snip. */
+/* Bible plan runs (1.27.0, #101): past plans list. */
 .bible-past { list-style: none; margin: 0; padding: 0; }
 .bible-past-row { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px; }
 .bible-past-row + .bible-past-row { border-top: 1px solid var(--border); }
-.wn-card.active .snip-newplan { animation: snipNewPlan 3.6s ease-in-out infinite; }
-@keyframes snipNewPlan { 0%, 20% { opacity: 0; transform: translateY(8px); } 35%, 80% { opacity: 1; transform: none; } 92%, 100% { opacity: 1; transform: scale(.97); } }
-@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-newplan { animation: none; } }
+
 /* Face ID first (1.25.0, #88): the biometric sign-in is the first and biggest option. */
 .acct-faceid { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .acct-faceid-big, .ob-faceid { width: 100%; min-height: 52px; font-size: 17px; font-weight: 600; }
@@ -2092,9 +1973,6 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .acct-passphrase { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
 .acct-setup-pending { border-left: 3px solid var(--accent); }
 /* What's new 1.25.0: Sign in with Face ID */
-.wn-card.active .snip-faceid .snip-fbtn { animation: snipGPress 3.2s ease-in-out infinite; }
-.wn-card.active .snip-faceid .snip-unlock { animation: snipGIn2 3.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .wn-card.active .snip-faceid .snip-fbtn, .wn-card.active .snip-faceid .snip-unlock { animation: none; } }
 
 /* ---------- 1.29.0 ---------- */
 .onboarding.ob-firstrun { z-index: 40; } /* below sheets (z 50) */
@@ -2172,20 +2050,10 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .js-detail { margin: 0; min-height: 1.3em; }
 .sleep-insight { padding: var(--s4); }
 .sleep-insight p { margin: 4px 0 0; }
-.snip-stats { display: flex; flex-direction: column; gap: var(--s3); width: 100%; max-width: 280px; margin: 0 auto; }
-.snip-stats .snip-seg { display: flex; gap: 4px; font-size: 12px; font-weight: 650; }
-.snip-stats .snip-seg span { flex: 1; text-align: center; padding: 5px 0; border-radius: 8px; background: var(--surface-3); color: var(--text-2); }
-.snip-stats .snip-seg span.on { background: var(--accent); color: var(--on-accent); }
-.snip-stats .snip-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.snip-stats .snip-tile { background: var(--surface); border: 1px solid var(--card-border); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
-.snip-stats .snip-tile b { font-size: 18px; }
-.snip-stats .snip-tile small { font-size: 10px; color: var(--text-2); }
-.wn-card.active .snip-stats .snip-tile.grow { animation: snipStatPop 3s ease-in-out infinite; }
-@keyframes snipStatPop { 0%, 12%, 100% { transform: scale(1); } 22% { transform: scale(1.06); } 34% { transform: scale(1); } }
+
 @media (prefers-reduced-motion: reduce) {
   .insight, .insight[data-pos] { transition: none !important; }
   .insight[data-pos="now"] .ill { animation: none; }
-  .wn-card.active .snip-stats .snip-tile.grow { animation: none; }
 }
 
 /* =========================================================
@@ -2342,26 +2210,7 @@ body.aw-open { overflow: hidden; }
 .pr-run { min-height: 120px; }
 @media (prefers-reduced-motion: reduce) { .pr-flip-old { display: none; } }
 
-/* What's new snips (1.31.0) */
-.snip-wo { display: flex; flex-direction: column; gap: var(--s3); width: 100%; max-width: 280px; margin: 0 auto; }
-.snip-wo .snip-seg { display: flex; gap: 4px; font-size: 12px; font-weight: 650; }
-.snip-wo .snip-seg span { flex: 1; text-align: center; padding: 5px 2px; border-radius: 8px; background: var(--surface-3); color: var(--text-2); }
-.snip-wo .snip-seg span.on { background: var(--accent); color: var(--on-accent); }
-.snip-wo .snip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.snip-wo .snip-tile { background: var(--surface); border: 1px solid var(--card-border); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
-.snip-wo .snip-tile b { font-size: 13px; }
-.snip-wo .snip-tile small { font-size: 10px; color: var(--text-2); }
-.snip-prrow { display: grid; grid-template-columns: 16px 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 13px; }
-.snip-grip { color: var(--text-2); letter-spacing: -2px; }
-.snip-timer { text-align: center; font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; }
-.snip-bar { position: relative; height: 56px; display: flex; align-items: center; gap: 3px; padding-left: 24px; }
-.snip-bar::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: linear-gradient(#e2e8f0, #64748b); }
-.snip-plate { position: relative; display: block; width: 12px; border-radius: 3px; background: #2563eb; animation: snip-slam 2.4s ease-in infinite; }
-.snip-plate.p1 { height: 54px; animation-delay: 0s; } .snip-plate.p2 { height: 54px; background: #eab308; animation-delay: .25s; } .snip-plate.p3 { height: 36px; background: #16a34a; animation-delay: .5s; }
-.snip-pr { align-self: center; font-weight: 800; letter-spacing: .12em; color: var(--accent); border: 2px solid var(--accent); border-radius: 6px; padding: 2px 10px; transform: rotate(-6deg); animation: snip-stamp 2.4s ease-in infinite; }
-@keyframes snip-slam { 0% { transform: translateX(60px); opacity: 0; } 25%, 85% { transform: none; opacity: 1; } 100% { opacity: 0; } }
-@keyframes snip-stamp { 0%, 40% { transform: scale(2) rotate(-6deg); opacity: 0; } 55%, 85% { transform: scale(1) rotate(-6deg); opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .snip-plate, .snip-pr { animation: none; } }
+  
 
 /* #127 (1.32.0) "Accent pill + titles": the accent shows in screen titles, a short line under section headers, the selected
    segment and the streak count; the selected tab is a soft accent pill (above); progress bars, toggles and checkboxes already use it. */
@@ -2400,37 +2249,6 @@ body.aw-open { overflow: hidden; }
 @keyframes link-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .link-wait svg { animation: none; } }
 .signin-hint-box:empty { display: none; }
-
-/* What's new snips (1.35.0) */
-.snip-board { display: grid; grid-template-columns: .9fr 1.5fr .8fr; border-top: 1px solid var(--border); padding: 8px 0 2px; text-align: center; }
-.snip-bcell { display: flex; flex-direction: column; justify-content: flex-end; }
-.snip-bcell + .snip-bcell { border-left: 1px solid var(--border); }
-.snip-bcell small { font-size: 10px; font-weight: 750; color: var(--text-2); }
-.snip-bcell b { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.snip-bcell:first-child b { color: var(--accent); }
-.snip-swap { position: relative; display: inline-grid; }
-.snip-swap > b { grid-area: 1 / 1; }
-.snip-a { animation: snip-swapA 3s ease-in-out infinite; }
-.snip-b { animation: snip-swapB 3s ease-in-out infinite; }
-@keyframes snip-swapA { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
-@keyframes snip-swapB { 0%, 45% { opacity: 0; } 55%, 100% { opacity: 1; } }
-.snip-next { background: var(--accent); color: var(--on-accent); border-radius: 14px; padding: 12px; margin-top: 8px; text-align: center; font-weight: 780; font-size: 15px; animation: snip-tap 3s ease-in-out infinite; }
-@keyframes snip-tap { 0%, 38% { transform: none; } 45% { transform: scale(.96); } 52%, 100% { transform: none; } }
-.snip-split { text-align: center; font-size: 15px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; display: flex; justify-content: center; }
-.snip-sec { margin-left: 0; }
-.snip-sec > b { font-size: inherit; line-height: inherit; font-weight: inherit; color: inherit; }
-.snip-hrow { display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--card-border); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
-.snip-hrow small { color: var(--text-2); font-size: 11px; }
-.snip-hrow .snip-t { color: var(--text-3); font-variant-numeric: tabular-nums; }
-.snip-mhead { font-size: 12px; font-weight: 720; color: var(--text-2); padding: 2px 4px; }
-@media (prefers-reduced-motion: reduce) { .snip-a, .snip-b, .snip-next { animation: none; } .snip-a { opacity: 0; } .snip-b { opacity: 1; } }
-
-/* What's new snips (1.36.0) */
-.snip-acct .card { padding: 2px var(--s4); }
-.snip-acctrow { border-radius: 10px; }
-.snip-acctrow.on { animation: snip-acctpress 3s ease-in-out infinite; }
-@keyframes snip-acctpress { 0%, 35% { background: transparent; } 45%, 70% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 85%, 100% { background: transparent; } }
-@media (prefers-reduced-motion: reduce) { .snip-acctrow.on { animation: none; background: color-mix(in srgb, var(--accent) 16%, transparent); } }
 
 /* ---- Households (#149): Settings › Household, the profile menu section, the strip for another person's profile ---- */
 .hh-head .hh-name, .hh-person-head .hh-name { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
@@ -2529,12 +2347,6 @@ button.acct-menu-head .profile-text { flex: 1; }
 button.acct-menu-head:hover { background: var(--surface-2); }
 .acct-nameblock .acct-cred-line { align-items: center; gap: var(--s3); }
 .acct-syncblock .acct-status { margin-top: 8px; }
-/* What's new snips (1.44.0) */
-.snip-miss .habit-row:first-child { border-color: var(--miss-note); background: color-mix(in srgb, var(--miss-note) 8%, var(--surface)); }
-.snip-miss .habit-row:first-child .miss-text { color: var(--miss-note); font-weight: 700; }
-.snip-miss .habit-row:last-child { border-color: var(--miss-warn); box-shadow: 0 0 0 1px var(--miss-warn); background: color-mix(in srgb, var(--miss-warn) 9%, var(--surface)); }
-.snip-miss .habit-row:last-child .miss-text { color: var(--miss-warn); font-weight: 800; }
-.snip-hhn .card { display: flex; flex-direction: column; gap: 4px; padding: var(--s3) var(--s4); }
 
 /* Household photo viewer (#163) and "anyone can check it off" (#161) */
 .avatar-zoom { cursor: zoom-in; }
@@ -2556,7 +2368,6 @@ button.acct-menu-head:hover { background: var(--surface-2); }
 .hh-hist-row .set-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .hh-hist-row.deleted .set-label { color: var(--text-3); font-style: italic; }
 .hh-hist-row.acct-nav > svg:last-child { margin-left: auto; }
-.snip-hhn .hist-line { display: flex; justify-content: space-between; gap: 8px; }
 
 /* Notification history (#170) */
 .notif-list { display: flex; flex-direction: column; margin-top: var(--s2); }

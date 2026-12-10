@@ -1,6 +1,6 @@
 # Daily Tracker – project guide for Claude sessions
 
-Read this first; read `BACKLOG.md` for what to build next and the user's recorded decisions. Keep sessions lean: don't re-derive what's written here.
+Read this first. Open `BACKLOG.md` only when you need an item's details or the user's recorded decisions for it. Keep sessions lean: don't re-derive what's written here.
 
 ## What it is
 An offline-first **PWA** (plain HTML/CSS/vanilla JS ES modules, no build step) for daily tasks, habits, workouts, journal. **One profile per account: the account is the profile** (user, 2026-12-08; #151): no profile switcher, no "profile" in user-facing text; the internal `<pid>` layer stays in storage and record keys. Live at **https://michaelmatusikjr.github.io/daily-tracker/** (GitHub Pages serves the `main` branch; repo `michaelmatusikjr/Daily-tracker`). The user installs it to the iPhone Home Screen and tests there.
@@ -10,7 +10,7 @@ Before building anything new (a feature, a new screen, a change to how the app f
 - **2 solid, proven approaches** and **1 boundary-pushing idea** that hasn't been seen before.
 - For each, a few sentences: how it feels to use, what's on screen, risks and cost (small / medium / large).
 - **Recommend one.** Then ask, and build only after the user picks.
-Small things (implementation details, naming, refactors, minor polish, bug fixes) don't need options: decide and do them.
+Small things (implementation details, naming, refactors, minor polish, bug fixes, changes the user already spelled out) don't need options: decide and do them.
 
 ## Layout
 - `index.html`, `css/styles.css`, `manifest.webmanifest`, `icons/`
@@ -29,11 +29,11 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
 - `server/` – Cloudflare Worker + D1 push server (rules-based recurrence in `src/recur.js`, mirrored from `js/logic.js`; VAPID/aes128gcm in `src/webpush.js`). Has its own `README.md` and `npm test`.
 - `tests/` – Playwright browser suites + `run-all.sh`. `BACKLOG.md` – roadmap and decisions.
 
-## Households (BACKLOG #149): where we are (updated 2026-12-08)
-- **Read first:** BACKLOG #149 (the user's decisions, stages, NEXT step, stage-2 blockers) and SYNC.md › "Households (backlog #149, stage 2–4)" (binding contract: model, keyrings/epochs, grants, invites, rotation, spaces, server API, "Stage 1 as built" #1–#22, "Decisions for the user", "Build split", tests). Don't re-derive or re-ask what's recorded there.
-- **Done:** 1.36.0 Settings cleanup (t92). 1.37.0 foundation: server 1.9.0 (migration 0007 **applied live**), key pair, epoch-aware sync, account-private records (t94). 1.38.0 stage 2: blockers (t95), `js/household.js` (t96), Settings › Household UI + invite link + profile-menu Household section (t97); choices in SYNC.md › Stage 2 as built.
-- **Next:** all #149 stages are done (4b in 1.43.0: server 1.11.0, migration 0009 applied live 2026-12-08); open follow-ups in BACKLOG #149. Reserved Miniflare ports: t93 8833, t95 8835, t96 8836, t97 8837 (t99 8838, t100 8839, t101 8840, t102 8841, t103 8842, t105 8843, t106 8844, t107 8845, t109 8846; 8847 is taken by the #169 workout/reminder suite; t110 8848; t113 8849; t111 8850; t114 8851; t98 8852; next free: 8853). Every household membership/key call must send `keyAuth` (SYNC.md #14). Stage 4b's migration is 0009 (0008 = display name, #150); 2.0.0's is 0010 (household reminders, applied live 2026-12-09). Never edit a live migration.
-- **Live deploy order for server changes:** back up D1 first (`npx wrangler d1 export daily-tracker-push --remote --output=<scratchpad>/d1-backup.sql`), then the migration (`wrangler d1 execute daily-tracker-push --remote --file=migrations/000N_….sql`), then `npx wrangler deploy`, then push the app to `main`, then check `SELECT * FROM meta` (`lastCronAt` within ~1 min). Set `WRANGLER_SEND_METRICS=false` (the metrics host is blocked). No rollback to the 1.8 Worker once households exist (server/README.md).
+## Households and server notes
+- Households (BACKLOG #149) are built (through 1.43.0 / 2.0.0). The binding contract is SYNC.md › "Households (backlog #149, stage 2–4)"; read it only when touching household, key or sync code. Every household membership/key call must send `keyAuth` (SYNC.md #14).
+- Migrations: 0009 = stage 4b, 0010 = household reminders (both live). Never edit a live migration.
+- Miniflare test ports are unique per suite (88xx, `grep -rn "port:" tests/`); next free: 8853.
+- **Live deploy order for server changes:** back up D1 first (`npx wrangler d1 export daily-tracker-push --remote --output=<scratchpad>/d1-backup.sql`), then the migration (`wrangler d1 execute daily-tracker-push --remote --file=migrations/000N_….sql`), then `npx wrangler deploy`, then push the app to `main`, then check `SELECT * FROM meta` (`lastCronAt` within ~1 min). Set `WRANGLER_SEND_METRICS=false`. No rollback to the 1.8 Worker once households exist (server/README.md).
 
 ## Rules that must hold
 - Use local date keys (`YYYY-MM-DD`), never `toISOString().slice`. Escape all user text (build DOM with `h()`/text nodes; no innerHTML with user data).
@@ -43,36 +43,18 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
 - User preferences: short month names everywhere; notes about reminders appear only when reminders *won't* arrive with the app closed; ask before adding anything to a calendar or sending email.
 
 ## Testing
-- `tests/run-all.sh` runs every suite (servers on 127.0.0.1:8080 root and :8081 sub-path are started automatically). `tests/run-all.sh t21 t25` runs specific ones. Chromium + `require('playwright')` are preinstalled in cloud sessions; don't reinstall.
-- t17 (push client) needs `cd server && npm ci` first. Server tests: `cd server && npm test`.
-- t12's old "storage event → sheet appears" flake: leftover http.servers from older `run-all.sh` versions were suspected (fixed: the servers are now direct children the trap kills), but the real cause was t12's seed script re-seeding the legacy key in a helper tab (fixed in 1.15.0). If a suite flakes, check `pgrep -af http.server` for leftovers first.
-- **Parallel + pick (BACKLOG #110):** `run-all.sh` runs 4 suites at once (`JOBS=n` to change), output in list order; t4 (patches `sw.js`) runs alone last. Every Miniflare suite has its **own port** (88xx; keep them unique when adding one). After a passing full run the tested tree is saved in untracked `tests/.last-pass`. `tests/affected.sh` prints the suites affected by changes since then (`tests/affected.sh --run` runs them and advances the marker; `tests/affected.sh <git-ref>` compares with a commit instead). It reads `tests/test-map.txt` (glob: suites; FULL for sw.js/store.js/sync/server/app.js/index.html; a version-only bump in sw.js/store.js maps to t58 t62; unmapped app files mean all suites): add a line when you add an app file.
-- Always run browser suites through `tests/run-all.sh` (it holds a machine-wide lock so parallel agents/worktrees never share ports); never `node tests/tNN.js` directly while another run may be going.
-- Add a new `tests/tNN.js` for each feature; update expectations in older suites when behaviour changes on purpose.
+- `tests/run-all.sh t21 t25` runs specific browser suites (it starts the servers and holds a machine-wide lock; never run `node tests/tNN.js` directly). Chromium + `require('playwright')` are preinstalled; don't reinstall. Miniflare suites and t17 need `cd server && npm ci` once per container. Server tests: `cd server && npm test`.
+- **Default: run only the suites the change affects.** `tests/affected.sh` lists them (reads `tests/test-map.txt`; add a line when you add an app file); or grep `tests/` for the changed selectors, strings and function names. A version bump also needs t58 and t62.
+- **Full run (`tests/run-all.sh 2>&1 | tail -30`, directly in Bash) only** when a change touches sync, accounts/encryption, storage migrations or import/export, reminders/push, the service worker's file list, or the server. Once per release at most; after it passes, later fixes re-run only their affected suites.
+- Add a `tests/tNN.js` for a new feature; update older suites' expectations when behaviour changes on purpose, and delete checks for behaviour that no longer exists as part of the same change.
+- `tests/b191-*.json` are rewritten by t26: restore them (`git checkout -- tests/b191-*.json`), don't commit them. If a suite flakes, check `pgrep -af http.server` for leftovers first.
 
-## Release workflow (tiered – keep it token-efficient)
-1. Work on a feature branch; batch backlog items into one release.
-2. **Model choice:** spin up an agent for each task using the *cheapest* model that can do it (`haiku` first, e.g. searches, simple edits, test runs); step up to `sonnet` and only then `opus` when the task genuinely needs it (complex logic, data safety, QA review). State the reason when using a more expensive model.
-   - **Always (user, 2026-11-24):** `opus` only for QA reviews and for designing/building genuinely new data-safety logic. Fix rounds with a precise findings list → `sonnet`; small, well-described fixes → `sonnet` or `haiku`; running test suites and reporting results → a `haiku` agent (builders shouldn't sit waiting on long suite runs). Deploy/release commands: do them directly.
-   - **Never commit half-done work** (e.g. while a builder is still editing the checkout), even if a hook asks. Commit only finished, tested steps; a builder commits its own work when done.
-3. **Build:** for anything beyond a small fix, use one *fresh* builder subagent on the cheapest model that can handle it (see step 2) with a self-contained spec. Don't resume long-lived agents across releases. Small fixes: do them directly.
-   - **Within a release, reuse the builder:** send scope additions and QA fix lists to the *same* builder (SendMessage) instead of spawning a new agent that has to re-learn the code. The builder records new items in `BACKLOG.md` itself, so the main session never edits files in a checkout a builder is using.
-   - **Specs point at BACKLOG.md** (item numbers + decisions) instead of restating them; ask for a short bullet report.
-4. **Test:** builders run only their new suites plus directly affected ones. Re-run only failing suites after fixes.
-   - **Full run only for major changes (user, 2026-12-01):** run the full `tests/run-all.sh` once (directly in Bash, output trimmed to the summary with `| tail`, not through an agent) for feature releases, multi-item batches, and anything touching data safety, storage/import/export, sync, accounts, reminders/push, the service worker's file list, or the server.
-   - **Quick fixes** (the user says "quick fix": small UI/wording/layout or single-behaviour fixes) skip the full run: run the new/changed suite plus the directly affected ones, found by grepping `tests/` for the changed selectors, strings and function names. A version bump always also needs t58 and t62 (they check the version and the release notes). If a "quick fix" turns out to touch one of the full-run areas above, say so and run the full suite anyway.
-   - **Test only what changed since the last run (user, 2026-12-02):** once a full run has passed on a commit, later fixes in the same release re-run only the suites affected by those fixes. Never repeat a full run for a release.
-   - **After each release, prune the tests (user, 2026-12-02):** review the release's new/changed suites against older ones; delete tests that no longer guard anything (removed or replaced behaviour) and merge suites that walk the same flow into one file. Keep `run-all.sh` in step. A cheap model can do this; report what was removed or merged.
-   - Server dependencies: the Miniflare suites (t39–t41, t43–t45, t48, t49, t60, t63, t64, t65, t68, t88, t92, t94–t97) need `cd server && npm ci` first in a fresh container.
-   - `tests/b191-*.json` are rewritten by t26 on every run; restore them (`git checkout -- tests/b191-*.json`), don't commit them.
-5. **QA gate (risk-based, diff-scoped):** give the QA agent only the risky part of the diff (`git diff main..HEAD -- <paths>`) plus the backlog items it implements, not the whole repo.
-   - Data safety, storage/import/export, sync, reminders/push, security, server changes → one *fresh* QA subagent reviewing a `git archive` copy (adversarial, verdict + ranked findings).
-   - Cosmetic/wording/layout → no QA agent; relevant suites + a screenshot check.
-   - **Don't poll:** no sleep loops waiting on GitHub Pages or agents; check Pages only if the user reports a problem.
-6. **Release:** fast-forward `main` to the tested commit (`git push origin <commit>:main`). Only QA-approved/tested commits go to `main` because Pages serves it live.
-   - **Standing approval (user, 2026-11-30):** when the user asks for something to be built, release it to `main` as soon as it passes the tests (and QA where required). Don't ask for an OK first; the user wants to see it live. Server deploys that the release needs are covered too. Still ask before changing server secrets or deleting user devices/data.
-6b. **What's new (every release):** all changes go in the release notes as a plain list (Settings › What's new); bug fixes never go in the tour. **Before touching the release notes, ask the user (user, 2026-12-03):** (1) which of this release's items get a tour page (`tour: true` + a snip, see #76), only the most important ones; (2) whether to keep any earlier releases' tour pages in the tour (`TOUR_KEEP` in `js/whatsNew.js`). "Defer to next release" is always an option. Do nothing with the release notes until the user answers. The automatic tour after an update shows only the current release's tour items; kept pages are shown by Settings › What's new › Replay tour. A cheap model can write the entries once the user has answered.
-7. Mark items Done in `BACKLOG.md` with the version. **Then prune `BACKLOG.md` (user, 2026-12-02):** keep only the Open items and the items completed in this release. Delete older Done entries and finished release plans/build notes; git history keeps them. If an older entry holds a decision that still applies to open or future work, move that decision into the open item it affects (or into CLAUDE.md if it's a standing rule) before deleting it. Then tell the user briefly what changed and to tap **Reload** in the app.
+## How to work (user, 2026-12-10: as lean as ToozBudgeting)
+1. **Do the work directly in this session.** Don't spawn builder, test-runner or fix subagents. Read only the files the change needs.
+2. **One review agent only for risky new logic:** genuinely new data-safety, sync, encryption, migration or server/security logic gets one fresh adversarial QA subagent on the risky part of the diff (`git diff main..HEAD -- <paths>`). Everything else: self-review + the affected suites (+ a screenshot for visible UI changes).
+3. **Release** (standing approval, user 2026-11-30): when the tests pass, bump `VERSION` in `sw.js` and `APP_VERSION` in `js/store.js` to the same number, add the release to `RELEASES` in `js/whatsNew.js` (plain-text list; see its header; no need to ask the user about it), commit, and fast-forward `main` (`git push origin <commit>:main`). Server deploys the release needs are covered; still ask before changing server secrets or deleting user devices/data. Don't poll GitHub Pages.
+4. Mark the item Done in `BACKLOG.md` with the version. Prune `BACKLOG.md` only when it grows past ~20 KB (keep Open items and decisions that still apply). Then tell the user briefly what changed and to tap **Reload**.
+5. Never commit half-done work.
 
 ## Push server (deployed)
 - Worker: `https://daily-tracker-push.michael-matusik-jr.workers.dev`, D1 `daily-tracker-push`, cron every minute. Config in `server/wrangler.toml` (no secrets). Secrets `VAPID_PRIVATE_KEY`, `REGISTER_KEY` live only in Cloudflare.

@@ -1,7 +1,7 @@
 // First-run setup (#85): after "Sign in" / "Use without an account" on a fresh install, a short form asks for a few defaults:
 // habit reminders, workout settings (#83), week start and appearance. Every step can be skipped; everything stays in Settings.
 // Never shown to an existing profile (onboarded or with data), so a sign-in that downloads profiles never sees it.
-// Browser automation skips it unless localStorage `dailyTracker:firstRunTest` is set (like the What's new tour), so older suites keep working.
+// Browser automation skips it unless localStorage `dailyTracker:firstRunTest` is set (like the What's new notes), so older suites keep working.
 import { h, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update } from './store.js';
