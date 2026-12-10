@@ -22,11 +22,15 @@ const fs = require('fs');
   const orig = fs.readFileSync(swPath, 'utf8');
   fs.writeFileSync(swPath, orig.replace(/const VERSION = '([^']+)'/, "const VERSION = '$1-test'"));
   try {
+    // While a sheet is open the update waits; once it closes the page reloads by itself.
+    await p.evaluate(async () => { window.__old = 1; (await import('./js/ui.js')).openSheet({ title: 'Busy', content: 'x' }); });
     await p.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-    await p.waitForSelector('#update-toast.show', { timeout: 10000 });
-    console.log('update toast shown');
-    await p.screenshot({ path: __dirname + '/m-update.png' });
-    await Promise.all([p.waitForEvent('load'), p.click('#update-toast [data-action="reload"]')]);
+    await p.waitForTimeout(4000);
+    console.log(await p.evaluate(() => window.__old === 1) ? 'update waits while a sheet is open' : 'FAIL: reloaded while a sheet was open');
+    await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+    // No button any more: the new worker is activated and the page reloads by itself (nothing open, nothing typed).
+    await p.waitForEvent('load', { timeout: 15000 });
+    console.log('reloaded automatically after update');
     await p.waitForTimeout(500);
     console.log('reloaded after update; caches:', await p.evaluate(() => caches.keys()));
   } finally { fs.writeFileSync(swPath, orig); }

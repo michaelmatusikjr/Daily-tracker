@@ -1,5 +1,5 @@
-// Service worker registration, update toast and install prompt handling.
-import { isSheetOpen, toast } from './ui.js';
+// Service worker registration, automatic updates and install prompt handling.
+import { isSheetOpen } from './ui.js';
 
 let deferredPrompt = null;
 const RELOAD_KEY = 'dailyTracker:reloadedFor';
@@ -18,24 +18,27 @@ function busy() {
 
 let pendingReload = null;
 /**
- * Reload into a new version, but never while the user is typing or has a sheet open, and at most
- * once per target version per tab session (guards against a reload loop on a version mismatch).
+ * Reload into a new version, but never while the user is typing or has a sheet open (it waits until they're done),
+ * and at most once per target version per tab session (guards against a reload loop on a version mismatch).
  */
-let userAskedToReload = false; // the user tapped "Reload" on the update toast in this tab
-
 export function safeReload(target) {
-  if (userAskedToReload) { window.location.reload(); return true; }
   try { if (sessionStorage.getItem(RELOAD_KEY) === target) return false; } catch { /* ignore */ }
   const go = () => {
     try { sessionStorage.setItem(RELOAD_KEY, target); } catch { /* ignore */ }
     window.location.reload();
   };
-  if (!busy()) { go(); return true; }
-  if (pendingReload) return true;
-  toast('Update ready – finishing when you’re done', { force: true, duration: 6000 });
-  pendingReload = setInterval(() => { if (!busy()) { clearInterval(pendingReload); go(); } }, 1000);
-  document.addEventListener('focusout', () => setTimeout(() => { if (pendingReload && !busy()) { clearInterval(pendingReload); go(); } }, 50));
+  whenIdle(go);
   return true;
+}
+
+/** Run fn now if the user isn't busy, else as soon as they aren't (checked every second and when a field loses focus). */
+function whenIdle(fn) {
+  if (!busy()) { fn(); return; }
+  if (pendingReload) { pendingReload.fns.push(fn); return; }
+  const run = () => { if (!pendingReload || busy()) return; const fns = pendingReload.fns; clearInterval(pendingReload.t); document.removeEventListener('focusout', onOut); pendingReload = null; fns.forEach((f) => f()); };
+  const onOut = () => setTimeout(run, 50);
+  pendingReload = { fns: [fn], t: setInterval(run, 1000) };
+  document.addEventListener('focusout', onOut);
 }
 const listeners = new Set();
 
@@ -60,13 +63,9 @@ export async function promptInstall() {
   return choice?.outcome || null;
 }
 
-function showUpdateToast(worker) {
-  const el = document.getElementById('update-toast');
-  if (!el) return;
-  el.hidden = false;
-  requestAnimationFrame(() => el.classList.add('show'));
-  el.querySelector('[data-action="reload"]').onclick = () => { userAskedToReload = true; worker.postMessage({ type: 'SKIP_WAITING' }); };
-  el.querySelector('[data-action="dismiss"]').onclick = () => { el.classList.remove('show'); setTimeout(() => { el.hidden = true; }, 250); };
+/** A new version is installed: switch to it automatically once the user isn't busy (the page then reloads). */
+function activateUpdate(worker) {
+  whenIdle(() => worker.postMessage({ type: 'SKIP_WAITING' }));
 }
 
 export function registerSW() {
@@ -82,11 +81,11 @@ export function registerSW() {
   window.addEventListener('load', async () => {
     try {
       const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
-      if (reg.waiting && navigator.serviceWorker.controller) showUpdateToast(reg.waiting);
+      if (reg.waiting && navigator.serviceWorker.controller) activateUpdate(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const nw = reg.installing;
         nw?.addEventListener('statechange', () => {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateToast(nw);
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) activateUpdate(nw);
         });
       });
       // Check for updates when the app comes back to the foreground.

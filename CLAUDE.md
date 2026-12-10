@@ -53,7 +53,7 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
 1. **Do the work directly in this session.** Don't spawn builder, test-runner or fix subagents. Read only the files the change needs.
 2. **One review agent only for risky new logic:** genuinely new data-safety, sync, encryption, migration or server/security logic gets one fresh adversarial QA subagent on the risky part of the diff (`git diff main..HEAD -- <paths>`). Everything else: self-review + the affected suites (+ a screenshot for visible UI changes).
 3. **Release** (standing approval, user 2026-11-30): when the tests pass, bump `VERSION` in `sw.js` and `APP_VERSION` in `js/store.js` to the same number, add the release to `RELEASES` in `js/whatsNew.js` (plain-text list; see its header; no need to ask the user about it), commit, and fast-forward `main` (`git push origin <commit>:main`). Server deploys the release needs are covered; still ask before changing server secrets or deleting user devices/data. Don't poll GitHub Pages.
-4. Mark the item Done in `BACKLOG.md` with the version. Prune `BACKLOG.md` only when it grows past ~20 KB (keep Open items and decisions that still apply). Then tell the user briefly what changed and to tap **Reload**.
+4. Mark the item Done in `BACKLOG.md` with the version. Prune `BACKLOG.md` only when it grows past ~20 KB (keep Open items and decisions that still apply). Then tell the user briefly what changed (the app updates itself; a What’s new banner shows after the update).
 5. Never commit half-done work.
 
 ## Push server (deployed)

@@ -7,15 +7,23 @@
 //        fixes: [ 'Plain-words bug fix.', 'Another fix.' ] }
 //    - kind is 'feature' (brand new), 'change' (works differently now) or 'look' (new look). Label shown automatically.
 //    - items may be [] and fixes may be [].
-// 2. Bump VERSION in sw.js and APP_VERSION in js/store.js as usual. After an update the app shows the releases the
-//    device hasn't seen yet once, as a text sheet (localStorage `dailyTracker:whatsNewSeen` holds the last one seen).
+// 2. Bump VERSION in sw.js and APP_VERSION in js/store.js as usual. The app installs updates and reloads by itself
+//    (js/pwa.js); after an update a "What's new" banner shows once: tap it for the unseen releases as a text sheet,
+//    swipe it or tap × to dismiss (localStorage `dailyTracker:whatsNewSeen` holds the last version seen).
 //    Settings > What's new lists every release.
 // =======================================================================================================
-import { h, openSheet, isSheetOpen } from './ui.js';
+import { h, openSheet } from './ui.js';
+import { icon } from './icons.js';
 import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.2.3', date: '2026-12-10',
+    items: [
+      { kind: 'change', title: 'Updates install themselves', text: 'When a new version is ready, the app switches to it on its own as soon as you aren’t typing or have a form open. No more Reload button.' },
+      { kind: 'change', title: 'A What’s new banner', text: 'After an update a small banner says what version you’re on. Tap it to read what changed, or swipe it away.' },
+    ],
+    fixes: [] },
   { version: '2.2.2', date: '2026-12-10',
     items: [
       { kind: 'change', title: 'What’s new is plain text', text: 'After an update, the app shows what changed as a short list instead of an animated tour. Settings › What’s new still lists every update.' },
@@ -399,7 +407,7 @@ export function unseenReleases(seen) {
   return list.filter((r) => r.items.length || r.fixes.length);
 }
 
-/** The notes shown once after an update: the unseen releases as text, with a way to the full list. */
+/** The notes opened from the banner: the unseen releases as text, with a way to the full list. */
 export function showUpdateNotes(releases) {
   if (!releases.length) return null;
   const sheet = openSheet({
@@ -410,15 +418,54 @@ export function showUpdateNotes(releases) {
   return sheet;
 }
 
+/** The banner after an update. It stays until tapped (opens the notes), swiped away (any direction) or closed with ×. */
+export function showUpdateBanner(releases) {
+  document.querySelector('.wn-toast')?.remove();
+  if (!releases.length) return null;
+  let gone = false;
+  const dismiss = (dx = 0, dy = -40) => {
+    if (gone) return; gone = true;
+    el.classList.remove('show', 'dragging');
+    el.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px)`; el.style.opacity = '0';
+    setTimeout(() => el.remove(), 300);
+  };
+  const open = h('button.wn-toast-open', { type: 'button', onclick: () => { if (moved) return; dismiss(); showUpdateNotes(releases); } },
+    `Updated to ${releases[0].version}`, h('b', 'What’s new ›'));
+  const close = h('button.icon-btn.small', { type: 'button', 'aria-label': 'Dismiss', onclick: () => dismiss() }, icon('x', { size: 16 }));
+  const el = h('div.wn-toast', { role: 'status' }, open, close);
+  // Swipe away: up or sideways past 40 px dismisses; less springs back.
+  let x0 = null, y0 = 0, moved = false;
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('.icon-btn')) return; x0 = e.clientX; y0 = e.clientY; moved = false; el.classList.add('dragging'); });
+  el.addEventListener('pointermove', (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = Math.min(0, e.clientY - y0);
+    if (Math.abs(dx) > 6 || dy < -6) moved = true;
+    el.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px)`;
+  });
+  const end = (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null; el.classList.remove('dragging');
+    if (Math.abs(dx) > 40) dismiss(dx > 0 ? 400 : -400, 0);
+    else if (dy < -24) dismiss();
+    else el.style.transform = '';
+    setTimeout(() => { moved = false; }, 0);
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  document.body.append(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  return el;
+}
+
 // ---- Automatic showing: once per device after an update ----
 const readSeen = () => { try { return localStorage.getItem(SEEN_KEY); } catch { return null; } };
 const writeSeen = (v) => { try { localStorage.setItem(SEEN_KEY, v); } catch { /* ignore */ } };
 
 /**
  * Called once at app start. A brand-new install (onboarding not done) just records the version, silently.
- * An update shows the unseen releases' notes once the app is idle (no welcome tour, sign-in/setup gate or sheet open),
- * then records it. Browser automation (navigator.webdriver) skips it unless localStorage `dailyTracker:whatsNewTest`
- * is set, so older test suites that seed data without the key are not covered by the sheet.
+ * An update shows the What's new banner once no welcome tour or sign-in/setup gate is up, then records it.
+ * Browser automation (navigator.webdriver) skips it unless localStorage `dailyTracker:whatsNewTest` is set, so
+ * older test suites that seed data without the key are not covered by the banner.
  */
 export function initWhatsNew() {
   const seen = readSeen();
@@ -430,9 +477,9 @@ export function initWhatsNew() {
   const tick = () => {
     if (readSeen() === APP_VERSION) return;
     if (!getState().settings.onboarded) { writeSeen(APP_VERSION); return; } // reset/sign-in flow in between: treat as fresh
-    if (document.querySelector('.onboarding') || isSheetOpen() || document.hidden || document.querySelector('.counter-pad') || document.body.classList.contains('aw-open')) { setTimeout(tick, 1000); return; }
+    if (document.querySelector('.onboarding') || document.hidden) { setTimeout(tick, 1000); return; }
     writeSeen(APP_VERSION);
-    showUpdateNotes(list);
+    showUpdateBanner(list);
   };
-  setTimeout(tick, 1200);
+  setTimeout(tick, 800);
 }

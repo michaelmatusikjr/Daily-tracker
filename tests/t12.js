@@ -404,7 +404,7 @@ await (async () => {
     await p.click('.fab'); await p.fill('.qa-input', 'Half-typed task');
     await fire('9.9.9'); await p.waitForTimeout(1500);
     assert(await p.evaluate(() => window.__mark) === 1 && await p.inputValue('.qa-input') === 'Half-typed task', '2 no reload while typing in a sheet');
-    assert((await p.textContent('#toasts')).includes('Update ready – finishing when you’re done'), '2 "Update ready" note');
+    assert(!(await p.textContent('#toasts')).includes('Update ready'), '2 waits quietly (no "Update ready" note since 2.2.3)');
     await p.keyboard.press('Enter'); await p.waitForTimeout(400); // saves the task and closes the sheet
     await p.waitForLoadState('load'); await p.waitForTimeout(1800);
     assert(await p.evaluate(() => window.__mark) === undefined, '2 reloads once the user is done');

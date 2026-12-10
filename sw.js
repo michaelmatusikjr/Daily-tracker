@@ -1,6 +1,6 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache.
 // Bump VERSION whenever any app file changes so clients get the update.
-const VERSION = '2.2.2';
+const VERSION = '2.2.3';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -117,8 +117,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
   );
-  // No skipWaiting here: the page shows an "Update available" toast and
-  // activates the new worker when the user taps Reload.
+  // No skipWaiting here: the page activates the new worker itself once the user isn't busy
+  // (no open sheet, no typed text), then reloads (js/pwa.js).
 });
 
 self.addEventListener('activate', (event) => {
