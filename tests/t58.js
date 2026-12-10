@@ -19,8 +19,8 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   for (const pre of ['1.19.0', null]) {
     const { ctx, p } = await openWith(browser, seed(), { preset: pre });
     const before = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
-    assert(await p.locator('.ob-whatsnew').count() === 1 && await p.locator('.ob-whatsnew .wn-card').count() === 1 && /Say thank you/.test(await p.textContent('.ob-whatsnew .wn-card')), `A1 updating to 2.0.0 shows the tour with exactly one page, Say thank you (seen=${pre})`);
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '2.0.0', 'A2 seen version recorded');
+    assert(await p.locator('.ob-whatsnew').count() === 0, `A1 updating to 2.1.0 shows no tour (2.1.0 has no tour pages; seen=${pre})`);
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '2.1.0', 'A2 seen version recorded');
     const before2 = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(before2 === before, 'A6 profile data untouched');
     await p.reload(); await p.waitForTimeout(2200);
@@ -32,7 +32,7 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
   {
     const { ctx, p } = await openWith(browser, base({ settings: { onboarded: false, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }), { preset: null });
     assert(await p.locator('.ob-whatsnew').count() === 0, 'B1 no What’s new tour on a new install');
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '2.0.0', 'B2 version recorded silently');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '2.1.0', 'B2 version recorded silently');
     await ctx.close();
   }
 
@@ -46,24 +46,24 @@ async function openWith(browser, data, { preset, reduce = false } = {}) {
     assert(await p.locator('.ob-whatsnew').count() === 0, 'C1 not stacked over an open sheet');
     await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
     await p.waitForTimeout(2200);
-    assert(await p.locator('.ob-whatsnew').count() === 1, 'C2 the tour shows once the sheet is closed');
+    assert(await p.locator('.ob-whatsnew').count() === 0 && await p.evaluate((k) => localStorage.getItem(k), KEY) === '2.1.0', 'C2 no tour after the sheet closes (no tour pages in 2.1.0); version recorded');
     await ctx.close();
   }
 
   // Settings: release notes + replay.
   {
     const { ctx, p } = await openWith(browser, seed(), { preset: '1.31.0' });
-    assert(await p.locator('.ob-whatsnew .wn-card').count() === 1, 'D1 updating from 1.31.0 to 2.0.0 shows a one-page tour (no kept pages)');
+    assert(await p.locator('.ob-whatsnew .wn-card').count() === 0, 'D1 updating from 1.31.0 to 2.1.0 shows no tour (no tour pages, nothing kept)');
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await p.waitForTimeout(1500);
-    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '2.0.0', 'D1b the version is recorded');
+    assert(await p.evaluate((k) => localStorage.getItem(k), KEY) === '2.1.0', 'D1b the version is recorded');
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
     const titles = await p.locator('.wn-rel-title').allTextContents();
-    const expectTitles = ['Version 2.0.0', 'Version 1.49.0', 'Version 1.48.0', 'Version 1.47.0', 'Version 1.46.0', 'Version 1.45.0', 'Version 1.44.0', 'Version 1.43.0', 'Version 1.42.0', 'Version 1.41.0', 'Version 1.40.0', 'Version 1.39.1', 'Version 1.39.0', 'Version 1.38.2', 'Version 1.38.1', 'Version 1.38.0', 'Version 1.37.0', 'Version 1.36.0', 'Version 1.35.0', 'Version 1.34.0', 'Version 1.33.1', 'Version 1.33.0', 'Version 1.32.0', 'Version 1.31.1', 'Version 1.31.0', 'Version 1.30.0', 'Version 1.29.0', 'Version 1.28.2', 'Version 1.28.1', 'Version 1.27.0', 'Version 1.26.0', 'Version 1.25.4', 'Version 1.25.3', 'Version 1.25.2', 'Version 1.25.1', 'Version 1.25.0', 'Version 1.24.0', 'Version 1.23.1', 'Version 1.23.0', 'Version 1.22.0', 'Version 1.21.0', 'Version 1.20.0', 'Initial release'];
-    assert(titles.length === 43 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
+    const expectTitles = ['Version 2.1.0', 'Version 2.0.0', 'Version 1.49.0', 'Version 1.48.0', 'Version 1.47.0', 'Version 1.46.0', 'Version 1.45.0', 'Version 1.44.0', 'Version 1.43.0', 'Version 1.42.0', 'Version 1.41.0', 'Version 1.40.0', 'Version 1.39.1', 'Version 1.39.0', 'Version 1.38.2', 'Version 1.38.1', 'Version 1.38.0', 'Version 1.37.0', 'Version 1.36.0', 'Version 1.35.0', 'Version 1.34.0', 'Version 1.33.1', 'Version 1.33.0', 'Version 1.32.0', 'Version 1.31.1', 'Version 1.31.0', 'Version 1.30.0', 'Version 1.29.0', 'Version 1.28.2', 'Version 1.28.1', 'Version 1.27.0', 'Version 1.26.0', 'Version 1.25.4', 'Version 1.25.3', 'Version 1.25.2', 'Version 1.25.1', 'Version 1.25.0', 'Version 1.24.0', 'Version 1.23.1', 'Version 1.23.0', 'Version 1.22.0', 'Version 1.21.0', 'Version 1.20.0', 'Initial release'];
+    assert(titles.length === 44 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
     assert((await p.textContent('.wn-notes')).includes('Press and hold') && (await p.textContent('.wn-notes')).includes('Dec 1') && (await p.textContent('.wn-notes')).includes('Sleep tracking'), 'D3 notes text and short date');
-    assert(await p.locator('.sheet-foot button:has-text("Replay tour")').count() === 1, 'D4 Replay tour offered (the current release has a tour page; TOUR_KEEP is empty)');
+    assert(await p.locator('.sheet-foot button:has-text("Replay tour")').count() === 0, 'D4 no Replay tour (2.1.0 has no tour pages; TOUR_KEEP is empty)');
     assert(await p.evaluate(() => JSON.stringify(Object.keys(JSON.parse(localStorage.getItem('dailyTracker:data:p'))).includes('whatsNewSeen'))) === 'false', 'D6 not in profile data');
     await ctx.close();
   }
