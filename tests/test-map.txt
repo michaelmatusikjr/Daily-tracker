@@ -40,6 +40,8 @@ js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67
 js/eraseDevice.js: t86
 js/theme.js: t37 t61
 js/pwa.js js/icons.js: t1 t58 nullcheck
+# Styles: a smoke set (core screens, settings, no console errors) plus a screenshot of the changed screen. Not every suite.
+css/styles.css: t1 t3 t62 nullcheck
 
 # Households UI (#149 stage 2b)
 js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111 t115
