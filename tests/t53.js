@@ -47,7 +47,7 @@ await (async () => {
   {
     const { ctx, p } = await open(browser, { data: base() });
     await go(p, '#habits');
-    await p.locator('.fab').click(); await p.waitForTimeout(500);
+    await p.locator('#habit-new').click(); await p.waitForTimeout(500);
     await p.locator('input[placeholder^="e.g. Drink"]').fill('Water');
     await p.locator('.seg-btn, [role="radio"]', { hasText: 'Count' }).first().click();
     await p.locator('input[aria-label="Daily target"]').fill('3');

@@ -117,7 +117,7 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
     assert(Math.abs(mid - lineMid) <= 1.5, `W4 (${label}) hi/lo is centred (${mid.toFixed(1)} vs ${lineMid.toFixed(1)})`);
     assert(Math.abs(pop.r - row.r) <= 1, `W5 (${label}) the rain chance's right edge lines up with the rows below (${pop.r.toFixed(1)} vs ${row.r.toFixed(1)})`);
     assert(temps.r <= pop.l + 0.5, `W6 (${label}) hi/lo does not touch the rain chance`);
-    if (width === 390) await shot(p, 'weather-390');
+    await shot(p, 'weather-' + width);
     await ctx.close();
   }
   {
@@ -240,6 +240,8 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
   await O.p.locator(`.sheet-root.open .hh-prof[data-aid="${mid}"]`).click();
   await O.p.locator('#ext-strip').waitFor({ timeout: 8000 });
   await O.p.waitForTimeout(500);
+  const stripTxt = await text(O.p, '#ext-strip');
+  assert(/^\S[^@()]*’s day\s*Back to mine$/.test(stripTxt) && !/[@()]/.test(stripTxt), 'A4b (#172.16) the strip shows only the display name, no username or parentheses: ' + stripTxt);
   await O.p.click('.avatar-btn');
   await O.p.waitForSelector('.sheet-root.open .hh-profile-list', { timeout: 8000 });
   assert(await O.p.locator(own + ' .profile-check').count() === 0 && await O.p.locator(`.sheet-root.open .hh-prof[data-aid="${mid}"] .profile-check`).count() === 1, 'A5 with Max\'s day open the check moves to Max and leaves the account row');

@@ -143,7 +143,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(await O.p.locator('li.hh-row .hh-who .avatar, li.hh-row .hh-who > *').count() >= 4, 'B3 every row has an avatar');
   assert(/Max/.test(await row(O.p, 'Late chore').first().textContent()) && /Everyone|Max/.test(await row(O.p, 'Brush teeth').first().textContent()), 'B4 rows show who it is for');
   assert((await statusOf(O.p, 'Late chore')) === 'pastdue' && /Past due/.test(await row(O.p, 'Late chore').first().textContent()), 'C1 a timed item whose time has passed today is "Past due"');
-  assert((await statusOf(O.p, 'Take out trash')) === 'pending' && /Not yet/.test(await row(O.p, 'Take out trash').first().textContent()), 'C2 a later timed item is "Not yet"');
+  assert((await statusOf(O.p, 'Take out trash')) === 'pending', 'C2 a later timed item is pending (2.1.0: no status pill, an unchecked round button)');
   const order = await O.p.locator('.hh-schedule li.hh-row .task-title').allInnerTexts();
   assert(order.indexOf('Late chore') >= 0 && order.indexOf('Late chore') < order.indexOf('Take out trash'), 'C4 the Schedule is in time order: ' + order.join(' > '));
   const any = await O.p.locator('.hh-anytime li.hh-row .task-title').allInnerTexts();

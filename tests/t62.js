@@ -171,7 +171,7 @@ const count = (p, sel) => p.locator(sel).count();
     await shot(p, 'r4-color-sheet');
     // 82: habit colour
     await go(p, '#habits');
-    await p.click('.fab'); await p.waitForTimeout(600);
+    await p.click('#habit-new'); await p.waitForTimeout(600);
     assert(await count(p, '.sheet-root.open .swatch-custom') === 1, 'J1 #82 the habit form has a custom colour swatch beside the presets');
     await p.fill('.sheet-root.open input[aria-label="Name"], .sheet-root.open input[name="name"]', 'Stretch').catch(() => {});
     await p.click('.sheet-root.open .swatch-custom'); await p.waitForTimeout(500);

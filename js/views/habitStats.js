@@ -25,7 +25,7 @@ function statsBody(st) {
   const noGoal = allHabits(st).filter((hb) => isNoGoal(hb));
   const root = h('div.habit-stats');
   if (!habits.length && !noGoal.length) {
-    root.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Create a habit and check it off to see your streaks and completion rates here.')));
+    root.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Check a habit off for a few days to see your streaks and completion rates here.')));
     return root;
   }
   if (!habits.length) { root.append(noGoalCard(st, noGoal, today)); return root; }

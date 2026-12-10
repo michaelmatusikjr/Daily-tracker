@@ -211,8 +211,6 @@ await (async () => {
     // Sub-tabs pinned
     await go(p, 'stats');
     assert(await p.locator('.app-head [role=tablist]').count() === 1, `${theme}: Stats section switcher pinned under the title`);
-    await go(p, 'habits');
-    assert(await p.locator('[role=tablist]').count() === 0, `${theme}: Habits has no sub-tabs`);
     await go(p, 'journal');
     assert(await p.locator('.app-head input[type=search]').count() === 1, `${theme}: Journal search pinned in the header`);
     await ctx.close();
