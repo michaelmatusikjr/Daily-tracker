@@ -93,28 +93,15 @@ const text = (p, sel) => p.textContent(sel).then((t) => (t || '').replace(/\s+/g
     await ctx.close();
   }
 
-  // ===== #7 "N reminders set" → upcoming reminders =====
+  // ===== #7 (2.4.0): no "N reminders set" banner / upcoming list; My Reminders lists your own reminders instead =====
   {
     const prof = data({ tasks: [task('t1', 'Dentist', day(1), '10:00'), task('t2', 'Soon one', day(2), '09:30'), task('t3', 'Far away', day(12), '09:00'), task('t4', 'Done one', day(1), '08:00')] });
     prof.tasks[3].done = true;
     const { ctx, p } = await openApp(browser, { perm: 'granted', profile: prof });
-    // A household item assigned to you comes through the household provider (js/familyRemind.js sets it in the real app).
-    await p.evaluate(async (k) => {
-      const P = await import('./js/push.js');
-      P.familyProvider.occurrences = (days, from, until) => { const at = new Date(k + 'T07:15:00').getTime(); return at >= from && at <= until ? [{ key: 'fam:hh1:' + k, at, title: 'Household · Now', body: 'Take out trash – 07:15', url: './', profileId: 'p', stillDue: () => true }] : []; };
-    }, day(1));
     await go(p, '#settings/reminders');
-    const banner = await text(p, '.reminder-banner');
-    assert(/reminders? set/.test(banner) && await p.locator('#rem-count').count() === 1, 'U1 the banner says how many are set and is tappable: ' + banner);
-    await p.click('#rem-count'); await p.waitForTimeout(500);
-    const rows = await p.locator('.sheet-root.open .up-row').allInnerTexts();
-    const flat = rows.map((x) => x.replace(/\s+/g, ' ').trim());
-    assert(flat.length === 3, 'U2 the next 7 days: 3 reminders (the far one and the done one are not listed): ' + flat.join(' | '));
-    assert(flat.some((x) => /07:15 Take out trash Household/.test(x)), 'U3 a household item assigned to you is listed: ' + flat.join(' | '));
-    assert(flat.some((x) => /10:00 Dentist/.test(x)) && flat.some((x) => /09:30 Soon one/.test(x)), 'U4 each line has the time and the item');
-    const order = flat.map((x) => x.slice(0, 5));
-    assert(order.join() === ['07:15', '10:00', '09:30'].join(), 'U5 in time order, grouped by day: ' + order.join());
-    assert(await p.locator('.sheet-root.open .up-day').count() === 2, 'U6 two days');
+    assert(await p.locator('#rem-count').count() === 0 && await p.locator('.reminder-banner').count() === 0, 'U1 (2.4.0) no reminder count banner while notifications work');
+    const rows = (await p.locator('#set-my-reminders .rem-row').allInnerTexts()).join(' | ');
+    assert(/Dentist/.test(rows) && /Soon one/.test(rows) && /Far away/.test(rows) && !/Done one/.test(rows), 'U2 My Reminders lists the open one-time tasks, not the done one: ' + rows);
     await ctx.close();
   }
 

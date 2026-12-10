@@ -269,6 +269,7 @@ let MID = null;
   nb = await nudge('Fam sweep'); nb = await nudge('Fam sweep');
   assert(to(mid, nb).length === 1, 'G8 the third nudge still goes');
   nb = await nudge('Fam sweep');
+  await waitFor(async () => /few times already/.test(await toastText(O.p)), 8000); // the refusal comes from the server (fastwait can't see it)
   assert(/few times already/.test(await toastText(O.p)) && to(mid, nb).length === 0, 'G9 the fourth within the hour is refused: ' + await toastText(O.p));
 
   // ===== A device that lacks data must not replace the server's list with a partial copy =====
