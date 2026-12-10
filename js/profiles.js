@@ -6,7 +6,7 @@ import { imageSources, hasTransparency, blobFromSrc } from './habitIcon.js';
 import { getActiveProfile, updateProfile, PROFILE_COLORS } from './store.js';
 import { ctx } from './ctx.js';
 import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending } from './sync.js';
-import { profileMenuSection, ownRowAction } from './householdUi.js';
+import { profileMenuSection, ownRowAction, openPerson } from './householdUi.js';
 import * as HH from './household.js';
 import { openNotifications } from './notifyLog.js';
 
@@ -83,6 +83,7 @@ export function openProfileMenu() {
   const st = signedIn ? syncTrouble() : null;
   const action = (ic, label, onclick, cls = '') => h(`button.menu-item${cls}`, { type: 'button', onclick }, icon(ic, { size: 20 }), h('span', label));
   const own = signedIn ? ownRowAction(() => sheet.close()) : null; // #172.10: the account row returns to your own view
+  const who = signedIn ? openPerson() : null;
   const head = h(own ? 'button.acct-menu-head.hh-prof-me.profile-item' : 'div.acct-menu-head', own ? { type: 'button', onclick: own.onclick, 'data-aid': own.aid, 'aria-current': own.current ? 'true' : null, 'aria-label': own.current ? 'My day' : 'Back to my day' } : {}, avatarEl(active, 44),
     h('span.profile-text', h('span.profile-name', { id: 'menu-name' }, shown),
       signedIn && s.username && s.displayName && s.displayName !== s.username ? h('span.device-only-label', `@${s.username}`) : null,
@@ -91,10 +92,11 @@ export function openProfileMenu() {
   const content = [
     head,
     ...profileMenuSection(() => sheet.close()),
+    // Another person's day is open (owners): their completed tasks, their notifications and their settings (their Household page).
     h('div.menu-items',
-      action('check', 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
-      action('bell', 'Notifications', () => { sheet.close(); openNotifications(); }),
-      action('settings', 'Settings', () => { sheet.close(); ctx.go('settings'); })),
+      action('check', who ? `${who.name}’s completed tasks` : 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
+      action('bell', who ? `${who.name}’s notifications` : 'Notifications', () => { sheet.close(); if (who) openNotifications({ aid: who.aid, name: who.name }); else openNotifications(); }),
+      action('settings', who ? `${who.name}’s settings` : 'Settings', () => { sheet.close(); ctx.go(who ? 'settings/household/' + encodeURIComponent(who.aid) : 'settings'); })),
   ];
   const sheet = openSheet({ title: 'Account', content });
 }

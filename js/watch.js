@@ -195,6 +195,13 @@ export async function togglePerson(aid, name, kinds = null) {
   saveList(list);
   return 'on';
 }
+/** Stop watching one item by its ref (Settings › Reminders › Household notifications). → true when it was watched. */
+export function unwatchItem(ref) {
+  const list = watchList().filter((w) => !(w.scope === 'item' && w.ref === ref));
+  if (list.length === watchList().length) return false;
+  saveList(list);
+  return true;
+}
 /** Change what an existing watch (an item `ref`, or a person: pass `{ aid }`) tells you: 'done', 'pastdue' or both. → true when it changed. */
 export function setKinds(target, kinds) {
   const list = [...watchList()];
@@ -366,11 +373,11 @@ export async function autoEntries(today, state) {
     if (it.mode === 'anyone') {
       // A follow choice wins: it must be on AND include Past due (F2); with none, the default applies.
       const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
-      const gets = assigned ? (pref ? prefPast : true) : owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
+      const gets = assigned ? (pref ? prefPast : true) : owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : it.author === me);
       if (gets) wantPast = true;
     } else if (it.mode === 'rotate') {
       const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
-      const ownerFollows = owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
+      const ownerFollows = owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : it.author === me);
       rotTargets = ownerFollows ? it.who : assigned && (pref ? prefPast : true) ? [me] : [];
       wantPast = rotTargets.length > 0;
     }

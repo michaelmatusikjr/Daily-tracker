@@ -51,6 +51,12 @@ Not started; low priority while the user is the only person in the household. Sh
 
 ## Done
 
+### 175. Household follows and menu – Done 2.3.0 (2026-12-10; tests t109, t51, t54) (user, 2026-12-10)
+- Account menu: household people say Owner / Member; while another person's day is open, Completed tasks / Notifications / Settings open theirs (Settings = `#settings/household/<aid>`).
+- Settings › Reminders › Household notifications (`followsGroup()` in `js/householdUi.js`): person follows (→ their page), single person items (sheet: Change… / Stop following; `W.unwatchItem`), household items followed (→ details card). Done one-time tasks are left out.
+- No automatic following of others' items: "Followed by" checks only the creator; older items without a follower list send Anyone / Take turns past-due only to the owner who last saved them (`it.author`), not every owner. The user still has to choose which other automatic notifications stay (list given 2026-12-10).
+- Today: no visible calendar handle (an sr-only button stays for keyboards); the Mine | Household switch sits right under the week strip.
+
 ### 174. Thank-you card redesign – Done 2.2.1 (2026-12-10; UI only; test t113) (user, 2026-12-10)
 - User picked option B from `mockups/thanks.html` (one-tap reactions), **no emoji**: custom drawings from `mockups/thanks-art.html` (B1 sealed note, B2 trophy, C3 hero shield; Filled style) in `js/thanksArt.js`, coloured only from theme variables (`.ta-*` in css/styles.css) so they follow light / dark and the accent.
 - The card says who did which task, for you, and when ("Mickey covered for you" / "Thank <name>", "“<task>” · today, 6:12 AM"); a tap on a tile sends right away; "Add a message" opens the text box; "Not now" replaces Skip / Cancel. "They did this" is gone.

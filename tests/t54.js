@@ -222,7 +222,7 @@ await (async () => {
     await p.click('.app-head .head-actions .chip-btn:has-text("Today")'); await p.waitForTimeout(400);
     const h1 = await p.evaluate(() => ({ aria: document.querySelector('.cal-grab')?.getAttribute('aria-expanded'), head: document.querySelector('.app-head').classList.contains('cal-open')  }));
     assert(h1.aria === 'false' && !h1.head, `H1 header Today chip collapses the calendar (aria-expanded ${h1.aria})`);
-    await p.locator('.cal-grab').click(); await p.waitForTimeout(300);
+    await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(300);
     await p.click('[aria-label="Next month"]'); await p.waitForTimeout(200);
     await p.click('.cal-nav .chip-btn'); await p.waitForTimeout(400);
     const h2 = await p.evaluate(() => ({ aria: document.querySelector('.cal-grab')?.getAttribute('aria-expanded'), head: document.querySelector('.app-head').classList.contains('cal-open') }));

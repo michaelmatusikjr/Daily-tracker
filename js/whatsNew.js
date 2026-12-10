@@ -18,6 +18,14 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.3.0', date: '2026-12-10',
+    items: [
+      { kind: 'feature', title: 'Household notifications list', text: 'Settings › Reminders now lists everyone and every household task or habit you follow. Tap one to change what it tells you or stop following it. One-time tasks that are already done aren’t shown.' },
+      { kind: 'change', title: 'No automatic following', text: 'A new household task is followed only by the person who made it. Other owners are no longer added for you.' },
+      { kind: 'change', title: 'Owner or member in the menu', text: 'The people in your account menu now say Owner or Member. While you’re looking at someone’s day, Completed tasks, Notifications and Settings open theirs.' },
+      { kind: 'look', title: 'Cleaner week strip', text: 'The handle under the week strip on Today is gone (pull the strip down to open the month), and the Mine | Household switch sits right below it.' },
+    ],
+    fixes: [] },
   { version: '2.2.3', date: '2026-12-10',
     items: [
       { kind: 'change', title: 'Updates install themselves', text: 'When a new version is ready, the app switches to it on its own as soon as you aren’t typing or have a form open. No more Reload button.' },

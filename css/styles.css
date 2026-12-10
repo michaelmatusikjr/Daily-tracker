@@ -1690,8 +1690,6 @@ html.kb-open .ob-panel { max-height: var(--vv-h, 100dvh); min-height: 0; }
 .cal-open .week-strip { display: none; }
 .cal-open { max-height: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain; }
 @keyframes calDrop { from { opacity: 0; transform: translateY(-10px) scale(.98); } to { opacity: 1; transform: none; } }
-.cal-grab { display: flex; justify-content: center; align-items: center; width: 100%; height: 22px; margin: 0 0 2px; padding: 0; border: none; background: none; touch-action: none; }
-.cal-grab-bar { width: 38px; height: 5px; border-radius: 3px; background: var(--surface-3); }
 .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: 0 0 var(--s2); }
 .cal-nav-title { flex: 1; text-align: center; font-weight: 720; font-size: 16px; }
 .cal-nav .chip-btn { min-height: 34px; padding: 0 12px; }
@@ -2329,7 +2327,8 @@ body.aw-open { overflow: hidden; }
 .cat-tag .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
 /* Household tab (households stage 4a): the Mine | Household switch and the combined schedule */
-.hh-switch-wrap { margin: var(--s2) 0 var(--s3); }
+.hh-switch-wrap { margin: 0 0 var(--s3); }
+.app-head.today-head:has(+ .hh-switch-wrap) { margin-bottom: var(--s1); } /* the switch sits right under the week strip */
 .hh-switch-wrap .segmented button { flex: 1; min-height: 38px; }
 .hh-who { display: inline-flex; align-items: center; flex: none; }
 .hh-who > * + * { margin-left: -8px; }

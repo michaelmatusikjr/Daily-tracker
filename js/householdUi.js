@@ -17,6 +17,7 @@ import { zoomable } from './assignUi.js';
 import { askPassword, busy as busyBtn, field } from './acctUi.js';
 import { copyText } from './invites.js';
 import { getActiveProfile, PROFILE_COLORS } from './store.js';
+import { isRecurring } from './logic.js';
 import { historyPage, resetHistory } from './householdHistory.js';
 import { sortPeople, saveOrder } from './householdOrder.js';
 import { itemsPage, resetItems } from './householdItems.js';
@@ -450,11 +451,77 @@ export function profileMenuSection(closeMenu) {
         if (!ok) toast(`Couldn’t open ${shown(p)}’s day yet. Sync once and try again.`, { force: true });
       },
     }, avatarEl({ name: shown(p), avatar: pr.avatar }, 44),
-    h('span.profile-text', h('span.profile-name', shown(p)), h('span.device-only-label', 'Household')),
+    h('span.profile-text', h('span.profile-name', shown(p)), h('span.device-only-label.hh-role-label', roleName(p.role))),
     active ? icon('check', { size: 20, cls: 'profile-check' }) : null)));
   }
   if (items.length < 1) return [];
   return [h('h3.menu-heading', 'Household'), h('ul.profile-list.hh-profile-list', { role: 'list' }, items)];
+}
+
+/** The person whose day is open (owners): { aid, name } or null. The account menu's Completed / Notifications / Settings then lead to theirs. */
+export function openPerson() {
+  const open = HH.getOpenProfile();
+  return open ? { aid: open.aid, name: open.person || 'Someone' } : null;
+}
+
+// ---------- Settings › Reminders: what household notifications you follow ----------
+/**
+ * Everything you follow in the household: whole people (their habits / tasks), single tasks or habits of a person, and household
+ * items (followed in their details, or left in "Followed by" when they were made). A one-time task that is already done isn't
+ * listed. A tap changes it: a person opens their page (Follow habits / Follow tasks), a household item its details card, a
+ * person's single item a small sheet. null without a household with Follow.
+ */
+export function followsGroup() {
+  if (!S.hasAccount() || !W.available()) return null;
+  const box = h('div.hh-follows', { id: 'hh-follows' }, h('p.set-desc.pad', 'Loading…'));
+  fillFollows(box).catch(() => box.replaceChildren(h('p.set-desc.pad', 'Couldn’t load this list. Try again later.')));
+  return h('section.set-group', { id: 'set-hh-follows' }, h('h2.set-title', 'Household notifications'), h('div.card.set-card', box));
+}
+const followRow = (label, desc, onclick, attrs = {}) => h('button.set-cat.hh-follow-item', { type: 'button', onclick, ...attrs },
+  h('span.set-text', h('span.set-label', label), h('span.set-desc', desc)), icon('chevronRight', { size: 18 }));
+async function fillFollows(box) {
+  const st = HH.status();
+  const nameOf = (aid, fallback) => { const p = st.people.find((x) => x.accountId === aid); return p ? shown(p) : fallback || 'Someone'; };
+  const rows = [];
+  // Whole people.
+  for (const w of W.watchList().filter((x) => x.scope === 'person')) {
+    const by = W.personBy(w), name = nameOf(w.aid, w.person);
+    for (const what of ['habit', 'task']) {
+      if (!by[what]) continue;
+      rows.push(followRow(`${name}’s ${what === 'habit' ? 'habits' : 'tasks'}`, `Everything · ${W.kindsLabel(by[what])}`, () => ctx.go('settings/household/' + encodeURIComponent(w.aid)), { dataset: { follow: `person:${w.aid}:${what}` } }));
+    }
+  }
+  // Single tasks / habits of a person.
+  const items = W.watchList().filter((x) => x.scope === 'item' && x.src?.t === 'p');
+  const profs = items.length ? await HH.tabProfiles().catch(() => []) : [];
+  for (const w of items) {
+    const pr = profs.find((p) => p.aid === w.src.aid && p.pid === w.src.pid);
+    const list = w.src.kind === 'habit' ? pr?.data?.habits : pr?.data?.tasks;
+    const it = list ? list.find((x) => x.id === w.src.itemId) : null;
+    if (pr && !it) continue; // deleted
+    if (it && w.src.kind === 'task' && !isRecurring(it) && it.done) continue; // a one-time task that's done
+    const title = (it ? it.title || it.name : w.title) || 'A task';
+    const name = nameOf(w.src.aid, w.person);
+    rows.push(followRow(title, `${name}’s ${w.src.kind === 'habit' ? 'habit' : 'task'} · ${W.kindsLabel(w.kinds)}`, () => personItemSheet(w, title), { dataset: { follow: `item:${w.ref}` } }));
+  }
+  // Household tasks and habits.
+  const m = F.model();
+  for (const id of m ? m.items.keys() : []) {
+    const e = F.itemById(id);
+    if (!e || !F.following(e, m)) continue;
+    if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue; // a one-time task that's done
+    const kinds = e.mode === 'everyone' ? ['done'] : F.followPref(id)?.kinds;
+    const who = e.mode === 'only' && e.who[0] ? `${nameOf(e.who[0])}’s` : 'Household';
+    rows.push(followRow((e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled', `${who} ${e.kind === 'habit' ? 'habit' : 'task'} · ${W.kindsLabel(kinds)}`,
+      () => ctx.openDeepLink?.(W.familyItemLink(id, 'today')), { dataset: { follow: `family:${id}` } }));
+  }
+  box.replaceChildren(...(rows.length ? rows : [h('p.set-desc.pad.hh-follows-empty', 'You don’t follow anyone or any household task. Follow a person from Settings › Household, or a task or habit from its details.')]));
+}
+function personItemSheet(w, title) {
+  const sheet = openSheet({ title, content: [h('p.muted.small', `You’re told when it’s ${W.kindsLabel(w.kinds).toLowerCase()}.`),
+    h('div.sheet-actions',
+      h('button.btn.secondary', { type: 'button', id: 'hh-follow-item-change', onclick: () => { sheet.close(); openWatchKindsSheet({ title, current: w.kinds, okLabel: 'Save', intro: 'What should following tell you?', onPick: (k) => { W.setKinds({ ref: w.ref }, k); ctx.rerender?.(); } }); } }, 'Change…'),
+      h('button.btn.danger-ghost', { type: 'button', id: 'hh-follow-item-stop', onclick: () => { sheet.close(); W.unwatchItem(w.ref); toast('No longer following it.', { force: true }); ctx.rerender?.(); } }, 'Stop following'))] });
 }
 
 // ---------- the header strip while another person's profile is open ----------

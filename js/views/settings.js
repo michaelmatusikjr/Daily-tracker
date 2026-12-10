@@ -24,7 +24,7 @@ import { inviteRow } from '../invites.js';
 import { infoBtn } from '../info.js';
 import { colorSwatch } from '../colorPick.js';
 import { avatarEl } from '../profiles.js';
-import { householdPage, householdCat } from '../householdUi.js';
+import { householdPage, householdCat, followsGroup } from '../householdUi.js';
 import { openUpcomingReminders, upcomingReminders } from '../upcomingReminders.js';
 import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
@@ -418,7 +418,7 @@ function secReminders() {
       type: 'button', onclick: async () => { const ok = await showNotification('Daily Tracker', 'Notifications are working 👍', 'test'); if (!ok) toast('Could not show a notification'); },
     }, icon('bell', { size: 16 }), 'Send test')) : null,
     ...pushRows(),
-    reminderHowItWorks())];
+    reminderHowItWorks()), followsGroup()];
 }
 
 /** "Get set up" (moved here from Account): closed-app reminders aren't on for this signed-in device yet. */

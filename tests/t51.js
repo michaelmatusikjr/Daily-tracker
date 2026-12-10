@@ -172,12 +172,12 @@ await (async () => {
   assert((await selected(p)) === '25' && (await p.locator('.ws-num').allInnerTexts()).join(',') === '23,24,25,26,27,28,29', 'D3 after scrolling the strip shows what it showed before');
   await p.evaluate(() => window.scrollTo(0, 0));
   // grab handle (keyboard / mouse users)
-  await p.locator('.cal-grab').click(); await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(200);
   assert((await p.locator('.app-head.cal-open').count()) === 1 && (await p.locator('.cal-grab').getAttribute('aria-expanded')) === 'true', 'E1 the handle opens it');
-  await p.locator('.cal-grab').click(); await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(200);
   assert((await p.locator('.app-head.cal-open').count()) === 0, 'E2 and closes it');
   // wheel / finger drag on the content also collapses
-  await p.locator('.cal-grab').click(); await p.waitForTimeout(500);
+  await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(500);
   await p.mouse.move(100, 500); await p.mouse.wheel(0, 120); await p.waitForTimeout(300);
   assert((await p.locator('.app-head.cal-open').count()) === 0, 'E3 wheel scroll collapses it');
   // ---- old links ----
@@ -203,7 +203,7 @@ await (async () => {
   assert(r.gridL >= 0 && r.gridR <= r.w && r.headB < r.h, `H1 calendar fits the phone: grid ${r.gridL}..${r.gridR} of ${r.w}, header bottom ${r.headB} of ${r.h}`);
   assert((await overflow()) <= 0, 'H2 no sideways scrolling with the calendar open');
   if (SHOTS) await p.screenshot({ path: SHOTS + '/today-calendar-open.png' });
-  await p.locator('.cal-grab').click(); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(300);
   await swipe(p, '.task[data-id="t2"] .task-main', 110, { end: false });
   const b = await p.evaluate(() => { const l = document.querySelector('.swipe-under .sw-shaft').getBoundingClientRect(); const li = document.querySelector('.task[data-id="t2"]').getBoundingClientRect(); return { l: Math.round(l.left), r: Math.round(l.right), liL: Math.round(li.left), w: innerWidth }; });
   assert(b.l >= 0 && b.r <= b.w && (await overflow()) <= 0, `I1 mid-swipe the action wells sit inside the screen (${b.l}..${b.r}, row starts at ${b.liL})`);

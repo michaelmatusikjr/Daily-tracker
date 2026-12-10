@@ -153,10 +153,12 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
 
   // ===== #3 Followed by (the task form) =====
   const fol = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .followers-field input[type=checkbox]')].map((i) => ({ aid: i.dataset.aid, on: i.checked })));
-  assert(fol.length === 2 && fol.every((f) => f.on) && fol.some((f) => f.aid === oid) && fol.some((f) => f.aid === pid_) && !fol.some((f) => f.aid === mid), 'C1 "Followed by" lists the owners (not the member), all checked by default: ' + JSON.stringify(fol));
+  assert(fol.length === 2 && fol.find((f) => f.aid === oid)?.on && fol.some((f) => f.aid === pid_ && !f.on) && !fol.some((f) => f.aid === mid), 'C1 "Followed by" lists the owners (not the member); only the creator is checked by default (nobody follows another person\'s task automatically): ' + JSON.stringify(fol));
   await O.p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill('Walk dogs');
   await O.p.locator('.sheet-root.open #task-time').fill('23:58');
-  await O.p.click(`.sheet-root.open .followers-field input[data-aid="${oid}"]`); // the creator doesn't follow it
+  await O.p.locator(`.sheet-root.open .followers-field input[data-aid="${oid}"]`).setChecked(false); // the creator doesn't follow it
+  await O.p.locator(`.sheet-root.open .followers-field input[data-aid="${pid_}"]`).setChecked(true); // and picks the other owner on purpose
+  assert(JSON.stringify(await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .followers-field input:checked')].map((i) => i.dataset.aid))) === JSON.stringify([pid_]), 'C1a only the other owner is checked now');
   await O.p.locator('.sheet-root.open button', { hasText: /^Add task$/ }).click(); await O.p.waitForTimeout(600);
   await syncAll(O.p, M.p, P.p, O.p);
   const dogs = await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Walk dogs'); return x ? { id: x.id, mode: x.mode, who: x.who, followers: x.followers } : null;`);
@@ -185,6 +187,20 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   let pw = await H(O.p, `return W.personWatch('${mid}');`);
   assert(pw && JSON.stringify(pw.by) === JSON.stringify({ habit: ['done'], task: null }), 'D2 Follow habits with Done only: ' + JSON.stringify(pw && pw.by));
   assert(/Done/.test(await text(O.p, '.hh-follow-row[data-what="habit"]')) && /Off/.test(await text(O.p, '.hh-follow-row[data-what="task"]')), 'D3 the rows say what they follow (Done / Off)');
+  // Settings › Reminders › Household notifications: every follow, a tap leads to where it's changed.
+  await go(O.p, '#settings/reminders'); await O.p.waitForSelector('#hh-follows [data-follow]');
+  const follows = await O.p.locator('#hh-follows [data-follow]').evaluateAll((els) => els.map((e) => e.dataset.follow));
+  assert(follows.includes(`person:${mid}:habit`) && !follows.includes(`person:${mid}:task`), 'D3a Household notifications lists following M\'s habits (not tasks): ' + follows.join('|'));
+  assert(follows.includes(`family:${dogs.id}`) && /Done/.test(await text(O.p, `[data-follow="family:${dogs.id}"]`)), 'D3b Walk dogs (O followed it in its details, Done) is listed: ' + follows.join('|'));
+  assert(/Done/.test(await text(O.p, `[data-follow="person:${mid}:habit"]`)), 'D3c the row says what it tells you');
+  await O.p.click(`[data-follow="person:${mid}:habit"]`); await O.p.waitForSelector('#hh-follow-habit');
+  assert(decodeURIComponent(await O.p.evaluate(() => location.hash)) === '#settings/household/' + mid, 'D3d tapping it opens M\'s page');
+  await go(P.p, '#settings/reminders'); await P.p.waitForSelector('#hh-follows .hh-follow-item, #hh-follows .hh-follows-empty', { timeout: 10000 }).catch(() => {});
+  assert(await P.p.locator(`[data-follow="family:${dogs.id}"]`).count() === 0 && await P.p.locator('#hh-follows .hh-follows-empty').count() === 1, 'D3e P unfollowed it: not listed, the list says so');
+  await go(O.p, '#settings/reminders'); await O.p.waitForSelector(`[data-follow="family:${dogs.id}"]`);
+  await O.p.click(`[data-follow="family:${dogs.id}"]`); await O.p.waitForSelector('#fd-follow-switch');
+  assert((await O.p.getAttribute('#fd-follow-switch', 'aria-checked')) === 'true', 'D3f tapping a household task opens its details, where Follow is changed');
+  await closeSheets(O.p);
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = \'person\'').bind(oid).first()).n === 1, 15000), 'D4 a person entry for the habits reached the server (opaque tag)');
   const b0 = pushed.length;
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m3', '${TODAY}');`);
@@ -336,6 +352,14 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const mOwn = (await M.p.locator('.family-row .task-title').allInnerTexts()).sort();
   assert(JSON.stringify(viewTitles.slice().sort()) === JSON.stringify(mOwn) && mOwn.length >= 3 && viewTitles.includes('Water garden'), 'H6 O viewing M\'s Today sees the household items assigned to M, exactly as M sees them: ' + viewTitles.join('|'));
   assert(!viewTitles.includes('Owner chore'), 'H7 and not O\'s own items');
+  // The account menu while M's day is open: role labels, and Completed / Notifications / Settings are M's.
+  await O.p.click('.avatar-btn'); await O.p.waitForSelector('.hh-prof');
+  assert(/Member/.test(await text(O.p, `.hh-prof[data-aid="${mid}"] .hh-role-label`)) && /Owner/.test(await text(O.p, `.hh-prof[data-aid="${pid_}"] .hh-role-label`)), 'H7a the household rows say Owner / Member, not "Household"');
+  const menu = await O.p.locator('.sheet .menu-items .menu-item').allInnerTexts();
+  assert(menu.some((t) => /’s completed tasks/.test(t)) && menu.some((t) => /’s notifications/.test(t)) && menu.some((t) => /’s settings/.test(t)), 'H7b the menu items name M: ' + menu.join('|'));
+  await O.p.locator('.sheet .menu-items .menu-item', { hasText: /’s settings/ }).click(); await O.p.waitForSelector('.hh-person-head');
+  assert(decodeURIComponent(await O.p.evaluate(() => location.hash)) === '#settings/household/' + mid, 'H7c Settings opens M\'s household page');
+  await go(O.p, '#today');
   // Tick on their behalf: an Only item, and an Everyone item.
   await O.p.evaluate(() => { for (const b of document.querySelectorAll('.family-row')) if (/Walk dogs/.test(b.textContent)) b.querySelector('.habit-check').click(); });
   await O.p.waitForTimeout(800);

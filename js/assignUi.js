@@ -197,7 +197,7 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
 }
 
 /**
- * "Followed by" (#169; tasks): the owners who are told when the household task is done or past due, all checked by default. `initial` =
+ * "Followed by" (#169; tasks): the owners who are told when the household task is done or past due; only you are checked by default. `initial` =
  * the followers of the task being edited; `mine` = it is an existing household task (one made before this list existed has none, so
  * nothing changes unless the person edits the list). Returns { el, value() } with value() = [aid…] (the checked owners), or
  * undefined when an older task's list wasn't touched.
@@ -208,7 +208,7 @@ export function followersField({ initial = null, mine = false } = {}) {
   const owners = [...m.owners].map((a) => m.people.get(a)).filter(Boolean).sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
   if (!owners.length) return null;
   const legacy = !Array.isArray(initial) && mine;
-  const chosen = new Set(Array.isArray(initial) ? initial : legacy ? [] : owners.map((p) => p.aid));
+  const chosen = new Set(Array.isArray(initial) ? initial : legacy ? [] : owners.filter((p) => p.me).map((p) => p.aid)); // only you by default: nobody follows another person's new task automatically
   let touched = false;
   const list = h('div.assign-list.followers-list', { role: 'group', 'aria-label': 'Followed by' });
   for (const p of owners) {

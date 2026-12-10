@@ -186,7 +186,8 @@ export function renderToday() {
 
   // ---- Pull-down month calendar (v1.18): the strip opens into the full month; scrolling or tapping a day closes it ----
   const calPanel = h('div.cal-panel', { id: 'cal-panel' });
-  const grab = h('button.cal-grab', { type: 'button', 'aria-controls': 'cal-panel', onclick: () => setCal(!ctx.ui.calOpen) }, h('span.cal-grab-bar'));
+  // No visible handle (user, 2026-12-10): pull down on the strip; this button stays for keyboards and screen readers only.
+  const grab = h('button.cal-grab.sr-only', { type: 'button', 'aria-controls': 'cal-panel', onclick: () => setCal(!ctx.ui.calOpen) });
   const fillCal = () => {
     const m = ctx.ui.calMonth || monthStart(k);
     const shift = (n) => { ctx.ui.calMonth = addMonths(m, n); fillCal(); };
@@ -213,7 +214,7 @@ export function renderToday() {
   };
   // Closing that re-renders the page (a picked day, the Today chips): the new header animates from the old height.
   const closeAndGo = (d) => { ctx.ui.calAnimFrom = head.offsetHeight; ctx.ui.calOpen = false; ctx.setDate(d); };
-  // Pull down on the strip (or its handle) to open; pull up on the calendar to close.
+  // Pull down on the strip to open; pull up on the calendar to close.
   const pull = (el, onPull) => {
     let y0 = null, x0 = 0;
     el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; } else y0 = null; }, { passive: true });
@@ -224,7 +225,6 @@ export function renderToday() {
     }, { passive: true });
   };
   pull(strip, (down) => { if (down) setCal(true); });
-  pull(grab, (down) => { if (down) setCal(true); });
   pull(calPanel, (down) => { if (!down) setCal(false); });
   const head = appHeader({
     cls: 'today-head', onAvatar: () => markTipSeen(),
