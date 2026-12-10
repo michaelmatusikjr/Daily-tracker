@@ -1,7 +1,14 @@
 // What's new (backlog #76; text only since 2.2.2, banner since 2.2.3): after an update a banner shows once; tap = the unseen releases as text, swipe/× = dismiss; Settings lists all.
 const { chromium, assert, base, habit, open, finish } = require('./h118.js');
 const KEY = 'dailyTracker:whatsNewSeen';
-const V = '2.3.0';
+// Versions come from the code, so a release needs no edit here: V = the current release, V1/V2 the two before it.
+const fs = require('fs');
+const SRC = fs.readFileSync(__dirname + '/../js/whatsNew.js', 'utf8');
+const RELS = [...SRC.slice(SRC.indexOf('export const RELEASES')).matchAll(/^  \{ version: '([^']+)'(.*)$/gm)].map((m) => ({ v: m[1], label: (/label: '([^']+)'/.exec(m[2]) || [])[1] }));
+const VERS = RELS.map((r) => r.v);
+const V = /APP_VERSION = '([^']+)'/.exec(fs.readFileSync(__dirname + '/../js/store.js', 'utf8'))[1];
+const [V1, V2] = VERS.slice(1, 3);
+if (VERS[0] !== V) throw new Error(`the newest release in whatsNew.js (${VERS[0]}) is not APP_VERSION (${V})`);
 const seed = () => base({ habits: [habit('h1', 'Floss')] });
 // Open with the test flag set (automation otherwise suppresses the automatic notes) and real timers.
 async function openWith(browser, data, { preset } = {}) {
@@ -17,7 +24,7 @@ async function swipe(p, dx, dy) { const b = await p.locator('.wn-toast').boundin
   const browser = await chromium.launch();
 
   // Update with no version recorded: only the current release; one release back: only that one, as text.
-  for (const [pre, expect] of [[null, [V]], ['2.2.3', [V]], ['2.2.2', [V, '2.2.3']]]) {
+  for (const [pre, expect] of [[null, [V]], [V1, [V]], [V2, [V, V1]]]) {
     const { ctx, p } = await openWith(browser, seed(), { preset: pre });
     const before = await p.evaluate(() => localStorage.getItem('dailyTracker:data:p'));
     assert(await banner(p) === 1 && await upd(p) === 0 && new RegExp('Updated to ' + V.replace(/\./g, '\\.')).test(await p.textContent('.wn-toast')), `A0 updating shows the banner, no sheet (seen=${pre})`);
@@ -58,7 +65,7 @@ async function swipe(p, dx, dy) { const b = await p.locator('.wn-toast').boundin
   }
   // A short drag springs back.
   {
-    const { ctx, p } = await openWith(browser, seed(), { preset: '2.2.3' });
+    const { ctx, p } = await openWith(browser, seed(), { preset: V1 });
     await swipe(p, 15, 0);
     assert(await banner(p) === 1 && await upd(p) === 0, 'C4 a small drag neither dismisses nor opens');
     await ctx.close();
@@ -66,7 +73,7 @@ async function swipe(p, dx, dy) { const b = await p.locator('.wn-toast').boundin
 
   // All updates (from the update sheet) and Settings › What's new.
   {
-    const { ctx, p } = await openWith(browser, seed(), { preset: '2.2.3' });
+    const { ctx, p } = await openWith(browser, seed(), { preset: V1 });
     await p.click('.wn-toast-open'); await p.waitForTimeout(600);
     await p.click('#wn-all'); await p.waitForTimeout(800);
     assert(await upd(p) === 0 && await p.locator('.wn-sheet .wn-rel-title').count() > 40, 'D1 All updates opens the full list');
@@ -74,8 +81,8 @@ async function swipe(p, dx, dy) { const b = await p.locator('.wn-toast').boundin
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
     const titles = await p.locator('.wn-rel-title').allTextContents();
-    const expectTitles = ['Version 2.3.0', 'Version 2.2.3', 'Version 2.2.2', 'Version 2.2.1', 'Version 2.2.0', 'Version 2.1.0', 'Version 2.0.0', 'Version 1.49.0', 'Version 1.48.0', 'Version 1.47.0', 'Version 1.46.0', 'Version 1.45.0', 'Version 1.44.0', 'Version 1.43.0', 'Version 1.42.0', 'Version 1.41.0', 'Version 1.40.0', 'Version 1.39.1', 'Version 1.39.0', 'Version 1.38.2', 'Version 1.38.1', 'Version 1.38.0', 'Version 1.37.0', 'Version 1.36.0', 'Version 1.35.0', 'Version 1.34.0', 'Version 1.33.1', 'Version 1.33.0', 'Version 1.32.0', 'Version 1.31.1', 'Version 1.31.0', 'Version 1.30.0', 'Version 1.29.0', 'Version 1.28.2', 'Version 1.28.1', 'Version 1.27.0', 'Version 1.26.0', 'Version 1.25.4', 'Version 1.25.3', 'Version 1.25.2', 'Version 1.25.1', 'Version 1.25.0', 'Version 1.24.0', 'Version 1.23.1', 'Version 1.23.0', 'Version 1.22.0', 'Version 1.21.0', 'Version 1.20.0', 'Initial release'];
-    assert(titles.length === 49 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
+    const expectTitles = RELS.map((r) => r.label || 'Version ' + r.v);
+    assert(titles.length === VERS.length && titles.length > 40 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
     assert((await p.textContent('.wn-notes')).includes('Press and hold') && (await p.textContent('.wn-notes')).includes('Dec 1') && (await p.textContent('.wn-notes')).includes('Sleep tracking'), 'D3 notes text and short date');
     assert(await p.locator('button:has-text("Replay tour")').count() === 0, 'D4 no Replay tour');
     assert(await p.evaluate(() => JSON.stringify(Object.keys(JSON.parse(localStorage.getItem('dailyTracker:data:p'))).includes('whatsNewSeen'))) === 'false', 'D5 not in profile data');
