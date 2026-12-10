@@ -714,7 +714,7 @@ async function rebuildFam() {
         const [, id, date, aid] = m;
         if (aid ? !(author === aid || owners.has(author)) || !members.has(aid) : !members.has(author)) continue;
         const e = doneOf(id, date);
-        if (aid) e.per[aid] = { n: v.n, at: v.at, author }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null };
+        if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null };
         sig.push(`d${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = PERSON_RE.exec(k))) {
         if (v === null || author !== m[1]) continue;
@@ -727,7 +727,7 @@ async function rebuildFam() {
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
-        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target }; // `target`: whose account holds the record (the person who did it)
+        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target, by: typeof v.by === 'string' ? v.by : null }; // `target`: whose account holds the record (the person who did it)
         sig.push(`n${k}${t}${author}`);
       }
     }
