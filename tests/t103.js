@@ -188,8 +188,16 @@ let MID = null;
 
   // ===== M checks it off → O's push, read by the real service worker =====
   const b0 = pushed.length;
+  // 2.4.1 upload first: while M's check-off can't reach the server, O gets no push; it goes out once the sync has carried it.
+  await M.p.route('**/api/sync/push', (r) => r.abort());
+  const tTick = Date.now();
   await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m3', '${TODAY}');`);
+  await sleep(4000);
+  assert(to(oid, b0).length === 0, 'D0 (2.4.1) no done push while the check-off hasn\'t uploaded');
+  await M.p.unroute('**/api/sync/push');
+  await syncNow(M.p);
   assert(await waitFor(async () => to(oid, b0).length === 1, 15000), 'D1 O\'s device got ONE push when M checked the item off');
+  assert((await db.prepare('SELECT COUNT(*) n FROM records WHERE account_id = ?1 AND t >= ?2').bind(mid, tTick).first()).n >= 1, 'D1b (2.4.1) the check-off was on the server before the push went out');
   assert(to(mid, b0).length === 0 && to(pid_, b0).length === 0, 'D2 not the sender, not a bystander');
   const p1 = to(oid, b0)[0].payload;
   assert(p1.hh && p1.hh.kr === mid && p1.hh.e === 0 && typeof p1.hh.enc === 'string' && p1.url === './#today' && !JSON.stringify(p1).includes('Sweep'), 'D3 the payload carries only ciphertext: ' + JSON.stringify(p1).slice(0, 120));

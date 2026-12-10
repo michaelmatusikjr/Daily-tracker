@@ -564,14 +564,22 @@ async function postOne(keyring, ref, pkind, d, id) {
 }
 async function deliver(d) {
   try { await post(d); } catch (e) {
-    if (e?.status === 0) writeOut([...readOut(), { ...d, at: Date.now() }]); // offline: later, within a day
+    if (e?.status === 0) writeOut([...readOut(), d]); // offline: later (it keeps its time), within a day
     // anything else (an old server, keys moved, rate limit): a notification is time-bound, not retried
   }
 }
-/** Retry completions that couldn't be sent offline (only the last day's). */
-export async function flushOutbox() {
-  const list = readOut().filter((d) => Date.now() - d.at < 86400000);
-  writeOut([]);
+// Upload first (2.4.1): a completion is told only after the sync cycle that carries the check-off has finished, so a
+// watcher never opens the app to an item that isn't done yet (iOS freezes a closed app before a slow upload ends; the
+// notification then goes out with the data, the next time this device syncs). The check-off itself syncs at once.
+function queueDone(d) {
+  writeOut([...readOut(), { ...d, at: Date.now() }]);
+  setTimeout(() => S.scheduleSync(0), 0); // after the store's own (debounced) request
+}
+/** Send the completions edited before `before` (the start of a complete sync cycle); later ones wait for the next. Only the last day's. */
+export async function flushOutbox(before = 0) {
+  const all = readOut().filter((d) => Date.now() - d.at < 86400000);
+  const list = all.filter((d) => d.at < before);
+  writeOut(all.filter((d) => d.at >= before)); // taken out before sending: a second flush never sends one twice
   for (const d of list) await deliver(d);
 }
 // ---------- notification tap targets (#156, #157) ----------
@@ -597,7 +605,7 @@ export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, n
   // `by`: an owner ticked it for `name` (F9): "<owner> checked off <task> for <person>".
   const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: by && name ? `${by} checked off ${title || 'it'} for ${name}`.slice(0, 240) : name ? `Completed by ${name}` : 'Completed' }; // iOS shows ~30 characters of the title (#170)
   if (url) text.url = url;
-  deliver({ keyring, ref, person: !!person, pkind: person || also ? (kind === 'habit' ? 'habit' : 'task') : null, also: also || null, alsoRef: alsoRef || null, date: todayKey(), text });
+  queueDone({ keyring, ref, person: !!person, pkind: person || also ? (kind === 'habit' ? 'habit' : 'task') : null, also: also || null, alsoRef: alsoRef || null, date: todayKey(), text });
 }
 
 // Own check-offs (and an owner's while another person's day is open) are seen as changes of the open profile's state.
@@ -832,7 +840,6 @@ export function initWatch() {
       if (!available()) return;
       linkDevice().catch(() => {});
       scheduleSync(2500);
-      flushOutbox().catch(() => {});
     });
   };
   let tickTimer = null;
@@ -841,7 +848,8 @@ export function initWatch() {
   HH.onFamilyChange(() => { try { migrateItemWatches(); } catch { /* ignore */ } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { publishKeys().catch(() => {}); checkUnreadable().catch(() => {}); } });
   window.addEventListener('focus', () => { publishKeys().catch(() => {}); });
-  window.addEventListener('online', () => { flushOutbox().catch(() => {}); scheduleSync(1000); });
+  window.addEventListener('online', () => { scheduleSync(1000); }); // the account sync runs too; its hook below sends the completions
+  S.onSyncCycle((r) => { if (r?.ok && r.startedAt) flushOutbox(r.startedAt).catch(() => {}); });
   setTimeout(tick, 1500);
 }
 // Tests and tools.

@@ -18,6 +18,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.4.1', date: '2026-12-10',
+    items: [
+      { kind: 'change', title: 'Done notifications wait for the sync', text: 'When someone checks off an item you follow, the notification is sent only after their check-off has synced, so it’s already done when you open the app. If they close the app too quickly, the notification comes the next time they open it.' },
+    ],
+    fixes: ['A check-off now starts syncing right away instead of after a short pause.'] },
   { version: '2.4.0', date: '2026-12-10',
     items: [
       { kind: 'look', title: 'A new Reminders page', text: 'Settings › Reminders starts with the notifications switch. My Reminders lists your habits, repeating tasks and upcoming one-time tasks, each with its time and an on/off switch. Below it, tap a household member or a household task or habit to choose Off, Done, Late or Both right there.' },

@@ -51,6 +51,9 @@ Not started; low priority while the user is the only person in the household. Sh
 
 ## Done
 
+### 177. Done notification before the data – Done 2.4.1 (2026-12-10; test t103 D0/D1b) (user, 2026-12-10)
+A member ticked a task and closed the app at once: the done push went out, the tick didn't upload until the app was opened again (iOS freezes a closed PWA). User chose "Upload first": a tick asks for a sync at once; done notifications wait in the outbox (`js/watch.js` queueDone) and are sent only after a complete sync cycle that started after the tick (`onSyncCycle` passes `{ ok, startedAt }`). Rejected: a keepalive last-second save; the tick inside the notification.
+
 ### 176. Follow defaults, task form, noon notice, Reminders page – Done 2.4.0 (2026-12-10; tests t116, t109, t30, t17) (user, 2026-12-10)
 - Follows: "Followed by" on household tasks **and habits** has every owner checked by default; items without a follower list count as followed by every owner (`F.following`). Owners never auto-follow members' personal items. Members get a household item's notices only when assigned. Everyone-mode items send per-person past due ("<task> has not been completed by <name>"); X-times-a-week habits can have past due (weekly rule on the week's last day).
 - Task form: no Duration (kept on save); "Time"; reminder select only after a time is entered ("At the time" = 0); no default anytime reminder (the old 6 AM default is gone).

@@ -569,12 +569,14 @@ function checkAlive(my, token) {
   if (my !== epoch || s.token !== token || s.signingOut) throw new Aborted();
 }
 
-// Called after each sync cycle that reached the server (the device-approval check uses it).
+// Called after each sync cycle that reached the server (the device-approval check uses it); a complete one passes
+// { ok: true, startedAt }: everything edited on this device before startedAt is on the server now.
 const cycleHooks = new Set();
 export function onSyncCycle(fn) { cycleHooks.add(fn); return () => cycleHooks.delete(fn); }
 
 async function cycle() {
   const my = epoch;
+  const startedAt = Date.now(); // hooks: every local edit made before this was part of the cycle (js/watch.js sends done notifications only then)
   let s = readState();
   if (!s.token || s.signingOut) return false;
   const token = s.token;
@@ -603,7 +605,7 @@ async function cycle() {
     attempt = 0; clearTimeout(retryTimer); lastError = null;
     patchState({ lastOk: Date.now(), error: null, offline: false, offset: clockOffset, syncPause: null });
     progress = null; changed();
-    cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+    cycleHooks.forEach((fn) => { try { fn({ ok: true, startedAt }); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
     retryPendingDisplayName().catch(() => {});
     // One after another (each may write the keys record); none waits for the others to start and none blocks the cycle.
