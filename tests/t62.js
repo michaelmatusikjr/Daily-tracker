@@ -3,6 +3,9 @@
 // Phone size. SHOTS=<dir> saves screenshots.
 const { chromium, assert, task, habit, base, open, stored, go, hold, finish, errs, URL } = require('./h118.js');
 const fs = require('fs');
+// The current version, read from the code (no edit needed here on a release).
+const APP_V = /APP_VERSION = '([^']+)'/.exec(fs.readFileSync(__dirname + '/../js/store.js', 'utf8'))[1];
+const reV = (v) => new RegExp(v.replace(/\./g, '\\.'));
 const SHOTS = process.env.SHOTS || '';
 const shot = (p, name) => (SHOTS ? p.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
 const seed = () => base({ tasks: [task('t1', 'Write report')], habits: [habit('h1', 'Floss', { emoji: '🦷' }), habit('hc', 'Water', { goal: { type: 'count', target: 8, unit: 'glasses' } })] });
@@ -18,7 +21,7 @@ const count = (p, sel) => p.locator(sel).count();
     const cats = await p.$$eval('.set-home .set-cat', (e) => e.map((x) => x.dataset.cat));
     assert(cats.join() === 'general,today,reminders,workouts,journal,data,advanced', 'A1 Settings home lists the categories (Account & sync only behind the avatar card): ' + cats.join());
     assert(await count(p, '#set-home-account') === 1 && /Mick/.test(await p.textContent('#set-home-account')), 'A2 account card at the top shows the profile');
-    assert(await count(p, '.set-home .set-group') === 0 && /Daily Tracker 2\.2\.3/.test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
+    assert(await count(p, '.set-home .set-group') === 0 && new RegExp('Daily Tracker ' + APP_V.replace(/\./g, '\\.')).test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
     assert((await p.textContent('.page-title')) === 'Settings' && /Back to Today/.test(await p.getAttribute('.head-back', 'aria-label')), 'A4 home title and back to Today');
     await shot(p, 'r4-settings-home');
     await p.click('#set-home-account'); await p.waitForTimeout(500);
@@ -76,7 +79,7 @@ const count = (p, sel) => p.locator(sel).count();
     await ctx.close();
     assert(!fs.existsSync(__dirname + '/../js/householdConfig.js') && !/Tooz|budget/i.test(fs.existsSync(__dirname + '/../js/household.js') ? fs.readFileSync(__dirname + '/../js/household.js', 'utf8') : ''), 'E6 the ToozBudgeting household files are gone (js/household.js is the #149 households module now)');
     const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-    assert(!/householdConfig|tooz/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /secUpdate\.js/.test(sw) && /deviceLink\.js/.test(sw) && /acctUi\.js/.test(sw) && /2\.2\.3/.test(sw) && /thanksArt\.js/.test(sw) && /freshGate\.js/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js, freshGate.js, thanksArt.js too), version 2.2.1, acctUi.js, secUpdate.js, deviceLink.js');
+    assert(!/householdConfig|tooz/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /secUpdate\.js/.test(sw) && /deviceLink\.js/.test(sw) && /acctUi\.js/.test(sw) && reV(`VERSION = '${APP_V}'`).test(sw) && /thanksArt\.js/.test(sw) && /freshGate\.js/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js, freshGate.js, thanksArt.js too), version = APP_VERSION, acctUi.js, secUpdate.js, deviceLink.js');
   }
   {
     // nudge: browser automation skips it unless dailyTracker:nudgeTest is set
