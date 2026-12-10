@@ -210,7 +210,7 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
   await O.p.locator('#ext-strip').waitFor({ timeout: 8000 });
   await O.p.waitForTimeout(500);
   const stripTxt = await text(O.p, '#ext-strip');
-  assert(/^\S[^@()]*’s day\s*Back to mine$/.test(stripTxt) && !/[@()]/.test(stripTxt), 'A4b (#172.16) the strip shows only the display name, no username or parentheses: ' + stripTxt);
+  assert(/^\S[^@()]*’s account\s*Back to mine$/.test(stripTxt) && !/[@()]/.test(stripTxt), 'A4b (#172.16) the strip shows only the display name, no username or parentheses: ' + stripTxt);
   await O.p.click('.avatar-btn');
   await O.p.waitForSelector('.sheet-root.open .hh-profile-list', { timeout: 8000 });
   assert(await O.p.locator(own + ' .profile-check').count() === 0 && await O.p.locator(`.sheet-root.open .hh-prof[data-aid="${mid}"] .profile-check`).count() === 1, 'A5 with Max\'s day open the check moves to Max and leaves the account row');

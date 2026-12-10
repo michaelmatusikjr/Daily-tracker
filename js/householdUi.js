@@ -568,7 +568,7 @@ export function externalStrip() {
   if (!open) return null;
   const person = open.person || 'Someone';
   return h('div.ext-strip', { role: 'status', id: 'ext-strip' }, // #171.1: a slim pill; the explanation text is gone
-    h('span.ext-strip-text', h('strong', `${person}’s day`)),
+    h('span.ext-strip-text', h('strong', `${person}’s account`)),
     h('button.btn.secondary.small', { type: 'button', id: 'ext-close', onclick: () => HH.closeProfile() }, 'Back to mine'));
 }
 /** The profile (name + avatar) shown on the avatar button: the other person's while theirs is open. */

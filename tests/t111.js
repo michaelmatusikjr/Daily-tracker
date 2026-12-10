@@ -152,7 +152,7 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   await O.p.locator(`.hh-prof[data-aid="${mid}"]`).click();
   await O.p.locator('#ext-strip').waitFor({ timeout: 8000 });
   const strip = await text(O.p, '#ext-strip');
-  assert(/^Max.*’s day\s*Back to mine$/.test(strip) && !/You can edit/.test(strip), 'P3 slim pill: "<person>’s day" and Back to mine, no explanation: ' + strip);
+  assert(/^Max.*’s account\s*Back to mine$/.test(strip) && !/You can edit/.test(strip), 'P3 slim pill: "<person>’s account" and Back to mine, no explanation: ' + strip);
   const hgt = await O.p.locator('#ext-strip').evaluate((e) => e.getBoundingClientRect().height);
   assert(hgt <= 42, 'P4 the pill is one thin line (' + Math.round(hgt) + ' px)');
   await closeSheets(O.p); await O.p.waitForTimeout(500);

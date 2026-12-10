@@ -13,7 +13,7 @@ import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
 import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineTypes } from '../actions.js';
 import { strengthSpecs, MAX_SETS, MAX_REPS, linkable, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
-import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES } from '../store.js';
+import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES, getExternal } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { setCustomAccentVars } from '../theme.js';
@@ -105,7 +105,8 @@ export function renderSettings(arg = null) {
   const hhArg = arg === 'household' ? '' : /^household\//.test(arg || '') ? arg.slice(10) : null; // #settings/household[/<account id>]
   const sub = hhArg !== null ? 'household' : arg === 'all' || arg === 'ownserver' || ACCT_SUBS[arg] ? arg : ALL_CATS.some((c) => c.id === arg) ? arg : null;
   const cat = ALL_CATS.find((c) => c.id === sub);
-  const title = sub === 'household' ? 'Household' : sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
+  const extName = externalOpen() ? (getExternal()?.meta?.name || 'Someone') : null;
+  const title = extName && !sub ? `${extName}’s settings` : sub === 'household' ? 'Household' : sub === 'ownserver' ? 'Use your own server' : ACCT_SUBS[sub] || (cat ? cat.title : 'Settings');
   const back = !sub ? { label: 'Back to Today', onclick: () => ctx.go('today') }
     : sub === 'household' ? (hhArg && hhArg !== 'history' && hhArg !== 'items' ? { label: 'Back to Household', onclick: () => ctx.go('settings/household') } : { label: 'Back to Settings', onclick: () => ctx.go('settings') })
     : sub === 'ownserver' ? { label: 'Back to Advanced', onclick: () => ctx.go('settings/advanced') }
@@ -116,6 +117,7 @@ export function renderSettings(arg = null) {
   if (!isStorageOk() && (!sub || sub === 'all' || sub === 'data')) {
     root.append(h('div.card.warn-card', icon('alert', { size: 18 }), 'Your browser is blocking storage, so changes may not be saved. Try leaving private browsing mode.'));
   }
+  if (extName && (!sub || EXT_CATS.includes(sub))) { root.append(...externalSettings(sub, extName)); return root; }
   if (!sub) { root.append(settingsHome()); return root; }
   if (sub === 'household') { root.append(...householdPage(hhArg ? decodeURIComponent(hhArg) : null)); return root; }
   // Another person's profile is open: the settings shown would be theirs, and only tasks, habits and logs can be edited there.
@@ -130,6 +132,22 @@ export function renderSettings(arg = null) {
     : { general: secGeneral, today: secToday, reminders: secReminders, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
   root.append(...nodes.filter(Boolean));
   return root;
+}
+
+// Another person's account is open (owners, 2.4.0): their own Settings home and pages, as they see them, view-only
+// (only tasks, habits and logs can be edited in another person's account; device-only parts such as the notifications
+// switch belong to this device, so Reminders shows just their My Reminders list).
+const EXT_CATS = ['general', 'today', 'reminders', 'workouts', 'journal'];
+function externalSettings(sub, name) {
+  const note = h('section.card.set-card.ext-note', { role: 'status' }, h('p.set-label', `${name}’s settings`), h('p.set-desc', `This is what ${name} sees. Only ${name} can change these settings.`));
+  if (!sub) {
+    const cat = (c) => h('button.set-cat', { type: 'button', 'data-cat': c.id, onclick: () => ctx.go('settings/' + c.id) },
+      h('span.set-cat-ic', icon(c.ic, { size: 18 })), h('span.set-text', h('span.set-label', c.title), h('span.set-desc', c.id === 'reminders' ? 'Their reminders' : c.sub)), icon('chevronRight', { size: 18 }));
+    return [h('div.set-home', { id: 'ext-settings' }, note, h('div.card.set-cat-list', CATS.filter((c) => EXT_CATS.includes(c.id) && (!c.when || c.when(getState()))).map(cat)))];
+  }
+  const nodes = sub === 'reminders' ? [h('section.set-group', { id: 'set-my-reminders' }, h('h2.set-title', 'My Reminders'), h('div.card.set-card', myRemindersRows()))]
+    : { general: secGeneral, today: secToday, workouts: secWorkouts, journal: secJournal }[sub]();
+  return [note, h('div.ext-readonly', { id: 'ext-settings', inert: '' }, ...nodes.filter(Boolean))];
 }
 
 function settingsHome() {

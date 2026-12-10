@@ -92,11 +92,11 @@ export function openProfileMenu() {
   const content = [
     head,
     ...profileMenuSection(() => sheet.close()),
-    // Another person's day is open (owners): their completed tasks, their notifications and their settings (their Household page).
+    // Another person's day is open (owners): their completed tasks, their notifications and their own Settings (view-only, 2.4.0).
     h('div.menu-items',
       action('check', who ? `${who.name}’s completed tasks` : 'Completed tasks', () => { sheet.close(); ctx.go('completed'); }),
       action('bell', who ? `${who.name}’s notifications` : 'Notifications', () => { sheet.close(); if (who) openNotifications({ aid: who.aid, name: who.name }); else openNotifications(); }),
-      action('settings', who ? `${who.name}’s settings` : 'Settings', () => { sheet.close(); ctx.go(who ? 'settings/household/' + encodeURIComponent(who.aid) : 'settings'); })),
+      action('settings', who ? `${who.name}’s settings` : 'Settings', () => { sheet.close(); ctx.go('settings'); })),
   ];
   const sheet = openSheet({ title: 'Account', content });
 }

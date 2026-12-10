@@ -203,7 +203,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await shot(O.p, 'g-profile-menu');
   await O.p.click('.hh-prof:not(.hh-prof-me)');
   await O.p.locator('#ext-strip').waitFor({ timeout: 8000 });
-  assert(/Max.*’s day/.test(await text(O.p, '#ext-strip')) && await O.p.locator('#ext-close').count() === 1, 'G3 header strip names the person and has Back to mine');
+  assert(/Max.*’s account/.test(await text(O.p, '#ext-strip')) && await O.p.locator('#ext-close').count() === 1, 'G3 header strip names the person and has Back to mine');
   assert(await hasText(O.p, /homework/), 'G4 the other person’s tasks are shown');
   await shot(O.p, 'g-external-strip');
   // Read-only guards
@@ -211,7 +211,11 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await O.p.waitForTimeout(300);
   assert(!(await O.p.locator('.sheet-root.open .journal-note').count()) && /can’t be changed in another person’s day/.test(await text(O.p, '#toasts')), 'G5 the journal can’t be edited in another person’s profile');
   await go(O.p, '#settings/reminders');
-  assert(await O.p.locator('.ext-note').count() === 1, 'G6 Settings pages say they belong to each person while another profile is open');
+  assert(await O.p.locator('.ext-note').count() === 1 && await O.p.locator('#ext-settings[inert] #set-my-reminders').count() === 1 && await O.p.locator('.rem-top, #set-hh-members').count() === 0, 'G6 (2.4.0) their Reminders page: My Reminders only, view-only, with a note');
+  await go(O.p, '#settings');
+  assert(/Max.*’s settings/.test(await text(O.p, '.app-head')) && await O.p.locator('#ext-settings .set-cat').count() === 5 && await O.p.locator('#set-home-account').count() === 0, 'G6b (2.4.0) Settings shows their own Settings home (their categories, no account card)');
+  await go(O.p, '#settings/general');
+  assert(await O.p.locator('#ext-settings[inert] .swatches').count() === 1, 'G6c their General page is shown view-only');
   await go(O.p, '#settings/household');
   assert(await O.p.locator('#ext-strip').count() === 1, 'G7 the strip stays on every screen');
   // Undo is dropped once the profile is closed
