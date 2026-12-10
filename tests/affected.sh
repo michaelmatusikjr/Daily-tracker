@@ -34,6 +34,7 @@ else
     fi
     match "$f" "$(sed -n 's/^IGNORE: //p' $MAP)" && continue
     case "$f" in
+      tests/unit/*) addsuites unit; continue;;   # Node unit tests (tests/unit/*.test.mjs)
       tests/*.js|tests/*.mjs)
         [ -f "$f" ] || continue   # a deleted suite or helper: nothing to run
         b=$(basename "$f"); n="${b%.*}"
