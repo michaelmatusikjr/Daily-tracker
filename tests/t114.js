@@ -330,6 +330,25 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
     return { w: w && w.done, wy: wy && wy.done, g: g && g.n, gy: gy && gy.n, mode: w && w.mode };`);
   assert(m2.w && m2.wy && m2.g === 2 && m2.gy === 3 && m2.mode === 'anyone', 'G8 a personal task / habit moved to the family with helpers keeps its check-offs: ' + JSON.stringify(m2));
 
+  // 2.1 QA: a second Save with the same (now stale) entry while / after the first move doesn't move it twice.
+  const dbl = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Sweep porch', date: '${TODAY}', recur: { type: 'none' } }, who: [a] });`, mid);
+  await syncAll(O.p);
+  await H(O.p, `const e = F.itemById(a); window.__d1 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: 'all' }); window.__d2 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: 'all' });`, dbl);
+  await waitDlg(O.p, /Let others check off/); await clickDlg(O.p, 'Move');
+  await waitDlg(O.p, /Let others check off/); await clickDlg(O.p, 'Move');
+  const r12 = await O.p.evaluate(async () => [await window.__d1, await window.__d2]);
+  const after12 = await H(O.p, `const e = F.itemById(a); return e && { loc: e.loc, mode: e.mode };`, dbl);
+  assert(r12.filter(Boolean).length === 1 && after12?.loc === 'items' && after12.mode === 'anyone', 'G9 the second Save of the same move bails (moved once): ' + JSON.stringify([r12, after12]));
+  // The form: Save is disabled while a family save is in flight.
+  await O.p.evaluate(async (id) => { const F = await import('./js/family.js'); const e = F.itemById(id); (await import('./js/forms.js')).openTaskForm(e.item, {}, { family: e }); }, dbl);
+  await O.p.waitForSelector('.sheet-root.open .assign-field');
+  await O.p.click('.sheet-root.open #assign-help');
+  await O.p.click('.sheet-root.open button:text-is("Save")');
+  assert(await waitDlg(O.p, /only for the person/), 'G10 helpers off: the move asks first');
+  assert(await O.p.locator('.sheet-root.open button:text-is("Save")').first().isDisabled(), 'G11 Save is disabled while the save is in flight (no double Save)');
+  await clickDlg(O.p, 'Move');
+  assert(await waitFor(async () => (await O.p.locator('.sheet-root.open .assign-field').count()) === 0, 10000), 'G12 the form closes after the move');
+
   // ===== H. #172 item 15: a thank-you note names its sender, readable or not, and the app shows sender + message =====
   // P seals a thanks for M under the household keyring, as W.sendNotice does (the server adds `from` = the proven sender).
   const tk = await P.p.evaluate(async () => {

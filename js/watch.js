@@ -719,11 +719,11 @@ export async function publishKeys({ force = false } = {}) {
     if (keys.notifyKey) map[`${keys.accountId}|0`] = keys.notifyKey;
     const rings = new Set([keys.accountId, ...(st.hhView?.keyrings || []).map((k) => k.id)]);
     for (const kr of rings) {
-      let rec = null;
-      try { if (_test.failRead === kr) throw new Error('test: read fails'); rec = await C.loadKeyringStrict(kr); } catch { missed = true; }
+      let rec = null, failed = false;
+      try { if (_test.failRead === kr) throw new Error('test: read fails'); rec = await C.loadKeyringStrict(kr); } catch { missed = true; failed = true; }
       for (const [e, k] of Object.entries(rec?.epochs || {})) if (k?.notifyKey && !(kr === keys.accountId && e === '0' && keys.notifyKey)) map[`${kr}|${e}`] = k.notifyKey;
-      // Not readable now (or not stored yet): keep what the worker has for this keyring.
-      for (const [name, key] of Object.entries(prev || {})) if (name.startsWith(kr + '|') && !(name in map)) map[name] = key;
+      // Not readable right now: keep what the worker has for this keyring (a successful read is the truth: epochs gone are dropped).
+      if (failed) for (const [name, key] of Object.entries(prev || {})) if (name.startsWith(kr + '|') && !(name in map)) map[name] = key;
     }
   }
   if (prev === null && missed) return; // nothing readable at all: leave the worker's keys as they are

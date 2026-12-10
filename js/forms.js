@@ -511,7 +511,9 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   }
   const initial = isNew ? null : collect(true); // what the form showed when it opened (#172 item 17)
   const opened = isNew ? null : JSON.parse(JSON.stringify(opts.family ? opts.family.item : task));
+  let famBusy = false, saveBtn = null; // a family save in flight (it may sync first, up to 5 s): one Save only (2.1 QA)
   function submit() {
+    if (famBusy) return;
     const t = title.value.trim();
     if (!t) { err.textContent = 'Please give the task a title.'; title.focus(); return; }
     if (!isValidKey(date.value)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
@@ -521,6 +523,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
     if (fam || (a && !a.personal)) {
       if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
+      famBusy = true; if (saveBtn) saveBtn.disabled = true;
       (async () => {
         let ok;
         try {
@@ -528,7 +531,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
           else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() });
-        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
+        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) sheet.close();
       })();
       return;
@@ -561,7 +564,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       type: 'button',
       onclick: async () => { const ok = opts.family ? await Fam.deleteItem(opts.family) : await deleteTask(task.id, ctx.ui.date); if (ok) sheet.close(); },
     }, icon('trash', { size: 18 }), 'Delete') : h('span'),
-    h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Add task' : 'Save'),
+    (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Add task' : 'Save')),
   ];
   const sheet = openSheet({
     title: isNew ? 'New task' : 'Edit task', content: form, footer,
@@ -849,7 +852,9 @@ export function openHabitForm(habit, opts = {}) {
   }
   const initial = isNew ? null : collect(); // what the form showed when it opened (#172 item 17)
   const opened = isNew ? null : JSON.parse(JSON.stringify(opts.family ? opts.family.item : habit));
+  let famBusy = false, saveBtn = null; // a family save in flight (it may sync first, up to 5 s): one Save only (2.1 QA)
   function submit() {
+    if (famBusy) return;
     const n = name.value.trim();
     if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
     const data = collect();
@@ -858,6 +863,7 @@ export function openHabitForm(habit, opts = {}) {
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
     if (fam || (a && !a.personal)) {
       if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
+      famBusy = true; if (saveBtn) saveBtn.disabled = true;
       (async () => {
         let ok;
         try {
@@ -865,7 +871,7 @@ export function openHabitForm(habit, opts = {}) {
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also }));
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also }));
           else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also });
-        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; }
+        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) sheet.close();
       })();
       return;
@@ -883,7 +889,7 @@ export function openHabitForm(habit, opts = {}) {
     sheet.close();
   }
 
-  const footer = [h('span'), h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Create habit' : 'Save')];
+  const footer = [h('span'), (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Create habit' : 'Save'))];
   const sheet = openSheet({ title: isNew ? 'New habit' : 'Edit habit', content: form, footer });
 }
 
