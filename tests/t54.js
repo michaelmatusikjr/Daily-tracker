@@ -133,19 +133,10 @@ await (async () => {
     await ctx.close();
   }
 
-  // C (61): the partial week dot is clipped and painted inside its border box.
-  {
-    const { ctx, p } = await open(browser, { expandMc: true, data: seed(), hash: '#habits' });
-    const cs = await p.evaluate(() => { const el = document.querySelector('.wd.partial .wd-dot'); const s = getComputedStyle(el); return { o: s.backgroundOrigin, c: s.backgroundClip }; });
-    assert(cs.o.includes('border-box') && cs.c.includes('border-box'), `C1 partial dot painted in its border box (origin ${cs.o}, clip ${cs.c})`);
-    if (SHOTS) await p.locator('.wd.partial').first().screenshot({ path: SHOTS + '/habits-partial-dots.png' });
-    await ctx.close();
-  }
-
   // D (62): no stray minus button on a counted habit; press and hold opens the -/+ pad, whose minus removes one.
   {
     const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
-    const routes = [['#today', '.habit-row:has-text("Water") .habit-count'], ['#habits', '.habit-card:has-text("Water") .habit-count']];
+    const routes = [['#today', '.habit-row:has-text("Water") .habit-count']];
     for (const [hash, sel] of routes) {
       await go(p, hash);
       const v0 = (await stored(p)).logs.h2?.[TODAY] || 0;

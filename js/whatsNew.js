@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.5.5', date: '2026-12-11',
+    items: [
+      { kind: 'change', title: 'Settings › Habits is for setting up', text: 'The habit list in Settings no longer has check-off buttons or the row of days, so you can’t log a habit there by accident. Check habits off on Today or on the habit’s own page.' },
+      { kind: 'feature', title: 'Reorder every habit', text: 'Every habit in Settings › Habits now has a handle you can drag, including habits with a set time. On Today, habits with a set time still show in time order.' },
+    ],
+    fixes: [] },
   { version: '2.5.4', date: '2026-12-11',
     items: [
       { kind: 'change', title: 'Stats on one page', text: 'Stats is now one page you scroll: this week’s habits, tasks done and workout days at the top, each with an arrow showing how it compares with the same days last week. Tap This month, This year, Last 14 days or Last 30 days to change every number at once.' },
@@ -52,13 +58,6 @@ export const RELEASES = [
       { kind: 'change', title: 'What’s new shows the last 10 updates', text: 'Settings › What’s new now lists the ten most recent updates instead of every one since the start.' },
     ],
     fixes: ['Behind-the-scenes tidy-up of the sync code; nothing changes in how syncing works.'] },
-  { version: '2.4.1', date: '2026-12-10',
-    items: [
-      { kind: 'change', title: 'Done notifications wait for the sync', text: 'When someone checks off an item you follow, the notification is sent only after their check-off has synced, so it’s already done when you open the app. If they close the app too quickly, the notification comes the next time they open it.' },
-      { kind: 'change', title: 'Checking off from someone’s Today', text: 'When an owner checks off a task while viewing a member’s Today, it counts as if the member did it, so the member isn’t asked to say thanks.' },
-      { kind: 'change', title: 'Thank-you cards show once', text: 'A thank-you card appears the first time you open the app after someone did your task. If you close it without answering, it doesn’t come back. Long-press the task and choose Send a thank you anytime.' },
-    ],
-    fixes: ['A check-off now starts syncing right away instead of after a short pause.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

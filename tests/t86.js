@@ -32,11 +32,18 @@ const URL = 'http://127.0.0.1:8080/';
     const hs = [habit('h1', 'Timed one', { target: '20:00', order: 1 }), habit('h2', 'Anytime A', { order: 2 }), habit('h3', 'Anytime B', { order: 3 })];
     const { ctx, p } = await open(browser, { data: base({ habits: hs }), hash: '#habits' });
     assert(await p.locator('button:has-text("Reorder")').count() === 0, 'B1 no Reorder button on Habits');
-    assert(await p.locator('.habit-card .drag-handle').count() === 2 && await p.locator('.habit-card[data-id="h1"] .drag-handle').count() === 0, 'B2 handles on the two Anytime habits only');
+    assert(await p.locator('.habit-card .drag-handle').count() === 3, 'B2 (2.5.5) a handle on every habit, timed ones too');
     await p.locator('.habit-card[data-id="h2"] .drag-handle').focus();
     await p.keyboard.press('ArrowDown'); await p.waitForTimeout(400);
     const o = (await stored(p)).habits.sort((a, b) => a.order - b.order).map((x) => x.id);
-    assert(o.indexOf('h3') < o.indexOf('h2') && o[0] === 'h1', 'B3 keyboard reorder moves Anytime B above Anytime A, the timed habit stays first: ' + o);
+    assert(o.join() === 'h1,h3,h2', 'B3 keyboard reorder moves Anytime B above Anytime A: ' + o);
+    // drag the timed habit to the bottom with a finger-style pointer drag
+    const hd = await p.locator('.habit-card[data-id="h1"] .drag-handle').boundingBox(), last = await p.locator('.habit-card[data-id="h2"]').boundingBox();
+    await p.mouse.move(hd.x + hd.width / 2, hd.y + hd.height / 2); await p.mouse.down();
+    await p.mouse.move(hd.x + hd.width / 2, hd.y + 20, { steps: 4 }); await p.mouse.move(hd.x + hd.width / 2, last.y + last.height - 4, { steps: 10 });
+    await p.mouse.up(); await p.waitForTimeout(400);
+    const o2 = (await stored(p)).habits.sort((a, b) => a.order - b.order).map((x) => x.id);
+    assert(o2.join() === 'h3,h2,h1', 'B3b dragging moves a timed habit too: ' + o2);
     await ctx.close();
   }
   {

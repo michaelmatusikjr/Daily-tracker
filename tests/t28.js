@@ -114,7 +114,7 @@ await (async () => {
     const { ctx, p } = await open(browser, { data: base({ habits: hs }) });
     await go(p, 'habits');
     const names = await p.locator('.habit-card .habit-name').allTextContents();
-    assert(JSON.stringify(names) === JSON.stringify(['Early', 'Late', 'Any one']), 'H1 Habits tab: timed habits by target time, Anytime last (' + names.join(',') + ')');
+    assert(JSON.stringify(names) === JSON.stringify(['Any one', 'Late', 'Early']), 'H1 (2.5.5) Settings › Habits: one list in your own order (' + names.join(',') + ')');
     assert((await p.textContent('.habit-card:has-text("Early")')).includes('by 7:30 AM'), 'H2 target shown on the card');
     await ctx.close();
   }

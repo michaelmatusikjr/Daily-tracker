@@ -168,12 +168,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert((await stored(p)).habits.find((x) => x.id === 'h2').archived, 'H6 Archive (Habits page)');
     await undo(p);
     assert(!(await stored(p)).habits.find((x) => x.id === 'h2').archived, 'H6 Undo unarchives');
-    // week dots still toggle with a tap; long-press there doesn't toggle
-    const dots = '.habit-card:has-text("Stretch") .week-dots .wd';
-    await p.tap(`${dots} >> nth=5`); await p.waitForTimeout(200);
-    assert((await stored(p)).logs.h2?.['2026-11-13'] === 1, 'H7 tapping a week dot still toggles it');
-    await hold(p, cdp, `${dots} >> nth=4`); await esc(p);
-    assert(!(await stored(p)).logs.h2?.['2026-11-12'], 'H7 long-press on a week dot does not toggle it');
+    assert(await p.locator('.habit-card .week-dots, .habit-card .habit-check, .habit-card .habit-count').count() === 0, 'H7 (2.5.5) Settings › Habits has no logging buttons');
     await hold(p, cdp, '.habit-card:has-text("Stretch") .habit-open'); await pick(p, 'Delete');
     assert((await p.textContent('.sheet.dialog')).includes('Delete habit?'), 'H8 Delete keeps its confirm');
     await p.click('.sheet.dialog .btn.danger'); await p.waitForTimeout(300);

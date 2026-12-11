@@ -4,10 +4,10 @@ import { attachMenu, taskMenu } from '../itemMenu.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { bumpHabit, toggleHabitDay, toggleTask } from '../actions.js';
+import { bumpHabit, toggleTask } from '../actions.js';
 import { onCounterHold } from '../counterPad.js';
-import { habitVal, habitTarget, isScheduled, habitStart, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
-import { addDays, fmtTime, fmtDuration, weekdayNarrow, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime } from '../dates.js';
+import { habitVal, habitTarget, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
+import { fmtTime, fmtDuration, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime } from '../dates.js';
 import { openTaskView } from '../taskView.js';
 import { planOn } from '../bibleLogic.js';
 import { canFire, reminderProblem } from '../reminders.js';
@@ -69,36 +69,6 @@ export function habitControl(hb, k, { big = false } = {}) {
   v > target ? h('span.over-badge', { title: `${v - target} over the goal` }, `+${v - target}`) : null);
   if (!future) onCounterHold(btn, hb.id, k);
   return btn;
-}
-
-/** Last 7 days ending at `end`, each tappable to toggle that day. */
-export function weekDots(hb, end = todayKey()) {
-  const st = getState();
-  const start = habitStart(st, hb);
-  const target = habitTarget(hb);
-  const today = todayKey();
-  const wrap = h('div.week-dots', { role: 'group', 'aria-label': `${hb.name}, last 7 days` });
-  for (let i = 6; i >= 0; i--) {
-    const k = addDays(end, -i);
-    const v = habitVal(st, hb, k);
-    const none = isNoGoal(hb); // no goal: a dot is filled when anything was logged that day
-    const done = none ? v > 0 : v >= target;
-    const partial = !none && !done && v > 0;
-    const sched = hb.schedule.type === 'perWeek' || isScheduled(hb, k);
-    const future = k > today;
-    const cls = ['wd', done && 'done', partial && 'partial', !sched && 'off', k === today && 'today', k < start && !v && 'pre'].filter(Boolean).join('.');
-    const count = hb.goal.type === 'count' || none;
-    const dot = h(`button.${cls}`, {
-      type: 'button', style: { '--c': hb.color, '--p': partial ? v / target : 0 }, disabled: future,
-      'aria-pressed': String(done),
-      'aria-label': `${fmtDateShort(k)}: ${none ? (v ? `${v} logged` : 'none logged') : done ? (v > target ? `${v} of ${target}, ${v - target} over` : 'done') : partial ? `${v} of ${target}` : sched ? 'not done' : 'not scheduled'}${count ? '. Tap to add one; press and hold for − / +.' : ''}`,
-      // A count habit's dot adds one per tap (past days too, and past the target); a check habit's toggles the day.
-      onclick: () => (count ? bumpHabit(hb.id, k, 1) : toggleHabitDay(hb.id, k)),
-    }, h('span.wd-letter', weekdayNarrow(k)), h('span.wd-dot', done ? (none ? h('span.nogoal-n', String(v)) : icon('check', { size: 12 })) : null, !none && v > target ? h('span.over-badge.tiny', `+${v - target}`) : null));
-    if (count && !future) onCounterHold(dot, hb.id, k);
-    wrap.append(dot);
-  }
-  return wrap;
 }
 
 const lastStreak = new Map(); // habit id -> streak last rendered (a rise makes the flame flicker once)

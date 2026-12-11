@@ -32,7 +32,7 @@ js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journ
 js/views/stats.js js/statsLogic.js js/views/habitStats.js js/pulseLogic.js css/stats.css: t10 t14 t18 t20 t21 t31 t34 t51 t62 t66 t69 t77 t81 t87 t115
 # Views
 js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114 t117
-js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115
+js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115 t86
 js/views/completed.js: t25 t44 t59
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
 # Accounts, profiles, onboarding, invites
