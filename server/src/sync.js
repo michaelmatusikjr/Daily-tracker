@@ -1,36 +1,31 @@
-// Encrypted record sync (SYNC.md › Records, Server API). The server stores opaque records
-// { rid, t, dev, blob } per account. A write wins when its (t, dev) is greater than the stored one
-// (compare t, then dev as a string). Every accepted write gets a new, higher account `seq`, so a
-// device pulls "everything after the last seq I saw".
+// Encrypted record sync (docs/sync/records.md, server-api.md): opaque records { rid, t, dev, blob }. A write wins when its
+// (t, dev) is greater than the stored one; every accepted write gets a higher `seq`, the cursor for the next pull.
 import { HttpError, json, readObject, rateLimit } from './util.js';
 import { authSession, syncGate } from './account.js';
 import { resolveSpace, accessSql, epochSql, checkWriteEpoch, whyWriteFailed } from './household.js';
 
 export const SYNC_LIMITS = {
-  pushRecords: 500,                  // records per push
-  blobChars: 256 * 1024,             // base64url characters per blob
+  pushRecords: 500,
+  blobChars: 256 * 1024,
   pushBody: 4 * 1024 * 1024,
-  pullDefault: 500, pullMax: 1000,   // records per pull page
-  pullChars: 4 * 1024 * 1024,        // blob characters per pull page (at least one record)
-  maxRecords: 200000,                // per account (tombstones included)
-  maxBytes: 200 * 1024 * 1024,       // blob characters per account
+  pullDefault: 500, pullMax: 1000,
+  pullChars: 4 * 1024 * 1024,
+  maxRecords: 200000,
+  maxBytes: 200 * 1024 * 1024,
   futureMs: 86400000,                // t may be at most 1 day ahead of the server clock
-  chunkChars: 900 * 1024,            // records per SQL statement are passed as JSON chunks of this size
-  rate: { push: 600, pull: 1200 },   // per hour, per account
+  chunkChars: 900 * 1024,
+  rate: { push: 600, pull: 1200 },
 };
 const S = SYNC_LIMITS;
 const bad = (m) => new HttpError(400, m);
-const RID = /^[A-Za-z0-9_-]{43}$/;   // 32 bytes (HMAC-SHA-256)
-const DEV = /^[A-Za-z0-9_-]{22}$/;   // 16 bytes
-// Smallest blob: iv (12) + GCM tag (16) = 28 bytes = 38 characters.
+const RID = /^[A-Za-z0-9_-]{43}$/;
+const DEV = /^[A-Za-z0-9_-]{22}$/;
 const isBlob = (v) => typeof v === 'string' && v.length >= 38 && v.length <= S.blobChars && v.length % 4 !== 1 && /^[A-Za-z0-9_-]+$/.test(v);
-/** Is (t1, d1) later than (t2, d2)? */
 const newer = (t1, d1, t2, d2) => t1 > t2 || (t1 === t2 && d1 > d2);
 
 /**
- * Validate a push body. Returns the records with duplicates (same rid) reduced to the latest. `replaces` (compaction,
- * SYNC.md › Households › Re-encryption): the rid of an older-epoch row this record re-encrypts. `private: true`: an
- * account-private record (acct/*, under keys derived from the dataKey that are never shared; own account only).
+ * Validate a push body: duplicates (same rid) reduced to the latest. `replaces`: the older-epoch row this record
+ * re-encrypts. `private: true`: an account-private record (own account only).
  */
 export function validatePush(body, now) {
   if (!Array.isArray(body.records)) throw bad('records must be an array');
@@ -56,7 +51,6 @@ export function validatePush(body, now) {
   return [...byRid.values()];
 }
 
-/** Split records into JSON chunks small enough for one SQL parameter each. */
 function chunks(records) {
   const out = [];
   let cur = [], size = 2;
@@ -69,7 +63,6 @@ function chunks(records) {
   return out;
 }
 
-/** Handle /api/sync/*. Returns a Response, or null for an unknown route. */
 export async function syncRoute(request, env, now, path, url) {
   const M = request.method;
   const ok = (data) => json({ ...data, now });
@@ -77,8 +70,6 @@ export async function syncRoute(request, env, now, path, url) {
   if (path === '/api/sync/pull' && M === 'GET') {
     // No sync pause here: pull keeps working, so nobody is kept from getting their data onto a device.
     const { account } = await authSession(request, env, now);
-    // epochs=1 (app 1.37+): rows carry their epoch and writer. Required for other spaces, for an account whose keyring
-    // moved past epoch 0 and for an account in a household (an older app must not misread rows or push stale keys).
     const epochs = url.searchParams.get('epochs') === '1';
     const sp = await resolveSpace(env, account, url.searchParams.get('space'), { needMember: !epochs });
     if (!epochs && (sp.kind !== 'own' || sp.epoch > 0 || sp.member || sp.rotateDue)) throw new HttpError(409, 'Update the app to continue', { code: 'UPDATE_APP' });
@@ -87,10 +78,8 @@ export async function syncRoute(request, env, now, path, url) {
     const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : S.pullDefault;
     if (!Number.isSafeInteger(since) || since < 0) throw bad('since must be a sequence number');
     if (!Number.isInteger(limit) || limit < 1 || limit > S.pullMax) throw bad(`limit must be 1–${S.pullMax}`);
-    // Private rows (acct/*) go only to the account itself, and only to apps that know them (epochs=1): owners never see
-    // them, and an app before 1.37 never meets a row it can't read.
+    // Private rows (acct/*) go only to the account itself, and only to apps that know them (epochs=1).
     const priv = epochs && sp.kind === 'own' ? '' : ' AND private = 0';
-    // One consistent read: the space's seq, and the sizes of the next page of records.
     const [acc, sizes, old] = await env.DB.batch([
       env.DB.prepare(`SELECT seq FROM ${sp.table} WHERE id = ?1`).bind(sp.id),
       env.DB.prepare(`SELECT seq, length(blob) AS n FROM records WHERE account_id = ?1 AND seq > ?2${priv} ORDER BY seq LIMIT ?3`).bind(sp.id, since, limit),
@@ -108,8 +97,6 @@ export async function syncRoute(request, env, now, path, url) {
         .bind(sp.id, since, cutoff).all()).results;
       if (epochs) records = records.map(({ private: p, ...r }) => (p ? { ...r, private: true } : r));
     }
-    // `seq` is the cursor for the next pull (`since`).
-    // username: a rename on another device reaches this one with its next pull.
     const extra = epochs ? { epoch: sp.epoch, rotateDue: sp.rotateDue, oldRows: old.results[0]?.n || 0 } : {};
     return ok({ records, seq: more ? cutoff : Math.max(accSeq, cutoff), more, username: account.username, displayName: account.display_name || null, ...extra });
   }
@@ -118,7 +105,7 @@ export async function syncRoute(request, env, now, path, url) {
     const { tokenHash, account } = await authSession(request, env, now);
     const sp = await resolveSpace(env, account, url.searchParams.get('space'));
     if (!sp.canWrite) throw new HttpError(403, 'Not in this household', { code: 'NOT_IN_HOUSEHOLD' });
-    // Writes into another account obey that account's sync gates (and count against its quota, move its seq).
+    // Writes into another account obey that account's sync gates and quota.
     if (sp.kind === 'own' || sp.kind === 'acct') syncGate(sp.target, now);
     await rateLimit(env, sp.kind === 'own' ? 'push:' + account.id : `push:${account.id}:${sp.id}`, S.rate.push, now);
     const body = await readObject(request, S.pushBody);
@@ -132,7 +119,6 @@ export async function syncRoute(request, env, now, path, url) {
     if (!counters) throw new HttpError(403, 'Not in this household', { code: 'NOT_IN_HOUSEHOLD' });
     if (!records.length) return ok({ seq: counters.seq, accepted: 0, stale: [] });
 
-    // Storage limits: what this push would add (rows that would really be written).
     const rids = JSON.stringify(records.map((r) => r.rid));
     const old = new Map((await env.DB.prepare(
       'SELECT rid, t, dev, length(blob) AS n, private FROM records WHERE account_id = ?1 AND rid IN (SELECT value FROM json_each(?2))',
@@ -143,8 +129,7 @@ export async function syncRoute(request, env, now, path, url) {
       if (!o) { addRecords++; addBytes += r.blob.length; } else if (!!o.private === !!r.private && newer(r.t, r.dev, o.t, o.dev)) addBytes += r.blob.length - o.n;
     }
     const lim = sp.limits || { maxRecords: S.maxRecords, maxBytes: S.maxBytes };
-    // A compaction batch (every record re-encrypts an older-epoch row of this space, each named by `replaces`) may go
-    // over the limits by at most what those old rows hold (they are deleted in the same batch).
+    // A compaction batch may go over the limits by at most what the replaced rows hold (deleted in the same batch).
     const pairs = records.filter((r) => r.replaces);
     let extraRecords = 0, extraBytes = 0;
     if (pairs.length === records.length && epoch > 0) {
@@ -156,11 +141,8 @@ export async function syncRoute(request, env, now, path, url) {
       throw new HttpError(413, sp.table === 'hh_spaces' ? 'Household storage is full' : 'Account storage is full');
     }
 
-    // One transaction (D1 batch): per chunk, update the counters, then upsert the records that win;
-    // each record gets seq = (space seq before the push) + its position + 1; then move the space seq on.
-    // Every statement needs this session to still exist and to still have write access to the space (?9), and the
-    // space's keyring to still be at this epoch (?8): a push racing a sign-out, an empty-account restart, a removal
-    // from the household or a key rotation either commits first or writes nothing.
+    // One transaction: every statement needs this session to still exist with write access (?9) and the keyring to still be
+    // at this epoch (?8): a push racing a sign-out, restart, removal or rotation either commits first or writes nothing.
     const T = sp.table;
     const live = `${accessSql(sp.kind, '?9', '?1')} AND ${epochSql(sp.kind, '?1', '?8')}${legacy ? ' AND NOT EXISTS (SELECT 1 FROM household_members WHERE account_id = ?1)' : ''}`;
     const stmts = [];
@@ -190,8 +172,7 @@ export async function syncRoute(request, env, now, path, url) {
       offset += part.length;
     }
     if (pairs.length) {
-      // Compaction: per record, the older-epoch row it replaces goes only once a row for the new rid exists (written
-      // now, or kept because it was newer). The counters drop first (same set), then the rows.
+      // Compaction: the older-epoch row goes only once a row for the new rid exists.
       const pj = JSON.stringify(pairs.map((r) => ({ rid: r.rid, old: r.replaces })));
       const d = `WITH p AS (SELECT json_extract(value, '$.rid') AS rid, json_extract(value, '$.old') AS old FROM json_each(?2)),
         d AS (SELECT o.rid, length(o.blob) AS n FROM p JOIN records o ON o.account_id = ?1 AND o.rid = p.old AND o.epoch < ?8 AND o.private = 0

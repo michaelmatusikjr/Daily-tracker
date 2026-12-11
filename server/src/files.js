@@ -1,10 +1,6 @@
-// Encrypted task photos (SYNC.md › Phase 2: photos). The server stores opaque files per account:
-// fid (an HMAC the client derives, 32 bytes base64url) → one AES-GCM ciphertext as base64url
-// characters, split into chunks of CHUNK characters (a D1 value is limited to ~2 MB). Uploads are
-// all-or-nothing: chunks belong to an upload (file_uploads) and only become a file (files) when the
-// upload is committed with every chunk present, so a half upload is never visible. Files are
-// immutable (an fid always means the same photo). Their size counts in accounts.bytes (the same
-// 200 MB limit as records). Abandoned uploads are purged after a day (purgeFiles, daily cron).
+// Encrypted task photos (docs/sync/photos.md): opaque files per account, fid → AES-GCM ciphertext in chunks. Uploads are
+// all-or-nothing: chunks only become a file when the upload is committed with every chunk present, so a half upload is
+// never visible. Files are immutable (an fid always means the same photo).
 import { HttpError, json, readObject, readBytes, rateLimit, randomId } from './util.js';
 import { authSession, syncGate } from './account.js';
 import { SYNC_LIMITS } from './sync.js';
@@ -12,15 +8,15 @@ import { resolveSpace, accessSql, checkWriteEpoch } from './household.js';
 
 export const FILE_LIMITS = {
   chunkChars: 512 * 1024,            // base64url characters per chunk (the last one may be shorter)
-  maxChars: 16 * 1024 * 1024,        // per file (32 chunks, about 12 MB of ciphertext)
-  minChars: 38,                      // iv (12) + GCM tag (16) = 28 bytes
-  pendingUploads: 8,                 // uploads in progress per account
-  staleUploadMs: 3600000,            // an upload this old may be evicted when the account is at pendingUploads
-  abandonMs: 86400000,               // incomplete uploads older than this are purged
-  checkMax: 1000,                    // fids per check
-  deleteMax: 200,                    // fids per delete
-  listMax: 1000,                     // files per list page
-  rate: { up: 4000, down: 8000, meta: 600 }, // per hour, per account (each chunk counts)
+  maxChars: 16 * 1024 * 1024,
+  minChars: 38,
+  pendingUploads: 8,
+  staleUploadMs: 3600000,
+  abandonMs: 86400000,
+  checkMax: 1000,
+  deleteMax: 200,
+  listMax: 1000,
+  rate: { up: 4000, down: 8000, meta: 600 },
 };
 const F = FILE_LIMITS;
 const bad = (m) => new HttpError(400, m);
@@ -28,7 +24,6 @@ const FID = /^[A-Za-z0-9_-]{43}$/;
 const UPLOAD = /^[A-Za-z0-9_-]{22}$/;
 const B64U = /^[A-Za-z0-9_-]+$/;
 const chunksFor = (size) => Math.ceil(size / F.chunkChars);
-/** Length chunk n of a file of `size` characters must have. */
 const chunkLen = (size, n) => (n < chunksFor(size) - 1 ? F.chunkChars : size - (chunksFor(size) - 1) * F.chunkChars);
 
 function fidList(v, max) {
@@ -38,27 +33,22 @@ function fidList(v, max) {
   return [...new Set(v)];
 }
 
-/** Handle /api/files/*. Returns a Response, or null for an unknown route. */
 export async function filesRoute(request, env, now, path, url) {
   const M = request.method;
   const ok = (data) => json({ ...data, now });
   if (!path.startsWith('/api/files/')) return null;
   const { tokenHash, account: me } = await authSession(request, env, now);
-  // ?space=<accountId>: an owner working on a household member's photos (SYNC.md › Households; account spaces only).
   const sp = await resolveSpace(env, me, url.searchParams.get('space'), { files: true });
   const account = sp.target;
   const aid = sp.id;
-  const sk = sp.kind === 'own' ? '' : ':' + aid; // rate limits per (session account, space)
-  // Uploads only (start, chunk, commit) pause after the 7 days of "Not now"; check, list, download and delete keep
-  // working (SYNC.md › Contract changes after server QA, 8). Each upload write also needs the session to still exist
-  // in the same statement (a restart ends the other sessions: an upload racing it writes nothing and gets 401).
+  const sk = sp.kind === 'own' ? '' : ':' + aid;
+  // Only uploads pause after "Not now"; check, list, download and delete keep working. Each upload write also needs the
+  // session to still exist in the same statement.
   const gate = () => syncGate(account, now);
-  // The session still exists and (another account's space) still may write it; ?1 is the space in every statement.
   const live = (n) => accessSql(sp.kind, `?${n}`, '?1');
   const gone = async () => !(await env.DB.prepare('SELECT 1 FROM sessions WHERE token_hash = ?1').bind(tokenHash).first());
   const rest = path.slice('/api/files/'.length).split('/');
 
-  // Which of these files does the account have (committed only)?
   if (path === '/api/files/check' && M === 'POST') {
     await rateLimit(env, 'fmeta:' + me.id + sk, F.rate.meta, now);
     const fids = fidList((await readObject(request, 64 * 1024)).fids, F.checkMax);
@@ -68,7 +58,6 @@ export async function filesRoute(request, env, now, path, url) {
     return ok({ have: rows.map((r) => r.fid) });
   }
 
-  // Every file of the account, in fid order (pages: after = the last fid seen).
   if (path === '/api/files/list' && M === 'GET') {
     await rateLimit(env, 'fmeta:' + me.id + sk, F.rate.meta, now);
     const after = url.searchParams.get('after') || '';
@@ -81,14 +70,12 @@ export async function filesRoute(request, env, now, path, url) {
     return ok({ files: rows.slice(0, limit).map((r) => ({ fid: r.fid, size: r.size, createdAt: r.created_at, epoch: r.epoch ?? 0 })), more });
   }
 
-  // Start an upload: { fid, size } → { have: true } (already stored) or { upload, chunks, chunkChars }.
   if (path === '/api/files/upload' && M === 'POST') {
     gate();
     await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
     const b = await readObject(request, 4096);
     if (typeof b.fid !== 'string' || !FID.test(b.fid)) throw bad('invalid fid');
     if (!Number.isSafeInteger(b.size) || b.size < F.minChars || b.size > F.maxChars || b.size % 4 === 1) throw bad(`size must be ${F.minChars}–${F.maxChars} characters`);
-    // The keyring epoch its fid and encryption use (an app before 1.37 sends none: only an account at epoch 0, not in a household).
     if (b.epoch === undefined && sp.kind === 'own') sp.member = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1').bind(aid).first();
     const epoch = checkWriteEpoch(sp, b.epoch);
     const [have, pend] = await env.DB.batch([
@@ -96,8 +83,6 @@ export async function filesRoute(request, env, now, path, url) {
       env.DB.prepare('SELECT upload, fid, size, created_at FROM file_uploads WHERE account_id = ?1 ORDER BY created_at').bind(aid),
     ]);
     if (have.results.length) return ok({ have: true });
-    // An earlier, unfinished upload of the same file is replaced; when too many are in progress, the
-    // oldest stale ones (an app that was closed mid-upload) make room.
     const drop = [];
     let pending = pend.results.filter((u) => { if (u.fid === b.fid) { drop.push(u.upload); return false; } return true; });
     while (pending.length >= F.pendingUploads && pending[0].created_at < now - F.staleUploadMs) drop.push(pending.shift().upload);
@@ -110,8 +95,7 @@ export async function filesRoute(request, env, now, path, url) {
       stmts.push(env.DB.prepare('DELETE FROM file_chunks WHERE account_id = ?1 AND upload = ?2').bind(aid, u));
       stmts.push(env.DB.prepare('DELETE FROM file_uploads WHERE account_id = ?1 AND upload = ?2').bind(aid, u));
     }
-    // The limits are checked again inside the statement itself (after the drops above), so parallel
-    // starts can't all pass on values read earlier and overshoot the pending limit or the quota.
+    // Limits are checked again inside the statement, so parallel starts can't overshoot.
     stmts.push(env.DB.prepare(`INSERT INTO file_uploads (account_id, upload, fid, size, chunks, created_at, epoch)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?10
       WHERE (SELECT COUNT(*) FROM file_uploads WHERE account_id = ?1) < ?7
@@ -129,7 +113,6 @@ export async function filesRoute(request, env, now, path, url) {
     return ok({ upload, chunks: chunksFor(b.size), chunkChars: F.chunkChars });
   }
 
-  // One chunk (raw base64url text body). Sending the same chunk again replaces it.
   if (rest[0] === 'upload' && rest.length === 3 && M === 'PUT') {
     gate();
     await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
@@ -152,8 +135,7 @@ export async function filesRoute(request, env, now, path, url) {
     return ok({ ok: true });
   }
 
-  // Commit: only with every chunk present. One transaction: the file appears with its data, the
-  // account's bytes grow, the upload is gone. A file another device committed first is kept as it is.
+  // A file another device committed first is kept as it is.
   if (rest[0] === 'upload' && rest.length === 3 && rest[2] === 'commit' && M === 'POST') {
     gate();
     await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
@@ -171,9 +153,8 @@ export async function filesRoute(request, env, now, path, url) {
     const exists = fr.results.length > 0;
     if (!exists && account.bytes + u.size > SYNC_LIMITS.maxBytes) throw new HttpError(413, 'Account storage is full');
     const pendingUp = 'EXISTS (SELECT 1 FROM file_uploads WHERE account_id = ?1 AND upload = ?2)';
-    // The quota is checked in the UPDATE itself (parallel commits can't all pass on a stale read); the
-    // file is added only when that update happened (changes() is its row count), all in one transaction.
-    // The account's keyring must still be at the upload's epoch (a rotation meanwhile: 409 EPOCH, upload again).
+    // The quota is checked in the UPDATE itself and the file added only when it happened, in one transaction. The keyring
+    // must still be at the upload's epoch (409 EPOCH).
     const u0 = u.epoch ?? 0;
     await env.DB.batch([
       env.DB.prepare(`UPDATE accounts SET bytes = bytes + ?3, updated_at = ?4 WHERE id = ?1 AND ${pendingUp}
@@ -182,7 +163,6 @@ export async function filesRoute(request, env, now, path, url) {
         .bind(aid, upload, u.size, now, u.fid, SYNC_LIMITS.maxBytes, tokenHash, u0),
       env.DB.prepare(`INSERT INTO files (account_id, fid, upload, size, chunks, created_at, epoch) SELECT ?1, ?3, ?2, ?4, ?5, ?6, ?7 WHERE ${pendingUp} AND changes() > 0 ON CONFLICT (account_id, fid) DO NOTHING`)
         .bind(aid, upload, u.fid, u.size, u.chunks, now, u0),
-      // (Signed out meanwhile: the upload stays as it is for the purge; nothing is written.)
       env.DB.prepare(`DELETE FROM file_chunks WHERE account_id = ?1 AND upload = ?2 AND NOT EXISTS (SELECT 1 FROM files WHERE account_id = ?1 AND upload = ?2) AND ${live(3)}`).bind(aid, upload, tokenHash),
       env.DB.prepare(`DELETE FROM file_uploads WHERE account_id = ?1 AND upload = ?2 AND ${live(3)}`).bind(aid, upload, tokenHash),
     ]);
@@ -200,7 +180,6 @@ export async function filesRoute(request, env, now, path, url) {
     return ok({ ok: true, have: true });
   }
 
-  // Delete files: { fids } → { deleted: [fid] }. One transaction (bytes, chunks, rows).
   if (path === '/api/files/delete' && M === 'POST') {
     await rateLimit(env, 'fmeta:' + me.id + sk, F.rate.meta, now);
     const fids = fidList((await readObject(request, 64 * 1024)).fids, F.deleteMax);
@@ -217,7 +196,6 @@ export async function filesRoute(request, env, now, path, url) {
     return ok({ deleted: res[2].results.map((r) => r.fid) });
   }
 
-  // Download chunk n: → { fid, n, chunks, size, data }.
   if (rest.length === 2 && FID.test(rest[0]) && /^\d{1,3}$/.test(rest[1]) && M === 'GET') {
     await rateLimit(env, 'fdown:' + me.id + sk, F.rate.down, now);
     const row = await env.DB.prepare(
@@ -230,7 +208,6 @@ export async function filesRoute(request, env, now, path, url) {
   return null;
 }
 
-/** Daily purge: incomplete uploads older than a day, and chunks that belong to nothing. */
 export async function purgeFiles(env, now) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM file_uploads WHERE created_at < ?1').bind(now - F.abandonMs),
