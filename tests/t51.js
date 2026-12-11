@@ -192,8 +192,9 @@ await (async () => {
   assert((await p.locator('.app-head.cal-open').count()) === 0, 'E2 and closes it');
   // wheel / finger drag on the content also collapses
   await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(500);
-  await p.mouse.move(100, 500); await p.mouse.wheel(0, 120); await p.waitForTimeout(300);
-  assert((await p.locator('.app-head.cal-open').count()) === 0, 'E3 wheel scroll collapses it');
+  const below = await p.evaluate(() => Math.min(innerHeight - 4, document.querySelector('.app-head').getBoundingClientRect().bottom + 40));
+  await p.mouse.move(100, below); await p.mouse.wheel(0, 120); await p.waitForTimeout(300);
+  assert((await p.locator('.app-head.cal-open').count()) === 0, 'E3 wheel scroll below the calendar collapses it');
   // ---- old links ----
   await go(p, '#calendar');
   assert((await p.locator('.app-head.cal-open').count()) === 1 && (await p.evaluate(() => location.hash)) === '#today', 'F1 #calendar opens Today with the calendar open');

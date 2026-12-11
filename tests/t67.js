@@ -167,13 +167,15 @@ const wk = (extra = {}) => base({ exercises, ...extra });
       Element.prototype.animate = function (kf, opts) { window.__anims.push({ cls: this.className, easing: opts && opts.easing, duration: opts && opts.duration }); return orig.call(this, kf, opts); };
     });
     await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(700);
-    const open1 = await p.evaluate(() => window.__anims.slice());
+    // The day cells ripple out from today with their own springy curve (2.5.3); the drawer itself keeps the ease-in-out.
+    const all1 = await p.evaluate(() => window.__anims.slice()), open1 = all1.filter((a) => !/cal-day/.test(a.cls));
+    assert(all1.some((a) => /cal-day/.test(a.cls)), 'D0 opening ripples the days out from today');
     assert(open1.length >= 1 && open1.every((a) => /cubic-bezier\(\.45, 0, \.2, 1\)/.test(a.easing)), 'D1 opening: the header animates with the ease-in-out curve: ' + JSON.stringify(open1));
     const css = await p.evaluate(() => getComputedStyle(document.querySelector('.cal-panel')).animationTimingFunction);
     assert(/cubic-bezier\(0\.45, 0, 0\.2, 1\)/.test(css), 'D2 the panel’s own fade uses the same curve: ' + css);
     await p.evaluate(() => { window.__anims.length = 0; });
     await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(150);
-    const closing = await p.evaluate(() => window.__anims.slice());
+    const closing = (await p.evaluate(() => window.__anims.slice())).filter((a) => !/cal-day/.test(a.cls));
     assert(closing.length >= 2 && closing.every((a) => /cubic-bezier\(\.45, 0, \.2, 1\)/.test(a.easing)), 'D3 closing: the header and the panel both ease (not just opening): ' + JSON.stringify(closing));
     assert(await p.locator('.cal-panel[aria-hidden="true"]').count() <= 1, 'D4 the fading copy is cleaned up');
     await p.waitForTimeout(600);
