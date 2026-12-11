@@ -1,8 +1,5 @@
-// The one-time Security update (SYNC.md › Password for all › The one-time switch): an unswitched (kdf 1) account moves
-// to random per-wrap salts in ONE request, after the app collected everything (password, passkey tap, recovery key).
-// An account with no synced data restarts its keys instead (only the password, if needed, and the recovery offer show).
-// A password-less account's "Choose a password" is its Security update. "Not now" for 7 days (the server's clock,
-// started by POST /api/account/kdf/shown); then uploading pauses until it is done. All text goes through h().
+// The one-time Security update (docs/sync/password-switch.md): a kdf 1 account moves to random per-wrap salts in ONE
+// request, after the app collected everything. "Not now" for 7 days (server's clock); then uploading pauses until done.
 import { h, openSheet, toast, isSheetOpen } from './ui.js';
 import { icon } from './icons.js';
 import * as S from './sync.js';
@@ -42,10 +39,6 @@ function step({ title, content, primary, later = 'Not now', extra = [] }) {
 }
 
 let running = false;
-/**
- * The Security update / restart / Choose a password. restart: the account has no synced data (new keys). afterSignIn:
- * shown right after a sign-in (the download waits for it). onDone({ done }) runs once, whatever happens.
- */
 export async function openSecurityUpdate({ restart = false, info = null, onDone = () => {} } = {}) {
   if (running) { onDone({ done: false }); return; }
   running = true;
@@ -103,7 +96,6 @@ async function flow({ restart, info }) {
     }
   }
 
-  // 2. Passkeys (switch only): keep passkey unlock with one tap, unless this sign-in's passkey already did.
   if (!restart && !si?.prf && prfIds.length && S.passkeysSupported() && (await S.platformAuthenticator())) {
     const r = await step({
       title, later: null,

@@ -18,10 +18,7 @@ const withMenu = (hb, li) => { attachMenu(li, () => habitMenu(hb.id), li.querySe
 /** Times logged over the 7 days ending today. */
 const weekTotal = (st, hb, today) => { let n = 0; for (let i = 0; i < 7; i++) n += habitVal(st, hb, addDays(today, -i)); return n; };
 
-/**
- * Stats > Habits > "Your habits" (2.1.0, #172 item 13: the Habits tab is gone): everything the tab did. Open a habit (details),
- * today's tick, the long-press menu (archive, delete...), reorder the Anytime ones, add a habit or the examples, the Archived list with Restore.
- */
+/** Stats › Habits › "Your habits" (#172 item 13: replaces the Habits tab). */
 export function habitsManagePanel() {
   const st = getState();
   const today = todayKey();
@@ -57,7 +54,6 @@ export function habitsManagePanel() {
             // #151: habits have categories (a colour dot + name, like tasks).
             (() => { const c = hb.category && st.categories.find((x) => x.id === hb.category); return c ? h('span.cat-tag.habit-cat', h('span.dot', { style: { background: c.color } }), c.name) : null; })())),
         h('div.habit-actions', habitControl(hb, today)),
-        // Only Anytime habits can be reordered (#123): a drag handle on each, with two or more.
         handle ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 20 })) : null));
     {
       attachMenu(li, () => habitMenu(hb.id, today), li.querySelector('.habit-open'));

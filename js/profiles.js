@@ -74,7 +74,6 @@ export async function processPhoto(file, size = 192) {
 }
 
 // ---------------- Account menu (account = profile, 1.42.0) ----------------
-/** The avatar button's menu: who you are (name, @handle, sync status), the household's people, Completed tasks, Settings. */
 export function openProfileMenu() {
   const active = getActiveProfile();
   const s = syncState();
@@ -102,7 +101,7 @@ export function openProfileMenu() {
 }
 
 // ---------------- Name & picture (the one profile's name and avatar are the account's) ----------------
-/** Edit your name and picture. intro: the first-open "who's this?" sheet. Signed in: the name is also the account's display name. */
+/** Signed in: the name is also the account's display name. */
 export function openProfileEditor(profile, { intro = false, onDone = null } = {}) {
   profile = profile || getActiveProfile();
   const signed = hasAccount();
@@ -128,8 +127,6 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
   };
   renderChoices(); renderPreview();
 
-  // A photo or Genmoji becomes the avatar through the editor (drag, pinch to scale, two-finger rotate; a transparent Genmoji
-  // sits on the avatar colour). The same sources as habit icons: photo, pasted image / Genmoji, or an emoji.
   const photoStatus = h('p.field-hint.icon-status', { role: 'status', 'aria-live': 'polite' });
   const edit = async (src, label) => {
     err.textContent = '';

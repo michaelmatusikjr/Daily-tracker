@@ -1,5 +1,4 @@
-// Stats tab (#103): a segmented section switcher (Overview · Habits · Workouts · Journal), swipe left/right to change section.
-// Overview = three headline tiles that each open their section; the sections reuse the old Habits / Workouts / Journal Stats panels.
+// Stats tab (#103): Overview · Habits · Workouts · Journal, swipe to change section.
 import { h, tabs, onSwipe, emptyState } from '../ui.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';

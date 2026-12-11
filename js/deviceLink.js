@@ -1,7 +1,5 @@
-// Approve from another device (SYNC.md › Approve from another device). N, the new device: types the username, shows
-// "Open Daily Tracker on a device where you're signed in", then a 6-digit code. O, a signed-in device: sees the
-// request in its sync cycle, the person TYPES the code shown on N (3 wrong tries deny it), and O hands over the data key
-// end to end. The server only relays public keys and ciphertext. All text goes through h().
+// Approve from another device (docs/sync/password-approve.md): the person types N's 6-digit code on O (3 wrong tries deny it),
+// and O hands over the data key end to end. The server only relays public keys and ciphertext.
 import { h, openSheet, toast, isSheetOpen } from './ui.js';
 import { icon } from './icons.js';
 import * as S from './sync.js';
@@ -9,9 +7,6 @@ import { field, userInput, busy, askPassword } from './acctUi.js';
 import { finishUpdateButton } from './secUpdate.js';
 
 // ---------- N: sign in by approval ----------
-/**
- * The new device's sheet. onSignedIn(r) gets the sign-in result ({ ok, pulled, error } or { update }) once approved.
- */
 export function openApproveSignIn({ username = '', onSignedIn = () => {} } = {}) {
   const user = userInput(username);
   if (!username) user.setAttribute('autofocus', '');
@@ -82,7 +77,6 @@ export function initApprovals() {
 }
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-/** O's sheet for one request: Continue (after this device's passkey, where there is one) → type the code → approve. */
 export function openApproval(link, onDone = () => {}) {
   openFor = link.id;
   const err = h('p.form-error', { role: 'alert' });

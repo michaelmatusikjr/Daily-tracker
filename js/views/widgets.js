@@ -27,14 +27,12 @@ export function habitControl(hb, k, { big = false } = {}) {
   const anim = ctx.anim.has('h-' + hb.id);
   const style = { '--c': hb.color };
   const future = k > todayKey();
-  // A Bible reading-plan habit (#75): a plan button instead of the circle; ticking the passages completes the day.
   if (planOn(hb, k, st.bible[hb.id])) { // before the plan's start date (and after it is finished, #101) it is a plain check-off habit
     return h(`button.bible-btn${done ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
       type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-label': `${hb.name}: open the reading plan${done ? ' (done)' : ''}`,
       onclick: () => ctx.openBiblePlan?.(hb.id, k),
     }, done ? icon('check', { size: 16 }) : null, 'Plan');
   }
-  // A no-goal habit (#47): a plus sign in the circle that fills with the day's count. Tap = +1; press and hold = the − / + pad.
   if (isNoGoal(hb)) {
     const btn = h(`button.habit-check.nogoal${v > 0 ? '.done' : ''}${anim ? '.pop' : ''}${big ? '.big' : ''}`, {
       type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-disabled': future ? 'true' : null,
@@ -113,7 +111,6 @@ export function streakBadge(s, id = null) {
     h('span.flame', '🔥'), ' ', h('b', String(s.current)), s.unit === 'week' ? ' wk' : '');
 }
 
-/** "Done 8:15 AM · from Nov 27" for the Missed and completed section (time omitted when it wasn't recorded). */
 export function doneText(at, fmt, from = null) {
   const time = at ? fmtTime(`${String(new Date(at).getHours()).padStart(2, '0')}:${String(new Date(at).getMinutes()).padStart(2, '0')}`, fmt) : '';
   return ['Done' + (time ? ' ' + time : ''), from ? `from ${fmtDateShort(from)}` : ''].filter(Boolean).join(' · ');
@@ -156,7 +153,7 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
     h('span.task-title-row',
       h('span.task-title', t.title)),
     meta.length ? h('span.task-meta', meta) : null),
-  // Same round check button as a habit's (on the right); `.check` stays as a stable hook for tests.
+  // `.check` stays as a stable hook for tests.
   h(`button.habit-check.check${done ? '.done' : ''}${!done && ctx.anim.has('u-' + t.id) ? '.uncheck' : ''}`, {
     type: 'button', style: { '--c': 'var(--accent)' }, 'aria-pressed': String(done), 'data-fk': 'tc-' + t.id,
     'aria-label': done ? `Mark “${t.title}” as not done` : `Complete “${t.title}”`,
