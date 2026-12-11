@@ -1,7 +1,4 @@
-// Local-date utilities. Date keys are always "YYYY-MM-DD" built from LOCAL
-// components (never toISOString) so there are no UTC off-by-one bugs.
-// Parsed keys are anchored at local noon, which keeps day arithmetic safe
-// across DST transitions.
+// Date keys are "YYYY-MM-DD" from LOCAL components (never toISOString); parsed keys sit at local noon (DST-safe).
 
 export const pad = (n) => String(n).padStart(2, '0');
 
@@ -42,10 +39,9 @@ export function addMonths(k, n) {
 
 export const monthStart = (k) => k.slice(0, 8) + '01';
 
-/** Day of week, 0 = Sunday. */
 export const dow = (k) => fromKey(k).getDay();
 
-/** Whole days from a to b (b - a). DST-proof via UTC of the components. */
+/** DST-proof via UTC of the components. */
 export function diffDays(a, b) {
   const [y1, m1, d1] = a.split('-').map(Number);
   const [y2, m2, d2] = b.split('-').map(Number);
@@ -57,7 +53,6 @@ export function startOfWeek(k, weekStart = 1) {
   return addDays(k, -off);
 }
 
-/** ISO weeks start on Monday. */
 export const isoWeekStart = (k) => startOfWeek(k, 1);
 
 export function* eachDay(from, to) {
@@ -77,18 +72,13 @@ export function nowMin() {
   return d.getHours() * 60 + d.getMinutes();
 }
 
-/** Date object for a local date key + "HH:MM". */
-/**
- * Local date k at "HH:MM". Same rule as the push server (server/src/recur.js localToUTC):
- * a time that happens twice (DST fall-back) → the first one; a time that doesn't exist
- * (spring-forward gap) → the next valid minute, i.e. the moment the clocks jump.
- */
+/** Same rule as recur.js localToUTC: a repeated time (DST) → the first one; a missing time → when the clocks jump. */
 export function dateAt(k, t) {
   const [y, m, d] = k.split('-').map(Number);
   const [hh, mm] = (t || '00:00').split(':').map(Number);
   const r = new Date(y, m - 1, d, hh, mm, 0, 0);
   if (r.getHours() === hh && r.getMinutes() === mm && r.getDate() === d) return r;
-  // In a gap the engine moved the time forward by the gap length (02:30 → 03:30); step back to the jump.
+  // In a gap the engine moved the time forward by its length: step back to the jump.
   const want = hh * 60 + mm;
   const wall = (x) => (x.getDate() !== d ? (x < r ? -1 : 1e9) : x.getHours() * 60 + x.getMinutes());
   let x = r;
@@ -109,7 +99,6 @@ export function fmtTime(t, format = '12') {
   return m ? `${h12}:${pad(m)} ${suffix}` : `${h12} ${suffix}`;
 }
 
-/** "30 minutes", "1 hour", "1 hour 30 minutes" (for "N left" wording). */
 export function fmtSpan(min) {
   const h = Math.floor(min / 60), m = min % 60;
   const part = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -125,14 +114,13 @@ export function fmtDuration(min) {
 }
 
 export const fmt = (k, opts) => fromKey(k).toLocaleDateString(undefined, opts);
-// Months are always abbreviated (locale-aware); weekdays stay full. e.g. "Monday, Nov 16", "Nov 2026".
+// Months always abbreviated, weekdays full.
 export const fmtDateLong = (k) => fmt(k, { weekday: 'long', month: 'short', day: 'numeric' });
 export const fmtDateShort = (k) => fmt(k, { month: 'short', day: 'numeric' });
 export const fmtMonthYear = (k) => fmt(k, { month: 'short', year: 'numeric' });
 export const weekdayShort = (k) => fmt(k, { weekday: 'short' });
 export const weekdayNarrow = (k) => fmt(k, { weekday: 'narrow' });
 
-/** Narrow/short weekday labels indexed by day-of-week (0 = Sunday). */
 export function weekdayLabels(style = 'short') {
   // 2023-01-01 was a Sunday.
   return Array.from({ length: 7 }, (_, i) => fmt(`2023-01-0${i + 1}`, { weekday: style }));

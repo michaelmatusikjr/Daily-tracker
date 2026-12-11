@@ -1,10 +1,8 @@
-// Service worker registration, automatic updates and install prompt handling.
 import { isSheetOpen } from './ui.js';
 
 let deferredPrompt = null;
 const RELOAD_KEY = 'dailyTracker:reloadedFor';
 
-/** Is the user in the middle of something (open sheet, or a field with typed text)? */
 function busy() {
   if (isSheetOpen()) return true;
   // A name typed into the welcome tour counts even after focus moves to its buttons.
@@ -17,10 +15,7 @@ function busy() {
 }
 
 let pendingReload = null;
-/**
- * Reload into a new version, but never while the user is typing or has a sheet open (it waits until they're done),
- * and at most once per target version per tab session (guards against a reload loop on a version mismatch).
- */
+/** Never reload while the user is typing or has a sheet open, and at most once per target version per tab (no reload loop). */
 export function safeReload(target) {
   try { if (sessionStorage.getItem(RELOAD_KEY) === target) return false; } catch { /* ignore */ }
   const go = () => {
@@ -31,7 +26,6 @@ export function safeReload(target) {
   return true;
 }
 
-/** Run fn now if the user isn't busy, else as soon as they aren't (checked every second and when a field loses focus). */
 function whenIdle(fn) {
   if (!busy()) { fn(); return; }
   if (pendingReload) { pendingReload.fns.push(fn); return; }
@@ -63,7 +57,6 @@ export async function promptInstall() {
   return choice?.outcome || null;
 }
 
-/** A new version is installed: switch to it automatically once the user isn't busy (the page then reloads). */
 function activateUpdate(worker) {
   whenIdle(() => worker.postMessage({ type: 'SKIP_WAITING' }));
 }
@@ -88,7 +81,6 @@ export function registerSW() {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) activateUpdate(nw);
         });
       });
-      // Check for updates when the app comes back to the foreground.
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
     } catch (e) {
       console.warn('Service worker registration failed', e);

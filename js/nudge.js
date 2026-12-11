@@ -1,5 +1,4 @@
-// An occasional, dismissable "back up or sign in" nudge for people who only use the app on this device and have data (#69).
-// At most every 14 days; the last-shown date (a local date key) is kept per device in localStorage. Never required.
+// A dismissable "back up or sign in" nudge (#69) for device-only users with data, at most every 14 days.
 import { choose, isSheetOpen } from './ui.js';
 import { getState } from './store.js';
 import { hasAccount, accountsAvailable } from './sync.js';
@@ -12,7 +11,6 @@ const read = () => { try { return localStorage.getItem(NUDGE_KEY) || ''; } catch
 const write = (v) => { try { localStorage.setItem(NUDGE_KEY, v); } catch { /* ignore */ } };
 const hasData = () => { const s = getState(); return !!(s.tasks?.length || s.habits?.length || s.workouts?.length || s.exercises?.length || Object.keys(s.logs || {}).length || Object.keys(s.journal || {}).length); };
 
-/** Whole days between two local date keys (b - a). */
 const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000);
 
 export function nudgeDue(today = todayKey()) {
@@ -21,7 +19,7 @@ export function nudgeDue(today = todayKey()) {
   return !/^\d{4}-\d{2}-\d{2}$/.test(last) || daysBetween(last, today) >= NUDGE_DAYS;
 }
 
-/** Shows the nudge when due (browser automation skips it unless localStorage dailyTracker:nudgeTest is set). */
+/** Browser automation skips it unless localStorage dailyTracker:nudgeTest is set. */
 export async function maybeNudge() {
   try { if (navigator.webdriver && !localStorage.getItem('dailyTracker:nudgeTest')) return false; } catch { /* ignore */ }
   if (!nudgeDue() || isSheetOpen() || document.querySelector('.onboarding') || document.hidden) return false;

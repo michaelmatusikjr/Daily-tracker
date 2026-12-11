@@ -1,7 +1,5 @@
-// Swipe actions on task rows and Today's habit rows, a "lift-out" (v1.22): swiping lifts the row out of its slot toward you
-// and slides it level to the side; the side's two actions (inner, outer) rise like elevators in the slot, outer first.
-// A partial swipe holds them open; swiping all the way through runs the outermost one.
-// Which actions each side has is a profile setting (Settings › Swipe actions; settings.swipe).
+// Swipe actions on task and habit rows ("lift-out"): a partial swipe holds two actions open; a full swipe runs the outer one.
+// Which actions each side has is settings.swipe.
 import { h, haptic, claimSwipe } from './ui.js';
 import { icon } from './icons.js';
 import { getState } from './store.js';
@@ -13,17 +11,16 @@ import { openTaskForm, openHabitForm } from './forms.js';
 import { openTaskView } from './taskView.js';
 
 export const SWIPE_LABELS = { details: 'View details', missed: 'Mark missed', complete: 'Complete', edit: 'Edit', delete: 'Delete', off: 'Off' };
-const SLOT_W = 74;      // one action well
-const GAP = 6;          // between wells
+const SLOT_W = 74;
+const GAP = 6;
 const POP_PX = 28;      // the row has popped out after this much movement
-const LIFT = 0.07;      // ...to 1.07x size
+const LIFT = 0.07;
 const START = 8;        // px before a touch counts as a swipe (or a scroll)
 const OPEN_AT = 40;     // px: letting go beyond this keeps the buttons open
 let openRow = null;     // { li, close(animate) }
 
 export const closeOpenRow = () => openRow?.close(true);
 
-/** The button for one action on this item/day, or null when it doesn't apply (e.g. "missed" on a done item). */
 function actionFor(kind, id, k, name) {
   const st = getState();
   const today = todayKey();
@@ -42,7 +39,6 @@ function actionFor(kind, id, k, name) {
   }
 }
 
-/** [inner, outer] actions that apply for a side ('right' / 'left' swipe), without duplicates or "off". */
 export function sideActions(kind, id, k, side) {
   const cfg = getState().settings.swipe?.[side];
   if (!cfg) return [];
@@ -54,28 +50,19 @@ export function sideActions(kind, id, k, side) {
   return out;
 }
 
-/**
- * Make a task/habit row swipeable. `k` is the day the actions apply to (the Habits tab passes today).
- * Touch only: the gesture locks to horizontal after a few pixels (vertical scrolling is left alone), and
- * a swipe toward a side with no actions does nothing here, so the day-swipe of the page still works.
- */
+/** Touch only. A swipe toward a side with no actions does nothing here, so the page's day-swipe still works. */
 export function attachRowSwipe(li, kind, id, k) {
   return makeSwipeable(li, (side) => sideActions(kind, id, k, side));
 }
 
-/**
- * The swipe gesture itself, for any row: actionsFor(side) → [inner, outer] of { name, label, icon, run } for 'right' / 'left'
- * ([] = nothing that way). Also used by the invite list (Settings › Account).
- */
 export function makeSwipeable(li, actionsFor) {
   li.classList.add('swipe-row');
   let sx = 0, sy = 0, base = 0, active = false, lock = null, dx = 0, side = null, acts = [], layer = null, dragged = false, wasOpen = false, lastMx = 0, raf = 0;
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
-  const back = (t) => { const c = 1.9; t -= 1; return 1 + t * t * ((c + 1) * t + c); }; // ease out with a small overshoot: the elevator settles
+  const back = (t) => { const c = 1.9; t -= 1; return 1 + t * t * ((c + 1) * t + c); };
   const openW = () => acts.length * SLOT_W + (acts.length - 1) * GAP + 4;
 
-  /** One elevator: its well rises (e 0 -> 1) from small and dark to full size, with a small overshoot. */
   const rise = (w, e, x, wd) => {
     if (!w) return;
     w.shaft.style.left = x + 'px'; w.shaft.style.width = wd + 'px';
@@ -85,11 +72,7 @@ export function makeSwipeable(li, actionsFor) {
     w.cell.style.transform = `scale(${(0.5 + 0.5 * k).toFixed(3)})`;
     w.dim.style.opacity = (0.55 * (1 - clamp01(k))).toFixed(3);
   };
-  /**
-   * THE reveal animation (re-skin it here): v = signed offset of the row (negative = moved left).
-   * Lift-out: the row pops out in the first POP_PX (scale up, deep shadow), slides level; a recessed slot shows behind it
-   * and the wells rise outer first, then inner. Reduced motion: a plain slide with the wells already in place.
-   */
+  /** THE reveal animation (re-skin it here): v = signed offset of the row. Reduced motion: a plain slide. */
   const render = (v) => {
     dx = v;
     if (!layer) return;
@@ -101,13 +84,12 @@ export function makeSwipeable(li, actionsFor) {
     const pop = calm ? 0 : clamp01(r / POP_PX);
     const scale = 1 + LIFT * pop;
     li.style.transform = v ? `translateX(${v.toFixed(1)}px)${pop ? ` scale(${scale.toFixed(3)})` : ''}` : '';
-    // The slot and wells live inside the row but are counter-transformed so they stay put while it moves.
     layer.el.style.transform = v ? `${pop ? `scale(${(1 / scale).toFixed(4)}) ` : ''}translateX(${(-v).toFixed(1)}px)` : '';
     layer.lift.style.transform = `translateX(${v.toFixed(1)}px) scale(${scale.toFixed(3)})`;
     layer.lift.style.opacity = pop.toFixed(3);
     layer.slot.style.opacity = calm ? '1' : pop.toFixed(3);
     for (const w of layer.wells) rise(w, 0, 0, 0);
-    if (calm) { // plain slide: wells in place at full size
+    if (calm) {
       rise(innerW, commit ? 0 : 1, pos(1), SLOT_W);
       if (commit) rise(outerW, 1, dir === 1 ? W - r : 0, r); else rise(outerW, 1, pos(0), SLOT_W);
       return;
@@ -116,7 +98,6 @@ export function makeSwipeable(li, actionsFor) {
     rise(innerW, commit ? 0 : eIn, pos(1), SLOT_W);
     if (commit) rise(outerW, 1, dir === 1 ? W - r : 0, r); else rise(outerW, eOut, pos(0), SLOT_W);
   };
-  /** Move to `to` (signed px) with an eased tween; `done` runs at the end. */
   const tweenTo = (to, ms, done) => {
     cancelAnimationFrame(raf);
     const from = dx, t0 = performance.now();
@@ -139,7 +120,6 @@ export function makeSwipeable(li, actionsFor) {
     dropLayer();
     side = s; acts = actionsFor(s);
     if (!acts.length) return false;
-    // The row's own card look moves to li::after while swiping (css), so the slot can sit behind it.
     const cs = getComputedStyle(li);
     li.style.setProperty('--sw-bg', cs.backgroundColor); li.style.setProperty('--sw-bg-img', cs.backgroundImage);
     li.style.setProperty('--sw-border', `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`); li.style.setProperty('--sw-bw', cs.borderTopWidth);
@@ -153,14 +133,12 @@ export function makeSwipeable(li, actionsFor) {
       }, icon(a.icon, { size: 22 }), h('span', a.label), dim);
       return { shaft: h('div.sw-shaft', cell), cell, dim, act: a };
     });
-    // DOM order = left-to-right order on screen (outermost at the row's far edge)
     const el = h(`div.swipe-under.side-${s}`, slot, lift, (s === 'left' ? wells : [...wells].reverse()).map((w) => w.shaft));
     layer = { el, slot, lift, wells };
     li.classList.add('swiping');
     li.append(el);
     return true;
   };
-  /** Run an action and put the row back. */
   const finish = (a) => {
     close(false);
     a.run();
@@ -212,14 +190,12 @@ export function makeSwipeable(li, actionsFor) {
     dragged = true;
     if (e.cancelable) e.preventDefault();
     const max = li.offsetWidth - 4;
-    // Dragging back across the middle switches sides (or none).
     render(Math.max(-max, Math.min(max, want)));
   }, { passive: false });
 
   const end = () => {
     if (!active || lock !== 'h' || !dragged || !layer) { active = false; return; }
     active = false;
-    // Row was open and the finger moved back toward the closed side (any distance past the swipe threshold): just close it.
     if (wasOpen && ((side === 'right' && lastMx < -START) || (side === 'left' && lastMx > START))) { close(true); return; }
     const abs = Math.abs(dx);
     const w = li.offsetWidth;
@@ -233,7 +209,7 @@ export function makeSwipeable(li, actionsFor) {
   };
   li.addEventListener('touchend', end);
   li.addEventListener('touchcancel', () => { if (active && lock === 'h') { active = false; close(true); } else active = false; });
-  // The click that can follow a swipe must not open the row's item; while open, a tap on the row only closes it.
+  // The click after a swipe must not open the row's item; while open, a tap only closes it.
   let swipedAt = 0;
   li.addEventListener('touchend', () => { if (dragged) swipedAt = Date.now(); });
   li.addEventListener('click', (e) => {

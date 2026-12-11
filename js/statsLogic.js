@@ -1,19 +1,14 @@
-// Stats tab logic (#103): the Overview tiles, the habit insights, the 12-week grids and "Sleep vs your day".
-// Pure functions over the state; reuses the rules in logic.js (schedules, weekly habits, streaks).
+// Stats tab logic (#103): pure functions over the state, reusing logic.js.
 import {
   activeHabits, isNoGoal, isWeekly, isScheduled, habitDone, habitStart, habitVal, streaks, totalCompletions, weekStatus,
   habitWeekStart, dayProgress, isDailyHabit,
 } from './logic.js';
 import { todayKey, addDays, dow, diffDays } from './dates.js';
 
-/** Habits that have a goal (no-goal habits have nothing to complete, so they never count in rates). */
+/** No-goal habits never count in rates. */
 export const goalHabits = (st) => activeHabits(st).filter((hb) => !isNoGoal(hb));
 
-/**
- * Done / total for one habit over the days from..to (never before it existed or past today).
- * Daily-style habits count each scheduled day (today only once it's done); a count habit counts only when fully complete.
- * A weekly habit counts once per week (a week counts once it has ended or its target is met).
- */
+/** Never before the habit existed or past today; today counts only once done; a weekly habit counts once per week. */
 export function habitCounts(st, hb, from, to, today = todayKey()) {
   if (isNoGoal(hb)) return { done: 0, total: 0 };
   const start = habitStart(st, hb);
@@ -42,7 +37,6 @@ export function habitCounts(st, hb, from, to, today = todayKey()) {
 
 const ratio = (c) => (c.total ? c.done / c.total : null);
 
-/** Habit completion over the last `days` days across every goal habit: { done, total, pct } (pct null when nothing counted). */
 export function habitOverview(st, days = 30, today = todayKey()) {
   let done = 0, total = 0;
   for (const hb of goalHabits(st)) {
@@ -52,19 +46,14 @@ export function habitOverview(st, days = 30, today = todayKey()) {
   return { done, total, pct: total ? done / total : null };
 }
 
-/** Distinct days with a workout in the last `days` days. */
 export function workoutDaysIn(st, days = 30, today = todayKey()) {
   const from = addDays(today, -(days - 1));
   return new Set(st.workouts.filter((w) => w.date >= from && w.date <= today).map((w) => w.date)).size;
 }
 
-/** Days with a journal entry that holds a note. */
 export const journalDays = (st) => Object.keys(st.journal).filter((k) => st.journal[k]?.note).sort();
 
-/**
- * Journal tile: days journaled in the last 30 days, out of 30 (or out of the days since the first journal day when that is fewer).
- * null (tile hidden) when there is no entry in the last 30 days.
- */
+/** null (tile hidden) when there is no entry in the last 30 days. */
 export function journalOverview(st, today = todayKey()) {
   const all = journalDays(st);
   const from = addDays(today, -29);
@@ -75,7 +64,6 @@ export function journalOverview(st, today = todayKey()) {
 }
 
 // ---------- 12-week grid ----------
-/** 12 weeks (oldest first, ending with the current week) of day cells: { k, state } with state done | miss | off | future | before. */
 export function habitGrid(st, hb, today = todayKey(), weeks = 12) {
   const start = habitStart(st, hb);
   const thisWeek = habitWeekStart(st, today);
@@ -104,10 +92,7 @@ const pct = (x) => Math.round(x * 100) + '%';
 const unitWord = (s) => (s.unit === 'week' ? 'week' : 'day');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/**
- * The approved habit insights (streak at risk, near a record, milestones, best/worst day, most consistent, slipping, most improved,
- * perfect days, habit pairs, weekly-goal pace) as [{ id, icon, title, text }], most useful first. Only those with enough data.
- */
+/** Insights as [{ id, icon, title, text }], most useful first. */
 export function habitInsights(st, today = todayKey()) {
   const out = [];
   const habits = goalHabits(st);
@@ -116,14 +101,12 @@ export function habitInsights(st, today = todayKey()) {
   const from30 = addDays(today, -29), prevFrom = addDays(today, -59), prevTo = addDays(today, -30);
   const rows = habits.map((hb) => ({ hb, c30: habitCounts(st, hb, from30, today, today), prev: habitCounts(st, hb, prevFrom, prevTo, today), sk: streaks(st, hb, today) }));
 
-  // Streak at risk: a streak of 3+ and not done yet today.
   for (const r of rows) {
     if (r.sk.current >= 3 && !isWeekly(r.hb) && isDailyHabit(r.hb) && isScheduled(r.hb, today) && !habitDone(st, r.hb, today)) {
       add('risk', '⚠️', 'Streak at risk', `${r.hb.name}: your ${r.sk.current}-day streak ends tonight unless you do it today.`);
       break;
     }
   }
-  // Near a record: 1–2 away from beating the best streak.
   for (const r of rows) {
     const gap = r.sk.best - r.sk.current;
     if (r.sk.current >= 3 && gap >= 1 && gap <= 2) {
@@ -131,13 +114,11 @@ export function habitInsights(st, today = todayKey()) {
       break;
     }
   }
-  // Milestones: a round number of check-ins or a streak reached right now.
   for (const r of rows) {
     const tot = totalCompletions(st, r.hb);
     if ([10, 25, 50, 100, 250, 500, 1000].includes(tot) && habitVal(st, r.hb, today) >= 1) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: ${tot} check-ins in total.`); break; }
     if ([7, 14, 30, 60, 100, 200, 365].includes(r.sk.current)) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: a ${r.sk.current}-${unitWord(r.sk)} streak.`); break; }
   }
-  // Best and worst weekday over the last 30 days (daily-style habits, days before today).
   const per = Array.from({ length: 7 }, () => ({ done: 0, total: 0, days: 0 }));
   for (let k = from30; k < today; k = addDays(k, 1)) {
     const p = dayProgress(st, k).habits;
@@ -154,24 +135,20 @@ export function habitInsights(st, today = todayKey()) {
       add('worst-day', '🌧️', 'Toughest day', `${WEEKDAYS[worst.i]} are your toughest: ${pct(worst.r)} of habits done.`);
     }
   }
-  // Most consistent habit (30 days).
   const enough = (r, c) => c.total >= (isWeekly(r.hb) ? 2 : 7);
   const solid = rows.filter((r) => enough(r, r.c30));
   if (solid.length) {
     const top = solid.reduce((a, b) => (ratio(b.c30) > ratio(a.c30) ? b : a));
     if (ratio(top.c30) >= 0.5) add('consistent', '🎯', 'Most consistent', `${top.hb.name} leads the last 30 days at ${pct(ratio(top.c30))}.`);
   }
-  // Slipping / most improved vs the 30 days before.
   const moves = rows.filter((r) => enough(r, r.c30) && enough(r, r.prev)).map((r) => ({ r, d: ratio(r.c30) - ratio(r.prev) }));
   const slip = moves.filter((m) => m.d <= -0.2).sort((a, b) => a.d - b.d)[0];
   if (slip) add('slipping', '📉', 'Slipping', `${slip.r.hb.name} is down to ${pct(ratio(slip.r.c30))} from ${pct(ratio(slip.r.prev))} the 30 days before.`);
   const up = moves.filter((m) => m.d >= 0.2).sort((a, b) => b.d - a.d)[0];
   if (up) add('improved', '📈', 'Most improved', `${up.r.hb.name} is up to ${pct(ratio(up.r.c30))} from ${pct(ratio(up.r.prev))} the 30 days before.`);
-  // Perfect days: every habit due that day was done.
   let perfect = 0;
   for (let k = from30; k < today; k = addDays(k, 1)) { const p = dayProgress(st, k).habits; if (p.total && p.done === p.total) perfect++; }
   if (perfect >= 1) add('perfect', '✨', 'Perfect days', `${plural(perfect, 'day')} in the last 30 with every habit done.`);
-  // Habit pairs: two daily habits that are done together on most days.
   const daily = rows.filter((r) => !isWeekly(r.hb) && r.c30.done >= 8);
   let pair = null;
   for (let i = 0; i < daily.length; i++) for (let j = i + 1; j < daily.length; j++) {
@@ -181,7 +158,6 @@ export function habitInsights(st, today = todayKey()) {
     if (share >= 0.8 && (!pair || share > pair.share)) pair = { a: daily[i].hb, b: daily[j].hb, both, share };
   }
   if (pair) add('pair', '🤝', 'Habit pair', `${pair.a.name} and ${pair.b.name} go together: ${pair.both} days in the last 30 you did both.`);
-  // Weekly-goal pace: a weekly habit not met yet this week.
   for (const r of rows) {
     if (!isWeekly(r.hb)) continue;
     const s = weekStatus(st, r.hb, habitWeekStart(st, today), today);
@@ -193,7 +169,6 @@ export function habitInsights(st, today = todayKey()) {
 }
 
 // ---------- Sleep vs your day ----------
-/** Habit completion on days after a 4★+ night vs other rated nights (days before today with habits due). */
 export function sleepVsDay(st, today = todayKey()) {
   const good = [], other = [];
   for (const k of Object.keys(st.sleep || {})) {
