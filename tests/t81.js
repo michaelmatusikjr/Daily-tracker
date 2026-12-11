@@ -27,33 +27,7 @@ await (async () => {
     await ctx.close();
   }
 
-  // ===== B. #118 failed lifts in the records =====
-  {
-    const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }] }) });
-    const r = await ev(p, async () => {
-      const W = await import('./js/workouts.js'); const S = await import('./js/store.js');
-      const w = (id, date, weight, sets, reps, repsDone) => ({ id, date, exerciseId: 'sq', lines: [{ weight, sets, reps }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date), ...(repsDone === undefined ? {} : { repsDone }) });
-      const st = { ...S.getState(), exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }], workouts: [w('a', '2026-11-02', 200, 3, 5), w('b', '2026-11-04', 215, 3, 5, 12), w('c', '2026-11-06', 225, 3, 5, 0), w('d', '2026-11-08', 205, 3, 5), w('e', '2026-11-10', 230, 3, 5, 14)] };
-      const rec = W.computeRecords(st, 'sq');
-      const kinds = (id) => (rec.records.get(id) || []).map((x) => x.kind).join('+');
-      return {
-        a: kinds('a'), b: kinds('b'), c: kinds('c'), d: kinds('d'), e: kinds('e'),
-        best35: rec.summary.bests.find((x) => x.id === '3x5').best?.v, best1: rec.summary.bests.find((x) => x.id === '1rm').best?.v,
-        failed: W.isFailed(st.workouts[1]), ok: W.isFailed(st.workouts[0]), summary: W.workoutSummary(st.workouts[1], st.exercises[0], st.settings),
-        last: W.lastSuccessWeight(st, 'sq', 3, 5), ctx: W.setsRepsContext(st, 'sq', 3, 5), none: W.lastSuccessWeight(st, 'sq', 5, 5),
-        latest1rm: rec.latest.get('1rm'),
-      };
-    });
-    assert(r.b === '1rm' && !r.b.includes('3x5'), 'B1 a failed 215 with 12 of 15 reps is the 1RM record but no 3×5 record: ' + r.b);
-    assert(r.c === '', 'B2 a lift with 0 reps completed counts for nothing: ' + r.c);
-    assert(r.d === '3x5' && r.best35 === 205, 'B3 the failed 215 did not raise the 3×5 best: 205 beats the old 200: ' + r.d + ' / ' + r.best35);
-    assert(r.e === '1rm' && r.best1 === 230, 'B4 a later failed 230 (14 of 15) is the new 1RM: ' + r.e + ' / ' + r.best1);
-    assert(r.failed && !r.ok && /12 of 15 reps/.test(r.summary), 'B5 failed entries read "12 of 15 reps": ' + r.summary);
-    assert(r.last === 205 && r.none === null, 'B6 the prefill weight is the last SUCCESSFUL 3×5 (205), none for 5×5: ' + r.last);
-    assert(r.ctx.previous.weight === 230 && r.ctx.previous.failed && r.ctx.best === 205, 'B7 Previous = last attempt (230, failed), Best = best success (205): ' + JSON.stringify(r.ctx));
-    assert(r.latest1rm === 'e' && r.a === '', 'B8 only the newest holder of a record is current: ' + r.latest1rm);
-    await ctx.close();
-  }
+  // ===== B. #118 failed lifts: tests/unit/habits.test.mjs =====
 
   // ===== C. normalize / import / schema 15 =====
   {

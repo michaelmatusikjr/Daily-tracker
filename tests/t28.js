@@ -159,9 +159,6 @@ await (async () => {
     assert(tomorrowFloss && tomorrowFloss[1] === '7:30' && tomorrowFloss[2] === '30 min left' && tomorrowFloss[3] === 'Floss – complete by 8:00 AM', 'L1 local occurrence: 7:30 "30 minutes left to floss"');
     assert(!occ.some((o) => o[0].endsWith('hw:h1:2026-11-18')), 'L2 done today → no local warning today');
     assert(occ.some((o) => o[0].endsWith('hw:h2:2026-11-19')) && !occ.some((o) => o[0].endsWith('hw:h2:2026-11-18')), 'L3 missed today skipped, tomorrow kept');
-    // Text helpers
-    const fmts = await p.evaluate(async () => { const D = await import('./js/dates.js'); return [1, 5, 30, 60, 90, 120].map(D.fmtSpan); });
-    assert(JSON.stringify(fmts) === JSON.stringify(['1 minute', '5 minutes', '30 minutes', '1 hour', '1 hour 30 minutes', '2 hours']), 'L4 time-left wording (' + fmts.join('|') + ')');
     await ctx.close();
   }
 

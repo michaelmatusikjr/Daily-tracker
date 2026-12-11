@@ -34,80 +34,12 @@ async function open(browser, { workouts = [], habits = [], settings = {}, width 
 }
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(250));
 const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
-/** Run computeRecords in the page on a given workout list. */
-const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]) => {
-  const M = await import('./js/workouts.js');
-  const state = { settings: { weightUnit: 'lb', distanceUnit: 'mi', weekStart: 1, workoutRecords: { strength: ['1rm', '3x5'], distances: [1.609344, 3.218688, 5, 10, 16.09344, 21.0975, 42.195, 7], times: [] }, ...st }, exercises: [
-    { id: 'sq', name: 'Squat', type: 'strength' }, { id: 'pu', name: 'Push-ups', type: 'bodyweight' }, { id: 'run', name: 'Run', type: 'cardio' }], workouts: ws };
-  const r = M.computeRecords(state, id);
-  const sum = { ...r.summary }; if (sum.days35) sum.days35 = [...sum.days35]; if (sum.distances) for (const k in sum.distances) delete sum.distances[k].w;
-  return { records: Object.fromEntries([...r.records].map(([k, v]) => [k, v.map((x) => `${x.title}: ${x.value}`)])), summary: sum };
-}, [workouts, exId, settings]);
 
 await (async () => {
   const browser = await chromium.launch();
-  const { ctx, p } = await open(browser);
-
-  // ===== Strength: 3×5 and 1RM =====
-  let r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(225, 2, 5)] }), W('w2', '2026-11-01', 'sq', { lines: [L(225, 1, 5)] })], 'sq');
-  assert(r.summary.threeByFive?.v === 225, 'S1 225 2×5 + 225 1×5 on one day = 3×5 ✔');
-  r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(225, 2, 5), L(225, 1, 4)] })], 'sq');
-  assert(r.summary.threeByFive === null && r.summary.oneRm?.v === 225, 'S2 225 2×5 + 1×4 is not 3×5 (1RM still 225)');
-  r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(200, 3, 8)] }), W('w2', '2026-11-02', 'sq', { lines: [L(210, 5, 5)] })], 'sq');
-  assert(r.summary.threeByFive?.v === 210 && r.records.w2.includes('New 3×5 max: 210 lbs'), 'S3 3×8 ✔ and 5×5 ✔ (new 3×5 max)');
-  r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-02', 'sq', { lines: [L(135, 3, 20)] })], 'sq');
-  assert(!r.records.w2, 'S4 more reps at a lighter weight is not a record (no max-reps record)');
-  assert(!r.records.w1, 'S4 first-ever entry is not a record');
-  r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-03', 'sq', { lines: [L(235, 2, 5)] }), W('w3', '2026-11-03', 'sq', { lines: [L(235, 1, 5)] }), W('w4', '2026-11-05', 'sq', { lines: [L(275, 1, 1)] })], 'sq');
-  assert(r.records.w2?.join() === 'New 1-rep max: 235 lbs' && r.records.w3?.join() === 'New 3×5 max: 235 lbs', 'S5 the entry completing the 3rd set gets the 3×5 record');
-  assert(r.records.w4?.join() === 'New 1-rep max: 275 lbs' && r.summary.oneRm.v === 275 && r.summary.threeByFive.v === 235, 'S6 single heavy rep = 1RM only');
-  // Property: 1RM ≥ 3×5 max on random histories
-  let okProp = true;
-  for (let t = 0; t < 30 && okProp; t++) {
-    const ws = [];
-    for (let i = 0; i < 12; i++) ws.push(W('w' + (i + 1), `2026-10-${String(1 + (i % 9)).padStart(2, '0')}`, 'sq', { lines: [L(95 + 10 * Math.floor(Math.random() * 15), 1 + Math.floor(Math.random() * 4), 1 + Math.floor(Math.random() * 8))] }));
-    const x = await rec(p, ws, 'sq');
-    if (x.summary.threeByFive && !(x.summary.oneRm.v >= x.summary.threeByFive.v)) okProp = false;
-  }
-  assert(okProp, 'S7 1-rep max ≥ 3×5 max on 30 random histories');
-  r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(100, 3, 5)], weightUnit: 'kg' }), W('w2', '2026-11-02', 'sq', { lines: [L(220.5, 3, 5)] })], 'sq');
-  assert(!r.records.w2, 'S8 100 kg vs 220.5 lb is a tie, not a record');
-
-  // ===== Bodyweight =====
-  const bw = [
-    W('w1', '2026-10-26', 'pu', { lines: [L(null, 3, 15)] }), // Mon wk A: 45
-    W('w2', '2026-10-27', 'pu', { lines: [L(null, 2, 20)] }), // 40 → wk A 85
-    W('w3', '2026-11-02', 'pu', { lines: [L(null, 5, 10)] }), // Mon wk B: 50 (day record) ; Nov month starts
-    W('w4', '2026-11-03', 'pu', { lines: [L(20, 2, 25)] }),   // vest: 50 → wk B 100 (week record), day tie
-    W('w5', '2026-11-10', 'pu', { lines: [L(null, 1, 30)], time: 45 }), // wk C: 30 ; hold 45 (first time)
-    W('w6', '2026-11-12', 'pu', { lines: [L(null, 1, 10)], time: 60 }), // wk C: 40 ; hold 60 → record
-  ];
-  r = await rec(p, bw, 'pu');
-  assert(r.records.w3?.includes('Most reps in a day: 50'), 'B1 most reps in a day');
-  assert(!(r.records.w4 || []).some((x) => x.startsWith('Most reps in a day')), 'B1 equal day total is a tie');
-  assert(r.records.w4?.includes('Most reps in a week: 100'), 'B2 most reps in a calendar week (Mon start)');
-  assert(!(r.records.w3 || []).some((x) => x.includes('month')) && (r.records.w4 || []).some((x) => x === 'Most reps in a month: 100'), 'B3 month record needs a previous month to beat');
-  assert(!Object.values(r.records).flat().some((x) => x.includes('year')), 'B4 no year record without a previous year');
-  assert(r.records.w6?.includes('Longest hold: 1:00') && !r.records.w5?.some((x) => x.startsWith('Longest')), 'B5 longest hold (first hold isn’t a record)');
-  assert(r.summary.current.week === 40 && r.summary.current.month === 140 && r.summary.week.v === 100, 'B6 current periods so far alongside bests');
-  const rs = await rec(p, bw, 'pu', { weekStart: 0 });
-  assert(rs.summary.week.v === 100 && rs.summary.current.week === 40, 'B7 week follows the week-start setting');
-
-  // ===== Cardio: standard distances =====
-  const runs = [
-    W('w1', '2026-11-01', 'run', { distance: 5, distanceUnit: 'km', time: 25 * 60 }),
-    W('w2', '2026-11-03', 'run', { distance: 5.05, distanceUnit: 'km', time: 24 * 60 + 50 }), // within 2%
-    W('w3', '2026-11-05', 'run', { distance: 5.2, distanceUnit: 'km', time: 23 * 60 }),        // 4% off: not a 5K
-    W('w4', '2026-11-07', 'run', { distance: 3.1, distanceUnit: 'mi', time: 24 * 60 + 30 }),   // 4.99 km → 5K
-    W('w5', '2026-11-08', 'run', { distance: 1, distanceUnit: 'mi', time: 7 * 60 }),
-    W('w6', '2026-11-09', 'run', { distance: 8, distanceUnit: 'mi', time: 70 * 60 }),          // no standard
-  ];
-  r = await rec(p, runs, 'run');
-  assert(r.records.w2?.join() === 'Fastest 5K: 24:50' && !r.records.w3 && r.records.w4?.join() === 'Fastest 5K: 24:30', 'C1 fastest 5K with ±2% tolerance, unit conversion, no pro-rating');
-  assert(!r.records.w5 && !r.records.w6 && r.summary.distances['1mi'].time === 420 && !r.summary.distances['10k'], 'C2 first at a distance isn’t a record; only qualifying distances listed');
+  // computeRecords itself (strength, bodyweight, cardio) is checked in tests/unit/records.test.mjs.
 
   // ===== UI: toasts, Undo, badge, detail cards =====
-  await ctx.close();
   {
     const hist = [W('w1', '2026-11-03', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-05', 'run', { distance: 3.11, distanceUnit: 'mi', time: 25 * 60 })];
     const { ctx: c2, p: q } = await open(browser, { workouts: hist });
@@ -181,12 +113,6 @@ await (async () => {
     const t = await q.textContent('.view');
     assert(t.includes('Most in a day') && t.includes('Most in a week') && t.includes('Most in a month') && t.includes('Most in a year') && t.includes('This week so far: 120'), 'D bodyweight card: day/week/month/year + current period');
     assert((await q.textContent('.chart-card .section-title')) === 'Reps per day', 'D bodyweight chart: reps per day');
-    await q.evaluate(async () => { const S = await import('./js/store.js'); const A = await import('./js/actions.js'); });
-    const ent = await q.evaluate(async () => { const M = await import('./js/workouts.js'); return M.workoutSummary({ lines: [{ weight: 20, sets: 3, reps: 10 }], weightUnit: 'lb', time: 75, distance: null }, { type: 'bodyweight' }, { weightUnit: 'lb', distanceUnit: 'mi' }); });
-    assert(ent.includes('3 × 10') && ent.includes('1:15'), 'D bodyweight entry shows sets/reps, vest and hold: ' + ent);
-    // Import: new type accepted, unknown → strength
-    const types = await q.evaluate(async () => { const S = await import('./js/store.js'); return S.validateImport({ version: 4, tasks: [], habits: [], exercises: [{ id: 'a', name: 'A', type: 'bodyweight' }, { id: 'b', name: 'B', type: 'yoga' }], workouts: [] }).data.exercises.map((e) => e.type + ':' + e.implement); });
-    assert(JSON.stringify(types) === '["strength:bodyweight","strength:barbell"]', 'I import: the old type bodyweight is a strength exercise with the Bodyweight implement (#135); unknown → strength with Barbell: ' + types);
     await c3.close();
   }
 
@@ -244,44 +170,11 @@ async function open(browser, { workouts = [], habits = [], settings = {}, width 
 }
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(250));
 const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
-/** Run computeRecords in the page on a given workout list. */
-const rec = (p, workouts, exId, settings = {}) => p.evaluate(async ([ws, id, st]) => {
-  const M = await import('./js/workouts.js');
-  const state = { settings: { workoutRecords: { strength: ['1rm', '3x5'], distances: [1.609344, 3.218688, 5, 10, 16.09344, 21.0975, 42.195, 7], times: [] }, weightUnit: 'lb', distanceUnit: 'mi', weekStart: 1, ...st }, exercises: [
-    { id: 'sq', name: 'Squat', type: 'strength' }, { id: 'pu', name: 'Push-ups', type: 'bodyweight' }, { id: 'run', name: 'Run', type: 'cardio' }], workouts: ws };
-  const r = M.computeRecords(state, id);
-  const sum = { ...r.summary }; if (sum.days35) sum.days35 = [...sum.days35]; if (sum.distances) for (const k in sum.distances) delete sum.distances[k].w;
-  return { records: Object.fromEntries([...r.records].map(([k, v]) => [k, v.map((x) => `${x.title}: ${x.value}`)])), summary: sum };
-}, [workouts, exId, settings]);
 
 
 await (async () => {
   const browser = await chromium.launch();
-  const { ctx, p } = await open(browser);
-  // 4a grouping by raw kg
-  let r = await rec(p, [W('w0', '2026-10-01', 'sq', { lines: [L(50, 1, 5)], weightUnit: 'kg' }), W('w1', '2026-11-01', 'sq', { lines: [L(101.25, 2, 5), L(101.5, 1, 5)], weightUnit: 'kg' })], 'sq', { weightUnit: 'kg' });
-  assert(r.summary.threeByFive === null, 'P4a 101.25 kg and 101.5 kg sets do not combine');
-  r = await rec(p, [W('w0', '2026-10-01', 'sq', { lines: [L(100, 1, 5)] }), W('w1', '2026-11-01', 'sq', { lines: [L(225, 2, 5)] }), W('w2', '2026-11-01', 'sq', { lines: [L(102.06, 1, 5)], weightUnit: 'kg' })], 'sq');
-  assert(r.summary.threeByFive?.v === 225, 'P4a 225 lb and 102.06 kg combine');
-  // 4b First 3×5 + priority
-  assert(r.records.w2?.[0] === 'First 3×5: 225 lbs', 'P4b first 3×5 with earlier entries is a record: ' + r.records.w2);
-  r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5)] })], 'sq');
-  assert(!r.records.w1, 'P4b the very first entry is still not a record');
-  r = await rec(p, [W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-02', 'sq', { lines: [L(235, 3, 5)] })], 'sq');
-  assert(r.records.w2?.join('|') === 'New 3×5 max: 235 lbs|New 1-rep max: 235 lbs', 'P2 strength order: 3×5 before 1RM');
-  r = await rec(p, [W('w1', '2025-12-01', 'pu', { lines: [L(null, 1, 10)] }), W('w2', '2026-11-02', 'pu', { lines: [L(null, 1, 20)], time: 30 }), W('w3', '2026-11-03', 'pu', { lines: [L(null, 1, 30)], time: 40 })], 'pu');
-  assert(r.records.w3?.join('|') === 'Most reps in a year: 50|Most reps in a month: 50|Most reps in a week: 50|Most reps in a day: 30|Longest hold: 0:40', 'P2 bodyweight order year, month, week, day, hold: ' + r.records.w3);
-  const tx = await p.evaluate(async () => { const M = await import('./js/workouts.js');
-    const a = { kind: '3x5', title: 'New 3×5 max', value: '235 lbs' }, b = { kind: '1rm', title: 'New 1-rep max', value: '235 lbs' }, c = { kind: '1rm', title: 'New 1-rep max', value: '245 lbs' };
-    return [M.recordToast([a], 'Squat'), M.recordToast([a, b], 'Squat'), M.recordToast([a, c], 'Squat'), M.recordToast([a, b, c], 'Squat')]; });
-  assert(tx[0] === '🏆 New 3×5 max: Squat 235 lbs' && tx[1] === '🏆 New 3×5 max & 1-rep max: Squat 235 lbs' && tx[2] === '🏆 New 3×5 max: Squat 235 lbs · 1-rep max 245 lbs' && tx[3] === '🏆 New 3×5 max: Squat 235 lbs +2 more', 'P2 toast text names every record: ' + tx.join(' / '));
-  // 3 import types
-  const types = await p.evaluate(async () => { const S = await import('./js/store.js'); return S.validateImport({ version: 4, tasks: [], habits: [],
-    exercises: [{ id: 'a', name: 'A', type: 'Bodyweight' }, { id: 'b', name: 'B', type: 'CARDIO' }, { id: 'c', name: 'C', type: 'running' }, { id: 'd', name: 'D', type: 'yoga' }],
-    workouts: [{ id: 'x', date: '2026-11-01', exerciseId: 'c', lines: [], distance: 3, distanceUnit: 'mi', time: 1500 }, { id: 'y', date: '2026-11-01', exerciseId: 'd', lines: [{ weight: null, sets: 1, reps: 5 }] }] })
-.data.exercises.map((e) => e.type + ':' + (e.implement || '-')); });
-  assert(JSON.stringify(types) === '["strength:bodyweight","cardio:-","cardio:-","strength:barbell"]', 'P3 import: case-insensitive; unknown → cardio with distance, else strength: ' + types);
-  await ctx.close();
+  // Records, record order, toasts and import types: tests/unit/records.test.mjs.
 
   // 1 re-save does not re-celebrate; Undo
   {

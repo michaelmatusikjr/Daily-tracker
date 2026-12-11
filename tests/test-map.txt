@@ -23,7 +23,7 @@ js/itemMenu.js js/rowSwipe.js: t16 t51 t53
 js/taskView.js js/habitSheet.js js/attachments.js js/clearCompleted.js: t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59
 js/keyboard.js js/noZoom.js: t27 t54
 # Bible plans
-js/bibleLogic.js js/biblePlan.js js/biblePlans.js: biblePlans bibleLogic t65 t69
+js/bibleLogic.js js/biblePlan.js js/biblePlans.js: unit biblePlans bibleLogic t65 t69
 # Workouts
 js/workouts.js: unit
 js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell t108

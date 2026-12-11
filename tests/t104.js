@@ -35,49 +35,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
 (async () => {
   const browser = await chromium.launch();
 
-  // ===== #152/#153 pure logic =====
-  {
-    const { ctx, p } = await open(browser, base());
-    const r = await p.evaluate(async ([T, d]) => {
-      const L = await import('./js/logic.js');
-      const wk = (o = {}) => ({ id: 'w', name: 'W', schedule: { type: 'perWeek', times: 2 }, goal: { type: 'check', target: 1 }, createdAt: d[-60], archived: false, ...o });
-      const dl = (o = {}) => ({ id: 'h', name: 'H', schedule: { type: 'daily', days: [] }, goal: { type: 'check', target: 1 }, createdAt: d[-60], archived: false, ...o });
-      const st = (h, logs = {}) => ({ habits: [h], logs: { [h.id]: logs }, tasks: [], settings: { weekStart: 1 } });
-      const ws = L.habitWeekStart(st(wk()), T);
-      const w1 = (n) => [d[0].constructor === String ? null : null][0]; void w1;
-      const prev = (n, i) => { const [y, m, dd] = ws.split('-').map(Number); const x = new Date(y, m - 1, dd - 7 * n + i); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-      const two = (n) => ({ [prev(n, 0)]: 1, [prev(n, 1)]: 1 }); // the goal (2 a week) met in the week n weeks ago
-      const out = {};
-      out.none = L.missedWeeksRun(st(wk()), wk(), T) >= 8;
-      out.lastMet = L.missedWeeksRun(st(wk(), two(1)), wk(), T);
-      out.lastMissed = L.missedWeeksRun(st(wk(), two(2)), wk(), T);
-      out.threeMissed = L.missedWeeksRun(st(wk(), two(4)), wk(), T);
-      out.partial = L.missedWeeksRun(st(wk(), { [prev(1, 0)]: 1 }), wk(), T) >= 1; // 1 of 2 is a miss
-      out.thisMet = L.missedWeeksRun(st(wk(), { ...two(3), [prev(0, 0)]: 1, [prev(0, 1)]: 1 }), wk(), T);
-      out.newHabit = L.missedWeeksRun(st(wk({ createdAt: T })), wk({ createdAt: T }), T);
-      out.archived = L.missedWeeksRun(st(wk({ archived: true })), wk({ archived: true }), T);
-      out.noGoal = L.missedWeeksRun(st(wk({ goal: { type: 'none' } })), wk({ goal: { type: 'none' } }), T);
-      out.daily = L.missedWeeksRun(st(dl()), dl(), T);
-      const W = (n) => L.habitMissWarning(st(wk(), two(n)), wk(), T);
-      out.w1 = W(2); out.w3 = W(4); out.wnone = W(1);
-      out.d1 = L.habitMissWarning(st(dl(), Object.fromEntries([-2, -3, -4].map((i) => [d[i], 1]))), dl(), T);
-      out.d2 = L.habitMissWarning(st(dl(), { [d[-3]]: 1 }), dl(), T);
-      out.dNone = L.habitMissWarning(st(dl(), { [d[-1]]: 1 }), dl(), T);
-      out.dNew = L.habitMissWarning(st(dl({ createdAt: d[-1] })), dl({ createdAt: d[-1] }), T);
-      return out;
-    }, [TODAY, Object.fromEntries(Array.from({ length: 70 }, (_, i) => [i - 60, day(i - 60)]))]);
-    assert(r.none, 'L1 a weekly habit with no logs: many weeks missed');
-    assert(r.lastMet === 0, 'L2 last week met: 0');
-    assert(r.lastMissed === 1 && r.threeMissed === 3, `L3 consecutive missed weeks counted (${r.lastMissed}, ${r.threeMissed})`);
-    assert(r.partial && r.thisMet === 0, 'L4 a partly met week is a miss; meeting this week\'s goal clears it');
-    assert(r.newHabit === 0 && r.archived === 0 && r.noGoal === 0 && r.daily === 0, 'L5 new / archived / no-goal / daily habits: 0');
-    assert(r.w1 && r.w1.level === 'warn' && r.w1.text === 'Missed last week\'s goal', 'L6 one week: amber "Missed last week\'s goal": ' + JSON.stringify(r.w1));
-    assert(r.w3 && r.w3.level === 'urgent' && r.w3.text === 'Missed goal 3 weeks in a row', 'L7 several weeks: red "Missed goal 3 weeks in a row": ' + JSON.stringify(r.w3));
-    assert(r.wnone === null, 'L8 no warning when last week was met');
-    assert(r.d1 && r.d1.level === 'warn' && r.d1.text === 'Missed yesterday' && r.d2.level === 'urgent' && r.d2.text === 'Missed 2 days', 'L9 daily: amber "Missed yesterday", red "Missed N days"');
-    assert(r.dNone === null && r.dNew === null, 'L10 done yesterday / created yesterday: no warning');
-    await ctx.close();
-  }
+  // missedWeeksRun and habitMissWarning themselves: tests/unit/habits.test.mjs.
 
   // ===== #152/#153 on Today =====
   {

@@ -34,38 +34,7 @@ const ids = (p, sel) => p.locator(sel).evaluateAll((els) => els.map((e) => e.dat
 (async () => {
   const browser = await chromium.launch();
 
-  // ===== pure logic (in the page) =====
-  {
-    const { ctx, p } = await open(browser, base());
-    const r = await p.evaluate(async ([T, d]) => {
-      const L = await import('./js/logic.js');
-      const st = (h, logs = {}) => ({ habits: [h], logs: { [h.id]: logs }, tasks: [], settings: {} });
-      const hb = (o = {}) => ({ id: 'h', name: 'H', schedule: { type: 'daily', days: [] }, goal: { type: 'check', target: 1 }, createdAt: d[-10], archived: false, ...o });
-      const out = {};
-      out.none = L.missedDaysRun(st(hb(), { [d[-1]]: 1 }), hb(), T);
-      out.todayDone = L.missedDaysRun(st(hb(), { [T]: 1 }), hb(), T);
-      out.two = L.missedDaysRun(st(hb(), { [d[-3]]: 1 }), hb(), T);
-      out.marked = L.missedDaysRun(st(hb({ missed: { [d[-1]]: true, [d[-2]]: true } }), { [d[-3]]: 1 }), hb(), T);
-      out.created = L.missedDaysRun(st(hb({ createdAt: d[-1] })), hb({ createdAt: d[-1] }), T);
-      out.created2 = L.missedDaysRun(st(hb({ createdAt: d[-2] })), hb({ createdAt: d[-2] }), T);
-      out.archived = L.missedDaysRun(st(hb({ archived: true })), hb({ archived: true }), T);
-      out.perWeek = L.missedDaysRun(st(hb({ schedule: { type: 'perWeek', times: 3 } })), hb({ schedule: { type: 'perWeek', times: 3 } }), T);
-      out.some = L.missedDaysRun(st(hb({ schedule: { type: 'days', days: [1, 2, 3] } })), hb({ schedule: { type: 'days', days: [1, 2, 3] } }), T);
-      out.all7 = L.missedDaysRun(st(hb({ schedule: { type: 'days', days: [0, 1, 2, 3, 4, 5, 6] } })), hb({ schedule: { type: 'days', days: [0, 1, 2, 3, 4, 5, 6] } }), T);
-      const t = (id, date, o = {}) => ({ id, title: id, date, recur: { type: 'none' }, done: false, doneDates: {}, exceptions: [], order: 1, ...o });
-      const f = L.futureTasks({ tasks: [t('a', d[1]), t('b', d[14]), t('c', d[15]), t('d', d[0]), t('e', d[-1]), t('fx', d[2], { fixedDay: true }), t('dn', d[2], { done: true })] }, T);
-      out.soon = f.soon.map((x) => x.t.id).join(); out.later = f.later.map((x) => x.t.id).join();
-      return out;
-    }, [TODAY, Object.fromEntries(Array.from({ length: 41 }, (_, i) => [i - 10, day(i - 10)]))]);
-    assert(r.none === 0 && r.todayDone === 0, 'L1 done yesterday / done today: 0 missed');
-    assert(r.two === 2, 'L2 done 3 days ago: 2 missed days (got ' + r.two + ')');
-    assert(r.marked === 2, 'L3 days marked missed count (got ' + r.marked + ')');
-    assert(r.created === 1 && r.created2 === 2, 'L4 days before creation not counted (' + r.created + ',' + r.created2 + ')');
-    assert(r.archived === 0 && r.perWeek === 0 && r.some === 0, 'L5 archived / perWeek / some-days habits: 0');
-    assert(r.all7 > 0, 'L6 a habit with all seven days picked counts as daily');
-    assert(r.soon === 'a,b' && r.later === 'c', `L7 future window: soon=${r.soon} later=${r.later}`);
-    await ctx.close();
-  }
+  // missedDaysRun and futureTasks themselves: tests/unit/habits.test.mjs.
 
   // ===== #21 warning on Today =====
   {

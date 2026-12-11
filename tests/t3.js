@@ -165,15 +165,6 @@ await (async () => {
   await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
   assert(await p.locator('.load-fail').count() === 0 && (await stored()).startsWith('{'), '1 reset resumes saving');
 
-  // 3. week start for perWeek habits
-  const r3 = await p.evaluate(async () => {
-    const L = await import('./js/logic.js');
-    const h = { id: 'h', schedule: { type: 'perWeek', times: 2 }, goal: { type: 'check' }, createdAt: '2026-11-01' };
-    const mk = (ws) => ({ settings: { weekStart: ws }, logs: { h: { '2026-11-08': 1, '2026-11-09': 1 } } });
-    return [L.weekCount(mk(0), h, '2026-11-10'), L.weekCount(mk(1), h, '2026-11-10')];
-  });
-  assert(r3[0] === 2 && r3[1] === 1, '3 weekCount respects week start ' + JSON.stringify(r3));
-
   // seed realistic data
   await seed({ version: 1, settings: { onboarded: true, weekStart: 1 }, tasks: [
     { id: 'r1', title: 'Daily standup', date: '2026-11-01', time: '09:00', duration: 15, recur: { type: 'weekly', days: [1, 2, 3, 4, 5] }, doneDates: { '2026-11-11': true }, category: 'work' },

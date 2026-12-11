@@ -421,24 +421,7 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
     await c8.close();
   }
 
-  // ===== Spring-forward: the app's local time = the server's (gap → next valid minute) =====
-  for (const tz of ['America/New_York', 'Europe/London']) {
-    const { ctx: c9, p: q } = await openApp(browser, { sw: false, tz });
-    const diff = await q.evaluate(async (zone) => {
-      const D = await import('./js/dates.js'); const R = await import('./server/src/recur.js');
-      const out = [];
-      for (const k of ['2027-03-14', '2027-03-28', '2027-11-07', '2027-10-31', '2027-06-01']) for (let m = 0; m < 1440; m += 5) {
-        const hm = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-        const a = D.dateAt(k, hm).getTime(), b = R.localToUTC(k, hm, zone);
-        if (a !== b) out.push(`${k} ${hm}: ${new Date(a).toISOString()} vs ${new Date(b).toISOString()}`);
-      }
-      const gap = zone === 'Europe/London' ? ['2027-03-28', '01:30', '02:00'] : ['2027-03-14', '02:30', '03:00'];
-      const g = D.dateAt(gap[0], gap[1]);
-      return { out, gapOk: `${String(g.getHours()).padStart(2, '0')}:${String(g.getMinutes()).padStart(2, '0')}` === gap[2] };
-    }, tz);
-    assert(diff.out.length === 0 && diff.gapOk, `G1 ${tz}: app dateAt() = server localToUTC() on DST days (5-min grid); gap time fires at the jump` + (diff.out.length ? ' ' + diff.out.slice(0, 3).join('; ') : ''));
-    await c9.close();
-  }
+  // Spring-forward (app dateAt() = server localToUTC()): tests/unit/recur.test.mjs.
 
   // ===== iOS Safari tab (not installed) =====
   {

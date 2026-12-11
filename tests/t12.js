@@ -114,46 +114,13 @@ await (async () => {
     await ctx.close();
   }
 
-  // ===== 3. No fake records when units are mixed =====
-  {
-    const ctx = await context(browser, { seed: { [IDX]: JSON.stringify({ version: 1, activeId: 'p', profiles: [meta('p', 'Me')] }), [dk('p')]: JSON.stringify(base()) } });
-    const p = await page(ctx);
-    const r = await p.evaluate(async () => {
-      const W = await import('./js/workouts.js');
-      const st = (unitSetting, ws, du = 'mi') => ({ settings: { weightUnit: unitSetting, distanceUnit: du }, exercises: [{ id: 'e', name: 'Sq', type: 'strength' }, { id: 'c', name: 'Run', type: 'cardio' }], workouts: ws });
-      const w = (id, date, weight, unit, reps = 5) => ({ id, date, exerciseId: 'e', lines: [{ weight, sets: 3, reps }], weightUnit: unit, time: null, distance: null, distanceUnit: 'mi', createdAt: 1 });
-      const tie = W.computeRecords(st('lb', [w('a', '2026-11-01', 100, 'kg'), w('b', '2026-11-02', 220.5, 'lb')]), 'e').records.size;
-      const tie2 = W.computeRecords(st('kg', [w('a', '2026-11-01', 225, 'lb'), w('b', '2026-11-02', 102, 'kg')]), 'e').records.size;
-      const real = W.computeRecords(st('lb', [w('a', '2026-11-01', 100, 'kg'), w('b', '2026-11-02', 225, 'lb')]), 'e').records.size;
-      const run = (id, date, km, unit, t) => ({ id, date, exerciseId: 'c', lines: [], weightUnit: 'lb', time: t, distance: km, distanceUnit: unit, createdAt: 1 });
-      const dtie = W.computeRecords(st('mi', [run('a', '2026-11-01', 5, 'km', 1800), run('b', '2026-11-02', 3.11, 'mi', 1800)]), 'c').records.size;
-      return { tie, tie2, real, dtie };
-    });
-    assert(r.tie === 0 && r.tie2 === 0, '3 converted equal weights are ties, not records');
-    assert(r.real === 1, '3 a real heavier lift is still a record');
-    assert(r.dtie === 0, '3 5 km vs 3.11 mi (same distance) is not a record');
-    await ctx.close();
-  }
+  // ===== 3. No fake records when units are mixed: tests/unit/records.test.mjs =====
 
-  // ===== 4. Time parsing rules + live hint =====
+  // ===== 4. Time field: live hint =====
   {
     const ctx = await context(browser, { seed: { [IDX]: JSON.stringify({ version: 1, activeId: 'p', profiles: [meta('p', 'Me')] }), [dk('p')]: JSON.stringify(base({ exercises: [{ id: 'c', name: 'Run', type: 'cardio' }, { id: 's', name: 'Plank', type: 'strength' }] })) } });
     const p = await page(ctx);
-    const r = await p.evaluate(async () => {
-      const W = await import('./js/workouts.js');
-      const t = (s, type = 'cardio', flip = false) => { const x = W.readTime(s, type, flip); return x.error ? 'ERR' : x.sec; };
-      return {
-        a: t('25:30'), b: t('1:15'), c: t('5:59'), d: t('6:00'), e: t('1:02:03'), f: t('25m30s'), g: t('1h15m'), h: t('45s'),
-        i: t('1:30', 'strength'), j: t('6:30', 'cardio', true), k: t('1:15', 'cardio', true), l: t('1,000'), m: t('2,5'), n: t('25:00:00'), o: t('45'), q: t('45', 'strength'),
-        amb: W.readTime('6:30', 'cardio').ambiguous, txt: W.readTime('6:30', 'cardio').text, alt: W.readTime('6:30', 'cardio').altText, amb25: W.readTime('25:30', 'cardio').ambiguous,
-      };
-    });
-    assert(r.a === 1530 && r.d === 360 && r.b === 4500 && r.c === 21540, '4 cardio a:bb → m:ss when a ≥ 6, h:mm when a ≤ 5');
-    assert(r.e === 3723 && r.f === 1530 && r.g === 4500 && r.h === 45 && r.o === 2700 && r.q === 45, '4 h:mm:ss, 25m30s, 1h15m, 45s, plain numbers');
-    assert(r.i === 90, '4 strength 1:30 = 90 s');
-    assert(r.j === 23400 && r.k === 75, '4 flipping an ambiguous reading');
-    assert(r.l === 'ERR' && r.m === 150 && r.n === 'ERR', '4 "1,000" rejected, "2,5" decimal, > 24 h rejected');
-    assert(r.amb && r.txt === '6 min 30 s' && r.alt === '6 h 30 min' && !r.amb25, '4 ambiguity: 6:30 can be either; 25:30 can only be m:ss');
+    // The parsing rules themselves: tests/unit/records.test.mjs.
     await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350); await p.click('.ex-chip:has-text("Run")'); await p.waitForTimeout(150);
     await p.fill('#wo-time', '25:30'); await p.waitForTimeout(100);
     assert((await p.textContent('.time-hint')) === '= 25 min 30 s', '4 live hint under the field');

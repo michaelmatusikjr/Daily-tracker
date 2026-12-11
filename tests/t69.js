@@ -37,13 +37,6 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     assert(JSON.stringify((await stored(p)).settings.workoutHabit) === '[{"habitId":"h2","types":["strength","bodyweight","cardio"]}]', 'A6 one old habit + any -> all three types');
     await p.waitForTimeout(700);
     assert(!(await p.textContent('#toasts')).includes('check off one habit'), 'A7 no toast when only one habit was linked');
-    const r = await p.evaluate(async () => {
-      const S = await import('./js/store.js');
-      const n = (wh) => JSON.stringify(S.normalize({ version: 11, settings: { workoutHabit: wh }, habits: [{ id: 'h1', name: 'A' }, { id: 'h3', name: 'C', goal: { type: 'count', target: 2, unit: '' } }], tasks: [] }).settings.workoutHabit);
-      return [n({ habitId: 'h1', types: ['cardio', 'strength', 'bogus'] }), n({ habitId: 'h1', types: [] }), n({ habitId: 'gone', types: ['cardio'] }), n({ habitIds: ['h3', 'h1'], filter: 'bodyweight' }), n(null)];
-    });
-    assert(r[0] === '[{"habitId":"h1","types":["strength","cardio"]}]' && r[1] === '[{"habitId":"h1","types":["strength","bodyweight","cardio"]}]' && r[2] === '[{"habitId":null,"types":["cardio"]}]'
-      && r[3] === '[{"habitId":"h1","types":["bodyweight"]}]' && r[4] === '[]', 'A8 normalize cleans types, drops unusable habits, picks the first usable old one: ' + r.join(' '));
     await ctx.close();
   }
 
@@ -183,8 +176,6 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
       const o = S.validateImport({ version: 11, settings: { onboarded: true }, tasks: [], habits: [{ id: 'hb', name: 'Bible', bible: { plan: 'canonical', start: '2026-11-01', mode: 'any' } }], bible: { hb: { 1: ['2026-11-02'] } } });
       return o.data.bible.hb[1]; });
     assert(imp.length === 3 && imp.every((x) => x === '2026-11-02'), 'F10 a v11 backup import expands the ticks: ' + JSON.stringify(imp));
-    const kept = await p.evaluate(async () => { const B = await import('./js/bibleLogic.js'); return B.toggleReading({ 1: ['2026-11-02', null, '2026-11-02', '2026-11-03'] }, 'canonical', 1, 1, '2026-11-04')[1]; });
-    assert(kept.length === 4 && kept[3] === '2026-11-03', 'F11 ticks beyond the plan day are kept');
     await ctx.close();
   }
 
