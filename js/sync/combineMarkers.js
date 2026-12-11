@@ -203,7 +203,7 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
 
 
 export async function movePhotos(map, T) {
-  try { const { assignFiles } = await import('./attachments.js'); for (const [id, taskId] of map) await assignFiles([id], taskId, T); } catch { /* best effort: opening them still works by id */ }
+  try { const { assignFiles } = await import('../attachments.js'); for (const [id, taskId] of map) await assignFiles([id], taskId, T); } catch { /* best effort: opening them still works by id */ }
 }
 
 

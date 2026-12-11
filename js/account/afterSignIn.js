@@ -64,7 +64,7 @@ async function reconcileNow() {
 
 /** Add a device profile's data to the account's profile (the import "Add" planner: nothing lost, nothing added twice). */
 async function mergeIntoMine(mine, p) {
-  const { planCombine } = await import('./combine.js');
+  const { planCombine } = await import('../combine.js');
   if (getActiveProfile().id !== mine.id) switchProfile(mine.id);
   const cur = readProfileState(mine.id), dev = readProfileState(p.id);
   if (!cur || !dev) return false;

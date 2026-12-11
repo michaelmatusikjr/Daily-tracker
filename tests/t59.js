@@ -324,7 +324,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
   }
   {
     const sw = require('fs').readFileSync(require('path').resolve(__dirname, '..', 'sw.js'), 'utf8');
-    assert(/else \{\s*\/\/ A rule with no encrypted text[\s\S]*decryptFailed/.test(sw), 'I3 a push with no enc at all also flags the app to re-send');
+    assert(/\} else \{\s*try \{ await pushKv\('readwrite', \(s\) => s\.put\(Date\.now\(\), 'decryptFailed'\)\)/.test(sw), 'I3 a push with no enc at all also flags the app to re-send');
   }
 
   // ===================== #67 reminders keep their text: one-time re-upload =====================
