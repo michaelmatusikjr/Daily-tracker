@@ -21,7 +21,6 @@ export function accountSection({ deletable = false } = {}) {
   return h('section.set-group.acct-group', { id: 'set-account' }, h('h2.set-title', 'Account'), h('div.card.set-card.acct-card', accountPanel({ deletable })));
 }
 
-/** "On this device only" label → this sheet. */
 export function openAccountSheet() {
   const sheet = openSheet({ title: 'Account', content: h('div.acct-sheet', accountPanel({ onNavigate: () => sheet.close() })), cls: 'acct' });
   return sheet;
@@ -29,12 +28,11 @@ export function openAccountSheet() {
 
 function accountPanel({ onNavigate = null, deletable = false } = {}) {
   const root = h('div.acct-panel');
-  // Full render only when what's shown changes shape; otherwise just the status line (no refetch).
+  // Full render only when what's shown changes shape; otherwise just the status line.
   const sig = () => { const s = S.syncState(); const st = S.syncStatus(); return JSON.stringify([S.hasAccount(), s.username, s.displayName || null, st?.kind === 'busy' ? 'ok' : st?.kind, s.synced, !!s.pulled, S.cantSyncNote(), getProfiles().map((p) => [p.id, p.name])]); };
   let last = null;
   const render = () => { last = sig(); root.replaceChildren(...(S.hasAccount() ? signedInView(render, deletable) : signedOutView(deletable))); };
   render();
-  // Keep the status fresh while it's on screen.
   const off = S.onSyncChange(() => {
     if (!root.isConnected) { off(); return; }
     // Don't wipe what someone is typing (inline rename / unlock).
@@ -50,7 +48,7 @@ function accountPanel({ onNavigate = null, deletable = false } = {}) {
 
 
 function signedOutView(deletable = false) {
-  // One "Sign in" entry (#141): the sign-in sheet holds every way in (passkey, Google, password, approval, recovery key).
+  // One "Sign in" entry: the sign-in sheet holds every way in.
   return [
     nameAndPicture(() => ctx.rerender(), { signedIn: false }),
     h('div.set-row.col',
@@ -65,17 +63,16 @@ function signedOutView(deletable = false) {
 }
 
 function statusLine() {
-  const st = S.syncTrouble(); // nothing about sync shows while it works (#159)
-  if (!st || st.kind === 'cant') return null; // the details are in cantSyncLine()
+  const st = S.syncTrouble(); // nothing about sync shows while it works
+  if (!st || st.kind === 'cant') return null;
   const kids = [h('span', st.text)];
   if (st.kind === 'update') kids.push(h('button.btn.primary.small', { type: 'button', onclick: () => location.reload() }, icon('refresh', { size: 16 }), 'Reload'));
   if (st.kind === 'paused') kids.push(finishUpdateButton(() => ctx.rerender?.()));
-  // Not syncing: "Try again" retries (no standing button while it works).
   if (st.kind === 'error' || st.kind === 'offline') kids.push(h('button.btn.ghost.small', { type: 'button', id: 'acct-sync-retry', onclick: async (e) => { await busy(e.currentTarget, 'Trying…', null, () => S.syncNow()); ctx.rerender?.(); } }, icon('refresh', { size: 16 }), 'Try again'));
   return h(`p.acct-status.${st.kind}`, { role: 'status', 'aria-live': 'polite' }, ...kids);
 }
 
-/** What can't be uploaded (too large, refused by the server): it stays on this device only. */
+/** What can't be uploaded stays on this device only. */
 function cantSyncLine() {
   const t = S.cantSyncNote();
   return t ? h('p.acct-cantsync', { role: 'status' }, t) : null;
@@ -85,8 +82,7 @@ function signedInView(rerender, deletable = false) {
   const st = S.syncStatus();
   const out = [];
   const info = cachedInfo();
-  // #159: nothing sits above the profile row, and no sync button or "last synced" on this page. A warning block (above Sign out)
-  // shows only when sync is NOT working: offline, error, paused, signed out, update the app, can't upload.
+  // A warning block shows only when sync is NOT working.
   const syncBlock = () => {
     const kids = [statusLine(), cantSyncLine(),
       info?.kdf === 1 && st?.kind !== 'paused' && st?.kind !== 'expired' && st?.kind !== 'locked' ? h('div.set-actions.acct-update-row', finishUpdateButton(rerender)) : null].filter(Boolean);
@@ -110,7 +106,6 @@ function signedInView(rerender, deletable = false) {
   return out;
 }
 
-/** Username · Change and Change password (#142, #140). A password-less account (made with Google before 1.33): Choose a password. */
 export function credentialsRow(rerender) {
   const s = S.syncState();
   const info = cachedInfo();
@@ -128,7 +123,6 @@ export async function openUpdateFromSettings(rerender) {
   if (info) openSecurityUpdate({ restart: !info.hasData, info, onDone: () => rerender() });
 }
 
-/** Name & picture (account = profile): your picture and name, the way to change them, and "Sync to account" when this device's data isn't in the account yet. */
 function nameAndPicture(rerender, { signedIn = true } = {}) {
   const p = getActiveProfile();
   const synced = signedIn && S.isSynced(p.id);
@@ -149,22 +143,16 @@ function nameAndPicture(rerender, { signedIn = true } = {}) {
     err);
 }
 
-/** Name & picture when no account server is set up (or nobody is signed in): the same row, no sync labels. */
 export function profilesSection() {
   return h('section.set-group', h('h2.set-title', 'Name & picture'), h('div.card.set-card', nameAndPicture(() => ctx.rerender(), { signedIn: false })));
 }
 
-// Last account details answer, per account id (#142: matched on the id, not the username): every Settings re-render
-// rebuilds the blocks below, and showing "Loading…" until the server answers made everything jump (flicker on iOS).
+// Last account details per account id: re-renders reuse them instead of flashing "Loading…" (flicker on iOS).
 let infoCache = null; // { id, json, info }
 export const cachedInfo = () => (infoCache && infoCache.id === S.syncState().accountId ? infoCache.info : null);
-/** The last account details say this account has no password (made with Google before 1.33). */
 export const noPassword = () => cachedInfo()?.hasPassword === false;
 
-/**
- * Run `run(proof)` with no proof first; when the server answers "confirm it's you" (code NEED_PROOF), ask for the
- * password, or for an account without a password a fresh Google sign-in, and run it again with that.
- */
+/** Run `run(proof)` without proof; on NEED_PROOF ask for the password (or a fresh Google sign-in) and run it again. */
 export async function withProof(btn, info, label, passwordText, googleText, run) {
   let need = false;
   const first = await busy(btn, label, null, async () => {
@@ -189,10 +177,7 @@ export async function withProof(btn, info, label, passwordText, googleText, run)
   });
 }
 
-/**
- * Fetch the account details (sign-in methods, devices) and keep the cache fresh; `fill(info)` shows them. Only touches
- * the DOM when something changed; a change of the security state re-renders the whole page (the summary's update button).
- */
+/** Fetch the account details and refresh the cache; re-render the page only when the security state changed. */
 export function loadInfo(rerender, fill, onError) {
   const id = S.syncState().accountId;
   const cached = cachedInfo();
@@ -201,15 +186,14 @@ export function loadInfo(rerender, fill, onError) {
     const json = JSON.stringify(info);
     const same = infoCache && infoCache.id === id && infoCache.json === json;
     const kdfChanged = infoCache?.info?.kdf !== info.kdf || infoCache?.info?.hasPassword !== info.hasPassword
-      || (infoCache?.info?.displayName === undefined) !== (info.displayName === undefined); // the Name row (#150)
+      || (infoCache?.info?.displayName === undefined) !== (info.displayName === undefined);
     infoCache = { id, json, info };
     if (!same || !cached) { if (kdfChanged && cached) rerender(); else fill(info); }
     else if (kdfChanged) rerender();
-    if (!cached && (info.kdf === 1 || info.hasPassword === false || info.displayName === undefined)) rerender(); // the summary's "Finish the security update"; an older server hides the Name row (#150)
+    if (!cached && (info.kdf === 1 || info.hasPassword === false || info.displayName === undefined)) rerender();
   }).catch((e) => { if (!cached) onError(e); });
 }
 
-/** One-line summary of the ways to sign in, from the cached details. */
 function signInSummary(info) {
   if (!info) return 'Password, passkeys, recovery key';
   const parts = [info.hasPassword === false ? null : 'Password', (info.passkeys || []).length ? biometric().name === 'passkey' ? 'Passkey' : biometric().name : null, info.google ? 'Google' : null, info.recovery ? 'Recovery key' : null].filter(Boolean);
@@ -221,14 +205,12 @@ function devicesSummary(info) {
   return n <= 0 ? 'Only this device' : `This device and ${n} other${n === 1 ? '' : 's'}`;
 }
 
-/** A tappable row that opens an Account sub-page (a chevron like the other navigating rows in Settings). */
 function navRow(id, label, route, summary) {
   const desc = h('span.set-desc', summary);
   const el = h('button.set-row.acct-nav', { type: 'button', id, onclick: () => ctx.go(route) },
     h('span.set-text', h('span.set-label', label), desc), icon('chevronRight', { size: 18 }));
   return { el, desc };
 }
-/** "Ways to sign in" and "Signed-in devices": one row each, with a summary that fills in when the details arrive. */
 function navRows(rerender) {
   const a = navRow('acct-signin-row', 'Ways to sign in', 'settings/account/signin', signInSummary(cachedInfo()));
   const b = navRow('acct-devices-row', 'Signed-in devices', 'settings/account/devices', devicesSummary(cachedInfo()));

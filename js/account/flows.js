@@ -17,11 +17,7 @@ import { lastPasskeyPrf, passkeyUnlockBtn, unlockModes, unlockText } from './sha
 import { afterSignIn, openPicker } from './afterSignIn.js';
 
 // ---------------- Flows ----------------
-/**
- * Create account (also the invite wizard): optional Continue with Google, username, password + confirm, invite code or
- * register key → passkey offer → recovery key (optional) → picker. `ticket`: an unlinked Google sign-in's sign-up ticket
- * (Google is attached already). No passphrase anywhere (#138).
- */
+/** Create account (also the invite wizard). `ticket`: an unlinked Google sign-in's sign-up ticket (Google is attached already). */
 export function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, ticket = null, note = null } = {}) {
   const user = userInput('');
   user.setAttribute('autofocus', '');
@@ -35,7 +31,7 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, 'Create account');
   let created = false;
-  // Google as well as the password (1.8.0 servers): { challengeId, idToken } or { signupTicket }.
+  // Google as well as the password: { challengeId, idToken } or { signupTicket }.
   let google = ticket ? { signupTicket: ticket } : null;
   const gslot = h('div.acct-google-slot', { id: 'google-slot-create', hidden: true, 'data-google-slot': 'create' });
   const gDone = h('p.set-desc.acct-google-done', { hidden: !google }, 'Google is attached: you can continue with Google to sign in. Choose a password too: it unlocks your data on new devices.');
@@ -46,9 +42,9 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     if (pw.value.length < 10) { err.textContent = 'The password needs at least 10 characters.'; return; }
     if (pw.value !== pw2.value) { err.textContent = 'The passwords don’t match.'; return; }
     const typed = inv && !invField.hidden ? inv.value.trim() : '';
-    // A pasted household invite link works as the invite code (#158): the account joins that household, no register key.
+    // A pasted household invite link works as the invite code: the account joins that household.
     let hhInv = householdInvite;
-    let joinAfter = null; // a link pasted here (QA H1): the new account joins right after it's made
+    let joinAfter = null;
     if (!inviteCode && !hhInv && typed) {
       const hl = HH.inviteFromText(typed);
       if (!hl && /#hh=/i.test(typed)) { err.textContent = 'That invite link is incomplete. Copy the whole link and try again.'; return; }
@@ -70,9 +66,9 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     }
     created = true;
     sheet.close();
-    // The account was made with a pasted household link: ask to join now (the owner then confirms), like the setup wizard does.
-    pendingJoin = joinAfter; // asked in afterSignIn, after the passkey and recovery key steps
-    // An older server makes the recovery key with the account (required there): shown first, as before.
+    // Made with a pasted household link: ask to join now (the owner then confirms).
+    pendingJoin = joinAfter;
+    // An older server makes the recovery key with the account (required there).
     if (r.recovery) { showRecoveryKey(r.recovery).then(() => afterSignIn({ created: true })); return; }
     afterSignIn({ created: true });
   };
@@ -90,42 +86,33 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), btn],
     onClose: () => { if (!created) onCancel?.(); },
   });
-  // Sign up with Google only where the server knows it (1.8.0).
   if (!google && !householdInvite) S.checkServer().then((v2) => { if (v2 && sheet && !created) unmountG = mountGoogle(gslot, { divider: true, text: 'signup_with', onToken: useGoogle }); });
 }
 
-// A setup-wizard account step (js/setup.js): create the account with the invite code; `onDone` runs when
-// the whole creation flow (passkey offer, recovery key, profile picker) is finished.
+// Setup wizard account step: `onDone` runs when the whole creation flow is finished.
 export let createdHook = null;
-/** onDone({ offerPicker }) runs when the flow ends; onCancel() when the sheet is closed without creating. */
 export function openCreateWithInvite({ code, householdInvite = null, onDone, onCancel }) {
   const fresh = isFreshInstall();
   // A brand-new install continues like the first screen's sign-in: the tour comes first, then the picker.
   if (fresh) { firstFlow = { onDone: (r) => onDone(r) }; createdHook = null; } else { firstFlow = null; createdHook = () => onDone({ offerPicker: false }); }
   openCreate({ inviteCode: code, householdInvite, onCancel: () => { firstFlow = null; createdHook = null; onCancel?.(); } });
 }
-/** Create-account sheet with the register key field (own-server walkthrough). */
 export const openCreateSheet = () => openCreate();
-/** Plain sign-in sheet (the wizard's "I already have an account"). */
 export const openSignInSheet = () => openSignIn();
 
 // First screen of a brand-new install: signing in replaces the untouched placeholder profile.
 export let firstFlow = null;
-/** Open the sign-in sheet from the first screen; onDone({ offerPicker }) runs once the account is on this device. */
 export function openFirstSignIn({ onDone, onInvite = null }) { firstFlow = { onDone }; openSignIn({ first: true, onInvite }); }
-/** The first screen's own "Sign in with passkey". */
 export async function firstPasskeySignIn(btn, { onDone }) {
   firstFlow = { onDone };
   const r = await busy(btn, 'Waiting…', null, () => S.passkeySignIn());
   if (!r) { firstFlow = null; return; }
   if (r.needsUnlock) openUnlock(); else signedIn(r);
 }
-/** The first screen was left another way (Get started): a later sign-in is an ordinary one. */
 export function cancelFirstSignIn() { firstFlow = null; stopFirstWait?.(); }
-/** Already signed in on a fresh install (e.g. after "Later" on the download dialog): continue the signed-in flow instead of asking again. */
+/** Already signed in on a fresh install: continue the signed-in flow instead of asking again. */
 export function resumeFirstSignIn({ onDone }) { firstFlow = { onDone }; stopFirstWait?.(); afterSignIn({ created: false }); }
-export let stopFirstWait = null; // listener that continues the first-screen flow once a download that was postponed completes
-/** Offer this device's profiles for sync (the tour came first for an empty account). */
+export let stopFirstWait = null;
 export function offerSyncPicker() {
   const candidates = getProfiles().filter((p) => !S.isSynced(p.id) && readProfileForSync(p.id));
   if (candidates.length && S.canSyncProfiles()) openPicker(candidates, { preselect: false, onDone: () => ctx.rerender?.() });
@@ -159,7 +146,7 @@ export function openSignIn({ username = '', first = false, onInvite = null } = {
       // The same message for an unknown user and a wrong password (the server never says which).
       if (/username or password/i.test(err.textContent)) {
         const s = S.syncState();
-        // A device whose session ended keeps the old name: a rename elsewhere is the likely cause (#142).
+        // A device whose session ended keeps the old name: a rename elsewhere is the likely cause.
         if (s.expired && s.username && C_norm(user.value) === s.username) err.textContent += '. Changed your username? Use the new one.';
         hint.replaceChildren(signInHint(() => sheet.close()));
       }
@@ -173,7 +160,7 @@ export function openSignIn({ username = '', first = false, onInvite = null } = {
   const sheet = openSheet({
     title: 'Sign in', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      // Passkey first (#139), then Google, then username and password, then the ways back and an invite.
+      // Passkey first, then Google, then username and password.
       S.passkeysSupported() ? h('div.acct-passkey-signin',
         h('button.btn.primary.acct-faceid.acct-faceid-big', { type: 'button', id: 'signin-faceid', onclick: async (e) => {
           const r = await busy(e.currentTarget, 'Waiting…', err, () => S.passkeySignIn());
@@ -194,7 +181,6 @@ export function openSignIn({ username = '', first = false, onInvite = null } = {
 }
 const C_norm = (u) => String(u || '').trim().toLowerCase();
 
-/** "Forgot password?": approve from another device, or the recovery key. */
 async function openForgot(username = '') {
   const c = await choose('Forgot your password?', 'Sign in by approving this device from another device where you’re signed in, or use your recovery key. Either way you then choose a new password.', [
     { value: 'approve', label: 'Approve from another device', style: 'primary' },
@@ -212,7 +198,6 @@ function approveSignIn(username = '') {
   } });
 }
 
-/** "Set a new password" after approval / a recovery-key unlock (no old password needed). Skippable. */
 function openNewPassword({ onDone, recovered = false }) {
   const next = pwInput('New password', 'new-password'), next2 = pwInput('Confirm new password', 'new-password');
   const err = h('p.form-error', { role: 'alert' });
@@ -237,7 +222,6 @@ function openNewPassword({ onDone, recovered = false }) {
   });
 }
 
-/** The first screen's own "Continue with Google" (a brand-new install): signing in replaces the untouched placeholder. */
 export function mountFirstGoogle(slot, { onDone }) {
   return mountGoogle(slot, { onToken: async (t) => {
     firstFlow = { onDone };
@@ -271,7 +255,6 @@ function openUnlock() {
   });
   if (pkBtn) setTimeout(() => pkBtn.focus(), 50); else setTimeout(() => pick.focus(), 50);
 }
-/** After unlocking with the recovery key on a switched account: offer a new password, then go on. */
 export function afterUnlock(r) {
   if (r.recovered && !r.update && S.canResetPassword()) { openNewPassword({ recovered: true, onDone: () => signedIn(r) }); return; }
   signedIn(r);
@@ -305,10 +288,7 @@ export function openRecovery(username = '') {
 }
 setUpdateHooks({ openRecovery });
 
-/**
- * A sign-in finished: an unswitched account first gets its Security update (or the empty-account restart), then the
- * download and the normal flow; "Not now" downloads right away.
- */
+/** A sign-in finished: an unswitched account first gets its Security update, then the download; "Not now" downloads right away. */
 export function signedIn(r) {
   if (r?.update) {
     openSecurityUpdate({ restart: r.update.restart, onDone: async () => {
@@ -320,7 +300,6 @@ export function signedIn(r) {
   afterSignIn({ created: false, error: r?.error });
 }
 
-/** The optional recovery key at sign-up (#138): Save (shown once, acknowledged, then sent) or Skip (with the warning). */
 export async function recoveryKeyStep() {
   for (;;) {
     const c = await choose('Recovery key', 'A recovery key gets you back into your data if you forget your password. Save one now (shown once), or skip and add one later in Settings › Account.', [
@@ -336,12 +315,8 @@ export async function recoveryKeyStep() {
   }
 }
 
-/**
- * After signing in or up: the account's profiles are on this device now. A new account: passkey offer, then the
- * recovery key (#138), then which of this device's profiles to sync. A sign-in: the picker, then the passkey offer
- * (only when shouldOfferPasskey says so).
- */
-let pendingJoin = null; // a household link pasted into Create account (QA H1)
+/** After signing in or up: a new account gets the passkey offer, recovery key and profile picker; a sign-in the picker, then the passkey offer. */
+let pendingJoin = null;
 export async function joinPending() {
   const inv = pendingJoin;
   pendingJoin = null;

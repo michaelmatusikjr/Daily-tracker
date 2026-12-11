@@ -27,7 +27,7 @@ export function afterSignIn({ created, error = null }) {
   const after = async () => { if (!created && (await shouldOfferPasskey())) await offerPasskey(); };
   before().catch(() => {}).then(() => joinPending().catch(() => {})).then(() => {
     if (first && !removed && getProfiles().length <= 1) { after().catch(() => {}).finally(() => { first.onDone({ offerPicker: true }); }); return; } // empty account: tour first
-    let advanced = false; // runs once, whether the picker was finished or dismissed
+    let advanced = false;
     const then = async () => {
       if (advanced) return;
       advanced = true;
@@ -35,7 +35,6 @@ export function afterSignIn({ created, error = null }) {
       if (first) first.onDone({ offerPicker: false });
       else { ctx.rerender?.(); hook?.(); }
     };
-    // The account already has its profile on this device: show it, tidy the device's own profiles (nothing hidden is left).
     if (!created && getProfiles().some((p) => S.isSynced(p.id))) { reconcileDeviceProfiles().catch(reconcileFailed).then(then); return; }
     const candidates = getProfiles().filter((p) => !S.isSynced(p.id) && readProfileForSync(p.id));
     if (!candidates.length) { then(); return; }
@@ -44,10 +43,7 @@ export function afterSignIn({ created, error = null }) {
 }
 
 export const reconcileFailed = () => toast('Couldn’t add this device’s data yet; it’s safe and you’ll be asked again.', { force: true, duration: 7000 });
-/**
- * After a sign-in whose account has a profile (one profile per account): switch to it. A device profile without content is
- * dropped silently; one with content gets a choice: add it to the account's profile (default) or remove it from this device.
- */
+/** After a sign-in whose account has a profile: switch to it. An empty device profile is dropped; one with content gets a choice (add it or remove it). */
 let reconciling = null;
 export function reconcileDeviceProfiles() {
   if (!reconciling) reconciling = reconcileNow().finally(() => { reconciling = null; });
@@ -66,7 +62,7 @@ async function reconcileNow() {
   if (keep.length) await new Promise((resolve) => openMergePicker(mine, keep, resolve));
 }
 
-/** Add a device profile's data to the account's profile (the import "Add" planner: nothing is lost, nothing is added twice). */
+/** Add a device profile's data to the account's profile (the import "Add" planner: nothing lost, nothing added twice). */
 async function mergeIntoMine(mine, p) {
   const { planCombine } = await import('./combine.js');
   if (getActiveProfile().id !== mine.id) switchProfile(mine.id);
@@ -112,7 +108,6 @@ async function removeDeviceProfile(mine, p, again) {
   return true;
 }
 
-/** Signed in, but the account didn't download completely: say why, offer Retry. */
 function openDownloadFailed(error, onPulled) {
   const msg = h('p.set-desc', `Signed in, but your account couldn’t be downloaded to this device: ${error || 'the download didn’t finish'}. This device’s own data can be added to the account once it has downloaded. It keeps trying automatically.`);
   const err = h('p.form-error', { role: 'alert' });
@@ -133,7 +128,6 @@ function openDownloadFailed(error, onPulled) {
       off();
       if (done) return;
       if (firstFlow) {
-        // First screen still up ("Later"): keep waiting for the automatic retry, then carry on from there.
         stopFirstWait?.();
         const wait = S.onSyncChange(() => { if (S.syncState().pulled) { wait(); set_stopFirstWait(null); onPulled(); } });
         set_stopFirstWait(wait);
@@ -144,7 +138,6 @@ function openDownloadFailed(error, onPulled) {
   });
 }
 
-/** The choice for a device profile with content when the account already has its own profile. */
 function openMergePicker(mine, rows0, onDone) {
   const rows = rows0.map((p) => {
     const group = 'merge-' + p.id;
@@ -182,7 +175,6 @@ function openMergePicker(mine, rows0, onDone) {
   });
 }
 
-/** For this device's data: Sync to account / Keep on this device only (default). */
 export function openPicker(candidates, { preselect, onDone }) {
   // Only reached when the account has no profile yet (otherwise openMergePicker).
   const mode = 'none';
@@ -223,4 +215,3 @@ export function openPicker(candidates, { preselect, onDone }) {
   });
 }
 
-/** Add a passkey from Settings. When the data key isn't on hand, a secret unlocks it so the passkey can unlock too. */
