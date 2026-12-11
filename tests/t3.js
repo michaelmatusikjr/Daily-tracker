@@ -63,7 +63,8 @@ await (async () => {
   const cnt = p.locator('.habit-count').first();
   await cnt.click(); await cnt.click(); await cnt.click(); await p.waitForTimeout(300);
   assert(await p.locator('.habit-count.done').count() === 1, 'count habit reached target');
-  await p.locator('.habit-row:has(.habit-count.done) .habit-row-main').first().click({ button: 'right' }); await p.waitForTimeout(300); // v1.18: right-click on the counter itself opens the − / + pad
+  if (!(await p.locator('#mc-toggle[aria-expanded="true"]').count())) await p.click('#mc-toggle'); // a met habit moves to Missed and completed
+  await p.locator('#mc-list .habit-row:has(.habit-count.done) .habit-row-main').first().click({ button: 'right' }); await p.waitForTimeout(300); // v1.18: right-click on the counter itself opens the − / + pad
   await p.click('.sheet.action-menu .menu-item:has-text("Remove one")'); await p.waitForTimeout(300);
   assert(await p.locator('.habit-count.done').count() === 0, 'right-click menu › Remove one decrements (1.5.0)');
   await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(300);
