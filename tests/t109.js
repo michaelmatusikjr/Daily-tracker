@@ -330,7 +330,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   }
   // F4: a watch whose household item is gone is dropped; the list is still sent
   await H(O.p, `S.setHhPref('watches', [...W.watchList(), { id: 'zzgone1', scope: 'item', ref: 'item/gone1', kr: 'hk:' + F.model().hid, src: { t: 'f', itemId: 'gone1' }, title: 'Gone', person: '', kinds: ['done', 'pastdue'], at: Date.now() }]);`);
-  const sres = await H(O.p, `return await W.sync({ force: true });`);
+  // A sync already running (e.g. one the follow changes above scheduled) answers a second call with its own result: wait for it, then sync again.
+  const sres = await H(O.p, `await W.sync({ force: true }); return await W.sync({ force: true });`);
   assert(sres !== 'incomplete' && !(await H(O.p, `return W.watchList().some((w) => w.id === 'zzgone1');`)), 'I5 the watch of a deleted household item is dropped, the list is not held back (' + sres + ')');
   // F3: a link to an item that is not on this device yet waits for the sync; an unknown one says it could not load it
   items.fresh = await mkItem(O, 'Fresh chore', [pid_], 'only');

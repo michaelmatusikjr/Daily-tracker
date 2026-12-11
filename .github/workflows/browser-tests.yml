@@ -38,6 +38,9 @@ jobs:
         run: |
           if [ "${{ steps.chromium.outputs.cache-hit }}" = true ]; then "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install-deps chromium
           else "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium; fi
+      - name: Keep the tests off the live push server
+        # The app's default server is the live Worker; tests must never reach it (sandboxes can't, so the suites expect it unreachable).
+        run: echo "0.0.0.0 daily-tracker-push.michael-matusik-jr.workers.dev" | sudo tee -a /etc/hosts
       - name: Server dev dependencies
         run: cd server && npm ci
       - name: Browser suites (shard ${{ matrix.shard }} of 4)
@@ -55,6 +58,7 @@ jobs:
           failed=$(grep '^FAIL ' "$RUNNER_TEMP/run.txt" | awk '{print $2}' | tr '\n' ' ')
           echo "::notice title=Shard ${{ matrix.shard }}::$(tail -1 "$RUNNER_TEMP/run.txt") Failed: ${failed:-none}"
           for s in $failed; do
+            echo "::group::Full output of $s"; cat "$KEEP_OUT/$s.out"; echo "::endgroup::"
             msg=$( { grep '^FAIL' "$KEEP_OUT/$s.out" | head -8; tail -6 "$KEEP_OUT/$s.out"; } | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=FAIL $s::$msg"
           done
