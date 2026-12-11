@@ -1,5 +1,4 @@
-// Daily Tracker service worker: cache-first app shell, versioned cache.
-// Bump VERSION whenever any app file changes so clients get the update.
+// Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
 const VERSION = '2.4.2';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
@@ -163,8 +162,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
   );
-  // No skipWaiting here: the page activates the new worker itself once the user isn't busy
-  // (no open sheet, no typed text), then reloads (js/pwa.js).
+  // No skipWaiting: the page activates the new worker once the user isn't busy (js/pwa.js).
 });
 
 self.addEventListener('activate', (event) => {
@@ -172,7 +170,6 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k.startsWith('daily-tracker-') && k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
-    // Tell every open tab a new version is live, so tabs running older code reload.
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     clients.forEach((c) => c.postMessage({ type: 'APP_UPDATED', version: VERSION }));
   })());
@@ -189,7 +186,6 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    // App shell: serve cached index.html (works offline), fall back to network.
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match('./index.html');
@@ -222,8 +218,7 @@ function appUrl(url) {
   } catch { return self.registration.scope; }
 }
 
-// The reminder's text arrives encrypted ({ enc, id, url, tag }): js/pushKey.js explains the key. This is a small copy of
-// its reading side (a classic service worker can't import the module).
+// Reading side of js/pushKey.js (a classic worker can't import modules).
 function pushDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open('dailyTracker-push', 1);
@@ -245,7 +240,7 @@ async function pushKv(mode, fn) {
   } finally { db.close(); }
 }
 const unb64 = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0));
-/** enc = kid (11 chars) + base64url(iv ‖ ciphertext). Returns { text } or { text: null, flag } (flag: tell the app to re-send). */
+/** → { text } or { text: null, flag } (flag: tell the app to re-send). */
 async function decryptReminder(enc, id) {
   const rec = await pushKv('readonly', (s) => s.get('reminder'));
   if (!rec || !rec.key) return { text: null, flag: true }; // no key at all: the app makes a new one
@@ -259,10 +254,7 @@ async function decryptReminder(enc, id) {
   } catch { return { text: null, flag: true }; } // the current key can't read it
 }
 
-/**
- * What an unreadable household push says, by its non-secret `kind` (server 2.0.0; SYNC.md › 2.0 rotation, thanks, push kind, follow #4).
- * Never "Household update" with nothing to tap: its tap opens Notification history (#open/notifs).
- */
+/** Never a text with nothing to tap: it opens Notification history. */
 const HH_UNREADABLE = {
   done: ['A task you follow was completed', 'Open Daily Tracker to see which'],
   pastdue: ['A task you follow is past due', 'Open Daily Tracker to see which'],
@@ -272,11 +264,7 @@ const HH_UNREADABLE = {
   thanks: ['Someone said thank you', 'Open Daily Tracker to read it'],
   dofor: ['Someone did a task for you', 'Open Daily Tracker to say thanks'],
 };
-/**
- * A household push { hh: { kr, e, id, enc, kind } } (a watched item done / past due, a nudge; SYNC.md › Stage 4b as built): enc = base64url(iv ‖
- * AES-GCM({ title, body })) under the notifyKey of keyring `kr` at epoch `e` (kept by the page in the `hh` map, js/pushKey.js),
- * AAD = id. Returns { title, body } or null when this device can't read it (the caller shows a generic notification).
- */
+/** Household push: docs/sync/households-stage4.md. */
 async function decryptHousehold(hh) {
   try {
     const map = await pushKv('readonly', (s) => s.get('hh'));
@@ -285,15 +273,13 @@ async function decryptHousehold(hh) {
     const raw = unb64(String(hh.enc));
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: new TextEncoder().encode(String(hh.id)) }, key, raw.slice(12));
     const o = JSON.parse(new TextDecoder().decode(pt));
-    // #156/#157: the tap target travels inside the ciphertext; only a relative "#open/…" hash is ever used (the server's url otherwise).
+    // #156/#157: the tap target travels inside the ciphertext; only a relative "#open/…" hash is ever used (else the server url).
     const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%!*'()\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : null;
     return { title: String(o.title || '').slice(0, 160), body: String(o.body || '').slice(0, 240), url };
   } catch { return null; }
 }
 
-// Notification history (#170; js/notifyLog.js is the page's side: same database, entry shape and rules). Every notification this worker
-// shows is first written to this device's INBOX; the app moves the inbox into the profile's synced history when it is open (it is
-// told below). Entries older than 7 days are dropped and at most 200 are kept. Best effort: never stops the notification.
+// Notification history: js/notifyLog.js is the page's side (same database and rules).
 async function logShown(title, body, url, tag, hh = null) {
   try {
     const db = await new Promise((resolve, reject) => {
@@ -322,55 +308,45 @@ async function logShown(title, body, url, tag, hh = null) {
   } catch { /* history is best effort */ }
 }
 
-/** The history is written AFTER the notification is shown, and waits at most about 1 s (a blocked database never delays or prevents a notification). */
+/** History is written AFTER the notification is shown and waits at most ~1 s. */
 const logQuick = (title, body, url, tag, hh = null) => Promise.race([logShown(title, body, url, tag, hh), new Promise((r) => setTimeout(r, 1000))]);
 
-/** A reminder sent by the push server (see server/): { enc, id, url, tag }; enc = the encrypted { title, body }. */
 async function onPush(event) {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = {}; }
   if (d.hh && typeof d.hh === 'object') {
     // Never an error and never a missing notification: iOS needs every push to show one.
     const t = await decryptHousehold(d.hh);
-    // Unreadable (no key for that keyring and epoch): a kind-specific text, the tap opens Notification history, and the page is told to
-    // republish its keys and sync (flag `hhUnreadable`, read by js/pushKey.js).
+    // Unreadable: the tap opens Notification history; the page republishes its keys (js/pushKey.js).
     let generic = HH_UNREADABLE[d.hh.kind] || ['Household update', 'Open Daily Tracker to see it'];
     if (!t) { try { await pushKv('readwrite', (s) => s.put(Date.now(), 'hhUnreadable')); } catch { /* ignore */ } }
-    // 2.1 (#172 item 18): the people's names (the page's `hhNames` map). `from` = the server-proven sender (done, nudge, assign, thanks,
-    // did-it-for-you); a person's own keyring `kr` (not hk:/ok:) = whose item it is (a person watch, a past-due of their task).
     let names = {};
     try { names = (await pushKv('readonly', (s) => s.get('hhNames'))) || {}; } catch { /* unknown: generic */ }
     const nameOf = (aid) => (typeof aid === 'string' && typeof names[aid] === 'string' && names[aid]) || null;
     const sender = nameOf(d.hh.from), owner = /^(hk|ok):/.test(String(d.hh.kr || '')) ? null : nameOf(d.hh.kr);
     if (!t) {
-      // As specific as the encryption allows: the person, and the item once the app is opened (Notification history opens it with the app's keys).
       if (d.hh.kind === 'done' && sender) generic = ['A task you follow was completed', `Checked off by ${sender}. Tap to see which.`];
       else if (d.hh.kind === 'pastdue' && owner) generic = [`${owner}’s task is past due`, 'Tap to see which'];
       else if (d.hh.kind === 'nudge' && sender) generic = [`${sender} nudged you`, 'Tap to see which task'];
       else if (d.hh.kind === 'assign' && sender) generic = [`${sender} assigned you a task`, 'Tap to see which'];
     }
-    // Readable but without a name (the doer's device didn't know it): the proven poster.
     let tBody = t ? t.body : '';
     if (t && d.hh.kind === 'done' && (!tBody || tBody === 'Completed') && sender) tBody = `Completed by ${sender}`;
-    // An unreadable one opens Notification history at its entry; the app opens the sealed text there and goes on to the item.
     const tapTo = t ? (t.url || d.url) : './#open/notifs' + (d.tag ? '/' + encodeURIComponent(String(d.tag)) : '');
     const opts = { body: t ? tBody : generic[1], data: { url: appUrl(tapTo) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
     let title = t && t.title ? t.title : generic[0];
-    // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the ciphertext is ignored. The ciphertext's title is the
-    // message (thanks) or the task (dofor). 2.1 (#172 item 15): an unreadable one still names its sender (the page's `hhNames` map: the
-    // server only adds the account id, which it knows anyway; no text leaves the end-to-end encryption).
+    // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the ciphertext is ignored.
     if (d.hh.kind === 'thanks' || d.hh.kind === 'dofor') {
       const who = sender;
       if (t) title = (d.hh.kind === 'thanks' ? `${who || 'Someone'}: ${t.title || 'Thank you!'}` : `${who || 'Someone'} did ${t.title || 'a task'} for you`).slice(0, 160);
       else if (who) title = (d.hh.kind === 'thanks' ? `${who} said thank you` : `${who} did a task for you`).slice(0, 160);
     }
     await self.registration.showNotification(title, opts);
-    // Unreadable: the sealed text goes into the history entry too, so the app can open it once it holds the key (js/notifyLog.js).
+    // the sealed text goes into the history entry so the app can open it later
     const sealed = t ? null : { kr: String(d.hh.kr || ''), e: Number(d.hh.e) || 0, id: String(d.hh.id || ''), enc: String(d.hh.enc || ''), kind: String(d.hh.kind || ''), ...(typeof d.hh.from === 'string' ? { from: d.hh.from } : {}) };
     return logQuick(title, opts.body, opts.data.url, d.tag, sealed);
   }
-  // iOS requires every push to show a notification: when the text can't be read, a generic one (the app then re-sends its rules).
   let title = 'Reminder', body = 'Open Daily Tracker to see it';
   if (d.enc) {
     try {
@@ -379,17 +355,15 @@ async function onPush(event) {
       else if (r.flag) await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed'));
     } catch { /* storage unavailable: generic notification */ }
   } else {
-    // A rule with no encrypted text at all (stored before 1.18.0): the app sends its schedule again (#67).
     try { await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed')); } catch { /* ignore */ }
   }
   const opts = { body, data: { url: appUrl(d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
-  if (d.tag) opts.tag = String(d.tag); // same tag as an in-app reminder for the same occurrence: no duplicates
+  if (d.tag) opts.tag = String(d.tag); // same tag as the in-app reminder: no duplicates
   await self.registration.showNotification(title, opts);
   return logQuick(title, body, opts.data.url, d.tag);
 }
 self.addEventListener('push', (event) => { event.waitUntil(onPush(event)); });
 
-/** Focus an open window (and show the reminder's day there), or open the app at its URL. */
 async function onNotificationClick(event) {
   event.notification.close();
   const url = appUrl(event.notification.data && event.notification.data.url);
