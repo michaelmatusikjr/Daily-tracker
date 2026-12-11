@@ -4,7 +4,7 @@ import * as C from '../syncCrypto.js';
 import * as HH from '../household.js';
 import { readState } from './state.js';
 import { SyncError, api, deviceName, plainError } from './api.js';
-import { lastError, scheduleSync, syncNow } from './cycle.js';
+import { lastError, syncNow } from './cycle.js';
 import { lookupSalt, serverGen } from './keys.js';
 import { resetForAccount, startSession, storeKeys } from './approveWrap.js';
 import { googleError } from './google.js';
@@ -27,9 +27,8 @@ export function signinInfo() {
   if (!c || c.accountId !== readState().accountId) return null;
   return { via: c.via, kdf: c.kdf, hasData: c.hasData, hasPassword: c.hasPassword, typedPassword: !!c.password, prf: !!c.prf, link: !!c.link, recovered: !!c.recAuth };
 }
-// While a Security update / restart is decided right after sign-in, sync waits (memory only).
+// An unswitched account's sync waits (memory only).
 export let holdForUpdate = false;
-export function holdSync(on) { holdForUpdate = !!on; if (!on) scheduleSync(0); }
 export async function afterLogin() {
   const u = updateAfterSignIn();
   if (u) { holdForUpdate = true; return { ok: false, pulled: false, update: u }; }

@@ -7,7 +7,7 @@ import { googleConfigured, mountGoogle } from '../google.js';
 import { icon } from '../icons.js';
 import * as S from '../sync.js';
 import { dateOf, passkeyUnlockBtn, unlockModes, unlockText } from './shared.js';
-import { cachedInfo, credentialsRow, loadInfo, openUpdateFromSettings, withProof } from './panel.js';
+import { cachedInfo, credentialsRow, loadInfo, withProof } from './panel.js';
 import { afterUnlock, signedIn } from './flows.js';
 import { openAddPasskey } from './manage.js';
 
@@ -176,7 +176,6 @@ async function removeRecoveryFlow(b, info, rerender) {
 /** Change the username (#142): the new name and the current password. */
 export function openUsername(rerender) {
   const info = cachedInfo();
-  if (info?.kdf === 1) { toast('Finish the security update first: then you can change your username.', { force: true, duration: 6000 }); openUpdateFromSettings(rerender); return; }
   if (info && info.kdf === undefined) { toast('Your server needs an update before usernames can change.', { force: true, duration: 6000 }); return; }
   const user = userInput('');
   user.setAttribute('autofocus', '');

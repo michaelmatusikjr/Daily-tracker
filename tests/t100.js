@@ -157,6 +157,17 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   await L.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await mutate(L.p, 'pc', `s.habits[0].category = s.categories[0].id;`); await L.p.reload(); await L.p.waitForTimeout(800); await L.p.evaluate(() => { location.hash = '#habits'; }); await L.p.waitForTimeout(400);
   assert(await L.p.locator('.habit-cat').count() > 0, 'H2 the habit list shows a category tag');
+  // ===== A merge an older version left unfinished (2.4.4 removed the merge): sync stays held =====
+  const g = await L.p.evaluate(async () => {
+    const CB = await import('./js/combine.js');
+    const set = (st) => localStorage.setItem('dailyTracker:combine', JSON.stringify({ v: 1, id: 'c1', ...st }));
+    const out = [];
+    set({ step: 'snapped' }); out.push(CB.combineGate());
+    set({ step: 'written' }); out.push(CB.combineGate()); CB.markDone('c1'); out.push(JSON.parse(localStorage.getItem('dailyTracker:combine')).step);
+    localStorage.removeItem('dailyTracker:combine'); out.push(CB.combineGate());
+    return out;
+  });
+  assert(JSON.stringify(g) === '[true,false,"done",false]', 'G1 an unfinished old merge holds sync; a written one is marked done: ' + JSON.stringify(g));
   await L.ctx.close();
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));

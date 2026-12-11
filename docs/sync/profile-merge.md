@@ -2,6 +2,8 @@
 
 Part of the sync contract; index: [SYNC.md](../../SYNC.md).
 
+**Status (2.4.4):** the combine UI went in 1.46.0; 2.4.4 removed the dormant state machine (`startCombine`, snapshots, Undo) and `js/sync/combineSync.js`. Kept: the planner and redirect in `js/combine.js` (import, sign-in reconcile), receiving merge markers (`js/sync/combineMarkers.js`), and `combineGate()`: a merge an older version left before its write keeps sync held, and Settings › Account says so.
+
 ## One profile per account (#151)
 Binding contract (design by Opus 2026-12-08, decisions by the main session for the user; BACKLOG #151). Words: **combine** = the user-started merge; **target** `T` = the profile that stays (its pid lives on); **sources** `P…` = profiles merged away; **settings profile** `S` = the one whose settings are kept; **marker** = the meta record that retires a synced source; **redirect** = re-keying a source's record into `T`. Code: `js/combine.js` (pure planner, redirect, state machine, snapshot), `js/combineUi.js` (card, sheet, Settings rows). Test: `tests/t100.js` (Miniflare 8839).
 

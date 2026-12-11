@@ -37,8 +37,7 @@ export function friendsBlock(rerender = () => {}) {
       h('span.friend-ic', { 'aria-hidden': 'true' }, ((f.displayName || f.username)[0] || '?').toUpperCase()),
       h('div.set-text', h('span.set-label', f.displayName || f.username, f.inactive ? h('span.badge-inactive', 'Inactive') : null),
         f.displayName ? h('span.set-desc.friend-handle', `@${f.username}`) : null,
-        h('span.set-desc', `Synced ${agoText(f.lastSync, r.now)} · ${fmtBytes(f.bytes || 0)}`),
-        h('span.set-desc.friend-secu', { 'data-secu': f.kdf === 2 ? 'done' : 'pending' }, `Security update: ${f.kdf === 2 ? 'done' : 'not yet'}`)),
+        h('span.set-desc', `Synced ${agoText(f.lastSync, r.now)} · ${fmtBytes(f.bytes || 0)}`)),
       h('button.btn.danger-ghost.small', { type: 'button', 'aria-label': `Delete ${f.displayName || f.username}’s account`, onclick: (e) => confirmDelete(f, r.now, e.currentTarget, rerender) }, 'Delete account'))));
   };
   if (cache) fill(cache); else note.textContent = 'Loading…';

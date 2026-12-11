@@ -4,7 +4,6 @@ import { h, openSheet, toast, isSheetOpen } from './ui.js';
 import { icon } from './icons.js';
 import * as S from './sync.js';
 import { field, userInput, busy, askPassword } from './acctUi.js';
-import { finishUpdateButton } from './secUpdate.js';
 
 // ---------- N: sign in by approval ----------
 export function openApproveSignIn({ username = '', onSignedIn = () => {} } = {}) {
@@ -118,20 +117,11 @@ export function openApproval(link, onDone = () => {}) {
     toast(`${link.deviceName} is signed in`, { force: true, duration: 5000 });
   };
   go.onclick = async () => {
-    let needsUpdate = false;
     const ok = await busy(go, 'Waiting…', err, async () => {
       if (!(await S.confirmWithDevicePasskey())) throw new Error('Confirm with your passkey to approve.');
-      try { await S.linkOffer(link); } catch (e) { needsUpdate = e?.code === 'SECURITY_UPDATE_FIRST'; throw e; }
+      await S.linkOffer(link);
       return true;
     });
-    if (needsUpdate) {
-      // An unswitched account can't approve (QA change 5): the Security update comes first, then the request again.
-      go.hidden = true;
-      body.replaceChildren(h('p.set-desc', `To approve ${link.deviceName}, finish the security update on this device first. Then ask on ${link.deviceName} again.`),
-        h('div.set-actions', finishUpdateButton(() => sheet.close())));
-      err.textContent = '';
-      return;
-    }
     if (!ok) return;
     go.hidden = true;
     body.replaceChildren(h('p.link-wait', { role: 'status' }, icon('refresh', { size: 16 }), `Waiting for ${link.deviceName} to show its code…`));

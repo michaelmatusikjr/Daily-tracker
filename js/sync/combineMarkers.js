@@ -97,7 +97,6 @@ function redirectBatch(T, items, shadows, dev) {
   if (recs.length) cur = applyRecords(cur, recs);
   if (cur === tData) return true;
   if (!applyRemoteProfile(T, cur)) return false;
-  CB.noteRemoteApplied(T);
   const flat = flatten(T, tProf, cur);
   for (const [k, [t, d, had]] of stamp) shT[k] = flat.has(k) ? [hashOf(flat.get(k)), t, d, 1] : [null, t, d, had ? 1 : 0];
   diffProfile(T, tProf, cur, shT, dev);

@@ -1,8 +1,7 @@
-// Retired (combined) profiles, the profile merge's commit and restore, the all-profiles export and replacing all profiles.
+// Retired (combined) profiles, the export and replacing all profiles.
 import { APP_VERSION } from '../store.js';
 import { PROFILES_KEY, dataKey } from './schema.js';
-import { normProfileMeta } from './normalize.js';
-import { emit, index, loadFailure, loadProfileData, lsGet, lsSet, normRetired, preMigKey, pruneBackups, readStoredIndex, saveIndex, set_ext, set_index } from './runtime.js';
+import { emit, index, loadFailure, loadProfileData, lsGet, lsSet, normRetired, saveIndex, set_index } from './runtime.js';
 import { readProfileState, unreadableProfiles } from './profiles.js';
 
 // ---------- One profile per account (#151, js/combine.js) ----------
@@ -21,59 +20,6 @@ export function setRetired(patch) {
   return saveIndex();
 }
 export function rawProfileData(id) { try { return lsGet(dataKey(id)); } catch { return null; } }
-export function profileMeta(id) { const p = index.profiles.find((x) => x.id === id); return p ? JSON.parse(JSON.stringify(p)) : null; }
-export const getActiveId = () => index.activeId;
-
-/** The local write of a combine; false (nothing removed) when a write failed. */
-export function commitCombine({ target, data, meta = null, sources, at, id }) {
-  const p = index.profiles.find((x) => x.id === target);
-  if (!p) return false;
-  const prev = JSON.parse(JSON.stringify(index));
-  if (!lsSet(dataKey(target), JSON.stringify(data))) return false;
-  if (meta) {
-    const next = normProfileMeta({ ...p, ...meta, id: target }, index.profiles.indexOf(p));
-    Object.assign(p, { name: next.name, avatar: next.avatar });
-  }
-  p.updatedAt = Date.now();
-  delete p.placeholder; delete p.recovered; delete p.introPending;
-  index.profiles = index.profiles.filter((x) => !sources.includes(x.id));
-  index.deleted = [...(index.deleted || []), ...sources];
-  index.retired = { ...(index.retired || {}), ...Object.fromEntries(sources.map((P) => [P, { into: target, at, id }])) };
-  index.activeId = target;
-  if (!saveIndex()) { set_index(prev); return false; }
-  for (const P of sources) {
-    for (const k of [dataKey(P), preMigKey(P), 'dailyTracker:ui:' + P, 'dailyTracker:bar:' + P]) { try { localStorage.removeItem(k); } catch { } }
-    pruneBackups(P, 0);
-  }
-  set_ext(null);
-  loadProfileData(target);
-  emit({ profileSwitched: true, combined: true });
-  return true;
-}
-
-/** Undo of a combine: every participant back as in the snapshot. */
-export function restoreCombine(snap, at = Date.now()) {
-  for (const x of snap.profiles) if (x.raw !== null && !lsSet(dataKey(x.id), x.raw)) return false;
-  const ids = new Set(snap.profiles.map((x) => x.id));
-  const back = snap.profiles.map((x) => ({ ...x.meta, updatedAt: Date.now() }));
-  // Forget the stored tombstones too, or saveIndex()'s merge drops them again.
-  index.deleted = (index.deleted || []).filter((x) => !ids.has(x));
-  const stored = readStoredIndex();
-  if (stored) { stored.deleted = stored.deleted.filter((x) => !ids.has(x)); lsSet(PROFILES_KEY, JSON.stringify({ version: 1, ...stored })); }
-  const others = index.profiles.filter((p) => !ids.has(p.id));
-  const order = snap.order.filter((id) => ids.has(id));
-  index.profiles = [...order.map((id) => back.find((m) => m.id === id)).filter(Boolean), ...others];
-  const r = { ...(index.retired || {}) };
-  for (const x of snap.profiles) if (r[x.id]) r[x.id] = { ...r[x.id], at: Math.max(at, r[x.id].at + 1), gone: true };
-  index.retired = r;
-  index.activeId = ids.has(snap.activeId) || others.some((p) => p.id === snap.activeId) ? snap.activeId : index.profiles[0].id;
-  if (!saveIndex()) return false;
-  set_ext(null);
-  loadProfileData(index.activeId);
-  emit({ profileSwitched: true, combined: true });
-  return true;
-}
-
 export function exportPayload() {
   return {
     app: 'daily-tracker', appVersion: APP_VERSION, format: 'profiles', exportedAt: new Date().toISOString(),

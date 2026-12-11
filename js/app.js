@@ -29,7 +29,6 @@ import { openWorkoutForm } from './workoutForm.js';
 import { openStartOrLog, activeBanner, getActive, openWorkoutScreen } from './activeWorkout.js';
 import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
-import { startupAccountCheck } from './secUpdate.js';
 import { initApprovals } from './deviceLink.js';
 import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
@@ -553,7 +552,6 @@ function init() {
   initWatch();
   initHhRemind();
   initThanks();
-  setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
   if (accountsAvailable()) initApprovals();
   // Photos no task refers to any more (in any profile): clean up a moment after start.
   setTimeout(() => {

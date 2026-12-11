@@ -17,7 +17,7 @@ import { applyIncoming } from './apply.js';
 import { pushPending } from './push.js';
 import { ensureKeyPair, ensureNotifyKeys, ensurePrivateKeys } from './keys.js';
 import { holdForUpdate } from './signIn.js';
-import { resolveRekey, restartInFlight } from './securityUpdate.js';
+import { resolveRekey } from './rekey.js';
 import { retryPendingDisplayName } from './recovery.js';
 
 // Each synced profile is flattened into small records, encrypted on the device and pushed to the Worker.
@@ -112,8 +112,7 @@ async function cycle() {
   if (!keys) { if (!s.locked) patchState({ locked: true }); changed(); return false; }
   // A Security update is being decided, or an empty-account restart's answer was lost: wait.
   if (holdForUpdate) return false;
-  if (CB.combineGate()) return false; // a combine is being written: nothing may sync meanwhile
-  if (restartInFlight) return false; // this device's restart is being sent: nothing may push or decide it
+  if (CB.combineGate()) return false; // an older version's merge stopped before its write: nothing may sync
   if (keys.rekey) { await resolveRekey().catch(() => {}); return false; }
   const dev = deviceId();
   try {

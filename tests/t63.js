@@ -73,12 +73,7 @@ async function joinAs(p, username, code) {
   await go(O.p, '#settings/advanced');
   await waitFor(async () => (await count(O.p, '#friends-block .friend-list li')) === 2);
   const names = await O.p.$$eval('#friends-block .friend-list li', (e) => e.map((x) => x.dataset.friend));
-  // #138: the owner sees who has done the Security update (an unswitched account is kdf 1).
-  await db.prepare('UPDATE accounts SET kdf = 1 WHERE id = ?1').bind(saraId).run();
-  await O.p.reload(); await O.p.waitForTimeout(600); await go(O.p, '#settings/advanced');
-  await waitFor(async () => (await count(O.p, '#friends-block .friend-secu[data-secu="pending"]')) === 1);
-  assert(await O.p.textContent('[data-friend="jake_r"] .friend-secu') === 'Security update: done' && await O.p.textContent('[data-friend="sarah.m"] .friend-secu') === 'Security update: not yet', 'B0 friends list: "Security update: done / not yet" (#138)');
-  await db.prepare('UPDATE accounts SET kdf = 2 WHERE id = ?1').bind(saraId).run();
+  assert(await count(O.p, '#friends-block .friend-secu') === 0, 'B0 no Security update line any more (removed 2.4.4)');
   assert(names.sort().join() === 'jake_r,sarah.m', 'B1 the friend list shows the invited accounts only (not the owner): ' + names);
   const sarahRow = await O.p.locator('#friends-block li[data-friend="sarah.m"]').textContent();
   const jakeRow = await O.p.locator('#friends-block li[data-friend="jake_r"]').textContent();

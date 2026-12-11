@@ -2230,7 +2230,6 @@ body.aw-open { overflow: hidden; }
 
 /* Sign-in rework (#138–#142): username/password row, one "Sign-in methods" list, approving devices, Security update. */
 .acct-status.paused { color: var(--warn); }
-.acct-update-row { margin-top: 6px; }
 .acct-cred-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 6px 0; border-top: 1px solid var(--border); }
 .acct-cred-line:first-child { border-top: none; }
 .acct-cred-line .set-text { min-width: 0; }
@@ -2242,11 +2241,8 @@ body.aw-open { overflow: hidden; }
 .acct-passkey-hint, .ob-passkey-hint { display: block; text-align: center; font-size: 13px; color: var(--text-2); margin: 4px 0 0; }
 .acct-passkey-signin { display: flex; flex-direction: column; gap: 2px; }
 .acct-create-note, .acct-google-done { color: var(--text-2); }
-.acct-due { font-size: 13px; color: var(--text-2); margin: 0; }
-.acct-due.paused { color: var(--warn); font-weight: 600; }
 .acct-approve { display: flex; flex-direction: column; gap: 6px; }
 .acct-approve-row { display: flex; align-items: center; gap: 10px; }
-.friend-secu[data-secu="pending"] { color: var(--warn); }
 .link-code { font-size: 34px; font-weight: 700; letter-spacing: .12em; text-align: center; margin: var(--s3) 0; font-variant-numeric: tabular-nums; }
 .link-code-in { font-size: 22px; letter-spacing: .12em; text-align: center; }
 .link-wait { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-2); }

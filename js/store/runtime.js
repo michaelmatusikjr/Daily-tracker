@@ -21,12 +21,8 @@ export function lsGet(k) { return localStorage.getItem(k); }
 /** Erasing this device: other windows and timers must not write erased data back. */
 let frozen = null; // 'own': writes dropped quietly; 'other': writes fail, so the save-error path shows
 export const freezeStorage = (own = false) => { frozen = own ? 'own' : 'other'; };
-// Another window is combining these profiles: saves to them fail visibly until it has written.
-let frozenKeys = null;
-export const freezeProfiles = (pids) => { frozenKeys = pids && pids.length ? new Set(pids.map((id) => dataKey(id))) : null; };
 export function lsSet(k, v) {
   if (frozen === 'own') return true;
-  if (frozenKeys && frozenKeys.has(k)) { storageOk = false; saveErrorListeners.forEach((l) => l(new Error('Combining profiles in another window'))); return false; }
   if (frozen === 'other') { storageOk = false; saveErrorListeners.forEach((l) => l(new Error('Erasing this device in another window'))); return false; }
   try {
     localStorage.setItem(k, v);

@@ -79,7 +79,7 @@ const count = (p, sel) => p.locator(sel).count();
     await ctx.close();
     assert(!fs.existsSync(__dirname + '/../js/householdConfig.js') && !/Tooz|budget/i.test(fs.existsSync(__dirname + '/../js/household.js') ? fs.readFileSync(__dirname + '/../js/household.js', 'utf8') : ''), 'E6 the ToozBudgeting household files are gone (js/household.js is the #149 households module now)');
     const sw = fs.readFileSync(__dirname + '/../sw.js', 'utf8');
-    assert(!/householdConfig|tooz/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /secUpdate\.js/.test(sw) && /deviceLink\.js/.test(sw) && /acctUi\.js/.test(sw) && reV(`VERSION = '${APP_V}'`).test(sw) && /thanksArt\.js/.test(sw) && /freshGate\.js/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js, freshGate.js, thanksArt.js too), version = APP_VERSION, acctUi.js, secUpdate.js, deviceLink.js');
+    assert(!/householdConfig|tooz/i.test(sw) && /ownServer\.js/.test(sw) && /google\.js/.test(sw) && /deviceLink\.js/.test(sw) && /acctUi\.js/.test(sw) && reV(`VERSION = '${APP_V}'`).test(sw) && /thanksArt\.js/.test(sw) && /freshGate\.js/.test(sw), 'E7 sw.js: no household entries, new files cached (google.js, freshGate.js, thanksArt.js too), version = APP_VERSION, acctUi.js, deviceLink.js');
   }
   {
     // nudge: browser automation skips it unless dailyTracker:nudgeTest is set

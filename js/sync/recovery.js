@@ -6,7 +6,7 @@ import { getKeys } from './cycle.js';
 import { serverGen } from './keys.js';
 import { keyOnHand } from './approveWrap.js';
 import { passwordWrap, recoveryWrap, signinCtx } from './signIn.js';
-import { refreshAccountKeys } from './securityUpdate.js';
+import { refreshAccountKeys } from './rekey.js';
 import { authKeyOf, dataKeyFromPassword } from './passkeys.js';
 import { keyAuthBody, verifiedDataKey } from './google.js';
 

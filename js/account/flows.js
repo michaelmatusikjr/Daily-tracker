@@ -8,7 +8,6 @@ import { getProfiles, isFreshInstall, readProfileForSync } from '../store.js';
 import { icon } from '../icons.js';
 import { mountGoogle } from '../google.js';
 import { openApproveSignIn } from '../deviceLink.js';
-import { openSecurityUpdate, setUpdateHooks } from '../secUpdate.js';
 import { pushConfig } from '../push.js';
 import { signInHint } from '../ownServer.js';
 import * as HH from '../household.js';
@@ -286,17 +285,10 @@ export function openRecovery(username = '') {
     footer: [h('span'), btn],
   });
 }
-setUpdateHooks({ openRecovery });
 
-/** A sign-in finished: an unswitched account first gets its Security update, then the download; "Not now" downloads right away. */
+/** A sign-in finished. An unswitched (kdf 1) account stays held: its one-time update was removed in 2.4.4. */
 export function signedIn(r) {
-  if (r?.update) {
-    openSecurityUpdate({ restart: r.update.restart, onDone: async () => {
-      const x = await S.retryFirstSync();
-      afterSignIn({ created: false, error: x.error });
-    } });
-    return;
-  }
+  if (r?.update) { afterSignIn({ created: false, error: 'this account needs a security update from an older version of the app' }); return; }
   afterSignIn({ created: false, error: r?.error });
 }
 

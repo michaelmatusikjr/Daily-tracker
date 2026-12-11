@@ -4,16 +4,10 @@
 { try {
 const __ROOT = require('path').resolve(__dirname, '..');
 // 1.34.0 sign-in rework (#138, #142; SYNC.md › Password for all + username change): the real Worker in Miniflare.
-// Accounts from before 1.34 ("kdf 1": salts from the username) are made here as the old app made them (the app's own
-// legacy crypto, then the row switched back to kdf 1 the way server/test/signin.test.mjs does).
-// Covers: the empty-account restart at sign-in (new keys, optional recovery key), the Security update at sign-in on an
-// account with data (recovery key kept), another device carrying on with the same key, the recovery key afterwards,
-// a restart whose answer was lost (kept key, retries offline and online), changing the username (other devices keep going; the new name signs in), "Key changed for the same account" (a
-// device with offline edits signs in again after a restart elsewhere and loses nothing), and the 7-day pause (only
-// uploads pause; Finish the security update resumes them).
+// Covers: changing the username (other devices keep going; the new name signs in). The Security update and the
+// empty-account restart were removed in 2.4.4.
 const { chromium } = require('playwright');
 const fs = require('fs');
-const crypto = require('crypto');
 const SERVER_DIR = __ROOT + '/server';
 const APP = 'http://localhost:8080/';
 const API = 'http://127.0.0.1:8807';
@@ -94,137 +88,17 @@ await (async () => {
   const acct = (u) => db.prepare('SELECT * FROM accounts WHERE username = ?1').bind(u).first();
   const records = async (u) => (await db.prepare('SELECT COUNT(*) n FROM records WHERE account_id = (SELECT id FROM accounts WHERE username = ?1)').bind(u).first()).n;
   const browser = await chromium.launch();
-  const helper = await openApp(browser, {});
-  const verifier = (secretB64) => { const salt = crypto.randomBytes(16).toString('base64url'); return { salt, hash: crypto.createHmac('sha256', Buffer.from(salt, 'base64url')).update(Buffer.from(secretB64, 'base64url')).digest('hex') }; };
-  /** An account as the app before 1.34 made it: legacy salts L(name), a recovery key, kdf 1. Returns its recovery key. */
-  async function legacyAccount(username, password) {
-    const k = await helper.p.evaluate(async ([u, pw]) => {
-      const C = await import('./js/syncCrypto.js');
-      const dk = C.randomBytes(32), rec = C.randomBytes(32);
-      const p = await C.fromPassword(u, pw), r = await C.fromRecovery(u, rec);
-      return { authKey: p.authKey, wrappedPw: await C.wrap(p.kek, dk), recAuth: r.recAuth, wrappedRec: await C.wrap(r.recKek, dk), recText: C.formatRecovery(rec) };
-    }, [username, password]);
-    const filler = crypto.randomBytes(32).toString('base64url');
-    const res = await fetch(API + '/api/account/create', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Register-Key': RKEY, Origin: 'http://localhost:8080' }, body: JSON.stringify({ username, authKey: filler, wrappedPw: k.wrappedPw, pwSalt: filler, keyAuth: filler, deviceName: 'old app' }) });
-    const { accountId } = await res.json();
-    const a = verifier(k.authKey), r = verifier(k.recAuth);
-    await db.prepare(`UPDATE accounts SET kdf = 1, auth_salt = ?2, auth_hash = ?3, wrapped_pw = ?4, pw_kdf_salt = NULL, rec_salt = ?5, rec_hash = ?6, wrapped_rec = ?7,
-      rec_kdf_salt = NULL, key_salt = NULL, key_hash = NULL WHERE id = ?1`).bind(accountId, a.salt, a.hash, k.wrappedPw, r.salt, r.hash, k.wrappedRec).run();
-    await db.prepare('DELETE FROM sessions WHERE account_id = ?1').bind(accountId).run();
-    return k.recText;
-  }
 
-  // ===== E: an empty unswitched account: new keys at the first sign-in (no Security update screen) =====
-  {
-    await legacyAccount('emma', PW);
-    const E = await openApp(browser, { profiles: [['pe', 'Emma', data({ tasks: [task('e1', 'Plant seeds')] })]] });
-    await signInUI(E.p, 'emma');
-    await waitFor(async () => (await sheetTitle(E.p)) === 'Recovery key', 15000);
-    assert(await sheetTitle(E.p) === 'Recovery key' && await E.p.locator('#secu-rec-skip').count() === 1, 'E1 empty account: straight to the optional recovery key (Save / Skip)');
-    await E.p.locator('.sheet-root.open #secu-next').last().click();
-    await waitFor(async () => (await sheetTitle(E.p)) === 'Your recovery key', 8000);
-    const rec2 = (await E.p.locator('.recovery-key').textContent()).trim();
-    await E.p.check('#rec-saved');
-    await E.p.click('.sheet-root.open .sheet-foot .btn.primary');
-    await waitFor(async () => (await sheetTitle(E.p)) === 'Finish setting up', 8000);
-    await E.p.locator('.sheet-root.open #secu-next').last().click();
-    await waitFor(async () => toasts(E.p).includes('Your account is set up'), 15000);
-    const a = await acct('emma');
-    assert(a.kdf === 2 && /^[A-Za-z0-9_-]{43}$/.test(a.pw_kdf_salt || '') && a.key_hash && a.wrapped_rec, 'E2 restarted: kdf 2, a random password salt, a keyAuth verifier, the new recovery key');
-    await settle(E.p);
-    await E.p.evaluate(async () => { const S = await import('./js/sync.js'); await S.syncProfiles(['pe']); await S.syncNow(); });
-    await waitFor(async () => (await records('emma')) > 0, 10000);
-    assert((await syncSt(E.p)).synced.includes('pe') && (await records('emma')) > 0, 'E3 then this device’s profile syncs under the new keys');
-    const F = await openApp(browser, { profiles: [['pf', 'Spare', data()]] });
-    await signInUI(F.p, 'emma');
-    await waitFor(async () => hasTask(F.p, 'pe', 'e1'), 15000);
-    assert(await hasTask(F.p, 'pe', 'e1'), 'E4 the password signs in on another device with the new salt and reads the data');
-    await settle(F.p);
-    await F.ctx.close();
-    void rec2;
-    await E.ctx.close();
-  }
-
-  // ===== L: the restart's answer is lost (QA 1): the new key is kept until the server says; retries never replace it =====
-  {
-    await legacyAccount('liam', PW);
-    const L = await openApp(browser, { profiles: [['pl', 'Liam', data({ tasks: [task('l1', 'Fix the fence')] })]] });
-    const r0 = await L.p.evaluate(async (pw) => (await (await import('./js/sync.js')).signIn({ username: 'liam', password: pw })).update, PW);
-    const lk = () => L.p.evaluate(async () => { const k = await (await import('./js/syncCrypto.js')).loadKeys(); return { kdf: k?.kdf, pwSalt: k?.pwSalt, rekey: k?.rekey?.pwSalt || null }; });
-    const upd = () => L.p.evaluate(async (pw) => { const S = await import('./js/sync.js'); try { return await S.securityUpdate({ restart: true, password: pw }); } catch (e) { return { err: e.code || e.message }; } }, PW);
-    // The restart reaches the server, its answer doesn't; the check afterwards can't reach it either (offline).
-    await L.ctx.route('**/api/account', (r) => r.abort());
-    await L.ctx.route('**/api/account/kdf/restart', async (r) => { await r.fetch().catch(() => {}); await r.abort(); });
-    const u1 = await upd();
-    const a1 = await acct('liam'), k1 = await lk();
-    assert(r0?.restart && a1.kdf === 2 && u1.err === 'UNDECIDED' && k1.rekey === a1.pw_kdf_salt && k1.kdf !== 2, 'L1 lost answer while offline: the restart is in, this device keeps its new key and says it finishes when back online');
-    await syncNow(L.p);
-    assert((await lk()).rekey === a1.pw_kdf_salt, 'L2 a sync meanwhile doesn’t drop the undecided key');
-    const u2 = await upd();
-    const k2 = await lk();
-    assert(u2.err === 'UNDECIDED' && k2.rekey === a1.pw_kdf_salt && (await acct('liam')).pw_kdf_salt === a1.pw_kdf_salt, 'L3 a retry while still offline is refused and never replaces the kept key');
-    await L.ctx.unroute('**/api/account');
-    await L.ctx.unroute('**/api/account/kdf/restart');
-    const u3 = await upd();
-    const k3 = await lk();
-    assert(u3.ok && u3.restarted && k3.kdf === 2 && k3.pwSalt === a1.pw_kdf_salt && !k3.rekey, 'L4 the retry once back online adopts the kept key (the restart that went in)');
-    await L.p.evaluate(async () => { const S = await import('./js/sync.js'); await S.retryFirstSync(); await S.syncProfiles(['pl']); await S.syncNow(); });
-    await waitFor(async () => (await records('liam')) > 0, 10000);
-    const M = await openApp(browser, { profiles: [['pm', 'Spare', data()]] });
-    await signInUI(M.p, 'liam');
-    await waitFor(async () => hasTask(M.p, 'pl', 'l1'), 15000);
-    assert(await hasTask(M.p, 'pl', 'l1'), 'L5 its data syncs under that key: the password reads it on another device');
-    await settle(M.p);
-    await M.ctx.close(); await L.ctx.close();
-  }
-
-  // ===== S: an unswitched account with data: the Security update at sign-in keeps the recovery key =====
-  const OLD_REC = await legacyAccount('olivia', PW);
+  // ===== U: change the username (#142) =====
   const A = await openApp(browser, { profiles: [['pa', 'Olivia', data({ tasks: [task('a1', 'Water the garden')] })]] });
   {
-    // A: an older sign-in that chose "Not now": keeps syncing for now (7 days).
-    const r = await A.p.evaluate(async (pw) => { const S = await import('./js/sync.js'); const x = await S.signIn({ username: 'olivia', password: pw }); const y = await S.retryFirstSync(); await S.syncProfiles(['pa']); await S.syncNow(); return { update: x.update, pulled: y.pulled }; }, PW);
-    assert(r.update && r.update.restart === true && r.pulled, 'S0 an empty unswitched account signs in with an update pending; "Not now" downloads');
+    await A.p.evaluate(async ([pw, k]) => { const S = await import('./js/sync.js'); await S.createAccount({ username: 'olivia', password: pw, registerKey: k }); await S.syncNow(); await S.syncProfiles(['pa']); await S.syncNow(); }, [PW, RKEY]);
     await waitFor(async () => (await records('olivia')) > 0, 10000);
-    assert((await records('olivia')) > 0 && (await acct('olivia')).kdf === 1, 'S1 …and uploads under the old keys (not paused yet)');
     const B = await openApp(browser, { profiles: [['pb', 'Tablet', data()]] });
     await signInUI(B.p, 'olivia');
-    await waitFor(async () => (await sheetTitle(B.p)) === 'Security update', 15000);
-    assert(await sheetTitle(B.p) === 'Security update' && await B.p.locator('.sheet-root.open [aria-label="Recovery key"]').count() === 1, 'S2 an account with data: the Security update (password just typed, so it asks about the recovery key)');
-    assert(!(await hasTask(B.p, 'pa', 'a1')), 'S3 nothing is downloaded while the update is being decided');
-    await B.p.fill('.sheet-root.open [aria-label="Recovery key"]', OLD_REC);
-    await B.p.locator('.sheet-root.open #secu-next').last().click();
-    await waitFor(async () => (await sheetTitle(B.p)) === 'Security update' && (await B.p.locator('.sheet-root.open #secu-next').last().textContent()) === 'Finish', 8000);
-    await B.p.locator('.sheet-root.open #secu-next').last().click();
-    await waitFor(async () => toasts(B.p).includes('Security update done'), 15000);
-    const a = await acct('olivia');
-    assert(toasts(B.p).includes('Security update done') && a.kdf === 2 && a.pw_kdf_salt && a.rec_kdf_salt && a.key_hash, 'S4 Security update done: kdf 2, random salts for the password and the recovery key');
     await waitFor(async () => hasTask(B.p, 'pa', 'a1'), 15000);
-    assert(await hasTask(B.p, 'pa', 'a1'), 'S5 then the account downloads (same data key)');
     await settle(B.p);
-    // A (signed in before the switch, password proof kept its session) carries on with the same key.
-    await addTask(A.p, 'pa', 'a2', 'After the switch');
-    await syncNow(A.p); await syncNow(B.p);
-    assert((await syncSt(A.p)).token && await hasTask(B.p, 'pa', 'a2'), 'S6 the other device keeps syncing with the same key');
-    // The kept recovery key works with its new salt.
-    const D = await openApp(browser, {});
-    await D.p.click('#ob-signin'); await D.p.waitForTimeout(400);
-    await D.p.click('#signin-forgot'); await D.p.waitForTimeout(300);
-    await D.p.click('.sheet-root.open .dialog-actions button:has-text("Use recovery key")'); await D.p.waitForTimeout(300);
-    await D.p.fill('.sheet-root.open [aria-label="Username"]', 'olivia');
-    await D.p.fill('.sheet-root.open [aria-label="Recovery key"]', OLD_REC);
-    await D.p.fill('.sheet-root.open [aria-label="New password"]', 'olivia new password');
-    await D.p.fill('.sheet-root.open [aria-label="Confirm new password"]', 'olivia new password');
-    await clickSheet(D.p, 'Recover');
-    await waitFor(async () => hasTask(D.p, 'pa', 'a2'), 20000);
-    assert(await hasTask(D.p, 'pa', 'a2'), 'S7 Forgot password › Use recovery key: the kept recovery key still works after the update');
-    await D.ctx.close();
-    // B was signed out by the recovery: sign in again with the new password.
-    await syncNow(B.p);
-    await B.p.evaluate(async () => (await import('./js/sync.js')).signIn({ username: 'olivia', password: 'olivia new password' }));
-    await A.p.evaluate(async () => (await import('./js/sync.js')).signIn({ username: 'olivia', password: 'olivia new password' }));
-
-    // ===== U: change the username (#142) =====
+    assert(await hasTask(B.p, 'pa', 'a1'), 'U0 a second device signs in and downloads');
     await go(B.p, '#settings/account/signin');
     await waitFor(() => B.p.locator('#acct-username-btn').count(), 8000);
     assert(await B.p.textContent('#acct-username') === 'olivia', 'U1 Settings shows the username with "Change"');
@@ -235,7 +109,7 @@ await (async () => {
     await clickSheet(B.p, 'Change username');
     await waitFor(async () => (await B.p.locator('.sheet-root.open .form-error').textContent()) !== '', 8000);
     assert(await B.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong password' && (await acct('olivia')), 'U2 a wrong password changes nothing');
-    await B.p.fill('.sheet-root.open [aria-label="Current password"]', 'olivia new password');
+    await B.p.fill('.sheet-root.open [aria-label="Current password"]', PW);
     await clickSheet(B.p, 'Change username');
     await waitFor(async () => toasts(B.p).includes('Your username is now liv'), 10000);
     assert(toasts(B.p).includes('Your username is now liv') && (await acct('liv')) && !(await acct('olivia')), 'U3 renamed on the server');
@@ -247,7 +121,7 @@ await (async () => {
     const N = await openApp(browser, {});
     await N.p.click('#ob-signin'); await N.p.waitForTimeout(400);
     await N.p.fill('.sheet-root.open [aria-label="Username"]', 'olivia');
-    await N.p.fill('.sheet-root.open [aria-label="Password"]', 'olivia new password');
+    await N.p.fill('.sheet-root.open [aria-label="Password"]', PW);
     await clickSheet(N.p, 'Sign in');
     await waitFor(async () => (await N.p.locator('.sheet-root.open .form-error').textContent()) !== '', 10000);
     assert(/Wrong username or password/.test(await N.p.locator('.sheet-root.open .form-error').textContent()), 'U6 the old name no longer signs in');
@@ -259,80 +133,7 @@ await (async () => {
     await B.ctx.close();
   }
 
-  // ===== K: key changed for the same account: offline edits on another device survive a restart elsewhere =====
-  {
-    await legacyAccount('kim', PW);
-    const X = await openApp(browser, { profiles: [['px', 'Kim', data({ tasks: [task('x1', 'Offline one')] })]] });
-    // X signs in (Not now), marks its profile for sync, but can't upload (offline for uploads).
-    await X.ctx.route('**/api/sync/push', (r) => r.abort());
-    await X.p.evaluate(async (pw) => { const S = await import('./js/sync.js'); await S.signIn({ username: 'kim', password: pw }); await S.retryFirstSync(); await S.syncProfiles(['px']); await S.syncNow(); }, PW);
-    await addTask(X.p, 'px', 'x2', 'Edited offline');
-    await syncNow(X.p);
-    assert((await records('kim')) === 0, 'K1 nothing reached the account yet (X is offline for uploads)');
-    // Y signs in: the account is empty, so its keys restart.
-    const Y = await openApp(browser, { profiles: [['py', 'Phone', data()]] });
-    await signInUI(Y.p, 'kim');
-    await waitFor(async () => (await sheetTitle(Y.p)) === 'Recovery key', 15000);
-    await Y.p.click('#secu-rec-skip');
-    await waitFor(async () => (await sheetTitle(Y.p)) === 'Continue without a recovery key?', 8000);
-    assert(await Y.p.locator('.sheet-root.open .dialog-msg').last().textContent() === 'If you forget your password and lose your recovery key, your data is permanently lost.', 'K2 skipping the recovery key warns (verbatim)');
-    await Y.p.click('.sheet-root.open .dialog-actions button:has-text("Continue anyway")');
-    await waitFor(async () => (await sheetTitle(Y.p)) === 'Finish setting up', 8000);
-    await Y.p.locator('.sheet-root.open #secu-next').last().click();
-    await waitFor(async () => (await acct('kim')).kdf === 2, 15000);
-    assert((await acct('kim')).kdf === 2 && !(await acct('kim')).wrapped_rec, 'K3 restarted without a recovery key');
-    await settle(Y.p);
-    // X comes back online: its session was ended by the restart → signed out; signing in again gets the new key.
-    await X.ctx.unroute('**/api/sync/push');
-    await syncNow(X.p);
-    assert(!(await syncSt(X.p)).token && (await syncSt(X.p)).expired, 'K4 X was signed out by the restart (its key is old)');
-    await go(X.p, '#settings/all');
-    await X.p.click('.acct-panel button:has-text("Sign in again")'); await X.p.waitForTimeout(300);
-    await X.p.fill('.sheet-root.open [aria-label="Password"]', PW);
-    await clickSheet(X.p, 'Sign in');
-    await waitFor(async () => (await syncSt(X.p))?.token && (await syncSt(X.p)).lastOk, 15000);
-    await settle(X.p);
-    await syncNow(X.p); await syncNow(Y.p);
-    assert(await hasTask(Y.p, 'px', 'x2') && await hasTask(Y.p, 'px', 'x1'), 'K5 nothing edited offline is lost: X re-encrypts under the new key and uploads');
-    const pulled = await Y.p.evaluate(async () => { const C = await import('./js/syncCrypto.js'); const k = await C.loadKeys(); return !!k; });
-    assert(pulled, 'K6 Y keeps its keys');
-    await X.ctx.close(); await Y.ctx.close();
-  }
-
-  // ===== P: after the 7 days only uploads pause; "Finish the security update" resumes them =====
-  {
-    await legacyAccount('pia', PW);
-    const P = await openApp(browser, { profiles: [['pp', 'Pia', data({ tasks: [task('p1', 'Before the pause')] })]] });
-    await P.p.evaluate(async (pw) => { const S = await import('./js/sync.js'); await S.signIn({ username: 'pia', password: pw }); await S.retryFirstSync(); await S.syncProfiles(['pp']); await S.syncNow(); }, PW);
-    await waitFor(async () => (await records('pia')) > 0, 10000);
-    const n0 = await records('pia');
-    await db.prepare('UPDATE accounts SET kdf_due_at = ?2 WHERE username = ?1').bind('pia', Date.now() - 1000).run();
-    await addTask(P.p, 'pp', 'p2', 'During the pause');
-    await syncNow(P.p);
-    assert((await syncSt(P.p)).syncPause === 'SECURITY_UPDATE_REQUIRED' && (await records('pia')) === n0, 'P1 past the date: uploads are refused, the device shows it is paused');
-    await go(P.p, '#settings/all');
-    await waitFor(() => P.p.locator('.acct-status.paused #acct-finish-update').count(), 8000);
-    assert(/Uploading is paused/.test(await P.p.textContent('.acct-status')) && await P.p.locator('#acct-finish-update').count() >= 1, 'P2 Settings: "Uploading is paused" with "Finish the security update"');
-    const pull = await P.p.evaluate(async () => { const st = JSON.parse(localStorage.getItem('dailyTracker:sync')); return (await fetch(st.serverUrl + '/api/sync/pull?since=0&limit=5', { headers: { Authorization: 'Bearer ' + st.token } })).status; });
-    assert(pull === 200, 'P3 downloads keep working while paused');
-    await P.p.click('.acct-status.paused #acct-finish-update');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Security update', 8000);
-    if (await P.p.locator('.sheet-root.open [aria-label="Password"]').count()) { await P.p.fill('.sheet-root.open [aria-label="Password"]', PW); await P.p.locator('.sheet-root.open #secu-next').last().click(); await sleep(400); }
-    await waitFor(async () => (await P.p.locator('#secu-rec-skip').count()) === 1, 8000);
-    await P.p.click('#secu-rec-new');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Your recovery key', 8000);
-    await P.p.check('#rec-saved');
-    await P.p.click('.sheet-root.open .sheet-foot .btn.primary');
-    await waitFor(async () => (await P.p.locator('.sheet-root.open #secu-next').last().textContent({ timeout: 500 }).catch(() => '')) === 'Finish', 8000);
-    await P.p.locator('.sheet-root.open #secu-next').last().click();
-    await waitFor(async () => (await acct('pia')).kdf === 2, 15000);
-    await waitFor(async () => (await records('pia')) > n0, 10000);
-    assert((await acct('pia')).kdf === 2 && (await records('pia')) > n0 && !(await syncSt(P.p)).syncPause, 'P4 Security update done: the pause ends and the edit uploads');
-    await P.ctx.close();
-  }
-
   await A.ctx.close();
-  await helper.ctx.close();
   await browser.close();
   await mf.dispose();
   assert(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));

@@ -3,9 +3,8 @@ import { askPassword, busy } from '../acctUi.js';
 import { avatarEl, openProfileEditor } from '../profiles.js';
 import { biometric } from '../platform.js';
 import { ctx } from '../ctx.js';
-import { finishUpdateButton, openSecurityUpdate } from '../secUpdate.js';
 import { getActiveProfile, getProfiles, readProfileForSync } from '../store.js';
-import { h, openSheet, toast } from '../ui.js';
+import { h, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { infoBtn } from '../info.js';
 import { mountGoogle } from '../google.js';
@@ -67,7 +66,6 @@ function statusLine() {
   if (!st || st.kind === 'cant') return null;
   const kids = [h('span', st.text)];
   if (st.kind === 'update') kids.push(h('button.btn.primary.small', { type: 'button', onclick: () => location.reload() }, icon('refresh', { size: 16 }), 'Reload'));
-  if (st.kind === 'paused') kids.push(finishUpdateButton(() => ctx.rerender?.()));
   if (st.kind === 'error' || st.kind === 'offline') kids.push(h('button.btn.ghost.small', { type: 'button', id: 'acct-sync-retry', onclick: async (e) => { await busy(e.currentTarget, 'Trying…', null, () => S.syncNow()); ctx.rerender?.(); } }, icon('refresh', { size: 16 }), 'Try again'));
   return h(`p.acct-status.${st.kind}`, { role: 'status', 'aria-live': 'polite' }, ...kids);
 }
@@ -81,11 +79,9 @@ function cantSyncLine() {
 function signedInView(rerender, deletable = false) {
   const st = S.syncStatus();
   const out = [];
-  const info = cachedInfo();
   // A warning block shows only when sync is NOT working.
   const syncBlock = () => {
-    const kids = [statusLine(), cantSyncLine(),
-      info?.kdf === 1 && st?.kind !== 'paused' && st?.kind !== 'expired' && st?.kind !== 'locked' ? h('div.set-actions.acct-update-row', finishUpdateButton(rerender)) : null].filter(Boolean);
+    const kids = [statusLine(), cantSyncLine()].filter(Boolean);
     return kids.length ? h('div.set-row.col.acct-syncblock', kids) : null;
   };
   if (st?.kind === 'expired') {
@@ -116,11 +112,7 @@ export function credentialsRow(rerender) {
       h('button.btn.ghost.small', { type: 'button', id: 'acct-username-btn', onclick: () => openUsername(rerender) }, 'Change')),
     h('div.acct-cred-line',
       h('div.set-text', h('span.set-label', 'Password'), h('span.set-desc', noPw ? 'Not set yet' : 'Unlocks your data on new devices')),
-      h('button.btn.ghost.small', { type: 'button', id: 'acct-pw-btn', onclick: () => (noPw || info?.kdf === 1 ? openUpdateFromSettings(rerender) : openChangePassword()) }, noPw ? 'Choose a password' : 'Change password')));
-}
-export async function openUpdateFromSettings(rerender) {
-  const info = await S.accountInfo().catch((e) => { toast(e.message, { force: true }); return null; });
-  if (info) openSecurityUpdate({ restart: !info.hasData, info, onDone: () => rerender() });
+      noPw ? null : h('button.btn.ghost.small', { type: 'button', id: 'acct-pw-btn', onclick: () => openChangePassword() }, 'Change password')));
 }
 
 function nameAndPicture(rerender, { signedIn = true } = {}) {

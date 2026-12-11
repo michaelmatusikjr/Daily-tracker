@@ -1,7 +1,6 @@
 // Applying a pull: local edits first, then newer remote records; building profiles from the account.
 import { addRemoteProfile, applyRemoteProfile, getActiveProfile, getProfiles, hashOf, reIdProfile, readProfileForSync, removeProfileLocal, uid, updateProfileRemote } from '../store.js';
 import { deleteProfileFiles } from '../attachments.js';
-import * as CB from '../combine.js';
 import { newer, patchState, readState } from './state.js';
 import { applyRecords, emptyBase, flatten } from './flatten.js';
 import { diffProfile, nextT } from './diff.js';
@@ -166,7 +165,6 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
       next = applyRecords(data, dataWin);
       if (!applyRemoteProfile(pid, next)) { cursorOk = false; continue; } // storage full: try again later
       dataWin.forEach((r) => applied.set(r.k, r));
-      if (dataWin.some((r) => r.dev !== dev)) CB.noteRemoteApplied(pid); // another device changed it: no Undo of a combine into it
       if (pid !== getActiveProfile()?.id) appliedOther.v = true;
     }
     const metaWin = win.find((r) => r.p.kind === 'meta');
