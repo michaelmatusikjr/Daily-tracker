@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.6.1', date: '2026-12-11',
+    items: [
+      { kind: 'change', title: 'Settings › Habits is for setting up', text: 'The habit list in Settings no longer has check-off buttons or the row of days, so you can’t log a habit there by accident. Check habits off on Today or on the habit’s own page.' },
+      { kind: 'feature', title: 'Reorder every habit', text: 'Every habit in Settings › Habits now has a handle you can drag, including habits with a set time. On Today, habits with a set time still show in time order.' },
+    ],
+    fixes: [] },
   { version: '2.6.0', date: '2026-12-11',
     items: [
       { kind: 'feature', title: 'Ask someone to do a task', text: 'In a household, pick who does it when you add a task. They accept it, or an owner approves, and it goes on their list.' },
@@ -54,11 +60,6 @@ export const RELEASES = [
   { version: '2.4.3', date: '2026-12-11',
     items: [],
     fixes: ['Behind-the-scenes tidy-up of the app’s code notes; nothing changes in how the app works.'] },
-  { version: '2.4.2', date: '2026-12-11',
-    items: [
-      { kind: 'change', title: 'What’s new shows the last 10 updates', text: 'Settings › What’s new now lists the ten most recent updates instead of every one since the start.' },
-    ],
-    fixes: ['Behind-the-scenes tidy-up of the sync code; nothing changes in how syncing works.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

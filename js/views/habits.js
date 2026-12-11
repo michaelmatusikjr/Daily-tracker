@@ -1,10 +1,10 @@
-import { h, iconBtn, makeSortable, emptyState, sectionHead } from '../ui.js';
+import { h, makeSortable, emptyState } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { activeHabits, streaks, scheduleLabel, habitVal, habitTarget, isNoGoal } from '../logic.js';
 import { todayKey, addDays, weekdayLabels, fmtTime, nowMin } from '../dates.js';
-import { habitControl, weekDots, streakBadge, reminderWarnBadge } from './widgets.js';
+import { streakBadge, reminderWarnBadge } from './widgets.js';
 import { canFire } from '../reminders.js';
 import { habitWarns, habitShownTime } from '../logic.js';
 import { reorderHabits, setArchived, seedExamples } from '../actions.js';
@@ -53,12 +53,10 @@ export function habitsManagePanel() {
             h('span.habit-sub', habitWarns(st, hb).length > 0 && !canFire() ? reminderWarnBadge() : null, h('span.sub-text', sub.join(' · '))),
             // #151: habits have categories (a colour dot + name, like tasks).
             (() => { const c = hb.category && st.categories.find((x) => x.id === hb.category); return c ? h('span.cat-tag.habit-cat', h('span.dot', { style: { background: c.color } }), c.name) : null; })())),
-        h('div.habit-actions', habitControl(hb, today)),
         handle ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 20 })) : null));
     {
       attachMenu(li, () => habitMenu(hb.id, today), li.querySelector('.habit-open'));
       li.append(h('div.habit-card-bottom',
-        weekDots(hb, today),
         isNoGoal(hb)
           ? h('div.streaks', h('span.best', { title: 'Logged in the last 7 days' }, `${weekTotal(st, hb, today)} this week`)) // no streak without a goal
           : h('div.streaks',
@@ -69,23 +67,13 @@ export function habitsManagePanel() {
   };
 
   if (habits.length) {
-    // Habits with a "complete by" time come first (earliest target first), then Anytime ones.
-    const timedOf = (x) => x.target && !isNoGoal(x); // a no-goal habit ignores its stored time
-    const useGroups = habits.some(timedOf);
-    const timed = habits.filter(timedOf).sort((a, b) => a.target.localeCompare(b.target) || a.order - b.order);
-    const groups = [
-      ['timed', '⏰ By a set time', timed],
-      ['anytime', '✨ Anytime', habits.filter((x) => !timedOf(x))],
-    ];
-    for (const [kind, label, items] of groups) {
-      if (!items.length) continue;
-      const sortable = kind === 'anytime' && items.length > 1;
-      const list = h('ul.habit-list');
-      items.forEach((hb) => list.append(card(hb, sortable)));
-      // The timed habits keep their order values; only the Anytime ones move among themselves.
-      if (sortable) makeSortable(list, { onReorder: (ids) => reorderHabits([...timed.map((x) => x.id), ...ids]) });
-      body.append(h('section.section', useGroups ? sectionHead(label) : null, list));
-    }
+    // One list in the user's order (2.5.5). Today still shows habits with a set time in time order.
+    const list = h('ul.habit-list');
+    habits.forEach((hb) => list.append(card(hb, habits.length > 1)));
+    if (habits.length > 1) makeSortable(list, { onReorder: (ids) => reorderHabits(ids) });
+    const timed = habits.some((x) => x.target && !isNoGoal(x));
+    body.append(h('section.section', list,
+      habits.length > 1 ? h('p.muted.small.habit-order-note', timed ? 'Drag the handle to reorder. On Today, habits with a set time stay in time order.' : 'Drag the handle to reorder.') : null));
   }
 
   if (archived.length) {

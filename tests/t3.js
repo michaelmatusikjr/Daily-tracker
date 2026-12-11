@@ -58,18 +58,16 @@ await (async () => {
   await p.fill('.sheet input[aria-label="Daily target"]', '3');
   await p.fill('.sheet input[aria-label="Unit"]', 'glasses');
   await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
+  assert(await p.locator('#habits-manage .habit-count, #habits-manage .habit-check, #habits-manage .wd').count() === 0, 'Settings › Habits has no logging buttons (2.5.5)');
+  await p.evaluate(() => { location.hash = '#today'; }); await p.waitForTimeout(400); // log on Today
   const cnt = p.locator('.habit-count').first();
   await cnt.click(); await cnt.click(); await cnt.click(); await p.waitForTimeout(300);
   assert(await p.locator('.habit-count.done').count() === 1, 'count habit reached target');
-  await p.locator('.habit-open').first().click({ button: 'right' }); await p.waitForTimeout(300); // v1.18: right-click on the counter itself opens the − / + pad
+  if (!(await p.locator('#mc-toggle[aria-expanded="true"]').count())) await p.click('#mc-toggle'); // a met habit moves to Missed and completed
+  await p.locator('#mc-list .habit-row:has(.habit-count.done) .habit-row-main').first().click({ button: 'right' }); await p.waitForTimeout(300); // v1.18: right-click on the counter itself opens the − / + pad
   await p.click('.sheet.action-menu .menu-item:has-text("Remove one")'); await p.waitForTimeout(300);
   assert(await p.locator('.habit-count.done').count() === 0, 'right-click menu › Remove one decrements (1.5.0)');
-  // toggle past day dot
-  // v1.18 (#36): a count habit's dot adds one per tap (target 3 here), it no longer marks the whole day done
-  await p.locator('.wd').nth(4).click(); await p.waitForTimeout(300);
-  assert(await p.locator('.wd.done').count() === 0 && await p.locator('.wd.partial').count() >= 1, 'past dot of a count habit adds one (partial)');
-  await p.locator('.wd').nth(4).click(); await p.locator('.wd').nth(4).click(); await p.waitForTimeout(300);
-  assert(await p.locator('.wd.done').count() >= 1, 'past dot reaches the target after three taps');
+  await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(300);
   await p.screenshot({ path: SP + '/d-habits.png' });
   await p.click('.habit-open'); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/d-detail.png', fullPage: true });

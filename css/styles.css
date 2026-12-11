@@ -460,25 +460,6 @@ p { margin: 0; }
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s2);
   margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--border);
 }
-.week-dots { display: flex; gap: 2px; }
-.wd {
-  display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 34px; min-height: 44px;
-  padding: 2px; border: none; background: none; color: var(--text-3); font-size: 11px; font-weight: 650; border-radius: 10px;
-}
-.wd-dot {
-  width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface-3);
-  display: grid; place-items: center; color: #fff; transition: background-color .2s, border-color .2s, transform .15s;
-}
-.wd:active .wd-dot { transform: scale(.88); }
-.wd.done .wd-dot { background: var(--c); border-color: var(--c); }
-.wd.partial .wd-dot {
-  border-color: color-mix(in srgb, var(--c) 45%, var(--surface)); /* opaque, so the pie never shows through the ring */
-  background: conic-gradient(var(--c) calc(var(--p) * 360deg), transparent 0) border-box; /* origin + clip = border box: centred, no tiling into the border */
-}
-.wd.off .wd-dot { border-style: dashed; opacity: .55; }
-.wd.today .wd-letter { color: var(--text); font-weight: 800; }
-.wd:disabled { opacity: .35; }
-.wd.pre .wd-dot { opacity: .4; }
 .streaks { display: flex; align-items: center; gap: var(--s3); font-size: 13px; }
 .best { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-weight: 600; }
 
@@ -890,7 +871,6 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
   .hide-xs { display: none; }
   .page-title { font-size: 24px; }
   .view-today .page-head:has(.chip-btn) .page-title { font-size: 22px; }
-  .wd { min-width: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -899,7 +879,7 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
   }
 }
 @media (forced-colors: active) {
-  .habit-check.done, .wd.done .wd-dot { forced-color-adjust: none; }
+  .habit-check.done { forced-color-adjust: none; }
 }
 
 /* =========================================================
@@ -1606,7 +1586,6 @@ html.kb-open .ob-panel { max-height: var(--vv-h, 100dvh); min-height: 0; }
   background: var(--text); color: var(--bg); font-size: 11px; font-weight: 800; line-height: 15px; text-align: center;
   font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--surface); pointer-events: none;
 }
-.wd-dot { position: relative; }
 .over-badge.tiny { top: -9px; right: -12px; min-width: 16px; padding: 0 4px; font-size: 9.5px; line-height: 13px; }
 .counter-pad {
   position: fixed; z-index: 70; display: flex; align-items: center; gap: 4px; padding: 6px 8px;
@@ -1692,7 +1671,6 @@ html, body { overscroll-behavior-y: none; }
 .habit-check.nogoal.big .count-label { font-size: 26px; }
 .habit-check.nogoal.done { color: #fff; }
 .no-goal-section { margin-top: var(--s2); }
-.nogoal-n { font-size: 11px; font-weight: 780; }
 .hist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .hist-row { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .hist-row:last-child { border-bottom: 0; }
@@ -2405,3 +2383,4 @@ html[data-updating] .app-head::after {
 .rem-single { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); font-size: 13px; color: var(--text-2); }
 .rem-note { margin: 0; }
 .rem-open { align-self: flex-start; }
+.habit-order-note { margin: var(--s2) var(--s1) 0; }
