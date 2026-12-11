@@ -1,6 +1,4 @@
-// Habit icons: an emoji (habit.emoji, always present as the text fallback) or an image
-// (habit.icon = { type: 'image', data: 'data:image/png;base64,…' }), e.g. an iOS Genmoji,
-// which isn't a Unicode emoji and can't live in a text field.
+// Habit icons: an emoji (habit.emoji, always the text fallback) or an image (habit.icon), e.g. an iOS Genmoji.
 import { h } from './ui.js';
 
 export const ICON_SIZE = 96;
@@ -8,9 +6,7 @@ export const ICON_MAX_BYTES = 40 * 1024;       // what the app produces
 export const ICON_IMPORT_MAX_BYTES = 60 * 1024; // what import accepts
 const DATA_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-/** Decoded byte size of a base64 data URL. */
 export const dataUrlBytes = (u) => Math.floor((u.length - u.indexOf(',') - 1) * 3 / 4);
-/** A stored image icon, or null when it isn't one we accept (import/load validation). */
 export function validIcon(icon) {
   if (!icon || icon.type !== 'image' || typeof icon.data !== 'string') return null;
   if (!DATA_RE.test(icon.data) || dataUrlBytes(icon.data) > ICON_IMPORT_MAX_BYTES) return null;
@@ -18,22 +14,15 @@ export function validIcon(icon) {
 }
 export const hasImageIcon = (hb) => hb?.icon?.type === 'image' && !!hb.icon.data;
 
-// Photo icons fill the whole icon (cover, centred); Genmoji/stickers with transparency stay fully visible.
-// New photos are stored as opaque square JPEGs (see the cropper). Icons stored by older versions are
-// PNGs trimmed to their visible box, so a photo has transparent bars; those are detected and filled at
-// render time (the stored data is never changed). Results are cached per stored image.
-const photoCache = new Map(); // stored data URL -> { photo: boolean, src?: string }
+// Older icons are PNGs trimmed to their visible box (a photo has transparent bars): detected and filled at render time;
+// the stored data is never changed.
+const photoCache = new Map();
 const isJpeg = (u) => u.startsWith('data:image/jpeg');
 
-/**
- * Is this stored PNG a photo (an opaque rectangle inside transparent bars) rather than a sticker?
- * Photo: inside the visible bounding box (almost) every pixel is opaque. Returns { photo, src } where
- * src is the bars-free centred square (opaque JPEG data URL) for photos.
- */
 export async function analyseStoredIcon(data) {
   const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('decode')); i.src = data; });
   const W = img.naturalWidth, H = img.naturalHeight;
-  // A stored icon is at most ~60 KB, but its pixel size isn't validated: never decode a huge bitmap.
+  // A stored icon's pixel size isn't validated: never decode a huge bitmap.
   if (!W || !H || W > 512 || H > 512) return { photo: false };
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -48,7 +37,6 @@ export async function analyseStoredIcon(data) {
   }
   if (x1 < 0) return { photo: false };
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  // Opaque pixels inside the box / box area (opaque pixels all lie inside the box).
   if (opaque / (bw * bh) < 0.97) return { photo: false };
   const side = Math.min(bw, bh);
   const out = document.createElement('canvas');
@@ -65,24 +53,21 @@ function applyPhoto(img, r) {
   if (r.src) img.src = r.src;
 }
 
-/** Icon content for a bubble/heading: <img alt=""> or the emoji text. */
 export function habitIcon(hb) {
   if (!hasImageIcon(hb)) return hb.emoji;
   const data = hb.icon.data;
   const img = h('img.habit-img', { src: data, alt: '', draggable: 'false' });
-  // An image that can't be shown here (e.g. not on this device yet) falls back to the emoji / first letter.
   img.addEventListener('error', () => { if (img.isConnected) img.replaceWith(document.createTextNode(hb.emoji || [...String(hb.name || '?').trim()][0] || '?')); }, { once: true });
   if (isJpeg(data)) { img.classList.add('photo'); return img; }
   const hit = photoCache.get(data);
   if (hit) applyPhoto(img, hit);
   else {
-    photoCache.set(data, { photo: false }); // placeholder while analysing (and on failure)
+    photoCache.set(data, { photo: false });
     analyseStoredIcon(data).then((r) => { photoCache.set(data, r); applyPhoto(img, r); document.querySelectorAll('img.habit-img').forEach((el) => { if (el !== img && el.getAttribute('src') === data) applyPhoto(el, r); }); }).catch(() => {});
   }
   return img;
 }
 
-/** Does this image have real transparency (a sticker / Genmoji) rather than being an opaque photo? */
 export async function hasTransparency(blob) {
   const img = await decode(blob);
   try {
@@ -98,9 +83,7 @@ export async function hasTransparency(blob) {
     return clear / (W * H) > 0.02;
   } finally { img.done(); }
 }
-/** Plain-text label (selects, notifications, toasts): image icons are left out. */
 export const habitText = (hb) => (hasImageIcon(hb) ? hb.name : `${hb.emoji} ${hb.name}`);
-/** Heading-style node: icon + name (menu titles). */
 export const habitTitle = (hb) => (hasImageIcon(hb) ? h('span.habit-title', habitIcon(hb), ' ', hb.name) : `${hb.emoji} ${hb.name}`);
 
 // ---------- Turning an image into an icon ----------
@@ -111,7 +94,6 @@ async function decode(blob) {
     const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
     return { src: bmp, w: bmp.width, h: bmp.height, done: () => bmp.close?.() };
   } catch {
-    // Fallback (e.g. SVG): <img> applies EXIF orientation itself in current browsers.
     const url = URL.createObjectURL(blob);
     try {
       const img = await new Promise((resolve, reject) => {
@@ -128,7 +110,6 @@ async function decode(blob) {
   }
 }
 
-/** Fetch an <img> src (data:, blob: or same-document URL) as a Blob. */
 export async function blobFromSrc(src) {
   if (typeof src !== 'string' || !src) throw new Error('That image couldn’t be read.');
   const u = new URL(src, location.href);
@@ -142,23 +123,17 @@ export async function blobFromSrc(src) {
   }
 }
 
-/**
- * Image (File/Blob, or an <img> src) → square PNG data URL with transparency kept:
- * trimmed to the visible pixels' bounding box, centred, 96×96, at most ~40 KB.
- */
 export async function processIcon(input) {
   const blob = typeof input === 'string' ? await blobFromSrc(input) : input;
   const img = await decode(blob);
   try {
     if (!img.w || !img.h) throw new Error('That image couldn’t be read.');
-    // Work at a bounded size so huge photos stay fast.
     const scale = Math.min(1, 512 / Math.max(img.w, img.h));
     const W = Math.max(1, Math.round(img.w * scale)), H = Math.max(1, Math.round(img.h * scale));
     const work = document.createElement('canvas');
     work.width = W; work.height = H;
     const wc = work.getContext('2d', { willReadFrequently: true });
     wc.drawImage(img.src, 0, 0, W, H);
-    // Bounding box of non-transparent pixels.
     const px = wc.getImageData(0, 0, W, H).data;
     let x0 = W, y0 = H, x1 = -1, y1 = -1;
     for (let y = 0; y < H; y++) {
@@ -174,7 +149,7 @@ export async function processIcon(input) {
       out.width = size; out.height = size;
       const oc = out.getContext('2d');
       oc.imageSmoothingQuality = 'high';
-      oc.drawImage(work, sx, sy, side, side, 0, 0, size, size); // transparent background kept
+      oc.drawImage(work, sx, sy, side, side, 0, 0, size, size);
       const data = out.toDataURL('image/png');
       if (!data.startsWith('data:image/png')) throw new Error('That image couldn’t be converted.');
       if (dataUrlBytes(data) <= ICON_MAX_BYTES) return data;
@@ -184,7 +159,7 @@ export async function processIcon(input) {
 }
 
 // ---------- Where an icon image can come from (shared by the habit form and the avatar editor) ----------
-/** First user-perceived character (keeps ZWJ emoji like 👩‍💻 intact). */
+/** Keeps ZWJ emoji intact. */
 export function firstGrapheme(str) {
   if (!str) return '';
   try {
@@ -198,11 +173,7 @@ export function firstGrapheme(str) {
 }
 
 
-/**
- * A paste / Genmoji target plus a file input. Nothing pasted or dropped is ever inserted live: we read the data ourselves
- * (HTML through an inert DOMParser document, so no handlers or loads run) and keep only an image or an emoji.
- * onImage(src | File, label) gets an image; onEmoji(char) a single emoji; onMessage(text) a problem to show.
- */
+/** Nothing pasted or dropped is inserted live: HTML is read through an inert DOMParser document; only an image or an emoji is kept. */
 export function imageSources({ onImage, onEmoji, onMessage }) {
   const pasteBox = h('div.input.genmoji-box', {
     contenteditable: 'true', role: 'textbox', tabindex: '0', 'aria-multiline': 'false',
@@ -235,9 +206,7 @@ export function imageSources({ onImage, onEmoji, onMessage }) {
       takeTransfer(e.dataTransfer, 'Pasted image');
     }
   });
-  // Anything that still lands in the box (the iOS emoji keyboard inserting a Genmoji <img>, typing,
-  // or script-driven insertion): neutralise it synchronously, before any image load/error event can
-  // fire: strip every element's event-handler attributes, keep only an <img> src, then empty the box.
+  // Anything that lands in the box: neutralise it synchronously, before any load/error event can fire.
   const neutralise = () => {
     if (!pasteBox.firstChild) return;
     let src = null;

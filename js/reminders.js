@@ -1,5 +1,3 @@
-// Making sure reminders can actually fire: permission + app setting checks,
-// friendly platform-specific help, and counts for warnings.
 import { getState, update } from './store.js';
 import { toast } from './ui.js';
 import { isIOS, isStandalone } from './pwa.js';
@@ -8,14 +6,7 @@ import { isRecurring, habitWarns, dailyReminders } from './logic.js';
 
 const isAndroid = () => /android/i.test(navigator.userAgent);
 
-/**
- * 'ok'          notifications allowed and switched on in the app
- * 'off'         permission granted but the app setting is off
- * 'default'     the browser hasn't asked yet
- * 'denied'      blocked by the user / OS
- * 'needs-install' iOS Safari tab: notifications need the Home Screen app
- * 'unsupported' no Notification API at all
- */
+/** 'ok' | 'off' (app setting off) | 'default' | 'denied' | 'needs-install' (iOS Safari tab) | 'unsupported' */
 export function reminderStatus() {
   if (!('Notification' in window)) return isIOS() && !isStandalone() ? 'needs-install' : 'unsupported';
   const p = Notification.permission;
@@ -30,7 +21,6 @@ export function blockedHelp() {
   return 'Click the lock/site icon in the address bar › Notifications › Allow, then reload.';
 }
 
-/** One-line explanation for a reminder that can't fire right now (null when fine). */
 export function reminderProblem(status = reminderStatus()) {
   switch (status) {
     case 'denied': return `Notifications are blocked for this app – reminders won't appear. ${blockedHelp()}`;
@@ -44,21 +34,17 @@ export function reminderProblem(status = reminderStatus()) {
 
 const setNotifications = (on) => update((s) => { s.settings.notifications = on; });
 
-/**
- * Call from the user gesture that sets a reminder. Requests permission when needed
- * and switches the app setting on. Returns the resulting status.
- */
+/** Call from the user gesture that sets a reminder. */
 export async function ensureReminderPermission() {
   const status = reminderStatus();
   if (status === 'ok' || status === 'denied' || status === 'unsupported' || status === 'needs-install') return status;
   if (status === 'off') {
     setNotifications(true);
-    // The permission is already there: closed-app reminders sign this device up now too (they only wait for this setting; 2.0 QA M5).
+    // Closed-app reminders sign this device up now too (2.0 QA M5).
     import('./push.js').then((m) => m.autoEnablePush()).catch(() => {});
     toast('Notifications turned on so your reminder can appear');
     return 'ok';
   }
-  // 'default': ask now, inside the user's gesture.
   let result = 'default';
   try { result = await Notification.requestPermission(); } catch { result = Notification.permission; }
   if (result === 'granted') {
@@ -70,7 +56,6 @@ export async function ensureReminderPermission() {
   return reminderStatus();
 }
 
-/** Reminders that are still relevant (could fire in the future). */
 export function activeReminders(state = getState()) {
   const today = todayKey();
   const tasks = state.tasks.filter((t) => !t.archived && ((t.reminder !== null && t.time) || (!t.time && t.reminderAt)) && (isRecurring(t) || (!t.done && t.date >= today)));
