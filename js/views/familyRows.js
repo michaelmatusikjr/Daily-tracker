@@ -1,5 +1,4 @@
-// Rows for family items (households stage 3): in Today's normal list and its "Anyone can do" group (the type bar says Family
-// for Family items, #172 item 9). All text goes in as text nodes (h() children). Ticks go through js/family.js (records in the household spaces).
+// Rows for family items (households stage 3). Ticks go through js/family.js.
 import { h, ring } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
@@ -21,7 +20,6 @@ export function editEntry(e) {
   const full = { ...e, ...live };
   if (e.kind === 'task') openTaskForm(full.item, {}, { family: full }); else openHabitForm(full.item, { family: full });
 }
-/** The press-and-hold menu: owners can edit and delete; the person (or an owner) can check it off. */
 export function familyMenu(e) {
   const items = [];
   if (F.canTick(e)) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
@@ -52,7 +50,6 @@ export function familyRow(e, { timed = false } = {}) {
   const fmt = st.settings.timeFormat;
   const f = e.item;
   const canTick = F.canTick(e);
-  // #172 item 9: the row's type bar says Family (Anyone / Take turns) or Task / Habit (Everyone separately, Only): no extra tag here.
   const meta = [];
   if (e.mode === 'everyone') meta.push(doneAvatars(e.doneBy));
   else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.also ? doneByText(e) : doneAvatars(e.doneBy));

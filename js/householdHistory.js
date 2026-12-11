@@ -1,6 +1,4 @@
-// Settings › Household › History (1.47.0, BACKLOG #168): every completion of the household's family items, newest first, grouped
-// by day, with a person filter. What shows is what js/family.js `history()` allows (the same entitlement as the Household tab).
-// Tapping a line opens the item's details card (the opener a notification uses, #169). All text goes through h().
+// Settings › Household › History (#168): every completion of the household's items that family.js `history()` allows.
 import { h } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';

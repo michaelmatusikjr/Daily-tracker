@@ -11,9 +11,7 @@ export const ACCENTS = [
   { id: 'graphite', name: 'Graphite', color: '#475569' },
 ];
 
-// ---- Custom accent: derive a light-mode and a dark-mode shade that keep text readable ----
-// Light mode puts white text on the accent (needs contrast >= 4.5 against white); dark mode puts near-black text on it
-// and uses the accent itself as text on dark surfaces; like the ready-made ones it keeps contrast >= 7 against #0e1016.
+// ---- Custom accent: light and dark shades that keep text readable (contrast ≥ 4.5 on white, ≥ 7 on #0e1016) ----
 const hex2rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const rgb2hex = (r) => '#' + r.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -31,7 +29,6 @@ function hsl2hex(hh, s, l) {
   const [r, g, b] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x];
   return rgb2hex([(r + m) * 255, (g + m) * 255, (b + m) * 255]);
 }
-/** { l, d }: the accent for light mode and for dark mode, both derived from one picked #rrggbb colour. */
 export function deriveAccent(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) hex = '#7c3aed';
   const [hh, s0, l0] = rgb2hsl(hex2rgb(hex));

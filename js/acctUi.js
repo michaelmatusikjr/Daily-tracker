@@ -1,5 +1,4 @@
-// Small building blocks shared by the account screens (js/account.js, js/secUpdate.js, js/deviceLink.js).
-// All text goes through h() (never innerHTML).
+// Building blocks shared by the account screens.
 import { h, openSheet, toast, choose } from './ui.js';
 import { icon } from './icons.js';
 import { infoBtn } from './info.js';
@@ -37,10 +36,6 @@ export async function busy(btn, label, errEl, fn) {
   } finally { btn.disabled = false; btn.replaceChildren(...old); }
 }
 
-/**
- * One secret field that can switch between ways to unlock (modes: 'password', 'passphrase', 'recovery'),
- * with a "Use … instead" link for each other one.
- */
 export const SECRET_LABEL = { password: 'Password', passphrase: 'Old passphrase', recovery: 'Recovery key' };
 export const SECRET_WORD = { password: 'password', passphrase: 'old passphrase', recovery: 'recovery key' };
 export function secretPicker(modes) {
@@ -88,10 +83,7 @@ export async function confirmSkipRecovery(hasPrfPasskey) {
   ])) === true;
 }
 
-/**
- * A recovery key, shown once: Copy, and continuing needs the "I've saved it" box. onSaved() runs after the
- * acknowledgement (it may send the key to the account; an error is shown and the sheet stays). Resolves true when saved.
- */
+/** A recovery key, shown once; continuing needs the "I've saved it" box. */
 export function showRecoveryKey(text, { intro = 'If you forget your password, this key is the only way back into your data. Save it somewhere safe (a password manager, or on paper). It’s shown only now.', onSaved = async () => {}, cancel = null } = {}) {
   return new Promise((resolve) => {
     const box = h('input', { type: 'checkbox', id: 'rec-saved' });

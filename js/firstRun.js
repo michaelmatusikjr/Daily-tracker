@@ -1,7 +1,5 @@
-// First-run setup (#85): after "Sign in" / "Use without an account" on a fresh install, a short form asks for a few defaults:
-// habit reminders, workout settings (#83), week start and appearance. Every step can be skipped; everything stays in Settings.
-// Never shown to an existing profile (onboarded or with data), so a sign-in that downloads profiles never sees it.
-// Browser automation skips it unless localStorage `dailyTracker:firstRunTest` is set (like the What's new notes), so older suites keep working.
+// First-run setup (#85) on a fresh install; every step can be skipped. Never shown to an existing profile.
+// Browser automation skips it unless localStorage `dailyTracker:firstRunTest` is set.
 import { h, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update } from './store.js';
@@ -23,7 +21,7 @@ function automationSkips() {
   try { return !!navigator.webdriver && !localStorage.getItem(KEY); } catch { return false; }
 }
 
-/** Show the form when it applies, then call `next` (always called exactly once, also when skipped). */
+/** `next` is always called exactly once, also when skipped. */
 export function runFirstSetup(next) {
   if (!needsFirstSetup() || automationSkips() || document.querySelector('.ob-firstrun')) { next?.(); return; }
   openFirstRunSetup({ onDone: next });
@@ -34,7 +32,7 @@ export function openFirstRunSetup({ onDone = null } = {}) {
   behind.forEach((el) => el.setAttribute('inert', ''));
   let i = 0;
   const st0 = () => getState().settings;
-  // Nothing is shown as selected until the person picks it (#125); a skipped step keeps the defaults (Sunday weeks).
+  // Nothing shows as selected until picked (#125); a skipped step keeps the defaults.
   const picked = new Set();
   const pick = (id, k, v) => { picked.add(id); set(k, v); };
 
@@ -52,7 +50,6 @@ export function openFirstRunSetup({ onDone = null } = {}) {
         const box = h('div.set-checks');
         const draw = () => {
           const p = recordPrefs(getState());
-          // The 1-rep max switch, then quick picks for common sets × reps (any sets × reps can be added in Settings).
           const ids = ['1rm', ...QUICK_STRENGTH];
           const chosen = picked.has('strength') ? p.strength : []; // the first tap starts the list from nothing
           box.replaceChildren(...ids.map((id) => { const b = strengthSpec(id); return h('button.set-pick', {

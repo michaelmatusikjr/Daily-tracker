@@ -1,7 +1,5 @@
-// Invite codes (backlog #35). The owner (this device has the server's register key) makes a single-use
-// code per friend: Settings › Account › Invite someone. The friend's side (the link, the code input) is
-// in setup.js. The server only keeps a hash of each code, so a code is shown once, when it is made.
-// All text goes through h() (never innerHTML).
+// Invite codes (#35): the owner (with the register key) makes single-use codes. The server keeps only a hash, so a code
+// is shown once.
 import { h, openSheet, toast, confirmDialog } from './ui.js';
 import { icon } from './icons.js';
 import { registerKeyMeta } from './push.js';
@@ -15,7 +13,6 @@ export function normalizeCode(v) {
   const s = String(v || '').toUpperCase().replace(/[\s-]+/g, '');
   return /^[2-9A-HJ-NP-Z]{8}$/.test(s) ? s : '';
 }
-/** A code out of pasted text: a bare code, a whole invite link, or a message that contains one. */
 export function extractCode(text) {
   const t = String(text || '');
   const direct = normalizeCode(t);
@@ -26,15 +23,12 @@ export function extractCode(text) {
   return f ? normalizeCode(f[1] + f[2]) : '';
 }
 export const formatCode = (v) => { const n = normalizeCode(v); return n ? `${n.slice(0, 4)}-${n.slice(4)}` : String(v || ''); };
-/** The link to send: this app's address plus "#invite=CODE" (the fragment never goes to any server). */
+/** The fragment never goes to any server. */
 export const inviteLink = (code) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}#invite=${encodeURIComponent(formatCode(code))}`;
 
 const KEY = 'dailyTracker:invite'; // sessionStorage: survives a reload of this tab, not the browser
 let pending = '';
-/**
- * Read "#invite=CODE" from the address and remove it (the code shouldn't stay in the URL / history).
- * Returns { present, code }: present = the link carried an invite fragment (even a mistyped one).
- */
+/** Read "#invite=CODE" and remove it from the URL. `present`: the link carried an invite fragment (even a mistyped one). */
 export function captureInviteFromUrl() {
   const m = /^#invite=(.*)$/i.exec(location.hash || '');
   if (m) {
@@ -85,21 +79,19 @@ export function ownerError(e) {
 export const createInvite = (name) => call('POST', '/api/invites', { name: String(name || '').trim() }, { key: ownerKey() });
 export const listInvites = async () => (await call('GET', '/api/invites', undefined, { key: ownerKey() })).invites || [];
 export const purgeInvite = (id) => call('DELETE', '/api/invites/' + encodeURIComponent(id) + '?purge=1', undefined, { key: ownerKey() });
-// Friends (backlog #46): accounts made from this owner's invites. Owner only (the register key).
 export const listFriends = () => call('GET', '/api/invites/friends', undefined, { key: ownerKey() });
 export const friendDetail = (id) => call('GET', '/api/invites/friends/' + encodeURIComponent(id), undefined, { key: ownerKey() });
 export const deleteFriend = (id) => call('DELETE', '/api/invites/friends/' + encodeURIComponent(id), undefined, { key: ownerKey() });
 export const revokeInvite = (id) => call('DELETE', '/api/invites/' + encodeURIComponent(id), undefined, { key: ownerKey() });
 
 // ---------- owner UI ----------
-// Invites deleted from the list whose server delete is still waiting for the Undo window (kept at module level: reopening the sheet must not show them again).
+// Deleted invites waiting for the Undo window (module level, so reopening the sheet doesn't show them).
 const hidden = new Set();
 const dateOf = (ms) => (Number.isFinite(ms) ? fmtDateShort(toKey(new Date(ms))) : '');
 export async function copyText(text, done) {
   try { await navigator.clipboard.writeText(text); toast(done, { force: true }); return true; } catch { toast('Couldn’t copy – select the text and copy it', { force: true }); return false; }
 }
 
-/** The Account panel's "Invite friends" row (owners only). */
 export function inviteRow() {
   if (!isOwner()) return null;
   return h('div.set-row.col.acct-block',
@@ -140,8 +132,7 @@ export function openInviteSheet() {
     result.replaceChildren(...kids);
   };
 
-  // Revoked invites can be swiped left to delete them for good. The delete waits for the Undo toast to run out
-  // (codes are only stored as hashes, so a deleted invite can't be re-created).
+  // The delete waits for the Undo toast (only hashes are stored, so a deleted invite can't be re-created).
   const rowFor = (li, inv) => {
     if (inv.status !== 'revoked') return li;
     return makeSwipeable(li, (side) => (side === 'left' ? [{ name: 'delete', label: 'Delete', icon: 'trash', run: () => {

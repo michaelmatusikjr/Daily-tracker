@@ -1,5 +1,4 @@
-// The details card of a household (family) item and the small Done / Past due / Both choice sheet used by Watch and Follow
-// (households stage 4; #169: "Follow" lives in a household task's details). All user text goes in as text nodes.
+// The details card of a household item, and the Done / Past due / Both sheet for Watch and Follow.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState } from './store.js';
@@ -12,10 +11,7 @@ import { editEntry } from './views/familyRows.js';
 
 const KIND_CHOICES = [['both', 'Both', 'Done and past due', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Past due', 'Tell me only when it’s past due', ['pastdue']]];
 const KIND_NOTE = { both: 'done or past due', done: 'done', pastdue: 'past due' };
-/**
- * The small choice sheet of a watch / follow (1.46.0): Done, Past due or Both. `current` = the kinds when changing one; `onPick(kinds)`
- * runs on Save / Watch (`okLabel` overrides the button's text). Both is the default.
- */
+/** Both is the default. */
 export function openWatchKindsSheet({ title, current = null, onPick, canPastDue = true, okLabel = null, intro = 'What should this watch tell you? You can change it later from the same menu.' }) {
   let sel = current ? (W.normKinds(current).length === 2 ? 'both' : W.normKinds(current)[0]) : 'both';
   if (!canPastDue && sel !== 'done') sel = 'done';
@@ -31,10 +27,7 @@ export function openWatchKindsSheet({ title, current = null, onPick, canPastDue 
 }
 export const kindWord = (kinds) => KIND_NOTE[W.normKinds(kinds).length === 2 ? 'both' : W.normKinds(kinds)[0]];
 
-/**
- * "Follow this task / habit" row of a household item's details: a switch, and "Change…" when on. Redraws itself in place.
- * (#171 item 11: Follow is the one way to follow an item now: habits too, and the old per-item watches were moved into it.)
- */
+/** "Follow this task / habit" row (#171 item 11: the one way to follow an item). Redraws itself in place. */
 function followRow(e) {
   const m = F.model();
   if (!m || !W.available()) return null;
