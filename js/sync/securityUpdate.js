@@ -9,16 +9,14 @@ import { keyOnHand, noteSalt, recordsOpenWith, storeKeys } from './approveWrap.j
 import { holdForUpdate, passwordWrap, recoveryWrap, set_holdForUpdate, signinCtx } from './signIn.js';
 import { verifiedDataKey } from './google.js';
 
-// ---------- the Security update (SYNC.md › The one-time switch) ----------
-/** Tell the server the Security update / Choose a password was shown (starts the 7-day "Not now" once). */
+// ---------- the Security update (docs/sync/password-switch.md) ----------
+/** Starts the 7-day "Not now" once. */
 export async function updateShown() {
   try { return await authed('POST', '/api/account/kdf/shown', {}); } catch { return null; }
 }
 /**
- * Run the Security update (switch) or the empty-account restart in one request. Collected first by the UI:
- * password (the current one, typed now or at sign-in) or newPassword (a password-less account, a forgotten password
- * after approval / a PRF passkey); recovery { mode: 'rewrap' | 'new' | 'none', text }; prfs: [{ id, out }] PRF outputs
- * to re-make wraps for (this sign-in's is added automatically); google: a fresh Google token (password-less proof).
+ * The Security update (switch) or the empty-account restart, in one request. The UI collects: password or newPassword;
+ * recovery { mode: 'rewrap' | 'new' | 'none', text }; prfs [{ id, out }] to re-make wraps for; google (a fresh token as proof).
  */
 export async function securityUpdate({ restart = false, password = null, newPassword = null, recovery = { mode: 'none' }, prfs = [], google = null, unlockWith = {} } = {}) {
   const s = readState();
@@ -35,7 +33,6 @@ export async function securityUpdate({ restart = false, password = null, newPass
     if (was === 'undecided') throw new SyncError(0, 'Couldn’t reach the server to finish the last attempt. Try again when you’re online.', 'UNDECIDED');
     if (was === 'adopted') { changed(); return { ok: true, restarted: true, earlier: true }; }
   }
-  // The dataKey: the account's (switch), or a brand-new one (restart).
   let dk;
   if (restart) dk = C.randomBytes(32);
   else {
@@ -44,7 +41,7 @@ export async function securityUpdate({ restart = false, password = null, newPass
     if (!dk && Object.values(unlockWith || {}).some(Boolean)) dk = await verifiedDataKey(unlockWith);
     if (!dk) throw new Error('This device can’t unlock your data yet. Sign in again.');
   }
-  // The proof: the current password (legacy authKey) keeps sessions; otherwise a reset.
+  // The current password (legacy authKey) keeps sessions; otherwise a reset.
   let proof;
   if (current && newPassword === null) proof = { authKey: (await C.fromPassword(s.username, current)).authKey };
   else if (ctx?.link) proof = { linkId: ctx.link.linkId, linkSecret: ctx.link.linkSecret };
@@ -68,8 +65,8 @@ export async function securityUpdate({ restart = false, password = null, newPass
     const path = restart ? '/api/account/kdf/restart' : '/api/account/kdf/switch';
     if (!restart) await authed('POST', path, body);
     else {
-      // A restart waits for any running sync cycle (any tab) and holds the sync lock until its answer is in. The new
-      // dataKey is kept on this device before the request (a lost answer is resolved later, see resolveRekey).
+      // A restart waits for any running cycle (any tab) and holds the sync lock until its answer is in. The new dataKey is
+      // kept here before the request, so a lost answer can be resolved later (resolveRekey).
       restartInFlight = true;
       try {
         await withLock(async () => {
@@ -85,12 +82,12 @@ export async function securityUpdate({ restart = false, password = null, newPass
     if (restart) {
       const lost = e.status === 0 || e.status >= 500;
       if (lost || (e.status === 409 && e.code === 'ALREADY_SWITCHED')) {
-        // No answer (or "already switched", which a retry of our own lost restart could also get): the restart may or may not be in. Ask the server; keep the new key until that is known.
+        // No answer, or "already switched" (a retry of our own lost restart gets that too): it may or may not be in. Ask the server; keep the new key until known.
         const was = await resolveRekey().catch(() => 'undecided');
         if (was === 'adopted') { resumeAfterRestart(); changed(); return { ok: true, restarted: true }; }
         resumeAfterRestart();
         if (was === 'undecided') throw new SyncError(0, 'Couldn’t reach the server. The update finishes once you’re back online (sync waits until then).', 'UNDECIDED');
-        if (!lost) return { ok: true, already: true }; // another device's update won; resolveRekey checked the keys
+        if (!lost) return { ok: true, already: true }; // another device's update won
         throw new Error(plainError(e));
       }
       // A definite refusal: the new key never became the account's.
@@ -115,7 +112,7 @@ export async function securityUpdate({ restart = false, password = null, newPass
   changed();
   return { ok: true, restarted: restart };
 }
-/** The dataKey of an unswitched account from its current password (legacy salt; a short sign-in when the wrap isn't here). */
+/** Legacy salt; a short sign-in when the wrap isn't here. */
 async function legacyKeyFromPassword(password, ctx) {
   const s = readState();
   const keys = await getKeys();
@@ -135,7 +132,7 @@ async function legacyKeyFromPassword(password, ctx) {
 }
 export let restartInFlight = false; // this device's own restart request is on its way (sync and resolveRekey wait)
 let restartHeld = false;
-/** Before a restart: no push or photo upload of this device may land after it under the old key (QA 3). */
+/** No push or photo upload from this device may land after a restart under the old key. */
 async function quiesceForRestart() {
   restartHeld = !holdForUpdate;
   set_holdForUpdate(true);
@@ -148,16 +145,16 @@ function resumeAfterRestart() {
 }
 async function dropRekey() { const k = await getKeys(); if (k?.rekey) { delete k.rekey; await C.saveKeys(k).catch(() => {}); } }
 /**
- * A restart whose answer was lost: the server is asked which keys it has. Its password salt is ours → the restart is
- * in: the new dataKey (kept locally) is adopted. Still unswitched → it never happened. Until resolved, sync waits.
+ * A restart whose answer was lost: if the server's password salt is ours the restart is in and the kept dataKey is
+ * adopted; still unswitched means it never happened. Sync waits until resolved.
  */
 export async function resolveRekey() {
   if (restartInFlight) return 'undecided'; // only an answer that came after the request finished decides it
   const keys = await getKeys();
   if (!keys?.rekey) return 'none';
   let r;
-  // No answer (offline, 5xx) or this session ended (401: a later change elsewhere): undecided, the key is kept. A new
-  // sign-in stores the account's own keys (storeKeys replaces the record), which settles it.
+  // No answer (offline, 5xx) or the session ended: undecided, the key is kept. A new sign-in stores the account's
+  // own keys, which settles it.
   try { r = await authed('GET', '/api/account'); } catch { return 'undecided'; }
   const rk = (await getKeys())?.rekey;
   if (!rk) return 'none';
@@ -169,7 +166,7 @@ export async function resolveRekey() {
     await storeKeys(keys.accountId, dk, { wrappedPw: rk.wrappedPw, pwSalt: rk.pwSalt, kdf: 2 });
     out = 'adopted';
   } else {
-    // Still unswitched (it never happened), or switched with another salt (another device's update won): not ours.
+    // Still unswitched, or switched with another salt (another device won): not ours.
     await dropRekey();
     if (r.kdf === 2) await refreshAccountKeys();
     out = 'none';
@@ -177,7 +174,7 @@ export async function resolveRekey() {
   scheduleSync(0);
   return out;
 }
-/** Refresh pwSalt / kdf of the keys from the server (after a switch done elsewhere, or a lost answer). */
+/** After a switch done elsewhere, or a lost answer. */
 export async function refreshAccountKeys() {
   try {
     const r = await authed('GET', '/api/account');

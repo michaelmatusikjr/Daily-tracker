@@ -11,7 +11,7 @@ import { checkAlive, scheduleSync, set_progress, syncedProfiles, triedRefused } 
 import { markerAccepted } from './combineMarkers.js';
 import { householdApiKnown } from './keys.js';
 
-/** Upload every pending record (in batches). Shadows are updated as batches are accepted. */
+/** In batches; shadows update as batches are accepted. */
 export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
   const s = readState();
   const items = [];
@@ -22,7 +22,7 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     renameLegacyBible(sh);
     const flat = flatten(prof.pid, prof.meta, prof.data);
     for (const [k, e] of Object.entries(sh)) {
-      // Refused twice before (pending = 3): tried again once per app start, otherwise set aside.
+      // Refused twice before (pending = 3): retried once per app start, otherwise set aside.
       if (e[3] === 3 && !triedRefused.has(k)) triedRefused.add(k);
       else if (e[3] !== 1) continue;
       // A recovered profile's placeholder name/avatar never goes over the account's real one.
@@ -34,10 +34,9 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
   }
   const refusedDel = s.refusedDeletes || {};
   for (const [pid, t0] of Object.entries(s.deletes || {})) {
-    // Refused twice before: still pending (shown in Settings › Account); tried again once per app start.
+    // Refused twice before: still pending (shown in Settings › Account); retried once per app start.
     if (refusedDel[pid]) { if (triedRefused.has(pid)) continue; triedRefused.add(pid); }
-    // The tombstone must be newer than the last meta record this device knew (its shadow is kept
-    // until the delete is uploaded): t = max(now, meta t + 1).
+    // The tombstone must be newer than the last meta this device knew: t = max(now, meta t + 1).
     const mt = (await loadShadow(pid).catch(() => ({})))[`${pid}/meta`]?.[1] || 0;
     let t = t0;
     if (t <= mt) {
@@ -46,11 +45,9 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     }
     items.push({ pid, k: `${pid}/meta`, v: null, t, dev, del: true });
   }
-  // The register key, when this device's copy is newer than the account's (it keeps its edit time): as an
-  // account-private record (QA H2), under keys only this account's dataKey makes. Without them yet: waits (next unlock).
-  // Only against a server that stores private records (1.9.0, `householdApi`): an older one would keep a private record
-  // as an ordinary row nobody can read, so the shared record (as before 1.37) stays the account's copy and is never
-  // tombstoned. Not known right now (an error asking): the register key waits for the next cycle.
+  // The register key goes up as a private record when this device's copy is newer (it keeps its edit time), under keys
+  // only this account's dataKey makes (none yet: wait for the next unlock). Only on a server that stores private records
+  // (1.9.0): an older one would keep an unreadable row, so the shared record stays and is never tombstoned.
   const acctItems = [];
   const rk = registerKeyMeta();
   const hhServer = await householdApiKnown();
@@ -64,14 +61,13 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     acctItems.push({ acct: true, priv: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
     privAt = [rk.t, rk.dev || dev];
   }
-  // Migration (QA H2): the shared record an app before 1.37 wrote is tombstoned once the private one holds a key at
-  // least as new (in the account already, or in this same push, which the server applies atomically). Only under
-  // the epoch it was written in (the same rid). Apps before 1.37 ignore tombstones of it and keep their local key.
+  // The shared record from apps before 1.37 is tombstoned once the private one holds a key at least as new (in the account,
+  // or in this push, which the server applies atomically), under its own epoch. Older apps ignore the tombstone.
   const lg = s.legacyRk;
   if (hhServer && Array.isArray(lg) && lg[2] === acctEpoch && (s.invited || (privAt && !newer(lg[0], lg[1], privAt[0], privAt[1])))) {
     acctItems.push({ acct: true, legacyTomb: true, k: ACCT_REGISTER_KEY, v: null, t: Math.max(Math.round(serverNow()), lg[0] + 1), dev });
   }
-  // The household trust record (private; only with the private keys and a 1.9.0 server).
+  // Private: only with the private keys and a 1.9.0 server.
   if (hhServer && keys.pEnc && s.hhTrustOut && typeof s.hhTrustOut.t === 'number') {
     acctItems.push({ acct: true, priv: true, trust: true, k: ACCT_HH_TRUST, v: s.hhTrustOut.v, t: s.hhTrustOut.t, dev: s.hhTrustOut.dev });
   }
@@ -79,8 +75,8 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     const o = (s.hhPrefsOut || {})[name];
     if (hhServer && keys.pEnc && o && typeof o.t === 'number') acctItems.push({ acct: true, priv: true, pref: name, k: key, v: o.v, t: o.t, dev: o.dev });
   }
-  // #151: the combine intent (account-private), then the merge markers: only once no combined profile has anything pending (1)
-  // left (its copies go up first), all of this account's markers in one push; and the repairs of void markers.
+  // The combine intent, then the merge markers: only once no combined profile has anything pending, all of this
+  // account's markers in one push; and the repairs of void markers.
   if (hhServer && keys.pEnc && s.combineIntentOut && typeof s.combineIntentOut.t === 'number') {
     acctItems.push({ acct: true, priv: true, intent: true, k: ACCT_COMBINE, v: s.combineIntentOut.v, t: s.combineIntentOut.t, dev: s.combineIntentOut.dev });
   }
@@ -95,12 +91,12 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     }
   }
   for (const [P, r] of Object.entries(s.metaRepair || {})) acctItems.push({ pid: P, repair: true, k: `${P}/meta`, v: r.v, t: r.t, dev: r.dev });
-  items.unshift(...acctItems); // first: one push (atomic on the server)
+  items.unshift(...acctItems); // one push, atomic on the server
   if (!items.length) { noteCantSync(shadows); return; }
-  // Writes always use the keyring's current epoch (encrypted now, at push time: the outbox is plaintext bookkeeping, so a
-  // 409 EPOCH / ROTATE_PENDING leaves every record pending for the next cycle; SYNC.md › Households › Epochs).
+  // Encrypted now under the keyring's current epoch (the outbox is plaintext bookkeeping), so a 409 EPOCH /
+  // ROTATE_PENDING leaves every record pending for the next cycle.
   const ek = await epochKeysOf(keys, acctEpoch);
-  // A read-only epoch (an own-keyring key from a former owner, household.js) is never written under.
+  // A read-only epoch (an own-keyring key from a former owner) is never written under.
   if (!ek || ek.ro) throw new SyncError(409, 'Waiting for this account’s new keys', 'NO_EPOCH_KEYS');
   set_progress({ phase: 'up', n: 0, of: items.length }); changed();
   let batch = [], bytes = 0, done = 0;
@@ -115,13 +111,12 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     return { rid, t: it.t, dev: it.dev, blob };
   };
   /**
-   * The server refused records[i] (e.g. a time too far ahead): give it a new time once, else set it
-   * aside – a record as "can't sync" (pending = 3, like too large: kept here, counted, shown), a profile
-   * delete stays pending (refusedDeletes) and is shown, never silently dropped.
+   * The server refused records[i]: give it a new time once, else set it aside. A record becomes "can't sync"
+   * (pending = 3: kept, counted, shown); a profile delete stays pending and shown, never silently dropped.
    */
   const fixRefused = async (i, retried) => {
     const b = batch[i];
-    /** Remove batch[i], and with a private register-key record also the legacy tombstone that relies on it (QA re-check 2). */
+    /** A private register-key record takes the legacy tombstone that relies on it along. */
     const removeIt = () => {
       const keep = [], r = new Set();
       batch.forEach((x, j) => {
@@ -134,7 +129,7 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     const sh = b.acct ? null : shadows.get(b.pid);
     if (retried.has(i)) {
       console.warn('Sync: the server refused a record; it stays on this device', b.k.split('/')[1]);
-      if (b.acct) { /* tried again when it changes or the app starts */ }
+      if (b.acct) { }
       else if (b.del) patchState((x) => ({ refusedDeletes: { ...(x.refusedDeletes || {}), [b.pid]: 1 } }));
       else if (sh?.[b.k] && sh[b.k][1] === b.t) { sh[b.k][3] = 3; await saveShadow(b.pid, sh); }
       removeIt();
@@ -142,14 +137,14 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     }
     retried.add(i);
     const t = Math.round(serverNow());
-    if (b.legacyTomb || b.trust || b.pref || b.intent || b.marker || b.repair) { batch.splice(i, 1); retried.delete(i); return; } // tried again next cycle
+    if (b.legacyTomb || b.trust || b.pref || b.intent || b.marker || b.repair) { batch.splice(i, 1); retried.delete(i); return; }
     if (b.acct) {
       const m = registerKeyMeta();
-      if (m.key !== b.v || m.t !== b.t) { removeIt(); return; } // changed meanwhile
+      if (m.key !== b.v || m.t !== b.t) { removeIt(); return; }
       restampRegisterKey(t, dev);
     } else if (b.del) patchState((x) => ((x.deletes || {})[b.pid] === b.t ? { deletes: { ...x.deletes, [b.pid]: t } } : {}));
     else if (sh?.[b.k] && sh[b.k][1] === b.t && sh[b.k][2] === b.dev) { sh[b.k] = [sh[b.k][0], t, dev, sh[b.k][3]]; await saveShadow(b.pid, sh); }
-    else { batch.splice(i, 1); retried.delete(i); return; } // changed meanwhile: next cycle
+    else { batch.splice(i, 1); retried.delete(i); return; }
     const it = { ...b, t, dev };
     batch[i] = { ...it, rec: await encode(it) };
   };
@@ -175,7 +170,7 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     const dels = { ...(st.deletes || {}) };
     const refusedD = { ...(st.refusedDeletes || {}) };
     for (const b of batch) {
-      // A legacy tombstone accepted or stale: done either way (a newer legacy write comes back with the next pull).
+      // A legacy tombstone accepted or stale: done either way.
       if (b.legacyTomb) { patchState((x) => (Array.isArray(x.legacyRk) && x.legacyRk[0] < b.t ? { legacyRk: null } : {})); continue; }
       if (b.trust) { patchState((x) => (x.hhTrustOut && x.hhTrustOut.t === b.t && x.hhTrustOut.dev === b.dev ? { hhTrustOut: null } : {})); continue; }
       if (b.pref) { patchState((x) => { const o = { ...(x.hhPrefsOut || {}) }; if (o[b.pref] && o[b.pref].t === b.t && o[b.pref].dev === b.dev) delete o[b.pref]; return { hhPrefsOut: o }; }); continue; }
@@ -186,7 +181,7 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
       if (b.del) { delete refusedD[b.pid]; if (dels[b.pid] === b.t) { delete dels[b.pid]; if (!(st.synced || []).includes(b.pid)) await dropShadow(b.pid); } continue; }
       const sh = shadows.get(b.pid);
       const e = sh?.[b.k];
-      // Accepted or stale (the server kept a newer copy, which the next pull brings): no longer pending.
+      // Accepted or stale (the next pull brings the server's newer copy): no longer pending.
       if (e && e[1] === b.t && e[2] === b.dev) { if (e[0] === null) delete sh[b.k]; else e[3] = 0; touched.add(b.pid); }
     }
     for (const pid of touched) await saveShadow(pid, shadows.get(pid));
@@ -215,7 +210,6 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
   if (markersWait) scheduleSync(500); // the combined profile's copies are up: the markers go next
 }
 
-/** Count what can't be uploaded (too large, refused twice) for Settings › Account. */
 function noteCantSync(shadows) {
   const s = readState();
   const out = { tooLarge: 0, refused: 0, deletes: Object.keys(s.refusedDeletes || {}).filter((pid) => (s.deletes || {})[pid]).length };
@@ -225,7 +219,6 @@ function noteCantSync(shadows) {
   const prev = s.cantSync || {};
   if (prev.tooLarge !== out.tooLarge || prev.refused !== out.refused || prev.deletes !== out.deletes) { patchState({ cantSync: out }); changed(); }
 }
-/** Plain words for what can't be uploaded (null when everything can). */
 export function cantSyncNote() {
   const c = { ...(readState().cantSync || {}) };
   const parts = [];

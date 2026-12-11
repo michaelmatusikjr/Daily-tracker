@@ -11,7 +11,7 @@ import { authKeyOf, dataKeyFromPassword } from './passkeys.js';
 import { keyAuthBody, verifiedDataKey } from './google.js';
 
 // ---------- recovery key, password, username (Settings › Account) ----------
-/** Add or replace the recovery key (text from makeRecoveryKey, shown and acknowledged first). */
+/** Text from makeRecoveryKey, shown and acknowledged first. */
 export async function addRecoveryKey({ text, password = null, unlockWith = {} }) {
   const dk = password ? (await dataKeyFromPassword(password)).dk : await verifiedDataKey(unlockWith);
   const rec = await recoveryWrap(text, dk);
@@ -45,10 +45,7 @@ export async function changePassword({ current, next }) {
   }
   if (keys) { keys.wrappedPw = body.newWrappedPw; if (pwSalt) keys.pwSalt = pwSalt; delete keys.wrappedGp; await C.saveKeys(keys).catch(() => {}); }
 }
-/**
- * Set a new password without the old one (kdf 2): after approval from another device (link proof), a recovery-key
- * unlock (recAuth) or a sign-in with a PRF passkey (prf). The dataKey is on hand.
- */
+/** kdf 2, the dataKey on hand: after approval (link proof), a recovery-key unlock (recAuth) or a PRF passkey sign-in (prf). */
 export async function resetPassword({ next }) {
   if (String(next).length < 10) throw new Error('The new password needs at least 10 characters.');
   const s = readState();
@@ -64,15 +61,14 @@ export async function resetPassword({ next }) {
   if (keys) { keys.wrappedPw = pw.newWrappedPw; keys.pwSalt = pw.pwSalt; delete keys.wrappedGp; await C.saveKeys(keys).catch(() => {}); }
   if (ctx) { ctx.link = null; ctx.recAuth = null; }
 }
-/** Can a new password be set here without the old one (see resetPassword)? */
 export function canResetPassword() {
   const c = signinCtx;
   return !!(c && c.accountId === readState().accountId && c.kdf === 2 && (c.link || c.recAuth || c.prfUnlocked));
 }
-/** Set or clear (empty) the display name (#150): cosmetic, session only, no password. Resolves the saved name or null. */
+/** Cosmetic, session only, no password. Resolves the saved name or null. */
 export async function setDisplayName(name) {
   const n = typeof name === 'string' ? name.normalize('NFC').replace(/ {2,}/g, ' ').trim() : '';
-  // The same rules as the server (a friendly message instead of its 400).
+  // The server's rules, for a friendly message instead of its 400.
   if (n) {
     if ([...n].length > 40) throw new Error('A name can be up to 40 characters.');
     if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u.test(n) || /[^\S ]/u.test(n) || /[\u3164\u115F\u1160\uFFA0\u2800\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u.test(n)) throw new Error('That name has invisible or blank-looking characters.');
@@ -81,7 +77,7 @@ export async function setDisplayName(name) {
   }
   let r;
   try { r = await authed('POST', '/api/account/display-name', { displayName: n || null }); } catch (e) {
-    // Offline or the server had a problem: the new name is kept and sent with a later sync (a 400 is the server refusing it: nothing is kept).
+    // Offline or a server problem: the name is kept and sent after a later sync. A 400 is a refusal: nothing is kept.
     if (e?.status === 0 || e?.status >= 500 || e?.status === 429) {
       patchState({ displayName: n || null, pendingDisplayName: { v: n || null } });
       changed();
@@ -94,9 +90,8 @@ export async function setDisplayName(name) {
   changed();
   return saved;
 }
-/** The reason a retried name was refused (shown once), or null. */
+/** Shown once. */
 export function takeDisplayNameRefusal() { const r = readState().displayNameRefusal || null; if (r) patchState({ displayNameRefusal: null }); return r; }
-/** A display name that the server hasn't taken yet (offline when it was changed): it is sent again after the next sync. */
 export const displayNamePending = () => !!readState().pendingDisplayName;
 export async function retryPendingDisplayName() {
   const pend = readState().pendingDisplayName;
@@ -108,13 +103,12 @@ export async function retryPendingDisplayName() {
     patchState({ displayName: typeof r?.displayName === 'string' && r.displayName ? r.displayName : null, pendingDisplayName: null });
     changed();
   } catch (e) {
-    // Refused for good: the profile keeps the name it has (the server's name comes back with the next pull, but isn't copied over it), and the reason is shown once.
+    // Refused for good: the profile keeps its name (the server's isn't copied over it); the reason is shown once.
     if (e?.status === 400 && readState().token === token) { patchState({ pendingDisplayName: null, keepProfileName: pend.v || null, displayNameRefusal: plainError(e) }); changed(); }
   }
 }
-/** The name to show for the signed-in account: the display name, else the username. */
 export function shownAccountName(s = readState()) { return s.displayName || s.username || ''; }
-/** Change the sign-in username (#142). Everything on the device is keyed by account id: only the name changes. */
+/** Everything on the device is keyed by account id: only the name changes. */
 export async function changeUsername({ username, password }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');

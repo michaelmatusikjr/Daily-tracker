@@ -5,11 +5,11 @@ import { deviceId, newer, patchState, readState } from './state.js';
 import { applyRecords, flatten, parseKey, validateValue } from './flatten.js';
 import { diffProfile, nextT } from './diff.js';
 
-// ---------- one profile per account (#151): merge markers ----------
+// ---------- one profile per account: merge markers ----------
 /**
- * The merge markers this device knows after this pull: { merged, live: Map P → { m, t, dev }, ownPending: Set, repair, dropOut,
- * notes, voidLocal }. A live meta newer than a marker makes the profile live again (Undo). In a cycle of markers the newest
- * (t, dev) is void (the first combine wins; an own marker not pushed yet counts as the newest).
+ * Markers known after this pull: { merged, live: Map P → { m, t, dev }, ownPending, repair, dropOut, notes, voidLocal }.
+ * A live meta newer than a marker makes the profile live again (Undo). In a cycle of markers the newest (t, dev) is void,
+ * so the first combine wins (an own unpushed marker counts as newest).
  */
 export function learnMarkers(incoming, s) {
   const merged = { ...(s.merged || {}) };
@@ -21,7 +21,7 @@ export function learnMarkers(incoming, s) {
     const P = r.p.pid, m = r.v && r.v.merged, cur = merged[P];
     if (m) {
       if (!cur || newer(r.t, r.dev, cur.t, cur.dev)) merged[P] = { m, t: r.t, dev: r.dev, name: r.v.name, avatar: r.v.avatar };
-      // Another device merged P too (into something else, or our own echo): our marker isn't pushed again.
+      // Another device merged P too (or our own echo): our marker isn't pushed again.
       if (out[P] && (merged[P].m.id !== out[P].marker.id)) dropOut.push(P);
     } else if (r.v && cur && !out[P] && newer(r.t, r.dev, cur.t, cur.dev)) { delete merged[P]; unretire.push(P); }
   }
@@ -39,7 +39,7 @@ export function learnMarkers(incoming, s) {
   }
   for (const P of voids) {
     const e = merged[P];
-    if (out[P] && !dropOut.includes(P) && !e.t) dropOut.push(P); // ours, never pushed: just not sent
+    if (out[P] && !dropOut.includes(P) && !e.t) dropOut.push(P);
     else (repair ||= {})[P] = { v: { name: e.name, avatar: e.avatar }, t: e.t + 1, dev: e.dev }; // the same repair on every device
     delete merged[P]; unretire.push(P); voidLocal = true;
   }
@@ -47,7 +47,6 @@ export function learnMarkers(incoming, s) {
   const live = new Map(Object.entries(merged));
   return { merged, live, ownPending: new Set(Object.keys(out).filter((P) => !dropOut.includes(P))), repair, dropOut, notes, voidLocal };
 }
-/** The profile a merged-away pid ends in (following live markers), or null. */
 function markerTarget(live, P) {
   let cur = P;
   const seen = new Set();
@@ -56,9 +55,8 @@ function markerTarget(live, P) {
 }
 const ID_KINDS = new Set(['task', 'habit', 'ex', 'wo', 'log', 'auto', 'btick', 'cat']);
 /**
- * Redirect items { P, m, k, v, t, dev, pending } into target T's data and shadow (SYNC.md › Redirect). Id kinds win or lose by
- * their own (t, dev) against T's entry and are marked pending with it; journal / sleep are applied and stamped by the diff.
- * Returns false when T can't be read or written (then nothing changed).
+ * Redirect items into target T's data and shadow (docs/sync/profile-merge.md). Id kinds win or lose by their own
+ * (t, dev) and go pending with it; journal / sleep are stamped by the diff. false when T can't be read or written (nothing changed).
  */
 function redirectBatch(T, items, shadows, dev) {
   const tData = readProfileForSync(T);
@@ -66,7 +64,7 @@ function redirectBatch(T, items, shadows, dev) {
   if (!tData || !tProf) return false;
   const shT = shadows.get(T) || {};
   shadows.set(T, shT);
-  diffProfile(T, tProf, tData, shT, dev); // edits made here first
+  diffProfile(T, tProf, tData, shT, dev);
   let cur = tData;
   const recs = [], stamp = new Map();
   const newerThan = (it, k) => { const e = shT[k]; return !e || newer(it.t, it.dev, e[1], e[2]); };
@@ -88,7 +86,7 @@ function redirectBatch(T, items, shadows, dev) {
     const p = out && parseKey(out.k);
     if (!p) continue;
     const e = shT[out.k];
-    if (e && !newer(it.t, it.dev, e[1], e[2])) continue; // T's copy is as new or newer: it wins (latest edit wins)
+    if (e && !newer(it.t, it.dev, e[1], e[2])) continue; // T's copy is as new or newer: it wins
     const prev = stamp.get(out.k);
     if (prev && !newer(it.t, it.dev, prev[0], prev[1])) continue;
     const val = validateValue(p, out.v, SCHEMA_VERSION);
@@ -102,12 +100,12 @@ function redirectBatch(T, items, shadows, dev) {
   CB.noteRemoteApplied(T);
   const flat = flatten(T, tProf, cur);
   for (const [k, [t, d, had]] of stamp) shT[k] = flat.has(k) ? [hashOf(flat.get(k)), t, d, 1] : [null, t, d, had ? 1 : 0];
-  diffProfile(T, tProf, cur, shT, dev); // journal / sleep (and the profile category) get fresh times now
+  diffProfile(T, tProf, cur, shT, dev);
   return true;
 }
 /**
- * A workout in progress in a retired source (device-only key dailyTracker:active:P) moves to T, its exercise id mapped
- * along the merge chain, when T has none; else it stays (under P's key) and a note says so. Returns that note or null.
+ * A workout in progress in a retired source moves to T (exercise id mapped along the chain) when T has none;
+ * else it stays under P's key with a note. Returns that note or null.
  */
 function moveActiveWorkout(P, T, mk) {
   try {
@@ -124,9 +122,8 @@ function moveActiveWorkout(P, T, mk) {
   return null;
 }
 /**
- * After applying a pull: every live marker's source is retired here (SYNC.md › Retiring a source on another device): its
- * records and rows go into the target, then it is removed (photos follow). Rows of profiles retired earlier are redirected too.
- * Synchronous; returns { photos: [[P, T, Map photoId → taskId]] } for the caller to move afterwards.
+ * After a pull, each live marker's source goes into its target, then is removed (photos follow).
+ * Synchronous; returns { photos: [[P, T, Map photoId → taskId]] } for the caller to move.
  */
 export function retireMerged(res, incoming, shadows, dev, appliedOther) {
   const mk = res.mk;
@@ -140,7 +137,6 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
   for (const [P, e] of mk.live) if (!store[P] || store[P].into !== e.m.into || store[P].id !== e.m.id) patch[P] = { into: e.m.into, at: e.m.at, id: e.m.id };
   if (Object.keys(patch).length) setRetired(patch);
   const usable = (T) => local().has(T) && synced.has(T) && !(s.fresh || {})[T] && !(s.merge || {})[T] && !(s.waitReadable || {})[T] && !!readProfileForSync(T);
-  // Each source's items, grouped by final target.
   const byT = new Map();
   const add = (T, it) => { if (!byT.has(T)) byT.set(T, []); byT.get(T).push(it); };
   const retireNow = [];
@@ -150,7 +146,7 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
     const rows = (res.byPid?.get(P) || []).filter((r) => r.p.kind !== 'meta');
     const isLocal = local().has(P) && synced.has(P);
     if (!isLocal && !rows.length) continue;
-    if (!usable(T)) { res.needFull = true; continue; } // wait: the target is downloaded / readable first, never drop P before
+    if (!usable(T)) { res.needFull = true; continue; } // the target must be downloaded and readable first; never drop P before
     const m = { ...e.m, into: T === e.m.into ? T : e.m.into };
     for (const r of rows) add(T, { P, m: e.m, k: r.k, v: r.v, t: r.t, dev: r.dev, pending: false });
     if (isLocal) {
@@ -159,8 +155,8 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
       const shP = shadows.get(P) || {};
       const flat = pData ? flatten(P, prof, pData) : new Map();
       if (pData) diffProfile(P, prof, pData, shP, dev);
-      // P unreadable here: its shadow alone says nothing about what it holds (no tombstones from it); only the incoming
-      // rows above are redirected, and its raw data stays in the backups (removeProfileLocal keepBackups).
+      // P unreadable here: its shadow says nothing about what it holds (no tombstones from it); only incoming rows are
+      // redirected, and its raw data stays in the backups.
       for (const k of pData ? new Set([...flat.keys(), ...Object.keys(shP)]) : []) {
         const kind = parseKey(k)?.kind;
         if (!kind || kind === 'meta' || kind === 'set') continue;
@@ -171,7 +167,7 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
       retireNow.push({ P, T, data: pData, m });
     }
   }
-  // Chains (P → Q → T): items of P are redirected into Q's ids first, then into T's: mapped once per hop.
+  // Chains (P → Q → T): ids are mapped once per hop.
   for (const [T, items] of byT) {
     const hop = items.map((it) => {
       if (it.m.into === T) return it;
@@ -187,7 +183,6 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
     res.dirty.add(T);
     appliedOther.v = true;
   }
-  // Then the local sources go (their records are in the target now).
   const activeWas = getActiveProfile()?.id;
   for (const { P, T, data } of retireNow) {
     if (!res.dirty.has(T)) continue;
@@ -207,13 +202,12 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
 
 
 
-/** Photos of a merged-away profile's tasks belong to the target now (same ids; `taskId` = the mapped task). */
 export async function movePhotos(map, T) {
   try { const { assignFiles } = await import('./attachments.js'); for (const [id, taskId] of map) await assignFiles([id], taskId, T); } catch { /* best effort: opening them still works by id */ }
 }
 
 
-/** A merge marker was accepted (or the server kept a newer meta): no longer to push; the combine is done once all are. */
+/** No longer to push; the combine is done once all markers are accepted. */
 export function markerAccepted(b) {
   let doneId = null;
   patchState((x) => {

@@ -9,26 +9,25 @@ import { lookupSalt, serverGen } from './keys.js';
 import { resetForAccount, startSession, storeKeys } from './approveWrap.js';
 import { googleError } from './google.js';
 
-// ---------- what a sign-in leaves for the Security update (SYNC.md › The one-time switch) ----------
-// In memory only: { accountId, via, kdf, hasData, hasPassword, passphrase, password (typed, kdf 1), wrappedPw,
-// prf: { id, out } (this sign-in's PRF output), link: { linkId, linkSecret }, recAuth (a kdf 2 recovery unlock) }.
+// ---------- what a sign-in leaves for the Security update (docs/sync/password-switch.md) ----------
+// In memory only: { accountId, via, kdf, hasData, hasPassword, passphrase, password, wrappedPw, prf: { id, out }, link, recAuth }.
 export let signinCtx = null;
 export function setCtx(accountId, r, extra = {}) {
   signinCtx = { accountId, kdf: r.kdf ?? null, hasData: r.hasData !== false, hasPassword: r.hasPassword !== false, passphrase: !!r.passphrase, wrappedPw: r.wrappedPw || null, ...extra };
 }
-/** After a sign-in: what comes before the first download. { update: { restart, hasPassword } } on an unswitched account. */
+/** { update: { restart, hasPassword } } on an unswitched account. */
 function updateAfterSignIn() {
   const c = signinCtx;
   if (!c || c.kdf !== 1 || c.accountId !== readState().accountId) return null;
   return { restart: !c.hasData, hasPassword: c.hasPassword };
 }
-/** The sign-in context, for the Security update screen (null when it isn't this account's). */
+/** null when it isn't this account's. */
 export function signinInfo() {
   const c = signinCtx;
   if (!c || c.accountId !== readState().accountId) return null;
   return { via: c.via, kdf: c.kdf, hasData: c.hasData, hasPassword: c.hasPassword, typedPassword: !!c.password, prf: !!c.prf, link: !!c.link, recovered: !!c.recAuth };
 }
-// While a Security update / restart is being decided right after signing in, sync waits (memory only).
+// While a Security update / restart is decided right after sign-in, sync waits (memory only).
 export let holdForUpdate = false;
 export function holdSync(on) { holdForUpdate = !!on; if (!on) scheduleSync(0); }
 export async function afterLogin() {
@@ -37,7 +36,7 @@ export async function afterLogin() {
   return firstSync();
 }
 
-/** A new recovery key: { text } (shown once; nothing is sent until it is used). */
+/** Shown once; nothing is sent until it is used. */
 export function makeRecoveryKey() { const b = C.randomBytes(32); const text = C.formatRecovery(b); b.fill(0); return text; }
 export async function recoveryWrap(text, dk) {
   const bytes = C.parseRecovery(text);
@@ -69,13 +68,9 @@ export function createError(e, inviteCode, hh = false) {
   return googleError(e);
 }
 
-/**
- * Create an account. On a 1.8.0 server: random salts, no recovery key yet (it's offered after the passkey step,
- * addRecoveryKey); returns { recovery: null }. On an older server: as before, the recovery key is made and returned.
- */
+/** On a 1.8.0 server: random salts and no recovery key yet (offered later). On an older server the recovery key is made and returned. */
 export async function createAccount({ username, password, registerKey, inviteCode = '', householdInvite = null }) {
-  // A household invite link (SYNC.md › Households › Invites): `householdInvite` = the link's fragment; the account is made
-  // with X-Household-Invite instead of a register key or invite code. Joining itself follows (household.js acceptInvite).
+  // A household invite link: the account is made with X-Household-Invite instead of a register key or invite code.
   const hhHeader = householdInvite ? await HH.signupHeader(householdInvite) : null;
   if (hhHeader) { registerKey = ''; inviteCode = ''; }
   const uname = C.normUsername(username);
@@ -103,13 +98,13 @@ export async function createAccount({ username, password, registerKey, inviteCod
   await storeKeys(r.accountId, dataKey, { wrappedPw: pw.newWrappedPw, pwSalt: pw.pwSalt, kdf: v2 ? 2 : 1 });
   startSession(r, uname, { created: true, via: 'create' });
   signinCtx = null;
-  // The register key just typed is this device's (and so the account's) reminders key, unless one is set.
-  // An account made with an invite code never gets one: the owner's key is not shared.
+  // The register key just typed becomes the account's reminders key unless one is set. An invite-code account never
+  // gets one: the owner's key is not shared.
   if (!inviteCode && !hhHeader && !registerKeyMeta().key) setRegisterKey(registerKey);
   return { recovery: recText };
 }
 
-/** Sign in with username + password. Resolves like firstSync, or { update } for an unswitched account. */
+/** Resolves like firstSync, or { update } for an unswitched account. */
 export async function signIn({ username, password }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Wrong username or password');
@@ -130,8 +125,8 @@ export async function signIn({ username, password }) {
 }
 
 /**
- * The recovery key against the account: recover/start with the legacy recAuth (L(typed name)) and, on a 1.8.0
- * server, recAuth2 (from the looked-up recSalt). Returns { dk, kdf, proofs } or throws.
+ * recover/start with the legacy recAuth and, on a 1.8.0 server, recAuth2 from the looked-up recSalt.
+ * Returns { dk, kdf, proofs } or throws.
  */
 export async function recoveryStart(uname, text) {
   const recBytes = C.parseRecovery(text);
@@ -152,7 +147,7 @@ export async function recoveryStart(uname, text) {
   return { dk, kdf: start.kdf ?? null, proofs, recBytes };
 }
 
-/** Recovery key + new password (signs every other device out; on an unswitched account it is its Security update). */
+/** Signs every other device out; on an unswitched account it is its Security update. */
 export async function recoverAccount({ username, recovery, newPassword }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Wrong username or recovery key');
@@ -168,9 +163,9 @@ export async function recoverAccount({ username, recovery, newPassword }) {
     const pw = await passwordWrap(newPassword, dk);
     ({ pwSalt, newWrappedPw } = pw);
     body = { username: uname, ...proofs, newAuthKey: pw.newAuthKey, newWrappedPw, pwSalt, deviceName: deviceName() };
-    // Switching a kdf 1 account needs the data-key verifier (QA change 1); harmless on kdf 2.
+    // Switching a kdf 1 account needs the data-key verifier; harmless on kdf 2.
     if (kdf === 1) body.keyAuth = await C.keyAuth(dk);
-    // An unswitched account: the reset is its Security update; the recovery key just used is kept (re-wrapped).
+    // Unswitched: the reset is its Security update; the recovery key just used is kept (re-wrapped).
     if (kdf === 1) body.recovery = { mode: 'rewrap', ...(await recoveryWrap(C.formatRecovery(recBytes), dk)) };
   }
   recBytes.fill(0);
@@ -187,17 +182,13 @@ export async function recoverAccount({ username, recovery, newPassword }) {
   return { ...out, googleRemoved: !!r.googleRemoved }; // recovery also removes Google sign-in (a stolen session may have linked its own)
 }
 
-/**
- * After signing in: download everything. Resolves { ok, pulled, error } – error is a plain reason when
- * the download didn't finish (this device's profiles can't be added to the account until it has).
- */
+/** Resolves { ok, pulled, error }; until the download finishes, this device's profiles can't be added to the account. */
 async function firstSync() {
   holdForUpdate = false;
   const ok = await syncNow();
   const s = readState();
   return { ok, pulled: !!s.pulled, error: ok && s.pulled ? null : lastError || s.error || (s.paused ? 'another device uses a newer app version' : s.syncPause ? 'sync is paused until the security update is done' : 'the download didn’t finish') };
 }
-/** Try the download again (Retry after a failed sign-in sync; also after the Security update). */
 export const retryFirstSync = () => firstSync();
 
 export const set_signinCtx = (v) => (signinCtx = v);

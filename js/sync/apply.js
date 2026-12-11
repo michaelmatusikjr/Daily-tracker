@@ -8,8 +8,8 @@ import { diffProfile, nextT } from './diff.js';
 import { learnMarkers } from './combineMarkers.js';
 
 /**
- * The synchronous part of a cycle: diff local edits into the shadows, then apply remote records that
- * are newer. Returns { needFull, cursorOk, dirty: Set pid, dropped: Set pid }.
+ * Diff local edits into the shadows, then apply newer remote records.
+ * Returns { needFull, cursorOk, dirty: Set pid, dropped: Set pid }.
  */
 export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   const s = readState();
@@ -21,11 +21,11 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   const resumed = { ...(s.resumed || {}) };
   const known = full ? {} : { ...(s.known || {}) };
   for (const r of incoming.values()) if (r.p.kind === 'meta') known[r.p.pid] = r.v && !r.v.merged ? r.v.name : null;
-  for (const P of Object.keys(s.retiredOut || {})) known[P] = null; // combined here, marker still to be pushed
+  for (const P of Object.keys(s.retiredOut || {})) known[P] = null;
   const dirty = new Set(), dropped = new Set(), keptGone = new Set();
   let needFull = false, cursorOk = true;
-  // #151: merge markers. A merged-away profile is never built, renamed or downloaded (retireMerged moves its records into
-  // the target); a pending delete of a merge target or of a merged source is dropped (SYNC.md › One profile per account).
+  // A merged-away profile is never built, renamed or downloaded (retireMerged moves its records); a pending delete
+  // of a merge target or merged source is dropped.
   const mk = learnMarkers(incoming, s);
   const retiring = (pid) => mk.live.has(pid);
   const deletes = { ...(s.deletes || {}) };
@@ -45,11 +45,11 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   const localIds = () => new Set(getProfiles().map((p) => p.id));
   const forget = (pid) => { synced.delete(pid); delete fresh[pid]; delete waitReadable[pid]; shadows.delete(pid); dropped.add(pid); dirty.delete(pid); };
 
-  /** Shadow after applying: applied keys take the remote (t, dev); normalization drift is never pushed. */
+  /** Applied keys take the remote (t, dev); normalization drift is never pushed. */
   const settle = (sh, post, applied) => {
     for (const [k, v] of post) {
       const h = hashOf(v), a = applied.get(k), e = sh[k];
-      // A bible record from a pre-schema-12 device was expanded here with this device's plan: send the expanded form once (as sv 12), so every device converges on it.
+      // A pre-schema-12 bible record expanded here: send the expanded form once (as sv 12) so every device converges.
       if (a && a.p.kind === 'btick' && Number.isInteger(a.sv) && a.sv < 12) sh[k] = [h, nextT([null, a.t]), dev, 1];
       else if (a) sh[k] = [h, a.t, a.dev, 0];
       else if (!e) sh[k] = [h, 0, '', 0];
@@ -59,14 +59,14 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   };
   const dataOf = (recs) => recs.filter((r) => r.p.kind !== 'meta');
 
-  /** Create (or rebuild) a profile from the account's records. Only on a full pull, so nothing is missing. */
+  /** Only on a full pull, so nothing is missing. */
   const build = (pid, recs, meta) => {
     const data = applyRecords(emptyBase(), dataOf(recs));
     const exists = localIds().has(pid);
     const ok = exists ? applyRemoteProfile(pid, data) && (!meta || updateProfileRemote(pid, meta.v)) : addRemoteProfile({ id: pid, name: meta.v.name, avatar: meta.v.avatar, data });
     if (!ok) { cursorOk = false; return false; }
     synced.add(pid); delete fresh[pid];
-    if (kept[pid]) { delete kept[pid]; keptGone.add(pid); } // syncs to this account now
+    if (kept[pid]) { delete kept[pid]; keptGone.add(pid); }
     const sh = {};
     const applied = new Map(recs.map((r) => [r.k, r]));
     const prof = getProfiles().find((p) => p.id === pid);
@@ -76,21 +76,21 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     return true;
   };
 
-  // 1. Profiles to rebuild from the account (they went missing here, or their data was reset).
+  // 1. Profiles to rebuild from the account (missing here, or their data was reset).
   for (const pid of Object.keys(fresh)) {
     if (!synced.has(pid)) { delete fresh[pid]; continue; }
     if (!full) { needFull = true; continue; }
     const recs = byPid.get(pid) || [];
     const meta = recs.find((r) => r.p.kind === 'meta');
-    if (retiring(pid)) { delete fresh[pid]; if (!localIds().has(pid)) forget(pid); continue; } // merged away: retireMerged
+    if (retiring(pid)) { delete fresh[pid]; if (!localIds().has(pid)) forget(pid); continue; }
     if (meta && meta.v === null) {
       const unreadable = localIds().has(pid) && !readProfileForSync(pid);
       if (localIds().has(pid) && !removeProfileLocal(pid, { keepBackups: unreadable })) { cursorOk = false; continue; }
       if (!unreadable) deleteProfileFiles(pid);
       forget(pid); appliedOther.v = true; continue;
     }
-    if (!meta && !localIds().has(pid)) { forget(pid); continue; } // not in the account: nothing to download
-    if (localIds().has(pid)) { merge[pid] = 1; delete fresh[pid]; dropped.add(pid); shadows.set(pid, {}); continue; } // merged in step 3
+    if (!meta && !localIds().has(pid)) { forget(pid); continue; }
+    if (localIds().has(pid)) { merge[pid] = 1; delete fresh[pid]; dropped.add(pid); shadows.set(pid, {}); continue; }
     build(pid, recs, meta);
   }
 
@@ -98,12 +98,10 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   for (const [pid, recs] of byPid) {
     if (synced.has(pid) || deletes[pid] || retiring(pid) || mk.ownPending.has(pid)) continue;
     const meta = recs.find((r) => r.p.kind === 'meta');
-    if (!meta || meta.v === null || meta.v.merged) continue; // deleted, merged away, or data without a profile: nothing to create
+    if (!meta || meta.v === null || meta.v.merged) continue;
     if (!full) { needFull = true; continue; }
     if (localIds().has(pid)) {
-      // A device-only profile with the same id (a copy kept from another account, a kept copy without
-      // a preserved shadow, or the same backup imported on two devices) stays here under a new id
-      // (normally done before, with its photos copied). Kept copies are never merged account-wins.
+      // A device-only profile with the same id stays here under a new id. Kept copies are never merged account-wins.
       const nid = 'p' + uid();
       if (!reIdProfile(pid, nid)) { cursorOk = false; continue; }
       delete kept[pid]; keptGone.add(pid);
@@ -114,22 +112,20 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
   // 3. Synced profiles: local edits first, then newer remote records.
   for (const pid of [...synced]) {
     if (fresh[pid] || dirty.has(pid)) continue;
-    if (!localIds().has(pid)) continue; // handled next cycle (downloaded again)
+    if (!localIds().has(pid)) continue;
     const recs = byPid.get(pid) || [];
-    if (retiring(pid)) continue; // merged away: its records go into the target (retireMerged)
+    if (retiring(pid)) continue;
     const sh = shadows.get(pid) || {};
     shadows.set(pid, sh);
     const metaRec = recs.find((r) => r.p.kind === 'meta');
     if (metaRec && metaRec.v === null && (!sh[metaRec.k] || newer(metaRec.t, metaRec.dev, sh[metaRec.k][1], sh[metaRec.k][2]))) {
       if (resumed[pid]) {
-        // A copy the user chose to keep at sign-out, deleted from the account (on another device) while
-        // signed out: it may hold edits made since, so it stays here as a device-only profile (with its
-        // photos) and stops syncing. Synced again later, it gets a new id (the account deleted this one).
+        // A kept copy deleted from the account while signed out may hold newer edits: it stays here as device-only
+        // (with photos) and stops syncing; synced again later it gets a new id.
         forget(pid);
         continue;
       }
-      // Deleted in the account (on another device): delete it here too, with its photos. Unreadable
-      // data keeps its raw backup (it can't be known what it holds).
+      // Deleted in the account: delete it here too, with its photos. Unreadable data keeps its raw backup.
       const unreadable = !readProfileForSync(pid);
       if (!removeProfileLocal(pid, { keepBackups: unreadable })) { cursorOk = false; continue; }
       if (!unreadable) deleteProfileFiles(pid);
@@ -141,7 +137,7 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     if (!data) { if (recs.length) waitReadable[pid] = 1; continue; } // unreadable: never diffed, never applied
     const prof = getProfiles().find((p) => p.id === pid);
     if (merge[pid]) {
-      // Readable again (see runCycle): apply everything the account has, then upload what's only here.
+      // Readable again: apply everything the account has, then upload what's only here.
       if (!full) { needFull = true; continue; }
       const dataRecs = dataOf(recs);
       const next = dataRecs.length ? applyRecords(data, dataRecs) : data;
@@ -156,11 +152,10 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
       if (pid !== getActiveProfile()?.id) appliedOther.v = true;
       continue;
     }
-    // Edits made while the pull was in flight are recorded before anything remote is applied.
+    // Edits made while the pull was in flight are recorded before anything remote applies.
     const changedHere = diffProfile(pid, prof, data, sh, dev);
-    // A recovered profile takes the account's meta even if it isn't newer than the shadow.
-    // A record too large to sync (state 2) keeps the local value: a smaller remote edit of it would otherwise replace a combined
-    // note that exists only here (#151 QA N2). The remote edit stays on the server.
+    // A recovered profile takes the account's meta even if it isn't newer. A record too large to sync keeps the local
+    // value, so a smaller remote edit can't replace a combined note that exists only here; that edit stays on the server.
     const win = recs.filter((r) => { const e = sh[r.k]; return !e || (e[3] !== 2 && newer(r.t, r.dev, e[1], e[2])) || (prof.recovered && r.p.kind === 'meta' && r.v); });
     if (changedHere) dirty.add(pid);
     if (!win.length) continue;

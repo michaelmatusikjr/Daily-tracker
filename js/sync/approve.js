@@ -6,10 +6,9 @@ import { approveKey, canApprove, devicePasskeys, platformAuthenticator, resetFor
 import { afterLogin, setCtx, signinCtx } from './signIn.js';
 import { passkeysSupported } from './passkeys.js';
 
-// ---------- approve from another device (SYNC.md › Approve from another device) ----------
+// ---------- approve from another device (docs/sync/password-approve.md) ----------
 // N (this device, signed out): start → poll → code → approved. In memory only; a reload starts over.
-let linkN = null; // { linkId, priv, pubN, nonceN, secret, uname, expiresAt, code, pubO }
-/** N: start a link for `username`. Resolves { linkId, expiresAt }. */
+let linkN = null;
 export async function linkStart(username) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Enter your username.');
@@ -23,10 +22,7 @@ export async function linkStart(username) {
   return { linkId: r.linkId, expiresAt: r.expiresAt };
 }
 export function linkCancel() { linkN = null; }
-/**
- * N: one poll. Resolves { state: 'waiting' } / { state: 'code', code } / { state: 'denied' | 'expired' } /
- * { state: 'approved', …firstSync or { update } }.
- */
+/** { state: 'waiting' | 'code' | 'denied' | 'expired' | 'approved', … } */
 export async function linkPoll() {
   const L = linkN;
   if (!L) return { state: 'expired' };
@@ -37,7 +33,7 @@ export async function linkPoll() {
   }
   if (linkN !== L) return { state: 'expired' };
   if (r.state === 'offer' && !L.code) {
-    // The reveal names the pubO the code is computed with: a newer offer meanwhile → 409 OFFER_CHANGED, poll again.
+    // The reveal names the pubO the code was computed with: a newer offer meanwhile → 409 OFFER_CHANGED, poll again.
     try { await api('POST', `/api/link/${L.linkId}/reveal`, { linkSecret: L.secret, pubN: L.pubN, nonceN: L.nonceN, pubO: r.pubO }); } catch (e) {
       if (e.status === 409 && e.code === 'OFFER_CHANGED') return { state: 'waiting' };
       throw e;
@@ -53,7 +49,7 @@ export async function linkPoll() {
 }
 async function linkFinish(L, r) {
   linkN = null;
-  // The key O sent is for the public key N saw at the code step (a different pubO here means someone swapped it).
+  // The key must be for the pubO N saw at the code step; a different one means someone swapped it.
   if (L.pubO && r.pubO && r.pubO !== L.pubO) throw new Error('The approval didn’t match. Nothing was changed. Try again.');
   const dk = await C.linkUnwrap(L.priv, L.pubO || r.pubO, L.linkId, r.wrapped);
   const bye = () => api('POST', '/api/account/logout', logoutBody(), { token: r.token }).catch(() => {});
@@ -67,7 +63,7 @@ async function linkFinish(L, r) {
     }
   } catch (e) {
     if (!(e instanceof SyncError) || e.status !== 403) throw e instanceof SyncError ? new Error(plainError(e)) : e;
-    // Sync paused (Security update / Choose a password not done): the typed code already bound the key to O.
+    // Sync paused for the Security update: the typed code already bound the key to O.
   }
   await resetForAccount(r.accountId);
   await storeKeys(r.accountId, dk, { pwSalt: r.pwSalt, kdf: r.kdf || 1 });
@@ -82,13 +78,13 @@ async function linkFinish(L, r) {
 }
 
 // O (this device, signed in and unlocked): the pending requests, offer, code, approve, deny.
-export const linkO = new Map(); // linkId → { priv, pubO }
-/** O: open requests for this account ([] when this device can't approve or the server doesn't know links). */
+export const linkO = new Map();
+/** [] when this device can't approve or the server doesn't know links. */
 export async function linkPending() {
   if (!(await canApprove())) return [];
   try { const r = await authed('GET', '/api/link/pending'); return Array.isArray(r.links) ? r.links : []; } catch { return []; }
 }
-/** O: answer a pending request. The commitment seen now is pinned: the reveal is checked against it, never a later fetch. */
+/** The commitment seen now is pinned: the reveal is checked against it, never a later fetch. */
 export async function linkOffer(link) {
   if (!link || typeof link.commit !== 'string') throw new Error('This request has expired.');
   const dk = await approveKey();
@@ -97,7 +93,7 @@ export async function linkOffer(link) {
   try { await authed('POST', `/api/link/${link.id}/offer`, { pubO: pub, keyAuth: await C.keyAuth(dk) }); } catch (e) { throw linkOError(e, 'This request was already answered or has expired.'); }
   linkO.set(link.id, { priv, pubO: pub, commit: link.commit });
 }
-/** O: the code for a request N has revealed (commitment checked), or null while waiting. Throws on a mismatch. */
+/** Commitment checked; null while waiting. Throws on a mismatch. */
 export async function linkCodeFor(link) {
   const o = linkO.get(link.id);
   if (!o || !link.pubN || !link.nonceN) return null;
@@ -113,7 +109,7 @@ export async function linkApprove(id) {
   const wrapped = await C.linkWrap(o.priv, o.link.pubN, id, dk);
   try { await authed('POST', `/api/link/${id}/approve`, { wrapped, keyAuth: await C.keyAuth(dk) }); } catch (e) { throw linkOError(e, 'This request has expired or was answered.'); } finally { linkO.delete(id); }
 }
-/** O's offer/approve errors: an unswitched account must finish its Security update first (QA change 5). */
+/** An unswitched account must finish its Security update first. */
 function linkOError(e, gone) {
   if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') return new SyncError(409, 'Finish the security update on this device first, then approve.', 'SECURITY_UPDATE_FIRST');
   return new Error(e.status === 409 ? gone : e.status === 403 ? 'This device can’t approve: its key doesn’t match the account. Sign in again.' : plainError(e));
@@ -122,7 +118,7 @@ export async function linkDeny(id) {
   linkO.delete(id);
   try { await authed('POST', `/api/link/${id}/deny`, {}); } catch (e) { if (e.status !== 409) throw new Error(plainError(e)); }
 }
-/** Where this device has a platform passkey for the account: ask for it (user verification) before approving. */
+/** With a platform passkey for the account here, ask for it (user verification) before approving. */
 export async function confirmWithDevicePasskey() {
   const ids = devicePasskeys();
   if (!ids.length || !passkeysSupported() || !(await platformAuthenticator())) return true;

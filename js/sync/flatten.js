@@ -7,11 +7,7 @@ import { DEVICE_ONLY_SETTINGS, newer } from './state.js';
 // ---------- flatten ----------
 export const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
-/**
- * A profile as records: Map k → v. The meta record holds only the name and avatar: the profile list's
- * order is per device (cosmetic), so reordering never writes a meta record – a meta record with a newer
- * time than a profile delete therefore always means a real edit (rename/avatar), see SYNC.md.
- */
+/** The meta record holds only name and avatar: list order is per device, so a meta newer than a profile delete is always a real edit. */
 export function flatten(pid, meta, s) {
   const m = new Map();
   m.set(`${pid}/meta`, { name: meta.name, avatar: meta.avatar });
@@ -24,9 +20,8 @@ export function flatten(pid, meta, s) {
   for (const [hid, days] of Object.entries(s.autoHabit || {})) for (const d of Object.keys(days || {})) m.set(`${pid}/auto/${hid}/${d}`, true);
   for (const [d, e] of Object.entries(s.journal || {})) m.set(`${pid}/journal/${d}`, e);
   for (const [d, e] of Object.entries(s.sleep || {})) m.set(`${pid}/sleep/${d}`, e);
-  for (const [id, e] of Object.entries(s.nlog || {})) m.set(`${pid}/nlog/${id}`, e); // notification history (#170)
-  // Bible plan ticks (#101): one record per run and plan day. The current run's ticks are under its run id (habit.bible.run), ended runs'
-  // under theirs, so ending, starting or picking up a run never rewrites a tick record (only the habit record changes).
+  for (const [id, e] of Object.entries(s.nlog || {})) m.set(`${pid}/nlog/${id}`, e);
+  // Bible ticks are keyed by run id, so ending, starting or resuming a run never rewrites a tick record.
   const runOf = new Map((s.habits || []).map((x) => [x.id, x.bible?.run || 'r0']));
   for (const [hid, days] of Object.entries(s.bible || {})) for (const [n, v] of Object.entries(days || {})) m.set(`${pid}/btick/${hid}/${runOf.get(hid) || 'r0'}/${n}`, v);
   for (const [hid, runs] of Object.entries(s.bibleRuns || {})) for (const [run, days] of Object.entries(runs || {})) for (const [n, v] of Object.entries(days || {})) m.set(`${pid}/btick/${hid}/${run}/${n}`, v);
@@ -36,7 +31,6 @@ export function flatten(pid, meta, s) {
 
 const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|sleep|bible|btick|set|nlog)(?:\/(.+))?$/;
 const DATED_RE = /^(.+)\/(\d{4}-\d{2}-\d{2})$/;
-/** k → { pid, kind, id, date } or null. */
 export function parseKey(k) {
   const m = typeof k === 'string' ? KEY_RE.exec(k) : null;
   if (!m) return null;
@@ -48,25 +42,23 @@ export function parseKey(k) {
     return d && isValidKey(d[2]) ? { pid, kind, id: d[1], date: d[2] } : null;
   }
   if (kind === 'journal' || kind === 'sleep') return isValidKey(rest) ? { pid, kind, date: rest } : null;
-  if (kind === 'nlog') return NLOG_ID_RE.test(rest) ? { pid, kind, id: rest } : null; // #170: one record per notification
+  if (kind === 'nlog') return NLOG_ID_RE.test(rest) ? { pid, kind, id: rest } : null;
   const okDay = (d) => Number(d) >= 1 && Number(d) <= PLAN_DAYS && String(Number(d)) === d;
-  // `bible/<hid>/<day>`: written by schema 11–12 apps (before plan runs); read as the ticks of run 'r0' (see legacyBibleAlias).
+  // `bible/<hid>/<day>` is written by schema 11–12 apps; read as run 'r0' (legacyBibleAlias).
   if (kind === 'bible') { const b = /^(.+)\/(\d{1,3})$/.exec(rest); return b && okDay(b[2]) ? { pid, kind, id: b[1], day: b[2] } : null; }
   if (kind === 'btick') { const b = /^(.+)\/([A-Za-z0-9_-]{1,40})\/(\d{1,3})$/.exec(rest); return b && RUN_RE.test(b[2]) && okDay(b[3]) ? { pid, kind, id: b[1], run: b[2], day: b[3] } : null; }
   return { pid, kind, id: rest };
 }
 
 /**
- * Bible plan ticks before plan runs (#101): apps with schema 11–12 write `<pid>/bible/<hid>/<day>`. They know no runs, so their ticks are
- * the run that existed before 1.27.0, 'r0' (the migration gives that id to every habit's plan then). Such a record is read as
- * `<pid>/btick/<hid>/r0/<day>` (latest edit wins across both keys); this app's shadow entries for the old key are renamed the same way.
+ * Schema 11–12 apps know no plan runs, so their ticks belong to run 'r0'. Read `bible/<hid>/<day>` as
+ * `btick/<hid>/r0/<day>` (latest edit wins across both keys); shadow entries are renamed the same way.
  */
 export function legacyBibleAlias(p) {
   const q = { pid: p.pid, kind: 'btick', id: p.id, run: 'r0', day: p.day };
   return { k: `${p.pid}/btick/${p.id}/r0/${p.day}`, p: q };
 }
 const LEGACY_BIBLE_RE = /^([A-Za-z0-9_-]{1,40})\/bible\/(.+)\/(\d{1,3})$/;
-/** Rename a shadow's `bible/<hid>/<day>` entries to `btick/<hid>/r0/<day>` (the same value, time and pending flag). */
 export function renameLegacyBible(sh) {
   let n = 0;
   for (const k of Object.keys(sh)) {
@@ -80,10 +72,7 @@ export function renameLegacyBible(sh) {
 }
 
 const COLL = { task: 'tasks', habit: 'habits', ex: 'exercises', wo: 'workouts' };
-/**
- * Validate a remote value with the import normalizers. Values written by an older schema are
- * migrated first. Returns { ok, v } (v = null for a tombstone).
- */
+/** Validate a remote value with the import normalizers, migrating older schemas first. { ok, v }, v = null for a tombstone. */
 export function validateValue(p, v, sv) {
   if (v === null) return { ok: true, v: null };
   const version = Number.isInteger(sv) && sv >= 1 ? sv : SCHEMA_VERSION;
@@ -91,9 +80,9 @@ export function validateValue(p, v, sv) {
     switch (p.kind) {
       case 'meta': {
         if (!isObj(v) || typeof v.name !== 'string' || !v.name.trim()) return { ok: false };
-        // A merge marker (#151) is kept only when it is valid as a whole; otherwise the record is an ordinary meta.
+        // A merge marker is kept only when valid as a whole; otherwise the record is an ordinary meta.
         const mg = validMarker(v.merged, p.pid);
-        return { ok: true, v: { name: v.name.trim().slice(0, 40), avatar: normalizers.avatar(v.avatar), ...(mg ? { merged: mg } : {}) } }; // an older record's `order` is ignored
+        return { ok: true, v: { name: v.name.trim().slice(0, 40), avatar: normalizers.avatar(v.avatar), ...(mg ? { merged: mg } : {}) } };
       }
       case 'task': case 'habit': case 'ex': case 'wo': {
         if (!isObj(v) || v.id !== p.id) return { ok: false };
@@ -111,22 +100,21 @@ export function validateValue(p, v, sv) {
       case 'auto': return v === true ? { ok: true, v: true } : { ok: false };
       case 'journal': {
         const j = migrate({ version, journal: { [p.date]: v } }).journal[p.date];
-        // An older app's mood-only entry has nothing left once the mood is gone: treat it as deleted so sync settles.
+        // An older app's mood-only entry is empty once the mood is gone: deleted, so sync settles.
         if (!j && version < 11) return { ok: true, v: null };
         return j ? { ok: true, v: j } : { ok: false };
       }
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'nlog': { const e = normNlogEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'bible': case 'btick': {
-        // A record from a v1.24.0 device (sv < 12) has one tick per passage: marked, and expanded to chapter rows by normalize() once the habit's plan is known.
+        // sv < 12 records have one tick per passage; normalize() expands them once the habit's plan is known.
         const e = normBibleDay(isObj(v) && Array.isArray(v.legacy) ? v.legacy : v);
         return e ? { ok: true, v: version < 12 || (isObj(v) && v.legacy) ? { legacy: e } : e } : { ok: false };
       }
       case 'set': {
         if (p.id === 'workoutHabit') {
-          // Shape only: whether the habits exist is checked by normalize() after the records are applied (no habits are known here).
-          // Schema 14: a list of lines { habitId, types }. A record from an older app is the single link { habitId, types } (line 1),
-          // or 1.24.0's { habitIds, filter }, passed on as a list of candidates: normalize() keeps the first habit that exists.
+          // Shape only: normalize() checks the habits exist after the records apply. Older apps send one link
+          // { habitId, types } or { habitIds, filter } (candidates: normalize() keeps the first habit that exists).
           if (!isObj(v) && !Array.isArray(v)) return { ok: false };
           const w = normWorkoutLines(v);
           return { ok: true, v: w.fromList ? { habitIds: w.candidates, types: w.types } : w.lines };
@@ -141,7 +129,7 @@ export function validateValue(p, v, sv) {
 }
 
 const PID_RE = /^[A-Za-z0-9_-]{1,40}$/;
-/** A merge marker's `merged` (SYNC.md › One profile per account), or null when anything in it is off. */
+/** null when anything in the marker is off (docs/sync/profile-merge.md). */
 export function validMarker(m, pid) {
   if (!isObj(m) || !PID_RE.test(m.into) || m.into === pid || typeof m.id !== 'string' || m.id.length > 40 || !Number.isFinite(m.at)) return null;
   if (typeof m.label !== 'string' || !m.label.trim() || m.label.length > 60) return null;
@@ -153,7 +141,6 @@ export function validMarker(m, pid) {
   return { into: m.into, id: m.id, at: m.at, label: m.label, cat: m.cat, cats: { ...m.cats }, exNames: { ...m.exNames }, orderOff: m.orderOff, todayOff: m.todayOff };
 }
 
-/** A fresh base for a profile rebuilt from the account: no example categories, onboarded. */
 export function emptyBase() {
   const s = defaultState();
   s.categories = [];
@@ -161,10 +148,7 @@ export function emptyBase() {
   return s;
 }
 
-/**
- * A habit record from a schema 11–12 app (no plan runs) over this device's habit (#101): it knows only run 'r0', so the local run id,
- * `from`, `firstStart` (when the plan is the same) and the ended runs are kept instead of being dropped.
- */
+/** A schema 11–12 habit record knows only run 'r0': keep this device's run id, `from`, `firstStart` (same plan) and ended runs. */
 export function keepLocalRuns(local, v) {
   if (!local || (!local.bibleHistory?.length && (!local.bible || (local.bible.run === 'r0' && !local.bible.from)))) return v;
   const out = { ...v };
@@ -176,11 +160,10 @@ export function keepLocalRuns(local, v) {
   }
   return out;
 }
-/** Apply validated records ({ p, v }) to a copy of state s. Returns the normalized result. */
 export function applyRecords(s, recs) {
   const next = JSON.parse(JSON.stringify(s));
-  // Bible ticks by run (#101): label this device's ticks with the runs they belong to now (before any habit record moves a habit to
-  // another run), apply the tick records by run, and let normalize() put the habit's current run (after the records) in `bible`.
+  // Label local ticks with their current runs before any habit record moves a habit to another run;
+  // normalize() then puts the current run in `bible`.
   let ticks = null;
   if (recs.some((r) => r.p.kind === 'btick' || r.p.kind === 'habit')) {
     ticks = {};
@@ -199,8 +182,8 @@ export function applyRecords(s, recs) {
     const { p } = rec;
     let { v } = rec;
     if (p.kind === 'habit' && v && Number.isInteger(rec.sv) && rec.sv < 13) v = keepLocalRuns(mapOf('habits').get(p.id)?.x, v);
-    // An exercise record from an older app (schema < 17) has no implement: it was filled in as Barbell. Keep the implement this device
-    // has (the older app cannot change it); an older app that switched the type to bodyweight or cardio is a real change and applies.
+    // Schema < 17 exercise records have no implement (filled in as Barbell): keep this device's.
+    // A switch to bodyweight or cardio is a real change and applies.
     if (p.kind === 'ex' && v && Number.isInteger(rec.sv) && rec.sv < 17 && v.type === 'strength' && v.implement === 'barbell') {
       const local = mapOf('exercises').get(p.id)?.x;
       if (local && local.type === 'strength' && local.implement && local.implement !== 'bodyweight') v = { ...v, implement: local.implement };
@@ -244,6 +227,6 @@ export function applyRecords(s, recs) {
     const ord = (c, i) => (catOrder.has(c.id) ? catOrder.get(c.id) : i);
     next.categories = next.categories.map((c, i) => ({ c, o: ord(c, i), i })).sort((a, b) => a.o - b.o || a.i - b.i).map((x) => x.c);
   }
-  if (ticks) { next.bible = {}; next.bibleRuns = ticks; } // normalize() moves each habit's current run into `bible`
+  if (ticks) { next.bible = {}; next.bibleRuns = ticks; }
   return normalize(next);
 }

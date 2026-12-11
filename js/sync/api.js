@@ -41,13 +41,12 @@ export async function authed(method, path, body, opts = {}) {
   if (!s.token) throw new SyncError(401, 'Not signed in');
   try { return await api(method, path, body, { ...opts, token: s.token }); } catch (e) {
     if (e.status === 401 && readState().token === s.token) sessionEnded();
-    // The owner removed this account from the server (#46): handled once, after whatever is running lets go of the sync lock.
+    // Account removed by the owner: handled once, after whatever runs lets go of the sync lock.
     if (e.status === 410 && e.code === 'ACCOUNT_REMOVED' && readState().token === s.token) accountRemoved();
     throw e;
   }
 }
 
-/** Plain words for errors shown in the Account UI. */
 export function plainError(e) {
   const m = String(e?.message || e || '');
   if (e?.status === 0) return m === 'offline' ? 'You’re offline' : 'Can’t reach the server';

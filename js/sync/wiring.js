@@ -17,7 +17,7 @@ export function initSync() {
   subscribe((st, info = {}) => { if (!info.remote) scheduleSync(); });
   window.addEventListener('online', () => { patchState({ offline: false }); scheduleSync(0); F.scheduleFilePass(1000); });
   window.addEventListener('offline', () => changed());
-  // Shown: sync. Hidden: sync now too, so edits are timestamped (and sent) before the app may be closed.
+  // Sync when hidden too, so edits are timestamped and sent before the app may be closed.
   document.addEventListener('visibilitychange', () => { if (isSignedIn()) syncNow().catch(() => {}); });
   window.addEventListener('storage', (e) => { if (e.key === STATE_KEY) { set_keysMem(null); changed(); } });
   setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, EVERY_MS);

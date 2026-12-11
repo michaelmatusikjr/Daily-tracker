@@ -27,7 +27,7 @@ export async function accountInfo() {
   if (r && typeof r.username === 'string' && r.username && r.username !== readState().username) patchState({ username: r.username });
   if (r && r.displayName !== undefined && !readState().pendingDisplayName && (r.displayName || null) !== (readState().displayName || null)) patchState({ displayName: r.displayName || null });
   if (r) await noteSalt(r.pwSalt, r.kdf);
-  // Finished on another device (a password, a passphrase or a passkey unlock is in the account): nothing is pending here any more.
+  // Finished on another device (another unlock is in the account): nothing is pending here any more.
   if (r && readState().setupPending && (r.passphrase === true || r.hasPassword === true || (r.passkeys || []).some((k) => k.prf))) await finishSetup();
   return r;
 }
@@ -35,13 +35,12 @@ export async function signOutDevice(id) {
   try { return await authed('DELETE', '/api/account/session/' + encodeURIComponent(id)); } catch (e) { throw new Error(plainError(e)); }
 }
 
-/** localStorage: set when the owner removed this device's account; the one-time notice reads it (js/ownServer.js). */
+/** Set when the owner removed this account; read by the one-time notice (js/ownServer.js). */
 export const REMOVED_KEY = 'dailyTracker:accountRemoved';
 let removing = false;
 /**
- * The server answered 410 ACCOUNT_REMOVED (the owner deleted this account). Synced profiles become plain
- * device-only profiles: nothing local is ever deleted. Sync and closed-app reminders are switched off; local
- * reminders keep working. A one-time notice is left for the UI.
+ * 410 ACCOUNT_REMOVED: synced profiles become device-only (nothing local is ever deleted). Sync and closed-app
+ * reminders go off; local reminders keep working. A one-time notice is left for the UI.
  */
 export function accountRemoved() {
   if (removing) return;
@@ -65,7 +64,7 @@ export function accountRemoved() {
   }, 0);
 }
 
-/** The session is gone (401): signed out, everything kept so signing in again carries on. */
+/** Session gone (401): signed out, everything kept so signing in again carries on. */
 export function sessionEnded() {
   HH.sessionGone(); // another person's open profile is closed (no edits are queued without a session)
   patchState({ token: null, expired: true });
@@ -73,10 +72,7 @@ export function sessionEnded() {
   changed();
 }
 
-/**
- * What on this device isn't in the account yet: { pending, tooLarge, unreadable: [names], deletes }.
- * Compares every synced profile with its shadow (so edits not yet diffed count too).
- */
+/** { pending, tooLarge, unreadable: [names], deletes }. Compares each synced profile with its shadow, so undiffed edits count. */
 export async function unsyncedReport() {
   const s = readState();
   const refusedDel = s.refusedDeletes || {};
@@ -102,9 +98,8 @@ export async function unsyncedReport() {
   return out;
 }
 /**
- * Can the account's profiles be removed from this device right now? { blocker, photos, ids, seen }.
- * `blocker`: a reason it can't be done at all (null when it can). `photos`/`ids`: photos on this device that are not in the
- * account (the warning "N photos haven't synced and will be lost", #130); `seen`: every photo of those profiles on this device.
+ * { blocker, photos, ids, seen }: blocker is a reason it can't be done (null when it can); photos/ids are
+ * photos here that aren't in the account (the "will be lost" warning); seen is every photo of those profiles here.
  */
 async function removeCheck() {
   const s = readState();
@@ -125,15 +120,14 @@ async function removeCheck() {
     const text = `${stuck.join(', ')}. ${one ? 'It isn’t' : 'They aren’t'} in the account, so removing now would lose ${one ? 'it' : 'them'}. Keep the copies on this device instead.`;
     return res(text[0].toUpperCase() + text.slice(1));
   }
-  // Photos of these profiles' tasks that are on this device but not (yet) in the account. Asked of the server each time (not a
-  // cached answer); when it can't be asked, every such photo counts. They are a warning, not a refusal: the person may remove anyway.
+  // Asked of the server each time; when it can't be asked, every such photo counts. A warning, not a refusal.
   return res(null, await F.unsyncedPhotos());
 }
 const coversAll = (ids, lose) => { const ok = new Set(Array.isArray(lose) ? lose : []); return (ids || []).every((id) => ok.has(id)); };
 const photosWarning = (c) => `${c.photos.toLocaleString()} photo${c.photos === 1 ? ' hasn’t' : 's haven’t'} synced and will be lost.`;
 /**
- * Before "Remove from this device": sync (records, then photos), then report what would be lost. Resolves null (safe), a string
- * (a reason it can't be done) or { photos, ids, text }: photos that haven't synced (the person may "Remove anyway": signOut's `lose`).
+ * Sync records then photos, then report: null (safe), a string (a reason it can't be done), or { photos, ids, text }
+ * (unsynced photos; the person may "Remove anyway": signOut's `lose`).
  */
 export async function checkRemove() {
   if (isSignedIn()) {
@@ -146,15 +140,12 @@ export async function checkRemove() {
 }
 
 /**
- * Sign out. remove = false: the account's profiles stay here as device-only profiles; each one's shadow
- * (with its pending outbox) and pending profile deletes are preserved for this account, so signing in
- * to it again resumes them (normal diff and latest edit wins; see resumeKept).
- * remove = true: they're removed from this device – only when everything is uploaded, otherwise
- * nothing happens and { ok: false, reason } comes back. Account data is never touched.
+ * remove = false: profiles stay as device-only copies with their shadows, outbox and pending deletes preserved for
+ * this account, so signing in again resumes them. remove = true: removed only when everything is uploaded, else
+ * { ok: false, reason }. Account data is never touched.
  */
 export async function signOut({ remove = false, lose = null } = {}) {
-  // Other people's profiles (households): every space is synced first; what still can't be sent is lost with the copies
-  // (the UI asks first: household.js signOutCheck).
+  // Other people's profiles: every space syncs first; what still can't be sent is lost with the copies (the UI asks first).
   if (!remove && isSignedIn() && !readState().signingOut && (await HH.hasLocalData().catch(() => false))) await syncNow().catch(() => false);
   if (remove) {
     const why = await checkRemove();
@@ -172,23 +163,21 @@ export async function signOut({ remove = false, lose = null } = {}) {
     await clearShadows();
     await C.clearKeys().catch(() => {});
     await HH.wipeLocal().catch(() => {});
-    // Household pushes: the service worker's keys go (nobody else can read them) and this device is untied from the account
-    // (the logout call above does it on the server; the mark makes the next account tie it again).
+    // The service worker's household push keys go, and the mark makes the next account tie this device again.
     await setHouseholdKeys(null).catch(() => {});
-    // The notification inbox (#170) goes with the removed profile, as Erase this device does.
+    // The notification inbox goes with the removed profile, as Erase this device does.
     if (remove) await new Promise((res) => { try { const r = indexedDB.deleteDatabase('dailyTracker-notifs'); const t = setTimeout(res, 2500); r.onsuccess = r.onerror = () => { clearTimeout(t); res(); }; } catch { res(); } });
     try { localStorage.removeItem('dailyTracker:watchDevice'); localStorage.removeItem('dailyTracker:watchSent'); localStorage.removeItem('dailyTracker:watchOut'); } catch { /* ignore */ }
   };
   const finish = async () => {
     if (remove) {
-      // Checked again while holding the lock: an edit or photo may have landed since. Only what the person agreed to lose goes.
+      // Checked again under the lock: an edit or photo may have landed. Only what the person agreed to lose goes.
       const c = await removeCheck();
       if (c.blocker) { blocked = { reason: c.blocker }; return; }
       if (!coversAll(c.ids, lose)) { blocked = { reason: photosWarning(c), warn: { photos: c.photos, ids: c.ids } }; return; }
       await F.stopFiles(); // photo transfers stop before their per-account state is cleared
-      // The last look, right before the profiles go: a new edit or photo from another tab refuses. The profiles' stored text is
-      // snapshotted before the report and compared (synchronously, with no await before the removal) so an edit that lands
-      // while the report runs is caught too. The logout call and shadow cleanup come after the removal (cleanup()).
+      // Last look right before removal: a new edit or photo from another tab refuses. Stored text is snapshotted before
+      // the report and compared with no await before the removal. Logout and shadow cleanup come after (cleanup()).
       const rawNow = () => [localStorage.getItem('dailyTracker:profiles'), ...ids.map((id) => localStorage.getItem('dailyTracker:data:' + id))].join('\u0001');
       const snap = rawNow();
       const last = await unsyncedReport();
@@ -213,9 +202,8 @@ export async function signOut({ remove = false, lose = null } = {}) {
   set_ridCache({ keysRef: null, byK: new Map(), byRid: new Map() });
   const local = new Set(getProfiles().map((p) => p.id));
   const st = readState();
-  // Keep: each synced profile is remembered as kept from this account, with its preserved shadow.
   const kept = { ...Object.fromEntries(Object.entries(st.kept || {}).filter(([id]) => local.has(id) && !ids.includes(id))), ...pres.kept };
-  // #151: merge markers not pushed yet stay for this account (pushed after the kept copies resume when signing in to it again).
+  // Unpushed merge markers stay for this account and go up after the kept copies resume.
   const retiredOut = Object.fromEntries(Object.entries(st.retiredOut || {}).filter(([, o]) => o.a === st.accountId && kept[o.into] === st.accountId));
   writeState({ dev: s.dev || deviceId(), kept, keptDeletes: { ...(st.keptDeletes || {}), ...pres.keptDeletes }, ...(Object.keys(retiredOut).length ? { retiredOut } : {}) });
   if (remove) for (const id of ids) dropKept(id);
@@ -223,7 +211,7 @@ export async function signOut({ remove = false, lose = null } = {}) {
   return { ok: true };
 }
 
-/** Delete the account (needs the password). Local copies stay as device-only profiles. */
+/** Needs the password. Local copies stay as device-only profiles. */
 export async function deleteAccount(password, { google = null } = {}) {
   const s = readState();
   let body;
@@ -231,7 +219,6 @@ export async function deleteAccount(password, { google = null } = {}) {
   else body = { authKey: await authKeyOf(password) };
   try { await authed('DELETE', '/api/account', body); } catch (e) { throw new Error(e.status === 403 ? (google ? 'That Google account isn’t linked to this account.' : 'Wrong password') : googleError(e)); }
   await signOut({ remove: false });
-  // The account is gone: its copies are plain device-only profiles (nothing to resume).
   const st = readState();
   const gone = Object.keys(st.kept || {}).filter((id) => st.kept[id] === s.accountId);
   const goneDel = Object.keys(st.keptDeletes || {}).filter((id) => st.keptDeletes[id]?.a === s.accountId);

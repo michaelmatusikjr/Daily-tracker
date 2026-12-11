@@ -9,7 +9,7 @@ import { dropKept, dropShadow, loadShadow, saveShadow } from './shadows.js';
 import { scheduleSync, syncNow, withLock } from './cycle.js';
 import { diffAll, loadShadows, nextT } from './diff.js';
 
-// ---------- one profile per account (#151): the sync side of js/combine.js ----------
+// ---------- one profile per account: the sync side of js/combine.js ----------
 const SEED_KINDS = new Set(['task', 'habit', 'ex', 'wo', 'log', 'auto', 'btick']);
 CB.setCombineSync({
   info(pid) {
@@ -18,7 +18,7 @@ CB.setCombineSync({
     return { synced, deviceOnly: accountsAvailable() && !synced, kept: !synced && !!(s.kept || {})[pid] };
   },
   accountId: () => readState().accountId || null,
-  /** Why combining these profiles isn't possible right now (plain words), or null. */
+  /** Plain words, or null. */
   blocked(ids) {
     const s = readState();
     const syncedHere = ids.filter((id) => s.accountId && (s.synced || []).includes(id));
@@ -42,7 +42,7 @@ CB.setCombineSync({
   syncNow: () => syncNow(),
   locked: (fn) => withLock(fn),
   keptOf: (ids) => Object.fromEntries(ids.filter((id) => (readState().kept || {})[id]).map((id) => [id, readState().kept[id]])),
-  /** Edits not yet in the shadows are recorded (inside the lock), then copies of the synced participants' shadows. */
+  /** Inside the lock: record undiffed edits, then copy the synced participants' shadows. */
   async prepare(ids) {
     const s = readState();
     const dev = deviceId();
@@ -57,7 +57,7 @@ CB.setCombineSync({
     patchState({ combineIntent: rec, combineIntentOut: rec });
     return out;
   },
-  /** The target's shadow seeded with the moved records' own times (SYNC.md › The combining device › Write). */
+  /** Seeded with the moved records' own times (docs/sync/profile-merge.md). */
   async seed(state, snap, plan) {
     const T = state.target;
     const dev = deviceId();
@@ -72,18 +72,17 @@ CB.setCombineSync({
         if (!SEED_KINDS.has(kind)) continue;
         const k = CB.redirectKey(P, m, k0);
         if (!k || (sh[k] && sh[k][0] !== null)) continue;
-        // T has a tombstone for it (deleted after an Undo, then combined again): a fresh time, so the copy beats it.
-        if (flat.has(k)) sh[k] = sh[k] ? [hashOf(flat.get(k)), Math.max(e[1], sh[k][1]) + 1, dev, 1] : [hashOf(flat.get(k)), e[1], e[2], 1]; // just past the tombstone, not 'now': an offline edit made later still wins (QA N1)
+        // T has a tombstone for it (deleted after an Undo): a fresh time so the copy beats it.
+        if (flat.has(k)) sh[k] = sh[k] ? [hashOf(flat.get(k)), Math.max(e[1], sh[k][1]) + 1, dev, 1] : [hashOf(flat.get(k)), e[1], e[2], 1]; // just past the tombstone, not now: a later offline edit still wins
         else if (e[0] === null && !sh[k]) sh[k] = [null, e[1], e[2], 1];
       }
     }
     await saveShadow(T, sh);
   },
-  /** A write that was given up: T's shadow back to the snapshot's copy (nothing was pushed: the gate holds sync). */
+  /** Nothing was pushed (the gate holds sync). */
   async unseed(state, snap) {
     if (snap.shadows?.[state.target]) await saveShadow(state.target, JSON.parse(JSON.stringify(snap.shadows[state.target])));
   },
-  /** The synchronous sync-state step of the write (with commitCombine). */
   written(state, plan, snap) {
     const s = readState();
     if (!s.accountId || s.accountId !== state.accountId) return;
@@ -112,7 +111,7 @@ CB.setCombineSync({
     const s = readState();
     if (!Object.values(s.retiredOut || {}).some((o) => o.marker.id === state.id)) CB.markDone(state.id);
   },
-  /** Undo (SYNC.md › Undo): T keeps its shadow (the next diff reverts), sources get their snapshot shadows back. */
+  /** T keeps its shadow (the next diff reverts); sources get their snapshot shadows back. */
   async undo(state, snap) {
     const s = readState();
     if (!s.accountId || s.accountId !== state.accountId) return;
@@ -120,7 +119,7 @@ CB.setCombineSync({
     const sh = await loadShadow(T).catch(() => ({}));
     const before = snap.shadows?.[T] || {};
     for (const [k, e] of Object.entries(sh)) if (e[3] === 1 && !before[k] && !k.endsWith('/meta')) {
-      // Seeded and never uploaded: just forgotten. Uploaded already (pending 0): the next diff tombstones it.
+      // Seeded and never uploaded: forgotten. Uploaded already: the next diff tombstones it.
       delete sh[k];
     }
     await saveShadow(T, sh);
@@ -142,7 +141,7 @@ CB.setCombineSync({
     changed();
   },
   after: () => { changed(); scheduleSync(0); F.scheduleFilePass(1000); },
-  /** A combine that was prepared but not written: the intent says so (other devices stop waiting). */
+  /** Other devices stop waiting. */
   abort() {
     const s = readState();
     if (s.combineIntent?.v?.state !== 'started' || s.combineIntent.v.by !== deviceId()) return;

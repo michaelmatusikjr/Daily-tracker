@@ -10,21 +10,17 @@ import { keyOnHand, keysStillUsable, noteSalt, resetForAccount, startSession, st
 import { afterLogin, createError, createHeaders, passwordWrap, recoveryStart, setCtx, set_signinCtx } from './signIn.js';
 import { dataKeyFromPassword, lockWithOf, passkeysSupported, set_pendingUnlock } from './passkeys.js';
 
-// ---------- Google sign-in (SYNC.md › Google sign-in; Password for all) ----------
-// Google proves who the person is; the data key stays end-to-end encrypted: on a new device it is unwrapped with a
-// passkey, the password, approval from another device, or the recovery key. The server never holds anything that can decrypt.
+// ---------- Google sign-in (docs/sync/google.md) ----------
+// Google proves who the person is; the data key stays end-to-end encrypted and is unwrapped on a new device with a
+// passkey, the password, approval or the recovery key. The server never holds anything that can decrypt.
 export const GOOGLE_NO_ACCOUNT = 'Couldn’t sign in with that Google account. If it isn’t linked yet, sign in with your username and password, then add Google sign-in in Settings › Account.';
 export function googleError(e) {
   if (e?.status === 400 && /challenge|ticket/i.test(e.message)) return 'Google sign-in took too long – try again.';
   return plainError(e);
 }
-/** A single-use challenge for the next Google button: { challengeId, nonce, clientId }. */
 export function googleOptions() { return api('POST', '/api/google/options', {}); }
 
-/**
- * Sign in with a Google ID token. Resolves like passkeySignIn. A valid token with no account linked throws a SyncError
- * with code GOOGLE_NOT_LINKED and `.signupTicket` (the Create account sheet attaches Google with it).
- */
+/** With no account linked, throws SyncError GOOGLE_NOT_LINKED with `.signupTicket` for the Create account sheet. */
 export async function googleSignIn({ challengeId, idToken }) {
   let r;
   try { r = await api('POST', '/api/google/login', { challengeId, idToken, deviceName: deviceName() }); } catch (e) {
@@ -37,7 +33,7 @@ export async function googleSignIn({ challengeId, idToken }) {
   }
   const uname = r.username;
   await resetForAccount(r.accountId);
-  // An account made here (1.25–1.32) whose create answer never arrived: adopt its pending setup.
+  // An account made here by 1.25–1.32 whose create answer never arrived: adopt its pending setup.
   const adopted = await adoptPendingSetup(r, uname);
   if (adopted) return adopted;
   const have = await C.loadKeys();
@@ -47,7 +43,7 @@ export async function googleSignIn({ challengeId, idToken }) {
     setCtx(r.accountId, r, { via: 'google' });
     return afterLogin();
   }
-  // A new device: a passkey first (the account's PRF passkeys), then the password, approval, the recovery key.
+  // A new device: a passkey first, then the password, approval, the recovery key.
   const prfKeys = Array.isArray(r.prfKeys) ? r.prfKeys.filter((k) => k && typeof k.id === 'string' && typeof k.wrappedPrf === 'string') : [];
   set_pendingUnlock({ accountId: r.accountId, username: uname, wrappedPw: r.wrappedPw || null, pwSalt: r.pwSalt || null, kdf: r.kdf ?? null, wrappedGp: r.wrappedGp || null, google: true, prfKeys, r });
   startSession(r, uname, { via: 'google' });
@@ -56,7 +52,7 @@ export async function googleSignIn({ challengeId, idToken }) {
   return { needsUnlock: true, username: uname, google: true, faceId: prfKeys.length > 0 && passkeysSupported() };
 }
 
-/** Resume a Face ID-first sign-up from 1.25–1.32 that didn't finish here: { ok, resumed, recovery, setup } or null. */
+/** A Face ID-first sign-up from 1.25–1.32 that didn't finish here: { ok, resumed, recovery, setup } or null. */
 async function adoptPendingSetup(r, uname) {
   const pend = await loadPending();
   if (!pend || pend.username !== C.normUsername(r.username || uname)) return null;
@@ -76,10 +72,7 @@ async function adoptPendingSetup(r, uname) {
   return { ok: true, resumed: true, recovery: text, setup: true };
 }
 
-/**
- * Create an account with Google attached (1.8.0 servers): a password too (Google and the password are equal ways in).
- * Google is proven by a fresh token ({ challengeId, idToken }) or the ticket an unlinked Google sign-in got.
- */
+/** 1.8.0 servers: Google and a password are equal ways in. Google is proven by a fresh token or an unlinked sign-in's ticket. */
 export async function createAccountWithGoogle({ challengeId = null, idToken = null, signupTicket = null, username, password, registerKey = '', inviteCode = '' }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
@@ -99,10 +92,7 @@ export async function createAccountWithGoogle({ challengeId = null, idToken = nu
   return { recovery: null };
 }
 
-/**
- * This account's dataKey for wrapping it again, checked against this device's keys (`check`), so a wrong key can
- * never be wrapped into the account. From what's on hand, the password, the old passphrase or the recovery key.
- */
+/** Checked against this device's keys (`check`), so a wrong key can never be wrapped into the account. */
 export async function verifiedDataKey({ password = null, passphrase = null, recovery = null } = {}) {
   const onHand = await keyOnHand();
   if (onHand) return onHand;
@@ -123,9 +113,7 @@ export async function verifiedDataKey({ password = null, passphrase = null, reco
   if (!(await checkMatches(dk, keys))) throw new Error('That unlocks a different key than this device uses.');
   return dk;
 }
-/** True when nothing secret needs typing to wrap the data key right now (it is on hand). */
 export const canWrapWithoutSecret = () => !!flowKey;
-/** Can this device check a passphrase locally (it knows the old passphrase wrap)? */
 export async function knowsPassphraseWrap() { return !!(await getKeys())?.wrappedGp; }
 
 async function saveWrap(field, value) {
@@ -134,24 +122,23 @@ async function saveWrap(field, value) {
 }
 
 /**
- * What proves this is the account's owner (link Google / unlink / passkey removal): nothing in the 15 minutes after
- * signing in (the server skips it for a young session), else the password's authKey, or for an account without a
- * password a fresh Google token.
+ * Owner proof: nothing in the 15 minutes after sign-in (the server skips it), else the password's authKey,
+ * or a fresh Google token for an account without a password.
  */
 export async function proofFor({ password = null } = {}, google = null) {
   if (google) return { google: { challengeId: google.challengeId, idToken: google.idToken } };
   if (password) return { authKey: (await dataKeyFromPassword(password)).authKey };
   return keyAuthBody();
 }
-/** { keyAuth } when the data key is on hand (a fresh session plus keyAuth is a proof, QA change 3), else {}. */
+/** A fresh session plus keyAuth is a proof. */
 export async function keyAuthBody(dk = null) {
-  // Only switched accounts have a verifier on the server (an unswitched one gets its first at the Security update).
+  // Only switched accounts have a verifier on the server.
   if ((await getKeys())?.kdf !== 2) return {};
   const k = dk || (await keyOnHand().catch(() => null));
   return k ? { keyAuth: await C.keyAuth(k) } : {};
 }
 
-/** Settings › Sign-in methods › Google › Connect: continue with Google only (the password stays the way to unlock). */
+/** The password stays the way to unlock. */
 export async function linkGoogle({ challengeId, idToken, password = null }) {
   try { await authed('POST', '/api/google/link', { challengeId, idToken, ...(await proofFor({ password })) }); } catch (e) {
     if (e.status === 409) throw new Error(/Another Google/.test(e.message) ? 'Another Google account is linked. Disconnect it first.' : 'That Google account is already linked to another account.');
@@ -159,7 +146,7 @@ export async function linkGoogle({ challengeId, idToken, password = null }) {
     throw new Error(googleError(e));
   }
 }
-/** Disconnect Google (refused while the account has no password). */
+/** Refused while the account has no password. */
 export async function unlinkGoogle({ password = null } = {}) {
   try { await authed('DELETE', '/api/google', await proofFor({ password })); } catch (e) {
     if (e.status === 403) throw new SyncError(403, password ? 'Wrong password' : 'Confirm it’s you first.', 'NEED_PROOF');
