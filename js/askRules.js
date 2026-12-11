@@ -1,0 +1,111 @@
+// Request rules.
+import { addDays, todayKey } from './dates.js';
+
+const ID = '([A-Za-z0-9_-]{22})';
+// ---------- keys ----------
+// The writer's account id is in every key, so a row planted under someone else's key is never applied (family.js donePassed).
+export const ASK_RE = new RegExp(`^ask/${ID}/${ID}$`);
+export const ANS_RE = new RegExp(`^ask/${ID}/${ID}/a/${ID}$`);
+export const MADE_RE = new RegExp(`^ask/${ID}/${ID}/m/${ID}$`);
+const ID_RE = /^[A-Za-z0-9_-]{22}$/;
+export const SRC_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const askKey = { ask: (w, id) => `ask/${w}/${id}`, ans: (w, id, aid) => `ask/${w}/${id}/a/${aid}`, made: (w, id, aid) => `ask/${w}/${id}/m/${aid}` };
+export const ANSWERS = ['accept', 'decline', 'approve', 'cancel'];
+export const KEEP_MS = 30 * 86400000;
+export const WAIT_DAYS = 3;
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const okAt = (v) => Number.isFinite(v) && v > 0;
+
+export function normHead(v) {
+  if (!isObj(v) || !ID_RE.test(v.to) || !ID_RE.test(v.from) || v.to === v.from) return null;
+  if (!DATE_RE.test(v.start) || !DATE_RE.test(v.exp) || !okAt(v.at)) return null;
+  const src = typeof v.src === 'string' && SRC_RE.test(v.src) ? v.src : null;
+  return { to: v.to, from: v.from, src, start: v.start, exp: v.exp, at: Math.round(v.at) };
+}
+// `h`: the edit time of the request answered; rewriting a request voids older answers.
+export function normAnswer(v) {
+  if (!isObj(v) || !ANSWERS.includes(v.a) || !DATE_RE.test(v.day) || !okAt(v.at) || !okAt(v.h)) return null;
+  return { a: v.a, day: v.day, at: Math.round(v.at), h: v.h };
+}
+export const normMade = (v) => (isObj(v) && okAt(v.at) ? { at: Math.round(v.at) } : null);
+
+export const headAllowed = (head, author, members, owners) =>
+  members.has(author) && members.has(head.to) && members.has(head.from) && (author === head.from || owners.has(author));
+
+export function answerAllowed(head, author, aid, a, owners) {
+  if (author !== aid) return false;
+  if (a === 'accept') return aid === head.to;
+  if (a === 'approve') return owners.has(aid);
+  if (a === 'decline') return aid === head.to || owners.has(aid);
+  if (a === 'cancel') return aid === head.author || aid === head.from;
+  return false;
+}
+
+// Every device picks the same winner: the first allowed answer by its edit time `t`, then account id, made by the last day.
+export function resolve(head, answers, owners, today) {
+  if (owners.has(head.author)) return { state: 'approved', by: head.author, day: null }; // an owner's request needs no answer
+  const ok = answers.filter((x) => x.day <= head.exp && x.h === head.t && answerAllowed(head, x.author, x.aid, x.a, owners));
+  // Mick's rule: an owner's answer beats any member's; between owners the later one wins; otherwise the first.
+  const own = ok.filter((x) => owners.has(x.aid));
+  const pool = own.length ? own : ok;
+  pool.sort((x, y) => (x.t - y.t) || (x.aid < y.aid ? -1 : x.aid > y.aid ? 1 : 0));
+  const w = own.length ? pool[pool.length - 1] : pool[0];
+  if (!w) return { state: today > head.exp ? 'expired' : 'open', by: null, day: null };
+  const state = { accept: 'accepted', approve: 'approved', decline: 'declined', cancel: 'cancelled' }[w.a];
+  return { state, by: w.aid, day: w.day };
+}
+export const isYes = (state) => state === 'accepted' || state === 'approved';
+export const startOf = (head, res) => (res.day && res.day > head.start ? res.day : head.start);
+export function expOf(task, today) {
+  const once = !task.recur || task.recur.type === 'none';
+  if (once) return task.date > today ? task.date : today;
+  return addDays(today, WAIT_DAYS);
+}
+export function receivedTask(task, id, start, forWho) {
+  const once = !task.recur || task.recur.type === 'none';
+  const { attachments: _a, archived: _ar, archivedOn: _ao, doneDates: _d, missedDates: _m, doneAt: _da, completedAt: _c, done: _dn, doneOn: _do, earlyOf: _e, lateOf: _l, clearedBefore: _cb, order: _o, category: _cat, forWho: _fw, ...rest } = task;
+  return { ...rest, id, done: false, doneDates: {}, exceptions: (task.exceptions || []).filter((k) => k >= start), category: null, ...(forWho ? { forWho } : {}), ...(once ? {} : task.date < start ? { clearedBefore: start } : {}) };
+}
+export const giverStop = (task, start) => (!task.recur || task.recur.type === 'none' ? task.date : start);
+
+export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k);
+export function askPlanted(k, w) {
+  const m = ASK_RE.exec(k) || ANS_RE.exec(k) || MADE_RE.exec(k);
+  if (!m) return false;
+  return w !== (m[3] || m[1]);
+}
+
+export function buildAsks(rows, members, owners, today = todayKey(), now = Date.now()) {
+  const heads = new Map(), answers = new Map(), made = new Map(), seen = new Map();
+  for (const { k, v, t, author } of rows) {
+    if (v === null) continue;
+    let m;
+    if ((m = ASK_RE.exec(k))) {
+      if (author !== m[1]) continue;
+      seen.set(m[2], (seen.get(m[2]) || 0) + 1);
+      heads.set(`${m[1]}/${m[2]}`, { ...v, id: m[2], author, t: Number(t) || 0 });
+    } else if ((m = ANS_RE.exec(k))) {
+      if (author !== m[3]) continue;
+      const hk = `${m[1]}/${m[2]}`;
+      (answers.get(hk) || answers.set(hk, []).get(hk)).push({ ...v, aid: m[3], author, t: Number(t) || 0 });
+    } else if ((m = MADE_RE.exec(k))) {
+      if (author !== m[3]) continue;
+      const hk = `${m[1]}/${m[2]}`;
+      (made.get(hk) || made.set(hk, []).get(hk)).push({ aid: m[3], t: Number(t) || 0 });
+    }
+  }
+  const out = new Map();
+  for (const [hk, head] of heads) {
+    // Two requests with one id can only be planted: neither is followed (the id is the receiver's task id).
+    if (seen.get(head.id) > 1 || !headAllowed(head, head.author, members, owners)) continue;
+    const ans = (answers.get(hk) || []).filter((x) => x.h === head.t && answerAllowed(head, x.author, x.aid, x.a, owners));
+    const res = resolve(head, ans, owners, today);
+    out.set(head.id, { ...head, answers: ans, ...res, start: startOf(head, res), askedFrom: head.start, made: (made.get(hk) || []).some((x) => x.aid === head.to), old: now - head.t > KEEP_MS });
+  }
+  const orphans = [];
+  for (const [hk, list] of answers) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t });
+  for (const [hk, list] of made) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t, made: true });
+  return { asks: out, orphans };
+}

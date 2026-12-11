@@ -20,6 +20,7 @@ import { monthGrid, monthNav, yearGrid, yearNav, pinch, ripple, zoomIn, addMonth
 import { dayEntries, isFamily } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { tabSwitch, currentTab, householdView } from '../householdTab.js';
+import { requestsCard } from '../asks.js';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -294,6 +295,8 @@ export function renderToday() {
   }
   const tip = settingsTip();
   if (tip) root.append(tip);
+  const asks = isToday ? requestsCard() : null;
+  if (asks) root.append(asks);
 
   // ---- Overdue (rollover) ----
   if (isToday) {

@@ -1,5 +1,5 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '2.5.4';
+const VERSION = '2.6.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -8,6 +8,7 @@ const SHELL = [
   './css/styles.css',
   './css/calendar.css',
   './css/stats.css',
+  './css/asks.css',
   './js/app.js',
   './js/actions.js',
   './js/ctx.js',
@@ -113,6 +114,7 @@ const SHELL = [
   './js/sync/wiring.js',
   './js/syncCrypto.js',
   './js/household.js',
+  './js/household/asks.js',
   './js/household/core.js',
   './js/household/cycle.js',
   './js/household/external.js',
@@ -130,6 +132,8 @@ const SHELL = [
   './js/familyDetails.js',
   './js/familyRemind.js',
   './js/assignUi.js',
+  './js/asks.js',
+  './js/askRules.js',
   './js/combine.js',
   './js/views/familyRows.js',
   './js/householdTab.js',
@@ -265,6 +269,7 @@ const HH_UNREADABLE = {
   reminder: ['A household reminder', 'Open Daily Tracker to see it'],
   thanks: ['Someone said thank you', 'Open Daily Tracker to read it'],
   dofor: ['Someone did a task for you', 'Open Daily Tracker to say thanks'],
+  ask: ['You have a task request', 'Open Daily Tracker to see it'],
 };
 /** Household push: docs/sync/households-stage4.md. */
 async function decryptHousehold(hh) {
@@ -344,6 +349,8 @@ async function onPush(event) {
       if (t) title = (d.hh.kind === 'thanks' ? `${who || 'Someone'}: ${t.title || 'Thank you!'}` : `${who || 'Someone'} did ${t.title || 'a task'} for you`).slice(0, 160);
       else if (who) title = (d.hh.kind === 'thanks' ? `${who} said thank you` : `${who} did a task for you`).slice(0, 160);
     }
+    // ask (docs/sync/households-asks.md): the text is what happened ("accepted your request"); the server names who.
+    if (d.hh.kind === 'ask') title = t ? `${sender || 'Someone'} ${t.title || 'sent you a task request'}`.slice(0, 160) : sender ? `${sender} sent you a task request` : title;
     await self.registration.showNotification(title, opts);
     // the sealed text goes into the history entry so the app can open it later
     const sealed = t ? null : { kr: String(d.hh.kr || ''), e: Number(d.hh.e) || 0, id: String(d.hh.id || ''), enc: String(d.hh.enc || ''), kind: String(d.hh.kind || ''), ...(typeof d.hh.from === 'string' ? { from: d.hh.from } : {}) };

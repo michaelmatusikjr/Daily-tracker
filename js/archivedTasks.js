@@ -10,7 +10,7 @@ import { photoSection, linkify } from './taskView.js';
 /** The archived tasks, newest archive day first. */
 export const archivedTasks = () => getState().tasks.filter((t) => t.archived).sort((a, b) => (b.archivedOn || '').localeCompare(a.archivedOn || '') || a.title.localeCompare(b.title));
 
-const when = (t) => (t.archivedOn ? `Moved to the family ${fmtDateShort(t.archivedOn)}` : 'Moved to the family');
+const when = (t) => `${t.passedTo ? 'Handed off' : 'Moved to the family'}${t.archivedOn ? ` ${fmtDateShort(t.archivedOn)}` : ''}`;
 
 /** The read-only card of an archived task, with Delete. */
 export function openArchivedTask(id) {

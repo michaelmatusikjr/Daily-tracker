@@ -5,6 +5,7 @@ import { I, ID_RE, fail, hall, hget, isObj, readView } from './core.js';
 import { ownersNow } from './trust.js';
 import { putRecords } from './flows.js';
 import { profilesCache, shownName } from './status.js';
+import { askNorm, askPlanted, buildAsks, isAskKey } from './asks.js';
 
 // Writers' rules are applied here on receipt (the server only knows spaces); every row's author is `writer`.
 // Record keys: famKey (the one place the formats are built).
@@ -65,6 +66,7 @@ export function famNorm(k, v, sv) {
   if ((m = FAM_ITEM_RE.exec(k))) return v === null ? { ok: true, v: null } : famNormItem(v, m[2], sv, false);
   if (FAM_DONE_RE.test(k) || DONE_RE.test(k)) return famNormDone(v);
   if ((m = ITEM_RE.exec(k))) return v === null ? { ok: true, v: null } : famNormItem(v, m[1], sv, true);
+  if (isAskKey(k)) return askNorm(k, v, sv);
   if (PERSON_RE.test(k)) {
     if (v === null) return { ok: true, v: null };
     const r = S.validateValue({ kind: 'meta' }, v, sv);
@@ -119,7 +121,7 @@ export function donePassed(rec, owners) {
   let m;
   if ((m = DONE_RE.exec(rec.k)) && m[3]) return !(rec.w === m[3] || owners.has(rec.w));
   if ((m = PERSON_RE.exec(rec.k))) return rec.w !== m[1];
-  return false;
+  return isAskKey(rec.k) && askPlanted(rec.k, rec.w);
 }
 export async function rebuildFam() {
   const st = I().readState();
@@ -132,6 +134,7 @@ export async function rebuildFam() {
   const accItems = new Map(), spItems = new Map(), done = new Map(), cards = new Map();
   const doneOf = (id, date) => { let d = done.get(id); if (!d) done.set(id, d = new Map()); let e = d.get(date); if (!e) d.set(date, e = { any: null, per: {}, only: null }); return e; };
   const sig = [];
+  const askRows = [];
   for (const [, sp] of all) {
     if (!sp || !isObj(sp.recs)) continue;
     const rows = [];
@@ -157,6 +160,9 @@ export async function rebuildFam() {
         const e = doneOf(id, date);
         if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null };
         sig.push(`d${k}${t}${author}`);
+      } else if (sp.kind === 'done' && isAskKey(k)) {
+        askRows.push({ k, v, t, author });
+        sig.push(`a${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = PERSON_RE.exec(k))) {
         if (v === null || author !== m[1]) continue;
         cards.set(m[1], v);
@@ -180,7 +186,9 @@ export async function rebuildFam() {
     people.set(aid, { aid, username: m.username, name: shownName(m) || c?.name || '', avatar: c?.avatar || profileAvatarOf(aid, me) || null, role: m.role, me: aid === me });
     sig.push(`m${aid}${shownName(m)}${m.role}${c ? hashOf(c.avatar || '') + c.name : ''}`);
   }
-  const model = { hid: h.id, me, role: h.role, owners, people, items, done };
+  const { asks, orphans } = buildAsks(askRows, members, owners);
+  sig.push(`t${new Date().toDateString()}`); // a request can expire overnight
+  const model = { hid: h.id, me, role: h.role, owners, people, items, done, asks, askOrphans: orphans };
   setFam(model, sig.sort().join('|'));
   return model;
 }

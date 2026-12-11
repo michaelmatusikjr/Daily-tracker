@@ -71,6 +71,7 @@ export async function openSealed(hh) {
       const who = (typeof hh.from === 'string' && F.personOf(hh.from)?.name) || 'Someone';
       title = (hh.kind === 'thanks' ? `${who}: ${title || 'Thank you!'}` : `${who} did ${title || 'a task'} for you`).slice(0, 160);
     }
+    if (hh.kind === 'ask') title = `${(typeof hh.from === 'string' && F.personOf(hh.from)?.name) || 'Someone'} ${title || 'sent you a task request'}`.slice(0, 160);
     return { title, body, url };
   } catch { return null; }
 }
@@ -302,7 +303,7 @@ async function build() {
   res.incomplete = incomplete;
   return res;
 }
-// ---------- household tasks: the automatic entries (#169) ----------
+// ---------- household tasks (#169) ----------
 const joinNames = (names) => (names.length <= 1 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 /**
  * Entries this device mirrors for household items it follows or is assigned (never kept in the watch list). Take turns
@@ -409,7 +410,7 @@ function pastRule(it, days, today, state) {
 const sigOf = (list, tz) => JSON.stringify([tz, list.map((x) => [x.id, x.keyring, x.epoch, x.tag, x.scope, x.kinds, x.rule || null, x.plain || null])]);
 const hashStr = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0; return String(h); };
 
-// ---------- mirroring to the server ----------
+// ---------- server mirror ----------
 let timer = null, running = null;
 export function scheduleSync(delay = 4000) {
   clearTimeout(timer);
@@ -462,7 +463,7 @@ export async function sync({ force = false } = {}) {
   return running;
 }
 
-// ---------- tying this push device to the account ----------
+// ---------- push device ----------
 async function linkDevice() {
   if (!available()) return;
   let st = null;
@@ -473,7 +474,7 @@ async function linkDevice() {
   try { await I().authed('POST', '/api/household/device', { deviceId: st.deviceId, token: st.token }); localStorage.setItem(LINK_KEY, mark); } catch { /* retried on the next sync */ }
 }
 
-// ---------- done: telling the watchers ----------
+// ---------- done ----------
 const readOut = () => { try { const v = JSON.parse(localStorage.getItem(OUT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 const writeOut = (v) => { try { if (v.length) localStorage.setItem(OUT_KEY, JSON.stringify(v.slice(-20))); else localStorage.removeItem(OUT_KEY); } catch { /* ignore */ } };
 async function post(d) {
@@ -518,7 +519,7 @@ export async function flushOutbox(before = 0) {
   writeOut(all.filter((d) => d.at >= before)); // taken out before sending: a second flush never sends one twice
   for (const d of list) await deliver(d);
 }
-// ---------- notification tap targets (#156, #157) ----------
+// ---------- tap targets ----------
 // The url travels inside the encrypted text, so the server never sees item names or ids. The service worker uses it
 // only when it is a same-scope relative "#open/…" hash (forms: docs/sync/households-2x.md).
 const uc = encodeURIComponent;
@@ -600,7 +601,7 @@ async function sendPush(aid, name, text, route = '/api/household/nudge', extra =
   }
 }
 
-// ---------- "<creator> assigned you <task>" (#169, #170) ----------
+// ---------- assigned you (#169) ----------
 export async function assignPush(items) {
   const out = [];
   const list = (Array.isArray(items) ? items : [items]).filter((x) => x && x.who?.length);
@@ -627,7 +628,7 @@ export async function assignPush(items) {
 }
 F.onFamilyAssigned((a) => { assignPush([a]).catch(() => {}); });
 
-/** One notice through the thanks route: `kind` 'dofor' or 'thanks'. The sender is proven only by the server (`hh.from`). */
+/** One notice through the thanks route: `kind` 'dofor', 'thanks' or 'ask'. The sender is proven only by the server (`hh.from`). */
 export async function sendNotice(aid, name, kind, text) {
   if (!available() || !F.model()) throw new WatchError('UNAVAILABLE', 'Notices aren’t available right now.');
   const id = rnd22();
@@ -643,7 +644,7 @@ export async function nudgeMany(people, item = null) {
   return out;
 }
 
-// ---------- who watches me, nudge mute ----------
+// ---------- who watches me ----------
 export async function whoWatches() {
   if (!available()) return { watchers: [], muteNudges: false };
   const r = await I().authed('GET', '/api/household/watchers');
@@ -658,7 +659,7 @@ export function watcherLine(w) {
   return `${name} watches ${parts.join(' and ') || 'your items'}`;
 }
 
-// ---------- notification keys for the service worker ----------
+// ---------- keys for the service worker ----------
 /**
  * Publish the notify keys this device holds for the service worker. Compares with what is STORED (sign-out empties it) and
  * never wipes the map while the keys are merely unavailable (a locked or still-loading app).
@@ -699,7 +700,7 @@ async function checkUnreadable() {
   if (flagged) { await publishKeys({ force: true }).catch(() => {}); S.syncNow().catch(() => {}); }
 }
 
-// ---------- item watches → Follow (#171 item 11) ----------
+// ---------- item watches → Follow ----------
 export function migrateItemWatches() {
   const m = F.model();
   if (!m) return 0;

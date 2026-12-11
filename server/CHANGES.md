@@ -65,3 +65,7 @@ Backlog #171 items 8, 10 and 4 (SYNC.md › 2.0 household reminders; 2.0 rotatio
 - `POST /api/household/thanks { to, epoch, id, enc, kind: 'thanks' | 'dofor', keyring? }`: any member to any member (not the owner-only Nudge rule); `keyring: 'hk:<household id>'` seals under the household keyring. Limits: `thanks` 20/hour per pair, 100/day per recipient; `dofor` 30/hour, 200/day (429 `THANKS_LIMIT`).
 - Every household push payload carries a non-secret `hh.kind` (`done | pastdue | nudge | assign | reminder | thanks | dofor`).
 - Health: `householdRemindApi: 1`, `householdThanksApi: 1`. Tests: `test/household-watch.test.mjs`.
+
+## Task request notices (app 2.6.0)
+
+`POST /api/household/thanks` also takes `kind: 'ask'` (a household task request, its answer, or a hand-off), with its own limits (30 per sender and recipient an hour, 200 per recipient a day). Any member may send it to any other member, sealed under the household keyring like thanks; the server names the sender in `hh.from`. No migration.

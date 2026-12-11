@@ -210,7 +210,7 @@ await (async () => {
     const MAR = { strength: ['1rm', '3x5'], distances: [1, 2, 10, 21.0975, 42.195], times: [] };
     const data14 = () => ({ ...data(), version: 14, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24', workoutRecords: MAR } });
     const L = await openApp(browser, [['pm', 'Lia', data14()]]);
-    assert(!(await profData(L.p, 'pm')).settings.workoutRecords.distances.includes(42.195) && (await profData(L.p, 'pm')).version === 24, 'D0 the late device migrates on load (marathons dropped, schema 18)');
+    assert(!(await profData(L.p, 'pm')).settings.workoutRecords.distances.includes(42.195) && (await profData(L.p, 'pm')).version === 25, 'D0 the late device migrates on load (marathons dropped, schema 18)');
     await S(L.p, `await S.signIn({ username: 'fam', password: '${PW}' }); await S.syncProfiles(['pm']); await S.syncNow();`);
     const N = await openApp(browser, [['pn', 'Nia', data()]]);
     await S(N.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);

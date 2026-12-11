@@ -27,7 +27,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
   {
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: hist }) });
     const st = await stored(p);
-    assert(st.version === 24, 'A1 a schema 15 (or 16) profile is upgraded to 17');
+    assert(st.version === 25, 'A1 a schema 15 (or 16) profile is upgraded to 17');
     assert(await exs(p) === 'sq:strength:barbell,cu:strength:barbell,pu:strength:bodyweight,run:cardio:-', 'A2 strength → Barbell (built-in and custom), bodyweight → strength + Bodyweight, cardio has none: ' + await exs(p));
     assert(JSON.stringify(st.workouts.map((w) => [w.id, w.exerciseId, w.lines, w.time])) === JSON.stringify(hist.map((w) => [w.id, w.exerciseId, w.lines, w.time])), 'A3 every workout is kept exactly');
     // an older (v14) backup goes through the same step, and a hand-made record with the old type does too

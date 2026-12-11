@@ -29,6 +29,7 @@ export const WATCH_LIMITS = {
   assign: { perPair: 30, perRecipientDay: 200 },
   thanks: { perPair: 20, perRecipientDay: 100 },
   dofor: { perPair: 30, perRecipientDay: 200 },
+  ask: { perPair: 30, perRecipientDay: 200 },
   maxRemindItems: 30,
   maxRemindersPerItem: 12,
   maxRemindRows: 400,           // per household
@@ -159,8 +160,8 @@ async function devicesOf(env, accountIds) {
   for (const r of rows) (m.get(r.account_id) || m.set(r.account_id, []).get(r.account_id)).push(r);
   return m;
 }
-export const PUSH_KINDS = ['done', 'pastdue', 'nudge', 'assign', 'reminder', 'thanks', 'dofor'];
-// `from` (thanks / dofor only): set by the SERVER from the session (the ciphertext's own sender name is never trusted).
+export const PUSH_KINDS = ['done', 'pastdue', 'nudge', 'assign', 'reminder', 'thanks', 'dofor', 'ask'];
+// `from` (thanks / dofor / ask): set by the SERVER from the session (the ciphertext's own sender name is never trusted).
 const householdPayload = (kr, e, id, enc, tag, kind, from = null) => ({ hh: { kr, e, id, enc, kind, ...(from ? { from } : {}) }, url: './#today', tag });
 
 export function validateRemindRule(r, name = 'rule') {
@@ -389,11 +390,11 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
   }
 
   if (path === '/api/household/thanks' && M === 'POST') {
-    // Thanks / dofor: any household member to any other member, their own limits.
+    // Thanks / dofor / ask (task requests): any household member to any other member, their own limits.
     const m = await membershipOf(env, aid);
     if (!m) throw NOT_IN();
     const b = await readObject(request, L.smallBody);
-    if (b.kind !== 'thanks' && b.kind !== 'dofor') throw bad('kind must be thanks or dofor');
+    if (b.kind !== 'thanks' && b.kind !== 'dofor' && b.kind !== 'ask') throw bad('kind must be thanks, dofor or ask');
     if (typeof b.to !== 'string' || !ID22.test(b.to)) throw bad('Invalid to');
     if (!Number.isSafeInteger(b.epoch) || b.epoch < 0) throw bad('Invalid epoch');
     if (typeof b.id !== 'string' || !ID22.test(b.id)) throw bad('Invalid id');

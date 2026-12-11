@@ -531,7 +531,10 @@ function init() {
     if (/^#settings\/household/.test(location.hash) && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
     maybeShowGone();
   });
-  HH.onFamilyChange(() => { if (parseRoute().name === 'today' && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render(); });
+  // A household change while a sheet was open (e.g. a request just sent from it) shows once the sheet closes.
+  let famMissed = false;
+  HH.onFamilyChange(() => { if (parseRoute().name !== 'today') return; if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render(); else famMissed = true; });
+  document.addEventListener('sheets-closed', () => { if (famMissed && parseRoute().name === 'today') { famMissed = false; setTimeout(() => { if (!isSheetOpen()) render(); }, 0); } });
   if (hhInvite) setTimeout(() => openJoinLink(hhInvite), 300);
   else if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
   else if (invite.present || invite.code) { clearPendingInvite(); if (!getState().settings.onboarded) startFirstRun(); }

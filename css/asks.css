@@ -1,0 +1,8 @@
+/* Requests card */
+.ask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.ask-row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.ask-text { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ask-title { font-weight: 630; overflow-wrap: anywhere; }
+.ask-line, .ask-when { font-size: 13px; color: var(--text-2); }
+.ask-btns { display: flex; gap: var(--s2); margin-left: auto; }
+.handoff-person { width: 100%; text-align: left; font: inherit; color: inherit; }

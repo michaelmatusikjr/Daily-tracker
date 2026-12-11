@@ -1,0 +1,264 @@
+const __ROOT = require('path').resolve(__dirname, '..');
+// 2.6 task requests (docs/sync/households-asks.md). Real Worker in Miniflare (port 8853). Owner O, members M (Max), N (Nina).
+// A: a member asks from the new-task form; the Requests card for the receiver, the asker and an owner. B: accept adds the task on the
+// receiver's phone once (not again after a delete). C: Hand off a repeating task, an owner approves, the giver's copy retires.
+// D: decline. E: an owner passes a member's task straight on. F: forged and planted rows, a member's approve; cancel. G: habits, notice.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const SERVER_DIR = __ROOT + '/server';
+const APP = 'http://localhost:8080/';
+const API = 'http://127.0.0.1:8853';
+const RKEY = 'reg-key-for-sync-tests-1';
+const PW = 'correct horse battery';
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+const errs = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad = (n) => String(n).padStart(2, '0');
+const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const TODAY = keyOf(new Date());
+const task = (id, title) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1 });
+const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
+
+async function openApp(browser, { profiles = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1 });
+  await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
+  await ctx.addInitScript(([profs, api, rkey]) => {
+    if (localStorage.getItem('dailyTracker:pushConfig')) return;
+    if (profs) {
+      localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
+      for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
+    }
+    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
+  }, [profiles, API, RKEY]);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+  await p.goto(APP); await p.waitForTimeout(500);
+  return { ctx, p };
+}
+const lsJSON = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x) || 'null'), k);
+const syncSt = (p) => lsJSON(p, 'dailyTracker:sync');
+const profData = (p, id) => lsJSON(p, 'dailyTracker:data:' + id);
+const syncNow = (p) => p.evaluate(async () => (await import('./js/sync.js')).syncNow());
+const waitFor = async (fn, ms = 10000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => false); if (v) return v; await sleep(200); } return v; };
+/** Run code in the page with S (sync), H (household), F (family), C (crypto), T (store); errors come back as { err, code }. */
+const H = (p, src, arg) => p.evaluate(async ([s, a]) => {
+  const S = await import('./js/sync.js'); const HH = await import('./js/household.js'); const F = await import('./js/family.js'); const C = await import('./js/syncCrypto.js'); const T = await import('./js/store.js');
+  try { return await new Function('S', 'H', 'F', 'C', 'T', 'a', 'return (async () => {' + s + '})()')(S, HH, F, C, T, a); } catch (e) { return { err: e.message, code: e.code || null }; }
+}, [src, arg]);
+const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(400));
+const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ')).catch(() => '');
+const dlg = (p) => p.locator('.sheet-root.open .sheet').last().textContent().then((t) => (t || '').replace(/\s+/g, ' ')).catch(() => ''); // the top-most dialog
+const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open button:text-is("${label}")`).last(); await b.waitFor({ timeout: 8000 }); await b.click(); await p.waitForTimeout(250); };
+const waitDlg = (p, re) => waitFor(async () => re.test(await dlg(p)), 10000);
+const toastText = (p) => text(p, '#toasts');
+
+/** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
+const SW_SRC = fs.readFileSync(__ROOT + '/sw.js', 'utf8');
+const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
+  const listeners = {}; const shown = [];
+  const self = { location: new URL('./sw.js', location.href), registration: { scope: location.origin + '/', showNotification: async (title, opts) => { shown.push({ title, body: opts.body, tag: opts.tag, url: opts.data.url }); } }, clients: { matchAll: async () => [], openWindow: async () => {}, claim: async () => {} }, addEventListener: (t, fn) => { listeners[t] = fn; }, skipWaiting() {} };
+  new Function('self', 'caches', 'fetch', 'Request', 'Response', src)(self, {}, () => {}, class {}, class {});
+  let pr; listeners.push({ data: { json: () => payload, text: () => JSON.stringify(payload) }, waitUntil: (x) => { pr = x; } }); await pr;
+  return shown;
+}, [SW_SRC, payload]);
+const sel = (p, s) => p.locator('.sheet-root.open ' + s);
+(async () => {
+  const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
+  const mf = new Miniflare({
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8853, host: '127.0.0.1',
+    d1Databases: ['DB'],
+    bindings: { VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://localhost:8080', REGISTER_KEY: RKEY, MAX_ACCOUNTS: '20' },
+  });
+  await mf.ready;
+  const db = await mf.getD1Database('DB');
+  for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
+  const browser = await chromium.launch();
+  const syncAll = async (...pages) => { for (let i = 0; i < 3; i++) for (const p of pages) await syncNow(p); };
+
+  // ===== Setup: O owns a household with members M and N =====
+  const O = await openApp(browser, { profiles: [['po', 'Olive', data()]] });
+  const M = await openApp(browser, { profiles: [['pm', 'Max', data()]] });
+  const N = await openApp(browser, { profiles: [['pn', 'Nina', data()]] });
+  for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmax', 'pm'], [N, 'hhnina', 'pn']]) {
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+  }
+  const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, nid = (await syncSt(N.p)).accountId;
+  await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);
+  await syncAll(O.p);
+  for (const [X, nm] of [[M, 'Max'], [N, 'Nina']]) {
+    const inv = await H(O.p, `return H.makeInvite({ name: '${nm}', role: 'member' });`);
+    await H(X.p, `return H.acceptInvite(a);`, inv.link);
+    await syncAll(O.p);
+    await H(O.p, `return H.refresh();`);
+    await H(O.p, `return H.confirmJoin(a);`, inv.id);
+    await syncAll(X.p, O.p, X.p);
+  }
+  const ALL = [O.p, M.p, N.p];
+  await syncAll(...ALL, O.p);
+  await syncAll(...ALL, O.p);
+  const ppl = await H(O.p, `return F.model() ? F.model().people.size : 0;`);
+  assert(ppl === 3, 'setup: three people in the household: ' + ppl);
+
+  const A = (p, src, arg) => p.evaluate(async ([s, a]) => {
+    const X = await import('./js/asks.js'); const F = await import('./js/family.js'); const T = await import('./js/store.js'); const HH = await import('./js/household.js'); const IM = await import('./js/itemMenu.js');
+    try { return await new Function('X', 'F', 'T', 'HH', 'IM', 'a', 'return (async () => {' + s + '})()')(X, F, T, HH, IM, a); } catch (e) { return { err: e.message }; }
+  }, [src, arg]);
+  const asksOf = (p) => A(p, `return [...(F.model()?.asks?.values() || [])].map((x) => ({ id: x.id, to: x.to, from: x.from, author: x.author, src: x.src, state: x.state, by: x.by, made: x.made, title: x.task.title, start: x.start }));`);
+  const findAsk = async (p, title) => (await asksOf(p)).find((x) => x.title === title);
+  const tasksOf = (p) => A(p, `return T.getState().tasks.map((t) => ({ id: t.id, title: t.title, archived: !!t.archived, archivedOn: t.archivedOn || null, passedTo: t.passedTo || null, forWho: t.forWho || null, clearedBefore: t.clearedBefore || null, recur: t.recur.type, category: t.category, attachments: t.attachments || null, date: t.date }));`);
+  const card = (p) => p.evaluate(() => (document.querySelector('.asks-card')?.textContent || '').replace(/\s+/g, ' '));
+  const askRow = (p, id) => p.locator(`li.ask-row[data-id="${id}"]`);
+  const addTask = (p, t) => A(p, `T.update((s) => { s.tasks.push(a); });`, t);
+  const runAsks = (p) => A(p, `await X.processAsks();`);
+  const oName = await H(O.p, `return F.personOf(a).name;`, oid);
+  const has = (re) => (t) => new RegExp(re.replace('OWNER', oName)).test(t);
+  for (const X of [O, M, N]) await go(X.p, '#today');
+  const TOMORROW = keyOf(new Date(Date.now() + 86400000));
+  const AGO = keyOf(new Date(Date.now() - 10 * 86400000));
+
+  // ===== A. A member asks from the new-task form =====
+  await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
+  await O.p.waitForSelector('.sheet-root.open .assign-field');
+  assert(await sel(O.p, '#task-who').count() === 0, 'A1 an owner has Assign to, not "Who does it"');
+  await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(300);
+  await M.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
+  await M.p.waitForSelector('.sheet-root.open #task-who');
+  const opts = await sel(M.p, '#task-who option').allInnerTexts();
+  assert(opts[0] === 'Me' && opts.includes('Nina') && opts.includes(oName) && !opts.includes('Max'), 'A2 "Who does it": Me and the others: ' + opts.join(','));
+  assert(await sel(M.p, '.ask-field .field-hint').isHidden(), 'A3 no hint while it is for me');
+  await sel(M.p, 'input[placeholder^="What do you need"]').fill('Take out bins');
+  await sel(M.p, '#task-who').selectOption(nid);
+  assert(await sel(M.p, '.ask-field .field-hint').isVisible(), 'A4 the hint shows once someone else is picked');
+  await clickDlg(M.p, 'Add task');
+  assert(await waitFor(async () => /Request sent/.test(await toastText(M.p))), 'A5 toast: request sent');
+  assert(!(await tasksOf(M.p)).some((t) => t.title === 'Take out bins'), 'A6 not on Max’s own list');
+  await syncAll(...ALL);
+  const r1 = await findAsk(N.p, 'Take out bins');
+  assert(r1 && r1.state === 'open' && r1.to === nid && r1.from === mid && r1.author === mid, 'A7 Nina’s phone sees the open request: ' + JSON.stringify(r1));
+  await go(N.p, '#today'); await go(M.p, '#today'); await go(O.p, '#today');
+  assert(await waitFor(async () => /Max asked you to do/.test(await card(N.p)) && /Take out bins/.test(await card(N.p))), 'A8 Nina’s Requests card: ' + await card(N.p));
+  assert(await askRow(N.p, r1.id).locator('button:text-is("Accept")').count() === 1 && await askRow(N.p, r1.id).locator('button:text-is("Decline")').count() === 1, 'A9 Accept and Decline');
+  assert(await waitFor(async () => /Waiting for Nina/.test(await card(M.p)) && (await askRow(M.p, r1.id).locator('button:text-is("Cancel")').count()) === 1), 'A10 Max sees it waiting, with Cancel, once the form closes: ' + await card(M.p));
+  assert(await waitFor(async () => /Max asked Nina to do/.test(await card(O.p))) && await askRow(O.p, r1.id).locator('button:text-is("Approve")').count() === 1, 'A11 an owner can approve: ' + await card(O.p));
+
+  // ===== B. Accept =====
+  await askRow(N.p, r1.id).locator('button:text-is("Accept")').click();
+  assert(await waitFor(async () => (await tasksOf(N.p)).some((t) => t.id === r1.id)), 'B1 accepting puts it on Nina’s list');
+  const got = (await tasksOf(N.p)).find((t) => t.id === r1.id);
+  assert(got.title === 'Take out bins' && got.category === null && !got.archived && got.forWho === mid, 'B2 the copy: ' + JSON.stringify(got));
+  await runAsks(N.p); await runAsks(N.p);
+  assert((await tasksOf(N.p)).filter((t) => t.title === 'Take out bins').length === 1, 'B3 once, however often it runs');
+  await syncAll(...ALL);
+  assert((await findAsk(O.p, 'Take out bins')).made === true, 'B4 the made marker reached everyone');
+  await go(M.p, '#today'); await go(O.p, '#today');
+  assert(await waitFor(async () => /Nina accepted/.test(await card(M.p))), 'B5 Max is told: ' + await card(M.p));
+  assert(await O.p.locator('.asks-card').count() === 0, 'B6 nothing left for the owner');
+  await askRow(M.p, r1.id).locator('button:text-is("OK")').click();
+  assert(await waitFor(async () => (await M.p.locator('.asks-card').count()) === 0), 'B7 OK clears it');
+  await A(N.p, `T.update((s) => { s.tasks = s.tasks.filter((t) => t.id !== a); });`, r1.id);
+  await runAsks(N.p);
+  assert(!(await tasksOf(N.p)).some((t) => t.id === r1.id), 'B8 a deleted copy is not made again');
+
+  // ===== C. Hand off a repeating task; an owner approves =====
+  await addTask(M.p, { ...task('catM', 'Feed the cat'), date: AGO, recur: { type: 'daily', days: [], interval: 2 }, category: 'home' });
+  const menu = await A(M.p, `return IM.taskMenu('catM', a).items.filter(Boolean).map((x) => x.label);`, TODAY);
+  assert(menu.includes('Hand off…'), 'C1 the task menu has Hand off: ' + menu.join(','));
+  await A(M.p, `X.openHandOff('catM');`);
+  await waitDlg(M.p, /Hand off/);
+  const people = await sel(M.p, '.handoff-person .assign-name').allInnerTexts();
+  assert(people.map((x) => x.trim()).sort().join(',') === ['Nina', oName].sort().join(','), 'C2 the others, not me: ' + people.join(','));
+  assert(/accept it, or an owner can approve/.test(await dlg(M.p)), 'C3 a member is told it needs a yes');
+  await M.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Sent to Nina/.test(await toastText(M.p))), 'C4 toast');
+  assert(!(await tasksOf(M.p)).find((t) => t.id === 'catM').archived, 'C5 still Max’s until it’s answered');
+  await syncAll(...ALL);
+  const r2 = await findAsk(O.p, 'Feed the cat');
+  assert(r2 && r2.src === 'catM' && r2.state === 'open', 'C6 the request names the task: ' + JSON.stringify(r2));
+  await go(O.p, '#today');
+  assert(await waitFor(async () => /Max asked Nina to do/.test(await card(O.p))), 'C7 the owner sees it');
+  await askRow(O.p, r2.id).locator('button:text-is("Approve")').click();
+  await waitFor(async () => (await findAsk(O.p, 'Feed the cat')).state === 'approved');
+  await syncAll(...ALL, M.p, N.p);
+  const nCat = await waitFor(async () => (await tasksOf(N.p)).find((t) => t.id === r2.id));
+  assert(nCat && nCat.recur === 'daily' && nCat.clearedBefore === TODAY && nCat.category === null, 'C8 Nina gets it from today on: ' + JSON.stringify(nCat));
+  const mCat = await waitFor(async () => { await syncAll(N.p, M.p); const t = (await tasksOf(M.p)).find((x) => x.id === 'catM'); return t?.archived && t; }, 20000);
+  assert(mCat && mCat.archivedOn === TODAY && mCat.passedTo === nid, 'C9 Max’s copy retires from today: ' + JSON.stringify(mCat));
+  await go(N.p, '#today'); await go(M.p, '#today');
+  assert(/Feed the cat/.test(await text(N.p, '#view')) || /Feed the cat/.test(await text(N.p)), 'C10 on Nina’s Today');
+  assert(await waitFor(async () => has('OWNER gave you')(await card(N.p))), 'C11 Nina is told who approved: ' + await card(N.p));
+  assert(!/Feed the cat/.test((await text(M.p)).replace(await card(M.p), '')), 'C12 gone from Max’s Today');
+  assert(await waitFor(async () => has('OWNER approved it for Nina')(await card(M.p))), 'C13 Max is told: ' + await card(M.p));
+  const arch = await M.p.evaluate(async () => (await import('./js/archivedTasks.js')).archivedTasks().map((t) => t.title));
+  assert(arch.includes('Feed the cat'), 'C14 Max keeps it under Archived tasks');
+
+  // ===== D. Decline =====
+  const idD = await A(M.p, `return X.sendRequest({ to: a, task: { title: 'Wash the car', date: '${TOMORROW}', recur: { type: 'none' } } });`, nid);
+  await syncAll(M.p, N.p);
+  await go(N.p, '#today');
+  await waitFor(async () => (await askRow(N.p, idD).count()) === 1);
+  await askRow(N.p, idD).locator('button:text-is("Decline")').click();
+  await syncAll(N.p, M.p);
+  await go(M.p, '#today');
+  assert(await waitFor(async () => /Nina declined/.test(await card(M.p))), 'D1 Max is told it was declined: ' + await card(M.p));
+  await runAsks(N.p);
+  assert(!(await tasksOf(N.p)).some((t) => t.id === idD), 'D2 nothing was added');
+
+  // ===== E. An owner passes a member's task straight on =====
+  await addTask(N.p, { ...task('mowN', 'Mow the lawn'), date: TOMORROW });
+  await syncAll(N.p, O.p);
+  const nTask = (await tasksOf(N.p)).find((t) => t.id === 'mowN');
+  const idE = await A(O.p, `return X.sendRequest({ to: a.to, task: a.t, src: 'mowN', from: a.from });`, { to: mid, from: nid, t: { ...task('mowN', 'Mow the lawn'), date: nTask.date } });
+  assert((await findAsk(O.p, 'Mow the lawn')).state === 'approved', 'E1 an owner’s request needs no yes');
+  await syncAll(O.p, M.p, N.p, M.p, N.p);
+  assert(await waitFor(async () => (await tasksOf(M.p)).some((t) => t.id === idE && t.date === TOMORROW)), 'E2 Max has it');
+  const nMow = await waitFor(async () => { await syncAll(M.p, N.p); const t = (await tasksOf(N.p)).find((x) => x.id === 'mowN'); return t?.archived && t; }, 20000);
+  assert(nMow && nMow.archivedOn === TOMORROW, 'E3 Nina’s copy retires: ' + JSON.stringify(nMow));
+  await go(N.p, '#today');
+  assert(await waitFor(async () => has('OWNER passed your task to Max')(await card(N.p))), 'E4 Nina is told: ' + await card(N.p));
+
+  // ===== F. Forged rows; cancel =====
+  const fake = 'F'.repeat(22);
+  const fv = { to: mid, from: nid, src: 'mowN', start: TODAY, exp: TOMORROW, at: Date.now(), task: { title: 'Forged', date: TODAY, recur: { type: 'none' } } };
+  await A(M.p, `await HH.famWrite([{ space: 'done', k: 'ask/' + a.mid + '/' + a.fake, v: a.fv }, { space: 'done', k: 'ask/' + a.oid + '/' + a.fake2, v: { ...a.fv, from: a.mid, to: a.nid } }]);`, { mid, oid, nid, fake, fake2: 'G'.repeat(22), fv });
+  await syncAll(M.p, O.p, N.p);
+  const fAsks = (await asksOf(O.p)).map((x) => x.id);
+  assert(!fAsks.includes(fake), 'F1 a member cannot pass someone else’s task');
+  assert(!fAsks.includes('G'.repeat(22)), 'F1b a row planted under an owner’s key is ignored');
+  const idF = await A(M.p, `return X.sendRequest({ to: a, task: { title: 'Sweep up', date: '${TOMORROW}', recur: { type: 'none' } } });`, nid);
+  await A(M.p, `const x = F.model().asks.get(a); await HH.famWrite([{ space: 'done', k: 'ask/' + x.author + '/' + x.id + '/a/' + F.model().me, v: { a: 'approve', day: '${TODAY}', at: Date.now(), h: x.t } }]);`, idF);
+  await syncAll(M.p, N.p);
+  assert((await findAsk(N.p, 'Sweep up')).state === 'open', 'F2 a member’s approve is ignored');
+  await go(M.p, '#today');
+  await waitFor(async () => (await askRow(M.p, idF).count()) === 1);
+  await askRow(M.p, idF).locator('button:text-is("Cancel")').click();
+  await syncAll(M.p, N.p);
+  assert((await findAsk(N.p, 'Sweep up')).state === 'cancelled', 'F3 cancelled');
+  await go(N.p, '#today');
+  assert(await askRow(N.p, idF).count() === 0, 'F4 a cancelled request leaves the card');
+
+  // ===== H. An owner's answer beats a member's, even a later one =====
+  const idH = await A(M.p, `return X.sendRequest({ to: a, task: { title: 'Wash car', date: '${TOMORROW}', recur: { type: 'none' } } });`, nid);
+  await syncAll(M.p, N.p, O.p);
+  const answerRow = (p, a) => A(p, `const x = F.model().asks.get(a.id); await HH.famWrite([{ space: 'done', k: 'ask/' + x.author + '/' + x.id + '/a/' + F.model().me, v: { a: a.a, day: '${TODAY}', at: Date.now(), h: x.t } }]);`, { id: idH, a });
+  await answerRow(N.p, 'accept');
+  assert(await waitFor(async () => (await tasksOf(N.p)).some((t) => t.id === idH && !t.archived)), 'H1 Nina accepts and it goes on her list');
+  await answerRow(O.p, 'decline');
+  await syncAll(N.p, O.p, M.p); await syncAll(N.p, O.p, M.p);
+  const h2 = await findAsk(M.p, 'Wash car');
+  assert(h2 && h2.state === 'declined' && h2.by === oid, 'H2 the owner’s later decline wins: ' + JSON.stringify(h2));
+  await runAsks(N.p);
+  assert(await waitFor(async () => (await tasksOf(N.p)).find((t) => t.id === idH)?.archived === true), 'H3 Nina’s untouched copy is archived');
+
+  // ===== G. Habits, notices =====
+  await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
+  const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);
+  assert(!hm.some((x) => /Hand off/.test(x)), 'G1 habits cannot be handed off: ' + hm.join(','));
+  const shown = await swPush(N.p, { hh: { kr: 'hk:x', e: 0, id: 'q'.repeat(22), enc: 'AAAA', kind: 'ask', from: mid }, tag: 'ask:x' });
+  assert(shown.length === 1 && /task request/.test(shown[0].title), 'G2 an unreadable request notice still says what it is: ' + JSON.stringify(shown));
+
+  assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
+  await browser.close(); await mf.dispose();
+})().catch((e) => { console.log('FAIL: ' + (e.stack || e)); process.exit(1); });

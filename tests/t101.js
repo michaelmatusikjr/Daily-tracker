@@ -227,7 +227,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const recs = await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND private = 1').bind(oid).first();
   assert(recs.n >= 1, 'K6 the choices are account-private records (never readable by owners): ' + recs.n);
   const sv = await H(O.p, `return T.SCHEMA_VERSION;`);
-  assert(sv === 24, 'K7 schema 22');
+  assert(sv === 25, 'K7 schema 22');
   // The tab is remembered per device.
   await O.p.reload(); await O.p.waitForTimeout(1200);
   assert(await waitFor(async () => (await O.p.locator('.hh-switch button[aria-selected="true"]').innerText()) === 'Household'), 'L1 the last-used tab is remembered after a reload');

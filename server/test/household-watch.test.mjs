@@ -704,7 +704,8 @@ test('reminder cron: sent to the recipients only, text untouched, kind reminder,
   assert.ok(w.body.tags.includes(itemTag), 'a reminder listens for completions');
   const b0 = pushed.length;
   await cron(due - 60000);
-  assert.equal(pushed.length, b0, 'not before the time');
+  // Other tests' past-due notices can fall due in the same minute; only reminders count here.
+  assert.equal(pushed.slice(b0).filter((x) => x.payload?.hh?.kind === 'reminder').length, 0, 'not before the time');
   await cron(due + 20000);
   const m1 = pushesTo(f.M, b0), m2 = pushesTo(f.M2, b0);
   assert.equal(m1.length, 1); assert.equal(m2.length, 1);
@@ -763,6 +764,7 @@ test('thanks route: members may thank owners (and owners members), kinds, recipi
   assert.equal(pushesTo(f.M, b0).length, 0);
   assert.equal((await T(f.O, f.M, { kind: 'dofor' })).status, 200, 'an owner sends a "did it for you"');
   assert.equal((await T(f.M, f.M2, { kind: 'dofor' })).status, 200, 'a member to a member');
+  assert.equal((await T(f.M, f.M2, { kind: 'ask' })).status, 200, 'a task request, member to member');
   // Sealed under the household keyring (a member holds no other member's own keys): kr = the household keyring, its epoch
   const b1 = pushed.length;
   const hb = { keyring: f.hk, epoch: 0, id: id22(), enc: encOf() };

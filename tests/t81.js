@@ -38,7 +38,7 @@ await (async () => {
     const { ctx, p } = await open(browser, { data });
     const st = await stored(p);
     const by = Object.fromEntries(st.workouts.map((x) => [x.id, x.repsDone]));
-    assert(st.version === 24, 'C1 a schema 14 profile is upgraded to the current schema (20)');
+    assert(st.version === 25, 'C1 a schema 14 profile is upgraded to the current schema (20)');
     assert(by.f1 === 12 && by.f0 === 0 && by.ok === undefined && by.big === undefined && by.neg === undefined && by.str === undefined && by.frac === undefined, 'C2 repsDone is kept only as an integer below the planned reps: ' + JSON.stringify(by));
     assert(JSON.stringify(st.settings.exerciseOrder) === '["b","a","c"]', 'C3 exerciseOrder keeps unique ids in order: ' + JSON.stringify(st.settings.exerciseOrder));
     assert(st.settings.workoutRecords.distances.length === 3, 'C4 half marathon and marathon are dropped from the stored distances: ' + st.settings.workoutRecords.distances);
@@ -49,7 +49,7 @@ await (async () => {
       const base = { id: 'i', date: '2026-11-02', exerciseId: 'sq', lines: [{ weight: 100, sets: 3, reps: 5 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: 1 };
       return { keep: n({ ...base, repsDone: 7 }).repsDone, drop: n({ ...base, repsDone: 99 }).repsDone, old: n(base).repsDone, sv: S.SCHEMA_VERSION };
     });
-    assert(imp.keep === 7 && imp.drop === undefined && imp.old === undefined && imp.sv === 24, 'C6 sync/import validation accepts repsDone (and ignores a bad one): ' + JSON.stringify(imp));
+    assert(imp.keep === 7 && imp.drop === undefined && imp.old === undefined && imp.sv === 25, 'C6 sync/import validation accepts repsDone (and ignores a bad one): ' + JSON.stringify(imp));
     await ctx.close();
   }
 

@@ -1,0 +1,20 @@
+// Request rows.
+import * as S from '../sync.js';
+import { ASK_RE, ANS_RE, MADE_RE, normHead, normAnswer, normMade } from '../askRules.js';
+export { askPlanted, buildAsks, isAskKey } from '../askRules.js';
+
+/** { ok, v } like famNorm. The task is checked with the import normalizers, under the request's id. */
+export function askNorm(k, v, sv) {
+  if (v === null) return { ok: true, v: null };
+  let m;
+  if ((m = ASK_RE.exec(k))) {
+    const head = normHead(v);
+    if (!head || !v.task || typeof v.task !== 'object') return { ok: false };
+    const r = S.validateValue({ kind: 'task', id: m[2] }, { ...v.task, id: m[2] }, sv);
+    if (!r.ok || !r.v) return { ok: false };
+    return { ok: true, v: { ...head, task: r.v } };
+  }
+  if (ANS_RE.test(k)) { const a = normAnswer(v); return a ? { ok: true, v: a } : { ok: false }; }
+  if (MADE_RE.test(k)) { const a = normMade(v); return a ? { ok: true, v: a } : { ok: false }; }
+  return { ok: false };
+}

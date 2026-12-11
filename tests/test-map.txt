@@ -18,8 +18,8 @@ js/ctx.js: t3 t20 t34 t54 t65
 js/ui.js js/takeover.js js/picker.js js/motion.js: t1 t3 t10 t12 t14 t18 t25 t31 t34 t35 t37 t44 t58 t61 t62 t65 t67 t77
 js/parse.js: parse
 # Forms, menus, sheets
-js/forms.js js/habitIcon.js js/colorPick.js js/cropper.js js/counterPad.js: t3 t18 t26 t27 t33 t53 t54 t59 t61 t65 t69 t116
-js/itemMenu.js js/rowSwipe.js: t16 t51 t53
+js/forms.js js/habitIcon.js js/colorPick.js js/cropper.js js/counterPad.js: t3 t18 t26 t27 t33 t53 t54 t59 t61 t65 t69 t116 t118
+js/itemMenu.js js/rowSwipe.js: t16 t51 t53 t118
 js/taskView.js js/habitSheet.js js/attachments.js js/clearCompleted.js: t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59
 js/keyboard.js js/noZoom.js: t27 t54
 # Bible plans
@@ -31,7 +31,7 @@ js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/bar
 js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66 t51 t10 t16 t20 t21 t67
 js/views/stats.js js/statsLogic.js js/views/habitStats.js js/pulseLogic.js css/stats.css: t10 t14 t18 t20 t21 t31 t34 t51 t62 t66 t69 t77 t81 t87 t115
 # Views
-js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114 t117
+js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114 t117 t118
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115
 js/views/completed.js: t25 t44 t59
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
@@ -49,10 +49,10 @@ js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111 t115
 
 # Family items (#149 stage 3)
 js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115
-js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62
+js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62 t118
 
 # Household Watch, notifications, Nudge (#149 stage 4b)
-js/watch.js js/pushKey.js: t103 t101 t17 t17-sw t96 t97 t54 t105 t106
+js/watch.js js/pushKey.js: t103 t101 t17 t17-sw t96 t97 t54 t105 t106 t118
 
 # One profile per account (#151)
 js/combine.js: t100 t10 t39 t54 t62 t67 t92 t97 nullcheck
@@ -67,3 +67,4 @@ js/upcomingReminders.js: t112
 # 2.1 (#172 item 17): the sync gate holds every edit action while updating
 js/freshGate.js js/gateTimes.js: t114 t3 t54 t99 t101 t41 t40
 js/myReminders.js: t116 t109
+js/asks.js js/askRules.js css/asks.css: t118 unit

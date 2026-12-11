@@ -53,7 +53,14 @@ Not started; low priority while the user is the only person in the household. Sh
 Plan agreed with the user: docs split and size check (done, no release); 2.4.2 splits `js/sync.js` into `js/sync/`, trims its comments and keeps the last 10 release notes; next release splits `js/household.js` and `js/store.js` and trims comments repo-wide; then a read-only D1 check, and the one-time migrations (`js/sync/combineMarkers.js`, `combineSync.js`, `securityUpdate.js`, profile merge) go only with the user's yes. Browser suites must pass before each release ships (user, 2026-12-11). Sync files keep their data-safety comments above the 10% rule, capped at today's share (user, 2026-12-11).
 Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / account splits, repo-wide comment trim to 8.8%, logic rules in `docs/logic-rules.md`) done; D1 check passed; 2.4.4 removed the app side of the one-time migrations (Security update, dormant profile merge; QA reviewed); 2.4.5 removed the server side (`/api/account/kdf/*`, the 403 sync pause), deployed 2026-12-11 through the Deploy server workflow (`.github/workflows/deploy-server.yml`; D1 Time Travel bookmark first, cron check after). Left: the before/after recap; moving logic tests to Node is ongoing.
 
+### 182. Household requests, part 2 (user, 2026-12-11)
+- Temporary hand-offs of a repeating task ("just this one" or "for a while", then it comes back), with a dimmed "<name>'s covering" line on the giver's Today and a notice when it ends. Up for grabs: offer a task to anyone. "I'm away": asks how long, then who takes each task. Day swaps on a rotation ("I'll take today if you take tomorrow"), accepted or owner-approved, then turns go back to normal. Mick (Dec 11): an owner's answer beats a member's; between owners the later wins (done in 2.6.0).
+
 ## Done
+
+### 181. Household: ask someone to do a task, hand a task off – Done 2.6.0 (2026-12-11; tests t118, unit askRules) (user, 2026-12-11)
+- Members pick "Who does it" in a new task, or Hand off… one of their tasks; the person accepts or an owner approves (owners' own requests go straight on). Declined or unanswered requests end and the asker is told; unanswered ones end on the task's day, or after 3 days for a repeating task.
+- Today shows a Requests card. Title, time, notes, reminder and repeat travel; photos and category stay. Habits can't be passed. docs/sync/households-asks.md.
 
 ### 180. Today: Anytime above the Schedule; week strip swipes by week – Done 2.5.0 (2026-12-11; tests t117, t59, t108) (user, 2026-12-11)
 - The whole Anytime list (untimed tasks and habits for the day) moved above the Schedule, below Missed and completed.

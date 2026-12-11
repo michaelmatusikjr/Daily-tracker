@@ -16,6 +16,7 @@ import { openWorkoutForm } from './workoutForm.js';
 import { habitTitle } from './habitIcon.js';
 import { exerciseById } from './workouts.js';
 import { openExerciseEditor, confirmDeleteExercise } from './views/workouts.js';
+import { canHandOff, openHandOff } from './asks.js';
 
 /**
  * Show a menu. items: [{ label, icon, run, danger }] (falsy entries are skipped; danger items go last).
@@ -97,6 +98,7 @@ export function taskMenu(id, k) {
         ? { label: 'Unmark missed', icon: 'undo', run: () => setMissed('task', id, k, false) }
         : { label: 'Mark as missed', icon: 'skip', run: () => setMissed('task', id, k, true) }) : null,
       { label: 'Duplicate', icon: 'copy', run: () => duplicateTask(id) },
+      canHandOff(t) ? { label: 'Hand off…', icon: 'user', run: () => openHandOff(id) } : null,
       { label: rec ? 'Delete…' : 'Delete', icon: 'trash', danger: true, run: () => deleteTask(id, k) },
     ],
   };

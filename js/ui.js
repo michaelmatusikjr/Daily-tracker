@@ -251,7 +251,7 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
     root.classList.remove('open');
     const idx = openSheets.indexOf(api);
     if (idx >= 0) openSheets.splice(idx, 1);
-    if (!openSheets.length) document.body.classList.remove('sheet-open');
+    if (!openSheets.length) { document.body.classList.remove('sheet-open'); document.dispatchEvent(new Event('sheets-closed')); }
     setTimeout(() => root.remove(), reducedMotion() ? 0 : 280);
     if (prevFocus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
     onClose?.(result);
