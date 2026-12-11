@@ -1,21 +1,6 @@
-// Accounts and sync, phase 2: task photos (SYNC.md › Phase 2: photos).
-// Each photo a synced profile's task refers to is stored in the account as one end-to-end encrypted
-// file: fid = HMAC(macKey, "f:<pid>/<photo id>"), ciphertext = AES-GCM(encKey, payload, aad = fid).
-// A background "pass" (after each successful record sync, never blocking it) uploads photos whose
-// task record is in the account, downloads the ones this device doesn't have, and – rarely, under
-// strict conditions – deletes files no record refers to any more.
-//
-// Data safety rules this file keeps:
-//  - The work list is derived from the data each time (which photos are referenced, which are on this
-//    device, which the server has), so it survives reloads, offline and crashes; the only stored
-//    state (IndexedDB dailyTracker-sync › shadow › "files:<accountId>") is a cache plus retry times,
-//    scoped to the account and cleared with the live shadows at sign-out / account switch.
-//  - Nothing is deleted from the account because a local copy is missing. A file is deleted only when
-//    no profile on this device refers to it, this device knows every record of the account and has
-//    nothing left to upload (sync.gcReady), and that has been so for GC delay (7 days) – so Undo and
-//    devices that were offline can't lose a photo. If in doubt, keep.
-//  - Downloads only add files; a photo that can't be stored (device full) stops the downloads and is
-//    tried again later. Everything the server returns is checked and decrypted with the fid as AAD.
+// Task photos as end-to-end encrypted files in the account (docs/sync/photos.md). fid = HMAC(macKey, "f:<pid>/<photo id>").
+// Data safety: the work list is derived from the data each pass (survives reloads, offline, crashes). Nothing is deleted
+// because a local copy is missing: only an unreferenced fid this client derived, after 7 days, when gcReady. If in doubt, keep.
 import * as S from './sync.js';
 import * as C from './syncCrypto.js';
 import { getFile, putFile, fileIds } from './attachments.js';
@@ -24,22 +9,17 @@ import { combineGate } from './combine.js';
 
 const OK_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const FID_RE = /^[A-Za-z0-9_-]{43}$/;
-const FILE_MAX_CHARS = 16 * 1024 * 1024; // the server's limit per file
+const FILE_MAX_CHARS = 16 * 1024 * 1024;
 const CHECK_BATCH = 1000, DELETE_BATCH = 200;
 const BACKOFF = [30000, 120000, 600000, 3600000, 6 * 3600000];
-const ACCOUNT_FULL_RETRY = 3600000;     // account storage full: try uploading again after this
+const ACCOUNT_FULL_RETRY = 3600000;
 const LARGE_RETRY = 7 * 86400000;
-const RECHECK = 86400000;              // ask the server again whether it still has a photo this device has
-// gcDelay: how long a file must have been unreferenced before it's deleted; gcEvery: how often the
-// clean-up runs; fullRetry: device storage full – try downloading again after this.
+const RECHECK = 86400000;
 let timing = { gcDelay: 7 * 86400000, gcEvery: 3600000, fullRetry: 15 * 60000 };
-/** Tests: shorten the clean-up delay / interval / device-full retry. */
 export function setFileTiming(t = {}) { timing = { ...timing, ...t }; }
 
 // ---------- per-account state ----------
-// { have: {fid: 1} (the server has it), chk: {fid: [checkedAt, record hash]} (when `have` was last confirmed),
-//   seen: {fid: 1} (fids this client derived from a photo reference: the only ones clean-up may delete), tries: {fid: [n, nextAt, why]} (why: 'gone' | 'bad' | 'net' |
-//   'full' (account storage full) | 'large'), unref: {fid: since} (seen unreferenced), gcAt, deviceFull: at }
+// `seen`: fids this client derived from a photo reference, the only ones clean-up may delete.
 const stateKey = (aid) => 'files:' + aid;
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 async function loadState(aid) {
@@ -50,26 +30,19 @@ async function loadState(aid) {
 const saveState = (aid, st) => C.idb('shadow', 'readwrite', (s) => s.put(st, stateKey(aid))).catch(() => {});
 
 // ---------- status for the UI ----------
-let mem = null; // { accountId, status: Map "pid/id" → 'downloading' | 'elsewhere' | 'full', up, large, full, deviceFull }
+let mem = null;
 const listeners = new Set();
-/** Called when photos arrive or their status changes. Returns an unsubscribe function. */
 export function onPhotosChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() {
   listeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
   S.notifySyncChange();
 }
 
-/**
- * For a photo of profile pid that isn't on this device: 'downloading' (it is in the account and on
- * its way), 'full' (not enough space on this device), or 'elsewhere' (it can't be downloaded now:
- * not synced, offline, not in the account (yet), or deleted).
- */
 export function photoStatus(pid, id) {
   if (!S.isSignedIn() || !S.isSynced(pid) || navigator.onLine === false) return 'elsewhere';
   const m = mem && mem.accountId === S.syncState().accountId ? mem.status.get(`${pid}/${id}`) : null;
   return m || 'downloading';
 }
-/** Plain words for photos that can't sync (null when all is well), for Settings › Account. */
 export function photoNote() {
   if (!mem || mem.accountId !== S.syncState().accountId) return null;
   const n = (k, one, many) => `${k.toLocaleString()} photo${k === 1 ? one : many}`;
@@ -83,7 +56,7 @@ export function photoNote() {
 // ---------- the pass ----------
 class Stop extends Error {}
 let chain = Promise.resolve(), queued = null, timer = null, stopped = false, ctl = null;
-let fidCache = new WeakMap(); // keys → Map "<pid>/<id>" → fid
+let fidCache = new WeakMap();
 async function fidOf(keys, pid, id) {
   let m = fidCache.get(keys);
   if (!m) { m = new Map(); fidCache.set(keys, m); }
@@ -92,19 +65,15 @@ async function fidOf(keys, pid, id) {
   if (!f) { f = await C.fileIdOf(keys.macKey, pid, id); m.set(k, f); }
   return f;
 }
-// Epochs (SYNC.md › Households › Re-encryption): a photo's file is under the fid of the epoch it was uploaded in and is never
-// re-encrypted. A photo is looked for under each epoch this device holds (newest first); new uploads use the current one.
-// An account that never had a rotation has only epoch 0 (its own keys): exactly one candidate, as before.
+// A photo's file stays under the epoch it was uploaded in; look under each epoch held, newest first.
 const epochList = (fc) => (Array.isArray(fc.epochs) && fc.epochs.length ? fc.epochs : [{ e: 0, keys: fc.keys }]);
-// #151: a combined profile's photos keep their ids, but their files are bound to the pid they were uploaded under: a photo of
-// target T is also looked for under every profile retired into T (`f:P/x`), T's own fid first. Nothing is copied or re-uploaded.
+// #151: a combined profile's photos are also looked for under each profile retired into it; nothing is re-uploaded.
 async function candidatesOf(fc, pid, id) {
   const out = [];
   const pids = [pid, ...retiredInto(pid)];
   for (const p of pids) for (const x of epochList(fc)) out.push({ e: x.e, keys: x.keys, fid: await fidOf(x.keys, p, id) });
   return out;
 }
-/** r.fid / r.e / r.ek: the candidate the account has (newest epoch first), else the newest one (for an upload). */
 function pickFid(r, st) {
   const c = r.cands.find((x) => st.have[x.fid]) || r.cands[0];
   r.fid = c.fid; r.e = c.e; r.ek = c.keys;
@@ -115,20 +84,15 @@ function fail(st, fid, why, now, wait = null) {
   st.tries[fid] = [n, now + (wait ?? BACKOFF[Math.min(n - 1, BACKOFF.length - 1)]), why];
 }
 
-/** Ask for a pass soon (after record syncs, coming online, …). */
 export function scheduleFilePass(delay = 0) {
   if (stopped) return;
   clearTimeout(timer);
   timer = setTimeout(() => { runFilePass().catch(() => {}); }, delay);
 }
-/**
- * Run a pass (one at a time; a call while one is waiting joins it). opts.uploadOnly: only upload
- * (before "Remove from this device"); opts.gc: run the account clean-up now (if it's safe).
- */
 export function runFilePass(opts = {}) {
   if (stopped) return Promise.resolve(false);
   const special = !!(opts.gc || opts.uploadOnly);
-  if (queued && !special && !queued.special) return queued; // a plain pass that hasn't started covers this
+  if (queued && !special && !queued.special) return queued;
   const p = chain.then(() => {
     if (queued === p) queued = null;
     return withFileLock(() => pass(opts));
@@ -141,7 +105,6 @@ function withFileLock(fn) {
   if (navigator.locks?.request) return navigator.locks.request('dailyTracker-files', fn);
   return fn(); // without locks two tabs may both transfer a photo: harmless (uploads are idempotent)
 }
-/** Stop transfers (sign-out / account switch) and wait for a running pass to end. */
 export async function stopFiles() {
   stopped = true;
   clearTimeout(timer);
@@ -150,12 +113,11 @@ export async function stopFiles() {
   mem = null;
   emit();
 }
-/** Signed in again: transfers may run. */
 export function resumeFiles() { stopped = false; }
 
 async function pass(opts) {
   if (stopped) return false;
-  if (combineGate()) { scheduleFilePass(5000); return false; } // #151: profiles are being combined: wait
+  if (combineGate()) { scheduleFilePass(5000); return false; }
   const fc = await S.fileContext();
   if (!fc) return false;
   const my = new AbortController();
@@ -168,7 +130,7 @@ async function pass(opts) {
     const refs = await S.photoRefs();
     alive();
     let local;
-    try { local = await fileIds(); } catch { return false; } // photo storage unavailable here
+    try { local = await fileIds(); } catch { return false; }
     alive();
     for (const r of refs) { r.cands = await candidatesOf(fc, r.pid, r.id); pickFid(r, st); }
     alive();
@@ -176,17 +138,11 @@ async function pass(opts) {
     let offline = false;
     const stopOn = (e) => { if (e instanceof Stop) throw e; if (e?.status === 401) throw new Stop(); };
 
-    // 1. Which referenced files does the server have? (Only those not known yet; missing ones again
-    // once their retry time has come.)
-    // A photo this device has is asked about only when its task record is in the account (otherwise it
-    // can't be uploaded yet and the answer is useless), and again at least daily, whenever that record
-    // changed, and always before "Remove from this device" – the server may have lost the file, and
-    // this device is then the one to upload it again.
-    // Referenced again: its "unreferenced since" clock stops (a later delete starts a fresh 7 days).
+    // 1. Which referenced files does the server have? Asked again daily, when the record changed, and before "Remove from this device":
+    // the server may have lost a file, and this device is then the one to upload it again.
     for (const r of refs) for (const c of r.cands) { st.seen[c.fid] = 1; delete st.unref[c.fid]; }
     const stale = (r) => { const c = st.chk[r.fid]; return opts.uploadOnly || !c || now - c[0] >= RECHECK || c[1] !== r.rec; };
     const recOf = new Map(refs.flatMap((r) => r.cands.map((c) => [c.fid, r.rec])));
-    // Not known to be in the account: every candidate is asked about (one per epoch this device holds).
     const asking = refs.filter((r) => local.has(r.id)
       ? r.uploaded && (!st.have[r.fid] || stale(r))
       : !st.have[r.fid] && due(st, r.fid, now));
@@ -207,15 +163,13 @@ async function pass(opts) {
     }
     if (answered.size) {
       for (const r of refs) pickFid(r, st);
-      // Missing from the account (under every epoch asked) and from this device: look again later (another device may upload it).
       for (const r of asking) if (r.cands.every((c) => answered.has(c.fid)) && !st.have[r.fid] && !local.has(r.id) && due(st, r.fid, now)) fail(st, r.fid, 'gone', now);
     }
 
-    // 2. Uploads: photos on this device whose task record is in the account, the server lacking them.
+    // 2. Uploads
     let accountFull = false;
     for (const r of refs) {
       if (offline || accountFull) break;
-      // Before "Remove from this device" (uploadOnly) a network failure is tried again right away.
       if (!r.uploaded || !local.has(r.id) || st.have[r.fid]) continue;
       if (!due(st, r.fid, Date.now()) && !(opts.uploadOnly && st.tries[r.fid]?.[2] === 'net')) continue;
       try {
@@ -225,8 +179,7 @@ async function pass(opts) {
         stopOn(e);
         now = Date.now();
         if (e?.code === 'nofile') continue;
-        if (e?.code === 'nokeys') { fail(st, r.fid, 'net', now); continue; } // the current epoch's keys haven't arrived yet
-        // Uploads paused until the Security update / Choose a password is done: try again later, downloads go on.
+        if (e?.code === 'nokeys') { fail(st, r.fid, 'net', now); continue; }
         if (e?.status === 403 && (e.code === 'SECURITY_UPDATE_REQUIRED' || e.code === 'PASSWORD_REQUIRED')) break;
         if (e?.code === 'large') { fail(st, r.fid, 'large', now, LARGE_RETRY); continue; }
         if (e?.status === 413) { fail(st, r.fid, 'full', now, ACCOUNT_FULL_RETRY); accountFull = true; continue; }
@@ -237,7 +190,7 @@ async function pass(opts) {
       alive();
     }
 
-    // 3. Downloads: referenced photos this device doesn't have and the server does.
+    // 3. Downloads (only add files)
     if (!opts.uploadOnly) {
       now = Date.now();
       const fullNow = st.deviceFull && now - st.deviceFull < timing.fullRetry;
@@ -261,23 +214,22 @@ async function pass(opts) {
       }
     }
 
-    // 4. Clean-up in the account (rarely, and only when it's safe).
+    // 4. Clean-up (only when safe)
     if (!opts.uploadOnly && !offline && (opts.gc || Date.now() - st.gcAt >= timing.gcEvery)) await collect(fc, st, call, alive);
 
     alive();
     await saveState(fc.accountId, st);
     alive();
     setMem(fc, st, refs, local, offline);
-    // Try again when the earliest retry is due (or the device has room again).
     now = Date.now();
     let next = Infinity;
     for (const r of refs) {
-      if (local.has(r.id) && (st.have[r.fid] || !r.uploaded)) continue; // not uploaded: the next record sync starts a pass
+      if (local.has(r.id) && (st.have[r.fid] || !r.uploaded)) continue;
       const t = st.tries[r.fid]?.[1];
       next = Math.min(next, t && t > now ? t : now + 30000);
     }
     if (st.deviceFull) next = Math.min(next, st.deviceFull + timing.fullRetry);
-    if (refs.some((r) => local.has(r.id) && r.uploaded)) next = Math.min(next, now + 3600000); // daily re-check of `have`
+    if (refs.some((r) => local.has(r.id) && r.uploaded)) next = Math.min(next, now + 3600000);
     if (offline) next = Math.min(next, now + 60000);
     if (next < Infinity) scheduleFilePass(Math.min(Math.max(next - now, 5000), 3600000));
     return !offline;
@@ -298,7 +250,7 @@ function setMem(fc, st, refs, local, offline) {
       continue;
     }
     const k = `${r.pid}/${r.id}`;
-    if (!st.have[r.fid]) status.set(k, 'elsewhere'); // not in the account (yet), deleted, or the server can't be reached
+    if (!st.have[r.fid]) status.set(k, 'elsewhere');
     else if (fullNow) { status.set(k, 'full'); deviceFull++; }
     else status.set(k, offline || why === 'bad' ? 'elsewhere' : 'downloading');
   }
@@ -308,7 +260,6 @@ function setMem(fc, st, refs, local, offline) {
 
 // ---------- one photo up / down ----------
 const codeErr = (code) => Object.assign(new Error(code), { code });
-/** payload = uint32 header length || header JSON || image || thumbnail. */
 async function payloadOf(rec) {
   const blob = rec.blob, thumb = rec.thumbBlob || null;
   const type = OK_TYPES.includes(rec.type) ? rec.type : OK_TYPES.includes(blob.type) ? blob.type : 'image/jpeg';
@@ -345,7 +296,6 @@ async function uploadOne(r, fc, call, alive) {
   if (!rec?.blob) throw codeErr('nofile');
   const bytes = await payloadOf(rec);
   if (Math.ceil((bytes.length + 28) / 3) * 4 > FILE_MAX_CHARS) throw codeErr('large');
-  // Uploads go under the account keyring's current epoch only (its fid and keys); without them yet: tried again later.
   if (r.e !== (fc.cur || 0) || r.ek.ro) throw codeErr('nokeys');
   const ct = await C.encryptFile(r.ek.encKey, r.fid, bytes);
   const text = C.b64u(ct);
@@ -363,7 +313,6 @@ async function uploadOne(r, fc, call, alive) {
   await call('POST', `/api/files/upload/${start.upload}/commit`, {});
 }
 
-/** Returns true when a file was stored. */
 async function downloadOne(r, fc, call, alive) {
   const bad = () => codeErr('bad');
   const first = await call('GET', `/api/files/${r.fid}/0`);
@@ -386,7 +335,7 @@ async function downloadOne(r, fc, call, alive) {
   const p = parsePayload(pt);
   if (!p) throw bad();
   alive();
-  if (await getFile(r.id).catch(() => null)) return false; // arrived meanwhile (another tab, an import)
+  if (await getFile(r.id).catch(() => null)) return false;
   try {
     await putFile({ id: r.id, profileId: r.pid, taskId: r.taskId, blob: p.blob, thumbBlob: p.thumbBlob, type: p.type, w: p.w, h: p.h, size: p.blob.size, createdAt: Date.now() });
   } catch (e) {
@@ -397,7 +346,7 @@ async function downloadOne(r, fc, call, alive) {
 }
 
 // ---------- clean-up in the account ----------
-/** fids every profile on this device refers to (synced or not), or null when one can't be read. */
+/** null when a profile can't be read (then nothing is deleted). */
 async function referencedHere(fc) {
   const out = new Set();
   for (const p of getProfiles()) {
@@ -426,22 +375,21 @@ async function collect(fc, st, call, alive) {
   if (!refs || !(await S.gcReady())) return;
   alive();
   const now = Date.now();
-  // A long gap since the last clean-up: we can't know what happened in between, so every clock restarts.
+  // A long gap since the last clean-up: every clock restarts.
   if (st.gcAt && now - st.gcAt > Math.max(timing.gcDelay, 86400000)) st.unref = {};
   for (const fid of Object.keys(st.unref)) if (!server.has(fid) || refs.has(fid)) delete st.unref[fid];
   for (const fid of Object.keys(st.have)) if (!server.has(fid)) { delete st.have[fid]; delete st.chk[fid]; }
   for (const fid of Object.keys(st.seen)) if (!server.has(fid) && !refs.has(fid)) delete st.seen[fid];
   const doomed = [];
   for (const fid of server.keys()) {
-    // Only files this client derived itself from a photo reference are ever deleted: anything else
-    // (a file kind a newer app added) is not ours to judge.
+    // Only fids this client derived itself; anything else is not ours to judge.
     if (refs.has(fid) || !st.seen[fid]) continue;
     if (!st.unref[fid]) st.unref[fid] = now;
     else if (now - st.unref[fid] >= timing.gcDelay) doomed.push(fid);
   }
   st.gcAt = now;
   if (!doomed.length) return;
-  // Last look right before deleting: an edit, Undo or pull may have landed during the awaits above.
+  // Last look right before deleting: an edit, Undo or pull may have landed meanwhile.
   const again = await referencedHere(fc);
   alive();
   if (!again || !(await S.gcReady())) return;
@@ -455,7 +403,6 @@ async function collect(fc, st, call, alive) {
 }
 
 // ---------- before "Remove from this device" ----------
-/** Attachment ids of the synced profiles' tasks whose photo is on this device (a local read: signOut's final re-check). */
 export async function localPhotoIds() {
   const refs = await S.photoRefs().catch(() => []);
   if (!refs.length) return [];
@@ -464,14 +411,10 @@ export async function localPhotoIds() {
   return [...new Set(refs.filter((r) => local.has(r.id)).map((r) => r.id))];
 }
 
-/**
- * Photos of the synced profiles' tasks that are on this device but not confirmed in the account:
- * { pending, tooLarge, full }. Asks the server each time; when it can't, every one counts as pending.
- */
+/** When the server can't be asked, every photo counts as pending. */
 export async function unsyncedPhotos() {
-  // `ids`: the photos (attachment ids) that are not in the account; `seen`: every referenced photo that is on this device.
   const out = { pending: 0, tooLarge: 0, full: 0, ids: [], seen: [] };
-  const fc = await S.fileContext({ check: true }); // also while signOut({ remove }) re-checks under its lock
+  const fc = await S.fileContext({ check: true });
   const refs = await S.photoRefs().catch(() => []);
   if (!refs.length) return out;
   let local;
@@ -491,7 +434,6 @@ export async function unsyncedPhotos() {
       for (const f of Array.isArray(res.have) ? res.have : []) have.add(f);
     }
   } catch { out.pending = out.seen.length; out.ids = out.seen.slice(); return out; }
-  // A photo is in the account when any epoch's file of it is.
   for (const r of mine) if (r.cands.some((c) => have.has(c.fid))) have.add(r.fid);
   for (const f of [...new Set(mine.map((r) => r.fid))]) {
     if (have.has(f)) continue;
