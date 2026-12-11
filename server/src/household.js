@@ -1,14 +1,7 @@
-// Households (SYNC.md › Households, backlog #149; server 1.9.0). The server only relays public keys, wrapped epoch
-// secrets (grants) and ciphertext; it enforces who may read and write which space, the keyring epochs, and the
-// membership rules (one household per account, ≥ 1 owner, rotations that come with a membership change).
-//
-// Keyrings: `<accountId>` (an account's records), `hk:<householdId>` (household key: items + done spaces),
-// `ok:<householdId>` (owner key: owners space). Entitled to a keyring: the account itself + its household's owners;
-// every household account; the owners.
-//
-// Every membership change runs as ONE D1 batch whose first statement is guarded (state, role and last-owner checks in
-// SQL); when the guard doesn't apply, `abortUnless` makes the batch fail, so nothing of it is written (D1 batches are
-// transactions), and the request is diagnosed again for a precise 409.
+// Households (docs/sync/households-server.md, household-api.md). The server only relays public keys, wrapped epoch
+// secrets (grants) and ciphertext; it enforces who may read and write which space, the keyring epochs and the membership
+// rules. Every membership change is ONE D1 batch whose first statement is guarded in SQL; when the guard doesn't apply,
+// `abortUnless` fails the batch, so nothing of it is written, and the request is diagnosed again for a precise 409.
 import { b64urlDecode, b64urlEncode } from './b64.js';
 import { HttpError, json, readObject, rateLimit, randomId, timingSafeEqual } from './util.js';
 import { authSession, requireKeyAuth, strongConfirm, b64Exact } from './account.js';
@@ -119,7 +112,6 @@ export const CUR = (K) => `(CASE
   ELSE (SELECT epoch FROM accounts WHERE id = ${K}) END)`;
 /** W holds (K, E): a grant to W, or its own keyring's epoch 0 (derived from its dataKey). */
 export const HOLDS = (K, E, W) => `(EXISTS (SELECT 1 FROM key_grants hg WHERE hg.keyring = ${K} AND hg.epoch = ${E} AND hg.grantee = ${W}) OR (${K} = ${W} AND ${E} = 0))`;
-/** A grant made at an invite's acceptance (the person's keyring → the inviter), kept until the invite is settled. */
 const PENDING = (G) => `EXISTS (SELECT 1 FROM household_invites pi WHERE pi.state = 'accepted' AND pi.account_id = ${G}.keyring AND pi.created_by = ${G}.grantee)`;
 /** Delete grants (of the keyrings in json ?1, or of every keyring when ?1 is NULL) whose grantee is no longer entitled. */
 const pruneGrants = (env, keyrings = null) => env.DB.prepare(
@@ -131,10 +123,7 @@ const abortUnless = (env) => env.DB.prepare("INSERT INTO meta (key, value) SELEC
 /** Makes the whole batch fail when `cond` (SQL over ?1..) holds. */
 const abortIf = (env, cond, ...args) => env.DB.prepare(`INSERT INTO meta (key, value) SELECT 'hh-abort', NULL WHERE ${cond}`).bind(...args);
 const sessionLive = (env, tokenHash) => abortIf(env, 'NOT EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1)', tokenHash);
-/**
- * SQL (order-independent): household H's members are exactly the JSON list J of "account_id:role" (from memberSet):
- * the same number of rows, and each listed one present (account_id is unique, so the list has no repeats).
- */
+/** SQL (order-independent): household H's members are exactly the JSON list J of "account_id:role". */
 const SAME_MEMBERS = (H, J) => `((SELECT COUNT(*) FROM household_members WHERE household_id = ${H}) = json_array_length(${J})
   AND NOT EXISTS (SELECT 1 FROM json_each(${J}) sj WHERE NOT EXISTS (SELECT 1 FROM household_members sm
     WHERE sm.household_id = ${H} AND sm.account_id || ':' || sm.role = sj.value)))`;
@@ -143,7 +132,6 @@ const memberSet = (members) => JSON.stringify(members.map((m) => `${m.account_id
 /** Makes the batch fail unless household hid's members are exactly `members` (same accounts, same roles). */
 export const sameMembers = (env, hid, members) => abortIf(env, `NOT ${SAME_MEMBERS('?1', '?2')}`, hid, memberSet(members));
 const isAbort = (e) => /NOT NULL constraint failed: meta\.value/i.test(String(e?.message || e));
-/** Run a guarded batch; on an abort, `diagnose()` throws the precise error (or a generic 409). */
 async function guarded(env, stmts, diagnose) {
   try { return await env.DB.batch(stmts); } catch (e) {
     if (!isAbort(e)) throw e;
@@ -165,7 +153,6 @@ async function membersOf(env, hid) {
   ).bind(hid).all()).results;
 }
 const householdRow = (env, hid) => env.DB.prepare('SELECT * FROM households WHERE id = ?1').bind(hid).first();
-/** Who is entitled to keyring `k` given the household's members (rows with account_id, role). */
 function entitledSet(k, members) {
   const owners = members.filter((m) => m.role === 'owner').map((m) => m.account_id);
   if (k.kind === 'hk') return members.map((m) => m.account_id);
@@ -193,7 +180,6 @@ async function oldRowsOf(env, spaces, epoch) {
   const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id IN (SELECT value FROM json_each(?1)) AND epoch < ?2 AND private = 0').bind(JSON.stringify(spaces), epoch).first();
   return r?.n || 0;
 }
-/** Epochs of keyring k still in use: the current one, every epoch with a grant, and every epoch with rows or files. */
 async function retainedEpochs(env, k, cur, hh) {
   const spaces = JSON.stringify(spacesOfKeyring(k, hh));
   const [g, r, f] = await env.DB.batch([
@@ -208,9 +194,8 @@ async function retainedEpochs(env, k, cur, hh) {
 
 // ---------- space access (used by sync.js and files.js) ----------
 /**
- * Resolve `?space=` for the signed-in account. Returns { id, kind: 'own' | 'acct' | 'items' | 'done' | 'owners',
- * table, keyring, epoch, rotateDue, target (account row for account spaces), hid, canWrite, limits, writer, member }
- * or throws 403 NOT_IN_HOUSEHOLD (the same for unknown spaces). `files`: account spaces only.
+ * Resolve `?space=` for the signed-in account, or throw 403 NOT_IN_HOUSEHOLD (the same for unknown spaces).
+ * `files`: account spaces only.
  */
 export async function resolveSpace(env, account, space, { files = false, needMember = false } = {}) {
   const own = space === null || space === undefined || space === '' || space === account.id;
@@ -259,7 +244,6 @@ export function epochSql(kind, S, E) {
   const ring = kind === 'owners' ? 'ok' : 'hk';
   return `EXISTS (SELECT 1 FROM hh_spaces xq JOIN households xh ON xh.id = xq.household_id WHERE xq.id = ${S} AND xh.${ring}_epoch = ${E} AND xh.${ring}_rotate_due IS NULL)`;
 }
-/** A write's epoch against the space's keyring: 409 EPOCH / ROTATE_PENDING / UPDATE_APP (no epoch sent). */
 export function checkWriteEpoch(sp, epoch) {
   if (epoch === undefined) {
     // An app before 1.37 (no epoch): only its own account, never in a household, at epoch 0.
@@ -333,7 +317,6 @@ async function householdView(env, account, now) {
 }
 
 // ---------- statements shared by membership changes ----------
-/** Statements of a rotation to `fromEpoch + 1` granted to exactly `entitled` (checked here; guarded in SQL). */
 function rotationStatements(env, k, rot, entitled, caller, now) {
   const want = new Set(entitled), got = new Set(rot.grants.map((g) => g.grantee));
   const missingG = [...want].filter((a) => !got.has(a)), extra = [...got].filter((a) => !want.has(a));
@@ -359,9 +342,8 @@ function dueStatements(env, accounts, rings = [], hid = null) {
   return out;
 }
 /**
- * Apply the `rotations` a membership change needs: exactly the `required` keyrings (400 ROTATION_REQUIRED when one is
- * missing), each against its current epoch (409 EPOCH) and the entitled set after the change. `after` = the members
- * after the change.
+ * Apply the `rotations` a membership change needs: exactly the `required` keyrings (400 ROTATION_REQUIRED), each against
+ * its current epoch (409 EPOCH) and the entitled set after the change.
  */
 async function requiredRotations(env, rotations, required, after, caller, now) {
   const req = new Set(required.map((k) => k.kr));
@@ -382,7 +364,6 @@ async function requiredRotations(env, rotations, required, after, caller, now) {
   }
   return stmts;
 }
-/** Everything of household hid, deleted; account keyrings someone else could read are marked rotate_due. */
 function deleteHouseholdStatements(env, hh, members) {
   const owners = members.filter((m) => m.role === 'owner');
   // An account's keyring was readable by someone else when it has an owner other than itself.
@@ -406,10 +387,8 @@ function deleteHouseholdStatements(env, hh, members) {
 }
 
 /**
- * Statements an account delete needs (own delete or the server owner's friend delete): its key pair, grants to and
- * from its keyring, its membership (keyrings it held marked rotate_due, as for leaving), its open invites and the
- * invites it accepted. A last owner with others in the household → 409 LAST_OWNER, unless `deleteHousehold` (the
- * friend delete), which deletes the household too. Also returns `guard`: statements to put FIRST in the batch.
+ * Statements an account delete needs. A last owner with others in the household → 409 LAST_OWNER, unless
+ * `deleteHousehold` (the friend delete). Also returns `guard`: statements to put FIRST in the batch.
  */
 export async function accountDeleteStatements(env, aid, { deleteHousehold = false } = {}) {
   const m = await membershipOf(env, aid);
@@ -445,7 +424,6 @@ export async function accountDeleteStatements(env, aid, { deleteHousehold = fals
   };
 }
 
-/** Run an account delete's batch with its household part (guard first). A household that changed meanwhile → 409. */
 export async function runAccountDelete(env, aid, base, opts = {}) {
   const h = await accountDeleteStatements(env, aid, opts);
   try { await env.DB.batch([...h.guard, ...h.stmts, ...base]); } catch (e) {
@@ -866,7 +844,7 @@ export async function householdRoute(request, env, now, path, ip) {
   return null;
 }
 
-/** An invite usable by its link holder (open, unexpired, the token matches), or one 403 INVITE_INVALID for every bad case. */
+/** One 403 INVITE_INVALID for every bad case. */
 async function validInvite(env, id, token, now) {
   let given;
   try { given = b32(token, 'token'); } catch { throw INVITE_INVALID(); }
@@ -879,14 +857,10 @@ async function validInvite(env, id, token, now) {
   return row;
 }
 
-/**
- * Household ?1 may bring new accounts (decision 2026-12-07, "Only your households"): one of its owners has an account
- * of the server owner's own (not made with an invite code or a household invite: accounts.invited = 0).
- */
+/** Household ?1 may bring new accounts: one of its owners has an account of the server owner's own (accounts.invited = 0). */
 export const SIGNUP_OWNER = `SELECT 1 FROM household_members so JOIN accounts sa ON sa.id = so.account_id
   WHERE so.household_id = ?1 AND so.role = 'owner' AND sa.invited = 0`;
 export const SIGNUP_NOT_ALLOWED = () => coded(403, 'This household can only add people who already have an account', 'INVITE_SIGNUP_NOT_ALLOWED');
-/** A sign-up through a household invite link (`X-Household-Invite: <id>.<token>`): the invite row, or 403. */
 export async function signupInvite(env, header, now, recheck = null) {
   if (recheck) {
     const r = await env.DB.prepare('SELECT household_id FROM household_invites WHERE id = ?1').bind(recheck).first();
@@ -901,7 +875,6 @@ export async function signupInvite(env, header, now, recheck = null) {
   return row;
 }
 
-/** Daily purge: invites 30 days after expiry, pending grants of acceptances never confirmed, grants nobody may use. */
 export async function purgeHousehold(env, now) {
   await env.DB.batch([
     env.DB.prepare("UPDATE household_invites SET state = 'rejected' WHERE state = 'accepted' AND accepted_at < ?1").bind(now - H.acceptedTtlMs),
