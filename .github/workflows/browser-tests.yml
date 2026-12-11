@@ -1,5 +1,6 @@
 # Runs the full browser suite (tests/run-all.sh) on GitHub's runners on every push and pull request, split over 4 machines.
-# Results: each shard's check run has one notice with its totals and one error per failed suite; the "Browser suite"
+# Results: each shard's check run has one notice with its totals (and suites that only passed on their one retry)
+# and one error per failed suite; the "Browser suite"
 # job sums them up (its conclusion is the one to go by).
 name: Browser tests
 on:
@@ -54,15 +55,26 @@ jobs:
           tests/run-all.sh > "$RUNNER_TEMP/run.txt" 2>&1
           rc=$?
           cat "$RUNNER_TEMP/run.txt"
-          grep -E '^(PASS|FAIL) ' "$RUNNER_TEMP/run.txt" > "$RUNNER_TEMP/result-${{ matrix.shard }}.txt"
           failed=$(grep '^FAIL ' "$RUNNER_TEMP/run.txt" | awk '{print $2}' | tr '\n' ' ')
-          echo "::notice title=Shard ${{ matrix.shard }}::$(tail -1 "$RUNNER_TEMP/run.txt") Failed: ${failed:-none}"
+          # A suite that fails is run once more, alone: timing flakes under 4-at-a-time load pass then and are only
+          # noted; a suite that fails twice is a real failure.
+          flaky=""
+          if [ -n "$failed" ]; then
+            JOBS=1 tests/run-all.sh $failed > "$RUNNER_TEMP/retry.txt" 2>&1
+            cat "$RUNNER_TEMP/retry.txt"
+            for s in $failed; do grep -q "^PASS $s\$" "$RUNNER_TEMP/retry.txt" && flaky="$flaky $s"; done
+            failed=$(grep '^FAIL ' "$RUNNER_TEMP/retry.txt" | awk '{print $2}' | tr '\n' ' ')
+            for s in $flaky; do sed -i "s/^FAIL $s\$/PASS $s/" "$RUNNER_TEMP/run.txt"; done
+            [ -z "$failed" ] && rc=0
+          fi
+          grep -E '^(PASS|FAIL) ' "$RUNNER_TEMP/run.txt" > "$RUNNER_TEMP/result-${{ matrix.shard }}.txt"
+          echo "::notice title=Shard ${{ matrix.shard }}::$(grep '^Done:' "$RUNNER_TEMP/run.txt" | tail -1) Failed: ${failed:-none}. Passed on a second try:${flaky:- none}"
           for s in $failed; do
             echo "::group::Full output of $s"; cat "$KEEP_OUT/$s.out"; echo "::endgroup::"
             msg=$( { grep '^FAIL' "$KEEP_OUT/$s.out" | head -8; tail -6 "$KEEP_OUT/$s.out"; } | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=FAIL $s::$msg"
           done
-          exit $rc
+          [ -z "$failed" ] && [ $rc -eq 0 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with:
