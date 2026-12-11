@@ -1,8 +1,4 @@
-// Settings › Advanced › Erase this device (#131): wipes everything this app keeps on THIS device and starts like a fresh install.
-// Goes: every `dailyTracker:*` localStorage key (profiles, settings, reminders, sync state), every `dailyTracker-*` IndexedDB
-// database (photos, sync records and keys, the reminder key), and this device's closed-app reminder registration.
-// Stays: the service worker's caches (they hold the app's own files, no data), and the account's data on the server.
-// Before it starts other open windows are told (they stop writing at once), and it first checks whether everything is uploaded.
+// Erase this device: wipes all app data here (localStorage, IndexedDB, closed-app reminders) and starts like a fresh install.
 import { h, confirmDialog, choose, toast } from './ui.js';
 import { isSignedIn, signOut, checkRemove } from './sync.js';
 import { disablePush } from './push.js';
@@ -16,37 +12,35 @@ function deleteDb(name) {
   return new Promise((resolve) => {
     let req;
     try { req = indexedDB.deleteDatabase(name); } catch { resolve(false); return; }
-    // A connection another part of the app still holds delays it; the reload closes it, and the deletion then goes through.
+    // A connection still held delays the delete; the reload closes it and the delete goes through.
     const t = setTimeout(() => resolve(false), 2500);
     req.onsuccess = () => { clearTimeout(t); resolve(true); };
     req.onerror = () => { clearTimeout(t); resolve(false); };
-    req.onblocked = () => { /* wait for the timeout */ };
+    req.onblocked = () => { };
   });
 }
 
-/** Sign out, unregister reminders, delete all app data on this device, then reload into the first screen. */
 export async function eraseThisDevice() {
   try { localStorage.setItem(MARKER, 'start:' + Date.now()); } catch { /* ignore */ }
   freezeStorage(true); // nothing in this window writes erased data back
-  if (isSignedIn()) { try { await signOut({ remove: false }); } catch { /* the data is wiped below either way */ } }
-  try { await Promise.race([disablePush(), new Promise((r) => setTimeout(r, 6000))]); } catch { /* best effort */ }
-  // A reminder-server delete that could not finish (offline) is carried over the wipe so the fresh app completes it.
+  if (isSignedIn()) { try { await signOut({ remove: false }); } catch { } }
+  try { await Promise.race([disablePush(), new Promise((r) => setTimeout(r, 6000))]); } catch { }
+  // An unfinished reminder-server delete is carried over the wipe (the fresh app completes it).
   let carry = null;
   try { const pd = JSON.parse(localStorage.getItem(PUSH_KEY) || 'null')?.pendingDelete; if (pd) carry = { pendingDelete: pd }; } catch { /* ignore */ }
   let names = [...DBS];
-  try { const all = await indexedDB.databases?.(); if (all) names = [...new Set([...names, ...all.map((d) => d.name).filter((n) => /^dailyTracker/.test(n || ''))])]; } catch { /* use the fixed list */ }
+  try { const all = await indexedDB.databases?.(); if (all) names = [...new Set([...names, ...all.map((d) => d.name).filter((n) => /^dailyTracker/.test(n || ''))])]; } catch { }
   await Promise.all(names.map(deleteDb));
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('dailyTracker') && k !== MARKER) localStorage.removeItem(k);
     if (carry) localStorage.setItem(PUSH_KEY, JSON.stringify(carry));
     sessionStorage.clear();
-    localStorage.setItem(MARKER, 'done'); // other windows reload; the fresh app removes the marker a moment later
+    localStorage.setItem(MARKER, 'done');
   } catch { /* ignore */ }
   location.hash = '';
   location.reload();
 }
 
-/** What is known about the account's copy: { ok } (everything uploaded), { text } (what isn't / why it can't be told), or null (not signed in). */
 async function accountStatus() {
   if (!isSignedIn()) return null;
   toast('Checking that everything is uploaded…', { force: true });
@@ -55,7 +49,6 @@ async function accountStatus() {
   return { text: typeof why === 'string' ? why : `${why.text} (photos only on this device)` };
 }
 
-/** The two-step confirm (with an Export backup offer first). `exportData` downloads the backup and resolves true when it worked. */
 export async function openEraseDevice({ exportData }) {
   const acct = await accountStatus();
   const lossNote = acct?.text ? ` Not everything is in your account: ${acct.text} Erasing now would lose what isn’t uploaded, so export a backup first.` : '';
@@ -67,7 +60,7 @@ export async function openEraseDevice({ exportData }) {
     ]);
   if (!first) return;
   if (first === 'export') {
-    if (!(await exportData())) return; // no backup was made: stop
+    if (!(await exportData())) return;
     const saved = await choose('Did the backup save?', 'Check your downloads for the backup file before erasing: the app can’t tell whether it was kept.', [
       { value: true, label: 'Yes, continue', style: 'primary' },
       { value: false, label: 'No, stop', style: 'ghost' },

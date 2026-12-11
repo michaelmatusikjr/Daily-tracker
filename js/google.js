@@ -1,23 +1,19 @@
-// "Continue with Google" buttons (SYNC.md › Google sign-in). Google Identity Services is loaded lazily, only when
-// a button is about to be shown and the device is online; the app never needs it otherwise. If the script can't
-// load (offline, blocked, another address than the one registered in Google Cloud), the button simply stays hidden
-// and the other ways to sign in are unchanged. Popup mode needs no redirect URI.
+// "Continue with Google" (docs/sync/google.md): Google Identity Services loads lazily when a button is shown online;
+// if it can't load, the button stays hidden and the other ways to sign in remain.
 import { h } from './ui.js';
 import * as S from './sync.js';
 import { GOOGLE_CLIENT_ID, GOOGLE_ORIGINS } from './pushConfig.js';
 
 const GSI_URL = 'https://accounts.google.com/gsi/client';
 const TEST_KEY = 'dailyTracker:googleTest'; // tests: offer Google on any address (the script is stubbed)
-const FRESH_MS = 4 * 60000;                 // a challenge is renewed before the server's expiry
+const FRESH_MS = 4 * 60000;
 
-/** Google sign-in is set up for this app address (online or not). */
 export function googleConfigured() {
   if (!GOOGLE_CLIENT_ID || !S.accountsAvailable()) return false;
   let test = false;
   try { test = localStorage.getItem(TEST_KEY) === '1'; } catch { /* ignore */ }
   return test || GOOGLE_ORIGINS.includes(location.origin);
 }
-/** A Google button can be shown right now. */
 export const googleOffered = () => googleConfigured() && navigator.onLine !== false;
 
 let gsiP = null;
@@ -32,16 +28,14 @@ function loadGsi() {
     sc.onerror = () => { clearTimeout(t); reject(new Error('Google didn’t load')); };
     document.head.append(sc);
   });
-  // A failed load can be tried again later (e.g. back online).
   gsiP.catch(() => { gsiP = null; document.querySelectorAll(`script[src="${GSI_URL}"]`).forEach((el) => el.remove()); });
   return gsiP;
 }
 
-const mounts = [];   // { slot, host, msg, onToken, text }
-let ch = null, chAt = 0, chP = null; // the current challenge (the nonce Google puts in the token)
+const mounts = [];
+let ch = null, chAt = 0, chP = null; // the nonce Google puts in the token
 let timer = null, clickedAt = 0;
 
-/** Fetch a fresh challenge and (re)initialise Google with it as the nonce. */
 function prepare(force = false) {
   if (!force && ch && Date.now() - chAt < FRESH_MS) return Promise.resolve(ch);
   if (chP) return chP;
@@ -58,7 +52,6 @@ function prepare(force = false) {
 
 const live = (m) => m.slot.isConnected;
 function prune() { for (let i = mounts.length - 1; i >= 0; i--) if (!live(mounts[i])) mounts.splice(i, 1); }
-/** The button the person just used: the newest one on screen that isn't behind a sheet or dialog. */
 function topMount() { prune(); for (let i = mounts.length - 1; i >= 0; i--) if (!mounts[i].slot.hidden && !mounts[i].slot.closest('[inert]')) return mounts[i]; return mounts[mounts.length - 1] || null; }
 
 function render(m) {
@@ -68,9 +61,8 @@ function render(m) {
   m.slot.hidden = false;
 }
 function hideAll() { prune(); for (const m of mounts) m.slot.hidden = true; }
-/** New challenge (the last one was used, or is getting old), then draw every button again. */
 function refresh() {
-  if (clickedAt) return; // the popup is open: its token will carry the current challenge's nonce, so keep that challenge
+  if (clickedAt) return; // popup open: its token carries the current challenge's nonce
   prune();
   if (!mounts.length) return;
   prepare(true).then(() => mounts.forEach(render)).catch(hideAll);
@@ -95,8 +87,7 @@ function tick() {
 }
 function ensureTimer() { if (!timer) timer = setInterval(tick, 30000); }
 
-// The popup can fail silently (e.g. some Home Screen apps): when the app comes back to the front after a
-// Google button was used and no answer arrived, say so; the other ways to sign in are right there.
+// The popup can fail silently (some Home Screen apps): say so when the app comes back with no answer.
 window.addEventListener('blur', () => {
   const f = document.activeElement;
   if (f && f.tagName === 'IFRAME' && mounts.some((m) => m.host.contains(f))) clickedAt = Date.now();
@@ -114,10 +105,6 @@ window.addEventListener('focus', () => {
 window.addEventListener('offline', hideAll);
 window.addEventListener('online', () => { prune(); if (mounts.length) refresh(); });
 
-/**
- * Show a "Continue with Google" button in `slot` (hidden until it's ready). onToken({ challengeId, idToken }) runs
- * when the person picked their Google account; a thrown error is shown under the button. Returns an unmount function.
- */
 export function mountGoogle(slot, { onToken, text = 'continue_with', divider = false, note = null } = {}) {
   if (!slot) return () => {};
   slot.hidden = true;

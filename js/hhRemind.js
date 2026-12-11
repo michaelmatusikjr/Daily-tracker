@@ -1,12 +1,5 @@
-// Household reminders scheduled on the server by an OWNER's device (#171 item 8; SYNC.md › 2.0 household reminders; server 2.0.0).
-// For every household task with a reminder, this device (an owner) uploads one reminder per assignee other than itself (`PUT
-// /api/household/reminders`, full replace per item). The server fires it at reminder time to that person's devices, so it arrives even if
-// they have not opened the app since the task was made; the assignee's own device also sends the same reminder through its ordinary push
-// rules (js/familyRemind.js) with the SAME notification tag (`fam:<item id>:<date>`), so only one shows. A completion event (the
-// completion tag, js/watch.js) cancels that day. The text is sealed under the assignee's account-keyring notifyKey (like a nudge);
-// the server sees tags, times and ciphertext only.
-//   Anyone / Only: the assignees; Everyone: each person's own tick cancels their reminder (the `famx/` tag on their account keyring);
-//   Take turns: one rule per person that skips the days that aren't their turn, valid ROT_HORIZON days ahead (re-sent daily).
+// Household reminders scheduled on the server by an owner's device (docs/sync/households-2x.md › 2.0): one per assignee
+// other than itself (PUT /api/household/reminders, full replace per item), sealed for that person.
 import * as F from './family.js';
 import * as HH from './household.js';
 import * as S from './sync.js';
@@ -31,16 +24,11 @@ let apiOff = false; // a 404 from the server: it is older than 2.0.0
 const api = async () => !apiOff && I().householdRemindApi();
 const myAid = () => I().readState().accountId || null;
 
-/** The completion tag's keyring and ref for one assignee of an item. */
 function completionTarget(m, it, aid) {
   if (it.mode === 'everyone') return { kr: aid, ref: `famx/${m.hid}/${it.id}` };
   if (it.mode === 'only') return { kr: aid, ref: `fam/${m.hid}/item/${it.id}` };
   return { kr: `hk:${m.hid}`, ref: `item/${it.id}` };
 }
-/**
- * The reminders of one household task: [{ id, to, keyring, epoch, tag, encEpoch, ptag, rule, enc, plain }] (`plain` for the signature only),
- * [] when nothing is to be scheduled, or null when this device lacks keys it needs (then nothing about the item is sent).
- */
 export async function remindersFor(m, it, today = todayKey()) {
   if (it.kind !== 'task') return [];
   const rem = reminderMinutes(it.fields, it.mode);
@@ -51,7 +39,7 @@ export async function remindersFor(m, it, today = todayKey()) {
   const from = addDays(today, -1), until = addDays(today, ROT_HORIZON);
   const out = [];
   for (const aid of it.who) {
-    if (aid === m.me) continue; // the owner's own reminders are their own push rules (js/familyRemind.js)
+    if (aid === m.me) continue;
     const done = it.mode === 'everyone' ? F.doneDays(it.id, aid) : F.doneDays(it.id);
     if (recur === 'none' && (done.length || f.date < from)) continue;
     const ct = completionTarget(m, it, aid);
@@ -81,10 +69,6 @@ export async function remindersFor(m, it, today = todayKey()) {
 }
 
 let running = null, queued = false;
-/**
- * Send what changed (owners with the 2.0 server, the household loaded). Items whose reminders are unchanged since the last send are skipped
- * (`dailyTracker:hhRemSent`); items sent before and gone / without reminders now are sent with an empty list. → 'sent' | 'same' | 'skip' | 'offline'.
- */
 export function sync({ force = false } = {}) {
   if (running) { queued = true; return running; }
   running = (async () => {
@@ -94,7 +78,7 @@ export function sync({ force = false } = {}) {
     if (!(await HH.famPulled())) return 'skip'; // an empty model must never read as "everything was deleted"
     if (!(await api())) return 'skip';
     const today = todayKey();
-    // What the server holds for the household's items (a clear after an edit by ANOTHER owner device must reach it too).
+    // What the server holds: a clear made by another owner device must reach it too.
     let srv;
     try { srv = new Map(((await I().authed('GET', '/api/household/reminders'))?.items || []).map((x) => [x.item, x])); } catch (e) { if (e?.status === 0) return 'offline'; srv = new Map(); }
     const prev = readSent();
@@ -105,20 +89,19 @@ export function sync({ force = false } = {}) {
     for (const it of m.items.values()) {
       let rows;
       try { rows = await remindersFor(m, it, today); } catch { rows = null; }
-      if (rows === null) continue; // keys missing: leave what the server has
+      if (rows === null) continue;
       const sig = hashStr(JSON.stringify([horizon, it.rev, rows.map((r) => [r.id, r.to, r.keyring, r.epoch, r.tag, r.encEpoch, r.rule, r.plain])]));
       const onServer = srv.get(it.id);
-      if (!rows.length && !(it.id in sent) && !(onServer && onServer.rev <= (it.rev || 0))) continue; // never had any, has none
+      if (!rows.length && !(it.id in sent) && !(onServer && onServer.rev <= (it.rev || 0))) continue;
       if (!force && sent[it.id] === sig) continue;
       // A rev from the future can only come from a device with a wrong clock: it must not strand later edits.
       const rev = onServer && onServer.rev > Date.now() + 300000 ? onServer.rev + 1 : it.rev || 0;
       changes.push({ item: it.id, rev, reminders: rows.map(({ plain, ...r }) => r), sig, empty: !rows.length });
     }
-    // Items this device sent before that are gone from the (loaded) model: delete their rows.
     for (const id of Object.keys(sent)) if (!m.items.has(id)) changes.push({ item: id, rev: Number.MAX_SAFE_INTEGER, reminders: [], sig: null, gone: true });
     if (!changes.length) return 'same';
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
-    for (let i = 0; i < changes.length; i += 10) { // few items per request: the server's database budget
+    for (let i = 0; i < changes.length; i += 10) {
       const part = changes.slice(i, i + 10);
       try {
         const r = await I().authed('PUT', '/api/household/reminders', { tz, items: part.map((c) => ({ item: c.item, rev: c.rev, reminders: c.reminders })) });
@@ -131,7 +114,7 @@ export function sync({ force = false } = {}) {
       } catch (e) {
         if (e?.status === 0) return 'offline';
         if (e?.status === 404 && !e?.code) { apiOff = true; return 'skip'; }
-        if (e?.code === 'EPOCH' || e?.code === 'NOT_ENTITLED' || e?.code === 'NOT_IN_HOUSEHOLD' || e?.code === 'REMIND_LIMIT') return 'skip'; // keys moved / someone left: the next cycle recomputes
+        if (e?.code === 'EPOCH' || e?.code === 'NOT_ENTITLED' || e?.code === 'NOT_IN_HOUSEHOLD' || e?.code === 'REMIND_LIMIT') return 'skip';
         throw e;
       }
     }
@@ -140,10 +123,8 @@ export function sync({ force = false } = {}) {
   return running;
 }
 let timer = null;
-/** Debounced `sync()`. */
 export function schedule(delay = 4000) { clearTimeout(timer); timer = setTimeout(() => { sync().catch(() => {}); }, delay); }
 
-/** An item was deleted on this device (js/family.js): its reminders are removed from the server right away (queued when offline). */
 const DEL_KEY = 'dailyTracker:hhRemDel';
 const readDel = () => { try { const v = JSON.parse(localStorage.getItem(DEL_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 60) : []; } catch { return []; } };
 async function flushDeletes() {
@@ -167,7 +148,6 @@ F.onFamilyDeleted((id) => {
 });
 
 let started = false;
-/** Wire it: after household changes and syncs, when the app is back, and once a day. Call once at start. */
 export function initHhRemind() {
   if (started) return;
   started = true;
