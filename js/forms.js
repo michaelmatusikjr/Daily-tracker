@@ -26,8 +26,7 @@ import { assignField, followersField } from './assignUi.js';
 import * as Fam from './family.js';
 import { hold, goneToast } from './freshGate.js';
 
-// 2.1 (#172 item 17): while the app is updating after an open / resume, opening a task / habit form waits for the sync and then
-// opens with the latest copy of the item (gone → a short toast). Returns true when the open was held.
+// While the app is updating after an open / resume, a form waits for the sync and opens with the latest copy. → true when held.
 function heldOpen(kind, item, opts, open) {
   const fam = opts.family || null;
   const id = fam ? fam.id : item?.id;
@@ -46,8 +45,8 @@ function heldOpen(kind, item, opts, open) {
 }
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
- * The form saves only what the user changed (#172 item 17): a field the user left as the form showed it when it opened (= the item as
- * stored then, `opened`) takes the item's current stored value instead, so a change synced from another device meanwhile survives.
+ * The form saves only what the user changed: a field left as the form showed it when it opened takes the item's current
+ * stored value, so a change synced from another device meanwhile survives.
  */
 function onlyChanged(data, initial, opened, current) {
   if (!initial || !opened || !current) return data;
@@ -63,9 +62,8 @@ export const HABIT_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f9731
 const CATEGORY_COLORS = ['#3b82f6', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#64748b'];
 export const EMOJIS = ['✅', '💧', '🏃', '🧘', '📚', '✍️', '🥗', '🍎', '😴', '🛏️', '🦷', '💊', '🧠', '🎯', '💪', '🚶', '🚴', '🏊', '🎸', '🎨', '🧹', '🌱', '☀️', '🌙', '📵', '💰', '🙏', '❤️', '📝', '🗣️', '☕', '🚭'];
 
-/** A household task whose form says "No reminder" (2.0): tasks made before 2.0 are reminded at their time unless this is set (js/familyRemind.js). */
+/** Tasks made before 2.0 are reminded at their time unless this is set (js/familyRemind.js). */
 const noRem = (d) => ({ ...d, noRemind: d.reminder == null && !d.reminderAt });
-/** Live note under a reminder field: explains if the reminder can't fire and how to fix it. */
 function reminderNotice(hasReminder) {
   const el = h('div.reminder-note', { role: 'status', 'aria-live': 'polite' });
   const refresh = () => {
@@ -92,7 +90,6 @@ function reminderNotice(hasReminder) {
   return { el, refresh };
 }
 
-/** Run fn on push-state changes while el is in the page; stop listening once it has been removed. */
 function whileShown(el, fn) {
   let seen = false;
   const off = onPushChange(() => {
@@ -159,7 +156,7 @@ function swatches(colors, value, onChange, label, { custom = false, onPreview = 
     });
     return b;
   });
-  // A custom colour (#82): the same picker as the accent colour (preview live, saved on Done). Stored as a plain #rrggbb.
+  // Stored as a plain #rrggbb.
   const isCustom = custom && !colors.includes(value);
   const cus = custom ? colorSwatch({
     value, checked: isCustom, label: 'Custom colour',
@@ -207,7 +204,6 @@ export function openQuickAdd() {
     const p = parsed();
     const full = parseQuick(input.value, todayKey());
     const chip = (ic, text, cls = '') => h(`span.pchip${cls ? '.' + cls : ''}`, icon(ic, { size: 14 }), text);
-    // A recognised guess is a button: tapping it drops the guess and keeps the words in the title.
     const guess = (key, ic, text) => h('button.pchip.guess', {
       type: 'button', title: `Keep “${p.parts[key]}” in the title`,
       'aria-label': `${NAMES[key]}: ${text}. Tap to keep “${p.parts[key]}” in the title instead`,
@@ -245,7 +241,6 @@ export function openQuickAdd() {
     const data = {
       title: p.title.slice(0, 200), date: p.date, time: p.time, duration: p.duration,
       category: p.tag ? ensureCategory(p.tag) : null,
-      // Profile defaults: Anytime → reminder at the default time; timed → at the event time.
       ...taskDefaultReminder(getState(), p.time),
     };
     saveTask(data);
@@ -293,10 +288,7 @@ export function openQuickAdd() {
 }
 
 // ---------------- Task form ----------------
-/**
- * opts.onClose(result): called after the form closes (e.g. so the View sheet can take focus back).
- * opts.family: the family entry being edited (households stage 3; `task` is then its fields). Owners get "Assign to".
- */
+/** opts.onClose(result): called after the form closes. opts.family: the family entry being edited (`task` is its fields). */
 export function openTaskForm(task, defaults = {}, opts = {}) {
   if (heldOpen('task', task, opts, (t, o) => openTaskForm(t, defaults, o))) return;
   const st = getState();
@@ -318,17 +310,16 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const date = h('input.input', { type: 'date', value: d.date, required: true });
   const time = h('input.input', { type: 'time', value: d.time || '' });
   const clearTime = h('button.btn.ghost.small', { type: 'button', onclick: () => { time.value = ''; time.dispatchEvent(new Event('input')); } }, 'Clear');
-  // An older household task (before 2.0) with a time, for Only / Everyone people, was reminded at its start time: the form shows that, so saving doesn't silently turn it off.
+  // An older household task (before 2.0) with a time was reminded at its start: the form shows that, so saving doesn't
+  // silently turn it off.
   const legacyRemind = !!opts.family && !!d.time && (opts.family.mode === 'only' || opts.family.mode === 'everyone') && d.reminder == null && !d.reminderAt && !d.noRemind;
   const reminder = select([['', 'No reminder'], [0, 'At the time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before']], d.reminder ?? (legacyRemind ? 0 : ''));
   const reminderField = field('Reminder', reminder);
-  // Anytime tasks (no start time): remind at a chosen time of day instead of "N min before".
   const reminderAt = h('input.input', { type: 'time', value: d.reminderAt || '', 'aria-label': 'Reminder time' });
   const clearAt = h('button.btn.ghost.small', { type: 'button', onclick: () => { reminderAt.value = ''; touched = true; syncTime(); } }, 'None');
   const reminderAtField = h('div.field', h('label.field-label', { for: 'task-remind-at' }, 'Reminder at ', clearAt), reminderAt);
   reminderAt.id = 'task-remind-at';
-  // 2.4.0: no Duration field (a stored duration is kept); the reminder shows once a time is entered. An older Anytime task's
-  // "Reminder at" still shows while it has one, so it can be cleared.
+  // A stored duration is kept. An older Anytime task's "Reminder at" still shows while it has one, so it can be cleared.
   const keepAt = !!d.reminderAt;
   const timeExtras = h('div.grid-2', reminderField, reminderAtField);
   const hasReminder = () => (time.value ? reminder.value !== '' : !!reminderAt.value);
@@ -352,7 +343,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     clearTime.hidden = !has;
   }
   time.addEventListener('input', () => {
-    // New task, reminder untouched: keep the profile default in step with Anytime / timed.
     if (isNew && !touched && !('reminder' in defaults) && !('reminderAt' in defaults)) {
       const def = taskDefaultReminder(getState(), time.value);
       reminder.value = def.reminder === null ? '' : String(def.reminder);
@@ -414,12 +404,10 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     assign?.refresh?.(); // "Take turns" needs a repeating task
   };
   recurSel.addEventListener('change', syncRecur);
-  // "Must be done on this day": keeps the task out of Today's Future tasks (can't be done ahead of time).
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay, id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
-  // Photos: added files are stored right away (IndexedDB) but only kept if you save;
-  // removals apply on save. Cancel undoes both.
+  // Photos: added files are stored right away but only kept if you save; removals apply on save. Cancel undoes both.
   const photos = { list: [...(d.attachments || [])], added: [], saved: false };
   const photoGrid = h('ul.photo-grid', { 'aria-label': 'Photos' });
   const photoStatus = h('p.field-hint.photo-status', { role: 'status', 'aria-live': 'polite' });
@@ -460,7 +448,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     h('span.field-label', 'Photos'), photoGrid,
     h('div.recur-extra.inline', addBtn, photoInput), photoStatus);
 
-  // Assign to (owners with a household; stage 3): who the item is for. Anyone else than just the current user makes it a family item.
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' });
   const famNote = h('p.field-hint', 'Shared items don’t carry photos. A reminder goes to the people it’s assigned to (on their turn, for Take turns).');
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
@@ -519,7 +506,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if (!t) { err.textContent = 'Please give the task a title.'; title.focus(); return; }
     if (!isValidKey(date.value)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
     const data = collect();
-    // Family items (stage 3): not just the current user → saved as a family item (or moved between the profile and the family).
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
     if (fam || (a && !a.personal)) {
@@ -545,7 +531,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     }
     if ((data.reminder !== null || data.reminderAt) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     data.attachments = photos.list.map((a) => ({ id: a.id, w: a.w, h: a.h, type: a.type }));
-    // Photos untouched in this form: keep the stored list (photos added on another device meanwhile stay; #172 item 17).
+    // Photos untouched in this form: keep the stored list (photos added on another device meanwhile stay).
     if (!isNew && same(data.attachments.map((x) => x.id), (opened.attachments || []).map((x) => x.id))) {
       const cur = getState().tasks.find((x) => x.id === task.id);
       if (cur) data.attachments = JSON.parse(JSON.stringify(cur.attachments || []));
@@ -582,7 +568,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
 /** "30 min", "1 hour", "2 hours" for the warning choices. */
 const fmtWarnShort = (m) => (m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} min`);
 
-/** Keep the stored schedule's other fields as they were; only the chosen type's own field changes. */
 function scheduleFor(orig, ui) {
   const out = { ...(orig || {}), type: ui.type };
   if (ui.type === 'days') out.days = [...ui.days];
@@ -591,8 +576,7 @@ function scheduleFor(orig, ui) {
   return out;
 }
 
-/** opts.family: the family entry being edited (households stage 3; `habit` is then its fields). Owners get "Assign to". */
-/** Category chips (None, each category, + New) for the habit form (#151: habits have categories, like tasks). */
+/** opts.family: the family entry being edited (`habit` is its fields). */
 function categoryChips(initial) {
   let category = initial && getState().categories.some((c) => c.id === initial) ? initial : null;
   const wrap = h('div.chips.habit-cats', { role: 'radiogroup', 'aria-label': 'Category' });
@@ -632,7 +616,6 @@ export function openHabitForm(habit, opts = {}) {
 
   const name = h('input.input', { type: 'text', value: d.name, placeholder: 'e.g. Drink water, Read, Meditate', maxlength: 100, autofocus: isNew, autocomplete: 'off' });
 
-  // Icon picker: emoji grid, custom emoji, or an image (e.g. an iOS Genmoji, which isn't text).
   if (!validIcon(d.icon)) delete d.icon;
   const preview = h('span.emoji-preview', { style: { '--c': d.color }, 'aria-hidden': 'true' });
   const emojiGrid = h('div.emoji-grid', { role: 'radiogroup', 'aria-label': 'Icon' });
@@ -674,8 +657,7 @@ export function openHabitForm(habit, opts = {}) {
       iconStatus.textContent = e.message || 'That image couldn’t be used.';
     }
   };
-  // Adjust: scale, rotate and position the current icon (emoji, Genmoji or photo) in the editor (#60, #70). An emoji
-  // becomes a small transparent image icon (its emoji text stays as the fallback); an image is edited from what's stored.
+  // Adjust: an emoji becomes a small transparent image icon (its emoji text stays as the fallback).
   const adjustIcon = async () => {
     iconStatus.textContent = '';
     try {
@@ -733,11 +715,9 @@ export function openHabitForm(habit, opts = {}) {
     { value: 'check', label: 'Check off' }, { value: 'count', label: 'Count' }, { value: 'none', label: 'No goal' },
   ], d.goal.type, (v) => { d.goal.type = v; syncGoal(); }, { label: 'Goal' });
 
-  // Complete by: Anytime, or a target time. A target enables the "N minutes left" warning.
   const byTime = h('input.input', { type: 'time', value: d.target || '', 'aria-label': 'Complete by' });
   const byLabel = h('span', 'Complete by');
   const byRow = h('div.recur-extra.inline', byLabel, byTime);
-  // A count habit above 1 can have a time per instance: "Complete each by a time" shows one field per instance.
   const eachBox = h('input', { type: 'checkbox', checked: Array.isArray(d.targets) && d.targets.length > 1, 'aria-label': 'Complete each by a time' });
   const eachFields = h('div.each-times');
   const eachRow = h('div.recur-extra', h('label.check-row', eachBox, h('span', 'Complete each by a time')), eachFields);
@@ -749,9 +729,8 @@ export function openHabitForm(habit, opts = {}) {
     byLabel.textContent = d.goal.type === 'count' && n > 1 ? 'Complete all by' : 'Complete by';
     const on = can && eachBox.checked;
     byRow.hidden = !d.target || on;
-    // Hiding the fields (or a count that is briefly 1 or blank while retyping) keeps the times; only saving drops the extras.
+    // Hiding the fields keeps the times; only saving drops the extras.
     if (!on) { eachFields.replaceChildren(); return; }
-    // Fields for the first n times; new ones (the target went up, or "each" was just ticked) copy the last time.
     const ts = d.targets || (d.targets = []);
     while (ts.length < n) ts.push(ts[ts.length - 1] || (/^\d{2}:\d{2}$/.test(byTime.value) ? byTime.value : '09:00'));
     eachFields.replaceChildren(...ts.slice(0, n).map((t, i) => h('div.recur-extra.inline', h('span', 'Complete by', h('small', ` ${i + 1} of ${n}`)),
@@ -784,9 +763,8 @@ export function openHabitForm(habit, opts = {}) {
   const err = h('p.form-error', { role: 'alert' });
   // A plan habit is always check-off: the Goal field is hidden while a plan is attached (F2).
   const goalField = groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).');
-  // A Bible reading-plan habit (#75): its plan is changed in the plan sheet; here it can be opened or taken off.
   let keepBible = !!habit?.bible;
-  // A habit that looks like Bible reading but has no plan can get one here (#91). The plan is only added when the form is saved (Cancel leaves the habit alone).
+  // The plan is only added when the form is saved (Cancel leaves the habit alone).
   let pendingPlan = null;
   const liveBible = () => (habit ? getState().habits.find((x) => x.id === habit.id)?.bible || null : null);
   const bibleField = habit && !opts.family && (habit.bible || (!habit.archived && (looksLikeBibleReading(habit.name) || habit.bibleHistory?.length))) ? (() => {
@@ -813,7 +791,6 @@ export function openHabitForm(habit, opts = {}) {
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also } : null, kind: 'habit', onChange: () => syncFollow() });
-  // Household habits have "Followed by" too (user, 2026-12-10): every owner by default, like household tasks.
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null;
   function syncFollow() { if (follow) follow.el.hidden = !assign || assign.value().personal; }
   const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category
@@ -864,7 +841,6 @@ export function openHabitForm(habit, opts = {}) {
     const n = name.value.trim();
     if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
     const data = collect();
-    // Family items (stage 3): not just the current user → a family item (or moved between the profile and the family).
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
     if (fam || (a && !a.personal)) {
@@ -884,11 +860,11 @@ export function openHabitForm(habit, opts = {}) {
     }
     if ((data.target && warnActive()) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     if (!isNew) { data.id = habit.id; onlyChanged(data, initial, opened, getState().habits.find((x) => x.id === habit.id)); }
-    // A new habit that looks like Bible reading: the reading plan is offered the first time it is completed (#124), not now.
+    // A new Bible-reading habit: the plan is offered the first time it is completed (#124), not now.
     if (isNew && looksLikeBibleReading(n)) data.planOffer = true;
     const curBible = isNew ? null : getState().habits.find((x) => x.id === habit.id)?.bible;
     if (keepBible && curBible) { data.bible = curBible; data.goal = { type: 'check', target: 1, unit: '' }; data.targets = undefined; }
-    // Remove plan (#101): the plan ends (kept in Past plans with its ticks, with Undo), like "End this plan".
+    // Remove plan: the plan ends (kept in Past plans with its ticks, with Undo).
     if (!isNew && !keepBible && curBible) endBiblePlan(habit.id);
     const savedId = saveHabit(data);
     if (!isNew && keepBible && pendingPlan && !curBible) beginBiblePlan(habit.id, pendingPlan);
