@@ -1,7 +1,4 @@
-// "View habit" sheet shown when a habit reminder is tapped (js/app.js #open/habit/... links):
-// big Complete / Missed buttons first, or a Completed / Missed banner with Undo.
-// Complete = the habit's normal "done" action: a check habit gets checked; a count habit is logged
-// up to its target (Undo goes back to the count it had before). Updates live while open.
+// "View habit" sheet from a habit reminder: Complete / Missed, or a banner with Undo.
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';

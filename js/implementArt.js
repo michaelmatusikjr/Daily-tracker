@@ -1,6 +1,4 @@
-// The active-workout illustrations for the other implements (#135), in the style of the barbell (barbellArt.js): steel with cylinder
-// shading, coloured numbered weights, a soft shadow. Each returns the same small interface as createBarbell:
-// { el, set(weight), destroy, plates() }. The barbell itself is drawn by barbellArt.js.
+// Illustrations for the non-barbell implements (#135), same interface as createBarbell.
 import { s, h } from './ui.js';
 import { PLATE_COLORS } from './barbell.js';
 import { createBarbell } from './barbellArt.js';
@@ -38,7 +36,6 @@ function shell(label, id, body) {
   return { svg, el: h('div.barbell-art.impl', svg) };
 }
 
-/** A pair of dumbbell heads on a knurled handle, side on. The heads grow and change colour with the weight; the number sits on each head. */
 function dumbbell({ unit }) {
   const id = 'ia' + ++seq;
   const g = s('g', { filter: `url(#${id}-shadow)` });
@@ -65,7 +62,6 @@ function dumbbell({ unit }) {
   return { el, set, destroy() {}, plates: () => [] };
 }
 
-/** A kettlebell, front on: a round bell with a thick handle; the bell grows and changes colour with the weight, the number on its face. */
 function kettlebell({ unit }) {
   const id = 'ia' + ++seq;
   const g = s('g', { filter: `url(#${id}-shadow)` });
@@ -161,10 +157,6 @@ function machine({ unit }) {
   return { el, set, destroy() {}, plates: () => [] };
 }
 
-/**
- * createImplementArt(implement, { unit }) → { el, set(weight, bar), destroy, plates() }. The barbell is the plate illustration; the others
- * redraw for the weight (`bar` is only used by the barbell).
- */
 export function createImplementArt(implement, { unit = 'lb' } = {}) {
   if (implement === 'dumbbell') return dumbbell({ unit });
   if (implement === 'kettlebell') return kettlebell({ unit });

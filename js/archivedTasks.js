@@ -1,6 +1,4 @@
-// Settings › Storage › Archived tasks (1.47.0, BACKLOG #168): tasks that were archived by a move to the family (js/family.js
-// moveToFamily). They are hidden from every list, so this is the one place to look at them (read-only) or delete them
-// (with Undo; their photos go after the Undo window, like any deleted task). The row shows only when there are any.
+// Settings › Storage › Archived tasks (#168): tasks archived by a move to the family, hidden everywhere else.
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe, getExternal } from './store.js';
@@ -44,7 +42,6 @@ export function openArchivedTask(id) {
   return sheet;
 }
 
-/** The list sheet: each archived task opens its read-only card; Delete on the row. */
 export function openArchivedList() {
   const list = h('div.archived-list');
   const render = () => {

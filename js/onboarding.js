@@ -11,10 +11,7 @@ import { ctx } from './ctx.js';
 import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js';
 import { runFirstSetup } from './firstRun.js';
 
-/**
- * App start with nothing onboarded: a brand-new install (only the untouched placeholder profile) first
- * asks whether to sign in to an account; everything else goes straight to the tour.
- */
+/** A brand-new install first asks whether to sign in; everything else goes straight to the tour. */
 export function startFirstRun() {
   if (!(isFreshInstall() && accountsAvailable())) { runFirstSetup(() => showOnboarding()); return; }
   if (document.querySelector('.onboarding')) return;
@@ -28,10 +25,8 @@ export function startFirstRun() {
   // Signed in already (a postponed download): never ask again, continue the signed-in flow.
   if (hasAccount()) { resumeFirstSignIn({ onDone: finish }); return; }
   const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
-  // Removed at once: the tour (or the next sheet) takes over and showOnboarding() refuses to open beside another .onboarding.
   const close = () => { behind.forEach((el) => el.removeAttribute('inert')); root.remove(); };
   const toInvite = () => { cancelFirstSignIn(); close(); startInviteFlow({}); };
-  // Passkey first (#88, #139): the biggest option, shown when this browser has passkeys at all.
   const faceId = passkeysSupported() ? h('button.btn.primary.ob-choice.ob-faceid', { type: 'button', id: 'ob-faceid', onclick: (e) => {
     const onDone = ({ offerPicker }) => { close(); finish({ offerPicker }); };
     if (hasAccount()) resumeFirstSignIn({ onDone }); else firstPasskeySignIn(e.currentTarget, { onDone });
@@ -61,7 +56,6 @@ export function startFirstRun() {
             'You can also use Daily Tracker with no account at all: it then lives only on this phone.',
           ]))),
       h('div.ob-first-actions',
-        // "Continue with Google": shown only when Google sign-in is set up for this address and the device is online.
         faceId, faceId ? h('p.ob-passkey-hint', { id: 'ob-faceid-hint' }, biometric().hint) : null, gslot,
         signIn, invite, start)));
   behind.forEach((el) => el.setAttribute('inert', ''));
@@ -70,11 +64,7 @@ export function startFirstRun() {
   requestAnimationFrame(() => { root.classList.add('show'); (faceId || signIn).focus(); });
 }
 
-/**
- * An invite (the link's #invite=CODE, the first screen's "I have an invite", or Settings): on an iPhone/iPad
- * browser tab the "Install first" screen comes before the wizard. When it ends, a device that hasn't had
- * the welcome tour yet gets it (and then the profile picker for a new account).
- */
+/** An invite: on an iPhone/iPad browser tab the "Install first" screen comes before the wizard. */
 export function startInviteFlow({ code = '', start = null, householdInvite = null, inviter = '' } = {}) {
   if (!accountsAvailable() || document.querySelector('.ob-setup')) return;
   const after = ({ offerPicker = false } = {}) => {

@@ -1,15 +1,11 @@
-// The month calendar (habit shading, task dots, workout, starred days, legend). It opens from Today's
-// week strip when you pull it down (js/views/today.js).
+// The month calendar, opened by pulling down Today's week strip.
 import { h, iconBtn, onSwipe } from './ui.js';
 import { hasWorkoutOn } from './workouts.js';
 import { attachMenu, dayMenu } from './itemMenu.js';
 import { dayProgress, tasksOn, isTaskDone } from './logic.js';
 import { todayKey, addDays, addMonths, startOfWeek, monthStart, daysInMonth, fmtMonthYear, fmtDateLong, weekdayLabels } from './dates.js';
 
-/**
- * One month as a card: grid + legend. `m` = first day of the month ('YYYY-MM-01'), `selected` = highlighted day.
- * onPick(dateKey) runs when a day is tapped; onMonth(delta) when the grid is swiped sideways.
- */
+/** One month as a card. `m` = 'YYYY-MM-01'. */
 export function monthGrid(st, m, { selected, onPick, onMonth }) {
   const today = todayKey();
   const ws = st.settings.weekStart;

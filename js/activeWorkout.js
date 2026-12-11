@@ -1,6 +1,5 @@
-// Start vs Log, the start-target picker, the full-screen workout and its "Return to active workout" banner (#119; strength only).
-// The active workout is kept per profile in localStorage (this device only, not synced): { exerciseId, sets, reps, weight, bar, startedAt, cur, view, stepStart, times, warm } (cur = the step in progress, view = the one shown, times = how long each finished step took, #146; older ones had idx / workSet).
-// Every strength implement can be started (#135); the illustration matches it, and only the barbell has the warm-up plan (#119, #136).
+// Start vs Log, the start-target picker, the full-screen workout and its banner (#119).
+// The active workout lives per profile in localStorage (this device only, not synced). Only the barbell has the warm-up plan.
 import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
@@ -54,7 +53,6 @@ export function openStartOrLog({ date } = {}) {
 }
 
 // ---------- Start picker ----------
-/** Pick the target (work sets × reps and weight), see Previous/Best, then start. "New exercise" (#133) creates a strength exercise with its implement, then starts it. */
 export function openStartPicker({ exerciseId = null } = {}) {
   const step = stepFor(unitOf());
   let exId = exerciseId && strengthExercises().some((e) => e.id === exerciseId) ? exerciseId : null;
@@ -174,7 +172,6 @@ export function startWorkout({ exerciseId, sets, reps, weight }) {
 // ---------- The full-screen workout ----------
 let screen = null; // { close }
 
-/** The warm-ups for the active workout: the barbell plan on its current bar (#119, #136); for dumbbell, kettlebell and machine only the ones the person added; none for bodyweight. */
 function planFor(a) {
   const ex = exerciseById(getState(), a.exerciseId);
   const impl = implementOf(ex);
@@ -194,7 +191,7 @@ export function openWorkoutScreen() {
   const u = weightLabel(unit);
   if (impl === 'barbell' && !barOptions(unit).includes(a.bar)) a.bar = getBarPref(a.exerciseId, unit); // implement changed to Barbell mid-workout
   let warm = planFor(a);
-  // #145/#146: every set is one step (warm-ups, then each work set). `cur` = the step in progress, `view` = the one shown (review looks back, never resets).
+  // Every set is one step (#145). `cur` = the step in progress, `view` = the one shown (review never resets `cur`).
   if (!Number.isInteger(a.cur)) a.cur = (Number(a.idx) || 0) < warm.length ? Number(a.idx) || 0 : warm.length + Math.max(1, Number(a.workSet) || 1) - 1; // an older active workout (idx / workSet)
   delete a.idx; delete a.workSet;
   a.cur = Math.max(0, Math.min(warm.length + a.sets - 1, a.cur));
@@ -216,7 +213,6 @@ export function openWorkoutScreen() {
 
   const total = () => warm.length + a.sets;
   const planStep = (i) => (i < warm.length ? { warm: true, weight: warm[i].weight, reps: warm[i].reps } : { warm: false, weight: a.weight, reps: a.reps });
-  /** A finished step shows what was recorded for it (a skipped warm-up shows the current plan); the others show the plan. */
   const off = () => a.times.length - a.cur; // a bar change can move `cur` away from the number of recorded steps; recorded times line up with the steps just before `cur`
   function stepInfo(i) {
     const rec = i < a.cur ? a.times[i + off()] : null;
@@ -363,7 +359,6 @@ export function openWorkoutScreen() {
   requestAnimationFrame(() => root.querySelector('.aw-complete')?.focus({ preventScroll: true }));
 }
 
-/** The sticky banner under the app header while a workout is paused (or after a reload); null when there is none. */
 export function activeBanner() {
   if (screen) return null;
   const a = getActive();
