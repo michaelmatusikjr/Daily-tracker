@@ -474,7 +474,7 @@ let passkeyOffers = 0;
     await a.p.fill('.sheet-root.open [aria-label="Password"]', PW);
     await a.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
     await waitFor(async () => (await wizTitle(a.p)) === 'Get reminders', 20000);
-    assert(await wizTitle(a.p) === 'Get reminders' && await count(a.p, '.sheet-root.open') === 0, 'F2 fresh install: "I already have an account" signs in and moves the wizard on without the ordinary picker');
+    assert(await wizTitle(a.p) === 'Get reminders' && await count(a.p, '.sheet-root.open') === 0, 'F2 fresh install: "I already have an account" signs in and moves the wizard on without the ordinary picker (wizard: ' + await wizTitle(a.p) + ', sheet: ' + await sheetTitle(a.p) + ')');
     const profs = await lsJSON(a.p, 'dailyTracker:profiles');
     assert(!profs.profiles.some((x) => x.name === 'Me' && !(x.id in {})) || profs.profiles.length >= 1, 'F2b profiles list is intact (' + profs.profiles.map((x) => x.name).join(',') + ')');
     await a.ctx.close();

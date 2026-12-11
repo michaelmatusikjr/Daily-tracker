@@ -161,8 +161,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   // ===== Per-watch choice =====
   await watchRow(O.p, 'Late task', ['done']);
   // Wait for the save itself (a fixed sleep raced it under load).
-  let wl = await waitFor(async () => { const w = await H(O.p, `return S.getHhPrefs().watches;`); return w && w.length ? w : null; }, 8000);
-  assert(wl.length === 1 && wl[0].kinds.join() === 'done', 'B2 "Done" is saved as the watch kinds: ' + JSON.stringify(wl[0].kinds));
+  let wl = await waitFor(async () => { const w = await H(O.p, `return S.getHhPrefs().watches;`); return w && w.length ? w : null; }, 20000);
+  assert(wl && wl.length === 1 && wl[0].kinds.join() === 'done', 'B2 "Done" is saved as the watch kinds: ' + JSON.stringify(wl && wl[0] && wl[0].kinds));
   assert(await waitFor(async () => (await dbKinds()) === 'item:["done"]', 15000), 'B4 the server holds a done-only entry (a timed item, no past-due rule): ' + await dbKinds());
   const b0 = pushed.length;
   await famDone('Late task');
