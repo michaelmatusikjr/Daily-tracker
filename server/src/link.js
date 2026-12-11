@@ -1,18 +1,15 @@
-// Approve from another device (SYNC.md › Approve from another device). A signed-in, unlocked device (O) hands the
-// dataKey to a new device (N) over an end-to-end channel: P-256 ECDH with a commitment and a 6-digit code the person
-// types on O. The server only relays public keys, the commitment and AES-GCM ciphertext; it can't read the key.
-//   N: start → poll (offer) → reveal → poll (approved: session + wrapped) ; O: pending → offer → approve | deny
+// Approve from another device (docs/sync/password-approve.md): O hands the dataKey to N over P-256 ECDH with a
+// commitment and a 6-digit code. The server only relays public keys, the commitment and ciphertext; it can't read the key.
 import { b64urlDecode, b64urlEncode, concat } from './b64.js';
 import { HttpError, json, readObject, timingSafeEqual, randomId, rateLimit } from './util.js';
 import { authSession, newSession, normUsername, b64Exact, label, requireKeyAuth } from './account.js';
 import { pwSaltOf } from './salts.js';
 
 export const LINK_LIMITS = {
-  ttlMs: 10 * 60000,          // a link expires 10 minutes after start
-  collectMs: 2 * 60000,       // N must collect its session within 2 minutes of approval
+  ttlMs: 10 * 60000,
+  collectMs: 2 * 60000,
   body: 4 * 1024,
-  // per hour. No cap on open links per account: O sees every open request and can deny it (a cap would let anyone
-  // who knows the name hide the real device's request).
+  // per hour. No cap on open links: a cap would let anyone who knows the name hide the real device's request.
   rate: { startIp: 5, startUser: 20, owner: 20, poll: 600, pending: 1200 },
 };
 const K = LINK_LIMITS;
@@ -20,7 +17,6 @@ const bad = (m) => new HttpError(400, m);
 const NOT_FOUND = () => new HttpError(404, 'Link not found');
 const OPEN = ['pending', 'offer', 'revealed'];
 const LINK_ID = /^[A-Za-z0-9_-]{22}$/;
-/** An uncompressed P-256 public key (65 bytes, 0x04 first), base64url. */
 function pubKey(v, name) {
   b64Exact(v, 65, name);
   if (b64urlDecode(v)[0] !== 4) throw bad(`Invalid ${name}`);
@@ -28,7 +24,6 @@ function pubKey(v, name) {
 }
 const sha256b64 = async (bytes) => b64urlEncode(await crypto.subtle.digest('SHA-256', bytes));
 
-/** Handle /api/link/*. Returns a Response, or null for an unknown route. */
 export async function linkRoute(request, env, now, path, ip) {
   const M = request.method;
   const ok = (data, status = 200) => json({ ...data, now }, status);
@@ -41,7 +36,7 @@ export async function linkRoute(request, env, now, path, ip) {
     const username = normUsername(b.username);
     const commit = b64Exact(b.commit, 32, 'commit'), secretHash = b64Exact(b.secretHash, 32, 'secretHash');
     const deviceName = label(b.deviceName, 'deviceName');
-    await rateLimit(env, 'lsu:' + username, K.rate.startUser, now); // unknown names count the same
+    await rateLimit(env, 'lsu:' + username, K.rate.startUser, now);
     const id = randomId(16), expiresAt = now + K.ttlMs;
     // Same answer whatever the name: an unknown name gets a row nobody ever sees.
     await env.DB.prepare(`INSERT INTO links (id, account_id, commitment, secret_hash, device_name, state, created_at, expires_at)
@@ -50,7 +45,6 @@ export async function linkRoute(request, env, now, path, ip) {
   }
 
   const m = /^\/api\/link\/([A-Za-z0-9_-]{22})\/(poll|reveal|offer|approve|deny)$/.exec(path);
-  /** The link row for N's call: the right linkSecret, else 404 (same as an unknown id). */
   const forN = async (b) => {
     const secret = b64Exact(b.linkSecret, 32, 'linkSecret');
     const row = await env.DB.prepare('SELECT * FROM links WHERE id = ?1').bind(m[1]).first();
@@ -65,7 +59,7 @@ export async function linkRoute(request, env, now, path, ip) {
     if (row.state === 'collected') return ok({ state: 'collected' });
     if (row.state === 'approved') {
       if (now - row.approved_at > K.collectMs) return ok({ state: 'expired' });
-      // Collect: N's session is created now, once (the token is never stored, only its hash).
+      // the token is never stored, only its hash
       const acc = await env.DB.prepare('SELECT * FROM accounts WHERE id = ?1').bind(row.account_id).first();
       if (!acc) return ok({ state: 'expired' });
       const s = await newSession(env, acc.id, row.device_name, now, 'link');
@@ -78,7 +72,7 @@ export async function linkRoute(request, env, now, path, ip) {
     }
     if (row.expires_at <= now) return ok({ state: 'expired' });
     if (row.state === 'offer') return ok({ state: 'offer', pubO: row.pub_o });
-    return ok({ state: row.state }); // pending (also forever for an unknown name), revealed
+    return ok({ state: row.state });
   }
 
   if (m && m[2] === 'reveal' && M === 'POST') {
@@ -86,9 +80,7 @@ export async function linkRoute(request, env, now, path, ip) {
     const b = await readObject(request, K.body);
     const row = await forN(b);
     const pubN = pubKey(b.pubN, 'pubN'), nonceN = b64Exact(b.nonceN, 16, 'nonceN'), pubO = pubKey(b.pubO, 'pubO');
-    // The server checks the commitment too (O checks it again and refuses a mismatch).
     if (await sha256b64(concat(b64urlDecode(pubN), b64urlDecode(nonceN))) !== row.commitment) throw bad('pubN and nonceN don’t match the commitment');
-    // Only against the offer N computed its code with (another device of the account may have offered again meanwhile).
     const r = await env.DB.prepare("UPDATE links SET pub_n = ?2, nonce_n = ?3, state = 'revealed' WHERE id = ?1 AND state = 'offer' AND expires_at > ?4 AND pub_o = ?5").bind(row.id, pubN, nonceN, now, pubO).run();
     if (!r.meta.changes) {
       const cur = await env.DB.prepare('SELECT state, pub_o, expires_at FROM links WHERE id = ?1').bind(row.id).first();
@@ -109,7 +101,6 @@ export async function linkRoute(request, env, now, path, ip) {
       .bind(aid, now).all()).results;
     return ok({
       links: rows.map((r) => ({
-        // commit only before N revealed: O stores it before it offers and checks the reveal against its own copy.
         id: r.id, deviceName: r.device_name, createdAt: r.created_at, expiresAt: r.expires_at, state: r.state, commit: r.state === 'revealed' ? null : r.commitment,
         mine: r.approved_by_session === sessionId, pubN: r.state === 'revealed' ? r.pub_n : null, nonceN: r.state === 'revealed' ? r.nonce_n : null,
       })),
@@ -126,20 +117,17 @@ export async function linkRoute(request, env, now, path, ip) {
     await env.DB.prepare("UPDATE links SET state = 'denied' WHERE id = ?1 AND state IN ('pending', 'offer', 'revealed')").bind(row.id).run();
     return ok({ ok: true });
   }
-  // Offer and approve need the data-key verifier: O proves it holds the dataKey (a stolen session can't approve, nor
-  // block a request by offering first). Unswitched accounts have none: Security update first.
+  // Offer and approve need the data-key verifier (a stolen session can't approve, nor block a request by offering first).
   if (account.kdf !== 2 || !account.key_hash) throw new HttpError(409, 'Finish the security update first', { code: 'SECURITY_UPDATE_FIRST' });
   if (m[2] === 'offer') {
     const pubO = pubKey(b.pubO, 'pubO');
     await requireKeyAuth(env, account, b.keyAuth, ip, now);
-    // The session that offers is the only one that may approve. Until N revealed, another session may offer again
-    // (replacing the key; N's reveal names the key it used). The session must still exist (same transaction).
+    // Only the offering session may approve; it must still exist (same transaction).
     const r = await env.DB.prepare(`UPDATE links SET pub_o = ?2, approved_by_session = ?3, state = 'offer' WHERE id = ?1 AND state IN ('pending', 'offer') AND expires_at > ?4
       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?5)`).bind(row.id, pubO, sessionId, now, tokenHash).run();
     if (!r.meta.changes) throw new HttpError(409, 'The new device already showed its code to another device');
     return ok({ ok: true });
   }
-  // approve: only after N revealed its key, only by the offering session, once.
   const wrappedKey = b64Exact(b.wrapped, 60, 'wrapped');
   await requireKeyAuth(env, account, b.keyAuth, ip, now);
   if (row.state !== 'revealed') throw new HttpError(409, 'The new device hasn’t shown its code yet');

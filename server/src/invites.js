@@ -1,30 +1,27 @@
-// Invite codes (backlog #35): the owner hands a friend a single-use code instead of the register key.
-// The code is only ever shown once, at creation; the server keeps HMAC-SHA-256(REGISTER_KEY, code), so a
-// copy of the database can't be used to guess codes offline (rotating the register key voids open codes).
+// Invite codes: shown once at creation; the server keeps HMAC-SHA-256(REGISTER_KEY, code), so a copy of the database
+// can't be used to guess codes offline.
 import { deleteAccountStatements } from './account.js';
 import { runAccountDelete, membershipOf } from './household.js';
 import { HttpError, json, readObject, sha256Hex, timingSafeEqual, randomId, rateLimit, rateBump, rateCheck } from './util.js';
 
 export const INVITE_LIMITS = {
-  ttlMs: 30 * 86400000,       // an unused code expires after 30 days
-  maxOpen: 50,                // most unused, unexpired codes at once
+  ttlMs: 30 * 86400000,
+  maxOpen: 50,
   smallBody: 2 * 1024,
   codeChars: 8,               // 8 × 5 bits = 40 bits of entropy
-  rate: { owner: 120, ownerFail: 10, check: 20 }, // per hour, per IP
+  rate: { owner: 120, ownerFail: 10, check: 20 },
 };
 const L = INVITE_LIMITS;
-// 32 symbols, no 0/O/1/I, so a code can be read aloud or typed from a screenshot.
+// 32 symbols, no 0/O/1/I
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const CODE_RE = /^[2-9A-HJ-NP-Z]{8}$/;
 const INVALID = 'Invalid or expired invite code';
 
-/** A fresh random code like "7K3Q-X9PM" (rejection-free: 256 % 32 = 0). */
 export function newCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(L.codeChars));
   const s = [...bytes].map((b) => ALPHABET[b & 31]).join('');
   return s.slice(0, 4) + '-' + s.slice(4);
 }
-/** Canonical form of what a person typed ("7k3q x9pm" → "7K3QX9PM"), or null if it can't be a code. */
 export function normCode(v) {
   if (typeof v !== 'string' || v.length > 40) return null;
   const s = v.toUpperCase().replace(/[\s-]+/g, '');
@@ -36,7 +33,7 @@ export async function codeHash(env, norm) {
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** The hash of a usable code, or 403 (one message for unknown, used, revoked and expired). */
+/** one message for unknown, used, revoked and expired */
 export async function findInvite(env, raw, now) {
   const norm = normCode(raw);
   if (!norm) throw new HttpError(403, INVALID);
@@ -46,7 +43,7 @@ export async function findInvite(env, raw, now) {
   return hash;
 }
 
-/** Owner calls need X-Register-Key. Failures are counted separately (10/hour/IP) so the key can't be guessed. */
+/** Failures are counted separately (10/hour/IP) so the key can't be guessed. */
 export async function requireOwner(request, env, now, ip) {
   if (!env.REGISTER_KEY) throw new HttpError(503, 'Server not set up: REGISTER_KEY is missing');
   await rateCheck(env, 'invf:' + ip, L.rate.ownerFail, now);
@@ -64,23 +61,19 @@ const friendRow = (a, now) => ({
   id: a.id, username: a.username, displayName: a.display_name || null, createdAt: a.created_at, lastSync: a.updated_at,
   bytes: a.bytes, records: a.records, active: now - a.updated_at < INACTIVE_AFTER_MS,
   inactive: now - a.updated_at >= INACTIVE_AFTER_MS, daysSinceSync: Math.max(0, Math.floor((now - a.updated_at) / 86400000)),
-  // 1.8.0: 2 = the one-time Security update is done, 1 = not yet (the owner's Friends list shows it).
   kdf: a.kdf ?? 1,
 });
 
-// Revoked wins (a used invite can be revoked too: it only changes the list, the friend's account is untouched); usedAt/username stay.
 const statusOf = (r, now) => (r.revoked ? 'revoked' : r.used_at ? 'used' : r.expires_at <= now ? 'expired' : 'unused');
 const publicRow = (r, now) => ({
   id: r.id, name: r.name, createdAt: r.created_at, expiresAt: r.expires_at, usedAt: r.used_at || null,
   username: r.used_at ? r.username || r.kept_name || null : null, displayName: r.used_at ? r.display_name || null : null, accountDeleted: !!(r.used_at && !r.username && r.kept_name), status: statusOf(r, now),
 });
 
-/** /api/invites*. Returns a Response or null. */
 export async function invitesRoute(request, env, now, path, ip) {
   const M = request.method;
   const ok = (data, status = 200) => json({ ...data, now }, status);
 
-  // Is this code usable? Open to anyone (the wizard checks before account creation), rate limited, valid/invalid only.
   if (path === '/api/invites/check' && M === 'POST') {
     if (!env.REGISTER_KEY) throw new HttpError(503, 'Server not set up: REGISTER_KEY is missing');
     await rateLimit(env, 'invc:' + ip, L.rate.check, now);
@@ -89,8 +82,7 @@ export async function invitesRoute(request, env, now, path, ip) {
     return ok({ valid: true });
   }
 
-  // The owner's friend list: accounts created with an invite (invited = 1). The owner's own account (made with the
-  // register key) is never listed and can never be deleted here.
+  // The owner's own account (made with the register key) is never listed and can never be deleted here.
   if (path === '/api/invites/friends' && M === 'GET') {
     await requireOwner(request, env, now, ip);
     const { results } = await env.DB.prepare('SELECT id, username, display_name, created_at, updated_at, bytes, records, kdf FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
@@ -104,7 +96,6 @@ export async function invitesRoute(request, env, now, path, ip) {
     if (!a) throw new HttpError(404, 'No such account');
     if (!a.invited) throw new HttpError(403, 'This is not a friend’s account: the owner’s own account can’t be removed here', { code: 'NOT_A_FRIEND' });
     if (M === 'GET') {
-      // Everything the delete confirm lists. The server can't see profiles or task names: they are inside encrypted records.
       const [pk, ss, fl, dv, rl] = await env.DB.batch([
         env.DB.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE account_id = ?1').bind(aid),
         env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1').bind(aid),
@@ -113,7 +104,6 @@ export async function invitesRoute(request, env, now, path, ip) {
         env.DB.prepare('SELECT COUNT(*) AS n FROM rules WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
       ]);
       const hm = await membershipOf(env, aid);
-      // household: 'owner' / 'member' / null; the delete then also takes the household when the friend is its last owner.
       return ok({ friend: { ...friendRow(a, now), household: hm ? hm.role : null, passkeys: pk.results[0].n, signIns: ss.results[0].n, photos: fl.results[0].n, photoBytes: fl.results[0].bytes, pushDevices: dv.results[0].n, reminderRules: rl.results[0].n } });
     }
     await runAccountDelete(env, aid, deleteAccountStatements(env, aid, { tombstone: true, now }), { deleteHousehold: true });
@@ -144,7 +134,7 @@ export async function invitesRoute(request, env, now, path, ip) {
   const m = /^\/api\/invites\/([A-Za-z0-9_-]{1,40})$/.exec(path);
   if (m && M === 'DELETE') {
     await requireOwner(request, env, now, ip);
-    // ?purge=1 deletes a REVOKED invite for good (the owner's "Delete" swipe); nothing else can be deleted this way.
+    // ?purge=1 deletes a REVOKED invite for good; nothing else can be deleted this way.
     if (new URL(request.url).searchParams.get('purge') === '1') {
       const row = await env.DB.prepare('SELECT revoked FROM invites WHERE id = ?1').bind(m[1]).first();
       if (!row) throw new HttpError(404, 'No such invite');
@@ -152,7 +142,7 @@ export async function invitesRoute(request, env, now, path, ip) {
       await env.DB.prepare('DELETE FROM invites WHERE id = ?1 AND revoked = 1').bind(m[1]).run();
       return ok({ ok: true });
     }
-    // Revoke: any status, idempotent. For a used invite this only marks the list entry: the friend's account and devices are not touched.
+    // Revoking a used invite only marks the list entry: the friend's account and devices are not touched.
     const r = await env.DB.prepare('UPDATE invites SET revoked = 1 WHERE id = ?1').bind(m[1]).run();
     if (!r.meta.changes) throw new HttpError(404, 'No such invite');
     return ok({ ok: true });
