@@ -10,8 +10,7 @@ const int = (v, max) => { const n = num(v, max); return n === null ? null : Math
 
 export function normExercise(e) {
   if (!isObj(e) || !str(e.name).trim()) return null;
-  // Case-insensitive; unknown types are resolved after the workouts are read (see normWorkoutData). The old type 'bodyweight' is a strength
-  // exercise with the implement Bodyweight (#135); a strength exercise always has an implement (Barbell when none is stored); cardio has none.
+  // Unknown types resolve after the workouts are read. 'bodyweight' = strength with implement Bodyweight.
   let type = ['strength', 'cardio', 'bodyweight'].includes(str(e.type).trim().toLowerCase()) ? str(e.type).trim().toLowerCase() : null;
   let implement = IMPLEMENT_IDS.includes(str(e.implement).trim().toLowerCase()) ? str(e.implement).trim().toLowerCase() : null;
   if (type === 'bodyweight') { type = 'strength'; implement = 'bodyweight'; }
@@ -23,19 +22,17 @@ export function normExercise(e) {
   };
 }
 
-// Sanity caps (form input is validated against the same limits).
+// Same limits as the form.
 export const CAPS = { reps: 1000, sets: 100, weight: { lb: 2000, kg: 1000 }, time: 24 * 3600, distance: 1000 };
 
 function normLine(l, wu) {
   if (!isObj(l)) return null;
-  // A line may keep its own unit when it was left unchanged while editing in the other unit.
   const unit = l.unit === 'kg' || l.unit === 'lb' ? l.unit : null;
   const line = { weight: num(l.weight, CAPS.weight[unit || wu]), sets: int(l.sets, CAPS.sets), reps: int(l.reps, CAPS.reps) };
   if (unit && unit !== wu) line.unit = unit;
   return [line.weight, line.sets, line.reps].some((v) => v !== null && v > 0) ? line : null;
 }
 
-/** #146: per-set times of a full-screen workout: [{ w: warm-up?, wt, r, s }] (a skipped warm-up has `skip: true` and no `s`). Bad entries are dropped. */
 export function normSetTimes(arr) {
   const out = [];
   for (const t of Array.isArray(arr) ? arr : []) {
@@ -56,16 +53,15 @@ export function normWorkout(w) {
   const out = {
     id: str(w.id, 40) || uid(), date: w.date, exerciseId: w.exerciseId.slice(0, 40),
     weightUnit: w.weightUnit === 'kg' ? 'kg' : 'lb',
-    time: num(w.time, CAPS.time), // seconds
+    time: num(w.time, CAPS.time),
     distance: num(w.distance, CAPS.distance), distanceUnit: w.distanceUnit === 'km' ? 'km' : 'mi',
     note: str(w.note, 300), createdAt: Number.isFinite(w.createdAt) ? w.createdAt : Date.now(),
   };
   out.lines = (Array.isArray(w.lines) ? w.lines : []).map((l) => normLine(l, out.weightUnit)).filter(Boolean).slice(0, 30);
-  if (!out.lines.length && !(out.time > 0) && !(out.distance > 0)) return null; // nothing logged
-  // #118: reps completed when a lift was not completed (fewer than the planned reps); anything else is a normal, successful entry.
+  if (!out.lines.length && !(out.time > 0) && !(out.distance > 0)) return null;
   const planned = out.lines.reduce((n, l) => n + (l.reps > 0 ? l.reps * Math.max(1, l.sets || 1) : 0), 0);
   if (Number.isInteger(w.repsDone) && w.repsDone >= 0 && w.repsDone < planned) out.repsDone = w.repsDone;
-  const times = normSetTimes(w.setTimes); // #146
+  const times = normSetTimes(w.setTimes);
   if (times.length) out.setTimes = times;
   return out;
 }
@@ -76,21 +72,19 @@ export function normWorkoutData(data, out) {
   if (!['mi', 'km'].includes(s.distanceUnit)) s.distanceUnit = 'mi';
   out.exercises = dedupeIds((Array.isArray(data.exercises) ? data.exercises : []).map(normExercise).filter(Boolean)).slice(0, 500);
   out.workouts = dedupeIds((Array.isArray(data.workouts) ? data.workouts : []).map(normWorkout).filter(Boolean)).slice(-20000);
-  // Unknown type: Cardio when any of its entries has a distance, otherwise Strength.
   for (const e of out.exercises) {
     if (!e.type) e.type = out.workouts.some((w) => w.exerciseId === e.id && w.distance > 0) ? 'cardio' : 'strength';
     if (e.type === 'cardio') delete e.implement;
     else if (!e.implement) e.implement = 'barbell';
   }
-  // A workout pointing at a missing exercise gets a placeholder exercise, so no history is lost.
+  // A workout pointing at a missing exercise gets a placeholder, so no history is lost.
   const known = new Set(out.exercises.map((e) => e.id));
   for (const w of out.workouts) {
     if (known.has(w.exerciseId)) continue;
     known.add(w.exerciseId);
     out.exercises.push({ id: w.exerciseId, name: 'Unknown exercise', type: w.lines.length ? 'strength' : 'cardio', ...(w.lines.length ? { implement: 'barbell' } : {}), archived: false, createdAt: Date.now() });
   }
-  // Workout → habit links (#106): lines of { habitId, types }; only an active checkbox habit can be linked, anything else becomes an empty line.
-  // 1.24.0's `habitIds` (several habits, one setting) keeps the first one that exists (the others keep their checks as ordinary checks).
+  // Only an active checkbox habit can be linked; anything else becomes an empty line.
   const wl = normWorkoutLines(s.workoutHabit);
   const usable = (id) => out.habits.some((x) => x.id === id && !x.archived && x.goal.type === 'check' && !x.bible);
   let lines = wl.lines;

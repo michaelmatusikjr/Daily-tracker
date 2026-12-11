@@ -6,9 +6,7 @@ import { emit, index, loadFailure, loadProfileData, lsGet, lsSet, normRetired, p
 import { readProfileState, unreadableProfiles } from './profiles.js';
 
 // ---------- One profile per account (#151, js/combine.js) ----------
-/** Live retired entries: { pid: { into, at, id } } (undone ones left out). */
 export function getRetired() { return Object.fromEntries(Object.entries(index.retired || {}).filter(([, e]) => !e.gone)); }
-/** The profile a retired pid ended up in (following chains), or null when pid isn't retired. */
 export function finalTarget(pid) {
   const r = getRetired();
   if (!r[pid]) return null;
@@ -17,23 +15,16 @@ export function finalTarget(pid) {
   while (r[cur]) { cur = r[cur].into; if (seen.has(cur)) return null; seen.add(cur); }
   return cur;
 }
-/** Pids retired into `target` (directly or through a chain). */
 export function retiredInto(target) { return Object.keys(getRetired()).filter((pid) => finalTarget(pid) === target); }
-/** Record (or with `gone`, undo) retired entries: { pid: { into, at, id, gone? } }. */
 export function setRetired(patch) {
   index.retired = { ...(index.retired || {}), ...normRetired(patch) };
   return saveIndex();
 }
-/** The raw stored data string of a profile (the active one as stored), or null. */
 export function rawProfileData(id) { try { return lsGet(dataKey(id)); } catch { return null; } }
-/** The profiles-index entry of a profile (a copy), or null. */
 export function profileMeta(id) { const p = index.profiles.find((x) => x.id === id); return p ? JSON.parse(JSON.stringify(p)) : null; }
 export const getActiveId = () => index.activeId;
 
-/**
- * The local write of a combine (synchronous): the target's data (and, when given, its name/avatar), the sources removed from
- * the index and from storage, `retired` recorded, the target made active. Returns false (nothing removed) when a write failed.
- */
+/** The local write of a combine; false (nothing removed) when a write failed. */
 export function commitCombine({ target, data, meta = null, sources, at, id }) {
   const p = index.profiles.find((x) => x.id === target);
   if (!p) return false;
@@ -51,7 +42,7 @@ export function commitCombine({ target, data, meta = null, sources, at, id }) {
   index.activeId = target;
   if (!saveIndex()) { set_index(prev); return false; }
   for (const P of sources) {
-    for (const k of [dataKey(P), preMigKey(P), 'dailyTracker:ui:' + P, 'dailyTracker:bar:' + P]) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
+    for (const k of [dataKey(P), preMigKey(P), 'dailyTracker:ui:' + P, 'dailyTracker:bar:' + P]) { try { localStorage.removeItem(k); } catch { } }
     pruneBackups(P, 0);
   }
   set_ext(null);
@@ -60,15 +51,12 @@ export function commitCombine({ target, data, meta = null, sources, at, id }) {
   return true;
 }
 
-/**
- * Undo of a combine: every participant's raw data and index entry back as in the snapshot, the active profile too.
- * `snap` = { profiles: [{ id, raw, meta }], order: [ids], activeId }. Returns whether it was written.
- */
+/** Undo of a combine: every participant back as in the snapshot. */
 export function restoreCombine(snap, at = Date.now()) {
   for (const x of snap.profiles) if (x.raw !== null && !lsSet(dataKey(x.id), x.raw)) return false;
   const ids = new Set(snap.profiles.map((x) => x.id));
   const back = snap.profiles.map((x) => ({ ...x.meta, updatedAt: Date.now() }));
-  // Forget the restored ids in the stored tombstones too, or the merge in saveIndex() would drop them again.
+  // Forget the stored tombstones too, or saveIndex()'s merge drops them again.
   index.deleted = (index.deleted || []).filter((x) => !ids.has(x));
   const stored = readStoredIndex();
   if (stored) { stored.deleted = stored.deleted.filter((x) => !ids.has(x)); lsSet(PROFILES_KEY, JSON.stringify({ version: 1, ...stored })); }
@@ -90,23 +78,19 @@ export function exportPayload() {
   return {
     app: 'daily-tracker', appVersion: APP_VERSION, format: 'profiles', exportedAt: new Date().toISOString(),
     activeId: index.activeId,
-    profiles: index.profiles.filter((p) => p.id === index.activeId).map((p) => { // one profile per account: every backup can be imported again
+    profiles: index.profiles.filter((p) => p.id === index.activeId).map((p) => {
       const meta = { id: p.id, name: p.name, avatar: p.avatar };
       if (p.id === index.activeId && loadFailure) return { ...meta, unreadable: true, raw: loadFailure.raw ?? '' };
       const data = readProfileState(p.id);
       if (data) return { ...meta, data };
       let raw = '';
-      try { raw = lsGet(dataKey(p.id)) ?? ''; } catch { /* ignore */ }
+      try { raw = lsGet(dataKey(p.id)) ?? ''; } catch { }
       return { ...meta, unreadable: true, raw };
     }),
     ...orphanBackups(),
   };
 }
-/**
- * Raw backups of unreadable data whose profile is no longer on this device (e.g. deleted on another
- * device while it couldn't be read here). Exported as text in a separate "recovered" section, so they
- * can still be reached; imports ignore it, and nothing prunes them automatically.
- */
+/** Backups of unreadable data whose profile is gone: exported in a "recovered" section, never pruned. */
 function orphanBackups() {
   const ids = new Set(index.profiles.map((p) => p.id));
   const pre = 'dailyTracker:data:';
@@ -119,18 +103,14 @@ function orphanBackups() {
       const raw = localStorage.getItem(k);
       if (typeof raw === 'string') out.push({ profileId: m[1], savedAt: new Date(Number(m[2])).toISOString(), raw });
     }
-  } catch { /* ignore */ }
+  } catch { }
   out.sort((a, b) => (a.profileId === b.profileId ? (a.savedAt < b.savedAt ? 1 : -1) : a.profileId < b.profileId ? -1 : 1));
   return out.length ? { recovered: out } : {};
 }
 
-/**
- * Replace every profile with an imported multi-profile backup. Profiles on this device whose
- * data can't be read are kept (with their backups) unless deleteUnreadable is explicitly true.
- */
+/** Unreadable profiles on this device stay unless deleteUnreadable is explicitly true. */
 export function replaceAllProfiles({ activeId, profiles }, { deleteUnreadable = false, keepIds = [] } = {}) {
   const imported = new Set(profiles.map((p) => p.id));
-  // keepIds: profiles that stay (e.g. synced account profiles the backup doesn't have).
   const keepExtra = index.profiles.filter((p) => keepIds.includes(p.id) && !imported.has(p.id));
   const keepUnreadable = [...(deleteUnreadable ? [] : unreadableProfiles(profiles.map((p) => p.id))).filter((p) => !keepExtra.includes(p)), ...keepExtra];
   for (const p of profiles) {
@@ -139,8 +119,7 @@ export function replaceAllProfiles({ activeId, profiles }, { deleteUnreadable = 
   }
   const keepSet = new Set([...profiles.map((p) => p.id), ...keepUnreadable.map((p) => p.id)]);
   const removed = index.profiles.map((p) => p.id).filter((id) => !keepSet.has(id));
-  removed.forEach((id) => { try { localStorage.removeItem(dataKey(id)); } catch { /* ignore */ } });
-  // Backup keys are left alone here; they only ever hold copies of unreadable data.
+  removed.forEach((id) => { try { localStorage.removeItem(dataKey(id)); } catch { } });
   set_index({
     activeId,
     profiles: [...profiles.map(({ id, name, avatar }) => ({ id, name, avatar, updatedAt: Date.now() })), ...keepUnreadable],
@@ -148,7 +127,7 @@ export function replaceAllProfiles({ activeId, profiles }, { deleteUnreadable = 
     migratedLegacy: index.migratedLegacy,
     retired: index.retired || {},
   });
-  lsSet(PROFILES_KEY, JSON.stringify({ version: 1, ...index })); // a full replace: don't merge the old list back in
+  lsSet(PROFILES_KEY, JSON.stringify({ version: 1, ...index }));
   loadProfileData(activeId);
   emit({ profileSwitched: true });
   return true;
