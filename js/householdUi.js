@@ -1,8 +1,6 @@
-// Households UI (backlog #149, stage 2b): Settings › Household (one list page + a person page), the invite-link dialog,
-// the profile menu's Household section, the header strip for another person's profile and the sign-out confirm.
-// The data and crypto layer is js/household.js (API in its top comment); nothing here touches keys. All text goes through
-// h() (never innerHTML). Wording follows SYNC.md › Households › "Profiles of other people on an owner's device" and
-// "Invites, joining, roles, leaving".
+// Households UI: Settings › Household, the invite-link dialog, the profile menu's Household section, the header strip for
+// another person's profile and the sign-out confirm. The data and crypto layer is js/household.js; nothing here touches
+// keys. All text goes through h() (never innerHTML).
 import { openNotifications } from './notifyLog.js';
 import { h, openSheet, toast, confirmDialog, choose, segmented, tabs, makeSortable } from './ui.js';
 import { icon } from './icons.js';
@@ -30,8 +28,8 @@ const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0))
 const shown = HH.shownName;
 const full = HH.withHandle;
 /**
- * The photo / avatar of a household person (#169): their person card's (the household model, which the own account has too),
- * else the first profile of theirs this device holds (owners), else, for you, the active profile's.
+ * The photo / avatar of a household person: their person card's, else the first profile of theirs this device holds
+ * (owners), else, for you, the active profile's.
  */
 function avatarOf(p) {
   const card = F.model()?.people.get(p.accountId)?.avatar;
@@ -40,16 +38,15 @@ function avatarOf(p) {
   if (pr) return pr.avatar;
   return p.me ? getActiveProfile()?.avatar || null : null;
 }
-const personAvatar = (p, size = 40) => { const av = avatarOf(p); return zoomable(avatarEl({ name: p.username, avatar: av || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size), av, shown(p)); }; // #163: a photo opens larger
+const personAvatar = (p, size = 40) => { const av = avatarOf(p); return zoomable(avatarEl({ name: p.username, avatar: av || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size), av, shown(p)); };
 const CANCELLED = Symbol('cancelled');
 
-/** The page's one error line (shown under the list; cleared by the next successful action). */
 let pageError = '';
 let lastRefresh = 0;
 const setError = (e) => { pageError = e ? (typeof e === 'string' ? e : errText(e)) : ''; };
 
 /**
- * Run fn(unlockWith); when the data key isn't on this device right now (NEED_UNLOCK) ask for the password once and retry.
+ * Run fn(unlockWith); when the data key isn't on this device (NEED_UNLOCK), ask for the password once and retry.
  * Resolves CANCELLED when the person closes the password sheet.
  */
 async function withUnlock(fn) {
@@ -60,7 +57,6 @@ async function withUnlock(fn) {
     return await fn({ password });
   }
 }
-/** Do an action, show its error in the page's error line, redraw. Resolves the result, or undefined on a failure. */
 async function act(fn) {
   setError('');
   try {
@@ -72,7 +68,6 @@ async function act(fn) {
 }
 const two = async (t1, m1, ok1, t2, m2, ok2) => (await confirmDialog(t1, m1, { ok: ok1, danger: true })) && (await confirmDialog(t2, m2, { ok: ok2, danger: true }));
 
-/** A one-field sheet (a name). Resolves the trimmed text, or null when closed. */
 function askName({ title, label, hint, value = '', ok, max = 40 }) {
   return new Promise((resolve) => {
     const input = h('input.input', { type: 'text', maxlength: max, value, autocomplete: 'off', 'aria-label': label, autofocus: true });
@@ -88,7 +83,6 @@ function askName({ title, label, hint, value = '', ok, max = 40 }) {
 }
 
 // ---------- Settings home row ----------
-/** The row under the account card: shown when signed in and the server has households. null otherwise. */
 export function householdCat(onClick) {
   if (!S.hasAccount()) return null;
   const st = HH.status();
@@ -102,13 +96,11 @@ export function householdCat(onClick) {
 const section = (title, ...rows) => h('section.set-group', title ? h('h2.set-title', title) : null, h('div.card.set-card', rows.filter(Boolean)));
 const errLine = () => h('p.form-error.hh-error', { role: 'alert', id: 'hh-error' }, pageError);
 
-/** `arg` = null (the list) or an account id (a person's page). Returns the page's nodes. */
 export function householdPage(arg = null) {
   if (!S.hasAccount()) return [section('Household', h('p.set-desc.pad', 'Sign in to an account (Settings › Account) to start or join a household.'))];
-  // One refresh when the page opens (syncs, then the page redraws through onChange).
   if (Date.now() - lastRefresh > 20000) { lastRefresh = Date.now(); HH.refresh().then(() => { if (/^#settings\/household/.test(location.hash)) ctx.rerender?.(); }).catch(() => {}); }
   const st = HH.status();
-  // #171.5: tabs People | History | Habits & Tasks (`#settings/household[/history | /items]`; neither word is an account id, those are 22 characters).
+  // #171.5: tabs People | History | Habits & Tasks (neither word is an account id, those are 22 characters).
   if (arg === 'history') return st.household ? [hhTabBar('history'), ...historyPage()] : [section('History', h('p.set-desc.pad', 'Join or start a household to see its history.'))];
   if (arg === 'items') return st.household ? [hhTabBar('items'), ...itemsPage()] : [section('Habits & Tasks', h('p.set-desc.pad', 'Join or start a household to see its habits and tasks.'))];
   if (arg) return personPage(st, arg);
@@ -155,7 +147,6 @@ function inHousehold(st) {
   const hh = st.household;
   const owner = hh.role === 'owner';
   const out = [];
-  // People, in this person's own order (#171.3): the drag handles save it as an account-private record.
   const ordered = sortPeople(st.people);
   const canDrag = ordered.length > 1;
   const rows = ordered.map((p) => {
@@ -183,7 +174,6 @@ function inHousehold(st) {
   const watchBox = watchSection(owner);
   if (watchBox) out.push(watchBox);
   if (owner) {
-    // Waiting to join
     if (st.waiting.length) {
       out.push(section('Waiting to join', ...st.waiting.map((w) => h('div.set-row.col.hh-waiting', { 'data-id': w.id },
         h('span.set-label', `${full(w)} accepted the invite${w.name ? ` for ${w.name}` : ''} as ${w.role}. Add?`),
@@ -193,7 +183,6 @@ function inHousehold(st) {
           w.canConfirm ? h('button.btn.primary.small', { type: 'button', class: 'hh-add', onclick: async (e) => { const r = await act((unlockWith) => HH.confirmJoin(w.id, { unlockWith })); if (r) toast(`${full(w)} was added`, { force: true }); } }, 'Add') : null,
           h('button.btn.ghost.small', { type: 'button', class: 'hh-notthem', onclick: async () => { const r = await act(() => HH.rejectJoin(w.id)); if (r) toast('Not added', { force: true }); } }, 'Not them'))))));
     }
-    // Open invites
     if (st.invites.length) {
       out.push(section('Open invites', ...st.invites.map((i) => h('div.set-row.hh-invite', { 'data-id': i.id },
         h('span.set-text', h('span.set-label', i.name || 'Invite'), h('span.set-desc', `${roleName(i.role)} · ${expiryText(i.expiresAt)}`)),
@@ -207,7 +196,6 @@ function inHousehold(st) {
   out.push(errLine());
   if (st.error) out.push(h('p.set-desc.pad', st.error));
   if (st.needsUnlock) out.push(h('p.set-desc.pad', 'A household key update is waiting. It finishes the next time you unlock Daily Tracker on this device.'));
-  // Leave / Delete
   const ownerCount = st.people.filter((p) => p.role === 'owner').length;
   // Members can't leave (#165): only an owner removes them.
   out.push(owner ? h('div.set-actions.pad.hh-bottom',
@@ -218,8 +206,8 @@ function inHousehold(st) {
 }
 
 // ---------- who watches you, and nudges (stage 4b) ----------
-let watchCache = null; // { at, data }
-/** "Who watches": the people who watch your items (members see who watches them), and the switch for nudges. Null without the 1.11.0 server. */
+let watchCache = null;
+/** "Who watches" and the nudge switch. Null without the 1.11.0 server. */
 function watchSection(isOwner) {
   if (!W.available()) return null;
   const lines = h('div.hh-watchers', { id: 'hh-watchers' });
@@ -268,7 +256,7 @@ async function deleteFlow(st) {
 }
 
 // ---------- the person page ----------
-/** Follow habits / Follow tasks (#169): per person, each on / off with Done / Past due / Both. Owners, for other people, with the 1.11.0 server. */
+/** Follow habits / Follow tasks: per person, Done / Past due / Both. Owners, with the 1.11.0 server. */
 function followSection(aid, name) {
   if (!W.available()) return null;
   const by = W.personBy(W.personWatch(aid));
@@ -299,7 +287,6 @@ function personPage(st, aid) {
   if (owner && !p.me) {
     const fol = followSection(aid, name);
     if (fol) out.push(fol);
-    // #170: this person's notification history (owners; same list and 7-day rule as their own).
     out.push(section('Notifications', h('div.set-row', h('span.set-text', h('span.set-label', 'Notifications'), h('span.set-desc', `What ${name} got on their devices, last 7 days`)),
       h('button.btn.secondary.small', { type: 'button', id: 'hh-person-notifs', onclick: () => openNotifications({ aid, name }) }, 'View'))));
     const toOwner = p.role !== 'owner';
@@ -366,9 +353,8 @@ function openInviteSheet() {
 
 // ---------- the invite link (#hh=…) ----------
 /**
- * A household invite link was opened. Signed in: peek, ask "Join <inviter>'s household…?" → Join / Decline → "Waiting for
- * <inviter> to confirm". Signed out: the same question, then the setup wizard makes the account and joins.
- * `inv` = HH.parseInviteLink() result.
+ * A household invite link was opened (`inv` = HH.parseInviteLink() result). Signed out, the setup wizard makes the
+ * account and joins.
  */
 export async function openJoinLink(inv) {
   if (!inv) return;
@@ -394,7 +380,6 @@ export async function openJoinLink(inv) {
   if (r.ok) { toast(r.text, { force: true, duration: 6000 }); ctx.go('settings/household'); }
   else await choose('Couldn’t join', r.text, [{ value: null, label: 'OK', style: 'primary' }]);
 }
-/** Accept the invite (asks for the password when the data key isn't on hand). → { ok, text }. */
 export async function acceptNow(inv) {
   try {
     const r = await withUnlock((unlockWith) => HH.acceptInvite(inv, { unlockWith }));
@@ -415,10 +400,7 @@ export async function maybeShowGone() {
 }
 
 // ---------- profile menu: the Household section ----------
-/**
- * #172.10: when the owner has other people to open, the account row at the top of the avatar menu is the tappable one for your own
- * view (and carries the check while your own view is shown). null = nobody else, the row stays plain. `closeMenu()` closes the sheet.
- */
+/** The account row at the top of the avatar menu, tappable when the owner has other people to open; null = nobody else. */
 export function ownRowAction(closeMenu) {
   if (!S.hasAccount()) return null;
   const st = HH.status();
@@ -429,7 +411,6 @@ export function ownRowAction(closeMenu) {
   return { current: !open, aid: me?.accountId || '', onclick: () => { closeMenu(); if (open) HH.closeProfile(); } };
 }
 
-/** `closeMenu()` closes the profile sheet. Returns [] when there is nothing to show. */
 export function profileMenuSection(closeMenu) {
   if (!S.hasAccount()) return [];
   const st = HH.status();
@@ -437,8 +418,8 @@ export function profileMenuSection(closeMenu) {
   const open = HH.getOpenProfile();
   const items = [];
   for (const p of sortPeople(st.people)) {
-    if (p.me) continue; // your own account is the row above this heading (ownRowAction)
-    const pr = p.profiles[0]; // an account has one profile: the person's day
+    if (p.me) continue;
+    const pr = p.profiles[0];
     if (!pr) continue;
     const active = open && open.aid === p.accountId;
     items.push(h('li', h(`button.profile-item.hh-prof${active ? '.active' : ''}`, {
@@ -458,16 +439,13 @@ export function profileMenuSection(closeMenu) {
   return [h('h3.menu-heading', 'Household'), h('ul.profile-list.hh-profile-list', { role: 'list' }, items)];
 }
 
-/** The person whose day is open (owners): { aid, name } or null. The account menu's Completed / Notifications / Settings then lead to theirs. */
+/** The person whose day is open (owners): { aid, name } or null. */
 export function openPerson() {
   const open = HH.getOpenProfile();
   return open ? { aid: open.aid, name: open.person || 'Someone' } : null;
 }
 
 // ---------- Settings › Reminders: Household Member Notifications + Household Tasks & Habits (2.4.0, option C) ----------
-// Each person / item is a row with a one-line summary; a tap opens Off | Done | Late | Both right under it (open rows are kept in
-// ctx.ui.remOpen). People: owners only (their personal habits and tasks; household items are the second list). Turning a category
-// down asks whether the habits / tasks of that person followed one by one should drop the same notifications too.
 const KIND_OPTS = [{ value: 'off', label: 'Off' }, { value: 'done', label: 'Done' }, { value: 'pastdue', label: 'Late' }, { value: 'both', label: 'Both' }];
 const toChoice = (k) => (!k ? 'off' : W.normKinds(k).length === 2 ? 'both' : W.normKinds(k)[0]);
 const fromChoice = (c) => (c === 'off' ? null : c === 'both' ? ['done', 'pastdue'] : [c]);
@@ -483,7 +461,7 @@ function expandRow({ key, head, sub, body, attrs = {} }) {
     open ? h('div.rem-x-body', body()) : null);
 }
 
-/** Household Member Notifications (owners): one expandable row per other person. null when there is nobody to follow. */
+/** null when there is nobody to follow. */
 export function memberNotifGroup() {
   if (!S.hasAccount() || !W.available()) return null;
   const st = HH.status();
@@ -510,7 +488,7 @@ export function memberNotifGroup() {
   return h('section.set-group', { id: 'set-hh-members' }, h('h2.set-title', 'Household Member Notifications'), h('div.card.set-card', rows));
 }
 
-/** Set Follow habits / tasks of a person; kinds that are turned off may also come off that person's items followed one by one. */
+/** Kinds turned off may also come off that person's items followed one by one. */
 async function setMember(aid, name, what, before, after) {
   const gone = W.normKinds(before || []).filter((k) => before && !(after || []).includes(k));
   const singles = gone.length ? W.watchList().filter((w) => w.scope === 'item' && w.src?.t === 'p' && w.src.aid === aid && w.src.kind === what && W.normKinds(w.kinds).some((k) => gone.includes(k))) : [];
@@ -530,7 +508,7 @@ async function setMember(aid, name, what, before, after) {
   rerender();
 }
 
-/** Household Tasks & Habits: every household item you follow (or turned off on this page during this visit). */
+/** Every household item you follow (or turned off on this page during this visit). */
 export function householdItemsGroup() {
   if (!S.hasAccount() || !W.available()) return null;
   const m = F.model();
@@ -542,7 +520,7 @@ export function householdItemsGroup() {
     if (!e) continue;
     const on = F.following(e, m);
     if (!on && !seen.has(id)) continue;
-    if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue; // a one-time task that's done
+    if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue;
     seen.add(id);
     const kinds = on ? W.normKinds(F.followPref(id)?.kinds) : null;
     const canPast = !!W.ruleFor(e.kind, e.item, undefined, { done: [] });
@@ -562,16 +540,14 @@ export function householdItemsGroup() {
 }
 
 // ---------- the header strip while another person's profile is open ----------
-/** null unless another person's profile is open. */
 export function externalStrip() {
   const open = HH.getOpenProfile();
   if (!open) return null;
   const person = open.person || 'Someone';
-  return h('div.ext-strip', { role: 'status', id: 'ext-strip' }, // #171.1: a slim pill; the explanation text is gone
+  return h('div.ext-strip', { role: 'status', id: 'ext-strip' },
     h('span.ext-strip-text', h('strong', `${person}’s account`)),
     h('button.btn.secondary.small', { type: 'button', id: 'ext-close', onclick: () => HH.closeProfile() }, 'Back to mine'));
 }
-/** The profile (name + avatar) shown on the avatar button: the other person's while theirs is open. */
 export function shownProfile() {
   const open = HH.getOpenProfile();
   return open ? { name: open.person || 'Someone', avatar: open.meta?.avatar || null, external: true } : getActiveProfile();
