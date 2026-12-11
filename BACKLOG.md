@@ -51,7 +51,7 @@ Not started; low priority while the user is the only person in the household. Sh
 
 ### 179. Slim down code and docs (user, 2026-12-11)
 Plan agreed with the user: docs split and size check (done, no release); 2.4.2 splits `js/sync.js` into `js/sync/`, trims its comments and keeps the last 10 release notes; next release splits `js/household.js` and `js/store.js` and trims comments repo-wide; then a read-only D1 check, and the one-time migrations (`js/sync/combineMarkers.js`, `combineSync.js`, `securityUpdate.js`, profile merge) go only with the user's yes. Browser suites must pass before each release ships (user, 2026-12-11). Sync files keep their data-safety comments above the 10% rule, capped at today's share (user, 2026-12-11).
-Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / account splits, repo-wide comment trim to 8.8%, logic rules in `docs/logic-rules.md`) done; D1 check passed; 2.4.4 removed the app side of the one-time migrations (Security update, dormant profile merge; QA reviewed); the server endpoints go in a server release via the Deploy server workflow (`.github/workflows/deploy-server.yml`).
+Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / account splits, repo-wide comment trim to 8.8%, logic rules in `docs/logic-rules.md`) done; D1 check passed; 2.4.4 removed the app side of the one-time migrations (Security update, dormant profile merge; QA reviewed); 2.4.5 removed the server side (`/api/account/kdf/*`, the 403 sync pause), deployed 2026-12-11 through the Deploy server workflow (`.github/workflows/deploy-server.yml`; D1 Time Travel bookmark first, cron check after). Left: the before/after recap; moving logic tests to Node is ongoing.
 
 ## Done
 
