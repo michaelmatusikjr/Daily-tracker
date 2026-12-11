@@ -42,6 +42,12 @@ ALL=(unit parse biblePlans bibleLogic t1 t3 t4 t9 t10 t12 t14 t16 t17 t17-sw t18
 SUITES=("$@")
 FULL=0
 if [ ${#SUITES[@]} -eq 0 ]; then SUITES=("${ALL[@]}"); FULL=1; fi
+# SHARD=i/n (CI): run only every n-th suite of the full list, starting at the i-th (FULL stays 0: a shard is not a full run).
+if [ -n "${SHARD:-}" ] && [ $FULL -eq 1 ]; then
+  si="${SHARD%/*}"; sn="${SHARD#*/}"; picked=(); k=0
+  for s in "${ALL[@]}"; do [ $((k % sn)) -eq $((si - 1)) ] && picked+=("$s"); k=$((k + 1)); done
+  SUITES=("${picked[@]}"); FULL=0
+fi
 
 run_one() { # run_one <suite>: writes $TMP/<suite>.out and $TMP/<suite>.rc, and the duration
   local s="$1" cmd out t0 rc

@@ -1,41 +1,83 @@
-# Runs the full browser suite (tests/run-all.sh) on GitHub's runners, for branches that wait to go to main.
-# Results show as the check run's annotations: one notice with the totals, one error per failed suite.
+# Runs the full browser suite (tests/run-all.sh) on GitHub's runners on every push and pull request, split over 4 machines.
+# Results: each shard's check run has one notice with its totals and one error per failed suite; the "Browser suite"
+# job sums them up (its conclusion is the one to go by).
 name: Browser tests
 on:
   push:
-    branches-ignore: [main, gh-pages]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  suite:
+  shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Playwright and Chromium
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Playwright
+        id: pw
         run: |
           npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "version=$(node -p "require('$RUNNER_TEMP/pw/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium
+        id: chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Chromium
+        run: |
+          if [ "${{ steps.chromium.outputs.cache-hit }}" = true ]; then "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install-deps chromium
+          else "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium; fi
       - name: Server dev dependencies
         run: cd server && npm ci
-      - name: Full browser suite
+      - name: Browser suites (shard ${{ matrix.shard }} of 4)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
           KEEP_OUT: ${{ runner.temp }}/out
+          SHARD: ${{ matrix.shard }}/4
         run: |
           mkdir -p "$KEEP_OUT"
           set +e
           tests/run-all.sh > "$RUNNER_TEMP/run.txt" 2>&1
           rc=$?
           cat "$RUNNER_TEMP/run.txt"
+          grep -E '^(PASS|FAIL) ' "$RUNNER_TEMP/run.txt" > "$RUNNER_TEMP/result-${{ matrix.shard }}.txt"
           failed=$(grep '^FAIL ' "$RUNNER_TEMP/run.txt" | awk '{print $2}' | tr '\n' ' ')
-          echo "::notice title=Browser suite::$(tail -1 "$RUNNER_TEMP/run.txt") Failed: ${failed:-none}"
+          echo "::notice title=Shard ${{ matrix.shard }}::$(tail -1 "$RUNNER_TEMP/run.txt") Failed: ${failed:-none}"
           for s in $failed; do
             msg=$( { grep '^FAIL' "$KEEP_OUT/$s.out" | head -8; tail -6 "$KEEP_OUT/$s.out"; } | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
             echo "::error title=FAIL $s::$msg"
           done
           exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.shard }}
+          path: ${{ runner.temp }}/result-${{ matrix.shard }}.txt
+          if-no-files-found: ignore
+  summary:
+    name: Browser suite
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          merge-multiple: true
+      - name: All shards
+        run: |
+          cat result-*.txt 2>/dev/null | sort -k2 > all.txt || true
+          pass=$(grep -c '^PASS ' all.txt || true); fail=$(grep '^FAIL ' all.txt | awk '{print $2}' | tr '\n' ' ')
+          echo "::notice title=Browser suite::$pass passed, failed: ${fail:-none} (shards: ${{ needs.shard.result }})"
+          [ "${{ needs.shard.result }}" = success ] && [ -z "$fail" ]
