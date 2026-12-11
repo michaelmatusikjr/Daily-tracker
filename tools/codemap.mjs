@@ -1,16 +1,20 @@
 // Writes CODEMAP.md: one entry per app and server file with its size, its purpose (the file's first
-// comment line, cut to 90 characters) and where to look: its `// ---------- name ----------` (or `/* … */`) section
-// markers with line numbers, or, in a file without markers, its export names.
-// Kept under the 20 KB doc limit on purpose: find a function elsewhere with grep -n.
+// comment line, cut to 70 characters) and where to look: its `// ---------- name ----------` (or `/* … */`) section
+// markers with line numbers, or, in a file without markers, its first 10 export names.
+// Kept under its 25 KB limit on purpose: find a function elsewhere with grep -n.
 // Run from the repo root: node tools/codemap.mjs. Regenerate at every release (CLAUDE.md › Release).
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOTS = ['index.html', 'sw.js', 'css', 'js', 'server/src'];
 const files = [];
+// A folder's own files come before its subfolders, so each folder is one group.
 const walk = (p) => {
-  if (statSync(p).isDirectory()) for (const n of readdirSync(p).sort()) walk(join(p, n));
-  else if (/\.(js|mjs|css|html)$/.test(p)) files.push(p);
+  if (!statSync(p).isDirectory()) { if (/\.(js|mjs|css|html)$/.test(p)) files.push(p); return; }
+  const kids = readdirSync(p).sort().map((n) => join(p, n));
+  const isDir = (k) => statSync(k).isDirectory();
+  kids.filter((k) => !isDir(k)).forEach(walk);
+  kids.filter(isDir).forEach(walk);
 };
 ROOTS.forEach(walk);
 
@@ -34,13 +38,13 @@ for (const f of files) {
   const secs = [], exps = [];
   lines.forEach((l, i) => {
     const s = l.match(SECTION);
-    if (s) { secs.push('§' + s[1].replace(/ \(.*$/, '').slice(0, 40) + ':' + (i + 1)); return; }
+    if (s) { secs.push('§' + s[1].replace(/ \(.*$/, '').slice(0, 28) + ':' + (i + 1)); return; }
     const e = l.match(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z0-9_$]+)/);
-    if (e) exps.push(e[1]);
+    if (e && !e[1].startsWith('set_')) exps.push(e[1]); // set_X: generated setters for a split module's shared state
   });
-  const items = secs.length ? secs : exps;
+  const items = secs.length ? secs : exps.length > 10 ? [...exps.slice(0, 10), `(+${exps.length - 10} more)`] : exps;
   let why = purpose(lines);
-  if (why.length > 90) why = why.slice(0, 87).replace(/\s+\S*$/, '') + '…';
+  if (why.length > 70) why = why.slice(0, 67).replace(/\s+\S*$/, '') + '…';
   const kb = (Buffer.byteLength(text) / 1024).toFixed(0);
   out.push(`- ${f} (${kb} KB) ${why}`.trimEnd());
   if (items.length) out.push('  ' + items.join(' '));
