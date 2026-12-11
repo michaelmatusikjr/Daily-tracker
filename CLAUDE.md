@@ -16,7 +16,7 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
 - **`CODEMAP.md`** (generated) lists every app and server file with its purpose and its section markers or exports. Find the file and line there, then read only that part. Don't open a whole large file to find one function.
 - `sw.js` – service worker, versioned precache (`VERSION`). **Every new app file must be added to its precache list** and get a line in `tests/test-map.txt`.
 - `js/store.js` – state, schema (`SCHEMA_VERSION`, migrations), `APP_VERSION`, storage keys (`dailyTracker:profiles`, `dailyTracker:data:<id>`), import/export validation.
-- Sync, accounts and households follow the contract in **`SYNC.md`**, an index of topic files in `docs/sync/`. Open only the topic you touch.
+- Sync, accounts and households follow the contract in **`SYNC.md`**, an index of topic files in `docs/sync/`. Open only the topic you touch. The rules behind the logic modules (barbell, Bible plan, task order, workout records) are in `docs/logic-rules.md`.
 - `server/` – Cloudflare Worker + D1 (rules-based recurrence in `src/recur.js` mirrors `js/logic.js`). Setup and API in `server/README.md`, release history in `server/CHANGES.md`, `npm test`.
 - `tests/` – Playwright suites, `tests/unit/` Node tests, `run-all.sh`. `BACKLOG.md` – roadmap and decisions. `tools/` – code map and size check.
 
