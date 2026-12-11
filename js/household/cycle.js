@@ -12,16 +12,12 @@ import { withHandle } from './status.js';
 
 // ---------- the cycle (called by js/sync.js under the sync lock) ----------
 export let checkedThisLoad = false;
-export let apiOk = null; // the server has households (null: not asked yet)
-/** Does this account (maybe) take part in a household? (Avoids household calls for everyone else.) */
+export let apiOk = null;
 function involved(c = {}) {
   const st = I().readState();
   return !!(st.hh?.id || inHh(trustRec()) || st.hhView || c.epoch > 0 || c.rotateDue || !checkedThisLoad);
 }
-/**
- * Before the own account's push: new epochs of the own keyring from grants, and the own keyring's due rotation (only
- * this account's own device makes it). Returns the epoch to push under.
- */
+/** Before the own push: new own-keyring epochs from grants, and its due rotation (only this account's own device makes it). */
 export async function beforeOwnPush(c) {
   if (!c.keys?.priv || !(c.epoch > 0 || c.rotateDue || I().readState().hh?.id || inHh(trustRec()))) return c.epoch;
   if (!(await S.householdApi())) return c.epoch;
@@ -32,11 +28,9 @@ export async function beforeOwnPush(c) {
   if (!c.rotateDue) return c.epoch;
   return (await rotateOwn(c)) ?? c.epoch;
 }
-/** The own keyring is rotate_due (after leaving or a removal, or someone's leave/delete): a new epoch, self-made. */
 async function rotateOwn(c) {
   const keys = c.keys, me = keys.accountId;
-  // Always the current membership (a removal is exactly when this runs): out of the household, the new epoch is M's only.
-  // A removed device cleans up here too, even before it can make the new keys.
+  // Always the current membership: out of the household, the new epoch is this account's only.
   const st0 = I().readState();
   const h = await fetchView();
   if (!h && st0.hh?.id) await notInHousehold(st0);
@@ -53,12 +47,11 @@ async function rotateOwn(c) {
     return r.epoch;
   } catch (e) {
     dropRotations([made]);
-    if (['EPOCH', 'ROTATE_NOT_DUE', 'GRANTS_INCOMPLETE', 'CHANGED'].includes(e?.code)) return null; // the next cycle tries again
+    if (['EPOCH', 'ROTATE_NOT_DUE', 'GRANTS_INCOMPLETE', 'CHANGED'].includes(e?.code)) return null;
     throw e;
   }
 }
 
-/** Everything else, after the own account's cycle succeeded: membership, keys, rosters, invites, other spaces. */
 export async function afterOwn(c) {
   apiOk = await S.householdApi();
   if (!c.keys?.priv || !involved({ epoch: c.epoch, rotateDue: c.own?.rotateDue }) || !apiOk) return;
@@ -80,7 +73,7 @@ async function householdCycle(c) {
   const tr = trustRec();
   if (tr && tr.pending && !tr.hid) writeTrust({ ...tr, hid: h.id, pending: null });
   if (st0.hh?.joining) I().patchState((x) => ({ hh: { ...(x.hh || {}), joining: null } }));
-  // Keys, then the household spaces (rosters), then keys again (trust grows once the rosters are readable).
+  // Keys, rosters, then keys again (trust grows once rosters are readable).
   let trusted = await trustedNow(keys);
   await receiveGrants(keys, trusted);
   await ensurePersonCard(h, keys).catch((e) => console.warn('Household: person card', e?.message || e));
@@ -101,7 +94,7 @@ async function householdCycle(c) {
   await dueRotations(c, h, trusted);
   await repairGrants(c, h, trusted);
   if (h.role === 'owner') await syncOtherAccounts(c, h);
-  else await dropAllAccounts(); // a member (or an owner made a member) keeps no copies of anyone's profiles
+  else await dropAllAccounts(); // a member keeps no copies of anyone's profiles
   await adoptOrphanItems(c, h).catch((e) => console.warn('Household: family items', e?.message || e));
   await rebuildFam().catch((e) => console.warn('Household: family items', e?.message || e));
   await compactAll(c, h);
@@ -110,7 +103,7 @@ async function syncHouseholdSpaces(c, h) {
   const list = [{ id: h.spaces.items, kind: 'items', keyring: `hk:${h.id}` }];
   if (h.spaces.done) list.push({ id: h.spaces.done, kind: 'done', keyring: `hk:${h.id}` });
   if (h.role === 'owner' && h.spaces.owners) list.push({ id: h.spaces.owners, kind: 'owners', keyring: `ok:${h.id}` });
-  list.push({ id: c.keys.accountId, kind: 'own', keyring: c.keys.accountId, aid: c.keys.accountId }); // the own account's family records (Only items and their ticks)
+  list.push({ id: c.keys.accountId, kind: 'own', keyring: c.keys.accountId, aid: c.keys.accountId });
   for (const d of list) {
     try { const r = await syncSpace(c, d); if (d.kind !== 'own') oldRowsOf.set(d.id, { ...r, keyring: d.keyring, kind: d.kind }); } catch (e) {
       if (I().aborted(e)) throw e;
@@ -119,21 +112,18 @@ async function syncHouseholdSpaces(c, h) {
     }
   }
 }
-export const oldRowsOf = new Map(); // spaceId → the last pull's { epoch, oldRows, rotateDue, keyring }
-/** The account isn't in a household (any more): this device's copies of others' data go (Decisions 1). */
+export const oldRowsOf = new Map();
 async function notInHousehold(st0) {
   const tr = trustRec();
   const wasIn = !!st0.hh?.id;
   if (wasIn) await wipeLocal({ notice: true });
-  // The trust record names a household this account has left: cleared (a pending join is kept for 8 days).
   if (tr && (tr.hid || (tr.pending && Date.now() - (tr.at || 0) > 8 * 86400000))) clearTrust();
   if (!wasIn && tr?.pending) I().patchState((x) => ({ hh: { ...(x.hh || {}), joining: tr.pending } }));
 }
-/** The account's trust record: the keys verified now (and every key ever verified), when they changed. */
 function updateTrustRecord(h, trusted, keys) {
   const tr = trustRec() || {};
   const want = {};
-  // `trusted` comes from a readable roster only (QA M2); until one is readable the record stays as it is.
+  // `trusted` comes from a readable roster only.
   if (!trusted.rosterRead) { if (tr.pending && !tr.hid) writeTrust({ ...tr, hid: h.id, pending: null }); return; }
   for (const [aid, e] of Object.entries(trusted)) if (e.src === 'roster' && aid !== keys.accountId && (h.members || []).some((m) => m.accountId === aid)) want[aid] = { pub: e.pub, role: e.role };
   const seen = { ...(tr.seen || {}) };
@@ -143,7 +133,6 @@ function updateTrustRecord(h, trusted, keys) {
   if (same && !more && !tr.pending) return;
   writeTrust({ hid: h.id, trusted: want, seen, ...(Number.isSafeInteger(tr.outEpoch) ? { outEpoch: tr.outEpoch } : {}) });
 }
-/** Members whose public key the device can't match with its trusted roster ("Couldn't verify"). */
 function verifyMembers(h, trusted, keys) {
   const bad = [];
   for (const m of h.members || []) {
@@ -156,7 +145,7 @@ function verifyMembers(h, trusted, keys) {
 }
 
 // ---------- invites (owners) ----------
-/** Accepted invites: the MAC is checked against inv/<id>; a mismatch is rejected at once ("Couldn't verify"). */
+/** A MAC mismatch is rejected at once. */
 async function checkAcceptances(c, h) {
   const sp = h.spaces.owners ? await hget('spaces', h.spaces.owners).catch(() => null) : null;
   const waiting = [];
@@ -208,14 +197,13 @@ async function dueRotations(c, h, trusted) {
     }
   }
 }
-/** Fill `missing` grants this device holds and can verify (owners: everything; members: their own keyring). */
 async function repairGrants(c, h, trusted) {
   const me = c.keys.accountId;
   let todo = (h.missing || []).filter((m) => (h.role === 'owner' || m.keyring === me) && m.grantee !== me && granteeOk(m.keyring, m.grantee, trusted));
   if (!todo.length) return;
   const dk = await I().keyOnHand().catch(() => null);
   if (!dk) { set_needsUnlock(true); return; }
-  // Grants of the own keyring only once the account is ready (Stage 1 as built #22: the register key off the shared keys).
+  // Own-keyring grants only once the account is ready (register key off the shared keys).
   if (todo.some((m) => m.keyring === me) && !(await S.householdReady()).ok) todo = todo.filter((m) => m.keyring !== me);
   if (!todo.length) return;
   const held = await heldSecrets(c.keys, [...new Set(todo.map((m) => m.keyring))], dk);
@@ -234,12 +222,11 @@ async function syncOtherAccounts(c, h) {
   const me = c.keys.accountId;
   const members = (h.members || []).filter((m) => m.accountId !== me);
   const keep = new Set(members.map((m) => m.accountId));
-  // Accounts no longer in the household: their copies go.
   const all = await hall('spaces').catch(() => []);
   for (const [id, sp] of all) if (sp?.kind === 'acct' && !keep.has(sp.aid)) await dropAccount(sp.aid);
   for (const m of members) {
     const kr = await C.loadKeyring(m.accountId);
-    if (!kr || !Object.keys(kr.epochs || {}).length) continue; // its keys haven't arrived yet (grant repair)
+    if (!kr || !Object.keys(kr.epochs || {}).length) continue;
     try {
       const r = await syncSpace(c, { id: m.accountId, kind: 'acct', keyring: m.accountId, aid: m.accountId });
       oldRowsOf.set(m.accountId, { ...r, keyring: m.accountId });
@@ -257,10 +244,8 @@ async function dropAllAccounts() {
     else if (sp?.kind === 'owners') await serial(() => tx(['spaces'], 'readwrite', (os) => { os.spaces.delete(id); })).catch(() => {});
   }
   if (getExternal()) closeProfile();
-  // Keys a member doesn't hold: the owner key and other accounts' keyrings.
   await dropKeyrings((k) => k.startsWith('kr:ok:') || (/^kr:[A-Za-z0-9_-]{22}$/.test(k) && k !== 'kr:' + me));
 }
-/** Delete the stored keyrings (`kr:*`) that `pick` selects. */
 export async function dropKeyrings(pick) {
   const all = await C.idb('keys', 'readonly', (s) => s.getAllKeys()).catch(() => []);
   const del = (all || []).filter((k) => typeof k === 'string' && k.startsWith('kr:') && pick(k));
@@ -280,15 +265,12 @@ export async function dropAccount(aid) {
 
 // ---------- compaction (SYNC.md › Epochs and rotation › Re-encryption) ----------
 /**
- * Re-encrypt rows of an older epoch under the current one (`replaces` = the old rid), resumable from any device (the
- * server keeps the work list). Never another writer's row as this device's own (Stage 1 as built #22): in the own space
- * only rows the account wrote itself (writer null); in another account's space only this account's own writes; in the
- * household spaces the roster / meta / invite records (any owner). A shared acct/registerKey row becomes a tombstone.
+ * Re-encrypt older-epoch rows under the current one (resumable; the server keeps the work list). Never another writer's row
+ * as this device's own: own space = own writes only; household spaces = roster / meta / invite records.
  */
 async function compactAll(c, h) {
   const me = c.keys.accountId;
   const now = I().serverNow();
-  // The own account first (own devices always).
   const own = c.own || {};
   if (own.oldRows > 0 && c.epoch > 0) await compactSpace(c, { id: null, keyring: me, epoch: c.epoch, rule: (r) => !r.writer }).catch((e) => { if (I().aborted(e)) throw e; console.warn('Household: compaction', e?.message || e); });
   if (!h) return;
@@ -297,16 +279,15 @@ async function compactAll(c, h) {
     const info = keyringInfo(h, r.keyring);
     let rule, sub = null;
     if (r.kind === 'done') {
-      // Completions: each person re-encrypts the rows they wrote themselves, and only from the copy this device holds with the
-      // same t / dev (never from fresh server content, like roster and invite rows; L1).
+      // Each person re-encrypts their own completions, only from the copy held with the same t / dev (never fresh server content).
       const known = (await hget('spaces', id).catch(() => null))?.recs || {};
       rule = (row) => row.writer === me;
       sub = (k, rec) => { const kn = known[k]; return kn && kn.w === me && kn.t === rec.t && kn.dev === rec.dev ? { k, v: kn.v, t: kn.t, dev: kn.dev, sv: kn.sv } : null; };
     } else if (r.keyring === id) {
-      if (!info || !(now - (info.rotatedAt || 0) > COMPACT_OWNER_DELAY)) continue; // the account's own devices first
+      if (!info || !(now - (info.rotatedAt || 0) > COMPACT_OWNER_DELAY)) continue;
       rule = (row) => row.writer === me;
     } else if (h.role === 'owner') {
-      // Roster and invite rows: replaced by the copy this device accepted (QA M3: never launder a planted row's content).
+      // From the copy this device accepted: never launder a planted row.
       const known = (await hget('spaces', id).catch(() => null))?.recs || {};
       rule = (row, k) => /^(roster|inv)\//.test(k || '') || row.writer === me || k === 'meta';
       sub = (k, rec) => { if (!/^(roster|inv)\//.test(k)) return rec; const kn = known[k]; return kn ? { k, v: kn.v, t: kn.t, dev: kn.dev, sv: kn.sv } : null; };
@@ -316,7 +297,6 @@ async function compactAll(c, h) {
   }
 }
 async function compactSpace(c, { id, keyring, epoch, rule, sub = null }) {
-  // A pass that found nothing it may re-encrypt (rows of other writers stay) isn't repeated for 12 hours.
   const memoKey = id || 'own';
   const memo = (I().readState().hhCompact || {})[memoKey];
   if (memo && memo.e === epoch && memo.n === 0 && Date.now() - memo.at < 12 * 3600000) return 0;
@@ -329,7 +309,7 @@ async function compactPass(c, { id, keyring, epoch, rule, sub }) {
   const q = id ? `space=${encodeURIComponent(id)}&` : '';
   const kr = await C.loadKeyring(keyring);
   const cur = id === null && epoch === 0 ? keys : kr?.epochs?.[epoch];
-  if (!cur || cur.ro) return 0; // never written under a read-only epoch (QA H1)
+  if (!cur || cur.ro) return 0; // never written under a read-only epoch
   const ekOf = (e) => (id === null && e === 0 ? keys : kr?.epochs?.[e] || null);
   let since = 0, done = 0;
   const out = [];
@@ -360,8 +340,7 @@ async function compactPass(c, { id, keyring, epoch, rule, sub }) {
     since = r.seq;
     if (!r.more) break;
   }
-  // Two rows of the same old rid can't happen; two old rows mapping to one new rid (the same key under two old epochs):
-  // only the newest goes in one push (the server keeps one per rid), the other in a later push.
+  // Two old rows mapping to one new rid: only the newest per push (the server keeps one per rid).
   const byRid = new Map(), later = [];
   for (const x of out) { const p = byRid.get(x.rid); if (!p) byRid.set(x.rid, x); else if (I().newer(x.t, x.dev, p.t, p.dev)) { later.push(p); byRid.set(x.rid, x); } else later.push(x); }
   for (const batch of [[...byRid.values()], later]) {

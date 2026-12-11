@@ -1,4 +1,4 @@
-// Other people's profiles on an owner's device, and the Household tab's data.
+// Other people's profiles on an owner's device; the Household tab's data.
 import { SCHEMA_VERSION, closeExternal, getExternal, hashOf, openExternal, replaceExternalData, setExternalBackend } from '../store.js';
 import * as CB from '../combine.js';
 import * as S from '../sync.js';
@@ -6,10 +6,9 @@ import { I, changed, editSpace, hall, hget, readView, serial } from './core.js';
 import { shownName, withHandle } from './status.js';
 
 // ---------- other people's profiles (an owner's device) ----------
-/** A profile of account space `sp`: { meta, data } from its records with this device's pending edits on top, or null. */
 function buildProfile(sp, pid) {
   const m = sp.recs[`${pid}/meta`];
-  if (!m || !m.v || m.v.merged) return null; // #151: merged into another profile of that account (it leaves the Household section)
+  if (!m || !m.v || m.v.merged) return null;
   const list = [];
   const seen = new Set();
   const take = (k, v, sv) => { const p = S.parseKey(k); if (p && p.pid === pid && p.kind !== 'meta' && p.kind !== 'bible') list.push({ p, v, sv }); };
@@ -18,7 +17,6 @@ function buildProfile(sp, pid) {
   return { meta: { name: m.v.name, avatar: m.v.avatar }, data: I().applyRecords(I().emptyBase(), list) };
 }
 export const pidsOf = (sp) => { const out = new Set(); for (const k of Object.keys(sp.recs)) { const p = S.parseKey(k); if (p) out.add(p.pid); } return out; };
-/** Rebuild these profiles of account space sp into the profiles store (inside an editSpace transaction). */
 export function rebuild(sp, os, pids) {
   for (const pid of pids) {
     const key = `${sp.aid}/${pid}`;
@@ -27,9 +25,7 @@ export function rebuild(sp, os, pids) {
   }
 }
 
-/** The merge marker of the profile record k belongs to (#151), or null. */
 export function mergedMarker(sp, k) { const p = S.parseKey(k); return p ? sp.recs[`${p.pid}/meta`]?.v?.merged || null : null; }
-/** Move pending task/habit/log edits of merged-away profiles to their target's keys (latest edit wins there). Returns the pids touched. */
 export function redirectOwnerPending(sp) {
   const pids = new Set();
   const live = (pid) => !!sp.recs[`${pid}/meta`]?.v && !sp.recs[`${pid}/meta`].v.merged;
@@ -37,7 +33,6 @@ export function redirectOwnerPending(sp) {
     if (!mergedMarker(sp, k)) continue;
     const p0 = S.parseKey(k);
     if (!p0 || !['task', 'habit', 'log'].includes(p0.kind)) continue;
-    // Follow the merge chain (P → Q → T) to the final live target, one hop at a time.
     let cur = { pid: p0.pid, k, v: pe.v }, guard = 0;
     while (cur && !live(cur.pid) && guard++ < 20) {
       const m = sp.recs[`${cur.pid}/meta`]?.v?.merged;
@@ -45,8 +40,8 @@ export function redirectOwnerPending(sp) {
       const out = CB.redirectRecord(cur.pid, m, cur.k, cur.v, null);
       cur = out ? { pid: m.into, k: out.k, v: out.v } : null;
     }
-    if (!cur || guard > 20) continue; // dropped by the redirect: stays pending until it can go somewhere
-    if (!live(cur.pid)) continue; // no live target (yet): the edit stays pending, never lost
+    if (!cur || guard > 20) continue;
+    if (!live(cur.pid)) continue; // no live target yet: stays pending, never lost
     delete sp.pending[k];
     pids.add(p0.pid);
     const r = sp.recs[cur.k], was = sp.pending[cur.k];
@@ -57,9 +52,8 @@ export function redirectOwnerPending(sp) {
   return pids;
 }
 
-// The open external profile: what the store's state was when it was loaded or last saved (hashes of the editable records),
-// so every save records exactly the user's edits (never the result of a sync applied meanwhile).
-export let openCtx = null; // { aid, pid, meta, base: Map k → hash, seq }
+// Hashes as loaded or last saved, so a save records exactly the user's edits, never a sync applied meanwhile.
+export let openCtx = null;
 function baseOf(pid, meta, data) {
   const m = new Map();
   for (const [k, v] of S.flatten(pid, meta, data)) if (I().ownerWritable(k)) m.set(k, hashOf(v));
@@ -71,7 +65,7 @@ setExternalBackend({
     if (!p || !p.data) return null;
     return { meta: p.meta, data: p.data };
   },
-  // Called by the store in the same step it switches (QA L5): edits to a profile open before keep going to that one.
+  // Called in the same step the store switches: edits to the profile open before keep going there.
   opened(aid, pid, meta, data) { openCtx = { aid, pid, meta, base: baseOf(pid, meta, data), seq: 0 }; },
   save(aid, pid, state) {
     const o = openCtx;
@@ -99,21 +93,18 @@ function persistEdits(aid, pid, edits) {
       if (v === null && (!r || r.v === null) && !pe) continue;
       sp.pending[k] = { v, t: I().editTime(Math.max(r?.t || 0, pe?.t || 0)), dev };
     }
-    // The stored copy = the account's records with this device's pending edits (never a snapshot that could hide a
-    // record a sync just stored: QA L1).
     const b = buildProfile(sp, pid);
     if (b) os.profiles.put({ aid, pid, meta: b.meta, data: b.data }, `${aid}/${pid}`);
     return sp;
   });
 }
-/** After a sync changed the open profile: show the new data (unless an edit is on its way: then once it is stored). */
 export async function refreshOpen(tries = 0) {
   const o = openCtx;
   if (!o) return;
   const seq = o.seq;
   const p = await serial(() => hget('profiles', `${o.aid}/${o.pid}`)).catch(() => null);
   if (openCtx !== o) return;
-  if (o.seq !== seq) { if (tries < 200) setTimeout(() => refreshOpen(tries + 1), 50); return; } // until the edits settle
+  if (o.seq !== seq) { if (tries < 200) setTimeout(() => refreshOpen(tries + 1), 50); return; }
   const ex = getExternal();
   if (!ex || ex.aid !== o.aid || ex.pid !== o.pid) return;
   if (!p) { closeExternal(); openCtx = null; changed(); return; }
@@ -122,7 +113,6 @@ export async function refreshOpen(tries = 0) {
   replaceExternalData(o.aid, o.pid, p.data, p.meta);
 }
 
-/** Open another household account's profile in place of the own one (owners). */
 export async function openProfile(aid, pid) {
   if (I().readState().hh?.role !== 'owner') return false;
   const ok = await openExternal(aid, pid);
@@ -130,7 +120,6 @@ export async function openProfile(aid, pid) {
   return ok;
 }
 export function closeProfile() { const r = closeExternal(); openCtx = null; changed(); return r; }
-/** The session ended (401) or the account was removed: another person's open profile closes (QA L4). */
 export function sessionGone() { if (getExternal()) closeExternal(); openCtx = null; }
 export function getOpenProfile() {
   const ex = getExternal();
@@ -140,16 +129,12 @@ export function getOpenProfile() {
 }
 
 // ---------- the Household tab (stage 4a; js/householdTab.js) ----------
-/** Every other account's profile this device holds (owners only; members hold none): [{ aid, pid, name, avatar, data }]. */
 export async function tabProfiles() {
   const out = [];
   for (const [, p] of await hall('profiles').catch(() => [])) if (p?.aid && p.pid && p.data && p.meta) out.push({ aid: p.aid, pid: p.pid, name: p.meta.name || '', avatar: p.meta.avatar || null, data: p.data });
   return out;
 }
-/**
- * Change another person's profile without opening it (owners): fn(data) edits a copy; the changed task / habit / log records
- * (the owner-writable kinds only) go through the same pending-edit path as an open profile (persistEdits). → true when stored.
- */
+/** Owner-writable kinds only, through the same pending-edit path as an open profile. */
 export async function editProfileData(aid, pid, fn) {
   if (I().readState().hh?.role !== 'owner' || getExternal()?.aid === aid && getExternal()?.pid === pid) return false;
   const rec = await hget('profiles', `${aid}/${pid}`).catch(() => null);
@@ -166,9 +151,7 @@ export async function editProfileData(aid, pid, fn) {
   if (I().readState().token) S.scheduleSync();
   return true;
 }
-/** The Household tab's choices (account-private records `acct/hh/show`, `acct/hh/hidden`; latest edit wins): { show: [{aid,pid}] | null, hidden: [ref] | null }. */
 export const tabPrefs = () => S.getHhPrefs();
-/** Change one choice ('show' | 'hidden'); v = an array (or null for "never set"). Synced to this account's other devices. */
 export const setTabPref = (name, v) => S.setHhPref(name, v);
 
 export const set_openCtx = (v) => (openCtx = v);

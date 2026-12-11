@@ -13,10 +13,9 @@ const withLock = (fn) => I().withLock(fn);
 async function guardReady(keys = null, dk = null) {
   const r = await S.householdReady();
   if (!r.ok) fail('NOT_READY', readyText(r), { reason: r.reason });
-  // Keys and dataKey taken before the lock must still be this account's (another tab may have switched it; QA F2).
+  // Keys taken before the lock must still be this account's (another tab may have switched it).
   if (keys && (keys.accountId !== I().readState().accountId || (dk && (await I().getKeys())?.check !== keys.check))) fail('NOT_SIGNED_IN', 'The account changed on this device. Try again.');
 }
-// One message per reason (the catch-all hid which check failed). The code in brackets helps with a screenshot.
 function readyText(r) {
   const why = (t) => `${t} (${r.skipped ? 'UNREADABLE' : r.reason})`;
   switch (r.reason) {
@@ -31,31 +30,24 @@ function readyText(r) {
     default: return why('This device is still getting your account ready. Wait until it shows Synced, then try again.');
   }
 }
-/** Is the account ready for households? (`householdReady` plus the key pair.) */
 export async function ready() {
   const r = await S.householdReady();
   if (!r.ok) return r;
   const k = await I().getKeys();
   return k?.priv ? { ok: true } : { ok: false, reason: 'NO_KEY_PAIR' };
 }
-/**
- * Get the account ready with the dataKey just unlocked (`dk`): the private record keys and key pair derived from it (a
- * device that signed in long ago holds no dataKey of its own), then full syncs until the guard passes. Unreadable
- * records (`skipped`) don't go away by syncing: no retries then.
- */
+/** Unreadable records (`skipped`) don't go away by syncing: no retries then. */
 async function settle(dk) {
   for (let i = 0; i < 4; i++) {
     const r = await ready();
     if (r.ok || r.skipped || !['NOT_PULLED', 'NO_PRIVATE_KEYS', 'NO_KEY_PAIR', 'LEGACY_REGISTER_KEY'].includes(r.reason)) return;
-    // A device whose private keys came before 1.38 (privPulled didn't exist) never pulls everything again on its own.
     if (r.reason === 'NOT_PULLED') I().patchState({ full: true });
     await S.ensurePrivateKeys(dk);
-    await S.syncNow().catch(() => false); // joins a running cycle and runs one more after it
+    await S.syncNow().catch(() => false);
     await S.ensureKeyPair(dk);
   }
 }
 
-/** Start a household (this account becomes its first owner). */
 export async function createHousehold({ name = '', unlockWith = {} } = {}) {
   const nm = String(name || '').trim().slice(0, 40);
   const dk = await dataKey(unlockWith);
@@ -63,7 +55,7 @@ export async function createHousehold({ name = '', unlockWith = {} } = {}) {
   const keys = await keysWithPair(dk);
   const me = keys.accountId;
   await withLock(async () => {
-    await guardReady(keys, dk); // the guard and the create call under the same lock (Stage 1 as built #22)
+    await guardReady(keys, dk); // the guard and the call under the same lock
     for (let attempt = 0; attempt < 2; attempt++) {
       const hid = C.b64u(C.randomBytes(16));
       const esH = C.newEpochSecret(), esO = C.newEpochSecret();
@@ -92,7 +84,6 @@ export async function createHousehold({ name = '', unlockWith = {} } = {}) {
   changed();
   return status();
 }
-/** Queue records for a household space (this device's edits; pushed by the next push of that space). */
 export async function putRecords(spaceId, desc, recs) {
   const dev = I().deviceId();
   await editSpace(spaceId, (cur) => {
@@ -104,7 +95,6 @@ export async function putRecords(spaceId, desc, recs) {
     return x;
   });
 }
-/** Push the household spaces' pending records now (inside a flow, under the lock). */
 async function pushNow(keys, h) {
   const c = { keys, alive: () => {} };
   const list = [{ id: h.spaces.items, kind: 'items', keyring: `hk:${h.id}` }];
@@ -117,7 +107,6 @@ async function pushNow(keys, h) {
   }
 }
 
-/** Owners: a new invite. The link is shown with Share / Copy. */
 export async function makeInvite({ name = '', role = 'member', unlockWith = {} } = {}) {
   if (!ROLES.has(role)) fail('BAD_ROLE', 'Choose member or owner.');
   const nm = String(name || '').trim().slice(0, 40);
@@ -148,32 +137,28 @@ export async function revokeInvite(id) {
   changed();
 }
 
-/** "#hh=…" (or a whole link) → { id, secret, fpr, role } or null. */
 export function parseInviteLink(s) {
   const str = String(s || '');
   const i = str.indexOf('#');
   return C.parseInviteFragment(i >= 0 ? str.slice(i) : str);
 }
-/** Exactly the link fragment's shape, so trailing punctuation ("…m.", "(…m)") is left out. */
+/** Exactly the fragment's shape, so trailing punctuation is left out. */
 export const INVITE_RE = /#hh=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}\.[mo](?![A-Za-z0-9_-])/;
-/** A household invite link anywhere in pasted text (a whole message works): the parsed invite, or null. */
 export function inviteFromText(text) {
   const m = INVITE_RE.exec(String(text || ''));
   return m ? parseInviteLink(m[0]) : null;
 }
-/** The invite in this page's address (removed from the address and history), or null. */
 export function inviteFromLocation() {
   const inv = parseInviteLink(location.hash || '');
-  if (inv) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ } }
+  if (inv) { try { history.replaceState(null, '', location.pathname + location.search); } catch { } }
   return inv;
 }
-/** The X-Household-Invite header value for a sign-up through this invite (sync.createAccount uses it). */
 export async function signupHeader(fragment) {
   const inv = typeof fragment === 'string' ? parseInviteLink(fragment) : fragment;
   if (!inv) fail('INVITE_INVALID', plain.INVITE_INVALID);
   return `${inv.id}.${await C.inviteToken(inv.secret)}`;
 }
-/** What the invite is (before joining); the inviter's key is checked against the link. Works signed out. */
+/** The inviter's key is checked against the link. */
 export async function peekInvite(fragment) {
   const inv = typeof fragment === 'string' ? parseInviteLink(fragment) : fragment;
   if (!inv) fail('INVITE_INVALID', plain.INVITE_INVALID);
@@ -184,19 +169,16 @@ export async function peekInvite(fragment) {
   if (typeof pub !== 'string' || !PUB_RE.test(pub) || (await C.fpr(pub)) !== inv.fpr || r.role !== inv.role) fail('INVITE_UNVERIFIED', plain.INVITE_UNVERIFIED);
   return { id: inv.id, role: r.role, name: r.name || '', inviter: { accountId: r.inviter.accountId, username: r.inviter.username, displayName: r.inviter.displayName || null, pub }, expiresAt: r.expiresAt, token, inv };
 }
-/** Join by the link: this account's keys go to the inviter; an owner then confirms ("Waiting for <inviter> to confirm"). */
 export async function acceptInvite(fragment, { unlockWith = {} } = {}) {
   const dk = await dataKey(unlockWith);
   await settle(dk);
   const keys = await keysWithPair(dk);
   const me = keys.accountId;
   const out = await withLock(async () => {
-    await guardReady(keys, dk); // the guard and the accept call under the same lock (Stage 1 as built #22)
+    await guardReady(keys, dk); // the guard and the call under the same lock
     const p = await peekInvite(fragment);
     if (p.inviter.accountId === me) fail('INVITE_INVALID', plain.INVITE_INVALID);
     const mac = await C.inviteMac(p.inv.secret, p.id, me, keys.pub, p.role);
-    // Every epoch of the own keyring this device holds, to the inviter (the only owner it can verify yet); the server
-    // answers which epochs it needs when that differs (GRANTS_INCOMPLETE { epochs }).
     const kr = await C.loadKeyring(me);
     let epochs = [0, ...Object.keys(kr?.epochs || {}).map(Number).filter((e) => e > 0)];
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -216,7 +198,6 @@ export async function acceptInvite(fragment, { unlockWith = {} } = {}) {
         throw serverError(e);
       }
     }
-    // The inviter's key (checked by the link's fingerprint) is trusted from now on, on every device of this account.
     const pending = { id: p.id, inviter: p.inviter.username, inviterName: withHandle(p.inviter), role: p.role, at: Date.now() };
     writeTrust(freshTrust({ hid: null, pending, at: Date.now(), trusted: { [p.inviter.accountId]: { pub: p.inviter.pub, role: 'owner' } }, seen: { [p.inviter.accountId]: p.inviter.pub } }));
     I().patchState((x) => ({ hhGone: null, hh: { ...(x.hh || {}), joining: pending } }));
@@ -234,10 +215,6 @@ export async function declineInvite(fragment) {
   try { await I().authed('POST', `/api/household/invites/${inv.id}/decline`, { token }); } catch (e) { throw serverError(e); }
 }
 
-/**
- * Owners (the inviter's account): add the person who accepted. The MAC is checked against inv/<id> first; the roster
- * entries are written before the keys are granted.
- */
 export async function confirmJoin(inviteId, { unlockWith = {} } = {}) {
   const dk = await dataKey(unlockWith);
   const keys = await keysWithPair(dk);
@@ -256,12 +233,12 @@ export async function confirmJoin(inviteId, { unlockWith = {} } = {}) {
       fail('UNVERIFIED', `Couldn’t verify ${withHandle(inv) || 'this person'}. Send a new invite.`);
     }
     const p = inv.accountId, role = rec.role;
-    if (role === 'owner') await guardReady(keys, dk); // grants of the own keyring (Stage 1 as built #22)
+    if (role === 'owner') await guardReady(keys, dk);
     const entry = { pub: inv.pub, role, addedBy: me, addedAt: I().serverNow() };
     await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`roster/${p}`]: entry });
     await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${h.id}` }, { [`roster/${p}`]: entry });
     await pushNow(keys, h);
-    // The roster entries must be in the account before the person gets any key (QA L3).
+    // Roster entries before any key is granted.
     const left = async (id) => !!(await hget('spaces', id).catch(() => null))?.pending?.[`roster/${p}`];
     if ((await left(h.spaces.owners)) || (await left(h.spaces.items))) fail('NOT_SYNCED', 'Couldn’t save the household list. Check your connection and try again.');
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -292,7 +269,6 @@ export async function rejectJoin(inviteId) {
   changed();
 }
 
-/** Run a membership change with its rotations (retried once when someone else rotated first). */
 async function membershipChange({ unlockWith, required, send, after: afterFn, roster }) {
   const dk = await dataKey(unlockWith);
   const keys = await keysWithPair(dk);
@@ -326,7 +302,6 @@ async function membershipChange({ unlockWith, required, send, after: afterFn, ro
 }
 const acctKeyrings = (h, except = []) => (h.members || []).map((m) => m.accountId).filter((a) => !except.includes(a));
 
-/** Owners: make someone an owner (grants only) or a member (rotations: ok and every other account keyring). */
 export async function setRole(aid, role, { unlockWith = {} } = {}) {
   if (!ROLES.has(role)) fail('BAD_ROLE', 'Choose member or owner.');
   const me = (await I().getKeys())?.accountId;
@@ -339,7 +314,7 @@ export async function setRole(aid, role, { unlockWith = {} } = {}) {
       const t = (h.members || []).find((m) => m.accountId === aid);
       if (!t) fail('NOT_FOUND', 'Not in this household.');
       if (t.role === 'owner') return;
-      await guardReady(keys, dk); // grants of the own keyring (Stage 1 as built #22)
+      await guardReady(keys, dk);
       const trusted = await trustedNow(keys);
       if (!trusted[aid] || trusted[aid].pub !== t.pub) fail('UNVERIFIED', `Couldn’t verify ${withHandle(t)}.`);
       await setRosterRole(h, keys, aid, 'owner', trusted);
@@ -357,7 +332,7 @@ export async function setRole(aid, role, { unlockWith = {} } = {}) {
     }).finally(() => { S.scheduleSync(0); changed(); });
     return;
   }
-  // Demote: the owners' roster first says "member" (so no device wraps owner keys to them any more), then the change.
+  // Demote: the roster says "member" first, so no device wraps owner keys to them any more.
   await membershipChange({
     unlockWith,
     required: (h) => (aid === me ? [] : [`ok:${h.id}`, ...acctKeyrings(h, [aid])]),
@@ -376,7 +351,6 @@ async function setRosterRole(h, keys, aid, role, trusted) {
   await pushNow(keys, h);
 }
 
-/** Owners: remove someone (rotations as in the table; their own data stays theirs). */
 export async function removeMember(aid, { unlockWith = {} } = {}) {
   let target = null;
   await membershipChange({
@@ -399,9 +373,8 @@ export async function removeMember(aid, { unlockWith = {} } = {}) {
   });
 }
 
-/** Leave the household (the own keyring rotates; a last person leaving deletes it). Copies of others' data go. */
 export async function leave({ unlockWith = {} } = {}) {
-  // Members can't leave (#165): only an owner removes them. Checked before any key work (the server refuses it too).
+  // Members can't leave; checked before any key work.
   if (readView()?.role !== 'owner') throw Object.assign(new Error('Only an owner can remove you from the household.'), { code: 'MEMBER_CANNOT_LEAVE' });
   const me = (await I().getKeys())?.accountId;
   await membershipChange({
@@ -416,7 +389,7 @@ export async function leave({ unlockWith = {} } = {}) {
   changed();
 }
 
-/** Owners: delete the household (password, or a fresh session). People's own data is never touched. */
+/** People's own data is never touched. */
 export async function deleteHousehold({ password = null } = {}) {
   const body = {};
   if (password) body.authKey = await authKeyFor(password);

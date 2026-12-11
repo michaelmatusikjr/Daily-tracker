@@ -1,4 +1,4 @@
-// Households: the public API. The code lives in js/household/ by topic (CODEMAP.md); the API list is at the top of js/household/core.js.
+// Households: the public API. The code lives in js/household/ by topic (CODEMAP.md); the API for the UI is docs/sync/household-api.md.
 export { HouseholdError, editableKinds, hasLocalData, onChange, wipeLocal } from './household/core.js';
 import './household/trust.js';
 import './household/records.js';

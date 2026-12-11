@@ -1,38 +1,27 @@
-// Trust in other accounts' public keys, key grants, the data key and proofs.
+// Trusted public keys, key grants, the data key.
 import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
 import { HouseholdError, I, PUB_RE, ROLES, editSpace, fail, hget, hput, isObj, readView, serial } from './core.js';
 
-// ---------- trust (SYNC.md › Crypto › Public-key authenticity) ----------
-// The account's trust record (private, acct/hh/trust, synced by js/sync.js): { hid, pending?, trusted: { aid: { pub,
-// role } }, seen: { aid: pub } }. `trusted`: public keys this account's devices verified (the inviter by the link's fpr,
-// the rosters read under ok / hk); `seen`: every key ever verified (only to re-open grants already received).
+// Trust record: `trusted` = keys verified; `seen` = all ever verified, only to re-open grants received.
 export function trustRec() { const t = I().readState().hhTrust; return t && isObj(t.v) ? t.v : null; }
 export function writeTrust(v) { S.setHhTrust(v); }
-/**
- * Out of the household: the record keeps only `seen` (keys verified while in it), so a new device of this account can
- * still open grants of its own keyring an owner made then (rows of those epochs another writer wrote stay readable).
- */
+/** Out of the household only `seen` stays, so a new device can still open grants made then. */
 export function clearTrust() {
   const tr = trustRec();
   const seen = tr?.seen;
-  // `outEpoch`: the own keyring's epoch when this account left; a former owner's grant of a later epoch is never taken.
+  // A former owner's grant of an epoch after the account left is never taken.
   const outEpoch = Math.max(Number.isSafeInteger(tr?.outEpoch) ? tr.outEpoch : 0, ownEpochNow());
   writeTrust(seen && Object.keys(seen).length ? { hid: null, trusted: {}, seen, outEpoch } : null);
 }
 function ownEpochNow() { const st = I().readState(); return st.hh?.maxSeen?.[st.accountId] || 0; }
-/** A new trust record that keeps what the account verified before (`seen`, `outEpoch`; QA M4). */
 export function freshTrust(v) {
   const tr = trustRec();
   return { ...v, seen: { ...(tr?.seen || {}), ...(v.seen || {}) }, ...(Number.isSafeInteger(tr?.outEpoch) ? { outEpoch: tr.outEpoch } : {}) };
 }
 export const inHh = (tr) => !!(tr && (tr.hid || tr.pending));
 
-/** Roster records of a space: { aid: { pub, role, addedBy, addedAt } }. */
-/**
- * The owners as this device accepts them (Stage 2 as built #3): the server's owners that the roster also names as owners
- * (once a roster is readable; before that the server's list, as stage 2 does). Always includes this account when the server says so.
- */
+/** Owners = the server's owners the roster also names as owners (the server's list until a roster is readable). */
 export async function ownersNow(h) {
   const server = (h?.members || []).filter((m) => m.role === 'owner').map((m) => m.accountId);
   const me = I().readState().accountId;
@@ -54,21 +43,14 @@ export function rosterOf(sp) {
   return out;
 }
 
-/**
- * The public keys this device trusts now: { aid: { pub, role } }. An owner device: the owners-space roster (under ok);
- * a member device: the items-space roster (under hk); both: the account's trust record (the inviter, keys verified on
- * another of its devices) and itself.
- */
 export async function trustedNow(keys) {
   const out = {};
   const st = I().readState();
   const h = readView();
   const sp = st.hh?.spaces || {};
   const owner = st.hh?.role === 'owner';
-  // An owner device trusts the owners' roster; only while it can't read the owners space yet (just promoted: no owner
-  // key) it uses the household roster to accept that key (Stage 2 as built #3). Once a roster is readable it is the
-  // only source (its tombstones win); the trust record is the fallback before that (QA M2), and only for people the
-  // server lists in the household it names (a rejected join's inviter is never trusted: QA H1).
+  // Once a roster is readable it is the only source (its tombstones win); before that the trust record, and only for
+  // people the server lists in that household (a rejected join's inviter is never trusted).
   const ownersSp = owner && sp.owners ? await hget('spaces', sp.owners).catch(() => null) : null;
   const itemsSp = sp.items ? await hget('spaces', sp.items).catch(() => null) : null;
   const roster = ownersSp?.pulled ? rosterOf(ownersSp) : itemsSp?.pulled ? rosterOf(itemsSp) : null;
@@ -97,18 +79,16 @@ export async function rememberPubs(map) {
   for (const [aid, e] of Object.entries(map)) if (e?.pub && cur[aid] !== e.pub) { cur[aid] = e.pub; n++; }
   if (n) await serial(() => hput('people', 'pubs', cur)).catch(() => {});
 }
-/** May `sender` give this account keyring `kr`? Owners (trusted, role owner), the keyring's own account, or itself. */
 function senderOk(kr, sender, trusted, me) {
   if (sender === me) return true;
   const t = trusted[sender];
   if (!t) return false;
-  // The own keyring from someone else only while confirmed in a household, from an owner in the readable roster (QA H1):
-  // an epoch the account then writes under.
+  // The own keyring from someone else: only while confirmed, from an owner in the readable roster.
   if (kr === me) return !!readView() && t.src === 'roster' && t.role === 'owner';
   if (t.role === 'owner') return true;
-  return kr === sender; // an account granting its own keyring (an acceptance's grants, repair of its own keyring)
+  return kr === sender;
 }
-/** May keyring `kr` be wrapped to `g`? hk: anyone trusted; ok: trusted owners; account X: X itself or a trusted owner (QA H2). */
+/** hk: anyone trusted; ok: trusted owners; account X: X itself or a trusted owner. */
 export function granteeOk(kr, g, trusted) {
   const t = trusted[g];
   if (!t?.pub) return false;
@@ -118,7 +98,6 @@ export function granteeOk(kr, g, trusted) {
 }
 
 // ---------- grants ----------
-/** This account's grants (GET /api/household/grants): [{ keyring, epoch, sender, wrapped }]. */
 async function myGrants() {
   const r = await I().authed('GET', '/api/household/grants');
   return Array.isArray(r.grants) ? r.grants.filter((g) => g && typeof g.keyring === 'string' && Number.isSafeInteger(g.epoch) && typeof g.wrapped === 'string') : [];
@@ -126,18 +105,13 @@ async function myGrants() {
 async function unwrapGrant(keys, g, senderPub) {
   return C.grantUnwrap({ granteePriv: keys.priv, granteeId: keys.accountId, granteePub: keys.pub, senderId: g.sender, senderPub, keyring: g.keyring, epoch: g.epoch, wrapped: g.wrapped });
 }
-/**
- * Store every grant to this account from a sender it trusts for that keyring (Stage 1 as built #17: storeKeyringEpoch for
- * each; the own keyring then pulls everything again). Returns the keyrings that got a new epoch.
- */
 export async function receiveGrants(keys, trusted, grants = null, ownEpoch = null) {
   if (!keys?.priv || !keys.pub) return new Set();
   const me = keys.accountId;
   const list = grants || await myGrants();
   const seen = await seenPubs();
   const outEpoch = Number.isSafeInteger(trustRec()?.outEpoch) ? trustRec().outEpoch : -1;
-  // The own keyring's current epoch (the server's, when the caller knows it): a former owner's grant of an OLDER epoch is
-  // opened read-only even when this account never left (the rows that owner wrote under it stay readable); never the current one.
+  // A former owner's grant of an older own epoch is opened read-only; never the current one.
   const curOwn = Math.max(Number.isSafeInteger(ownEpoch) ? ownEpoch : 0, ownEpochNow());
   const got = new Set();
   for (const g of list) {
@@ -147,7 +121,7 @@ export async function receiveGrants(keys, trusted, grants = null, ownEpoch = nul
     let pub = null, readOnly = false;
     if (g.sender === me) pub = keys.pub;
     else if (senderOk(g.keyring, g.sender, trusted, me)) pub = trusted[g.sender].pub;
-    else if (g.keyring === me && seen[g.sender] && (g.epoch <= outEpoch || g.epoch < curOwn)) { pub = seen[g.sender]; readOnly = true; } // a former owner's, read-only (Stage 2 as built #2)
+    else if (g.keyring === me && seen[g.sender] && (g.epoch <= outEpoch || g.epoch < curOwn)) { pub = seen[g.sender]; readOnly = true; }
     if (!pub || (have && readOnly)) continue;
     const es = await unwrapGrant(keys, g, pub);
     if (!es) { console.warn('Household: a key grant could not be opened'); continue; }
@@ -156,7 +130,7 @@ export async function receiveGrants(keys, trusted, grants = null, ownEpoch = nul
     got.add(g.keyring);
   }
   if (got.size) {
-    // A space whose keyring got an epoch it lacked pulls everything again (rows of that epoch were passed over).
+    // A new epoch for a space's keyring: pull everything again (its rows were passed over).
     const st = I().readState();
     const sp = st.hh?.spaces || {};
     for (const kr of got) {
@@ -166,10 +140,6 @@ export async function receiveGrants(keys, trusted, grants = null, ownEpoch = nul
   }
   return got;
 }
-/**
- * Epoch secrets this device holds for the keyrings `krs` (to grant them onward): Map kr → Map epoch → es (raw, 64 bytes;
- * zeroed by the caller). The own keyring's epoch 0 from the data key; everything else re-opened from this account's grants.
- */
 export async function heldSecrets(keys, krs, dk) {
   const want = new Set(krs);
   const out = new Map();
@@ -179,7 +149,7 @@ export async function heldSecrets(keys, krs, dk) {
   const trusted = await trustedNow(keys);
   for (const g of await myGrants()) {
     if (!want.has(g.keyring) || out.get(g.keyring)?.has(g.epoch)) continue;
-    if (!(await C.loadKeyring(g.keyring))?.epochs?.[g.epoch]) continue; // only epochs this device took (checked when stored)
+    if (!(await C.loadKeyring(g.keyring))?.epochs?.[g.epoch]) continue;
     const pub = g.sender === keys.accountId ? keys.pub : trusted[g.sender]?.pub || seen[g.sender];
     if (!pub) continue;
     const es = await unwrapGrant(keys, g, pub);
@@ -221,7 +191,6 @@ export const plain = {
   INVITE_STATE: 'This invite isn’t waiting for a confirmation any more.',
   INVITE_SIGNUP_NOT_ALLOWED: 'This household can only add people who already have an account.',
 };
-/** A server error as a HouseholdError with plain words. */
 export function serverError(e) {
   if (e instanceof HouseholdError) return e;
   if (e?.code && plain[e.code]) return new HouseholdError(e.code, plain[e.code], { status: e.status, data: e.data });

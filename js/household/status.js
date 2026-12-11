@@ -5,7 +5,6 @@ import { trustRec } from './trust.js';
 import { apiOk } from './cycle.js';
 
 // ---------- sign-out ----------
-/** Edits to other people's profiles that haven't synced (after syncing every space): { pending, text }. */
 export async function signOutCheck() {
   if (I().readState().token) await S.syncNow().catch(() => false);
   const pending = [];
@@ -22,7 +21,7 @@ export async function signOutCheck() {
 }
 
 // ---------- status for the UI ----------
-export let profilesCache = new Map(); // aid → [{ pid, name, avatar }]
+export let profilesCache = new Map();
 export async function loadProfilesList() {
   const m = new Map();
   for (const [, p] of await hall('profiles').catch(() => [])) {
@@ -33,9 +32,7 @@ export async function loadProfilesList() {
   profilesCache = m;
   return m;
 }
-/** The name to show for a person (display name, else the username); p has { displayName?, username? }. */
-/** Name + @handle when a display name differs from the username: for every identity / trust sentence (names aren't unique). */
-// #167: without a display name, the name the owner typed on the invite ("Maddie") is shown, with the username under it.
+/** Names aren't unique: identity and trust sentences show the @handle too. */
 const nameOf = (p) => (p && (p.displayName || p.inviteName)) || '';
 export const withHandle = (p) => (nameOf(p) && nameOf(p) !== p.username ? `${nameOf(p)} (@${p.username})` : (p && p.username) || '');
 export const shownName = (p) => (p && (nameOf(p) || p.username)) || '';
@@ -74,7 +71,6 @@ export async function refreshName() {
   const sp = id ? await hget('spaces', id).catch(() => null) : null;
   nameCache = sp?.pending?.meta?.v?.name || sp?.recs?.meta?.v?.name || '';
 }
-/** Sync now, then the status. */
 export async function refresh() {
   await S.syncNow().catch(() => false);
   await loadProfilesList().catch(() => {});

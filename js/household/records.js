@@ -1,4 +1,4 @@
-// The household view and reading household-space and other-account records.
+// The household view; reading household-space and other-account records.
 import { RETIRED_SETTINGS, SCHEMA_VERSION } from '../store.js';
 import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
@@ -23,7 +23,7 @@ export function entitled(kr, members) {
   if (kr.startsWith('ok:')) return owners;
   return members.some((m) => m.accountId === kr) ? [...new Set([kr, ...owners])] : [kr];
 }
-/** A rotation of keyring `kr` (from `fromEpoch`), granted to exactly `grantees` (each verified). → { rot, es, epoch }. */
+/** Granted to exactly `grantees`, each verified. */
 export async function makeRotation(keys, kr, fromEpoch, grantees, trusted) {
   const es = C.newEpochSecret();
   const e = fromEpoch + 1;
@@ -50,7 +50,6 @@ function validHh(kind, k, v) {
   if (kind === 'owners' && /^inv\/[A-Za-z0-9_-]{22}$/.test(k)) return isObj(v) && SECRET_RE.test(v.secret || '') && ROLES.has(v.role) && (v.by === undefined || ID_RE.test(v.by));
   return false;
 }
-/** Decrypt pulled rows of a space under its keyring's epochs. → { recs: [{ k, v, t, dev, w, sv }], noKeys, skipped, maxSv }. */
 export async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 0, ownKeys = null) {
   const kr = await C.loadKeyring(keyring);
   const out = [];
@@ -58,7 +57,7 @@ export async function decryptRows(rows, keyring, kind, aid = null, known = null,
   for (const r of rows) {
     if (!r || typeof r.rid !== 'string' || typeof r.blob !== 'string' || r.private) continue;
     const e = Number.isSafeInteger(r.epoch) ? r.epoch : 0;
-    const ek = e === 0 && ownKeys ? ownKeys : kr?.epochs?.[e]; // the own account's epoch 0 = its dataKey keys
+    const ek = e === 0 && ownKeys ? ownKeys : kr?.epochs?.[e];
     if (!ek) { noKeys++; continue; }
     const rec = await C.decryptRecord(ek.encKey, r.rid, r.blob);
     if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await C.ridOf(ek.macKey, rec.k)) !== r.rid) { skipped++; continue; }
@@ -66,7 +65,7 @@ export async function decryptRows(rows, keyring, kind, aid = null, known = null,
     const v0 = rec.v === undefined ? null : rec.v;
     let v = v0;
     if (kind === 'own') {
-      // The own account's rows, read here only for the family records (stage 3): the rest is js/sync.js's.
+      // The own account's rows, only for family records (the rest is sync's).
       if (!rec.k.startsWith('fam/')) continue;
       const f = famNorm(rec.k, v0, rec.sv);
       if (!f.ok) { skipped++; continue; }
@@ -81,20 +80,18 @@ export async function decryptRows(rows, keyring, kind, aid = null, known = null,
       if (!f.ok) { skipped++; continue; }
       v = f.v;
     } else if (kind === 'acct') {
-      if (rec.k.startsWith('acct/')) continue; // never shown, never written by owners
-      // As on the account's own devices (Stage 1 as built #16): another writer's row counts only for the kinds owners edit.
+      if (rec.k.startsWith('acct/')) continue;
+      // Another writer's row counts only for the kinds owners edit.
       if (typeof r.writer === 'string' && r.writer && r.writer !== aid && !I().ownerWritable(rec.k)) continue;
       const p = S.parseKey(rec.k);
       if (!p || p.kind === 'bible') { if (!p) skipped++; continue; }
-      if (p.kind === 'set' && RETIRED_SETTINGS.has(p.id)) continue; // a removed setting (2.2.0): ignored, not skipped
+      if (p.kind === 'set' && RETIRED_SETTINGS.has(p.id)) continue;
       const val = S.validateValue(p, v0, rec.sv);
       if (!val.ok) { skipped++; continue; }
       v = val.v;
     } else if (!validHh(kind, rec.k, v0)) { skipped++; continue; }
     else if (e < cur && /^(roster|inv)\//.test(rec.k) && !sameRec(known?.[rec.k], rec)) {
-      // QA M3: see sameRec. Exception (QA L2): a roster row of an older epoch whose key is exactly what this account already
-      // verified for that person (trust record or a key seen before) is taken, so rows that were never compacted don't leave
-      // the household "Couldn't verify" forever. Its role never goes up: the verified record's role wins (seen only: member).
+      // Exception: an older-epoch roster row whose key this account already verified is taken (its role never goes up).
       const m = /^roster\/(.+)$/.exec(rec.k);
       if (!m || !v0) continue;
       verified ??= { trusted: trustRec()?.trusted || {}, seen: await seenPubs() };
@@ -109,9 +106,8 @@ export async function decryptRows(rows, keyring, kind, aid = null, known = null,
   return { recs: out, noKeys, skipped, maxSv };
 }
 /**
- * A roster or invite row of an older epoch is taken only when this device already had exactly it (same t, dev) before
- * the newer epoch arrived (Stage 2 as built #16): someone removed still holds the old keys and must not plant a ghost or
- * swap a key under them. Compaction re-encrypts only such known rows.
+ * An older-epoch roster or invite row is taken only if this device already had exactly it (same t, dev): someone
+ * removed still holds the old keys and must not plant a ghost or swap a key.
  */
 const sameRec = (a, rec) => !!a && a.t === rec.t && a.dev === rec.dev;
 export async function pullSpace(spaceId, since) {
