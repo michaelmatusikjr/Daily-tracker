@@ -1,5 +1,4 @@
-// Sleep tracking (#53): the morning check-in sheet ("How did you sleep?") and pure helpers for the stats.
-// Off by default (Settings › Journal & sleep). Every field is optional.
+// Sleep tracking (#53): the morning check-in and helpers for the stats. Off by default; every field optional.
 import { h, openSheet, isSheetOpen } from './ui.js';
 import { getState } from './store.js';
 import { todayKey, timeToMin, fmtTime, addDays, fmtDateLong } from './dates.js';
@@ -9,7 +8,7 @@ export const SLEEP_RATINGS = [
   { v: 1, label: 'Awful' }, { v: 2, label: 'Poor' }, { v: 3, label: 'OK' }, { v: 4, label: 'Good' }, { v: 5, label: 'Great' },
 ];
 
-/** Hours slept from the two clock times (asleep → woke, across midnight when needed), in minutes; null if either is missing. */
+/** Across midnight when needed; null if either time is missing. */
 export function sleepMinutes(e) {
   if (!e?.asleep || !e?.woke) return null;
   let m = timeToMin(e.woke) - timeToMin(e.asleep);
@@ -20,7 +19,7 @@ export const fmtHM = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min 
 /** Entries that hold something (a "skipped" marker is not data). */
 export const hasSleepData = (e) => !!e && (e.rating !== null || e.asleep !== null || e.woke !== null || e.wakeups !== null);
 
-/** { avgRating, avgMinutes, avgWakeups, days: [{ k, rating }] } for the `n` days ending at `end`. Averages skip fields not recorded. */
+/** Averages skip fields not recorded. */
 export function sleepStats(state, end = todayKey(), n = 14) {
   const days = [];
   for (let i = n - 1; i >= 0; i--) { const k = addDays(end, -i); days.push({ k, entry: hasSleepData(state.sleep[k]) ? state.sleep[k] : null }); }
@@ -35,10 +34,6 @@ export function sleepStats(state, end = todayKey(), n = 14) {
   };
 }
 
-/**
- * The check-in sheet. `ask` = the morning prompt (Later / Skip today); otherwise a plain editor for day k.
- * Returns the sheet.
- */
 export function openSleepCheckin(k = todayKey(), { ask = false, onLater = null } = {}) {
   const st = getState();
   const cur = st.sleep[k] && hasSleepData(st.sleep[k]) ? st.sleep[k] : null;
@@ -80,7 +75,6 @@ export function openSleepCheckin(k = todayKey(), { ask = false, onLater = null }
 // ---- The morning prompt: first open after the set time, once a day ----
 let asking = false;
 let laterThisVisit = false;
-/** Ask now if tracking is on, it's past the set time, nothing is recorded or skipped today, and nothing else is in the way. */
 export function maybeAskSleep() {
   const st = getState();
   const sl = st.settings.sleep;
@@ -94,7 +88,6 @@ export function maybeAskSleep() {
   openSleepCheckin(k, { ask: true, onLater: () => { laterThisVisit = true; } });
   return true;
 }
-/** Call once at app start: asks on open, and again when the app comes back to the foreground (a new "open"). */
 export function initSleepPrompt() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) laterThisVisit = false; // "Later" = ask again the next time the app is opened

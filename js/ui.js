@@ -1,5 +1,4 @@
-// DOM helpers and shared UI components. User text is ALWAYS set via
-// textContent / attributes (never innerHTML) to prevent XSS.
+// DOM helpers and shared UI. User text is ALWAYS set via textContent / attributes (never innerHTML).
 import { icon } from './icons.js';
 import { isStorageOk, getExternal } from './store.js';
 import { ctx } from './ctx.js';
@@ -80,10 +79,7 @@ export function segmented(options, value, onChange, { label = '', small = false 
   return wrap;
 }
 
-/**
- * Segmented tabs (role=tablist): options [{value,label}]. Arrow keys / Home / End move between tabs
- * (roving tabindex); selecting one calls onChange(value). The caller re-renders and shows the panel.
- */
+/** Segmented tabs (role=tablist) with roving tabindex. */
 export function tabs(options, value, onChange, { label = '', idPrefix = 'tab' } = {}) {
   const wrap = h('div.segmented.seg-tabs', { role: 'tablist', 'aria-label': label });
   const buttons = options.map((o) => h('button', {
@@ -140,8 +136,7 @@ export function clearToast() {
 export function toast(message, { action, onAction, duration, force = false } = {}) {
   const host = document.getElementById('toasts');
   if (!host) return;
-  // While saving is failing (storage full) a "Saved"/"Logged" toast would be a lie: the
-  // persistent "Not saved" banner is shown instead. `force` is for messages unrelated to saving.
+  // While saving fails (storage full) a "Saved" toast would be a lie: the "Not saved" banner shows instead.
   if (!force && !isStorageOk()) return;
   clearToast();
   // 4 s, or 6 s when there is an action; a caller may ask for longer.
@@ -183,10 +178,7 @@ export function toast(message, { action, onAction, duration, force = false } = {
 // ---------- Bottom sheets / dialogs ----------
 const openSheets = [];
 
-/**
- * Bottom sheet (centered dialog on wide screens). `at` = { x, y, top } turns it into a small
- * popover anchored at that point (used by item menus opened with a mouse or keyboard).
- */
+/** Bottom sheet. `at` = { x, y, top } makes it a small popover anchored there. */
 export function openSheet({ title, content, footer = null, onClose, cls = '', at = null }) {
   const prevFocus = document.activeElement;
   const titleId = 'sheet-t-' + Math.random().toString(36).slice(2, 7);
@@ -272,7 +264,6 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
 export const closeAllSheets = () => [...openSheets].forEach((s) => s.close());
 export const isSheetOpen = () => openSheets.length > 0;
 
-/** Choice dialog. options: [{value,label,style:'primary'|'danger'|'ghost'}]. Resolves value or null. */
 export function choose(title, message, options) {
   return new Promise((resolve) => {
     let result = null;
@@ -298,18 +289,13 @@ export async function confirmDialog(title, message, { ok = 'Confirm', danger = f
 
 // ---------- Gestures ----------
 /**
- * Open an item's action menu: long-press on touch (~500 ms, cancelled by moving > 10 px),
- * right-click with a mouse, or the ContextMenu key / Shift+F10 on keyboard focus.
- * open(mode, info) gets mode 'touch' | 'mouse' | 'key' and the pointer position.
- * Long-presses that start on a drag handle or a form field are left alone, and the tap
- * that ends a long-press is swallowed so it doesn't also run the item's normal action.
+ * An item's action menu: long-press (~500 ms, cancelled by moving > 10 px), right-click, or ContextMenu / Shift+F10.
+ * The tap that ends a long-press is swallowed so it doesn't also run the item's action.
  */
 export function onItemMenu(el, open, { delay = 500 } = {}) {
   const skip = '.drag-handle, input, textarea, select, [data-lp-own]';
   let timer = null, sx = 0, sy = 0, suppress = false, lastOpen = 0, lastMode = null, lastType = 'mouse', lastDown = 0;
   const fire = (mode, info) => { lastOpen = Date.now(); lastMode = mode; open(mode, info); };
-  // Hold feedback: after a short pause (so taps and scrolls don't flicker) the item sinks and a glow grows
-  // while the finger stays down; when the menu opens it pops back. Pure CSS classes (see .lp-hold / .lp-pop).
   let holdTimer = null;
   const unhold = () => { clearTimeout(holdTimer); holdTimer = null; el.classList.remove('lp-hold'); };
   const cancel = () => { clearTimeout(timer); timer = null; unhold(); };
@@ -351,13 +337,9 @@ export function onItemMenu(el, open, { delay = 500 } = {}) {
     e.preventDefault(); e.stopPropagation();
     fire('key', { target: e.target });
   });
-  // Swallow the click that follows a long-press: it may land on the item or on the menu that
-  // just opened under the finger (capture phase, before any handler runs).
   el.addEventListener('click', (e) => { if (suppress) { suppress = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  // After a long-press, cancel the finger-up touchend: that also cancels the click and the emulated
-  // mouse events, so nothing under the finger (the item or the menu that just opened) gets activated.
-  // The guard lasts until that finger actually lifts, however long the hold (no timer): a new touch
-  // starting first means the old touchend was lost, so the guard is dropped without blocking it.
+  // After a long-press, cancel the finger-up touchend (that also cancels the click), until that finger lifts (no timer);
+  // a new touch first means the old touchend was lost, so the guard is dropped.
   const swallowNextClick = () => {
     const done = () => {
       document.removeEventListener('touchend', end, true);
@@ -374,15 +356,13 @@ export function onItemMenu(el, open, { delay = 500 } = {}) {
 }
 
 /** Horizontal swipe detection (touch). */
-// A swipe that started on a row with swipe actions (js/rowSwipe.js) belongs to that row: it never also changes the day.
+// A swipe that started on a row with swipe actions belongs to that row.
 let rowClaimed = false;
 export function claimSwipe() { rowClaimed = true; }
 export function onSwipe(el, { left, right, threshold = 60 }) {
   let sx = null, sy = 0, st = 0;
   el.addEventListener('touchstart', (e) => {
     rowClaimed = false;
-    // Ignore gestures that start inside form fields, drag handles, or a nested
-    // .no-swipe region that has its own swipe handling (but not `el` itself).
     const blocker = e.target.closest('.no-swipe, input, textarea, select, .drag-handle');
     if (e.touches.length !== 1 || (blocker && blocker !== el)) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();

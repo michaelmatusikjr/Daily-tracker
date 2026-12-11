@@ -10,7 +10,6 @@ import { ctx } from './ctx.js';
 
 const dateLabel = (k) => fmt(k, { month: 'short', day: 'numeric', year: 'numeric' });
 
-/** Past plans (#101): each ended run of the habit, newest first: plan, start – end, "Finished" or "Ended at day X of Y". */
 function pastPlans(hid) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
@@ -28,11 +27,7 @@ function pastPlans(hid) {
     })));
 }
 
-/**
- * Setup / settings sheet: which plan, the start date and what counts as done.
- * onSave({ plan, start, mode }) runs on "Add plan"/"Save"; onSkip on "No thanks" (new plans only). With `hid`, it lists the habit's
- * past plans, and for a running plan (`onEnd`) offers "End this plan" (#101).
- */
+/** Setup / settings sheet. onSkip on "No thanks" (new plans only); `onEnd` offers "End this plan" (#101). */
 export function openBibleSetup({ name, initial = null, onSave, onSkip = null, hid = null, onEnd = null }) {
   const cur = { plan: initial?.plan || PLANS[0].id, start: initial?.start || todayKey(), mode: initial?.mode || 'any' };
   const editing = !!initial;
@@ -63,10 +58,7 @@ export function openBibleSetup({ name, initial = null, onSave, onSkip = null, hi
   return sheet;
 }
 
-/**
- * Start plan `b` on habit `hid` (#101). When the chosen plan is the habit's most recent unfinished ended run, ask: pick up where you
- * left off, or start over (closing the question starts nothing). Resolves to the habit's new plan, or null.
- */
+/** Start plan `b` (#101); on the habit's latest unfinished run, ask: pick up or start over. Resolves the new plan or null. */
 export async function beginBiblePlan(hid, b, opts = {}) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
@@ -89,7 +81,6 @@ export async function beginBiblePlan(hid, b, opts = {}) {
   return null;
 }
 
-/** Plan settings of a habit's plan: a different plan while this one has ticks starts a new run (asking about picking up); else a settings change. */
 export function saveOrBegin(hid, b) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
@@ -104,7 +95,6 @@ export function openNewPlan(hid) {
   return openBibleSetup({ name: hb.name, hid, onSave: (b) => beginBiblePlan(hid, b) });
 }
 
-/** "End this plan" (#101): confirm, end it (Undo in the toast), then offer the setup sheet for a new plan ("No thanks" leaves the habit plain). */
 export async function confirmEndPlan(hid) {
   const hb = getState().habits.find((x) => x.id === hid);
   if (!hb?.bible) return false;
@@ -115,11 +105,7 @@ export async function confirmEndPlan(hid) {
   return true;
 }
 
-/**
- * The plan day the sheet opens on: the first unfinished day, or, once the habit is done for the day with whole plan days,
- * the latest of those days (so the ticks you just made stay in view; "Show me the next day's readings" goes on from there).
- * A started but unfinished day always wins (it shows its ticked passages).
- */
+/** The day the sheet opens on: the first unfinished day, or, once today's whole days are done, the latest of those. */
 function baseDay(bible, prog, s, k) {
   const cur = prog[s.cursor];
   if (s.finished) return planLength(bible.plan);
@@ -129,7 +115,6 @@ function baseDay(bible, prog, s, k) {
   return last || s.cursor;
 }
 
-/** The plan sheet: today's readings (each passage its own line with the habit check marker), behind-by-N, "Show me the next day's readings". */
 export function openBiblePlan(hid, k = todayKey(), { show = null } = {}) {
   const first = getState().habits.find((x) => x.id === hid);
   if (!first?.bible) return null;

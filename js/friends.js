@@ -1,15 +1,13 @@
-// Settings › Account & sync › Friends (#46, owners only: this device has the server's register key).
-// The accounts made from this owner's invites: username, last sync, storage, "Inactive" after 60 days, and an explicit
-// "Delete account". The server only knows ciphertext, so the delete confirm lists exactly what it can see.
-// All text goes through h() (never innerHTML).
+// Settings › Friends (#46, owners only): accounts made from this owner's invites. The delete confirm lists exactly
+// what the server can see (it only knows ciphertext).
 import { h, openSheet, toast } from './ui.js';
 import { fmtBytes } from './attachments.js';
 import { isSignedIn as signedIn } from './sync.js';
 import { isOwner, listFriends, friendDetail, deleteFriend, ownerError } from './invites.js';
 
-let cache = null; // last answer, kept at most a minute (the owner's calls share a 120/hour limit)
+let cache = null; // kept at most a minute (the owner's calls share a 120/hour limit)
 let cacheAt = 0;
-const FRESH_MS = 60000; // Settings re-renders on every toggle: reuse the answer instead of asking again
+const FRESH_MS = 60000;
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 /** "just now", "2 min ago", "2 days ago" from the server's clock. */
@@ -23,7 +21,6 @@ export function agoText(at, now) {
 
 /** The friend list card row (owners only; null for everyone else). */
 export function friendsBlock(rerender = () => {}) {
-  // Signed in, a register key on this device, and the account is the owner's (an invited account never sees the list; #132).
   if (!signedIn() || !isOwner()) return null;
   const list = h('ul.friend-list', { role: 'list' });
   const total = h('span.set-desc.friend-total');
@@ -50,7 +47,6 @@ export function friendsBlock(rerender = () => {}) {
   return box;
 }
 
-/** What the delete removes, as plain lines (only what the server really knows). */
 export function removalLines(d) {
   const lines = [`The account and its sign-ins (${plural(d.signIns, 'signed-in device')}${d.passkeys ? `, ${plural(d.passkeys, 'passkey')}` : ''})`];
   lines.push(`All synced data (${plural(d.records, 'encrypted item')}, ${fmtBytes(Math.max(0, (d.bytes || 0) - (d.photoBytes || 0)))})`); // accounts.bytes already counts the photos

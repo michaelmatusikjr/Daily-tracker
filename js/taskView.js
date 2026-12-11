@@ -1,5 +1,4 @@
-// Read-only "View task" sheet: what a tap on a task (or a task reminder) opens.
-// Edit, the long-press actions and done/not done are one tap away. Updates live while open.
+// Read-only "View task" sheet (a tap on a task or a task reminder). Updates live while open.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe, getActiveProfile } from './store.js';
@@ -23,8 +22,7 @@ export function linkify(text) {
     let last = 0, m;
     while ((m = re.exec(line))) {
       let url = m[0];
-      // Leave trailing punctuation as text, but keep a closing bracket that has its opener in the URL
-      // (e.g. https://en.wikipedia.org/wiki/Foo_(bar)).
+      // Keep a closing bracket whose opener is in the URL (e.g. …/wiki/Foo_(bar)).
       for (;;) {
         const c = url.slice(-1);
         const count = (ch) => url.split(ch).length - 1;
@@ -65,8 +63,6 @@ export function photoSection(t) {
     const li = h('li.photo-item', h('button.photo-open', { type: 'button', 'aria-label': `Open photo ${i + 1} of ${list.length}`, onclick: () => openPhotoViewer(t.title, list, i) }, img));
     return { a, img, li, shown: false };
   });
-  // Not on this device (synced from another one): "Downloading…" while it's on its way, else a
-  // placeholder. Shown as soon as it arrives.
   const load = (it) => fileUrl(it.a.id).then((u) => {
     if (it.shown) { if (u) URL.revokeObjectURL(u); return; }
     if (u) {
@@ -90,7 +86,6 @@ export function photoSection(t) {
   return h('section.tv-section', { 'aria-label': 'Photos' }, h('h3.tv-head', `Photos (${list.length})`), grid);
 }
 
-/** Full-screen photo viewer: arrows / swipe to move, Esc or × to close, pinch-zoom on touch. */
 export function openPhotoViewer(title, list, start = 0) {
   let i = start;
   const prevFocus = document.activeElement;
@@ -147,11 +142,7 @@ export function openPhotoViewer(title, list, start = 0) {
   return { close, go, root };
 }
 
-/**
- * Top block of a View sheet opened from a notification: big Complete / Missed buttons, or – when
- * already done or marked missed – a banner with Undo. state: 'open' | 'done' | 'missed'.
- * `at` is the completion time (ms) when known.
- */
+/** From a notification: Complete / Missed, or a banner with Undo. state: 'open' | 'done' | 'missed'. */
 export function notifyActions({ state, at = null, fmt = '12', canMiss = true, onDone, onMissed, onUndo }) {
   if (state === 'open') {
     return h('div.tv-quick', { role: 'group', 'aria-label': 'Quick actions' },
@@ -165,8 +156,6 @@ export function notifyActions({ state, at = null, fmt = '12', canMiss = true, on
     h('button.btn.secondary.tv-undo', { type: 'button', onclick: onUndo }, icon('undo', { size: 16 }), 'Undo'));
 }
 
-/** Open the View sheet for task `id` on day `k` (the occurrence for repeating tasks).
- *  { fromNotification: true } puts Complete / Missed (or a Completed / Missed banner) first. */
 export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   let t = getState().tasks.find((x) => x.id === id);
   if (!t) { toast('That task was deleted.'); return null; }
@@ -174,8 +163,6 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   // e.g. an old notification for a day that was skipped since: don't open an empty sheet.
   if (isRecurring(t) && !occursOn(t, k)) { toast('That occurrence was skipped or moved.'); return null; }
   const body = h('div.task-view');
-  // Rows on screen when the view opened (to move focus sensibly if this task disappears).
-  // (Today's task rows, or the Completed list's rows keyed "id|date".)
   const rowOrder = [...document.querySelectorAll('.task[data-id], .completed-list li[data-key]')].map((e) => e.dataset.key || e.dataset.id);
   let deletingHere = false;
   const render = () => {
@@ -227,8 +214,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       h('div.tv-actions',
         h('button.btn.secondary.tv-edit', {
           type: 'button',
-          // The view re-renders on save, so the Edit button that opened the form is gone by the time it
-          // closes: hand focus back to the current Edit button (re-queried), or the title.
+          // The form's Edit button is gone after the re-render: focus the current one (re-queried), or the title.
           onclick: () => openTaskForm(t, {}, { onClose: () => { if (!document.contains(sheet.panel)) return; (sheet.panel.querySelector('.tv-edit') || titleEl).focus({ preventScroll: true }); } }),
         }, icon('edit', { size: 16 }), 'Edit'),
         h('button.btn.secondary', {
@@ -243,7 +229,6 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
         }, icon('list', { size: 16 }), 'More')),
     ].filter(Boolean)); // (null children would render as "null" text)
     titleEl.textContent = t.title;
-    // Re-rendering replaces the buttons, so focus can drop to <body> (e.g. after Edit › Save): bring it back.
     setTimeout(() => { const a = document.activeElement; if ((!a || a === document.body) && document.contains(titleEl)) titleEl.focus({ preventScroll: true }); }, 0);
     return true;
   };
@@ -258,8 +243,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       const selfKey = rowOrder.includes(`${id}|${k}`) ? `${id}|${k}` : id;
       let target = rowBtn(selfKey);
       if (!target) {
-        // The task (or this occurrence) is gone, e.g. deleted from here: go to the next row, else the
-        // previous one, else the list's heading, so keyboard focus never drops to <body>.
+        // The task is gone: focus the next row, else the previous one, else the heading (never <body>).
         const i = rowOrder.indexOf(selfKey);
         const next = rowOrder.slice(i + 1).map(rowBtn).find(Boolean) || rowOrder.slice(0, Math.max(0, i)).reverse().map(rowBtn).find(Boolean);
         target = next || document.querySelector('main .section-title, main h1');
@@ -271,7 +255,6 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   const titleEl = sheet.panel.querySelector('.sheet-title');
   titleEl.setAttribute('tabindex', '-1');
   render();
-  // Re-render on any change (actions here, the edit form, another tab); close if the task is gone.
   const unsub = subscribe((st, info = {}) => {
     if (render()) return;
     const gone = !getState().tasks.some((x) => x.id === id);
