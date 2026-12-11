@@ -287,14 +287,6 @@
   "max": 0.317,
   "reason": "comment trim planned, Release 2"
  },
- "js/sync.js#size": {
-  "max": 242031,
-  "reason": "split planned, Release 1"
- },
- "js/sync.js#comments": {
-  "max": 0.265,
-  "reason": "comment trim planned, Release 1"
- },
  "js/syncCrypto.js#comments": {
   "max": 0.274,
   "reason": "comment trim planned, Release 2"
@@ -354,10 +346,6 @@
  "js/watch.js#comments": {
   "max": 0.288,
   "reason": "comment trim planned, Release 2"
- },
- "js/whatsNew.js#size": {
-  "max": 55458,
-  "reason": "trim to the last 10 releases planned, Release 1"
  },
  "js/workoutForm.js#comments": {
   "max": 0.103,
@@ -434,5 +422,81 @@
  "server/src/webpush.js#comments": {
   "max": 0.231,
   "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "js/sync/accountMgmt.js#comments": {
+  "max": 0.178,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/acctRecords.js#comments": {
+  "max": 0.254,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/apply.js#comments": {
+  "max": 0.183,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/approve.js#comments": {
+  "max": 0.17,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/approveWrap.js#comments": {
+  "max": 0.19,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/combineMarkers.js#comments": {
+  "max": 0.148,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/cycle.js#comments": {
+  "max": 0.235,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/diff.js#comments": {
+  "max": 0.211,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/files.js#comments": {
+  "max": 0.192,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/flatten.js#comments": {
+  "max": 0.132,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/google.js#comments": {
+  "max": 0.14,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/keys.js#comments": {
+  "max": 0.18,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/push.js#comments": {
+  "max": 0.161,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/recovery.js#comments": {
+  "max": 0.102,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/securityUpdate.js#comments": {
+  "max": 0.198,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/shadows.js#comments": {
+  "max": 0.246,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/signIn.js#comments": {
+  "max": 0.142,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/state.js#comments": {
+  "max": 0.238,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+ },
+ "js/sync/status.js#comments": {
+  "max": 0.173,
+  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
  }
 }

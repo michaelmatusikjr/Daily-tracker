@@ -8,6 +8,8 @@ const RELS = [...SRC.slice(SRC.indexOf('export const RELEASES')).matchAll(/^  \{
 const VERS = RELS.map((r) => r.v);
 const V = /APP_VERSION = '([^']+)'/.exec(fs.readFileSync(__dirname + '/../js/store.js', 'utf8'))[1];
 const [V1, V2] = VERS.slice(1, 3);
+const TITLES = [...SRC.slice(SRC.indexOf('export const RELEASES'), SRC.indexOf('\n];')).matchAll(/title: '([^']+)'/g)].map((m) => m[1]);
+const [FIRST_TITLE, LAST_TITLE] = [TITLES[0], TITLES[TITLES.length - 1]];
 if (VERS[0] !== V) throw new Error(`the newest release in whatsNew.js (${VERS[0]}) is not APP_VERSION (${V})`);
 const seed = () => base({ habits: [habit('h1', 'Floss')] });
 // Open with the test flag set (automation otherwise suppresses the automatic notes) and real timers.
@@ -76,14 +78,15 @@ async function swipe(p, dx, dy) { const b = await p.locator('.wn-toast').boundin
     const { ctx, p } = await openWith(browser, seed(), { preset: V1 });
     await p.click('.wn-toast-open'); await p.waitForTimeout(600);
     await p.click('#wn-all'); await p.waitForTimeout(800);
-    assert(await upd(p) === 0 && await p.locator('.wn-sheet .wn-rel-title').count() > 40, 'D1 All updates opens the full list');
+    assert(await upd(p) === 0 && await p.locator('.wn-sheet .wn-rel-title').count() === VERS.length, 'D1 All updates opens the full list');
     await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); await p.waitForTimeout(400);
     await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(700);
     await p.click('#whatsnew-open'); await p.waitForTimeout(500);
     const titles = await p.locator('.wn-rel-title').allTextContents();
     const expectTitles = RELS.map((r) => r.label || 'Version ' + r.v);
-    assert(titles.length === VERS.length && titles.length > 40 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, Initial release last (' + titles.join('|') + ')');
-    assert((await p.textContent('.wn-notes')).includes('Press and hold') && (await p.textContent('.wn-notes')).includes('Dec 1') && (await p.textContent('.wn-notes')).includes('Sleep tracking'), 'D3 notes text and short date');
+    assert(titles.length === VERS.length && VERS.length <= 10 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, at most 10 (' + titles.join('|') + ')');
+    const notes = await p.textContent('.wn-notes');
+    assert(notes.includes(FIRST_TITLE) && notes.includes(LAST_TITLE) && notes.includes('Dec 1'), 'D3 notes text and short date');
     assert(await p.locator('button:has-text("Replay tour")').count() === 0, 'D4 no Replay tour');
     assert(await p.evaluate(() => JSON.stringify(Object.keys(JSON.parse(localStorage.getItem('dailyTracker:data:p'))).includes('whatsNewSeen'))) === 'false', 'D5 not in profile data');
     await ctx.close();
