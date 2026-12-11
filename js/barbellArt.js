@@ -1,10 +1,9 @@
-// The barbell illustration (#119, #116): one end of the bar with coloured, numbered plates that slide on and off as the weight
-// changes. Used by the full-screen workout and by the PR celebration. Plate maths lives in barbell.js (pure).
+// The barbell illustration (#119, #116); plate maths lives in barbell.js.
 import { s, h } from './ui.js';
 import { platesPerSide, PLATE_COLORS, UNITS, barOptions } from './barbell.js';
 import { getActiveProfile } from './store.js';
 
-// Which bar an exercise uses (45 or 35 lb; 20 or 15 kg), remembered per exercise on this device (not synced).
+// Per exercise on this device (not synced).
 const barKey = () => 'dailyTracker:bar:' + (getActiveProfile()?.id || '');
 export function getBarPref(exerciseId, unit) {
   const [heavy, light] = barOptions(unit);
@@ -17,19 +16,14 @@ export function setBarPref(exerciseId, bar) {
 // Plate size (index = position in the unit's plate list, heaviest first): face height and thickness in SVG units.
 const HEIGHT = [212, 170, 132, 100, 72];
 const THICK = [26, 21, 17, 13, 10];
-// #134: the sleeve ends just past the last plate slot (shorter than before) and finishes in a clean, rounded tip.
 const VIEW_X = 20, VIEW_W = 316, VIEW_H = 240, MID = 120, FIRST_X = 62, LAST_X = 292;
 let seq = 0;
 
-/**
- * createBarbell({ unit }) → { el, set(total, bar, { slam }), plates() }.
- * `set` diffs against what is shown: plates that stay keep their place, new ones slide on (or slam, for the PR celebration), removed ones slide off.
- */
+/** `set` diffs against what is shown: kept plates stay, new ones slide on (or slam), removed ones slide off. */
 export function createBarbell({ unit = 'lb' } = {}) {
   const id = 'bb' + ++seq;
   const labelOf = (w) => String(w);
   const steel = `url(#${id}-steel)`;
-  // The sleeve ends a short way past the last plate (#134) and finishes in a clean end cap (same height, no separate knob); `setEnd` moves that end as plates come and go.
   const sleeve = [s('rect', { x: 40, y: MID - 10, height: 20, fill: steel }), s('rect', { x: 40, y: MID - 10, height: 3, fill: '#fff', opacity: 0.55 }), s('rect', { x: 40, y: MID + 7, height: 3, fill: '#0f172a', opacity: 0.25 })];
   const tip = s('g', { class: 'bb-tip' }, // a clean end: same height as the sleeve, slightly rounded, with a subtle end face
     s('rect', { x: 0, y: MID - 10, width: 8, height: 20, rx: 3, fill: steel }),
@@ -92,9 +86,7 @@ export function createBarbell({ unit = 'lb' } = {}) {
     let keep = 0;
     while (keep < shown.length && keep < next.length && shown[keep].w === next[keep].w && !slam) keep++;
     const pos = layout(next);
-    // A fixed length: room for 5 plates of 45 (thickness + gap) and half a plate extra; longer only when more plates are loaded.
     setEnd(Math.min(VIEW_W, Math.max(FIRST_X + 5 * (THICK[0] + 2) + (THICK[0] + 2) / 2, (next.length ? pos[next.length - 1].at + pos[next.length - 1].thick : FIRST_X) + (THICK[0] + 2) / 2)));
-    // Everything after the common prefix leaves, then the new plates come in. A shrinking stack (k < 1) re-lays the kept plates too.
     for (const old of shown.slice(keep)) { old.node.classList.remove('in', 'slam'); old.node.classList.add('out'); const node = old.node; timers.push(setTimeout(() => node.remove(), 280)); }
     shown = shown.slice(0, keep);
     shown.forEach((p, i) => { p.node.setAttribute('transform', `translate(${pos[i].at - (p.at ?? pos[i].at)} 0)`); });

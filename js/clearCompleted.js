@@ -1,5 +1,4 @@
-// Settings › Storage and "Clear completed tasks": bulk-delete old completed tasks (and their photos)
-// to free space. Active profile only; habits, workouts and the journal are never touched.
+// Settings › Storage: habits, workouts and the journal are never touched.
 import { h, openSheet, toast, confirmDialog, segmented } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update, getActiveProfile, getProfiles, readProfileState, mutateProfileData } from './store.js';
@@ -16,21 +15,17 @@ const HORIZON = 800;        // days looked ahead to decide whether a repeating s
 const big = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : fmtBytes(b));
 const bytesOf = (v) => JSON.stringify(v).length * 2; // localStorage is UTF-16 (2 bytes per character)
 
-/** The day a one-off task was completed (what the Completed screen groups by). */
 const completedDay = (t) => (t.completedAt ? toKey(new Date(t.completedAt)) : t.date);
 
 /**
- * Which tasks "completed before `cutoff`" clears: done one-offs (including early-completed copies)
- * completed before it, and finished repeating series (completions all before the cutoff and no
- * occurrence left from it on: rare, there are no end dates). Returns { tasks, partial }: `tasks` are
- * deleted; `partial` are running repeating tasks that keep going but lose their completions before
- * the cutoff (see clearHistory: they get `clearedBefore`, so those days stop existing).
+ * Done one-offs completed before `cutoff`, and finished repeating series. `partial`: running repeating tasks that keep
+ * going but lose their completions before the cutoff (clearHistory sets `clearedBefore`).
  */
 export function planClear(state, cutoff) {
   const today = todayKey();
   if (cutoff > today) cutoff = today; // never today or later, whatever a date field let through
   const tasks = [];
-  const partial = []; // running repeating tasks: { t, n } n = completions before the cutoff to clear
+  const partial = [];
   for (const t of state.tasks) {
     if (!isRecurring(t)) {
       if (t.done && completedDay(t) < cutoff) tasks.push(t);
@@ -47,7 +42,6 @@ export function planClear(state, cutoff) {
   return { tasks, partial };
 }
 
-/** Clear a running task's history before `cutoff`: returns what was removed (for Undo) or null. */
 function clearHistory(t, cutoff) {
   const gone = { id: t.id, set: null, prevBefore: t.clearedBefore, done: {}, doneAt: {}, exceptions: [] };
   const before = (k) => k < cutoff;
@@ -62,7 +56,7 @@ function clearHistory(t, cutoff) {
   return gone;
 }
 
-/** Undo of clearHistory for one task: put back only what was removed, keep everything changed since. */
+/** Undo: put back only what was removed, keep everything changed since. */
 function restoreHistory(t, g) {
   if (t.clearedBefore === g.set) { if (g.prevBefore) t.clearedBefore = g.prevBefore; else delete t.clearedBefore; }
   else if (t.clearedBefore && t.clearedBefore > g.set) return; // cleared further since: leave it
@@ -73,7 +67,6 @@ function restoreHistory(t, g) {
   t.updatedAt = Date.now();
 }
 
-/** Photo ids of `tasks` that no other task (any profile) still refers to. */
 function clearablePhotoIds(tasks, pid) {
   const gone = new Set(tasks.map((t) => t.id));
   const keep = new Set();
@@ -94,7 +87,6 @@ async function photoStats(ids) {
   return { count, bytes };
 }
 
-/** Remove the photos once nothing refers to them any more (after the Undo window). */
 function deletePhotosLater(ids) {
   if (!ids.length) return;
   setTimeout(() => {
@@ -108,7 +100,6 @@ function deletePhotosLater(ids) {
   }, PHOTO_DELAY_MS);
 }
 
-/** Delete the planned tasks and clear the history of running ones, with one Undo. Returns { tasks, completions }. */
 export function clearTasks({ tasks, partial }, cutoff) {
   const pid = getActiveProfile().id;
   const snaps = tasks.map((t) => JSON.parse(JSON.stringify(t)));
@@ -127,7 +118,6 @@ export function clearTasks({ tasks, partial }, cutoff) {
   if (n) parts.push(`${n} completion${n === 1 ? '' : 's'}`);
   toast(`Cleared ${parts.join(' and ')}`, {
     action: 'Undo', duration: UNDO_MS, force: true,
-    // Put back only what was removed (re-found by id, merged into the current data), never an old snapshot.
     onAction: () => mutateProfileData(pid, (s) => {
       for (const t of snaps) if (!s.tasks.some((x) => x.id === t.id)) s.tasks.push(JSON.parse(JSON.stringify(t)));
       for (const g of gone) { const t = s.tasks.find((x) => x.id === g.id); if (t) restoreHistory(t, g); }
@@ -211,7 +201,6 @@ const lsBytes = () => {
 };
 const profileBytes = (id) => { try { return ((localStorage.getItem('dailyTracker:data:' + id) || '').length) * 2; } catch { return 0; } };
 
-/** The Storage card for Settings (rows fill in as the browser answers). */
 export function storageSection(wrapGroup) {
   const profile = getActiveProfile();
   const dataEl = h('span.set-desc', `${fmtBytes(lsBytes())} on this device`);
@@ -232,7 +221,6 @@ export function storageSection(wrapGroup) {
   return sec;
 }
 
-/** Take the user to Settings › Storage (used by the "storage full" messages). */
 export function goToStorage() {
   ctx.ui.scrollTo = 'set-storage';
   ctx.go('settings/data');

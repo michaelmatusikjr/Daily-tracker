@@ -1,6 +1,4 @@
-// The new-record celebration (#116): "plates slam on the bar" for strength, the finish-line tape for cardio and a flipping rep counter
-// for bodyweight and the other implements (#135: dumbbell, kettlebell, machine), with a PR stamp and the record(s) named (old → new). About 3 s, tap anywhere to dismiss; with Reduce Motion it is a
-// static card. Shown through takeover() (one at a time, Escape/tap closes it).
+// The new-record celebration (#116), shown through takeover(); a static card with Reduce Motion.
 import { h, s, reducedMotion } from './ui.js';
 import { takeover } from './takeover.js';
 import { createBarbell, getBarPref } from './barbellArt.js';
@@ -39,10 +37,7 @@ function cardioArt(timeText, still) {
   return art;
 }
 
-/**
- * celebratePR({ ex, labels, before, st, weight, bar }) – `labels` are the records the entry set, `before` the exercise's records summary
- * from before the save (the "old" values), `weight` the weight lifted in the display unit (strength).
- */
+/** `before`: the exercise's records before the save (the old values). */
 export function celebratePR({ ex, labels, before, st, weight = null }) {
   const set = st.settings;
   const still = reducedMotion();

@@ -1,5 +1,4 @@
-// "Assign to" (households stage 3, BACKLOG #149): the people checkboxes in the task and habit forms (owners only), the
-// small avatar used for family items, and the "Family" tag. All user text goes in as text nodes.
+// "Assign to" (#149 stage 3): the people checkboxes in the task and habit forms (owners only), avatars, the Family tag.
 import { h, segmented, makeSortable } from './ui.js';
 import { avatarEl } from './profiles.js';
 import { icon } from './icons.js';
@@ -7,10 +6,6 @@ import { PROFILE_COLORS } from './store.js';
 import * as F from './family.js';
 
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-/**
- * A larger view of a household person's photo (#163): tap, swipe down, Esc or Close to dismiss. Only photos open.
- * `avatar` = the person's avatar ({ type: 'photo', data }), `name` = who it is.
- */
 export function openAvatarViewer(avatar, name) {
   if (avatar?.type !== 'photo' || typeof avatar.data !== 'string') return null;
   const prev = document.activeElement;
@@ -30,7 +25,6 @@ export function openAvatarViewer(avatar, name) {
   root.querySelector('.avatar-viewer-close').focus();
   return { close };
 }
-/** Make a person's photo avatar open the viewer when tapped (initials / emoji avatars do nothing); the tap never reaches the row. */
 export function zoomable(el, avatar, name) {
   if (avatar?.type !== 'photo') return el;
   el.classList.add('avatar-zoom');
@@ -39,18 +33,15 @@ export function zoomable(el, avatar, name) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openAvatarViewer(avatar, name); } });
   return el;
 }
-/** A person's avatar (their card's, else a coloured disc with their initials). A photo opens larger when tapped (#163). */
 export const personAvatar = (p, size = 28) => zoomable(avatarEl({ name: p.name || p.username || '?', avatar: p.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username || p.name || '') % PROFILE_COLORS.length] } }, size), p.avatar, p.name || p.username);
 /** The small "Family" tag in a row's meta line. */
 export const familyTag = () => h('span.meta.family-tag', { title: 'A family item' }, 'Family');
-/** Avatars of the people who have done an item (Everyone items: who has done it today). */
 export function doneAvatars(aids, size = 18) {
   const list = aids.map((a) => F.personOf(a)).filter(Boolean);
   if (!list.length) return null;
   return h('span.meta.done-avatars', { 'aria-label': `Done by ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, size)));
 }
 
-/** "Done by Sam" for an Anyone item with helpers (2.1 `also`; #161 open items) that is done; null otherwise. */
 export function doneByText(e) {
   if (!e.also || !e.done || !e.doneBy?.length) return null;
   const p = F.personOf(e.doneBy[0]);
@@ -58,11 +49,8 @@ export function doneByText(e) {
 }
 
 /**
- * The "Assign to" field (2.1, #172 items 1–4; mockups/assignments.html, mockups/turn-order.html). `initial` = { who: [aid], mode, also }
- * of the item being edited (a personal item: nothing). Returns { el, value(), refresh() } where value() = { who: [aid…] (never empty;
- * Take turns: in turn order), mode ('everyone' | 'anyone' | 'rotate'), also ('all' | [aid…] | null: "Let others check it off"),
- * personal (only the current user and no helpers) }, or null when the form shouldn't offer it (not an owner, no one to assign to,
- * another person's profile open). `rotation()` = Take turns is possible (a task that repeats).
+ * The "Assign to" field (#172 items 1–4). value(): { who (never empty; Take turns: in turn order), mode, also, personal },
+ * or null when the form shouldn't offer it (not an owner, no one to assign to, another person's profile open).
  */
 export function assignField({ initial = null, onChange = () => {}, rotation = () => false, kind = 'task' } = {}) {
   if (!F.canAssign()) return null;
@@ -100,7 +88,7 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
   const sw = (id, label, on, flip) => h('button.switch', { type: 'button', role: 'switch', id, 'aria-checked': String(on), 'aria-label': label, onclick: flip }, h('span.knob'));
   const changed = () => { draw(); onChange(value()); };
 
-  // ---- Take turns: numbers 1..n fixed on the left, the person cards on the right with a ≡ handle (drag, or arrow keys on the handle).
+  // ---- Take turns: numbers 1..n fixed, the person cards with a ≡ handle.
   function drawOrder() {
     orderBox.hidden = !rotating();
     if (orderBox.hidden) { orderBox.replaceChildren(); return; }
@@ -163,7 +151,6 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
     hint.textContent = chosen.size === 1 && !helping ? (chosen.has(me) ? 'Just you: an ordinary item in your own list.' : 'Only that person (and the owners) will see it.') : '';
     hint.hidden = !hint.textContent;
   }
-  // Large rows like a Today habit row (#169): avatar, name, a round check circle on the right; the whole row toggles.
   for (const p of people) {
     const circle = h('span.habit-check.check', { 'aria-hidden': 'true', style: { '--c': 'var(--accent)' } }, icon('check', { size: 22 }));
     const row = h('div.task.assign-row', { role: 'checkbox', tabindex: '0', 'aria-checked': String(chosen.has(p.aid)), 'aria-label': `Assign to ${nameOf(p)}`, dataset: { aid: p.aid } },
@@ -196,12 +183,7 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
   return { el, value, refresh: draw };
 }
 
-/**
- * "Followed by" (#169; tasks): the owners who are told when the household task or habit is done or past due, all checked by default. `initial` =
- * the followers of the task being edited; `mine` = it is an existing household task (one made before this list existed has none, so
- * nothing changes unless the person edits the list). Returns { el, value() } with value() = [aid…] (the checked owners), or
- * undefined when an older task's list wasn't touched.
- */
+/** "Followed by" (#169). value() is undefined when an older task's list wasn't touched (it stays followed by every owner). */
 export function followersField({ initial = null, mine = false } = {}) {
   const m = F.model();
   if (!m || m.role !== 'owner') return null;

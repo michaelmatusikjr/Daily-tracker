@@ -1,7 +1,4 @@
-// Settings › Household › Habits & Tasks (#171.5): the household's items in two sub-tabs. Habits: all of them. Tasks: the recurring
-// ones first, then future one-off tasks by date. Owners see every household item; members their own plus open ones (the same
-// rule as History). Where a rotation exists (mode 'rotate', #171.9) its people are listed in turn order (the order of `who`).
-// Tapping a line opens the item's details card. All text goes through h().
+// Settings › Household › Habits & Tasks (#171.5). Members see what History allows them.
 import { h, tabs } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
@@ -15,14 +12,12 @@ import { openFamilyDetails } from './familyDetails.js';
 let sub = 'habits'; // 'habits' | 'tasks' (kept while the page is open)
 export const resetItems = () => { sub = 'habits'; };
 
-/** The household items this person may see: owners all; members the ones assigned to them and the ones they may check off (`also`). */
 export function visibleItems() {
   const m = F.model();
   if (!m) return null;
   const owner = m.role === 'owner';
   return [...m.items.values()].filter((it) => owner || it.who.includes(m.me) || F.helps(it, m.me));
 }
-/** Who an item is for, as one line: a rotation in turn order (hook for #171.9), else this person's own people order. */
 export function whoLine(it) {
   const m = F.model();
   const ppl = it.who.map((a) => m.people.get(a)).filter(Boolean);

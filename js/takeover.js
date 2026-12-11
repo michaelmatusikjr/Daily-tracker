@@ -1,5 +1,3 @@
-// Full-screen takeover for the few moments that deserve it: finishing the day, a new personal
-// record, and "saved data couldn't be read". One at a time; a new one replaces the old.
 import { h, clearToast, toast } from './ui.js';
 import { isStorageOk, getExternal } from './store.js';
 
@@ -24,12 +22,7 @@ function confetti(root) {
   setTimeout(() => box.remove(), 1500);
 }
 
-/**
- * takeover({ emoji, message, action, onAction, kind, confetti, autoDismiss, force })
- * `art` (a node) replaces the emoji, `detail` (a node) goes under the message, `cls` is added to the card, `duration` (ms) overrides the auto-dismiss time (the PR celebration, #116).
- * kind: 'celebrate' (default) or 'alert'. Auto-dismisses after 4 s (6 s with an action) unless
- * autoDismiss is false. Returns a dismiss function.
- */
+/** Full-screen card; auto-dismisses after 4 s (6 s with an action) unless autoDismiss is false. Returns a dismiss function. */
 export function takeover({ emoji = '🎉', message, action, onAction, kind = 'celebrate', confetti: withConfetti = false, autoDismiss = true, force = false, art = null, detail = null, cls = '', duration = 0 } = {}) {
   if (!force && !isStorageOk()) return null;
   if (current) current.remove(true);
