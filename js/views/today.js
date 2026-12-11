@@ -16,7 +16,7 @@ import { planStatus, behindText, planOn } from '../bibleLogic.js';
 import { planById } from '../biblePlans.js';
 import { openTaskView } from '../taskView.js';
 import { attachRowSwipe } from '../rowSwipe.js';
-import { monthGrid, monthNav, addMonths, monthStart } from '../monthGrid.js';
+import { monthGrid, monthNav, yearGrid, yearNav, pinch, ripple, zoomIn, addMonths, monthStart } from '../monthGrid.js';
 import { dayEntries, isFamily } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { tabSwitch, currentTab, householdView } from '../householdTab.js';
@@ -122,7 +122,7 @@ let stopWatch = null;
 const CAL_MS = 310;
 export const CAL_EASE = 'cubic-bezier(.45, 0, .2, 1)';
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-function fadeGhost(head, panel) {
+function fadeGhost(head, panel, from) {
   try {
     if (!panel.animate || reduced() || !panel.firstChild) return;
     const hr = head.getBoundingClientRect(), pr = panel.getBoundingClientRect();
@@ -135,7 +135,8 @@ function fadeGhost(head, panel) {
     if (cs === 'static') head.style.position = 'relative';
     head.append(ghost);
     const end = () => { ghost.remove(); if (cs === 'static') head.style.position = ''; };
-    const a = ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: CAL_MS, easing: CAL_EASE });
+    ripple(ghost, from, true);
+    const a = ghost.animate([{ opacity: 1 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: CAL_MS, easing: CAL_EASE });
     a.onfinish = end; a.oncancel = end;
   } catch { /* cosmetic */ }
 }
@@ -223,10 +224,23 @@ export function renderToday() {
   const fillCal = () => {
     const m = ctx.ui.calMonth || monthStart(k);
     const shift = (n) => { ctx.ui.calMonth = addMonths(m, n); fillCal(); };
-    calPanel.replaceChildren(
-      monthNav(m, { onMonth: shift, onToday: () => { ctx.ui.calMonth = monthStart(today); closeAndGo(today); } }),
+    if (ctx.ui.calYear) {
+      const year = (n) => shift(12 * n);
+      calPanel.replaceChildren(yearNav(Number(m.slice(0, 4)), { onYear: year, onBack: () => zoom(false) }),
+        yearGrid(st, Number(m.slice(0, 4)), { onPick: (mm) => zoom(false, mm), onYear: year }));
+    } else calPanel.replaceChildren(
+      monthNav(m, { onMonth: shift, onToday: () => { ctx.ui.calMonth = monthStart(today); closeAndGo(today); }, onYear: () => zoom(true) }),
       monthGrid(st, m, { selected: k, onPick: (d) => closeAndGo(d), onMonth: shift }));
   };
+  // Pinch out or Year: the whole year; a month (or pinching in on one) goes back.
+  const zoom = (toYear, mm) => {
+    if (!!ctx.ui.calYear === toYear && !mm) return;
+    const from = head.offsetHeight;
+    ctx.ui.calYear = toYear;
+    if (mm) ctx.ui.calMonth = mm;
+    fillCal(); zoomIn(calPanel, toYear); animateHead(head, from);
+  };
+  pinch(calPanel, { zoomOut: () => zoom(true), zoomIn: (mm) => { if (ctx.ui.calYear) zoom(false, mm); } });
   const applyCal = () => {
     const open = !!ctx.ui.calOpen;
     head.classList.toggle('cal-open', open);
@@ -238,10 +252,11 @@ export function renderToday() {
     if (!!ctx.ui.calOpen === open) return;
     ctx.ui.calOpen = open;
     const from = head.offsetHeight;
-    if (open) { ctx.ui.calMonth = monthStart(k); fillCal(); }
-    if (!open) fadeGhost(head, calPanel);
+    if (open) { ctx.ui.calMonth = monthStart(k); ctx.ui.calYear = false; fillCal(); }
+    if (!open) fadeGhost(head, calPanel, k);
     applyCal();
     animateHead(head, from);
+    if (open) ripple(calPanel, k);
   };
   const closeAndGo = (d) => { ctx.ui.calAnimFrom = head.offsetHeight; ctx.ui.calOpen = false; ctx.setDate(d); };
   const pull = (el, onPull) => {

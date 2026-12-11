@@ -28,7 +28,7 @@ js/bibleLogic.js js/biblePlan.js js/biblePlans.js: unit biblePlans bibleLogic t6
 js/workouts.js: unit
 js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell t108
 # Journal, sleep, stats
-js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66
+js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66 t51 t10 t16 t20 t21
 js/views/stats.js js/statsLogic.js js/views/habitStats.js: t10 t14 t18 t20 t21 t31 t34 t51 t66 t69 t115
 # Views
 js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114 t117
@@ -42,7 +42,7 @@ js/eraseDevice.js: t86
 js/theme.js: t37 t61
 js/pwa.js js/icons.js: t1 t58 nullcheck
 # Styles: a smoke set (core screens, settings, no console errors) plus a screenshot of the changed screen. Not every suite.
-css/styles.css: t1 t3 t62 nullcheck
+css/styles.css css/calendar.css: t1 t3 t51 t62 nullcheck
 
 # Households UI (#149 stage 2b)
 js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111 t115

@@ -147,12 +147,26 @@ await (async () => {
   const y1 = await p.locator('.section').first().evaluate((e) => e.getBoundingClientRect().top);
   assert(y1 > y0 + 150, `B5 the rest of Today moves down (${y0} → ${y1})`);
   const d16 = p.locator('.cal-day[data-date="2026-11-17"]');
-  assert(parseFloat(await d16.evaluate((e) => e.style.getPropertyValue('--i'))) === 1, 'B6 habit shading (Nov 17 both habits done)');
+  assert(parseFloat(await d16.evaluate((e) => e.style.getPropertyValue('--p'))) > 0 && (await d16.locator('.cal-line').count()) === 1, 'B6 the line under Nov 17 shows what got done');
   assert((await p.locator('.cal-day[data-date="2026-11-17"].perfect').count()) === 0 || true, 'B7 starred days exist when everything is done');
   assert((await p.locator('.cal-day[data-date="2026-11-12"] .cal-mood').count()) === 0, 'B8 no mood on the calendar any more (1.24.0)');
-  assert((await p.locator('.cal-day[data-date="2026-11-13"] .cal-workout').count()) === 1, 'B9 workout shown');
-  assert((await p.locator('.cal-day[data-date="2026-11-18"] .cal-dot').count()) === 3, 'B10 task dots on a day');
-  assert((await p.locator('.cal-legend span').count()) === 4, 'B11 legend');
+  assert((await p.locator('.cal-day[data-date="2026-11-13"] .cal-workout svg').count()) === 1, 'B9 workout shown as the app\'s icon');
+  assert((await p.locator('.cal-day[data-date="2026-11-12"] .cal-journal svg').count()) === 1 && (await p.locator('.cal-day[data-date="2026-11-13"] .cal-journal').count()) === 0, 'B9b journal entry shown');
+  assert((await p.locator('.cal-day .cal-dot').count()) === 0 && !(await p.locator('.cal-panel').innerText()).includes('💪'), 'B10 calm month (2.5.3): no task dots, no emoji');
+  assert((await p.locator('.cal-legend span').count()) === 3 && !(await p.locator('.cal-legend').innerText()).includes('Mood'), 'B11 legend: done, workout, journal');
+  // ---- the whole year (2.5.3) ----
+  await p.locator('.cal-nav button:has-text("Year")').click(); await p.waitForTimeout(300);
+  assert((await p.locator('.cal-ym').count()) === 12 && (await p.locator('.cal-nav-title').innerText()) === '2026', 'B11a Year shows twelve months of 2026');
+  assert((await p.locator('.cal-ym[data-month="2026-11-01"] .cal-yd').count()) === 30 && parseFloat(await p.locator('.cal-ym[data-month="2026-11-01"] .cal-yd >> nth=16').evaluate((e) => e.style.getPropertyValue('--p'))) > 0, 'B11b Nov has 30 days, Nov 17 shaded');
+  await p.locator('.cal-nav button[aria-label="Next year"]').click();
+  assert((await p.locator('.cal-nav-title').innerText()) === '2027', 'B11c next year');
+  await swipe(p, '.cal-year', 120); await p.waitForTimeout(200);
+  assert((await p.locator('.cal-nav-title').innerText()) === '2026', 'B11d swipe right goes back a year');
+  await p.locator('.cal-ym[data-month="2026-03-01"]').click(); await p.waitForTimeout(300);
+  assert(/Mar/.test(await p.locator('.cal-nav-title').innerText()) && (await p.locator('.cal-ym').count()) === 0, 'B11e tapping a month opens it');
+  await p.locator('.cal-nav button:has-text("Year")').click(); await p.locator('.cal-nav button:has-text("Month")').click();
+  assert(/Mar/.test(await p.locator('.cal-nav-title').innerText()), 'B11f Month goes back to the month you were on');
+  await p.locator('.cal-nav button:has-text("Year")').click(); await p.locator('.cal-ym[data-month="2026-11-01"]').click(); await p.waitForTimeout(300);
   // month navigation inside the panel
   await p.locator('.cal-nav button[aria-label="Next month"]').click();
   assert(/Dec/.test(await p.locator('.cal-nav-title').innerText()) && (await p.locator('.app-head.cal-open').count()) === 1, 'B12 next month');

@@ -7,6 +7,13 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.5.3', date: '2026-12-11',
+    items: [
+      { kind: 'look', title: 'A calmer calendar', text: 'Pull down the week strip for a cleaner month: big dates, and a line under each day that fills with how much of it you got done. Small workout and journal icons show in your theme color, and the old Mood key is gone.' },
+      { kind: 'feature', title: 'See the whole year', text: 'In the calendar, pinch two fingers together, like zooming out of a photo, or tap Year to see all twelve months at once. Swipe sideways for another year, and tap a month (or spread your fingers on it) to open it.' },
+      { kind: 'look', title: 'Days ripple in', text: 'When the calendar opens, the days pop in outward from the day you’re on.' },
+    ],
+    fixes: [] },
   { version: '2.5.2', date: '2026-12-11',
     items: [
       { kind: 'change', title: 'Stats count this year', text: 'Habit, journal and insight stats that used to count from the very start now count this year: best streak this year, done this year and this year’s completion rate. Workout records are unchanged.' },
@@ -54,14 +61,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Another person’s Settings', text: 'While you’re looking at someone’s account, Settings shows their own Settings as they see it (view-only), and the banner says “<name>’s account”.' },
     ],
     fixes: ['Habits done a few times a week, and Everyone household items, can now send a late notification.'] },
-  { version: '2.3.0', date: '2026-12-10',
-    items: [
-      { kind: 'feature', title: 'Household notifications list', text: 'Settings › Reminders now lists everyone and every household task or habit you follow. Tap one to change what it tells you or stop following it. One-time tasks that are already done aren’t shown.' },
-      { kind: 'change', title: 'No automatic following', text: 'A new household task is followed only by the person who made it. Other owners are no longer added for you.' },
-      { kind: 'change', title: 'Owner or member in the menu', text: 'The people in your account menu now say Owner or Member. While you’re looking at someone’s day, Completed tasks, Notifications and Settings open theirs.' },
-      { kind: 'look', title: 'Cleaner week strip', text: 'The handle under the week strip on Today is gone (pull the strip down to open the month), and the Mine | Household switch sits right below it.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
