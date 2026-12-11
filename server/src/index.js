@@ -1,7 +1,5 @@
-// Daily Tracker push server (Cloudflare Worker + D1).
-// The app sends each device's reminder RULES (recurrence + local time + time zone). The server
-// works out each rule's next fire time, and a cron trigger sends due reminders as Web Push
-// messages, so reminders keep coming even if the app isn't opened for weeks.
+// Daily Tracker push server (Cloudflare Worker + D1; docs/sync/server-api.md). The app sends each device's reminder
+// RULES; a cron sends due reminders as Web Push, so they keep coming even if the app isn't opened for weeks.
 import { b64urlDecode } from './b64.js';
 import { HttpError, json, err, readJson, sha256Hex, timingSafeEqual, randomId, isStr, rateLimit } from './util.js';
 import { accountRoute, authSession, purgeAccounts } from './account.js';
@@ -16,19 +14,19 @@ import { nextFire, isDateKey, isValidTimeZone, localToUTC, addDays } from './rec
 
 export const LIMITS = {
   maxRules: 500,
-  maxEnc: 2048,               // base64url characters of one rule's encrypted text (12-byte IV + AES-GCM ciphertext of {title, body})
-  maxDates: 400,              // exceptions / skipDates per rule
-  newRuleGraceMs: 60000,      // a brand-new rule may fire for a time up to 1 min ago
+  maxEnc: 2048,
+  maxDates: 400,
+  newRuleGraceMs: 60000,
   lateWindowMs: 15 * 60000,   // the cron sends reminders up to 15 min late (missed runs), never later
   scheduleBody: 256 * 1024,
   smallBody: 8 * 1024,
-  sendBatch: 200,             // pushes per cron run (free-tier CPU friendly)
-  perDevice: 10,              // due rules per device per cron run (round-robin, so no device starves another)
+  sendBatch: 200,
+  perDevice: 10,
   concurrency: 6,
-  maxDevicesPerAccount: 5,    // device sign-ups through an account session (the register-key path is not capped per account)
-  maxDevicesDefault: 20,      // override with the MAX_DEVICES var
-  cronStaleMs: 5 * 60000,     // health: the timer counts as stopped after 5 min without a run
-  rate: { register: 10, schedule: 120, subscription: 30 }, // per hour (register: per IP; others: per device)
+  maxDevicesPerAccount: 5,
+  maxDevicesDefault: 20,
+  cronStaleMs: 5 * 60000,
+  rate: { register: 10, schedule: 120, subscription: 30 },
 };
 
 // ---------- HTTP helpers ----------
@@ -79,7 +77,6 @@ const dateList = (v, bad, name) => {
   return [...new Set(v)].sort();
 };
 
-/** Strictly validate a schedule { tz, rules }. Returns { tz, rules } cleaned. */
 export function validateSchedule(body) {
   if (!body || typeof body !== 'object') throw new HttpError(400, 'Body must be an object');
   if (!isValidTimeZone(body.tz)) throw new HttpError(400, 'tz must be an IANA time zone');
@@ -93,8 +90,8 @@ export function validateSchedule(body) {
     if (seen.has(it.id)) throw bad('duplicate id');
     seen.add(it.id);
     if (!['task', 'habit'].includes(it.kind)) throw bad('kind must be task or habit');
-    // The reminder's text (names, times) is encrypted on the device with a key only that device holds: the server stores
-    // and forwards `enc` without being able to read it. Plaintext title/body from old clients is refused.
+    // The text is encrypted on the device: the server stores and forwards `enc` without being able to read it.
+    // Plaintext title/body from old clients is refused.
     if (it.title !== undefined || it.body !== undefined) throw bad('Reminder text must be encrypted (title/body are no longer accepted). Reload the app to update it.');
     if (!isStr(it.enc, LIMITS.maxEnc, 24) || !/^[A-Za-z0-9_-]+$/.test(it.enc)) throw bad(`enc must be base64url text (24–${LIMITS.maxEnc} characters)`);
     const url = it.url ?? './';
@@ -134,7 +131,6 @@ export function validateSchedule(body) {
 
 const fill = (tpl, date) => String(tpl).split('{date}').join(date);
 
-/** Rule object as stored (definition JSON) → the shape nextFire() expects. */
 const ruleFromRow = (row) => JSON.parse(row.def);
 
 // ---------- Auth ----------
@@ -148,7 +144,6 @@ async function authDevice(request, env) {
 }
 
 // ---------- Routes ----------
-/** Paths of the account/sync API, whose responses (errors too) include the server time `now`. */
 const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || path === '/api/household' || /^\/api\/(account|passkey|sync|files|invites|google|link|household)\//.test(path);
 
 async function route(request, env, now) {
@@ -158,7 +153,6 @@ async function route(request, env, now) {
 
   if (path === '/api/health' && request.method === 'GET') return json(await health(env, now));
 
-  // Accounts, passkeys and sync (see SYNC.md). These answer with `now` in every response.
   if (isAccountPath(path)) {
     const res = path.startsWith('/api/sync/') ? await syncRoute(request, env, now, path, url)
       : path.startsWith('/api/files/') ? await filesRoute(request, env, now, path, url)
@@ -171,12 +165,11 @@ async function route(request, env, now) {
   }
 
   if (path === '/api/register' && request.method === 'POST') {
-    // Only the server owner's register key, or a signed-in account session (Authorization: Bearer, no
-    // register key sent), can add devices.
+    // Only the server owner's register key, or a signed-in account session, can add devices.
     if (!env.REGISTER_KEY) throw new HttpError(503, 'Server not set up: REGISTER_KEY is missing');
     await rateLimit(env, 'reg:' + ip, LIMITS.rate.register, now);
     const given = request.headers.get('X-Register-Key') || '';
-    let sessionAccount = null; // set when the sign-up goes through an account session (capped per account)
+    let sessionAccount = null;
     if (!given && request.headers.get('Authorization')) sessionAccount = (await authSession(request, env, now)).account.id;
     else if (!timingSafeEqual(await sha256Hex(given), await sha256Hex(env.REGISTER_KEY))) throw new HttpError(403, 'Wrong register key');
     const max = Number(env.MAX_DEVICES) > 0 ? Number(env.MAX_DEVICES) : LIMITS.maxDevicesDefault;
@@ -188,9 +181,9 @@ async function route(request, env, now) {
     }
     const body = await readJson(request, LIMITS.smallBody);
     const sub = validateSubscription(body.subscription);
-    const deviceId = randomId(16); // 128-bit
+    const deviceId = randomId(16);
     const token = randomId(32);
-    // An account deleted a moment ago must not get a device row back (the guard also holds for a register-key device: no account).
+    // An account deleted a moment ago must not get a device row back.
     const ins = await env.DB.prepare(
       'INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, tz, created_at, updated_at, last_seen, account_id) SELECT ?1, ?2, ?3, ?4, ?5, \'UTC\', ?6, ?6, ?6, ?7 WHERE ?7 IS NULL OR EXISTS (SELECT 1 FROM accounts WHERE id = ?7)',
     ).bind(deviceId, await sha256Hex(token), sub.endpoint, sub.p256dh, sub.auth, now, sessionAccount).run();
@@ -202,15 +195,12 @@ async function route(request, env, now) {
     const id = await authDevice(request, env);
     await rateLimit(env, 'sch:' + id, LIMITS.rate.schedule, now);
     const { tz, rules } = validateSchedule(await readJson(request, LIMITS.scheduleBody));
-    // Rules the device already had keep firing for occurrences missed in the last 15 minutes;
-    // brand-new rules only fire from (about) now on. Occurrences already sent never repeat.
+    // Brand-new rules only fire from (about) now on. Occurrences already sent never repeat.
     const known = new Set((await env.DB.prepare('SELECT rule_id FROM rules WHERE device_id = ?1').bind(id).all()).results.map((r) => r.rule_id));
     const firedRows = (await env.DB.prepare('SELECT rule_id, date, at FROM fired WHERE device_id = ?1').bind(id).all()).results;
     const firedByRule = new Map();
     for (const f of firedRows) (firedByRule.get(f.rule_id) || firedByRule.set(f.rule_id, []).get(f.rule_id)).push(f);
-    // A sent-marker only counts while the rule still fires at the time it was sent for: moving the
-    // task's time (or date) later re-arms it. fired.at holds the scheduled fire time (older rows hold
-    // the send time, up to 15 min after it), so "sent for this fire time" = sent at/after it, within the late window.
+    // A sent-marker only counts while the rule still fires at the time it was sent for: moving the task later re-arms it.
     const firedFor = (r) => {
       const set = new Set();
       for (const f of firedByRule.get(r.id) || []) {
@@ -282,7 +272,6 @@ async function readMeta(env) {
   for (const r of (await env.DB.prepare('SELECT key, value FROM meta').all()).results) out[r.key] = r.value;
   return out;
 }
-/** Configuration and timer status, so the app can explain problems in plain words. */
 export async function health(env, now = Date.now()) {
   const vapidPublic = typeof env.VAPID_PUBLIC_KEY === 'string' && /^[A-Za-z0-9_-]{86,88}$/.test(env.VAPID_PUBLIC_KEY);
   let vapidPrivate = false;
@@ -297,27 +286,18 @@ export async function health(env, now = Date.now()) {
     ok: vapidPublic && vapidPrivate && !!env.REGISTER_KEY && db && cronOk,
     time: now, vapidPublic, vapidPublicKey: vapidPublic ? env.VAPID_PUBLIC_KEY : null, vapidPrivate,
     registerKey: !!env.REGISTER_KEY, db, lastCronAt, lastCronError: meta.lastCronError || null,
-    // 2: server 1.8.0's account API (salt lookup, random salts, Security update, rename, device approval; SYNC.md).
     accountApi: 2,
-    // 1: server 1.9.0's households (SYNC.md › Households): key pairs, keyring epochs, spaces. Without it the app hides Households.
     householdApi: 1,
-    // 1: server 1.10.0's display name (POST /api/account/display-name). Without it the app hides the Name row.
     displayNameApi: 1,
-    // 1: server 1.11.0's Watch / events / Nudge (SYNC.md › Stage 4b as built). Without it the app hides Watch and Nudge.
     householdWatchApi: 1,
-    // 1: server 2.0.0's household reminders (PUT /api/household/reminders) and thanks route (SYNC.md › 2.0 household reminders).
     householdRemindApi: 1,
     householdThanksApi: 1,
   };
 }
 
 // ---------- Cron ----------
-/**
- * Send every rule occurrence due in (now − 15 min, now] that hasn't been sent, then move each
- * rule's next_at forward. Occurrences missed by more than 15 minutes are skipped, never sent late.
- */
+/** Occurrences missed by more than 15 minutes are skipped, never sent late. */
 export async function runCron(env, now = Date.now(), opts = {}) {
-  // Heartbeat for /api/health: when the timer last ran, and whether it failed.
   const beat = (error) => env.DB.batch([
     env.DB.prepare("INSERT INTO meta (key, value) VALUES ('lastCronAt', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1").bind(String(now)),
     error ? env.DB.prepare("INSERT INTO meta (key, value) VALUES ('lastCronError', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1").bind(String(error).slice(0, 200))
@@ -335,8 +315,7 @@ export async function runCron(env, now = Date.now(), opts = {}) {
 
 async function cronRun(env, now, { fetchImpl = fetch } = {}) {
   const stats = { sent: 0, failed: 0, gone: 0, skippedLate: 0, purged: false };
-  // Fair selection: each device's earliest due rules first, round-robin across devices
-  // (every device's 1st, then every device's 2nd, …), at most perDevice each, sendBatch in all.
+  // Fair selection: round-robin across devices, at most perDevice each.
   const { results } = await env.DB.prepare(
     `SELECT * FROM (
        SELECT r.device_id, r.rule_id, r.def, r.next_at, r.next_date, d.tz, d.endpoint, d.p256dh, d.auth,
@@ -363,7 +342,6 @@ async function cronRun(env, now, { fetchImpl = fetch } = {}) {
           const rule = ruleFromRow(r);
           try {
             const res = await sendPush({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth },
-              // url/tag are templates: "{date}" becomes the occurrence's local date (deep link to that day's item).
               { ...(rule.enc ? { enc: rule.enc, id: rule.id } : {}), url: fill(rule.url, r.next_date), tag: fill(rule.tag, r.next_date) }, { vapid, subject, authCache, fetchImpl });
             if (res.gone) { deadDevices.add(r.device_id); stats.gone++; } else if (res.ok) stats.sent++; else stats.failed++;
           } catch (e) { stats.failed++; console.error('push failed', e?.message); }
@@ -371,15 +349,14 @@ async function cronRun(env, now, { fetchImpl = fetch } = {}) {
       };
       await Promise.all(Array.from({ length: Math.min(LIMITS.concurrency, toSend.length) }, worker));
     }
-    // Every selected occurrence is done (sent, failed or too late): record it and move the rule on.
-    // (A failed send isn't retried every minute: a reminder is time-bound.)
+    // A failed send isn't retried every minute: a reminder is time-bound.
     const stmts = [];
     for (const r of results) {
       if (deadDevices.has(r.device_id)) continue;
       const rule = ruleFromRow(r);
       const nx = nextFire(rule, r.tz, Math.max(r.next_at, now - LIMITS.lateWindowMs), { fired: new Set([r.next_date]) });
       stmts.push(
-        // at = the scheduled fire time (not the send time), so a later change of the rule's time can tell it apart.
+        // at = the scheduled fire time (not the send time)
         env.DB.prepare('INSERT OR REPLACE INTO fired (device_id, rule_id, date, at) VALUES (?1, ?2, ?3, ?4)').bind(r.device_id, r.rule_id, r.next_date, r.next_at),
         env.DB.prepare('UPDATE rules SET next_at = ?3, next_date = ?4 WHERE device_id = ?1 AND rule_id = ?2').bind(r.device_id, r.rule_id, nx ? nx.at : null, nx ? nx.date : null),
       );
@@ -387,16 +364,14 @@ async function cronRun(env, now, { fetchImpl = fetch } = {}) {
     for (const id of deadDevices) stmts.push(...deviceDeletes(env, id));
     if (stmts.length) await env.DB.batch(stmts);
   }
-  // Households (stage 4b): past-due notifications of watched items. Never allowed to stop the reminders above.
+  // Never allowed to stop the reminders above.
   try { const w = await watchCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('watch cron failed', e?.message); }
   try { const w = await remindCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('household reminder cron failed', e?.message); }
-  // Daily purge (once a day at 03:00 UTC).
   const d = new Date(now);
   if (d.getUTCHours() === 3 && d.getUTCMinutes() === 0) { await purge(env, now); stats.purged = true; }
   return stats;
 }
 
-/** Old send records, devices not seen for 180 days (and their rules), old rate-limit rows, expired challenges and sessions, abandoned photo uploads. */
 export async function purge(env, now = Date.now()) {
   const stale = now - 180 * 86400000;
   await env.DB.batch([
@@ -405,16 +380,15 @@ export async function purge(env, now = Date.now()) {
     env.DB.prepare('DELETE FROM fired WHERE device_id IN (SELECT id FROM devices WHERE last_seen < ?1)').bind(stale),
     env.DB.prepare('DELETE FROM household_devices WHERE device_id IN (SELECT id FROM devices WHERE last_seen < ?1)').bind(stale),
     env.DB.prepare('DELETE FROM devices WHERE last_seen < ?1').bind(stale),
-    // Hourly windows go after 2 hours; daily ones (key prefix 'd:', e.g. renames) after 2 days.
     env.DB.prepare("DELETE FROM rate WHERE win < ?1 AND key NOT LIKE 'd:%'").bind(Math.floor(now / 3600000) - 2),
     env.DB.prepare("DELETE FROM rate WHERE win < ?1 AND key LIKE 'd:%'").bind(Math.floor(now / 86400000) - 2),
   ]);
   // Its own try/catch: an older database without the invites table must not fail the whole purge.
   try { await env.DB.prepare('DELETE FROM invites WHERE used_at IS NULL AND (revoked = 1 OR expires_at < ?1)').bind(now - 90 * 86400000).run(); } catch (e) { console.error('invites purge failed', e?.message); }
-  await purgeAccounts(env, now); // expired challenges, sessions unused for 400 days
-  await purgeFiles(env, now); // photo uploads abandoned for a day
-  try { await purgeHousehold(env, now); } catch (e) { console.error('household purge failed', e?.message); } // old invites, unusable grants
-  try { await purgeWatches(env, now); } catch (e) { console.error('watch purge failed', e?.message); } // watch_done after 3 days, watches nobody may read
+  await purgeAccounts(env, now);
+  await purgeFiles(env, now);
+  try { await purgeHousehold(env, now); } catch (e) { console.error('household purge failed', e?.message); }
+  try { await purgeWatches(env, now); } catch (e) { console.error('watch purge failed', e?.message); }
 }
 
 export default {
