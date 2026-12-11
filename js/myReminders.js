@@ -1,7 +1,4 @@
-// Settings › Reminders › My Reminders (2.4.0, user 2026-12-10): every habit, repeating task and upcoming one-time task that can
-// remind you, each with an on/off switch and its timing changed right in the row. A task can remind once it has a time; a habit
-// once it has a "complete by" time (its "N minutes left" warning). One-time tasks that are done or already past aren't listed.
-// Older Anytime tasks that still carry a "Reminder at" time are listed with that time.
+// Settings › Reminders › My Reminders: each habit or task that can remind, with an on/off switch and its timing in the row.
 import { h, toast } from './ui.js';
 import { getState, update } from './store.js';
 import { activeHabits, isNoGoal, isRecurring, recurrenceLabel, habitWarnMinutes } from './logic.js';

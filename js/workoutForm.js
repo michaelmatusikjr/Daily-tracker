@@ -15,10 +15,7 @@ const BODY_RE = /\b(push[- ]?ups?|sit[- ]?ups?|pull[- ]?ups?|chin[- ]?ups?|dips?
 /** A first guess for a new exercise's category from its name: 'cardio', 'bodyweight', or null (the person must pick an implement, #135). */
 export const guessType = (name) => (CARDIO_RE.test(name) ? 'cardio' : BODY_RE.test(name) ? 'bodyweight' : null);
 
-/**
- * The implement picker (#135): one chip per implement (Barbell first), plus Cardio unless `cardio` is false. Nothing is pre-selected when
- * `value` is null; the caller requires a choice. Returns the group element; `onChange(id)` runs on every pick.
- */
+/** The implement picker (#135): nothing pre-selected when `value` is null; the caller requires a choice. */
 export function categoryPicker({ value = null, onChange = () => {}, cardio = true, label = 'Implement' } = {}) {
   let cur = value;
   const group = h('div.cat-picks', { role: 'group', 'aria-label': label });
@@ -39,7 +36,7 @@ export function parseNum(v) {
   return parseFloat(s);
 }
 
-/** Number input with − / + buttons. `snap`: weights move in whole steps (−/+ round to the step; a typed value is rounded when you leave the box). `min`/`max` bound the buttons. */
+/** Number input with − / +. `snap`: weights move in whole steps. */
 export function stepper({ label, value, step, decimal = false, id, snap = false, min = 0, max = Infinity }) {
   const input = h('input.input.step-input', {
     type: 'text', inputmode: decimal ? 'decimal' : 'numeric', autocomplete: 'off', id,
@@ -67,7 +64,6 @@ export function stepper({ label, value, step, decimal = false, id, snap = false,
   return { el, input, get: () => parseNum(input.value) };
 }
 
-/** Open the log form. workout = existing entry to edit (or null). opts: { exerciseId, date, template } (template = entry to copy values from) */
 export function openWorkoutForm(workout, opts = {}) {
   if (blockedExternal('Workouts')) return;
   const st = getState();
@@ -94,8 +90,7 @@ export function openWorkoutForm(workout, opts = {}) {
 
   const exType = () => (newEx ? (newEx.cat === 'cardio' ? 'cardio' : newEx.cat === 'bodyweight' ? 'bodyweight' : 'strength') : exKind(exerciseById(getState(), exId)));
   let query = '';
-  // Values being edited. `orig` remembers a value shown in converted units so that, if the user
-  // doesn't change it, the original number and unit are saved back unchanged (no drift).
+  // `orig`: a value shown in converted units is saved back unchanged when not edited (no drift).
   let lines = []; // [{ weight, sets, reps, orig: { value, unit, shown } | null }]
   let timeText = null; // current text of the time box (null → take it from the source entry)
   let flip = false; // user tapped the hint to swap an ambiguous a:bb reading

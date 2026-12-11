@@ -72,7 +72,6 @@ const ill = (tag, cls, attrs = {}) => s(tag, { class: cls, ...attrs });
 const P = (d, cls, extra) => ill('path', cls, { d, ...extra });
 const C = (cx, cy, r, cls, extra) => ill('circle', cls, { cx, cy, r, ...extra });
 const R = (x, y, w, hh, cls, rx = 2) => ill('rect', cls, { x, y, width: w, height: hh, rx });
-/** One small custom illustration per insight type (56×56, colours from the app's CSS variables, see .ill in styles.css). */
 const ILLUSTRATIONS = {
   risk: () => [C(28, 28, 22, 'k-track'), P('M28 6a22 22 0 1 1-22 22', 'k-line k-danger', { 'stroke-dasharray': '3 4' }), P('M28 15c2 5 8 8 8 15a8 8 0 0 1-16 0c0-4 2-6 3-9 2 2 3 3 4 3 1-3 0-6 1-9z', 'k-fill k-streak'), P('M28 25c1 3 4 4 4 8a4 4 0 0 1-8 0c0-3 3-5 4-8z', 'k-fill k-warm')],
   record: () => [R(6, 36, 10, 14, 'k-fill k-soft'), R(23, 28, 10, 22, 'k-fill k-soft'), R(40, 20, 10, 30, 'k-fill k-acc'), ill('line', 'k-line k-mute', { x1: 4, y1: 12, x2: 52, y2: 12, 'stroke-dasharray': '3 3' }), P('M45 4l1.7 3.6 3.8.5-2.8 2.7.7 3.8-3.4-1.9-3.4 1.9.7-3.8-2.8-2.7 3.8-.5z', 'k-fill k-warn'), P('M45 17v-3', 'k-line k-warn')],
@@ -92,11 +91,7 @@ const illustration = (id) => {
   return svg;
 };
 
-/**
- * One insight at a time with its own illustration. Auto-advances every ~5 s (slides out left, next slides in from the right), loops.
- * Swipe left/right or the arrow keys move manually (the timer restarts). Paused while the page is hidden, the carousel is off-screen,
- * the mouse is over it or it has keyboard focus. No dots, no live announcements. Never changes the Stats section (.no-swipe).
- */
+/** One insight at a time, auto-advancing every ~5 s; paused while hidden, off-screen, hovered or focused. */
 export function insightCarousel(items) {
   if (!items.length) return h('section.card.insights-empty', { id: 'insights' }, h('p.muted.small', 'Insights appear here once you have a few days of habit history.'));
   const n = items.length;
@@ -118,7 +113,6 @@ export function insightCarousel(items) {
   }
   slides.forEach((sl, k) => { sl.dataset.pos = k === i ? 'now' : 'after'; sl.setAttribute('aria-hidden', String(k !== i)); });
 
-  // auto-advance: a setTimeout chain that only runs while visible, not hovered/focused, and the page is shown
   let timer = null, onScreen = typeof IntersectionObserver === 'undefined', hover = false, focus = false, io = null;
   const running = () => n > 1 && onScreen && !document.hidden && !hover && !focus;
   function sync() { clearTimeout(timer); timer = running() ? setTimeout(tick, ROTATE_MS) : null; }

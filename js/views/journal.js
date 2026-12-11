@@ -1,5 +1,4 @@
-// Journal tab: Entries (every entry, newest first, searchable by note text; tap to edit, long-press for Edit / Delete)
-// (sleep and journaling stats live in the Stats tab).
+// Journal tab: every entry, newest first, searchable by note text.
 import { h, emptyState } from '../ui.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';
