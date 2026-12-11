@@ -1,7 +1,7 @@
 // Encrypted record sync (docs/sync/records.md, server-api.md): opaque records { rid, t, dev, blob }. A write wins when its
 // (t, dev) is greater than the stored one; every accepted write gets a higher `seq`, the cursor for the next pull.
 import { HttpError, json, readObject, rateLimit } from './util.js';
-import { authSession, syncGate } from './account.js';
+import { authSession } from './account.js';
 import { resolveSpace, accessSql, epochSql, checkWriteEpoch, whyWriteFailed } from './household.js';
 
 export const SYNC_LIMITS = {
@@ -105,8 +105,6 @@ export async function syncRoute(request, env, now, path, url) {
     const { tokenHash, account } = await authSession(request, env, now);
     const sp = await resolveSpace(env, account, url.searchParams.get('space'));
     if (!sp.canWrite) throw new HttpError(403, 'Not in this household', { code: 'NOT_IN_HOUSEHOLD' });
-    // Writes into another account obey that account's sync gates and quota.
-    if (sp.kind === 'own' || sp.kind === 'acct') syncGate(sp.target, now);
     await rateLimit(env, sp.kind === 'own' ? 'push:' + account.id : `push:${account.id}:${sp.id}`, S.rate.push, now);
     const body = await readObject(request, S.pushBody);
     const records = validatePush(body, now);

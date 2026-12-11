@@ -37,7 +37,7 @@ export function startGate() {
     if (!sync.isSignedIn()) return false;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const st = sync.syncState() || {};
-    if (st.locked || st.paused || st.syncPause || st.signingOut || sync.syncStatus?.()?.kind === 'paused') return false;
+    if (st.locked || st.paused || st.signingOut || sync.syncStatus?.()?.kind === 'paused') return false;
     if (st.lastOk && Date.now() - st.lastOk < FRESH_MS) return false;
   } catch { return false; }
   updating = true;

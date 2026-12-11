@@ -302,14 +302,9 @@ test('the link as proof (with keyAuth): Set a new password ends every other sess
   const second = await fullFlow(a);
   await db.prepare('UPDATE links SET approved_at = ?2 WHERE id = ?1').bind(second.N.linkId, Date.now() - 16 * 60000).run();
   assert.equal((await change({ linkId: second.N.linkId, linkSecret: second.N.linkSecret, keyAuth }, second.got.body.token)).status, 403, 'expired proof');
-  // kdf 1 (no verifier): O can't offer or approve (Security update first), and an approved link never switches it.
+  // kdf 1 (no verifier): O can't offer or approve.
   const c = await create();
-  const f = await fullFlow(c); // approved while the account was kdf 2
   await db.prepare('UPDATE accounts SET kdf = 1, pw_kdf_salt = NULL, rec_kdf_salt = NULL, key_salt = NULL, key_hash = NULL WHERE id = ?1').bind(c.accountId).run();
-  const sw = { proof: { linkId: f.N.linkId, linkSecret: f.N.linkSecret, keyAuth: c.keyAuth }, newAuthKey: rnd(32), newWrappedPw: rnd(60), pwSalt: rnd(32), keyAuth: c.keyAuth, recovery: { mode: 'none' }, prf: [] };
-  const r = await send('POST', '/api/account/kdf/switch', { token: f.got.body.token, body: sw });
-  assert.equal(r.status, 403, JSON.stringify(r.body));
-  assert.equal((await db.prepare('SELECT kdf FROM accounts WHERE id = ?1').bind(c.accountId).first()).kdf, 1);
   const N3 = await newDevice(c.username);
   const o3 = await offer(c.token, N3.linkId, c.keyAuth);
   assert.deepEqual([o3.res.status, o3.res.body.code], [409, 'SECURITY_UPDATE_FIRST']);

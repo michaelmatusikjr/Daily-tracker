@@ -180,7 +180,6 @@ async function pass(opts) {
         now = Date.now();
         if (e?.code === 'nofile') continue;
         if (e?.code === 'nokeys') { fail(st, r.fid, 'net', now); continue; }
-        if (e?.status === 403 && (e.code === 'SECURITY_UPDATE_REQUIRED' || e.code === 'PASSWORD_REQUIRED')) break;
         if (e?.code === 'large') { fail(st, r.fid, 'large', now, LARGE_RETRY); continue; }
         if (e?.status === 413) { fail(st, r.fid, 'full', now, ACCOUNT_FULL_RETRY); accountFull = true; continue; }
         fail(st, r.fid, 'net', now);

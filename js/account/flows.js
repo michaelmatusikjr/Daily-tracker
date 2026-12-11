@@ -117,7 +117,7 @@ export function offerSyncPicker() {
   if (candidates.length && S.canSyncProfiles()) openPicker(candidates, { preselect: false, onDone: () => ctx.rerender?.() });
 }
 
-/** A Google sign-in's answer: unlock, Security update, or an unlinked Google account → Create account with its ticket. */
+/** A Google sign-in's answer: unlock, or an unlinked Google account → Create account with its ticket. */
 async function googleFlow(t, close) {
   let r;
   try { r = await S.googleSignIn(t); } catch (e) {

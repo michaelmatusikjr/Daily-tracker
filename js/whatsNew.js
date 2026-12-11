@@ -7,6 +7,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.4.5', date: '2026-12-11',
+    items: [],
+    fixes: ['Finished removing the one-time upgrade steps, this time from the sync server.'] },
   { version: '2.4.4', date: '2026-12-11',
     items: [],
     fixes: ['Removed two one-time upgrade steps that every account has finished, so the app is a little lighter.'] },
@@ -56,13 +59,6 @@ export const RELEASES = [
   { version: '2.2.1', date: '2026-12-10',
     items: [
       { kind: 'look', title: 'A clearer thank-you card', text: 'The card now says who did which task, for you, and when. Tap one of three illustrated replies to send it right away, or Add a message to write your own. Not now closes it.' },
-    ],
-    fixes: [] },
-  { version: '2.2.0', date: '2026-12-10',
-    items: [
-      { kind: 'feature', title: 'Send a thank you', text: 'Press and hold any household task someone else completed and tap Send a thank you. Pick a quick reply or write your own; they get it as a notification.' },
-      { kind: 'change', title: 'Thank-you prompts for your tasks', text: 'The thank-you card now comes up only when a task assigned to you was done by someone else: your own task, your turn on a Take turns task, or an Anyone can complete task you\'re assigned to. Following a task, or being one of the others who can check it off, no longer brings it up. Each completion is asked about only once: close the card and it won\'t come back (press and hold the task to thank them later).' },
-      { kind: 'change', title: 'Weather is gone', text: 'The weather line on Today and its settings have been removed, and the app no longer asks for your location.' },
     ],
     fixes: [] },
 ];
@@ -144,10 +140,8 @@ const readSeen = () => { try { return localStorage.getItem(SEEN_KEY); } catch { 
 const writeSeen = (v) => { try { localStorage.setItem(SEEN_KEY, v); } catch { /* ignore */ } };
 
 /**
- * Called once at app start. A brand-new install (onboarding not done) just records the version, silently.
- * An update shows the What's new banner once no welcome tour or sign-in/setup gate is up, then records it.
- * Browser automation (navigator.webdriver) skips it unless localStorage `dailyTracker:whatsNewTest` is set, so
- * older test suites that seed data without the key are not covered by the banner.
+ * At app start: a new install records the version silently; an update shows the banner once no tour or gate is up.
+ * Tests (navigator.webdriver) skip it unless `dailyTracker:whatsNewTest` is set.
  */
 export function initWhatsNew() {
   const seen = readSeen();

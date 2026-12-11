@@ -124,7 +124,7 @@ async function cycle() {
       console.warn('Household sync:', e?.message || e);
     }
     attempt = 0; clearTimeout(retryTimer); lastError = null;
-    patchState({ lastOk: Date.now(), error: null, offline: false, offset: clockOffset, syncPause: null });
+    patchState({ lastOk: Date.now(), error: null, offline: false, offset: clockOffset });
     progress = null; changed();
     cycleHooks.forEach((fn) => { try { fn({ ok: true, startedAt }); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
@@ -142,13 +142,6 @@ async function cycle() {
     if (e instanceof Aborted) return false;
     if (e?.paused) { changed(); return false; }
     if (e?.status === 401 || (e?.status === 410 && e.code === 'ACCOUNT_REMOVED')) { changed(); return false; }
-    // Paused until the Security update / Choose a password is done (7 days after first shown); local data and outbox stay.
-    if (e?.status === 403 && (e.code === 'SECURITY_UPDATE_REQUIRED' || e.code === 'PASSWORD_REQUIRED')) {
-      if (readState().token === token) patchState({ syncPause: e.code, error: null, offline: false });
-      changed();
-      cycleHooks.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
-      return false;
-    }
     const offline = e?.status === 0;
     lastError = plainError(e);
     if (readState().token === token) patchState({ error: offline ? null : plainError(e), offline, offset: clockOffset });

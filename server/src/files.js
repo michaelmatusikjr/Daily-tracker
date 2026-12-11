@@ -2,7 +2,7 @@
 // all-or-nothing: chunks only become a file when the upload is committed with every chunk present, so a half upload is
 // never visible. Files are immutable (an fid always means the same photo).
 import { HttpError, json, readObject, readBytes, rateLimit, randomId } from './util.js';
-import { authSession, syncGate } from './account.js';
+import { authSession } from './account.js';
 import { SYNC_LIMITS } from './sync.js';
 import { resolveSpace, accessSql, checkWriteEpoch } from './household.js';
 
@@ -42,9 +42,7 @@ export async function filesRoute(request, env, now, path, url) {
   const account = sp.target;
   const aid = sp.id;
   const sk = sp.kind === 'own' ? '' : ':' + aid;
-  // Only uploads pause after "Not now"; check, list, download and delete keep working. Each upload write also needs the
-  // session to still exist in the same statement.
-  const gate = () => syncGate(account, now);
+  // Each upload write needs the session to still exist in the same statement.
   const live = (n) => accessSql(sp.kind, `?${n}`, '?1');
   const gone = async () => !(await env.DB.prepare('SELECT 1 FROM sessions WHERE token_hash = ?1').bind(tokenHash).first());
   const rest = path.slice('/api/files/'.length).split('/');
@@ -71,7 +69,6 @@ export async function filesRoute(request, env, now, path, url) {
   }
 
   if (path === '/api/files/upload' && M === 'POST') {
-    gate();
     await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
     const b = await readObject(request, 4096);
     if (typeof b.fid !== 'string' || !FID.test(b.fid)) throw bad('invalid fid');
@@ -114,7 +111,6 @@ export async function filesRoute(request, env, now, path, url) {
   }
 
   if (rest[0] === 'upload' && rest.length === 3 && M === 'PUT') {
-    gate();
     await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
     const upload = rest[1], n = Number(rest[2]);
     if (!UPLOAD.test(upload)) throw new HttpError(404, 'Upload not found');
@@ -137,7 +133,6 @@ export async function filesRoute(request, env, now, path, url) {
 
   // A file another device committed first is kept as it is.
   if (rest[0] === 'upload' && rest.length === 3 && rest[2] === 'commit' && M === 'POST') {
-    gate();
     await rateLimit(env, 'fup:' + me.id + sk, F.rate.up, now);
     const upload = rest[1];
     if (!UPLOAD.test(upload)) throw new HttpError(404, 'Upload not found');

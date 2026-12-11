@@ -309,10 +309,6 @@ test('authorisation matrix, writer, target quota and seq, UPDATE_APP, removed pe
   assert.deepEqual([sp.seq, sp.records], [1, 1]);
   // Other spaces always need epochs=1.
   assert.equal((await pull(o, { space: items, epochs: false })).body.code, 'UPDATE_APP');
-  // The target account's sync gates hold for writes into it.
-  await db.prepare('UPDATE accounts SET kdf = 1, kdf_due_at = 1 WHERE id = ?1').bind(m2.id).run();
-  assert.equal((await push(o, [rec()], { space: m2.id })).body.code, 'SECURITY_UPDATE_REQUIRED');
-  await db.prepare('UPDATE accounts SET kdf = 2, kdf_due_at = NULL WHERE id = ?1').bind(m2.id).run();
   // The target's quota counts.
   await db.prepare('UPDATE accounts SET records = 200000 WHERE id = ?1').bind(m2.id).run();
   assert.equal((await push(o, [rec()], { space: m2.id })).status, 413);

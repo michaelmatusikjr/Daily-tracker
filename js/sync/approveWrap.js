@@ -206,7 +206,7 @@ export function startSession(r, username, { created = false, via = null } = {}) 
   const same = prev.accountId === r.accountId;
   patchState({
     accountId: r.accountId, username: r.username || username, displayName: typeof r.displayName === 'string' && r.displayName ? r.displayName : null, token: r.token, sessionId: r.sessionId,
-    serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null, syncPause: null,
+    serverUrl: serverUrl(), expired: false, locked: false, error: null, signingOut: false, paused: null,
     via, // 'google' | 'passkey' | 'link' | 'password' | 'recovery' | 'create'
     sessionAt: Date.now(), // a session < 15 min old is proof for confirm-type changes
     lockWith: null, lockGp: null, lockPrf: null, lockPwSalt: null, lockKdf: null,

@@ -63,8 +63,6 @@ const addPasskey = (aid, { prf = true, salt = null } = {}) => {
 const sessionsOf = async (aid) => (await db.prepare('SELECT id FROM sessions WHERE account_id = ?1').bind(aid).all()).results.length;
 const age = (aid) => db.prepare('UPDATE sessions SET created_at = created_at - ?2 WHERE account_id = ?1').bind(aid, 20 * 60000).run();
 const pushOne = (token) => send('POST', '/api/sync/push', { token, body: { records: [{ rid: rnd(32), t: Date.now(), dev: rnd(16), blob: rnd(64) }] } });
-/** The Security update body: new password wrap + salt, a recovery choice, PRF wraps re-made. */
-const switchBody = (proof, recovery = { mode: 'none' }, prf = []) => ({ proof, newAuthKey: rnd(32), newWrappedPw: rnd(60), pwSalt: rnd(32), keyAuth: rnd(32), recovery, prf });
 
 test('salt lookup: fakes for unknown and former names (stable, right shape), stored salts on kdf 2, L(name) on kdf 1; one saltKey; 60/h', async () => {
   const lookup = (username, ip) => send('POST', '/api/account/salt', { body: { username }, ip });
@@ -147,161 +145,6 @@ test('create: kdf 2 with stored salts, recovery optional, older app shape → UP
   const ir = await mf.dispatchFetch('https://push.local/api/account/create', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': freshIp(), 'X-Invite-Code': inv.code }, body: JSON.stringify(newUser({ username: former })) });
   assert.equal(ir.status, 409);
   assert.equal((await send('POST', '/api/invites/check', { body: { code: inv.code } })).body.valid, true, 'the invite is not used up');
-});
-
-test('switch with the password: recovery rewrap (right and wrong key), PRF wraps re-made or cleared, passphrase removed, sessions kept, second switch 409', async () => {
-  const a = await legacy({ gp: rnd(60), google: true });
-  const other = (await login(a.username, a.authKey, 'iPad')).body.token;
-  await pushOne(a.token);
-  const pRemade = await addPasskey(a.accountId), pCleared = await addPasskey(a.accountId), pPlain = await addPasskey(a.accountId, { prf: false });
-  const newRec = { mode: 'rewrap', recAuth: rnd(32), wrappedRec: rnd(60), recSalt: rnd(32) };
-  // Wrong proofs / bodies change nothing.
-  let r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: rnd(32) }, { ...newRec, oldRecAuth: a.recAuth }) });
-  assert.deepEqual([r.status, r.body.error], [403, 'Wrong password']);
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: a.authKey }, { ...newRec, oldRecAuth: rnd(32) }) });
-  assert.deepEqual([r.status, r.body.error], [403, 'Wrong recovery key'], 'a wrong recovery key refuses the whole update');
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: a.authKey }, { ...newRec }) });
-  assert.equal(r.status, 400, 'rewrap needs oldRecAuth');
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: a.authKey }, { mode: 'keep' }) });
-  assert.equal(r.status, 400);
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: a.authKey }, { mode: 'none' }, [{ id: rnd(32), wrappedPrf: rnd(60), prfSalt: rnd(32) }]) });
-  assert.equal(r.status, 404, 'a passkey of another account');
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({}, { mode: 'none' }) });
-  assert.equal(r.status, 403, 'no proof');
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ prf: true }, { mode: 'none' }) });
-  assert.equal(r.status, 403, 'not a PRF passkey session');
-  assert.equal((await row(a.accountId)).kdf, 1, 'still unswitched');
-  // The real one.
-  const prfWrap = rnd(60), prfSalt = rnd(32);
-  const body = switchBody({ authKey: a.authKey }, { ...newRec, oldRecAuth: a.recAuth }, [{ id: pRemade, wrappedPrf: prfWrap, prfSalt }]);
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body });
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  const s = await row(a.accountId);
-  assert.deepEqual([s.kdf, s.pw_kdf_salt, s.wrapped_pw, s.rec_kdf_salt, s.wrapped_rec, s.wrapped_gp, s.kdf_due_at], [2, body.pwSalt, body.newWrappedPw, newRec.recSalt, newRec.wrappedRec, null, null]);
-  assert.ok(s.google_sub, 'Google stays linked');
-  const pk = async (id) => ({ ...(await db.prepare('SELECT wrapped_prf, prf_kdf_salt FROM passkeys WHERE id = ?1').bind(id).first()) });
-  assert.deepEqual(await pk(pRemade), { wrapped_prf: prfWrap, prf_kdf_salt: prfSalt });
-  assert.deepEqual(await pk(pCleared), { wrapped_prf: null, prf_kdf_salt: null }, 'not re-made: sign-in only');
-  assert.deepEqual(await pk(pPlain), { wrapped_prf: null, prf_kdf_salt: null });
-  assert.equal((await send('GET', '/api/account', { token: other })).status, 200, 'the password proved it: sessions kept');
-  // Password and recovery work with the new salts; the legacy ones don't.
-  assert.equal((await login(a.username, a.authKey)).status, 401);
-  const li = await login(a.username, body.newAuthKey);
-  assert.deepEqual([li.status, li.body.pwSalt, li.body.kdf, li.body.passphrase], [200, body.pwSalt, 2, false]);
-  assert.equal((await send('POST', '/api/account/recover/start', { body: { username: a.username, recAuth2: newRec.recAuth } })).body.recSalt, newRec.recSalt);
-  assert.equal((await send('POST', '/api/account/recover/start', { body: { username: a.username, recAuth: a.recAuth } })).status, 401, 'the legacy recovery proof is gone');
-  const lk = await send('POST', '/api/account/salt', { body: { username: a.username } });
-  assert.deepEqual([lk.body.salt, lk.body.recSalt], [body.pwSalt, newRec.recSalt]);
-  // A second switch: 409.
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: body.newAuthKey }) });
-  assert.deepEqual([r.status, r.body.code], [409, 'ALREADY_SWITCHED']);
-  r = await send('POST', '/api/account/kdf/restart', { token: a.token, body: switchBody({ authKey: body.newAuthKey }) });
-  assert.deepEqual([r.status, r.body.code], [409, 'ALREADY_SWITCHED']);
-});
-
-test('switch: recovery new / none; a PRF passkey session as proof ends other sessions; a password-less account with Google or a fresh session', async () => {
-  // New recovery key, PRF proof (a reset: every other session ends).
-  const a = await legacy();
-  const other = (await login(a.username, a.authKey, 'iPad')).body.token;
-  // A kdf 1 account accepts only a pre-0006 Face ID passkey's session ('prf-legacy'), never a newer wrap's ('prf').
-  await db.prepare("UPDATE sessions SET via = 'prf' WHERE account_id = ?1 AND device_name = 'iPhone'").bind(a.accountId).run();
-  const rec = { mode: 'new', recAuth: rnd(32), wrappedRec: rnd(60), recSalt: rnd(32) };
-  let r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ prf: true }, rec) });
-  assert.equal(r.status, 403, 'a wrap added after the migration is no proof on kdf 1');
-  await db.prepare("UPDATE sessions SET via = 'prf-legacy' WHERE account_id = ?1 AND device_name = 'iPhone'").bind(a.accountId).run();
-  r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ prf: true }, rec) });
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal((await send('GET', '/api/account', { token: other })).status, 401, 'a reset ends every other session');
-  assert.equal((await send('GET', '/api/account', { token: a.token })).status, 200, 'this one stays');
-  assert.equal((await row(a.accountId)).rec_kdf_salt, rec.recSalt);
-  assert.equal((await send('POST', '/api/account/recover/start', { body: { username: a.username, recAuth2: a.recAuth } })).status, 401, 'the old recovery key stopped working');
-  // An aged PRF session is not enough.
-  const b = await legacy();
-  await db.prepare("UPDATE sessions SET via = 'prf-legacy' WHERE account_id = ?1").bind(b.accountId).run();
-  await age(b.accountId);
-  assert.equal((await send('POST', '/api/account/kdf/switch', { token: b.token, body: switchBody({ prf: true }) })).status, 403);
-  // keyAuth is required (the data-key verifier starts with the switch).
-  r = await send('POST', '/api/account/kdf/switch', { token: b.token, body: { ...switchBody({ authKey: b.authKey }), keyAuth: undefined } });
-  assert.equal(r.status, 400, 'no keyAuth');
-  // Skip: the recovery wrap is removed.
-  const sb = switchBody({ authKey: b.authKey }, { mode: 'none' });
-  r = await send('POST', '/api/account/kdf/switch', { token: b.token, body: sb });
-  assert.equal(r.status, 200);
-  assert.ok((await row(b.accountId)).key_hash, 'verifier stored');
-  assert.ok(!JSON.stringify(await row(b.accountId)).includes(sb.keyAuth), 'only a verifier, never keyAuth itself');
-  const rb = await row(b.accountId);
-  assert.deepEqual([rb.rec_hash, rb.wrapped_rec, rb.rec_kdf_salt], ['', '', null]);
-  // Password-less (Google-made) account: Choose a password IS its Security update. A fresh session proves it; an aged one needs Google.
-  const g = await legacy({ passwordless: true, gp: rnd(60), google: true });
-  r = await send('POST', '/api/account/kdf/switch', { token: g.token, body: switchBody({ authKey: rnd(32) }) });
-  assert.equal(r.status, 403, 'no password to prove');
-  const gb = switchBody({ fresh: true }, { mode: 'rewrap', recAuth: rnd(32), wrappedRec: rnd(60), recSalt: rnd(32), oldRecAuth: g.recAuth });
-  r = await send('POST', '/api/account/kdf/switch', { token: g.token, body: gb });
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  const rg = await row(g.accountId);
-  assert.deepEqual([rg.kdf, rg.wrapped_gp, rg.wrapped_pw, !!rg.auth_hash, rg.pw_due_at], [2, null, gb.newWrappedPw, true, null]);
-  assert.equal((await login(g.username, gb.newAuthKey)).status, 200, 'a password now');
-  const h = await legacy({ passwordless: true });
-  await age(h.accountId);
-  assert.equal((await send('POST', '/api/account/kdf/switch', { token: h.token, body: switchBody({ fresh: true }) })).status, 403, 'an aged session needs Google');
-});
-
-test('switch: a failing statement leaves the account unswitched (one batch)', async () => {
-  const a = await legacy({ gp: rnd(60) });
-  await addPasskey(a.accountId);
-  const before = await row(a.accountId);
-  await db.prepare("CREATE TRIGGER fail_prf BEFORE UPDATE OF wrapped_prf ON passkeys BEGIN SELECT RAISE(ABORT, 'boom'); END").run();
-  try {
-    const r = await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: a.authKey }) });
-    assert.equal(r.status, 500);
-  } finally { await db.prepare('DROP TRIGGER fail_prf').run(); }
-  const after = await row(a.accountId);
-  assert.deepEqual({ ...after }, { ...before }, 'nothing changed');
-  assert.equal((await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: a.authKey }) })).status, 200, 'works once the fault is gone');
-});
-
-test('restart: an empty account gets new wraps and ends other sessions; any record, tombstone, file or upload → HAS_DATA and nothing changes', async () => {
-  const a = await legacy({ gp: rnd(60) });
-  const other = (await login(a.username, a.authKey, 'iPad')).body.token;
-  const p1 = await addPasskey(a.accountId), p2 = await addPasskey(a.accountId);
-  const rec = { mode: 'new', recAuth: rnd(32), wrappedRec: rnd(60), recSalt: rnd(32) };
-  assert.equal((await send('POST', '/api/account/kdf/restart', { token: a.token, body: switchBody({ authKey: a.authKey }, { ...rec, mode: 'rewrap', oldRecAuth: a.recAuth }) })).status, 400, 'no rewrap: the dataKey is new');
-  const body = switchBody({ authKey: a.authKey }, rec, [{ id: p1, wrappedPrf: rnd(60), prfSalt: rnd(32) }]);
-  let r = await send('POST', '/api/account/kdf/restart', { token: a.token, body });
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  const ra = await row(a.accountId);
-  assert.deepEqual([ra.kdf, ra.wrapped_pw, ra.pw_kdf_salt, ra.wrapped_rec, ra.wrapped_gp], [2, body.newWrappedPw, body.pwSalt, rec.wrappedRec, null]);
-  assert.equal((await db.prepare('SELECT prf_kdf_salt FROM passkeys WHERE id = ?1').bind(p1).first()).prf_kdf_salt, body.prf[0].prfSalt);
-  assert.equal((await db.prepare('SELECT wrapped_prf FROM passkeys WHERE id = ?1').bind(p2).first()).wrapped_prf, null);
-  assert.equal((await send('GET', '/api/account', { token: other })).status, 401, 'other sessions hold the old dataKey: ended');
-  assert.equal((await send('GET', '/api/account', { token: a.token })).status, 200);
-  // A push after the restart lands (under the new keys).
-  assert.equal((await pushOne(a.token)).status, 200);
-
-  // Any data refuses it, and nothing changes.
-  const cases = [
-    ['a record', async (x) => assert.equal((await pushOne(x.token)).status, 200)],
-    ['a tombstone', async (x) => db.prepare("INSERT INTO records (account_id, rid, seq, t, dev, blob) VALUES (?1, ?2, 1, 1, 'd', 'x')").bind(x.accountId, rnd(32)).run()],
-    ['a file', async (x) => db.prepare("INSERT INTO files (account_id, fid, upload, size, chunks, created_at) VALUES (?1, ?2, 'u', 40, 1, 1)").bind(x.accountId, rnd(32)).run()],
-    ['an upload in progress', async (x) => assert.equal((await send('POST', '/api/files/upload', { token: x.token, body: { fid: rnd(32), size: 40 } })).status, 200)],
-  ];
-  for (const [what, add] of cases) {
-    const x = await legacy();
-    await add(x);
-    const before = await row(x.accountId);
-    r = await send('POST', '/api/account/kdf/restart', { token: x.token, body: switchBody({ authKey: x.authKey }) });
-    assert.deepEqual([r.status, r.body.code], [409, 'HAS_DATA'], what);
-    assert.deepEqual({ ...(await row(x.accountId)) }, { ...before }, `${what}: nothing changed`);
-    // The Security update is the way for it.
-    assert.equal((await send('POST', '/api/account/kdf/switch', { token: x.token, body: switchBody({ authKey: x.authKey }) })).status, 200, what);
-  }
-  // GET /api/account tells the app which screen to show.
-  const y = await legacy();
-  let info = (await send('GET', '/api/account', { token: y.token })).body;
-  assert.deepEqual([info.kdf, info.hasData, info.records, info.files, info.uploads, info.recovery, info.pwSalt, info.kdfDueAt, info.pwDueAt], [1, false, 0, 0, 0, true, L(y.username), null, null]);
-  await pushOne(y.token);
-  info = (await send('GET', '/api/account', { token: y.token })).body;
-  assert.equal(info.hasData, true);
 });
 
 test('recovery: recAuth (legacy) vs recAuth2; recover/finish on kdf 1 with the switch fields switches; an older app still resets the legacy way', async () => {
@@ -437,45 +280,6 @@ test('rename: password proof, SECURITY_UPDATE_FIRST on kdf 1, taken names incl. 
   assert.equal((await row(d.accountId)).username, d.username);
 });
 
-test('"Not now": the first showing sets 7 days, then push and uploads pause (403) until the update, pull and downloads keep working; a password-less account gets PASSWORD_REQUIRED', async () => {
-  const a = await legacy();
-  let r = await send('POST', '/api/account/kdf/shown', { token: a.token, body: {} });
-  assert.equal(r.status, 200);
-  assert.ok(Math.abs(r.body.kdfDueAt - (r.body.now + 7 * 86400000)) < 5000);
-  assert.equal(r.body.pwDueAt, null);
-  const due = r.body.kdfDueAt;
-  assert.equal((await send('POST', '/api/account/kdf/shown', { token: a.token, body: {} })).body.kdfDueAt, due, 'set once');
-  assert.equal((await send('GET', '/api/account', { token: a.token })).body.kdfDueAt, due);
-  assert.equal((await pushOne(a.token)).status, 200, 'still syncing within the 7 days');
-  await db.prepare('UPDATE accounts SET kdf_due_at = ?2 WHERE id = ?1').bind(a.accountId, Date.now() - 1000).run();
-  for (const [m, p, body] of [['POST', '/api/sync/push', { records: [] }], ['POST', '/api/files/upload', { fid: rnd(32), size: 40 }], ['PUT', '/api/files/upload/' + rnd(16) + '/0'], ['POST', '/api/files/upload/' + rnd(16) + '/commit', {}]]) {
-    r = await send(m, p, { token: a.token, body });
-    assert.deepEqual([r.status, r.body.code], [403, 'SECURITY_UPDATE_REQUIRED'], p);
-  }
-  // Nobody is kept from getting their data onto a device.
-  for (const [m, p, body] of [['GET', '/api/sync/pull?since=0'], ['POST', '/api/files/check', { fids: [] }], ['GET', '/api/files/list'], ['POST', '/api/files/delete', { fids: [] }]]) {
-    r = await send(m, p, { token: a.token, body });
-    assert.equal(r.status, 200, p);
-  }
-  assert.equal((await send('GET', '/api/files/' + rnd(32) + '/0', { token: a.token })).status, 404, 'downloads answer (no such file)');
-  assert.equal((await send('GET', '/api/account', { token: a.token })).status, 200, 'the account itself still answers');
-  assert.equal((await send('POST', '/api/account/kdf/switch', { token: a.token, body: switchBody({ authKey: a.authKey }) })).status, 200);
-  assert.equal((await row(a.accountId)).kdf_due_at, null);
-  assert.equal((await pushOne(a.token)).status, 200, 'sync resumes');
-  // Password-less legacy account.
-  const g = await legacy({ passwordless: true, google: true });
-  r = await send('POST', '/api/account/kdf/shown', { token: g.token, body: {} });
-  assert.ok(r.body.kdfDueAt && r.body.pwDueAt);
-  await db.prepare('UPDATE accounts SET kdf_due_at = ?2, pw_due_at = ?2 WHERE id = ?1').bind(g.accountId, Date.now() - 1000).run();
-  r = await pushOne(g.token);
-  assert.deepEqual([r.status, r.body.code], [403, 'PASSWORD_REQUIRED']);
-  assert.equal((await send('GET', '/api/sync/pull?since=0', { token: g.token })).status, 200);
-  // A switched account: nothing to show.
-  const k = await create();
-  r = await send('POST', '/api/account/kdf/shown', { token: k.token, body: {} });
-  assert.deepEqual([r.body.kdfDueAt, r.body.pwDueAt], [null, null]);
-});
-
 test('older apps: PRF wraps without a salt only on kdf 1; a salt on kdf 1 → SECURITY_UPDATE_FIRST; passphrase retired', async () => {
   const a = await legacy();
   const pk = await addPasskey(a.accountId, { prf: false });
@@ -581,11 +385,6 @@ test('QA 1: a stolen old session can’t make itself a passkey proof (register, 
   await age(b.accountId);
   r = await send('POST', '/api/passkey/prf', { token: b.token, body: { id: pb, wrappedPrf: rnd(60), keyAuth: b.keyAuth } });
   assert.equal(r.status, 403, 'keyAuth is ignored without a verifier');
-  await setVia(b.token, 'prf');
-  await db.prepare('UPDATE sessions SET created_at = ?2 WHERE token_hash = ?1').bind(tokenHash(b.token), Date.now()).run();
-  r = await send('POST', '/api/account/kdf/switch', { token: b.token, body: switchBody({ prf: true, keyAuth: b.keyAuth }) });
-  assert.equal(r.status, 403, 'a non-legacy PRF session can’t switch a kdf 1 account');
-  assert.equal((await row(b.accountId)).kdf, 1);
 });
 
 test('QA 2: a Google or plain passkey sign-in alone can’t add, replace or remove the recovery key; keyAuth or a password sign-in can', async () => {

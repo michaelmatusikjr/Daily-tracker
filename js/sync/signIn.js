@@ -186,7 +186,7 @@ async function firstSync() {
   holdForUpdate = false;
   const ok = await syncNow();
   const s = readState();
-  return { ok, pulled: !!s.pulled, error: ok && s.pulled ? null : lastError || s.error || (s.paused ? 'another device uses a newer app version' : s.syncPause ? 'sync is paused until the security update is done' : 'the download didn’t finish') };
+  return { ok, pulled: !!s.pulled, error: ok && s.pulled ? null : lastError || s.error || (s.paused ? 'another device uses a newer app version' : 'the download didn’t finish') };
 }
 export const retryFirstSync = () => firstSync();
 

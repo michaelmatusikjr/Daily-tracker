@@ -78,7 +78,7 @@ function methodsBlock(info, rerender) {
     // This device can approve new devices.
     rows.push(h('li.acct-method.col', { 'data-method': 'approve' }, approveBlock(rerender)));
   }
-  // The old passphrase, only while one exists (it goes with the Security update).
+  // The old passphrase, only while one exists.
   if (info.passphrase) rows.push(h('li.acct-method', { 'data-method': 'passphrase' }, h('div.set-text', h('span', 'Old passphrase'), h('span.set-desc', 'Replaced by your password'))));
   return h('div.set-row.col.acct-block.acct-methods', h('ul.acct-list.acct-method-list', { role: 'list' }, rows));
 }
