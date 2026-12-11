@@ -123,7 +123,8 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     // auto-dismiss (~4 s, no action)
     await p.click('.task[data-id="a"] .check'); await p.waitForTimeout(300);
     await p.click('.task[data-id="a"] .check'); await p.waitForTimeout(900);
-    await p.waitForTimeout(3600);
+    // ~4 s plus the 0.2 s fade; polled, since a loaded machine can run a few hundred ms late.
+    await p.waitForFunction(() => !document.querySelector('.takeover'), null, { timeout: 6000 }).catch(() => {});
     assert(await p.locator('.takeover').count() === 0, 'B10 auto-dismisses after ~4 s');
     await ctx.close();
   }

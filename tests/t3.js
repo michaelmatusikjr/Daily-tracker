@@ -256,7 +256,8 @@ await (async () => {
   assert(tmsg.includes('Everything done') && !tmsg.includes('Undo') && await p.locator('.takeover button').count() === 0, '16 celebration takeover without Undo');
   await p.click('.takeover'); await p.waitForTimeout(450);
   assert(await p.locator('.takeover').count() === 0, '17 tap dismisses takeover');
-  await p.locator('.task .check').first().click(); await p.waitForTimeout(300); // back to not done for the next steps
+  // Back to not done for the next steps. A DOM click: on GitHub's runners Playwright finds the button outside the viewport here.
+  await p.evaluate(() => document.querySelector('.task .check').click()); await p.waitForTimeout(300);
   // 28. a journal entry added from + shows on Today
   await p.click('.fab'); await p.waitForTimeout(300);
   await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(300);
