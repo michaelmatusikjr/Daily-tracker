@@ -13,24 +13,25 @@ Before building anything new (a feature, a new screen, a change to how the app f
 Small things (implementation details, naming, refactors, minor polish, bug fixes, changes the user already spelled out) don't need options: decide and do them.
 
 ## Layout
-- `index.html`, `css/styles.css`, `manifest.webmanifest`, `icons/`
-- `sw.js` – service worker: versioned precache (`VERSION`), push + notificationclick handlers. **Every new app file must be added to its precache list.**
-- `js/store.js` – state, schema (`SCHEMA_VERSION`, migrations), `APP_VERSION`, profiles index (`dailyTracker:profiles`, `dailyTracker:data:<id>`), import/export validation. `js/profiles.js` profile UI.
-- `js/logic.js` – recurrence, streaks, weekly-habit rules, `dayProgress`. `js/dates.js` – local-date helpers and formatters (short month names everywhere).
-- `js/actions.js` – all mutations (with Undo). `js/forms.js` task/habit forms. `js/taskView.js` View-task sheet. `js/itemMenu.js` long-press menus. `js/ui.js` sheets/toasts/gestures.
-- `js/workouts.js` + `js/workoutForm.js` – workouts and records (1RM, 3×5 rules, bodyweight periods, cardio standard distances). `js/attachments.js` – task photos in IndexedDB (`dailyTracker-files`). `js/habitIcon.js` – habit image/Genmoji icons.
-- `js/push.js` + `js/pushConfig.js` + `js/reminders.js` + `js/notify.js` – reminders: local timers, plus closed-app Web Push via the server.
-- `js/sync.js` + `js/syncCrypto.js` + `js/account.js` – accounts and end-to-end encrypted sync (see `SYNC.md`): records, shadows/keys in IndexedDB `dailyTracker-sync`, state in `dailyTracker:sync`, Settings › Account UI. `js/fileSync.js` – phase 2: task photos as encrypted files (`server/src/files.js`), background upload/download, the delayed account clean-up; the register key syncs as the account record `acct/registerKey`. Tests: `tests/t39.js`–`t45.js` (t42 now lives in t41; real Worker in Miniflare, app on `http://localhost:8080` for passkeys).
-- `js/household.js` – households data/crypto layer (API in its top comment; no UI). `js/householdUi.js` – Settings › Household (`#settings/household[/<account id>]`), the `#hh=` invite-link dialog, the profile menu's Household section, the header strip for another person's profile, the sign-out confirm; `js/extGuard.js` – read-only guard for non-editable kinds in another person's profile. `js/householdTab.js` – Today's `Mine | Household` switch and the combined schedule (stage 4a, test `tests/t101.js`). Tests: `tests/t96.js` (layer), `tests/t97.js` (UI).
-- `js/invites.js` (invite codes: owner UI in Settings › Advanced › Friends and invites since 1.36.0, the `#invite=` link) + `js/setup.js` ("Install first"/"Open in your browser" gate and the Get set up wizard) + `js/platform.js` (device/browser context: each person sees only their own steps). Server: `server/src/invites.js`. Tests: `tests/t49.js`.
-- `js/google.js` – optional "Continue with Google" (lazy Google Identity Services, popup mode; client ID in `js/pushConfig.js`) + passphrase that unlocks the data key on new devices (SYNC.md › Google sign-in). Server: `server/src/google.js` (ID-token check) and `/api/google/*` in `server/src/account.js`. Tests: `tests/t64.js`, `server/test/google.test.mjs`. Since 1.25.0 Face ID (a passkey with PRF) is the primary unlock and the passphrase a fallback (SYNC.md › Face ID first; `biometric()` wording in `js/platform.js`; tests `tests/t68.js`).
-- `js/freshGate.js` – 2.1 (#172 item 17): "Updating…" after an open / resume; edit actions are held (`hold()`) until the first sync (SYNC.md › 2.1 #8).
-- `js/views/*.js` – today, habits, habitDetail, workouts, calendar, stats, completed, settings, widgets.
-- `server/` – Cloudflare Worker + D1 push server (rules-based recurrence in `src/recur.js`, mirrored from `js/logic.js`; VAPID/aes128gcm in `src/webpush.js`). Has its own `README.md` and `npm test`.
-- `tests/` – Playwright browser suites + `run-all.sh`. `BACKLOG.md` – roadmap and decisions.
+- **`CODEMAP.md`** (generated) lists every app and server file with its purpose and its section markers or exports. Find the file and line there, then read only that part. Don't open a whole large file to find one function.
+- `sw.js` – service worker, versioned precache (`VERSION`). **Every new app file must be added to its precache list** and get a line in `tests/test-map.txt`.
+- `js/store.js` – state, schema (`SCHEMA_VERSION`, migrations), `APP_VERSION`, storage keys (`dailyTracker:profiles`, `dailyTracker:data:<id>`), import/export validation.
+- Sync, accounts and households follow the contract in **`SYNC.md`**, an index of topic files in `docs/sync/`. Open only the topic you touch.
+- `server/` – Cloudflare Worker + D1 (rules-based recurrence in `src/recur.js` mirrors `js/logic.js`). Setup and API in `server/README.md`, release history in `server/CHANGES.md`, `npm test`.
+- `tests/` – Playwright suites, `tests/unit/` Node tests, `run-all.sh`. `BACKLOG.md` – roadmap and decisions. `tools/` – code map and size check.
+
+## Keep the code small (user, 2026-12-11)
+Agents pay for every byte they read, so these hold for all new and changed code. `node tools/check-size.mjs` enforces them at each release.
+- **App and server files under ~30 KB.** When a file gets close, split it along its `// ---------- name ----------` markers into a folder with an `index.js` that re-exports the same API. Splits are pure moves: no logic change in the same commit.
+- **Comments explain why, an invariant or a data-safety rule. Nothing else.** No issue numbers, stage names, version history or restating the code; history lives in git and `BACKLOG.md`. A file starts with one comment line saying what it is (the code map shows it).
+- **Docs under ~20 KB.** Add a new topic file and an index line instead of growing a doc.
+- **Each one-time migration lives in its own file**, with a comment saying when it can be removed (for example, "remove once no account is waiting for X").
+- **Logic checks go in Node unit tests** (`tests/unit/*.test.mjs`). Playwright only for what needs a real browser (DOM, service worker, IndexedDB, passkeys). A new Playwright suite needs a one-line reason at its top. When a logic check in a Playwright suite changes, move it to a unit test.
+- **The app keeps the last 10 releases** in `RELEASES` (`js/whatsNew.js`); drop the oldest when adding one.
+- A file that breaks a rule fails the check unless `tools/size-baseline.json` covers it. Entries there are added only with the user's OK and reason, can't grow, and are removed once the file meets the rule.
 
 ## Households and server notes
-- Households (BACKLOG #149) are built (through 1.43.0 / 2.0.0). The binding contract is SYNC.md › "Households (backlog #149, stage 2–4)"; read it only when touching household, key or sync code. Every household membership/key call must send `keyAuth` (SYNC.md #14).
+- Households (BACKLOG #149) are built (through 1.43.0 / 2.0.0). The binding contract is in the `docs/sync/households-*.md` files (see `SYNC.md`); read only the one you touch. Every household membership/key call must send `keyAuth` (`docs/sync/households-stage1.md` item 14).
 - Migrations: 0009 = stage 4b, 0010 = household reminders (both live). Never edit a live migration.
 - Miniflare test ports are unique per suite (88xx, `grep -rn "port:" tests/`); next free: 8853.
 - **Live deploy order for server changes:** back up D1 first (`npx wrangler d1 export daily-tracker-push --remote --output=<scratchpad>/d1-backup.sql`), then the migration (`wrangler d1 execute daily-tracker-push --remote --file=migrations/000N_….sql`), then `npx wrangler deploy`, then push the app to `main`, then check `SELECT * FROM meta` (`lastCronAt` within ~1 min). Set `WRANGLER_SEND_METRICS=false`. No rollback to the 1.8 Worker once households exist (server/README.md).
@@ -55,7 +56,7 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
 ## How to work (user, 2026-12-10: as lean as ToozBudgeting)
 1. **Do the work directly in this session.** Don't spawn builder, test-runner or fix subagents. Read only the files the change needs.
 2. **One review agent only for risky new logic:** genuinely new data-safety, sync, encryption, migration or server/security logic gets one fresh adversarial QA subagent on the risky part of the diff (`git diff main..HEAD -- <paths>`). Everything else: self-review + the affected suites (+ a screenshot for visible UI changes).
-3. **Release** (standing approval, user 2026-11-30): when the tests pass, bump `VERSION` in `sw.js` and `APP_VERSION` in `js/store.js` to the same number, add the release to `RELEASES` in `js/whatsNew.js` (plain-text list; see its header; no need to ask the user about it), commit, and fast-forward `main` (`git push origin <commit>:main`). Server deploys the release needs are covered; still ask before changing server secrets or deleting user devices/data. Don't poll GitHub Pages.
+3. **Release** (standing approval, user 2026-11-30): when the tests pass, bump `VERSION` in `sw.js` and `APP_VERSION` in `js/store.js` to the same number, add the release to `RELEASES` in `js/whatsNew.js` (plain-text list; see its header; no need to ask the user about it; keep the last 10), run `node tools/codemap.mjs` and `node tools/check-size.mjs` (a failure stops the release: fix it or ask the user for an exception), commit, and fast-forward `main` (`git push origin <commit>:main`). Server deploys the release needs are covered; still ask before changing server secrets or deleting user devices/data. Don't poll GitHub Pages.
 4. Mark the item Done in `BACKLOG.md` with the version. Prune `BACKLOG.md` only when it grows past ~20 KB (keep Open items and decisions that still apply). Then tell the user briefly what changed (the app updates itself; a What’s new banner shows after the update).
 5. Never commit half-done work.
 

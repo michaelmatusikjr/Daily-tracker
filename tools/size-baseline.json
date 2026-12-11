@@ -1,0 +1,438 @@
+{
+ "sw.js#comments": {
+  "max": 0.241,
+  "reason": "comment trim planned, Release 2"
+ },
+ "css/styles.css#size": {
+  "max": 169634,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/account.js#size": {
+  "max": 77167,
+  "reason": "split planned, Release 2 if worthwhile"
+ },
+ "js/account.js#comments": {
+  "max": 0.146,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/acctUi.js#comments": {
+  "max": 0.149,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/actions.js#size": {
+  "max": 60681,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/actions.js#comments": {
+  "max": 0.198,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/activeWorkout.js#comments": {
+  "max": 0.121,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/app.js#size": {
+  "max": 37129,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/app.js#comments": {
+  "max": 0.225,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/archivedTasks.js#comments": {
+  "max": 0.138,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/assignUi.js#comments": {
+  "max": 0.181,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/attachments.js#comments": {
+  "max": 0.192,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/barbell.js#comments": {
+  "max": 0.406,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/barbellArt.js#comments": {
+  "max": 0.182,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/bibleLogic.js#comments": {
+  "max": 0.419,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/biblePlan.js#comments": {
+  "max": 0.158,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/clearCompleted.js#comments": {
+  "max": 0.169,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/colorPick.js#comments": {
+  "max": 0.232,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/combine.js#size": {
+  "max": 38562,
+  "reason": "profile-merge migration; goes with step B"
+ },
+ "js/combine.js#comments": {
+  "max": 0.191,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/counterPad.js#comments": {
+  "max": 0.192,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/cropper.js#comments": {
+  "max": 0.19,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/dates.js#comments": {
+  "max": 0.199,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/deviceLink.js#comments": {
+  "max": 0.117,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/eraseDevice.js#comments": {
+  "max": 0.274,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/family.js#size": {
+  "max": 40303,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/family.js#comments": {
+  "max": 0.312,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/familyDetails.js#comments": {
+  "max": 0.14,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/familyRemind.js#comments": {
+  "max": 0.291,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/fileSync.js#comments": {
+  "max": 0.276,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/firstRun.js#comments": {
+  "max": 0.141,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/forms.js#size": {
+  "max": 55458,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/forms.js#comments": {
+  "max": 0.131,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/freshGate.js#comments": {
+  "max": 0.353,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/friends.js#comments": {
+  "max": 0.155,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/google.js#comments": {
+  "max": 0.248,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/habitIcon.js#comments": {
+  "max": 0.236,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/habitSheet.js#comments": {
+  "max": 0.126,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/hhRemind.js#comments": {
+  "max": 0.256,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/household.js#size": {
+  "max": 117513,
+  "reason": "split planned, Release 2"
+ },
+ "js/household.js#comments": {
+  "max": 0.248,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/householdHistory.js#comments": {
+  "max": 0.143,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/householdItems.js#comments": {
+  "max": 0.172,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/householdTab.js#comments": {
+  "max": 0.209,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/householdUi.js#size": {
+  "max": 40508,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/householdUi.js#comments": {
+  "max": 0.129,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/implementArt.js#comments": {
+  "max": 0.125,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/invites.js#comments": {
+  "max": 0.149,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/keyboard.js#comments": {
+  "max": 0.305,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/logic.js#comments": {
+  "max": 0.328,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/monthGrid.js#comments": {
+  "max": 0.133,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/myReminders.js#comments": {
+  "max": 0.107,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/noZoom.js#comments": {
+  "max": 0.386,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/notify.js#comments": {
+  "max": 0.252,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/notifyLog.js#comments": {
+  "max": 0.304,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/onboarding.js#comments": {
+  "max": 0.135,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/parse.js#comments": {
+  "max": 0.233,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/platform.js#comments": {
+  "max": 0.345,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/prCelebration.js#comments": {
+  "max": 0.189,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/profiles.js#comments": {
+  "max": 0.112,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/push.js#size": {
+  "max": 41225,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/push.js#comments": {
+  "max": 0.251,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/pushKey.js#comments": {
+  "max": 0.478,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/pwa.js#comments": {
+  "max": 0.207,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/reminders.js#comments": {
+  "max": 0.238,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/rowSwipe.js#comments": {
+  "max": 0.207,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/secUpdate.js#comments": {
+  "max": 0.112,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/sleep.js#comments": {
+  "max": 0.161,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/statsLogic.js#comments": {
+  "max": 0.213,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/store.js#size": {
+  "max": 98057,
+  "reason": "split planned, Release 2"
+ },
+ "js/store.js#comments": {
+  "max": 0.317,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/sync.js#size": {
+  "max": 242031,
+  "reason": "split planned, Release 1"
+ },
+ "js/sync.js#comments": {
+  "max": 0.265,
+  "reason": "comment trim planned, Release 1"
+ },
+ "js/syncCrypto.js#comments": {
+  "max": 0.274,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/takeover.js#comments": {
+  "max": 0.179,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/thanks.js#comments": {
+  "max": 0.352,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/theme.js#comments": {
+  "max": 0.15,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/ui.js#comments": {
+  "max": 0.155,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/views/familyRows.js#comments": {
+  "max": 0.153,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/views/habitStats.js#comments": {
+  "max": 0.106,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/views/habits.js#comments": {
+  "max": 0.113,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/views/settings.js#size": {
+  "max": 55356,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/views/stats.js#comments": {
+  "max": 0.108,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/views/today.js#comments": {
+  "max": 0.175,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/views/widgets.js#comments": {
+  "max": 0.111,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/views/workouts.js#size": {
+  "max": 41225,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/watch.js#size": {
+  "max": 56585,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/watch.js#comments": {
+  "max": 0.288,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/whatsNew.js#size": {
+  "max": 55458,
+  "reason": "trim to the last 10 releases planned, Release 1"
+ },
+ "js/workoutForm.js#comments": {
+  "max": 0.103,
+  "reason": "comment trim planned, Release 2"
+ },
+ "js/workouts.js#size": {
+  "max": 34569,
+  "reason": "over 30 KB before the rule; split waits for Mick"
+ },
+ "js/workouts.js#comments": {
+  "max": 0.237,
+  "reason": "comment trim planned, Release 2"
+ },
+ "server/src/account.js#size": {
+  "max": 75119,
+  "reason": "over 30 KB before the rule; a split needs a server deploy, waits for Mick"
+ },
+ "server/src/account.js#comments": {
+  "max": 0.216,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/files.js#comments": {
+  "max": 0.212,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/google.js#comments": {
+  "max": 0.233,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/household.js#size": {
+  "max": 59862,
+  "reason": "over 30 KB before the rule; a split needs a server deploy, waits for Mick"
+ },
+ "server/src/household.js#comments": {
+  "max": 0.124,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/index.js#comments": {
+  "max": 0.194,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/invites.js#comments": {
+  "max": 0.204,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/link.js#comments": {
+  "max": 0.215,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/recur.js#comments": {
+  "max": 0.202,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/sync.js#comments": {
+  "max": 0.197,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/util.js#comments": {
+  "max": 0.164,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/watch.js#size": {
+  "max": 47369,
+  "reason": "over 30 KB before the rule; a split needs a server deploy, waits for Mick"
+ },
+ "server/src/watch.js#comments": {
+  "max": 0.171,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/webauthn.js#comments": {
+  "max": 0.134,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ },
+ "server/src/webpush.js#comments": {
+  "max": 0.231,
+  "reason": "comment trim planned, Release 2 (comments only, no server deploy)"
+ }
+}
