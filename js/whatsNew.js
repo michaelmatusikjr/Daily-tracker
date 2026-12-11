@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.5.2', date: '2026-12-11',
+    items: [
+      { kind: 'change', title: 'Stats count this year', text: 'Habit, journal and insight stats that used to count from the very start now count this year: best streak this year, done this year and this year’s completion rate. Workout records are unchanged.' },
+    ],
+    fixes: [] },
   { version: '2.5.1', date: '2026-12-11',
     items: [
       { kind: 'change', title: 'A quieter start', text: 'The “Updating…” bubble is gone. When you open the app and it checks for changes from your other devices and your household, a thin line moves under the top bar instead. For that moment the app is view only: a tap just gives a little shake, so nothing you do can undo someone else’s change.' },
@@ -55,12 +60,6 @@ export const RELEASES = [
       { kind: 'change', title: 'No automatic following', text: 'A new household task is followed only by the person who made it. Other owners are no longer added for you.' },
       { kind: 'change', title: 'Owner or member in the menu', text: 'The people in your account menu now say Owner or Member. While you’re looking at someone’s day, Completed tasks, Notifications and Settings open theirs.' },
       { kind: 'look', title: 'Cleaner week strip', text: 'The handle under the week strip on Today is gone (pull the strip down to open the month), and the Mine | Household switch sits right below it.' },
-    ],
-    fixes: [] },
-  { version: '2.2.3', date: '2026-12-10',
-    items: [
-      { kind: 'change', title: 'Updates install themselves', text: 'When a new version is ready, the app switches to it on its own as soon as you aren’t typing or have a form open. No more Reload button.' },
-      { kind: 'change', title: 'A What’s new banner', text: 'After an update a small banner says what version you’re on. Tap it to read what changed, or swipe it away.' },
     ],
     fixes: [] },
 ];

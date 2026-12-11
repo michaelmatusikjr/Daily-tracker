@@ -110,13 +110,13 @@ export function habitInsights(st, today = todayKey()) {
   for (const r of rows) {
     const gap = r.sk.best - r.sk.current;
     if (r.sk.current >= 3 && gap >= 1 && gap <= 2) {
-      add('record', '🏅', 'Near a record', `${r.hb.name}: ${plural(gap, unitWord(r.sk))} more beats your best streak of ${r.sk.best}.`);
+      add('record', '🏅', 'Near a record', `${r.hb.name}: ${plural(gap, unitWord(r.sk))} more beats your best streak this year, ${r.sk.best}.`);
       break;
     }
   }
   for (const r of rows) {
-    const tot = totalCompletions(st, r.hb);
-    if ([10, 25, 50, 100, 250, 500, 1000].includes(tot) && habitVal(st, r.hb, today) >= 1) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: ${tot} check-ins in total.`); break; }
+    const tot = totalCompletions(st, r.hb, today.slice(0, 4) + '-01-01');
+    if ([10, 25, 50, 100, 250, 500, 1000].includes(tot) && habitVal(st, r.hb, today) >= 1) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: ${tot} check-ins this year.`); break; }
     if ([7, 14, 30, 60, 100, 200, 365].includes(r.sk.current)) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: a ${r.sk.current}-${unitWord(r.sk)} streak.`); break; }
   }
   const per = Array.from({ length: 7 }, () => ({ done: 0, total: 0, days: 0 }));

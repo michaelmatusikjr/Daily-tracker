@@ -125,7 +125,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     const { ctx, p } = await open(browser, { data: base({ habits: [ng], logs }) });
     await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(300);
     const txt = await p.textContent('#nogoal-stats');
-    assert(txt.includes('Water') && txt.includes('10 total') && txt.includes('7 days logged') && txt.includes('run 3') && txt.includes('longest run 4'), 'E1 no-goal habit in Stats with days, total and runs: ' + txt);
+    assert(txt.includes('Water') && txt.includes('10 this year') && txt.includes('7 days logged') && txt.includes('run 3') && txt.includes('longest run 4'), 'E1 no-goal habit in Stats with days, total and runs: ' + txt);
     assert(!txt.includes('%') && !(await p.textContent('.habit-stats')).includes('Habit check-ins'), 'E2 no completion percentage');
     const r = await p.evaluate(async () => { const L = await import('./js/logic.js'); const S = await import('./js/store.js'); const st = S.getState(); const hb = st.habits[0];
       const k = (n) => { const dt = new Date(); dt.setDate(dt.getDate() - n); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`; };

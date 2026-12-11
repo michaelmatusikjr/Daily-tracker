@@ -202,7 +202,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     // detail shows the history
     await go(p, '#habit/' + cf.id);
     const det = await p.textContent('.view-detail');
-    assert(det.includes('History') && det.includes('Nov 17') && det.includes('Nov 18') && !det.includes('Current streak') && !det.includes('Best streak') && det.includes('Total logged'), 'D18 detail shows per-day history, no streak cards');
+    assert(det.includes('History') && det.includes('Nov 17') && det.includes('Nov 18') && !det.includes('Current streak') && !det.includes('Best streak') && det.includes('Logged this year'), 'D18 detail shows per-day history, no streak cards');
     assert(await p.locator('.hist-row[data-date="2026-11-18"] b').innerText() === '2' && await p.locator('.hist-row[data-date="2026-11-17"] b').innerText() === '1', 'D19 the history lists each day\'s count');
     // habit stats exclude it; Habits tab has no streak for it
     await go(p, '#habits');

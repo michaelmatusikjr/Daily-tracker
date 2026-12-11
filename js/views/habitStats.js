@@ -1,7 +1,7 @@
 // Stats tab › Habits: the insight carousel, each habit's completion rate (30 days + all time) and the 12-week grids.
 import { h, s, emptyState, onSwipe } from '../ui.js';
 import { ctx } from '../ctx.js';
-import { activeHabits as allHabits, isNoGoal, streaks, completionRate, isWeekly, weeklyRate, noGoalStats } from '../logic.js';
+import { activeHabits as allHabits, isNoGoal, streaks, completionRate, isWeekly, weeklyRate, noGoalStats, daysThisYear } from '../logic.js';
 import { habitInsights, habitGrid } from '../statsLogic.js';
 import { todayKey, fmtDateShort } from '../dates.js';
 import { habitIcon, habitTitle } from '../habitIcon.js';
@@ -34,15 +34,15 @@ function statsBody(st) {
   const list = h('ul.rate-list');
   for (const hb of habits) {
     const r30 = completionRate(st, hb, 30, today);
-    const all = completionRate(st, hb, null, today);
+    const all = completionRate(st, hb, daysThisYear(today), today);
     // Weekly habits: weeks hit / weeks counted (current week only once met).
-    const wk = isWeekly(hb) ? { r: weeklyRate(st, hb, 30, today), a: weeklyRate(st, hb, null, today) } : null;
-    const sub = wk ? `${wk.r.hit} of ${wk.r.counted} week${wk.r.counted === 1 ? '' : 's'} · all time ${wk.a.hit} of ${wk.a.counted}` : `All time ${pctStr(all)}`;
+    const wk = isWeekly(hb) ? { r: weeklyRate(st, hb, 30, today), a: weeklyRate(st, hb, daysThisYear(today), today) } : null;
+    const sub = wk ? `${wk.r.hit} of ${wk.r.counted} week${wk.r.counted === 1 ? '' : 's'} · this year ${wk.a.hit} of ${wk.a.counted}` : `This year ${pctStr(all)}`;
     list.append(rateRow(hb, {},
       h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)),
       h('div.rate-main',
         h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', pctStr(r30))),
-        h('div.rate-bar', { role: 'img', 'aria-label': `${hb.name}: ${pctStr(r30)} over the last 30 days, ${pctStr(all)} all time` },
+        h('div.rate-bar', { role: 'img', 'aria-label': `${hb.name}: ${pctStr(r30)} over the last 30 days, ${pctStr(all)} this year` },
           h('span', { style: { width: `${Math.round((r30 || 0) * 100)}%` } })),
         h('span.muted.small', sub))));
   }
@@ -52,7 +52,7 @@ function statsBody(st) {
   return root;
 }
 
-/** No-goal habits (#47, #90): days logged, total and runs of logged days; no completion rate. */
+/** No-goal habits (#47, #90): days logged and total this year, runs of logged days; no completion rate. */
 function noGoalCard(st, habits, today) {
   const list = h('ul.rate-list.nogoal-stats', { id: 'nogoal-stats' });
   for (const hb of habits) {
@@ -60,7 +60,7 @@ function noGoalCard(st, habits, today) {
     list.append(rateRow(hb, { habit: hb.id },
       h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)),
       h('div.rate-main',
-        h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', `${n.total} total`)),
+        h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', `${n.total} this year`)),
         h('span.muted.small', `${n.days} day${n.days === 1 ? '' : 's'} logged · run ${n.current} · longest run ${n.best}`))));
   }
   return h('section.card', h('div.section-head', h('h2.section-title', 'No-goal habits')), list);
@@ -136,14 +136,14 @@ export function insightCarousel(items) {
   return wrap;
 }
 
-/** 12 weeks × 7 days per goal habit (done / missed / not scheduled) with its best streak. */
+/** 12 weeks × 7 days per goal habit (done / missed / not scheduled) with its best streak this year. */
 function gridCard(st, habits, today) {
   const list = h('ul.grid-list', { id: 'habit-grids' });
   for (const hb of habits) {
     const weeks = habitGrid(st, hb, today);
     const sk = streaks(st, hb, today);
     list.append(h('li.hg-row', { style: { '--c': hb.color }, dataset: { habit: hb.id } },
-      h('div.rate-top', h('span.habit-name', hb.name), h('span.muted.small', `Best streak ${sk.best} ${sk.unit}${sk.best === 1 ? '' : 's'}`)),
+      h('div.rate-top', h('span.habit-name', hb.name), h('span.muted.small', `Best streak this year ${sk.best} ${sk.unit}${sk.best === 1 ? '' : 's'}`)),
       h('div.hg-grid', { role: 'img', 'aria-label': `${hb.name}: the last 12 weeks, ${weeks.flat().filter((d) => d.state === 'done').length} days done` },
         weeks.map((wk) => h('div.hg-week', wk.map((d) => h(`i.hg-cell.hg-${d.state}`, { title: `${fmtDateShort(d.k)}${d.state === 'done' ? ': done' : ''}` })))))));
   }

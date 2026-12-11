@@ -139,7 +139,8 @@ await (async () => {
     assert(heights[13] === '0%' && heights[12] === '80%' && heights.filter((x) => x === '0%').length >= 7, 'D2 a bar per rating; a gap (not recorded) is empty: ' + heights.join(','));
     const txt = await p.textContent('#sleep-card');
     assert(/Average rating[\s\S]*3\.5/.test(txt) && /Average sleep[\s\S]*7h 30m/.test(txt) && /Wake-ups/.test(txt), 'D3 averages (rating 3.5 of the rated days, 7h 30m, wake-ups): ' + txt.replace(/\s+/g, ' '));
-    assert((await p.textContent('#js-current')) === '4 days' && (await p.textContent('#js-longest')) === '5 days', 'D4 journaling streaks (current 4 days; longest 5): ' + await p.textContent('#js-current') + ' / ' + await p.textContent('#js-longest'));
+    const lg = daysAgo(6).slice(0, 4) === daysAgo(0).slice(0, 4) ? '5 days' : '4 days'; // longest is this year's only (early January drops the older run)
+    assert((await p.textContent('#js-current')) === '4 days' && (await p.textContent('#js-longest')) === lg, 'D4 journaling streaks (current 4 days; longest this year): ' + await p.textContent('#js-current') + ' / ' + await p.textContent('#js-longest'));
     assert(/\d/.test(await p.textContent('#js-month')), 'D5 entries this month shown');
     await p.click('#sleep-log'); await p.waitForTimeout(500);
     assert(await p.locator(SHEET).count() === 1 && await p.locator('#sleep-later').count() === 0, 'D6 “Record last night’s sleep” opens the editor (no Later / Skip)');

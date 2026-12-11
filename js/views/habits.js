@@ -63,7 +63,7 @@ export function habitsManagePanel() {
           ? h('div.streaks', h('span.best', { title: 'Logged in the last 7 days' }, `${weekTotal(st, hb, today)} this week`)) // no streak without a goal
           : h('div.streaks',
             streakBadge(s, hb.id) || h('span.streak.zero', '🔥 0'),
-            h('span.best', { title: 'Best streak' }, icon('trophy', { size: 13 }), String(s.best), s.unit === 'week' ? ' wk' : ''))));
+            h('span.best', { title: 'Best streak this year' }, icon('trophy', { size: 13 }), String(s.best), s.unit === 'week' ? ' wk' : ''))));
     }
     return li;
   };

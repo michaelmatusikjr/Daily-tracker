@@ -4,19 +4,20 @@ import { ctx } from '../ctx.js';
 import { getState } from '../store.js';
 import { todayKey, addDays, fmtDateShort, diffDays, monthStart } from '../dates.js';
 import { sleepStats, fmtHM, sleepMinutes, openSleepCheckin } from '../sleep.js';
-import { journalDays, sleepVsDay } from '../statsLogic.js';
+import { sleepVsDay } from '../statsLogic.js';
 
-/** { current, longest, month } from the entries' dates: the current streak counts back from today (or yesterday, if today isn't written yet). */
+/** { current, longest, month, year } from the entries' dates: current counts back from today (or yesterday, if today isn't written yet); longest and year are this year only. */
 export function journalStreaks(state, today = todayKey()) {
-  const days = Object.keys(state.journal).filter((k) => state.journal[k]?.note).sort();
+  const days = Object.keys(state.journal).filter((k) => state.journal[k]?.note && k <= today).sort();
   const set = new Set(days);
+  const ys = today.slice(0, 4) + '-01-01';
   let longest = 0, run = 0, prev = null;
-  for (const k of days) { run = prev && diffDays(prev, k) === 1 ? run + 1 : 1; longest = Math.max(longest, run); prev = k; }
+  for (const k of days) { run = prev && diffDays(prev, k) === 1 ? run + 1 : 1; if (k >= ys) longest = Math.max(longest, run); prev = k; }
   let cur = 0;
   let k = set.has(today) ? today : addDays(today, -1);
   while (set.has(k)) { cur++; k = addDays(k, -1); }
   const ms = monthStart(today).slice(0, 7);
-  return { current: cur, longest, month: days.filter((d) => d.startsWith(ms) && d <= today).length };
+  return { current: cur, longest, month: days.filter((d) => d.startsWith(ms)).length, year: days.filter((d) => d >= ys).length };
 }
 
 const stat = (label, value, unit) => h('div.js-stat', h('div.s', label), h('div.js-val', value, unit ? h('span.small.muted', ` ${unit}`) : null));
@@ -72,8 +73,8 @@ export function journalStatsPanel() {
   nodes.push(h('div.card', { id: 'journal-card' },
     h('div.set-row', h('span.set-label', 'Current streak'), h('span.t', { id: 'js-current' }, plural(js.current, 'day'))),
     h('div.set-row', h('span.set-label', 'Entries this month'), h('span.t', { id: 'js-month' }, String(js.month))),
-    h('div.set-row', h('span.set-label', 'Longest streak'), h('span.t', { id: 'js-longest' }, plural(js.longest, 'day'))),
-    h('div.set-row', h('span.set-label', 'Days journaled'), h('span.t', { id: 'js-total' }, String(journalDays(st).length)))));
+    h('div.set-row', h('span.set-label', 'Longest streak this year'), h('span.t', { id: 'js-longest' }, plural(js.longest, 'day'))),
+    h('div.set-row', h('span.set-label', 'Days journaled this year'), h('span.t', { id: 'js-total' }, String(js.year)))));
   nodes.push(h('p.set-desc', 'Reminders for sleep and journaling live in Settings › Journal & sleep.'));
   return h('div.journal-stats', ...nodes);
 }

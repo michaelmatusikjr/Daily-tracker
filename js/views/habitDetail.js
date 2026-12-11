@@ -3,7 +3,7 @@ import { h, iconBtn, confirmDialog, onSwipe } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { streaks, completionRate, totalCompletions, scheduleLabel, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
+import { streaks, completionRate, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime } from '../dates.js';
 import { habitIcon } from '../habitIcon.js';
 import { setArchived, deleteHabit, toggleHabitDay } from '../actions.js';
@@ -51,19 +51,19 @@ export function renderHabitDetail(id) {
   const unit = s.unit === 'week' ? 'weeks' : 'days';
   if (none) {
     const sum = (n) => { let t = 0; for (let i = 0; i < n; i++) t += habitVal(st, hb, addDays(today, -i)); return t; };
-    const all = Object.values(st.logs[hb.id] || {}).reduce((a, b) => a + b, 0);
+    const yr = Object.entries(st.logs[hb.id] || {}).filter(([k, n]) => k >= yearStart(today) && k <= today && n > 0);
     root.append(h('section.stat-grid',
       statCard('📅', String(sum(7)), 'Last 7 days'),
       statCard('🗓️', String(sum(30)), 'Last 30 days'),
-      statCard('➕', String(all), 'Total logged'),
-      statCard('📈', String(Object.keys(st.logs[hb.id] || {}).length), 'Days logged')));
+      statCard('➕', String(yr.reduce((a, [, n]) => a + n, 0)), 'Logged this year'),
+      statCard('📈', String(yr.length), 'Days this year')));
     root.append(noGoalHistory(hb));
   } else root.append(h('section.stat-grid',
     statCard('🔥', String(s.current), `Current streak (${unit})`),
-    statCard('🏆', String(s.best), `Best streak (${unit})`),
+    statCard('🏆', String(s.best), `Best this year (${unit})`),
     statCard('📅', pct(completionRate(st, hb, 30, today)), isWeekly(hb) ? weeksLabel(weeklyRate(st, hb, 30, today), 'Last 30 days') : 'Last 30 days'),
-    statCard('📈', pct(completionRate(st, hb, null, today)), isWeekly(hb) ? weeksLabel(weeklyRate(st, hb, null, today), 'All time') : 'All time'),
-    statCard('✅', String(totalCompletions(st, hb)), 'Total completions')));
+    statCard('📈', pct(completionRate(st, hb, daysThisYear(today), today)), isWeekly(hb) ? weeksLabel(weeklyRate(st, hb, daysThisYear(today), today), 'This year') : 'This year'),
+    statCard('✅', String(totalCompletions(st, hb, yearStart(today))), 'Done this year')));
 
   root.append(heatmap(hb));
 

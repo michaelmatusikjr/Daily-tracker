@@ -2,7 +2,7 @@
 // Use these while working on recurrence, streaks, dates or workout records; run the browser suites at the end.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { occursOn, isTaskDone, streaks, completionRate, dayProgress, habitDone, habitStart, weekCount } from '../../js/logic.js';
+import { occursOn, isTaskDone, streaks, completionRate, dayProgress, habitDone, habitStart, weekCount, totalCompletions, noGoalStats, daysThisYear } from '../../js/logic.js';
 import { addDays, diffDays, daysInMonth, startOfWeek, fmtSpan, fmtDuration, toKey, timeToMin } from '../../js/dates.js';
 
 const task = (o = {}) => ({ id: 't', title: 'T', date: '2026-11-02', time: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], ...o });
@@ -131,4 +131,18 @@ test('dayProgress: tasks and due daily habits; weekly and no-goal habits left ou
   assert.equal(p.habits.done, 1);
   assert.equal(p.total, 3);
   assert.equal(p.done, 2);
+});
+test('habits: best streak, totals and rates are for this year', () => {
+  const h = habit();
+  const logs = { h: {} };
+  for (const k of ['2025-12-01', '2025-12-02', '2025-12-03', '2025-12-04', '2025-12-05', '2025-12-30', '2025-12-31', '2026-01-01', '2026-01-05']) logs.h[k] = 1;
+  const s = state({ habits: [h], logs });
+  assert.equal(streaks(s, h, '2026-01-05').best, 3); // the Dec 30 run reaches into this year; the 5-day run in early December doesn't count
+  assert.equal(streaks(s, h, '2026-01-05').current, 1);
+  assert.equal(totalCompletions(s, h, '2026-01-01'), 2);
+  assert.equal(daysThisYear('2026-01-05'), 5);
+  assert.equal(completionRate(s, h, daysThisYear('2026-01-05'), '2026-01-05'), 2 / 5);
+  const n = habit({ id: 'n', goal: { type: 'none' } });
+  const ns = state({ habits: [n], logs: { n: { '2025-12-20': 3, '2025-12-21': 1, '2025-12-31': 2, '2026-01-01': 2 } } });
+  assert.deepEqual(noGoalStats(ns, n, '2026-01-01'), { days: 1, total: 2, current: 2, best: 2 });
 });
