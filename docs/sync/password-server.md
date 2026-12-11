@@ -34,8 +34,8 @@ Nothing existing is changed or removed; every existing account becomes `kdf = 1`
 | `POST /api/google/passphrase` | 409 `PASSPHRASE_RETIRED` for every `kdf 2` account and every account with a password. |
 | `POST /api/google/link` | `wrappedGp` ignored when the account has a password. |
 | `DELETE /api/google` | unchanged (fresh session or password; 409 only for a password-less account). |
-| `GET /api/account` | adds `pwSalt`, `kdf`, `kdfDueAt`, `hasData`, `recovery`, `pwDueAt`. |
-| `GET /api/sync/pull`, `POST /api/sync/push`, `/api/files/*` | pull adds `username`. 403 `SECURITY_UPDATE_REQUIRED` for a `kdf 1` account past `kdf_due_at`, 403 `PASSWORD_REQUIRED` for a password-less one past `pw_due_at` (sync pauses; the client keeps everything and retries after the update). |
+| `GET /api/account` | adds `pwSalt`, `kdf`, `hasData`, `recovery` (`kdfDueAt`/`pwDueAt` removed in 2.4.5). |
+| `GET /api/sync/pull`, `POST /api/sync/push`, `/api/files/*` | pull adds `username`. (The 403 pause for an unswitched account was removed in 2.4.5.) |
 | `GET /api/invites/friends[/:id]` | adds `kdf` per friend (Friends list: "Security update: done / not yet"). |
 | `/api/link/*` | start, poll, reveal (N, no auth: `linkSecret`); pending, offer, approve, deny (O, auth). See above. On a `kdf 1` account the reset after an approval is the switch with the link proof. |
 | `GET /api/health` | adds `accountApi: 2`. |
