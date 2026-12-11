@@ -1,8 +1,5 @@
-// The Household tab on Today (households stage 4a; BACKLOG #149 › Design chosen: C; SYNC.md › Stage 4a as built).
-// One combined schedule: the household's items (family tasks and habits; #169: no personal items, no "Choose people") of the
-// selected day, in time order (then anytime). Rows stay clean: the actions are swipes (js/rowSwipe.js) and the press-and-hold
-// menu (js/itemMenu.js). Owners see every household item; members the ones assigned to them (and open ones).
-// All user text goes in as text nodes (h() children). Dates are local date keys.
+// The Household tab on Today (docs/sync/households-stage4.md): the household's items of the selected day in one schedule.
+// Owners see every household item; members the ones assigned to them (and open ones). User text goes in as text nodes.
 import { h, sectionHead, openSheet, toast, tabs } from './ui.js';
 import { icon } from './icons.js';
 import { getState, getExternal } from './store.js';
@@ -23,18 +20,15 @@ import { openFamilyDetails, openWatchKindsSheet } from './familyDetails.js';
 export { openWatchKindsSheet };
 
 const TAB_KEY = 'dailyTracker:todayTab';
-/** The tab last used on this device ('mine' | 'household'). */
 export function lastTab() { try { return localStorage.getItem(TAB_KEY) === 'household' ? 'household' : 'mine'; } catch { return 'mine'; } }
 function rememberTab(t) { try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } }
 
-/** Does Today offer the Household tab? (signed in, in a household, and this is the own profile, not another person's) */
 export const tabAvailable = () => !getExternal() && !!F.model();
-/** Which tab Today shows now. */
 export const currentTab = () => (tabAvailable() && lastTab() === 'household' ? 'household' : 'mine');
 
 // ---------- rows ----------
 const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target) || null;
-/** done / pending / pastdue (a timed item whose time has passed today) / notdone (an earlier day) */
+/** done / pending / pastdue (time passed today) / notdone (an earlier day) */
 function statusOf(done, time, k) {
   if (done) return 'done';
   if (k < todayKey()) return 'notdone';
@@ -43,13 +37,11 @@ function statusOf(done, time, k) {
 }
 export const STATUS_TEXT = { done: 'Done', pending: 'Not yet', pastdue: 'Past due', notdone: 'Not done', missed: 'Missed' };
 
-/** The refs of items: `item/<id>` (items space) or `fam/<hid>/item/<id>` (an Only item). */
 const refOf = (r) => (r.family.loc === 'items' ? `item/${r.id}` : `fam/${F.model().hid}/item/${r.id}`);
-/** Hiding items was removed in 2.0.0 (#171): clear the old stored list (a cheap check), so anything hidden shows again. */
+/** Hiding items was removed in 2.0.0: clear the old stored list, so anything hidden shows again. */
 function clearOldHidden() {
   try { if (HH.tabPrefs().hidden) HH.setTabPref('hidden', null); } catch { /* ignore */ }
 }
-/** The rows of day k: [{ ref, kind: 'family', id, k, title, time, status, done, people[], personName, family, can }] (household items only). */
 export function dayRows(k) {
   const m = F.model();
   if (!m) return { rows: [], missed: [] };
@@ -68,7 +60,6 @@ export function dayRows(k) {
 }
 
 // ---------- ticking ----------
-/** Check a household row off (or back on) for the viewer. */
 export async function setRowDone(r, value) {
   if (!r.can) return false;
   await F.setCount(r.family, value ? r.family.target : 0);
@@ -80,7 +71,6 @@ const editRow = (r) => editEntry(r.family);
 const isOwner = () => F.model()?.role === 'owner';
 
 // ---------- Nudge (stage 4b; js/watch.js) ----------
-/** The link a nudge opens for the nudged person `aid` (#156): their own item, an owner's view of someone else's, a family item. */
 function nudgeLink(r, aid) {
   return r && nudgeEntitled(r).has(aid) ? W.familyItemLink(r.id, r.k) : null;
 }
@@ -90,10 +80,9 @@ function nudgeEntitled(r) {
   const out = new Set([...m.owners]);
   const e = r.family;
   for (const a of e.who) out.add(a);
-  for (const a of m.people.keys()) if (F.helps(e, a)) out.add(a); // 2.1: the helpers (`also`) may see it too
+  for (const a of m.people.keys()) if (F.helps(e, a)) out.add(a); // the helpers (`also`) may see it too
   return out;
 }
-/** Who a nudge about this row should pre-tick (#162): the assignees who haven't done it yet (never yourself). */
 function nudgeDefaults(r) {
   const m = F.model();
   const e = r.family;
@@ -101,7 +90,6 @@ function nudgeDefaults(r) {
   if (e.mode === 'rotate') return e.turn && e.turn !== m.me ? [e.turn] : []; // Take turns: only whose turn it is
   return e.who.filter((a) => a !== m.me && !e.doneBy.includes(a));
 }
-/** "Nudge…": a list of every household person but you (assignees who haven't done it are ticked); sends one nudge each (#162). */
 export function openNudgePicker(r) {
   const m = F.model();
   if (!m) return null;
@@ -129,7 +117,6 @@ export function openNudgePicker(r) {
   sync();
   return sheet;
 }
-/** One toast for a batch of nudges: who got one, who didn't and why. */
 function nudgeSummary(res) {
   const ok = res.filter((x) => x.status === 'sent').map((x) => x.name);
   const quiet = res.filter((x) => x.status === 'quiet').map((x) => x.name);
@@ -140,7 +127,6 @@ function nudgeSummary(res) {
   for (const f of failed) parts.push(String(f.message).replace(/[.]+$/, ''));
   return parts.join('. ') + '.';
 }
-/** "Check off for <person>…" (owners, an "Everyone does it" item): who of the item's people haven't done it, and who has (un-check). */
 export function openCheckForPicker(r) {
   const m = F.model();
   const e = r.family;
@@ -157,28 +143,21 @@ export function openCheckForPicker(r) {
   return sheet;
 }
 
-/** "View details" (#169): the same opener a "completed" / past-due notification uses (openHhLink). */
 async function viewDetails(r) {
   const own = await openHhLink(W.familyItemLink(r.id, r.k));
   if (own) ctx.openDeepLink(own);
 }
 
-/** The press-and-hold menu of a row. */
 function rowMenu(r) {
   const items = [];
   if (r.can) items.push({ label: r.done ? 'Mark not done' : 'Check off', icon: r.done ? 'undo' : 'check', run: () => setRowDone(r, !r.done) });
   items.push({ label: 'View details', icon: 'eye', run: () => viewDetails(r) });
-  const thx = thankMenuItem(r.family); // done by someone else: "Send a thank you"
+  const thx = thankMenuItem(r.family);
   if (thx) items.push(thx);
   if (isOwner() && r.family.mode === 'everyone' && r.family.who.some((a) => a !== F.model().me) && r.k <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: () => openCheckForPicker(r) });
   if (isOwner()) items.push({ label: 'Edit', icon: 'edit', run: () => editRow(r) });
   return { title: r.title, items };
 }
-/**
- * The swipe actions of a row ([inner, outer]; a full swipe runs the outer one, js/rowSwipe.js; #171.11).
- * Swipe left: inner Check off / Not done, outer Nudge… (owners; not on done rows; opens the picker, never sends). Swipe right:
- * inner Edit (owners), outer View details. Members: left = Check off only, right = View details only.
- */
 function rowActions(r, side) {
   const out = [];
   if (side === 'left') {
@@ -192,8 +171,7 @@ function rowActions(r, side) {
 }
 
 // ---------- view ----------
-// #172.11: a row looks and feels like a Mine row: the coloured type bar on the left, the "by"/time rail for timed items, title + meta
-// line, the round check button on the right, and the same swipe gesture (js/rowSwipe.js makeSwipeable). The swipe actions stay Household's.
+// A row looks and feels like a Mine row (js/rowSwipe.js makeSwipeable); the swipe actions stay Household's.
 const STATUS_CHIP = { pastdue: 'Past due', notdone: 'Not done' };
 function whoStack(people, size = 18) {
   return h('span.hh-who', { 'aria-hidden': 'true' }, people.slice(0, 3).map((p) => personAvatar(p, size)));
@@ -218,7 +196,6 @@ function rowEl(r, { timed = false } = {}) {
   const label = r.done ? `Mark “${r.title}” as not done` : `Complete “${r.title}”`;
   const check = h(`button.habit-check.check${r.done ? '.done' : ''}`, { type: 'button', style: { '--c': habit ? r.family.item.color : 'var(--accent)' }, 'aria-pressed': String(r.done), disabled: !r.can, 'aria-label': label, onclick: () => setRowDone(r, !r.done) }, icon('check', { size: 22 }));
   const li = h(`li.task.family-row.has-bar.hh-row${timed ? '.timed' : ''}${r.done ? '.done' : ''}.${r.status}`, { dataset: { id: r.id, kind: r.kind, status: r.status, ref: r.ref, title: r.title } },
-    // #172 item 9: Family items (Anyone, Take turns) get the Family bar, as on Mine; Everyone separately / Only look like ordinary items.
     F.isFamily(r.family) ? h('span.type-bar.bar-family', h('span', 'Family')) : h(`span.type-bar.${habit ? 'bar-habit' : 'bar-task'}`, h('span', habit ? 'Habit' : 'Task')),
     timed ? (habit ? h('span.task-time', h('small', 'by'), h('span', fmtTime(r.time, fmt))) : h('span.task-time', h('span', fmtTime(r.time, fmt)))) : null,
     main, check);
@@ -228,7 +205,6 @@ function rowEl(r, { timed = false } = {}) {
   return li;
 }
 
-/** The Household tab's content for day k. */
 export function householdView(k) {
   const m = F.model();
   clearOldHidden();
@@ -249,9 +225,8 @@ export function householdView(k) {
 // ---------- notification links (#156, #157; the forms are described in js/watch.js) ----------
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /**
- * A household notification's link (#open/hh/… or #open/hhf/…): opens the item's details card. Another person's item opens
- * that person's day first (owners; the same as "Open <person>'s day"). → the plain own-item link when the item is the
- * signed-in person's own (the caller opens it like a reminder), else null.
+ * A household notification's link (#open/hh/… or #open/hhf/…). → the plain own-item link when the item is the signed-in
+ * person's own (the caller opens it like a reminder), else null.
  */
 export async function openHhLink(hash) {
   let parts;
@@ -296,7 +271,6 @@ export async function openHhLink(hash) {
   return null;
 }
 
-/** The `Mine | Household` switch (only while the account is in a household). */
 export function tabSwitch() {
   if (!tabAvailable()) return null;
   const cur = currentTab();
