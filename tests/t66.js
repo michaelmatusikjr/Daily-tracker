@@ -27,7 +27,7 @@ await (async () => {
     assert(sl.on === false && sl.askTime === '06:00' && sl.sleepReminder.on === false && sl.journalReminder.on === false, 'A2 defaults: off, 6:00 AM, both reminders off: ' + JSON.stringify(sl));
     await go(p, '#journal');
     assert(await p.locator('#nav a[href="#stats"]').count() === 1 && await p.locator('[role=tablist]').count() === 0, 'A3 Journal has no sub-tabs; sleep and journaling stats live in the Stats tab');
-    await go(p, '#stats'); await p.click('#st-tab-journal'); await p.waitForTimeout(500);
+    await go(p, '#stats'); await p.locator('#st-journal').scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
     assert(await p.locator('#sleep-off').count() === 1 && (await p.textContent('#journal-card')).includes('Current streak'), 'A4 Stats: sleep is off (with a way to the settings), journaling stats are there');
     await ctx.close();
   }
@@ -133,7 +133,7 @@ await (async () => {
     for (let i = 0; i < 4; i++) journal[daysAgo(i)] = { note: 'Entry ' + i };
     journal[daysAgo(6)] = { note: 'Old' }; journal[daysAgo(7)] = { note: 'Old 2' }; journal[daysAgo(8)] = { note: 'Old 3' }; journal[daysAgo(9)] = { note: 'Old 4' }; journal[daysAgo(10)] = { note: 'Old 5' };
     const { ctx, p } = await openReal(browser, seed({ sleep, journal }, on({ askTime: '23:59' })));
-    await go(p, '#stats'); await p.click('#st-tab-journal'); await p.waitForTimeout(500);
+    await go(p, '#stats'); await p.locator('#st-journal').scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
     assert(await p.locator('.js-bar').count() === 14, 'D1 14 bars for the last 14 days');
     const heights = await p.$$eval('.js-bar', (b) => b.map((x) => x.style.height));
     assert(heights[13] === '0%' && heights[12] === '80%' && heights.filter((x) => x === '0%').length >= 7, 'D2 a bar per rating; a gap (not recorded) is empty: ' + heights.join(','));
@@ -174,13 +174,12 @@ await (async () => {
 } catch (e) { console.log('FAIL: t66 crashed: ' + (e.stack || e)); process.exitCode = 1; } }
 // ================= from t80.js =================
 { try {
-// v1.30.0: #103 the Stats tab: bottom tab, section switcher + swipe, Overview tile rules, insight carousel,
-// Habits rates + 12-week grids, Journal sleep/insight/streaks, old entry points gone. Phone size.
+// The Stats tab (2.5.4 "Pulse"): period chips, three numbers vs the period before, insight card,
+// habit rates for the period, Journal sleep/insight/streaks, old entry points gone. Phone size.
 const { chromium, assert, habit, base, open, stored, go, swipe, finish } = require('./h118.js');
 const wo = (id, date, exerciseId, weight) => ({ id, date, exerciseId, lines: [{ weight, sets: 3, reps: 5 }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date) });
 const d = (k) => `2026-11-${String(k).padStart(2, '0')}`; // today is 2026-11-18 (Wed)
 const range = (a, b, v) => Object.fromEntries(Array.from({ length: b - a + 1 }, (_, i) => [d(a + i), v]));
-const sel = async (p) => (await p.locator('[role=tablist][aria-label="Stats section"] [role=tab][aria-selected=true]').textContent()).trim();
 
 // Habits (window 4–18 Nov): Floss daily 10 of 14 days; Water count-3: 5 full days + 3 partial (no credit) = 5 of 14; Run 2×/week: 1 of 2 counted weeks (the current week isn't counted); Mood has no goal (left out).
 const habits = [
@@ -204,51 +203,43 @@ const full = () => base({ habits, logs, exercises, workouts, journal, sleep, set
 await (async () => {
   const browser = await chromium.launch();
 
-  // ===== A. the tab, the switcher, Overview tiles =====
+  // ===== A. (2.5.4 "Pulse") the tab, the period chips, the three numbers =====
   {
     const { ctx, p } = await open(browser, { data: full() });
     const nav = await p.$$eval('#nav .nav-item', (a) => a.filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent.trim()));
     assert(nav.join(',') === 'Today,Workouts,Stats,Journal', 'A1 Stats sits between Workouts and Journal: ' + nav.join(','));
     await p.click('#nav a[href="#stats"]'); await p.waitForTimeout(500);
     assert((await p.textContent('h1.page-title')) === 'Stats' && (await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats', 'A2 the tab opens Stats');
-    const segs = await p.$$eval('[role=tablist][aria-label="Stats section"] [role=tab]', (t) => t.map((x) => x.textContent.trim()));
-    assert(segs.join(',') === 'Overview,Habits,Workouts,Journal' && (await sel(p)) === 'Overview', 'A3 segmented switcher, Overview first: ' + segs.join(','));
-    const tiles = await p.$$eval('#overview-tiles .stat-tile', (t) => t.map((x) => x.dataset.section + '=' + x.querySelector('.stat-value').textContent));
-    assert(tiles.join(' ') === 'habits=53% workouts=3 journal=4/19', 'A4 tiles: habits 16 of 30 (no-goal left out, weekly once a week, count only when complete), 3 workout days, 4 of the 19 days since the first entry: ' + tiles.join(' '));
-    await p.click('#tile-workouts'); await p.waitForTimeout(400);
-    assert((await sel(p)) === 'Workouts' && await p.locator('#progress-card').count() === 1, 'A5 a tile opens its section');
-    await p.click('#st-tab-overview'); await p.waitForTimeout(300); await p.click('#tile-journal'); await p.waitForTimeout(300);
-    assert((await sel(p)) === 'Journal', 'A6 the Journal tile opens Journal');
-    await ctx.close();
-  }
-  {
-    // journal tile hidden with no entry in the last 30 days; empty profile still renders
-    const { ctx, p } = await open(browser, { data: base({ habits, logs, journal: { '2026-09-01': { note: 'old' } } }) });
-    await go(p, '#stats');
-    const tiles = await p.$$eval('#overview-tiles .stat-tile', (t) => t.map((x) => x.dataset.section));
-    assert(tiles.join() === 'habits,workouts', 'A7 no journal entry in the last 30 days: the Journal tile is hidden: ' + tiles.join());
+    const chips = await p.$$eval('.st-periods button', (t) => t.map((x) => x.textContent.trim() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')));
+    assert(chips.join(',') === 'This week*,This month,This year,Last 14 days,Last 30 days', 'A3 period chips, This week first: ' + chips.join(','));
+    assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0, 'A4 one page, no section switcher');
+    const order = await p.$$eval('#stats-body > section[id]', (t) => t.map((x) => x.id));
+    assert(order.join() === 'insights,pulse-kpis,pulse-habits,pulse-tasks,st-workouts,st-journal', 'A5 insights, numbers, habits, tasks, workouts, journal: ' + order.join());
+    const kpi = (id) => p.evaluate((i) => { const t = document.getElementById(i); return t.querySelector('.stat-value').textContent + '|' + (t.querySelector('.chg')?.className.replace('chg ', '') || '') + '|' + (t.querySelector('.chg')?.textContent || ''); }, id);
+    // This week (Mon 16 to Wed 18) vs Mon 9 to Wed 11: Floss 0 of 2 days (today not done) vs 3 of 3.
+    assert((await kpi('kpi-habits')) === '0%|dn|▼ 43%' && (await kpi('kpi-workouts')) === '1|flat|=', 'A6 this week vs the same days of last week: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
+    await p.click('#st-per-month'); await p.waitForTimeout(300);
+    assert((await kpi('kpi-habits')) === '53%||' && (await kpi('kpi-workouts')) === '3|up|▲ 2', 'A7 This month: habits 16 of 30, no habit history in October to compare; 3 workout days vs 1: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
     await ctx.close();
     const e = await open(browser, { data: base() });
     await go(e.p, '#stats');
-    const v = await e.p.$$eval('#overview-tiles .stat-tile .stat-value', (t) => t.map((x) => x.textContent));
-    assert(v.join() === '—,0', 'A8 an empty profile: habits "—", 0 workout days, no journal tile: ' + v.join());
+    const v = await e.p.$$eval('#pulse-kpis .stat-value', (t) => t.map((x) => x.textContent));
+    assert(v.join() === '—,0,0' && /No habit stats yet/.test(await e.p.textContent('.view-stats')), 'A8 an empty profile: habits "—", 0 tasks, 0 workout days: ' + v.join());
     await e.ctx.close();
   }
 
-  // ===== B. swipe between sections; the carousel keeps its own swipe =====
+  // ===== B. the insight card: one at a time, swipe, arrows or the next button; no auto-advance =====
   {
     const { ctx, p } = await open(browser, { data: full() });
     await go(p, '#stats');
-    await swipe(p, '.view-stats', -160);
-    assert((await sel(p)) === 'Habits', 'B1 swipe left: Overview to Habits');
     const n = await p.locator('#insights .insight').count();
     const first = await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id');
     assert(n >= 3 && await p.locator('#insights .insight[data-pos=now]').count() === 1, 'B2 insight carousel shows one insight at a time (' + n + ' insights, first ' + first + ')');
     await swipe(p, '#insights', -160);
     const second = await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id');
-    assert((await sel(p)) === 'Habits' && second !== first, 'B3 swiping the carousel moves the insight, not the section (' + first + ' to ' + second + ')');
+    assert(second !== first, 'B3 swiping the carousel moves the insight (' + first + ' to ' + second + ')');
     await swipe(p, '#insights', 160);
-    assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) === first && (await sel(p)) === 'Habits', 'B4 swipe right goes back');
+    assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) === first, 'B4 swipe right goes back');
     assert(await p.locator('#insights .insight-dot').count() === 0 && (await p.getAttribute('#insights', 'aria-roledescription')) === 'carousel' && await p.locator('#insights [aria-live=polite]').count() === 0, 'B5 no dots; carousel role; no live announcements');
     assert(await p.locator('#insights .insight').evaluateAll((a) => a.every((x) => x.querySelector('svg.ill') && x.querySelector('svg.ill').children.length >= 2)), 'B5b every insight has its own illustration');
     const ids = await p.locator('#insights .insight').evaluateAll((a) => a.map((x) => x.dataset.id));
@@ -256,39 +247,34 @@ await (async () => {
     assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) === ids[(ids.indexOf(first) + 1) % ids.length], 'B5c arrow keys move');
     await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
     await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(100);
-    // auto-advance (every ~5 s), looping
     const t0 = await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id');
     await p.waitForTimeout(5600);
-    const t1 = await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id');
-    assert(t1 === ids[(ids.indexOf(t0) + 1) % ids.length] && (await sel(p)) === 'Habits', 'B5d auto-advances after ~5 s (' + t0 + ' to ' + t1 + ')');
+    assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) === t0, 'B5d no auto-advance on the Stats page');
+    await p.click('#insights .insight-next'); await p.waitForTimeout(150);
+    assert((await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id')) === ids[(ids.indexOf(t0) + 1) % ids.length], 'B5e the next button moves to the next insight');
     const txt = await p.textContent('#insights');
     assert(/Mondays|Tuesdays|Wednesdays|Thursdays|Fridays|Saturdays|Sundays|Floss/.test(txt), 'B6 insight text is plain words: ' + txt.replace(/\s+/g, ' ').slice(0, 120));
-    await swipe(p, '.rate-list', -160);
-    assert((await sel(p)) === 'Workouts', 'B7 swipe left outside the carousel: Habits to Workouts');
-    await swipe(p, '.view-stats', 160); await swipe(p, '.view-stats', 160);
-    assert((await sel(p)) === 'Overview', 'B8 swipe right twice returns to Overview');
-    await swipe(p, '.view-stats', 160);
-    assert((await sel(p)) === 'Overview', 'B9 no swipe past the first section');
     await ctx.close();
   }
 
-  // ===== C. Habits: rates, no-goal, 12-week grids =====
+  // ===== C. Habits card: rates for the period, no-goal totals, the line, rows open the habit =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(300);
-    const rows = await p.$$eval('.rate-list:not(.nogoal-stats) .rate-row', (r) => r.map((x) => x.querySelector('.habit-name').textContent + '=' + x.querySelector('.rate-val').textContent));
-    assert(rows.join() === 'Floss=71%,Water=36%,Run=50%', 'C1 per-habit 30-day rates (no-goal left out): ' + rows.join());
-    assert((await p.textContent('#nogoal-stats')).includes('Mood') && (await p.textContent('#nogoal-stats')).includes('15 this year'), 'C2 no-goal habits show totals and runs');
-    const grids = await p.$$eval('#habit-grids .hg-row', (r) => r.map((x) => x.dataset.habit + ':' + x.querySelectorAll('.hg-week').length + 'x' + x.querySelectorAll('.hg-week:first-child .hg-cell').length + ':' + x.querySelectorAll('.hg-done').length));
-    assert(grids.join() === 'f:12x7:10,w:12x7:5,r:12x7:4', 'C3 a 12-week grid per goal habit (done cells counted): ' + grids.join());
-    assert((await p.textContent('#habit-grids')).includes('Best streak'), 'C4 grid rows show the best streak');
+    await go(p, '#stats'); await p.click('#st-per-month'); await p.waitForTimeout(300);
+    const rows = await p.$$eval('#pulse-habits .rate-row', (r) => r.map((x) => x.querySelector('.habit-name').textContent + '=' + x.querySelector('.rate-val').textContent));
+    assert(rows.join() === 'Floss=71%,Water=36%,Run=50%,Mood=15 logged', 'C1 per-habit rates this month; no-goal shows its total: ' + rows.join());
+    assert((await p.textContent('.rate-row[data-habit="n"]')).includes('15 days, no goal'), 'C2 no-goal habit shows days logged and no rate');
+    const pts = await p.getAttribute('#pulse-habits .spark-line', 'points');
+    assert(pts && pts.split(' ').length === 14, 'C3 a line of the daily habit share up to yesterday (Nov 4 to 17): ' + pts);
+    await p.click('.rate-row[data-habit="f"]'); await p.waitForTimeout(300);
+    assert((await p.evaluate(() => location.hash)) === '#habit/f', 'C4 a row opens that habit');
     await ctx.close();
   }
 
   // ===== E. Journal: sleep bars, Sleep vs your day, streaks =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    await go(p, '#stats'); await p.click('#st-tab-journal'); await p.waitForTimeout(400);
+    await go(p, '#stats'); await p.locator('#st-journal').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
     assert(await p.locator('button.js-bar').count() === 14, 'E1 14 sleep bars (buttons)');
     await p.click(`.js-bar[data-date="${d(6)}"]`); await p.waitForTimeout(200);
     assert(/Nov 6.*rated 5 of 5.*slept 7h 30m.*1 wake-up/.test(await p.textContent('#sleep-detail')), 'E2 tap a bar for that night: ' + await p.textContent('#sleep-detail'));

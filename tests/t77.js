@@ -96,7 +96,7 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     // B13 the Progress table scrolls sideways when there are many columns
     const workouts = [lift('w1', '2026-11-01', [{ weight: 185, sets: 3, reps: 8 }])];
     const { ctx, p } = await open(browser, { data: v13({ settings: settings13({ workoutRecords: { strength: ['1rm', '3x3', '3x5', '5x5', '3x8', '3x10'], distances: ALL7, times: [] } }), workouts }) });
-    await go(p, '#stats'); await p.click('#st-tab-workouts');
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded();
     await p.waitForTimeout(500);
     const w = await p.evaluate(() => { const s = document.querySelector('.pt-scroll'); const t = document.querySelector('.progress-table'); return s && t ? { scroll: s.scrollWidth > s.clientWidth, th: t.querySelectorAll('thead th').length, page: document.documentElement.scrollWidth <= window.innerWidth } : null; });
     assert(w && w.th === 7 && w.scroll && w.page, 'B13 six tracked bests: the table scrolls sideways inside its card, the page does not: ' + JSON.stringify(w));

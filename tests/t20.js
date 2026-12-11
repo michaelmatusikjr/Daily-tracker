@@ -144,7 +144,7 @@ const openMissed = async () => { /* 1.21.0: "Missed and completed" is always ope
         return JSON.stringify(['2026-11-18', '2026-11-12', '2026-11-15'].map((k) => L.dayProgress(st, k)).concat(st.habits.map((h) => [L.streaks(st, h), L.completionRate(st, h, 30), L.completionRate(st, h)])));
       });
       await go(q, '#calendar'); out.cal = await q.$$eval('.cal-day', (e) => e.map((x) => x.getAttribute('aria-label') + '|' + x.className + '|' + x.getAttribute('style')).join('\n'));
-      await go(q, '#stats'); await q.click('#st-tab-habits'); await q.waitForTimeout(250); out.stats = await q.textContent('.view');
+      await go(q, '#stats'); await q.locator('#pulse-habits').scrollIntoViewIfNeeded(); await q.waitForTimeout(250); out.stats = await q.textContent('.view');
       await go(q, '#habit/h1'); out.detail = await q.textContent('.stat-grid');
       await c.close();
       return out;

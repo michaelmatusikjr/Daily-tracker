@@ -1,70 +1,6 @@
-// Stats tab › Habits: the insight carousel, each habit's completion rate (30 days + all time) and the 12-week grids.
-import { h, s, emptyState, onSwipe } from '../ui.js';
+// Stats › the insight card (#113): one insight at a time with its illustration; swipe or use the arrow keys for the next.
+import { h, s, onSwipe, iconBtn } from '../ui.js';
 import { ctx } from '../ctx.js';
-import { activeHabits as allHabits, isNoGoal, streaks, completionRate, isWeekly, weeklyRate, noGoalStats, daysThisYear } from '../logic.js';
-import { habitInsights, habitGrid } from '../statsLogic.js';
-import { todayKey, fmtDateShort } from '../dates.js';
-import { habitIcon, habitTitle } from '../habitIcon.js';
-import { habitsManagePanel } from './habits.js';
-
-/** A stats row that opens the habit's detail page when tapped (2.1.0, #172 item 13). */
-const rateRow = (hb, dataset, ...kids) => h('li.rate-row.rate-open', { style: { '--c': hb.color }, dataset, tabindex: '0', role: 'link', 'aria-label': `${hb.name}: open details`,
-  onclick: () => ctx.go('habit/' + hb.id), onkeydown: (e) => { if (e.key === 'Enter') ctx.go('habit/' + hb.id); } }, ...kids);
-
-const pctStr = (x) => (x === null || Number.isNaN(x) ? '—' : Math.round(x * 100) + '%');
-
-export function habitStatsPanel(st) {
-  const root = statsBody(st);
-  root.append(habitsManagePanel()); // 2.1.0: adding, ordering, archiving live here now (no Habits tab)
-  return root;
-}
-
-function statsBody(st) {
-  const today = todayKey();
-  const habits = allHabits(st).filter((hb) => !isNoGoal(hb)); // no-goal habits have no streak or rate
-  const noGoal = allHabits(st).filter((hb) => isNoGoal(hb));
-  const root = h('div.habit-stats');
-  if (!habits.length && !noGoal.length) {
-    root.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Check a habit off for a few days to see your streaks and completion rates here.')));
-    return root;
-  }
-  if (!habits.length) { root.append(noGoalCard(st, noGoal, today)); return root; }
-  root.append(insightCarousel(habitInsights(st, today)));
-
-  const list = h('ul.rate-list');
-  for (const hb of habits) {
-    const r30 = completionRate(st, hb, 30, today);
-    const all = completionRate(st, hb, daysThisYear(today), today);
-    // Weekly habits: weeks hit / weeks counted (current week only once met).
-    const wk = isWeekly(hb) ? { r: weeklyRate(st, hb, 30, today), a: weeklyRate(st, hb, daysThisYear(today), today) } : null;
-    const sub = wk ? `${wk.r.hit} of ${wk.r.counted} week${wk.r.counted === 1 ? '' : 's'} · this year ${wk.a.hit} of ${wk.a.counted}` : `This year ${pctStr(all)}`;
-    list.append(rateRow(hb, {},
-      h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)),
-      h('div.rate-main',
-        h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', pctStr(r30))),
-        h('div.rate-bar', { role: 'img', 'aria-label': `${hb.name}: ${pctStr(r30)} over the last 30 days, ${pctStr(all)} this year` },
-          h('span', { style: { width: `${Math.round((r30 || 0) * 100)}%` } })),
-        h('span.muted.small', sub))));
-  }
-  root.append(h('section.card', h('div.section-head', h('h2.section-title', 'Habits · last 30 days')), list));
-  if (noGoal.length) root.append(noGoalCard(st, noGoal, today));
-  root.append(gridCard(st, habits, today));
-  return root;
-}
-
-/** No-goal habits (#47, #90): days logged and total this year, runs of logged days; no completion rate. */
-function noGoalCard(st, habits, today) {
-  const list = h('ul.rate-list.nogoal-stats', { id: 'nogoal-stats' });
-  for (const hb of habits) {
-    const n = noGoalStats(st, hb, today);
-    list.append(rateRow(hb, { habit: hb.id },
-      h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)),
-      h('div.rate-main',
-        h('div.rate-top', h('span.habit-name', hb.name), h('span.rate-val', `${n.total} this year`)),
-        h('span.muted.small', `${n.days} day${n.days === 1 ? '' : 's'} logged · run ${n.current} · longest run ${n.best}`))));
-  }
-  return h('section.card', h('div.section-head', h('h2.section-title', 'No-goal habits')), list);
-}
 
 // ---------- The insight carousel (#113) ----------
 const ROTATE_MS = 5000;
@@ -91,8 +27,8 @@ const illustration = (id) => {
   return svg;
 };
 
-/** One insight at a time, auto-advancing every ~5 s; paused while hidden, off-screen, hovered or focused. */
-export function insightCarousel(items) {
+/** One insight at a time; with auto, advancing every ~5 s, paused while hidden, off-screen, hovered or focused. */
+export function insightCarousel(items, { auto = true } = {}) {
   if (!items.length) return h('section.card.insights-empty', { id: 'insights' }, h('p.muted.small', 'Insights appear here once you have a few days of habit history.'));
   const n = items.length;
   let i = Math.min(Math.max(0, ctx.ui.insightIdx || 0), n - 1);
@@ -114,7 +50,7 @@ export function insightCarousel(items) {
   slides.forEach((sl, k) => { sl.dataset.pos = k === i ? 'now' : 'after'; sl.setAttribute('aria-hidden', String(k !== i)); });
 
   let timer = null, onScreen = typeof IntersectionObserver === 'undefined', hover = false, focus = false, io = null;
-  const running = () => n > 1 && onScreen && !document.hidden && !hover && !focus;
+  const running = () => auto && n > 1 && onScreen && !document.hidden && !hover && !focus;
   function sync() { clearTimeout(timer); timer = running() ? setTimeout(tick, ROTATE_MS) : null; }
   function tick() { if (!wrap.isConnected) return cleanup(); show(i + 1, 1); sync(); }
   const manual = (dir) => { if (n > 1) { show(i + dir, dir); sync(); } };
@@ -132,20 +68,7 @@ export function insightCarousel(items) {
   wrap.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') { e.preventDefault(); manual(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); manual(-1); }
   });
+  if (!auto && n > 1) wrap.append(iconBtn('chevronRight', 'Next insight', () => manual(1), 'insight-next'));
   sync();
   return wrap;
-}
-
-/** 12 weeks × 7 days per goal habit (done / missed / not scheduled) with its best streak this year. */
-function gridCard(st, habits, today) {
-  const list = h('ul.grid-list', { id: 'habit-grids' });
-  for (const hb of habits) {
-    const weeks = habitGrid(st, hb, today);
-    const sk = streaks(st, hb, today);
-    list.append(h('li.hg-row', { style: { '--c': hb.color }, dataset: { habit: hb.id } },
-      h('div.rate-top', h('span.habit-name', hb.name), h('span.muted.small', `Best streak this year ${sk.best} ${sk.unit}${sk.best === 1 ? '' : 's'}`)),
-      h('div.hg-grid', { role: 'img', 'aria-label': `${hb.name}: the last 12 weeks, ${weeks.flat().filter((d) => d.state === 'done').length} days done` },
-        weeks.map((wk) => h('div.hg-week', wk.map((d) => h(`i.hg-cell.hg-${d.state}`, { title: `${fmtDateShort(d.k)}${d.state === 'done' ? ': done' : ''}` })))))));
-  }
-  return h('section.card', h('div.section-head', h('h2.section-title', 'Last 12 weeks')), list);
 }

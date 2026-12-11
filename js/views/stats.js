@@ -1,67 +1,92 @@
-// Stats tab (#103): Overview · Habits · Workouts · Journal, swipe to change section.
-import { h, tabs, onSwipe, emptyState } from '../ui.js';
+// Stats tab, "Pulse" (2.5.4): one scrolling page. The period chips change every number; arrows compare with the period before.
+import { h, s, emptyState } from '../ui.js';
+import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { todayKey } from '../dates.js';
-import { habitStatsPanel } from './habitStats.js';
+import { insightCarousel } from './habitStats.js';
 import { workoutStatsPanel } from './workouts.js';
 import { journalStatsPanel } from './journalStats.js';
-import { habitOverview, workoutDaysIn, journalOverview, goalHabits } from '../statsLogic.js';
+import { habitInsights } from '../statsLogic.js';
+import { PERIODS, periodRange, pulse } from '../pulseLogic.js';
+import { habitIcon } from '../habitIcon.js';
 
-export const STATS_SECTIONS = [
-  { value: 'overview', label: 'Overview' }, { value: 'habits', label: 'Habits' }, { value: 'workouts', label: 'Workouts' }, { value: 'journal', label: 'Journal' },
-];
-const ids = STATS_SECTIONS.map((x) => x.value);
+const pct = (x) => (x === null ? '—' : Math.round(x * 100) + '%');
 
-export function setStatsSection(v, dir = null) {
-  if (!ids.includes(v)) return;
-  const from = ids.indexOf(ctx.ui.statsSection);
-  ctx.slide = dir || (ids.indexOf(v) > from ? 'r' : 'l');
-  ctx.ui.statsSection = v;
-  ctx.rerender();
+/** ▲ / ▼ with the change, or nothing when there's nothing to compare with. `pts`: percentage points. */
+function change(now, before, vs, pts = false) {
+  if (now === null || before === null || before === undefined || (!now && !before)) return null;
+  const d = pts ? Math.round((now - before) * 100) : now - before;
+  if (!d) return h('span.chg.flat', { title: `Same as ${vs}` }, '=');
+  const up = d > 0;
+  return h(`span.chg.${up ? 'up' : 'dn'}`, { title: `${up ? 'Up' : 'Down'} ${Math.abs(d)}${pts ? ' points' : ''} on ${vs}` }, `${up ? '▲' : '▼'} ${Math.abs(d)}${pts ? '%' : ''}`);
 }
 
-function tile(section, value, label, sub) {
-  return h('button.stat-card.stat-tile', { type: 'button', id: `tile-${section}`, dataset: { section }, onclick: () => setStatsSection(section),
-    'aria-label': `${label}: ${value}. ${sub}. Open ${section}` },
-  h('span.stat-value', value), h('span.stat-label', label), h('span.stat-sub', sub));
+const kpi = (id, value, label, chg) => h('div.stat-card.kpi', { id }, h('span.stat-value', value), h('span.stat-label', label), chg);
+
+/** A small line of the habit share over the period. */
+function spark(pts) {
+  if (pts.length < 2) return null;
+  const xy = pts.map((v, i) => `${((i / (pts.length - 1)) * 100).toFixed(1)},${(40 - v * 34).toFixed(1)}`).join(' ');
+  const svg = s('svg', { class: 'spark', viewBox: '0 0 100 44', preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
+  svg.append(s('polyline', { points: `0,44 ${xy} 100,44`, class: 'spark-fill' }), s('polyline', { points: xy, class: 'spark-line', 'vector-effect': 'non-scaling-stroke' }));
+  return svg;
 }
 
-/** Overview tiles: habits (30-day completion), workout days, journal days (hidden with no entries in the last 30 days). */
-function overviewPanel(st, today) {
-  const ho = habitOverview(st, 30, today);
-  const tiles = [];
-  tiles.push(tile('habits', ho.pct === null ? '—' : Math.round(ho.pct * 100) + '%', 'Habits', goalHabits(st).length ? 'Completion, last 30 days' : 'No habits with a goal yet'));
-  const wd = workoutDaysIn(st, 30, today);
-  tiles.push(tile('workouts', String(wd), 'Workouts', wd === 1 ? 'Workout day, last 30 days' : 'Workout days, last 30 days'));
-  const jo = journalOverview(st, today);
-  if (jo) tiles.push(tile('journal', `${jo.n}/${jo.of}`, 'Journal', 'Days journaled'));
-  return h('div.stats-overview',
-    h(`section.stat-grid.tiles-${tiles.length}`, { id: 'overview-tiles', 'aria-label': 'Overview' }, tiles),
-    h('p.hint-line', 'Tap a tile to open it. Habits count scheduled days with a goal (a weekly habit counts once a week, a count habit only when complete). Swipe to change section.'));
+const openHabit = (hb) => ({ tabindex: '0', role: 'link', 'aria-label': `${hb.name}: open details`, onclick: () => ctx.go('habit/' + hb.id), onkeydown: (e) => { if (e.key === 'Enter') ctx.go('habit/' + hb.id); } });
+const periodName = (r) => PERIODS.find((p) => p.value === r.id).label;
+
+function habitsCard(P, r) {
+  const list = h('ul.rate-list');
+  for (const x of P.habits.rows) {
+    list.append(h('li.rate-row.rate-open', { style: { '--c': x.hb.color }, dataset: { habit: x.hb.id }, ...openHabit(x.hb) },
+      h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(x.hb)),
+      h('div.rate-main',
+        h('div.rate-top', h('span.habit-name', x.hb.name), h('span.rate-val', pct(x.rate)), change(x.rate, x.prev, r.vs, true)),
+        h('div.rate-bar', { 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((x.rate || 0) * 100)}%` } })))));
+  }
+  for (const x of P.noGoal) {
+    list.append(h('li.rate-row.rate-open', { style: { '--c': x.hb.color }, dataset: { habit: x.hb.id }, ...openHabit(x.hb) },
+      h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(x.hb)),
+      h('div.rate-main', h('div.rate-top', h('span.habit-name', x.hb.name), h('span.rate-val', `${x.n} logged`)),
+        h('span.muted.small', `${x.days} day${x.days === 1 ? '' : 's'}, no goal`))));
+  }
+  return h('section.card', { id: 'pulse-habits' }, h('div.section-head', h('h2.section-title', 'Habits'), h('span.muted.small', periodName(r))),
+    spark(P.habits.series), list.childNodes.length ? list : h('p.muted.small', 'No habits yet.'));
+}
+
+function tasksCard(P, r) {
+  const t = P.tasks;
+  const row = (label, value) => h('div.set-row', h('span.set-label', label), h('span.t', value));
+  return h('section.card', { id: 'pulse-tasks' }, h('div.section-head', h('h2.section-title', 'Tasks'), h('span.muted.small', periodName(r))),
+    t.due ? [row('Done on the day', `${t.done} of ${t.due} (${pct(t.rate)})`), row('Missed', String(t.missed))] : h('p.muted.small', 'No tasks in this period.'));
 }
 
 export function renderStats() {
   const st = getState();
   const today = todayKey();
-  if (!ids.includes(ctx.ui.statsSection)) ctx.ui.statsSection = 'overview';
-  const sec = ctx.ui.statsSection;
+  const r = periodRange(ctx.ui.statsPeriod, st, today);
+  ctx.ui.statsPeriod = r.id;
   const root = h('div.view.view-stats');
-  root.append(appHeader({
-    title: 'Stats',
-    below: [tabs(STATS_SECTIONS, sec, (v) => setStatsSection(v), { label: 'Stats section', idPrefix: 'st-tab' })],
-  }));
-  const body = h('div.tab-panel', { id: 'st-tab-panel', role: 'tabpanel', 'aria-labelledby': `st-tab-${sec}` });
+  const chips = h('div.st-periods.no-swipe', { role: 'group', 'aria-label': 'Period' }, PERIODS.map((p) => h('button.chip-btn', {
+    type: 'button', id: `st-per-${p.value}`, 'aria-pressed': String(p.value === r.id),
+    onclick: () => { if (p.value !== r.id) { ctx.ui.statsPeriod = p.value; ctx.rerender(); } },
+  }, p.label)));
+  root.append(appHeader({ title: 'Stats', below: [chips] }));
+  const body = h('div.stats-pulse', { id: 'stats-body' });
   root.append(body);
-  if (sec === 'overview') body.append(overviewPanel(st, today));
-  else if (sec === 'habits') body.append(habitStatsPanel(st));
-  else if (sec === 'workouts') body.append(...workoutStatsPanel(st));
-  else body.append(journalStatsPanel());
-  const i = ids.indexOf(sec);
-  onSwipe(root, {
-    left: () => { if (i < ids.length - 1) setStatsSection(ids[i + 1], 'r'); },
-    right: () => { if (i > 0) setStatsSection(ids[i - 1], 'l'); },
-  });
+  const P = pulse(st, r, today);
+  if (P.habits.rows.length) body.append(insightCarousel(habitInsights(st, today), { auto: false }));
+  else if (!st.habits.length) body.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Add a habit and check it off for a few days to see how it’s going here.')));
+  body.append(h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': `Compared with ${r.vs}` },
+    kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true)),
+    kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
+    kpi('kpi-workouts', String(P.workouts.days), 'Workout days', change(P.workouts.days, P.workouts.prev, r.vs))));
+  body.append(habitsCard(P, r), tasksCard(P, r));
+  body.append(h('section', { id: 'st-workouts' }, h('div.section-head', h('h2.section-title', 'Workouts')), ...workoutStatsPanel(st)));
+  body.append(h('section', { id: 'st-journal' }, h('div.section-head', h('h2.section-title', 'Journal & sleep')), journalStatsPanel()));
+  body.append(h('button.btn.secondary.block', { type: 'button', id: 'st-manage-habits', onclick: () => ctx.go('settings/habits') }, icon('settings', { size: 16 }), 'Add, order or archive habits'));
+  if (ctx.ui.statsFocus) { const id = ctx.ui.statsFocus; ctx.ui.statsFocus = null; requestAnimationFrame(() => document.getElementById('st-' + id)?.scrollIntoView({ block: 'start' })); }
   return root;
 }

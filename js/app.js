@@ -70,7 +70,7 @@ function parseRoute() {
   const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   const arg = rest.join('/');
   if (name === 'calendar') return { name: 'today', arg: null, legacyCalendar: true };
-  if (name === 'habits') return { name: 'stats', arg: null, legacyHabits: true };
+  if (name === 'habits') return { name: 'settings', arg: 'habits', legacyHabits: true };
   return { name: TITLES[name] ? name : 'today', arg: arg ? decodeURIComponent(arg) : null };
 }
 
@@ -138,7 +138,7 @@ function openDeepLink(hash = location.hash) {
     toast(`Switched to ${profile.name}`, { force: true });
   }
   if (kind === 'journal') {
-    if (id === 'sr') ctx.ui.statsSection = 'journal';
+    if (id === 'sr') ctx.ui.statsFocus = 'journal';
     try { history.replaceState(null, '', id === 'sr' ? '#stats' : '#journal'); } catch { }
     render();
     if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
@@ -201,7 +201,7 @@ function findByIdentity(id, sel) {
 function render() {
   if (location.hash.startsWith('#open/')) { openDeepLink(); return; }
   let { name, arg, legacyCalendar, legacyHabits } = parseRoute();
-  if (legacyHabits) { ctx.ui.statsSection = 'habits'; try { history.replaceState(null, '', '#stats'); } catch { } }
+  if (legacyHabits) { try { history.replaceState(null, '', '#settings/habits'); } catch { } }
   if (legacyCalendar) { ctx.ui.calOpen = true; ctx.ui.calMonth = monthStart(ctx.ui.date); try { history.replaceState(null, '', '#today'); } catch { } }
   if (name === 'today' && arg && /^\d{4}-\d{2}-\d{2}$/.test(arg)) {
     ctx.ui.date = arg;
@@ -376,7 +376,7 @@ function init() {
     if (sNow !== lastSettingsSig) { applyTheme(st.settings); lastSettingsSig = sNow; }
     if (info.profileSwitched) {
       closeAllSheets();
-      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsSection: 'overview', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
+      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsPeriod: 'week', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
     render();

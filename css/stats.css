@@ -1,0 +1,18 @@
+/* Stats "Pulse" page (2.5.4): period chips, numbers with ▲/▼, the habit sparkline, the insight card's next button. */
+.st-periods { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 var(--s2); }
+.st-periods::-webkit-scrollbar { display: none; }
+.st-periods .chip-btn { flex: none; min-height: 34px; padding: 0 12px; margin: 0; white-space: nowrap; }
+.st-periods .chip-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.kpi .stat-value { font-size: 22px; }
+.chg { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chg.up { color: var(--success); }
+.chg.dn { color: var(--danger); }
+.chg.flat { color: var(--text-3); }
+.rate-top .chg { margin-left: 6px; min-width: 38px; text-align: right; }
+.spark { display: block; width: 100%; height: 44px; margin: 2px 0 var(--s3); }
+.spark-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.spark-fill { fill: var(--accent); opacity: .12; stroke: none; }
+.stats-pulse > section { margin-bottom: var(--s4); }
+.insights { position: relative; }
+.insight-next { position: absolute; right: 4px; bottom: 4px; width: 36px; height: 36px; color: var(--text-3); }
+#st-manage-habits { margin: var(--s2) 0 var(--s6); }

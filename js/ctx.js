@@ -6,10 +6,10 @@ export const ctx = {
     date: todayKey(),
     calMonth: monthStart(todayKey()),
     calOpen: false,       // Today's pull-down month calendar
-    statsSection: 'overview', // Stats tab: 'overview' | 'habits' | 'workouts' | 'journal'
+    statsPeriod: 'week', // Stats tab: one of PERIODS in pulseLogic.js
     statsMore: false,     // Stats › Workouts: "More stats" open
     statsEx: null,        // Stats › Workouts: exercise on the progress chart
-    insightIdx: 0,        // Stats › Habits: insight carousel position
+    insightIdx: 0,        // Stats: insight card position
     detailMonth: null,
     habitsReorder: false,
     showArchived: false,

@@ -159,7 +159,7 @@ await (async () => {
   {
     const data = base({ version: 15, exercises: ex, workouts: [...lifts, ...run, ...push], settings: { ...base().settings, workoutRecords: { strength: ['1rm', '3x5', '5x5'], distances: [1.609344, 16.09344], times: [] } } });
     const { ctx, p } = await open(browser, { data });
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
     assert((await p.textContent('#progress-card .progress-head')).includes('PRs') && !/Progress\b/.test(await p.textContent('#progress-card .progress-head')), 'C1 the card is called PRs');
     assert((await tabsOf(p, 'Record type')).join() === 'Barbell,Bodyweight,Cardio', 'C2 PRs tabs: one per category with data (Barbell, Bodyweight, Cardio): ' + (await tabsOf(p, 'Record type')).join());
     assert(await p.locator('#progress-card .pt-sort, #progress-card .segmented[aria-label="Sort exercises"]').count() === 0, 'C3 the Recent / A–Z control is gone');
@@ -184,13 +184,13 @@ await (async () => {
     await p.mouse.up(); await p.waitForTimeout(500);
     rows = await p.$$eval('#progress-card tbody tr', (t) => t.map((x) => x.dataset.id));
     assert(rows.join() === 'dl,sq,bp', 'C8 dragging the grip reorders: ' + rows.join());
-    await p.reload(); await p.waitForTimeout(700); await p.click('#st-tab-workouts').catch(() => {}); await p.waitForTimeout(400);
+    await p.reload(); await p.waitForTimeout(700); await p.locator('#st-workouts').scrollIntoViewIfNeeded().catch(() => {}); await p.waitForTimeout(400);
     rows = await p.$$eval('#progress-card tbody tr', (t) => t.map((x) => x.dataset.id));
     assert(rows.join() === 'dl,sq,bp', 'C9 the order survives a reload: ' + rows.join());
     assert(await p.locator('.drag-handle').first().evaluate((e) => getComputedStyle(e).touchAction) === 'none', 'C10 the grip has touch-action none (works on iPhone)');
     await p.click('tr[data-id=sq] a'); await p.waitForTimeout(500);
     assert(await p.evaluate(() => location.hash) === '#exercise/sq', 'C11 a row opens its exercise');
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(300);
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
     await p.click('#progress-card [role=tab]:has-text("Cardio")'); await p.waitForTimeout(300);
     heads = await p.$$eval('#progress-card .progress-table thead th', (t) => t.map((x) => x.textContent));
     assert(heads.join() === 'Exercise,1 mi,10 mi', 'C12 cardio: a column per tracked distance: ' + heads.join());
@@ -205,7 +205,7 @@ await (async () => {
   {
     // C16 a category without data has no tab; no workouts → empty state
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: lifts }) });
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
     assert((await tabsOf(p, 'Record type')).join() === 'Barbell', 'C16 only Barbell has data → only that tab: ' + (await tabsOf(p, 'Record type')).join());
     await ctx.close();
   }
@@ -213,7 +213,7 @@ await (async () => {
   {
     const data = base({ version: 15, exercises: ex, workouts: [...lifts, ...run, ...push], settings: { ...base().settings, workoutRecords: { strength: ['1rm', '3x5', '4x6'], distances: [], times: [] } } });
     const { ctx, p } = await open(browser, { data });
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
     const heads = await p.$$eval('.progress-table thead th', (t) => t.map((x) => x.textContent));
     assert(heads.join('|') === 'Exercise|Best 3×5|Best 4×6|1RM', 'D1 table: a Best N×M column per tracked sets × reps, 1RM last (1.31.0): ' + heads.join('|'));
     assert(await p.locator('#wo-chart-card svg.line-chart').count() === 1 && await p.locator('#wo-more').count() === 0 && !/Cardio time/.test(await p.textContent('.view-stats')), 'D2 chart up front, the extras hidden');

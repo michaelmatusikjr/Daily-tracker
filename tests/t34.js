@@ -186,8 +186,8 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     await p.evaluate(() => { location.hash = '#stats'; }); await p.waitForTimeout(400);
     await p.evaluate(async () => { (await import('/js/ctx.js')).ctx.rerender(); }); await p.waitForTimeout(60);
     assert(!/slide-|enter/.test(await cls()), 'D5 re-render on Stats does not animate');
-    await p.click('#st-tab-habits'); await p.waitForTimeout(60);
-    assert(/slide-r/.test(await cls()), 'D6 Stats section switch slides');
+    await p.click('#st-per-month'); await p.waitForTimeout(60);
+    assert(!/slide-|enter/.test(await cls()), 'D6 (2.5.4) switching the Stats period does not slide');
     await p.evaluate(() => { location.hash = '#today'; }); await p.waitForTimeout(400);
     // add animation
     await p.evaluate(async () => { const m = await import('/js/actions.js'); m.saveTask({ title: 'Gamma', date: (await import('/js/dates.js')).todayKey() }); }); await p.waitForTimeout(40);

@@ -18,7 +18,7 @@ const withMenu = (hb, li) => { attachMenu(li, () => habitMenu(hb.id), li.querySe
 /** Times logged over the 7 days ending today. */
 const weekTotal = (st, hb, today) => { let n = 0; for (let i = 0; i < 7; i++) n += habitVal(st, hb, addDays(today, -i)); return n; };
 
-/** Stats › Habits › "Your habits" (#172 item 13: replaces the Habits tab). */
+/** Settings › Habits › "Your habits" (adding, ordering, archiving; 2.5.4). */
 export function habitsManagePanel() {
   const st = getState();
   const today = todayKey();

@@ -123,10 +123,10 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     // logged: today(2), yesterday(1), 2 days ago(3) -> run 3, then a gap, then 10,9,8,7 days ago (4) -> longest 4
     const logs = { hn: { [d(0)]: 2, [d(1)]: 1, [d(2)]: 3, [d(10)]: 1, [d(9)]: 1, [d(8)]: 1, [d(7)]: 1 } };
     const { ctx, p } = await open(browser, { data: base({ habits: [ng], logs }) });
-    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(300);
-    const txt = await p.textContent('#nogoal-stats');
-    assert(txt.includes('Water') && txt.includes('10 this year') && txt.includes('7 days logged') && txt.includes('run 3') && txt.includes('longest run 4'), 'E1 no-goal habit in Stats with days, total and runs: ' + txt);
-    assert(!txt.includes('%') && !(await p.textContent('.habit-stats')).includes('Habit check-ins'), 'E2 no completion percentage');
+    await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+    const txt = await p.textContent('.rate-row[data-habit="hn"]');
+    assert(txt.includes('Water') && txt.includes('6 logged') && txt.includes('3 days'), 'E1 (2.5.4) no-goal habit in Stats › Habits with this week’s total and days: ' + txt);
+    assert(!txt.includes('%'), 'E2 no completion percentage');
     const r = await p.evaluate(async () => { const L = await import('./js/logic.js'); const S = await import('./js/store.js'); const st = S.getState(); const hb = st.habits[0];
       const k = (n) => { const dt = new Date(); dt.setDate(dt.getDate() - n); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`; };
       st.logs.hn = { [k(1)]: 1, [k(2)]: 1 }; const y = L.noGoalStats(st, hb); st.logs.hn = { [k(3)]: 1 }; const old = L.noGoalStats(st, hb); st.logs.hn = {}; return { y, old, none: L.noGoalStats(st, hb) }; });
@@ -134,8 +134,8 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     await ctx.close();
     // with goal habits too: both sections
     const { ctx: c2, p: p2 } = await open(browser, { data: base({ habits: [ng, habit('hg', 'Read', { order: 2 })], logs: {} }) });
-    await go(p2, '#stats'); await p2.click('#st-tab-habits'); await p2.waitForTimeout(300);
-    assert(await p2.locator('#nogoal-stats').count() === 1 && (await p2.textContent('.habit-stats')).includes('Habits · last 30 days'), 'E4 both sections show when there are goal and no-goal habits');
+    await go(p2, '#stats'); await p2.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p2.waitForTimeout(300);
+    assert(await p2.locator('#pulse-habits .rate-row').count() === 2 && await p2.locator('.rate-row[data-habit="hg"] .rate-val').count() === 1, 'E4 goal and no-goal habits both show');
     await c2.close();
   }
 

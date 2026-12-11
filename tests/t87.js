@@ -96,7 +96,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     assert(await p.getAttribute('.sheet .cat-pick[data-cat=bodyweight]', 'aria-pressed') === 'true', 'B13 "Plank" starts on Bodyweight (a guess that can be changed)');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     // Stats › PRs tabs follow the categories
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(400);
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
     const tabs2 = (await tabsOf(p, 'Record type')).join();
     assert(tabs2 === 'Barbell,Machine / cable,Cardio,Bodyweight'.split(',').sort((a, b) => ['Barbell', 'Dumbbell', 'Kettlebell', 'Bodyweight', 'Machine / cable', 'Cardio'].indexOf(a) - ['Barbell', 'Dumbbell', 'Kettlebell', 'Bodyweight', 'Machine / cable', 'Cardio'].indexOf(b)).join(), 'B14 PRs tabs: one per category with data, in the implement order: ' + tabs2);
     assert(await p.getAttribute('#progress-card [role=tab][aria-selected=true]', 'id') === 'pr-barbell' || (await p.textContent('#progress-card [role=tab][aria-selected=true]')) === 'Barbell', 'B15 Barbell is the first (default) tab');

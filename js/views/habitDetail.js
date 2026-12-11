@@ -12,8 +12,8 @@ import { openNewPlan } from '../biblePlan.js';
 import { onCounterHold } from '../counterPad.js';
 import { openHabitForm } from '../forms.js';
 
-/** Back from a habit: Stats › Habits (the Habits tab is gone, #172 item 13). */
-const backToStats = () => { ctx.ui.statsSection = 'habits'; ctx.go('stats'); };
+/** Back from a habit: Stats. */
+const backToStats = () => ctx.go('stats');
 const pct = (r) => (r === null ? '—' : Math.round(r * 100) + '%');
 
 export function renderHabitDetail(id) {

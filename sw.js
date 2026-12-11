@@ -1,5 +1,5 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '2.5.3';
+const VERSION = '2.5.4';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -7,6 +7,7 @@ const SHELL = [
   './manifest.webmanifest',
   './css/styles.css',
   './css/calendar.css',
+  './css/stats.css',
   './js/app.js',
   './js/actions.js',
   './js/ctx.js',
@@ -52,6 +53,7 @@ const SHELL = [
   './js/header.js',
   './js/views/stats.js',
   './js/statsLogic.js',
+  './js/pulseLogic.js',
   './js/monthGrid.js',
   './js/rowSwipe.js',
   './js/counterPad.js',

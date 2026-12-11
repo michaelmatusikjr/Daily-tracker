@@ -37,55 +37,6 @@ export function habitCounts(st, hb, from, to, today = todayKey()) {
 
 const ratio = (c) => (c.total ? c.done / c.total : null);
 
-export function habitOverview(st, days = 30, today = todayKey()) {
-  let done = 0, total = 0;
-  for (const hb of goalHabits(st)) {
-    const c = habitCounts(st, hb, addDays(today, -(days - 1)), today, today);
-    done += c.done; total += c.total;
-  }
-  return { done, total, pct: total ? done / total : null };
-}
-
-export function workoutDaysIn(st, days = 30, today = todayKey()) {
-  const from = addDays(today, -(days - 1));
-  return new Set(st.workouts.filter((w) => w.date >= from && w.date <= today).map((w) => w.date)).size;
-}
-
-export const journalDays = (st) => Object.keys(st.journal).filter((k) => st.journal[k]?.note).sort();
-
-/** null (tile hidden) when there is no entry in the last 30 days. */
-export function journalOverview(st, today = todayKey()) {
-  const all = journalDays(st);
-  const from = addDays(today, -29);
-  const n = all.filter((k) => k >= from && k <= today).length;
-  if (!n) return null;
-  const sinceFirst = diffDays(all[0] < from ? from : all[0], today) + 1;
-  return { n, of: Math.min(30, sinceFirst) };
-}
-
-// ---------- 12-week grid ----------
-export function habitGrid(st, hb, today = todayKey(), weeks = 12) {
-  const start = habitStart(st, hb);
-  const thisWeek = habitWeekStart(st, today);
-  const out = [];
-  for (let wi = weeks - 1; wi >= 0; wi--) {
-    const ws = addDays(thisWeek, -7 * wi);
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const k = addDays(ws, i);
-      let state;
-      if (k > today) state = 'future';
-      else if (k < start) state = 'before';
-      else if (habitDone(st, hb, k)) state = 'done';
-      else if (isWeekly(hb) || !isScheduled(hb, k) || k === today) state = 'off';
-      else state = 'miss';
-      days.push({ k, state });
-    }
-    out.push(days);
-  }
-  return out;
-}
-
 // ---------- Insights (the carousel) ----------
 const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 const pct = (x) => Math.round(x * 100) + '%';

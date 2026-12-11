@@ -3,7 +3,7 @@ import { h, segmented, toast, confirmDialog, iconBtn, choose, openSheet } from '
 import { icon } from '../icons.js';
 import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, mutateProfileData, finalTarget } from '../store.js';
 import { ctx } from '../ctx.js';
-import { ACCENTS } from '../theme.js';
+import { ACCENTS, setCustomAccentVars } from '../theme.js';
 import { todayKey } from '../dates.js';
 import { notifySupported, requestPermission, showNotification, reschedule } from '../notify.js';
 import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
@@ -16,7 +16,7 @@ import { strengthSpecs, MAX_SETS, MAX_REPS, linkable, recordPrefs, MAX_TRACKED, 
 import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES, getExternal } from '../store.js';
 import { habitText } from '../habitIcon.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
-import { setCustomAccentVars } from '../theme.js';
+import { habitsManagePanel } from './habits.js';
 import { pushCoversForNotes, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, pushNeeds, autoEnablePush, enablePush, disablePush, afterDataRemoved } from '../push.js';
 import { accountSection, profilesSection, accountSignInPage, accountDevicesPage } from '../account.js';
 import { friendsBlock } from '../friends.js';
@@ -83,11 +83,11 @@ function toggle(checked, label, onChange) {
 }
 
 // ---------- Settings home and its category pages (#51) ----------
-// The home is a list of categories; each opens a page (#settings/<id>) with a back button. "#settings/all" renders every
-// category on one long page (the old layout: older bookmarks and the older test suites use it; it is not linked from the UI).
+// The home lists categories; each opens #settings/<id>. "#settings/all" is every category on one page (old tests; not linked).
 const CATS = [
   { id: 'general', title: 'General', sub: 'Theme, units, install', ic: 'sun' },
   { id: 'today', title: 'Today & tasks', sub: 'Defaults, swipes, categories', ic: 'check' },
+  { id: 'habits', title: 'Habits', sub: 'Add, order, archive', ic: 'habits' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
   { id: 'workouts', title: 'Workouts', sub: 'Units, linked habit', ic: 'dumbbell' },
   { id: 'journal', title: 'Journal & sleep', sub: 'Sleep tracking, reminders', ic: 'book' },
@@ -121,8 +121,8 @@ export function renderSettings(arg = null) {
   if (extName && (!sub || EXT_CATS.includes(sub))) { root.append(...externalSettings(sub, extName)); return root; }
   if (!sub) { root.append(settingsHome()); return root; }
   if (sub === 'household') { root.append(...householdPage(hhArg ? decodeURIComponent(hhArg) : null)); return root; }
-  // Another person's profile is open: the settings shown would be theirs, and only tasks, habits and logs can be edited there.
-  if (externalOpen() && sub !== 'account' && !sub.startsWith('account/')) {
+  // Another person's profile is open: their settings are theirs; only tasks, habits and logs can be edited.
+  if (externalOpen() && sub !== 'account' && sub !== 'habits' && !sub.startsWith('account/')) {
     root.append(h('section.card.set-card.ext-note', { role: 'status' }, h('p.set-label', 'Settings belong to each person'), h('p.set-desc', 'You’re looking at another person’s day, so its settings can’t be changed here. Go back to your own (the button at the top) to change yours.')));
     return root;
   }
@@ -130,7 +130,7 @@ export function renderSettings(arg = null) {
     ...secAccount(true), ...secGeneral(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
   ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(true), importFile })]
     : sub === 'account/signin' ? [accountSignInPage()] : sub === 'account/devices' ? [accountDevicesPage()]
-    : { general: secGeneral, today: secToday, reminders: secReminders, workouts: secWorkouts, journal: secJournal, account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
+    : { general: secGeneral, today: secToday, reminders: secReminders, workouts: secWorkouts, journal: secJournal, habits: () => [habitsManagePanel()], account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
   root.append(...nodes.filter(Boolean));
   return root;
 }
@@ -500,8 +500,7 @@ function secAdvanced() {
 
 /** "Remind me even when the app is closed" (only when a push server is configured) + Advanced. */
 function pushRows() {
-  // #171.6: no switch. Closed-app reminders turn themselves on when this device can (installed app, or a browser with push, signed
-  // in, permission granted); what's left for the person is one "Allow notifications" tap, re-allowing, or adding the app to the Home Screen.
+  // #171.6: no switch. Closed-app reminders turn on when this device can; the person may still need to allow notifications or install.
   const rows = [];
   if (!pushConfigured()) return rows;
   autoEnablePush(); // no-op unless everything is in place; never asks for permission by itself

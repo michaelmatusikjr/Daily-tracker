@@ -7,6 +7,13 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.5.4', date: '2026-12-11',
+    items: [
+      { kind: 'change', title: 'Stats on one page', text: 'Stats is now one page you scroll: this week’s habits, tasks done and workout days at the top, each with an arrow showing how it compares with the same days last week. Tap This month, This year, Last 14 days or Last 30 days to change every number at once.' },
+      { kind: 'look', title: 'Your habits at a glance', text: 'Under the numbers, a small line shows how your habits went day by day, and each habit shows its rate for the period. Tap a habit to open it. Workouts and Journal & sleep follow further down.' },
+      { kind: 'change', title: 'Habits list moved to Settings', text: 'Adding, ordering and archiving habits is now in Settings › Habits. The button at the bottom of Stats takes you there.' },
+    ],
+    fixes: [] },
   { version: '2.5.3', date: '2026-12-11',
     items: [
       { kind: 'look', title: 'A calmer calendar', text: 'Pull down the week strip for a cleaner month: big dates, and a line under each day that fills with how much of it you got done. Small workout and journal icons show in your theme color, and the old Mood key is gone.' },
@@ -52,15 +59,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Thank-you cards show once', text: 'A thank-you card appears the first time you open the app after someone did your task. If you close it without answering, it doesn’t come back. Long-press the task and choose Send a thank you anytime.' },
     ],
     fixes: ['A check-off now starts syncing right away instead of after a short pause.'] },
-  { version: '2.4.0', date: '2026-12-10',
-    items: [
-      { kind: 'look', title: 'A new Reminders page', text: 'Settings › Reminders starts with the notifications switch. My Reminders lists your habits, repeating tasks and upcoming one-time tasks, each with its time and an on/off switch. Below it, tap a household member or a household task or habit to choose Off, Done, Late or Both right there.' },
-      { kind: 'change', title: 'Owners follow household items', text: 'Every owner follows a new household task or habit by default (uncheck anyone in Followed by). Members get its notifications only when it’s assigned to them. Owners don’t follow members’ own tasks and habits unless they choose to.' },
-      { kind: 'change', title: 'Simpler task form', text: 'Duration is gone, Start time is now Time, and the reminder choice appears once a time is set. New tasks no longer get a 6 AM reminder.' },
-      { kind: 'feature', title: 'Noon check-in', text: 'If you haven’t opened the app by noon and still have tasks for today, a notification tells you how many. Tap it to open Today.' },
-      { kind: 'change', title: 'Another person’s Settings', text: 'While you’re looking at someone’s account, Settings shows their own Settings as they see it (view-only), and the banner says “<name>’s account”.' },
-    ],
-    fixes: ['Habits done a few times a week, and Everyone household items, can now send a late notification.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -171,25 +171,25 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     const { ctx, p } = await open(browser);
     await go(p, '#habits');
     assert(await p.locator('.page-head .icon-btn[aria-label="New habit"]').count() === 0, 'D1 no "+" at the top of Habits');
-    assert(await p.locator('#habit-new').count() === 1, 'D2 (2.1.0) #habits opens Stats › Habits, which has a New habit button');
+    assert(await p.locator('#habit-new').count() === 1 && (await p.evaluate(() => location.hash)) === '#settings/habits', 'D2 (2.5.4) #habits opens Settings › Habits, which has a New habit button');
     assert(await p.locator('#habits-manage [role=tablist]').count() === 0, 'D3 the habit list has no sub-tabs of its own');
     assert(await p.locator('.habit-card').count() === 2, 'D4 Active habits lists habits');
-    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(350);
-    assert(/Floss/.test(await p.textContent('.rate-list')), 'D5 Stats › Habits shows habit stats');
-    assert(!/Daily completion|Best day of the week|This week|Your progress/.test(await p.textContent('.view-stats')), 'D6 general stats are gone');
+    await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
+    assert(/Floss/.test(await p.textContent('#pulse-habits .rate-list')), 'D5 Stats shows habit stats');
+    assert(await p.locator('[role=tab]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-journal').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and journal');
+    assert(await p.locator('#st-per-week[aria-pressed="true"]').count() === 1, 'D7 This week by default');
+    await p.click('#st-per-month'); await p.waitForTimeout(300);
+    assert(await p.locator('#st-per-month[aria-pressed="true"]').count() === 1 && /This month/.test(await p.textContent('#pulse-habits')), 'D8 the period chips switch every number');
     await go(p, '#calendar'); await go(p, '#stats');
-    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Habits', 'D7 section remembered while navigating');
-    await p.focus('[role=tab][aria-selected=true]'); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(350);
-    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Overview' && await p.evaluate(() => document.activeElement.getAttribute('role')) === 'tab', 'D8 arrow keys switch sections and keep focus');
-    await p.keyboard.press('End'); await p.waitForTimeout(350);
-    assert(await p.locator('[role=tab][aria-selected=true]').textContent() === 'Journal', 'D9 End key selects the last section');
-    assert(await p.locator('[role=tab][tabindex="0"]').count() === 1 && await p.locator('[role=tabpanel]').count() === 1, 'D10 roving tabindex + tabpanel');
+    assert(await p.locator('#st-per-month[aria-pressed="true"]').count() === 1, 'D9 the period is remembered while navigating');
+    await p.click('#st-manage-habits'); await p.waitForTimeout(300);
+    assert((await p.evaluate(() => location.hash)) === '#settings/habits' && await p.locator('#habit-new').count() === 1, 'D10 Manage habits opens Settings › Habits');
     await ctx.close();
   }
   {
     const { ctx, p } = await open(browser, base());
-    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(300);
-    assert(/No habit stats yet/.test(await p.textContent('.view-stats')), 'D11 Stats › Habits empty state');
+    await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+    assert(/No habit stats yet/.test(await p.textContent('.view-stats')), 'D11 Stats empty state with no habits');
     await ctx.close();
   }
 
@@ -204,7 +204,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     await p.click('#choose-log'); await p.waitForTimeout(400);
     assert((await p.textContent('.sheet-title')) === 'Log workout', 'E5 + then Log opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(350);
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
     assert(await p.locator('.view-stats .strength-link, .view-stats .link-btn').count() === 0 && !/All workouts/.test(await p.textContent('.view-stats')), 'E7 no links back to the old Stats page');
     // an exercise page's own "Log" button is untouched
     await go(p, '#exercise/sq');
@@ -213,7 +213,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
   }
   {
     const { ctx, p } = await open(browser, base());
-    await go(p, '#stats'); await p.click('#st-tab-workouts'); await p.waitForTimeout(300);
+    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
     assert(/No workout stats yet/.test(await p.textContent('.view-stats')), 'E10 Stats › Workouts empty state');
     await ctx.close();
   }
