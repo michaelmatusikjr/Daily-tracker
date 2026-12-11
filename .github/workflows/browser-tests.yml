@@ -1,0 +1,41 @@
+# Runs the full browser suite (tests/run-all.sh) on GitHub's runners, for branches that wait to go to main.
+# Results show as the check run's annotations: one notice with the totals, one error per failed suite.
+name: Browser tests
+on:
+  push:
+    branches-ignore: [main, gh-pages]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Server dev dependencies
+        run: cd server && npm ci
+      - name: Full browser suite
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          KEEP_OUT: ${{ runner.temp }}/out
+        run: |
+          mkdir -p "$KEEP_OUT"
+          set +e
+          tests/run-all.sh > "$RUNNER_TEMP/run.txt" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/run.txt"
+          failed=$(grep '^FAIL ' "$RUNNER_TEMP/run.txt" | awk '{print $2}' | tr '\n' ' ')
+          echo "::notice title=Browser suite::$(tail -1 "$RUNNER_TEMP/run.txt") Failed: ${failed:-none}"
+          for s in $failed; do
+            msg=$( { grep '^FAIL' "$KEEP_OUT/$s.out" | head -8; tail -6 "$KEEP_OUT/$s.out"; } | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=FAIL $s::$msg"
+          done
+          exit $rc
