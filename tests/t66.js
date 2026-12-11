@@ -278,7 +278,7 @@ await (async () => {
     await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(300);
     const rows = await p.$$eval('.rate-list:not(.nogoal-stats) .rate-row', (r) => r.map((x) => x.querySelector('.habit-name').textContent + '=' + x.querySelector('.rate-val').textContent));
     assert(rows.join() === 'Floss=71%,Water=36%,Run=50%', 'C1 per-habit 30-day rates (no-goal left out): ' + rows.join());
-    assert((await p.textContent('#nogoal-stats')).includes('Mood') && (await p.textContent('#nogoal-stats')).includes('15 total'), 'C2 no-goal habits show totals and runs');
+    assert((await p.textContent('#nogoal-stats')).includes('Mood') && (await p.textContent('#nogoal-stats')).includes('15 this year'), 'C2 no-goal habits show totals and runs');
     const grids = await p.$$eval('#habit-grids .hg-row', (r) => r.map((x) => x.dataset.habit + ':' + x.querySelectorAll('.hg-week').length + 'x' + x.querySelectorAll('.hg-week:first-child .hg-cell').length + ':' + x.querySelectorAll('.hg-done').length));
     assert(grids.join() === 'f:12x7:10,w:12x7:5,r:12x7:4', 'C3 a 12-week grid per goal habit (done cells counted): ' + grids.join());
     assert((await p.textContent('#habit-grids')).includes('Best streak'), 'C4 grid rows show the best streak');
