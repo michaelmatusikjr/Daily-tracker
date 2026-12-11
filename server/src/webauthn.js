@@ -1,13 +1,11 @@
-// Minimal WebAuthn verification for passkeys (no libraries): a small CBOR decoder, COSE → JWK
-// for ES256 and RS256, DER → raw ECDSA signatures, and registration / assertion checks.
-// Attestation is "none": attStmt is ignored (we trust the credential the user's browser made).
+// Minimal WebAuthn verification for passkeys (no libraries). Attestation is "none": attStmt is ignored (we trust the
+// credential the user's browser made).
 import { b64urlEncode, b64urlDecode, utf8, concat } from './b64.js';
 
 export class WebAuthnError extends Error {}
 const fail = (m) => { throw new WebAuthnError(m); };
 
 // ---------- CBOR (RFC 8949), definite lengths only ----------
-/** Decode one CBOR item at `pos`. Returns { value, end }. Maps become Map objects. */
 export function cborDecode(bytes, pos = 0, depth = 0) {
   if (depth > 16) fail('CBOR too deep');
   if (pos >= bytes.length) fail('CBOR truncated');
@@ -59,7 +57,7 @@ export function cborDecode(bytes, pos = 0, depth = 0) {
 
 // ---------- COSE keys ----------
 const isBytes = (v, n) => v instanceof Uint8Array && (n === undefined || v.length === n);
-/** COSE_Key map → { alg, jwk }. Only ES256 (EC2 P-256) and RS256 (RSA ≥ 2048 bits). */
+/** Only ES256 (EC2 P-256) and RS256 (RSA ≥ 2048 bits). */
 export function coseToJwk(m) {
   if (!(m instanceof Map)) fail('Bad public key');
   const kty = m.get(1), alg = m.get(3);
@@ -83,7 +81,7 @@ function importJwk(alg, jwk) {
   fail('Unsupported key algorithm');
 }
 
-/** ASN.1 DER ECDSA signature (SEQUENCE { INTEGER r, INTEGER s }) → raw r‖s (64 bytes for P-256). */
+/** ASN.1 DER ECDSA signature → raw r‖s (64 bytes for P-256). */
 export function derToRaw(der, size = 32) {
   const bad = () => fail('Bad signature');
   if (!(der instanceof Uint8Array) || der.length < 8 || der[0] !== 0x30) bad();
@@ -106,7 +104,6 @@ export function derToRaw(der, size = 32) {
 
 // ---------- authenticatorData ----------
 const FLAG_UP = 0x01, FLAG_UV = 0x04, FLAG_AT = 0x40;
-/** Parse authenticatorData. With AT set, also the attested credential (id + COSE key). */
 export function parseAuthData(ad) {
   if (!(ad instanceof Uint8Array) || ad.length < 37) fail('Bad authenticator data');
   const out = { rpIdHash: ad.subarray(0, 32), flags: ad[32], signCount: ((ad[33] << 24) >>> 0) + (ad[34] << 16) + (ad[35] << 8) + ad[36] };
@@ -128,7 +125,7 @@ const dec = (s, what, max) => {
   try { return b64urlDecode(s); } catch { fail(`Bad ${what}`); }
 };
 
-/** Check clientDataJSON: type, challenge (b64url string), origin (exact), not cross-origin. */
+/** type, challenge, origin (exact), not cross-origin */
 function checkClientData(bytes, type, challenge, origin) {
   let cd;
   try { cd = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { fail('Bad client data'); }
@@ -144,11 +141,7 @@ async function checkAuthData(a, rpId, { attested }) {
   if (attested && !(a.flags & FLAG_AT)) fail('No credential in the response');
 }
 
-/**
- * Verify a registration (navigator.credentials.create) response.
- * cred = { id, rawId?, type, response: { clientDataJSON, attestationObject } } (b64url fields).
- * Returns { id, alg, jwk, signCount }.
- */
+/** Verify a registration response. → { id, alg, jwk, signCount }. */
 export async function verifyRegistration(cred, { challenge, origin, rpId }) {
   if (!cred || typeof cred !== 'object' || !cred.response || typeof cred.response !== 'object') fail('Bad credential');
   if (cred.type !== undefined && cred.type !== 'public-key') fail('Bad credential type');
@@ -167,10 +160,7 @@ export async function verifyRegistration(cred, { challenge, origin, rpId }) {
   return { id, alg, jwk, signCount: a.signCount };
 }
 
-/**
- * Verify an assertion (navigator.credentials.get) response against a stored passkey
- * { alg, jwk, signCount }. Returns { signCount } (the new count to store).
- */
+/** Verify an assertion against a stored passkey. → { signCount } (the new count to store). */
 export async function verifyAssertion(cred, stored, { challenge, origin, rpId }) {
   if (!cred || typeof cred !== 'object' || !cred.response || typeof cred.response !== 'object') fail('Bad credential');
   if (cred.type !== undefined && cred.type !== 'public-key') fail('Bad credential type');

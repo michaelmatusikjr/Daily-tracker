@@ -19,7 +19,6 @@ export async function readJson(request, max) {
   const buf = await readBytes(request, max);
   try { return JSON.parse(new TextDecoder().decode(buf)); } catch { throw new HttpError(400, 'Invalid JSON'); }
 }
-/** readJson, but the body must be a JSON object. */
 export async function readObject(request, max) {
   const body = await readJson(request, max);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be an object');
@@ -30,7 +29,7 @@ export const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(1
 export async function sha256Hex(str) {
   return hex(await crypto.subtle.digest('SHA-256', typeof str === 'string' ? utf8(str) : str));
 }
-/** Constant-time comparison of two strings (length is not secret). */
+/** Constant-time comparison (length is not secret). */
 export function timingSafeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
   let r = 0;
@@ -41,12 +40,11 @@ export const randomId = (bytes) => b64urlEncode(crypto.getRandomValues(new Uint8
 export const isStr = (v, max, min = 0) => typeof v === 'string' && v.length >= min && v.length <= max;
 
 // ---------- Rate limiting (fixed one-hour windows in D1) ----------
-/** Count one hit for `key`; 429 when the hour's count goes over `limit`. */
 export async function rateLimit(env, key, limit, now) {
   const count = await rateBump(env, key, now);
   if (count > limit) throw new HttpError(429, 'Too many requests, try again later');
 }
-/** Count one hit for `key` and return the window's count (no check). Windows are an hour, or a UTC day (key prefix 'd:'). */
+/** Count one hit (no check). Windows are an hour, or a UTC day (key prefix 'd:'). */
 export async function rateBump(env, key, now) {
   const win = Math.floor(now / (key.startsWith('d:') ? 86400000 : 3600000));
   const row = await env.DB.prepare(
@@ -56,7 +54,6 @@ export async function rateBump(env, key, now) {
   ).bind(key, win).first();
   return row ? row.count : 1;
 }
-/** 429 if `key` already has `limit` hits this hour (does not count a hit). */
 export async function rateCheck(env, key, limit, now) {
   const win = Math.floor(now / (key.startsWith('d:') ? 86400000 : 3600000));
   const row = await env.DB.prepare('SELECT count FROM rate WHERE key = ?1 AND win = ?2').bind(key, win).first();

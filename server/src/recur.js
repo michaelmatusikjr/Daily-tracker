@@ -1,6 +1,4 @@
-// Recurrence + time-zone math for reminder rules. Pure functions, no dependencies.
-// occursOn() mirrors occursOn() in the app's js/logic.js (parity is unit-tested in
-// test/recur.test.mjs), with the rule's `start` playing the role of the task's date.
+// Recurrence + time-zone math for reminder rules. occursOn() mirrors js/logic.js (parity: test/recur.test.mjs).
 
 const pad = (n) => String(n).padStart(2, '0');
 export const isDateKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && keyFromUTC(utcFromKey(k)) === k;
@@ -11,7 +9,6 @@ export const diffDays = (a, b) => Math.round((utcFromKey(b) - utcFromKey(a)) / 8
 export const dow = (k) => new Date(utcFromKey(k)).getUTCDay();
 export const daysInMonth = (y, m0) => new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
 
-/** Does an occurrence of `rule` fall on date key k? (Same rules as the app.) */
 export function occursOn(rule, k) {
   const r = rule.recur || { type: 'none' };
   const start = r.type === 'none' ? rule.date : r.start;
@@ -52,7 +49,6 @@ export function isValidTimeZone(tz) {
   if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
   try { partsFmt(tz); return true; } catch { return false; }
 }
-/** Local wall-clock fields of a UTC instant in tz. */
 export function wallTime(ms, tz) {
   const p = {};
   for (const x of partsFmt(tz).formatToParts(new Date(ms))) p[x.type] = x.value;
@@ -65,11 +61,7 @@ const offsetAt = (ms, tz) => {
   return Date.UTC(y, m - 1, d, hh, mm, w.sec) - Math.floor(ms / 1000) * 1000;
 };
 
-/**
- * UTC ms for local date k at "HH:MM" in tz.
- * Repeated local times (DST fall-back) → the first one. Nonexistent local times
- * (spring-forward gap) → the next valid minute, i.e. the moment the clocks jump.
- */
+/** UTC ms for local date k at "HH:MM" in tz. DST fall-back → the first one; a spring-forward gap → the moment the clocks jump. */
 export function localToUTC(k, hm, tz) {
   const [y, m, d] = k.split('-').map(Number);
   const [hh, mm] = hm.split(':').map(Number);
@@ -79,7 +71,6 @@ export function localToUTC(k, hm, tz) {
     .filter((t) => { const w = wallTime(t, tz); return `${w.key} ${w.hm}` === want; })
     .sort((a, b) => a - b);
   if (cands.length) return cands[0];
-  // In a gap: the first minute whose local time is after the wanted time.
   let t = guess - offsetAt(guess - 86400000 / 2, tz) - 3 * 3600000;
   for (let i = 0; i < 6 * 60; i++, t += 60000) {
     const w = wallTime(t, tz);
@@ -88,15 +79,10 @@ export function localToUTC(k, hm, tz) {
   return guess - offsetAt(guess, tz);
 }
 
-/**
- * Next fire time strictly after `afterMs`: { at, date } (date = the occurrence's date key) or null.
- * The fire moment is local (date + offsetDays) at rule.time. Dates in rule.skipDates or in
- * `fired` (Set of date keys already sent) are skipped.
- */
+/** Next fire time strictly after `afterMs`: { at, date } or null. Dates in skipDates or `fired` are skipped. */
 export function nextFire(rule, tz, afterMs, { fired = null, horizonDays = 800 } = {}) {
   const skip = new Set(rule.skipDates || []);
   const off = rule.offsetDays || 0;
-  // Occurrence date k fires on local day k + off; start scanning a little before "now" locally.
   let k = addDays(wallTime(afterMs, tz).key, -off - 1);
   const r = rule.recur || { type: 'none' };
   if (r.type === 'none') {
