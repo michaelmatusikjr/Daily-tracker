@@ -58,8 +58,6 @@ const TABS = [
   { id: 'journal', label: 'Journal', icon: 'book' },
   { id: 'settings', label: 'Settings', icon: 'settings', desktopOnly: true },
 ];
-// On phones Settings has no tab: it opens from the profile menu (avatar on Today) or #settings.
-// The wide-screen side nav also lists it.
 const TITLES = { completed: 'Completed', today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', journal: 'Journal', settings: 'Settings' };
 
 const main = document.getElementById('main');
@@ -72,9 +70,7 @@ let lastToday = todayKey();
 function parseRoute() {
   const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   const arg = rest.join('/');
-  // The Calendar tab is gone: an old "#calendar" link opens Today with the month calendar pulled down.
   if (name === 'calendar') return { name: 'today', arg: null, legacyCalendar: true };
-  // 2.1.0: the Habits tab is gone; an old "#habits" link opens Stats › Habits (#172 item 13).
   if (name === 'habits') return { name: 'stats', arg: null, legacyHabits: true };
   return { name: TITLES[name] ? name : 'today', arg: arg ? decodeURIComponent(arg) : null };
 }
@@ -84,42 +80,39 @@ function buildNav() {
     h('div.nav-brand', h('span.brand-mark', { 'aria-hidden': 'true' }, icon('check', { size: 16 })), h('span', 'Daily Tracker')),
     ...TABS.map((t) => h(`a.nav-item${t.desktopOnly ? '.desktop-only' : ''}`, {
       href: '#' + t.id, dataset: { tab: t.id },
-      // Tapping the Today tab always means "today" (calendar day taps set a date explicitly).
       onclick: t.id === 'today' ? () => { ctx.ui.date = todayKey(); if (parseRoute().name === 'today') render(); } : null,
     },
       h('span.nav-icon', icon(t.icon, { size: 22 })), h('span.nav-label', t.label))));
 }
 
 /**
- * "#open/task|habit/<profileId>/<id>/<date>" (a tapped reminder): switch profile if needed, show
- * Today on that date, highlight the item and open its action menu. The hash is replaced with
- * "#today" first, so back/reload don't trigger it again.
+ * "#open/task|habit/<profileId>/<id>/<date>" (a tapped reminder). The hash is replaced with "#today" first, so back /
+ * reload don't trigger it again.
  */
 function openDeepLink(hash = location.hash) {
-  if (/^#open\/notifs(\/|$)/.test(hash)) { // Notification history, at one entry (a thanks push, an unreadable household push; #171 items 4 and 10)
-    try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
+  if (/^#open\/notifs(\/|$)/.test(hash)) {
+    try { history.replaceState(null, '', '#today'); } catch { }
     closeAllSheets();
     ctx.ui.date = todayKey();
     render();
     let focus = '';
-    try { focus = decodeURIComponent(hash.slice('#open/notifs/'.length)); } catch { /* ignore */ }
+    try { focus = decodeURIComponent(hash.slice('#open/notifs/'.length)); } catch { }
     import('./notifyLog.js').then(async (mod) => { const to = await mod.itemLinkOf(focus).catch(() => null); if (to) openDeepLink(to); else mod.openNotifications({ focus }); }).catch(() => {});
     return;
   }
-  if (/^#open\/hhf?\//.test(hash)) { // a household notification (#156/#157): the item's details card, in that person's day when it isn't the signed-in person's own
-    try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
+  if (/^#open\/hhf?\//.test(hash)) {
+    try { history.replaceState(null, '', '#today'); } catch { }
     closeAllSheets();
     ctx.ui.date = todayKey();
     render();
-    import('./householdTab.js').then((mod) => mod.openHhLink(hash)).then((own) => { if (own) openDeepLink(own); else setTimeout(() => { try { showPending(); } catch { /* ignore */ } }, 700); }).catch(() => {});
+    import('./householdTab.js').then((mod) => mod.openHhLink(hash)).then((own) => { if (own) openDeepLink(own); else setTimeout(() => { try { showPending(); } catch { } }, 700); }).catch(() => {});
     return;
   }
   const m = /^#open\/(task|habit|journal)\/([^/]+)\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
-  try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
+  try { history.replaceState(null, '', '#today'); } catch { }
   closeAllSheets();
   let kind, pid, id, date;
   try { [, kind, pid, id, date] = m.map((x) => decodeURIComponent(x)); } catch { m && (m.length = 0); }
-  // #151: a profile combined into another one: its target, with the item's mapped id (a journal link: the date only).
   if (m && !getProfiles().some((p) => p.id === pid) && finalTarget(pid)) {
     const to = finalTarget(pid);
     if (kind !== 'journal') { let cur = pid; while (cur !== to && getRetired()[cur]) { id = mergedId(cur, kind, id); cur = getRetired()[cur].into; } }
@@ -141,13 +134,13 @@ function openDeepLink(hash = location.hash) {
     return;
   }
   if (getActiveProfile()?.id !== pid) {
-    switchProfile(pid); // re-renders with fresh view state
-    syncTheme(); // always that profile's theme + accent (also on a cold launch, before subscribe() runs)
+    switchProfile(pid);
+    syncTheme();
     toast(`Switched to ${profile.name}`, { force: true });
   }
-  if (kind === 'journal') { // the daily sleep / journal reminders (#53): open the Journal tab (the sleep one asks right away)
-    if (id === 'sr') ctx.ui.statsSection = 'journal'; // the sleep reminder opens Stats › Journal (sleep)
-    try { history.replaceState(null, '', id === 'sr' ? '#stats' : '#journal'); } catch { /* ignore */ }
+  if (kind === 'journal') {
+    if (id === 'sr') ctx.ui.statsSection = 'journal';
+    try { history.replaceState(null, '', id === 'sr' ? '#stats' : '#journal'); } catch { }
     render();
     if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
     else if (id === 'jr') setTimeout(() => openJournalForm(todayKey()), 300);
@@ -156,7 +149,6 @@ function openDeepLink(hash = location.hash) {
   ctx.ui.date = date;
   render();
   cancelRestore();
-  // Highlight the row (if it shows on that day) and open the item's menu.
   const sel = kind === 'task' ? `.task[data-id="${CSS.escape(id)}"]` : `.habit-row[data-id="${CSS.escape(id)}"]`;
   const row = document.querySelector(sel);
   if (row) {
@@ -166,12 +158,10 @@ function openDeepLink(hash = location.hash) {
     setTimeout(() => row.classList.remove('pulse'), 2400);
     (row.querySelector('.task-main, .habit-row-main') || row.querySelector('button'))?.focus({ preventScroll: true });
   }
-  // A task opens its View sheet (the row stays highlighted behind it); a habit opens its menu.
   if (kind === 'task') { setTimeout(() => openTaskView(id, date, { fromNotification: true }), row ? 350 : 0); return; }
   setTimeout(() => openHabitView(id, date, { fromNotification: true }), row ? 350 : 0);
 }
 
-/** Apply the active profile's theme + accent (no-op when unchanged). */
 let lastSettingsSig = null;
 function syncTheme() {
   const st = getState();
@@ -179,7 +169,6 @@ function syncTheme() {
   lastSettingsSig = JSON.stringify(st.settings);
 }
 
-/** Keeps --head-h (used for scroll padding/margins) equal to the fixed header's height. */
 let headObserver = null;
 function trackHeaderHeight(head) {
   headObserver?.disconnect();
@@ -188,20 +177,18 @@ function trackHeaderHeight(head) {
   if (head && 'ResizeObserver' in window) { headObserver = new ResizeObserver(set); headObserver.observe(head); }
 }
 
-// Pending post-render scroll restore: cancelled by user input or an explicit scroll (deep link), but
-// not by generic scroll events (iOS focus scroll, scroll anchoring are what the restore undoes).
+// Pending scroll restore: cancelled by user input or an explicit scroll, not by generic scroll events (iOS focus
+// scroll and scroll anchoring are what it undoes).
 let restoreGen = 0;
 let ownY = null;
 function ownScrollTo(y) { ownY = y; window.scrollTo(0, y); }
 const cancelRestore = () => { restoreGen++; };
 for (const ev of ['touchstart', 'touchmove', 'wheel', 'keydown', 'pointerdown']) window.addEventListener(ev, cancelRestore, { passive: true, capture: true });
-// A render counts as user-caused only shortly after real input inside main (focus is no signal: iOS
-// doesn't focus tapped buttons, and main itself has focus after every tab change).
+// User-caused only shortly after real input inside main (focus is no signal: iOS doesn't focus tapped buttons).
 let lastMainInput = -Infinity;
 const markMainInput = (e) => { if (e.target instanceof Node && main.contains(e.target)) lastMainInput = performance.now(); };
 for (const ev of ['pointerup', 'click', 'change', 'input', 'keydown']) window.addEventListener(ev, markMainInput, { passive: true, capture: true });
 
-/** Identity of a focused control: tag + role + aria-label (or text) and its ordinal among identical ones. */
 function focusIdentity(el, sel) {
   const key = (e) => [e.tagName, e.getAttribute('role') || '', e.getAttribute('aria-label') || (e.textContent || '').trim().slice(0, 80)].join('|');
   const k = key(el);
@@ -215,22 +202,19 @@ function findByIdentity(id, sel) {
 function render() {
   if (location.hash.startsWith('#open/')) { openDeepLink(); return; }
   let { name, arg, legacyCalendar, legacyHabits } = parseRoute();
-  if (legacyHabits) { ctx.ui.statsSection = 'habits'; try { history.replaceState(null, '', '#stats'); } catch { /* ignore */ } }
-  if (legacyCalendar) { ctx.ui.calOpen = true; ctx.ui.calMonth = monthStart(ctx.ui.date); try { history.replaceState(null, '', '#today'); } catch { /* ignore */ } }
-  // "#today/2026-11-20" (from a reminder notification) opens that day, then the URL tidies up.
+  if (legacyHabits) { ctx.ui.statsSection = 'habits'; try { history.replaceState(null, '', '#stats'); } catch { } }
+  if (legacyCalendar) { ctx.ui.calOpen = true; ctx.ui.calMonth = monthStart(ctx.ui.date); try { history.replaceState(null, '', '#today'); } catch { } }
   if (name === 'today' && arg && /^\d{4}-\d{2}-\d{2}$/.test(arg)) {
     ctx.ui.date = arg;
-    try { history.replaceState(null, '', '#today'); } catch { /* ignore */ }
+    try { history.replaceState(null, '', '#today'); } catch { }
     arg = null;
   }
   const routeKey = name + '/' + (arg || '');
   const changedRoute = routeKey !== lastRoute;
-  if (changedRoute) ctx.ui.mcOpen = false; // #80: leaving a screen collapses "Missed and completed"
-  // Remember which control had focus so keyboard users keep their place.
+  if (changedRoute) ctx.ui.mcOpen = false;
   const fk = document.activeElement?.closest?.('[data-fk]')?.dataset.fk;
-  // A same-screen re-render caused by the user's own tap/keyboard in the view (focus is inside main)
-  // keeps the exact scroll position and the focused control (iOS otherwise scrolls to wherever focus
-  // lands once the tapped button is replaced). Background renders (tick, sync, storage) never scroll.
+  // A re-render caused by the user's own input keeps the scroll position and the focused control (iOS otherwise scrolls
+  // to wherever focus lands). Background renders never scroll.
   const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
   const ae = document.activeElement;
   const userRender = !changedRoute && performance.now() - lastMainInput < 1000;
@@ -247,14 +231,11 @@ function render() {
     case 'exercise': view = renderExercise(arg); break;
     default: view = renderToday();
   }
-  // Slide in from the side of the tapped tab, but only when the tab/route really changed (re-renders
-  // happen every minute and on every data change). Sub-tabs (Habits/Workouts) set ctx.slide.
   const tabIdx = tabIdxOf(name);
   let dir = null;
   if (changedRoute && lastRoute !== null && tabIdx >= 0 && lastTabIdx >= 0 && tabIdx !== lastTabIdx) dir = tabIdx > lastTabIdx ? 'r' : 'l';
   else if (!changedRoute && ctx.slide) dir = ctx.slide;
   ctx.slide = null;
-  // #119: a paused workout keeps a banner under the header (it reopens the full-screen workout).
   const banner = activeBanner();
   if (banner) { const head = view.querySelector('.app-head'); if (head) head.after(banner); else view.prepend(banner); }
   if (dir) view.classList.add('slide-' + dir);
@@ -288,13 +269,12 @@ function render() {
     else if (fid) findByIdentity(fid, FOCUSABLE)?.focus({ preventScroll: true });
     if (userRender) {
       if (window.scrollY !== scrollY) ownScrollTo(scrollY);
-      // Again after layout settles (fonts/images, iOS's own focus scroll) – unless the user scrolled
-      // or something else (a deep link, a "Show" button) scrolled in the meantime.
+      // again after layout settles, unless something scrolled meanwhile
       const gen = ++restoreGen;
       requestAnimationFrame(() => { if (gen === restoreGen && parseRoute().name === name && Math.abs(window.scrollY - scrollY) > 1) ownScrollTo(scrollY); ownY = null; });
     }
   }
-  if (ctx.ui.scrollTo) { // e.g. the "storage full" banner: land on Settings › Storage
+  if (ctx.ui.scrollTo) {
     const target = document.getElementById(ctx.ui.scrollTo);
     ctx.ui.scrollTo = null;
     if (target) requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
@@ -311,12 +291,12 @@ function loadFailureCard(failure) {
   };
   const reset = async () => {
     if (!(await confirmDialog('Start fresh?', 'The unreadable data stays stored as a backup on this device, but the app will start empty and save new changes.', { ok: 'Start fresh', danger: true }))) return;
-    // A synced profile is downloaded again from the account instead of uploading the empty data
-    // (marked before the reset is saved, so a sync in another window never sees it as edits).
+    // A synced profile is downloaded again instead of uploading the empty data (marked before the reset is saved, so a
+    // sync in another window never sees it as edits).
     const pid = getActiveProfile().id;
     const refetch = profileReset(pid);
-    // Not synced (e.g. a copy kept from an account while signed out): the empty start must never be
-    // resumed against the kept shadow (that would tombstone the account's copy). Forgotten first.
+    // Not synced: the empty start must never be resumed against the kept shadow (that would tombstone the account's
+    // copy). Forgotten first.
     if (!refetch) await forgetKept([pid]).catch(() => {});
     resolveLoadFailure();
     if (refetch) toast('Started fresh. Your old data is kept as a backup; the account’s copy is being downloaded.', { force: true });
@@ -333,7 +313,6 @@ function loadFailureCard(failure) {
 
 let legacyOpen = false;
 const LEGACY_TITLE = 'Changes from an older version';
-/** An old (pre-1.3) tab kept writing after the upgrade: offer to bring those changes in. */
 async function offerLegacyMerge() {
   if (legacyOpen || !pendingLegacy()) return;
   legacyOpen = true;
@@ -345,7 +324,7 @@ async function offerLegacyMerge() {
       { value: 'discard', label: 'Discard', style: 'danger' },
     ]);
   legacyOpen = false;
-  if (!choice) return; // closed: ask again next time
+  if (!choice) return;
   if (choice === 'discard' && !(await confirmDialog('Discard those changes?', 'They can’t be recovered afterwards.', { ok: 'Discard', danger: true }))) { offerLegacyMerge(); return; }
   const res = resolveLegacy(choice, target?.id);
   const msg = { Merged: `Merged into ${name}`, Added: 'Added', Discarded: 'Older changes discarded', Unreadable: 'Those changes couldn’t be read', 'Storage full': 'Couldn’t save – storage is full' }[res] || res;
@@ -372,7 +351,7 @@ const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick
 } }, icon('plus', { size: 28 }));
 
 ctx.rerender = render;
-ctx.openDeepLink = (hash) => openDeepLink(hash); // the Household tab's "View details" for an own item (#169)
+ctx.openDeepLink = (hash) => openDeepLink(hash);
 ctx.setDate = (k) => { ctx.ui.date = k; if (parseRoute().name === 'today') render(); };
 ctx.go = (route) => {
   if (location.hash === '#' + route) render(); else location.hash = '#' + route;
@@ -381,23 +360,22 @@ ctx.go = (route) => {
 function init() {
   initNoZoom();
   initKeyboard();
-  initSelectPickers(); // #49: dropdowns open an app-styled list on touch screens
-  // A native <select> keeps its picker open on iOS if the page re-renders while it has focus: blur it first.
+  initSelectPickers();
+  // iOS keeps a native <select> picker open across a re-render: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
-  const hhInvite = HH.inviteFromLocation(); // "#hh=…" (a household invite) is read and removed from the address too
-  const invite = captureInviteFromUrl(); // "#invite=CODE" is read and removed from the address before anything else
+  const hhInvite = HH.inviteFromLocation();
+  const invite = captureInviteFromUrl();
   load();
   applyTheme(getState().settings);
   buildNav();
   document.body.append(fab);
   render();
-  syncTheme(); // the first render may have switched profile (cold launch from a notification)
+  syncTheme();
   let scheduleTimer;
   subscribe((st, info = {}) => {
     const sNow = JSON.stringify(st.settings);
     if (sNow !== lastSettingsSig) { applyTheme(st.settings); lastSettingsSig = sNow; }
     if (info.profileSwitched) {
-      // Fresh view state for the other person.
       closeAllSheets();
       Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsSection: 'overview', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
@@ -405,27 +383,22 @@ function init() {
     render();
     clearTimeout(scheduleTimer);
     scheduleTimer = setTimeout(reschedule, 300);
-    scheduleSync(); // push server copy (debounced; no-op unless push is on)
+    scheduleSync();
   });
   window.addEventListener('hashchange', () => {
-    // A household invite link opened while the app is running.
     if (/^#hh=/i.test(location.hash)) { const hi = HH.inviteFromLocation(); if (hi) { closeAllSheets(); openJoinLink(hi); return; } }
-    // An invite link opened while the app is running: take the code out of the address and open the wizard.
     if (/^#invite=/i.test(location.hash)) { const inv = captureInviteFromUrl(); if (inv.present) {
         if (accountsAvailable() && !hasAccount()) startInviteFlow({ code: inv.code }); else clearPendingInvite();
         return;
       } }
     closeAllSheets(); render();
   });
-  // Keyboard shortcut: "n" opens quick add.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && !isSheetOpen() && !document.querySelector('.onboarding')) {
       e.preventDefault();
       fab.click();
     }
   });
-  // Keep "now" line fresh and roll over at midnight.
-  // Re-plan reminders when notification permission changes (e.g. allowed in browser settings).
   let lastPerm = 'Notification' in window ? Notification.permission : 'unsupported';
   setInterval(() => {
     const perm = 'Notification' in window ? Notification.permission : 'unsupported';
@@ -433,18 +406,18 @@ function init() {
     if (rollover()) reschedule();
     if (parseRoute().name === 'today' && !document.body.classList.contains('sheet-open') && !document.activeElement?.matches?.('textarea, input')) render();
   }, 60000);
-  /** After the app comes back (overnight, screen lock): undo stale viewport/keyboard/scroll-lock state so the sticky header and tab bar stay pinned. */
+  /** After a resume: undo stale viewport / keyboard / scroll-lock state so the header and tab bar stay pinned. */
   function resumeSafety() {
     resetKeyboardState();
     resetZoomIfStuck();
     if (!document.querySelector('.sheet-root')) document.body.classList.remove('sheet-open'); // a stuck lock also blocks re-renders
     const head = document.querySelector('.app-head');
     if (head) { head.style.position = 'relative'; void head.offsetHeight; head.style.position = ''; trackHeaderHeight(head); } // forces WebKit to recompute sticky
-    if (nav) { nav.style.display = 'none'; void nav.offsetHeight; nav.style.display = ''; } // same for the fixed bar
-    window.scrollTo(0, window.scrollY); // drops any horizontal offset, keeps the vertical position
+    if (nav) { nav.style.display = 'none'; void nav.offsetHeight; nav.style.display = ''; }
+    window.scrollTo(0, window.scrollY);
   }
   window.addEventListener('pageshow', resumeSafety);
-  flushNotifications(); // #170: at start
+  flushNotifications();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     resumeSafety();
@@ -456,10 +429,8 @@ function init() {
   onInstallChange(() => { if (parseRoute().name === 'settings') render(); });
   reschedule();
   if (getLoadFailure()) {
-    // Make sure the warning is seen: no scroll restoration, start at the top, and a toast too.
-    try { history.scrollRestoration = 'manual'; } catch { /* ignore */ }
+    try { history.scrollRestoration = 'manual'; } catch { }
     window.scrollTo(0, 0);
-    // Some browsers still restore scroll after load; reset again while the warning is up.
     const toTop = () => { if (getLoadFailure()) window.scrollTo(0, 0); };
     window.addEventListener('load', () => { toTop(); requestAnimationFrame(toTop); });
     window.addEventListener('pageshow', toTop);
@@ -468,19 +439,16 @@ function init() {
       action: 'Show', onAction: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
     }), 300);
   }
-  // Alarms were removed in 1.2.0: drop their leftover runtime state.
-  try { localStorage.removeItem('dailyTracker:alarmRuntime'); } catch { /* ignore */ }
-  // Saving can fail when the device's storage is full (e.g. many profile photos).
-  // A failed save shows a banner that stays until a save works again (success toasts are muted meanwhile).
+  try { localStorage.removeItem('dailyTracker:alarmRuntime'); } catch { }
+  // A failed save (storage full) shows a banner until a save works again.
   const banner = document.getElementById('save-banner');
   const showBanner = (on) => { banner.hidden = !on; };
   banner.querySelector('[data-action="storage"]')?.addEventListener('click', () => goToStorage());
   onSaveError(() => showBanner(true));
   onSaveOk(() => showBanner(false));
   if (!isStorageOk()) showBanner(true);
-  // Changes from other tabs: the profile list, this profile's data, or an old-version tab.
-  // "Erase this device" in another window (#131): block editing with an overlay and write nothing; reload when it is done, or after a
-  // watchdog if that window died. The marker is `start:<ms>` then `done`; a stale one is cleared on load.
+  // "Erase this device" in another window (#131): block editing and write nothing; reload when it is done, or after a
+  // watchdog. Marker `start:<ms>` then `done`; a stale one is cleared on load.
   const ERASING = 'dailyTracker:erasing', ERASE_WATCHDOG_MS = 60000;
   let eraseOverlay = null;
   const onErasing = (v) => {
@@ -495,9 +463,9 @@ function init() {
   window.addEventListener('storage', (e) => { if (e.key === ERASING) onErasing(e.newValue); });
   try {
     const m = localStorage.getItem(ERASING);
-    if (m === 'done') setTimeout(() => { try { localStorage.removeItem(ERASING); } catch { /* ignore */ } }, 3000);
-    else if (m && !(Date.now() - Number(m.split(':')[1]) < 120000)) localStorage.removeItem(ERASING); // a stale start marker
-  } catch { /* ignore */ }
+    if (m === 'done') setTimeout(() => { try { localStorage.removeItem(ERASING); } catch { } }, 3000);
+    else if (m && !(Date.now() - Number(m.split(':')[1]) < 120000)) localStorage.removeItem(ERASING);
+  } catch { }
   window.addEventListener('storage', (e) => {
     const r = handleStorageEvent(e);
     if (!r) return;
@@ -506,7 +474,6 @@ function init() {
     }
     if (r.legacyChanged) offerLegacyMerge();
     if (r.legacyResolved && legacyOpen) {
-      // Another window answered the same question: close ours.
       const t = [...document.querySelectorAll('.sheet-root .sheet-title')].find((x) => x.textContent === LEGACY_TITLE);
       t?.closest('.sheet')?.querySelector('.sheet-head .icon-btn')?.click();
       toast('Older-version changes were handled in another window', { force: true });
@@ -515,30 +482,28 @@ function init() {
   });
   // When another tab activates a new version, reload so we never run old code against new data.
   navigator.serviceWorker?.addEventListener?.('message', (e) => {
-    if (e.data?.type === 'NOTIF_LOGGED') flushNotifications(); // #170: the worker showed a push: move it into the synced history
+    if (e.data?.type === 'NOTIF_LOGGED') flushNotifications();
     if (e.data?.type === 'APP_UPDATED' && e.data.version && e.data.version !== APP_VERSION_STR) safeReload(e.data.version);
-    // A tapped reminder notification: show its day in this window.
     if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string') {
       try { const u = new URL(e.data.url, location.href); if (u.origin === location.origin && u.hash) {
         closeAllSheets();
-        // Handle a reminder link directly (a hashchange can be missed when the hash is unchanged).
-        if (u.hash.startsWith('#open/')) { try { history.replaceState(null, '', u.hash); } catch { /* ignore */ } openDeepLink(u.hash); } else location.hash = u.hash;
-      } } catch { /* ignore */ }
+        // a hashchange can be missed when the hash is unchanged
+        if (u.hash.startsWith('#open/')) { try { history.replaceState(null, '', u.hash); } catch { } openDeepLink(u.hash); } else location.hash = u.hash;
+      } } catch { }
     }
   });
   onPushChange(() => { if (parseRoute().name === 'settings' && !isSheetOpen()) render(); });
-  // Account changes (signed in/out, a profile now syncing) change the "On this device only" marks.
   let syncSig = null;
-  // Account = profile (1.42.0): the account's display name wins; the profile's name follows it (empty display name: the profile's name stays).
+  // Account = profile: the account's display name wins.
   const followDisplayName = () => {
     try {
       const s = syncState(), p = getActiveProfile();
       if (hasAccount() && s.displayName && !s.pendingDisplayName && !(s.keepProfileName && p && p.name === normalizeProfileName(s.keepProfileName)) && p && !getExternal() && isSynced(p.id) && p.name !== normalizeProfileName(s.displayName)) updateProfile(p.id, { name: s.displayName });
-    } catch { /* ignore */ }
+    } catch { }
   };
-  // Device data that wasn't added to the account yet (a closed sheet, an interrupted merge) is asked about again at the next start.
-  let reconcileTried = false; // once per start: "Decide later" isn't asked again until the next start
-  let reconcileWanted = false; // the app started signed in: the check waits for the download if it isn't done yet
+  // Device data not yet added to the account is asked about again at the next start.
+  let reconcileTried = false;
+  let reconcileWanted = false;
   const reconcileSoon = () => {
     if (reconcileTried) return;
     try {
@@ -548,7 +513,7 @@ function init() {
       if (!getProfiles().some((p) => isSynced(p.id))) return;
       reconcileTried = true;
       reconcileDeviceProfiles().catch(reconcileFailed);
-    } catch { /* ignore */ }
+    } catch { }
   };
   if (hasAccount()) reconcileWanted = true;
   setTimeout(reconcileSoon, 2500);
@@ -556,19 +521,17 @@ function init() {
     followDisplayName();
     { const why = takeDisplayNameRefusal(); if (why) toast(`The account’s name wasn’t changed: ${why}. This device keeps the new name.`, { force: true, duration: 8000 }); }
     if (!isSheetOpen()) reconcileSoon();
-    if (!hasAccount()) setTimeout(() => maybeShowRemovedNotice(), 300); // the owner removed this account: one-time notice
+    if (!hasAccount()) setTimeout(() => maybeShowRemovedNotice(), 300);
     const s = syncState();
     const sig = JSON.stringify([!!s.accountId, s.synced || []]);
     if (sig === syncSig) return;
     syncSig = sig;
     if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
   });
-  // Household changes (people, invites, another person's profile): redraw Settings › Household while it is open; say once if removed.
   HH.onChange(() => {
     if (/^#settings\/household/.test(location.hash) && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
     maybeShowGone();
   });
-  // Family items (households stage 3) changed (a sync, or an edit from another tab's records): redraw Today unless the user is mid-edit.
   HH.onFamilyChange(() => { if (parseRoute().name === 'today' && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render(); });
   if (hhInvite) setTimeout(() => openJoinLink(hhInvite), 300);
   else if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
@@ -576,34 +539,29 @@ function init() {
   else if (!getState().settings.onboarded) startFirstRun();
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
-  // #137: a workout still in progress when the app starts (it was closed meanwhile) reopens its full-screen workout.
   if (!(invite.present || invite.code) && getState().settings.onboarded && !getActiveProfile()?.introPending && getActive()) setTimeout(() => { if (!isSheetOpen() && !document.querySelector('.onboarding')) openWorkoutScreen(); }, 0);
   initWhatsNew();
-  // 1.24.0 let several habits be linked to workouts; now there is one. Say so once (the data was already converted when loaded).
   const dropped = takeWorkoutHabitNote(getActiveProfile()?.id);
   if (dropped) { save(); setTimeout(() => toast('Workouts now check off one habit. We kept the first one you had linked; the other checks stay as ordinary checks. You can change it in Settings › Workouts.', { force: true, duration: 9000 }), 400); }
   initSleepPrompt();
-  // #80: sending the app to the background collapses Today's "Missed and completed" (not remembered across a reload either).
   document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.ui.mcOpen) { ctx.ui.mcOpen = false; if (parseRoute().name === 'today') render(); } });
   setTimeout(() => { if (!getActiveProfile()?.introPending && !maybeShowRemovedNotice()) maybeNudge(); }, 2500);
   registerSW();
   initPush();
   initSync();
-  initFreshGate({ isSignedIn, syncNow, syncState }); // 2.1 (#172 item 17): edits wait for the first sync after an open / resume
-  initWatch(); // households stage 4b: Watch / done notifications / the service worker's keys
-  initHhRemind(); // 2.0: household reminders scheduled on the server by the owner's device
-  initThanks(); // 2.0: the Thank-you card and the "did it for you" notice
-  // A signed-in, unswitched account gets its Security update once per start; requests to approve a new device (#138).
+  initFreshGate({ isSignedIn, syncNow, syncState }); // edits wait for the first sync after an open / resume
+  initWatch();
+  initHhRemind();
+  initThanks();
   setTimeout(() => { if (hasAccount()) startupAccountCheck().catch(() => {}); }, 3000);
   if (accountsAvailable()) initApprovals();
-  // Photos no task refers to any more (in any profile), e.g. after a delete whose Undo window ended
-  // while the app was closed: clean up a moment after start.
+  // Photos no task refers to any more (in any profile): clean up a moment after start.
   setTimeout(() => {
     const ids = new Set();
     const states = getProfiles().map((p) => readProfileState(p.id));
     if (states.some((x) => !x)) return; // a profile can't be read: don't guess what it refers to
     for (const st of states) for (const t of st.tasks || []) for (const a of t.attachments || []) ids.add(a.id);
-    // Profiles whose data is still stored but missing from the index (damaged index): keep their photos.
+    // Profiles whose data is stored but missing from the index (damaged index): keep their photos.
     const listed = new Set(getProfiles().map((x) => x.id));
     const orphanDataIds = new Set(storedDataProfileIds().filter((x) => !listed.has(x)));
     collectGarbage(ids, Date.now(), orphanDataIds).catch(() => { /* storage unavailable: nothing to clean */ });
