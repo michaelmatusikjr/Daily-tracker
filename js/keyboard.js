@@ -1,16 +1,8 @@
-// Keeps the text box you're typing into above the on-screen keyboard, everywhere.
-// iOS (Safari and the Home Screen app) keeps the layout viewport full-height and only shrinks the *visual*
-// viewport, so fixed sheets stay behind the keyboard and the focused field can end up under it.
-//  1. While a field has focus and the visual viewport is much shorter than the layout one, <html> gets
-//     class "kb-open" and --vv-top / --vv-h (the visible area): fixed overlays (sheets, setup screens) are
-//     sized to that area in CSS, so their footers and fields sit above the keyboard.
-//  2. The focused field is scrolled (inside its own scroll container: sheet body, setup panel or the page)
-//     until it is fully inside the visible area with a margin, again when the keyboard finishes animating.
-//  3. When the keyboard closes the page goes back to where it was if we had scrolled it.
-// With no visualViewport, no keyboard (desktop) or a zoomed page this does nothing.
+// Keeps the focused text box above the on-screen keyboard. iOS only shrinks the visual viewport, so while typing
+// <html> gets .kb-open and --vv-top / --vv-h for overlays, and the field is scrolled into the visible area.
 const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=file]):not([type=color]):not([type=hidden]), textarea, select, [contenteditable=""], [contenteditable="true"]';
-const KB_MIN = 120;   // px of lost height that counts as a keyboard (browser toolbars are smaller)
-const MARGIN = 16;    // px kept clear around the field
+const KB_MIN = 120;   // lost height that counts as a keyboard (toolbars are smaller)
+const MARGIN = 16;
 const isField = (el) => !!(el && el.nodeType === 1 && el.matches?.(FIELD));
 
 let reset = () => {};
@@ -39,7 +31,6 @@ export function initKeyboard() {
     return on;
   };
 
-  /** The nearest ancestor that scrolls vertically (null = the page). */
   const scroller = (el) => {
     for (let p = el.parentElement; p && p !== document.body && p !== root; p = p.parentElement) {
       const oy = getComputedStyle(p).overflowY;
@@ -55,7 +46,6 @@ export function initKeyboard() {
     let top = vv.offsetTop, bottom = vv.offsetTop + vv.height;
     if (box) { const b = box.getBoundingClientRect(); top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); }
     else { const head = document.querySelector('.app-head'); if (head) top = Math.max(top, head.getBoundingClientRect().bottom); }
-    // Down far enough for the bottom to clear the keyboard, but never so far that the top leaves the area.
     let delta = 0;
     if (r.bottom + MARGIN > bottom) delta = r.bottom + MARGIN - bottom;
     if (r.top - delta < top + MARGIN) delta = r.top - top - MARGIN;
@@ -69,12 +59,11 @@ export function initKeyboard() {
   document.addEventListener('focusin', (e) => {
     if (!isField(e.target)) return;
     apply();
-    // Now, and again once iOS has finished showing the keyboard and resized the visual viewport.
+    // Again once iOS has finished showing the keyboard.
     later(); setTimeout(() => reveal(e.target), 120); setTimeout(() => reveal(e.target), 420);
   });
   document.addEventListener('focusout', () => setTimeout(apply, 150));
   vv.addEventListener('resize', () => { apply(); later(); });
   vv.addEventListener('scroll', () => { apply(); });
-  // Typing can grow a textarea or wrap lines: keep the caret line in view.
   document.addEventListener('input', (e) => { if (open && e.target === document.activeElement) later(); });
 }
