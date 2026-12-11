@@ -31,12 +31,12 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     assert((await stored(p)).version === 24, 'A0 version-8 data loads and is stored as schema 15');
     assert(await p.locator(mc).count() === 0, 'A1 nothing completed or missed: the section is hidden');
     let h = await headings(p);
-    assert(h[0].startsWith('Missed earlier') && h.indexOf('Schedule') > 0 && h.indexOf('Anytime') > h.indexOf('Schedule'), 'A2 order without the section: Missed earlier, Schedule, Anytime (' + h + ')');
+    assert(h[0].startsWith('Missed earlier') && h.indexOf('Anytime') > 0 && h.indexOf('Schedule') > h.indexOf('Anytime'), 'A2 order without the section: Missed earlier, Anytime, Schedule (' + h + ')');
     // complete a task + a habit
     await p.click('.task:has-text("Buy milk") .check'); await p.waitForTimeout(350);
     await p.click('.habit-row[data-id="h1"] .habit-check'); await p.waitForTimeout(350);
     h = await headings(p);
-    assert(h[0].startsWith('Missed earlier') && h[1].startsWith('Missed and completed') && h[2] === 'Schedule', 'A3 order: Missed earlier, Missed and completed, Schedule (' + h + ')');
+    assert(h[0].startsWith('Missed earlier') && h[1].startsWith('Missed and completed') && h.indexOf('Schedule') > 2, 'A3 order: Missed earlier, Missed and completed, then the lists (' + h + ')');
     assert((await p.textContent(mc + ' .section-head')).includes('2'), 'A4 the count (2) sits on the right of the heading');
     assert(await p.locator('.task:has-text("Buy milk")').count() === 1 && await p.locator(`${mc} .task:has-text("Buy milk")`).count() === 1, 'A5 the completed task left Anytime and sits in the section');
     assert(await p.locator(`${mc} .habit-row[data-id="h1"]`).count() === 1 && await p.locator('section:not(.missed-section) .habit-row[data-id="h1"]').count() === 0, 'A6 the completed habit moved too');

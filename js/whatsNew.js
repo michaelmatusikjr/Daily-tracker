@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.5.0', date: '2026-12-11',
+    items: [
+      { kind: 'change', title: 'Anytime comes first', text: 'On Today, your Anytime list now sits above the Schedule.' },
+      { kind: 'feature', title: 'Swipe the week', text: 'Swipe the week strip at the top of Today left or right to jump a week ahead or back. The same weekday stays picked, and the Today button brings you back.' },
+    ],
+    fixes: [] },
   { version: '2.4.5', date: '2026-12-11',
     items: [],
     fixes: ['Finished removing the one-time upgrade steps, this time from the sync server.'] },
@@ -54,11 +60,6 @@ export const RELEASES = [
   { version: '2.2.2', date: '2026-12-10',
     items: [
       { kind: 'change', title: 'What’s new is plain text', text: 'After an update, the app shows what changed as a short list instead of an animated tour. Settings › What’s new still lists every update.' },
-    ],
-    fixes: [] },
-  { version: '2.2.1', date: '2026-12-10',
-    items: [
-      { kind: 'look', title: 'A clearer thank-you card', text: 'The card now says who did which task, for you, and when. Tap one of three illustrated replies to send it right away, or Add a message to write your own. Not now closes it.' },
     ],
     fixes: [] },
 ];

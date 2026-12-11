@@ -11,9 +11,7 @@ const wo = (id, date, lines) => ({ id, date, exerciseId: 'sq', lines, weightUnit
     const d0 = await p.evaluate(() => document.querySelector('.title-long')?.textContent);
     await swipe(p, '.section-title', -150, { startX: 0.5 });
     await swipe(p, '.section-title', 150, { startX: 0.5 });
-    await swipe(p, '.week-strip', -150);
-    await swipe(p, '.week-strip', 150);
-    assert((await p.evaluate(() => document.querySelector('.title-long')?.textContent)) === d0, 'A1 swiping (page and week strip, both ways) does not change the day');
+    assert((await p.evaluate(() => document.querySelector('.title-long')?.textContent)) === d0, 'A1 swiping the page (both ways) does not change the day (the week strip swipes by week: t117)');
     assert(/Nov 18/.test(d0), 'A2 still on Nov 18');
     await ctx.close();
   }

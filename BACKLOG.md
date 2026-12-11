@@ -55,6 +55,10 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 180. Today: Anytime above the Schedule; week strip swipes by week – Done 2.5.0 (2026-12-11; tests t117, t59, t108) (user, 2026-12-11)
+- The whole Anytime list (untimed tasks and habits for the day) moved above the Schedule, below Missed and completed.
+- Sideways drag on the week strip follows the finger; a quarter-width drag or a flick moves a week, same weekday. Vertical pulls still open the month. Reduced motion skips the slide.
+
 ### 177. Done notification before the data – Done 2.4.1 (2026-12-10; test t103 D0/D1b) (user, 2026-12-10)
 A member ticked a task and closed the app at once: the done push went out, the tick didn't upload until the app was opened again (iOS freezes a closed PWA). User chose "Upload first": a tick asks for a sync at once; done notifications wait in the outbox (`js/watch.js` queueDone) and are sent only after a complete sync cycle that started after the tick (`onSyncCycle` passes `{ ok, startedAt }`). Rejected: a keepalive last-second save; the tick inside the notification.
 

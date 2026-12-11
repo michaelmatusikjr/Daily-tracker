@@ -21,6 +21,53 @@ import { dayEntries, isFamily } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { tabSwitch, currentTab, householdView } from '../householdTab.js';
 
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Sideways drag on the week strip: it follows the finger, and a quarter-width drag or a flick moves a week (dir 1 = next). */
+function weekSwipe(strip, onWeek) {
+  let x0 = null, y0 = 0, t0 = 0, dragging = false;
+  const set = (x) => {
+    strip.style.transform = x ? `translateX(${x}px)` : '';
+    strip.style.opacity = x ? String(1 - Math.min(Math.abs(x) / strip.offsetWidth, 1) * 0.6) : '';
+  };
+  strip.addEventListener('touchstart', (e) => {
+    x0 = e.touches.length === 1 ? e.touches[0].clientX : null;
+    if (x0 === null) return;
+    y0 = e.touches[0].clientY; t0 = Date.now(); dragging = false; strip.style.transition = '';
+  }, { passive: true });
+  strip.addEventListener('touchmove', (e) => {
+    if (x0 === null) return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (!dragging) {
+      // Mostly vertical: leave it to the pull-down for the month calendar.
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { x0 = null; return; }
+      if (Math.abs(dx) < 10) return;
+      dragging = true; strip.classList.add('ws-dragging');
+    }
+    set(dx);
+  }, { passive: true });
+  const end = (e) => {
+    if (x0 === null || !dragging) { x0 = null; return; }
+    const dx = (e.changedTouches[0]?.clientX ?? x0) - x0;
+    x0 = null; dragging = false; strip.classList.remove('ws-dragging');
+    const dir = dx < 0 ? 1 : -1;
+    const flick = Math.abs(dx) > 30 && Date.now() - t0 < 300;
+    if (e.type === 'touchcancel' || (!flick && Math.abs(dx) < strip.offsetWidth / 4)) {
+      strip.style.transition = 'transform .2s ease, opacity .2s'; set(0); return;
+    }
+    if (calm()) { onWeek(dir); return; }
+    strip.style.transition = 'transform .14s ease-in, opacity .14s'; set(-dir * strip.offsetWidth);
+    setTimeout(() => onWeek(dir), 140);
+  };
+  strip.addEventListener('touchend', end);
+  strip.addEventListener('touchcancel', end);
+}
+
+function slideIn(strip, dir) {
+  if (calm()) return;
+  strip.animate([{ transform: `translateX(${dir * 40}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
 function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabel = false } = {}) {
   const fmt = st.settings.timeFormat;
   const weekMet = isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, k), today).met && !habitDone(st, hb, k);
@@ -206,7 +253,8 @@ export function renderToday() {
       if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx) * 1.2) { const down = dy > 0; y0 = null; onPull(down); }
     }, { passive: true });
   };
-  pull(strip, (down) => { if (down) setCal(true); });
+  pull(strip, (down) => { if (down && !strip.classList.contains('ws-dragging')) setCal(true); });
+  weekSwipe(strip, (dir) => { ctx.ui.stripIn = dir; ctx.setDate(addDays(k, 7 * dir)); });
   pull(calPanel, (down) => { if (!down) setCal(false); });
   const head = appHeader({
     cls: 'today-head', onAvatar: () => markTipSeen(),
@@ -221,6 +269,7 @@ export function renderToday() {
   root.append(head);
   if (ctx.ui.calOpen) fillCal();
   applyCal();
+  if (ctx.ui.stripIn) { const dir = ctx.ui.stripIn; ctx.ui.stripIn = 0; requestAnimationFrame(() => slideIn(strip, dir)); }
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
   const sw = tabSwitch();
   if (sw) root.append(h('div.hh-switch-wrap', sw));
@@ -284,6 +333,26 @@ export function renderToday() {
   const mc = missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTasks, missedHabits });
   if (mc) root.append(mc);
 
+  const anyItems = sortAnytime([
+    ...anytime.map((t) => ({ kind: 'task', item: t })),
+    ...habits.filter((hb) => !hb.target).map((hb) => ({ kind: 'habit', item: hb })),
+  ]);
+  anyItems.sort((a, b) => (a.kind === 'habit' && weekMet(a.item) ? 1 : 0) - (b.kind === 'habit' && weekMet(b.item) ? 1 : 0));
+  if (anyItems.length || famAnytime.length) {
+    const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length;
+    const parts = [];
+    if (anyItems.length) {
+      const list = h('ul.tasks');
+      const drag = anyItems.length > 1;
+      for (const x of anyItems) list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
+      makeSortable(list, { onReorder: (ids) => reorderToday(ids) });
+      parts.push(list);
+    }
+    // Not draggable: their order isn't a profile setting.
+    if (famAnytime.length) parts.push(h('ul.tasks.family-anytime', famAnytime.map((e) => famLi(e, false))));
+    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), ...parts));
+  }
+
   const entries = [
     ...timed.map((t) => ({ kind: 'task', t, min: timeToMin(t.time) })),
     ...habits.filter((hb) => hb.target).sort((a, b) => a.order - b.order).map((hb) => ({ kind: 'habit', hb, min: timeToMin(habitShownTime(hb, habitVal(st, hb, k), isToday ? nowMin() : k < today ? 1440 : null)) })),
@@ -308,26 +377,6 @@ export function renderToday() {
     if (!nowPlaced) list.append(nowLine());
     root.append(h('section.section', sectionHead('Schedule', null, 'clock'), list));
   }
-  const anyItems = sortAnytime([
-    ...anytime.map((t) => ({ kind: 'task', item: t })),
-    ...habits.filter((hb) => !hb.target).map((hb) => ({ kind: 'habit', item: hb })),
-  ]);
-  anyItems.sort((a, b) => (a.kind === 'habit' && weekMet(a.item) ? 1 : 0) - (b.kind === 'habit' && weekMet(b.item) ? 1 : 0));
-  if (anyItems.length || famAnytime.length) {
-    const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length;
-    const parts = [];
-    if (anyItems.length) {
-      const list = h('ul.tasks');
-      const drag = anyItems.length > 1;
-      for (const x of anyItems) list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
-      makeSortable(list, { onReorder: (ids) => reorderToday(ids) });
-      parts.push(list);
-    }
-    // Not draggable: their order isn't a profile setting.
-    if (famAnytime.length) parts.push(h('ul.tasks.family-anytime', famAnytime.map((e) => famLi(e, false))));
-    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), ...parts));
-  }
-
   if (noGoalHabits.length) {
     const list = h('ul.tasks.no-goal-list');
     for (const hb of noGoalHabits) list.append(habitRow(st, hb, k, today));
