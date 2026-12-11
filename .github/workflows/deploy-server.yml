@@ -1,0 +1,79 @@
+# Deploys the push server (server/) to Cloudflare, by hand only (Actions › Deploy server › Run workflow), in CLAUDE.md's
+# order: server tests → D1 backup point → optional migration → wrangler deploy → cron health check. The repo is public,
+# so logs must hold nothing private: the backup is a D1 Time Travel bookmark (restore with
+# `wrangler d1 time-travel restore daily-tracker-push --bookmark=<id>`), never an export file.
+# Secrets: CLOUDFLARE_API_TOKEN (Workers Scripts Edit + D1 Edit) and CLOUDFLARE_ACCOUNT_ID.
+name: Deploy server
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: 'Migration file in server/migrations to run first (e.g. 0011_name.sql); empty for none'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      DB_NAME: daily-tracker-push
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Server tests
+        run: npm test
+      - name: Check the migration name
+        if: inputs.migration != ''
+        env:
+          MIG: ${{ inputs.migration }}
+        run: |
+          [[ "$MIG" =~ ^[0-9]{4}_[a-z0-9_]+\.sql$ ]] || { echo "::error::Bad migration name"; exit 1; }
+          [ -f "migrations/$MIG" ] || { echo "::error::migrations/$MIG not found"; exit 1; }
+      - name: D1 backup point (Time Travel bookmark)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          out=$(npx wrangler d1 time-travel info "$DB_NAME" --json)
+          bm=$(node -e 'const j=JSON.parse(process.argv[1]); console.log(j.bookmark || "")' "$out")
+          [ -n "$bm" ] || { echo "::error::No Time Travel bookmark"; exit 1; }
+          echo "::notice title=D1 backup point::bookmark $bm (taken $(date -u +%FT%TZ))"
+      - name: Migration
+        if: inputs.migration != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MIG: ${{ inputs.migration }}
+        run: npx wrangler d1 execute "$DB_NAME" --remote --yes --file="migrations/$MIG" > /dev/null && echo "Ran $MIG"
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+      - name: Cron health check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          start=$(date +%s%3N)
+          for i in $(seq 1 12); do
+            sleep 15
+            out=$(npx wrangler d1 execute "$DB_NAME" --remote --json --command "SELECT value FROM meta WHERE key = 'lastCronAt'")
+            at=$(node -e 'const j=JSON.parse(process.argv[1]); console.log(Number(j[0]?.results?.[0]?.value) || 0)' "$out")
+            if [ "$at" -gt "$start" ]; then echo "::notice title=Cron OK::the cron ran $(( ($(date +%s%3N) - at) / 1000 )) s ago, after the deploy"; exit 0; fi
+          done
+          echo "::error::The cron hasn't run in the 3 minutes after the deploy"; exit 1
