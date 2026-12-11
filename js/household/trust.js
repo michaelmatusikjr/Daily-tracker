@@ -186,7 +186,7 @@ export const plain = {
   NOT_IN_HOUSEHOLD: 'You’re not in this household any more.',
   TOO_MANY_INVITES: 'Too many open invites: revoke some first.',
   HOUSEHOLD_FULL: 'A household has at most 12 people.',
-  SECURITY_UPDATE_FIRST: 'Finish the security update first.',
+  SECURITY_UPDATE_FIRST: 'This account needs a security update from an older version of the app.',
   NO_KEY_PAIR: 'This device doesn’t have your household key yet. Sync once and try again.',
   INVITE_STATE: 'This invite isn’t waiting for a confirmation any more.',
   INVITE_SIGNUP_NOT_ALLOWED: 'This household can only add people who already have an account.',

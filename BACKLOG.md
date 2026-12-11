@@ -51,7 +51,7 @@ Not started; low priority while the user is the only person in the household. Sh
 
 ### 179. Slim down code and docs (user, 2026-12-11)
 Plan agreed with the user: docs split and size check (done, no release); 2.4.2 splits `js/sync.js` into `js/sync/`, trims its comments and keeps the last 10 release notes; next release splits `js/household.js` and `js/store.js` and trims comments repo-wide; then a read-only D1 check, and the one-time migrations (`js/sync/combineMarkers.js`, `combineSync.js`, `securityUpdate.js`, profile merge) go only with the user's yes. Browser suites must pass before each release ships (user, 2026-12-11). Sync files keep their data-safety comments above the 10% rule, capped at today's share (user, 2026-12-11).
-Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / account splits, repo-wide comment trim to 8.8%, logic rules in `docs/logic-rules.md`) done; D1 check passed; migration removal next (user said yes, 2026-12-11), as its own release with the full suite and one QA review.
+Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / account splits, repo-wide comment trim to 8.8%, logic rules in `docs/logic-rules.md`) done; D1 check passed; 2.4.4 removed the app side of the one-time migrations (Security update, dormant profile merge; QA reviewed); the server endpoints go in a server release via the Deploy server workflow (`.github/workflows/deploy-server.yml`).
 
 ## Done
 

@@ -162,12 +162,13 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
     const CB = await import('./js/combine.js');
     const set = (st) => localStorage.setItem('dailyTracker:combine', JSON.stringify({ v: 1, id: 'c1', ...st }));
     const out = [];
+    set({ step: 'started' }); out.push(CB.combineGate(), localStorage.getItem('dailyTracker:combine'));
     set({ step: 'snapped' }); out.push(CB.combineGate());
     set({ step: 'written' }); out.push(CB.combineGate()); CB.markDone('c1'); out.push(JSON.parse(localStorage.getItem('dailyTracker:combine')).step);
     localStorage.removeItem('dailyTracker:combine'); out.push(CB.combineGate());
     return out;
   });
-  assert(JSON.stringify(g) === '[true,false,"done",false]', 'G1 an unfinished old merge holds sync; a written one is marked done: ' + JSON.stringify(g));
+  assert(JSON.stringify(g) === '[false,null,true,false,"done",false]', 'G1 an old merge: started is dropped, snapped holds sync, written is marked done: ' + JSON.stringify(g));
   await L.ctx.close();
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));

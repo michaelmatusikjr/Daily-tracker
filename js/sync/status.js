@@ -80,7 +80,7 @@ export function syncStatus() {
   if (s.paused) return { kind: 'update', text: 'Update the app to keep syncing. Another device uses a newer version.' };
   if (s.expired || !s.token) return { kind: 'expired', text: 'You were signed out of your account. Sign in again to keep syncing – everything is still on this device.' };
   if (s.locked) return { kind: 'locked', text: 'Enter your password or recovery key to finish signing in on this device.' };
-  if (combineGate()) return { kind: 'paused', text: 'Syncing is paused on this device: a profile merge from an older version didn’t finish. Everything stays on this device. To keep a copy, use Export JSON in Settings › Your data.' };
+  if (combineGate()) return { kind: 'paused', text: 'Syncing is paused on this device: a profile merge from an older version didn’t finish. Everything stays on this device. To keep a copy, use Export JSON in Settings › Your data; then Erase this device there and sign in again to sync.' };
   if (s.syncPause) return { kind: 'paused', text: 'Uploading is paused: this account needs a security update from an older version of the app. Everything stays on this device.' };
   if (progress?.phase === 'down') return { kind: 'busy', text: `Downloading… ${progress.n.toLocaleString()} item${progress.n === 1 ? '' : 's'}` };
   if (progress?.phase === 'up') return { kind: 'busy', text: `Uploading… ${progress.n.toLocaleString()} of ${progress.of.toLocaleString()}` };

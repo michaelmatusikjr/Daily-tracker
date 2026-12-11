@@ -294,8 +294,13 @@ export function markerOf(v) {
 // ---------- a merge an older version left unfinished on this device (the merge itself was removed in 2.4.4) ----------
 const STATE_KEY = 'dailyTracker:combine';
 const readCombine = () => { try { const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); return isObj(s) && s.v === 1 ? s : null; } catch { return null; } };
-/** Sync and photo uploads stay held: the merge stopped before its local write (Settings › Account says so). */
-export const combineGate = () => { const st = readCombine(); return !!st && (st.step === 'started' || st.step === 'snapped'); };
+/** Sync and photo uploads stay held: the merge stopped after its snapshot, before its local write (Settings › Account says so). */
+export const combineGate = () => {
+  const st = readCombine();
+  // 'started' wrote nothing and pushed nothing (the gate held sync): dropped, as the old resume did.
+  if (st?.step === 'started') { try { localStorage.removeItem(STATE_KEY); } catch { /* next time */ } return false; }
+  return !!st && st.step === 'snapped';
+};
 /** A written merge is done once its markers were accepted. */
 export function markDone(id) {
   const s = readCombine();

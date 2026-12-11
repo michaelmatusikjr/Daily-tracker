@@ -115,10 +115,6 @@
   "max": 0.102,
   "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
- "js/sync/securityUpdate.js#comments": {
-  "max": 0.198,
-  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
- },
  "js/sync/shadows.js#comments": {
   "max": 0.246,
   "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"

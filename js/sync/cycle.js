@@ -110,7 +110,7 @@ async function cycle() {
   const keys = await getKeys();
   checkAlive(my, token);
   if (!keys) { if (!s.locked) patchState({ locked: true }); changed(); return false; }
-  // A Security update is being decided, or an empty-account restart's answer was lost: wait.
+  // An unswitched (kdf 1) account, or an older version's restart whose answer was lost: wait.
   if (holdForUpdate) return false;
   if (CB.combineGate()) return false; // an older version's merge stopped before its write: nothing may sync
   if (keys.rekey) { await resolveRekey().catch(() => {}); return false; }

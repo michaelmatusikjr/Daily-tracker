@@ -17,7 +17,7 @@ export async function addRecoveryKey({ text, password = null, unlockWith = {} })
   const rec = await recoveryWrap(text, dk);
   try { await authed('POST', '/api/account/recovery', { ...rec, ...(password ? { authKey: await authKeyOf(password) } : await keyAuthBody(dk)) }); } catch (e) {
     if (e.status === 403) throw new SyncError(403, password ? 'Wrong password' : 'Confirm with your password.', 'NEED_PROOF');
-    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('Finish the security update first.');
+    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('This account needs a security update from an older version of the app.');
     throw new Error(plainError(e));
   }
 }
@@ -39,7 +39,7 @@ export async function changePassword({ current, next }) {
     body = { authKey, newAuthKey: n.authKey, newWrappedPw: await C.wrap(n.kek, dk) };
   }
   try { await authed('POST', '/api/account/password', body); } catch (e) {
-    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('Finish the security update first.');
+    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('This account needs a security update from an older version of the app.');
     if (e.status === 409 && e.code === 'ALREADY_SWITCHED') { await refreshAccountKeys(); throw new Error('Your account was updated on another device. Sign in again with your password, then try again.'); }
     throw new Error(e.status === 403 ? 'Wrong password' : plainError(e));
   }
@@ -115,7 +115,7 @@ export async function changeUsername({ username, password }) {
   let r;
   try { r = await authed('POST', '/api/account/username', { username: uname, authKey: await authKeyOf(password) }); } catch (e) {
     if (e.status === 403) throw new Error('Wrong password');
-    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('Finish the security update first.');
+    if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') throw new Error('This account needs a security update from an older version of the app.');
     if (e.status === 409) throw new Error('Username is taken');
     if (e.status === 429) throw new Error('Too many username changes today. Try again tomorrow.');
     throw new Error(plainError(e));

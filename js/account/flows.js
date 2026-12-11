@@ -288,6 +288,7 @@ export function openRecovery(username = '') {
 
 /** A sign-in finished. An unswitched (kdf 1) account stays held: its one-time update was removed in 2.4.4. */
 export function signedIn(r) {
+  // "Try again" there syncs it anyway (firstSync clears the hold); none exist on the live server.
   if (r?.update) { afterSignIn({ created: false, error: 'this account needs a security update from an older version of the app' }); return; }
   afterSignIn({ created: false, error: r?.error });
 }

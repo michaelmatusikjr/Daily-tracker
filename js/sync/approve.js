@@ -111,7 +111,7 @@ export async function linkApprove(id) {
 }
 /** An unswitched account must finish its Security update first. */
 function linkOError(e, gone) {
-  if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') return new SyncError(409, 'Finish the security update on this device first, then approve.', 'SECURITY_UPDATE_FIRST');
+  if (e.status === 409 && e.code === 'SECURITY_UPDATE_FIRST') return new SyncError(409, 'This account needs a security update from an older version of the app.', 'SECURITY_UPDATE_FIRST');
   return new Error(e.status === 409 ? gone : e.status === 403 ? 'This device can’t approve: its key doesn’t match the account. Sign in again.' : plainError(e));
 }
 export async function linkDeny(id) {
