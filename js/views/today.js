@@ -21,7 +21,6 @@ import { dayEntries, isFamily } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { tabSwitch, currentTab, householdView } from '../householdTab.js';
 
-/** One habit row (check/count control, long-press menu). `timed`: shows its "by" time in a rail like timed tasks. */
 function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabel = false } = {}) {
   const fmt = st.settings.timeFormat;
   const weekMet = isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, k), today).met && !habitDone(st, hb, k);
@@ -31,11 +30,10 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   const sub = [];
   if (doneLabel) sub.push(doneText(hb.doneAt?.[k], fmt));
   if (isNoGoal(hb)) {
-    // No goal (#47): how many times that day, else when it last happened.
     const last = v ? null : lastLogged(st, hb, today);
     sub.push(v ? `${v} ${k === today ? 'today' : 'that day'}` : last ? `Last: ${fmtDateShort(last.date)}` : 'Not yet');
   }
-  if (planOn(hb, k, st.bible[hb.id])) { // Bible plan (#75): which plan and how far behind (nothing when on time)
+  if (planOn(hb, k, st.bible[hb.id])) {
     const bs = planStatus(hb.bible, st.bible[hb.id] || {}, k);
     sub.push([planById(hb.bible.plan)?.name, bs.finished ? 'Plan complete' : bs.behind > 0 ? behindText(bs.behind) : ''].filter(Boolean).join(' · '));
   }
@@ -47,7 +45,6 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   const shown = habitShownTime(hb, v, k === today ? nowMin() : k < today ? 1440 : null);
   if (hb.target && !timed && !isNoGoal(hb)) sub.push(`by ${fmtTime(shown, fmt)}`);
   const warnBadge = habitWarns(st, hb).length > 0 && !canFire();
-  // Missed warning (#152/#153): amber for 1 day / 1 week, red for 2+, until the day's (or this week's) goal is met.
   const mw = k === today ? habitMissWarning(st, hb, today) : null;
   const missWarn = !!mw;
   const li = h(`li.habit-row${mw ? (mw.level === 'urgent' ? '.miss-warn' : '.miss-note') : ''}${timed ? '.timed' : ''}${isWeekly(hb) ? '.weekly' : ''}${weekMet ? '.week-done' : ''}`, { dataset: { id: hb.id, kind: 'habit' }, style: { '--c': hb.color } },
@@ -60,7 +57,7 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   return attachRowSwipe(typeBar(attachLi(li, () => habitMenu(hb.id, k)), 'Habit'), 'habit', hb.id, k);
 }
 
-/** The coloured left-edge bar that tells habits from tasks and Family items (#172 item 9; its text doubles as the row's type for screen readers). */
+/** Its text doubles as the row's type for screen readers. */
 function typeBar(li, label) {
   li.classList.add('has-bar');
   li.prepend(h(`span.type-bar.${label === 'Habit' ? 'bar-habit' : label === 'Family' ? 'bar-family' : 'bar-task'}`, h('span', label)));
@@ -73,20 +70,11 @@ export function markTipSeen() {
   try { localStorage.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), settingsMoved: true })); } catch { /* ignore */ }
   document.querySelector('.coach-tip')?.remove();
 }
-/**
- * While the month calendar is open: scrolling (the page, the wheel, or a finger dragging on the content) closes it.
- * Only one watch exists at a time (each render replaces the previous one); null stops watching.
- */
+/** While the month calendar is open, scrolling closes it. One watch at a time; null stops watching. */
 let stopWatch = null;
-/**
- * Smooth open/close of the pull-down calendar (#50): the header's height eases between its old and new size
- * (~310 ms) while the new contents fade in; skipped under prefers-reduced-motion.
- */
 const CAL_MS = 310;
-// One ease-in-out curve for both directions (#86): the drawer starts slowly, speeds up, and settles, opening or closing.
 export const CAL_EASE = 'cubic-bezier(.45, 0, .2, 1)';
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-/** Closing: the calendar panel is hidden at once, so a copy of it fades and lifts away while the header shrinks. */
 function fadeGhost(head, panel) {
   try {
     if (!panel.animate || reduced() || !panel.firstChild) return;
@@ -135,10 +123,8 @@ function watchCal(close) {
     window.removeEventListener('touchstart', onTouchStart, true); window.removeEventListener('touchmove', onTouchMove, true);
   };
 }
-/** Leaving Today closes the calendar and its watchers. */
 export function resetCalendar() { stopWatch?.(); stopWatch = null; }
 
-/** One-time hint for people upgrading from a version with a Settings tab. */
 function settingsTip() {
   if (tipsSeen().settingsMoved || !getState().settings.onboarded) return null;
   return h('div.coach-tip', { role: 'note' },
@@ -148,11 +134,10 @@ function settingsTip() {
 
 const attachLi = (li, build) => { attachMenu(li, build, li.querySelector('button')); return li; };
 
-/** One-time hint about item menus, the first time Today shows items. */
 function menuHint(hasItems) {
   if (!hasItems || tipsSeen().itemMenu || !getState().settings.onboarded) return;
   setTimeout(() => {
-    // Never replace a toast that is showing (it may carry an Undo); try again on a later render.
+    // Never replace a showing toast (it may carry an Undo).
     if (document.querySelector('#toasts .toast') || isSheetOpen() || tipsSeen().itemMenu) return;
     try { localStorage.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), itemMenu: true })); } catch { return; }
     toast('Tip: press and hold any item for more options.', { duration: 6000, force: true });
@@ -186,14 +171,13 @@ export function renderToday() {
 
   // ---- Pull-down month calendar (v1.18): the strip opens into the full month; scrolling or tapping a day closes it ----
   const calPanel = h('div.cal-panel', { id: 'cal-panel' });
-  // No visible handle (user, 2026-12-10): pull down on the strip; this button stays for keyboards and screen readers only.
+  // Pull down on the strip; this button is for keyboards and screen readers only.
   const grab = h('button.cal-grab.sr-only', { type: 'button', 'aria-controls': 'cal-panel', onclick: () => setCal(!ctx.ui.calOpen) });
   const fillCal = () => {
     const m = ctx.ui.calMonth || monthStart(k);
     const shift = (n) => { ctx.ui.calMonth = addMonths(m, n); fillCal(); };
     calPanel.replaceChildren(
       monthNav(m, { onMonth: shift, onToday: () => { ctx.ui.calMonth = monthStart(today); closeAndGo(today); } }),
-      // A tapped day closes the calendar; the strip then shows that day's week with the day selected.
       monthGrid(st, m, { selected: k, onPick: (d) => closeAndGo(d), onMonth: shift }));
   };
   const applyCal = () => {
@@ -212,9 +196,7 @@ export function renderToday() {
     applyCal();
     animateHead(head, from);
   };
-  // Closing that re-renders the page (a picked day, the Today chips): the new header animates from the old height.
   const closeAndGo = (d) => { ctx.ui.calAnimFrom = head.offsetHeight; ctx.ui.calOpen = false; ctx.setDate(d); };
-  // Pull down on the strip to open; pull up on the calendar to close.
   const pull = (el, onPull) => {
     let y0 = null, x0 = 0;
     el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; } else y0 = null; }, { passive: true });
@@ -228,7 +210,6 @@ export function renderToday() {
   pull(calPanel, (down) => { if (!down) setCal(false); });
   const head = appHeader({
     cls: 'today-head', onAvatar: () => markTipSeen(),
-    // With the "Today" chip showing, narrow screens get a short date (swapped in CSS).
     title: [h('span.title-long', fmtDateLong(k)), !isToday ? h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' })) : null],
     actions: [
       !isToday ? h('button.chip-btn', { type: 'button', onclick: () => closeAndGo(today) }, 'Today') : null,
@@ -241,7 +222,6 @@ export function renderToday() {
   if (ctx.ui.calOpen) fillCal();
   applyCal();
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
-  // Households (stage 4a): `Mine | Household`, only while the account is in a household. The Household tab is its own page.
   const sw = tabSwitch();
   if (sw) root.append(h('div.hh-switch-wrap', sw));
   if (currentTab() === 'household') {
@@ -269,29 +249,23 @@ export function renderToday() {
   }
 
   // ---- Habits due ----
-  // Weekly (X per week) habits show all week: "2 left this week", then "Done for this week ✓",
-  // sitting after the others once met. They never count toward the day's ring.
+  // Weekly habits show all week and never count toward the day's ring.
   const weekMet = (hb) => isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, k), today).met && !habitDone(st, hb, k);
   const dueHabits = activeHabits(st)
     .filter((hb) => habitStart(st, hb) <= k || k >= hb.createdAt)
     .filter((hb) => !isNoGoal(hb) && (isWeekly(hb) || isDueOn(st, hb, k)));
-  // No-goal habits (#47) sit together at the bottom, every day.
   const noGoalHabits = activeHabits(st).filter((hb) => isNoGoal(hb) && (habitStart(st, hb) <= k || k >= hb.createdAt));
-  // "Mark as missed" hides an item from the lists and files it under "Missed and completed" (it still counts as not done);
-  // so does completing one (#72): it leaves the Schedule and comes back if un-completed.
+  // Marked missed or completed (#72): the item leaves the lists for "Missed and completed" (missed still counts as not done).
   const habits = dueHabits.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k));
   const doneHabits = dueHabits.filter((hb) => habitDone(st, hb, k));
   const missedHabits = dueHabits.filter((hb) => isHabitMissed(st, hb, k));
 
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
-  // Family items (households stage 3): assigned to me → in the lists below (Family tag). The rest are in the Household tab (stage 4a).
-  const fam = dayEntries(k, getExternal()?.aid || null); // another person's Today (owners): the household items assigned to them, as they see them (#169)
+  const fam = dayEntries(k, getExternal()?.aid || null);
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
   const famTimed = fam.mine.filter((e) => famTime(e));
   const famAnytime = fam.mine.filter((e) => !famTime(e));
-  // "Anyone can do" (#171.2, #172 items 4, 5): Family items I can check off that aren't in my own list: helper items (`also`) and other
-  // people's turns of a Take turns item I'm in (a tick shows "Done by …" / "done by", and they drop off the next day). Owners use the
-  // Household tab for the rest.
+  // "Anyone can do" (#171.2): Family items I can check off that aren't in my own list.
   const famOpen = fam.group.filter((e) => e.canDo);
   const famLi = (e, timed) => {
     const li = typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
@@ -307,11 +281,9 @@ export function renderToday() {
       'Tap + and type something like “Gym 6pm” or “Call mom tomorrow 14:30”.',
       h('button.btn.primary', { type: 'button', onclick: () => openQuickAdd() }, icon('plus', { size: 18 }), 'Add a task'))));
   }
-  // Missed and completed (#72): what was marked missed or completed that day, above the Schedule; hidden when empty.
   const mc = missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTasks, missedHabits });
   if (mc) root.append(mc);
 
-  // Schedule: timed tasks and habits with a "complete by" time, in time order (tasks before habits at the same time).
   const entries = [
     ...timed.map((t) => ({ kind: 'task', t, min: timeToMin(t.time) })),
     ...habits.filter((hb) => hb.target).sort((a, b) => a.order - b.order).map((hb) => ({ kind: 'habit', hb, min: timeToMin(habitShownTime(hb, habitVal(st, hb, k), isToday ? nowMin() : k < today ? 1440 : null)) })),
@@ -336,12 +308,10 @@ export function renderToday() {
     if (!nowPlaced) list.append(nowLine());
     root.append(h('section.section', sectionHead('Schedule', null, 'clock'), list));
   }
-  // Anytime: untimed tasks and habits without a target, draggable together (shared `todayOrder`).
   const anyItems = sortAnytime([
     ...anytime.map((t) => ({ kind: 'task', item: t })),
     ...habits.filter((hb) => !hb.target).map((hb) => ({ kind: 'habit', item: hb })),
   ]);
-  // Met weekly habits sit last.
   anyItems.sort((a, b) => (a.kind === 'habit' && weekMet(a.item) ? 1 : 0) - (b.kind === 'habit' && weekMet(b.item) ? 1 : 0));
   if (anyItems.length || famAnytime.length) {
     const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length;
@@ -353,13 +323,11 @@ export function renderToday() {
       makeSortable(list, { onReorder: (ids) => reorderToday(ids) });
       parts.push(list);
     }
-    // Family items follow the personal ones (not draggable: their order isn't a profile setting).
+    // Not draggable: their order isn't a profile setting.
     if (famAnytime.length) parts.push(h('ul.tasks.family-anytime', famAnytime.map((e) => famLi(e, false))));
-    // Finished ones moved up to "Missed and completed": the count still reads done/total.
     root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), ...parts));
   }
 
-  // No-goal habits (#47), together at the bottom: a plus that fills with the day's count.
   if (noGoalHabits.length) {
     const list = h('ul.tasks.no-goal-list');
     for (const hb of noGoalHabits) list.append(habitRow(st, hb, k, today));
@@ -385,7 +353,6 @@ export function renderToday() {
   return root;
 }
 
-/** "Future tasks": tasks scheduled after today; the next 14 days listed, the rest behind "More future tasks". Check = done early. */
 function futureSection(st, today) {
   const { soon, later } = futureTasks(st, today);
   if (!soon.length && !later.length) return null;
@@ -406,11 +373,7 @@ function futureSection(st, today) {
   return sec;
 }
 
-/**
- * "Missed and completed" (#72): everything completed or marked missed on day k, above the Schedule (below "Missed earlier").
- * Completed rows keep their check (un-check sends the item back to the Schedule) and show "Done <time>", late-finished
- * tasks also "· from <short date>" (#73); missed rows are dimmed "Marked missed" (tap for Unmark missed / Mark done).
- */
+/** "Missed and completed" (#72) for day k: un-checking sends an item back to the Schedule. */
 function missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTasks, missedHabits }) {
   const n = doneTasks.length + doneHabits.length + missedTasks.length + missedHabits.length;
   if (!n) return null;
@@ -438,7 +401,6 @@ function missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTas
     attachMenu(li, () => taskMenu(t.id, k), btn);
     list.append(li);
   }
-  // Collapsed by default; ctx.ui.mcOpen is reset whenever you leave (tab/screen change, a sheet opening, app to background, reload).
   const open = !!ctx.ui.mcOpen;
   list.hidden = !open;
   const chev = h('span.mc-chev', { 'aria-hidden': 'true' }, icon('chevronDown', { size: 16 }));
@@ -451,7 +413,6 @@ function missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTas
   return h('section.section.missed-section', { 'aria-label': 'Missed and completed' }, toggle, list);
 }
 
-/** The day's journal entry, read-only. Tap opens it for editing (like tapping a task opens it); long-press: Edit / Delete. */
 function journalEntryCard(k) {
   const entry = getState().journal[k];
   if (!entry) return null;

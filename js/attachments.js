@@ -1,5 +1,4 @@
-// Photos attached to tasks. The image data lives in IndexedDB (database "dailyTracker-files",
-// store "files"), never in localStorage; a task only keeps attachments: [{ id, w, h, type }].
+// Task photos live in IndexedDB "dailyTracker-files", never in localStorage; a task keeps only { id, w, h, type }.
 import { uid, getProfiles, readProfileState } from './store.js';
 
 export const MAX_PER_TASK = 6;
@@ -28,7 +27,6 @@ function db() {
   return dbPromise;
 }
 
-/** Plain-language message for a storage failure. */
 export function storageMessage(e) {
   const n = e?.name || '';
   if (n === 'QuotaExceededError' || /quota/i.test(e?.message || '')) return 'Not enough space on this device to save this photo. Delete some photos or free up space.';
@@ -53,10 +51,8 @@ export const putFile = (rec) => tx('readwrite', (s) => { s.put(rec); });
 export const getFile = (id) => tx('readonly', (s) => reqP(s.get(id)));
 export const deleteFiles = (ids) => (ids.length ? tx('readwrite', (s) => { ids.forEach((id) => s.delete(id)); }) : Promise.resolve());
 export const allFiles = () => tx('readonly', (s) => reqP(s.getAll()));
-/** Ids of every stored file (no image data is read). */
 export const fileIds = () => tx('readonly', (s) => reqP(s.getAllKeys())).then((k) => new Set(k));
 export const filesForProfile = (profileId) => tx('readonly', (s) => reqP(s.index('profileId').getAll(profileId)));
-/** Attachment ids referenced by the tasks of every readable profile except exceptId: Map id → profileId. */
 function referencedElsewhere(exceptId) {
   const out = new Map();
   for (const p of getProfiles()) {
@@ -66,7 +62,7 @@ function referencedElsewhere(exceptId) {
   }
   return out;
 }
-/** Delete a profile's photos – except files another profile's tasks still refer to (those move to it). */
+/** Files another profile's tasks still refer to move to it. */
 export async function deleteProfileFiles(profileId) {
   try {
     const f = await filesForProfile(profileId);
@@ -76,16 +72,11 @@ export async function deleteProfileFiles(profileId) {
     await deleteFiles(f.filter((x) => !refs.has(x.id)).map((x) => x.id));
   } catch { /* GC catches leftovers */ }
 }
-/** Move a profile's files to another profile id (the profile got a new id, see reIdProfile). */
 export async function reassignProfileFiles(fromId, toId) {
   const f = await filesForProfile(fromId);
   if (!f.length) return;
   await tx('readwrite', (s) => { for (const rec of f) s.put({ ...rec, profileId: toId }); });
 }
-/**
- * Copy the photos a profile's tasks refer to under new ids for another profile (toId). Returns
- * Map oldId → newId for the files that were copied (missing files are left as they are).
- */
 export async function copyProfileFiles(data, toId) {
   const map = new Map();
   for (const t of data?.tasks || []) {
@@ -100,10 +91,7 @@ export async function copyProfileFiles(data, toId) {
   }
   return map;
 }
-/**
- * How many photos removing these profiles deletes: files their tasks refer to that exist on this device
- * and that no other profile's tasks refer to (deleteProfileFiles keeps those).
- */
+/** Files that another profile's tasks still refer to are kept. */
 export async function photosOfProfiles(ids) {
   const set = new Set(ids);
   const mine = new Set(), others = new Set();
@@ -115,14 +103,12 @@ export async function photosOfProfiles(ids) {
   for (const id of mine) if (!others.has(id) && (await getFile(id))) n++;
   return n;
 }
-/** { count, bytes } for one profile (originals + thumbnails). */
 export async function profileUsage(profileId) {
   const f = await filesForProfile(profileId);
   return { count: f.length, bytes: f.reduce((n, x) => n + (x.blob?.size || 0) + (x.thumbBlob?.size || 0), 0) };
 }
 export const fmtBytes = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
-/** Point files at their (new) task after it's saved. */
 export async function assignFiles(ids, taskId, profileId) {
   await tx('readwrite', async (s) => {
     for (const id of ids) {
@@ -132,7 +118,6 @@ export async function assignFiles(ids, taskId, profileId) {
   });
 }
 
-/** Copy files under new ids (Duplicate). Returns the new attachment list. */
 export async function copyFiles(attachments, taskId, profileId) {
   const out = [];
   for (const a of attachments) {
@@ -145,7 +130,7 @@ export async function copyFiles(attachments, taskId, profileId) {
   return out;
 }
 
-/** Remove files no task in any profile refers to (older than a day, so in-progress edits are safe). */
+/** Only files older than a day, so in-progress edits are safe. */
 export async function collectGarbage(referencedIds, now = Date.now(), protectedProfileIds = new Set()) {
   const files = await allFiles();
   const stale = files.filter((f) => !referencedIds.has(f.id) && !protectedProfileIds.has(f.profileId) && (f.createdAt || 0) < now - 86400000).map((f) => f.id);
@@ -187,10 +172,6 @@ function hasAlpha(canvas) {
   return false;
 }
 
-/**
- * File → { blob, thumbBlob, type, w, h, size }: orientation fixed, ≤1600px long edge, JPEG ~0.82
- * (PNG kept only when it has transparency and stays small), plus a ~240px thumbnail.
- */
 export async function processPhoto(file) {
   if (!file || !/^image\//.test(file.type || '')) throw new Error('That file isn’t an image.');
   if (/hei[cf]/i.test(file.type)) throw new Error('HEIC photos aren’t supported by this browser – choose a JPEG or PNG.');
@@ -215,7 +196,6 @@ export async function processPhoto(file) {
   } finally { img.done(); }
 }
 
-/** Process + store one photo for a profile (taskId may be filled in on save). */
 export async function addPhoto(file, profileId, taskId = null) {
   const p = await processPhoto(file);
   const id = 'f' + uid();
@@ -227,7 +207,6 @@ export async function addPhoto(file, profileId, taskId = null) {
   return { id, w: p.w, h: p.h, type: p.type };
 }
 
-/** Object URL for a stored file's thumbnail or original (null when missing). */
 export async function fileUrl(id, which = 'thumb') {
   try {
     const rec = await getFile(id);
@@ -240,7 +219,6 @@ export async function fileUrl(id, which = 'thumb') {
 const blobToDataUrl = (b) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(b); });
 async function dataUrlToBlob(u) { return (await fetch(u)).blob(); }
 
-/** Files referenced by these tasks, for a backup. */
 export async function exportFiles(ids) {
   const out = [];
   for (const id of ids) {
@@ -252,7 +230,6 @@ export async function exportFiles(ids) {
   }
   return out;
 }
-/** Approximate bytes a backup with photos adds (base64 is ~4/3 of the binary size). */
 export async function exportSize(ids) {
   let n = 0;
   for (const id of ids) { try { const f = await getFile(id); if (f) n += (f.blob?.size || 0) + (f.thumbBlob?.size || 0); } catch { /* ignore */ } }
@@ -261,10 +238,8 @@ export async function exportSize(ids) {
 const DATA_RE = /^data:(image\/(?:jpeg|png|webp));base64,[A-Za-z0-9+/]+={0,2}$/;
 const b64Bytes = (u) => Math.floor((u.length - u.indexOf(',') - 1) * 3 / 4);
 /**
- * Validate and store imported files (profileIdFor maps a backup profile id to its profile here).
- * An id already used by a file of a different profile is never overwritten or shared: the file
- * gets a new id instead. Returns { stored: Set of ids, renamed: Map(oldId → { id, profileId }) };
- * the caller rewrites task references for renamed ones (see rewriteRefs).
+ * An id already used by another profile's file is never overwritten or shared: the file gets a new id, and the caller
+ * rewrites task references for `renamed` (rewriteRefs).
  */
 export async function importFiles(list, profileIdFor) {
   const stored = new Set();
@@ -289,8 +264,7 @@ export async function importFiles(list, profileIdFor) {
       if (rename) renamed.set(f.id, rename); // only once the copy is really stored
       stored.add(id);
     } catch (e) {
-      // Stop here, but still hand back what was renamed so far: the caller must repoint those tasks
-      // (otherwise they would keep the old id, which belongs to another profile's photo).
+      // Still hand back what was renamed so far: the caller must repoint those tasks (the old id is another profile's photo).
       error = new Error(storageMessage(e));
       break;
     }
@@ -298,7 +272,6 @@ export async function importFiles(list, profileIdFor) {
   return Object.assign(stored, { stored, renamed, error });
 }
 
-/** Give a backup's photos fresh ids (for a profile that's being created or replaced). Mutates both. */
 export function reIdPhotos(data, list) {
   if (!Array.isArray(list)) return list;
   const map = new Map();

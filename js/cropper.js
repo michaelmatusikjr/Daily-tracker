@@ -1,10 +1,4 @@
-// Reusable image/icon editor: a sheet with a live preview (round or rounded-square mask), drag to
-// position, pinch / mouse wheel / slider to zoom, two-finger twist or the Angle slider to rotate freely
-// (any angle, not just 90° steps; a 90° button too), and Save / Cancel.
-// The source can be a photo (File/Blob) or a canvas (an emoji drawn by emojiCanvas(), so emoji and Genmoji
-// can be scaled, rotated and positioned just like a photo). Resolves with a square data URL: an opaque JPEG,
-// or a transparent PNG when `transparent` is set (or null when cancelled). Used for profile photos and
-// habit icons. No brightness or other adjustments.
+// Image/icon editor sheet: drag, zoom and free rotation; resolves a square data URL (JPEG, or a transparent PNG), or null.
 import { resetZoom } from './noZoom.js';
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
@@ -13,7 +7,6 @@ const MAX_SOURCE = 2048; // longest side kept while editing (keeps big photos fa
 const MAX_ZOOM = 5;
 const RAD = Math.PI / 180;
 
-/** An emoji drawn centred on a transparent square canvas (a source for the editor; fills ~78% so there's room to scale up). */
 export function emojiCanvas(emoji, px = 512) {
   const c = document.createElement('canvas');
   c.width = c.height = px;
@@ -24,13 +17,11 @@ export function emojiCanvas(emoji, px = 512) {
   return c;
 }
 
-/** An image data URL / blob URL → canvas (so a stored icon can be edited again). */
 export async function srcToCanvas(src) {
   const res = await fetch(src);
   return decodeToCanvas(await res.blob());
 }
 
-/** Decode an image File/Blob (EXIF orientation applied) into a canvas of at most MAX_SOURCE px. */
 async function decodeToCanvas(blob) {
   if (!blob || !/^image\//.test(blob.type || '')) throw new Error('That file isn’t an image.');
   if (blob.size > 25 * 1024 * 1024) throw new Error('That image is too large (max 25 MB).');
@@ -64,21 +55,14 @@ const rotated = (c) => {
   return r;
 };
 
-/**
- * Open the editor for `file` (an image File/Blob, or a canvas).
- * options: { size = 192 output px, quality = .8, title, shape = 'round' | 'square', maxBytes,
- *            transparent = false (PNG with transparency instead of a JPEG), background = null (fill colour behind the image),
- *            minZoom = 1 (0.4 when transparent, so the image can be made smaller than the frame) }
- * Returns Promise<string | null>. Rejects (before opening) when the file can't be read.
- */
+/** `file`: an image File/Blob or a canvas. Rejects before opening when the file can't be read. */
 export async function openCropper(file, { size = 192, quality = 0.8, title = 'Adjust photo', shape = 'round', maxBytes = null, transparent = false, background = null, minZoom = null } = {}) {
   let base = file instanceof HTMLCanvasElement ? file : await decodeToCanvas(file);
   const minZ = minZoom ?? (transparent ? 0.4 : 1);
   return new Promise((resolve) => {
     let finished = false;
     const finish = (v) => { if (finished) return; finished = true; resolve(v); };
-    // View state: (cx, cy) = centre of the crop in image pixels; z = zoom (1 = the image just covers the frame);
-    // rot = rotation in degrees (the image is turned clockwise by it).
+    // (cx, cy) = crop centre in image pixels; z = zoom (1 = the image just covers the frame); rot = degrees clockwise.
     let cx = base.width / 2, cy = base.height / 2, z = 1, rot = 0;
 
     const canvas = h('canvas.cropper-canvas', { 'aria-hidden': 'true' });
@@ -105,7 +89,6 @@ export async function openCropper(file, { size = 192, quality = 0.8, title = 'Ad
       }
     };
     const normRot = (r) => { r = ((r + 180) % 360 + 360) % 360 - 180; return Math.round(r * 10) / 10; };
-    /** Paint the image into a canvas of `px` pixels showing the current frame. */
     const paint = (cv, px) => {
       const c = cv.getContext('2d');
       c.clearRect(0, 0, px, px);
@@ -128,16 +111,13 @@ export async function openCropper(file, { size = 192, quality = 0.8, title = 'Ad
       angle.value = String(rot);
       angleVal.textContent = `${Math.round(rot)}°`;
     };
-    // Zoom about the centre of the frame.
     const setZoom = (nz) => { z = Math.min(MAX_ZOOM, Math.max(minZ, nz)); draw(); };
     const setRot = (r) => { rot = normRot(r); draw(); };
-    /** Move the picture by a screen-space delta (pixels), whatever its rotation. */
     const pan = (dx, dy) => {
       const s = scale(), cs = Math.cos(rot * RAD), sn = Math.sin(rot * RAD);
       cx -= (dx * cs + dy * sn) / s; cy -= (-dx * sn + dy * cs) / s;
     };
 
-    // Pointer gestures: one pointer drags; two pinch (scale) and twist (rotate) and move together.
     const ptrs = new Map();
     let pinch = null;
     const two = () => { const [a, b] = [...ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, ang: Math.atan2(b.y - a.y, b.x - a.x) / RAD, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
@@ -179,7 +159,6 @@ export async function openCropper(file, { size = 192, quality = 0.8, title = 'Ad
       draw();
     });
 
-    /** The current crop as a square data URL: a JPEG, or a PNG with transparency (shrunk until it fits maxBytes). */
     const render = () => {
       clamp();
       const bytes = (d) => Math.floor((d.length - d.indexOf(',') - 1) * 3 / 4);

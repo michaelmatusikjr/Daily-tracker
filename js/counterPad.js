@@ -1,4 +1,4 @@
-// Long-press on a count habit's counter: a small − / + / Done pad (Today rows and Habits-tab dots, any past day).
+// Long-press on a count habit's counter: a − / + / Done pad.
 import { h, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
@@ -9,10 +9,6 @@ let open = null; // { el, close }
 
 export function closeCounterPad() { open?.close(); }
 
-/**
- * Show the pad next to `anchor` for habit `id` on day `k`. + / − change that day's count by one; Done closes it.
- * It lives outside the view (which re-renders after every change), so it keeps its place and just updates its number.
- */
 export function openCounterPad(id, k, anchor) {
   closeCounterPad();
   const hb = getState().habits.find((x) => x.id === id);
@@ -28,7 +24,7 @@ export function openCounterPad(id, k, anchor) {
     if (!cur) { close(); return; }
     const v = habitVal(getState(), cur, k);
     value.textContent = isNoGoal(cur) ? String(v) : `${v}/${target}`;
-    minus.setAttribute('aria-disabled', String(v <= 0)); // stays tappable-looking-off but does nothing at 0 (a disabled button made people double-tap, which zoomed)
+    minus.setAttribute('aria-disabled', String(v <= 0)); // does nothing at 0 rather than disabled (a disabled button made people double-tap, which zoomed)
   };
   const place = () => {
     const r = anchor.getBoundingClientRect();
@@ -54,17 +50,12 @@ export function openCounterPad(id, k, anchor) {
   place();
   open = { el, close };
   haptic(8);
-  // Taps outside close it (not the one that just opened it: that finger is still down).
   setTimeout(() => { if (open?.el === el) { document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', close, { passive: true }); } }, 350);
   document.addEventListener('keydown', key, true);
   plus.focus({ preventScroll: true });
 }
 
-/**
- * Wire a counter button: a long-press (touch/pen ~500 ms, or right-click / ContextMenu key) opens the pad
- * instead of the row's item menu. The tap that ends the long-press is swallowed. `data-lp-own` keeps
- * onItemMenu() (which listens on the whole row) out of it.
- */
+/** Long-press opens the pad instead of the row's item menu; `data-lp-own` keeps onItemMenu() out of it. */
 export function onCounterHold(btn, id, k, { delay = 500 } = {}) {
   btn.dataset.lpOwn = '1';
   let timer = null, sx = 0, sy = 0, swallow = false;
