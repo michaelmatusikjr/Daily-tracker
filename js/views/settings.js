@@ -30,6 +30,7 @@ import { upcomingReminders } from '../upcomingReminders.js';
 import { externalOpen } from '../extGuard.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
+import { gateTimesNote } from '../gateTimes.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
 import { hasAccount, isSynced, forgetKept, syncState, syncTrouble, accountsAvailable } from '../sync.js';
 import { profileUsage, fmtBytes, storageMessage, exportSize, exportFiles, importFiles, deleteFiles, deleteProfileFiles, reIdPhotos } from '../attachments.js';
@@ -490,6 +491,7 @@ function secAdvanced() {
         'It works by backing up your data, creating an account on your server and importing the backup there. The walkthrough has a prompt you can paste into an AI assistant to guide you.',
       ])), h('span.set-desc', 'Run your own free server for sync and closed-app reminders. Your data moves over with a backup.')),
       h('button.btn.secondary.small', { type: 'button', id: 'own-server-open', onclick: () => ctx.go('settings/ownserver') }, 'Open'))),
+    group('Opening check', gateTimesNote()),
     group('Erase this device',
       h('div.set-row.col', h('span.set-desc', 'Deletes all data, photos, settings and reminders on this device and starts like a fresh install. If you are signed in, what is uploaded to your account stays on the server.'),
         h('div.set-actions', h('button.btn.danger-ghost.wrap', { type: 'button', id: 'erase-device', onclick: () => openEraseDevice({ exportData: () => exportData(true) }) }, icon('trash', { size: 18 }), 'Erase this device')))),

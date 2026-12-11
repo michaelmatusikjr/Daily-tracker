@@ -24,25 +24,8 @@ import { addPhoto, fileUrl, deleteFiles, assignFiles, MAX_PER_TASK } from './att
 import { photoStatus as syncedPhotoStatus } from './fileSync.js';
 import { assignField, followersField } from './assignUi.js';
 import * as Fam from './family.js';
-import { hold, goneToast } from './freshGate.js';
+import { refused } from './freshGate.js';
 
-// While the app is updating after an open / resume, a form waits for the sync and opens with the latest copy. → true when held.
-function heldOpen(kind, item, opts, open) {
-  const fam = opts.family || null;
-  const id = fam ? fam.id : item?.id;
-  return !!hold(`form:${kind}:${id || 'new'}`, () => {
-    if (!id) return open(item, opts);
-    if (fam) {
-      const live = Fam.itemById(id);
-      if (!live) return goneToast('This');
-      const full = { ...fam, ...live };
-      return open(full.item, { ...opts, family: full });
-    }
-    const cur = getState()[kind === 'task' ? 'tasks' : 'habits'].find((x) => x.id === id);
-    if (!cur) return goneToast(kind === 'task' ? 'This task' : 'This habit');
-    return open(cur, opts);
-  });
-}
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
  * The form saves only what the user changed: a field left as the form showed it when it opened takes the item's current
@@ -290,7 +273,7 @@ export function openQuickAdd() {
 // ---------------- Task form ----------------
 /** opts.onClose(result): called after the form closes. opts.family: the family entry being edited (`task` is its fields). */
 export function openTaskForm(task, defaults = {}, opts = {}) {
-  if (heldOpen('task', task, opts, (t, o) => openTaskForm(t, defaults, o))) return;
+  if (refused()) return;
   const st = getState();
   const isNew = !task;
   const d = task ? JSON.parse(JSON.stringify(task)) : {
@@ -605,7 +588,7 @@ function categoryChips(initial) {
 }
 
 export function openHabitForm(habit, opts = {}) {
-  if (heldOpen('habit', habit, opts, (x, o) => openHabitForm(x, o))) return;
+  if (refused()) return;
   const isNew = !habit;
   const d = habit ? JSON.parse(JSON.stringify(habit)) : {
     name: '', emoji: '✅', color: HABIT_COLORS[Math.floor(Math.random() * HABIT_COLORS.length)],

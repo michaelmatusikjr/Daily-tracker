@@ -2389,19 +2389,17 @@ button.notif-row:hover { background: var(--surface-2); }
 .up-time { flex: none; min-width: 74px; font-variant-numeric: tabular-nums; font-weight: 650; }
 .up-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
-/* 2.1 (#172 item 17): "Updating…" while the first sync after an open / resume runs (edits wait for it). */
-.updating-pill {
-  position: fixed; z-index: 60; top: calc(env(safe-area-inset-top, 0px) + 6px); left: 50%; transform: translateX(-50%);
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
-  background: var(--surface, #fff); color: var(--text-2); border: 1px solid var(--border, rgba(0,0,0,.12));
-  font-size: 0.75rem; line-height: 1.4; box-shadow: 0 1px 4px rgba(0,0,0,.08); pointer-events: none;
+/* Opening check (js/freshGate.js): a line along the header's bottom edge; a refused edit shakes. */
+html[data-updating] .app-head::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat; background-size: 40% 100%;
+  animation: gate-in .2s .25s forwards, gate-run 1.1s linear infinite;
 }
-.updating-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #6366f1); animation: updating-pulse 1s ease-in-out infinite alternate; }
-@keyframes updating-pulse { from { opacity: .35; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .updating-dot { animation: none; } }
-/* QA L4: a tap held while "Updating…" shows it is waiting (it runs once the sync is done). */
-.held-pending { opacity: .55; outline: 2px dashed var(--accent, #6366f1); outline-offset: 2px; }
-@media (prefers-reduced-motion: no-preference) { .held-pending { transition: opacity .15s; } }
+@keyframes gate-in { to { opacity: 1; } }
+@keyframes gate-run { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+.gate-shake { animation: gate-shake .32s; }
+@keyframes gate-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { html[data-updating] .app-head::after { background-size: 100% 100%; animation: gate-in .2s .25s forwards; } .gate-shake { animation: none; } }
 
 /* ---------- 2.2.1: the thank-you card (one-tap replies with drawings; js/thanks.js, js/thanksArt.js) ---------- */
 .thanks-head { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s3); }

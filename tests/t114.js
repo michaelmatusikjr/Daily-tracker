@@ -392,77 +392,85 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const resumeB = () => FB.p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   const updatingB = () => FB.p.evaluate(() => document.documentElement.dataset.updating === '1');
   const actB = (src) => FB.p.evaluate(async (x) => { const A = await import('./js/actions.js'); new Function('A', x)(A); }, src);
+  const lineB = () => FB.p.evaluate(() => { const hd = document.querySelector('.app-head'); return !!hd && getComputedStyle(hd, '::after').content !== 'none'; });
+  const gateTimes = () => FB.p.evaluate(async () => (await import('./js/gateTimes.js')).readGateTimes());
+  await FB.p.evaluate(() => localStorage.removeItem('dailyTracker:gateTimes'));
   // A renames "Buy milk" and ticks "Call mom"; B still has the old copy.
   await H(FA.p, `T.update((s) => { const a = s.tasks.find((t) => t.id === 'ft1'); a.title = 'Buy oat milk'; a.updatedAt = Date.now(); }); (await import('./js/actions.js')).setTaskDone('ft2', '${TODAY}', true); await S.syncNow();`);
+  await go(FB.p, '#today');
   await staleB();
   slowMs = 700;
   await resumeB();
   assert(await updatingB(), 'I1 a resume with a stale copy starts updating');
-  // B ticks both right away (on its stale copy "Call mom" is not done, so B wants it done; it must not be flipped back).
+  // View only: B's taps on its stale copy change nothing (a tick on "Call mom" would otherwise flip A's tick back).
   await actB(`A.toggleTask('ft1', '${TODAY}'); A.toggleTask('ft2', '${TODAY}');`);
   await FB.p.waitForTimeout(350);
   const mid1 = await tasksB();
-  assert(!mid1.ft1.done && await FB.p.locator('.updating-pill').isVisible() && /Updating…/.test(await text(FB.p, '.updating-pill')), 'I2 while updating the tick is held (not applied yet) and "Updating…" shows: ' + JSON.stringify(mid1));
-  assert(await waitFor(async () => !(await updatingB()), 15000), 'I3 the gate releases after the sync');
+  assert(!mid1.ft1.done && await lineB() && await FB.p.locator('.updating-pill').count() === 0, 'I2 while updating edits are refused, the header line shows and there is no "Updating…" pill: ' + JSON.stringify(mid1));
+  assert(await waitFor(async () => !(await updatingB()), 15000), 'I3 the gate ends after the sync');
   await FB.p.waitForTimeout(300);
   const after1 = await tasksB();
-  assert(after1.ft1.title === 'Buy oat milk' && after1.ft1.done && after1.ft2.done, 'I4 A\'s change survives and B\'s held ticks apply after the sync (no flip back): ' + JSON.stringify(after1));
-  assert(!/Couldn’t get the latest/.test(await toastText(FB.p)) && await FB.p.locator('.updating-pill').count() === 0, 'I5 no "couldn’t get" toast after a good sync; the indicator is gone');
-  slowMs = 0;
+  assert(after1.ft1.title === 'Buy oat milk' && !after1.ft1.done && after1.ft2.done && !(await lineB()), 'I4 A\'s changes arrive, nothing of B\'s refused taps ran, the line is gone: ' + JSON.stringify(after1));
+  assert(!/Couldn’t get the latest/.test(await toastText(FB.p)), 'I5 no toast after a good sync');
+  // After the check, edits run at once and sync.
+  await actB(`A.toggleTask('ft1', '${TODAY}');`);
   await syncNow(FB.p); await syncNow(FA.p);
   const onA = (await profData(FA.p, 'pf')).tasks.find((t) => t.id === 'ft1');
-  assert(onA.done && onA.title === 'Buy oat milk', 'I6 device A gets B\'s tick on its renamed task');
-  // Fresh enough (last sync < 30 s ago): no gate, edits run at once.
+  assert(onA.done && onA.title === 'Buy oat milk', 'I6 device A gets B\'s tick made after the check');
   await resumeB();
-  assert(!(await updatingB()), 'I7 a resume right after a sync does not hold anything');
-  // QA H1: going to the background runs the held actions at once (iOS may end the app), quietly.
+  assert(!(await updatingB()), 'I7 a resume right after a sync does not start the check');
+  // A real tap while updating: the control shakes, a screen reader hears why, nothing changes.
   await staleB(); slowMs = 3000;
   await resumeB();
   assert(await updatingB(), 'I7b updating (stale)');
   await go(FB.p, '#today');
-  const clicked = await FB.p.evaluate(() => { const el = document.querySelector('[data-id="ft1"] .check'); if (!el) return 'none: ' + location.hash + ' ' + [...document.querySelectorAll('[data-id]')].map((x) => x.tagName + '#' + x.dataset.id).slice(0, 12).join(','); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); el.click(); return 'ok'; });
+  const clicked = await FB.p.evaluate(() => { const el = document.querySelector('[data-id="ft1"] .check'); if (!el) return 'none: ' + location.hash; el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); el.click(); return 'ok'; });
   if (clicked !== 'ok') console.log('debug I7b: ' + clicked);
-  await FB.p.waitForTimeout(100);
-  const pend = await FB.p.locator('.held-pending').count();
-  const before7 = (await tasksB()).ft1.done;
+  await FB.p.waitForTimeout(120);
+  const shook = await FB.p.locator('.gate-shake').count();
+  const said = await FB.p.evaluate(() => [...document.querySelectorAll('.sr-only[role="status"]')].map((x) => x.textContent).join('|'));
+  assert(shook === 1 && /Getting the latest changes/.test(said) && (await tasksB()).ft1.done, 'I7c a tap while updating shakes, is announced and changes nothing: ' + shook + ' ' + said);
+  // Going to the background ends the check quietly.
   await FB.p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
-  const after7 = (await tasksB()).ft1.done;
-  assert(before7 === true && after7 === false && !(await updatingB()) && !/Couldn’t get/.test(await toastText(FB.p)), 'I7c hidden: the held un-tick ran at once, quietly: ' + before7 + ' ' + after7);
-  assert(pend === 1, 'I7d the held tap showed a pending state (QA L4): ' + pend);
+  assert(!(await updatingB()) && !/Couldn’t get/.test(await toastText(FB.p)), 'I7d hidden ends the check quietly');
   await FB.p.evaluate(() => { delete document.visibilityState; });
   await FB.p.waitForTimeout(3200); slowMs = 0;
-  await actB(`A.toggleTask('ft1', '${TODAY}');`);
   await syncNow(FB.p);
-  // Offline while updating: the gate releases, the held action runs on the device's copy, with one toast.
+  // Offline while updating: the check ends and edits work on this device's copy.
   await staleB();
   slowMs = 5000;
   await resumeB();
   assert(await updatingB(), 'I8 updating again (stale)');
-  await actB(`A.toggleTask('ft3', '${TODAY}');`);
   await FB.ctx.setOffline(true);
-  assert(await waitFor(async () => !(await updatingB()), 3000), 'I9 going offline releases the gate');
+  assert(await waitFor(async () => !(await updatingB()), 3000), 'I9 going offline ends the check');
+  await actB(`A.toggleTask('ft3', '${TODAY}');`);
   await FB.p.waitForTimeout(300);
-  { const t10 = await toastText(FB.p); assert((await tasksB()).ft3.done && /Couldn’t get the latest changes/.test(t10), 'I10 the held tick ran on this device’s copy, with the toast: ' + JSON.stringify((await tasksB()).ft3) + ' ' + t10); }
+  assert((await tasksB()).ft3.done, 'I10 offline, edits run on this device’s copy');
   await FB.ctx.setOffline(false); slowMs = 0;
-  // A failing sync also releases it.
+  // A failing sync also ends it.
   await FB.p.waitForTimeout(5500); // the slow request from I8 finishes
   await staleB(); failApi = true;
   await resumeB();
-  if (await updatingB()) await actB(`A.toggleTask('ft3', '${TODAY}');`);
-  assert(await waitFor(async () => !(await updatingB()), 9000) && !(await tasksB()).ft3.done, 'I11 a failed sync releases the gate and the held un-tick runs');
+  assert(await waitFor(async () => !(await updatingB()), 9000), 'I11 a failed sync ends the check');
   failApi = false;
+  await actB(`A.toggleTask('ft3', '${TODAY}');`);
+  await FB.p.waitForTimeout(200);
+  assert(!(await tasksB()).ft3.done, 'I11b edits run after a failed check');
   await FB.p.evaluate(() => { document.querySelector('#toasts').innerHTML = ''; });
   await syncNow(FB.p); await syncNow(FA.p); await syncNow(FB.p);
-  // Opening an edit form waits for the sync and then shows the latest copy.
+  // Opening an edit form is refused while updating; afterwards it opens with the latest copy.
   await H(FA.p, `T.update((s) => { const a = s.tasks.find((t) => t.id === 'ft3'); a.title = 'Pay the rent'; a.updatedAt = Date.now(); }); await S.syncNow();`);
   await staleB(); slowMs = 700;
   await resumeB();
-  await FB.p.evaluate(async () => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === 'ft3')); });
+  const openForm = () => FB.p.evaluate(async () => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === 'ft3')); });
+  await openForm();
   await FB.p.waitForTimeout(200);
-  assert(await FB.p.locator('.sheet-root.open').count() === 0, 'I12 the edit form waits while updating');
-  await FB.p.waitForSelector('.sheet-root.open input[placeholder^="What do you need"]', { timeout: 15000 });
-  assert((await FB.p.inputValue('.sheet-root.open input[placeholder^="What do you need"]')) === 'Pay the rent', 'I13 …and opens with the latest copy');
+  assert(await FB.p.locator('.sheet-root.open').count() === 0, 'I12 the edit form does not open while updating');
+  assert(await waitFor(async () => !(await updatingB()), 15000), 'I12b the check ends');
   slowMs = 0;
+  await openForm();
+  await FB.p.waitForSelector('.sheet-root.open input[placeholder^="What do you need"]', { timeout: 15000 });
+  assert((await FB.p.inputValue('.sheet-root.open input[placeholder^="What do you need"]')) === 'Pay the rent', 'I13 …and then opens with the latest copy');
   // Form field-diff: B changes only the notes while A renames the task; saving keeps A's new title.
   await FB.p.fill('.sheet-root.open textarea[placeholder^="Notes"]', 'Note from B');
   await H(FA.p, `T.update((s) => { const a = s.tasks.find((t) => t.id === 'ft3'); a.title = 'Pay rent on the 1st'; a.updatedAt = Date.now(); }); await S.syncNow();`);
@@ -472,15 +480,13 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await FB.p.waitForTimeout(300);
   const ft3 = (await tasksB()).ft3;
   assert(ft3.title === 'Pay rent on the 1st' && ft3.notes === 'Note from B', 'I15 the form saves only the changed field (A\'s rename survives): ' + JSON.stringify(ft3));
-  // A held action on an item deleted meanwhile: a short toast, nothing else.
-  await H(FA.p, `T.update((s) => { s.tasks = s.tasks.filter((t) => t.id !== 'ft2'); }); await S.syncNow();`);
-  await staleB(); slowMs = 700;
-  await resumeB();
-  await actB(`A.toggleTask('ft2', '${TODAY}');`);
-  assert(await waitFor(async () => !(await updatingB()), 15000), 'I16 released');
-  await FB.p.waitForTimeout(300);
-  assert(!(await tasksB()).ft2 && /deleted on another device/.test(await toastText(FB.p)), 'I17 a held action on a deleted item: toast, nothing brought back');
-  slowMs = 0;
+  // Each check's time and outcome is kept on the device and summed up in Settings › Advanced.
+  const times = await gateTimes();
+  const whys = new Set(times.map((x) => x.why));
+  assert(times.length >= 5 && ['ok', 'hidden', 'offline', 'failed'].every((w) => whys.has(w)) && times.every((x) => Number.isFinite(x.ms) && x.ms >= 0), 'I16 every check is timed with its outcome: ' + JSON.stringify(times));
+  await go(FB.p, '#settings/advanced');
+  assert(/Last \d+ opens: usually \d+\.\d s, slowest \d+\.\d s\..*1 couldn’t connect\./.test(await text(FB.p, '#gate-times')), 'I17 Settings › Advanced sums the timings up: ' + await text(FB.p, '#gate-times'));
+  await go(FB.p, '#today');
 
   // ===== J. #172 item 18: every notification says what and who, and opens the item =====
   const names = (X) => X.p.evaluate(async () => (await import('./js/pushKey.js')).householdKeyNames());

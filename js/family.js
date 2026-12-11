@@ -8,15 +8,7 @@ import { toast, confirmDialog } from './ui.js';
 import { todayKey, addDays } from './dates.js';
 import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, rotationTurn } from './logic.js';
 import { ctx } from './ctx.js';
-import { hold, goneToast, changedToast } from './freshGate.js';
-
-function freshEntry(e) {
-  const d = dayEntries(e.date, e.as || null);
-  return [...d.mine, ...d.group].find((x) => x.id === e.id) || null;
-}
-function heldEntry(key, e, fn) {
-  return hold(key, () => { const f = freshEntry(e); if (!f) { if (itemById(e.id)) changedToast(); else goneToast('This'); return false; } return fn(f); });
-}
+import { refused } from './freshGate.js';
 
 const { famKey } = HH;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -216,7 +208,7 @@ export function setFollow(id, on, kinds = null) {
 }
 
 export async function setCount(e, n) {
-  { const g = heldEntry(`fam:${e.id}:${e.date}:${e.as || ''}`, e, (f) => setCount(f, n)); if (g) return g; }
+  { const g = refused(); if (g) return g; }
   const m = model();
   if (!m || !canTick(e)) return false;
   if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n, { asThem: true }); // from their Today: as them (#169; 2.4.1)
@@ -241,7 +233,7 @@ export async function restoreFor(e, aid, rec) {
   return true;
 }
 export async function setCountFor(e, aid, n, { asThem = false } = {}) {
-  { const g = heldEntry(`fam:${e.id}:${e.date}:${aid}`, e, (f) => setCountFor(f, aid, n, { asThem })); if (g) return g; }
+  { const g = refused(); if (g) return g; }
   const m = model();
   if (!m || m.role !== 'owner' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
@@ -256,8 +248,7 @@ export async function setCountFor(e, aid, n, { asThem = false } = {}) {
 }
 export function tap(e) {
   const full = e.n >= e.target;
-  // Held: a check-off keeps its wanted state (another device may have ticked it meanwhile); a count adds one.
-  { const g = heldEntry(e.target > 1 ? null : `fam:${e.id}:${e.date}:${e.as || ''}`, e, (f) => (e.target > 1 ? tap(f) : (f.n >= f.target) === full ? tap(f) : true)); if (g) return g; }
+  { const g = refused(); if (g) return g; }
   return setCount(e, full ? 0 : e.n + 1);
 }
 

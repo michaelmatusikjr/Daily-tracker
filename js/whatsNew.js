@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.5.1', date: '2026-12-11',
+    items: [
+      { kind: 'change', title: 'A quieter start', text: 'The “Updating…” bubble is gone. When you open the app and it checks for changes from your other devices and your household, a thin line moves under the top bar instead. For that moment the app is view only: a tap just gives a little shake, so nothing you do can undo someone else’s change.' },
+      { kind: 'feature', title: 'How long the check takes', text: 'Settings › Advanced › Opening check shows how long that check usually takes on this device.' },
+    ],
+    fixes: [] },
   { version: '2.5.0', date: '2026-12-11',
     items: [
       { kind: 'change', title: 'Anytime comes first', text: 'On Today, your Anytime list now sits above the Schedule.' },
@@ -55,11 +61,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Updates install themselves', text: 'When a new version is ready, the app switches to it on its own as soon as you aren’t typing or have a form open. No more Reload button.' },
       { kind: 'change', title: 'A What’s new banner', text: 'After an update a small banner says what version you’re on. Tap it to read what changed, or swipe it away.' },
-    ],
-    fixes: [] },
-  { version: '2.2.2', date: '2026-12-10',
-    items: [
-      { kind: 'change', title: 'What’s new is plain text', text: 'After an update, the app shows what changed as a short list instead of an animated tour. Settings › What’s new still lists every update.' },
     ],
     fixes: [] },
 ];
