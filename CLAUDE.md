@@ -24,6 +24,7 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
 Agents pay for every byte they read, so these hold for all new and changed code. `node tools/check-size.mjs` enforces them at each release.
 - **App and server files under ~30 KB.** When a file gets close, split it along its `// ---------- name ----------` markers into a folder with an `index.js` that re-exports the same API. Splits are pure moves: no logic change in the same commit.
 - **Comments explain why, an invariant or a data-safety rule. Nothing else.** No issue numbers, stage names, version history or restating the code; history lives in git and `BACKLOG.md`. A file starts with one comment line saying what it is (the code map shows it).
+  `js/sync/` may stay above the 10% comment share for its data-safety notes (user, 2026-12-11), but no file there may grow past its baseline.
 - **Docs under ~20 KB.** Add a new topic file and an index line instead of growing a doc.
 - **Each one-time migration lives in its own file**, with a comment saying when it can be removed (for example, "remove once no account is waiting for X").
 - **Logic checks go in Node unit tests** (`tests/unit/*.test.mjs`). Playwright only for what needs a real browser (DOM, service worker, IndexedDB, passkeys). A new Playwright suite needs a one-line reason at its top. When a logic check in a Playwright suite changes, move it to a unit test.

@@ -425,78 +425,78 @@
  },
  "js/sync/accountMgmt.js#comments": {
   "max": 0.178,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/acctRecords.js#comments": {
   "max": 0.254,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/apply.js#comments": {
   "max": 0.183,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/approve.js#comments": {
   "max": 0.17,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/approveWrap.js#comments": {
   "max": 0.19,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/combineMarkers.js#comments": {
   "max": 0.148,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/cycle.js#comments": {
   "max": 0.235,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/diff.js#comments": {
   "max": 0.211,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/files.js#comments": {
   "max": 0.192,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/flatten.js#comments": {
   "max": 0.132,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/google.js#comments": {
   "max": 0.14,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/keys.js#comments": {
   "max": 0.18,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/push.js#comments": {
   "max": 0.161,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/recovery.js#comments": {
   "max": 0.102,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/securityUpdate.js#comments": {
   "max": 0.198,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/shadows.js#comments": {
   "max": 0.246,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/signIn.js#comments": {
   "max": 0.142,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/state.js#comments": {
   "max": 0.238,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  },
  "js/sync/status.js#comments": {
   "max": 0.173,
-  "reason": "sync data-safety notes after the comment trim; a higher limit for js/sync/ waits for Mick"
+  "reason": "sync data-safety notes; Mick OK'd keeping them (2026-12-11), must not grow"
  }
 }
