@@ -8,6 +8,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.4.3', date: '2026-12-11',
+    items: [],
+    fixes: ['Behind-the-scenes tidy-up of the app’s code notes; nothing changes in how the app works.'] },
   { version: '2.4.2', date: '2026-12-11',
     items: [
       { kind: 'change', title: 'What’s new shows the last 10 updates', text: 'Settings › What’s new now lists the ten most recent updates instead of every one since the start.' },
@@ -79,25 +82,6 @@ export const RELEASES = [
       'When someone completes a household task you follow, you get one notification instead of two.',
       'Viewing someone else\'s day shows just their name in the bar, without the username.',
     ] },
-  { version: '2.0.0', date: '2026-12-09',
-    items: [
-      { kind: 'feature', title: 'Say thank you', text: 'When someone does a task for you, or finishes one you follow, a card lets you thank them with a quick reply or your own message. They get it as a notification, and both of you find it in Notification history.' },
-      { kind: 'feature', title: 'Take turns', text: 'Assign a household task to two or more people and choose Take turns: each day (or each time it repeats) it goes to the next person. History shows whose turn it was and who did it.' },
-      { kind: 'feature', title: 'Reminders on household tasks', text: 'Household tasks can have a reminder. It goes to the people the task is assigned to (on Take turns, only that day\'s person), even if they haven\'t opened the app since, and stops once the task is done.' },
-      { kind: 'feature', title: 'Done for you', text: 'When someone else does a task that was assigned to you, you\'re told who did it.' },
-      { kind: 'feature', title: 'Household settings tabs', text: 'Settings › Household has People, History and Habits & Tasks. Habits & Tasks lists household habits, and tasks with repeating ones first, then upcoming ones by date.' },
-      { kind: 'feature', title: 'Reorder people', text: 'Drag people in Settings › Household › People into the order you like. Your order is used wherever you see household people listed.' },
-      { kind: 'feature', title: 'Anyone can do', text: 'Household tasks anyone can check off now show on Mine in an Anyone can do group, so they\'re easy to find.' },
-      { kind: 'feature', title: 'See your upcoming reminders', text: 'Tap the reminders count in Settings to see what\'s coming in the next 7 days, including household tasks assigned to you.' },
-      { kind: 'change', title: 'Closed-app reminders are automatic', text: 'There\'s no switch any more: once notifications are allowed, reminders arrive even when the app is closed. In Safari on iPhone or iPad, Settings shows how to add the app to your Home Screen to get them.' },
-      { kind: 'change', title: 'Someone else\'s day', text: 'Viewing another person\'s day shows a slim bar with their name and Back to mine. Your own account is at the top of the avatar menu: tap it to go back too.' },
-      { kind: 'change', title: 'Household tab swipes', text: 'Swipe left to check off (all the way: Nudge). Swipe right to edit (all the way: View details). Watch and Hide are gone from the press-and-hold menu: follow items from their details, and hidden items show again.' },
-      { kind: 'change', title: 'Follow household habits', text: 'Household habits can be followed from their details too. Items you watched before are now followed.' },
-    ],
-    fixes: [
-      'Household notifications that showed only "Household update" now show their text; one that can\'t be read still says what kind it is and opens Notification history.',
-    ],
-  },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
