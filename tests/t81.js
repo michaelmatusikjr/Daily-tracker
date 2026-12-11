@@ -174,7 +174,8 @@ await (async () => {
     assert(rows.join() === 'sq,bp,dl', 'C6 the keyboard moves a row up: ' + rows.join());
     let st = await stored(p);
     assert(st.settings.exerciseOrder.filter((id) => ['sq', 'bp', 'dl'].includes(id)).join() === 'sq,bp,dl', 'C7 the order is saved in the profile settings (so it syncs): ' + st.settings.exerciseOrder);
-    // drag with the pointer: move Deadlift above Squat
+    // drag with the pointer: move Deadlift above Squat (the table sits mid-page on Stats, so bring it on screen first)
+    await p.evaluate(() => document.querySelector('#progress-card').scrollIntoView({ block: 'center' })); await p.waitForTimeout(200);
     const h2 = await p.locator('tr[data-id=dl] .drag-handle').boundingBox();
     const t0 = await p.locator('tr[data-id=sq]').boundingBox();
     await p.mouse.move(h2.x + h2.width / 2, h2.y + h2.height / 2);

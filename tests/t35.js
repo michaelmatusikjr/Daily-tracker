@@ -201,7 +201,7 @@ await (async () => {
     assert(await p.locator('.cal-completed-btn, a[href="#completed"]').count() === 0, `${theme}: Calendar has no Completed button`);
     // Sub-tabs pinned
     await go(p, 'stats');
-    assert(await p.locator('.app-head [role=tablist]').count() === 1, `${theme}: Stats section switcher pinned under the title`);
+    assert(await p.locator('.app-head .st-periods').count() === 1, `${theme}: Stats period chips pinned under the title (2.5.4)`);
     await go(p, 'journal');
     assert(await p.locator('.app-head input[type=search]').count() === 1, `${theme}: Journal search pinned in the header`);
     await ctx.close();
@@ -212,7 +212,7 @@ await (async () => {
     const { ctx, p } = await open(browser, 'light');
     assert(await p.locator('.avatar-chevron').count() === 0, 'avatar has no dropdown arrow');
     assert(await p.locator('.avatar-btn svg:not(.device-badge svg)').count() === 0, 'avatar button holds no icon (apart from the "On this device only" badge)');
-    for (const tab of ['habits', 'workouts', 'journal']) {
+    for (const tab of ['stats', 'workouts', 'journal']) {
       await go(p, tab);
       assert(await p.locator('.app-head .avatar-btn').count() === 1, `avatar on ${tab}`);
     }

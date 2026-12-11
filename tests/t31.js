@@ -176,7 +176,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     assert(await p.locator('.habit-card').count() === 2, 'D4 Active habits lists habits');
     await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
     assert(/Floss/.test(await p.textContent('#pulse-habits .rate-list')), 'D5 Stats shows habit stats');
-    assert(await p.locator('[role=tab]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-journal').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and journal');
+    assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-journal').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and journal');
     assert(await p.locator('#st-per-week[aria-pressed="true"]').count() === 1, 'D7 This week by default');
     await p.click('#st-per-month'); await p.waitForTimeout(300);
     assert(await p.locator('#st-per-month[aria-pressed="true"]').count() === 1 && /This month/.test(await p.textContent('#pulse-habits')), 'D8 the period chips switch every number');
