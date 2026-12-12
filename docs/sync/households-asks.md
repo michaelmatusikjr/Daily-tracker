@@ -47,7 +47,7 @@ A request with `grab: true` names no `to` (`normHead` rejects one that does). An
 
 A take-turns item's `rot.swaps` maps a day to the person whose turn it is that day instead (`normRot` keeps the latest 60, valid ids only). `turnOf`: the day's completion record's `turn`, then a swap for a person still in the item, then the rotation. Swaps don't move the count, so the rotation carries on as before. Owners set them from Hand off… (`openFamilyHandOff`): Just this turn, Trade turns (the other person's next turn goes back), For a while (each of the giver's turns in the span). An order change keeps future swaps for people still in it. Older apps ignore swaps and show the plain rotation.
 
-## Handed off (2.7.7) and I'm away (2.7.8)
+## Handed off (2.7.7) and I'm away (2.8.1)
 
 A received task keeps `handedOff: true` beside `forWho`; its `did/` rows carry `ho: true`. A take-turns day done by the person a turn was given or traded to records `cov` (whose turn it was, js/turns.js `coverOf`). Stats count both for the giver, tagged Handed off.
 

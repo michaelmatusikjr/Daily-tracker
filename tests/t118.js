@@ -420,7 +420,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const t2 = await waitFor(async () => { const t = await turns(N.p); return t[mNext] === nid && t; });
   assert(t2 && t2.indexOf(mid, mNext) > mNext && t1[t2.indexOf(mid, mNext)] === nid, 'N6 Max does Nina’s next turn instead: ' + JSON.stringify([t1, t2]));
 
-  // ===== P. I'm away (2.7.8) =====
+  // ===== P. I'm away (2.8.1) =====
   const D5 = keyOf(new Date(Date.now() + 5 * 86400000)), D6 = keyOf(new Date(Date.now() + 6 * 86400000));
   await addTask(M.p, { ...task('bookM', 'Return library book'), date: D2 });
   await addTask(M.p, { ...task('walkM', 'Walk the dog'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } });
