@@ -1,5 +1,5 @@
 // Display name (backlog #150, server 1.10.0): set / clear / validation, returned next to username everywhere, never
-// used for sign-in, health advertises it, household members and Friends carry it, migration 0008 on an old database.
+// used for sign-in, health reports appApi 3, household members and Friends carry it, migration 0008 on an old database.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -26,21 +26,21 @@ after(async () => { await mf?.dispose(); });
 const rnd = (n) => crypto.randomBytes(n).toString('base64url');
 async function call(method, path, { body, token, headers = {} } = {}) {
   const r = await mf.dispatchFetch('https://push.local' + path, {
-    method, headers: { Origin: ORIGIN, 'CF-Connecting-IP': freshIp(), 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
+    method, headers: { Origin: ORIGIN, 'CF-Connecting-IP': freshIp(), 'Content-Type': 'application/json', 'X-App-Api': '3', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: r.status, body: await r.json() };
 }
 async function account(extra = {}) {
-  const u = { username: `dn${++userN}`, authKey: rnd(32), wrappedPw: rnd(60), pwSalt: rnd(32), keyAuth: rnd(32), deviceName: 'iPhone' };
+  const u = { username: `dn${++userN}`, authKey: rnd(32), pwSalt: rnd(32), deviceName: 'iPhone' };
   const r = await call('POST', '/api/account/create', { body: u, headers: { 'X-Register-Key': REGISTER_KEY, ...extra } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return { ...u, id: r.body.accountId, token: r.body.token, created: r.body };
 }
 const setName = (a, displayName) => call('POST', '/api/account/display-name', { token: a.token, body: { displayName } });
 
-test('health advertises displayNameApi; create returns displayName null', async () => {
-  assert.equal((await call('GET', '/api/health')).body.displayNameApi, 1);
+test('health advertises appApi 3; create returns displayName null', async () => {
+  assert.equal((await call('GET', '/api/health')).body.appApi, 3);
   const a = await account();
   assert.equal(a.created.displayName, null);
 });
@@ -88,7 +88,7 @@ test('Friends and invites lists carry displayName', async () => {
   const O = { 'X-Register-Key': REGISTER_KEY };
   const inv = await call('POST', '/api/invites', { headers: O, body: { name: 'Pat' } });
   assert.equal(inv.status, 201);
-  const u = { username: `dn${++userN}`, authKey: rnd(32), wrappedPw: rnd(60), pwSalt: rnd(32), keyAuth: rnd(32), deviceName: 'iPhone' };
+  const u = { username: `dn${++userN}`, authKey: rnd(32), pwSalt: rnd(32), deviceName: 'iPhone' };
   const c = await call('POST', '/api/account/create', { body: u, headers: { 'X-Invite-Code': inv.body.code } });
   assert.equal(c.status, 201, JSON.stringify(c.body));
   await setName({ token: c.body.token }, 'Pat P.');
@@ -99,26 +99,23 @@ test('Friends and invites lists carry displayName', async () => {
 });
 
 test('household members, accepted invites and the invite peek carry displayName', async () => {
-  const pub = () => Buffer.concat([Buffer.from([4]), crypto.randomBytes(64)]).toString('base64url');
   const owner = await account(), m = await account();
-  for (const a of [owner, m]) a.pub = pub();
-  for (const a of [owner, m]) assert.equal((await call('POST', '/api/household/keys', { token: a.token, body: { pub: a.pub, wrappedPriv: rnd(150), keyAuth: a.keyAuth } })).status, 200);
   await setName(owner, 'Owner Olive'); await setName(m, 'Member Max');
   const hid = rnd(16);
-  const cr = await call('POST', '/api/household', { token: owner.token, body: { keyAuth: owner.keyAuth, id: hid, grants: [{ keyring: `hk:${hid}`, epoch: 0, grantee: owner.id, wrapped: rnd(157) }, { keyring: `ok:${hid}`, epoch: 0, grantee: owner.id, wrapped: rnd(157) }] } });
+  const cr = await call('POST', '/api/household', { token: owner.token, body: { id: hid } });
   assert.equal(cr.status, 201, JSON.stringify(cr.body));
   const token = crypto.randomBytes(32);
   const tokenHash = crypto.createHash('sha256').update(token).digest('base64url');
-  const iv = await call('POST', '/api/household/invites', { token: owner.token, body: { keyAuth: owner.keyAuth, role: 'member', name: 'Max', tokenHash } });
+  const iv = await call('POST', '/api/household/invites', { token: owner.token, body: { role: 'member', name: 'Max', tokenHash } });
   assert.equal(iv.status, 201, JSON.stringify(iv.body));
   const peek = await call('POST', `/api/household/invites/${iv.body.id}/peek`, { body: { token: token.toString('base64url') } });
   assert.equal(peek.body.inviter.displayName, 'Owner Olive');
   assert.equal(peek.body.inviter.username, owner.username);
-  const acc = await call('POST', `/api/household/invites/${iv.body.id}/accept`, { token: m.token, body: { keyAuth: m.keyAuth, token: token.toString('base64url'), mac: rnd(32), grants: [{ keyring: m.id, epoch: 0, grantee: owner.id, wrapped: rnd(157) }] } });
+  const acc = await call('POST', `/api/household/invites/${iv.body.id}/accept`, { token: m.token, body: { token: token.toString('base64url') } });
   assert.equal(acc.status, 200, JSON.stringify(acc.body));
   let hh = (await call('GET', '/api/household', { token: owner.token })).body.household;
   assert.equal(hh.invites.find((i) => i.id === iv.body.id).displayName, 'Member Max');
-  const c = await call('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: owner.token, body: { keyAuth: owner.keyAuth, grants: [{ keyring: `hk:${hid}`, epoch: 0, grantee: m.id, wrapped: rnd(157) }] } });
+  const c = await call('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: owner.token, body: {} });
   assert.equal(c.status, 200, JSON.stringify(c.body));
   hh = (await call('GET', '/api/household', { token: m.token })).body.household;
   const row = hh.members.find((x) => x.accountId === owner.id);

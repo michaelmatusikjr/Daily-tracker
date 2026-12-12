@@ -55,7 +55,7 @@ after(async () => { await mf?.dispose(); });
 const call = (method, path, { body, token, device, origin = ORIGIN, headers = {}, key = REGISTER_KEY } = {}) => mf.dispatchFetch('https://push.local' + path, {
   method,
   headers: {
-    ...(origin ? { Origin: origin } : {}), 'Content-Type': 'application/json', ...(key && path === '/api/register' ? { 'X-Register-Key': key } : {}),
+    ...(origin ? { Origin: origin } : {}), 'Content-Type': 'application/json', 'X-App-Api': '3', ...(key && path === '/api/register' ? { 'X-Register-Key': key } : {}),
     ...(token ? { Authorization: 'Bearer ' + token, 'X-Device': device } : {}), ...headers,
   },
   body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),

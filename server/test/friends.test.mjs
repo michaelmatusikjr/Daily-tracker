@@ -26,7 +26,7 @@ const rnd = (n) => crypto.randomBytes(n).toString('base64url');
 async function send(method, path, { body, key, invite, token, ip = freshIp() } = {}) {
   const r = await mf.dispatchFetch('https://push.local' + path, {
     method,
-    headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...(key ? { 'X-Register-Key': key } : {}), ...(invite ? { 'X-Invite-Code': invite } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'X-App-Api': '3', 'CF-Connecting-IP': ip, ...(key ? { 'X-Register-Key': key } : {}), ...(invite ? { 'X-Invite-Code': invite } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: r.status, body: await r.json() };

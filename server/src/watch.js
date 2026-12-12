@@ -1,12 +1,11 @@
 // Households: Watch, "done" / "past due" notifications, Nudge, assign, thanks and household reminders (routes and payloads:
-// docs/sync/households-stage4.md, households-2x.md). The server matches on opaque TAGS only (HMAC under a key the household
-// holds) and forwards ciphertext: it never sees item names, titles or notification text. Every household push carries a
-// non-secret `kind`.
+// docs/sync/households-stage4.md, households-2x.md). The server matches on tags (hashes of item ids) and forwards the
+// notice text the app wrote (`enc`). Every household push carries a `kind`. The epoch fields are always 0 since 3.0.
 import { b64Exact } from './account.js';
 import { HttpError, readObject, rateLimit, rateBump, sha256Hex, timingSafeEqual } from './util.js';
 import { isDateKey, isValidTimeZone, nextFire, wallTime, addDays } from './recur.js';
 import { importVapidKeys, sendPush } from './webpush.js';
-import { ENT, CUR, HOLDS, keyringOf, membershipOf } from './household.js';
+import { ENT, keyringOf, membershipOf } from './household.js';
 
 export const WATCH_LIMITS = {
   maxWatches: 200,
@@ -218,11 +217,11 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const m = await membershipOf(env, aid);
     if (!m) throw NOT_IN();
     const { tz, watches } = validateWatches(await readObject(request, L.body));
-    // The watcher must be entitled to each keyring and hold its epoch (and the epoch can't be in the future).
+    // The watcher must be entitled to each keyring.
     if (watches.length) {
       const rows = (await env.DB.prepare(
         `SELECT id FROM (SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.k') AS k, json_extract(value, '$.e') AS e FROM json_each(?1))
-          WHERE NOT COALESCE(${ENT('k', '?2')} AND ${HOLDS('k', 'e', '?2')} AND e <= ${CUR('k')}, 0)`,
+          WHERE NOT COALESCE(${ENT('k', '?2')}, 0)`,
       ).bind(JSON.stringify(watches.map((w) => ({ id: w.id, k: w.keyring, e: w.epoch }))), aid).all()).results;
       if (rows.length) throw coded(403, 'You can only watch what you can read', 'NOT_ENTITLED', { ids: rows.map((r) => r.id) });
     }
@@ -251,8 +250,8 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
   if (path === '/api/household/watched' && M === 'GET') {
     await read();
     const kr = keyringOf(new URL(request.url).searchParams.get('keyring')).kr;
-    const row = await env.DB.prepare(`SELECT ${ENT('?1', '?2')} AS ent, ${CUR('?1')} AS cur`).bind(kr, aid).first();
-    if (!row?.ent || row.cur === null) throw NOT_IN();
+    const row = await env.DB.prepare(`SELECT ${ENT('?1', '?2')} AS ent`).bind(kr, aid).first();
+    if (!row?.ent) throw NOT_IN();
     const tags = (await env.DB.prepare(
       `SELECT DISTINCT tag FROM watches w WHERE w.keyring = ?1 AND w.watcher != ?2 AND ${ENT('w.keyring', 'w.watcher')} LIMIT 1000`,
     ).bind(kr, aid).all()).results.map((r) => r.tag);
@@ -261,7 +260,7 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
       const rt = (await env.DB.prepare('SELECT DISTINCT tag FROM hh_reminders WHERE household_id = ?1 AND keyring = ?2 LIMIT 1000').bind(mine.household_id, kr).all()).results.map((r) => r.tag);
       for (const t of rt) if (!tags.includes(t)) tags.push(t);
     }
-    return ok({ epoch: row.cur, tags });
+    return ok({ epoch: 0, tags });
   }
 
   if (path === '/api/household/watchers' && M === 'GET') {
@@ -295,11 +294,10 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
       if (typeof e.id !== 'string' || !ID22.test(e.id)) throw bad(`${name}.id is invalid`);
       return { keyring, epoch: e.epoch, tags, date: e.date, id: e.id, itemTag: tags[0], enc: encOf(e.enc, `${name}.enc`) };
     });
-    // The sender must be entitled to each keyring, at its current epoch.
+    // The sender must be entitled to each keyring.
     for (const e of events) {
-      const row = await env.DB.prepare(`SELECT ${ENT('?1', '?2')} AS ent, ${CUR('?1')} AS cur`).bind(e.keyring, aid).first();
-      if (!row?.ent || row.cur === null) throw NOT_IN();
-      if (row.cur !== e.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: e.keyring, epoch: row.cur });
+      const row = await env.DB.prepare(`SELECT ${ENT('?1', '?2')} AS ent`).bind(e.keyring, aid).first();
+      if (!row?.ent) throw NOT_IN();
     }
     const notify = [];
     for (const e of events) {
@@ -351,10 +349,9 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const enc = encOf(b.enc, 'enc');
     if (b.to === aid) throw bad('You can’t nudge yourself');
     const to = await env.DB.prepare(
-      `SELECT m.mute_nudges, m.role, a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.account_id = ?1 AND m.household_id = ?2`,
+      'SELECT mute_nudges, role FROM household_members WHERE account_id = ?1 AND household_id = ?2',
     ).bind(b.to, m.household_id).first();
     if (!to) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
-    if (to.epoch !== b.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: b.to, epoch: to.epoch });
     // Members can't opt out of nudges (#166): only an owner's mute counts.
     if (to.mute_nudges && to.role === 'owner') throw coded(409, 'This person has turned nudges off', 'MUTED');
     // Limits count every accepted attempt (also when the person has no device with notifications).
@@ -377,10 +374,9 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const enc = encOf(b.enc, 'enc');
     if (b.to === aid) throw bad('You can’t notify yourself');
     const to = await env.DB.prepare(
-      `SELECT a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.account_id = ?1 AND m.household_id = ?2`,
+      'SELECT 1 FROM household_members WHERE account_id = ?1 AND household_id = ?2',
     ).bind(b.to, m.household_id).first();
     if (!to) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
-    if (to.epoch !== b.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: b.to, epoch: to.epoch });
     if ((await rateBump(env, `assign:${aid}:${b.to}`, now)) > L.assign.perPair) throw coded(429, 'Too many assignment notices this hour', 'ASSIGN_LIMIT');
     if ((await rateBump(env, `d:assignto:${b.to}`, now)) > L.assign.perRecipientDay) throw coded(429, 'Too many assignment notices for them today', 'ASSIGN_LIMIT');
     const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
@@ -401,16 +397,14 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const enc = encOf(b.enc, 'enc');
     if (b.to === aid) throw bad('You can’t notify yourself');
     const to = await env.DB.prepare(
-      `SELECT a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.account_id = ?1 AND m.household_id = ?2`,
+      'SELECT 1 FROM household_members WHERE account_id = ?1 AND household_id = ?2',
     ).bind(b.to, m.household_id).first();
     if (!to) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
-    let kr = b.to, cur = to.epoch;
+    let kr = b.to;
     if (b.keyring !== undefined && b.keyring !== b.to) {
       kr = keyringOf(b.keyring).kr;
       if (kr !== `hk:${m.household_id}`) throw bad('Invalid keyring');
-      cur = (await env.DB.prepare(`SELECT ${CUR('?1')} AS cur`).bind(kr).first())?.cur;
     }
-    if (cur !== b.epoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: kr, epoch: cur });
     const lim = L[b.kind];
     if ((await rateBump(env, `${b.kind}:${aid}:${b.to}`, now)) > lim.perPair) throw coded(429, 'Too many notices this hour', 'THANKS_LIMIT');
     if ((await rateBump(env, `d:${b.kind}to:${b.to}`, now)) > lim.perRecipientDay) throw coded(429, 'Too many notices for them today', 'THANKS_LIMIT');
@@ -435,22 +429,21 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     const { tz, items } = validateReminders(await readObject(request, L.body));
     const hid = m.household_id;
     const recips = [...new Set(items.flatMap((it) => it.reminders.map((r) => r.to)))];
-    const cur = new Map();
+    const inHh = new Set();
     if (recips.length) {
-      const rows = (await env.DB.prepare('SELECT m.account_id AS id, a.epoch FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.household_id = ?1 AND m.account_id IN (SELECT value FROM json_each(?2))').bind(hid, JSON.stringify(recips)).all()).results;
-      for (const r of rows) cur.set(r.id, r.epoch);
+      const rows = (await env.DB.prepare('SELECT account_id AS id FROM household_members WHERE household_id = ?1 AND account_id IN (SELECT value FROM json_each(?2))').bind(hid, JSON.stringify(recips)).all()).results;
+      for (const r of rows) inHh.add(r.id);
     }
     for (const it of items) for (const r of it.reminders) {
       if (r.to === aid) throw bad('Reminders for yourself are not scheduled here');
-      if (!cur.has(r.to)) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
-      if (cur.get(r.to) !== r.encEpoch) throw coded(409, 'The keys changed – try again', 'EPOCH', { keyring: r.to, epoch: cur.get(r.to) });
+      if (!inHh.has(r.to)) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
     }
-    // The sender must be entitled to each completion keyring and hold its epoch (as for watches).
+    // The sender must be entitled to each completion keyring (as for watches).
     const keyrings = items.flatMap((it) => it.reminders.map((r) => ({ id: r.id, k: r.keyring, e: r.epoch })));
     if (keyrings.length) {
       const bad_ = (await env.DB.prepare(
         `SELECT id FROM (SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.k') AS k, json_extract(value, '$.e') AS e FROM json_each(?1))
-          WHERE NOT COALESCE(${ENT('k', '?2')} AND ${HOLDS('k', 'e', '?2')} AND e <= ${CUR('k')}, 0)`,
+          WHERE NOT COALESCE(${ENT('k', '?2')}, 0)`,
       ).bind(JSON.stringify(keyrings), aid).all()).results;
       if (bad_.length) throw coded(403, 'You can only schedule what you can read', 'NOT_ENTITLED', { ids: bad_.map((r) => r.id) });
     }

@@ -41,7 +41,7 @@ function call(method, path, { body, token, origin = ORIGIN, ip, headers = {}, ke
   return m.dispatchFetch('https://push.local' + path, {
     method,
     headers: {
-      ...(origin ? { Origin: origin } : {}), 'Content-Type': 'application/json', 'CF-Connecting-IP': ip || freshIp(),
+      ...(origin ? { Origin: origin } : {}), 'Content-Type': 'application/json', 'X-App-Api': '3', 'CF-Connecting-IP': ip || freshIp(),
       ...(key ? { 'X-Register-Key': key } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers,
     },
     body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
@@ -51,7 +51,7 @@ const send = async (...a) => { const r = await call(...a); return { status: r.st
 
 let userN = 0;
 function newUser(name) {
-  return { username: name || `user${++userN}`, authKey: rnd(32), recAuth: rnd(32), wrappedPw: rnd(60), wrappedRec: rnd(60), pwSalt: rnd(32), recSalt: rnd(32), keyAuth: rnd(32), deviceName: 'iPhone' };
+  return { username: name || `user${++userN}`, authKey: rnd(32), pwSalt: rnd(32), deviceName: 'iPhone' };
 }
 async function createAccount(u = newUser(), opts = {}) {
   const r = await send('POST', '/api/account/create', { body: u, key: REGISTER_KEY, ...opts });
@@ -75,9 +75,7 @@ test('create: register key, validation, verifier only, duplicate username, CORS 
   await bad({ authKey: rnd(31) }, 'authKey 31 bytes');
   await bad({ authKey: rnd(32) + '=' }, 'authKey with padding');
   await bad({ authKey: rnd(32).replace(/.$/, '+') }, 'authKey not base64url');
-  await bad({ recAuth: 'x' }, 'bad recAuth');
-  await bad({ wrappedPw: rnd(61) }, 'wrappedPw 61 bytes');
-  await bad({ wrappedRec: rnd(59) }, 'wrappedRec 59 bytes');
+  await bad({ pwSalt: 'x' }, 'bad pwSalt');
   await bad({ deviceName: 'x'.repeat(61) }, 'long deviceName');
   await bad({ deviceName: '' }, 'empty deviceName');
   await bad({ deviceName: 'a\nb' }, 'control character in deviceName');
@@ -95,11 +93,9 @@ test('create: register key, validation, verifier only, duplicate username, CORS 
   assert.equal(row.username, 'alice.smith');
   const expect = crypto.createHmac('sha256', Buffer.from(row.auth_salt, 'base64url')).update(Buffer.from(u.authKey, 'base64url')).digest('hex');
   assert.equal(row.auth_hash, expect, 'HMAC-SHA-256(salt, authKey) verifier');
-  const expectRec = crypto.createHmac('sha256', Buffer.from(row.rec_salt, 'base64url')).update(Buffer.from(u.recAuth, 'base64url')).digest('hex');
-  assert.equal(row.rec_hash, expectRec, 'HMAC-SHA-256(salt, recAuth) verifier');
-  assert.notEqual(row.auth_salt, row.rec_salt, 'separate salts');
+  assert.deepEqual([row.rec_hash, row.wrapped_rec, row.wrapped_pw], ['', '', ''], 'no recovery key, nothing wrapped');
   assert.equal(Buffer.from(row.auth_salt, 'base64url').length, 16, 'random 16-byte salt');
-  assert.ok(!JSON.stringify(row).includes(u.authKey) && !JSON.stringify(row).includes(u.recAuth), 'secrets not stored');
+  assert.ok(!JSON.stringify(row).includes(u.authKey), 'secrets not stored');
   const sess = await db.prepare('SELECT * FROM sessions WHERE account_id = ?').bind(r.body.accountId).first();
   assert.equal(sess.token_hash, sha256(r.body.token).toString('hex'), 'only the token hash is stored');
   const dup = await send('POST', '/api/account/create', { body: { ...newUser(' ALICE.smith '), }, key: REGISTER_KEY });
@@ -118,7 +114,7 @@ test('create: register key, validation, verifier only, duplicate username, CORS 
   assert.equal((await send('GET', '/api/account', { origin: null })).status, 403, 'no Origin');
 });
 
-test('login: same 401 for unknown user and wrong key; success returns wrappedPw and a session', async () => {
+test('login: same 401 for unknown user and wrong key; success returns a session', async () => {
   const a = await createAccount();
   const wrong = await send('POST', '/api/account/login', { body: { username: a.username, authKey: rnd(32), deviceName: 'Mac' } });
   const unknown = await send('POST', '/api/account/login', { body: { username: 'nobody-here', authKey: rnd(32), deviceName: 'Mac' } });
@@ -128,7 +124,7 @@ test('login: same 401 for unknown user and wrong key; success returns wrappedPw 
   assert.equal((await send('POST', '/api/account/login', { body: { username: a.username, authKey: a.authKey } })).status, 400, 'deviceName required');
   const ok = await send('POST', '/api/account/login', { body: { username: a.username.toUpperCase(), authKey: a.authKey, deviceName: 'Mac' } });
   assert.equal(ok.status, 200);
-  assert.deepEqual([ok.body.accountId, ok.body.username, ok.body.wrappedPw], [a.accountId, a.username, a.wrappedPw]);
+  assert.deepEqual([ok.body.accountId, ok.body.username, 'wrappedPw' in ok.body], [a.accountId, a.username, false]);
   assert.notEqual(ok.body.token, a.token);
   const acc = await send('GET', '/api/account', { token: ok.body.token });
   assert.equal(acc.status, 200);
@@ -146,7 +142,6 @@ test('rate limits: 10 failures per username, 30 per IP, 5 creates per IP', async
   }
   const locked = await send('POST', '/api/account/login', { body: { username: a.username, authKey: a.authKey, deviceName: 'x' } });
   assert.equal(locked.status, 429, 'even the right key is refused once the username is over the limit');
-  assert.equal((await send('POST', '/api/account/recover/start', { body: { username: a.username, recAuth: a.recAuth } })).status, 429, 'recovery shares the budget');
   // Per IP: 30 failures on different usernames from one IP.
   const ip = '30.30.30.30';
   for (let i = 0; i < 30; i++) await send('POST', '/api/account/login', { ip, body: { username: 'ghost' + i, authKey: rnd(32), deviceName: 'x' } });
@@ -162,53 +157,24 @@ test('rate limits: 10 failures per username, 30 per IP, 5 creates per IP', async
   assert.equal((await send('POST', '/api/account/create', { ip: cip, body: newUser(), key: REGISTER_KEY })).status, 429);
 });
 
-test('recover: start returns wrappedRec, finish sets the password and signs every other device out', async () => {
-  const a = await createAccount();
-  const other = (await send('POST', '/api/account/login', { body: { username: a.username, authKey: a.authKey, deviceName: 'iPad' } })).body.token;
-  const wrong = await send('POST', '/api/account/recover/start', { body: { username: a.username, recAuth2: rnd(32) } });
-  assert.equal(wrong.status, 401);
-  assert.equal((await send('POST', '/api/account/recover/start', { body: { username: 'nobody-x', recAuth2: rnd(32) } })).body.error, wrong.body.error, 'same error for unknown user');
-  const st = await send('POST', '/api/account/recover/start', { body: { username: a.username, recAuth2: a.recAuth } });
-  assert.equal(st.status, 200);
-  assert.equal(st.body.wrappedRec, a.wrappedRec);
-  assert.deepEqual([st.body.recSalt, st.body.kdf], [a.recSalt, 2], 'the stored recovery salt');
-  assert.equal((await send('POST', '/api/account/recover/start', { body: { username: a.username, recAuth: a.recAuth } })).status, 401, 'a switched account checks recAuth2 only (an older app fails like a wrong key)');
-  assert.equal(typeof st.body.now, 'number');
-  const newAuthKey = rnd(32), newWrappedPw = rnd(60);
-  assert.equal((await send('POST', '/api/account/recover/finish', { body: { username: a.username, recAuth2: rnd(32), newAuthKey, newWrappedPw, pwSalt: rnd(32), deviceName: 'Mac' } })).status, 401);
-  assert.equal((await send('POST', '/api/account/recover/finish', { body: { username: a.username, recAuth2: a.recAuth, newAuthKey, deviceName: 'Mac' } })).status, 400, 'newWrappedPw required');
-  const fin = await send('POST', '/api/account/recover/finish', { body: { username: a.username, recAuth2: a.recAuth, newAuthKey, newWrappedPw, pwSalt: rnd(32), deviceName: 'Mac' } });
-  assert.equal(fin.status, 200);
-  assert.equal(fin.body.accountId, a.accountId);
-  assert.equal((await send('GET', '/api/account', { token: a.token })).status, 401, 'old session ended');
-  assert.equal((await send('GET', '/api/account', { token: other })).status, 401, 'other session ended');
-  const me = await send('GET', '/api/account', { token: fin.body.token });
-  assert.equal(me.status, 200);
-  assert.equal(me.body.sessions.length, 1);
-  assert.equal((await send('POST', '/api/account/login', { body: { username: a.username, authKey: a.authKey, deviceName: 'x' } })).status, 401, 'old password no longer works');
-  const li = await send('POST', '/api/account/login', { body: { username: a.username, authKey: newAuthKey, deviceName: 'x' } });
-  assert.equal(li.status, 200);
-  assert.equal(li.body.wrappedPw, newWrappedPw);
-});
-
 test('password change, logout, sign out another device, session expiry', async () => {
   const a = await createAccount();
-  const newAuthKey = rnd(32), newWrappedPw = rnd(60);
+  const newAuthKey = rnd(32);
   const other1 = await send('POST', '/api/account/login', { body: { username: a.username, authKey: a.authKey, deviceName: 'Old tablet' } });
   assert.equal(other1.status, 200);
-  const w = await send('POST', '/api/account/password', { token: a.token, body: { authKey: rnd(32), newAuthKey, newWrappedPw, pwSalt: rnd(32) } });
+  const w = await send('POST', '/api/account/password', { token: a.token, body: { authKey: rnd(32), newAuthKey, pwSalt: rnd(32) } });
   assert.equal(w.status, 403, 'wrong current password is 403 (session still valid)');
   assert.equal(w.body.error, 'Wrong password');
-  assert.equal((await send('POST', '/api/account/password', { token: a.token, body: { authKey: a.authKey, newAuthKey: 'x', newWrappedPw, pwSalt: rnd(32) } })).status, 400);
-  assert.equal((await send('POST', '/api/account/password', { body: { authKey: a.authKey, newAuthKey, newWrappedPw, pwSalt: rnd(32) } })).status, 401, 'needs a session');
-  const ok = await send('POST', '/api/account/password', { token: a.token, body: { authKey: a.authKey, newAuthKey, newWrappedPw, pwSalt: rnd(32) } });
+  assert.equal((await send('POST', '/api/account/password', { token: a.token, body: { authKey: a.authKey, newAuthKey: 'x', pwSalt: rnd(32) } })).status, 400);
+  assert.equal((await send('POST', '/api/account/password', { body: { authKey: a.authKey, newAuthKey, pwSalt: rnd(32) } })).status, 401, 'needs a session');
+  const ok = await send('POST', '/api/account/password', { token: a.token, body: { authKey: a.authKey, newAuthKey, pwSalt: rnd(32) } });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.ok, true);
   assert.equal((await send('GET', '/api/account', { token: other1.body.token })).status, 401, 'a password change ends every other session');
   assert.equal((await send('GET', '/api/account', { token: a.token })).status, 200, 'this session stays');
   assert.equal((await send('POST', '/api/account/login', { body: { username: a.username, authKey: a.authKey, deviceName: 'x' } })).status, 401);
   const b = await send('POST', '/api/account/login', { body: { username: a.username, authKey: newAuthKey, deviceName: 'Laptop' } });
-  assert.equal(b.body.wrappedPw, newWrappedPw);
+  assert.equal(b.status, 200);
 
   // Sign out another device by its session id.
   const list = (await send('GET', '/api/account', { token: a.token })).body.sessions;
@@ -466,10 +432,10 @@ class SoftAuthenticator {
   }
 }
 
-async function registerPasskey(a, auth, { wrappedPrf, prfSalt = wrappedPrf ? rnd(32) : undefined, name = 'iPhone passkey', origin = ORIGIN } = {}) {
+async function registerPasskey(a, auth, { name = 'iPhone passkey', origin = ORIGIN } = {}) {
   const o = await send('POST', '/api/passkey/register/options', { token: a.token, origin });
   assert.equal(o.status, 200, JSON.stringify(o.body));
-  return { o, r: await send('POST', '/api/passkey/register', { token: a.token, origin, body: { challengeId: o.body.challengeId, credential: auth.create(o.body.options, { origin }), name, wrappedPrf, prfSalt } }) };
+  return { o, r: await send('POST', '/api/passkey/register', { token: a.token, origin, body: { challengeId: o.body.challengeId, credential: auth.create(o.body.options, { origin }), name } }) };
 }
 async function passkeyLogin(auth, opts = {}, { origin = ORIGIN, deviceName = 'Phone' } = {}) {
   const o = await send('POST', '/api/passkey/login/options', { origin });
@@ -478,11 +444,10 @@ async function passkeyLogin(auth, opts = {}, { origin = ORIGIN, deviceName = 'Ph
 }
 
 for (const [label, alg] of [['ES256', -7], ['RS256', -257]]) {
-  test(`passkeys (${label}): register options, register with PRF wrap, sign in, attach PRF, remove`, async () => {
+  test(`passkeys (${label}): register options, register, sign in, remove`, async () => {
     const a = await createAccount();
     const auth = new SoftAuthenticator(alg);
-    const wrappedPrf = rnd(60), prfSalt = rnd(32);
-    const { o, r } = await registerPasskey(a, auth, { wrappedPrf, prfSalt });
+    const { o, r } = await registerPasskey(a, auth);
     const opt = o.body.options;
     assert.equal(typeof o.body.now, 'number');
     assert.deepEqual(opt.rp, { id: RP_ID, name: 'Daily Tracker' });
@@ -497,9 +462,9 @@ for (const [label, alg] of [['ES256', -7], ['RS256', -257]]) {
     assert.deepEqual([r.body.ok, r.body.id], [true, auth.id]);
     const row = await db.prepare('SELECT * FROM passkeys WHERE id = ?').bind(auth.id).first();
     assert.equal(row.alg, alg);
-    assert.equal(row.wrapped_prf, wrappedPrf);
+    assert.equal(row.wrapped_prf, null);
     const acc = (await send('GET', '/api/account', { token: a.token })).body;
-    assert.deepEqual(acc.passkeys.map((p) => [p.id, p.name, p.prf]), [[auth.id, 'iPhone passkey', true]]);
+    assert.deepEqual(acc.passkeys.map((p) => [p.id, p.name]), [[auth.id, 'iPhone passkey']]);
 
     // Replay of the same registration (challenge used up) and a second registration of the same credential.
     const again = await send('POST', '/api/passkey/register', { token: a.token, body: { challengeId: o.body.challengeId, credential: auth.create(opt), name: 'x' } });
@@ -513,21 +478,8 @@ for (const [label, alg] of [['ES256', -7], ['RS256', -257]]) {
     // Sign in.
     const li = await passkeyLogin(auth, { userHandle: a.accountId });
     assert.equal(li.status, 200, JSON.stringify(li.body));
-    assert.deepEqual([li.body.accountId, li.body.username, li.body.wrappedPrf, li.body.wrappedPw], [a.accountId, a.username, wrappedPrf, a.wrappedPw]);
-    // 1.8.0: the PRF wrap's stored salt (only after the assertion verified), kdf, hasData; the session is marked 'prf'.
-    assert.deepEqual([li.body.prfSalt, li.body.kdf, li.body.hasData, li.body.pwSalt], [prfSalt, 2, false, a.pwSalt]);
-    assert.equal((await db.prepare('SELECT via FROM sessions WHERE id = ?').bind(li.body.sessionId).first()).via, 'prf');
-    // An unswitched (kdf 1) account: prfSalt = L(username), computed, never stored.
-    await db.prepare('UPDATE accounts SET kdf = 1 WHERE id = ?').bind(a.accountId).run();
-    const legacyLi = await passkeyLogin(auth);
-    assert.deepEqual([legacyLi.body.kdf, legacyLi.body.prfSalt], [1, crypto.createHash('sha256').update('daily-tracker/v1/' + a.username).digest('base64url')]);
-    // QA fix: 'prf-legacy' only for a wrap from before migration 0006 (legacy_prf = 1); a newer wrap is plain 'prf'.
-    assert.equal((await db.prepare('SELECT via FROM sessions WHERE id = ?').bind(legacyLi.body.sessionId).first()).via, 'prf');
-    await db.prepare('UPDATE passkeys SET legacy_prf = 1 WHERE id = ?').bind(auth.id).run();
-    const legacyLi2 = await passkeyLogin(auth);
-    assert.equal((await db.prepare('SELECT via FROM sessions WHERE id = ?').bind(legacyLi2.body.sessionId).first()).via, 'prf-legacy');
-    await db.prepare('UPDATE passkeys SET legacy_prf = 0 WHERE id = ?').bind(auth.id).run();
-    await db.prepare('UPDATE accounts SET kdf = 2 WHERE id = ?').bind(a.accountId).run();
+    assert.deepEqual([li.body.accountId, li.body.username, li.body.hasData, li.body.hasPassword, 'wrappedPrf' in li.body, 'prfSalt' in li.body], [a.accountId, a.username, false, true, false, false]);
+    assert.equal((await db.prepare('SELECT via FROM sessions WHERE id = ?').bind(li.body.sessionId).first()).via, 'passkey');
     assert.equal(typeof li.body.now, 'number');
     assert.equal((await send('GET', '/api/account', { token: li.body.token })).status, 200, 'a working session');
     assert.equal((await db.prepare('SELECT sign_count FROM passkeys WHERE id = ?').bind(auth.id).first()).sign_count, auth.counter);
@@ -536,21 +488,13 @@ for (const [label, alg] of [['ES256', -7], ['RS256', -257]]) {
     const lo = await send('POST', '/api/passkey/login/options');
     assert.deepEqual([lo.body.options.rpId, lo.body.options.allowCredentials, lo.body.options.userVerification], [RP_ID, [], 'required']);
 
-    // PRF attach / passkey without PRF.
+    // A second passkey; another account can't remove it.
     const auth2 = new SoftAuthenticator(alg);
     assert.equal((await registerPasskey(a, auth2, { name: 'Mac' })).r.status, 200);
-    const li2 = await passkeyLogin(auth2);
-    assert.equal(li2.body.wrappedPrf, null, 'no PRF wrap yet');
-    assert.equal(li2.body.prfSalt, null);
-    assert.equal((await db.prepare('SELECT via FROM sessions WHERE id = ?').bind(li2.body.sessionId).first()).via, 'passkey');
-    const w2 = rnd(60);
-    assert.equal((await send('POST', '/api/passkey/prf', { token: a.token, body: { id: auth2.id, wrappedPrf: w2 } })).status, 409, 'an older app (no prfSalt) on a switched account');
-    assert.equal((await send('POST', '/api/passkey/prf', { token: a.token, body: { id: auth2.id, wrappedPrf: w2, prfSalt: rnd(32) } })).status, 200);
-    assert.equal((await passkeyLogin(auth2)).body.wrappedPrf, w2);
-    assert.equal((await send('POST', '/api/passkey/prf', { token: a.token, body: { id: auth2.id, wrappedPrf: rnd(61), prfSalt: rnd(32) } })).status, 400);
+    assert.equal((await passkeyLogin(auth2)).status, 200);
     const stranger = await createAccount();
-    assert.equal((await send('POST', '/api/passkey/prf', { token: stranger.token, body: { id: auth2.id, wrappedPrf: w2, prfSalt: rnd(32) } })).status, 404, "can't touch another account's passkey");
     assert.equal((await send('DELETE', '/api/passkey/' + auth2.id, { token: stranger.token })).status, 404);
+    assert.equal((await send('POST', '/api/passkey/prf', { token: a.token, body: { id: auth2.id } })).status, 404, 'PRF wraps are gone');
 
     // Remove.
     assert.equal((await send('DELETE', '/api/passkey/' + auth2.id, { token: a.token })).status, 200);

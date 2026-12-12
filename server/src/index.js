@@ -4,7 +4,6 @@ import { b64urlDecode } from './b64.js';
 import { HttpError, json, err, readJson, sha256Hex, timingSafeEqual, randomId, isStr, rateLimit } from './util.js';
 import { accountRoute, authSession, purgeAccounts } from './account.js';
 import { syncRoute } from './sync.js';
-import { linkRoute } from './link.js';
 import { invitesRoute } from './invites.js';
 import { householdRoute, purgeHousehold } from './household.js';
 import { watchCron, purgeWatches, remindCron } from './watch.js';
@@ -36,7 +35,7 @@ function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device, X-Register-Key, X-Invite-Code, X-Household-Invite',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device, X-Register-Key, X-Invite-Code, X-Household-Invite, X-App-Api',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -143,7 +142,7 @@ async function authDevice(request, env) {
 }
 
 // ---------- Routes ----------
-const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || path === '/api/household' || /^\/api\/(account|passkey|sync|invites|google|link|household)\//.test(path);
+const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || path === '/api/household' || /^\/api\/(account|passkey|sync|invites|google|household)\//.test(path);
 
 async function route(request, env, now) {
   const url = new URL(request.url);
@@ -153,9 +152,10 @@ async function route(request, env, now) {
   if (path === '/api/health' && request.method === 'GET') return json(await health(env, now));
 
   if (isAccountPath(path)) {
+    // Apps from before 3.0 (encrypted sync) are told to update: the server no longer speaks their protocol.
+    if (request.headers.get('X-App-Api') !== '3') throw new HttpError(409, 'Update the app to continue', { code: 'UPDATE_APP' });
     const res = path.startsWith('/api/sync/') ? await syncRoute(request, env, now, path, url)
       : path.startsWith('/api/invites') ? await invitesRoute(request, env, now, path, ip)
-      : path.startsWith('/api/link/') ? await linkRoute(request, env, now, path, ip)
       : path === '/api/household' || path.startsWith('/api/household/') ? await householdRoute(request, env, now, path, ip)
       : await accountRoute(request, env, now, path, ip);
     if (res) return res;
@@ -284,13 +284,7 @@ export async function health(env, now = Date.now()) {
     ok: vapidPublic && vapidPrivate && !!env.REGISTER_KEY && db && cronOk,
     time: now, vapidPublic, vapidPublicKey: vapidPublic ? env.VAPID_PUBLIC_KEY : null, vapidPrivate,
     registerKey: !!env.REGISTER_KEY, db, lastCronAt, lastCronError: meta.lastCronError || null,
-    accountApi: 2,
-    householdApi: 1,
-    displayNameApi: 1,
-    householdWatchApi: 1,
-    householdRemindApi: 1,
-    householdThanksApi: 1,
-    plainApi: 1,
+    appApi: 3,
   };
 }
 

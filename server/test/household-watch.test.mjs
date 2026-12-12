@@ -1,6 +1,6 @@
-// Households stage 4b (server 1.11.0, migration 0009): Watch matching on opaque tags, entitlement, events, past-due pushes
-// scheduled with recur.js, Nudge (owners only, rate limits, mute), who watches, cascades and purge. A fake push service
-// decrypts every push (it holds the devices' keys), so the payloads the service worker would get are checked here.
+// Households: Watch matching on tags, entitlement, events, past-due pushes scheduled with recur.js, Nudge (owners only,
+// rate limits, mute), who watches, cascades and purge. A fake push service decrypts every Web Push (it holds the devices'
+// keys), so the payloads the service worker would get are checked here.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -47,35 +47,27 @@ after(async () => { await mf?.dispose(); });
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const rnd = (n) => b64u(crypto.randomBytes(n));
-const pub = () => b64u(Buffer.concat([Buffer.from([4]), crypto.randomBytes(64)]));
-const wrapped = () => rnd(157);
 const tagOf = () => rnd(32);
 const id22 = () => rnd(16);
 const encOf = () => rnd(60);
 
-const keyAuthOf = new Map();
-const needsKeyAuth = (method, path) => method === 'POST' && /^\/api\/household(\/(invites|invites\/[^/]+\/(accept|confirm)|members\/[^/]+\/role|leave|rotate|grants))?$/.test(path);
 async function call(method, path, { body, token, headers = {}, ip } = {}) {
-  if (token && body && typeof body === 'object' && !('keyAuth' in body) && keyAuthOf.has(token) && needsKeyAuth(method, path)) body = { ...body, keyAuth: keyAuthOf.get(token) };
   const r = await mf.dispatchFetch('https://push.local' + path, {
-    method, headers: { Origin: ORIGIN, 'CF-Connecting-IP': ip || freshIp(), 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
+    method, headers: { Origin: ORIGIN, 'CF-Connecting-IP': ip || freshIp(), 'Content-Type': 'application/json', 'X-App-Api': '3', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: r.status, body: await r.json() };
 }
 let userN = 0;
 async function account() {
-  const u = { username: `wt${++userN}`, authKey: rnd(32), wrappedPw: rnd(60), pwSalt: rnd(32), keyAuth: rnd(32), deviceName: 'iPhone' };
+  const u = { username: `wt${++userN}`, authKey: rnd(32), pwSalt: rnd(32), deviceName: 'iPhone' };
   const r = await call('POST', '/api/account/create', { body: u, headers: { 'X-Register-Key': REGISTER_KEY } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  const a = { ...u, id: r.body.accountId, token: r.body.token, pub: pub() };
-  keyAuthOf.set(a.token, a.keyAuth);
-  assert.equal((await call('POST', '/api/household/keys', { token: a.token, body: { pub: a.pub, wrappedPriv: rnd(150), keyAuth: a.keyAuth } })).status, 200);
-  return a;
+  return { ...u, id: r.body.accountId, token: r.body.token };
 }
 async function createHousehold(a) {
   const id = rnd(16);
-  const r = await call('POST', '/api/household', { token: a.token, body: { id, grants: [{ keyring: `hk:${id}`, epoch: 0, grantee: a.id, wrapped: wrapped() }, { keyring: `ok:${id}`, epoch: 0, grantee: a.id, wrapped: wrapped() }] } });
+  const r = await call('POST', '/api/household', { token: a.token, body: { id } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return r.body.household;
 }
@@ -85,12 +77,9 @@ async function join(owner, p, role = 'member') {
   const tokenHash = b64u(crypto.createHash('sha256').update(token).digest());
   const iv = await call('POST', '/api/household/invites', { token: owner.token, body: { role, name: 'Sam', tokenHash } });
   assert.equal(iv.status, 201, JSON.stringify(iv.body));
-  const acc = await call('POST', `/api/household/invites/${iv.body.id}/accept`, { token: p.token, body: { token: b64u(token), mac: rnd(32), grants: [{ keyring: p.id, epoch: 0, grantee: owner.id, wrapped: wrapped() }] } });
+  const acc = await call('POST', `/api/household/invites/${iv.body.id}/accept`, { token: p.token, body: { token: b64u(token) } });
   assert.equal(acc.status, 200, JSON.stringify(acc.body));
-  const hh = await hhOf(owner);
-  const grants = [{ keyring: `hk:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() }];
-  if (role === 'owner') grants.push({ keyring: `ok:${hh.id}`, epoch: 0, grantee: p.id, wrapped: wrapped() });
-  assert.equal((await call('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: owner.token, body: { grants } })).status, 200);
+  assert.equal((await call('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: owner.token, body: {} })).status, 200);
 }
 /** A device with notifications for the account; its pushes are decrypted by the fake push service. */
 async function device(a, name = 'phone') {
@@ -108,8 +97,6 @@ async function family() {
   const O = await account(), O2 = await account(), M = await account(), M2 = await account();
   await createHousehold(O);
   await join(O, O2, 'owner'); await join(O, M); await join(O, M2);
-  // The second owner holds the other accounts' keyrings too (in the app: grant repair by the first owner).
-  for (const kr of [O.id, M.id, M2.id]) await db.prepare("INSERT OR IGNORE INTO key_grants (keyring, epoch, grantee, sender, wrapped, created_at) VALUES (?1, 0, ?2, ?3, ?4, 1)").bind(kr, O2.id, O.id, wrapped()).run();
   for (const a of [O, O2, M, M2]) await device(a);
   const hh = await hhOf(O);
   return { O, O2, M, M2, hid: hh.id, hk: `hk:${hh.id}` };
@@ -127,8 +114,8 @@ function zone(now = Date.now()) {
 }
 const cron = async (time) => (await mf.getWorker()).scheduled({ scheduledTime: new Date(time), cron: '* * * * *' });
 
-test('health advertises householdWatchApi; migration 0009 is repeatable and creates the tables', async () => {
-  assert.equal((await call('GET', '/api/health')).body.householdWatchApi, 1);
+test('health advertises appApi 3; migration 0009 is repeatable and creates the tables', async () => {
+  assert.equal((await call('GET', '/api/health')).body.appApi, 3);
   for (const s of MIG9) await db.prepare(s).run();
   for (const s of MIG9) await db.prepare(s).run();
   const t = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('watches', 'watch_done')").all()).results.map((r) => r.name).sort();
@@ -171,11 +158,6 @@ test('PUT watches: needs a household, strict formats, entitlement (own, hk, owne
   const r = await putW(f.M, [watch('good', f.M.id), watch('evil', f.M2.id)]);
   assert.equal(r.status, 403); assert.equal(r.body.code, 'NOT_ENTITLED'); assert.deepEqual(r.body.ids, ['evil']);
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(f.M.id).first()).n, 2, 'a refused PUT changed nothing');
-  // An epoch the server doesn't have yet, or one the watcher doesn't hold.
-  const fut = await putW(f.O, [watch('e', f.M.id, { epoch: 3 })]);
-  assert.equal(fut.status, 403);
-  await db.prepare('DELETE FROM key_grants WHERE keyring = ?1 AND grantee = ?2').bind(f.M.id, f.O2.id).run();
-  assert.equal((await putW(f.O2, [watch('f', f.M.id)])).status, 403, 'the watcher holds no grant of that keyring');
   // Full replace.
   assert.equal((await putW(f.O, [watch('only', f.M.id)])).status, 200);
   assert.deepEqual((await db.prepare('SELECT id FROM watches WHERE watcher = ?1').bind(f.O.id).all()).results.map((x) => x.id), ['only']);
@@ -250,10 +232,8 @@ test('events: only entitled tags match; the sender never gets it; once per item 
   const rate0 = await evRate();
   assert.equal((await postEv(f.M, [event(f.M.id, [tagOf(), pTag2], { id: famEv.id, enc: famEv.enc })])).status, 200);
   assert.equal(await evRate(), rate0, 'a repeat post of the same event id does not count against the hourly allowance (QA L1)');
-  // Not entitled / wrong epoch / bad shapes.
+  // Not entitled / bad shapes (the epoch is no longer checked: 3.0 sends 0).
   assert.equal((await postEv(f.M, [event(f.M2.id, [itemTag])])).status, 403, 'a member cannot post for another member');
-  const ep = await postEv(f.M, [event(f.M.id, [itemTag], { epoch: 1 })]);
-  assert.equal(ep.status, 409); assert.equal(ep.body.code, 'EPOCH'); assert.equal(ep.body.epoch, 0);
   for (const [x, why] of [[{ tags: [] }, 'no tags'], [{ tags: [tagOf(), tagOf(), tagOf()] }, 'three tags'], [{ tags: ['x'] }, 'bad tag'], [{ date: '2020-01-01' }, 'old date'], [{ date: 'nope' }, 'bad date'], [{ id: 'x' }, 'bad id'], [{ enc: 'x' }, 'bad enc']]) {
     assert.equal((await postEv(f.M, [event(f.M.id, [itemTag], x)])).status, 400, why);
   }
@@ -388,8 +368,6 @@ test('nudge: owners only, formats, epoch, delivered count, 3/h per pair, 20/day 
   assert.equal((await nudge(f.O, f.M.id, { id: 'x' })).status, 400);
   assert.equal((await nudge(f.O, id22())).status, 404, 'not in this household');
   assert.equal((await nudge(f.O, (await account()).id)).status, 404, 'someone else\'s account');
-  const ep = await nudge(f.O, f.M.id, { epoch: 2 });
-  assert.equal(ep.status, 409); assert.equal(ep.body.code, 'EPOCH');
   // Delivered: the recipient's devices get the payload under THEIR keyring.
   const e1 = encOf(), id1 = id22();
   const b = pushed.length;
@@ -448,7 +426,6 @@ test('assign (#170): owners only, formats, epoch, own limits (30/h per pair, 200
   assert.equal((await assign(f.O, f.M.id, { enc: 'x' })).status, 400);
   assert.equal((await assign(f.O, f.M.id, { id: 'x' })).status, 400);
   assert.equal((await assign(f.O, id22())).status, 404);
-  assert.equal((await assign(f.O, f.M.id, { epoch: 2 })).body.code, 'EPOCH');
   const before = pushed.length;
   const id1 = id22(), e1 = encOf();
   const r = await assign(f.O, f.M.id, { id: id1, enc: e1 });
@@ -629,9 +606,7 @@ const MIG10 = split(readFileSync(new URL('../migrations/0010_household_reminders
 const rem = (id, to, extra = {}) => ({ id, to, keyring: 'x', epoch: 0, tag: tagOf(), encEpoch: 0, ptag: 'fam:itemA', rule: { time: '10:00', offsetDays: 0, recur: { type: 'daily', start: dayKey() }, exceptions: [], skipDates: [] }, enc: encOf(), ...extra });
 const putR = (a, items, tz = 'UTC') => call('PUT', '/api/household/reminders', { token: a.token, body: { tz, items } });
 
-test('2.0: health advertises householdRemindApi / householdThanksApi; migration 0010 is repeatable', async () => {
-  const h = (await call('GET', '/api/health')).body;
-  assert.equal(h.householdRemindApi, 1); assert.equal(h.householdThanksApi, 1);
+test('2.0: migration 0010 is repeatable', async () => {
   for (const s of MIG10) await db.prepare(s).run();
   for (const s of MIG10) await db.prepare(s).run();
   const t = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('hh_reminders', 'hh_reminder_done')").all()).results.map((r) => r.name).sort();
@@ -659,8 +634,6 @@ test('PUT reminders: owners only, strict formats, recipients, epoch, entitlement
   assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: Array.from({ length: 13 }, (_, i) => R('r' + i, f.M.id)) }])).status, 400, 'at most 12 per item');
   assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', f.O.id)] }])).status, 400, 'not for yourself');
   assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', (await account()).id)] }])).status, 404, 'not in the household');
-  const ep = await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { encEpoch: 1 })] }]);
-  assert.equal(ep.status, 409); assert.equal(ep.body.code, 'EPOCH');
   assert.equal((await putR(f.O, [{ item: 'itemA', rev: 1, reminders: [R('a', f.M.id, { keyring: f.M2.id })] }])).status, 200, 'an owner reads every member keyring');
   const ent = await putR(f.O2, [{ item: 'itemZ', rev: 1, reminders: [R('y', f.M.id, { keyring: `ok:${f.hid}x` })] }]);
   assert.ok(ent.status === 400 || ent.status === 403, 'a made-up keyring: ' + ent.status);
@@ -771,11 +744,9 @@ test('thanks route: members may thank owners (and owners members), kinds, recipi
   assert.equal((await T(f.M, f.M2, hb)).status, 200, 'sealed under the household keyring');
   assert.equal(pushesTo(f.M2, b1)[0].payload.hh.kr, f.hk);
   assert.equal(pushesTo(f.M2, b1)[0].payload.hh.from, f.M.id, 'the server names the sender (plaintext, proven by the session)');
-  assert.equal((await T(f.M, f.M2, { ...hb, epoch: 5 })).status, 409, 'the household keyring epoch is checked');
   assert.equal((await T(f.M, f.M2, { ...hb, keyring: `ok:${f.hid}` })).status, 400, 'only the household keyring');
   assert.equal((await T(f.M, f.O, { kind: 'nudge' })).status, 400, 'unknown kind');
   assert.equal((await T(f.M, f.M)).status, 400, 'not yourself');
-  assert.equal((await T(f.M, f.O, { epoch: 1 })).status, 409, 'epoch');
   assert.equal((await T(f.M, await account())).status, 404, 'not in the household');
   assert.equal((await T(await account(), f.O)).status, 403, 'sender not in a household');
   assert.equal((await T(f.M, f.O, { id: 'x' })).status, 400);
