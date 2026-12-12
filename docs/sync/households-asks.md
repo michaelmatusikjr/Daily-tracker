@@ -1,4 +1,4 @@
-# Task requests (2.6.0; schema 25; server: thanks route takes kind `ask`)
+# Task requests (2.6.0; schema 25; server: thanks route takes kind `ask`; did rows 2.6.2, schema 26)
 
 Household people ask each other to do a task, or pass one of their own tasks on. The person asked accepts, or an owner approves. An owner's own request needs no answer. Habits are never passed. Release 2 adds temporary hand-offs and Up for grabs.
 
@@ -31,6 +31,10 @@ Known edges, accepted for a household: `t` and `day` are the answering device's 
 - Requests more than 30 days old (by their edit time) get no follow-up. Their writer deletes a finished one; answers and markers left without their request are deleted by their own writers 30 days after they were made. Nobody deletes an answer or marker while its request is there, so a finished request never reopens.
 - Only on a profile that syncs to the account; a device-only profile never receives tasks.
 
+## Done for someone else (2.6.2)
+
+`did/<writer>/<task>/<day>` in the done space: `{ for, at, title }`, written only by `writer` (the key rule as above). Each phone mirrors its own check-offs of tasks that carry `forWho` (request copies): one row per done day (a one-off: its done day; a repeating task: each day in `doneDates`; an early or late copy: the series id and its day), `at` from `completedAt` / `doneAt`. Un-checking deletes the row; rows older than 400 days are deleted. `model.did` is `[{ by, task, day, for, at, title }]`, the writer's own rows only, both people in the household, never `for` themselves. Household stats count these, plus the household items' own `done/` rows (`{ n, at, by }`), for "did a task for someone else".
+
 ## What people see
 
 - Members' new-task form has "Who does it" (Me or another person); owners keep Assign to. Picking someone sends a request instead of saving the task.
@@ -40,4 +44,4 @@ Known edges, accepted for a household: `t` and `day` are the answering device's 
 
 ## Privacy
 
-Requests sit in the done space, so every household device can decrypt them, like family items in the items space. The app only shows a request to its receiver, giver, asker and owners.
+A did row shares only that the task was done, when, and its title, which the request already shared. Requests sit in the done space, so every household device can decrypt them, like family items in the items space. The app only shows a request to its receiver, giver, asker and owners.

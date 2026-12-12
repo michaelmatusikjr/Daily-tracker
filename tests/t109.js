@@ -169,6 +169,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const openDetails = async (X, id) => { await H(X.p, `const m = await import('./js/householdTab.js'); return await m.openHhLink(W.familyItemLink(a, '${TODAY}'));`, id); await X.p.waitForSelector('.family-details'); };
   await openDetails(P, dogs.id);
   assert((await P.p.getAttribute('#fd-follow-switch', 'aria-checked')) === 'true', 'C5 the details card shows Follow on for P');
+  assert((await P.p.locator('.family-details .fd-done-row[data-done="false"]').count()) === 2 && /Who’s done it/.test(await P.p.textContent('.family-details')), 'C5b everyone-does-it: each person listed, not yet done');
   await P.p.click('#fd-follow-switch'); await P.p.waitForTimeout(300);
   assert((await P.p.getAttribute('#fd-follow-switch', 'aria-checked')) === 'false' && (await H(P.p, `return F.following(F.itemById('${dogs.id}'));`)) === false, 'C6 unfollowing in the details is stored as P\'s own choice');
   assert(JSON.stringify((await H(P.p, `return S.getHhPrefs().follow;`))) === JSON.stringify([{ t: 'f', id: dogs.id, on: false }]), 'C7 as the private record acct/hh/follow');

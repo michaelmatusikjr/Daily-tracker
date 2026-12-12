@@ -43,11 +43,11 @@ export function answerAllowed(head, author, aid, a, owners) {
   return false;
 }
 
-// Every device picks the same winner: the first allowed answer by its edit time `t`, then account id, made by the last day.
+// Every device picks the same winner, ordered by edit time `t` then account id.
 export function resolve(head, answers, owners, today) {
   if (owners.has(head.author)) return { state: 'approved', by: head.author, day: null }; // an owner's request needs no answer
   const ok = answers.filter((x) => x.day <= head.exp && x.h === head.t && answerAllowed(head, x.author, x.aid, x.a, owners));
-  // Mick's rule: an owner's answer beats any member's; between owners the later one wins; otherwise the first.
+  // An owner's answer beats a member's; the later owner wins; else the first.
   const own = ok.filter((x) => owners.has(x.aid));
   const pool = own.length ? own : ok;
   pool.sort((x, y) => (x.t - y.t) || (x.aid < y.aid ? -1 : x.aid > y.aid ? 1 : 0));
@@ -70,10 +70,27 @@ export function receivedTask(task, id, start, forWho) {
 }
 export const giverStop = (task, start) => (!task.recur || task.recur.type === 'none' ? task.date : start);
 
-export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k);
+// did/: the writer checked off a task done for someone else.
+export const DID_RE = /^did\/([A-Za-z0-9_-]{22})\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})$/;
+export const didKey = (w, task, day) => `did/${w}/${task}/${day}`;
+export const DID_KEEP_DAYS = 400;
+export function normDid(v) {
+  if (!isObj(v) || !ID_RE.test(v.for) || !Number.isFinite(v.at) || v.at <= 0) return null;
+  return { for: v.for, at: Math.round(v.at), title: typeof v.title === 'string' ? v.title.slice(0, 160) : '' };
+}
+/** Check-offs done for someone else: [{ by, task, day, for, at, title }], only the writer's own rows. */
+export function buildDid(rows, members) {
+  const out = [];
+  for (const { k, v, author } of rows) {
+    const m = v && DID_RE.exec(k);
+    if (m && author === m[1] && members.has(m[1]) && v.for !== m[1]) out.push({ by: m[1], task: m[2], day: m[3], for: v.for, at: v.at, title: v.title });
+  }
+  return out;
+}
+export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k) || DID_RE.test(k);
 export function askPlanted(k, w) {
   const m = ASK_RE.exec(k) || ANS_RE.exec(k) || MADE_RE.exec(k);
-  if (!m) return false;
+  if (!m) { const d = DID_RE.exec(k); return !!d && w !== d[1]; }
   return w !== (m[3] || m[1]);
 }
 

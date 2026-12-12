@@ -3,7 +3,7 @@ import { DEFAULT_RECORD_PREFS, IMPLEMENT_IDS } from '../workouts.js';
 import { TIME_RE, isObj, str } from './normalize.js';
 
 
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
 export let lastDropped = 0;
@@ -194,6 +194,7 @@ export const migrations = {
   22: (data) => data,
   23: (data) => data,
   24: (data) => data,
+  25: (data) => data,
 };
 export const JOURNAL_MAX = 25000;
 /** Combined profiles' notes are never cut. */

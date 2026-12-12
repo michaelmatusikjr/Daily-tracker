@@ -6,3 +6,7 @@
 .ask-line, .ask-when { font-size: 13px; color: var(--text-2); }
 .ask-btns { display: flex; gap: var(--s2); margin-left: auto; }
 .handoff-person { width: 100%; text-align: left; font: inherit; color: inherit; }
+.fd-done-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fd-done-row { display: flex; align-items: center; gap: 10px; }
+.fd-done-name { font-weight: 600; }
+.fd-done-row[data-done="false"] .meta { color: var(--text-2); }

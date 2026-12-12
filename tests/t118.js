@@ -252,6 +252,21 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await runAsks(N.p);
   assert(await waitFor(async () => (await tasksOf(N.p)).find((t) => t.id === idH)?.archived === true), 'H3 Nina’s untouched copy is archived');
 
+  // ===== I. A check-off done for someone else reaches the household =====
+  const didOf = (p) => A(p, `return (F.model().did || []).filter((x) => x.task === a).map((x) => ({ by: x.by, for: x.for, title: x.title, day: x.day, at: x.at }));`, r1.id);
+  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a); t.done = true; t.completedAt = Date.now(); });`, r1.id);
+  await waitFor(async () => (await didOf(N.p)).length === 1, 15000);
+  await syncAll(N.p, O.p, M.p);
+  const d1 = await didOf(O.p);
+  assert(d1.length === 1 && d1[0].by === nid && d1[0].for === mid && d1[0].title === 'Take out bins' && d1[0].at > 0, 'I1 the owner sees Nina did it for Max: ' + JSON.stringify(d1));
+  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a); t.done = false; delete t.completedAt; });`, r1.id);
+  await waitFor(async () => (await didOf(N.p)).length === 0, 15000);
+  await syncAll(N.p, O.p, M.p);
+  assert((await didOf(O.p)).length === 0, 'I2 un-checking takes it back');
+  await A(M.p, `await HH.famWrite([{ space: 'done', k: 'did/' + a.nid + '/forged1/${TODAY}', v: { for: a.mid, at: Date.now(), title: 'Forged' } }]);`, { nid, mid });
+  await syncAll(M.p, O.p);
+  assert(!(await A(O.p, `return (F.model().did || []).some((x) => x.task === 'forged1');`)), 'I3 a row planted under Nina’s key is ignored');
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

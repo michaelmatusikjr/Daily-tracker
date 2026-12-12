@@ -5,7 +5,7 @@ import { I, ID_RE, fail, hall, hget, isObj, readView } from './core.js';
 import { ownersNow } from './trust.js';
 import { putRecords } from './flows.js';
 import { profilesCache, shownName } from './status.js';
-import { askNorm, askPlanted, buildAsks, isAskKey } from './asks.js';
+import { askNorm, askPlanted, buildAsks, buildDid, isAskKey } from './asks.js';
 
 // Writers' rules are applied here on receipt (the server only knows spaces); every row's author is `writer`.
 // Record keys: famKey (the one place the formats are built).
@@ -187,8 +187,9 @@ export async function rebuildFam() {
     sig.push(`m${aid}${shownName(m)}${m.role}${c ? hashOf(c.avatar || '') + c.name : ''}`);
   }
   const { asks, orphans } = buildAsks(askRows, members, owners);
+  const did = buildDid(askRows, members);
   sig.push(`t${new Date().toDateString()}`); // a request can expire overnight
-  const model = { hid: h.id, me, role: h.role, owners, people, items, done, asks, askOrphans: orphans };
+  const model = { hid: h.id, me, role: h.role, owners, people, items, done, asks, askOrphans: orphans, did };
   setFam(model, sig.sort().join('|'));
   return model;
 }

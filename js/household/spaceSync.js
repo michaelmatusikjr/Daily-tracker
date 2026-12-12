@@ -87,7 +87,7 @@ function writable(sp, k) {
     return !!p && !!sp.recs[`${p.pid}/meta`]?.v && !sp.recs[`${p.pid}/meta`].v.merged;
   }
   if (sp.kind === 'items') return k === 'meta' || /^roster\//.test(k) || /^item\//.test(k);
-  if (sp.kind === 'done') return /^(done|person|ask)\//.test(k);
+  if (sp.kind === 'done') return /^(done|person|ask|did)\//.test(k);
   if (sp.kind === 'owners') return /^(roster|inv)\//.test(k);
   return false;
 }

@@ -1,14 +1,14 @@
 // Task requests.
 import { h, openSheet, toast } from './ui.js';
-import { getState, update, getExternal, getActiveProfile } from './store.js';
+import { getState, update, getExternal, getActiveProfile, subscribe } from './store.js';
 import * as HH from './household.js';
 import * as F from './family.js';
 import * as S from './sync.js';
 import * as W from './watch.js';
 import { personAvatar } from './assignUi.js';
-import { todayKey, fmtDateShort, fmtTime } from './dates.js';
+import { todayKey, fmtDateShort, fmtTime, addDays, fromKey } from './dates.js';
 import { ctx } from './ctx.js';
-import { askKey, expOf, isYes, receivedTask, giverStop, KEEP_MS, SRC_RE } from './askRules.js';
+import { askKey, expOf, isYes, receivedTask, giverStop, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS } from './askRules.js';
 
 const SEEN_KEY = 'dailyTracker:askSeen';
 const SHOW_MS = 14 * 86400000; // an answered request shows on the card this long, until dismissed
@@ -84,6 +84,20 @@ export async function processAsks() {
     do { again = false; await processOnce(); } while (again);
   } finally { busy = false; }
 }
+// The did/ rows mirror this person's check-offs of tasks done for someone else (forWho), so the household can count them.
+function didRows(m) {
+  const me = m.me, since = addDays(todayKey(), -DID_KEEP_DAYS), want = new Map(), rows = {};
+  const add = (id, d, at, t) => { if (SRC_RE.test(id) && d && d >= since) want.set(didKey(me, id, d), { for: t.forWho, at: Math.round(at || fromKey(d).getTime()), title: String(t.title || '').slice(0, 160) }); };
+  for (const t of getState().tasks) {
+    if (!t.forWho || t.forWho === me) continue;
+    const of = t.earlyOf || t.lateOf;
+    if (of) { if (t.done) add(of.id, of.date, t.completedAt, t); } else if (t.recur && t.recur.type !== 'none') { for (const d of Object.keys(t.doneDates || {})) if (t.doneDates[d]) add(t.id, d, t.doneAt?.[d], t); } else if (t.done) add(t.id, t.doneOn || t.date, t.completedAt, t);
+  }
+  const have = new Map((m.did || []).filter((x) => x.by === me).map((x) => [didKey(me, x.task, x.day), x]));
+  for (const [k, v] of want) { const x = have.get(k); if (!x || x.for !== v.for || x.at !== v.at || x.title !== v.title) rows[k] = v; }
+  for (const k of have.keys()) if (!want.has(k)) rows[k] = null;
+  return rows;
+}
 // An owner's no that arrives after a member's yes: the receiver's untouched copy is archived, the giver's comes back.
 function undoFlip(x, me) {
   if (x.to === me && x.made) {
@@ -131,9 +145,12 @@ async function processOnce() {
     const [w, id] = o.hk.split('/');
     rows[o.made ? askKey.made(w, id, me) : askKey.ans(w, id, me)] = null;
   }
+  Object.assign(rows, didRows(m));
   if (Object.keys(rows).length) await write(rows);
 }
 HH.onFamilyChange(() => { processAsks().catch(() => {}); });
+let didT = 0;
+subscribe(() => { clearTimeout(didT); didT = setTimeout(() => { if (F.model()) processAsks().catch(() => {}); }, 2000); });
 
 // ---------- Requests card ----------
 function whenText(x) {

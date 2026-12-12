@@ -42,7 +42,7 @@ test('missed weeks and the habit warning text', () => {
   const prev = (n, i) => { const [y, m, dd] = ws.split('-').map(Number); return toKey(new Date(y, m - 1, dd - 7 * n + i)); };
   const two = (n) => ({ [prev(n, 0)]: 1, [prev(n, 1)]: 1 }); // the goal (2 a week) met in the week n weeks ago
   const mw = (h, logs) => missedWeeksRun(st(h, logs), h, T);
-  assert.ok(mw(wk()) >= 8, 'L1 a weekly habit with no logs: many weeks missed');
+  assert.ok(mw(wk({ createdAt: day(-70) })) >= 8, 'L1 a weekly habit with no logs: many weeks missed'); // 70 days: 8 whole weeks on any weekday
   assert.equal(mw(wk(), two(1)), 0, 'L2 last week met: 0');
   assert.ok(mw(wk(), two(2)) === 1 && mw(wk(), two(4)) === 3, 'L3 consecutive missed weeks counted');
   assert.ok(mw(wk(), { [prev(1, 0)]: 1 }) >= 1 && mw(wk(), { ...two(3), [prev(0, 0)]: 1, [prev(0, 1)]: 1 }) === 0, 'L4 a partly met week is a miss; meeting this week\'s goal clears it');

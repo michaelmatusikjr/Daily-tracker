@@ -1,7 +1,7 @@
 // Task requests between household people: who may ask and answer, which answer wins, and the receiver's copy.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normHead, normAnswer, headAllowed, answerAllowed, resolve, startOf, expOf, receivedTask, giverStop, isYes, ASK_RE, ANS_RE, MADE_RE, askKey, askPlanted, buildAsks, KEEP_MS } from '../../js/askRules.js';
+import { normHead, normAnswer, headAllowed, answerAllowed, resolve, startOf, expOf, receivedTask, giverStop, isYes, ASK_RE, ANS_RE, MADE_RE, askKey, askPlanted, buildAsks, isAskKey, KEEP_MS } from '../../js/askRules.js';
 
 const id = (c) => c.repeat(22);
 const O = id('o'), M = id('m'), N = id('n'), X = id('x');
@@ -102,4 +102,20 @@ test('buildAsks: writer rules, planted ids, orphans, age', () => {
   assert.equal(twin.asks.size, 0, 'two requests with one id: neither is followed');
   const marker = buildAsks([rows[0], { k: askKey.made(M, R, O), v: { at: 1 }, t: 130, author: O }], members, owners, '2027-05-04', 150);
   assert.equal(marker.asks.get(R).made, false, 'only the receiver’s marker counts');
+});
+
+test('did rows: a check-off done for someone else, only the writer’s own, never for themselves', async () => {
+  const { DID_RE, didKey, normDid, buildDid } = await import('../../js/askRules.js');
+  const k = didKey(N, 'task_1', '2027-05-04');
+  assert.ok(DID_RE.test(k) && isAskKey(k));
+  assert.ok(askPlanted(k, M) && !askPlanted(k, N), 'only the key’s writer may write it');
+  assert.equal(normDid({ for: 'x', at: 5 }), null);
+  assert.deepEqual(normDid({ for: M, at: 5.4, title: 'Bins', extra: 1 }), { for: M, at: 5, title: 'Bins' });
+  const rows = [
+    { k, v: { for: M, at: 5, title: 'Bins' }, author: N },
+    { k: didKey(N, 'task_2', '2027-05-04'), v: { for: M, at: 6, title: 'x' }, author: M },
+    { k: didKey(N, 'task_3', '2027-05-04'), v: { for: N, at: 7, title: 'self' }, author: N },
+    { k: didKey(X, 'task_4', '2027-05-04'), v: { for: M, at: 8, title: 'gone' }, author: X },
+  ];
+  assert.deepEqual(buildDid(rows, members), [{ by: N, task: 'task_1', day: '2027-05-04', for: M, at: 5, title: 'Bins' }]);
 });

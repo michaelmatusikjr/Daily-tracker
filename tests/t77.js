@@ -18,7 +18,7 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     // A1 a 1.28 profile that never touched the list (all 7) gets the unit default, in miles
     const { ctx, p } = await open(browser, { data: v13({ settings: settings13({ distanceUnit: 'mi', workoutRecords: { strength: ['1rm', '3x5'], distances: ALL7, times: [] } }), workouts: [run('r1', '2026-11-02', 3.1, 1800), run('r2', '2026-11-06', 3.1, 1740), run('r3', '2026-11-03', 1, 480), run('r4', '2026-11-07', 1, 450)] }) });
     const d = await evalIn(p, async () => { const W = await import('./js/workouts.js'); const S = await import('./js/store.js'); return { eff: W.recordPrefs(S.getState()).distances, stored: S.getState().settings.workoutRecords.distances, schema: S.getState().version }; });
-    assert(d.schema === 25, 'A0 schema is 16 after the migration (v13 data is upgraded in one go): ' + d.schema);
+    assert(d.schema === 26, 'A0 schema is 16 after the migration (v13 data is upgraded in one go): ' + d.schema);
     assert(d.eff.length === 3 && !d.eff.includes(5) && !d.eff.includes(10), 'A1 miles: untouched all-standard list → 1 mi, 2 mi, 10 mi (no 5K/10K, no marathons since 1.31.0): ' + d.eff.join());
     await go(p, '#settings/workouts');
     let chips = await p.$$eval('#rec-dist-block .rec-chip span', (s) => s.map((x) => x.textContent));

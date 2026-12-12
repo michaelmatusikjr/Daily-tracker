@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.6.2', date: '2026-12-12',
+    items: [
+      { kind: 'feature', title: 'See who did a household task', text: 'Open a household task’s details. If everyone has to do it, you see who has done it and who hasn’t yet. If one person is enough, you see who did it and when.' },
+      { kind: 'change', title: 'Tasks done for someone else are counted', text: 'When you check off a task someone asked you to do, the household can see that you did it and when, so it can count in household stats.' },
+    ],
+    fixes: [] },
   { version: '2.6.1', date: '2026-12-11',
     items: [
       { kind: 'change', title: 'Settings › Habits is for setting up', text: 'The habit list in Settings no longer has check-off buttons or the row of days, so you can’t log a habit there by accident. Check habits off on Today or on the habit’s own page.' },
@@ -57,9 +63,6 @@ export const RELEASES = [
   { version: '2.4.4', date: '2026-12-11',
     items: [],
     fixes: ['Removed two one-time upgrade steps that every account has finished, so the app is a little lighter.'] },
-  { version: '2.4.3', date: '2026-12-11',
-    items: [],
-    fixes: ['Behind-the-scenes tidy-up of the app’s code notes; nothing changes in how the app works.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

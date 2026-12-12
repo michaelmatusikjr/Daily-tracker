@@ -5,7 +5,8 @@ import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import * as F from './family.js';
 import * as W from './watch.js';
-import { fmtTime, weekdayLabels, fmtDateShort, todayKey } from './dates.js';
+import { fmtTime, weekdayLabels, fmtDateShort, todayKey, toKey, pad } from './dates.js';
+import { personAvatar } from './assignUi.js';
 import { isRecurring, recurrenceLabel } from './logic.js';
 import { editEntry } from './views/familyRows.js';
 
@@ -51,6 +52,24 @@ function followRow(e) {
 }
 
 /** A details card for a family item (owners also get Edit and Follow). */
+function whenDone(at, date, fmt) {
+  if (!at) return '';
+  const d = new Date(at), k = toKey(d), t = fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, fmt);
+  return k === date ? t : `${fmtDateShort(k)}, ${t}`;
+}
+// Everyone does it: each person, done or not yet. Otherwise: who did it and when, once done.
+function doneSection(e, fmt) {
+  const doers = new Map(F.doersOf(e).map((d) => [d.aid, d]));
+  const aids = e.mode === 'everyone' ? e.who : e.done ? [...doers.keys()] : [];
+  const rows = aids.map((aid) => {
+    const p = F.personOf(aid), d = doers.get(aid);
+    if (!p) return null;
+    const by = d && d.by && d.by !== aid ? F.personOf(d.by) : null;
+    const text = d ? ['Done', whenDone(d.at, e.date, fmt), by ? `checked off by ${by.me ? 'you' : by.name}` : ''].filter(Boolean).join(' · ') : 'Not yet';
+    return h('li.fd-done-row', { dataset: { aid, done: String(!!d) } }, personAvatar(p, 24), h('span.fd-done-name', p.me ? 'You' : p.name), h('span.meta', text));
+  }).filter(Boolean);
+  return rows.length ? h('section.tv-section.fd-done', { 'aria-label': 'Who did it' }, h('h3.tv-head', e.mode === 'everyone' ? 'Who’s done it' : 'Done by'), h('ul.fd-done-list', rows)) : null;
+}
 export function openFamilyDetails(e) {
   const st = getState();
   const f = e.item;
@@ -71,8 +90,8 @@ export function openFamilyDetails(e) {
       time ? line('clock', e.kind === 'task' ? fmtTime(time, fmt) : `Complete by ${fmtTime(time, fmt)}`) : null,
       e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
+    doneSection(e, fmt),
     follow ? h('section.tv-section', { 'aria-label': 'Follow' }, follow.el) : null,
-    
   ].filter(Boolean));
   const sheet = openSheet({ title: name, content, cls: 'task-view-sheet', footer: F.isOwner() ? h('div.sheet-actions', h('button.btn.primary', { type: 'button', onclick: () => { sheet.close(); editEntry(e); } }, 'Edit')) : null });
   return sheet;

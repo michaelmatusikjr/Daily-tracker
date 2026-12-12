@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 183. Household task details: who's done it, and when – Done 2.6.2 (2026-12-12; tests t105, t109, t118 I, unit askRules) (user, 2026-12-12)
+- Details show "Who’s done it" (everyone must) with Done/Not yet per person, or "Done by" with name and time. Check-offs of a task done for someone else are shared as did/ rows (schema 26) for household stats. docs/sync/households-asks.md.
+
 ### 181. Household: ask someone to do a task, hand a task off – Done 2.6.0 (2026-12-11; tests t118, unit askRules) (user, 2026-12-11)
 - Members pick "Who does it" in a new task, or Hand off… one of their tasks; the person accepts or an owner approves (owners' own requests go straight on). Declined or unanswered requests end and the asker is told; unanswered ones end on the task's day, or after 3 days for a repeating task.
 - Today shows a Requests card. Title, time, notes, reminder and repeat travel; photos and category stay. Habits can't be passed. docs/sync/households-asks.md.

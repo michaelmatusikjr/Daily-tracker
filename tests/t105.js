@@ -253,6 +253,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await hold(O.p, rowSel('Feed dogs'));
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await O.p.waitForTimeout(600);
   assert(await waitFor(async () => (await O.p.locator('.family-details').count()) === 1 && /Feed dogs/.test(await text(O.p, '.task-view-sheet')) && /Everyone else in the household can check it off/.test(await text(O.p, '.task-view-sheet'))), 'D1 a family row opens the same details card as its notification');
+  assert((await O.p.locator('.family-details .fd-done-row[data-done="true"]').count()) === 1 && /Done by/.test(await O.p.textContent('.family-details')) && /Done · \d/.test(await O.p.textContent('.family-details .fd-done-row')), 'D1b done once: who did it and when');
   await closeSheets(O.p);
   await hold(M.p, rowSel('Feed dogs'));
   await M.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await M.p.waitForTimeout(600);
