@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 196. Bottom bar stuck mid-screen on iPhone – Done 2.9.3 (2026-12-12; unit pinBars, t121) (user, 2026-12-12)
+- Mick's screenshot: tab bar and + floating mid-screen over the list after switching back from another app; reopening fixed it, and he wants it prevented. iOS Home Screen apps can leave fixed elements anchored to a viewport shrunk by about the keyboard's height. `js/pinBars.js` (Home Screen app on iPhone only) remembers the full height, tries WebKit's re-measure once, then moves the bar and + down by the gap (`--pin-y`). Checked after keyboard close, resume, resize and scroll; off while typing.
+
 ### 195. A shared task done by someone outside it counts as pitching in – Done 2.9.2 (2026-12-12; unit hhStats) (user, 2026-12-12)
 - Mick ("Count it"): an "anyone" task with 2+ assignees done by someone else now gives one pitched-in row per assignee; the extra rows are `dup`, so the doer's own count goes up once.
 

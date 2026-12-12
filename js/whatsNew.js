@@ -7,6 +7,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.9.3', date: '2026-12-12',
+    items: [],
+    fixes: ['After closing the keyboard or switching back from another app, the bottom bar and + button could get stuck in the middle of the screen, covering your list until you reopened the app. Now they snap back to the bottom on their own.'] },
   { version: '2.9.2', date: '2026-12-12',
     items: [{ kind: 'change', title: 'Shared tasks count too', text: 'When a task is shared by two or more people and someone else does it, Stats counts it as pitching in for each of them. The person who did it is counted once.' }],
     fixes: [] },
@@ -52,12 +55,6 @@ export const RELEASES = [
       { kind: 'look', title: 'Pitched in opens right on the page', text: 'On a person’s Stats, the two Pitched in counts are now tabs. The tasks show right under them, newest first, each with a count and who it was for or who did it. Tap a task to see each time under it. On Everyone, tap a name to see their tasks the same way.' },
     ],
     fixes: [] },
-  { version: '2.7.3', date: '2026-12-12',
-    items: [
-      { kind: 'feature', title: 'Hand off a task for a while', text: 'Hand off… on a repeating task now asks for how long: from now on, just one day, or for a while. It comes back to your list after that, and you see a faded “covering” line on the days someone else has it.' },
-      { kind: 'change', title: 'Faster household notices', text: 'When someone checks off a household task, the people following it are told right away, even if the app is closed straight after.' },
-    ],
-    fixes: ['Owners had no Hand off… on a household task they had assigned to someone. It’s in the task’s menu now: pick who takes it over, and past check-offs go with it.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

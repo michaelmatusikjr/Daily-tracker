@@ -22,6 +22,7 @@ js/forms.js js/habitIcon.js js/colorPick.js js/cropper.js js/counterPad.js: t3 t
 js/itemMenu.js js/rowSwipe.js: t16 t51 t53 t118
 js/taskView.js js/habitSheet.js js/clearCompleted.js js/dropPhotos.js: t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59
 js/keyboard.js js/noZoom.js: t27 t54
+js/pinBars.js: unit t121
 # Bible plans
 js/bibleLogic.js js/biblePlan.js js/biblePlans.js: unit biblePlans bibleLogic t65 t69
 # Workouts
