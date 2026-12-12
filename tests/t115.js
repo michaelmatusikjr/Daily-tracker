@@ -104,7 +104,7 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
     const { ctx, p } = await openPlain(browser, data({ habits: hs, tasks: [task('t1', 'Water plants')], logs: { h1: { [TODAY]: 1 } } }));
     assert(await p.locator('.nav a[data-tab="habits"], .nav a[href="#habits"]').count() === 0, 'N1 no Habits tab in the bottom nav');
     const items = await p.locator('.nav .nav-item').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').map((e) => ({ tab: e.dataset.tab, w: e.getBoundingClientRect().width, l: e.getBoundingClientRect().left })));
-    assert(items.map((x) => x.tab).join(',') === 'today,workouts,stats,journal', 'N2 the phone bar: Today, Workouts, Stats, Journal: ' + items.map((x) => x.tab).join(','));
+    assert(items.map((x) => x.tab).join(',') === 'today,workouts,stats', 'N2 the phone bar: Today, Workouts, Stats: ' + items.map((x) => x.tab).join(','));
     assert(items.every((x) => Math.abs(x.w - items[0].w) <= 1) && Math.abs(items[0].w * items.length - 390) <= 2, 'N3 the tabs are spread evenly: ' + items.map((x) => Math.round(x.w)).join('/'));
     await shot(p, 'nav-390');
     // old link
@@ -147,7 +147,7 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
   {
     const { ctx, p } = await openPlain(browser, data({ habits: [habit('h1', 'Stretch')] }), { width: 1100, height: 800 });
     const tabs = await p.locator('.nav .nav-item').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.tab));
-    assert(tabs.join(',') === 'today,workouts,stats,journal,settings', 'N18 the wide side nav: Today, Workouts, Stats, Journal, Settings: ' + tabs.join(','));
+    assert(tabs.join(',') === 'today,workouts,stats,settings', 'N18 the wide side nav: Today, Workouts, Stats, Settings: ' + tabs.join(','));
     await shot(p, 'nav-wide');
     await ctx.close();
   }

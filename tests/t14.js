@@ -121,7 +121,7 @@ await (async () => {
     const hist = [W('w1', '2026-11-03', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-04', 'sq', { lines: [L(235, 3, 5)] }), W('w3', '2026-11-05', 'run', { distance: 3.1, time: 1500 }), W('w4', '2026-11-06', 'run', { distance: 3.1, time: 1490 }), W('w5', '2026-11-12', 'pu', { lines: [L(null, 3, 20)], time: 60 })];
     const { ctx: c4, p: q } = await open(browser, { workouts: hist, width, dark });
     let ok = true;
-    for (const h of ['#exercise/sq', '#exercise/pu', '#exercise/run', '#journal', '#workouts', '#settings/all']) {
+    for (const h of ['#exercise/sq', '#exercise/pu', '#exercise/run', '#workouts', '#settings/all']) {
       await go(q, h);
       if (!(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))) { ok = false; console.log('  overflow', width, h); }
       if (width === 320 && h !== '#settings/all') await q.screenshot({ path: `${__dirname}/l14-${h.replace(/\W/g, '')}-${dark ? 'dark' : 'light'}.png`, fullPage: true });

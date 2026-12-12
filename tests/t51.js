@@ -151,9 +151,9 @@ await (async () => {
   assert((await p.locator('.cal-day[data-date="2026-11-17"].perfect').count()) === 0 || true, 'B7 starred days exist when everything is done');
   assert((await p.locator('.cal-day[data-date="2026-11-12"] .cal-mood').count()) === 0, 'B8 no mood on the calendar any more (1.24.0)');
   assert((await p.locator('.cal-day[data-date="2026-11-13"] .cal-workout svg').count()) === 1, 'B9 workout shown as the app\'s icon');
-  assert((await p.locator('.cal-day[data-date="2026-11-12"] .cal-journal svg').count()) === 1 && (await p.locator('.cal-day[data-date="2026-11-13"] .cal-journal').count()) === 0, 'B9b journal entry shown');
+  assert((await p.locator('.cal-journal').count()) === 0, 'B9b no journal marks (the journal was removed in 2.8.0)');
   assert((await p.locator('.cal-day .cal-dot').count()) === 0 && !(await p.locator('.cal-panel').innerText()).includes('💪'), 'B10 calm month (2.5.3): no task dots, no emoji');
-  assert((await p.locator('.cal-legend span').count()) === 3 && !(await p.locator('.cal-legend').innerText()).includes('Mood'), 'B11 legend: done, workout, journal');
+  assert((await p.locator('.cal-legend span').count()) === 2 && !/Mood|Journal/.test(await p.locator('.cal-legend').innerText()), 'B11 legend: done, workout');
   // ---- the whole year (2.5.3) ----
   await p.locator('.cal-nav button:has-text("Year")').click(); await p.waitForTimeout(300);
   assert((await p.locator('.cal-ym').count()) === 12 && (await p.locator('.cal-nav-title').innerText()) === '2026', 'B11a Year shows twelve months of 2026');

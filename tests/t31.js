@@ -1,4 +1,4 @@
-// v1.12.0 #14: Journal tab + entries added from "+", read-only entry on Today, Habits/Workouts sub-tabs, Stats tab removed.
+// v1.12.0 #14 (Habits/Workouts sub-tabs, Stats) and 2.8.0 (the journal removed).
 const { chromium } = require('playwright');
 const URL = 'http://127.0.0.1:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
@@ -33,136 +33,32 @@ async function open(browser, data = seed(), { width = 390 } = {}) {
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
   await p.goto(URL); await p.waitForTimeout(400);
-  const cdp = await ctx.newCDPSession(p);
-  return { ctx, p, cdp };
+  return { ctx, p };
 }
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(350));
 const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
-const center = async (p, sel) => { await p.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(50); const b = await p.locator(sel).first().boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-async function hold(p, cdp, sel, ms = 650) {
-  const { x, y } = await center(p, sel);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  await p.waitForTimeout(ms);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await p.waitForTimeout(350);
-}
-const menuItems = (p) => p.$$eval('.sheet.action-menu .menu-item', (e) => e.map((x) => x.textContent.trim()));
-const pick = async (p, label) => { await p.click(`.sheet.action-menu .menu-item:has-text("${label}")`); await p.waitForTimeout(300); };
-const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(250); };
 
 (async () => {
   const browser = await chromium.launch();
 
-  // ===== Today: no collapsible journal box; add from + =====
-  {
-    const { ctx, p, cdp } = await open(browser, base());
-    assert(await p.locator('.journal-head, .journal-body').count() === 0, 'A1 no collapsible journal box on Today');
-    assert(await p.locator('.journal-entry').count() === 0, 'A2 nothing shown when the day has no entry');
-    await p.click('.fab'); await p.waitForTimeout(300);
-    const modes = await p.$$eval('.sheet .segmented button', (b) => b.map((x) => x.textContent.trim()));
-    assert(modes.includes('Journal'), 'A3 quick add offers a Journal option: ' + modes.join(','));
-    await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(350);
-    assert((await p.textContent('.sheet-title')).includes('Nov 18'), 'A4 journal sheet is for the selected date');
-    assert(await p.locator('.sheet textarea[maxlength="1000"]').count() === 1 && await p.locator('.sheet .mood').count() === 0, 'A5 1000-char note, no mood picker (1.24.0)');
-    // Saving an empty entry creates nothing
-    await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
-    assert(Object.keys((await stored(p)).journal).length === 0, 'A6 empty save creates no entry');
-    await p.click('.fab'); await p.waitForTimeout(300);
-    await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(350);
-    await p.fill('.sheet textarea', 'Shipped the release');
-    await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(400);
-    const j = (await stored(p)).journal[TODAY];
-    assert(j && j.mood === undefined && j.note === 'Shipped the release', 'A7 entry saved for today (note only)');
-    assert((await p.textContent('.journal-entry')).includes('Shipped the release'), 'A8 Today shows the entry');
-    assert(await p.locator('.journal-entry textarea, .journal-entry input').count() === 0, 'A9 entry card is read-only');
-    // + again for the same date edits the existing entry
-    await p.click('.fab'); await p.waitForTimeout(300);
-    await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(350);
-    assert(await p.inputValue('.sheet textarea') === 'Shipped the release' , 'A10 + on a day with an entry edits it');
-    await p.fill('.sheet textarea', 'Shipped it'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
-    assert((await stored(p)).journal[TODAY].note === 'Shipped it' && Object.keys((await stored(p)).journal).length === 1, 'A11 edit replaces (one entry per date)');
-    // Tap opens edit
-    await p.click('.journal-entry .journal-open'); await p.waitForTimeout(350);
-    assert(await p.inputValue('.sheet textarea') === 'Shipped it', 'A12 tapping the entry opens it for editing');
-    // Clearing the note then saving deletes (with Undo)
-    await p.fill('.sheet textarea', ''); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
-    assert(!(await stored(p)).journal[TODAY] && await p.locator('.journal-entry').count() === 0, 'A13 saving an emptied entry deletes it');
-    await undo(p);
-    assert((await stored(p)).journal[TODAY]?.note === 'Shipped it', 'A14 …and Undo brings it back');
-    // Long-press menu
-    await hold(p, cdp, '.journal-entry .journal-open');
-    assert((await menuItems(p)).join('|') === 'Edit|Delete', 'A15 long-press menu: Edit, Delete: ' + (await menuItems(p)).join('|'));
-    await pick(p, 'Edit');
-    assert(await p.locator('.sheet textarea').count() === 1 && await p.inputValue('.sheet textarea') === 'Shipped it', 'A16 menu Edit opens the sheet');
-    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
-    await hold(p, cdp, '.journal-entry .journal-open'); await pick(p, 'Delete');
-    assert(!(await stored(p)).journal[TODAY], 'A17 menu Delete removes the entry');
-    assert(/Undo/.test(await p.textContent('#toasts')), 'A18 delete shows an Undo toast');
-    await undo(p);
-    assert((await stored(p)).journal[TODAY]?.note === 'Shipped the release' || (await stored(p)).journal[TODAY]?.note === 'Shipped it', 'A19 Undo restores the note');
-    // Delete button inside the edit sheet
-    await p.click('.journal-entry .journal-open'); await p.waitForTimeout(300);
-    await p.click('.sheet .btn:has-text("Delete")'); await p.waitForTimeout(350);
-    assert(!(await stored(p)).journal[TODAY], 'A20 Delete button in the edit sheet');
-    await ctx.close();
-  }
-
-  // ===== Past days show the entry read-only; days without one show nothing =====
+  // ===== The journal is gone (2.8.0): no tab, no quick-add option, no Today card; stored entries are dropped =====
   {
     const { ctx, p } = await open(browser);
-    await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(350);
-    const t = await p.textContent('.journal-entry');
-    assert(t.includes('Quiet day with <b>bold</b> plans'), 'B1 yesterday’s entry shown read-only (HTML shown as text)');
-    assert(await p.locator('.journal-entry b').count() === 0, 'B2 note text is never parsed as HTML');
-    await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(350);
-    assert(await p.locator('.journal-entry').count() === 0, 'B3 a day without an entry shows nothing');
-    await ctx.close();
-  }
-
-  // ===== Journal tab =====
-  {
-    const { ctx, p, cdp } = await open(browser);
     const nav = await p.$$eval('#nav .nav-item', (a) => a.map((x) => x.textContent.trim() + ':' + getComputedStyle(x).display));
-    assert(nav.filter((x) => !x.endsWith('none')).map((x) => x.split(':')[0]).join(',') === 'Today,Workouts,Stats,Journal', 'C1 tab bar order: ' + nav.join(','));
-    assert(await p.locator('#nav a[href="#stats"]').count() === 1, 'C2 Stats is a tab (1.30.0)');
-    await p.click('#nav a[href="#journal"]'); await p.waitForTimeout(350);
-    assert((await p.textContent('h1.page-title')) === 'Journal', 'C3 Journal tab opens');
-    const rows = await p.$$eval('.journal-item', (r) => r.map((x) => x.querySelector('.journal-date').textContent.trim()));
-    assert(rows.join('|') === 'Tue, Nov 17|Sat, Nov 14|Fri, Oct 2', 'C4 newest first, short month names; an old mood-only entry is not shown: ' + rows.join('|'));
-    const first = await p.textContent('.journal-item');
-    assert(first.includes('Quiet day with <b>bold</b> plans') && await p.locator('.journal-item b').count() === 0, 'C5 row shows the note as text (old entries with a mood load fine)');
-    assert((await p.evaluate(async () => (await import('./js/store.js')).getState().journal['2026-11-17'].mood)) === undefined, 'C6 the old mood field is not kept in the app state');
-    await p.fill('.journal-search', 'HIKE'); await p.waitForTimeout(450);
-    assert(await p.locator('.journal-item').count() === 1 && (await p.textContent('.journal-item')).includes('Great hike'), 'C7 search filters note text (case-insensitive)');
-    await p.fill('.journal-search', 'nope-nothing'); await p.waitForTimeout(450);
-    assert(await p.locator('.journal-item').count() === 0 && /No entries match/.test(await p.textContent('.view-journal')), 'C8 no-match message');
-    await p.fill('.journal-search', ''); await p.waitForTimeout(450);
-    // Tap → edit sheet; edit from the list
-    await p.click('.journal-item[data-date="2026-11-14"] .journal-open'); await p.waitForTimeout(350);
-    assert(await p.inputValue('.sheet textarea') === 'Great hike with Sam' && (await p.textContent('.sheet-title')).includes('Nov 14'), 'C9 tap opens edit sheet for that date');
-    await p.fill('.sheet textarea', 'Great hike'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
-    assert((await stored(p)).journal['2026-11-14'].note === 'Great hike', 'C10 edit from the tab saves');
-    // Long-press delete + undo
-    await hold(p, cdp, '.journal-item[data-date="2026-10-02"] .journal-open');
-    assert((await menuItems(p)).join('|') === 'Edit|Delete', 'C11 long-press menu on a row');
-    await pick(p, 'Delete');
-    assert(!(await stored(p)).journal['2026-10-02'] && await p.locator('.journal-item').count() === 2, 'C12 delete removes the row');
-    await undo(p);
-    assert((await stored(p)).journal['2026-10-02']?.note === 'Rainy morning' && await p.locator('.journal-item').count() === 3, 'C13 Undo restores it');
-    // + on the Journal tab adds an entry for today
+    assert(nav.filter((x) => !x.endsWith('none')).map((x) => x.split(':')[0]).join(',') === 'Today,Workouts,Stats', 'C1 tab bar order: ' + nav.join(','));
+    assert(await p.locator('#nav a[href="#stats"]').count() === 1 && await p.locator('#nav a[href="#journal"]').count() === 0, 'C2 Stats is a tab, Journal is not');
+    assert(await p.locator('.journal-entry').count() === 0, 'C3 Today shows no journal card');
+    await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(350);
+    assert(await p.locator('.journal-entry').count() === 0, 'C4 not on a day that had an entry either');
+    assert((await p.evaluate(async () => (await import('./js/store.js')).getState().journal)) === undefined, 'C5 stored journal entries are dropped from the app state');
     await p.click('.fab'); await p.waitForTimeout(350);
-    assert(await p.locator('.sheet textarea').count() === 1 && (await p.textContent('.sheet-title')).includes('Nov 18'), 'C14 + on Journal opens a journal sheet for today');
-    await p.fill('.sheet textarea', 'From the tab'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(350);
-    assert((await p.textContent('.journal-item')).includes('From the tab'), 'C15 new entry listed first');
-    // Old #stats bookmarks fall back to Today
-    await go(p, '#statistics');
-    assert((await p.textContent('h1.page-title')).includes('Nov') && await p.locator('.week-strip').count() === 1, 'C16 unknown routes fall back to Today');
-    await ctx.close();
-  }
-  {
-    const { ctx, p } = await open(browser, base());
+    const modes = await p.$$eval('.sheet .segmented button', (b) => b.map((x) => x.textContent.trim()));
+    assert(!modes.includes('Journal'), 'C6 quick add has no Journal option: ' + modes.join(','));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     await go(p, '#journal');
-    assert(/No journal entries yet/.test(await p.textContent('.view-journal')) && await p.locator('.journal-search').count() === 0, 'C17 empty state');
+    assert((await p.textContent('h1.page-title')).includes('Nov') && await p.locator('.week-strip').count() === 1, 'C7 an old #journal link opens Today');
+    await go(p, '#statistics');
+    assert((await p.textContent('h1.page-title')).includes('Nov') && await p.locator('.week-strip').count() === 1, 'C8 unknown routes fall back to Today');
     await ctx.close();
   }
 
@@ -176,7 +72,7 @@ const undo = async (p) => { await p.click('#toasts .toast-action'); await p.wait
     assert(await p.locator('.habit-card').count() === 2, 'D4 Active habits lists habits');
     await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
     assert(/Floss/.test(await p.textContent('#pulse-habits .rate-list')), 'D5 Stats shows habit stats');
-    assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-journal').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and journal');
+    assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-sleep').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and sleep');
     assert(await p.locator('#st-per-week[aria-pressed="true"]').count() === 1, 'D7 This week by default');
     await p.click('#st-per-month'); await p.waitForTimeout(300);
     assert(await p.locator('#st-per-month[aria-pressed="true"]').count() === 1 && /This month/.test(await p.textContent('#pulse-habits')), 'D8 the period chips switch every number');

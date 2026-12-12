@@ -1,6 +1,6 @@
 // v1.10.0: #9 Completed button on Calendar, #10 notification → profile switch + theme, #12 re-arm after
 // moving a task later (app timers), #13 no encouragement text, #15 no zoom / no selecting UI,
-// #16 profile photo cropper, #19 importFiles early stop, #20 habit photo icons fill the icon.
+// #16 profile photo cropper, #20 habit photo icons fill the icon. (#19 importFiles went with task photos in 2.8.0.)
 // (Push-server side of #12 is in server/test/worker.test.mjs.)
 const { chromium } = require('playwright');
 const path = require('path');
@@ -85,21 +85,17 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
       const touchMove = (el, n) => { const mk = (i) => new Touch({ identifier: i, target: el, clientX: 10 + i, clientY: 10 }); const e = new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: Array.from({ length: n }, (_, i) => mk(i)), targetTouches: [], changedTouches: [] }); el.dispatchEvent(e); return e.defaultPrevented; };
       const touchEnd = (el) => { const e = new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [] }); el.dispatchEvent(e); return e.defaultPrevented; };
       const blank = document.querySelector('.view-today'); const btn = document.querySelector('.week-strip button');
-      const viewer = document.createElement('div'); viewer.className = 'photo-viewer'; const vimg = document.createElement('img'); viewer.append(vimg); document.body.append(viewer);
       const r = {
-        gesture: ev('gesturestart', blank), gestureViewer: ev('gesturestart', vimg),
-        pinch: touchMove(blank, 2), onefinger: touchMove(blank, 1), pinchViewer: touchMove(vimg, 2),
-        wheel: ev('wheel', blank, { ctrlKey: true }), wheelPlain: ev('wheel', blank, { ctrlKey: false }), wheelViewer: ev('wheel', vimg, { ctrlKey: true }),
+        gesture: ev('gesturestart', blank),
+        pinch: touchMove(blank, 2), onefinger: touchMove(blank, 1),
+        wheel: ev('wheel', blank, { ctrlKey: true }), wheelPlain: ev('wheel', blank, { ctrlKey: false }),
       };
       touchEnd(blank); r.dbl = touchEnd(blank);                 // two quick taps on blank space
       touchEnd(btn); r.dblBtn = touchEnd(btn);                  // buttons keep both taps
-      touchEnd(vimg); r.dblViewer = touchEnd(vimg);
-      viewer.remove();
       return r;
     });
     assert(g.gesture && g.pinch && g.wheel, `Z3 pinch gestures blocked (gesturestart ${g.gesture}, two-finger touchmove ${g.pinch}, ctrl+wheel ${g.wheel})`);
     assert(!g.onefinger && !g.wheelPlain, 'Z3 one-finger scroll and normal wheel untouched');
-    assert(!g.gestureViewer && !g.pinchViewer && !g.wheelViewer && !g.dblViewer, 'Z4 the photo viewer stays zoomable');
     assert(g.dbl && !g.dblBtn, 'Z5 double-tap on blank space blocked; buttons keep both taps');
     await ctx.close();
   }
@@ -282,49 +278,6 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
     // …and survives a reload (render-time, nothing stored changed)
     await p.reload(); await p.waitForTimeout(700);
     assert(await p.locator('.habit-row[data-id="h1"] .habit-img.photo').count() === 1 || await p.evaluate(() => !!document.querySelector('.habit-img.photo')), 'H5 still filled after a reload');
-    await ctx.close();
-  }
-
-  // ===== #19 importFiles stops early but still reports renames =====
-  {
-    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-    const { ctx, p } = await open(browser);
-    const r = await p.evaluate(async (png) => {
-      const A = await import('./js/attachments.js');
-      // Another profile ('q') owns file "dup".
-      await A.putFile({ id: 'dup', profileId: 'q', taskId: null, blob: await (await fetch(png)).blob(), thumbBlob: null, type: 'image/png', w: 1, h: 1, size: 70, createdAt: 1 });
-      // Storage "fills up" for the second photo.
-      const orig = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function (v, k) { if (v && v.id === 'second') throw new DOMException('full', 'QuotaExceededError'); return orig.call(this, v, k); };
-      let out;
-      try { out = await A.importFiles([{ id: 'dup', profileId: 'p', data: png }, { id: 'second', profileId: 'p', data: png }], () => 'p'); }
-      finally { IDBObjectStore.prototype.put = orig; }
-      return { renamed: [...out.renamed], stored: [...out.stored], error: out.error && out.error.message, dupOwner: (await A.getFile('dup')).profileId, newOwner: out.renamed.size ? (await A.getFile([...out.renamed.values()][0].id))?.profileId : null };
-    }, png);
-    assert(r.renamed.length === 1 && r.renamed[0][0] === 'dup' && r.stored.length === 1 && !!r.error, 'I1 importFiles returns the rename list and the error when it stops early: ' + JSON.stringify(r));
-    assert(r.dupOwner === 'q' && r.newOwner === 'p', 'I1 the other profile’s photo is untouched; the copy belongs to this profile');
-    // End to end: a (single-profile) backup whose photo clashes, then storage fills: the task must not keep the old id.
-    const backup = { app: 'daily-tracker', version: 4, kind: 'multi', activeId: 'p', profiles: [
-      { id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' }, data: base({ tasks: [task('a1', 'With photos', { attachments: [{ id: 'dup2', w: 1, h: 1, type: 'image/png' }, { id: 'second', w: 1, h: 1, type: 'image/png' }] })] }) },
-      ],
-      attachments: [{ id: 'dup2', profileId: 'p', data: png }, { id: 'second', profileId: 'p', data: png }] };
-    await p.evaluate(async (png) => {
-      const A = await import('./js/attachments.js');
-      await A.putFile({ id: 'dup2', profileId: 'q', taskId: null, blob: await (await fetch(png)).blob(), thumbBlob: null, type: 'image/png', w: 1, h: 1, size: 70, createdAt: 1 });
-      window.__orig = IDBObjectStore.prototype.put;
-      // #151: an import gives the photos of the tasks it adds fresh ids, so the second photo file put fails (not the id 'second').
-      window.__puts = 0;
-      IDBObjectStore.prototype.put = function (v, k) { if (v && v.blob && ++window.__puts === 2) throw new DOMException('full', 'QuotaExceededError'); return window.__orig.call(this, v, k); };
-    }, png);
-    require('fs').writeFileSync(path.join(require('os').tmpdir(), 't27-backup.json'), JSON.stringify(backup));
-    await go(p, '#settings/all');
-    await p.setInputFiles('input[type=file][accept^="application/json"]', path.join(require('os').tmpdir(), 't27-backup.json')); await p.waitForTimeout(400);
-    if (await p.locator('.sheet.dialog .btn.danger').count()) { await p.click('.sheet.dialog .btn.danger'); await p.waitForTimeout(1500); }
-    const refs = (await stored(p, 'p')).tasks[0]?.attachments?.map((a) => a.id);
-    const toast = await p.textContent('#toasts').catch(() => '');
-    assert(refs && refs[0] !== 'dup2' && refs[0].startsWith('f'), 'I2 import: the renamed photo’s task reference is rewritten even though a later photo failed: ' + JSON.stringify(refs));
-    assert(/couldn’t be restored/.test(toast), 'I2 and the error is still reported: ' + toast.trim());
-    await p.evaluate(() => { IDBObjectStore.prototype.put = window.__orig; });
     await ctx.close();
   }
 

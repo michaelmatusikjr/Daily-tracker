@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // Accounts and sync: regression tests for the QA findings on phase 1 (re-syncing kept copies, Sign out ›
-// Remove with pending edits, Start fresh on a synced profile, kept copies merged / re-id with photos,
+// Remove with pending edits, Start fresh on a synced profile, kept copies merged / re-id,
 // future edit times, delete tombstone time, remote delete of an unreadable profile). Real Worker in Miniflare.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -199,24 +199,14 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const cb = await C.p.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith('dailyTracker:data:' + id + ':backup-')).map((k) => localStorage.getItem(k)), doomed);
   assert(!(await profiles(C.p)).some((x) => x.id === doomed) && cb.includes('{"unreadable'), 'D1 deleted on another device: removed here, but its unreadable data is kept as a backup');
 
-  // ===== Finding 4: a same-id device profile from elsewhere keeps its photos (copied, not moved) =====
-  const E = await openApp(browser, { profiles: [['pm', 'Other Mick', data({ tasks: [task('pe1', 'With photo', { attachments: [{ id: 'fE1', w: 10, h: 10, type: 'image/jpeg' }] })] })], ['px', 'X', data({ tasks: [task('px1', 'Shares', { attachments: [{ id: 'fS1', w: 1, h: 1, type: 'image/jpeg' }] })] })]] });
-  await E.p.evaluate(async () => {
-    const a = await import('./js/attachments.js');
-    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });
-    await a.putFile({ id: 'fE1', profileId: 'pm', taskId: 'pe1', blob, thumbBlob: blob, type: 'image/jpeg', w: 10, h: 10, createdAt: Date.now() });
-    await a.putFile({ id: 'fS1', profileId: 'pq', taskId: 'px1', blob, thumbBlob: blob, type: 'image/jpeg', w: 1, h: 1, createdAt: Date.now() });
-  });
+  // ===== Finding 4: a same-id device profile from elsewhere stays under a new id, with its data =====
+  const E = await openApp(browser, { profiles: [['pm', 'Other Mick', data({ tasks: [task('pe1', 'Kept task', { attachments: [{ id: 'fE1', w: 10, h: 10, type: 'image/jpeg' }] })] })]] });
   await S(E.p, `await S.signIn({ username: 'fam', password: '${PW}' });`);
   const pE = await profiles(E.p);
   const other = pE.find((x) => x.name === 'Other Mick');
   assert(other && other.id !== 'pm' && pE.some((x) => x.id === 'pm' && x.name === 'Mick'), 'P1 a same-id profile from elsewhere stays under a new id beside the account’s');
-  const att = (await profData(E.p, other.id)).tasks[0].attachments[0].id;
-  const files = await E.p.evaluate(async (ids) => { const a = await import('./js/attachments.js'); return Promise.all(ids.map((id) => a.getFile(id).then((f) => f && f.profileId))); }, ['fE1', att]);
-  assert(att !== 'fE1' && files[0] === 'pm' && files[1] === other.id, 'P2 its photos are copied to the new id (the originals stay)');
-  await E.p.evaluate(async (id) => (await import('./js/attachments.js')).deleteProfileFiles(id), 'pq');
-  const shared = await E.p.evaluate(async () => (await (await import('./js/attachments.js')).getFile('fS1'))?.profileId);
-  assert(shared === 'px', 'P3 deleting a profile’s photos keeps files another profile still refers to');
+  const kept = (await profData(E.p, other.id)).tasks;
+  assert(kept.length === 1 && kept[0].title === 'Kept task' && !('attachments' in kept[0]), 'P2 its tasks come along under the new id (old photo references dropped, photos were removed in 2.8.0)');
 
   // ===== A recovered synced profile never uploads its placeholder name/avatar; it takes the account's =====
   const RA = await openApp(browser, { profiles: [['pr', 'Real Name', data({ tasks: [task('rt1', 'Real task')] })]] });

@@ -158,7 +158,7 @@ await (async () => {
   const browser = await chromium.launch();
   for (const theme of ['light', 'dark']) {
     const { ctx, p } = await open(browser, theme);
-    for (const tab of ['today', 'habits', 'workouts', 'journal', 'completed']) {
+    for (const tab of ['today', 'habits', 'workouts', 'completed']) {
       await go(p, tab);
       const L = `${theme} ${tab}`;
       const head = p.locator('.app-head');
@@ -202,8 +202,6 @@ await (async () => {
     // Sub-tabs pinned
     await go(p, 'stats');
     assert(await p.locator('.app-head .st-periods').count() === 1, `${theme}: Stats period chips pinned under the title (2.5.4)`);
-    await go(p, 'journal');
-    assert(await p.locator('.app-head input[type=search]').count() === 1, `${theme}: Journal search pinned in the header`);
     await ctx.close();
   }
 
@@ -212,7 +210,7 @@ await (async () => {
     const { ctx, p } = await open(browser, 'light');
     assert(await p.locator('.avatar-chevron').count() === 0, 'avatar has no dropdown arrow');
     assert(await p.locator('.avatar-btn svg:not(.device-badge svg)').count() === 0, 'avatar button holds no icon (apart from the "On this device only" badge)');
-    for (const tab of ['stats', 'workouts', 'journal']) {
+    for (const tab of ['stats', 'workouts']) {
       await go(p, tab);
       assert(await p.locator('.app-head .avatar-btn').count() === 1, `avatar on ${tab}`);
     }
@@ -224,7 +222,7 @@ await (async () => {
     await item.click(); await p.waitForTimeout(500);
     assert(p.url().endsWith('#completed') && await p.locator('.view-completed').count() === 1, 'Completed tasks opens the Completed view');
     assert(await p.locator('.app-head input[type=search]').count() === 1, 'Completed: search pinned in the header');
-    assert(await p.locator('.completed-filters .filter-chip').count() >= 4, 'Completed: filters kept');
+    assert(await p.locator('.completed-filters .filter-chip').count() >= 3, 'Completed: filters kept (Category, Date, Type)');
     // long name wraps
     const t = p.locator('.completed-title', { hasText: 'A really long completed' });
     assert(await t.count() === 1, 'long completed task listed');

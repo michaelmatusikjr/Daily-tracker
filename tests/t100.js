@@ -1,7 +1,7 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // #151 one profile per account (js/combine.js: the planner import uses; SYNC.md › One profile per account). Port 8839 (kept).
 // Since 1.42.0 the combine UI is gone (no account has more than one profile): this suite covers the planner (stable merged ids,
-// a category per profile incl. the kept one, journal blocks, sleep, habit categories), import (a one-profile backup is added
+// a category per profile incl. the kept one, sleep, habit categories; the journal was removed in 2.8.0), import (a one-profile backup is added
 // to the current profile, twice = once, or replaces it; a backup with 2+ profiles is refused), and habit category chips.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -19,8 +19,8 @@ const TODAY = keyOf(new Date());
 const task = (id, title, o = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1, ...o });
 const habit = (id, name, o = {}) => ({ id, name, icon: '✅', color: '#6366f1', schedule: { type: 'daily' }, createdAt: 1, ...o });
 const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
-const HOME = () => data({ tasks: [task('t1', 'home task'), task('t2', 'home other')], habits: [habit('h1', 'Read')], journal: { '2026-12-01': { note: 'home note' } } });
-const WORK = () => data({ settings: { onboarded: true, theme: 'dark', weekStart: 0, notifications: false, timeFormat: '12' }, tasks: [task('t1', 'work task')], habits: [habit('h1', 'Standup')], journal: { '2026-12-01': { note: 'work note' }, '2026-12-02': { note: 'only work' } } });
+const HOME = () => data({ tasks: [task('t1', 'home task'), task('t2', 'home other')], habits: [habit('h1', 'Read')] });
+const WORK = () => data({ settings: { onboarded: true, theme: 'dark', weekStart: 0, notifications: false, timeFormat: '12' }, tasks: [task('t1', 'work task')], habits: [habit('h1', 'Standup')] });
 
 async function openApp(browser, { profiles = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1, acceptDownloads: true });
@@ -94,24 +94,14 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
   const ot = nc.orig.tasks.find((t) => t.id === 't1');
   assert(JSON.stringify(nc.d.tasks.find((t) => t.id === 't1')) === JSON.stringify(ot) && nc.d.habits.every((x) => JSON.stringify(x) === JSON.stringify(nc.orig.habits.find((y) => y.id === x.id)) || !nc.orig.habits.some((y) => y.id === x.id)), 'M-a the target\'s own tasks and habits are not touched');
   assert(nc.d.tasks.find((t) => t.id === nc.mid).category === null && !nc.d.categories.some((c) => /^pc/.test(c.id)), 'M-a source items get no category and no profile categories are created');
-  const j1 = plan.d.journal['2026-12-01']?.note || '';
-  assert(/home note/.test(j1) && /work note/.test(j1) && /Work/.test(j1) && /— Work —\nonly work$/.test(plan.d.journal['2026-12-02']?.note || ''), 'P5 a shared journal day is joined with a block per profile; a source day is always labelled: ' + JSON.stringify(plan.d.journal).slice(0, 200));
+  assert(!('journal' in plan.d), 'P5 the combined profile has no journal');
   assert(plan.d.settings.theme === 'light', 'P6 settings come from the chosen profile');
-  // QA H2 / H3 / L1: short notes, edited blocks, labels used twice, no cut at the cap.
+  // QA H3: two sources with the same name get their own labels.
   const qa = await R(L.p, `
-    const mk = (pid, name, journal) => ({ pid, meta: { name }, data: T.normalize({ ...T.defaultState(), journal }) });
-    const r1 = CB.planCombine({ target: mk('T', 'Me', { '2026-12-01': { note: 'Felt good, looked ok' } }), sources: [mk('A', 'Work', { '2026-12-01': { note: 'ok' } })], settingsFrom: 'T' });
-    const r2 = CB.planCombine({ target: mk('T', 'Michael', {}), sources: [mk('A', 'Me', { '2026-12-01': { note: 'first device note' } }), mk('B', 'Me', { '2026-12-01': { note: 'second device note' } })], settingsFrom: 'T' });
-    const r3 = CB.planCombine({ target: mk('T', 'Home', { '2026-12-01': { note: 'mine\\n\\n— Work —\\nedited by me' } }), sources: [mk('import', 'Work', { '2026-12-01': { note: 'original' } })], settingsFrom: 'T' });
-    const r4 = CB.planCombine({ target: mk('T', 'Home', { '2026-12-01': { note: 'mine\\n\\n— Work —\\noriginal' } }), sources: [mk('import', 'Work', { '2026-12-01': { note: 'original' } })], settingsFrom: 'T' });
-    const big = 'x'.repeat(25000), big2 = 'y'.repeat(25000);
-    const r5 = CB.planCombine({ target: mk('T', 'Home', { '2026-12-01': { note: big } }), sources: [mk('A', 'Work', { '2026-12-01': { note: big2 } })], settingsFrom: 'T' });
-    return { n1: r1.data.journal['2026-12-01'].note, n2: r2.data.journal['2026-12-01'].note, l2: [r2.markers.A.label, r2.markers.B.label], n3: r3.data.journal['2026-12-01'].note, n4: r4.data.journal['2026-12-01'].note, n5: r5.data.journal['2026-12-01'].note.length, ok5: r5.data.journal['2026-12-01'].note.includes(big) && r5.data.journal['2026-12-01'].note.includes(big2) };`);
-  assert(/— Work —\nok$/.test(qa.n1), 'Q1 (H2) a short note ("ok") contained in T\'s text is still added: ' + JSON.stringify(qa.n1));
-  assert(/first device note/.test(qa.n2) && /second device note/.test(qa.n2) && JSON.stringify(qa.l2) === '["Me","Me 2"]', 'Q2 (H3) two sources with the same name get their own blocks ("Me", "Me 2"), stored in the markers: ' + JSON.stringify(qa));
-  assert(/edited by me/.test(qa.n3) && /— Work 2 —\noriginal/.test(qa.n3), 'Q3 (H2) an import never reverts an edited block: its text goes into a new block');
-  assert(qa.n4 === 'mine\n\n— Work —\noriginal', 'Q4 the same block text again adds nothing (re-import)');
-  assert(qa.ok5 && qa.n5 > 50000, 'Q5 (L1) notes past 25 000 characters are put together whole, never cut: ' + qa.n5);
+    const mk = (pid, name) => ({ pid, meta: { name }, data: T.normalize(T.defaultState()) });
+    const r2 = CB.planCombine({ target: mk('T', 'Michael'), sources: [mk('A', 'Me'), mk('B', 'Me')], settingsFrom: 'T' });
+    return { l2: [r2.markers.A.label, r2.markers.B.label] };`);
+  assert(JSON.stringify(qa.l2) === '["Me","Me 2"]', 'Q2 (H3) two sources with the same name get their own labels ("Me", "Me 2"), stored in the markers: ' + JSON.stringify(qa));
 
 
   // ===== Import: single-profile backups are added to / replace the one profile; a multi-profile backup is refused =====

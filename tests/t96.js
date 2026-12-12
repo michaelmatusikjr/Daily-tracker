@@ -2,7 +2,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // Households, stage 2 data/crypto layer (js/household.js; SYNC.md › Households, "Stage 2 as built"). Real Worker in
 // Miniflare. Three accounts (owner O, member M, second owner P) and a sign-up by link (N). Covers: the householdReady
 // guard; create → invite → peek → accept → confirm (member and owner); a tampered MAC rejected; a link whose role
-// doesn't match refused; the owner sees and edits the member's task / log (writer = owner), never the journal; the
+// doesn't match refused; the owner sees and edits the member's task / log (writer = owner); the
 // member's own settings win over an owner's write (re-assert); external profiles never in the own profile index,
 // exports or own sync; sign-out check counts pending edits to others' profiles; grant repair (the member's keyring reaches
 // the second owner); role change (demote: rotations, copies dropped); remove with rotation (removed device wiped with a
@@ -87,7 +87,7 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
 
   // ===== Accounts =====
   const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'owner task')] })]] });
-  const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'homework')], habits: [habit('h1', 'Water')], journal: { [TODAY]: { note: 'private note' } } })]] });
+  const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'homework')], habits: [habit('h1', 'Water')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
     await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
@@ -184,13 +184,13 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
   {
     const opened = await H(O.p, `return H.openProfile(a, 'pm');`, mid);
     assert(opened === true, 'O opens M\'s profile');
-    const view = await H(O.p, `const s = T.getState(); return { tasks: s.tasks.map((t) => t.title), journal: Object.keys(s.journal || {}), ext: T.getExternal(), notif: s.settings.notifications };`);
-    assert(view.tasks.includes('homework') && view.journal.includes(TODAY) && view.ext.aid === mid, 'O sees M\'s tasks and journal (read)');
+    const view = await H(O.p, `const s = T.getState(); return { tasks: s.tasks.map((t) => t.title), ext: T.getExternal(), notif: s.settings.notifications };`);
+    assert(view.tasks.includes('homework') && view.ext.aid === mid, 'O sees M\'s tasks (read)');
     // QA H3: Reset data / a single-profile import never write into the other person's profile.
     const rs = await H(O.p, `const before = JSON.stringify(T.getState()); const ok = T.replaceState(T.defaultState()); return { ok, same: JSON.stringify(T.getState()) === before, ext: !!T.getExternal() };`);
     assert(rs.ok === false && rs.same && rs.ext, 'replaceState is refused while another person\'s profile is open (nothing changes)');
-    // Edits through actions.js and the store (Undo-able paths): a task title, a habit log, and a journal write (read-only kind).
-    await H(O.p, `const A = await import('./js/actions.js'); A.setTaskDone('m1', a, true); T.update((s) => { s.tasks.find((t) => t.id === 'm1').title = 'homework (owner)'; s.logs.h1 = { [a]: 2 }; s.journal[a] = { note: 'owner wrote' }; });`, TODAY);
+    // Edits through actions.js and the store (Undo-able paths): a task title and a habit log.
+    await H(O.p, `const A = await import('./js/actions.js'); A.setTaskDone('m1', a, true); T.update((s) => { s.tasks.find((t) => t.id === 'm1').title = 'homework (owner)'; s.logs.h1 = { [a]: 2 }; });`, TODAY);
     const ownIdx = await lsJSON(O.p, 'dailyTracker:profiles');
     assert(!ownIdx.profiles.some((x) => x.id === 'pm') && ownIdx.activeId === 'po', 'the other person\'s profile is never in the own profile index');
     const exp = await H(O.p, `return T.exportPayload().profiles.map((x) => x.id);`);
@@ -205,7 +205,6 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
     await syncAll(M.p);
     const md = await profData(M.p, 'pm');
     assert(md.tasks.find((t) => t.id === 'm1').title === 'homework (owner)' && md.tasks.find((t) => t.id === 'm1').done === true && md.logs?.h1?.[TODAY] === 2, 'M sees the owner\'s task edit and log');
-    assert(md.journal[TODAY]?.note === 'private note', 'the owner\'s journal write never reached M');
     // M edits; O (profile open) sees it arrive.
     await H(M.p, `T.mutateProfileData('pm', (s) => { s.tasks.push({ ...s.tasks[0], id: 'm2', title: 'from Max', done: false, doneDates: {} }); });`);
     await syncAll(M.p, O.p);
@@ -347,17 +346,6 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
     await syncAll(O.p, M.p);
     const r1 = await db.prepare('SELECT epoch FROM records WHERE account_id = ?1 AND writer = ?2 ORDER BY epoch DESC').bind(mid, oid).first();
     assert(r1.epoch === mEpoch, 'O wrote under M\'s new epoch');
-    // A photo on M's task uploads under the current epoch.
-    await M.p.evaluate(async () => {
-      const a = await import('./js/attachments.js'); const T = await import('./js/store.js');
-      const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpeg' });
-      await a.putFile({ id: 'ph1', profileId: 'pm', taskId: 'm1', blob, thumbBlob: blob, type: 'image/jpeg', w: 1, h: 1, createdAt: Date.now() });
-      T.mutateProfileData('pm', (s) => { s.tasks.find((t) => t.id === 'm1').attachments = [{ id: 'ph1', w: 1, h: 1, type: 'image/jpeg' }]; });
-    });
-    await syncAll(M.p);
-    await M.p.evaluate(async () => (await import('./js/fileSync.js')).runFilePass());
-    const f1 = (await db.prepare('SELECT epoch FROM files WHERE account_id = ?1').bind(mid).all()).results;
-    assert(f1.length === 1 && f1[0].epoch === mEpoch, 'a photo uploads under the account\'s current epoch: ' + JSON.stringify(f1));
   }
 
   // ===== Promote P again (grants only: the owner key and every account keyring, every epoch held) =====
@@ -412,17 +400,6 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
     assert(grants.length === 1 && grants[0].grantee === mid, 'the new epoch is granted to M only');
     assert((await profData(M.p, 'pm')).tasks.find((t) => t.id === 'm1').title === 'after removal' && !(await syncSt(M.p)).error, 'M\'s own profile is untouched and syncs under the new epoch');
     assert(!(await krIds(M.p)).some((k) => k.startsWith('kr:hk:')) && (await hhDbProfiles(M.p) || []).length === 0, 'M\'s household keys and data are wiped');
-    // A second photo after M's own rotation: the new epoch; the first one is found under its epoch (not uploaded again).
-    await M.p.evaluate(async () => {
-      const a = await import('./js/attachments.js'); const T = await import('./js/store.js');
-      const blob = new Blob([new Uint8Array([5, 6, 7])], { type: 'image/jpeg' });
-      await a.putFile({ id: 'ph2', profileId: 'pm', taskId: 'm1', blob, thumbBlob: blob, type: 'image/jpeg', w: 1, h: 1, createdAt: Date.now() });
-      T.mutateProfileData('pm', (s) => { s.tasks.find((t) => t.id === 'm1').attachments.push({ id: 'ph2', w: 1, h: 1, type: 'image/jpeg' }); });
-    });
-    await syncAll(M.p);
-    await M.p.evaluate(async () => (await import('./js/fileSync.js')).runFilePass());
-    const f2 = (await db.prepare('SELECT epoch FROM files WHERE account_id = ?1 ORDER BY epoch').bind(mid).all()).results.map((x) => x.epoch);
-    assert(f2.length === 2 && f2[1] === acct.epoch && f2[0] < acct.epoch, 'the second photo uses the new epoch, the first stays under its own: ' + JSON.stringify(f2));
     await H(M.p, `H.ackGone();`);
     // QA H1: after leaving, a former owner's grant of a later epoch (a lying server) is never taken.
     {
@@ -491,16 +468,13 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
       assert(taken && taken.dev === dev && taken.role === 'owner', 'QA L2: an old-epoch roster row with the verified key is taken, keeping the verified role: ' + JSON.stringify(taken));
       assert(!(await H(O.p, `return H.status();`)).unverified.length, 'and nobody becomes unverified');
     }
-    // A new device of M (after leaving the household): every epoch's rows and photos are readable (the owner's grant of
+    // A new device of M (after leaving the household): every epoch's rows are readable (the owner's grant of
     // epoch 1 is opened with the key M's account verified while in the household).
     const M2 = await openApp(browser, {});
     await H(M2.p, `await S.signIn({ username: 'hhmember', password: a }); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow(); await S.syncNow();`, PW);
     const d2 = await profData(M2.p, 'pm');
     const t2 = d2 && d2.tasks.find((t) => t.id === 'm2');
     assert(t2 && t2.title === 'owner at epoch 1' && d2.tasks.find((t) => t.id === 'm1').title === 'after removal', 'a new device reads the rows of every epoch, the owner\'s too');
-    await M2.p.evaluate(async () => (await import('./js/fileSync.js')).runFilePass());
-    const got = await M2.p.evaluate(async () => [...(await (await import('./js/attachments.js')).fileIds())].sort());
-    assert(got.join() === 'ph1,ph2', 'and downloads the photos of both epochs: ' + got.join());
     const ro = await H(M2.p, `const kr = await C.loadKeyring(a); return Object.entries(kr.epochs).map(([e, k]) => [Number(e), !!k.ro]);`, mid);
     const byOwner = (await db.prepare('SELECT epoch FROM key_grants WHERE keyring = ?1 AND grantee = ?1 AND sender = ?2').bind(mid, oid).all()).results.map((x) => x.epoch);
     assert(byOwner.length && ro.filter(([e]) => byOwner.includes(e)).every(([, r]) => r) && ro.filter(([e]) => !byOwner.includes(e)).every(([, r]) => !r), 'epochs from a former owner are kept read-only, self-made ones writable: ' + JSON.stringify(ro));

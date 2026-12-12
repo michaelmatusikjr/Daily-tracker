@@ -10,7 +10,6 @@ A calm, offline-first **daily planner + habit tracker** that runs entirely in yo
 - One-tap completion with a small animation, plus **Undo** toasts for completions, deletions and moves.
 - Unfinished tasks from earlier days show up with **Move to today** (one at a time or all at once).
 - Go to the previous or next day with the arrows or by swiping, and use **Today** to jump back.
-- A journal: pick a mood (5 emojis) and write a short note for each day.
 
 **Quick add (the + button, or press `n`)**
 - Type naturally: `Gym 6pm`, `Call mom tomorrow 14:30`, `Standup at 9 for 15m`, `Dentist friday 3:30pm for 1h !! #health`, `Pay rent in 3 days`.
@@ -54,7 +53,7 @@ A calm, offline-first **daily planner + habit tracker** that runs entirely in yo
 
 **Profiles** (avatar at the top-left of Today)
 - Several people can share one device. Tap the avatar to switch profiles, add one, edit name/avatar (photo — cropped and resized to 192 px on the device — or emoji/initials on a colour), open Settings, or delete a profile (double confirmation; the last profile can't be deleted).
-- Each profile has completely separate data and settings (tasks, habits, journal, categories, workouts, theme, accent, units, notification preference…). Reminders fire for every profile and are prefixed with the profile's name when there is more than one.
+- Each profile has completely separate data and settings (tasks, habits, categories, workouts, theme, accent, units, notification preference…). Reminders fire for every profile and are prefixed with the profile's name when there is more than one.
 - Profiles are a convenience, **not a lock**: anyone with the device can open any profile.
 - Several open tabs stay in sync: profile list changes and edits to the profile you're viewing show up in the other tabs (if a tab's profile is deleted elsewhere, it switches to another one).
 
@@ -69,23 +68,10 @@ A calm, offline-first **daily planner + habit tracker** that runs entirely in yo
 - **Exercise** (manage list and filter chips): Edit · View history · Archive · Delete (offers Archive instead when it has history).
 - **Calendar day:** Open day · Add task on this day · Log workout on this day (not for future days).
 
-**Photos on tasks:** in the task form, **Add photo** (camera or library on phones) or drag/paste images on desktop, up to 6 per task.
-- **Processing:** photos are shrunk on the device (orientation fixed, at most 1600 px, JPEG; PNG kept only for small transparent images), with a small thumbnail.
-- **Storage:** they're kept in the browser's on-device database (IndexedDB), not with the rest of the data. The task only stores a reference, so photos also work offline.
-- **Viewing:** View task shows the thumbnails. Tap one for a full-screen viewer (arrows or swipe, pinch to zoom, Esc to close). Rows show 📎 with the count.
-- **Removing:** in the form, × removes a photo when you save; Cancel keeps it.
-- **Lifecycle:**
-  - Deleting a task removes its photos once Undo is no longer possible.
-  - Duplicate copies them.
-  - Deleting or resetting a profile removes its photos.
-  - Unused photos are cleaned up at start-up after a day.
-- **Settings › Your data** shows how much space this profile's photos use.
-- **Export** can include photos ("Include photos", on by default, with the approximate size); backups get bigger. Import restores them (JPEG/PNG/WebP only, size-capped). Older backups without photos still import.
-
 **Completed history** (`#completed`, from "Completed ›" on Today and "View completed tasks" in Stats):
 - One row per completed task occurrence (each completed day of a repeating task counts separately), newest first and grouped by completion date. Completion times are recorded from 1.9.0; older completions use the task's date.
 - **Search** covers titles and notes; it ignores case and accents.
-- **Filters:** category (including "No category"), date range (this week / month / last 30 days / this year / all / custom), priority, type (one-off or repeating) and "Has photos". Filters last for the session, per profile, and "Clear filters" resets them.
+- **Filters:** category (including "No category"), date range (this week / month / last 30 days / this year / all / custom), priority, and type (one-off or repeating). Filters last for the session, per profile, and "Clear filters" resets them.
 - Long histories load page by page.
 - Tapping a row opens View task for that occurrence, where you can mark it not done.
 

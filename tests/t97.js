@@ -5,7 +5,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // "Waiting for … to confirm"; unverifiable link; signed out: asks to create an account and opens the wizard); Add / Not
 // them; person page (Make owner / Make member, two-step Remove); members can't open person pages and see who can see
 // their profiles; the profile menu's Household section; the header strip while another person's profile is open (Back to
-// mine); read-only guards (journal, settings page) and an Undo that doesn't run after the profile closed; the sign-out
+// mine); read-only guards (settings page) and an Undo that doesn't run after the profile closed; the sign-out
 // confirm for edits that haven't synced; Leave / Delete household confirms; "You're no longer in the household".
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -72,7 +72,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   const browser = await chromium.launch();
 
   const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'owner task')] })]] });
-  const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'homework'), task('m2', 'tidy room')], journal: { [TODAY]: { note: 'private note' } } })]] });
+  const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'homework'), task('m2', 'tidy room')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
     await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
@@ -118,7 +118,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await waitDlg(M.p, /can’t be verified/);
   await clickDlg(M.p, 'OK');
   await go(M.p, frag);
-  await waitDlg(M.p, /Join hhowner’s household as a member\? Owners can see all your synced profiles \(including journal, sleep and workouts\)/);
+  await waitDlg(M.p, /Join hhowner’s household as a member\? Owners can see all your synced data \(including sleep and workouts\)/);
   assert(!/#hh=/.test(await M.p.evaluate(() => location.href)), 'C3 the link is removed from the address');
   await shot(M.p, 'c-join-dialog');
   await clickDlg(M.p, 'Join');
@@ -207,9 +207,6 @@ const refresh = (p) => H(p, `return H.refresh();`);
   assert(await hasText(O.p, /homework/), 'G4 the other person’s tasks are shown');
   await shot(O.p, 'g-external-strip');
   // Read-only guards
-  await H(O.p, `const J = await import('./js/journalForm.js'); J.openJournalForm(a);`, TODAY);
-  await O.p.waitForTimeout(300);
-  assert(!(await O.p.locator('.sheet-root.open .journal-note').count()) && /can’t be changed in another person’s day/.test(await text(O.p, '#toasts')), 'G5 the journal can’t be edited in another person’s profile');
   await go(O.p, '#settings/reminders');
   assert(await O.p.locator('.ext-note').count() === 1 && await O.p.locator('#ext-settings[inert] #set-my-reminders').count() === 1 && await O.p.locator('.rem-top, #set-hh-members').count() === 0, 'G6 (2.4.0) their Reminders page: My Reminders only, view-only, with a note');
   await go(O.p, '#settings');

@@ -98,7 +98,7 @@ await (async () => {
     await p.click('.sheet .btn:has-text("Merge into")'); await p.waitForTimeout(300);
     const s = await active(p);
     const titles = s.tasks.map((t) => t.title).sort();
-    assert(JSON.stringify(titles) === JSON.stringify(['Added in old tab', 'Made in 1.3', 'Original (edited in old tab)']) && s.journal['2026-11-11']?.note === 'old tab note', '2 merge by id: old-tab additions + edits in, new-version items kept');
+    assert(JSON.stringify(titles) === JSON.stringify(['Added in old tab', 'Made in 1.3', 'Original (edited in old tab)']) && !('journal' in s), '2 merge by id: old-tab additions + edits in, new-version items kept');
     assert(await ls(p, 'dailyTracker:data') === null, '2 legacy key removed after merging');
     // Startup path + "Add as new profile"
     await p2.evaluate((v) => localStorage.setItem('dailyTracker:data', v), oldTab.replace('Added in old tab', 'Second round'));
@@ -312,7 +312,7 @@ await (async () => {
     const p = await open(ctx);
     await p.click('.sheet-foot .btn.ghost'); await p.waitForTimeout(300);
     assert(await p.evaluate(() => localStorage.getItem('dailyTracker:legacyBaseline') !== null), '1 baseline stored at migration');
-    // Local edits after the upgrade: delete T4, rename T2, un-check 11-10, edit journal 11-08
+    // Local edits after the upgrade: delete T4, rename T2, un-check 11-10
     await p.evaluate(async () => {
       const S = await import('./js/store.js'); const A = await import('./js/actions.js');
       S.update((s) => { s.tasks = s.tasks.filter((t) => t.id !== 't4'); const t = s.tasks.find((x) => x.id === 't2'); t.title = 'T2 new'; t.updatedAt = Date.now(); });
@@ -333,7 +333,7 @@ await (async () => {
     assert(!titles.includes('T3'), '1 old-tab deletion applied (unchanged locally)');
     assert(!s.logs.h['2026-11-10'], '1 local un-check is not re-checked');
     assert(!s.logs.h['2026-11-09'], '1 old-tab un-check applied');
-    assert(s.journal['2026-11-08']?.note === 'old tab note', '1 old-tab journal change applied');
+    assert(!('journal' in s), '1 an old tab’s journal is not merged in (removed in 2.8.0)');
     // Old tab writes again (only change: adds T6) → nothing else reverts
     await q.evaluate((d) => localStorage.setItem('dailyTracker:data', d), v3([T('t1', 'T1 edited in old tab'), T('t2', 'T2'), T('t4', 'T4'), T('t5', 'T5 from old tab'), T('t6', 'T6')], { logs: { h: { '2026-11-10': 1 } }, journal: { '2026-11-08': { mood: 3, note: 'old tab note' } } }));
     await p.waitForTimeout(500);

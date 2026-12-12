@@ -79,14 +79,9 @@ await (async () => {
   await p.keyboard.press('ArrowDown'); await p.waitForTimeout(300);
   const after = await p.locator('.tasks:not(.compact):not(.mc-list) .task-title').allTextContents();
   assert(before[0] === after[1], 'keyboard reorder');
-  await p.click('.fab'); await p.waitForTimeout(300);
-  await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(300);
-  await p.fill('.sheet .journal-note', 'Productive day'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(500);
   await p.screenshot({ path: SP + '/d-today.png', fullPage: true });
   await p.evaluate(() => { location.hash = '#calendar'; }); await p.waitForTimeout(300);
   await p.screenshot({ path: SP + '/d-calendar.png' });
-  await p.click('a[href="#journal"]'); await p.waitForTimeout(300);
-  await p.screenshot({ path: SP + '/d-journal.png', fullPage: true });
   // export
   await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Export JSON')]);
@@ -247,11 +242,10 @@ await (async () => {
   assert(await p.locator('.takeover').count() === 0, '17 tap dismisses takeover');
   // Back to not done for the next steps. A DOM click: on GitHub's runners Playwright finds the button outside the viewport here.
   await p.evaluate(() => document.querySelector('.task .check').click()); await p.waitForTimeout(300);
-  // 28. a journal entry added from + shows on Today
+  // 28. quick add has no Journal option (removed in 2.8.0)
   await p.click('.fab'); await p.waitForTimeout(300);
-  await p.click('.sheet .segmented button:has-text("Journal")'); await p.waitForTimeout(300);
-  await p.fill('.sheet .journal-note', 'hello'); await p.click('.sheet .btn.primary:has-text("Save")'); await p.waitForTimeout(500);
-  assert((await p.locator('.journal-entry').textContent()).includes('hello'), '28 journal entry shows on Today');
+  assert(await p.locator('.sheet .segmented button:has-text("Journal")').count() === 0, '28 quick add has no Journal option');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
 
   // 21. ZWJ emoji
   await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(200);
@@ -285,9 +279,8 @@ await (async () => {
   });
   assert(r22[0] === 'indigo' && r22[1] === 2 && r22[2] === 'daily', '22 import normalized ' + JSON.stringify(r22));
 
-  // 25/26 journal tab
-  await p.click('a[data-tab="journal"]'); await p.waitForTimeout(300);
-  assert((await p.locator('.journal-item').first().textContent()).includes('hello'), '25 journal tab lists the entry');
+  // 25/26 no journal tab
+  assert(await p.locator('a[data-tab="journal"]').count() === 0, '25 there is no Journal tab');
 
   // 31 + 7 onboarding replay
   await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);

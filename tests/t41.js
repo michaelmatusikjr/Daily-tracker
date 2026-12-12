@@ -6,7 +6,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // Accounts and sync: regressions for the second QA round on phase 1 – kept copies resume with their
 // preserved shadows (never account-wins), stale kept markers never merge into another account, new edits
 // win over future-stamped records, refused records/deletes are surfaced, orphaned backups are exported,
-// the Remove photo count. Real Worker in Miniflare.
+// (the Remove photo count went with task photos in 2.8.0). Real Worker in Miniflare.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -226,17 +226,6 @@ await (async () => {
   assert((await syncSt(E.p)).kept?.pq && await shadowOf(E.p, 'kept:pq'), 'I0 kept');
   await S(E.p, `await S.forgetKept(['pq']);`);
   assert(!(await syncSt(E.p)).kept?.pq && !(await shadowOf(E.p, 'kept:pq')), 'I1 forgetKept drops the marker and the preserved shadow');
-
-  // ===== 9. Remove's photo count: only photos the removed profiles' tasks refer to =====
-  const G = await openApp(browser, { profiles: [['pg', 'Gee', data({ tasks: [task('g1', 'With photos', { attachments: [{ id: 'fG1', w: 1, h: 1, type: 'image/jpeg' }, { id: 'fG2', w: 1, h: 1, type: 'image/jpeg' }] })] })], ['ph', 'Aitch', data({ tasks: [task('h1', 'Shares', { attachments: [{ id: 'fG2', w: 1, h: 1, type: 'image/jpeg' }] })] })]] });
-  const cnt = await G.p.evaluate(async () => {
-    const a = await import('./js/attachments.js');
-    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });
-    const f = (id, pid) => a.putFile({ id, profileId: pid, taskId: 'g1', blob, thumbBlob: blob, type: 'image/jpeg', w: 1, h: 1, createdAt: Date.now() });
-    await f('fG1', 'pg'); await f('fG2', 'pg'); await f('fStray', 'pg'); await f('fOther', 'ph');
-    return a.photosOfProfiles(['pg']);
-  });
-  assert(cnt === 1, 'P1 counts only photos the removed profile refers to that no other profile uses: ' + cnt);
 
   // ===== 11. A device that upgrades late (schema 15 → 16 drops task priority): the upgrade is not an edit (1.32.0) =====
   {

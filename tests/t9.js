@@ -52,8 +52,8 @@ async function openTaskFormWithTime(p) {
     const s = await stored(p);
     assert(s.version === 27 && !('alarms' in s) && !('codes' in s), 'M1 v2 → v4: alarms and codes dropped from stored state');
     assert(s.tasks[0].title === 'Keep me' && s.tasks[0].reminder === 10 && s.habits[0].name === 'Water' && s.logs.h1['2026-11-10'] === 3
-      && s.journal['2026-11-09'].note === 'good' && s.settings.accent === 'teal' && s.settings.weekStart === 0 && s.settings.timeFormat === '24' && s.categories.length === 1,
-    'M1 nothing else lost (tasks, reminder, habits, logs, journal, settings, categories)');
+      && !('journal' in s) && s.settings.accent === 'teal' && s.settings.weekStart === 0 && s.settings.timeFormat === '24' && s.categories.length === 1,
+    'M1 nothing else lost (tasks, reminder, habits, logs, settings, categories; the journal was removed in 2.8.0)');
     assert(await p.evaluate((k) => localStorage.getItem(k), RT) === null, 'M2 dailyTracker:alarmRuntime removed on startup');
     assert(!(await p.locator('.ring-screen, .load-fail').count()), 'M2 no ring screen or load-failure card');
     assert(await p.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'M1 theme kept');
@@ -147,7 +147,7 @@ async function openTaskFormWithTime(p) {
     await p.screenshot({ path: SP + '/x-today-next-320.png' });
     await p.click('.fab'); await p.waitForTimeout(300);
     const opts = await p.$$eval('.sheet .segmented button', (b) => b.map((x) => x.textContent));
-    assert(JSON.stringify(opts) === '["Task","Habit","Workout","Journal"]', 'X Quick add offers Task, Habit and Workout (Journal added in 1.12.0, no Alarm)');
+    assert(JSON.stringify(opts) === '["Task","Habit","Workout"]', 'X Quick add offers Task, Habit and Workout (no Alarm; Journal removed in 2.8.0)');
     await ctx.close();
   }
 

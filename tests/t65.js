@@ -192,7 +192,7 @@ await (async () => {
       };
     }, TODAY);
     assert(r.oldV === 27 && JSON.stringify(r.oldSleep) === '{}' && JSON.stringify(r.oldBible) === '{}', 'G1 older (v10) data gets empty sleep and bible: ' + r.oldV);
-    assert(r.journal['2026-11-10'].note === 'kept' && r.journal['2026-11-10'].mood === undefined && !r.journal['2026-11-11'], 'G2 old journal entries load (note kept, mood dropped; a mood-only entry has nothing left)');
+    assert(r.journal === undefined, 'G2 an old backup’s journal is dropped on import (the journal was removed in 2.8.0)');
     assert(r.habits.b.plan === 'chronological' && r.habits.b.mode === 'plan' && !r.habits.c && !r.habits.d && r.habits.e.mode === 'any' && !r.habits.f, 'G3 import keeps a valid plan; an unknown plan or bad date makes a plain habit; a bad mode becomes “any”: ' + JSON.stringify(r.habits));
     assert(JSON.stringify(r.bible) === JSON.stringify({ b: { 1: [TODAY, TODAY, TODAY] } }) && JSON.stringify(r.runs) === JSON.stringify({ c: { r0: { 1: { legacy: [TODAY] } } } }), 'G4 progress validated (bad days, bad values, unknown habits dropped; kept for a habit whose plan was invalid): ' + JSON.stringify(r.bible));
     assert(JSON.stringify(r.sleep) === JSON.stringify({ '2026-11-10': { rating: 4, asleep: '22:45', woke: '06:20', wakeups: 2 } }), 'G5 sleep entries validated: ' + JSON.stringify(r.sleep));
@@ -203,7 +203,7 @@ await (async () => {
     await ctx.close();
   }
 
-  // ===== H. QA fixes: plan habits are check-off, workout link survives sync, mood-only records, ticks kept =====
+  // ===== H. QA fixes: plan habits are check-off, workout link survives sync, journal records, ticks kept =====
   {
     const { ctx, p } = await open(browser, { data: seed(habit('hc', 'Bible count', { goal: { type: 'count', target: 3, unit: 'ch' }, target: '09:00', targets: ['09:00', '10:00', '11:00'] }), { settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', notifications: false, workoutHabit: { habitId: 'hc', types: ['cardio'] } } }), expandMc: true });
     const r = await p.evaluate(async (TODAY) => {
@@ -216,7 +216,7 @@ await (async () => {
       const kept = B.toggleReading({ 1: [TODAY, null, TODAY] }, 'canonical', 1, 0, TODAY);
       const early = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, {}, TODAY);
       const early1 = B.planStatus({ plan: 'canonical', start: '2026-12-01', mode: 'any' }, [0, 1, 2].reduce((q, i) => B.toggleReading(q, 'canonical', 1, i, TODAY), {}), TODAY);
-      // sync: the workout link survives validation and normalize; a mood-only journal record becomes a tombstone
+      // sync: the workout link survives validation and normalize; any journal record becomes a tombstone (2.8.0)
       const wh = Y.validateValue({ pid: 'p', kind: 'set', id: 'workoutHabit' }, { habitIds: ['hc', 'h2', 'bad id!'], filter: 'zzz' }, 11);
       const legacy = Y.validateValue({ pid: 'p', kind: 'set', id: 'workoutHabit' }, { habitId: 'h2', filter: 'cardio' }, 10);
       const mood = Y.validateValue({ pid: 'p', kind: 'journal', date: '2026-11-10' }, { mood: 4, note: '' }, 10);
@@ -230,7 +230,7 @@ await (async () => {
     assert(r.early === 0 && r.early1 === -1, 'H4 before the start date: nothing behind; reading ahead is 1 ahead at once: ' + r.early + '/' + r.early1);
     assert(JSON.stringify(r.wh) === '{"habitIds":["hc","h2"],"types":["strength","bodyweight","cardio"]}' && JSON.stringify(r.legacy) === '[{"habitId":"h2","types":["cardio"]}]', 'H5 a remote workoutHabit record keeps its habit id and types (shape check only): ' + JSON.stringify(r.wh));
     assert(r.after[0].habitId === 'h2', 'H6 normalize() skips ids of habits that do not exist and keeps the first usable one: ' + JSON.stringify(r.after));
-    assert(r.mood.ok && r.mood.v === null && r.moodNote, 'H7 a mood-only journal record from an older app is a tombstone (sync settles); one with a note is kept');
+    assert(r.mood.ok && r.mood.v === null && !r.moodNote, 'H7 a journal record from an older app is a tombstone, with or without a note (sync settles; the journal was removed in 2.8.0)');
     await p.evaluate(async () => { const F = await import('./js/forms.js'); const S = await import('./js/store.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'hc')); });
     await p.waitForTimeout(500);
     assert(await p.locator('.sheet .field[aria-label="Goal"]').isHidden(), 'H8 the habit form hides Goal while a plan is attached');

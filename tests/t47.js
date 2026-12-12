@@ -3,7 +3,7 @@
 // ================= from t47.js =================
 try {
 // v1.15.1: a corrupt profile index must never orphan the profiles' data: it is rebuilt from the stored
-// data keys (old text kept as a backup), no first screen, and the photo GC keeps photos of stored profiles.
+// data keys (old text kept as a backup), no first screen. Since 2.8.0 the old task-photo store is deleted on start.
 const { chromium } = require('playwright');
 const APP = process.env.APP_URL || 'http://127.0.0.1:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
@@ -11,12 +11,8 @@ const errs = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, accent: 'indigo' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
 const task = (id, title, o = {}) => ({ id, title, notes: '', date: '2026-01-01', time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1, ...o });
-const putPhoto = (p, id, profileId) => p.evaluate(async ([id, profileId]) => {
-  const a = await import('./js/attachments.js');
-  await a.putFile({ id, profileId, taskId: 'x', blob: new Blob(['x'], { type: 'image/jpeg' }), type: 'image/jpeg', createdAt: 1 });
-}, [id, profileId]);
-const hasPhoto = (p, id) => p.evaluate(async (id) => !!(await (await import('./js/attachments.js')).getFile(id)), id);
-
+const dbNames = (p) => p.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
+const makePhotoStore = (p) => p.evaluate(() => new Promise((res) => { const r = indexedDB.open('dailyTracker-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' }); r.onsuccess = () => { r.result.close(); res(); }; r.onerror = () => res(); }));
 await (async () => {
   const browser = await chromium.launch();
   const open = async (seed) => {
@@ -35,7 +31,7 @@ await (async () => {
 
   // ===== A: unreadable index, two profiles' data on disk =====
   {
-    const d1 = JSON.stringify(data({ tasks: [task('t1', 'Keep me', { attachments: [{ id: 'f1', w: 1, h: 1, type: 'image/jpeg' }] })] }));
+    const d1 = JSON.stringify(data({ tasks: [task('t1', 'Keep me')] }));
     const d2 = JSON.stringify(data({ tasks: [task('t2', 'Second profile')] }));
     const { ctx, p } = await open({
       'dailyTracker:profiles': '{"version":1,"profiles":[{"id":"p1","na',
@@ -48,9 +44,9 @@ await (async () => {
     const keys = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('dailyTracker:profiles:backup-')).map((k) => localStorage.getItem(k)));
     assert(keys.length === 1 && keys[0].startsWith('{"version":1,"profiles":[{"id":"p1","na'), 'A4 the unreadable index text is kept as a backup');
     assert(await p.locator('.onboarding').count() === 0, 'A5 no first screen / tour');
-    await putPhoto(p, 'f1', 'p1');
+    await makePhotoStore(p);
     await p.reload(); await p.waitForTimeout(4500);
-    assert(await hasPhoto(p, 'f1'), 'A6 after the rebuild the GC keeps the recovered profile’s photo (it is referenced again)');
+    assert(!(await dbNames(p)).includes('dailyTracker-files') && JSON.parse(await ls(p, 'dailyTracker:data:p1')).tasks[0].title === 'Keep me', 'A6 the old photo store is deleted on start (photos removed in 2.8.0); the recovered data stays');
     await ctx.close();
   }
   // ===== B: valid index, but a profile's data exists that the index doesn't list =====
@@ -58,12 +54,10 @@ await (async () => {
     const { ctx, p } = await open({
       'dailyTracker:profiles': JSON.stringify({ version: 1, activeId: 'p1', profiles: [{ id: 'p1', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }),
       'dailyTracker:data:p1': JSON.stringify(data()),
-      'dailyTracker:data:p3': JSON.stringify(data({ tasks: [task('t3', 'Orphan', { attachments: [{ id: 'f3', w: 1, h: 1, type: 'image/jpeg' }] })] })),
+      'dailyTracker:data:p3': JSON.stringify(data({ tasks: [task('t3', 'Orphan')] })),
     });
-    await putPhoto(p, 'f3', 'p3'); await putPhoto(p, 'f9', 'p1');
-    await p.reload(); await p.waitForTimeout(4500);
-    assert(await hasPhoto(p, 'f3'), 'B1 a photo of a profile whose data key exists (but is missing from the index) is kept');
-    assert(!(await hasPhoto(p, 'f9')), 'B2 the GC still removes unreferenced photos of listed profiles');
+    await p.reload(); await p.waitForTimeout(1500);
+    assert(JSON.parse(await ls(p, 'dailyTracker:data:p3')).tasks[0].title === 'Orphan', 'B1 the data of a profile missing from the index is kept');
     await ctx.close();
   }
   // ===== C: no index and no data: a brand-new install is unchanged =====

@@ -33,8 +33,6 @@ const SP = __dirname;
   await p.screenshot({ path: SP + '/m-detail.png', fullPage: true });
   await p.evaluate(() => { location.hash = '#calendar'; }); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/m-calendar.png', fullPage: true });
-  await p.click('a[href="#journal"]'); await p.waitForTimeout(400);
-  await p.screenshot({ path: SP + '/m-journal.png', fullPage: true });
   await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/m-settings.png', fullPage: true });
   await p.click('.segmented button:has-text("Dark")'); await p.waitForTimeout(400);

@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // 1.47.0 (BACKLOG #168): Settings › Household › History (completions of family items: grouping, person filter, entitlement,
-// deleted items, Show more, details) and Settings › Storage › Archived tasks (read-only view, delete with Undo, photos released).
+// deleted items, Show more, details) and Settings › Storage › Archived tasks (read-only view, delete with Undo).
 // Real Worker in Miniflare (port 8845); owner O, members M and P.
 const { chromium } = require('playwright');
 const crypto = require('crypto');
@@ -90,8 +90,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const syncAll = async (...pages) => { for (let i = 0; i < 3; i++) for (const p of pages) await syncNow(p); };
   const yest = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return keyOf(d); })();
 
-  // ===== Setup: O owns a household with members M and P; O also has an archived task with a photo =====
-  const arch = task('a1', 'Old chore', { archived: true, archivedOn: yest, notes: 'Used to be mine', recur: { type: 'daily', days: [], interval: 2 }, doneDates: { [yest]: true }, attachments: [{ id: 'fphoto1', w: 1, h: 1, type: 'image/png' }] });
+  // ===== Setup: O owns a household with members M and P; O also has an archived task =====
+  const arch = task('a1', 'Old chore', { archived: true, archivedOn: yest, notes: 'Used to be mine', recur: { type: 'daily', days: [], interval: 2 }, doneDates: { [yest]: true } });
   const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'Owner chore'), arch] })]] });
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Max chore')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
@@ -172,7 +172,6 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert((await H(O.p, `return F.history().filter((e) => e.deleted).map((e) => e.name).sort().join();`)).length > 0 && (await H(P.p, `return F.history().filter((e) => e.deleted && e.name === 'Pat').length;`)) === 0, 'E4 deleted-item credit follows the record\'s person (Max\'s Feed the dog stays Max\'s)');
 
   // ===== Archived tasks =====
-  await H(O.p, `const A = await import('./js/attachments.js'); await A.putFile({ id: 'fphoto1', profileId: 'po', taskId: 'a1', blob: new Blob(['x'], { type: 'image/png' }), thumbBlob: new Blob(['x'], { type: 'image/png' }), type: 'image/png', w: 1, h: 1, size: 1, createdAt: Date.now() });`);
   await go(O.p, '#settings/data');
   assert(await O.p.locator('#set-archived').count() === 1 && /1 task moved to the family/.test(await text(O.p, '#set-archived')), 'F1 Storage shows Archived tasks when there are some');
   await go(M.p, '#settings/data');
@@ -181,7 +180,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await O.p.locator('.archived-row').count() === 1 && /Old chore/.test(await text(O.p, '.archived-row')), 'F3 the list shows the archived task');
   await O.p.locator('.archived-open').click(); await O.p.waitForTimeout(600);
   const view = await text(O.p, '.archived-view');
-  assert(/Used to be mine/.test(view) && /Photos \(1\)/.test(view) && await O.p.locator('.archived-view .tv-done, .archived-view .tv-edit').count() === 0, 'F4 its card is read-only (notes and photo, no Mark done or Edit)');
+  assert(/Used to be mine/.test(view) && !/Photos/.test(view) && await O.p.locator('.archived-view .tv-done, .archived-view .tv-edit').count() === 0, 'F4 its card is read-only (notes, no photos, no Mark done or Edit)');
   assert(/past check-offs stay in your history/.test(view), 'F4b the card says check-offs stay until deleted');
   await O.p.locator('#archived-delete').click(); await O.p.waitForTimeout(500);
   assert(/past check-offs will be removed/.test(await text(O.p, '.sheet-root.open, .dialog, body')) && await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1');`) === true, 'F4c a task with check-offs asks first');
@@ -190,15 +189,12 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await O.p.locator('#toasts .toast-action', { hasText: 'Undo' }).click(); await O.p.waitForTimeout(500);
   assert(await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1' && t.archived);`) === true, 'F6 Undo puts it back');
   await O.p.waitForTimeout(8500);
-  assert(await H(O.p, `const A = await import('./js/attachments.js'); return !!(await A.getFile('fphoto1'));`) === true, 'F7 an undone delete keeps its photo');
   await closeSheets(O.p);
   await go(O.p, '#settings/data');
   await O.p.locator('#archived-open').click(); await O.p.waitForTimeout(400);
   await O.p.locator('.archived-del').click(); await O.p.waitForTimeout(500);
   await O.p.locator('.sheet-root.open button, .dialog button', { hasText: /^Delete$/ }).last().click(); await O.p.waitForTimeout(500);
   assert(await O.p.locator('.sheet-root.open').count() === 0 || !(await O.p.locator('.archived-row').count()), 'F8 deleting the last archived task closes the list');
-  assert(await H(O.p, `const A = await import('./js/attachments.js'); return !!(await A.getFile('fphoto1'));`) === true, 'F9 the photo is still there inside the Undo window');
-  assert(await waitFor(async () => (await H(O.p, `const A = await import('./js/attachments.js'); return !(await A.getFile('fphoto1'));`)) === true, 12000), 'F10 the photo is released after the Undo window');
   await syncAll(O.p);
   assert(await O.p.locator('#set-archived').count() === 0, 'F11 the Archived tasks row is gone');
   const stored = await H(O.p, `return JSON.parse(localStorage.getItem('dailyTracker:data:po')).tasks.map((t) => t.id).join();`);

@@ -82,11 +82,10 @@ async function joinAs(p, username, code) {
   await O.p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/r4-friends.png' : '/dev/null' }).catch(() => {});
 
   // delete confirm: exact list, active warning only for the active account, no type-the-username step
-  await db.prepare('INSERT INTO files (account_id, fid, upload, size, chunks, created_at) VALUES (?1, \'f1\', \'u1\', 2048, 1, 1)').bind(jakeId).run();
   await O.p.click('#friends-block li[data-friend="jake_r"] button:has-text("Delete account")');
   await waitFor(async () => /Delete jake_r.s account/.test(await sheetText(O.p)));
   const t = await sheetText(O.p);
-  assert(/still using it/.test(t) && /sign-ins/.test(t) && /1 photo/.test(t) && /This can’t be undone/.test(t) && /tells them, once/.test(t), 'B4 the confirm lists what goes and warns that jake is still active: ' + t.slice(0, 160));
+  assert(/still using it/.test(t) && /sign-ins/.test(t) && !/photo/.test(t) && /This can’t be undone/.test(t) && /tells them, once/.test(t), 'B4 the confirm lists what goes and warns that jake is still active: ' + t.slice(0, 160));
   assert(await count(O.p, '.sheet-root.open input') === 0, 'B5 no type-the-username step');
   await O.p.click('.sheet-root.open button:has-text("Cancel")'); await O.p.waitForTimeout(500);
   assert(!!(await db.prepare('SELECT 1 FROM accounts WHERE id = ?1').bind(jakeId).first()), 'B6 Cancel deletes nothing');

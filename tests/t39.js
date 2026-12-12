@@ -141,7 +141,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   let pB = await profiles(B.p);
   assert(pB.some((x) => x.id === 'pm' && x.name === 'Mick'), 'I2 sign-in downloads the account’s profiles');
   const mB = await profData(B.p, 'pm');
-  assert(mB.tasks.map((t) => t.title).sort().join() === 'Buy milk,Call mom' && mB.logs.h1[TODAY] === 1 && mB.journal[TODAY].note === 'Good day' && mB.categories.map((c) => c.name).join() === 'Work', 'I3 tasks, habits, logs, journal and categories arrive');
+  assert(mB.tasks.map((t) => t.title).sort().join() === 'Buy milk,Call mom' && mB.logs.h1[TODAY] === 1 && !('journal' in mB) && mB.categories.map((c) => c.name).join() === 'Work', 'I3 tasks, habits, logs and categories arrive (no journal)');
   assert(await B.p.locator('.picker-row').count() === 2 && (await B.p.locator('.picker-row input[value=add]').first().isChecked()), 'I4 picker lists B’s own profiles (default: add to the account)');
   // #151: with one profile in the account, the picker offers "Combine into Mick" (no second synced profile from the UI).
   const opts = await B.p.locator('.picker-row').first().locator('.picker-opt').allTextContents();
@@ -165,15 +165,15 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert((await profData(A.p, 'pk')).tasks[0].title === 'Homework' && (await profData(A.p, 'pk')).habits[0].emoji === '📚', 'I9 their data too');
   assert(await A.p.locator('.avatar-btn .device-badge').count() === 0, 'I10 still no device-only badge on A');
 
-  // ===== Edits both ways: tasks, habits, logs, journal, settings =====
+  // ===== Edits both ways: tasks, habits, logs, settings =====
   await A.p.evaluate(async (d) => { const a = await import('./js/actions.js'); a.saveTask({ title: 'From A', date: d }); }, TODAY);
   await mutate(A.p, 'pm', `s.tasks.find((t) => t.id === 't1').title = 'Buy oat milk'; s.tasks.find((t) => t.id === 't1').updatedAt = Date.now();`);
-  await mutate(B.p, 'pm', `s.logs.h1['2026-01-02'] = 1; s.journal['2026-01-02'] = { mood: 2, note: 'From B' }; s.settings.theme = 'dark'; s.settings.weekStart = 0; s.habits.push({ id: 'h2', name: 'Stretch', emoji: '🧘', color: '#8b5cf6', goal: { type: 'check', target: 1, unit: '' }, schedule: { type: 'daily', days: [] }, target: null, reminder: null, archived: false, order: 2, createdAt: '2026-01-01' });`);
+  await mutate(B.p, 'pm', `s.logs.h1['2026-01-02'] = 1; s.settings.theme = 'dark'; s.settings.weekStart = 0; s.habits.push({ id: 'h2', name: 'Stretch', emoji: '🧘', color: '#8b5cf6', goal: { type: 'check', target: 1, unit: '' }, schedule: { type: 'daily', days: [] }, target: null, reminder: null, archived: false, order: 2, createdAt: '2026-01-01' });`);
   await syncNow(A.p); await syncNow(B.p); await syncNow(A.p);
   let mA = await profData(A.p, 'pm');
   const mB2 = await profData(B.p, 'pm');
   assert(mB2.tasks.some((t) => t.title === 'From A') && mB2.tasks.find((t) => t.id === 't1').title === 'Buy oat milk', 'E1 task added and edited on A shows on B');
-  assert(mA.logs.h1['2026-01-02'] === 1 && mA.journal['2026-01-02'].note === 'From B' && mA.habits.some((x) => x.name === 'Stretch'), 'E2 habit, log and journal from B show on A');
+  assert(mA.logs.h1['2026-01-02'] === 1 && mA.habits.some((x) => x.name === 'Stretch'), 'E2 habit and log from B show on A');
   assert(mA.settings.theme === 'dark' && mA.settings.weekStart === 0, 'E3 settings sync');
   assert(await A.p.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'E4 the active profile re-renders with the remote settings (theme applied)');
   assert(mA.settings.notifications === false && mB2.settings.onboarded === true, 'E5 device-only settings are not synced');
@@ -236,16 +236,16 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const mU = await A.p.evaluate(async () => (await import('./js/store.js')).getState());
   assert(mU.tasks.some((t) => t.id === 'off1') && mU.tasks.find((t) => t.id === 't1').title === 'Milk (B, during undo)', 'U1 Undo after a remote change restores the item and keeps the remote edit');
 
-  // ===== Phase 2 placeholders: a synced photo not on this device, an image habit icon =====
+  // ===== No task photos (removed in 2.8.0); an image habit icon =====
   await mutate(A.p, 'pm', `s.tasks.find((t) => t.id === 't1').attachments = [{ id: 'nofile1', w: 10, h: 10, type: 'image/jpeg' }];`);
   await syncNow(A.p); await syncNow(B.p);
   await B.p.evaluate(async () => { (await import('./js/store.js')).switchProfile('pm'); });
   await B.p.waitForTimeout(200);
   await B.p.evaluate(async (d) => (await import('./js/taskView.js')).openTaskView('t1', d), TODAY);
   await B.p.waitForTimeout(600);
-  assert(await B.p.locator('.tv-photos .photo-item.missing .photo-elsewhere').textContent() === 'Photo on another device', 'F1 a synced photo missing on this device shows "Photo on another device"');
+  assert(await B.p.locator('.tv-photos, .photo-item').count() === 0, 'F1 the View sheet has no photo section');
   await B.p.keyboard.press('Escape'); await B.p.waitForTimeout(300);
-  assert((await profData(B.p, 'pm')).tasks.find((t) => t.id === 't1').attachments[0].id === 'nofile1', 'F2 the photo reference is kept');
+  assert(!('attachments' in (await profData(B.p, 'pm')).tasks.find((t) => t.id === 't1')), 'F2 a photo reference is never synced');
   await mutate(B.p, 'pm', `s.habits.find((x) => x.id === 'h1').icon = { type: 'image', data: 'data:image/png;base64,AAAA' };`);
   await go(B.p, '#habits');
   await B.p.waitForTimeout(500);

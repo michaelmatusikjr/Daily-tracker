@@ -47,7 +47,6 @@ export function normTask(t, i) {
     ...(dateFlags(t.missedDates) ? { missedDates: dateFlags(t.missedDates) } : {}),
     ...(Number.isFinite(t.completedAt) && t.completedAt > 0 ? { completedAt: t.completedAt } : {}),
     ...(dateTimes(t.doneAt) ? { doneAt: dateTimes(t.doneAt) } : {}),
-    // Metadata only; the images live in IndexedDB.
     order: Number.isFinite(t.order) ? t.order : i,
     ...(Number.isFinite(t.todayOrder) ? { todayOrder: t.todayOrder } : {}),
     createdAt: Number.isFinite(t.createdAt) ? t.createdAt : Date.now(),

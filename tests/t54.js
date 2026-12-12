@@ -53,7 +53,6 @@ await (async () => {
     after: (p) => p.locator('.sheet [role="radio"], .sheet .seg-btn', { hasText: 'Count' }).first().click() });
   await place('New task: notes', imp('forms.js', 'm.openTaskForm(null);'), '.sheet textarea');
   await place('New task: title', imp('forms.js', 'm.openTaskForm(null);'), '.sheet input[type=text]');
-  await place('Journal entry', imp('journalForm.js', 'm.openJournalForm("2026-11-18");'), '.sheet textarea');
   await place('Log workout', imp('workoutForm.js', 'm.openWorkoutForm(null);'), '.sheet input');
   await place('Invite someone: name', imp('invites.js', 'm.openInviteSheet();'), '.sheet input[aria-label="Friend’s name"]');
   await place('Add profile: name', imp('profiles.js', 'm.openProfileEditor(null);'), '.sheet input[type=text]');
@@ -61,7 +60,6 @@ await (async () => {
   await place('Create account (invite): password', imp('account.js', 'm.openCreateWithInvite({ code: "ABCD-EFGH", onDone() {}, onCancel() {} });'), '.sheet input[type=password]');
   await place('Settings: new category (page)', '0', 'input[aria-label="New category name"]', { hash: '#settings/all' });
   await place('Settings: push server URL (page)', 'document.querySelector("details.push-advanced").open = true', 'details.push-advanced input', { hash: '#settings/all' });
-  await place('Journal tab: search (header)', '0', '.journal-search', { hash: '#journal', d: { ...data, journal: { '2026-11-17': { mood: 3, note: 'hello', updatedAt: 1 } } } });
   await place('Completed: search (header)', '0', '.completed-search input, .view input[type=search], .view input', { hash: '#completed' });
   await place('First-run welcome screen', '0', '.onboarding input', { d: base({ settings: { onboarded: false, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }) });
   await place('Setup wizard (invite): code', imp('onboarding.js', 'm.startInviteFlow({});'), '.onboarding input', { d: base({ settings: { onboarded: true, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }) });

@@ -18,7 +18,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const TODAY = keyOf(new Date());
 const task = (id, title) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1 });
-const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
+const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, exercises: [], workouts: [], ...o });
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const unb = (s) => Buffer.from(s, 'base64url');
 
@@ -106,16 +106,16 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
 
   // ===== 3. No local value: nothing pushed, nothing invented or deleted =====
   const t3 = Date.now() + 6000;
-  await inject('pa/journal/' + TODAY, { text: 'owner wrote this' }, t3);
+  await inject('pa/sleep/' + TODAY, { rating: 4 }, t3);
   await inject('acct/registerKey', 'owner-planted-key-1', t3);
   A.p.__reqs = [];
   assert(await syncNow(A.p), 'syncs with rows for keys it has no value for');
-  const j = await rowOf('pa/journal/' + TODAY);
-  assert(j && j.writer === OWN && j.t === t3, 'the owner\'s journal row stays as it is (not re-pushed, not deleted)');
+  const j = await rowOf('pa/sleep/' + TODAY);
+  assert(j && j.writer === OWN && j.t === t3, 'the owner\'s sleep row stays as it is (not re-pushed, not deleted)');
   const ar = await rowOf('acct/registerKey');
   assert(ar && ar.writer === OWN && ar.t === t3, 'an acct/* row of another writer is never re-asserted');
-  assert(!((await profData(A.p, 'pa')).journal || {})[TODAY], 'and nothing is invented locally');
-  assert(!A.p.__reqs.some((x) => /sync\/push/.test(x.url) && /"records":\[\{/.test(x.body || '') && x.body.includes(j.rid)), 'no push touched the journal row');
+  assert(!((await profData(A.p, 'pa')).sleep || {})[TODAY], 'and nothing is invented locally');
+  assert(!A.p.__reqs.some((x) => /sync\/push/.test(x.url) && /"records":\[\{/.test(x.body || '') && x.body.includes(j.rid)), 'no push touched the sleep row');
 
   // ===== 4. householdReady() =====
   const ready = () => S(A.p, `return S.householdReady();`);
@@ -179,19 +179,19 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   // A local deletion (shadow tombstone) is re-asserted too.
   {
     const Y = keyOf(new Date(Date.now() - 86400000));
-    await mutate(A.p, 'pa', `s.journal['${Y}'] = { text: 'mine' };`);
+    await mutate(A.p, 'pa', `s.sleep = s.sleep || {}; s.sleep['${Y}'] = { rating: 3, asleep: null, woke: null, wakeups: null };`);
     await syncNow(A.p);
     // the deletion is still waiting in the outbox (pushes blocked) when the owner's newer row arrives
     await A.ctx.route(API + '/api/sync/push*', (r) => r.abort());
-    await mutate(A.p, 'pa', `delete s.journal['${Y}'];`);
+    await mutate(A.p, 'pa', `delete s.sleep['${Y}'];`);
     const tY = Date.now() + 8000;
-    await inject('pa/journal/' + Y, { text: 'owner wrote this' }, tY);
+    await inject('pa/sleep/' + Y, { rating: 5 }, tY);
     await syncNow(A.p);
-    const shY = (await sh())['pa/journal/' + Y];
+    const shY = (await sh())['pa/sleep/' + Y];
     assert(shY && shY[0] === null && shY[1] === tY + 1 && shY[3] === 1, 'the pending shadow tombstone is re-asserted (t = row.t + 1)');
     await A.ctx.unroute(API + '/api/sync/push*');
     assert(await syncNow(A.p), 'syncs');
-    const ry = await rowOf('pa/journal/' + Y);
+    const ry = await rowOf('pa/sleep/' + Y);
     assert(ry.writer === null && ry.t === tY + 1 && (await decRow(ry)).v === null, 'the shadow tombstone is re-asserted: the server ends deleted');
   }
 
