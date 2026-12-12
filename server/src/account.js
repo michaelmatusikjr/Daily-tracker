@@ -901,6 +901,7 @@ export function deleteAccountStatements(env, aid, { tombstone = false, now = 0 }
     env.DB.prepare('DELETE FROM devices WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM household_devices WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM records WHERE account_id = ?1').bind(aid),
+    env.DB.prepare('DELETE FROM records_e2e WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM file_chunks WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM file_uploads WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM files WHERE account_id = ?1').bind(aid),

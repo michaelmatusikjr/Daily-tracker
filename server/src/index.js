@@ -290,6 +290,7 @@ export async function health(env, now = Date.now()) {
     householdWatchApi: 1,
     householdRemindApi: 1,
     householdThanksApi: 1,
+    plainApi: 1,
   };
 }
 

@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   epoch       INTEGER NOT NULL DEFAULT 0,
   rotate_due  INTEGER,               -- set: the next push must wait until the keyring is rotated
   rotated_at  INTEGER,
+  -- Encryption switch (migration 0012, server 2.9.0): set once this account's records were rewritten readable (docs/sync/plain-switch.md).
+  plain_at    INTEGER,
   -- Display name (migration 0008, server 1.10.0): cosmetic, 1-40 chars, not unique; NULL = show the username.
   display_name TEXT
 );
@@ -225,7 +227,8 @@ CREATE TABLE IF NOT EXISTS household_members (account_id TEXT PRIMARY KEY, house
   added_by TEXT, mute_nudges INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS household_members_hh ON household_members (household_id);
 CREATE TABLE IF NOT EXISTS hh_spaces (id TEXT PRIMARY KEY, household_id TEXT NOT NULL, kind TEXT NOT NULL, keyring TEXT NOT NULL,
-  seq INTEGER NOT NULL DEFAULT 0, records INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+  seq INTEGER NOT NULL DEFAULT 0, records INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
+  plain_at INTEGER); -- migration 0012: set once the space's records were rewritten readable
 CREATE INDEX IF NOT EXISTS hh_spaces_hh ON hh_spaces (household_id);
 CREATE TABLE IF NOT EXISTS household_invites (id TEXT PRIMARY KEY, household_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
   token_hash TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
@@ -312,3 +315,9 @@ CREATE TABLE IF NOT EXISTS hh_reminder_items (
   rev          INTEGER NOT NULL,
   PRIMARY KEY (household_id, item)
 );
+
+-- ===== Encryption switch (migration 0012, server 2.9.0; docs/sync/plain-switch.md). The encrypted rows a space had when it
+-- switched, kept unchanged as a fallback until the cleanup release drops this table. =====
+CREATE TABLE IF NOT EXISTS records_e2e (account_id TEXT NOT NULL, rid TEXT NOT NULL, seq INTEGER NOT NULL, t INTEGER NOT NULL, dev TEXT NOT NULL,
+  blob TEXT NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, writer TEXT, private INTEGER NOT NULL DEFAULT 0, moved_at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, rid));

@@ -16,7 +16,7 @@ export const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 export const passkeyInfo = () => {
   const b = biometric();
   return infoBtn('About passkeys', [
-    `A passkey signs you in with ${b.apple ? 'Face ID or Touch ID' : b.name === 'passkey' ? 'your device’s screen lock' : b.name} instead of typing. It can also unlock your data on your devices; the key to your data never leaves them, it stays end-to-end encrypted.`,
+    `A passkey signs you in with ${b.apple ? 'Face ID or Touch ID' : b.name === 'passkey' ? 'your device’s screen lock' : b.name} instead of typing. It can also unlock your account on your devices.`,
     b.apple ? 'Your Apple devices share it through iCloud Keychain, so your other iPhone, iPad or Mac can sign in with it too.' : 'A passkey saved in your phone’s or browser’s password manager works on your other devices too.',
     'Your password always works as well.',
   ]);

@@ -18,6 +18,7 @@
     "db:migrate:0010": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0010_household_reminders.sql",
     "db:migrate:0007": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0007_household.sql",
     "db:migrate:0011": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0011_drop_photos.sql",
+    "db:migrate:0012": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0012_plain_switch.sql",
     "db:init:local": "wrangler d1 execute daily-tracker-push --local --file=schema.sql",
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",

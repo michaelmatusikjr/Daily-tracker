@@ -5,6 +5,7 @@ export { SyncError, plainError } from './sync/api.js';
 export { flatten, keepLocalRuns, parseKey, validMarker, validateValue } from './sync/flatten.js';
 export { storeKeyringEpoch } from './sync/shadows.js';
 export { onSyncCycle, scheduleSync, syncNow } from './sync/cycle.js';
+export { mayTry as mayRewriteSpace, noteTry as noteRewriteTry, rewriteSpace } from './sync/plainSwitch.js';
 import './sync/diff.js';
 export { compactionRegisterKeyTombstone, getHhPrefs, householdReady, reassertPassed, setHhPref, setHhTrust } from './sync/acctRecords.js';
 import './sync/combineMarkers.js';

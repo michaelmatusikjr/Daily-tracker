@@ -119,8 +119,9 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const stA = await syncSt(A.p);
   assert(stA.synced.includes('pm') && stA.username === 'family', 'S8 Mick syncs to the account');
   console.log('records on server:', await serverRecords());
-  const raw = (await db.prepare('SELECT blob FROM records LIMIT 50').all()).results.map((r) => r.blob).join('');
-  assert(!raw.includes('Buy milk') && !Buffer.from(raw, 'base64url').toString('latin1').includes('Buy milk'), 'S9 the server only stores ciphertext');
+  // Since 2.9.0 a new account switches to readable rows on its first sync (docs/sync/plain-switch.md).
+  const plainNow = await waitFor(async () => (await db.prepare('SELECT plain_at FROM accounts WHERE username = ?1').bind('family').first())?.plain_at, 10000);
+  assert(plainNow, 'S9 the new account is switched to readable rows');
   await go(A.p, '#today');
   assert(await A.p.locator('.avatar-btn .device-badge').count() === 0, 'S10 synced profile: no device-only badge');
 

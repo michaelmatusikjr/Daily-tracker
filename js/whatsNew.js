@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.9.0', date: '2026-12-12',
+    items: [
+      { kind: 'change', title: 'Simpler sync', text: 'Your account’s data is no longer scrambled on the server, which makes syncing simpler and faster to fix. The first time each phone opens this version it switches its own account over, once. Your password still keeps other people out.' },
+    ],
+    fixes: [] },
   { version: '2.8.1', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'I’m away', text: 'Settings › Household › I’m away. Pick your dates, then choose for each task: skip those days, move a one-time task to when you’re back, put it up for grabs, give it to someone, or ask an owner to find someone. Others in the household see that you’re away.' },
@@ -57,13 +62,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Told when a task you asked for is done', text: 'When someone finishes a task you asked them to do, you get a notification.' },
     ],
     fixes: ['If someone checked off a household task after its day, the people following it weren’t told. Now they are, for check-offs up to two days late.'] },
-  { version: '2.7.0', date: '2026-12-12',
-    items: [
-      { kind: 'feature', title: 'Household faces on Stats', text: 'In a household, Stats has a row of faces at the top. Owners can tap a person to see how their habits are going, read only. Tap Everyone for the household page.' },
-      { kind: 'feature', title: 'Who pitched in', text: 'The Everyone page counts how often each person did someone else’s task, with a grid of who covered for whom. Pick this week, month, year or your own dates.' },
-      { kind: 'feature', title: 'Counts for each shared task', text: 'Tap a shared task on the Everyone page, or open its details on Today, to see how many times each person did it and who covered whose turns.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

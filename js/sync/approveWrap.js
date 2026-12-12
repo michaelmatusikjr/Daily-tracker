@@ -158,9 +158,9 @@ function keysStillValid(have, r) {
 export async function recordsOpenWith(keys, token) {
   if (!keys?.encKey || !token) return false;
   try {
-    const p = await api('GET', '/api/sync/pull?since=0&limit=20&epochs=1', undefined, { token });
-    // Epoch-0 rows only: later epochs come from grants.
-    const recs = (Array.isArray(p.records) ? p.records : []).filter((x) => x && x.blob && !(x.epoch > 0) && !x.private);
+    const p = await api('GET', '/api/sync/pull?since=0&limit=20&epochs=1&plain=1', undefined, { token });
+    // Epoch-0 rows only: later epochs come from grants. A switched account's rows are readable: can't tell.
+    const recs = (Array.isArray(p.records) && p.plain !== true ? p.records : []).filter((x) => x && x.blob && !(x.epoch > 0) && !x.private);
     if (!recs.length) return false;
     for (const rec of recs) if ((await C.decryptRecord(keys.encKey, rec.rid, rec.blob)) === null) return false;
     return true;

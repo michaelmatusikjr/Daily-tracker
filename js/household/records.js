@@ -50,14 +50,17 @@ function validHh(kind, k, v) {
   if (kind === 'owners' && /^inv\/[A-Za-z0-9_-]{22}$/.test(k)) return isObj(v) && SECRET_RE.test(v.secret || '') && ROLES.has(v.role) && (v.by === undefined || ID_RE.test(v.by));
   return false;
 }
-export async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 0, ownKeys = null) {
-  const kr = await C.loadKeyring(keyring);
+/** A switched space's keys (docs/sync/plain-switch.md). */
+export const PLAIN_KEYS = Object.freeze({ encKey: C.PLAIN, macKey: C.PLAIN });
+export async function decryptRows(rows, keyring, kind, aid = null, known = null, cur = 0, ownKeys = null, plain = false) {
+  const kr = plain ? null : await C.loadKeyring(keyring);
+  if (plain) cur = 0; // a switched space has no older-epoch rows
   const out = [];
   let noKeys = 0, skipped = 0, maxSv = 0, verified = null;
   for (const r of rows) {
     if (!r || typeof r.rid !== 'string' || typeof r.blob !== 'string' || r.private) continue;
     const e = Number.isSafeInteger(r.epoch) ? r.epoch : 0;
-    const ek = e === 0 && ownKeys ? ownKeys : kr?.epochs?.[e];
+    const ek = plain ? PLAIN_KEYS : e === 0 && ownKeys ? ownKeys : kr?.epochs?.[e];
     if (!ek) { noKeys++; continue; }
     const rec = await C.decryptRecord(ek.encKey, r.rid, r.blob);
     if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await C.ridOf(ek.macKey, rec.k)) !== r.rid) { skipped++; continue; }
@@ -112,9 +115,10 @@ export async function decryptRows(rows, keyring, kind, aid = null, known = null,
 const sameRec = (a, rec) => !!a && a.t === rec.t && a.dev === rec.dev;
 export async function pullSpace(spaceId, since) {
   const all = [];
-  let seq = since, epoch = 0, rotateDue = false, oldRows = 0;
+  let seq = since, epoch = 0, rotateDue = false, oldRows = 0, plain;
   for (let page = 0; page < 10000; page++) {
-    const r = await I().authed('GET', `/api/sync/pull?space=${encodeURIComponent(spaceId)}&since=${seq}&limit=1000&epochs=1`);
+    const r = await I().authed('GET', `/api/sync/pull?space=${encodeURIComponent(spaceId)}&since=${seq}&limit=1000&epochs=1&plain=1`);
+    plain = typeof r.plain === 'boolean' ? r.plain : undefined; // docs/sync/plain-switch.md; undefined: an older server
     if (Number.isSafeInteger(r.epoch) && r.epoch >= 0) epoch = r.epoch;
     rotateDue = r.rotateDue === true; oldRows = Number.isSafeInteger(r.oldRows) ? r.oldRows : 0;
     if (Array.isArray(r.records)) all.push(...r.records);
@@ -122,6 +126,6 @@ export async function pullSpace(spaceId, since) {
     seq = r.seq;
     if (!r.more) break;
   }
-  return { rows: all, seq, epoch, rotateDue, oldRows };
+  return { rows: all, seq, epoch, rotateDue, oldRows, plain };
 }
 export const newerRec = (a, b) => I().newer(a.t, a.dev, b.t, b.dev);

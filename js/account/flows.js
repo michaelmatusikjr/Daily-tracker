@@ -76,7 +76,7 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     title: 'Create account', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
       note ? h('p.set-desc.acct-create-note', note) : null,
-      h('p.set-desc', 'Your data is encrypted on this device before it’s uploaded. Only your devices can read it.'),
+      h('p.set-desc', 'Your data is kept in your account on the server, so every device you sign in on shows the same data.'),
       gslot, gDone,
       field('Username', user, '3–40 letters, digits, dots, dashes or underscores.'),
       field('Password', pw, 'At least 10 characters. It never leaves this device.'), field('Confirm password', pw2),

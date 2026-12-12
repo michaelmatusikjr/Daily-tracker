@@ -204,7 +204,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
 
   function accountStep() {
     if (S.hasAccount()) {
-      return { art: '✅', title: 'You’re signed in', text: `Signed in as ${S.shownAccountName() || 'your account'}. Your data is encrypted on this device before it syncs.`, content: [], actions: [primary('Continue', () => go('notify'), 'setup-account-next')] };
+      return { art: '✅', title: 'You’re signed in', text: `Signed in as ${S.shownAccountName() || 'your account'}. Your data now syncs to your account.`, content: [], actions: [primary('Continue', () => go('notify'), 'setup-account-next')] };
     }
     const create = primary('Create my account', () => {
       setErr('');
@@ -217,7 +217,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     const g = googleOffered() ? ' (or continue with Google)' : '';
     return {
       art: '🔐', title: 'Create your account',
-      text: hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household. Everything is encrypted on this device, so nobody else can read it. You’ll get a recovery key to save.` : codeOk ? `Choose a username and a password${g}. Everything is encrypted on this device, so nobody else can read it. You’ll get a recovery key to save.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
+      text: hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household. You’ll get a recovery key to save.` : codeOk ? `Choose a username and a password${g}. You’ll get a recovery key to save.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
       content: [err],
       actions: [create, secondary('I already have an account', () => {
         // A brand-new install replaces its untouched placeholder profile, like the first screen's sign-in.

@@ -8,7 +8,8 @@ import * as HH from '../household.js';
 import { BACKOFF, DEBOUNCE_MS, behindMem, changed, deviceId, isSignedIn, patchState, readState, set_behindMem, writeState } from './state.js';
 import { SyncError, clockOffset, plainError } from './api.js';
 import { isObj } from './flatten.js';
-import { dropKept, dropShadow, loadKept, loadShadow, saveKept, saveShadow } from './shadows.js';
+import { dropKept, dropShadow, loadKept, loadShadow, plainKeysOf, saveKept, saveShadow } from './shadows.js';
+import { switchOwn } from './plainSwitch.js';
 import { decryptAll, diffAll, loadShadows, moveClashingProfiles, pullAll } from './diff.js';
 import { applyAcct, applyHhPrefs, applyHhTrust, reassertPassed } from './acctRecords.js';
 import { retireMerged } from './combineMarkers.js';
@@ -187,14 +188,15 @@ async function runCycle(my, token, keys, dev) {
   for (const pid of touched) await saveShadow(pid, shadows.get(pid));
   checkAlive(my, token);
   // ---- pull (all pages), then apply; a partial pull that finds new profiles is followed by a full one ----
-  let acctEpoch = 0, own = { rotateDue: false, oldRows: 0 };
+  let acctEpoch = 0, own = { rotateDue: false, oldRows: 0 }, plain;
   for (let round = 0; round < 3; round++) {
     s = readState();
     const full = !!s.full || !(s.cursor > 0);
-    const { records, seq, epoch: e, rotateDue, oldRows } = await pullAll(my, token, full ? 0 : s.cursor);
-    acctEpoch = e; own = { rotateDue, oldRows };
+    const { records, seq, epoch: e, rotateDue, oldRows, plain: pl } = await pullAll(my, token, full ? 0 : s.cursor);
+    acctEpoch = e; own = { rotateDue, oldRows }; plain = pl;
     checkAlive(my, token);
-    const incoming = await decryptAll(my, token, keys, records, full);
+    // A switched account (docs/sync/plain-switch.md): its records are read and written readable.
+    const incoming = await decryptAll(my, token, plain ? plainKeysOf(keys) : keys, records, full);
     checkAlive(my, token);
     if (full) await moveClashingProfiles(my, token, incoming);
     shadows = await loadShadows(readState());
@@ -234,8 +236,10 @@ async function runCycle(my, token, keys, dev) {
     if (e instanceof Aborted) throw e;
     console.warn('Household keys:', e?.message || e);
   }
-  await pushPending(my, token, keys, dev, shadows, acctEpoch);
-  return { appliedOther: appliedOther.v, acctEpoch, own };
+  await pushPending(my, token, plain ? plainKeysOf(keys) : keys, dev, shadows, acctEpoch);
+  // Not switched yet on a server that can: this device rewrites the account readable once it holds every key it needs.
+  if (plain === false) await switchOwn(my, token, keys).catch((e) => { if (e instanceof Aborted) throw e; console.warn('Encryption switch:', e?.message || e); });
+  return { appliedOther: appliedOther.v, acctEpoch, own, plain };
 }
 
 /**

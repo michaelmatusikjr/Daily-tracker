@@ -48,7 +48,7 @@ export function friendsBlock(rerender = () => {}) {
 
 export function removalLines(d) {
   const lines = [`The account and its sign-ins (${plural(d.signIns, 'signed-in device')}${d.passkeys ? `, ${plural(d.passkeys, 'passkey')}` : ''})`];
-  lines.push(`All synced data (${plural(d.records, 'encrypted item')}, ${fmtBytes(d.bytes || 0)})`);
+  lines.push(`All synced data (${plural(d.records, 'item')}, ${fmtBytes(d.bytes || 0)})`);
   if (d.pushDevices || d.reminderRules) lines.push(`${plural(d.pushDevices, 'device')}’ closed-app reminders and ${plural(d.reminderRules, 'reminder schedule')}`);
   return lines;
 }

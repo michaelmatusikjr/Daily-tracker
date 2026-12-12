@@ -52,7 +52,7 @@ export function startFirstRun() {
         h('p.ob-text', 'Sign in to bring your data and reminders to this phone, or use an invite from a friend to get set up. An account keeps your data safe if you lose the phone and keeps your devices in sync.',
           infoBtn('How sign-in and sync work', [
             'An account stores your tasks, habits and workouts on a server so your devices stay the same and a lost phone doesn’t lose anything.',
-            'Your data is encrypted on your phone before it is uploaded, so the server can’t read it. Closed-app reminders also need an account on a server.',
+            'Closed-app reminders also need an account on a server.',
             'You can also use Daily Tracker with no account at all: it then lives only on this phone.',
           ]))),
       h('div.ob-first-actions',

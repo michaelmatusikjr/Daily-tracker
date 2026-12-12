@@ -153,7 +153,7 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     let res;
     for (;;) {
       if (!batch.length) return;
-      try { res = await authed('POST', '/api/sync/push', { epoch: acctEpoch, records: batch.map((b) => b.rec) }); break; } catch (e) {
+      try { res = await authed('POST', '/api/sync/push', { epoch: acctEpoch, ...(keys.plain ? { plain: true } : {}), records: batch.map((b) => b.rec) }); break; } catch (e) {
         const m = e?.status === 400 && /records\[(\d+)\]/.exec(e.message || '');
         const i = m ? Number(m[1]) : -1;
         if (!(i >= 0 && i < batch.length)) throw e;

@@ -4,7 +4,7 @@ import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
 import { BLOB_MAX, HouseholdError, I, PUSH_MAX, editSpace, hget, readView } from './core.js';
 import { ownersNow } from './trust.js';
-import { decryptRows, newSpace, newerRec, pullSpace } from './records.js';
+import { PLAIN_KEYS, decryptRows, newSpace, newerRec, pullSpace } from './records.js';
 import { donePassed } from './family.js';
 import { mergedMarker, openCtx, pidsOf, rebuild, redirectOwnerPending, refreshOpen } from './external.js';
 
@@ -20,7 +20,8 @@ export async function syncSpace(c, desc) {
   const pulled = await pullSpace(desc.id, full ? 0 : sp.cursor);
   c.alive();
   if (pulled.epoch < (kr?.maxSeen || 0)) throw new HouseholdError('EPOCH_ROLLBACK', 'The server sent older keys than this device has seen.');
-  const dec = await decryptRows(pulled.rows, desc.keyring, desc.kind, desc.aid || null, sp.recs || {}, Math.max(pulled.epoch, kr?.maxSeen || 0), desc.kind === 'own' ? c.keys : null);
+  const plain = pulled.plain === true;
+  const dec = await decryptRows(pulled.rows, desc.keyring, desc.kind, desc.aid || null, sp.recs || {}, Math.max(pulled.epoch, kr?.maxSeen || 0), desc.kind === 'own' ? c.keys : null, plain);
   c.alive();
   if (dec.maxSv) { spaceNote(desc.id, { paused: dec.maxSv }); return pulled; }
   const complete = dec.noKeys === 0 || (desc.kind === 'own' && sp.heldTried === heldNow);
@@ -56,6 +57,7 @@ export async function syncSpace(c, desc) {
       if (o && o.w === me && o.v !== null) { x.recs[r.k] = o; x.pending[r.k] = { v: o.v, t: I().editTime(Math.max(r.t, o.t)), dev: I().deviceId() }; }
     }
     if (desc.kind === 'own' && full) x.heldTried = heldNow;
+    x.plain = plain; // pushes go readable from now on
     if (complete) { x.cursor = pulled.seq; if (full) { x.full = false; x.pulled = true; } }
     else x.full = true;
     if (x.kind === 'acct' && x.pulled) {
@@ -73,6 +75,19 @@ export async function syncSpace(c, desc) {
     if (o && o.aid === desc.aid) refreshOpen();
   }
   await pushSpace(c, desc, pulled.epoch, pulled.rotateDue);
+  // Not switched yet on a server that can: an owner's device rewrites a household space readable (the own account is
+  // the sync cycle's, another member's account its own device's).
+  if (pulled.plain === false && (desc.kind === 'items' || desc.kind === 'done' || desc.kind === 'owners') && readView()?.role === 'owner' && S.mayRewriteSpace(desc.id)) {
+    let res = null;
+    try {
+      const kr2 = await C.loadKeyring(desc.keyring);
+      res = await S.rewriteSpace({ space: desc.id, keysFor: (e) => kr2?.epochs?.[e] || null, alive: c.alive });
+      if (res === 'done' || res === 'already') await editSpace(desc.id, (x) => (x ? { ...x, plain: true, full: true } : undefined));
+    } catch (e) {
+      if (I().aborted(e)) throw e;
+      console.warn('Encryption switch:', e?.message || e);
+    } finally { S.noteRewriteTry(desc.id, res === 'done' || res === 'already'); }
+  }
   spaceNote(desc.id, { paused: null, error: null, lastOk: Date.now() });
   void me;
   return pulled;
@@ -101,9 +116,10 @@ export async function pushSpace(c, desc, epoch, rotateDue) {
   }
   const items = Object.entries(sp.pending).filter(([k]) => writable(sp, k));
   if (!items.length) return;
-  if (rotateDue) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; }
-  const kr = await C.loadKeyring(desc.keyring);
-  const ek = epoch === 0 && sp.kind === 'own' ? c.keys : kr?.epochs?.[epoch];
+  const plain = sp.plain === true; // as the last pull said: a switched space takes readable records under no epoch
+  if (rotateDue && !plain) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; }
+  const kr = plain ? null : await C.loadKeyring(desc.keyring);
+  const ek = plain ? PLAIN_KEYS : epoch === 0 && sp.kind === 'own' ? c.keys : kr?.epochs?.[epoch];
   if (!ek || ek.ro) { spaceNote(desc.id, { error: 'Waiting for new keys' }); return; }
   for (let i = 0; i < items.length; i += PUSH_MAX) {
     const part = [];
@@ -116,7 +132,7 @@ export async function pushSpace(c, desc, epoch, rotateDue) {
     if (!part.length) continue;
     let res = null;
     for (let attempt = 0; attempt < 3 && part.length; attempt++) {
-      try { res = await I().authed('POST', `/api/sync/push?space=${encodeURIComponent(desc.id)}`, { epoch, records: part.map((x) => x.rec) }); break; } catch (e) {
+      try { res = await I().authed('POST', `/api/sync/push?space=${encodeURIComponent(desc.id)}`, { epoch, ...(plain ? { plain: true } : {}), records: part.map((x) => x.rec) }); break; } catch (e) {
         const m = e?.status === 400 && /records\[(\d+)\]/.exec(e.message || '');
         if (!m) throw e;
         // Refused: dropped from the outbox; the profile is rebuilt from the account's copy.

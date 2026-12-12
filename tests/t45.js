@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // Accounts and sync, phase 2 (SYNC.md › Register key): the register key reaching a second device, staying out
-// of exports and the account in clear text, latest edit wins; tasks that once had photos sync without them
+// of exports, latest edit wins; tasks that once had photos sync without them
 // (task photos were removed in 2.8.0, and so was the server's photo service); `behind` after a pull that
 // couldn't be stored. Two (or more) browser contexts against the REAL Worker in Miniflare; app on localhost:8080.
 const { chromium } = require('playwright');
@@ -80,8 +80,9 @@ const S = (p, fn, arg) => p.evaluate(async ([src, a]) => { const m = await impor
   assert(await A.p.evaluate(async () => (await import('./js/push.js')).pushConfig().registerKey) === 'changed-on-b-12345', 'K2 a key changed on one device updates the others');
   const exp = await B.p.evaluate(async () => JSON.stringify((await import('./js/store.js')).exportPayload()));
   assert(!exp.includes('changed-on-b') && !exp.includes(RKEY), 'K3 the register key is never in an export');
-  const recs = (await db.prepare('SELECT blob FROM records').all()).results.map((r) => Buffer.from(r.blob, 'base64url').toString('latin1')).join('');
-  assert(!recs.includes('changed-on-b'), 'K4 the key is end-to-end encrypted in the account');
+  // Since 2.9.0 account rows are readable on the server (docs/sync/plain-switch.md); the server knows its own register key.
+  const recs = (await db.prepare('SELECT blob FROM records WHERE private = 1').all()).results.map((r) => Buffer.from(r.blob, 'base64url').toString('latin1')).join('');
+  assert(recs.includes('changed-on-b'), 'K4 the key is an account-private row of the account');
   const aMeta = await A.p.evaluate(async () => (await import('./js/push.js')).registerKeyMeta());
   assert(aMeta.t > 0 && aMeta.dev && aMeta.key === 'changed-on-b-12345', 'K5 the key keeps its edit time and device when it arrives');
   await B.p.evaluate(async (k) => { const p = await import('./js/push.js'); const c = p.pushConfig(); p.setPushConfig({ serverUrl: c.serverUrl, publicKey: '', registerKey: k }); }, RKEY);

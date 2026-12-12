@@ -163,7 +163,14 @@ export async function dataKeys(dataKey) {
   return { encKey, macKey };
 }
 
+// The encryption switch (2.9.0, docs/sync/plain-switch.md): a switched space's records are readable JSON. These stand in
+// for a space's keys there, so every caller keeps its checks (rid = ridOf(k), t and dev match) unchanged.
+export const PLAIN = Object.freeze({ plain: 'p' });      // shared records
+export const PLAIN_PRIV = Object.freeze({ plain: 'q' }); // account-private (acct/*) records
+const isPlain = (key) => key === PLAIN || key === PLAIN_PRIV;
+
 export async function ridOf(macKey, k) {
+  if (isPlain(macKey)) return b64u(await subtle().digest('SHA-256', enc.encode(`daily-tracker/plain/${macKey.plain}|${k}`)));
   return b64u(await subtle().sign('HMAC', macKey, enc.encode(k)));
 }
 
@@ -172,6 +179,7 @@ export const keyCheck = (macKey) => ridOf(macKey, 'daily-tracker/v1/key-check');
 
 /** aad = rid: a blob can't be moved to another record. */
 export async function encryptRecord(encKey, rid, rec) {
+  if (isPlain(encKey)) return b64u(enc.encode(JSON.stringify(rec)));
   const iv = randomBytes(12);
   const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(rid) }, encKey, enc.encode(JSON.stringify(rec))));
   const out = new Uint8Array(12 + ct.length);
@@ -179,6 +187,7 @@ export async function encryptRecord(encKey, rid, rec) {
   return b64u(out);
 }
 export async function decryptRecord(encKey, rid, blob) {
+  if (isPlain(encKey)) { try { const r = JSON.parse(dec.decode(unb64u(blob))); return r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { return null; } }
   try {
     const b = unb64u(blob);
     const pt = await subtle().decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: enc.encode(rid) }, encKey, b.slice(12));

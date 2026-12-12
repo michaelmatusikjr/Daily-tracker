@@ -122,7 +122,7 @@ async function connectGoogle(info, rerender) {
   const gslot = h('div.acct-google-slot', { id: 'google-slot-link', hidden: true, 'data-google-slot': 'link' });
   const sheet = openSheet({
     title: 'Connect Google', cls: 'acct',
-    content: [h('p.set-desc', 'Sign in with your Google account as well as your password. Your data stays end-to-end encrypted: Google never gets the key to it.'), gslot,
+    content: [h('p.set-desc', 'Sign in with your Google account as well as your password. Google only confirms who you are; it never sees your data.'), gslot,
       navigator.onLine ? null : h('p.set-desc', 'You’re offline. Connecting Google needs a connection.')],
     footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel')],
   });

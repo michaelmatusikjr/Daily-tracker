@@ -70,3 +70,4 @@ js/myReminders.js: t116 t109
 js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js: t118 unit
 js/views/hhStats.js: t118 t10 t31 unit
 js/noticeLink.js server/src/notices.js: t119 t113
+js/sync/plainSwitch.js js/sync/plainRows.js server/src/plainSwitch.js: t120 unit

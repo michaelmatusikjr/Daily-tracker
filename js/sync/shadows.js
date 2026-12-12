@@ -34,7 +34,8 @@ async function ridFor(keys, k) {
 // Epoch 0 is the account's own keys, so nothing changes for an account outside a household. Later epochs live in IndexedDB `kr:<accountId>`.
 let epochMem = { accountId: null, map: new Map() }; // Same object every time: the rid cache keys on it.
 export async function epochKeysOf(keys, e) {
-  if (!e) return keys;
+  if (!e || keys.plain) return keys; // a switched space: one set of keys for every row
+
   if (epochMem.accountId !== keys.accountId) epochMem = { accountId: keys.accountId, map: new Map() };
   if (epochMem.map.has(e)) return epochMem.map.get(e);
   const kr = await C.loadKeyring(keys.accountId);
@@ -42,6 +43,17 @@ export async function epochKeysOf(keys, e) {
   if (!k?.encKey || !k?.macKey) return null;
   epochMem.map.set(e, k);
   return k;
+}
+/**
+ * A switched space's keys (docs/sync/plain-switch.md): `keys` with readable stand-ins for the record keys. The same object
+ * every time for the same `keys`, since the rid cache keys on it.
+ */
+const plainMem = new WeakMap();
+export function plainKeysOf(keys) {
+  if (!keys || keys.plain) return keys;
+  let p = plainMem.get(keys);
+  if (!p) { p = { ...keys, encKey: C.PLAIN, macKey: C.PLAIN, pEnc: C.PLAIN_PRIV, pMac: C.PLAIN_PRIV, plain: true }; plainMem.set(keys, p); }
+  return p;
 }
 export const ridUnder = (keys, ek, k) => (ek === keys ? ridFor(keys, k) : C.ridOf(ek.macKey, k));
 /** Never lower than an epoch this device saw: a server rollback is refused. Only epochs above 0 are remembered. */

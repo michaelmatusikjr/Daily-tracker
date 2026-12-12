@@ -178,7 +178,9 @@ function spacesOfKeyring(k, hh) {
 }
 async function oldRowsOf(env, spaces, epoch) {
   if (!epoch || !spaces.length) return 0;
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id IN (SELECT value FROM json_each(?1)) AND epoch < ?2 AND private = 0').bind(JSON.stringify(spaces), epoch).first();
+  // A switched (readable) space has nothing to re-encrypt.
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM records WHERE account_id IN (SELECT value FROM json_each(?1)) AND epoch < ?2 AND private = 0
+    AND account_id NOT IN (SELECT id FROM accounts WHERE plain_at IS NOT NULL UNION ALL SELECT id FROM hh_spaces WHERE plain_at IS NOT NULL)`).bind(JSON.stringify(spaces), epoch).first();
   return r?.n || 0;
 }
 async function retainedEpochs(env, k, cur, hh) {
@@ -202,20 +204,20 @@ export async function resolveSpace(env, account, space, { files = false, needMem
   const own = space === null || space === undefined || space === '' || space === account.id;
   if (own) {
     const member = needMember ? await membershipOf(env, account.id) : undefined;
-    return { id: account.id, kind: 'own', table: 'accounts', keyring: account.id, epoch: account.epoch ?? 0, rotateDue: !!account.rotate_due, target: account, canWrite: true, writer: null, member };
+    return { id: account.id, kind: 'own', table: 'accounts', keyring: account.id, epoch: account.epoch ?? 0, rotateDue: !!account.rotate_due, target: account, canWrite: true, writer: null, member, plainAt: account.plain_at ?? null };
   }
   if (!isId(space)) throw NOT_IN();
   const [me, tgt, sp] = await env.DB.batch([
     env.DB.prepare('SELECT household_id, role FROM household_members WHERE account_id = ?1').bind(account.id),
     env.DB.prepare('SELECT a.*, m.household_id AS hh FROM accounts a JOIN household_members m ON m.account_id = a.id WHERE a.id = ?1').bind(space),
-    env.DB.prepare('SELECT s.id, s.kind, s.household_id, h.hk_epoch, h.ok_epoch, h.hk_rotate_due, h.ok_rotate_due FROM hh_spaces s JOIN households h ON h.id = s.household_id WHERE s.id = ?1').bind(space),
+    env.DB.prepare('SELECT s.id, s.kind, s.household_id, s.plain_at, h.hk_epoch, h.ok_epoch, h.hk_rotate_due, h.ok_rotate_due FROM hh_spaces s JOIN households h ON h.id = s.household_id WHERE s.id = ?1').bind(space),
   ]);
   const m = me.results[0];
   if (!m) throw NOT_IN();
   const t = tgt.results[0];
   if (t) {
     if (m.role !== 'owner' || t.hh !== m.household_id) throw NOT_IN();
-    return { id: space, kind: 'acct', table: 'accounts', keyring: space, epoch: t.epoch ?? 0, rotateDue: !!t.rotate_due, target: t, canWrite: true, writer: account.id, hid: m.household_id, member: m };
+    return { id: space, kind: 'acct', table: 'accounts', keyring: space, epoch: t.epoch ?? 0, rotateDue: !!t.rotate_due, target: t, canWrite: true, writer: account.id, hid: m.household_id, member: m, plainAt: t.plain_at ?? null };
   }
   const s = sp.results[0];
   if (!s || files || s.household_id !== m.household_id) throw NOT_IN();
@@ -223,7 +225,7 @@ export async function resolveSpace(env, account, space, { files = false, needMem
   const ring = s.kind === 'owners' ? 'ok' : 'hk';
   return {
     id: space, kind: s.kind, table: 'hh_spaces', keyring: `${ring}:${s.household_id}`, epoch: s[`${ring}_epoch`], rotateDue: !!s[`${ring}_rotate_due`],
-    canWrite: s.kind === 'done' || m.role === 'owner', writer: account.id, hid: s.household_id, member: m, limits: H.space[s.kind],
+    canWrite: s.kind === 'done' || m.role === 'owner', writer: account.id, hid: s.household_id, member: m, limits: H.space[s.kind], plainAt: s.plain_at ?? null,
   };
 }
 /**
@@ -372,6 +374,7 @@ function deleteHouseholdStatements(env, hh, members) {
   const spaces = JSON.stringify([hh.items_space, hh.done_space, hh.owners_space]);
   return [
     env.DB.prepare('DELETE FROM records WHERE account_id IN (SELECT value FROM json_each(?1))').bind(spaces),
+    env.DB.prepare('DELETE FROM records_e2e WHERE account_id IN (SELECT value FROM json_each(?1))').bind(spaces),
     env.DB.prepare('DELETE FROM hh_spaces WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_invites WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM key_grants WHERE keyring IN (?1, ?2)').bind(`hk:${hh.id}`, `ok:${hh.id}`),

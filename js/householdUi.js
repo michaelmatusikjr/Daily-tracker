@@ -140,7 +140,7 @@ function noHousehold(st) {
   return [section('Household',
     h('div.set-row.col',
       h('div.set-text', h('span.set-label', 'Share your data with people you trust'),
-        h('span.set-desc', 'A household is a group of accounts. Owners can see and edit everyone’s tasks and habits, members only see who the owners are. Everything stays end-to-end encrypted. Everyone signs in on their own phone.')),
+        h('span.set-desc', 'A household is a group of accounts. Owners can see and edit everyone’s tasks and habits, members only see who the owners are. Everyone signs in on their own phone.')),
       h('div.set-actions', h('button.btn.primary', { type: 'button', id: 'hh-start', onclick: start }, icon('plus', { size: 18 }), 'Start a household'))),
     errLine(), st.error ? h('p.set-desc.pad', st.error) : null)];
 }
