@@ -7,6 +7,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.9.4', date: '2026-12-12',
+    items: [{ kind: 'change', title: 'Undoing a check-off', text: 'In a household, members can undo only what they checked off themselves. Owners can undo anyone’s.' }],
+    fixes: [] },
   { version: '2.9.3', date: '2026-12-12',
     items: [],
     fixes: ['After closing the keyboard or switching back from another app, the bottom bar and + button could get stuck in the middle of the screen, covering your list until you reopened the app. Now they snap back to the bottom on their own.'] },
@@ -50,11 +53,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Give or trade a turn', text: 'On a take-turns household task, Hand off… now offers Just this turn, Trade turns, For a while, or From now on. The turns carry on as before after that.' },
     ],
     fixes: ['If you follow a household task, you weren’t told when it was done or late on a phone that had signed in again. That phone gets them again once it’s opened.', 'On a take-turns task, Hand off… didn’t let you pick the other person taking turns. Now you can.'] },
-  { version: '2.7.4', date: '2026-12-12',
-    items: [
-      { kind: 'look', title: 'Pitched in opens right on the page', text: 'On a person’s Stats, the two Pitched in counts are now tabs. The tasks show right under them, newest first, each with a count and who it was for or who did it. Tap a task to see each time under it. On Everyone, tap a name to see their tasks the same way.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

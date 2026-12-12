@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 197. Members undo only their own check-offs – Done 2.9.4 (2026-12-12; tests t101 G8-G10) (user, 2026-12-12)
+- Mick: members can't uncheck what someone else checked off; they can uncheck their own, owners anyone's. `F.canUntick` reads who did it (writer, or `by` when an owner wrote it); `setCount` refuses a lower count otherwise; the check button and menus follow it. Following moved to js/follow.js (family.js size).
+
 ### 196. Bottom bar stuck mid-screen on iPhone – Done 2.9.3 (2026-12-12; unit pinBars, t121) (user, 2026-12-12)
 - Mick's screenshot: tab bar and + floating mid-screen over the list after switching back from another app; reopening fixed it, and he wants it prevented. iOS Home Screen apps can leave fixed elements anchored to a viewport shrunk by about the keyboard's height. `js/pinBars.js` (Home Screen app on iPhone only) remembers the full height, tries WebKit's re-measure once, then moves the bar and + down by the gap (`--pin-y`). Checked after keyboard close, resume, resize and scroll; off while typing.
 

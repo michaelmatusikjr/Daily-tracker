@@ -10,6 +10,7 @@ import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
 import { turnOf, coverOf } from './turns.js';
 export { turnOf, coverOf };
+export { followPref, following, setFollow } from './follow.js';
 
 const { famKey } = HH;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -165,6 +166,14 @@ export function canTick(e) {
   if (e.mode === 'rotate') return m.role === 'owner' || e.who.includes(m.me) || helps(e, m.me);
   return e.mine || m.role === 'owner' || helps(e, m.me);
 }
+/** Members undo only their own check-off; owners anyone's. */
+export function canUntick(e) {
+  const m = model(), it = m?.items.get(e.id);
+  if (!it || m.role === 'owner') return !!it;
+  const d = m.done.get(it.id)?.get(e.date) || {}, r = it.mode === 'only' ? d.only : single(it) ? anyRec(it, d) : d.per?.[m.me];
+  const w = r?.by && m.owners.has(r.author) && m.people.has(r.by) ? r.by : r?.author; // an owner's write keeps who did it (moves, as them)
+  return !w || w === m.me;
+}
 const doneHooks = new Set();
 // A late check-off (up to 2 days) still tells followers.
 const recentDay = (d) => d <= todayKey() && d >= addDays(todayKey(), -2);
@@ -174,26 +183,11 @@ export function onFamilyDeleted(fn) { deleteHooks.add(fn); return () => deleteHo
 const assignHooks = new Set();
 export function onFamilyAssigned(fn) { assignHooks.add(fn); return () => assignHooks.delete(fn); }
 
-// ---------- following (#169) ----------
-export const followPref = (id) => (HH.tabPrefs().follow || []).find((x) => x.id === id) || null;
-/** Their own choice wins; else an owner the creator left in "Followed by"; an older item without a list: every owner. */
-export function following(e, m = model()) {
-  if (!m || !e) return false;
-  const p = followPref(e.id);
-  if (p) return p.on;
-  return m.role === 'owner' && (Array.isArray(e.followers) ? e.followers.includes(m.me) : true);
-}
-export function setFollow(id, on, kinds = null) {
-  const m = model();
-  const list = (HH.tabPrefs().follow || []).filter((x) => x.id !== id && (!m || m.items.has(x.id)));
-  list.push({ t: 'f', id, on: !!on, ...(on && Array.isArray(kinds) && kinds.length ? { kinds: kinds.filter((k) => k === 'done' || k === 'pastdue') } : {}) });
-  HH.setTabPref('follow', list.slice(-300));
-}
-
 export async function setCount(e, n) {
   { const g = refused(); if (g) return g; }
   const m = model();
   if (!m || !canTick(e)) return false;
+  if (n < e.n && !canUntick(e)) { toast('Only the person who checked this off, or an owner, can undo it.', { force: true }); return false; }
   if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n, { asThem: true }); // from their Today: as them (#169; 2.4.1)
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
   // Checked off from another person's Today: as if that person did it (no thank-you, no "did it for you").

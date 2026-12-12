@@ -199,6 +199,12 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   await swipe(M.p, rowSel('Feed the dog'), -300);
   await syncAll(M.p, O.p, P.p);
   assert(await waitFor(async () => (await statusOf(O.p, 'Feed the dog')) === 'done'), 'G7 an Anyone item done by one person is done for the household');
+  // Undo (2.9.3): a member undoes only their own check-off; owners anyone's.
+  const ent = (p, t) => H(p, `const e = F.dayEntries('${TODAY}').mine.concat(F.dayEntries('${TODAY}').group).find((x) => x.item.title === a); return e ? { can: F.canUntick(e), done: e.done } : null;`, t);
+  assert(await waitFor(async () => (await ent(P.p, 'Feed the dog'))?.done === true), 'G8 (setup) P sees it done');
+  assert((await ent(P.p, 'Feed the dog')).can === false && (await ent(M.p, 'Feed the dog')).can === true && (await ent(O.p, 'Feed the dog')).can === true, 'G8 only the member who checked it off, or an owner, can undo it');
+  assert((await H(P.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.item.title === 'Feed the dog'); return await F.setCount(e, 0);`)) === false && (await ent(P.p, 'Feed the dog')).done === true, 'G9 another member\'s undo is refused');
+  assert((await ent(M.p, 'Take out trash')).can === false, 'G10 a member can\'t undo what an owner checked off for them');
 
   // ===== Edit =====
   await hold(O.p, rowSel('Take out trash'));

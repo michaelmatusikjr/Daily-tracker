@@ -23,7 +23,7 @@ export function editEntry(e) {
 }
 export function familyMenu(e) {
   const items = [];
-  if (F.canTick(e)) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
+  if (F.canTick(e) && (!e.done || F.canUntick(e))) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
   items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
   const thx = thankMenuItem(e); // done by someone else: "Send a thank you"
   if (thx) items.push(thx);
@@ -51,7 +51,7 @@ export function familyRow(e, { timed = false } = {}) {
   const st = getState();
   const fmt = st.settings.timeFormat;
   const f = e.item;
-  const canTick = F.canTick(e);
+  const canTick = F.canTick(e) && (!e.done || F.canUntick(e)); // done by someone else: only they or an owner can undo it
   const meta = [];
   if (e.mode === 'everyone') meta.push(doneAvatars(e.doneBy));
   else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.also ? doneByText(e) : doneAvatars(e.doneBy));
