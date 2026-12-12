@@ -484,9 +484,9 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
     const dev = 'ZZZZZZZZZZZZZZZZZZZZZZ';
     const blob = await C.encryptRecord(ek.encKey, rid, { k, v: { id: 'fromfuture', title: 'Future', date: today, newField: 1 }, t, dev, sv: 99 });
     const r = await fetch(st.serverUrl + '/api/sync/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.token }, body: JSON.stringify({ ...(plain ? { plain: true } : {}), records: [{ rid, t, dev, blob }] }) });
-    return r.status;
+    return r.status === 200 ? 200 : r.status + ' ' + (await r.text()) + ' plain=' + plain;
   }, [TODAY]);
-  assert(pushed === 200, 'Y0 (a newer app version pushed a record)');
+  assert(pushed === 200, 'Y0 (a newer app version pushed a record): ' + pushed);
   await syncNow(D.p);
   await go(D.p, '#settings/all');
   assert(/Update the app to keep syncing/.test(await D.p.locator('.acct-status').textContent()) && await D.p.locator('.acct-status button:has-text("Reload")').count() === 1, 'Y1 newer sv: "Update the app to keep syncing" with Reload');

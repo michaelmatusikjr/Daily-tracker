@@ -46,7 +46,8 @@ const TODAY = ((d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDa
 const item = (id, title) => ({ kind: 'task', mode: 'anyone', who: [], open: true, id, title, notes: '', date: TODAY, time: null, recur: { type: 'none', days: [], interval: 2 }, createdAt: 1, order: 0 });
 const readable = (blob) => { try { const v = JSON.parse(Buffer.from(blob, 'base64url').toString('utf8')); return v && typeof v === 'object'; } catch { return false; } };
 const allData = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('dailyTracker:data:')).map((k) => localStorage.getItem(k)).join('\n'));
-const titles = (p) => H(p, `return [...H.famModel().items.values()].map((i) => i.fields.title);`);
+const titles = (p) => p.evaluate(async () => { const F = await import('./js/family.js'); const m = F.model(); return m ? [...m.items.values()].map((i) => i.fields?.title) : []; }).catch(() => []);
+const sees = (p, ...ts) => waitFor(async () => { const t = await titles(p); return ts.every((x) => t.includes(x)); }, 15000);
 
 (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
@@ -80,7 +81,7 @@ const titles = (p) => H(p, `return [...H.famModel().items.values()].map((i) => i
   await syncAll(M.p, O.p, M.p);
   await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/plainA', v: a }]);`, item('plainA', 'Take out trash'));
   await syncAll(O.p, M.p, O.p, M.p);
-  assert((await waitFor(async () => (await titles(M.p))?.includes?.('Take out trash') && true)), 'S0 the member reads the encrypted household item');
+  assert(await sees(M.p, 'Take out trash'), 'S0 the member reads the encrypted household item: ' + JSON.stringify(await titles(M.p)));
 
   const spaces = await q('SELECT id, kind, plain_at FROM hh_spaces');
   const oRows = (await q('SELECT rid, blob FROM records WHERE account_id = ?1', oid));
@@ -103,12 +104,12 @@ const titles = (p) => H(p, `return [...H.famModel().items.values()].map((i) => i
   const mRows = await q('SELECT blob FROM records WHERE account_id = ?1', mid);
   assert(mRows.length > 0 && !mRows.some((r) => readable(r.blob)), 'P5 the owner never touches the member\'s own account');
   assert((await allData(O.p)).includes('Dentist visit'), 'P6 the owner still has the task');
-  assert((await titles(O.p))?.includes?.('Take out trash'), 'P7 the owner still reads the household item');
+  assert(await sees(O.p, 'Take out trash'), 'P7 the owner still reads the household item: ' + JSON.stringify(await titles(O.p)));
 
   // ===== The member's phone (still held back) reads and writes the switched household =====
   await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/plainB', v: a }]);`, item('plainB', 'Water plants'));
   await syncAll(O.p, M.p, M.p);
-  assert(await waitFor(async () => (await titles(M.p))?.includes?.('Water plants') && true), 'M1 the member reads an item written after the switch');
+  assert(await sees(M.p, 'Water plants'), 'M1 the member reads an item written after the switch: ' + JSON.stringify(await titles(M.p)));
   const before = (await q('SELECT COUNT(*) n FROM records r JOIN hh_spaces s ON s.id = r.account_id WHERE s.kind = ?1', 'done'))[0].n;
   const dw = await H(M.p, `return H.famWrite([{ space: 'done', k: H.famKey.anyDone('plainB', '${TODAY}'), v: { n: 1, at: Date.now(), by: '${mid}' } }]);`);
   await syncAll(M.p, O.p);
@@ -123,14 +124,14 @@ const titles = (p) => H(p, `return [...H.famModel().items.values()].map((i) => i
   await syncAll(M.p);
   assert(await waitFor(async () => (await q('SELECT plain_at FROM accounts WHERE id = ?1', mid))[0].plain_at, 10000), 'M4 the member\'s account switched');
   assert((await q('SELECT blob FROM records WHERE account_id = ?1', mid)).every((r) => readable(r.blob)), 'M5 the member\'s rows are readable');
-  assert((await titles(M.p))?.includes?.('Water plants'), 'M6 the member still reads the household');
+  assert(await sees(M.p, 'Take out trash', 'Water plants'), 'M6 the member still reads the household');
 
   // ===== A second device signed in later reads everything =====
   const O2 = await openApp(browser, 'pz', 'Spare');
-  await H(O2.p, `await S.signIn({ username: 'plowner', password: '${PW}' }); await S.syncNow(); await S.syncNow();`);
+  await H(O2.p, `await S.signIn({ username: 'plowner', password: '${PW}' }); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
   await syncAll(O2.p);
   assert(await waitFor(async () => (await allData(O2.p)).includes('Dentist visit')), 'D1 a new device gets the task');
-  assert(await waitFor(async () => { const t = await titles(O2.p); return t?.includes?.('Take out trash') && t.includes('Water plants'); }, 15000), 'D2 and the household items: ' + JSON.stringify(await titles(O2.p)));
+  assert(await sees(O2.p, 'Take out trash', 'Water plants'), 'D2 and the household items: ' + JSON.stringify(await titles(O2.p)));
 
   // ===== An app from before the switch is told to update; old copies don't count =====
   const tok = (await lsJSON(O.p, 'dailyTracker:sync')).token;
