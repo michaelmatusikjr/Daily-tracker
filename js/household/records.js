@@ -75,7 +75,7 @@ export async function decryptRows(rows, keyring, kind, aid = null, known = null,
       const f = famNorm(rec.k, v0, rec.sv);
       if (!f.ok) { skipped++; continue; }
       v = f.v;
-    } else if ((kind === 'items' && rec.k.startsWith('item/')) || (kind === 'done' && /^(done|person|ask|did)\//.test(rec.k))) {
+    } else if ((kind === 'items' && rec.k.startsWith('item/')) || (kind === 'done' && /^(done|person|ask|did|away)\//.test(rec.k))) {
       const f = famNorm(rec.k, v0, rec.sv);
       if (!f.ok) { skipped++; continue; }
       v = f.v;
