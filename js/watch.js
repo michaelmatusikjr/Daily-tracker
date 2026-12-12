@@ -469,7 +469,8 @@ async function linkDevice() {
   let st = null;
   try { st = JSON.parse(localStorage.getItem('dailyTracker:push') || 'null'); } catch { /* ignore */ }
   if (!st?.deviceId || !st?.token || !pushEnabled() || !accountToken()) return;
-  const mark = `${myAid()}:${st.deviceId}`;
+  // Re-sent twice a day: the server drops the link on a sign-out or a household change, and the phone can't tell.
+  const mark = `${myAid()}:${st.deviceId}:${Math.floor(Date.now() / 43200000)}`;
   if (localStorage.getItem(LINK_KEY) === mark) return;
   try { await I().authed('POST', '/api/household/device', { deviceId: st.deviceId, token: st.token }); localStorage.setItem(LINK_KEY, mark); } catch { /* retried on the next sync */ }
 }

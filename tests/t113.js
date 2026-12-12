@@ -165,6 +165,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   await syncAll(P.p, M.p, O.p);
   const pend = await M.p.evaluate(async () => (await import('./js/thanks.js')).pending().map((x) => ({ id: x.id, aid: x.aid, forYou: x.forYou })));
   assert(pend.some((x) => x.id === aid && x.aid === pid_ && x.forYou), 'T1 a completion by someone else of my assigned task is pending thanks: ' + JSON.stringify(pend));
+  await waitFor(() => M.p.evaluate(async () => (await import('./js/watch.js')).available()), 10000); // a thanks can only be sent once notices are on
   const chips = await M.p.evaluate(async () => { const t = await import('./js/thanks.js'); t.showPending(); await new Promise((r) => setTimeout(r, 300)); return [...document.querySelectorAll('.thanks-chip')].map((b) => b.textContent); });
   assert(chips.length === 3 && chips[0] === 'Thank you!', 'T2 the card offers the three quick replies: ' + JSON.stringify(chips));
   await M.p.locator('.thanks-chip', { hasText: 'Lifesaver!' }).click();

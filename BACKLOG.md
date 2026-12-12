@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 188. Followed-task notices stopped after signing in again – Done 2.7.5 (2026-12-12; read-only D1 check) (user, 2026-12-12)
+- Mick (owner, following tasks) got no done or late notices, though his own reminders and the test worked. D1: the server sent them, but his account's only household push tie was an old desktop browser; his iPhone's push device had none. Cause: replacing a session (password sign-in again) and the short sign-in that fetches a new password wrap logged out the old or temporary session WITH this phone's device id, which drops the tie; the app had marked the tie as made and never sent it again. Now only a real sign-out sends the device id, and the app re-sends the tie twice a day. t113 T3 waits for notices to be on before sending a thanks (it failed on CI twice).
+
 ### 187. Give or trade a turn on take-turns tasks – Done 2.7.5 (2026-12-12; tests t118 N) (user, 2026-12-12)
 - Mick: Hand off… on a take-turns task didn't offer the other person in the rotation. Owners now get Just this turn (default), Trade turns, For a while (that person's turns in a span, up to 3 months) and From now on (only to someone not taking turns yet). Stored as `rot.swaps` { day: aid } on the item; `turnOf` reads it after the day's completion record; the rotation count is unchanged. The day-swaps part of #182.
 

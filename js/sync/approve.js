@@ -1,6 +1,5 @@
 // Approve a new device from one that is signed in.
 import * as C from '../syncCrypto.js';
-import { logoutBody } from './state.js';
 import { SyncError, api, authed, deviceName, plainError } from './api.js';
 import { approveKey, canApprove, devicePasskeys, platformAuthenticator, resetForAccount, startSession, storeKeys } from './approveWrap.js';
 import { afterLogin, setCtx, signinCtx } from './signIn.js';
@@ -52,7 +51,7 @@ async function linkFinish(L, r) {
   // The key must be for the pubO N saw at the code step; a different one means someone swapped it.
   if (L.pubO && r.pubO && r.pubO !== L.pubO) throw new Error('The approval didn’t match. Nothing was changed. Try again.');
   const dk = await C.linkUnwrap(L.priv, L.pubO || r.pubO, L.linkId, r.wrapped);
-  const bye = () => api('POST', '/api/account/logout', logoutBody(), { token: r.token }).catch(() => {});
+  const bye = () => api('POST', '/api/account/logout', {}, { token: r.token }).catch(() => {});
   if (!dk) { bye(); throw new Error('The approval couldn’t be read. Nothing was changed. Try again.'); }
   // Verify the key before keeping it: the account's first records must decrypt with it (an empty account is fine).
   const { encKey } = await C.dataKeys(dk);

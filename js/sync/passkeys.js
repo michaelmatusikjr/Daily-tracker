@@ -1,6 +1,6 @@
 // Passkey (Face ID) sign-in and unlock.
 import * as C from '../syncCrypto.js';
-import { changed, logoutBody, patchState, readState } from './state.js';
+import { changed, patchState, readState } from './state.js';
 import { SyncError, api, authed, deviceName, plainError } from './api.js';
 import { getKeys, set_keysMem } from './cycle.js';
 import { checkMatches, finishSetup, lookupSalt } from './keys.js';
@@ -164,7 +164,7 @@ async function relogin(password) {
   const old = s.token;
   await storeKeys(r.accountId, dk, { wrappedPw: r.wrappedPw, pwSalt: r.pwSalt || lk.salt, kdf: r.kdf || 1 });
   startSession(r, s.username, { via: s.via || 'password' });
-  api('POST', '/api/account/logout', logoutBody(), { token: old }).catch(() => {});
+  api('POST', '/api/account/logout', {}, { token: old }).catch(() => {}); // this phone stays signed in: keep its household notifications
   setCtx(r.accountId, r, { via: 'password', password: r.kdf === 1 ? String(password) : null });
   return afterLogin();
 }
@@ -192,7 +192,7 @@ export async function dataKeyFromPassword(password) {
     // The password may have changed on another device: get the current wrap with a short sign-in.
     let r;
     try { r = await api('POST', '/api/account/login', { username: s.username, authKey, deviceName: deviceName() }); } catch (e) { throw new Error(e.status === 401 ? 'Wrong password' : plainError(e)); }
-    api('POST', '/api/account/logout', logoutBody(), { token: r.token }).catch(() => {});
+    api('POST', '/api/account/logout', {}, { token: r.token }).catch(() => {});
     dk = await C.unwrap(kek, r.wrappedPw);
     if (!dk) throw new Error('Wrong password');
     if (keys) { keys.wrappedPw = r.wrappedPw; await C.saveKeys(keys).catch(() => {}); }
