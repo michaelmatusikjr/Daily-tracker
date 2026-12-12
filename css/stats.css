@@ -31,8 +31,6 @@
 .hh-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
 .hh-bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
 .hh-n { min-width: 28px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.hh-pit-list { margin: 0 0 var(--s2) 38px; padding: 0; list-style: none; font-size: 13px; color: var(--text-2); }
-.hh-pit-list li { padding: 2px 0; }
 .hh-grid-wrap { overflow-x: auto; }
 .hh-grid { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .hh-grid th, .hh-grid td { padding: 6px 4px; text-align: center; border-bottom: 1px solid var(--card-border); }
@@ -44,3 +42,9 @@
 .hh-stack span { display: block; height: 100%; }
 .hh-cov { padding: 4px 0 6px; }
 .hh-note { margin: 0 var(--s1) var(--s4); }
+.hh-pitch-row { width: 100%; border: none; background: none; color: inherit; font: inherit; text-align: left; }
+.hh-pitch-row:disabled { opacity: 1; }
+.hh-pitch-row .chev { margin-left: 6px; color: var(--text-3); }
+.hh-back { margin: 0 0 var(--s2); padding-left: 0; }
+.hh-times { margin: 0; padding: 0; list-style: none; }
+.hh-times li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--card-border); }

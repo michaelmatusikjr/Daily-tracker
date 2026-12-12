@@ -2,12 +2,12 @@
 import { h, openSheet } from '../ui.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { todayKey, fmtDateShort } from '../dates.js';
+import { todayKey, fmtDateShort, fmtTime, toKey, pad } from '../dates.js';
 import { avatarEl } from '../profiles.js';
 import * as F from '../family.js';
 import * as HH from '../household.js';
 import { normalize } from '../store/normalize.js';
-import { HH_PERIODS, hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch } from '../pulseLogic.js';
+import { HH_PERIODS, hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch, pitchedByTask } from '../pulseLogic.js';
 
 const people = (m) => [...m.people.values()].sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
 const nameOf = (m, aid) => (aid === m.me ? 'You' : m.people.get(aid)?.name || 'Someone');
@@ -67,14 +67,12 @@ function pitchedCard(m, rows, r) {
   const list = people(m);
   const max = Math.max(0, ...list.map((p) => per.get(p.aid)?.length || 0));
   const body = list.map((p) => {
-    const mine = per.get(p.aid) || [];
-    const more = h('ul.hh-pit-list', { hidden: true }, mine.length ? mine.slice(0, 30).map((x) => h('li', `${x.title || 'A task'} for ${nameOf(m, x.for)} · ${fmtDateShort(x.k)}`)) : h('li.muted', 'Nothing in this period.'));
-    const row = h('button.hh-who', { type: 'button', dataset: { aid: p.aid }, 'aria-expanded': 'false', onclick: () => { more.hidden = !more.hidden; row.setAttribute('aria-expanded', String(!more.hidden)); } },
-      face(p, 28), h('span.hh-name', p.me ? 'You' : p.name), bar(mine.length, max), h('span.hh-n', String(mine.length)));
-    return h('div', row, more);
+    const n = per.get(p.aid)?.length || 0;
+    return h('button.hh-who', { type: 'button', dataset: { aid: p.aid }, disabled: !n, onclick: () => openPitchSheet(p.aid, r, rangeName(r), 'did') },
+      face(p, 28), h('span.hh-name', p.me ? 'You' : p.name), bar(n, max), h('span.hh-n', String(n)), h('span.chev', { 'aria-hidden': 'true' }, n ? '›' : ''));
   });
   return h('section.card', { id: 'hh-pitched' }, h('div.section-head', h('h2.section-title', 'Pitched in for someone else'), h('span.muted.small', rangeName(r))),
-    body, h('p.muted.small', 'Tap a name to see what they did.'));
+    body, h('p.muted.small', 'Tap a name to see which tasks they did, and when.'));
 }
 
 /** H3: rows are who did it, columns whose it was. */
@@ -128,10 +126,36 @@ export function personPitchCard(aid, r, label) {
   const m = F.model();
   const { rows } = data(m);
   const p = personPitch(rows.filter((x) => x.k >= r.from && x.k <= r.to), aid);
-  const row = (label, n) => h('div.set-row', h('span.set-label', label), h('span.t', String(n)));
   const me = aid === m.me;
+  const row = (dir, text, n) => h('button.set-row.hh-pitch-row', { type: 'button', id: `hh-pp-${dir}`, disabled: !n, onclick: () => openPitchSheet(aid, r, label, dir) },
+    h('span.set-label', text), h('span.t', String(n)), n ? h('span.chev', { 'aria-hidden': 'true' }, '›') : null);
   return h('section.card', { id: 'hh-person-pitch' }, h('div.section-head', h('h2.section-title', 'Pitched in'), h('span.muted.small', label)),
-    row(me ? 'You did others’ tasks' : 'Did others’ tasks', p.did), row(me ? 'Others did yours' : 'Others did theirs', p.got));
+    row('did', me ? 'You did others’ tasks' : 'Did others’ tasks', p.did), row('got', me ? 'Others did yours' : 'Others did theirs', p.got));
+}
+
+function whenText(x) {
+  if (!(x.at > 1e12)) return fmtDateShort(x.k);
+  const d = new Date(x.at), k = toKey(d);
+  const t = fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat);
+  return k === x.k ? `${fmtDateShort(x.k)} · ${t}` : `${fmtDateShort(x.k)} · checked off ${fmtDateShort(k)}, ${t}`;
+}
+
+/** Tasks with a count each; tap one for every time, with when and who it was for (or who did it). */
+function openPitchSheet(aid, r, label, dir) {
+  const m = F.model();
+  const groups = pitchedByTask(data(m).rows.filter((x) => x.k >= r.from && x.k <= r.to), aid, dir);
+  const who = nameOf(m, aid);
+  const title = dir === 'did' ? (who === 'You' ? 'Your help for others' : `${who} for others`) : (who === 'You' ? 'Others did yours' : `Others did ${who}’s`);
+  const content = h('div.hh-pitch-sheet');
+  const list = () => content.replaceChildren(h('p.muted.small', label),
+    h('ul.hh-tasks', groups.map((g) => h('li', h('button.hh-task', { type: 'button', dataset: { id: g.id }, onclick: () => one(g) },
+      h('span.hh-name', g.title || 'A task'), h('span.hh-n', `${g.list.length}×`), h('span.chev', { 'aria-hidden': 'true' }, '›'))))));
+  const one = (g) => content.replaceChildren(
+    h('button.btn.ghost.hh-back', { type: 'button', id: 'hh-pitch-back', onclick: list }, '‹ All tasks'),
+    h('h3.tv-head', `${g.title || 'A task'} · ${g.list.length}×`),
+    h('ul.hh-times', g.list.map((x) => h('li', h('span', whenText(x)), h('span.muted.small', dir === 'did' ? `for ${nameOf(m, x.for) === 'You' ? 'you' : nameOf(m, x.for)}` : `by ${nameOf(m, x.doer) === 'You' ? 'you' : nameOf(m, x.doer)}`)))));
+  list();
+  return openSheet({ title, content, cls: 'hh-stats-sheet' });
 }
 
 // ---------- task ----------

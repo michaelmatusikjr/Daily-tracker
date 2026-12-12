@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch } from '../../js/pulseLogic.js';
+import { hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch, pitchedByTask } from '../../js/pulseLogic.js';
 
 const hist = [
   { id: 'bins', k: '2026-11-16', at: 1, aid: 'a', title: 'Bins', turn: 'b' }, // a did b's turn
@@ -37,4 +37,12 @@ test('shared tasks: who did each, and who covered whose turns', () => {
   assert.deepEqual(d.by, { a: 1, b: 1 });
   assert.deepEqual(d.covered, [{ for: 'b', doers: [['a', 1]] }]);
   assert.equal(taskTotals(hist, hhRange('year', 1, '2026-11-18')).find((x) => x.id === 'dish').total, 2);
+});
+
+test('pitched in by task: each task once, with a count and every time, newest first', () => {
+  const rows = [...pitchedRows(hist, did), { doer: 'a', for: 'c', id: 'dish', title: 'Dishes', k: '2026-11-17', at: 9 }];
+  const g = pitchedByTask(rows, 'a', 'did');
+  assert.deepEqual(g.map((t) => [t.id, t.list.length]), [['dish', 2], ['bins', 1]]);
+  assert.ok(g[0].list[0].k >= g[0].list[1].k);
+  assert.deepEqual(pitchedByTask(rows, 'a', 'got').map((t) => t.id), ['t9']);
 });

@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.2', date: '2026-12-12',
+    items: [
+      { kind: 'feature', title: 'See which tasks someone pitched in on', text: 'On Stats, tap “Did others’ tasks” or “Others did theirs”, or a name under Pitched in, to see each task with how many times it happened. Tap a task to see every time, with the date and time and who it was for or who did it. It follows the period you picked.' },
+    ],
+    fixes: [] },
   { version: '2.7.1', date: '2026-12-12',
     items: [
       { kind: 'change', title: 'Told when a task you asked for is done', text: 'When someone finishes a task you asked them to do, you get a notification.' },
@@ -61,12 +66,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'A quieter start', text: 'The “Updating…” bubble is gone. When you open the app and it checks for changes from your other devices and your household, a thin line moves under the top bar instead. For that moment the app is view only: a tap just gives a little shake, so nothing you do can undo someone else’s change.' },
       { kind: 'feature', title: 'How long the check takes', text: 'Settings › Advanced › Opening check shows how long that check usually takes on this device.' },
-    ],
-    fixes: [] },
-  { version: '2.5.0', date: '2026-12-11',
-    items: [
-      { kind: 'change', title: 'Anytime comes first', text: 'On Today, your Anytime list now sits above the Schedule.' },
-      { kind: 'feature', title: 'Swipe the week', text: 'Swipe the week strip at the top of Today left or right to jump a week ahead or back. The same weekday stays picked, and the Today button brings you back.' },
     ],
     fixes: [] },
 ];

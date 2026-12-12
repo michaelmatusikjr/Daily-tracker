@@ -154,3 +154,17 @@ export function personPitch(rows, aid) {
   return { did, got };
 }
 
+
+/** One person's pitched-in rows by task, `dir` 'did' (they did others') or 'got' (others did theirs); most first. */
+export function pitchedByTask(rows, aid, dir) {
+  const m = new Map();
+  for (const x of rows) {
+    if ((dir === 'did' ? x.doer : x.for) !== aid) continue;
+    const t = m.get(x.id) || { id: x.id, title: x.title, list: [] };
+    if (!t.title && x.title) t.title = x.title;
+    t.list.push(x);
+    m.set(x.id, t);
+  }
+  for (const t of m.values()) t.list.sort((a, b) => b.k.localeCompare(a.k) || b.at - a.at);
+  return [...m.values()].sort((a, b) => b.list.length - a.list.length || (a.title || '').localeCompare(b.title || ''));
+}
