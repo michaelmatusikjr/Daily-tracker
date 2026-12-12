@@ -146,7 +146,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     await O.p.click('#ob-signin'); await O.p.waitForTimeout(600);
     const sheetOrder = await O.p.$$eval('.sheet-root.open form > *', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => e.id || e.className));
     const iFace = sheetOrder.findIndex((x) => /acct-passkey-signin/.test(x)), iG = sheetOrder.findIndex((x) => /google-slot/.test(x)), iUser = sheetOrder.findIndex((x) => /field/.test(x));
-    assert(iFace === 0 && iG > iFace && iUser > iG && sheetOrder.includes('signin-forgot') && sheetOrder.includes('signin-approve') && sheetOrder.includes('signin-invite'), 'O4 sign-in sheet: passkey, Google, username and password, then Forgot password / another device / invite: ' + sheetOrder.join(', '));
+    assert(iFace === 0 && iG > iFace && iUser > iG && sheetOrder.includes('signin-forgot') && !sheetOrder.includes('signin-approve') && sheetOrder.includes('signin-invite'), 'O4 sign-in sheet: passkey, Google, username and password, then Forgot password / invite: ' + sheetOrder.join(', '));
     assert((await O.p.textContent('#signin-faceid')).trim() === 'Sign in with passkey' && await O.p.locator('.sheet-root.open .acct-passkey-hint').count() === 1, 'O5 the sheet’s passkey button has the hint too');
     await O.ctx.close();
     const I = await openApp(browser, { os: 'ios' });

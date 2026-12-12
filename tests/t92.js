@@ -50,7 +50,6 @@ const sheetTitle = (p) => p.evaluate(() => { const t = [...document.querySelecto
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 const clickSheet = (p, text) => p.click(`.sheet-root.open .sheet-foot button:has-text("${text}")`);
 const toasts = (p) => (p.__toasts || []).join(' | ');
-const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceLink.js')).checkApprovals({ force: true }));
 
 
 

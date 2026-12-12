@@ -6,7 +6,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // person vs "Anyone can do" grouping, Everyone separately and Only look like ordinary tasks, the Family bar (class, label, contrast
 // in light and dark), owners still check off an Only task from the Household tab. I: #172 item 17, sync before editing on open
 // (two devices of one account: held ticks / forms after a stale resume, offline and failed sync, the form's field diff). J: #172 item 18,
-// notifications name the item and the person, the worker keeps its household keys, and a tap (also an unreadable one's) opens the item.
+// notifications name the item and the person, and a tap opens the item; an unreadable one still names the person.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -349,33 +349,25 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await clickDlg(O.p, 'Move');
   assert(await waitFor(async () => (await O.p.locator('.sheet-root.open .assign-field').count()) === 0, 10000), 'G12 the form closes after the move');
 
-  // ===== H. #172 item 15: a thank-you note names its sender, readable or not, and the app shows sender + message =====
-  // P seals a thanks for M under the household keyring, as W.sendNotice does (the server adds `from` = the proven sender).
-  const tk = await P.p.evaluate(async () => {
+  // ===== H. #172 item 15: a thank-you note names its sender, and the app shows sender + message =====
+  // P writes a thanks for M as W.sendNotice does (readable since 3.0; the server adds `from` = the proven sender).
+  const thanksOf = (title, body) => P.p.evaluate(async ([title, body]) => {
     const W = await import('./js/watch.js'); const F = await import('./js/family.js');
-    const kr = 'hk:' + F.model().hid; const e = W.curEpoch(kr); const k = await W.ringKeys(kr, e);
     const id = 'thx' + Math.random().toString(36).slice(2, 12).padEnd(10, '0');
-    const enc = await W._test.seal(k.notifyKey, id, { title: 'Lifesaver!', body: 'Thanks for Water the plants', url: '#open/notifs/' + encodeURIComponent('thanks:' + id) });
-    return { kr, e, id, enc };
-  });
-  const thanksPush = { hh: { kr: tk.kr, e: tk.e, id: tk.id, enc: tk.enc, kind: 'thanks', from: pid_ }, url: './#today', tag: 'thanks:' + tk.id };
-  await M.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
-  let shown = await swPush(M.p, thanksPush);
-  assert(shown.length === 1 && shown[0].title === 'Pat: Lifesaver!' && shown[0].body === 'Thanks for Water the plants', 'H1 a readable thanks is titled "<sender>: <message>": ' + JSON.stringify(shown));
-  // The worker can't read it (no key for that epoch): it still names the sender, and keeps the sealed text for the app.
-  await M.p.evaluate(async () => { const K = await import('./js/pushKey.js'); await K.setHouseholdKeys({}); });
+    return { kr: 'hk:' + F.model().hid, e: 0, id, enc: await W._test.seal(null, id, { title, body, url: '#open/notifs/' + encodeURIComponent('thanks:' + id) }) };
+  }, [title, body]);
+  const thanksPush = (tk) => ({ hh: { kr: tk.kr, e: tk.e, id: tk.id, enc: tk.enc, kind: 'thanks', from: pid_ }, url: './#today', tag: 'thanks:' + tk.id });
+  const tk = await thanksOf('Lifesaver!', 'Thanks for Water the plants');
+  let shown = await swPush(M.p, thanksPush(tk));
+  assert(shown.length === 1 && shown[0].title === 'Pat: Lifesaver!' && shown[0].body === 'Thanks for Water the plants', 'H1 a thanks is titled "<sender>: <message>": ' + JSON.stringify(shown));
   // A second note (another message: the history drops a repeat of the same text within 10 minutes).
-  const tk2 = await P.p.evaluate(async ([kr, e]) => {
-    const W = await import('./js/watch.js'); const k = await W.ringKeys(kr, e);
-    const id = 'thy' + Math.random().toString(36).slice(2, 12).padEnd(10, '0');
-    return { id, enc: await W._test.seal(k.notifyKey, id, { title: 'You rock', body: 'Thanks for Feed the dogs', url: '#open/notifs/' + encodeURIComponent('thanks:' + id) }) };
-  }, [tk.kr, tk.e]);
-  const unread = { ...thanksPush, hh: { ...thanksPush.hh, id: tk2.id, enc: tk2.enc }, tag: 'thanks:' + tk2.id };
-  shown = await swPush(M.p, unread);
-  assert(shown.length === 1 && shown[0].title === 'Pat said thank you', 'H2 an unreadable thanks still says who it is from: ' + JSON.stringify(shown));
-  const hist = await M.p.evaluate(async (tag) => (await (await import('./js/notifyLog.js')).listNotifications()).filter((e) => e.tag === tag).map((e) => ({ title: e.title, body: e.body })), unread.tag);
-  assert(hist.length === 1 && hist[0].title === 'Pat: You rock' && hist[0].body === 'Thanks for Feed the dogs', 'H3 in the app (Notification history) it shows the sender and the message: ' + JSON.stringify(hist));
-  await M.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
+  const tk2 = await thanksOf('You rock', 'Thanks for Feed the dogs');
+  shown = await swPush(M.p, thanksPush(tk2));
+  const hist = await M.p.evaluate(async (tag) => (await (await import('./js/notifyLog.js')).listNotifications()).filter((e) => e.tag === tag).map((e) => ({ title: e.title, body: e.body })), 'thanks:' + tk2.id);
+  assert(hist.length === 1 && hist[0].title === 'Pat: You rock' && hist[0].body === 'Thanks for Feed the dogs', 'H2 in the app (Notification history) it shows the sender and the message: ' + JSON.stringify(hist));
+  // Text the worker can't read (damaged in transit): it still names the sender.
+  shown = await swPush(M.p, thanksPush({ ...tk2, id: 'thz' + tk2.id.slice(3), enc: '!!' }));
+  assert(shown.length === 1 && shown[0].title === 'Pat said thank you', 'H3 an unreadable thanks still says who it is from: ' + JSON.stringify(shown));
 
   // ===== I. #172 item 17: sync before editing on open (two devices of one account) =====
   const FA = await openApp(browser, { profiles: [['pf', 'Fay', data({ tasks: [task('ft1', 'Buy milk'), task('ft2', 'Call mom'), task('ft3', 'Pay rent')] })]] });
@@ -489,45 +481,30 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await go(FB.p, '#today');
 
   // ===== J. #172 item 18: every notification says what and who, and opens the item =====
-  const names = (X) => X.p.evaluate(async () => (await import('./js/pushKey.js')).householdKeyNames());
-  await O.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
-  const hkName = (await names(O)).find((n) => n.startsWith('hk:'));
-  assert(!!hkName, 'J1 the worker has the household key: ' + (await names(O)).join(','));
-  // The root cause: a keyring that can't be read at that moment (iOS after a resume) no longer strips its key from the worker's map.
-  await O.p.evaluate(async (kr) => { const W = await import('./js/watch.js'); W._test.failRead = kr; await W.publishKeys({ force: true }); W._test.failRead = null; }, hkName.split('|')[0]);
-  assert((await names(O)).includes(hkName), 'J2 a failed keyring read keeps the household key the worker already has');
-  // A done push for "Water the plants" (household keyring), sealed as Max's device does; `from` = the server-proven poster.
+  const hhKr = 'hk:' + (await H(O.p, `return F.model().hid;`));
+  // A done push for "Water the plants", written as Max's device does; `from` = the server-proven poster.
   const wpId = await H(O.p, `const d = F.dayEntries('${TODAY}'); return d.mine.concat(d.group).find((x) => x.item.title === 'Water the plants').id;`);
   const sealDone = (body) => M.p.evaluate(async ([kr, wpId, body]) => {
-    const W = await import('./js/watch.js'); const e = W.curEpoch(kr); const k = await W.ringKeys(kr, e);
+    const W = await import('./js/watch.js');
     const id = 'dn' + Math.random().toString(36).slice(2, 12).padEnd(10, '0').slice(0, 20);
-    return { kr, e, id, enc: await W._test.seal(k.notifyKey, id, { title: '✓ Water the plants', body, url: W.familyItemLink(wpId, 'today') }) };
-  }, [hkName.split('|')[0], wpId, body]);
+    return { kr, e: 0, id, enc: await W._test.seal(null, id, { title: '✓ Water the plants', body, url: W.familyItemLink(wpId, 'today') }) };
+  }, [hhKr, wpId, body]);
   const donePush = (x) => ({ hh: { kr: x.kr, e: x.e, id: x.id, enc: x.enc, kind: 'done', from: mid }, url: './#today', tag: 'hh:' + x.id });
   let d1 = await sealDone('Completed by Max');
   shown = await swPush(O.p, donePush(d1));
-  assert(shown.length === 1 && shown[0].title === '✓ Water the plants' && shown[0].body === 'Completed by Max' && /#open\/hhf\//.test(shown[0].url), 'J3 a readable done push names the task and the person and opens the item: ' + JSON.stringify(shown));
+  assert(shown.length === 1 && shown[0].title === '✓ Water the plants' && shown[0].body === 'Completed by Max' && /#open\/hhf\//.test(shown[0].url), 'J3 a done push names the task and the person and opens the item: ' + JSON.stringify(shown));
   d1 = await sealDone('Completed');
   shown = await swPush(O.p, donePush(d1));
   assert(shown[0].body === 'Completed by Max', 'J4 no name inside: the proven poster names it: ' + shown[0].body);
-  // Unreadable (the worker has no key): the person now, the item once the app opens it.
-  await O.p.evaluate(async () => { const K = await import('./js/pushKey.js'); await K.setHouseholdKeys({}); });
-  const d2 = await sealDone('Completed by Max at noon'); // another text: the history drops a repeat of the same text within 10 minutes
+  // Text the worker can't read: the person is still named.
+  const d2 = { kr: hhKr, e: 0, id: 'dnbroken0000000001', enc: '!!' };
   shown = await swPush(O.p, donePush(d2));
-  assert(shown.length === 1 && shown[0].title === 'A task you follow was completed' && /Checked off by Max/.test(shown[0].body) && shown[0].url.endsWith('#open/notifs/' + encodeURIComponent('hh:' + d2.id)), 'J5 unreadable: who did it, and the tap opens its history entry: ' + JSON.stringify(shown));
+  assert(shown.length === 1 && shown[0].title === 'A task you follow was completed' && /Checked off by Max/.test(shown[0].body), 'J5 unreadable: who did it: ' + JSON.stringify(shown));
   shown = await swPush(O.p, { hh: { kr: mid, e: 0, id: 'pd' + d2.id.slice(2), enc: d2.enc, kind: 'pastdue' }, url: './#today', tag: 'hh:pd:x' });
   assert(shown[0].title === 'Max’s task is past due', 'J6 an unreadable past due of a person’s task names the person: ' + shown[0].title);
   shown = await swPush(O.p, { hh: { kr: mid, e: 0, id: 'nu' + d2.id.slice(2), enc: d2.enc, kind: 'nudge', from: oid }, url: './#today', tag: 'nudge:x' });
   const oName = await H(O.p, `return F.personOf(a).name;`, oid);
   assert(shown[0].title === `${oName} nudged you`, 'J7 an unreadable nudge names the sender: ' + shown[0].title);
-  const hist2 = await O.p.evaluate(async (tag) => (await (await import('./js/notifyLog.js')).listNotifications()).filter((e) => e.tag === tag).map((e) => ({ title: e.title, body: e.body, url: e.url })), 'hh:' + d2.id);
-  assert(hist2.length === 1 && hist2[0].title === '✓ Water the plants' && hist2[0].body === 'Completed by Max at noon' && /^#open\/hhf\//.test(hist2[0].url), 'J8 Notification history shows the real item and person and opens it: ' + JSON.stringify(hist2));
-  await O.p.evaluate(async () => (await import('./js/watch.js')).publishKeys({ force: true }));
-  // Tapping the unreadable notification: the app goes on to the item's details card.
-  await go(O.p, '#today');
-  await O.p.evaluate((h) => { location.hash = h; }, '#open/notifs/' + encodeURIComponent('hh:' + d2.id));
-  assert(await waitFor(async () => /Water the plants/.test(await dlg(O.p)) && !/^Notifications/.test(await dlg(O.p))), 'J9 the tap opens the item, not just the history: ' + (await dlg(O.p)).slice(0, 80));
-  await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(300);
 
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();
