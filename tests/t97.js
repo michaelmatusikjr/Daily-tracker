@@ -75,7 +75,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'homework'), task('m2', 'tidy room')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const syncAll = async (...ps) => { for (let i = 0; i < 2; i++) for (const p of ps) await syncNow(p); };
 

@@ -131,7 +131,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Late task', { time: '00:01' }), task('m2', 'Evening task', { time: '23:59' }), task('m3', 'Sweep'), task('m5', 'Water plants')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId;
   await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);

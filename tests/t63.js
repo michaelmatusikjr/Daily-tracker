@@ -20,7 +20,7 @@ const count = (p, sel) => p.locator(sel).count();
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(500));
 const sheetText = (p) => p.locator('.sheet-root.open .sheet').last().textContent().catch(() => '');
-const raw = async (m, path, o = {}) => { const r = await fetch(API + path, { method: m, headers: { Origin: 'http://localhost:8080', 'Content-Type': 'application/json', ...(o.key ? { 'X-Register-Key': o.key } : {}), ...(o.token ? { Authorization: 'Bearer ' + o.token } : {}) }, body: o.body ? JSON.stringify(o.body) : undefined }); return { status: r.status, body: await r.json() }; };
+const raw = async (m, path, o = {}) => { const r = await fetch(API + path, { method: m, headers: { Origin: 'http://localhost:8080', 'Content-Type': 'application/json', 'X-App-Api': '3', ...(o.key ? { 'X-Register-Key': o.key } : {}), ...(o.token ? { Authorization: 'Bearer ' + o.token } : {}) }, body: o.body ? JSON.stringify(o.body) : undefined }); return { status: r.status, body: await r.json() }; };
 
 async function openApp(browser, { rkey = null, name = 'Me', grant = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', acceptDownloads: true });

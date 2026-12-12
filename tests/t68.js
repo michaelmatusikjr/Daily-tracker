@@ -2,11 +2,10 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // Passkeys after the sign-in rework (1.34.0, #138–#141). The real Worker in Miniflare (Google ID tokens verified
 // against a local JWKS, as in t64), Google Identity Services stubbed, passkeys through a CDP virtual authenticator with
 // and without PRF. Covers: "Sign in with passkey" + the per-device hint on the first screen and in the sign-in sheet
-// (#139), one "Sign in" when signed out (#141), sign-up with Google + password: passkey offer → optional recovery key
-// (Skip without a warning when the passkey unlocks; with the verbatim warning, Back / Continue anyway, when it doesn't),
-// a new device signing in with the passkey or unlocking with it after Google, Sign-in methods (Unlocks your data /
-// Sign-in only, Add a recovery key, remove a passkey), and the passkey offer after a password sign-in only where this
-// device has none of the account's passkeys (#140).
+// (#139), one "Sign in" when signed out (#141), sign-up with Google + password: passkey offer → picker, a new device
+// signing in with the passkey or with Google (nothing else asked since 3.0), Sign-in methods (passkey with its date,
+// remove a passkey), and the passkey offer after a password sign-in only where this device has none of the account's
+// passkeys (#140).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -109,7 +108,7 @@ async function createAccount(p, username, { google = false } = {}) {
   await p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await p.fill('.sheet-root.open [aria-label="Confirm password"]', PW);
   await clickSheet(p, 'Create account');
-  await waitFor(async () => ['Add a passkey?', 'Recovery key'].includes(await sheetTitle(p)), 15000);
+  await waitFor(async () => ['Add a passkey?', 'Sync this device’s data?'].includes(await sheetTitle(p)), 15000);
 }
 async function finishPicker(p) {
   await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s data?', 8000);
@@ -158,7 +157,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     await N.ctx.close();
   }
 
-  // ===== B: sign-up with Google + password on a device with a PRF passkey: passkey offer → recovery key (Skip, no warning) =====
+  // ===== B: sign-up with Google + password on a device with a passkey: passkey offer → picker =====
   const B = await openApp(browser, { profiles: [['pb', 'Bea', data({ tasks: [task('b1', 'Feed the cat')] })]], prf: true, sub: 'sub-bea', os: 'ios' });
   {
     await go(B.p, '#settings/all');
@@ -166,19 +165,17 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     await createAccount(B.p, 'bea', { google: true });
     assert(await sheetTitle(B.p) === 'Add a passkey?' && /Uses Face ID or Touch ID/.test(await B.p.locator('.sheet-root.open .dialog-msg').last().textContent()), 'B1 right after creating: "Add a passkey?" with the hint');
     await dialogBtn(B.p, 'Add a passkey');
-    await waitFor(async () => (await sheetTitle(B.p)) === 'Recovery key', 10000);
-    assert(toasts(B.p).includes('Passkey added') && await sheetTitle(B.p) === 'Recovery key', 'B2 passkey added, then the recovery key step');
-    await dialogBtn(B.p, 'Skip');
+    await waitFor(async () => (await sheetTitle(B.p)) === 'Sync this device’s data?', 10000);
+    assert(toasts(B.p).includes('Passkey added') && await sheetTitle(B.p) === 'Sync this device’s data?', 'B2 passkey added, then the picker (no recovery key since 3.0)');
     await finishPicker(B.p);
-    assert(!toasts(B.p).includes('Continue without'), 'B3 Skip with a passkey that unlocks: no warning');
     const a = await acct('bea'), pks = await passkeysOf('bea');
-    assert(a.google_sub && a.auth_hash.length === 64 && !a.wrapped_rec && a.kdf === 2 && a.key_hash, 'B4 server: Google + password, no recovery key, kdf 2, a keyAuth verifier');
-    assert(pks.length === 1 && pks[0].wrapped_prf && /^[A-Za-z0-9_-]{43}$/.test(pks[0].prf_kdf_salt || ''), 'B5 one passkey with a PRF wrap and its own random salt');
+    assert(a.google_sub && a.auth_hash.length === 64 && !a.wrapped_rec && a.plain_at, 'B4 server: Google + password, no recovery key, readable rows');
+    assert(pks.length === 1 && !pks[0].wrapped_prf, 'B5 one passkey, no key wrap');
     await waitFor(async () => (await syncSt(B.p))?.synced?.includes('pb') && (await syncSt(B.p))?.lastOk, 12000);
-    // Settings › Sign-in methods: the passkey "Unlocks your data"; Add a passkey with the hint.
+    // Settings › Sign-in methods: the passkey with its date; Add a passkey.
     await go(B.p, '#settings/account/signin');
     await waitFor(() => B.p.locator('.acct-methods [data-method="passkeys"]').count(), 8000);
-    assert(/Unlocks your data/.test(await B.p.textContent('.acct-passkey-list li')) && await B.p.locator('#acct-faceid-add').textContent() === 'Add a passkey', 'B6 Sign-in methods: the passkey unlocks the data; "Add a passkey" (#139)');
+    assert(/Added /.test(await B.p.textContent('.acct-passkey-list li')) && await B.p.locator('#acct-faceid-add').textContent() === 'Add a passkey', 'B6 Sign-in methods: the passkey and when it was added; "Add a passkey" (#139)');
   }
   // New device (same phone, data and keys wiped; the passkey stays, like iCloud Keychain): passkey sign-in, no password.
   {
@@ -187,53 +184,32 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     await B.p.click('#ob-faceid');
     await waitFor(async () => (await profiles(B.p)).some((x) => x.id === 'pb'), 20000);
     const st = await syncSt(B.p);
-    assert(st.via === 'passkey' && !st.locked && JSON.stringify(await lsJSON(B.p, 'dailyTracker:data:pb')).includes('Feed the cat'), 'N2 "Sign in with passkey": signed in and unlocked, Bea’s data is here');
+    assert(st.via === 'passkey' && JSON.stringify(await lsJSON(B.p, 'dailyTracker:data:pb')).includes('Feed the cat'), 'N2 "Sign in with passkey": signed in, Bea’s data is here');
     await B.p.waitForTimeout(1200);
     assert(await sheetTitle(B.p) !== 'Add a passkey?', 'N3 signed in with a passkey: no "Add a passkey?" offer (#140)');
   }
-  // Another new device with Google: "Unlock with passkey" first.
+  // Another new device with Google: signed in, nothing else asked.
   {
     await asNewDevice(B.p);
     await waitFor(() => stub(B.p, '#google-slot-first').count());
     await B.p.click('#google-slot-first .gsi-stub');
-    await waitFor(async () => (await sheetTitle(B.p)) === 'Unlock your data', 10000);
-    assert((await B.p.textContent('#acct-unlock-faceid')).trim() === 'Unlock with passkey' && (await B.p.locator('.sheet-root.open .field-label').first().textContent()) === 'Password', 'G1 Google on a new device: "Unlock with passkey", or the password');
-    await B.p.click('#acct-unlock-faceid');
     await waitFor(async () => (await profiles(B.p)).some((x) => x.id === 'pb'), 20000);
-    assert(!(await syncSt(B.p)).locked && (await syncSt(B.p)).via === 'google', 'G2 unlocked with the passkey');
-    await B.p.waitForTimeout(1200);
-    assert(await sheetTitle(B.p) !== 'Add a passkey?', 'G3 unlocked with a passkey: no offer');
+    assert((await syncSt(B.p)).via === 'google' && await sheetTitle(B.p) !== 'Unlock your data', 'G1 Google on a new device: signed in, no password asked');
   }
 
-  // ===== P: no PRF output: the passkey signs in only; Skip the recovery key → the warning (Back / Continue anyway) =====
+  // ===== P: a passkey without PRF works the same since 3.0 =====
   {
     const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]], prf: false, sub: 'sub-pat' });
     await createAccount(P.p, 'pat');
     await dialogBtn(P.p, 'Add a passkey');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Recovery key', 10000);
-    assert(toasts(P.p).includes('New devices will ask for your password once'), 'P1 no PRF: the passkey is added for sign-in only');
-    await dialogBtn(P.p, 'Skip');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Continue without a recovery key?', 8000);
-    assert(await P.p.locator('.sheet-root.open .dialog-msg').last().textContent() === 'If you forget your password and lose your recovery key, your data is permanently lost.', 'P2 the warning, verbatim');
-    await dialogBtn(P.p, 'Back');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Recovery key', 8000);
-    assert(await sheetTitle(P.p) === 'Recovery key', 'P3 Back returns to the recovery key step');
-    await dialogBtn(P.p, 'Skip');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Continue without a recovery key?', 8000);
-    await dialogBtn(P.p, 'Continue anyway');
+    await waitFor(async () => (await passkeysOf('pat')).length === 1, 10000);
+    assert(toasts(P.p).includes('Passkey added'), 'P1 no PRF: the passkey is added');
     await finishPicker(P.p);
     const a = await acct('pat'), pk = await passkeysOf('pat');
     assert(!a.wrapped_rec && pk.length === 1 && !pk[0].wrapped_prf, 'P4 server: no recovery key, a passkey without a wrap');
-    // Settings: Add a recovery key later.
     await go(P.p, '#settings/account/signin');
-    await waitFor(() => P.p.locator('#acct-rec-add').count(), 8000);
-    assert(/Sign-in only/.test(await P.p.textContent('.acct-passkey-list li')), 'P5 Sign-in methods: the passkey is "Sign-in only"');
-    await P.p.click('#acct-rec-add');
-    await waitFor(async () => (await sheetTitle(P.p)) === 'Your recovery key', 8000);
-    await P.p.check('#rec-saved');
-    await P.p.click('.sheet-root.open .sheet-foot .btn.primary');
-    await waitFor(async () => !!(await acct('pat')).wrapped_rec, 10000);
-    assert(!!(await acct('pat')).wrapped_rec && /^[A-Za-z0-9_-]{43}$/.test((await acct('pat')).rec_kdf_salt || ''), 'P6 Settings › Recovery key › Add: saved with its own salt');
+    await waitFor(() => P.p.locator('.acct-passkey-list li').count(), 8000);
+    assert(!(await P.p.locator('#acct-rec-add').count()) && !/Sign-in only/.test(await P.p.textContent('.acct-passkey-list li')), 'P5 Sign-in methods: no recovery key row, no "Sign-in only" label');
     // Remove the passkey (a fresh session: no password needed).
     await go(P.p, '#settings/account/signin');
     await waitFor(() => P.p.locator('.acct-passkey-list button:has-text("Remove")').count(), 8000);
@@ -255,7 +231,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     assert(await sheetTitle(T.p) === 'Add a passkey?', 'T1 after a password sign-in on a device with a platform authenticator: "Add a passkey?"');
     await dialogBtn(T.p, 'Add a passkey');
     await waitFor(async () => (await passkeysOf('pat')).length === 1, 10000);
-    assert((await passkeysOf('pat'))[0]?.wrapped_prf, 'T2 one tap: a passkey with a PRF wrap');
+    assert((await passkeysOf('pat')).length === 1, 'T2 one tap: a passkey');
     // Signed out and in again with the password on the same device: its passkey is here → no second offer.
     await T.p.evaluate(async () => (await import('./js/sync.js')).signOut({ remove: false }));
     await T.p.evaluate(() => localStorage.removeItem('dailyTracker:faceIdOffer'));

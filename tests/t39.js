@@ -95,23 +95,14 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.fill('[aria-label="Confirm password"]', PW);
   assert(await A.p.inputValue('[aria-label="Register key"]') === RKEY, 'S2 register key prefilled from the reminders config');
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
-  // Sign-up order (#138): passkey offer → optional recovery key → picker.
+  // Sign-up order (#138): passkey offer → picker.
   await waitFor(async () => (await sheetTitle(A.p)) === 'Add a passkey?', 15000);
   assert(await sheetTitle(A.p) === 'Add a passkey?' && /Uses /.test(await A.p.locator('.sheet-root.open .dialog-msg').last().textContent()), 'S6 a new account is offered a passkey first (with the per-device hint, #139)');
   await A.p.click('.sheet-root.open .dialog-actions button:has-text("Add a passkey")');
   await waitFor(async () => (A.p.__toasts || []).includes('Passkey added'), 10000);
-  assert((A.p.__toasts || []).includes('Passkey added'), 'S7 passkey added (PRF: unlocks data by itself)');
-  await waitFor(async () => (await sheetTitle(A.p)) === 'Recovery key', 8000);
-  assert(await sheetTitle(A.p) === 'Recovery key', 'S7b then the optional recovery key step');
-  await A.p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
-  await waitFor(async () => (await sheetTitle(A.p)) === 'Your recovery key', 8000);
-  const recText = (await A.p.locator('.recovery-key').textContent()).trim();
-  assert(/^([A-Z2-7]{4} ){12}[A-Z2-7]{4}$/.test(recText), 'S3 recovery key shown: 52 base32 characters in groups of 4');
-  assert(await A.p.locator('.sheet-root.open .sheet-foot .btn.primary').isDisabled(), 'S4 Continue needs the "I’ve saved it" checkbox');
-  await A.p.check('#rec-saved');
-  await A.p.click('.sheet-root.open .sheet-foot .btn.primary');
+  assert((A.p.__toasts || []).includes('Passkey added'), 'S7 passkey added');
   await waitFor(async () => (await sheetTitle(A.p)) === 'Sync this device’s data?', 10000);
-  assert(await A.p.evaluate(async () => (await (await import('./js/sync.js')).accountInfo()).recovery === true), 'S4b the recovery key is in the account');
+  assert(await sheetTitle(A.p) === 'Sync this device’s data?', 'S7b then the profile picker (no recovery key step since 3.0)');
   assert(await A.p.locator('.picker-row').count() === 1 && await A.p.locator('.picker-row input[value=sync]').isChecked(), 'S5 profile picker lists this device’s profile (preselected for a new account)');
   await A.p.click('.sheet-root.open .sheet-foot button:has-text("Done")');
   await A.p.waitForTimeout(300);
@@ -119,9 +110,8 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const stA = await syncSt(A.p);
   assert(stA.synced.includes('pm') && stA.username === 'family', 'S8 Mick syncs to the account');
   console.log('records on server:', await serverRecords());
-  // Since 2.9.0 a new account switches to readable rows on its first sync (docs/sync/plain-switch.md).
-  const plainNow = await waitFor(async () => (await db.prepare('SELECT plain_at FROM accounts WHERE username = ?1').bind('family').first())?.plain_at, 10000);
-  assert(plainNow, 'S9 the new account is switched to readable rows');
+  const plainNow = (await db.prepare('SELECT plain_at FROM accounts WHERE username = ?1').bind('family').first())?.plain_at;
+  assert(plainNow, 'S9 a new account is made with readable rows');
   await go(A.p, '#today');
   assert(await A.p.locator('.avatar-btn .device-badge').count() === 0, 'S10 synced profile: no device-only badge');
 
@@ -337,13 +327,13 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   let pA2 = await profiles(A.p);
   assert(pA2.map((x) => x.name).sort().join() === 'Guest', 'X2 "Remove from this device": only the device-only profile is left');
   assert(!(await syncSt(A.p)).accountId && await A.p.locator('.acct-panel button:has-text("Create account")').count() === 1, 'X3 signed out');
-  assert(await A.p.evaluate(async () => !(await (await import('./js/syncCrypto.js')).loadKeys())), 'X4 the keys are gone from this device');
+  assert(!(await syncSt(A.p))?.token, 'X4 the session is gone from this device');
   await A.p.click('.acct-panel button:text-is("Sign in")'); await A.p.waitForTimeout(300);
   assert(await A.p.locator('#signin-faceid').textContent() === 'Sign in with passkey' && await A.p.locator('.sheet-root.open .acct-passkey-hint').count() === 1, 'X4b the sign-in sheet starts with "Sign in with passkey" and its hint (#139)');
   await A.p.click('#signin-faceid');
   await waitFor(async () => (await profiles(A.p)).some((x) => x.id === 'pm'), 15000);
   await A.p.waitForTimeout(500);
-  assert((await profiles(A.p)).some((x) => x.id === 'pk') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'X5 passkey with PRF: signed in and unlocked without a password; profiles downloaded');
+  assert((await profiles(A.p)).some((x) => x.id === 'pk') && (await profData(A.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'X5 passkey: signed in without a password; profiles downloaded');
   assert(await sheetTitle(A.p) !== 'Sync this device’s data?' && !(await profiles(A.p)).some((x) => x.name === 'Guest'), 'X6 the empty device-only profile is dropped silently: nothing to decide');
   assert(!(await syncSt(A.p)).synced.includes(guest.id), 'X7 Guest was never synced');
 
@@ -363,7 +353,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await syncNow(A.p);
   assert(!(await profData(A.p, 'pm')).tasks.some((t) => t.id === 'signedout1'), 'K4 a signed-out device doesn’t sync');
 
-  // ===== Passkey without PRF (B's authenticator): password needed once =====
+  // ===== Passkey without PRF (B's authenticator): signs in by itself since 3.0 =====
   await B.p.click('.acct-panel button:text-is("Sign in")');
   await B.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
   await B.p.fill('.sheet-root.open [aria-label="Password"]', PW);
@@ -384,8 +374,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await B.p.waitForTimeout(300);
   if (await sheetTitle(B.p) === 'Add a passkey') { await B.p.fill('.sheet-root.open [aria-label="Password"]', PW); await B.p.click('.sheet-root.open .sheet-foot .btn.primary'); }
   await waitFor(async () => (B.p.__toasts || []).some((m) => /Passkey added/.test(m)), 15000);
-  if (!(B.p.__toasts || []).some((m) => /New devices will ask/.test(m))) console.log('toasts', B.p.__toasts);
-  assert((B.p.__toasts || []).some((m) => /New devices will ask for your password once/.test(m)), 'K7 a passkey without PRF is added (needs the password on new devices)');
+  assert((B.p.__toasts || []).some((m) => /Passkey added/.test(m)), 'K7 a passkey without PRF is added');
   await go(B.p, '#settings/account');
   await B.p.click('.acct-bottom button:has-text("Sign out")'); await B.p.waitForTimeout(300);
   await B.p.click('.dialog-actions button:has-text("Remove from this device")');
@@ -394,16 +383,9 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(!(await profiles(B.p)).some((x) => x.id === 'pm') && (await profiles(B.p)).length === 1, 'K8 "Remove": synced profiles removed (a fresh empty one is left)');
   await B.p.click('.acct-panel button:text-is("Sign in")'); await B.p.waitForTimeout(300);
   await B.p.click('#signin-faceid');
-  await waitFor(async () => (await sheetTitle(B.p)) === 'Unlock your data', 15000);
-  assert(await sheetTitle(B.p) === 'Unlock your data', 'K9 passkey without PRF: asks for the password once');
-  await B.p.fill('.sheet-root.open [aria-label="Password"]', 'not it at all');
-  await B.p.click('.sheet-root.open .sheet-foot .btn.primary');
-  await waitFor(async () => (await B.p.locator('.sheet-root.open .form-error').textContent()) !== '', 10000);
-  assert(await B.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong password', 'K10 wrong password: refused');
-  await B.p.fill('.sheet-root.open [aria-label="Password"]', PW);
-  await B.p.click('.sheet-root.open .sheet-foot .btn.primary');
   await waitFor(async () => (await profiles(B.p)).some((x) => x.id === 'pm'), 15000);
-  assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K11 unlocked: the account’s profiles are downloaded');
+  assert(await sheetTitle(B.p) !== 'Unlock your data', 'K9 passkey without PRF: no password asked');
+  assert((await profData(B.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'K11 signed in: the account’s profiles are downloaded');
   await B.p.waitForTimeout(400);
   if (await sheetTitle(B.p) === 'Sync this device’s data?') { await B.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await B.p.waitForTimeout(300); }
 
@@ -428,7 +410,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await C.p.fill('.sheet-root.open [aria-label="Password"]', NEWPW);
   await C.p.click('.sheet-root.open .sheet-foot button:has-text("Sign in")');
   await waitFor(async () => (await profiles(C.p)).some((x) => x.id === 'pm'), 15000);
-  assert((await profData(C.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'C2 the new password signs in and unlocks the same data');
+  assert((await profData(C.p, 'pm')).tasks.some((t) => t.id === 'imp1'), 'C2 the new password signs in to the same data');
   await C.p.waitForTimeout(300);
   if (await sheetTitle(C.p) === 'Sync this device’s data?') { await C.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await C.p.waitForTimeout(300); }
   // Devices list + sign out another device (C signs B out) → B treats the 401 as signed out.
@@ -452,39 +434,31 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await syncNow(B.p); await syncNow(A.p);
   assert((await profData(A.p, 'pm')).tasks.some((t) => t.id === 'afterkick'), 'Z2 signing in again to the same account carries on: the edit made meanwhile syncs');
 
-  // ===== Recovery key (D): new password, every other device signed out =====
+  // ===== Forgot password (D): no recovery keys since 3.0; the sheet explains the ways back in =====
   const D = await openApp(browser, { profiles: [['pd', 'Laptop', data()]] });
   await go(D.p, '#settings/all');
   await D.p.click('.acct-panel button:text-is("Sign in")'); await D.p.waitForTimeout(300);
   await D.p.click('#signin-forgot'); await D.p.waitForTimeout(300);
-  await D.p.click('.sheet-root.open .dialog-actions button:has-text("Use recovery key")'); await D.p.waitForTimeout(300);
-  await D.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
-  await D.p.fill('.sheet-root.open [aria-label="Recovery key"]', recText.toLowerCase().replace(/ /g, '-'));
-  await D.p.fill('.sheet-root.open [aria-label="New password"]', 'recovered password 3');
-  await D.p.fill('.sheet-root.open [aria-label="Confirm new password"]', 'recovered password 3');
-  await D.p.click('.sheet-root.open .sheet-foot .btn.primary');
+  const forgot = await D.p.locator('.sheet-root.open .dialog-msg').last().textContent();
+  assert(/owner of your household/.test(forgot) && /passkey/.test(forgot) && !(await D.p.locator('.sheet-root.open button:has-text("Use recovery key")').count()), 'V1 Forgot password: an owner or a passkey, no recovery key');
+  await D.p.click('.sheet-root.open .dialog-actions button:has-text("OK")'); await D.p.waitForTimeout(300);
+  await D.p.evaluate(async (pw) => (await import('./js/sync.js')).signIn({ username: 'family', password: pw }), NEWPW);
   await waitFor(async () => (await profiles(D.p)).some((x) => x.id === 'pm'), 15000);
-  assert((await profData(D.p, 'pm')).tasks.some((t) => t.id === 'afterkick'), 'V1 recovery key: new password set, data unlocked and downloaded');
-  await syncNow(C.p);
-  assert(!(await syncSt(C.p)).token && (await syncSt(C.p)).expired, 'V2 other devices are signed out by a recovery');
+  assert((await profData(D.p, 'pm')).tasks.some((t) => t.id === 'afterkick'), 'V2 D signs in with the password and downloads');
   await D.p.waitForTimeout(300);
   if (await sheetTitle(D.p) === 'Sync this device’s data?') { await D.p.click('.sheet-root.open .sheet-foot button:has-text("Not now")'); await D.p.waitForTimeout(300); }
 
   // ===== A record from a newer app version pauses sync (nothing applied) =====
   const pushed = await D.p.evaluate(async ([today]) => {
     const C = await import('./js/syncCrypto.js');
-    const keys = await C.loadKeys();
     const st = JSON.parse(localStorage.getItem('dailyTracker:sync'));
     const k = 'pm/task/fromfuture';
-    // A switched account (2.9.0, docs/sync/plain-switch.md) takes readable rows.
-    const plain = (await (await fetch(st.serverUrl + '/api/sync/pull?since=0&limit=1&epochs=1&plain=1', { headers: { Authorization: 'Bearer ' + st.token } })).json()).plain === true;
-    const ek = plain ? { encKey: C.PLAIN, macKey: C.PLAIN } : keys;
-    const rid = await C.ridOf(ek.macKey, k);
+    const rid = await C.ridOf(C.PLAIN, k);
     const t = Date.now() + 5;
     const dev = 'ZZZZZZZZZZZZZZZZZZZZZZ';
-    const blob = await C.encryptRecord(ek.encKey, rid, { k, v: { id: 'fromfuture', title: 'Future', date: today, newField: 1 }, t, dev, sv: 99 });
-    const r = await fetch(st.serverUrl + '/api/sync/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.token }, body: JSON.stringify({ ...(plain ? { plain: true } : {}), records: [{ rid, t, dev, blob }] }) });
-    return r.status === 200 ? 200 : r.status + ' ' + (await r.text()) + ' plain=' + plain;
+    const blob = await C.encryptRecord(C.PLAIN, rid, { k, v: { id: 'fromfuture', title: 'Future', date: today, newField: 1 }, t, dev, sv: 99 });
+    const r = await fetch(st.serverUrl + '/api/sync/push', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Api': '3', Authorization: 'Bearer ' + st.token }, body: JSON.stringify({ records: [{ rid, t, dev, blob }] }) });
+    return r.status === 200 ? 200 : r.status + ' ' + (await r.text());
   }, [TODAY]);
   assert(pushed === 200, 'Y0 (a newer app version pushed a record): ' + pushed);
   await syncNow(D.p);

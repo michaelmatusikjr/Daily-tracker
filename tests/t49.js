@@ -81,7 +81,7 @@ async function makeInvite(p, name) {
   const link = (await p.locator('.sheet-root.open .invite-link').textContent()).trim();
   return { code, link };
 }
-/** Answer the sheets the account flow opens after the recovery key (profile picker, passkey offer) until none is left. */
+/** Answer the sheets the account flow opens after Create account (profile picker, passkey offer) until none is left. */
 async function settle(p, { until = null } = {}) {
   let quiet = 0;
   for (let i = 0; i < 60 && quiet < 4; i++) {
@@ -95,7 +95,7 @@ async function settle(p, { until = null } = {}) {
 }
 const closeSheet = async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(400); };
 
-/** The friend's create-account sheet and recovery key. */
+/** The friend's create-account sheet. */
 async function createFriendAccount(p, user) {
   await p.click('#setup-create');
   await waitFor(async () => (await sheetTitle(p)) === 'Create account');
@@ -103,14 +103,10 @@ async function createFriendAccount(p, user) {
   await p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await p.fill('.sheet-root.open [aria-label="Confirm password"]', PW);
   await p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
-  // Sign-up (#138): passkey offer (where passkeys work), then the optional recovery key: save one.
-  await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(p)), 15000);
-  if ((await sheetTitle(p)) === 'Add a passkey?') { passkeyOffers++; await p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(p)) === 'Recovery key', 8000); }
-  await p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
-  await waitFor(async () => (await sheetTitle(p)) === 'Your recovery key', 15000);
-  await p.check('#rec-saved');
-  await p.click('.sheet-root.open .sheet-foot .btn.primary');
-  // A new account is offered a passkey in every flow (also on a fresh install, #5): before the recovery key (#138).
+  // Sign-up (#138): passkey offer (where passkeys work), then the picker (no recovery key since 3.0).
+  await waitFor(async () => ['Add a passkey?', 'Sync this device’s data?'].includes(await sheetTitle(p)) || (await wizTitle(p)) === 'Get reminders', 15000);
+  if ((await sheetTitle(p)) === 'Add a passkey?') { passkeyOffers++; await p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); }
+  // A new account is offered a passkey in every flow (also on a fresh install, #5): before the picker (#138).
   await waitFor(async () => (await sheetTitle(p)) === 'Sync this device’s data?' || (await wizTitle(p)) === 'Get reminders', 15000);
 }
 let passkeyOffers = 0;
@@ -449,13 +445,9 @@ let passkeyOffers = 0;
   await S2.p.fill('.sheet-root.open [aria-label="Password"]', PW);
   await S2.p.fill('.sheet-root.open [aria-label="Confirm password"]', PW);
   await S2.p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
-  // Sign-up (#138): passkey offer (where passkeys work), then the optional recovery key: save one.
-  await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(S2.p)), 15000);
-  if ((await sheetTitle(S2.p)) === 'Add a passkey?') { await S2.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(S2.p)) === 'Recovery key', 8000); }
-  await S2.p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
-  await waitFor(async () => (await sheetTitle(S2.p)) === 'Your recovery key', 15000);
-  await S2.p.check('#rec-saved');
-  await S2.p.click('.sheet-root.open .sheet-foot .btn.primary');
+  // Sign-up (#138): passkey offer (where passkeys work), then the picker (no recovery key since 3.0).
+  await waitFor(async () => ['Add a passkey?', 'Sync this device’s data?'].includes(await sheetTitle(S2.p)) || (await wizTitle(S2.p)) === 'Get reminders', 15000);
+  if ((await sheetTitle(S2.p)) === 'Add a passkey?') { await S2.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); }
   await settle(S2.p);
   assert(!!(await syncSt(S2.p)).accountId, 'E4 the register-key account was created');
   await S2.p.goto(APP + '?again=1#invite=' + kim.code); await S2.p.waitForTimeout(800);
@@ -491,14 +483,10 @@ let passkeyOffers = 0;
     await a.p.fill('.sheet-root.open [aria-label="Password"]', PW);
     await a.p.fill('.sheet-root.open [aria-label="Confirm password"]', PW);
     await a.p.click('.sheet-root.open .sheet-foot button:has-text("Create account")');
-    // Sign-up (#138): passkey offer (where passkeys work), then the optional recovery key: save one.
-    await waitFor(async () => ['Recovery key', 'Add a passkey?'].includes(await sheetTitle(a.p)), 15000);
+    // Sign-up (#138): passkey offer (where passkeys work), then the picker (no recovery key since 3.0).
+    await waitFor(async () => ['Add a passkey?', 'Sync this device’s data?'].includes(await sheetTitle(a.p)) || (await wizTitle(a.p)) === 'Get reminders', 15000);
     const offeredFirst = (await sheetTitle(a.p)) === 'Add a passkey?';
-    if (offeredFirst) { await a.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); await waitFor(async () => (await sheetTitle(a.p)) === 'Recovery key', 8000); }
-    await a.p.click('.sheet-root.open .dialog-actions button:has-text("Save a recovery key")');
-    await waitFor(async () => (await sheetTitle(a.p)) === 'Your recovery key', 15000);
-    await a.p.check('#rec-saved');
-    await a.p.click('.sheet-root.open .sheet-foot .btn.primary');
+    if (offeredFirst) { await a.p.click('.sheet-root.open .dialog-actions button:has-text("Cancel")'); }
     const seen = [];
     for (let i = 0, quiet = 0; i < 80 && quiet < 4; i++) {
       const t = await sheetTitle(a.p);
@@ -509,7 +497,7 @@ let passkeyOffers = 0;
       await sleep(250);
     }
     assert(await wizTitle(a.p) === 'Get reminders', 'F3 dismissing the profile picker still moves the wizard to notifications (' + seen.join(' > ') + ')');
-    assert(offeredFirst && !seen.includes('Add a passkey?'), 'F4 the passkey is offered first, before the recovery key and the picker (#138): ' + seen.join(' > '));
+    assert(offeredFirst && !seen.includes('Add a passkey?'), 'F4 the passkey is offered first, before the picker (#138): ' + seen.join(' > '));
     await a.ctx.close();
   }
   {
@@ -588,7 +576,7 @@ let passkeyOffers = 0;
   }
 
   // ===== The server's own checks, once more through the API =====
-  const raw = async (m, path, o = {}) => { const r = await fetch(API + path, { method: m, headers: { Origin: 'http://localhost:8080', 'Content-Type': 'application/json', ...(o.key ? { 'X-Register-Key': o.key } : {}) }, body: o.body ? JSON.stringify(o.body) : undefined }); return { status: r.status, body: await r.json() }; };
+  const raw = async (m, path, o = {}) => { const r = await fetch(API + path, { method: m, headers: { Origin: 'http://localhost:8080', 'Content-Type': 'application/json', 'X-App-Api': '3', ...(o.key ? { 'X-Register-Key': o.key } : {}) }, body: o.body ? JSON.stringify(o.body) : undefined }); return { status: r.status, body: await r.json() }; };
   assert((await raw('GET', '/api/invites')).status === 403 && (await raw('GET', '/api/invites', { key: 'wrong-wrong-1' })).status === 403, 'S1 the owner calls need the register key');
   const l = await raw('GET', '/api/invites', { key: RKEY });
   assert(l.status === 200 && l.body.invites.length >= 4 && !JSON.stringify(l.body).match(/[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/), 'S2 the list never contains a code');

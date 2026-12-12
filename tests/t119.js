@@ -59,7 +59,7 @@ const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').repla
   // ===== Setup: owner O, members M and P =====
   const O = await openApp(browser, 'po', 'Olive'), M = await openApp(browser, 'pm', 'Max'), P = await openApp(browser, 'pp', 'Pat');
   for (const [X, u, pid] of [[O, 'nlowner', 'po'], [M, 'nlmember', 'pm'], [P, 'nlpartner', 'pp']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const mid = (await lsJSON(M.p, 'dailyTracker:sync')).accountId, pid_ = (await lsJSON(P.p, 'dailyTracker:sync')).accountId;
   await H(O.p, `return H.createHousehold({ name: 'Notices' });`);
@@ -86,7 +86,7 @@ const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').repla
 
   // ===== Signing in again with a password keeps the tie =====
   const before = (await lsJSON(M.p, 'dailyTracker:sync')).token;
-  const re = await H(M.p, `return S.unlock({ password: '${PW}' });`);
+  const re = await H(M.p, `return S.signIn({ username: S.syncState().username, password: '${PW}' });`);
   assert(!re?.err, 'L2 sign in again with the password: ' + JSON.stringify(re));
   const after = (await lsJSON(M.p, 'dailyTracker:sync')).token;
   assert(after && after !== before, 'L3 a new session');

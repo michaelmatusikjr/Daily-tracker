@@ -84,7 +84,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const M = await openApp(browser, { profiles: [['pm', 'Max', data()]] });
   const N = await openApp(browser, { profiles: [['pn', 'Nina', data()]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmax', 'pm'], [N, 'hhnina', 'pn']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, nid = (await syncSt(N.p)).accountId;
   await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);

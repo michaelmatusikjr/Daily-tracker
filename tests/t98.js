@@ -70,7 +70,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'owner task')] })]] });
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'homework')] })]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const syncAll = async (...ps) => { for (let i = 0; i < 2; i++) for (const p of ps) await syncNow(p); };
   await H(O.p, `return H.ready();`);
@@ -157,7 +157,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
 
   // ===== G: an impostor with the same display name: the confirm row shows their own @handle =====
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
-  await H(P.p, `await S.createAccount({ username: 'hhimpostor', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pp']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow(); return S.setDisplayName('Max M');`);
+  await H(P.p, `await S.createAccount({ username: 'hhimpostor', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pp']); await S.syncNow(); await S.syncNow(); return S.setDisplayName('Max M');`);
   const inv2 = await H(O.p, `return H.makeInvite({ name: 'Pat', role: 'member' });`);
   await H(P.p, `return H.acceptInvite(a);`, inv2.link);
   await syncAll(O.p, P.p);

@@ -138,7 +138,7 @@ let MID = null;
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Late task', { time: '00:01' }), task('m2', 'Evening task', { time: '23:59' }), task('m3', 'Sweep'), task('m5', 'Water plants')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId; MID = mid;
   await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);
@@ -298,9 +298,9 @@ let MID = null;
   assert(/hhowner watches you and \d+ of your items?\b/.test(W_line(wo.watchers[0])), 'H3 wording (2.4.0: household items followed per person count too): ' + W_line(wo.watchers[0]));
   assert((await H(P.p, `return (await W.whoWatches()).watchers.length;`)) === 0, 'H4 nobody watches P');
 
-  // ===== The tap target inside the ciphertext: only a relative #open/ hash is ever used =====
+  // ===== The tap target inside the notice: only a relative #open/ hash is ever used =====
   const forged = async (url) => {
-    const enc = await H(O.p, `const rec = await C.loadKeyring('${mid}'); return await W.seal(rec.epochs[0].notifyKey, 'forge1', { title: 'T', body: 'B', url: a });`, url);
+    const enc = await H(O.p, `return await W.seal(null, 'forge1', { title: 'T', body: 'B', url: a });`, url);
     return swPush(O.p, { hh: { kr: mid, e: 0, id: 'forge1', enc }, url: './#today' });
   };
   sh = await forged('https://evil.example/x');

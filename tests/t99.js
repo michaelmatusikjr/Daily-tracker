@@ -26,7 +26,6 @@ const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'lig
 async function openApp(browser, { profiles = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1 });
   await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
-  await ctx.route('**/api/sync/convert*', (r) => r.abort()); // encrypted rows and epochs: hold back the 2.9.0 switch (t120)
   await ctx.addInitScript(([profs, api, rkey]) => {
     if (localStorage.getItem('dailyTracker:pushConfig')) return;
     if (profs) {
@@ -82,7 +81,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   const M = await openApp(browser, { profiles: [['pm', 'Max', data()]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId;
   await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);
@@ -374,21 +373,19 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(a1b?.author === oid && (await H(P.p, `return F.model().items.has(a);`, made[0])) === true, 'M2b stable after more syncs, and members still see the adopted item');
 
   // ===== Schema: family records carry sv 19; a newer one pauses =====
-  const sv = await H(O.p, `const h = H.status(); const st = S.hhInternals.readState(); const keyring = await C.loadKeyring('hk:' + st.hh.id); const ek = keyring.epochs[Object.keys(keyring.epochs)[0]];
-    const r = await S.hhInternals.authed('GET', '/api/sync/pull?space=' + st.hh.spaces.items + '&since=0&epochs=1');
-    const out = []; for (const row of r.records) { const rec = await C.decryptRecord(ek.encKey, row.rid, row.blob); if (rec && /^item\\//.test(rec.k)) out.push(rec.sv); }
+  const sv = await H(O.p, `const h = H.status(); const st = S.hhInternals.readState();
+    const r = await S.hhInternals.authed('GET', '/api/sync/pull?space=' + st.hh.spaces.items + '&since=0');
+    const out = []; for (const row of r.records) { const rec = await C.decryptRecord(C.PLAIN, row.rid, row.blob); if (rec && /^item\\//.test(rec.k)) out.push(rec.sv); }
     return { sv: out, schema: T.SCHEMA_VERSION };`);
   assert(sv.schema === 27 && sv.sv.length >= 3 && sv.sv.every((x) => x === 27), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
   assert(!(await syncSt(M.p)).skipped && (await syncSt(M.p)).paused === null || !(await syncSt(M.p)).paused, 'J2 the own sync of M is not paused or skipping with family records in its account');
   // A record from a newer schema in M's account (fam/): M's own sync pauses.
   const pausedBefore = (await syncSt(M.p)).paused;
-  await H(O.p, `const st = S.hhInternals.readState(); const kr = await C.loadKeyring('${mid}'); const ek = kr.epochs[0] || null; return !!ek;`);
   const plant = await H(O.p, `
-    const kr = await C.loadKeyring('${mid}'); const ek = kr.epochs[0];
     const k = 'fam/${hh.id}/item/future1', t = Date.now() + 5, dev = 'futuredevfuturedevfutu';
-    const rid = await C.ridOf(ek.macKey, k);
-    const blob = await C.encryptRecord(ek.encKey, rid, { k, v: { kind: 'task', mode: 'only', id: 'future1', title: 'x' }, t, dev, sv: T.SCHEMA_VERSION + 1 });
-    return S.hhInternals.authed('POST', '/api/sync/push?space=${mid}', { epoch: 0, records: [{ rid, t, dev, blob }] }).then(() => 'ok');`);
+    const rid = await C.ridOf(C.PLAIN, k);
+    const blob = await C.encryptRecord(C.PLAIN, rid, { k, v: { kind: 'task', mode: 'only', id: 'future1', title: 'x' }, t, dev, sv: T.SCHEMA_VERSION + 1 });
+    return S.hhInternals.authed('POST', '/api/sync/push?space=${mid}', { records: [{ rid, t, dev, blob }] }).then(() => 'ok');`);
   assert(plant === 'ok', 'J3 planted a newer-schema family record in M\'s account');
   await syncNow(M.p);
   const paused = (await syncSt(M.p)).paused;

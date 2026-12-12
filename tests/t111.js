@@ -93,7 +93,7 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Max personal')] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId;
   await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);

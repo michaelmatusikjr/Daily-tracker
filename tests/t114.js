@@ -111,7 +111,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data()]] });
   const Q = await openApp(browser, { profiles: [['pq', 'Quinn', data()]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmax', 'pm'], [P, 'hhpat', 'pp'], [Q, 'hhquinn', 'pq']]) {
-    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.ensureKeyPair(); await S.syncNow();`);
+    await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
   }
   const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId, pid_ = (await syncSt(P.p)).accountId, qid = (await syncSt(Q.p)).accountId;
   await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);

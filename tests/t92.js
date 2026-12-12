@@ -92,10 +92,10 @@ const checkApprovals = (p) => p.evaluate(async () => (await import('./js/deviceL
   // ===== B: the sub-pages =====
   await O.p.click('#acct-signin-row'); await O.p.waitForTimeout(500);
   assert((await O.p.evaluate(() => location.hash)) === '#settings/account/signin' && /Ways to sign in/.test(await O.p.textContent('.page-title')), 'B1 the row opens Ways to sign in');
-  await waitFor(() => O.p.locator('#acct-faceid-add, .acct-methods [data-method="recovery"]').count(), 8000);
+  await waitFor(() => O.p.locator('#acct-faceid-add, .acct-methods [data-method="passkeys"]').count(), 8000);
   assert(await O.p.locator('#acct-username').textContent() === 'family' && await O.p.locator('#acct-username-btn').count() === 1 && await O.p.locator('#acct-pw-btn').textContent() === 'Change password', 'B2 username and password with their Change buttons');
   const methods = await O.p.$$eval('.acct-methods li[data-method]', (e) => e.map((x) => x.dataset.method));
-  assert(!methods.includes('password') && methods.includes('passkeys') && methods.includes('recovery') && methods.includes('approve'), 'B3 no duplicate Password row; passkeys, recovery key and device approval are listed: ' + methods.join());
+  assert(!methods.includes('password') && methods.includes('passkeys') && !methods.includes('recovery') && !methods.includes('approve'), 'B3 no duplicate Password row; passkeys listed (no recovery key or device approval since 3.0): ' + methods.join());
   assert(await O.p.locator('.acct-devices').count() === 0, 'B4 no devices list on this sub-page');
   assert(/Back to Account/.test(await O.p.getAttribute('.head-back', 'aria-label')), 'B5 the back link says Back to Account');
   await O.p.click('.head-back'); await O.p.waitForTimeout(500);

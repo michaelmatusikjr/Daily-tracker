@@ -2,7 +2,8 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // Households, stage-2 blockers (SYNC.md > Stage 1 as built #22). Real Worker in Miniflare.
 // Covers: re-asserting rows another writer put on keys owners may not write (settings, meta tombstone): this device's own
 // value is pushed again with a higher t and wins; nothing is pushed or invented when it has no local value; acct/* is never
-// re-asserted; householdReady() (private keys + full pull + no legacy register key); the compaction tombstone helper.
+// re-asserted; householdReady() (a full pull + no legacy register key). Records are readable (3.0): shared keys under
+// C.PLAIN, acct/* under C.PLAIN_PRIV.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -25,7 +26,6 @@ const unb = (s) => Buffer.from(s, 'base64url');
 async function openApp(browser, { profiles = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1 });
   await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
-  await ctx.route('**/api/sync/convert*', (r) => r.abort()); // encrypted rows and epochs: hold back the 2.9.0 switch (t120)
   await ctx.addInitScript(([profs, api, rkey]) => {
     if (localStorage.getItem('dailyTracker:pushConfig')) return;
     if (profs) {
@@ -69,13 +69,15 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const aid = (await syncSt(A.p)).accountId;
   const sv = await A.p.evaluate(async () => (await import('./js/store.js')).SCHEMA_VERSION);
   const OWN = 'accountOWNERxxxxxxxxxx', odev = b64u(crypto.randomBytes(16));
+  const keyOf_ = (k) => (k.startsWith('acct/') ? 'C.PLAIN_PRIV' : 'C.PLAIN');
   const rowOf = async (k) => {
-    const rid = await S(A.p, `const k = await C.loadKeys(); return C.ridOf(k.macKey, a);`, k);
+    const rid = await S(A.p, `return C.ridOf(${keyOf_(k)}, a);`, k);
     return db.prepare('SELECT rid, t, dev, blob, writer FROM records WHERE account_id = ?1 AND rid = ?2').bind(aid, rid).first();
   };
-  const decRow = (row) => S(A.p, `const k = await C.loadKeys(); return C.decryptRecord(k.encKey, a.rid, a.blob);`, { rid: row.rid, blob: row.blob });
+  const decRow = (row) => S(A.p, `return C.decryptRecord(C.PLAIN, a.rid, a.blob);`, { rid: row.rid, blob: row.blob });
+  const enc = (k, v, t, dev) => S(A.p, `const K = ${keyOf_(k)}; const rid = await C.ridOf(K, a.k); return { rid, blob: await C.encryptRecord(K, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k, v, t, dev, sv });
   const inject = async (k, v, t) => {
-    const e = await S(A.p, `const k = await C.loadKeys(); const rid = await C.ridOf(k.macKey, a.k); return { rid, blob: await C.encryptRecord(k.encKey, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k, v, t, dev: odev, sv });
+    const e = await enc(k, v, t, odev);
     const { seq } = await db.prepare('SELECT seq FROM accounts WHERE id = ?1').bind(aid).first();
     await db.prepare('INSERT OR REPLACE INTO records (account_id, rid, seq, t, dev, blob, epoch, writer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)').bind(aid, e.rid, seq + 1, t, odev, e.blob, OWN).run();
     await db.prepare('UPDATE accounts SET seq = seq + 1 WHERE id = ?1').bind(aid).run();
@@ -126,27 +128,13 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await setSt({ legacyRk: [1, 'dev', 0] });
   rd = await ready();
   assert(rd.ok === false && rd.reason === 'LEGACY_REGISTER_KEY', 'not ready while legacyRk is set');
-  const chk = await S(A.p, `return (await C.loadKeys()).check;`);
   await setSt({ legacyRk: null, privPulled: null });
   rd = await ready();
   assert(rd.ok === false && rd.reason === 'NOT_PULLED', 'not ready while a full pull is still due');
-  await setSt({ privPulled: chk });
-  await A.p.evaluate(async () => { const C = await import('./js/syncCrypto.js'); const k = await C.loadKeys(); delete k.pEnc; delete k.pMac; await C.saveKeys(k); });
-  let pullsSeen = 0;
-  await A.ctx.route(API + '/api/sync/pull*', (r) => (pullsSeen++ ? r.abort() : r.continue()));
-  await A.p.reload(); await A.p.waitForTimeout(600);
-  rd = await ready();
-  // (the unlock may already have derived them again: then the full pull it schedules is still due)
-  assert(rd.ok === false && (rd.reason === 'NO_PRIVATE_KEYS' || rd.reason === 'NOT_PULLED'), 'not ready without the private keys / before the full pull with them: ' + JSON.stringify(rd));
-  assert(await waitFor(async () => (await A.p.evaluate(async () => !!(await (await import('./js/syncCrypto.js')).loadKeys())?.pEnc))), 'the private keys are derived at the next unlock');
-  // derivation (any path) sets full and leaves privPulled null, before anything is set by hand
-  const st1 = await syncSt(A.p);
-  assert(st1.full === true && !st1.privPulled, 'key derivation sets full and clears privPulled');
-  rd = await ready();
-  assert(rd.ok === false && rd.reason === 'NOT_PULLED', 'private keys derived but the full pull with them not done yet: not ready ' + JSON.stringify(rd));
-  await A.ctx.unroute(API + '/api/sync/pull*');
+  await setSt({ full: true });
   await waitFor(async () => { await syncNow(A.p); return (await ready()).ok; });
-  assert((await ready()).ok === true, 'ready again after the full pull with the private keys');
+  assert((await ready()).ok === true, 'ready again after the full pull');
+  const chk = 'plain';
 
   // H1 race: an incremental cycle that started before the keys were derived finishes with full:false; that is not a full pull under them
   await setSt({ privPulled: null, full: false });
@@ -155,7 +143,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   assert(await syncNow(A.p) && (await ready()).ok === false, 'an incremental pull does not set privPulled');
   await setSt({ full: true });
   await waitFor(async () => { await syncNow(A.p); return (await ready()).ok; });
-  assert((await ready()).ok === true && (await syncSt(A.p)).privPulled === chk, 'a complete full pull under the private keys sets privPulled = the keys\' check');
+  assert((await ready()).ok === true && (await syncSt(A.p)).privPulled === chk, 'a complete full pull sets privPulled');
 
   // ===== 4b. Re-assert only when the row is newer than the device's own entry =====
   const sh = () => A.p.evaluate(async () => (await (await import('./js/syncCrypto.js')).idb('shadow', 'readonly', (x) => x.get('pa'))));
@@ -169,7 +157,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   // A row from the account's own other device (writer null) is never re-asserted: it is applied.
   {
     const t = Date.now() + 7000;
-    const e = await S(A.p, `const k = await C.loadKeys(); const rid = await C.ridOf(k.macKey, a.k); return { rid, blob: await C.encryptRecord(k.encKey, rid, { k: a.k, v: a.v, t: a.t, dev: a.dev, sv: a.sv }) };`, { k: 'pa/set/weekStart', v: 0, t, dev: odev, sv });
+    const e = await enc('pa/set/weekStart', 0, t, odev);
     const { seq } = await db.prepare('SELECT seq FROM accounts WHERE id = ?1').bind(aid).first();
     await db.prepare('INSERT OR REPLACE INTO records (account_id, rid, seq, t, dev, blob, epoch, writer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, NULL)').bind(aid, e.rid, seq + 1, t, odev, e.blob).run();
     await db.prepare('UPDATE accounts SET seq = seq + 1 WHERE id = ?1').bind(aid).run();
@@ -195,20 +183,6 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
     const ry = await rowOf('pa/sleep/' + Y);
     assert(ry.writer === null && ry.t === tY + 1 && (await decRow(ry)).v === null, 'the shadow tombstone is re-asserted: the server ends deleted');
   }
-
-  // ===== 5. Compaction helper: the legacy register key becomes a tombstone =====
-  const c = await S(A.p, `
-    const keys = await C.loadKeys();
-    const es = C.newEpochSecret(); const ek = await C.epochKeys(es);
-    const oldRid = await C.ridOf(keys.macKey, 'acct/registerKey');
-    const out = await S.compactionRegisterKeyTombstone(keys, ek, { rid: oldRid, t: 5000, k: 'acct/registerKey' }, 'devX', 100);
-    const other = await S.compactionRegisterKeyTombstone(keys, ek, { rid: oldRid, t: 5000, k: 'pa/task/t1' }, 'devX', 100);
-    const dec = out && await C.decryptRecord(ek.encKey, out.rid, out.blob);
-    return { oldRid, out: out && { rid: out.rid, t: out.t, dev: out.dev, replaces: out.replaces, blobLen: out.blob.length }, newRid: await C.ridOf(ek.macKey, 'acct/registerKey'), dec, other };
-  `);
-  assert(c.out && c.out.replaces === c.oldRid && c.out.rid === c.newRid && c.out.rid !== c.oldRid, 'compaction: a push record under the current epoch with replaces = the old rid');
-  assert(c.dec && c.dec.k === 'acct/registerKey' && c.dec.v === null && c.dec.t === 5001 && c.out.t === 5001, 'it is a tombstone (no value re-encrypted), t = max(now, old t + 1)');
-  assert(c.other === null, 'other keys are left to the ordinary compaction');
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();
