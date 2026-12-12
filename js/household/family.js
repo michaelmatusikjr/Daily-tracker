@@ -64,7 +64,7 @@ function famNormItem(v, id, sv, items) {
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
   if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > 9999 || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
-  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}) } };
+  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}), ...(typeof v.cov === 'string' && ID_RE.test(v.cov) ? { cov: v.cov } : {}) } };
 }
 export function famNorm(k, v, sv) {
   let m;
@@ -163,7 +163,7 @@ export async function rebuildFam() {
         const [, id, date, aid] = m;
         if (aid ? !(author === aid || owners.has(author)) || !members.has(aid) : !members.has(author)) continue;
         const e = doneOf(id, date);
-        if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null };
+        if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null, cov: typeof v.cov === 'string' ? v.cov : null };
         sig.push(`d${k}${t}${author}`);
       } else if (sp.kind === 'done' && isAskKey(k)) {
         askRows.push({ k, v, t, author });

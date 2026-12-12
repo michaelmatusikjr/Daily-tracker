@@ -48,7 +48,7 @@ css/styles.css css/calendar.css: t1 t3 t51 t62 nullcheck
 js/householdUi.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111 t115
 
 # Family items (#149 stage 3)
-js/family.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115
+js/family.js js/turns.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/familyDetails.js js/familyRemind.js: t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115
 js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62 t118
 
 # Household Watch, notifications, Nudge (#149 stage 4b)

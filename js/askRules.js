@@ -71,10 +71,10 @@ export function expOf(task, today, end = null) {
   const w = addDays(today, WAIT_DAYS);
   return end && end < w ? (end > today ? end : today) : w;
 }
-export function receivedTask(task, id, start, forWho, end = null) {
+export function receivedTask(task, id, start, forWho, end = null, handedOff = false) {
   const once = !task.recur || task.recur.type === 'none';
-  const { attachments: _a, archived: _ar, archivedOn: _ao, doneDates: _d, missedDates: _m, doneAt: _da, completedAt: _c, done: _dn, doneOn: _do, earlyOf: _e, lateOf: _l, clearedBefore: _cb, order: _o, category: _cat, forWho: _fw, ...rest } = task;
-  return { ...rest, id, done: false, doneDates: {}, exceptions: (task.exceptions || []).filter((k) => k >= start), category: null, ...(forWho ? { forWho } : {}), ...(once ? {} : task.date < start ? { clearedBefore: start } : {}), ...(end && !once && !(rest.endsOn && rest.endsOn < end) ? { endsOn: end } : {}) };
+  const { attachments: _a, archived: _ar, archivedOn: _ao, doneDates: _d, missedDates: _m, doneAt: _da, completedAt: _c, done: _dn, doneOn: _do, earlyOf: _e, lateOf: _l, clearedBefore: _cb, order: _o, category: _cat, forWho: _fw, handedOff: _ho, ...rest } = task;
+  return { ...rest, id, done: false, doneDates: {}, exceptions: (task.exceptions || []).filter((k) => k >= start), category: null, ...(forWho ? { forWho, ...(handedOff ? { handedOff: true } : {}) } : {}), ...(once ? {} : task.date < start ? { clearedBefore: start } : {}), ...(end && !once && !(rest.endsOn && rest.endsOn < end) ? { endsOn: end } : {}) };
 }
 /** The giver's days in a cover. */
 export function coverDays(task, start, end) {
@@ -89,14 +89,14 @@ export const didKey = (w, task, day) => `did/${w}/${task}/${day}`;
 export const DID_KEEP_DAYS = 400;
 export function normDid(v) {
   if (!isObj(v) || !ID_RE.test(v.for) || !Number.isFinite(v.at) || v.at <= 0) return null;
-  return { for: v.for, at: Math.round(v.at), title: typeof v.title === 'string' ? v.title.slice(0, 160) : '' };
+  return { for: v.for, at: Math.round(v.at), title: typeof v.title === 'string' ? v.title.slice(0, 160) : '', ...(v.ho === true ? { ho: true } : {}) };
 }
 /** Check-offs done for someone else: [{ by, task, day, for, at, title }], only the writer's own rows. */
 export function buildDid(rows, members) {
   const out = [];
   for (const { k, v, author } of rows) {
     const m = v && DID_RE.exec(k);
-    if (m && author === m[1] && members.has(m[1]) && v.for !== m[1]) out.push({ by: m[1], task: m[2], day: m[3], for: v.for, at: v.at, title: v.title });
+    if (m && author === m[1] && members.has(m[1]) && v.for !== m[1]) out.push({ by: m[1], task: m[2], day: m[3], for: v.for, at: v.at, title: v.title, ...(v.ho === true ? { ho: true } : {}) });
   }
   return out;
 }

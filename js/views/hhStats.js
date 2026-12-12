@@ -142,9 +142,9 @@ function pitchList(m, rows, aid, dir) {
     return h('li', h('button.hh-task', { type: 'button', dataset: { id: g.id }, 'aria-expanded': String(open),
       onclick: () => { const k = `${dir}:${g.id}`; st.open.has(k) ? st.open.delete(k) : st.open.add(k); draw(); } },
     p ? face(p, 26) : null,
-    h('span.hh-name', g.title || 'A task', h('span.muted.small.hh-sub', `${dir === 'did' ? 'for' : 'by'} ${ppl.map(who).join(', ')}`)),
+    h('span.hh-name', g.title || 'A task', h('span.muted.small.hh-sub', `${dir === 'did' ? 'for' : 'by'} ${ppl.map(who).join(', ')}`, g.list.some((x) => x.ho) ? h('span.hh-ho', 'Handed off') : null)),
     h('span.hh-cnt', `${g.list.length}×`), h('span.chev', { 'aria-hidden': 'true' }, open ? '⌃' : '⌄')),
-    open ? h('ul.hh-times', g.list.map((x) => h('li', h('span', whenText(x)), ppl.length > 1 ? h('span.muted.small', who(other(x))) : null))) : null);
+    open ? h('ul.hh-times', g.list.map((x) => h('li', h('span', whenText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', who(other(x))) : null))) : null);
   }));
   draw();
   return ul;

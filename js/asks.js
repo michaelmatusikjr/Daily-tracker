@@ -101,14 +101,15 @@ export async function processAsks() {
 // The did/ rows mirror this person's check-offs of tasks done for someone else (forWho), so the household can count them.
 function didRows(m) {
   const me = m.me, since = addDays(todayKey(), -DID_KEEP_DAYS), want = new Map(), rows = {};
-  const add = (id, d, at, t) => { if (SRC_RE.test(id) && d && d >= since) want.set(didKey(me, id, d), { for: t.forWho, at: Math.round(at || fromKey(d).getTime()), title: String(t.title || '').slice(0, 160) }); };
+  const hoIds = new Set(asks().filter((x) => x.src).map((x) => x.id)); // also for tasks received before 2.7.7
+  const add = (id, d, at, t) => { if (SRC_RE.test(id) && d && d >= since) want.set(didKey(me, id, d), { for: t.forWho, at: Math.round(at || fromKey(d).getTime()), title: String(t.title || '').slice(0, 160), ...(t.handedOff || hoIds.has(id) ? { ho: true } : {}) }); };
   for (const t of getState().tasks) {
     if (!t.forWho || t.forWho === me) continue;
     const of = t.earlyOf || t.lateOf;
     if (of) { if (t.done) add(of.id, of.date, t.completedAt, t); } else if (t.recur && t.recur.type !== 'none') { for (const d of Object.keys(t.doneDates || {})) if (t.doneDates[d]) add(t.id, d, t.doneAt?.[d], t); } else if (t.done) add(t.id, t.doneOn || t.date, t.completedAt, t);
   }
   const have = new Map((m.did || []).filter((x) => x.by === me).map((x) => [didKey(me, x.task, x.day), x]));
-  for (const [k, v] of want) { const x = have.get(k); if (!x || x.for !== v.for || x.at !== v.at || x.title !== v.title) rows[k] = v; }
+  for (const [k, v] of want) { const x = have.get(k); if (!x || x.for !== v.for || x.at !== v.at || x.title !== v.title || !!x.ho !== !!v.ho) rows[k] = v; }
   for (const k of have.keys()) if (!want.has(k)) rows[k] = null;
   return rows;
 }
@@ -141,7 +142,7 @@ async function processOnce() {
     if (!isYes(x.state)) { if (x.state !== 'open') undoFlip(x, me, rows); continue; }
     if (x.to === me && !x.made) {
       if (!getState().tasks.some((t) => t.id === x.id)) {
-        const task = receivedTask(x.task, x.id, x.start, x.from, x.end || null);
+        const task = receivedTask(x.task, x.id, x.start, x.from, x.end || null, !!x.src);
         update((s) => {
           if (s.tasks.some((t) => t.id === x.id)) return;
           const order = s.tasks.reduce((n, t) => Math.max(n, t.order || 0), 0) + 1;

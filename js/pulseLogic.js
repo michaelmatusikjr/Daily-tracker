@@ -102,9 +102,10 @@ export function pitchedRows(hist = [], did = []) {
   const out = [];
   for (const r of hist) {
     if (r.by && r.by !== r.aid) out.push({ doer: r.by, for: r.aid, id: r.id, title: r.title, k: r.k, at: r.at, req: false });
+    else if (r.cov && r.cov !== r.aid && (!r.turn || r.turn === r.aid)) out.push({ doer: r.aid, for: r.cov, id: r.id, title: r.title, k: r.k, at: r.at, req: false, ho: true });
     else if (r.turn && r.turn !== r.aid) out.push({ doer: r.aid, for: r.turn, id: r.id, title: r.title, k: r.k, at: r.at, req: false });
   }
-  for (const d of did) if (d.by && d.for && d.by !== d.for) out.push({ doer: d.by, for: d.for, id: d.task, title: d.title || '', k: d.day, at: d.at || 0, req: true });
+  for (const d of did) if (d.by && d.for && d.by !== d.for) out.push({ doer: d.by, for: d.for, id: d.task, title: d.title || '', k: d.day, at: d.at || 0, req: true, ...(d.ho ? { ho: true } : {}) });
   return out;
 }
 

@@ -33,7 +33,7 @@ export function normTask(t, i) {
     done: !!t.done,
     ...(t.fixedDay === true ? { fixedDay: true } : {}),
     ...(t.noRemind === true ? { noRemind: true } : {}),
-    ...(/^[A-Za-z0-9_-]{22}$/.test(t.forWho) ? { forWho: t.forWho } : {}),
+    ...(/^[A-Za-z0-9_-]{22}$/.test(t.forWho) ? { forWho: t.forWho, ...(t.handedOff === true ? { handedOff: true } : {}) } : {}),
     ...(t.archived === true && isValidKey(t.archivedOn) ? { archived: true, archivedOn: t.archivedOn, ...(/^[A-Za-z0-9_-]{22}$/.test(t.passedTo) ? { passedTo: t.passedTo } : {}) } : {}),
     // Done copy of a repeating occurrence completed early; un-checking or deleting it gives the occurrence back.
     ...(isObj(t.earlyOf) && typeof t.earlyOf.id === 'string' && isValidKey(t.earlyOf.date) ? { earlyOf: { id: t.earlyOf.id.slice(0, 100), date: t.earlyOf.date } } : {}),

@@ -46,3 +46,16 @@ test('pitched in by task: each task once, with a count and every time, newest fi
   assert.ok(g[1].list[0].k > g[1].list[1].k);
   assert.deepEqual(pitchedByTask(rows, 'a', 'got').map((t) => t.id), ['t9']);
 });
+
+test('handed off: a swapped turn counts for the person who took it, tagged; a hand-off request too', async () => {
+  const { coverOf } = await import('../../js/turns.js');
+  const it = { id: 'bins', mode: 'rotate', who: ['a', 'b'], order: ['a', 'b'], fields: { date: '2026-11-16', recur: { type: 'daily' } }, rot: { from: '2026-11-16', swaps: { '2026-11-16': 'b' } } };
+  const m = { done: new Map() };
+  assert.equal(coverOf(m, it, '2026-11-16'), 'a', 'the swapped day was a’s turn');
+  assert.equal(coverOf(m, it, '2026-11-17'), null, 'no swap, no hand-off');
+  m.done.set('bins', new Map([['2026-11-16', { any: { cov: 'a' } }]]));
+  assert.equal(coverOf(m, it, '2026-11-16'), 'a', 'the record wins');
+  const rows = pitchedRows([{ id: 'bins', k: '2026-11-16', at: 1, aid: 'b', title: 'Bins', turn: 'b', cov: 'a' }], [{ by: 'b', for: 'a', task: 't', day: '2026-11-16', at: 2, title: 'Mow', ho: true }]);
+  assert.deepEqual(rows.map((x) => `${x.doer}>${x.for}:${!!x.ho}`), ['b>a:true', 'b>a:true']);
+  assert.equal(pitchedRows([{ id: 'bins', k: '2026-11-16', aid: 'a', title: 'Bins', turn: 'b', cov: 'a' }])[0].ho, undefined, 'a doing the day they handed off is a plain pitch-in');
+});

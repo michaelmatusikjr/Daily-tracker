@@ -5,9 +5,11 @@ import { sortPeople } from './householdOrder.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey, addDays } from './dates.js';
-import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, rotationTurn } from './logic.js';
+import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly } from './logic.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
+import { turnOf, coverOf } from './turns.js';
+export { turnOf, coverOf };
 
 const { famKey } = HH;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -68,28 +70,6 @@ export function doersOf(e) {
   const rec = m.done.get(e.id)?.get(e.date);
   const atOf = (aid) => (it.mode === 'only' ? rec?.only?.at : single(it) ? anyRec(it, rec || {})?.at : rec?.per[aid]?.at);
   return (e.doneBy || []).map((aid) => ({ aid, by: writerOf(m, it, rec, aid), at: Number.isFinite(atOf(aid)) ? atOf(aid) : 0 }));
-}
-/** Take turns: the completion record's turn (history never changes), a swapped day, else the rotation. */
-export function turnOf(m, it, k) {
-  if (it.mode !== 'rotate' || !it.rot) return null;
-  const rec = m.done.get(it.id)?.get(k)?.any;
-  if (rec?.turn && it.who.includes(rec.turn)) return rec.turn;
-  const sw = it.rot.swaps?.[k];
-  return sw && it.who.includes(sw) ? sw : turnIn(it, k, it.rot);
-}
-/** `prev` rotations answer for days before `rot.from`; people who left pass their turn on. */
-function turnIn(it, k, rot) {
-  let from = rot.from, order = it.order || it.who;
-  if (k < rot.from) {
-    const seg = [...(rot.prev || [])].reverse().find((x) => x.from <= k);
-    if (!seg) return null;
-    from = seg.from; order = seg.who;
-  }
-  const p = rotationTurn(it.fields, order, { from }, k);
-  if (!p || it.who.includes(p)) return p;
-  const at = order.indexOf(p);
-  for (let j = 1; j <= order.length; j++) { const q = order[(at + j) % order.length]; if (it.who.includes(q)) return q; }
-  return null;
 }
 function isDue(m, it, k, settings) {
   const f = it.fields;
@@ -157,17 +137,17 @@ export function history() {
     const it = m.items.get(id);
     if (it && !owner && !it.who.includes(m.me) && !helps(it, m.me)) continue;
     for (const [k, e] of days) {
-      const add = (aid, at, turn = null) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it, ...(turn ? { turn, turnName: nameOf(turn) } : {}) });
+      const add = (aid, at, turn = null, cov = null) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it, ...(turn ? { turn, turnName: nameOf(turn) } : {}), ...(cov ? { cov } : {}) });
       if (it) {
         for (const aid of doneBy(m, it, k)) {
-          add(aid, it.mode === 'only' ? e.only?.at : single(it) ? anyRec(it, e)?.at : e.per[aid]?.at, it.mode === 'rotate' ? turnOf(m, it, k) : null);
+          add(aid, it.mode === 'only' ? e.only?.at : single(it) ? anyRec(it, e)?.at : e.per[aid]?.at, it.mode === 'rotate' ? turnOf(m, it, k) : null, coverOf(m, it, k));
           const by = writerOf(m, it, e, aid);
           if (by !== aid) out[out.length - 1].by = by; // an owner checked it off for this person (the thank-you goes to the owner)
         }
         continue;
       }
       // Item gone: the records say who did it; an `only` record is skipped when an `any` one exists that day.
-      if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at, e.any.turn || null); }
+      if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at, e.any.turn || null, e.any.cov || null); }
       if (e.only && !e.any) { const who = e.only.target || e.only.author; if (owner || who === m.me) add(who, e.only.at); }
       for (const [aid, r] of Object.entries(e.per)) if (r.n > 0 && (owner || aid === m.me)) add(aid, r.at);
     }
@@ -216,7 +196,8 @@ export async function setCount(e, n) {
   if (e.as && e.mode === 'everyone') return setCountFor(e, e.as, n, { asThem: true }); // from their Today: as them (#169; 2.4.1)
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
   // Checked off from another person's Today: as if that person did it (no thank-you, no "did it for you").
-  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: e.as || m.me, ...(e.mode === 'rotate' && e.turn ? { turn: e.turn } : {}) } : null;
+  const cov = e.mode === 'rotate' && m.items.get(e.id) ? coverOf(m, m.items.get(e.id), e.date) : null;
+  const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: e.as || m.me, ...(e.mode === 'rotate' && e.turn ? { turn: e.turn, ...(cov ? { cov } : {}) } : {}) } : null;
   let op;
   if (e.mode === 'only') op = { space: e.who[0] === m.me ? 'own' : e.who[0], k: famKey.onlyDone(m.hid, e.id, e.date), v };
   else if (e.mode === 'anyone' || e.mode === 'rotate') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };

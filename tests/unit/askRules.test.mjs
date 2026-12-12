@@ -111,6 +111,7 @@ test('did rows: a check-off done for someone else, only the writer’s own, neve
   assert.ok(askPlanted(k, M) && !askPlanted(k, N), 'only the key’s writer may write it');
   assert.equal(normDid({ for: 'x', at: 5 }), null);
   assert.deepEqual(normDid({ for: M, at: 5.4, title: 'Bins', extra: 1 }), { for: M, at: 5, title: 'Bins' });
+  assert.equal(normDid({ for: M, at: 5, title: 'Bins', ho: true }).ho, true, 'a hand-off keeps its tag');
   const rows = [
     { k, v: { for: M, at: 5, title: 'Bins' }, author: N },
     { k: didKey(N, 'task_2', '2027-05-04'), v: { for: M, at: 6, title: 'x' }, author: M },

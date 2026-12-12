@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.7', date: '2026-12-12',
+    items: [
+      { kind: 'change', title: 'Handed off tasks count for the other person', text: 'When someone does a task that was handed off to them, it counts in Stats as done for the person who handed it off, with a Handed off tag. That goes for a given or traded turn too.' },
+    ],
+    fixes: [] },
   { version: '2.7.6', date: '2026-12-12',
     items: [
       { kind: 'change', title: 'A warning when household notices can’t reach this phone', text: 'If this phone stops getting household notices, like done and past due for tasks you follow, Settings › Reminders says so and has a Fix it button.' },
@@ -57,13 +62,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Settings › Habits is for setting up', text: 'The habit list in Settings no longer has check-off buttons or the row of days, so you can’t log a habit there by accident. Check habits off on Today or on the habit’s own page.' },
       { kind: 'feature', title: 'Reorder every habit', text: 'Every habit in Settings › Habits now has a handle you can drag, including habits with a set time. On Today, habits with a set time still show in time order.' },
-    ],
-    fixes: [] },
-  { version: '2.6.0', date: '2026-12-11',
-    items: [
-      { kind: 'feature', title: 'Ask someone to do a task', text: 'In a household, pick who does it when you add a task. They accept it, or an owner approves, and it goes on their list.' },
-      { kind: 'feature', title: 'Hand off a task', text: 'Long-press a task and choose Hand off… to pass it to someone else. For a repeating task, they take it from today on. Habits stay yours.' },
-      { kind: 'feature', title: 'Requests on Today', text: 'Requests waiting for you, and answers to yours, show in a card at the top of Today.' },
     ],
     fixes: [] },
 ];

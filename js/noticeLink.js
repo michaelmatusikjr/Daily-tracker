@@ -1,4 +1,4 @@
-// This phone's tie for household notices (#189): sent each start and twice a day; Settings › Reminders shows a refused one.
+// This phone's household-notices tie (#189).
 import * as S from './sync.js';
 import { h, toast } from './ui.js';
 import { icon } from './icons.js';

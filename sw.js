@@ -1,5 +1,5 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '2.7.6';
+const VERSION = '2.7.7';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -128,6 +128,7 @@ const SHELL = [
   './js/householdUi.js', './js/myReminders.js',
   './js/extGuard.js',
   './js/family.js',
+  './js/turns.js',
   './js/freshGate.js',
   './js/gateTimes.js',
   './js/familyDetails.js',

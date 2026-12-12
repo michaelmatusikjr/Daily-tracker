@@ -193,6 +193,12 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await waitFor(async () => has('OWNER approved it for Nina')(await card(M.p))), 'C13 Max is told: ' + await card(M.p));
   const arch = await M.p.evaluate(async () => (await import('./js/archivedTasks.js')).archivedTasks().map((t) => t.title));
   assert(arch.includes('Feed the cat'), 'C14 Max keeps it under Archived tasks');
+  assert(nCat.handedOff === true && nCat.forWho === mid, 'C15 Nina’s copy is marked handed off (2.7.7)');
+  const catDid = (p) => A(p, `return (F.model().did || []).filter((x) => x.task === a).map((x) => ({ for: x.for, ho: !!x.ho }));`, r2.id);
+  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a[0]); t.doneDates = { ...(t.doneDates || {}), [a[1]]: true }; });`, [r2.id, TODAY]);
+  assert(await waitFor(async () => { const d = await catDid(N.p); return d.length === 1 && d[0].for === mid && d[0].ho; }, 15000), 'C16 Nina doing it counts for Max, tagged handed off: ' + JSON.stringify(await catDid(N.p)));
+  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a); t.doneDates = {}; });`, r2.id);
+  await waitFor(async () => (await catDid(N.p)).length === 0, 15000);
 
   // ===== D. Decline =====
   const idD = await A(M.p, `return X.sendRequest({ to: a, task: { title: 'Wash the car', date: '${TOMORROW}', recur: { type: 'none' } } });`, nid);
@@ -284,6 +290,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(/Take out bins\s*for Max\s*1×/.test(await O.p.locator('#hh-pitched .hh-pp-list').textContent()), 'J4 tapping a name lists their tasks with a count, right under the name');
   await O.p.click('#hh-pitched .hh-pp-list .hh-task'); await O.p.waitForTimeout(200);
   assert(await O.p.locator('#hh-pitched .hh-times li').count() === 1, 'J4b tapping a task opens each time under it');
+  assert(await O.p.locator('#hh-pitched .hh-ho').count() === 0, 'J4c a plain check-off for someone has no Handed off tag');
   await O.p.click('#hh-per-custom'); await O.p.waitForTimeout(200);
   assert(await O.p.locator('#hh-per-from').count() === 1, 'J5 Custom shows two dates');
   await O.p.click(`.st-face[data-who="${mid}"]`); await O.p.waitForTimeout(900);

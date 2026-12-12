@@ -45,6 +45,8 @@
 .hh-times { margin: 0; padding: 0; list-style: none; }
 .hh-times { margin: 0 0 var(--s2) 36px; font-size: 14px; color: var(--text-2); }
 .hh-times li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+.hh-ho { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 11px; line-height: 16px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.hh-times li .hh-ho { margin-left: auto; }
 .hh-pp-tabs { display: flex; gap: var(--s2); margin: 0 0 var(--s2); }
 .hh-pp-tab { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: none; border-radius: 14px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; }
 .hh-pp-tab .t { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }

@@ -1,4 +1,4 @@
-// Owners: devices for notices per person (GET /api/household/notices, 2.7.6).
+// Owners: notice devices per person (2.7.6).
 // Counts only devices seen in the last 30 days, and reveals no device details; shown in Settings › Household.
 import { HttpError, rateLimit } from './util.js';
 import { membershipOf } from './household.js';
