@@ -18,7 +18,7 @@ export async function openAddPasskey(rerender, btn) {
 export function openChangePassword() {
   // Within 15 minutes of a strong sign-in (a passkey) the old password isn't needed.
   const fresh = S.freshSession();
-  const cur = pwInput(fresh ? 'Current password (optional)' : 'Current password'), next = pwInput('New password', 'new-password'), next2 = pwInput('Confirm new password', 'new-password');
+  const cur = pwInput('Current password'), next = pwInput('New password', 'new-password'), next2 = pwInput('Confirm new password', 'new-password');
   cur.setAttribute('autofocus', '');
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, 'Change password');

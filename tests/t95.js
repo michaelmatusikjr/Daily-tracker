@@ -79,7 +79,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const inject = async (k, v, t) => {
     const e = await enc(k, v, t, odev);
     const { seq } = await db.prepare('SELECT seq FROM accounts WHERE id = ?1').bind(aid).first();
-    await db.prepare('INSERT OR REPLACE INTO records (account_id, rid, seq, t, dev, blob, epoch, writer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)').bind(aid, e.rid, seq + 1, t, odev, e.blob, OWN).run();
+    await db.prepare('INSERT OR REPLACE INTO records (account_id, rid, seq, t, dev, blob, epoch, writer, private) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8)').bind(aid, e.rid, seq + 1, t, odev, e.blob, OWN, k.startsWith('acct/') ? 1 : 0).run();
     await db.prepare('UPDATE accounts SET seq = seq + 1 WHERE id = ?1').bind(aid).run();
   };
 

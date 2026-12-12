@@ -1,12 +1,13 @@
-// A signed-in session on this device: starting one, leaving the previous account behind, device passkeys.
+// A signed-in session on this device: starting one, leaving the previous account behind.
 import { getProfiles } from '../store.js';
 import * as HH from '../household.js';
 import { changed, deviceId, patchState, readState, serverUrl, writeState } from './state.js';
 import { clearShadows } from './shadows.js';
 import { epoch, preserveForAccount, set_epoch } from './cycle.js';
 import { passkeysSupported } from './passkeys.js';
+import { api } from './api.js';
 
-/** Proof for changes to the ways in (server: < 15 min; a minute's margin). */
+/** Proof for sign-in changes (server: < 15 min). */
 export const freshSession = () => Date.now() - (readState().sessionAt || 0) < 14 * 60000;
 
 let paP = null;
@@ -51,6 +52,8 @@ export function startSession(r, username, { created = false, via = null } = {}) 
   });
   set_epoch(epoch + 1);
   changed();
+  // Same account again: end the old session (the phone stays tied).
+  if (same && prev.token && prev.token !== r.token) api('POST', '/api/account/logout', {}, { token: prev.token }).catch(() => {});
 }
 
 export const isInvitedAccount = () => !!readState().invited;

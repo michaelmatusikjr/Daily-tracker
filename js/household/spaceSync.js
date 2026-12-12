@@ -19,6 +19,7 @@ export async function syncSpace(c, desc) {
   const dec = await readRows(pulled.rows, desc.kind, desc.aid || null);
   c.alive();
   if (dec.maxSv) { spaceNote(desc.id, { paused: dec.maxSv }); return pulled; }
+  const touched = new Set();
   // A done-space row whose writer may not write that key is never applied; this account's own earlier value is written
   // again (it is newer than the planted row).
   const owners = await ownersNow(readView());
