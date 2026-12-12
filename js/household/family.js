@@ -2,8 +2,8 @@
 import { SCHEMA_VERSION, getProfiles, hashOf } from '../store.js';
 import * as S from '../sync.js';
 import { I, ID_RE, fail, hall, hget, isObj, readView } from './core.js';
-import { ownersNow } from './trust.js';
 import { putRecords } from './flows.js';
+import { ownersNow } from './records.js';
 import { profilesCache, shownName } from './status.js';
 import { askNorm, askPlanted, buildAsks, buildDid, buildAway, isAskKey } from './asks.js';
 
@@ -118,7 +118,7 @@ export async function adoptOrphanItems(c, h) {
       recs[k] = r.v;
     }
     if (!Object.keys(recs).length) continue;
-    const desc = sp.kind === 'items' ? { kind: 'items', keyring: `hk:${h.id}` } : sp.kind === 'own' ? { kind: 'own', keyring: me, aid: me } : { kind: 'acct', keyring: sp.aid, aid: sp.aid };
+    const desc = sp.kind === 'items' ? { kind: 'items' } : sp.kind === 'own' ? { kind: 'own', aid: me } : { kind: 'acct', aid: sp.aid };
     await putRecords(id, desc, recs);
   }
 }
@@ -228,10 +228,10 @@ export async function famWrite(ops) {
   const by = new Map();
   for (const op of ops) {
     let desc;
-    if (op.space === 'items') { if (!owner) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: h.spaces.items, kind: 'items', keyring: `hk:${h.id}` }; }
-    else if (op.space === 'done') desc = { id: h.spaces.done, kind: 'done', keyring: `hk:${h.id}` };
-    else if (op.space === 'own' || op.space === me) { if (!owner && !/^fam\/[^/]+\/done\//.test(op.k)) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: me, kind: 'own', keyring: me, aid: me }; }
-    else { if (!owner) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: op.space, kind: 'acct', keyring: op.space, aid: op.space }; }
+    if (op.space === 'items') { if (!owner) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: h.spaces.items, kind: 'items' }; }
+    else if (op.space === 'done') desc = { id: h.spaces.done, kind: 'done' };
+    else if (op.space === 'own' || op.space === me) { if (!owner && !/^fam\/[^/]+\/done\//.test(op.k)) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: me, kind: 'own', aid: me }; }
+    else { if (!owner) fail('NOT_ALLOWED', 'Only owners can change family items.'); desc = { id: op.space, kind: 'acct', aid: op.space }; }
     if (!by.has(desc.id)) by.set(desc.id, { desc, recs: {} });
     by.get(desc.id).recs[op.k] = op.v;
   }
@@ -272,5 +272,5 @@ export async function ensurePersonCard(h, keys) {
   const key = famKey.person(keys.accountId);
   const cur = sp?.pending?.[key] ? sp.pending[key].v : sp?.recs?.[key]?.v;
   if (cur && hashOf(cur) === hashOf(card)) return;
-  await putRecords(h.spaces.done, { kind: 'done', keyring: `hk:${h.id}` }, { [key]: card });
+  await putRecords(h.spaces.done, { kind: 'done' }, { [key]: card });
 }

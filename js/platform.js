@@ -38,5 +38,5 @@ export function biometric(c = platformContext()) {
   const name = c.os === 'ios' ? 'Face ID' : c.os === 'mac' ? 'Touch ID' : c.os === 'android' ? 'fingerprint or face' : c.os === 'windows' ? 'Windows Hello' : null;
   const apple = c.os === 'ios' || c.os === 'mac';
   const hint = apple ? 'Uses Face ID or Touch ID' : c.os === 'android' ? 'Uses your fingerprint or face' : c.os === 'windows' ? 'Uses Windows Hello' : 'Uses your device’s screen lock';
-  return { name: name || 'passkey', apple, hint, signIn: 'Sign in with passkey', unlock: 'Unlock with passkey', turnOn: 'Add a passkey', on: 'Passkey added' };
+  return { name: name || 'passkey', apple, hint, signIn: 'Sign in with passkey', turnOn: 'Add a passkey', on: 'Passkey added' };
 }

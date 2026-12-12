@@ -1,11 +1,10 @@
-// Sync status for the UI, state changes from the UI, signing in and out.
+// Sync status for the UI and state changes from the UI.
 import { ensureStored, getProfiles } from '../store.js';
 import { canSyncProfiles, changed, isSynced, patchState, readState } from './state.js';
 import { serverNow } from './api.js';
 import { dropKept, dropShadow } from './shadows.js';
 import { progress, scheduleSync } from './cycle.js';
 import { reIdLocal } from './diff.js';
-import { signinCtx } from './signIn.js';
 import { combineGate } from '../combine.js';
 
 // ---------- state changes from the UI ----------
@@ -79,7 +78,6 @@ export function syncStatus() {
   if (!s.accountId) return null;
   if (s.paused) return { kind: 'update', text: 'Update the app to keep syncing. Another device uses a newer version.' };
   if (s.expired || !s.token) return { kind: 'expired', text: 'You were signed out of your account. Sign in again to keep syncing – everything is still on this device.' };
-  if (s.locked) return { kind: 'locked', text: 'Enter your password or recovery key to finish signing in on this device.' };
   if (combineGate()) return { kind: 'paused', text: 'Syncing is paused on this device: a profile merge from an older version didn’t finish. Everything stays on this device. To keep a copy, use Export JSON in Settings › Your data; then Erase this device there and sign in again to sync.' };
   if (progress?.phase === 'down') return { kind: 'busy', text: `Downloading… ${progress.n.toLocaleString()} item${progress.n === 1 ? '' : 's'}` };
   if (progress?.phase === 'up') return { kind: 'busy', text: `Uploading… ${progress.n.toLocaleString()} of ${progress.of.toLocaleString()}` };
@@ -109,14 +107,3 @@ function syncedAgo(at) {
   const time = dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return today ? `Synced at ${time}` : `Synced ${dt.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
 }
-
-// ---------- signing in / out ----------
-export let flowKey = null, flowTimer = null; // only for the minutes right after signing in
-export function holdKey(dk) {
-  flowKey = dk;
-  clearTimeout(flowTimer);
-  flowTimer = setTimeout(() => { flowKey?.fill(0); flowKey = null; if (signinCtx) signinCtx.password = null; }, 15 * 60000);
-}
-export const hasFlowKey = () => !!flowKey;
-
-export const set_flowKey = (v) => (flowKey = v);

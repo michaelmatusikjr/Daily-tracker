@@ -2,16 +2,16 @@
 import { SCHEMA_VERSION, hashOf } from '../store.js';
 import { registerKeyMeta, restampRegisterKey } from '../push.js';
 import * as C from '../syncCrypto.js';
-import { ACCT_COMBINE, ACCT_HH_TRUST, ACCT_REGISTER_KEY, BLOB_MAX, HH_PREFS, PUSH_BYTES, PUSH_MAX, changed, newer, patchState, readState } from './state.js';
-import { SyncError, authed, serverNow } from './api.js';
+import { ACCT_COMBINE, ACCT_REGISTER_KEY, BLOB_MAX, HH_PREFS, PUSH_BYTES, PUSH_MAX, changed, newer, patchState, readState } from './state.js';
+import { authed, serverNow } from './api.js';
 import { flatten, renameLegacyBible } from './flatten.js';
-import { dropShadow, epochKeysOf, loadShadow, ridUnder, saveShadow } from './shadows.js';
+import { dropShadow, loadShadow, ridUnder, saveShadow } from './shadows.js';
 import { checkAlive, scheduleSync, set_progress, syncedProfiles, triedRefused } from './cycle.js';
 import { markerAccepted } from './combineMarkers.js';
 import { householdApiKnown } from './keys.js';
 
 /** In batches; shadows update as batches are accepted. */
-export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) {
+export async function pushPending(my, token, keys, dev, shadows) {
   const s = readState();
   const items = [];
   for (const prof of syncedProfiles(s)) {
@@ -44,9 +44,8 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     }
     items.push({ pid, k: `${pid}/meta`, v: null, t, dev, del: true });
   }
-  // The register key goes up as a private record when this device's copy is newer (it keeps its edit time), under keys
-  // only this account's dataKey makes (none yet: wait for the next unlock). Only on a server that stores private records
-  // (1.9.0): an older one would keep an unreadable row, so the shared record stays and is never tombstoned.
+  // The register key goes up as a private record when this device's copy is newer (it keeps its edit time). Only on a
+  // current server: an older one gets the shared record, which is never tombstoned there.
   const acctItems = [];
   const rk = registerKeyMeta();
   const hhServer = await householdApiKnown();
@@ -55,28 +54,24 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     if (!rk.dev) restampRegisterKey(rk.t, dev);
     acctItems.push({ acct: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
   }
-  if (hhServer && rk.key && !s.invited && keys.pEnc && (!s.rkp || newer(rk.t, rk.dev || dev, s.rkp[0], s.rkp[1]))) {
+  if (hhServer && rk.key && !s.invited && (!s.rkp || newer(rk.t, rk.dev || dev, s.rkp[0], s.rkp[1]))) {
     if (!rk.dev) restampRegisterKey(rk.t, dev); // a key from before it synced: name this device
     acctItems.push({ acct: true, priv: true, k: ACCT_REGISTER_KEY, v: rk.key, t: rk.t, dev: rk.dev || dev });
     privAt = [rk.t, rk.dev || dev];
   }
   // The shared record from apps before 1.37 is tombstoned once the private one holds a key at least as new (in the account,
-  // or in this push, which the server applies atomically), under its own epoch. Older apps ignore the tombstone.
+  // or in this push, which the server applies atomically).
   const lg = s.legacyRk;
-  if (hhServer && Array.isArray(lg) && lg[2] === acctEpoch && (s.invited || (privAt && !newer(lg[0], lg[1], privAt[0], privAt[1])))) {
+  if (hhServer && Array.isArray(lg) && (s.invited || (privAt && !newer(lg[0], lg[1], privAt[0], privAt[1])))) {
     acctItems.push({ acct: true, legacyTomb: true, k: ACCT_REGISTER_KEY, v: null, t: Math.max(Math.round(serverNow()), lg[0] + 1), dev });
-  }
-  // Private: only with the private keys and a 1.9.0 server.
-  if (hhServer && keys.pEnc && s.hhTrustOut && typeof s.hhTrustOut.t === 'number') {
-    acctItems.push({ acct: true, priv: true, trust: true, k: ACCT_HH_TRUST, v: s.hhTrustOut.v, t: s.hhTrustOut.t, dev: s.hhTrustOut.dev });
   }
   for (const [name, key] of Object.entries(HH_PREFS)) {
     const o = (s.hhPrefsOut || {})[name];
-    if (hhServer && keys.pEnc && o && typeof o.t === 'number') acctItems.push({ acct: true, priv: true, pref: name, k: key, v: o.v, t: o.t, dev: o.dev });
+    if (hhServer && o && typeof o.t === 'number') acctItems.push({ acct: true, priv: true, pref: name, k: key, v: o.v, t: o.t, dev: o.dev });
   }
   // The combine intent, then the merge markers: only once no combined profile has anything pending, all of this
   // account's markers in one push; and the repairs of void markers.
-  if (hhServer && keys.pEnc && s.combineIntentOut && typeof s.combineIntentOut.t === 'number') {
+  if (hhServer && s.combineIntentOut && typeof s.combineIntentOut.t === 'number') {
     acctItems.push({ acct: true, priv: true, intent: true, k: ACCT_COMBINE, v: s.combineIntentOut.v, t: s.combineIntentOut.t, dev: s.combineIntentOut.dev });
   }
   const outM = Object.entries(s.retiredOut || {}).filter(([, o]) => o.a === s.accountId);
@@ -92,11 +87,6 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
   for (const [P, r] of Object.entries(s.metaRepair || {})) acctItems.push({ pid: P, repair: true, k: `${P}/meta`, v: r.v, t: r.t, dev: r.dev });
   items.unshift(...acctItems); // one push, atomic on the server
   if (!items.length) { noteCantSync(shadows); return; }
-  // Encrypted now under the keyring's current epoch (the outbox is plaintext bookkeeping), so a 409 EPOCH /
-  // ROTATE_PENDING leaves every record pending for the next cycle.
-  const ek = await epochKeysOf(keys, acctEpoch);
-  // A read-only epoch (an own-keyring key from a former owner) is never written under.
-  if (!ek || ek.ro) throw new SyncError(409, 'Waiting for this account’s new keys', 'NO_EPOCH_KEYS');
   set_progress({ phase: 'up', n: 0, of: items.length }); changed();
   let batch = [], bytes = 0, done = 0;
   const encode = async (it) => {
@@ -105,8 +95,8 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
       const blob = await C.encryptRecord(keys.pEnc, rid, { k: it.k, v: it.v, t: it.t, dev: it.dev, sv: SCHEMA_VERSION });
       return { rid, t: it.t, dev: it.dev, blob, private: true };
     }
-    const rid = await ridUnder(keys, ek, it.k);
-    const blob = await C.encryptRecord(ek.encKey, rid, { k: it.k, v: it.v, t: it.t, dev: it.dev, sv: SCHEMA_VERSION });
+    const rid = await ridUnder(keys, it.k);
+    const blob = await C.encryptRecord(keys.encKey, rid, { k: it.k, v: it.v, t: it.t, dev: it.dev, sv: SCHEMA_VERSION });
     return { rid, t: it.t, dev: it.dev, blob };
   };
   /**
@@ -136,7 +126,7 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     }
     retried.add(i);
     const t = Math.round(serverNow());
-    if (b.legacyTomb || b.trust || b.pref || b.intent || b.marker || b.repair) { batch.splice(i, 1); retried.delete(i); return; }
+    if (b.legacyTomb || b.pref || b.intent || b.marker || b.repair) { batch.splice(i, 1); retried.delete(i); return; }
     if (b.acct) {
       const m = registerKeyMeta();
       if (m.key !== b.v || m.t !== b.t) { removeIt(); return; }
@@ -153,7 +143,7 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     let res;
     for (;;) {
       if (!batch.length) return;
-      try { res = await authed('POST', '/api/sync/push', { epoch: acctEpoch, ...(keys.plain ? { plain: true } : {}), records: batch.map((b) => b.rec) }); break; } catch (e) {
+      try { res = await authed('POST', '/api/sync/push', { records: batch.map((b) => b.rec) }); break; } catch (e) {
         const m = e?.status === 400 && /records\[(\d+)\]/.exec(e.message || '');
         const i = m ? Number(m[1]) : -1;
         if (!(i >= 0 && i < batch.length)) throw e;
@@ -171,7 +161,6 @@ export async function pushPending(my, token, keys, dev, shadows, acctEpoch = 0) 
     for (const b of batch) {
       // A legacy tombstone accepted or stale: done either way.
       if (b.legacyTomb) { patchState((x) => (Array.isArray(x.legacyRk) && x.legacyRk[0] < b.t ? { legacyRk: null } : {})); continue; }
-      if (b.trust) { patchState((x) => (x.hhTrustOut && x.hhTrustOut.t === b.t && x.hhTrustOut.dev === b.dev ? { hhTrustOut: null } : {})); continue; }
       if (b.pref) { patchState((x) => { const o = { ...(x.hhPrefsOut || {}) }; if (o[b.pref] && o[b.pref].t === b.t && o[b.pref].dev === b.dev) delete o[b.pref]; return { hhPrefsOut: o }; }); continue; }
       if (b.intent) { patchState((x) => (x.combineIntentOut && x.combineIntentOut.t === b.t ? { combineIntentOut: null } : {})); continue; }
       if (b.repair) { patchState((x) => { const r = { ...(x.metaRepair || {}) }; if (r[b.pid]?.t === b.t) delete r[b.pid]; return { metaRepair: r }; }); continue; }

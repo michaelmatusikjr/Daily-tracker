@@ -1,61 +1,32 @@
 // Add a passkey, change the password, sign out and delete the account.
-import { SECRET_WORD, askPassword, busy, cap, field, pwInput, secretPicker } from '../acctUi.js';
-import { biometric } from '../platform.js';
+import { busy, field, pwInput } from '../acctUi.js';
 import { choose, confirmDialog, h, openSheet, toast } from '../ui.js';
 import { confirmSignOutLoss } from '../householdUi.js';
 import { ctx } from '../ctx.js';
 import { getProfiles } from '../store.js';
 import { mountGoogle } from '../google.js';
 import * as S from '../sync.js';
-import { noPassword } from './panel.js';
-import { openRecovery } from './flows.js';
+import { cachedInfo, noPassword, withProof } from './panel.js';
+import { openForgot } from './flows.js';
 
-export async function openAddPasskey(rerender) {
-  const added = (r) => toast(r.prf ? 'Passkey added' : 'Passkey added. New devices will ask for your password once.', { force: true, duration: 6000 });
-  if (await S.hasLocalKey()) {
-    // Long after signing in the server wants the password too (asked before the passkey prompt).
-    try { added(await S.addPasskey({})); } catch (e) {
-      if (e?.code !== 'NEED_PROOF') { toast(e.message, { force: true }); rerender(); return; }
-      const password = await askPassword('Enter your password to add a passkey.');
-      if (password) { try { added(await S.addPasskey({ password })); } catch (e2) { toast(e2.message, { force: true }); } }
-    }
-    rerender();
-    return;
-  }
-  // The new passkey's unlock wrap needs the data key: the password, or (a legacy account made with Google) the old passphrase or recovery key.
-  const modes = noPassword() ? [...((await S.knowsPassphraseWrap()) ? ['passphrase'] : []), 'recovery'] : ['password', 'recovery'];
-  const pick = secretPicker(modes);
-  const err = h('p.form-error', { role: 'alert' });
-  const btn = h('button.btn.primary', { type: 'button' }, 'Add passkey');
-  const submit = async () => {
-    if (pick.empty()) { err.textContent = `Enter your ${SECRET_WORD[pick.mode()]}.`; return; }
-    const v = pick.get();
-    const r = await busy(btn, 'Adding…', err, () => S.addPasskey(v.password ? { password: v.password } : { unlockWith: v }));
-    if (!r) return;
-    sheet.close();
-    added(r);
-    rerender();
-  };
-  btn.onclick = submit;
-  const sheet = openSheet({
-    title: 'Add a passkey', cls: 'acct',
-    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      h('p.set-desc', `Your ${SECRET_WORD[modes[0]]} lets the new passkey unlock your encrypted data on other devices.`),
-      pick.field, pick.links, err, h('button', { type: 'submit', hidden: true })),
-    footer: [h('span'), btn],
-  });
-  setTimeout(() => pick.focus(), 50);
+export async function openAddPasskey(rerender, btn) {
+  // Long after signing in the server wants proof too (asked before the passkey prompt).
+  if (await withProof(btn, cachedInfo() || {}, 'Adding…', 'Enter your password to add a passkey.', 'Continue with Google to add a passkey.', (proof) => S.addPasskey(proof))) toast('Passkey added', { force: true });
+  rerender();
 }
 
 export function openChangePassword() {
-  const cur = pwInput('Current password'), next = pwInput('New password', 'new-password'), next2 = pwInput('Confirm new password', 'new-password');
+  // Within 15 minutes of a strong sign-in (a passkey) the old password isn't needed.
+  const fresh = S.freshSession();
+  const cur = pwInput(fresh ? 'Current password (optional)' : 'Current password'), next = pwInput('New password', 'new-password'), next2 = pwInput('Confirm new password', 'new-password');
   cur.setAttribute('autofocus', '');
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, 'Change password');
   const submit = async () => {
+    if (!cur.value && !fresh) { err.textContent = 'Enter your current password.'; return; }
     if (next.value.length < 10) { err.textContent = 'The new password needs at least 10 characters.'; return; }
     if (next.value !== next2.value) { err.textContent = 'The new passwords don’t match.'; return; }
-    const r = await busy(btn, 'Changing…', err, async () => { await S.changePassword({ current: cur.value, next: next.value }); return true; });
+    const r = await busy(btn, 'Changing…', err, async () => { await S.changePassword({ current: cur.value || null, next: next.value }); return true; });
     if (!r) return;
     sheet.close();
     toast('Password changed. Your other devices sign in again with it.', { force: true, duration: 6000 });
@@ -64,8 +35,8 @@ export function openChangePassword() {
   const sheet = openSheet({
     title: 'Change password', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      field('Current password', cur), field('New password', next, 'At least 10 characters.'), field('Confirm new password', next2), err,
-      h('button.link-btn', { type: 'button', id: 'chpw-forgot', onclick: () => { sheet.close(); openRecovery(S.syncState().username); } }, 'Forgot password? Use recovery key'),
+      field('Current password', cur, fresh ? 'Not needed: you signed in a few minutes ago.' : null), field('New password', next, 'At least 10 characters.'), field('Confirm new password', next2), err,
+      h('button.link-btn', { type: 'button', id: 'chpw-forgot', onclick: () => { sheet.close(); openForgot(); } }, 'Forgot password?'),
       h('button', { type: 'submit', hidden: true })),
     footer: [h('span'), btn],
   });
@@ -74,8 +45,7 @@ export function openChangePassword() {
 export async function openSignOut() {
   const synced = S.syncedIds().map((id) => getProfiles().find((p) => p.id === id)?.name).filter(Boolean);
   const what = synced.length ? `${synced.join(', ')} ${synced.length === 1 ? 'is' : 'are'} in your account.` : '';
-  const setupNote = S.unlockSetupPending() ? ` ${cap(biometric().name)} sign-in isn’t set up yet: after signing out, only your recovery key can unlock your data.` : '';
-  const keepNote = (synced.length ? ' If you keep copies, edits you make to them while signed out (deleted tasks and other items too) sync to your account when you sign in again. Deleting a whole kept copy only removes it from this device.' : '') + setupNote;
+  const keepNote = synced.length ? ' If you keep copies, edits you make to them while signed out (deleted tasks and other items too) sync to your account when you sign in again. Deleting a whole kept copy only removes it from this device.' : '';
   let c = await choose('Sign out?', `${what} Your account isn’t changed.${keepNote}`.trim(), [
     { value: 'keep', label: 'Keep copies on this device', style: 'primary' },
     { value: 'remove', label: 'Remove from this device', style: 'danger' },

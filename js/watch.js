@@ -1,8 +1,7 @@
 // Watch, Follow, "done" / "past due" notifications and Nudge for households (docs/sync/households-stage4.md,
 // households-followups.md; server/src/watch.js). The watch list is the account-private record `acct/hh/watches`; household
 // items are followed through automatic entries (`autoEntries`), never kept in the list. The server gets only opaque entries:
-// tag = b64url(HMAC(watchKey of the keyring at its current epoch, "w:" + ref)), texts AES-GCM under the keyring's notifyKey.
-// The server never sees names.
+// tag = b64url(SHA-256(keyring + ref)), notice texts as base64url JSON (readable since 3.0).
 import * as S from './sync.js';
 import * as C from './syncCrypto.js';
 import * as HH from './household.js';
@@ -10,7 +9,7 @@ import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
 import { todayKey, addDays, fmtTime, isValidKey, startOfWeek } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
-import { setHouseholdKeys, householdKeys, takeHouseholdUnreadable, setHouseholdNames, householdNames } from './pushKey.js';
+import { setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled } from './push.js';
 import { link } from './noticeLink.js';
 import { toast } from './ui.js';
@@ -35,34 +34,25 @@ export const available = () => apiOk && !!F.model() && !!I().readState().token;
 const myAid = () => I().readState().accountId || null;
 const isOwner = () => F.model()?.role === 'owner';
 
-// ---------- keys ----------
+// ---------- tags and notice texts ----------
+/** Epochs are gone since 3.0: always 0 while signed in (null = can't post yet). */
 export function curEpoch(kr) {
   const s = I().readState();
-  const info = (s.hhView?.keyrings || []).find((k) => k.id === kr);
-  if (info && Number.isSafeInteger(info.epoch)) return info.epoch;
-  return kr === s.accountId ? s.hh?.maxSeen?.[s.accountId] || 0 : null;
+  return s.token && s.accountId && typeof kr === 'string' && kr ? 0 : null;
 }
-export async function ringKeys(kr, e) {
-  const keys = await I().getKeys();
-  if (!keys) return null;
-  const k = kr === keys.accountId ? await I().epochKeysOf(keys, e) : (await C.loadKeyring(kr))?.epochs?.[e] || null;
-  return k?.notifyKey && k?.watchKey ? k : null;
-}
-const concat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
-export async function tagOf(k, ref) { return C.b64u(new Uint8Array(await crypto.subtle.sign('HMAC', k.watchKey, te.encode('w:' + ref)))); }
-/** b64url(iv ‖ AES-GCM(JSON)) with aad = id (the service worker reads it with the same key). */
-export async function seal(notifyKey, id, obj) {
-  const iv = C.randomBytes(12);
-  return C.b64u(concat(iv, new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(String(id)) }, notifyKey, te.encode(JSON.stringify(obj))))));
+export async function ringKeys(kr) { return typeof kr === 'string' && kr ? { kr } : null; }
+export async function tagOf(k, ref) { return C.b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(`daily-tracker/tag|${k.kr}|w:${ref}`)))); }
+/** b64url(JSON), padded to the server's 24-character minimum (the service worker reads it the same way). */
+export async function seal(_k, _id, obj) {
+  let j = JSON.stringify(obj ?? {});
+  while (j.length < 18) j += ' ';
+  return C.b64u(te.encode(j));
 }
 export async function openSealed(hh) {
   try {
-    if (!hh || typeof hh.kr !== 'string' || !Number.isSafeInteger(hh.e) || typeof hh.enc !== 'string' || typeof hh.id !== 'string') return null;
-    const k = await ringKeys(hh.kr, hh.e).catch(() => null);
-    if (!k) return null;
-    const raw = C.unb64u(hh.enc);
-    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te.encode(String(hh.id)) }, k.notifyKey, raw.slice(12));
-    const o = JSON.parse(new TextDecoder().decode(pt));
+    if (!hh || typeof hh.enc !== 'string' || typeof hh.id !== 'string') return null;
+    const o = JSON.parse(new TextDecoder().decode(C.unb64u(hh.enc)));
+    if (!isObj(o)) return null;
     let title = String(o.title || '').slice(0, 160);
     let body = String(o.body || '').slice(0, 240);
     if (hh.kind === 'done' && (!body || body === 'Completed') && typeof hh.from === 'string' && F.personOf(hh.from)?.name) body = `Completed by ${F.personOf(hh.from).name}`.slice(0, 240);
@@ -437,7 +427,7 @@ export async function sync({ force = false } = {}) {
       const watches = [];
       for (const x of entries) {
         const w = { id: x.id, keyring: x.keyring, epoch: x.epoch, tag: x.tag, scope: x.scope, kinds: x.kinds };
-        if (x.rule) { w.rule = x.rule; w.enc = await seal(x.keys.notifyKey, x.id, x.plain); }
+        if (x.rule) { w.rule = x.rule; w.enc = await seal(null, x.id, x.plain); }
         watches.push(w);
       }
       try {
@@ -479,18 +469,17 @@ async function post(d) {
   return res;
 }
 async function postOne(keyring, ref, pkind, d, id) {
-  let epoch = curEpoch(keyring);
+  const epoch = curEpoch(keyring);
   if (epoch === null) return 'skip';
-  let keys = await ringKeys(keyring, epoch);
+  const keys = await ringKeys(keyring, epoch);
   if (!keys) return 'skip';
   const w = await I().authed('GET', `/api/household/watched?keyring=${encodeURIComponent(keyring)}`);
-  if (Number.isSafeInteger(w.epoch) && w.epoch !== epoch) { epoch = w.epoch; keys = await ringKeys(keyring, epoch); if (!keys) return 'skip'; }
   const watched = new Set(Array.isArray(w.tags) ? w.tags : []);
   const tags = [];
   if (ref) tags.push(await tagOf(keys, ref));
   if (pkind) tags.push(await tagOf(keys, '*' + pkind));
   if (!tags.some((t) => watched.has(t))) return 'none';
-  await I().authed('POST', '/api/household/events', { events: [{ keyring, epoch, tags, date: d.date, id, enc: await seal(keys.notifyKey, id, d.text) }] });
+  await I().authed('POST', '/api/household/events', { events: [{ keyring, epoch, tags, date: d.date, id, enc: await seal(null, id, d.text) }] });
   return 'sent';
 }
 async function deliver(d) {
@@ -513,7 +502,7 @@ export async function flushOutbox(before = 0) {
   for (const d of list) await deliver(d);
 }
 // ---------- tap targets ----------
-// The url travels inside the encrypted text, so the server never sees item names or ids. The service worker uses it
+// The url travels inside the notice text. The service worker uses it
 // only when it is a same-scope relative "#open/…" hash (forms: docs/sync/households-2x.md).
 const uc = encodeURIComponent;
 export const ownItemLink = (kind, pid, id, date) => `#open/${kind}/${uc(pid)}/${uc(id)}/${date}`;
@@ -574,7 +563,7 @@ async function sendPush(aid, name, text, route = '/api/household/nudge', extra =
   const keys = e === null ? null : await ringKeys(ring || aid, e);
   if (!keys) throw new WatchError('NO_KEYS', 'This device doesn’t hold the keys for that yet. Sync once and try again.');
   const id = forcedId || rnd22();
-  const enc = await seal(keys.notifyKey, id, text);
+  const enc = await seal(null, id, text);
   const post = (r) => I().authed('POST', r, { to: aid, epoch: e, id, enc, ...(ring ? { keyring: ring } : {}), ...(extra || {}) });
   try {
     let res;
@@ -652,45 +641,13 @@ export function watcherLine(w) {
   return `${name} watches ${parts.join(' and ') || 'your items'}`;
 }
 
-// ---------- keys for the service worker ----------
-/**
- * Publish the notify keys this device holds for the service worker. Compares with what is STORED (sign-out empties it) and
- * never wipes the map while the keys are merely unavailable (a locked or still-loading app).
- */
-export async function publishKeys({ force = false } = {}) {
-  const map = {};
-  const st = I().readState();
-  const keys = await I().getKeys().catch(() => null);
-  if (st.token && st.accountId && !keys) return; // locked / not loaded yet: what the worker has stays
-  // A keyring that can't be read right now keeps the keys the worker already has (iOS often fails the first IndexedDB call
-  // after a resume); only keyrings this account no longer has are dropped.
-  let prev = {};
-  try { prev = await householdKeys(); } catch { prev = null; }
-  let missed = false;
-  if (keys && st.token) {
-    if (keys.notifyKey) map[`${keys.accountId}|0`] = keys.notifyKey;
-    const rings = new Set([keys.accountId, ...(st.hhView?.keyrings || []).map((k) => k.id)]);
-    for (const kr of rings) {
-      let rec = null, failed = false;
-      try { if (_test.failRead === kr) throw new Error('test: read fails'); rec = await C.loadKeyringStrict(kr); } catch { missed = true; failed = true; }
-      for (const [e, k] of Object.entries(rec?.epochs || {})) if (k?.notifyKey && !(kr === keys.accountId && e === '0' && keys.notifyKey)) map[`${kr}|${e}`] = k.notifyKey;
-      if (failed) for (const [name, key] of Object.entries(prev || {})) if (name.startsWith(kr + '|') && !(name in map)) map[name] = key;
-    }
-  }
-  if (prev === null && missed) return;
-  const sig = Object.keys(map).sort().join(',');
-  const stored = prev ? Object.keys(prev).sort().join(',') : null;
-  if (force || sig !== stored) await setHouseholdKeys(map);
+// ---------- names for the service worker ----------
+export async function publishNames() {
   try {
     const names = {};
     for (const p of F.model()?.people?.values() || []) if (p.aid && p.name) names[p.aid] = String(p.name).slice(0, 60);
     if (Object.keys(names).length && JSON.stringify(names) !== JSON.stringify(await householdNames())) await setHouseholdNames(names);
   } catch { /* ignore */ }
-}
-async function checkUnreadable() {
-  let flagged = false;
-  try { flagged = await takeHouseholdUnreadable(); } catch { /* ignore */ }
-  if (flagged) { await publishKeys({ force: true }).catch(() => {}); S.syncNow().catch(() => {}); }
 }
 
 // ---------- item watches → Follow ----------
@@ -722,8 +679,7 @@ export function initWatch() {
   try { onStore(getState(), { seed: true }); } catch { /* ignore */ }
   const tick = () => {
     refreshApi().then(() => {
-      publishKeys().catch(() => {});
-      checkUnreadable().catch(() => {});
+      publishNames().catch(() => {});
       try { migrateItemWatches(); } catch { /* retried at the next sync */ }
       if (!available()) return;
       linkDevice().catch(() => {});
@@ -732,13 +688,11 @@ export function initWatch() {
   };
   let tickTimer = null;
   S.onSyncChange(() => { clearTimeout(tickTimer); tickTimer = setTimeout(tick, 1200); });
-  HH.onChange(() => { scheduleSync(2500); publishKeys().catch(() => {}); });
+  HH.onChange(() => { scheduleSync(2500); publishNames().catch(() => {}); });
   HH.onFamilyChange(() => { try { migrateItemWatches(); } catch { /* ignore */ } });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { publishKeys().catch(() => {}); checkUnreadable().catch(() => {}); } });
-  window.addEventListener('focus', () => { publishKeys().catch(() => {}); });
   window.addEventListener('online', () => { scheduleSync(1000); });
   S.onSyncCycle((r) => { if (r?.ok && r.startedAt) flushOutbox(r.startedAt).catch(() => {}); });
   setTimeout(tick, 1500);
 }
 // Tests and tools.
-export const _test = { post, build, ruleFor, tagOf, seal, curEpoch, ringKeys, flushOutbox, publishKeys, sendPush, failRead: null };
+export const _test = { post, build, ruleFor, tagOf, seal, curEpoch, ringKeys, flushOutbox, publishNames, sendPush };

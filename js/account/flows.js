@@ -1,5 +1,5 @@
-// Create an account, sign in, forgot password, approve from a device, new password, unlock, recovery.
-import { SECRET_WORD, busy, confirmSkipRecovery, field, passkeyHint, passkeyInfo, pwInput, secretPicker, showRecoveryKey, userInput } from '../acctUi.js';
+// Create an account, sign in, forgot password.
+import { busy, field, passkeyHint, pwInput, userInput } from '../acctUi.js';
 import { acceptNow } from '../householdUi.js';
 import { biometric } from '../platform.js';
 import { choose, h, openSheet, toast } from '../ui.js';
@@ -7,16 +7,13 @@ import { ctx } from '../ctx.js';
 import { getProfiles, isFreshInstall, readProfileForSync } from '../store.js';
 import { icon } from '../icons.js';
 import { mountGoogle } from '../google.js';
-import { openApproveSignIn } from '../deviceLink.js';
 import { pushConfig } from '../push.js';
 import { signInHint } from '../ownServer.js';
 import * as HH from '../household.js';
 import * as S from '../sync.js';
-import { lastPasskeyPrf, passkeyUnlockBtn, unlockModes, unlockText } from './shared.js';
 import { afterSignIn, openPicker } from './afterSignIn.js';
 
-// ---------------- Flows ----------------
-/** Create account (also the invite wizard). `ticket`: an unlinked Google sign-in's sign-up ticket (Google is attached already). */
+/** `ticket`: an unlinked Google sign-in's sign-up ticket. */
 export function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, ticket = null, note = null } = {}) {
   const user = userInput('');
   user.setAttribute('autofocus', '');
@@ -30,10 +27,9 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, 'Create account');
   let created = false;
-  // Google as well as the password: { challengeId, idToken } or { signupTicket }.
   let google = ticket ? { signupTicket: ticket } : null;
   const gslot = h('div.acct-google-slot', { id: 'google-slot-create', hidden: true, 'data-google-slot': 'create' });
-  const gDone = h('p.set-desc.acct-google-done', { hidden: !google }, 'Google is attached: you can continue with Google to sign in. Choose a password too: it unlocks your data on new devices.');
+  const gDone = h('p.set-desc.acct-google-done', { hidden: !google }, 'Google is attached: you can continue with Google to sign in. Choose a password too, as a second way in.');
   let unmountG = () => {};
   const useGoogle = (t) => { google = t; unmountG(); gslot.hidden = true; gDone.hidden = false; err.textContent = ''; pw.focus(); };
   const submit = async () => {
@@ -67,8 +63,6 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     sheet.close();
     // Made with a pasted household link: ask to join now (the owner then confirms).
     pendingJoin = joinAfter;
-    // An older server makes the recovery key with the account (required there).
-    if (r.recovery) { showRecoveryKey(r.recovery).then(() => afterSignIn({ created: true })); return; }
     afterSignIn({ created: true });
   };
   btn.onclick = submit;
@@ -88,7 +82,6 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
   if (!google && !householdInvite) S.checkServer().then((v2) => { if (v2 && sheet && !created) unmountG = mountGoogle(gslot, { divider: true, text: 'signup_with', onToken: useGoogle }); });
 }
 
-// Setup wizard account step: `onDone` runs when the whole creation flow is finished.
 export let createdHook = null;
 export function openCreateWithInvite({ code, householdInvite = null, onDone, onCancel }) {
   const fresh = isFreshInstall();
@@ -106,10 +99,9 @@ export async function firstPasskeySignIn(btn, { onDone }) {
   firstFlow = { onDone };
   const r = await busy(btn, 'Waiting…', null, () => S.passkeySignIn());
   if (!r) { firstFlow = null; return; }
-  if (r.needsUnlock) openUnlock(); else signedIn(r);
+  signedIn(r);
 }
 export function cancelFirstSignIn() { firstFlow = null; stopFirstWait?.(); }
-/** Already signed in on a fresh install: continue the signed-in flow instead of asking again. */
 export function resumeFirstSignIn({ onDone }) { firstFlow = { onDone }; stopFirstWait?.(); afterSignIn({ created: false }); }
 export let stopFirstWait = null;
 export function offerSyncPicker() {
@@ -117,7 +109,7 @@ export function offerSyncPicker() {
   if (candidates.length && S.canSyncProfiles()) openPicker(candidates, { preselect: false, onDone: () => ctx.rerender?.() });
 }
 
-/** A Google sign-in's answer: unlock, or an unlinked Google account → Create account with its ticket. */
+/** A Google sign-in's answer: signed in, or an unlinked Google account → Create account with its ticket. */
 async function googleFlow(t, close) {
   let r;
   try { r = await S.googleSignIn(t); } catch (e) {
@@ -125,8 +117,7 @@ async function googleFlow(t, close) {
     throw e;
   }
   close();
-  if (r.resumed) { showRecoveryKey(r.recovery).then(() => signedIn({ update: { restart: false, hasPassword: false } })); return; }
-  if (r.needsUnlock) openUnlock(); else signedIn(r);
+  signedIn(r);
 }
 
 export function openSignIn({ username = '', first = false, onInvite = null } = {}) {
@@ -159,19 +150,17 @@ export function openSignIn({ username = '', first = false, onInvite = null } = {
   const sheet = openSheet({
     title: 'Sign in', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      // Passkey first, then Google, then username and password.
       S.passkeysSupported() ? h('div.acct-passkey-signin',
         h('button.btn.primary.acct-faceid.acct-faceid-big', { type: 'button', id: 'signin-faceid', onclick: async (e) => {
           const r = await busy(e.currentTarget, 'Waiting…', err, () => S.passkeySignIn());
           if (!r) return;
           sheet.close();
-          if (r.needsUnlock) openUnlock(); else signedIn(r);
+          signedIn(r);
         } }, icon('key', { size: 16 }), biometric().signIn), passkeyHint()) : null,
       S.passkeysSupported() ? h('p.google-or', h('span', 'or')) : null,
       gslot,
       field('Username', user), field('Password', pw), err, hint,
-      h('button.link-btn', { type: 'button', id: 'signin-forgot', onclick: () => { sheet.close(); openForgot(user.value); } }, 'Forgot password?'),
-      h('button.link-btn', { type: 'button', id: 'signin-approve', onclick: () => { sheet.close(); approveSignIn(user.value); } }, 'Sign in with another device'),
+      h('button.link-btn', { type: 'button', id: 'signin-forgot', onclick: () => openForgot() }, 'Forgot password?'),
       ctx.startInviteFlow ? h('button.link-btn', { type: 'button', id: 'signin-invite', onclick: () => { sheet.close(); if (first) { firstFlow = null; onInvite ? onInvite() : ctx.startInviteFlow({}); } else ctx.startInviteFlow({}); } }, 'I have an invite') : null,
       h('button', { type: 'submit', hidden: true })),
     footer: [h('span'), btn],
@@ -180,45 +169,10 @@ export function openSignIn({ username = '', first = false, onInvite = null } = {
 }
 const C_norm = (u) => String(u || '').trim().toLowerCase();
 
-async function openForgot(username = '') {
-  const c = await choose('Forgot your password?', 'Sign in by approving this device from another device where you’re signed in, or use your recovery key. Either way you then choose a new password.', [
-    { value: 'approve', label: 'Approve from another device', style: 'primary' },
-    { value: 'recovery', label: 'Use recovery key', style: 'secondary' },
-    { value: null, label: 'Cancel', style: 'ghost' },
+export async function openForgot() {
+  await choose('Forgot your password?', 'An owner of your household can set a new one for you in Settings › Household. Or sign in with a passkey, then change it in Settings › Account: for 15 minutes after that, your old password isn’t needed.', [
+    { value: null, label: 'OK', style: 'primary' },
   ]);
-  if (c === 'approve') approveSignIn(username);
-  else if (c === 'recovery') openRecovery(username);
-}
-function approveSignIn(username = '') {
-  openApproveSignIn({ username, onSignedIn: (r) => {
-    // Approved: set a new password where that's possible (forgot it), or skip ("I remember my password").
-    if (!r.update && S.canResetPassword()) { openNewPassword({ onDone: () => signedIn(r) }); return; }
-    signedIn(r);
-  } });
-}
-
-function openNewPassword({ onDone, recovered = false }) {
-  const next = pwInput('New password', 'new-password'), next2 = pwInput('Confirm new password', 'new-password');
-  const err = h('p.form-error', { role: 'alert' });
-  const btn = h('button.btn.primary', { type: 'button' }, 'Save password');
-  let done = false;
-  btn.onclick = async () => {
-    if (next.value.length < 10) { err.textContent = 'The new password needs at least 10 characters.'; return; }
-    if (next.value !== next2.value) { err.textContent = 'The new passwords don’t match.'; return; }
-    const ok = await busy(btn, 'Saving…', err, async () => { await S.resetPassword({ next: next.value }); return true; });
-    if (!ok) return;
-    done = true; sheet.close();
-    toast('Password changed. Your other devices sign in again with it.', { force: true, duration: 6000 });
-    onDone();
-  };
-  const sheet = openSheet({
-    title: 'Set a new password', cls: 'acct',
-    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); btn.click(); }, novalidate: true },
-      h('p.set-desc', recovered ? 'You unlocked this device with your recovery key. Choose a new password if you forgot yours.' : 'This device is signed in. Forgot your password? Choose a new one now.'),
-      field('New password', next, 'At least 10 characters.'), field('Confirm new password', next2), err, h('button', { type: 'submit', hidden: true })),
-    footer: [h('button.btn.ghost', { type: 'button', id: 'newpw-skip', onclick: () => sheet.close() }, 'I remember my password'), btn],
-    onClose: () => { if (!done) onDone(); },
-  });
 }
 
 export function mountFirstGoogle(slot, { onDone }) {
@@ -228,87 +182,9 @@ export function mountFirstGoogle(slot, { onDone }) {
   } });
 }
 
-function openUnlock() {
-  const modes = unlockModes();
-  const pick = secretPicker(modes);
-  const err = h('p.form-error', { role: 'alert' });
-  const btn = h('button.btn.primary', { type: 'button' }, 'Unlock');
-  const submit = async () => {
-    if (pick.empty()) { err.textContent = `Enter your ${SECRET_WORD[pick.mode()]}.`; return; }
-    const r = await busy(btn, 'Unlocking…', err, () => S.unlock(pick.get()));
-    if (!r) return;
-    sheet.close();
-    afterUnlock(r);
-  };
-  btn.onclick = submit;
-  const pkBtn = passkeyUnlockBtn(err, (r) => { sheet.close(); signedIn(r); });
-  const sheet = openSheet({
-    title: 'Unlock your data', cls: 'acct',
-    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      h('p.set-desc', unlockText(modes), pkBtn ? passkeyInfo() : null),
-      pkBtn, pkBtn ? h('p.google-or', h('span', 'or')) : null,
-      pick.field, err, pick.links,
-      h('button.link-btn', { type: 'button', id: 'unlock-approve', onclick: () => { sheet.close(); approveSignIn(S.syncState().username); } }, 'Approve from another device'),
-      h('button', { type: 'submit', hidden: true })),
-    footer: [h('span'), btn],
-  });
-  if (pkBtn) setTimeout(() => pkBtn.focus(), 50); else setTimeout(() => pick.focus(), 50);
-}
-export function afterUnlock(r) {
-  if (r.recovered && !r.update && S.canResetPassword()) { openNewPassword({ recovered: true, onDone: () => signedIn(r) }); return; }
-  signedIn(r);
-}
+export function signedIn(r) { afterSignIn({ created: false, error: r?.error }); }
 
-export function openRecovery(username = '') {
-  const user = userInput(username);
-  user.setAttribute('autofocus', '');
-  const rec = h('textarea.input.mono', { rows: 2, autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', 'aria-label': 'Recovery key' });
-  const pw = pwInput('New password', 'new-password'), pw2 = pwInput('Confirm new password', 'new-password');
-  const err = h('p.form-error', { role: 'alert' });
-  const btn = h('button.btn.primary', { type: 'button' }, 'Recover');
-  const submit = async () => {
-    if (pw.value.length < 10) { err.textContent = 'The new password needs at least 10 characters.'; return; }
-    if (pw.value !== pw2.value) { err.textContent = 'The passwords don’t match.'; return; }
-    const r = await busy(btn, 'Recovering…', err, () => S.recoverAccount({ username: user.value, recovery: rec.value, newPassword: pw.value }));
-    if (!r) return;
-    sheet.close();
-    toast(r.googleRemoved ? 'Password changed. Other devices were signed out. Google sign-in was removed; you can connect it again in Settings.' : 'Password changed. Other devices were signed out.', { force: true, duration: r.googleRemoved ? 9000 : 6000 });
-    signedIn(r);
-  };
-  btn.onclick = submit;
-  const sheet = openSheet({
-    title: 'Use recovery key', cls: 'acct',
-    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-      h('p.set-desc', 'Sets a new password. Every other device is signed out and needs the new password.'),
-      field('Username', user), field('Recovery key', rec), field('New password', pw, 'At least 10 characters.'), field('Confirm new password', pw2), err,
-      h('button', { type: 'submit', hidden: true })),
-    footer: [h('span'), btn],
-  });
-}
-
-/** A sign-in finished. An unswitched (kdf 1) account stays held: its one-time update was removed in 2.4.4. */
-export function signedIn(r) {
-  // "Try again" there syncs it anyway (firstSync clears the hold); none exist on the live server.
-  if (r?.update) { afterSignIn({ created: false, error: 'this account needs a security update from an older version of the app' }); return; }
-  afterSignIn({ created: false, error: r?.error });
-}
-
-export async function recoveryKeyStep() {
-  for (;;) {
-    const c = await choose('Recovery key', 'A recovery key gets you back into your data if you forget your password. Save one now (shown once), or skip and add one later in Settings › Account.', [
-      { value: 'save', label: 'Save a recovery key', style: 'primary' },
-      { value: 'skip', label: 'Skip', style: 'ghost' },
-    ]);
-    if (c === 'save') {
-      const text = S.makeRecoveryKey();
-      if (await showRecoveryKey(text, { cancel: 'Back', onSaved: () => S.addRecoveryKey({ text }) })) { toast('Recovery key saved', { force: true }); return; }
-      continue;
-    }
-    if (await confirmSkipRecovery(lastPasskeyPrf)) return;
-  }
-}
-
-/** After signing in or up: a new account gets the passkey offer, recovery key and profile picker; a sign-in the picker, then the passkey offer. */
+/** After signing in or up: a new account gets the passkey offer and profile picker; a sign-in the picker, then the passkey offer. */
 let pendingJoin = null;
 export async function joinPending() {
   const inv = pendingJoin;

@@ -1,83 +1,68 @@
 // Flows the UI starts: create, invite, join, roles, leave, delete.
 import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
-import { I, PUB_RE, ROLES, changed, editSpace, fail, hget, readView, set_view, wipeLocal } from './core.js';
-import { call, clearTrust, dataKey, freshTrust, granteeOk, heldSecrets, keysWithPair, plain, receiveGrants, rosterOf, serverError, trustedNow, wrapTo, writeTrust, zeroAll } from './trust.js';
-import { dropRotations, entitled, fetchView, keepRotations, keyringInfo, makeRotation, membersAfter, newSpace } from './records.js';
+import { I, ROLES, changed, editSpace, fail, readView, set_view, wipeLocal } from './core.js';
+import { call, plain, serverError } from './errors.js';
+import { fetchView, newSpace } from './records.js';
 import { pushSpace } from './spaceSync.js';
-import { dropAccount, macOk, set_checkedThisLoad } from './cycle.js';
+import { dropAccount, set_checkedThisLoad } from './cycle.js';
 import { status, withHandle } from './status.js';
 
 // ---------- flows the UI starts ----------
 const withLock = (fn) => I().withLock(fn);
-async function guardReady(keys = null, dk = null) {
+async function guardReady() {
   const r = await S.householdReady();
   if (!r.ok) fail('NOT_READY', readyText(r), { reason: r.reason });
-  // Keys taken before the lock must still be this account's (another tab may have switched it).
-  if (keys && (keys.accountId !== I().readState().accountId || (dk && (await I().getKeys())?.check !== keys.check))) fail('NOT_SIGNED_IN', 'The account changed on this device. Try again.');
 }
 function readyText(r) {
-  const why = (t) => `${t} (${r.skipped ? 'UNREADABLE' : r.reason})`;
   switch (r.reason) {
-    case 'SERVER_TOO_OLD': return 'Your server doesn’t support households yet.';
+    case 'SERVER_TOO_OLD': return 'Your server needs updating first.';
     case 'LOCKED_OR_PAUSED': return 'Finish signing in on this device first.';
     case 'NOT_SIGNED_IN': return 'Sign in first.';
-    case 'NO_PRIVATE_KEYS': return why('This device couldn’t unlock your account keys. Try again and enter your password when asked.');
     case 'NOT_PULLED': return r.skipped
-      ? why('Some of your synced items can’t be read on this device, so it can’t start or join a household yet.')
-      : why('This device is still downloading your account. Wait until it shows Synced, then try again.');
-    case 'LEGACY_REGISTER_KEY': return why('This device is still moving your register key to its new place. Wait until it shows Synced, then try again.');
-    default: return why('This device is still getting your account ready. Wait until it shows Synced, then try again.');
+      ? 'Some of your synced items can’t be read on this device, so it can’t start or join a household yet.'
+      : 'This device is still downloading your account. Wait until it shows Synced, then try again.';
+    case 'LEGACY_REGISTER_KEY': return 'This device is still moving your register key to its new place. Wait until it shows Synced, then try again.';
+    default: return 'This device is still getting your account ready. Wait until it shows Synced, then try again.';
   }
 }
-export async function ready() {
-  const r = await S.householdReady();
-  if (!r.ok) return r;
-  const k = await I().getKeys();
-  return k?.priv ? { ok: true } : { ok: false, reason: 'NO_KEY_PAIR' };
-}
-/** Unreadable records (`skipped`) don't go away by syncing: no retries then. */
-async function settle(dk) {
-  for (let i = 0; i < 4; i++) {
+export const ready = () => S.householdReady();
+/** A first sync still running is waited for (twice at most); unreadable records don't go away by syncing. */
+async function settle() {
+  for (let i = 0; i < 2; i++) {
     const r = await ready();
-    if (r.ok || r.skipped || !['NOT_PULLED', 'NO_PRIVATE_KEYS', 'NO_KEY_PAIR', 'LEGACY_REGISTER_KEY'].includes(r.reason)) return;
-    if (r.reason === 'NOT_PULLED') I().patchState({ full: true });
-    await S.ensurePrivateKeys(dk);
+    if (r.ok || r.skipped || r.reason !== 'NOT_PULLED') return;
+    I().patchState({ full: true });
     await S.syncNow().catch(() => false);
-    await S.ensureKeyPair(dk);
   }
+}
+function signedIn() {
+  const me = I().readState().accountId;
+  if (!me) fail('NOT_SIGNED_IN', 'Sign in first.');
+  return me;
 }
 
-export async function createHousehold({ name = '', unlockWith = {} } = {}) {
+export async function createHousehold({ name = '' } = {}) {
   const nm = String(name || '').trim().slice(0, 40);
-  const dk = await dataKey(unlockWith);
-  await settle(dk);
-  const keys = await keysWithPair(dk);
-  const me = keys.accountId;
+  await settle();
+  signedIn();
   await withLock(async () => {
-    await guardReady(keys, dk); // the guard and the call under the same lock
+    await guardReady(); // the guard and the call under the same lock
     for (let attempt = 0; attempt < 2; attempt++) {
       const hid = C.b64u(C.randomBytes(16));
-      const esH = C.newEpochSecret(), esO = C.newEpochSecret();
-      try {
-        const grants = [await wrapTo(keys, me, keys.pub, `hk:${hid}`, 0, esH), await wrapTo(keys, me, keys.pub, `ok:${hid}`, 0, esO)];
-        let r;
-        try { r = await I().authed('POST', '/api/household', { id: hid, grants, keyAuth: await C.keyAuth(dk) }); } catch (e) {
-          if (e?.code === 'ID_TAKEN' && attempt === 0) continue;
-          throw serverError(e);
-        }
-        await S.storeKeyringEpoch(`hk:${hid}`, 0, esH);
-        await S.storeKeyringEpoch(`ok:${hid}`, 0, esO);
-        const h = r.household;
-        set_view(h);
-        I().patchState((x) => ({ hhView: h, hhGone: null, hh: { ...(x.hh || {}), id: h.id, role: h.role, spaces: h.spaces, joining: null } }));
-        writeTrust(freshTrust({ hid: h.id, trusted: {} }));
-        const entry = { pub: keys.pub, role: 'owner', addedBy: me, addedAt: I().serverNow() };
-        await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${hid}` }, { [`roster/${me}`]: entry });
-        await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${hid}` }, { [`roster/${me}`]: entry, ...(nm ? { meta: { name: nm } } : {}) });
-        await pushNow(keys, h);
-        break;
-      } finally { esH.fill(0); esO.fill(0); }
+      let r;
+      try { r = await I().authed('POST', '/api/household', { id: hid }); } catch (e) {
+        if (e?.code === 'ID_TAKEN' && attempt === 0) continue;
+        throw serverError(e);
+      }
+      const h = r.household;
+      set_view(h);
+      I().patchState((x) => ({ hhView: h, hhGone: null, hh: { ...(x.hh || {}), id: h.id, role: h.role, spaces: h.spaces, joining: null } }));
+      if (nm) {
+        await putRecords(h.spaces.items, { kind: 'items' }, { meta: { name: nm } });
+        await pushSpace({ keys: await I().getKeys(), alive: () => {} }, { id: h.spaces.items, kind: 'items' }).catch((e) => console.warn('Household: the name will be saved with the next sync', e?.message || e));
+      }
+      break;
     }
   });
   S.scheduleSync(0);
@@ -95,44 +80,26 @@ export async function putRecords(spaceId, desc, recs) {
     return x;
   });
 }
-async function pushNow(keys, h) {
-  const c = { keys, alive: () => {} };
-  const list = [{ id: h.spaces.items, kind: 'items', keyring: `hk:${h.id}` }];
-  if (h.spaces.owners) list.push({ id: h.spaces.owners, kind: 'owners', keyring: `ok:${h.id}` });
-  for (const d of list) {
-    const kr = await C.loadKeyring(d.keyring);
-    const k = (h.keyrings || []).find((x) => x.id === d.keyring);
-    const e = k ? k.epoch : kr?.maxSeen || 0;
-    await pushSpace(c, d, e, !!k?.rotateDue);
-  }
-}
 
-export async function makeInvite({ name = '', role = 'member', unlockWith = {} } = {}) {
+export async function makeInvite({ name = '', role = 'member' } = {}) {
   if (!ROLES.has(role)) fail('BAD_ROLE', 'Choose member or owner.');
   const nm = String(name || '').trim().slice(0, 40);
-  const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair(dk);
   return withLock(async () => {
     const h = await fetchView();
     if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can invite people.');
     const secret = C.b64u(C.randomBytes(32));
     const token = await C.inviteToken(secret);
-    const r = await call('POST', '/api/household/invites', { role, name: nm, tokenHash: await C.inviteTokenHash(token), keyAuth: await C.keyAuth(dk) });
-    await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`inv/${r.id}`]: { secret, role, name: nm, by: keys.accountId } });
-    await pushNow(keys, h).catch((e) => console.warn('Household: the invite will be stored with the next sync', e?.message || e));
-    const frag = C.inviteFragment(r.id, secret, await C.fpr(keys.pub), role);
+    const r = await call('POST', '/api/household/invites', { role, name: nm, tokenHash: await C.inviteTokenHash(token) });
     await fetchView().catch(() => null);
     changed();
-    return { id: r.id, link: `${appUrl()}#${frag}`, expiresAt: r.expiresAt };
+    return { id: r.id, link: `${appUrl()}#${C.inviteFragment(r.id, secret, role)}`, expiresAt: r.expiresAt };
   });
 }
 const appUrl = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
 export async function revokeInvite(id) {
-  const keys = await I().getKeys();
   await withLock(async () => {
     try { await I().authed('DELETE', `/api/household/invites/${encodeURIComponent(id)}`); } catch (e) { if (e?.status !== 404) throw serverError(e); }
-    const h = await fetchView();
-    if (h?.spaces?.owners) { await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`inv/${id}`]: null }); if (keys) await pushNow(keys, h).catch(() => {}); }
+    await fetchView().catch(() => null);
   });
   changed();
 }
@@ -142,8 +109,8 @@ export function parseInviteLink(s) {
   const i = str.indexOf('#');
   return C.parseInviteFragment(i >= 0 ? str.slice(i) : str);
 }
-/** Exactly the fragment's shape, so trailing punctuation is left out. */
-export const INVITE_RE = /#hh=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}\.[mo](?![A-Za-z0-9_-])/;
+/** Exactly the fragment's shape, so trailing punctuation is left out (links made before 3.0 carry a key check too). */
+export const INVITE_RE = /#hh=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{22})?\.[mo](?![A-Za-z0-9_-])/;
 export function inviteFromText(text) {
   const m = INVITE_RE.exec(String(text || ''));
   return m ? parseInviteLink(m[0]) : null;
@@ -158,48 +125,24 @@ export async function signupHeader(fragment) {
   if (!inv) fail('INVITE_INVALID', plain.INVITE_INVALID);
   return `${inv.id}.${await C.inviteToken(inv.secret)}`;
 }
-/** The inviter's key is checked against the link. */
 export async function peekInvite(fragment) {
   const inv = typeof fragment === 'string' ? parseInviteLink(fragment) : fragment;
   if (!inv) fail('INVITE_INVALID', plain.INVITE_INVALID);
   const token = await C.inviteToken(inv.secret);
   let r;
   try { r = await I().api('POST', `/api/household/invites/${inv.id}/peek`, { token }); } catch (e) { throw serverError(e); }
-  const pub = r?.inviter?.pub;
-  if (typeof pub !== 'string' || !PUB_RE.test(pub) || (await C.fpr(pub)) !== inv.fpr || r.role !== inv.role) fail('INVITE_UNVERIFIED', plain.INVITE_UNVERIFIED);
-  return { id: inv.id, role: r.role, name: r.name || '', inviter: { accountId: r.inviter.accountId, username: r.inviter.username, displayName: r.inviter.displayName || null, pub }, expiresAt: r.expiresAt, token, inv };
+  if (!r?.inviter?.accountId || r.role !== inv.role) fail('INVITE_INVALID', plain.INVITE_INVALID);
+  return { id: inv.id, role: r.role, name: r.name || '', inviter: { accountId: r.inviter.accountId, username: r.inviter.username, displayName: r.inviter.displayName || null }, expiresAt: r.expiresAt, token, inv };
 }
-export async function acceptInvite(fragment, { unlockWith = {} } = {}) {
-  const dk = await dataKey(unlockWith);
-  await settle(dk);
-  const keys = await keysWithPair(dk);
-  const me = keys.accountId;
+export async function acceptInvite(fragment) {
+  await settle();
+  const me = signedIn();
   const out = await withLock(async () => {
-    await guardReady(keys, dk); // the guard and the call under the same lock
+    await guardReady(); // the guard and the call under the same lock
     const p = await peekInvite(fragment);
     if (p.inviter.accountId === me) fail('INVITE_INVALID', plain.INVITE_INVALID);
-    const mac = await C.inviteMac(p.inv.secret, p.id, me, keys.pub, p.role);
-    const kr = await C.loadKeyring(me);
-    let epochs = [0, ...Object.keys(kr?.epochs || {}).map(Number).filter((e) => e > 0)];
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const held = await heldSecrets(keys, [me], dk);
-      let grants;
-      try {
-        const mine = held.get(me) || new Map();
-        if (epochs.some((e) => !mine.has(e))) fail('NOT_READY', 'This device doesn’t hold all of your keys yet. Sync once and try again.', { reason: 'MISSING_EPOCHS' });
-        grants = [];
-        for (const e of epochs) grants.push(await wrapTo(keys, p.inviter.accountId, p.inviter.pub, me, e, mine.get(e)));
-      } finally { zeroAll(held); }
-      try {
-        await I().authed('POST', `/api/household/invites/${p.id}/accept`, { token: p.token, mac, grants, keyAuth: await C.keyAuth(dk) });
-        break;
-      } catch (e) {
-        if (e?.code === 'GRANTS_INCOMPLETE' && Array.isArray(e.data?.epochs) && attempt === 0) { epochs = e.data.epochs.filter(Number.isSafeInteger); continue; }
-        throw serverError(e);
-      }
-    }
+    try { await I().authed('POST', `/api/household/invites/${p.id}/accept`, { token: p.token }); } catch (e) { throw serverError(e); }
     const pending = { id: p.id, inviter: p.inviter.username, inviterName: withHandle(p.inviter), role: p.role, at: Date.now() };
-    writeTrust(freshTrust({ hid: null, pending, at: Date.now(), trusted: { [p.inviter.accountId]: { pub: p.inviter.pub, role: 'owner' } }, seen: { [p.inviter.accountId]: p.inviter.pub } }));
     I().patchState((x) => ({ hhGone: null, hh: { ...(x.hh || {}), joining: pending } }));
     return { state: 'accepted', inviter: p.inviter.username, inviterName: withHandle(p.inviter) };
   });
@@ -215,49 +158,13 @@ export async function declineInvite(fragment) {
   try { await I().authed('POST', `/api/household/invites/${inv.id}/decline`, { token }); } catch (e) { throw serverError(e); }
 }
 
-export async function confirmJoin(inviteId, { unlockWith = {} } = {}) {
-  const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair(dk);
-  const me = keys.accountId;
+export async function confirmJoin(inviteId) {
   await withLock(async () => {
-    let h = await fetchView();
+    const h = await fetchView();
     if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can add people.');
     const inv = (h.invites || []).find((x) => x.id === inviteId);
     if (!inv || inv.state !== 'accepted') fail('INVITE_STATE', plain.INVITE_STATE);
-    const sp = await hget('spaces', h.spaces.owners).catch(() => null);
-    const rec = sp?.recs?.[`inv/${inviteId}`]?.v || sp?.pending?.[`inv/${inviteId}`]?.v || null;
-    if (!rec) fail('NOT_VERIFIABLE', 'This device can’t check this invite yet. Sync and try again.');
-    if (rec.by && rec.by !== me) fail('NOT_INVITER', 'Only the person who sent this invite can add them.');
-    if (!(await macOk(rec, inv))) {
-      await I().authed('POST', `/api/household/invites/${inviteId}/reject`, {}).catch(() => {});
-      fail('UNVERIFIED', `Couldn’t verify ${withHandle(inv) || 'this person'}. Send a new invite.`);
-    }
-    const p = inv.accountId, role = rec.role;
-    if (role === 'owner') await guardReady(keys, dk);
-    const entry = { pub: inv.pub, role, addedBy: me, addedAt: I().serverNow() };
-    await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`roster/${p}`]: entry });
-    await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${h.id}` }, { [`roster/${p}`]: entry });
-    await pushNow(keys, h);
-    // Roster entries before any key is granted.
-    const left = async (id) => !!(await hget('spaces', id).catch(() => null))?.pending?.[`roster/${p}`];
-    if ((await left(h.spaces.owners)) || (await left(h.spaces.items))) fail('NOT_SYNCED', 'Couldn’t save the household list. Check your connection and try again.');
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const krs = [`hk:${h.id}`, ...(role === 'owner' ? [`ok:${h.id}`, me, ...(h.members || []).filter((m) => m.accountId !== me).map((m) => m.accountId)] : [])];
-      const held = await heldSecrets(keys, krs, dk);
-      let grants = [];
-      try {
-        for (const [kr, eps] of held) for (const [e, es] of eps) grants.push(await wrapTo(keys, p, inv.pub, kr, e, es));
-      } finally { zeroAll(held); }
-      try { await I().authed('POST', `/api/household/invites/${inviteId}/confirm`, { grants, keyAuth: await C.keyAuth(dk) }); break; } catch (e) {
-        if (e?.code === 'EPOCH' && attempt === 0) { await receiveGrants(keys, await trustedNow(keys)); h = await fetchView(); continue; }
-        if (e?.code === 'INVITE_STATE' || e?.code === 'IN_HOUSEHOLD') {
-          await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`roster/${p}`]: null });
-          await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${h.id}` }, { [`roster/${p}`]: null });
-          await pushNow(keys, h).catch(() => {});
-        }
-        throw serverError(e);
-      }
-    }
+    try { await I().authed('POST', `/api/household/invites/${encodeURIComponent(inviteId)}/confirm`, {}); } catch (e) { throw serverError(e); }
     await fetchView().catch(() => null);
   });
   S.scheduleSync(0);
@@ -269,135 +176,41 @@ export async function rejectJoin(inviteId) {
   changed();
 }
 
-async function membershipChange({ unlockWith, required, send, after: afterFn, roster }) {
-  const dk = await dataKey(unlockWith);
-  const keys = await keysWithPair(dk);
-  return withLock(async () => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const h = await fetchView();
-      if (!h) fail('NOT_IN_HOUSEHOLD', plain.NOT_IN_HOUSEHOLD);
-      await receiveGrants(keys, await trustedNow(keys));
-      const trusted = await trustedNow(keys);
-      const after = membersAfter(h, afterFn);
-      const made = [];
-      try {
-        for (const kr of required(h)) {
-          const info = keyringInfo(h, kr);
-          if (!info) fail('NOT_READY', 'This device doesn’t hold all of the household keys yet. Sync and try again.');
-          made.push(await makeRotation(keys, kr, info.epoch, entitled(kr, after), trusted));
-        }
-        if (roster) await roster(h, keys, 'before');
-        await send(h, made.map((m) => m.rot), await C.keyAuth(dk));
-        await keepRotations(made);
-        if (roster) await roster(h, keys, 'after');
-        await fetchView().catch(() => null);
-        return;
-      } catch (e) {
-        dropRotations(made);
-        if (e?.code === 'EPOCH' && attempt === 0) continue;
-        throw serverError(e);
-      }
-    }
+export async function setRole(aid, role) {
+  if (!ROLES.has(role)) fail('BAD_ROLE', 'Choose member or owner.');
+  await withLock(async () => {
+    const h = await fetchView();
+    if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change roles.');
+    if (!(h.members || []).some((m) => m.accountId === aid)) fail('NOT_FOUND', 'Not in this household.');
+    await call('POST', `/api/household/members/${aid}/role`, { role });
+    await fetchView().catch(() => null);
   }).finally(() => { S.scheduleSync(0); changed(); });
 }
-const acctKeyrings = (h, except = []) => (h.members || []).map((m) => m.accountId).filter((a) => !except.includes(a));
 
-export async function setRole(aid, role, { unlockWith = {} } = {}) {
-  if (!ROLES.has(role)) fail('BAD_ROLE', 'Choose member or owner.');
-  const me = (await I().getKeys())?.accountId;
-  if (role === 'owner') {
-    const dk = await dataKey(unlockWith);
-    const keys = await keysWithPair(dk);
-    await withLock(async () => {
-      const h = await fetchView();
-      if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change roles.');
-      const t = (h.members || []).find((m) => m.accountId === aid);
-      if (!t) fail('NOT_FOUND', 'Not in this household.');
-      if (t.role === 'owner') return;
-      await guardReady(keys, dk);
-      const trusted = await trustedNow(keys);
-      if (!trusted[aid] || trusted[aid].pub !== t.pub) fail('UNVERIFIED', `Couldn’t verify ${withHandle(t)}.`);
-      await setRosterRole(h, keys, aid, 'owner', trusted);
-      const t2 = await trustedNow(keys);
-      if (!granteeOk(`ok:${h.id}`, aid, t2)) fail('UNVERIFIED', `Couldn’t verify ${withHandle(t)}.`);
-      const krs = [`ok:${h.id}`, ...acctKeyrings(h, [aid])];
-      const held = await heldSecrets(keys, krs, dk);
-      const grants = [];
-      try { for (const [kr, eps] of held) for (const [e, es] of eps) grants.push(await wrapTo(keys, aid, trusted[aid].pub, kr, e, es)); } finally { zeroAll(held); }
-      try { await I().authed('POST', `/api/household/members/${aid}/role`, { role: 'owner', grants, keyAuth: await C.keyAuth(dk) }); } catch (e) {
-        await setRosterRole(h, keys, aid, t.role, trusted).catch(() => {});
-        throw serverError(e);
-      }
-      await fetchView().catch(() => null);
-    }).finally(() => { S.scheduleSync(0); changed(); });
-    return;
-  }
-  // Demote: the roster says "member" first, so no device wraps owner keys to them any more.
-  await membershipChange({
-    unlockWith,
-    required: (h) => (aid === me ? [] : [`ok:${h.id}`, ...acctKeyrings(h, [aid])]),
-    after: (ms) => ms.map((m) => (m.accountId === aid ? { ...m, role: 'member' } : m)),
-    roster: async (h, keys, when) => { if (when === 'before') await setRosterRole(h, keys, aid, 'member', await trustedNow(keys)); },
-    send: (h, rotations, keyAuth) => I().authed('POST', `/api/household/members/${aid}/role`, { role: 'member', rotations, keyAuth }),
-  });
-}
-async function setRosterRole(h, keys, aid, role, trusted) {
-  const e = trusted[aid] || (h.members || []).find((m) => m.accountId === aid);
-  if (!e?.pub) return;
-  const cur = rosterOf(await hget('spaces', h.spaces.owners).catch(() => null))[aid] || {};
-  const entry = { pub: e.pub, role, addedBy: cur.addedBy || keys.accountId, addedAt: cur.addedAt || I().serverNow() };
-  await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`roster/${aid}`]: entry });
-  await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${h.id}` }, { [`roster/${aid}`]: entry });
-  await pushNow(keys, h);
+export async function removeMember(aid) {
+  await withLock(async () => {
+    const h = await fetchView();
+    if (!h) fail('NOT_IN_HOUSEHOLD', plain.NOT_IN_HOUSEHOLD);
+    if (!(h.members || []).some((m) => m.accountId === aid)) fail('NOT_FOUND', 'Not in this household.');
+    await call('DELETE', `/api/household/members/${aid}`, {});
+    await dropAccount(aid);
+    await fetchView().catch(() => null);
+  }).finally(() => { S.scheduleSync(0); changed(); });
 }
 
-export async function removeMember(aid, { unlockWith = {} } = {}) {
-  let target = null;
-  await membershipChange({
-    unlockWith,
-    required: (h) => {
-      target = (h.members || []).find((m) => m.accountId === aid);
-      if (!target) fail('NOT_FOUND', 'Not in this household.');
-      return target.role === 'member' ? [`hk:${h.id}`] : [`hk:${h.id}`, `ok:${h.id}`, ...acctKeyrings(h, [aid])];
-    },
-    after: (ms) => ms.filter((m) => m.accountId !== aid),
-    send: (h, rotations, keyAuth) => I().authed('DELETE', `/api/household/members/${aid}`, { rotations, keyAuth }),
-    roster: async (h, keys, when) => {
-      if (when !== 'after') return;
-      await putRecords(h.spaces.owners, { kind: 'owners', keyring: `ok:${h.id}` }, { [`roster/${aid}`]: null });
-      await putRecords(h.spaces.items, { kind: 'items', keyring: `hk:${h.id}` }, { [`roster/${aid}`]: null });
-      const h2 = await fetchView().catch(() => null);
-      if (h2) await pushNow(keys, h2).catch(() => {});
-      await dropAccount(aid);
-    },
-  });
-}
-
-export async function leave({ unlockWith = {} } = {}) {
-  // Members can't leave; checked before any key work.
+export async function leave() {
   if (readView()?.role !== 'owner') throw Object.assign(new Error('Only an owner can remove you from the household.'), { code: 'MEMBER_CANNOT_LEAVE' });
-  const me = (await I().getKeys())?.accountId;
-  await membershipChange({
-    unlockWith,
-    required: (h) => ((h.members || []).length > 1 ? [me] : []),
-    after: (ms) => ms.filter((m) => m.accountId !== me),
-    send: (h, rotations, keyAuth) => I().authed('POST', '/api/household/leave', { rotations, keyAuth }),
-  });
+  await withLock(() => call('POST', '/api/household/leave', {}));
   await wipeLocal();
-  clearTrust();
   S.scheduleSync(0);
   changed();
 }
 
 /** People's own data is never touched. */
 export async function deleteHousehold({ password = null } = {}) {
-  const body = {};
-  if (password) body.authKey = await authKeyFor(password);
-  else { const dk = await I().keyOnHand().catch(() => null); if (dk) body.keyAuth = await C.keyAuth(dk); }
+  const body = password ? { authKey: await I().authKeyOf(password) } : {};
   await withLock(async () => { try { await I().authed('DELETE', '/api/household', body); } catch (e) { throw serverError(e); } });
   await wipeLocal();
-  clearTrust();
   S.scheduleSync(0);
   changed();
 }
-const authKeyFor = (password) => I().authKeyOf(password);

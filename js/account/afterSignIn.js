@@ -1,4 +1,4 @@
-// After a sign-in: download, the recovery key step, and adding this device's profiles to the account.
+// After a sign-in: download, the passkey offer, and adding this device's profiles to the account.
 import { addProfile, deleteProfile, getActiveProfile, getProfiles, profileHasContent, readProfileForSync, readProfileState, removePlaceholderProfile, replaceState, switchProfile } from '../store.js';
 import { avatarEl } from '../profiles.js';
 import { busy } from '../acctUi.js';
@@ -6,8 +6,8 @@ import { choose, h, openSheet, toast } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { icon } from '../icons.js';
 import * as S from '../sync.js';
-import { offerPasskey, set_lastPasskeyPrf, shouldOfferPasskey } from './shared.js';
-import { createdHook, firstFlow, joinPending, recoveryKeyStep, set_createdHook, set_firstFlow, set_stopFirstWait, stopFirstWait } from './flows.js';
+import { offerPasskey, shouldOfferPasskey } from './shared.js';
+import { createdHook, firstFlow, joinPending, set_createdHook, set_firstFlow, set_stopFirstWait, stopFirstWait } from './flows.js';
 
 export function afterSignIn({ created, error = null }) {
   // The account must be downloaded completely before this device's profiles can be added to it.
@@ -18,10 +18,7 @@ export function afterSignIn({ created, error = null }) {
   set_createdHook(null);
   const removed = first ? removePlaceholderProfile() : false;
   const before = async () => {
-    if (!created) return;
-    set_lastPasskeyPrf(false);
-    if (S.passkeysSupported()) await offerPasskey();
-    if (await S.checkServer()) await recoveryKeyStep();
+    if (created && S.passkeysSupported()) await offerPasskey();
   };
   const after = async () => { if (!created && (await shouldOfferPasskey())) await offerPasskey(); };
   before().catch(() => {}).then(() => joinPending().catch(() => {})).then(() => {

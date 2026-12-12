@@ -1,7 +1,6 @@
 // Sign-out check and the status for the UI.
 import * as S from '../sync.js';
-import { I, hall, hget, lastError, needsUnlock, readView } from './core.js';
-import { trustRec } from './trust.js';
+import { I, hall, hget, lastError, readView } from './core.js';
 import { apiOk } from './cycle.js';
 
 // ---------- sign-out ----------
@@ -40,26 +39,22 @@ export function status() {
   const st = I().readState();
   const h = readView();
   const me = st.accountId;
-  const unverified = Array.isArray(st.hhUnverified) ? st.hhUnverified : [];
   const members = h?.members || [];
   const people = members.map((m) => ({
     accountId: m.accountId, username: m.username, displayName: m.displayName || null, inviteName: m.inviteName || null, role: m.role, me: m.accountId === me, joinedAt: m.joinedAt,
-    verified: m.accountId === me || !unverified.includes(m.username), profiles: profilesCache.get(m.accountId) || [],
+    profiles: profilesCache.get(m.accountId) || [],
   }));
-  const tr = trustRec();
   return {
     available: S.accountsAvailable() && !!st.token && apiOk !== false,
     household: h ? { id: h.id, name: householdName(), role: h.role, createdAt: h.createdAt } : null,
-    joining: !h && (st.hh?.joining || tr?.pending) ? (() => { const j = st.hh?.joining || tr.pending; return { inviter: j.inviter, inviterName: j.inviterName || j.inviter, role: j.role, at: j.at }; })() : null,
+    joining: !h && st.hh?.joining ? (() => { const j = st.hh.joining; return { inviter: j.inviter, inviterName: j.inviterName || j.inviter, role: j.role, at: j.at }; })() : null,
     people,
-    canSeeMine: members.filter((m) => m.role === 'owner' && m.accountId !== me && !unverified.includes(m.username)).map((m) => m.username),
-    canSeeMineNames: members.filter((m) => m.role === 'owner' && m.accountId !== me && !unverified.includes(m.username)).map(withHandle),
+    canSeeMine: members.filter((m) => m.role === 'owner' && m.accountId !== me).map((m) => m.username),
+    canSeeMineNames: members.filter((m) => m.role === 'owner' && m.accountId !== me).map(withHandle),
     waiting: h?.role === 'owner' ? (st.hhWaiting || []).filter((w) => (h.invites || []).some((i) => i.id === w.id && i.state === 'accepted')) : [],
     invites: h?.role === 'owner' ? (h.invites || []).filter((i) => i.state === 'open').map((i) => ({ id: i.id, name: i.name, role: i.role, expiresAt: i.expiresAt })) : [],
-    unverified,
     notices: Array.isArray(st.hhNotices) ? st.hhNotices.map((n) => ({ id: n.id, text: n.text })) : [],
     gone: st.hhGone || null,
-    needsUnlock,
     error: lastError,
   };
 }

@@ -1,11 +1,11 @@
-// Edit times, diffing local edits against the shadows, pulling and decrypting remote records.
+// Edit times, diffing local edits against the shadows, pulling and reading remote records.
 import { RETIRED_SETTINGS, SCHEMA_VERSION, clearPreMigration, defaultSettings, getProfiles, hashOf, migrateExercise, reIdProfile, readPreMigration, uid } from '../store.js';
 import { setRegisterKeyStamper, validRegisterKey } from '../push.js';
 import * as C from '../syncCrypto.js';
-import { ACCT_COMBINE, ACCT_HH_TRUST, ACCT_REGISTER_KEY, HH_PREF_OF_KEY, changed, deviceId, newer, patchState, readState } from './state.js';
+import { ACCT_COMBINE, ACCT_REGISTER_KEY, HH_PREF_OF_KEY, changed, deviceId, newer, patchState, readState } from './state.js';
 import { SyncError, authed, serverNow } from './api.js';
 import { flatten, isObj, legacyBibleAlias, parseKey, renameLegacyBible, validateValue } from './flatten.js';
-import { dropKept, epochKeysOf, loadShadow, noteAcctEpoch, ridCache, ridUnder } from './shadows.js';
+import { dropKept, loadShadow, ridCache, ridUnder } from './shadows.js';
 import { checkAlive, set_progress, syncedProfiles } from './cycle.js';
 import { ownerWritable } from './acctRecords.js';
 
@@ -126,13 +126,8 @@ export async function loadShadows(s) {
 export async function pullAll(my, token, since) {
   const all = [];
   let seq = since;
-  let spaceEpoch = 0; // an older server: always 0
-  let rotateDue = false, oldRows = 0, plain;
   for (let page = 0; page < 10000; page++) {
-    const r = await authed('GET', `/api/sync/pull?since=${seq}&limit=1000&epochs=1&plain=1`);
-    plain = typeof r.plain === 'boolean' ? r.plain : undefined;
-    if (Number.isSafeInteger(r.epoch) && r.epoch >= 0) spaceEpoch = r.epoch;
-    rotateDue = r.rotateDue === true; oldRows = Number.isSafeInteger(r.oldRows) ? r.oldRows : 0;
+    const r = await authed('GET', `/api/sync/pull?since=${seq}&limit=1000`);
     if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }
     if (r.displayName !== undefined && !readState().pendingDisplayName && (r.displayName || null) !== (readState().displayName || null) && readState().token === token) { patchState({ displayName: typeof r.displayName === 'string' && r.displayName ? r.displayName : null }); changed(); }
     checkAlive(my, token);
@@ -143,8 +138,7 @@ export async function pullAll(my, token, since) {
     seq = r.seq;
     if (!r.more) break;
   }
-  noteAcctEpoch(spaceEpoch);
-  return { records: all, seq, epoch: spaceEpoch, rotateDue, oldRows, plain };
+  return { records: all, seq };
 }
 
 /** Map k → { p, v, t, dev } (latest per key), or throws { paused }. */
@@ -154,26 +148,18 @@ export async function decryptAll(my, token, keys, records, full) {
   const shadowCache = new Map();
   const shadowFor = async (pid) => { if (!shadowCache.has(pid)) shadowCache.set(pid, await loadShadow(pid).catch(() => ({}))); return shadowCache.get(pid); };
   const out = new Map();
-  let maxSv = 0, skipped = 0, noKeys = 0;
+  let maxSv = 0, skipped = 0;
   for (const r of records) {
     if (!r || typeof r.rid !== 'string' || typeof r.blob !== 'string') continue;
     // `writer`: the owner account that wrote it (absent: this account's own devices).
     const writer = typeof r.writer === 'string' && r.writer ? r.writer : null;
     if (r.private === true) {
-      // acct/* records use keys only this account's dataKey makes. Without them yet: passed over, not "skipped"
-      // (the next unlock derives them and pulls everything again).
-      if (writer || !keys.pEnc || !keys.pMac) continue;
+      // acct/* records: only this account writes them.
+      if (writer) continue;
       const rec = await C.decryptRecord(keys.pEnc, r.rid, r.blob);
       if (!rec || typeof rec.k !== 'string' || !rec.k.startsWith('acct/') || rec.t !== r.t || rec.dev !== r.dev || (await C.ridOf(keys.pMac, rec.k)) !== r.rid) {
         console.warn('Sync: skipped a record that could not be read');
         skipped++;
-        continue;
-      }
-      if (rec.k === ACCT_HH_TRUST) {
-        // Private: only this account writes it.
-        const v = rec.v === undefined ? null : rec.v;
-        if (v !== null && !isObj(v)) { skipped++; continue; }
-        if (!out.hhTrust || newer(rec.t, rec.dev, out.hhTrust.t, out.hhTrust.dev)) out.hhTrust = { v, t: rec.t, dev: rec.dev };
         continue;
       }
       if (HH_PREF_OF_KEY[rec.k]) {
@@ -197,19 +183,15 @@ export async function decryptAll(my, token, keys, records, full) {
       if (v !== null && (!out.acctPriv || newer(rec.t, rec.dev, out.acctPriv.t, out.acctPriv.dev))) out.acctPriv = { v, t: rec.t, dev: rec.dev };
       continue;
     }
-    // Each row under its epoch's keys (no epoch: older server, epoch 0). No keys: unreadable here.
-    const re = Number.isSafeInteger(r.epoch) && r.epoch > 0 ? r.epoch : 0;
-    const ek = await epochKeysOf(keys, re);
-    if (!ek) { console.warn('Sync: skipped a record of keys this device doesn’t have yet'); skipped++; noKeys++; continue; }
-    // Known key and not newer: skip without decrypting (mostly our own echoes).
-    const known = re === 0 && ridCache.keysRef === keys ? ridCache.byRid.get(r.rid) : null;
+    // Known key and not newer: skip without reading (mostly our own echoes).
+    const known = ridCache.keysRef === keys ? ridCache.byRid.get(r.rid) : null;
     if (known && !full) {
       const pk = parseKey(known);
       const e = pk && !fresh[pk.pid] ? (await shadowFor(pk.pid))[known] : null;
       if (e && !newer(r.t, r.dev, e[1], e[2])) continue;
     }
-    const rec = await C.decryptRecord(ek.encKey, r.rid, r.blob);
-    if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await ridUnder(keys, ek, rec.k)) !== r.rid) {
+    const rec = await C.decryptRecord(keys.encKey, r.rid, r.blob);
+    if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await ridUnder(keys, rec.k)) !== r.rid) {
       console.warn('Sync: skipped a record that could not be read');
       skipped++;
       continue;
@@ -232,7 +214,7 @@ export async function decryptAll(my, token, keys, records, full) {
       // and tombstoned (pushPending). A tombstone is ignored.
       const v = rec.v === undefined ? null : rec.v;
       if (v !== null && !validRegisterKey(v)) { console.warn('Sync: skipped a record that failed validation', 'acct'); skipped++; continue; }
-      if (!out.legacy || newer(rec.t, rec.dev, out.legacy.t, out.legacy.dev)) out.legacy = { v, t: rec.t, dev: rec.dev, epoch: re };
+      if (!out.legacy || newer(rec.t, rec.dev, out.legacy.t, out.legacy.dev)) out.legacy = { v, t: rec.t, dev: rec.dev };
       if (v !== null && (!out.acct || newer(rec.t, rec.dev, out.acct.t, out.acct.dev))) out.acct = { v, t: rec.t, dev: rec.dev };
       continue;
     }
@@ -258,6 +240,5 @@ export async function decryptAll(my, token, keys, records, full) {
     const err = new Error('paused'); err.paused = true; throw err;
   }
   out.skipped = skipped;
-  out.noKeys = noKeys;
   return out;
 }

@@ -9,7 +9,7 @@ import { icon } from '../icons.js';
 import { infoBtn } from '../info.js';
 import { mountGoogle } from '../google.js';
 import * as S from '../sync.js';
-import { openUsername, syncOne, unlockForm } from './pages.js';
+import { openUsername, syncOne } from './pages.js';
 import { openCreate, openSignIn } from './flows.js';
 import { openChangePassword, openDeleteAccount, openSignOut } from './manage.js';
 
@@ -34,7 +34,7 @@ function accountPanel({ onNavigate = null, deletable = false } = {}) {
   render();
   const off = S.onSyncChange(() => {
     if (!root.isConnected) { off(); return; }
-    // Don't wipe what someone is typing (inline rename / unlock).
+    // Don't wipe what someone is typing (inline rename).
     if (root.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
     if (sig() !== last) { render(); return; }
     const line = root.querySelector('.acct-status');
@@ -91,7 +91,6 @@ function signedInView(rerender, deletable = false) {
       h('button.btn.ghost.small', { type: 'button', onclick: () => openSignOut() }, 'Sign out')));
     return out;
   }
-  if (st?.kind === 'locked') { const b = syncBlock(); if (b) out.push(b); out.push(unlockForm(rerender)); return out; }
   out.push(nameAndPicture(rerender));
   out.push(navRows(rerender));
   const sb = syncBlock();
@@ -111,7 +110,7 @@ export function credentialsRow(rerender) {
       h('div.set-text', h('span.set-label', 'Username'), h('span.set-desc', { id: 'acct-username' }, s.username || '')),
       h('button.btn.ghost.small', { type: 'button', id: 'acct-username-btn', onclick: () => openUsername(rerender) }, 'Change')),
     h('div.acct-cred-line',
-      h('div.set-text', h('span.set-label', 'Password'), h('span.set-desc', noPw ? 'Not set yet' : 'Unlocks your data on new devices')),
+      h('div.set-text', h('span.set-label', 'Password'), h('span.set-desc', noPw ? 'Not set yet' : 'Signs you in on new devices')),
       noPw ? null : h('button.btn.ghost.small', { type: 'button', id: 'acct-pw-btn', onclick: () => openChangePassword() }, 'Change password')));
 }
 
@@ -124,7 +123,7 @@ function nameAndPicture(rerender, { signedIn = true } = {}) {
   const s = S.syncState();
   const shown = signedIn ? (s.displayName || p.name) : p.name;
   const canSync = signedIn && !synced && readable && S.canSyncProfiles() && !getProfiles().some((x) => x.id !== p.id && S.isSynced(x.id));
-  const waiting = signedIn && S.isSignedIn() && !s.locked && !s.pulled && !synced;
+  const waiting = signedIn && S.isSignedIn() && !s.pulled && !synced;
   return h('div.set-row.col.acct-block.acct-nameblock',
     h('div.acct-cred-line',
       avatarEl(p, 40),
@@ -177,18 +176,17 @@ export function loadInfo(rerender, fill, onError) {
   S.accountInfo().then((info) => {
     const json = JSON.stringify(info);
     const same = infoCache && infoCache.id === id && infoCache.json === json;
-    const kdfChanged = infoCache?.info?.kdf !== info.kdf || infoCache?.info?.hasPassword !== info.hasPassword
-      || (infoCache?.info?.displayName === undefined) !== (info.displayName === undefined);
+    const pwChanged = infoCache?.info?.hasPassword !== info.hasPassword;
     infoCache = { id, json, info };
-    if (!same || !cached) { if (kdfChanged && cached) rerender(); else fill(info); }
-    else if (kdfChanged) rerender();
-    if (!cached && (info.kdf === 1 || info.hasPassword === false || info.displayName === undefined)) rerender();
+    if (!same || !cached) { if (pwChanged && cached) rerender(); else fill(info); }
+    else if (pwChanged) rerender();
+    if (!cached && info.hasPassword === false) rerender();
   }).catch((e) => { if (!cached) onError(e); });
 }
 
 function signInSummary(info) {
-  if (!info) return 'Password, passkeys, recovery key';
-  const parts = [info.hasPassword === false ? null : 'Password', (info.passkeys || []).length ? biometric().name === 'passkey' ? 'Passkey' : biometric().name : null, info.google ? 'Google' : null, info.recovery ? 'Recovery key' : null].filter(Boolean);
+  if (!info) return 'Password, passkeys, Google';
+  const parts = [info.hasPassword === false ? null : 'Password', (info.passkeys || []).length ? biometric().name === 'passkey' ? 'Passkey' : biometric().name : null, info.google ? 'Google' : null].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Choose a password';
 }
 function devicesSummary(info) {

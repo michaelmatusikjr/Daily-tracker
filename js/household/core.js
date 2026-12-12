@@ -3,7 +3,6 @@ import { closeExternal, getExternal } from '../store.js';
 import * as S from '../sync.js';
 import { fillAvatars, setFam } from './family.js';
 import { set_openCtx } from './external.js';
-import { dropKeyrings, oldRowsOf } from './cycle.js';
 import { loadProfilesList, refreshName } from './status.js';
 
 
@@ -12,13 +11,10 @@ export class HouseholdError extends Error { constructor(code, message, extra = {
 export const fail = (code, message, extra) => { throw new HouseholdError(code, message, extra); };
 export const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 export const ID_RE = /^[A-Za-z0-9_-]{22}$/;
-export const PUB_RE = /^[A-Za-z0-9_-]{87}$/;
-export const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 export const ROLES = new Set(['owner', 'member']);
 export const editableKinds = ['task', 'habit', 'log'];
 export const BLOB_MAX = 262144;
 export const PUSH_MAX = 200;
-export const COMPACT_OWNER_DELAY = 3 * 86400000;
 
 // ---------- change listeners ----------
 const listeners = new Set();
@@ -86,7 +82,7 @@ export const editSpace = (id, fn) => serial(() => tx(['spaces', 'profiles'], 're
   };
 }));
 
-/** Wipes other people's data and household keys; own data never. */
+/** Wipes other people's data; own data never. */
 export async function wipeLocal({ notice = false } = {}) {
   if (getExternal()) closeExternal();
   set_openCtx(null);
@@ -99,19 +95,14 @@ export async function wipeLocal({ notice = false } = {}) {
       req.onsuccess = req.onerror = req.onblocked = () => resolve();
     });
   });
-  // The own keyring stays: its later epochs read this account's own records.
-  const me = I().readState().accountId;
-  await dropKeyrings((k) => k !== 'kr:' + me);
   const st = I().readState();
   if (st.accountId) {
     I().patchState((x) => ({
-      hh: x.hh ? { maxSeen: x.hh.maxSeen && x.accountId ? { [x.accountId]: x.hh.maxSeen[x.accountId] || 0 } : {} } : null,
-      spaces: null, hhView: null, hhUnverified: null, hhWaiting: null, hhNotices: null, hhCompact: null,
+      hh: null, spaces: null, hhView: null, hhWaiting: null, hhNotices: null,
       hhGone: notice ? { at: Date.now() } : null,
     }));
   }
   view = null;
-  oldRowsOf.clear();
   setFam(null, '');
   changed();
 }
@@ -124,7 +115,6 @@ export async function hasLocalData() {
 // ---------- in-memory cache of the last household view ----------
 export let view = null;
 export let lastError = null;
-export let needsUnlock = false;
 export function readView() {
   if (view) return view;
   const v = I().readState().hhView;
@@ -133,4 +123,3 @@ export function readView() {
 
 export const set_view = (v) => (view = v);
 export const set_lastError = (v) => (lastError = v);
-export const set_needsUnlock = (v) => (needsUnlock = v);

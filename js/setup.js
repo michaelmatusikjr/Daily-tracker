@@ -217,7 +217,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     const g = googleOffered() ? ' (or continue with Google)' : '';
     return {
       art: '🔐', title: 'Create your account',
-      text: hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household. You’ll get a recovery key to save.` : codeOk ? `Choose a username and a password${g}. You’ll get a recovery key to save.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
+      text: hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household.` : codeOk ? `Choose a username and a password${g}.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
       content: [err],
       actions: [create, secondary('I already have an account', () => {
         // A brand-new install replaces its untouched placeholder profile, like the first screen's sign-in.

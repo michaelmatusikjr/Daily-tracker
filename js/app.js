@@ -27,7 +27,6 @@ import { renderWorkouts, renderExercise } from './views/workouts.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { openStartOrLog, activeBanner, getActive, openWorkoutScreen } from './activeWorkout.js';
 import { openProfileEditor } from './profiles.js';
-import { initApprovals } from './deviceLink.js';
 import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
@@ -552,7 +551,6 @@ function init() {
   initWatch();
   initHhRemind();
   initThanks();
-  if (accountsAvailable()) initApprovals();
   setTimeout(dropPhotoStore, 3000);
 }
 

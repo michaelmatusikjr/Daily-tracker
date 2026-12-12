@@ -1,25 +1,21 @@
-// Accounts and end-to-end encrypted sync: the public API. The code lives in js/sync/ by topic (CODEMAP.md); the contract is SYNC.md.
+// Accounts and sync: the public API. The code lives in js/sync/ by topic (CODEMAP.md); the contract is SYNC.md.
 export { hashOf } from './store.js';
 export { ACCT_COMBINE, ACCT_HH_FOLLOW, ACCT_HH_HIDDEN, ACCT_HH_ORDER, ACCT_HH_SHOW, ACCT_HH_THANKED, ACCT_HH_TRUST, ACCT_HH_WATCHES, ACCT_REGISTER_KEY, DEVICE_ONLY_SETTINGS, accountNameClash, accountsAvailable, canSyncProfiles, hasAccount, isDeviceOnly, isSignedIn, isSynced, notifySyncChange, onSyncChange, serverUrl, syncState, syncedIds } from './sync/state.js';
-export { SyncError, plainError } from './sync/api.js';
+export { APP_API, SyncError, plainError } from './sync/api.js';
 export { flatten, keepLocalRuns, parseKey, validMarker, validateValue } from './sync/flatten.js';
-export { storeKeyringEpoch } from './sync/shadows.js';
 export { onSyncCycle, scheduleSync, syncNow } from './sync/cycle.js';
-export { mayTry as mayRewriteSpace, noteTry as noteRewriteTry, rewriteSpace } from './sync/plainSwitch.js';
 import './sync/diff.js';
-export { compactionRegisterKeyTombstone, getHhPrefs, householdReady, reassertPassed, setHhPref, setHhTrust } from './sync/acctRecords.js';
+export { getHhPrefs, householdReady, reassertPassed, setHhPref } from './sync/acctRecords.js';
 import './sync/combineMarkers.js';
 import './sync/apply.js';
 export { cantSyncNote } from './sync/push.js';
-export { forgetKept, hasFlowKey, profileDeleted, profileReset, syncProfiles, syncProgress, syncStatus, syncTrouble } from './sync/status.js';
-export { checkServer, displayNameApi, ensureKeyPair, ensureNotifyKeys, ensurePrivateKeys, householdApi, householdRemindApi, householdThanksApi, householdWatchApi, serverV2, unlockSetupPending } from './sync/keys.js';
-export { approveOn, canApprove, devicePasskeys, freshSession, hasLocalKey, isInvitedAccount, platformAuthenticator, setApprove, unlockedWithPasskey } from './sync/approveWrap.js';
-export { createAccount, makeRecoveryKey, recoverAccount, retryFirstSync, signIn, signinInfo } from './sync/signIn.js';
-export { resolveRekey } from './sync/rekey.js';
-export { NO_PRF, addPasskey, passkeySignIn, passkeysSupported, removePasskey, setupPasskeyUnlock, tapPasskeyPrf, unlock, unlockWithPasskey } from './sync/passkeys.js';
-export { GOOGLE_NO_ACCOUNT, canWrapWithoutSecret, createAccountWithGoogle, googleOptions, googleSignIn, knowsPassphraseWrap, linkGoogle, unlinkGoogle } from './sync/google.js';
-export { addRecoveryKey, canResetPassword, changePassword, changeUsername, displayNamePending, removeRecoveryKey, resetPassword, setDisplayName, shownAccountName, takeDisplayNameRefusal } from './sync/recovery.js';
-export { confirmWithDevicePasskey, linkApprove, linkCancel, linkCodeFor, linkDeny, linkOffer, linkPending, linkPoll, linkStart } from './sync/approve.js';
+export { forgetKept, profileDeleted, profileReset, syncProfiles, syncProgress, syncStatus, syncTrouble } from './sync/status.js';
+export { checkServer, displayNameApi, householdApi, householdRemindApi, householdThanksApi, householdWatchApi } from './sync/keys.js';
+export { devicePasskeys, freshSession, isInvitedAccount, platformAuthenticator } from './sync/session.js';
+export { createAccount, retryFirstSync, signIn } from './sync/signIn.js';
+export { addPasskey, passkeySignIn, passkeysSupported, removePasskey } from './sync/passkeys.js';
+export { GOOGLE_NO_ACCOUNT, createAccountWithGoogle, googleOptions, googleSignIn, linkGoogle, unlinkGoogle } from './sync/google.js';
+export { changePassword, changeUsername, displayNamePending, resetMemberPassword, setDisplayName, shownAccountName, takeDisplayNameRefusal } from './sync/accountEdit.js';
 export { REMOVED_KEY, accountInfo, checkRemove, deleteAccount, signOut, signOutDevice } from './sync/accountMgmt.js';
 export { clearCombineNotes, hhInternals } from './sync/files.js';
 export { initSync } from './sync/wiring.js';

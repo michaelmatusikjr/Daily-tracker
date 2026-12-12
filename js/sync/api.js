@@ -3,6 +3,8 @@ import { FETCH_TIMEOUT, readState, serverUrl } from './state.js';
 import { accountRemoved, sessionEnded } from './accountMgmt.js';
 
 // ---------- server calls ----------
+/** The server refuses older apps (409 UPDATE_APP) unless this matches its API generation. */
+export const APP_API = '3';
 export class SyncError extends Error { constructor(status, message, code = null) { super(message); this.status = status; this.code = code; } }
 export let clockOffset = Number(readState().offset) || 0;
 export const serverNow = () => Date.now() + clockOffset;
@@ -15,7 +17,7 @@ function noteNow(now) {
 export async function api(method, path, body, { token = null, headers = {}, url = null, raw, timeout = FETCH_TIMEOUT, signal = null } = {}) {
   const base = url || readState().serverUrl || serverUrl();
   if (!base) throw new SyncError(0, 'No server is set up');
-  const h = { ...headers };
+  const h = { ...headers, 'X-App-Api': APP_API };
   if (raw !== undefined) h['Content-Type'] = 'text/plain';
   else if (body !== undefined) h['Content-Type'] = 'application/json';
   if (token) h.Authorization = 'Bearer ' + token;

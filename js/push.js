@@ -348,7 +348,7 @@ export function accountToken() {
 }
 class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 async function api(method, path, body, { auth = true, keepalive = false, state = loadState(), cfg = pushConfig() } = {}) {
-  const headers = body === undefined ? {} : { 'Content-Type': 'application/json' };
+  const headers = body === undefined ? { 'X-App-Api': '3' } : { 'Content-Type': 'application/json', 'X-App-Api': '3' };
   if (auth) { headers.Authorization = 'Bearer ' + state.token; headers['X-Device'] = state.deviceId; }
   if (path === '/api/register') {
     // The owner's register key, else the account's session (an invited friend has no key).

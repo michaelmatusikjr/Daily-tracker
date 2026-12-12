@@ -49,7 +49,7 @@ export function clearPendingInvite() { pending = ''; try { sessionStorage.remove
 async function call(method, path, body, { key = '' } = {}) {
   const base = S.serverUrl();
   if (!base) throw new S.SyncError(0, 'No server is set up');
-  const headers = {};
+  const headers = { 'X-App-Api': S.APP_API };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (key) headers['X-Register-Key'] = key;
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;

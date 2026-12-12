@@ -1,21 +1,15 @@
 // Account management: create, sign in, sign out, delete.
 import { disablePush } from '../push.js';
 import { getProfiles, hashOf, removeProfileLocal } from '../store.js';
-import { setHouseholdKeys } from '../pushKey.js';
-import * as C from '../syncCrypto.js';
+import { clearHousehold } from '../pushKey.js';
 import * as HH from '../household.js';
 import { changed, deviceId, isSignedIn, logoutBody, patchState, readState, writeState } from './state.js';
 import { api, authed, plainError } from './api.js';
 import { flatten } from './flatten.js';
 import { clearShadows, dropKept, loadShadow, set_ridCache } from './shadows.js';
-import { debounceTimer, epoch, preserveForAccount, retryTimer, scheduleSync, set_epoch, set_keysMem, syncNow, syncedProfiles, withLock } from './cycle.js';
-import { set_flowKey } from './status.js';
-import { finishSetup } from './keys.js';
-import { noteSalt } from './approveWrap.js';
-import { set_holdForUpdate, set_signinCtx } from './signIn.js';
-import { authKeyOf, set_pendingUnlock } from './passkeys.js';
+import { debounceTimer, epoch, preserveForAccount, retryTimer, scheduleSync, set_epoch, syncNow, syncedProfiles, withLock } from './cycle.js';
+import { authKeyOf } from './passkeys.js';
 import { googleError } from './google.js';
-import { linkO } from './approve.js';
 
 // ---------- account management ----------
 export async function accountInfo() {
@@ -24,9 +18,6 @@ export async function accountInfo() {
   if (r && typeof r.invited === 'boolean' && r.invited !== !!readState().invited) patchState({ invited: r.invited });
   if (r && typeof r.username === 'string' && r.username && r.username !== readState().username) patchState({ username: r.username });
   if (r && r.displayName !== undefined && !readState().pendingDisplayName && (r.displayName || null) !== (readState().displayName || null)) patchState({ displayName: r.displayName || null });
-  if (r) await noteSalt(r.pwSalt, r.kdf);
-  // Finished on another device (another unlock is in the account): nothing is pending here any more.
-  if (r && readState().setupPending && (r.passphrase === true || r.hasPassword === true || (r.passkeys || []).some((k) => k.prf))) await finishSetup();
   return r;
 }
 export async function signOutDevice(id) {
@@ -99,7 +90,6 @@ export async function unsyncedReport() {
 async function removeCheck() {
   const s = readState();
   if (!s.token) return ('You were signed out of your account, so this device can’t make sure everything was uploaded. Sign in again first, or keep the copies on this device.');
-  if (s.locked) return ('This device can’t sync until you finish signing in, so it can’t make sure everything was uploaded. Keep the copies on this device instead.');
   if (Object.keys(s.retiredOut || {}).length) return ('Combining hasn’t finished uploading yet. Try again once everything has synced, or keep the copies on this device.');
   const r = await unsyncedReport();
   const n = r.pending + r.deletes;
@@ -143,10 +133,9 @@ export async function signOut({ remove = false } = {}) {
     if (s.token) await api('POST', '/api/account/logout', logoutBody(), { token: s.token }).catch(() => {});
     if (!remove) pres = await preserveForAccount(readState());
     await clearShadows();
-    await C.clearKeys().catch(() => {});
     await HH.wipeLocal().catch(() => {});
-    // The service worker's household push keys go, and the mark makes the next account tie this device again.
-    await setHouseholdKeys(null).catch(() => {});
+    // The service worker's household names go, and the mark makes the next account tie this device again.
+    await clearHousehold().catch(() => {});
     // The notification inbox goes with the removed profile, as Erase this device does.
     if (remove) await new Promise((res) => { try { const r = indexedDB.deleteDatabase('dailyTracker-notifs'); const t = setTimeout(res, 2500); r.onsuccess = r.onerror = () => { clearTimeout(t); res(); }; } catch { res(); } });
     try { localStorage.removeItem('dailyTracker:watchDevice'); localStorage.removeItem('dailyTracker:watchDeviceErr'); localStorage.removeItem('dailyTracker:watchSent'); localStorage.removeItem('dailyTracker:watchOut'); } catch { /* ignore */ }
@@ -176,7 +165,6 @@ export async function signOut({ remove = false } = {}) {
     else { try { await cleanup(); } catch { /* ignore */ } }
   }
   if (blocked) { patchState({ signingOut: false }); set_epoch(epoch + 1); changed(); scheduleSync(0); return { ok: false, ...blocked }; }
-  set_keysMem(null); set_flowKey(null); set_pendingUnlock(null); set_signinCtx(null); set_holdForUpdate(false); linkO.clear();
   set_ridCache({ keysRef: null, byK: new Map(), byRid: new Map() });
   const local = new Set(getProfiles().map((p) => p.id));
   const st = readState();

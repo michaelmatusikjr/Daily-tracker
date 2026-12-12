@@ -1,5 +1,4 @@
-// Closed-app reminder text is encrypted here with a non-extractable AES-GCM key (IndexedDB, read by sw.js too),
-// so the push server only holds ciphertext.
+// Reminder text is encrypted with a device key (IndexedDB, read by sw.js too): the server holds ciphertext.
 
 const DB = 'dailyTracker-push', STORE = 'kv', KEY_ID = 'reminder', FLAG_ID = 'decryptFailed';
 
@@ -32,10 +31,9 @@ async function makeKey() {
   return rec;
 }
 
-let mem = null; // read once: the page-hide sync must not wait for IndexedDB
+let mem = null; // page-hide sync can't wait for IndexedDB
 export const cachedKey = () => mem;
 
-/** { key, kid }, made once under a Web Lock; `fresh` re-reads IndexedDB. */
 export async function ensureKey({ fresh = false } = {}) {
   if (mem && !fresh) return mem;
   const rec = await idb('readonly', (s) => s.get(KEY_ID));
@@ -62,15 +60,8 @@ export async function encryptJson(rec, ruleId, obj) {
   return rec.kid + b64url(out);
 }
 
-// ---------- household notification keys ----------
-const HH_ID = 'hh';
-export async function takeHouseholdUnreadable() {
-  const flagged = !!(await idb('readonly', (s) => s.get('hhUnreadable')));
-  if (flagged) await idb('readwrite', (s) => s.delete('hhUnreadable'));
-  return flagged;
-}
-export const setHouseholdKeys = (map) => idb('readwrite', (s) => (map && Object.keys(map).length ? s.put(map, HH_ID) : s.delete(HH_ID)));
+// ---------- household notices: the service worker names people from this map ----------
 export const setHouseholdNames = (map) => idb('readwrite', (s) => (map && Object.keys(map).length ? s.put(map, 'hhNames') : s.delete('hhNames')));
 export const householdNames = async () => (await idb('readonly', (s) => s.get('hhNames'))) || {};
-export const householdKeys = async () => (await idb('readonly', (s) => s.get(HH_ID))) || {};
-export const householdKeyNames = async () => Object.keys((await idb('readonly', (s) => s.get(HH_ID))) || {}).sort();
+/** Signing out: the names and an older version's notice keys go. */
+export const clearHousehold = () => idb('readwrite', (s) => { s.delete('hh'); s.delete('hhUnreadable'); return s.delete('hhNames'); });

@@ -1,8 +1,9 @@
 // Starts sync and connects it to the store and the page.
 import { SCHEMA_VERSION, subscribe } from '../store.js';
 import { EVERY_MS, STATE_KEY, changed, deviceId, isSignedIn, patchState, readState } from './state.js';
-import { scheduleSync, set_keysMem, syncNow } from './cycle.js';
+import { scheduleSync, syncNow } from './cycle.js';
 import { signOut } from './accountMgmt.js';
+import { dropOldKeys } from './dropKeys.js';
 
 // ---------- wiring ----------
 let started = false;
@@ -18,7 +19,7 @@ export function initSync() {
   window.addEventListener('offline', () => changed());
   // Sync when hidden too, so edits are timestamped and sent before the app may be closed.
   document.addEventListener('visibilitychange', () => { if (isSignedIn()) syncNow().catch(() => {}); });
-  window.addEventListener('storage', (e) => { if (e.key === STATE_KEY) { set_keysMem(null); changed(); } });
+  window.addEventListener('storage', (e) => { if (e.key === STATE_KEY) changed(); });
   setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, EVERY_MS);
-  scheduleSync(300);
+  dropOldKeys().finally(() => scheduleSync(300));
 }

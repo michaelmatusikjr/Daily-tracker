@@ -1,9 +1,6 @@
-// The last-synced copy of each record (IndexedDB) and the keyring epochs.
+// The last-synced copy of each record (IndexedDB) and record ids.
 import * as C from '../syncCrypto.js';
-import { patchState, readState } from './state.js';
-import { SyncError } from './api.js';
 import { isObj } from './flatten.js';
-import { scheduleSync } from './cycle.js';
 
 // ---------- shadows (IndexedDB dailyTracker-sync › shadow, one entry per profile) ----------
 // { [k]: [hash | null, t, dev, pending 0/1] }
@@ -30,43 +27,13 @@ async function ridFor(keys, k) {
   return r;
 }
 
-// ---------- keyring epochs (docs/sync/households-model.md) ----------
-// Epoch 0 is the account's own keys, so nothing changes for an account outside a household. Later epochs live in IndexedDB `kr:<accountId>`.
-let epochMem = { accountId: null, map: new Map() }; // Same object every time: the rid cache keys on it.
-export async function epochKeysOf(keys, e) {
-  if (!e || keys.plain) return keys;
-
-  if (epochMem.accountId !== keys.accountId) epochMem = { accountId: keys.accountId, map: new Map() };
-  if (epochMem.map.has(e)) return epochMem.map.get(e);
-  const kr = await C.loadKeyring(keys.accountId);
-  const k = kr?.epochs?.[e];
-  if (!k?.encKey || !k?.macKey) return null;
-  epochMem.map.set(e, k);
-  return k;
+// ---------- record ids (docs/sync/records.md) ----------
+// One frozen "keys" object per account, so the rid cache stays valid: readable records, ids from SHA-256.
+let plainMem = null;
+export function plainKeysFor(accountId) {
+  if (plainMem?.accountId !== accountId) plainMem = Object.freeze({ accountId, encKey: C.PLAIN, macKey: C.PLAIN, pEnc: C.PLAIN_PRIV, pMac: C.PLAIN_PRIV, plain: true, check: 'plain' });
+  return plainMem;
 }
-const plainMem = new WeakMap();
-export function plainKeysOf(keys) {
-  if (!keys || keys.plain) return keys;
-  let p = plainMem.get(keys);
-  if (!p) { p = { ...keys, encKey: C.PLAIN, macKey: C.PLAIN, pEnc: C.PLAIN_PRIV, pMac: C.PLAIN_PRIV, plain: true }; plainMem.set(keys, p); }
-  return p;
-}
-export const ridUnder = (keys, ek, k) => (ek === keys ? ridFor(keys, k) : C.ridOf(ek.macKey, k));
-/** Never lower than an epoch this device saw: a server rollback is refused. Only epochs above 0 are remembered. */
-export function noteAcctEpoch(e) {
-  const s = readState();
-  const seen = s.hh?.maxSeen?.[s.accountId] || 0;
-  if (e < seen) throw new SyncError(409, 'The server sent older keys than this device has seen. Try again later.', 'EPOCH_ROLLBACK');
-  if (e > seen) patchState((x) => ({ hh: { ...(x.hh || {}), maxSeen: { ...(x.hh?.maxSeen || {}), [x.accountId]: e } } }));
-}
-
-/** For this account's own keyring, rows of a new epoch were passed over so far: the next cycle pulls everything again. */
-export async function storeKeyringEpoch(kr, e, es, opts = {}) {
-  const keys = await C.storeEpoch(kr, e, es, opts);
-  if (epochMem.accountId === kr) epochMem.map.delete(e);
-  const s = readState();
-  if (s.accountId === kr) { patchState({ full: true }); scheduleSync(0); }
-  return keys;
-}
+export const ridUnder = (keys, k) => ridFor(keys, k);
 
 export const set_ridCache = (v) => (ridCache = v);

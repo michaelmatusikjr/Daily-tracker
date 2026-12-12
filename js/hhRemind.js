@@ -63,7 +63,7 @@ export async function remindersFor(m, it, today = todayKey()) {
     const plain = { title: t.title.slice(0, 120), body: t.body.slice(0, 240), url: W.familyItemLink(it.id, 'today') };
     const id = `r${(await sha22('r:' + it.id + ':' + aid)).slice(0, 21)}`;
     const tag = await W.tagOf(k1, ct.ref);
-    out.push({ id, to: aid, keyring: ct.kr, epoch: e, tag, encEpoch: er, ptag: `fam:${it.id}`, rule, plain, enc: await W.seal(k2.notifyKey, id, plain) });
+    out.push({ id, to: aid, keyring: ct.kr, epoch: e, tag, encEpoch: er, ptag: `fam:${it.id}`, rule, plain, enc: await W.seal(null, id, plain) });
   }
   return out;
 }

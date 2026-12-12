@@ -10,6 +10,7 @@ import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker,
 import { ctx } from './ctx.js';
 import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js';
 import { runFirstSetup } from './firstRun.js';
+import { inviteFragment } from './syncCrypto.js';
 
 /** A brand-new install first asks whether to sign in; everything else goes straight to the tour. */
 export function startFirstRun() {
@@ -74,7 +75,7 @@ export function startInviteFlow({ code = '', start = null, householdInvite = nul
   };
   const go = () => openSetupWizard({ code, start, householdInvite, inviter, onDone: after });
   // A household link on an iPhone/iPad browser tab: the account has to live in the Home Screen app, so show the link to carry over.
-  const hhLink = householdInvite ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}#hh=${householdInvite.id}.${householdInvite.secret}.${householdInvite.fpr}.${householdInvite.role === 'owner' ? 'o' : 'm'}` : '';
+  const hhLink = householdInvite ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}#${inviteFragment(householdInvite.id, householdInvite.secret, householdInvite.role)}` : '';
   if (needsInstallFirst() && (!start || householdInvite)) showInstallFirst({ code, householdLink: hhLink, onContinue: go }); else go();
 }
 ctx.startInviteFlow = startInviteFlow;

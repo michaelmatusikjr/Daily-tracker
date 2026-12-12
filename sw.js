@@ -1,5 +1,5 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '2.9.5';
+const VERSION = '3.0.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -18,6 +18,7 @@ const SHELL = [
   './js/logic.js',
   './js/notify.js',
   './js/notifyLog.js',
+  './js/noticeLink.js',
   './js/onboarding.js',
   './js/whatsNew.js',
   './js/biblePlans.js',
@@ -90,26 +91,23 @@ const SHELL = [
   './js/push.js',
   './js/pushConfig.js',
   './js/sync.js',
+  './js/sync/accountEdit.js',
   './js/sync/accountMgmt.js',
   './js/sync/acctRecords.js',
   './js/sync/api.js',
-  './js/sync/approve.js',
-  './js/sync/approveWrap.js',
   './js/sync/combineMarkers.js',
   './js/sync/apply.js',
   './js/sync/push.js',
   './js/sync/cycle.js',
   './js/sync/diff.js',
+  './js/sync/dropKeys.js',
   './js/sync/files.js',
   './js/sync/flatten.js',
   './js/sync/google.js',
   './js/sync/keys.js',
   './js/sync/passkeys.js',
-  './js/sync/plainRows.js',
-  './js/sync/plainSwitch.js',
-  './js/sync/recovery.js',
   './js/sync/signIn.js',
-  './js/sync/rekey.js',
+  './js/sync/session.js',
   './js/sync/shadows.js',
   './js/sync/state.js',
   './js/sync/status.js',
@@ -118,6 +116,7 @@ const SHELL = [
   './js/household.js',
   './js/household/asks.js',
   './js/household/core.js',
+  './js/household/errors.js',
   './js/household/cycle.js',
   './js/household/external.js',
   './js/household/family.js',
@@ -125,8 +124,7 @@ const SHELL = [
   './js/household/records.js',
   './js/household/spaceSync.js',
   './js/household/status.js',
-  './js/household/trust.js',
-  './js/householdUi.js', './js/myReminders.js',
+  './js/householdUi.js', './js/householdReset.js', './js/myReminders.js',
   './js/extGuard.js',
   './js/family.js',
   './js/turns.js',
@@ -159,7 +157,6 @@ const SHELL = [
   './js/account/panel.js',
   './js/account/shared.js',
   './js/acctUi.js',
-  './js/deviceLink.js',
   './js/workouts.js',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -275,16 +272,12 @@ const HH_UNREADABLE = {
   dofor: ['Someone did a task for you', 'Open Daily Tracker to say thanks'],
   ask: ['You have a task request', 'Open Daily Tracker to see it'],
 };
-/** Household push: docs/sync/households-stage4.md. */
-async function decryptHousehold(hh) {
+/** Household push: docs/sync/households-stage4.md. The text is base64url JSON since 3.0. */
+async function readHousehold(hh) {
   try {
-    const map = await pushKv('readonly', (s) => s.get('hh'));
-    const key = map && map[`${hh.kr}|${hh.e}`];
-    if (!key) return null;
-    const raw = unb64(String(hh.enc));
-    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: new TextEncoder().encode(String(hh.id)) }, key, raw.slice(12));
-    const o = JSON.parse(new TextDecoder().decode(pt));
-    // #156/#157: the tap target travels inside the ciphertext; only a relative "#open/…" hash is ever used (else the server url).
+    const o = JSON.parse(new TextDecoder().decode(unb64(String(hh.enc))));
+    if (!o || typeof o !== 'object') return null;
+    // #156/#157: only a relative "#open/…" hash is ever used as the tap target (else the server url).
     const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%!*'()\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : null;
     return { title: String(o.title || '').slice(0, 160), body: String(o.body || '').slice(0, 240), url };
   } catch { return null; }
@@ -327,10 +320,9 @@ async function onPush(event) {
   try { d = event.data ? event.data.json() : {}; } catch { d = {}; }
   if (d.hh && typeof d.hh === 'object') {
     // Never an error and never a missing notification: iOS needs every push to show one.
-    const t = await decryptHousehold(d.hh);
-    // Unreadable: the tap opens Notification history; the page republishes its keys (js/pushKey.js).
+    const t = await readHousehold(d.hh);
+    // Unreadable (a notice sent before 3.0): the tap opens Notification history.
     let generic = HH_UNREADABLE[d.hh.kind] || ['Household update', 'Open Daily Tracker to see it'];
-    if (!t) { try { await pushKv('readwrite', (s) => s.put(Date.now(), 'hhUnreadable')); } catch { /* ignore */ } }
     let names = {};
     try { names = (await pushKv('readonly', (s) => s.get('hhNames'))) || {}; } catch { /* unknown: generic */ }
     const nameOf = (aid) => (typeof aid === 'string' && typeof names[aid] === 'string' && names[aid]) || null;
@@ -347,7 +339,7 @@ async function onPush(event) {
     const opts = { body: t ? tBody : generic[1], data: { url: appUrl(tapTo) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
     let title = t && t.title ? t.title : generic[0];
-    // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the ciphertext is ignored.
+    // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the text is ignored.
     if (d.hh.kind === 'thanks' || d.hh.kind === 'dofor') {
       const who = sender;
       if (t) title = (d.hh.kind === 'thanks' ? `${who || 'Someone'}: ${t.title || 'Thank you!'}` : `${who || 'Someone'} did ${t.title || 'a task'} for you`).slice(0, 160);
@@ -356,7 +348,7 @@ async function onPush(event) {
     // ask (docs/sync/households-asks.md): the text is what happened ("accepted your request"); the server names who.
     if (d.hh.kind === 'ask') title = t ? `${sender || 'Someone'} ${t.title || 'sent you a task request'}`.slice(0, 160) : sender ? `${sender} sent you a task request` : title;
     await self.registration.showNotification(title, opts);
-    // the sealed text goes into the history entry so the app can open it later
+    // an unreadable text goes into the history entry as it came
     const sealed = t ? null : { kr: String(d.hh.kr || ''), e: Number(d.hh.e) || 0, id: String(d.hh.id || ''), enc: String(d.hh.enc || ''), kind: String(d.hh.kind || ''), ...(typeof d.hh.from === 'string' ? { from: d.hh.from } : {}) };
     return logQuick(title, opts.body, opts.data.url, d.tag, sealed);
   }

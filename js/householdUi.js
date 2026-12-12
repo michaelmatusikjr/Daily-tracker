@@ -1,6 +1,6 @@
 // Households UI: Settings › Household, the invite-link dialog, the profile menu's Household section, the header strip for
-// another person's profile and the sign-out confirm. The data and crypto layer is js/household.js; nothing here touches
-// keys. All text goes through h() (never innerHTML).
+// another person's profile and the sign-out confirm. The data layer is js/household.js. All text goes through h() (never
+// innerHTML).
 import { openNotifications } from './notifyLog.js';
 import { h, openSheet, toast, confirmDialog, choose, segmented, tabs, makeSortable } from './ui.js';
 import { icon } from './icons.js';
@@ -21,6 +21,7 @@ import { sortPeople, saveOrder } from './householdOrder.js';
 import { itemsPage, resetItems } from './householdItems.js';
 import { noticeDevices, noDeviceNote } from './noticeLink.js';
 import { openAway, awayNote, awayOn, awayOf } from './away.js';
+import { openResetPassword } from './householdReset.js';
 
 // ---------- small helpers ----------
 const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -41,29 +42,15 @@ function avatarOf(p) {
   return p.me ? getActiveProfile()?.avatar || null : null;
 }
 const personAvatar = (p, size = 40) => { const av = avatarOf(p); return zoomable(avatarEl({ name: p.username, avatar: av || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size), av, shown(p)); };
-const CANCELLED = Symbol('cancelled');
 
 let pageError = '';
 let lastRefresh = 0;
 const setError = (e) => { pageError = e ? (typeof e === 'string' ? e : errText(e)) : ''; };
 
-/**
- * Run fn(unlockWith); when the data key isn't on this device (NEED_UNLOCK), ask for the password once and retry.
- * Resolves CANCELLED when the person closes the password sheet.
- */
-async function withUnlock(fn) {
-  try { return await fn({}); } catch (e) {
-    if (e?.code !== 'NEED_UNLOCK') throw e;
-    const password = await askPassword('Enter your password to continue. It unlocks your household keys on this device.');
-    if (!password) return CANCELLED;
-    return await fn({ password });
-  }
-}
 async function act(fn) {
   setError('');
   try {
-    const r = await withUnlock(fn);
-    if (r === CANCELLED) return undefined;
+    const r = await fn();
     ctx.rerender?.();
     return r === undefined ? true : r;
   } catch (e) { setError(e); ctx.rerender?.(); return undefined; }
@@ -134,7 +121,7 @@ function noHousehold(st) {
   const start = async () => {
     const name = await askName({ title: 'Start a household', label: 'Household name', hint: 'For example “Our family”. Only the people you invite see it.', ok: 'Start household', max: 60 });
     if (name === null) return;
-    const r = await act((unlockWith) => HH.createHousehold({ name, unlockWith }));
+    const r = await act(() => HH.createHousehold({ name }));
     if (r) toast('Household started. Invite someone from this page.', { force: true });
   };
   return [section('Household',
@@ -156,7 +143,7 @@ function inHousehold(st) {
     const body = [personAvatar(p), h('span.set-text',
       h('span.set-label', shown(p), p.me ? h('span.hh-you', ' · you') : null),
       (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
-      h('span.set-desc', roleName(p.role), !p.verified ? h('span.hh-warn', ' · Couldn’t verify') : null), noDeviceNote(devs, p.accountId), awayNote(p.accountId)),
+      h('span.set-desc', roleName(p.role)), noDeviceNote(devs, p.accountId), awayNote(p.accountId)),
     ];
     const main = owner && !p.me
       ? h('button.set-row.acct-nav.hh-person', { type: 'button', 'data-aid': p.accountId, onclick: () => ctx.go('settings/household/' + encodeURIComponent(p.accountId)) }, ...body, icon('chevronRight', { size: 18 }))
@@ -173,7 +160,6 @@ function inHousehold(st) {
     out.push(section(null, h('button.set-row.acct-nav', { type: 'button', id: 'hh-away', onclick: openAway }, icon('calendar', { size: 20 }), h('span.set-text', h('span.set-label', 'I’m away…'), h('span.set-desc', a ? 'You’re away. Tap to change or end it.' : 'Skip, move or hand off your tasks while you’re away')), icon('chevronRight', { size: 18 }))));
   }
   out.push(h('section.set-group', h('h2.set-title', 'People'), peopleCard, canDrag ? h('p.set-desc.pad.hh-order-note', 'Drag to put people in the order you like. It’s your own order, on your devices.') : null));
-  if (st.unverified.length) out.push(section(null, h('p.set-desc.pad', `Couldn’t verify ${st.unverified.map((u) => full(st.people.find((p) => p.username === u) || { username: u })).join(', ')}. Nothing is shared with ${st.unverified.length === 1 ? 'them' : 'them'} until an owner invites them again.`)));
   if (!owner) {
     const names = st.canSeeMineNames;
     out.push(section('Who can see your data', h('p.set-desc.pad', { id: 'hh-canSee' }, names.length ? `These people can see your synced data: ${names.join(', ')}` : 'No one else can see your synced data right now.')));
@@ -184,10 +170,8 @@ function inHousehold(st) {
     if (st.waiting.length) {
       out.push(section('Waiting to join', ...st.waiting.map((w) => h('div.set-row.col.hh-waiting', { 'data-id': w.id },
         h('span.set-label', `${full(w)} accepted the invite${w.name ? ` for ${w.name}` : ''} as ${w.role}. Add?`),
-        !w.canConfirm ? h('span.set-desc', 'Only the owner who made this invite can add them.') : null,
-        !w.verified ? h('span.set-desc.hh-warn', 'Couldn’t verify this person.') : null,
         h('div.set-actions',
-          w.canConfirm ? h('button.btn.primary.small', { type: 'button', class: 'hh-add', onclick: async (e) => { const r = await act((unlockWith) => HH.confirmJoin(w.id, { unlockWith })); if (r) toast(`${full(w)} was added`, { force: true }); } }, 'Add') : null,
+          h('button.btn.primary.small', { type: 'button', class: 'hh-add', onclick: async () => { const r = await act(() => HH.confirmJoin(w.id)); if (r) toast(`${full(w)} was added`, { force: true }); } }, 'Add'),
           h('button.btn.ghost.small', { type: 'button', class: 'hh-notthem', onclick: async () => { const r = await act(() => HH.rejectJoin(w.id)); if (r) toast('Not added', { force: true }); } }, 'Not them'))))));
     }
     if (st.invites.length) {
@@ -202,7 +186,6 @@ function inHousehold(st) {
   }
   out.push(errLine());
   if (st.error) out.push(h('p.set-desc.pad', st.error));
-  if (st.needsUnlock) out.push(h('p.set-desc.pad', 'A household key update is waiting. It finishes the next time you unlock Daily Tracker on this device.'));
   const ownerCount = st.people.filter((p) => p.role === 'owner').length;
   // Members can't leave (#165): only an owner removes them.
   out.push(owner ? h('div.set-actions.pad.hh-bottom',
@@ -247,7 +230,7 @@ async function leaveFlow(st, ownerCount) {
   const ok = await two('Leave the household?', 'You will no longer see the household, and its owners will no longer see your data. Your own data stays yours.', 'Continue',
     `Leave ${st.household.name || 'the household'}?`, 'You can only come back with a new invite.', 'Leave');
   if (!ok) return;
-  const r = await act((unlockWith) => HH.leave({ unlockWith }));
+  const r = await act(() => HH.leave());
   if (r) { toast('You left the household', { force: true }); ctx.go('settings'); }
 }
 async function deleteFlow(st) {
@@ -256,9 +239,14 @@ async function deleteFlow(st) {
   const ok = await two(`Delete ${st.household.name || 'the household'}?`, `${who} Everyone’s own data stays theirs. Shared household items are deleted for good.`, 'Continue',
     'Are you absolutely sure?', 'This can’t be undone.', 'Delete household');
   if (!ok) return;
-  const password = await askPassword('Enter your password to delete the household.');
-  if (!password) return;
-  const r = await act(() => HH.deleteHousehold({ password }));
+  // A fresh sign-in is proof enough; otherwise the server wants the password.
+  let r = S.freshSession() ? await act(() => HH.deleteHousehold({})) : undefined;
+  if (!r) {
+    setError('');
+    const password = await askPassword('Enter your password to delete the household.');
+    if (!password) { ctx.rerender?.(); return; }
+    r = await act(() => HH.deleteHousehold({ password }));
+  }
   if (r) { toast('Household deleted', { force: true }); ctx.go('settings'); }
 }
 
@@ -289,8 +277,7 @@ function personPage(st, aid) {
   const owner = st.household.role === 'owner';
   const name = shown(p);
   const out = [section(null, h('div.set-row.hh-person-head', personAvatar(p, 56), h('span.set-text', h('span.set-label.hh-name', name, p.me ? ' · you' : ''), (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null, h('span.set-desc', roleName(p.role)),
-    !p.verified ? h('span.set-desc.hh-warn', 'Couldn’t verify this person') : null,
-    null)))];
+)))];
   if (owner && !p.me) {
     const fol = followSection(aid, name);
     if (fol) out.push(fol);
@@ -302,18 +289,19 @@ function personPage(st, aid) {
         toOwner ? `Owners can see the synced data of everyone in the household (including sleep and workouts), and can edit tasks and habits. ${name} will see yours too.` : `${name} will no longer see other people’s data, and the copies on ${name}’s devices are removed.`,
         { ok: toOwner ? 'Make owner' : 'Make member' });
       if (!ok) return;
-      const r = await act((unlockWith) => HH.setRole(aid, toOwner ? 'owner' : 'member', { unlockWith }));
+      const r = await act(() => HH.setRole(aid, toOwner ? 'owner' : 'member'));
       if (r) toast(`${name} is now ${article(toOwner ? 'owner' : 'member')}`, { force: true });
     };
     const remove = async () => {
       const ok = await two(`Remove ${name}?`, `${name} will no longer see the household; ${name}’s own data stays theirs.`, 'Continue',
         `Remove ${name} from the household?`, `${name}’s copies of the household are removed from their devices. You can invite them again later.`, 'Remove');
       if (!ok) return;
-      const r = await act((unlockWith) => HH.removeMember(aid, { unlockWith }));
+      const r = await act(() => HH.removeMember(aid));
       if (r) { toast(`${name} was removed`, { force: true }); ctx.go('settings/household'); }
     };
     out.push(h('div.set-actions.pad.hh-person-actions',
       h('button.btn.secondary', { type: 'button', id: 'hh-role', onclick: change }, toOwner ? 'Make owner' : 'Make member'),
+      h('button.btn.secondary', { type: 'button', id: 'hh-reset-pw', onclick: () => openResetPassword(aid, name) }, 'Reset password'),
       h('button.btn.danger-ghost', { type: 'button', id: 'hh-remove', onclick: remove }, 'Remove from household')));
   }
   out.push(errLine());
@@ -338,8 +326,8 @@ function openInviteSheet() {
     err, h('button', { type: 'submit', hidden: true }));
   body.append(form);
   go.onclick = async () => {
-    const r = await busyBtn(go, 'Making…', err, () => withUnlock((unlockWith) => HH.makeInvite({ name: name.value, role, unlockWith })));
-    if (!r || r === CANCELLED) return;
+    const r = await busyBtn(go, 'Making…', err, () => HH.makeInvite({ name: name.value, role }));
+    if (!r) return;
     ctx.rerender?.();
     showLink(r);
   };
@@ -367,7 +355,7 @@ export async function openJoinLink(inv) {
   if (!inv) return;
   let p;
   try { p = await HH.peekInvite(inv); } catch (e) {
-    await choose('This invite link can’t be used', e?.code === 'INVITE_UNVERIFIED' ? 'This invite link can’t be verified. Ask for a new one.' : errText(e), [{ value: null, label: 'OK', style: 'primary' }]);
+    await choose('This invite link can’t be used', errText(e), [{ value: null, label: 'OK', style: 'primary' }]);
     return;
   }
   const who = full(p.inviter);
@@ -389,8 +377,7 @@ export async function openJoinLink(inv) {
 }
 export async function acceptNow(inv) {
   try {
-    const r = await withUnlock((unlockWith) => HH.acceptInvite(inv, { unlockWith }));
-    if (r === CANCELLED) return { ok: false, text: 'Joining was cancelled. Open the invite link again to join.' };
+    const r = await HH.acceptInvite(inv);
     return { ok: true, text: `Waiting for ${r.inviterName || r.inviter} to confirm` };
   } catch (e) { return { ok: false, text: errText(e) }; }
 }

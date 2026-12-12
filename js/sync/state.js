@@ -61,7 +61,7 @@ export function logoutBody() {
   try { const d = JSON.parse(localStorage.getItem('dailyTracker:push') || 'null')?.deviceId; return typeof d === 'string' && d ? { deviceId: d } : {}; } catch { return {}; }
 }
 export const isSignedIn = () => !!readState().token;
-/** Also true while the session expired or keys are locked. */
+/** Also true while the session expired. */
 export const hasAccount = () => !!readState().accountId;
 export const isSynced = (pid) => hasAccount() && (readState().synced || []).includes(pid);
 export const isDeviceOnly = (pid) => accountsAvailable() && !isSynced(pid);
@@ -81,7 +81,7 @@ export function accountNameClash(name, exceptId = null) {
   return null;
 }
 /** Device profiles can be added to the account only once the account was downloaded completely. */
-export const canSyncProfiles = () => { const s = readState(); return !!s.token && !s.locked && !s.paused && !!s.pulled; };
+export const canSyncProfiles = () => { const s = readState(); return !!s.token && !s.paused && !!s.pulled; };
 
 
 export const newer = (t1, d1, t2, d2) => t1 > t2 || (t1 === t2 && String(d1) > String(d2));

@@ -7,6 +7,13 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.0.0', date: '2026-12-12',
+    items: [
+      { kind: 'change', title: 'Forgot your password?', text: 'An owner of your household can set a new password for you: Settings › Household, tap the person, then Reset password. You can also sign in with a passkey and change your password in Settings › Account without the old one.' },
+      { kind: 'change', title: 'Recovery keys are gone', text: 'Recovery keys and approving a new phone from another one aren’t needed any more. A new phone signs in with your password, a passkey or Google.' },
+      { kind: 'change', title: 'Notices you can read anywhere', text: 'Household notices show the same on every phone, so a re-linked phone no longer shows unreadable notices.' },
+    ],
+    fixes: [] },
   { version: '2.9.5', date: '2026-12-12',
     items: [],
     fixes: ['Opening the app after it sat in the background could ask for your password again, because iPhone briefly lost the app’s saved sign-in storage. Now the app tries again and stays signed in.'] },
@@ -42,12 +49,6 @@ export const RELEASES = [
   { version: '2.7.7', date: '2026-12-12',
     items: [
       { kind: 'change', title: 'Handed off tasks count for the other person', text: 'When someone does a task that was handed off to them, it counts in Stats as done for the person who handed it off, with a Handed off tag. That goes for a given or traded turn too.' },
-    ],
-    fixes: [] },
-  { version: '2.7.6', date: '2026-12-12',
-    items: [
-      { kind: 'change', title: 'A warning when household notices can’t reach this phone', text: 'If this phone stops getting household notices, like done and past due for tasks you follow, Settings › Reminders says so and has a Fix it button.' },
-      { kind: 'change', title: 'Owners see who has no phone set up', text: 'In Settings › Household, owners see “No phone set up for notices yet” under anyone whose phone hasn’t been set up for notices in the last 30 days.' },
     ],
     fixes: [] },
 ];

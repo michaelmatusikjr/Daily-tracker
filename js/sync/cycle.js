@@ -1,26 +1,21 @@
-// The sync cycle: locking, scheduling, one cycle from keys to upload.
+// The sync cycle: locking, scheduling, one cycle from pull to upload.
 import { SCHEMA_VERSION, getProfiles, readProfileForSync, uid } from '../store.js';
 import { reschedule } from '../notify.js';
 import { scheduleSync as schedulePush } from '../push.js';
-import * as C from '../syncCrypto.js';
 import * as CB from '../combine.js';
 import * as HH from '../household.js';
 import { BACKOFF, DEBOUNCE_MS, behindMem, changed, deviceId, isSignedIn, patchState, readState, set_behindMem, writeState } from './state.js';
 import { SyncError, clockOffset, plainError } from './api.js';
 import { isObj } from './flatten.js';
-import { dropKept, dropShadow, loadKept, loadShadow, plainKeysOf, saveKept, saveShadow } from './shadows.js';
-import { switchOwn } from './plainSwitch.js';
+import { dropKept, dropShadow, loadKept, loadShadow, plainKeysFor, saveKept, saveShadow } from './shadows.js';
 import { decryptAll, diffAll, loadShadows, moveClashingProfiles, pullAll } from './diff.js';
-import { applyAcct, applyHhPrefs, applyHhTrust, reassertPassed } from './acctRecords.js';
+import { applyAcct, applyHhPrefs, reassertPassed } from './acctRecords.js';
 import { retireMerged } from './combineMarkers.js';
 import { applyIncoming } from './apply.js';
 import { pushPending } from './push.js';
-import { ensureKeyPair, ensureNotifyKeys, ensurePrivateKeys } from './keys.js';
-import { holdForUpdate } from './signIn.js';
-import { resolveRekey } from './rekey.js';
-import { retryPendingDisplayName } from './recovery.js';
+import { retryPendingDisplayName } from './accountEdit.js';
 
-// Each synced profile is flattened into small records, encrypted on the device and pushed to the Worker.
+// Each synced profile is flattened into small records and pushed to the Worker (readable records, docs/sync/records.md).
 // Latest edit wins per record ((t, dev) compared). Data safety rules this code keeps:
 //  - Only explicit tombstones (v = null) delete; a profile goes only through a remote "<pid>/meta" tombstone.
 //  - A profile that can't be read is never diffed, so it never produces tombstones; its remote changes wait.
@@ -33,20 +28,15 @@ export let epoch = 0;
 let running = null;
 let again = false;
 export let debounceTimer = null, retryTimer = null, attempt = 0;
-export let keysMem = null;
 export let progress = null;
 export let lastError = null;
 export const triedRefused = new Set(); // refused records / profile deletes already retried since the app started
 export class Aborted extends Error {}
 
+/** The record "keys" of the signed-in account: since 3.0 always the readable format, nothing stored on the device. */
 export async function getKeys() {
   const s = readState();
-  if (keysMem && keysMem.accountId === s.accountId) return keysMem;
-  // A storage error is not missing keys: it throws, so the cycle waits instead of asking for the password.
-  let k;
-  try { k = await C.readKeys(); } catch { await new Promise((r) => setTimeout(r, 300)); k = await C.readKeys(); }
-  keysMem = k && k.accountId === s.accountId ? k : null;
-  return keysMem;
+  return s.accountId ? plainKeysFor(s.accountId) : null;
 }
 
 export async function withLock(fn) {
@@ -109,25 +99,15 @@ async function cycle() {
     if (s.paused.sv <= SCHEMA_VERSION) s = patchState({ paused: null });
     else { changed(); return false; }
   }
-  let keys;
-  try { keys = await getKeys(); } catch (e) {
-    console.warn('Key storage:', e?.message || e);
-    clearTimeout(retryTimer); retryTimer = setTimeout(() => scheduleSync(0), BACKOFF[Math.min(attempt++, BACKOFF.length - 1)]);
-    return false;
-  }
-  checkAlive(my, token);
-  if (!keys) { if (!s.locked) patchState({ locked: true }); changed(); return false; }
-  if (s.locked && !s.lockWith) { s = patchState({ locked: false }); changed(); } // a lock left by an earlier storage error
-  // An unswitched (kdf 1) account, or an older version's restart whose answer was lost: wait.
-  if (holdForUpdate) return false;
+  const keys = await getKeys();
+  if (!keys) return false;
   if (CB.combineGate()) return false; // an older version's merge stopped before its write: nothing may sync
-  if (keys.rekey) { await resolveRekey().catch(() => {}); return false; }
   const dev = deviceId();
   try {
     const result = await runCycle(my, token, keys, dev);
     checkAlive(my, token);
     // Other spaces (households, other accounts' profiles), each isolated: none fails or blocks the own cycle.
-    try { await HH.afterOwn({ my, token, keys, dev, epoch: result.acctEpoch, own: result.own, alive: () => checkAlive(my, token) }); } catch (e) {
+    try { await HH.afterOwn({ my, token, keys, dev, alive: () => checkAlive(my, token) }); } catch (e) {
       if (e instanceof Aborted) return false;
       console.warn('Household sync:', e?.message || e);
     }
@@ -137,12 +117,6 @@ async function cycle() {
     cycleHooks.forEach((fn) => { try { fn({ ok: true, startedAt }); } catch { /* ignore */ } });
     if (result.appliedOther) { schedulePush(); reschedule(); }
     retryPendingDisplayName().catch(() => {});
-    // One after another (each may write the keys record); none blocks the cycle.
-    (async () => {
-      try { if (!keys.pEnc) await ensurePrivateKeys(); } catch { /* retried at the next cycle */ }
-      try { if (!keys.notifyKey) await ensureNotifyKeys(); } catch { /* ignore */ }
-      try { if (!keys.priv) await ensureKeyPair(); } catch { /* ignore */ }
-    })();
     return true;
   } catch (e) {
     progress = null;
@@ -196,26 +170,21 @@ async function runCycle(my, token, keys, dev) {
   for (const pid of touched) await saveShadow(pid, shadows.get(pid));
   checkAlive(my, token);
   // ---- pull (all pages), then apply; a partial pull that finds new profiles is followed by a full one ----
-  let acctEpoch = 0, own = { rotateDue: false, oldRows: 0 }, plain;
   for (let round = 0; round < 3; round++) {
     s = readState();
     const full = !!s.full || !(s.cursor > 0);
-    const { records, seq, epoch: e, rotateDue, oldRows, plain: pl } = await pullAll(my, token, full ? 0 : s.cursor);
-    acctEpoch = e; own = { rotateDue, oldRows }; plain = pl;
+    const { records, seq } = await pullAll(my, token, full ? 0 : s.cursor);
     checkAlive(my, token);
-    // A switched account (docs/sync/plain-switch.md): its records are read and written readable.
-    const incoming = await decryptAll(my, token, plain ? plainKeysOf(keys) : keys, records, full);
+    const incoming = await decryptAll(my, token, keys, records, full);
     checkAlive(my, token);
     if (full) await moveClashingProfiles(my, token, incoming);
     shadows = await loadShadows(readState());
     checkAlive(my, token);
     // ---- synchronous: diff local edits, then apply remote ones (no await in between) ----
-    // A full pull that skipped rows of an epoch this device lacks is not complete: nothing is built from it and `full` stays set.
-    const res = applyIncoming(incoming, full && !incoming.noKeys, dev, shadows, appliedOther);
+    const res = applyIncoming(incoming, full, dev, shadows, appliedOther);
     retireMerged(res, incoming, shadows, dev, appliedOther); // merged-away profiles go into their target
     reassertPassed(incoming, shadows, res, dev);
     applyAcct(incoming);
-    applyHhTrust(incoming);
     applyHhPrefs(incoming);
     if (incoming.combine) patchState({ combineSeen: incoming.combine });
     if (incoming.skipped) patchState({ skipped: true });
@@ -229,25 +198,15 @@ async function runCycle(my, token, keys, dev) {
     checkAlive(my, token);
     // The cursor only moves on when everything that arrived was stored.
     if (res.cursorOk) {
-      if (full && incoming.noKeys) patchState({ full: true });
-      else patchState(res.needFull ? { full: true, ...(full ? {} : { cursor: seq }) } : { cursor: seq, full: false });
+      patchState(res.needFull ? { full: true, ...(full ? {} : { cursor: seq }) } : { cursor: seq, full: false });
     }
-    if (full && res.cursorOk && !incoming.noKeys) patchState({ pulled: true });
-    // A complete full pull with keys that held the private keys, nothing skipped or unreadable. `check` ties it to
-    // those keys, so a cycle that started before they existed can't set it.
-    if (full && res.cursorOk && !incoming.noKeys && !res.needFull && !incoming.skipped && keys.pEnc && keys.pMac && keys.check) patchState({ privPulled: keys.check });
-    if (!res.needFull || !res.cursorOk || incoming.noKeys) break;
+    if (full && res.cursorOk) patchState({ pulled: true });
+    // A complete full pull, nothing skipped or unreadable, private records included.
+    if (full && res.cursorOk && !res.needFull && !incoming.skipped) patchState({ privPulled: keys.check });
+    if (!res.needFull || !res.cursorOk) break;
   }
-  // Household keys from grants and the own keyring's due rotation, before pushing under the current epoch.
-  // Isolated: a failure never stops the own account's sync.
-  try { acctEpoch = await HH.beforeOwnPush({ my, token, keys, dev, epoch: acctEpoch, ...own, alive: () => checkAlive(my, token) }); } catch (e) {
-    if (e instanceof Aborted) throw e;
-    console.warn('Household keys:', e?.message || e);
-  }
-  await pushPending(my, token, plain ? plainKeysOf(keys) : keys, dev, shadows, acctEpoch);
-  // Not switched yet on a server that can: this device rewrites the account readable once it holds every key it needs.
-  if (plain === false) await switchOwn(my, token, keys).catch((e) => { if (e instanceof Aborted) throw e; console.warn('Encryption switch:', e?.message || e); });
-  return { appliedOther: appliedOther.v, acctEpoch, own, plain };
+  await pushPending(my, token, keys, dev, shadows);
+  return { appliedOther: appliedOther.v };
 }
 
 /**
@@ -332,5 +291,4 @@ export async function preserveForAccount(s) {
 }
 
 export const set_epoch = (v) => (epoch = v);
-export const set_keysMem = (v) => (keysMem = v);
 export const set_progress = (v) => (progress = v);
