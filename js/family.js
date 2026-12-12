@@ -239,6 +239,10 @@ export function tap(e) {
 function cleanFields(kind, data, base = null) {
   const f = clone(data);
   for (const key of ['attachments', 'done', 'doneDates', 'doneAt', 'completedAt', 'doneOn', 'missedDates', 'missed', 'exceptions', 'earlyOf', 'lateOf', 'clearedBefore', 'todayOrder', 'updatedAt', 'bible', 'bibleHistory', 'planOffer', 'archived', 'newCategory']) delete f[key];
+  // Days skipped (I'm away) stay through later edits.
+  const ex = kind === 'task' ? [...new Set([...(base?.exceptions || []), ...(Array.isArray(data.skipDays) ? data.skipDays : [])])] : [];
+  delete f.skipDays;
+  if (ex.length) f.exceptions = ex.sort().slice(-200);
   f.category = null;
   if (kind === 'habit') { f.reminder = null; delete f.category; delete f.reminderAt; } else { f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; if (data.noRemind === true && f.reminder === null && !(typeof f.reminderAt === 'string' && f.reminderAt)) f.noRemind = true; else delete f.noRemind; f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; f.reminderAt = typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt) ? f.reminderAt : null; }
   if (kind === 'task') delete f.warn;

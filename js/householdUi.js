@@ -20,6 +20,7 @@ import { historyPage, resetHistory } from './householdHistory.js';
 import { sortPeople, saveOrder } from './householdOrder.js';
 import { itemsPage, resetItems } from './householdItems.js';
 import { noticeDevices, noDeviceNote } from './noticeLink.js';
+import { openAway, awayNote, awayOn, awayOf } from './away.js';
 
 // ---------- small helpers ----------
 const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -155,7 +156,7 @@ function inHousehold(st) {
     const body = [personAvatar(p), h('span.set-text',
       h('span.set-label', shown(p), p.me ? h('span.hh-you', ' · you') : null),
       (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
-      h('span.set-desc', roleName(p.role), !p.verified ? h('span.hh-warn', ' · Couldn’t verify') : null), noDeviceNote(devs, p.accountId)),
+      h('span.set-desc', roleName(p.role), !p.verified ? h('span.hh-warn', ' · Couldn’t verify') : null), noDeviceNote(devs, p.accountId), awayNote(p.accountId)),
     ];
     const main = owner && !p.me
       ? h('button.set-row.acct-nav.hh-person', { type: 'button', 'data-aid': p.accountId, onclick: () => ctx.go('settings/household/' + encodeURIComponent(p.accountId)) }, ...body, icon('chevronRight', { size: 18 }))
@@ -167,6 +168,10 @@ function inHousehold(st) {
   if (canDrag) makeSortable(peopleCard, { onReorder: (ids) => { saveOrder(ids); ctx.rerender?.(); } });
   out.push(hhTabBar('people'));
   out.push(section(null, h('div.set-row.hh-head', h('span.set-text', h('span.set-label.hh-name', hh.name || 'Your household'), h('span.set-desc', `You are ${article(hh.role)}`)))));
+  if (awayOn()) {
+    const a = awayOf(F.model().me);
+    out.push(section(null, h('button.set-row.acct-nav', { type: 'button', id: 'hh-away', onclick: openAway }, icon('calendar', { size: 20 }), h('span.set-text', h('span.set-label', 'I’m away…'), h('span.set-desc', a ? 'You’re away. Tap to change or end it.' : 'Skip, move or hand off your tasks while you’re away')), icon('chevronRight', { size: 18 }))));
+  }
   out.push(h('section.set-group', h('h2.set-title', 'People'), peopleCard, canDrag ? h('p.set-desc.pad.hh-order-note', 'Drag to put people in the order you like. It’s your own order, on your devices.') : null));
   if (st.unverified.length) out.push(section(null, h('p.set-desc.pad', `Couldn’t verify ${st.unverified.map((u) => full(st.people.find((p) => p.username === u) || { username: u })).join(', ')}. Nothing is shared with ${st.unverified.length === 1 ? 'them' : 'them'} until an owner invites them again.`)));
   if (!owner) {

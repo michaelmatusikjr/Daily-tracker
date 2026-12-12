@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import { getExternal, getActiveProfile, readProfileState, update, NLOG_CAP, NLOG_ID_RE, NLOG_SLOTS, normNlogEntry } from './store.js';
 
+// ---------- log ----------
 export const DB = 'dailyTracker-notifs', STORE = 'log';
 export const KEEP_MS = 7 * 86400000, DEDUPE_MS = 10 * 60000;
 

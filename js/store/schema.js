@@ -3,6 +3,7 @@ import { DEFAULT_RECORD_PREFS, IMPLEMENT_IDS } from '../workouts.js';
 import { TIME_RE, isObj, str } from './normalize.js';
 
 
+// ---------- schema ----------
 export const SCHEMA_VERSION = 27;
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 

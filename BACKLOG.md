@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 192. I'm away – Done 2.8.1 (2026-12-12) (user, 2026-12-12)
+- Mick: when someone goes away they can skip tasks, move them until they get back, put them up for grabs, or (owners) assign them to someone else, (members) ask an owner to assign them. Settings › Household › I'm away: dates, a For all choice, then a choice per task (js/away.js, js/awayPlan.js). An `away/<aid>` row shows the dates to the household and lists household tasks for owners (Away card on Today); a member's personal task goes to owners as an owner-only up for grabs with Find someone. Take-turns skip gives the turn to the next person. Fix: turn swaps only to people who take turns. Tests: unit (askRules, hhStats), t118 P1-P11.
+
 ### 191. Remove journal and task photos – Done 2.8.0 (2026-12-12; tests t25, t31, t45, t47, t66, t95) (user, 2026-12-11)
 - Mick: drop journaling and task photos, no export. Load drops journal entries and photo refs, js/dropPhotos.js deletes the photo store, sync deletes the records; server migration 0011 deletes stored photos. Settings › Journal is now Sleep; habit pictures stay. Next: R2 encryption switch, R3 cleanup.
 

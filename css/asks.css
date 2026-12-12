@@ -16,3 +16,7 @@
 .covered-row .task-main { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; }
 .handoff-grab .grab-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .handoff-grab .meta { margin-left: auto; }
+.away-row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.away-row .task-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 10rem; padding: 8px 0; }
+.away-row .away-pick { flex: 1 1 10rem; width: auto; }
+.hh-away { display: block; color: var(--accent); }

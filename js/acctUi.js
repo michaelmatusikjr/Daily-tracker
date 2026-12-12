@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { infoBtn } from './info.js';
 import { biometric } from './platform.js';
 
+// ---------- fields ----------
 export function field(label, input, hint = null) {
   return h('label.field.acct-field', h('span.field-label', label), input, hint ? h('span.field-hint', hint) : null);
 }

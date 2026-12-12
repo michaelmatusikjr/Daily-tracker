@@ -3,6 +3,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // A: a member asks from the new-task form; the Requests card for the receiver, the asker and an owner. B: accept adds the task on the
 // receiver's phone once (not again after a delete). C: Hand off a repeating task, an owner approves, the giver's copy retires.
 // D: decline. E: an owner passes a member's task straight on. F: forged and planted rows, a member's approve; cancel. G: habits, notice.
+// P: I'm away.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -418,6 +419,43 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await syncAll(O.p, N.p);
   const t2 = await waitFor(async () => { const t = await turns(N.p); return t[mNext] === nid && t; });
   assert(t2 && t2.indexOf(mid, mNext) > mNext && t1[t2.indexOf(mid, mNext)] === nid, 'N6 Max does Nina’s next turn instead: ' + JSON.stringify([t1, t2]));
+
+  // ===== P. I'm away (2.7.8) =====
+  const D5 = keyOf(new Date(Date.now() + 5 * 86400000)), D6 = keyOf(new Date(Date.now() + 6 * 86400000));
+  await addTask(M.p, { ...task('bookM', 'Return library book'), date: D2 });
+  await addTask(M.p, { ...task('walkM', 'Walk the dog'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } });
+  await syncAll(O.p, M.p, N.p);
+  await go(M.p, '#settings/household');
+  await M.p.click('#hh-away'); await waitDlg(M.p, /I’m away/);
+  await sel(M.p, '#away-to').fill(D5); await sel(M.p, '#away-to').dispatchEvent('change'); await M.p.waitForTimeout(200);
+  const picks = await M.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sheet-root.open .away-pick')].map((x) => [x.dataset.id, x.value])));
+  assert(picks.bookM === 'move' && picks.walkM === 'skip' && picks[rotId] === 'ask', 'P1 a one-time task moves, a repeating one skips, a household turn asks an owner: ' + JSON.stringify(picks));
+  await sel(M.p, '.away-pick[data-id="walkM"]').selectOption('ask');
+  await M.p.click('#away-save');
+  assert(await waitFor(async () => /You’re away/.test(await toastText(M.p))), 'P2 saved: ' + await toastText(M.p));
+  assert(await A(M.p, `return T.getState().tasks.find((x) => x.id === 'bookM').date;`) === D6, 'P3 the book moves to the day after');
+  await syncAll(M.p, O.p, N.p);
+  const aw = await waitFor(async () => A(O.p, `const x = F.model().away?.get(a); return x ? { end: x.end, fam: x.fam } : null;`, mid));
+  assert(aw && aw.end === D5 && aw.fam.includes(rotId), 'P4 the owner sees Max’s away dates and the household task: ' + JSON.stringify(aw));
+  await go(O.p, '#today');
+  assert(await waitFor(async () => /Max is away and asks you to find someone/.test(await card(O.p))), 'P5 the owner is asked to find someone for Walk the dog: ' + await card(O.p));
+  await go(N.p, '#today');
+  assert(!/asks you to find someone/.test(await text(N.p)), 'P6 another member isn’t asked');
+  assert(await waitFor(async () => /Max is away and asks you to cover/.test(await text(O.p, '.away-card'))), 'P7 the owner’s Away card lists the take-turns task');
+  const wAsk = (await asksOf(O.p)).find((x) => x.title === 'Walk the dog' && x.state === 'open');
+  await askRow(O.p, wAsk.id).locator('button:text-is("Find someone")').click();
+  await waitDlg(O.p, /Find someone/);
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Handed off to Nina/.test(await toastText(O.p))), 'P8 the owner hands it to Nina');
+  await syncAll(O.p, N.p, M.p);
+  assert(await waitFor(async () => (await asksOf(N.p)).some((x) => x.title === 'Walk the dog' && x.state === 'approved' && x.to === nid)), 'P9 Nina gets the cover, approved');
+  await go(O.p, '#settings/household');
+  assert(/Away /.test(await text(O.p, `.hh-person[data-aid="${mid}"]`)), 'P10 Settings › Household shows Max is away');
+  await go(M.p, '#settings/household'); await M.p.click('#hh-away'); await waitDlg(M.p, /I’m away/);
+  await M.p.click('#away-back');
+  await syncAll(M.p, O.p);
+  assert(await waitFor(async () => !(await A(O.p, `return !!F.model().away?.get(a);`, mid))), 'P11 I’m back ends it');
+  await go(O.p, '#today'); await go(M.p, '#today');
 
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);

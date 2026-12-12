@@ -28,7 +28,7 @@ export function normHead(v) {
   const src = typeof v.src === 'string' && SRC_RE.test(v.src) ? v.src : null;
   // end: a cover, start..end.
   const end = src && DATE_RE.test(v.end) && v.end >= v.start && diffDays(v.start, v.end) < COVER_MAX_DAYS ? v.end : null;
-  return { to: grab ? null : v.to, from: v.from, src, start: v.start, exp: v.exp, at: Math.round(v.at), ...(end ? { end } : {}), ...(grab ? { grab } : {}) };
+  return { to: grab ? null : v.to, from: v.from, src, start: v.start, exp: v.exp, at: Math.round(v.at), ...(end ? { end } : {}), ...(grab ? { grab, ...(v.own === true ? { own: true } : {}) } : {}) };
 }
 // `h`: the edit time of the request answered; rewriting a request voids older answers.
 export function normAnswer(v) {
@@ -42,7 +42,7 @@ export const headAllowed = (head, author, members, owners) =>
 
 export function answerAllowed(head, author, aid, a, owners) {
   if (author !== aid) return false;
-  if (a === 'accept') return head.grab ? aid !== head.from : aid === head.to;
+  if (a === 'accept') return head.grab ? aid !== head.from && (!head.own || owners.has(aid)) : aid === head.to;
   if (a === 'approve') return owners.has(aid) && !head.grab;
   if (a === 'decline') return aid === head.to || owners.has(aid);
   if (a === 'cancel') return aid === head.author || aid === head.from;
@@ -100,10 +100,23 @@ export function buildDid(rows, members) {
   }
   return out;
 }
-export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k) || DID_RE.test(k);
+// I'm away: one row per person, their own; fam lists household tasks they ask an owner to cover.
+export const AWAY_RE = /^away\/([A-Za-z0-9_-]{22})$/;
+export const awayKey = (aid) => `away/${aid}`;
+export function normAway(v) {
+  if (!isObj(v) || !DATE_RE.test(v.start) || !DATE_RE.test(v.end) || v.end < v.start || diffDays(v.start, v.end) >= COVER_MAX_DAYS || !okAt(v.at)) return null;
+  const fam = Array.isArray(v.fam) ? [...new Set(v.fam.filter((x) => typeof x === 'string' && SRC_RE.test(x)))].slice(0, 40) : [];
+  return { start: v.start, end: v.end, at: Math.round(v.at), fam };
+}
+export function buildAway(rows, members) {
+  const out = new Map();
+  for (const { k, v, author } of rows) { const m = v && AWAY_RE.exec(k); if (m && author === m[1] && members.has(m[1])) out.set(m[1], v); }
+  return out;
+}
+export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k) || DID_RE.test(k) || AWAY_RE.test(k);
 export function askPlanted(k, w) {
   const m = ASK_RE.exec(k) || ANS_RE.exec(k) || MADE_RE.exec(k);
-  if (!m) { const d = DID_RE.exec(k); return !!d && w !== d[1]; }
+  if (!m) { const d = DID_RE.exec(k) || AWAY_RE.exec(k); return !!d && w !== d[1]; }
   return w !== (m[3] || m[1]);
 }
 

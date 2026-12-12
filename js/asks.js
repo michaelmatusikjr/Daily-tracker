@@ -47,7 +47,7 @@ const write = (recs) => HH.famWrite(Object.entries(recs).map(([k, v]) => ({ spac
 
 /** Ask `to` to do `task` (a new one, or `src`: the giver's own task, handed off). An owner's request is approved at once.
  * cover { start, end }: a repeating task handed off for those days only. */
-export async function sendRequest({ to, task, src = null, from = null, cover = null }) {
+export async function sendRequest({ to, task, src = null, from = null, cover = null, own = false }) {
   const m = F.model();
   if (!m) throw new Error('You’re not in a household.');
   const me = m.me;
@@ -60,10 +60,10 @@ export async function sendRequest({ to, task, src = null, from = null, cover = n
   const cv = src && cover && !once(t) ? cover : null;
   const start = cv ? cv.start : once(t) || t.date > today ? t.date : today;
   const owner = m.role === 'owner';
-  await write({ [askKey.ask(me, id)]: { ...(grab ? { grab } : { to }), from: giver, ...(src ? { src } : {}), start, ...(cv ? { end: cv.end } : {}), exp: expOf(t, today, cv?.end), at: Date.now(), task: t } });
+  await write({ [askKey.ask(me, id)]: { ...(grab ? { grab, ...(own ? { own } : {}) } : { to }), from: giver, ...(src ? { src } : {}), start, ...(cv ? { end: cv.end } : {}), exp: expOf(t, today, cv?.end), at: Date.now(), task: t } });
   const span = cv ? ` (${spanText(cv.start, cv.end)})` : '';
   if (grab) {
-    for (const p of F.assignees()) if (p.aid !== giver) notice(p.aid, cv ? 'needs someone to cover a task' : 'put a task up for grabs', t.title + span);
+    for (const p of F.assignees()) if (p.aid !== giver && (!own || m.owners.has(p.aid))) notice(p.aid, own ? 'is away and asks you to find someone' : cv ? 'needs someone to cover a task' : 'put a task up for grabs', t.title + span);
   } else if (owner) {
     notice(to, cv ? 'asked you to cover a task' : 'gave you a task', t.title + span);
     if (giver !== me) notice(giver, `passed your task to ${nameOf(to)}${cv ? ' for a while' : ''}`, t.title + span);
@@ -206,7 +206,7 @@ export function cardItems() {
     // A cover that ended: both people hear once, on the card.
     if (x.end && isYes(x.state) && x.made && todayKey() > x.end && !s[`${x.id}:end`] && (x.from === me || x.to === me)) { out.push({ x, kind: x.from === me ? 'backToMe' : 'coverDone', key: `${x.id}:end` }); continue; }
     if (x.state === 'open') {
-      if (x.grab) { if (x.author === me || x.from === me) out.push({ x, kind: 'sent' }); else out.push({ x, kind: 'grab' }); continue; }
+      if (x.grab) { if (x.author === me || x.from === me) out.push({ x, kind: 'sent' }); else if (!x.own || owner) out.push({ x, kind: 'grab' }); continue; }
       if (x.to === me) out.push({ x, kind: 'toMe' });
       else if (x.author === me || x.from === me) out.push({ x, kind: 'sent' });
       else if (owner) out.push({ x, kind: 'approve' });
@@ -226,11 +226,11 @@ function lineOf({ x, kind }) {
     case 'toMe': if (x.end) return x.from !== x.author ? `${by} asked you to cover for ${nameOf(x.from)}` : `${by} asked you to cover`;
       return x.src && x.from !== x.author ? `${by} asked you to take over ${nameOf(x.from)}’s task` : x.src ? `${by} asked you to take over` : `${by} asked you to do`;
     case 'approve': return `${by} asked ${to} to do`;
-    case 'sent': return x.grab ? 'Up for grabs, waiting for someone' : `Waiting for ${to}`;
-    case 'grab': return x.from !== x.author ? `${by} put ${nameOf(x.from)}’s task up for grabs` : x.end ? `${by} needs someone to cover` : `${by} put this up for grabs`;
+    case 'sent': return x.own ? 'Waiting for an owner to find someone' : x.grab ? 'Up for grabs, waiting for someone' : `Waiting for ${to}`;
+    case 'grab': return x.own ? `${nameOf(x.from)} is away and asks you to find someone` : x.from !== x.author ? `${by} put ${nameOf(x.from)}’s task up for grabs` : x.end ? `${by} needs someone to cover` : `${by} put this up for grabs`;
     case 'given': return `${nameOf(x.by)} gave you`;
     case 'passed': return `${by} passed your task to ${to}`;
-    default: return x.grab && x.state === 'accepted' ? `${to} took it` : x.grab && x.state === 'expired' ? 'Nobody took it' : x.grab && x.state === 'declined' ? `${nameOf(x.by)} removed it` : x.state === 'accepted' ? `${to} accepted` : x.state === 'approved' ? `${nameOf(x.by)} approved it for ${to}` : x.state === 'expired' ? `${to} didn’t answer` : x.by === x.to ? `${to} declined` : `${nameOf(x.by)} declined it`;
+    default: return x.grab && x.state === 'accepted' ? `${to} took it` : x.grab && x.state === 'expired' ? 'Nobody took it' : x.grab && x.state === 'declined' ? `${nameOf(x.by)} ${x.own ? 'found someone' : 'removed it'}` : x.state === 'accepted' ? `${to} accepted` : x.state === 'approved' ? `${nameOf(x.by)} approved it for ${to}` : x.state === 'expired' ? `${to} didn’t answer` : x.by === x.to ? `${to} declined` : `${nameOf(x.by)} declined it`;
   }
 }
 function act(btn, fn) {
@@ -247,7 +247,8 @@ export function requestsCard() {
   const rows = items.map((it) => {
     const { x, kind } = it;
     const person = F.personOf(kind === 'sent' || kind === 'approve' || kind === 'outcome' || kind === 'backToMe' ? x.to : kind === 'coverDone' ? x.from : x.author);
-    const btns = kind === 'grab' ? [button('I’ll take it', '.primary', () => answer(x.id, 'accept')), F.model()?.role === 'owner' ? button('Remove', '.secondary', () => answer(x.id, 'decline')) : null].filter(Boolean)
+    const btns = kind === 'grab' && x.own ? [button('Find someone', '.primary', () => import('./away.js').then((a) => a.findSomeone(x)))]
+      : kind === 'grab' ? [button('I’ll take it', '.primary', () => answer(x.id, 'accept')), F.model()?.role === 'owner' ? button('Remove', '.secondary', () => answer(x.id, 'decline')) : null].filter(Boolean)
       : kind === 'toMe' ? [button('Accept', '.primary', () => answer(x.id, 'accept')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'approve' ? [button('Approve', '.primary', () => answer(x.id, 'approve')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'sent' ? [button('Cancel', '.secondary', () => answer(x.id, 'cancel'))]
@@ -333,7 +334,7 @@ export function famHandOffFrom(e) {
   return from && e.who.includes(from) ? from : null;
 }
 /** Take turns: give days' turns to other people ({ day: aid }); a day's own turn person clears it. */
-async function swapTurns(entry, map) {
+export async function swapTurns(entry, map) {
   const swaps = { ...(entry.rot?.swaps || {}) };
   const keepFrom = addDays(todayKey(), -60);
   for (const d of Object.keys(swaps)) if (d < keepFrom) delete swaps[d];
@@ -398,7 +399,7 @@ export function openFamilyHandOff(e) {
   const sync = () => {
     const mode = v();
     dates.hidden = mode !== 'while';
-    const people = F.assignees().filter((p) => p.aid !== from && (mode === 'trade' ? full.who.includes(p.aid) : mode !== 'all' || !full.who.includes(p.aid)));
+    const people = F.assignees().filter((p) => p.aid !== from && (mode === 'all' ? !full.who.includes(p.aid) : full.who.includes(p.aid)));
     hint.textContent = mode === 'one' ? `${fmtDateShort(first)} is ${nameOf(from)}’s turn. They do it, and the turns carry on as before.`
       : mode === 'trade' ? `They do ${nameOf(from)}’s turn on ${fmtDateShort(first)}, and ${nameOf(from)} does their next turn.`
       : mode === 'while' ? `They do ${nameOf(from)}’s turns on those days. The turns carry on as before.`

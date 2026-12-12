@@ -20,6 +20,7 @@ import { dayEntries, isFamily } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { tabSwitch, currentTab, householdView } from '../householdTab.js';
 import { requestsCard, coveredSection } from '../asks.js';
+import { awayCard } from '../away.js';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -296,6 +297,8 @@ export function renderToday() {
   if (tip) root.append(tip);
   const asks = isToday ? requestsCard() : null;
   if (asks) root.append(asks);
+  const away = isToday ? awayCard() : null;
+  if (away) root.append(away);
 
   // ---- Overdue (rollover) ----
   if (isToday) {

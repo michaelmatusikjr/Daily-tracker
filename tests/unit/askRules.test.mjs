@@ -163,3 +163,17 @@ test('up for grabs: anyone but the giver takes it, the first taker wins, an owne
   assert.deepEqual([x.state, x.to, x.made, x.grab], ['accepted', N, true, true]);
   assert.equal(buildAsks(rows.slice(0, 1), members, owners, '2027-05-04', 150).asks.get(R).to, null);
 });
+
+test('away rows: the writer’s own, up to 3 months, and an owner-only up for grabs', async () => {
+  const { awayKey, normAway, buildAway, isAskKey, askPlanted, normHead, answerAllowed } = await import('../../js/askRules.js');
+  const k = awayKey(N);
+  assert.ok(isAskKey(k) && askPlanted(k, M) && !askPlanted(k, N));
+  assert.deepEqual(normAway({ start: '2027-05-03', end: '2027-05-09', at: 5.2, fam: ['bins', 'bins', 'bad id!'] }), { start: '2027-05-03', end: '2027-05-09', at: 5, fam: ['bins'] });
+  assert.equal(normAway({ start: '2027-05-09', end: '2027-05-03', at: 5 }), null);
+  assert.equal(normAway({ start: '2027-05-03', end: '2027-09-03', at: 5 }), null);
+  assert.equal(buildAway([{ k, v: { start: 'a' }, author: M }, { k: awayKey(X), v: { start: 'b' }, author: X }], members).size, 0);
+  const head = normHead({ grab: true, own: true, from: N, start: '2027-05-03', exp: '2027-05-03', at: 5, src: 't1' });
+  assert.equal(head.own, true);
+  assert.ok(!answerAllowed({ ...head, author: N }, M, M, 'accept', new Set([X])), 'a member can’t take it');
+  assert.ok(answerAllowed({ ...head, author: N }, X, X, 'accept', new Set([X])), 'an owner can');
+});

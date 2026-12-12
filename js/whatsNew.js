@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.8.1', date: '2026-12-12',
+    items: [
+      { kind: 'feature', title: 'I’m away', text: 'Settings › Household › I’m away. Pick your dates, then choose for each task: skip those days, move a one-time task to when you’re back, put it up for grabs, give it to someone, or ask an owner to find someone. Others in the household see that you’re away.' },
+      { kind: 'feature', title: 'Owners can find someone', text: 'When someone who’s away asks an owner for help, the owner gets a Find someone button on the Requests card, and an Away card for take-turns tasks.' },
+    ],
+    fixes: ['On a take-turns task, Just this turn and For a while listed people who don’t take turns, and picking them did nothing. Now only people who take turns are listed.'] },
   { version: '2.8.0', date: '2026-12-12',
     items: [
       { kind: 'change', title: 'Journal removed', text: 'The Journal tab, its quick add and its reminder are gone, and journal entries are deleted from this phone and your account. Sleep tracking stays, with its own page in Settings › Sleep and on Stats.' },
@@ -56,12 +62,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Household faces on Stats', text: 'In a household, Stats has a row of faces at the top. Owners can tap a person to see how their habits are going, read only. Tap Everyone for the household page.' },
       { kind: 'feature', title: 'Who pitched in', text: 'The Everyone page counts how often each person did someone else’s task, with a grid of who covered for whom. Pick this week, month, year or your own dates.' },
       { kind: 'feature', title: 'Counts for each shared task', text: 'Tap a shared task on the Everyone page, or open its details on Today, to see how many times each person did it and who covered whose turns.' },
-    ],
-    fixes: [] },
-  { version: '2.6.2', date: '2026-12-12',
-    items: [
-      { kind: 'feature', title: 'See who did a household task', text: 'Open a household task’s details. If everyone has to do it, you see who has done it and who hasn’t yet. If one person is enough, you see who did it and when.' },
-      { kind: 'change', title: 'Tasks done for someone else are counted', text: 'When you check off a task someone asked you to do, the household can see that you did it and when, so it can count in household stats.' },
     ],
     fixes: [] },
 ];

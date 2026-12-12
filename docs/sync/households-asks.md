@@ -47,6 +47,12 @@ A request with `grab: true` names no `to` (`normHead` rejects one that does). An
 
 A take-turns item's `rot.swaps` maps a day to the person whose turn it is that day instead (`normRot` keeps the latest 60, valid ids only). `turnOf`: the day's completion record's `turn`, then a swap for a person still in the item, then the rotation. Swaps don't move the count, so the rotation carries on as before. Owners set them from Hand off… (`openFamilyHandOff`): Just this turn, Trade turns (the other person's next turn goes back), For a while (each of the giver's turns in the span). An order change keeps future swaps for people still in it. Older apps ignore swaps and show the plain rotation.
 
+## Handed off (2.7.7) and I'm away (2.7.8)
+
+A received task keeps `handedOff: true` beside `forWho`; its `did/` rows carry `ho: true`. A take-turns day done by the person a turn was given or traded to records `cov` (whose turn it was, js/turns.js `coverOf`). Stats count both for the giver, tagged Handed off.
+
+`away/<aid>` in the done space: `{ start, end, at, fam }`, written only by `aid`, up to 3 months; `fam` lists household task ids they ask an owner to cover. js/away.js applies each pick on the person's own phone: skip (personal: `exceptions`; take turns: swaps to the next person; a task theirs alone: the item's `exceptions`, kept through later edits), move (a one-time task to the day after), up for grabs, give to someone (a cover request), or ask an owner (an up-for-grabs request with `own: true`: only owners see it and may take it; an owner's Find someone sends a new request from the member and closes it with a decline). Owners see an Away card on Today while any asked day is still the member's. Turn swaps only go to people who take turns (a swap to anyone else was ignored by turnOf).
+
 ## What people see
 
 - Members' new-task form has "Who does it" (Me or another person); owners keep Assign to. Picking someone sends a request instead of saving the task.

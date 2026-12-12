@@ -59,3 +59,24 @@ test('handed off: a swapped turn counts for the person who took it, tagged; a ha
   assert.deepEqual(rows.map((x) => `${x.doer}>${x.for}:${!!x.ho}`), ['b>a:true', 'b>a:true']);
   assert.equal(pitchedRows([{ id: 'bins', k: '2026-11-16', aid: 'a', title: 'Bins', turn: 'b', cov: 'a' }])[0].ho, undefined, 'a doing the day they handed off is a plain pitch-in');
 });
+
+test('I’m away: one-time tasks move, repeating ones skip, take-turns days for owners or an owner’s help', async () => {
+  const { awayRows, pickFor, nextTurn } = await import('../../js/awayPlan.js');
+  const { turnOf } = await import('../../js/turns.js');
+  const rot = { id: 'bins', kind: 'task', mode: 'rotate', who: ['a', 'b'], order: ['a', 'b'], fields: { title: 'Bins', date: '2026-11-16', recur: { type: 'daily' } }, rot: { from: '2026-11-16' } };
+  const m = { items: new Map([['bins', rot]]), done: new Map() };
+  const tasks = [
+    { id: 'book', title: 'Book', date: '2026-11-18', recur: { type: 'none' } },
+    { id: 'walk', title: 'Walk', date: '2026-11-01', recur: { type: 'daily' }, exceptions: [] },
+    { id: 'old', title: 'Old', date: '2026-11-01', recur: { type: 'none' } },
+  ];
+  const base = { tasks, m, me: 'a', start: '2026-11-16', end: '2026-11-19', others: [{ aid: 'b' }], canHand: () => true, turnOf };
+  const mem = awayRows({ ...base, owner: false });
+  assert.deepEqual(mem.map((r) => [r.id, r.def, r.days.length]), [['book', 'move', 1], ['walk', 'skip', 4], ['bins', 'ask', 2]]);
+  assert.deepEqual(mem[1].opts, ['skip', 'grab', 'give:b', 'ask', 'leave']);
+  const own = awayRows({ ...base, owner: true });
+  assert.deepEqual(own[2].opts, ['skip', 'give:b', 'leave']);
+  assert.equal(pickFor(mem[0], 'grab'), 'grab');
+  assert.equal(pickFor(mem[2], 'grab'), 'ask', 'a choice the row doesn’t have keeps its default');
+  assert.equal(nextTurn(rot, 'b'), 'a');
+});

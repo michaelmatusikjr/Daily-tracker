@@ -1,7 +1,7 @@
 // Request rows.
 import * as S from '../sync.js';
-import { ASK_RE, ANS_RE, MADE_RE, DID_RE, normHead, normAnswer, normMade, normDid } from '../askRules.js';
-export { askPlanted, buildAsks, buildDid, isAskKey } from '../askRules.js';
+import { ASK_RE, ANS_RE, MADE_RE, DID_RE, AWAY_RE, normHead, normAnswer, normMade, normDid, normAway } from '../askRules.js';
+export { askPlanted, buildAsks, buildDid, buildAway, isAskKey } from '../askRules.js';
 
 /** { ok, v } like famNorm. The task is checked with the import normalizers, under the request's id. */
 export function askNorm(k, v, sv) {
@@ -17,5 +17,6 @@ export function askNorm(k, v, sv) {
   if (ANS_RE.test(k)) { const a = normAnswer(v); return a ? { ok: true, v: a } : { ok: false }; }
   if (MADE_RE.test(k)) { const a = normMade(v); return a ? { ok: true, v: a } : { ok: false }; }
   if (DID_RE.test(k)) { const a = normDid(v); return a ? { ok: true, v: a } : { ok: false }; }
+  if (AWAY_RE.test(k)) { const a = normAway(v); return a ? { ok: true, v: a } : { ok: false }; }
   return { ok: false };
 }
