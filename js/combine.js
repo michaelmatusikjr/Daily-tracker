@@ -1,6 +1,5 @@
-// One profile per account (#151; docs/sync/profile-merge.md): the planner that import and the sign-in reconcile use to
-// add one profile's data to another, and the redirect of a merged-away profile's synced records. No DOM. Both are pure
-// (same inputs → same output), so every device redirects a row to the same value.
+// Adding one profile's data to another (docs/sync/profile-merge.md) and redirecting a merged-away profile's records.
+// Pure, so every device redirects a row to the same value.
 import { normalize, PROFILE_COLORS } from './store.js';
 
 const DEVICE_ONLY_SETTINGS = ['notifications', 'onboarded']; // as js/sync.js (never synced)
@@ -212,7 +211,6 @@ export function redirectRecord(P, m, k, v, tState) {
   const r = KEY_RE.exec(k);
   if (!r || r[1] !== P) return null;
   const kind = r[2], T = m.into;
-  // A night the target already has keeps the target's entry.
   if (kind === 'sleep') return v && !tState?.sleep?.[r[3]] ? { k: `${T}/sleep/${r[3]}`, v: clone(v), fresh: true } : null;
   const nk = redirectKey(P, m, k);
   return nk ? { k: nk, v: redirectValue(P, m, k, v) } : null;
@@ -225,7 +223,7 @@ export function markerOf(v) {
 // ---------- a merge an older version left unfinished on this device (the merge itself was removed in 2.4.4) ----------
 const STATE_KEY = 'dailyTracker:combine';
 const readCombine = () => { try { const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); return isObj(s) && s.v === 1 ? s : null; } catch { return null; } };
-/** Sync and photo uploads stay held: the merge stopped after its snapshot, before its local write (Settings › Account says so). */
+/** Sync stays held: the merge stopped after its snapshot, before its local write. */
 export const combineGate = () => {
   const st = readCombine();
   // 'started' wrote nothing and pushed nothing (the gate held sync): dropped, as the old resume did.

@@ -90,11 +90,7 @@ export function rememberDevicePasskey(accountId, id) {
   try { const m = JSON.parse(localStorage.getItem(DEVICE_PK) || '{}'); m[accountId] = [...new Set([...(Array.isArray(m[accountId]) ? m[accountId] : []), id])].slice(-20); localStorage.setItem(DEVICE_PK, JSON.stringify(m)); } catch { /* ignore */ }
 }
 
-/**
- * A different dataKey for the same account (an empty-account restart elsewhere): keys replaced, the account's photo
- * state dropped (fids depend on macKey), a full pull follows and everything uploaded goes pending again, so offline
- * edits made here upload under the new key.
- */
+/** A different dataKey for the same account (a restart elsewhere): keys replaced, a full pull, and everything goes pending again. */
 export async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedGp = null, pwSalt = null, kdf = null } = {}) {
   const { encKey, macKey } = await C.dataKeys(dataKey);
   const check = await C.keyCheck(macKey);

@@ -97,8 +97,7 @@ export function validateValue(p, v, sv) {
       }
       case 'log': return Number.isFinite(v) && v > 0 ? { ok: true, v: Math.min(v, 9999) } : { ok: false };
       case 'auto': return v === true ? { ok: true, v: true } : { ok: false };
-      // The journal was removed: an older app's entry reads as deleted, so this device never uploads it again.
-      case 'journal': return { ok: true, v: null };
+      case 'journal': return { ok: true, v: null }; // removed in 2.8.0: reads as deleted
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'nlog': { const e = normNlogEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'bible': case 'btick': {

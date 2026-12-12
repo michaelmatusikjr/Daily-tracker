@@ -8,7 +8,7 @@ export function occursOn(t, k) {
   if (k < t.date) return false;
   // Moved to the family (archived): its past stays, it no longer shows from that day on.
   if (t.archived && (!t.archivedOn || k >= t.archivedOn)) return false;
-  // A one-off finished late lives only on the day it was finished (#73, #154).
+  // A one-off finished late lives only on the day it was finished.
   if (t.done && t.doneOn && !isRecurring(t)) return k === t.doneOn;
   if (t.endsOn && k > t.endsOn) return false; // a cover someone took on for a while
   if (t.clearedBefore && k < t.clearedBefore) return false; // history cleared (Settings › Storage): those days no longer exist
@@ -41,7 +41,7 @@ export const lateFrom = (t, k) => {
 };
 export const isTaskMissed = (t, k) => !!t.missedDates?.[k] && !isTaskDone(t, k);
 
-// ---------- Rotation ("Take turns", #171 item 9) ----------
+// ---------- Rotation ("Take turns") ----------
 const ROT_MAX_SCAN = 5000;
 /** Occurrences of `t` in [from, k): the Nth occurrence's turn is N mod people; skipped days don't count, missed turns do. */
 export function occurrenceIndex(t, from, k) {
@@ -137,7 +137,7 @@ export function dailyReminders(state, profile = '') {
 export function taskDefaultReminder(state, time) {
   const td = state.settings?.taskDefaults;
   if (!td?.on) return { reminder: null, reminderAt: null };
-  // Anytime tasks get no default reminder: the noon notice covers them (user, 2026-12-10).
+  // Anytime tasks get no default reminder: the noon notice covers them.
   return time ? { reminder: 0, reminderAt: null } : { reminder: null, reminderAt: null };
 }
 

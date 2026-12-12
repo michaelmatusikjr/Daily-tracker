@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.8.0', date: '2026-12-12',
+    items: [
+      { kind: 'change', title: 'Journal removed', text: 'The Journal tab, its quick add and its reminder are gone, and journal entries are deleted from this phone and your account. Sleep tracking stays, with its own page in Settings › Sleep and on Stats.' },
+      { kind: 'change', title: 'Task photos removed', text: 'Tasks no longer have photos. Photos already added are deleted from this phone and your account, which frees up storage. Habit pictures stay.' },
+    ],
+    fixes: [] },
   { version: '2.7.7', date: '2026-12-12',
     items: [
       { kind: 'change', title: 'Handed off tasks count for the other person', text: 'When someone does a task that was handed off to them, it counts in Stats as done for the person who handed it off, with a Handed off tag. That goes for a given or traded turn too.' },
@@ -56,12 +62,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'See who did a household task', text: 'Open a household task’s details. If everyone has to do it, you see who has done it and who hasn’t yet. If one person is enough, you see who did it and when.' },
       { kind: 'change', title: 'Tasks done for someone else are counted', text: 'When you check off a task someone asked you to do, the household can see that you did it and when, so it can count in household stats.' },
-    ],
-    fixes: [] },
-  { version: '2.6.1', date: '2026-12-11',
-    items: [
-      { kind: 'change', title: 'Settings › Habits is for setting up', text: 'The habit list in Settings no longer has check-off buttons or the row of days, so you can’t log a habit there by accident. Check habits off on Today or on the habit’s own page.' },
-      { kind: 'feature', title: 'Reorder every habit', text: 'Every habit in Settings › Habits now has a handle you can drag, including habits with a set time. On Today, habits with a set time still show in time order.' },
     ],
     fixes: [] },
 ];

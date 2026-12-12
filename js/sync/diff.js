@@ -97,9 +97,7 @@ export function diffAll(s, shadows, dev) {
   return out;
 }
 
-/**
- * Before a full pull: a device-only profile with an account profile's id moves to a new id here.
- */
+/** Before a full pull: a device-only profile with an account profile's id moves to a new id here. */
 export async function moveClashingProfiles(my, token, incoming) {
   const s = readState();
   const synced = new Set(s.synced || []), deletes = s.deletes || {};
@@ -135,7 +133,6 @@ export async function pullAll(my, token, since) {
     if (Number.isSafeInteger(r.epoch) && r.epoch >= 0) spaceEpoch = r.epoch;
     rotateDue = r.rotateDue === true; oldRows = Number.isSafeInteger(r.oldRows) ? r.oldRows : 0;
     if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }
-    // null = no display name; an older server sends nothing.
     if (r.displayName !== undefined && !readState().pendingDisplayName && (r.displayName || null) !== (readState().displayName || null) && readState().token === token) { patchState({ displayName: typeof r.displayName === 'string' && r.displayName ? r.displayName : null }); changed(); }
     checkAlive(my, token);
     const recs = Array.isArray(r.records) ? r.records : [];

@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 191. Remove journal and task photos – Done 2.8.0 (2026-12-12; tests t25, t31, t45, t47, t66, t95) (user, 2026-12-11)
+- Mick: drop journaling and task photos, no export. Load drops journal entries and photo refs, js/dropPhotos.js deletes the photo store, sync deletes the records; server migration 0011 deletes stored photos. Settings › Journal is now Sleep; habit pictures stay. Next: R2 encryption switch, R3 cleanup.
+
 ### 190. Handed off tasks count for the other person – Done 2.7.7 (2026-12-12) (user, 2026-12-12)
 - Mick: "if someone is handed off a task, it should count as done by another person, but it should have a tag as handed off." A received task keeps `handedOff` beside `forWho`, its did rows carry `ho`, and a take-turns day done by the person a turn was given or traded to records `cov` (whose turn it was, js/turns.js `coverOf`). Stats "Pitched in" counts these for the person who handed it off and shows a Handed off tag. A family rotation handed off "from now on" is a new rotation and isn't counted. Tests: tests/unit/hhStats.test.mjs, t118 C15/C16, J4c.
 
