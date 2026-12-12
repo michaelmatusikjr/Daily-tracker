@@ -254,9 +254,12 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
 
   // ===== I. A check-off done for someone else reaches the household =====
   const didOf = (p) => A(p, `return (F.model().did || []).filter((x) => x.task === 'did1').map((x) => ({ by: x.by, for: x.for, title: x.title, day: x.day, at: x.at }));`);
+  const notices = [];
+  N.p.on('request', (r) => { if (/\/api\/household\/thanks/.test(r.url())) { try { notices.push(JSON.parse(r.postData() || '{}')); } catch { /* ignore */ } } });
   await addTask(N.p, { id: 'did1', title: 'Take out bins', notes: '', date: TODAY, time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 1 }, done: true, completedAt: Date.now(), doneDates: {}, exceptions: [], order: 50, createdAt: 1, forWho: mid });
   assert(await waitFor(async () => (await didOf(N.p)).length === 1, 15000), 'I0 Nina’s phone writes the row: ' + JSON.stringify(await didOf(N.p)));
   await syncAll(N.p, O.p, M.p);
+  assert(await waitFor(async () => notices.some((b) => b.kind === 'dofor' && b.to === mid), 10000), 'I1b Max, who asked, is told it is done: ' + JSON.stringify(notices.map((b) => [b.kind, b.to])));
   const d1 = await didOf(O.p);
   assert(d1.length === 1 && d1[0].by === nid && d1[0].for === mid && d1[0].title === 'Take out bins' && d1[0].at > 0, 'I1 the owner sees Nina did it for Max: ' + JSON.stringify(d1));
   await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === 'did1'); t.done = false; delete t.completedAt; });`);

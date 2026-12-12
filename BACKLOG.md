@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 184. Completion notices: late check-offs, and the person who asked – Done 2.7.1 (2026-12-12; tests t105 F, t118 I1b) (user, 2026-12-12)
+- Mick (owner, following) got no notice when a member finished a task. Done notices (and "did it for you") fired only for check-offs on the item's own day; now up to 2 days late, with the event dated by the item's day. A request copy's check-off sends the asker a dofor notice (asks.js, after the did row is shared).
+
 ### 183. Household task details: who's done it, and when – Done 2.6.2 (2026-12-12; tests t105, t109, t118 I, unit askRules) (user, 2026-12-12)
 - Details show "Who’s done it" (everyone must) with Done/Not yet per person, or "Done by" with name and time. Check-offs of a task done for someone else are shared as did/ rows (schema 26) for household stats. docs/sync/households-asks.md.
 

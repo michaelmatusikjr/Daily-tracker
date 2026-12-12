@@ -145,9 +145,18 @@ async function processOnce() {
     const [w, id] = o.hk.split('/');
     rows[o.made ? askKey.made(w, id, me) : askKey.ans(w, id, me)] = null;
   }
-  Object.assign(rows, didRows(m));
+  const did = didRows(m);
+  Object.assign(rows, did);
   if (Object.keys(rows).length) await write(rows);
+  // The person who asked hears once, after the row is shared: new rows only, checked off in the last hour.
+  const had = new Set((m.did || []).map((x) => didKey(x.by, x.task, x.day)));
+  for (const [k, v] of Object.entries(did)) {
+    if (!v || had.has(k) || told.has(k) || Date.now() - v.at > 3600000) continue;
+    told.add(k);
+    try { await W.sendNotice(v.for, nameOf(v.for), 'dofor', { title: v.title || 'a task', body: 'The task you asked for is done', url: '#open/notifs' }); } catch { /* best effort */ }
+  }
 }
+const told = new Set();
 HH.onFamilyChange(() => { processAsks().catch(() => {}); });
 let didT = 0;
 subscribe(() => { clearTimeout(didT); didT = setTimeout(() => { if (F.model()) processAsks().catch(() => {}); }, 2000); });

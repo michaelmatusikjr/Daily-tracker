@@ -33,7 +33,7 @@ Known edges, accepted for a household: `t` and `day` are the answering device's 
 
 ## Done for someone else (2.6.2)
 
-`did/<writer>/<task>/<day>` in the done space: `{ for, at, title }`, written only by `writer` (the key rule as above). Each phone mirrors its own check-offs of tasks that carry `forWho` (request copies): one row per done day (a one-off: its done day; a repeating task: each day in `doneDates`; an early or late copy: the series id and its day), `at` from `completedAt` / `doneAt`. Un-checking deletes the row; rows older than 400 days are deleted. `model.did` is `[{ by, task, day, for, at, title }]`, the writer's own rows only, both people in the household, never `for` themselves. Household stats count these, plus the household items' own `done/` rows (`{ n, at, by }`), for "did a task for someone else".
+`did/<writer>/<task>/<day>` in the done space: `{ for, at, title }`, written only by `writer` (the key rule as above). Each phone mirrors its own check-offs of tasks that carry `forWho` (request copies): one row per done day (a one-off: its done day; a repeating task: each day in `doneDates`; an early or late copy: the series id and its day), `at` from `completedAt` / `doneAt`. Un-checking deletes the row; rows older than 400 days are deleted. `model.did` is `[{ by, task, day, for, at, title }]`, the writer's own rows only, both people in the household, never `for` themselves. When a new row is shared (checked off in the last hour), the writer's phone also sends `for` one `dofor` notice through the thanks route. Household stats count these, plus the household items' own `done/` rows (`{ n, at, by }`), for "did a task for someone else".
 
 ## What people see
 

@@ -185,6 +185,8 @@ export function canTick(e) {
   return e.mine || m.role === 'owner' || helps(e, m.me);
 }
 const doneHooks = new Set();
+// A late check-off (up to 2 days) still tells followers.
+const recentDay = (d) => d <= todayKey() && d >= addDays(todayKey(), -2);
 export function onFamilyDone(fn) { doneHooks.add(fn); return () => doneHooks.delete(fn); }
 const deleteHooks = new Set();
 export function onFamilyDeleted(fn) { deleteHooks.add(fn); return () => deleteHooks.delete(fn); }
@@ -220,7 +222,7 @@ export async function setCount(e, n) {
   else if (e.mode === 'anyone' || e.mode === 'rotate') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   try { await HH.famWrite([op]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n >= e.target && e.n < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, e.as, { asThem: !!e.as }); } catch { /* never blocks a check-off */ } }
+  if (n >= e.target && e.n < e.target && recentDay(e.date)) for (const fn of doneHooks) { try { fn(e, e.as, { asThem: !!e.as }); } catch { /* never blocks a check-off */ } }
   ctx.rerender();
   return true;
 }
@@ -242,7 +244,7 @@ export async function setCountFor(e, aid, n, { asThem = false } = {}) {
   if (n === prevN || (n <= 0 && prevN <= 0)) return true;
   const v = n > 0 ? { n: Math.min(9999, n), at: Date.now(), by: asThem ? aid : m.me } : null; // one tap adds one, like the person's own
   try { await HH.famWrite([{ space: 'done', k: famKey.everyDone(e.id, e.date, aid), v }]); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
-  if (n >= e.target && prevN < e.target && e.date === todayKey()) for (const fn of doneHooks) { try { fn(e, aid, { asThem }); } catch { } }
+  if (n >= e.target && prevN < e.target && recentDay(e.date)) for (const fn of doneHooks) { try { fn(e, aid, { asThem }); } catch { } }
   ctx.rerender();
   return true;
 }

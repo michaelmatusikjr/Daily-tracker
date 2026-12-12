@@ -293,6 +293,21 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await O.p.locator('.avatar-viewer').count() === 1 && /household$/.test(await O.p.evaluate(() => location.hash)), 'E10 it opens the viewer and the row (a button to the person page) did not navigate');
   await O.p.locator('.avatar-viewer-close').click();
 
+  // ===== F. A check-off after the item's day still tells followers (2.7.1) =====
+  const YDAY = keyOf(new Date(Date.now() - 86400000));
+  const nW = async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1').bind(oid).first()).n;
+  const w0 = await nW();
+  await H(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Late chore', date: '${YDAY}', recur: { type: 'none' } }, who: ['${mid}'], mode: 'anyone' });`);
+  await syncAll(O.p, M.p);
+  assert(await waitFor(async () => { await H(O.p, `await W.sync({ force: true });`); return (await nW()) > w0; }, 20000), 'F1 the owner follows the new item');
+  const b1 = pushed.length;
+  const lr = await H(M.p, `const e = F.dayEntries('${YDAY}').mine.find((x) => x.item.title === 'Late chore'); return e ? await F.setCount(e, 1) : 'none';`);
+  assert(lr === true, 'F2 the member checks off yesterday’s task: ' + JSON.stringify(lr));
+  await syncAll(M.p, O.p);
+  assert(await waitFor(async () => to(oid, b1).length === 1, 15000), 'F3 the owner who follows it is told: ' + to(oid, b1).length);
+  sh = await swPush(O.p, to(oid, b1)[0].payload);
+  assert(sh[0].title === '✓ Late chore', 'F4 the notice names it: ' + JSON.stringify(sh[0]));
+
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();
   await mf.dispose();

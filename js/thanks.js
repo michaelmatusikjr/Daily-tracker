@@ -181,7 +181,7 @@ async function didForYou(e, forAid, opts = {}) {
   for (const aid of recipientsOf(m, e, forAid, opts)) {
     if (!firstDofor(`${e.id}|${e.date}|${aid}`)) continue;
     // The receiver names the sender the server vouches for (`hh.from`).
-    try { await W.sendNotice(aid, F.personOf(aid)?.name || '', 'dofor', { title: title.slice(0, 160), body: 'Tap to say thanks', url: W.familyItemLink(e.id, todayKey()) }); } catch { /* a notice is best effort */ }
+    try { await W.sendNotice(aid, F.personOf(aid)?.name || '', 'dofor', { title: title.slice(0, 160), body: 'Tap to say thanks', url: W.familyItemLink(e.id, e.date) }); } catch { /* a notice is best effort */ }
   }
 }
 F.onFamilyDone((e, forAid, opts) => { didForYou(e, forAid, opts).catch(() => {}); });

@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.1', date: '2026-12-12',
+    items: [
+      { kind: 'change', title: 'Told when a task you asked for is done', text: 'When someone finishes a task you asked them to do, you get a notification.' },
+    ],
+    fixes: ['If someone checked off a household task after its day, the people following it weren’t told. Now they are, for check-offs up to two days late.'] },
   { version: '2.7.0', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'Household faces on Stats', text: 'In a household, Stats has a row of faces at the top. Owners can tap a person to see how their habits are going, read only. Tap Everyone for the household page.' },
@@ -64,9 +69,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Swipe the week', text: 'Swipe the week strip at the top of Today left or right to jump a week ahead or back. The same weekday stays picked, and the Today button brings you back.' },
     ],
     fixes: [] },
-  { version: '2.4.5', date: '2026-12-11',
-    items: [],
-    fixes: ['Finished removing the one-time upgrade steps, this time from the sync server.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
