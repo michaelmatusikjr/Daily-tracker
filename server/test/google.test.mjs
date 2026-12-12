@@ -370,3 +370,48 @@ test('unlinked Google sign-in: 404 + a single-use ticket bound to that Google ac
   const li = await login(sub);
   assert.deepEqual([li.status, li.body.accountId, li.body.hasPassword, li.body.hasData], [200, c.body.accountId, true, false]);
 });
+
+test('owner links a member’s Google: owners only, members only, same household, proof, not in use, replaces a lost one', async () => {
+  const o = await createPassword(), o2 = await createPassword(), m = await createPassword(), x = await createPassword();
+  const hh = (a) => send('POST', '/api/household', { token: a.token, body: { id: rnd(16) } });
+  const join = async (owner, p, role = 'member') => {
+    const tok = crypto.randomBytes(32), tokenHash = b64u(crypto.createHash('sha256').update(tok).digest());
+    const iv = await send('POST', '/api/household/invites', { token: owner.token, body: { role, name: 'Sam', tokenHash } });
+    assert.equal(iv.status, 201, JSON.stringify(iv.body));
+    assert.equal((await send('POST', `/api/household/invites/${iv.body.id}/accept`, { token: p.token, body: { token: b64u(tok) } })).status, 200);
+    assert.equal((await send('POST', `/api/household/invites/${iv.body.id}/confirm`, { token: owner.token, body: {} })).status, 200);
+  };
+  assert.equal((await hh(o)).status, 201);
+  await join(o, o2, 'owner'); await join(o, m);
+  const xo = await createPassword(); await hh(xo); await join(xo, x);
+  const link = async (who, target, sub, extra = {}) => send('POST', `/api/household/members/${target}/google`, { token: who.token, body: { google: await signed({ sub }), ...extra } });
+  const subM = 'sub-hh-' + crypto.randomUUID();
+  assert.equal((await link(m, o.accountId, subM)).status, 403, 'a member can’t');
+  assert.equal((await link(o, o.accountId, subM)).status, 400, 'not your own');
+  assert.equal((await link(o, x.accountId, subM)).status, 404, 'another household');
+  const ro = await link(o, o2.accountId, subM);
+  assert.deepEqual([ro.status, ro.body.code], [403, 'NOT_A_MEMBER'], 'never another owner');
+  assert.equal((await send('POST', `/api/household/members/${m.accountId}/google`, { token: o.token, body: { google: { challengeId: rnd(16), idToken: 'x' } } })).status, 400, 'bad challenge');
+  // Only owners see who has Google.
+  let view = (await send('GET', '/api/household', { token: o.token })).body.household;
+  assert.equal(view.members.find((p) => p.accountId === m.accountId).google, false);
+  assert.equal((await send('GET', '/api/household', { token: m.token })).body.household.members[0].google, undefined);
+  // An old session needs the owner's password.
+  await age(o.accountId);
+  assert.equal((await link(o, m.accountId, subM)).status, 403);
+  const r = await link(o, m.accountId, subM, { authKey: o.authKey });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  view = (await send('GET', '/api/household', { token: o.token })).body.household;
+  assert.equal(view.members.find((p) => p.accountId === m.accountId).google, true);
+  assert.equal((await send('GET', '/api/account', { token: m.token })).status, 200, 'the member stays signed in');
+  const li = await login(subM);
+  assert.deepEqual([li.status, li.body.accountId], [200, m.accountId], 'the member signs in with Google');
+  // A Google account linked elsewhere is refused; a new one replaces a lost one.
+  const other = await createGoogle();
+  const taken = await link(o, m.accountId, other.sub, { authKey: o.authKey });
+  assert.deepEqual([taken.status, taken.body.code], [409, 'GOOGLE_IN_USE']);
+  const subNew = 'sub-hh-new-' + crypto.randomUUID();
+  assert.equal((await link(o, m.accountId, subNew, { authKey: o.authKey })).status, 200);
+  assert.equal((await login(subM)).status, 404, 'the old Google account no longer signs in');
+  assert.equal((await login(subNew)).body.accountId, m.accountId);
+});

@@ -38,6 +38,7 @@ no recovery keys. The switch itself shipped in 2.9.0 (every record rewritten rea
   with `{ newAuthKey, pwSalt, authKey? }` (the owner's own password when the session isn't fresh). Only an owner, only
   for a person with the member role in the same household (never another owner: a co-owner can't take over the
   account that runs the household). The member's sessions end; their data is untouched. Limited per day.
+- Owner links Google (3.1.0): Settings › Household › a member › Link Google. `POST /api/household/members/<accountId>/google` `{ google: { challengeId, idToken }, authKey? }` (owner of the same household, members only, proof as for reset, shares the 10/day limit); replaces a linked Google account; 409 `GOOGLE_IN_USE` when that Google account is linked elsewhere (or is the owner's own). The member stays signed in. `GET /api/household` gives owners `google` (linked?) per person. Step one of Google-only sign-in: passwords and passkeys go once every account has Google.
 
 ## Notices
 

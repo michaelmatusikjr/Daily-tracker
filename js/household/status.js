@@ -41,7 +41,7 @@ export function status() {
   const me = st.accountId;
   const members = h?.members || [];
   const people = members.map((m) => ({
-    accountId: m.accountId, username: m.username, displayName: m.displayName || null, inviteName: m.inviteName || null, role: m.role, me: m.accountId === me, joinedAt: m.joinedAt,
+    accountId: m.accountId, username: m.username, displayName: m.displayName || null, inviteName: m.inviteName || null, role: m.role, me: m.accountId === me, joinedAt: m.joinedAt, google: m.google ?? null,
     profiles: profilesCache.get(m.accountId) || [],
   }));
   return {

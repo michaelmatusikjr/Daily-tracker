@@ -3,7 +3,7 @@
 // `abortUnless` fails the batch, so nothing of it is written, and the request is diagnosed again for a precise 409.
 import { b64urlDecode, b64urlEncode } from './b64.js';
 import { HttpError, json, readObject, rateLimit, randomId, timingSafeEqual } from './util.js';
-import { authSession, strongConfirm, b64Exact, passwordCols, key32 } from './account.js';
+import { authSession, strongConfirm, b64Exact, passwordCols, key32, googleIdentity } from './account.js';
 import { watchRoute } from './watch.js';
 import { noticesRoute } from './notices.js';
 
@@ -92,7 +92,7 @@ export async function membershipOf(env, aid) {
 }
 async function membersOf(env, hid) {
   return (await env.DB.prepare(
-    `SELECT m.account_id, m.role, m.joined_at, a.username, a.display_name,
+    `SELECT m.account_id, m.role, m.joined_at, a.username, a.display_name, a.google_sub IS NOT NULL AS google,
        (SELECT i.name FROM household_invites i WHERE i.account_id = m.account_id AND i.household_id = m.household_id AND i.state = 'confirmed' ORDER BY i.created_at DESC LIMIT 1) AS invite_name
        FROM household_members m JOIN accounts a ON a.id = m.account_id WHERE m.household_id = ?1 ORDER BY m.joined_at, m.account_id`,
   ).bind(hid).all()).results;
@@ -164,7 +164,7 @@ async function householdView(env, account, now) {
   const out = {
     id: hid, createdAt: hh.created_at, role: m.role,
     spaces: { items: hh.items_space, done: hh.done_space, ...(owner ? { owners: hh.owners_space } : {}) },
-    members: members.map((x) => ({ accountId: x.account_id, username: x.username, displayName: x.display_name || null, inviteName: x.display_name ? null : (x.invite_name || null), role: x.role, joinedAt: x.joined_at })),
+    members: members.map((x) => ({ accountId: x.account_id, username: x.username, displayName: x.display_name || null, inviteName: x.display_name ? null : (x.invite_name || null), role: x.role, joinedAt: x.joined_at, ...(owner ? { google: !!x.google } : {}) })),
   };
   if (owner) {
     const inv = (await env.DB.prepare(
@@ -460,6 +460,38 @@ export async function householdRoute(request, env, now, path, ip) {
       abortUnless(env),
       env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1').bind(target),
     ], async () => { await asOwner(); throw coded(404, 'Not in this household', 'NOT_FOUND'); });
+    return ok({ ok: true });
+  }
+
+  // An owner links a member's Google account (or replaces a lost one): Google becomes the member's way in.
+  const gl = /^\/api\/household\/members\/([A-Za-z0-9_-]{22})\/google$/.exec(path);
+  if (gl && M === 'POST') {
+    await manage();
+    const target = gl[1];
+    const b = await readObject(request, H.smallBody);
+    const m = await asOwner();
+    if (target === aid) throw bad('Link your own Google in Settings');
+    const t = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1 AND household_id = ?2').bind(target, m.household_id).first();
+    if (!t) throw coded(404, 'Not in this household', 'NOT_FOUND');
+    // Never an owner: a co-owner can't take over another owner's account.
+    if (t.role !== 'member') throw coded(403, 'Owners link their own Google', 'NOT_A_MEMBER');
+    await strongConfirm(env, account, b, ip, now);
+    await rateLimit(env, 'd:hreset:' + m.household_id, H.rate.resetPerDay, now);
+    const subHash = await googleIdentity(env, b.google || {}, now);
+    if (!subHash) throw coded(403, 'Google sign-in didn’t work – try again', 'GOOGLE_FAILED');
+    if (account.google_sub === subHash) throw coded(409, 'That’s your own Google account. Sign in with theirs.', 'GOOGLE_IN_USE');
+    const inSame = `EXISTS (SELECT 1 FROM household_members o JOIN household_members x ON x.household_id = o.household_id
+      WHERE o.account_id = ?2 AND o.role = 'owner' AND x.account_id = ?1 AND x.role = 'member')`;
+    const free = 'NOT EXISTS (SELECT 1 FROM accounts WHERE google_sub = ?3 AND id != ?1)';
+    let r;
+    try { r = await env.DB.prepare(`UPDATE accounts SET google_sub = ?3, updated_at = ?4 WHERE id = ?1 AND ${inSame} AND ${free}`).bind(target, aid, subHash, now).run(); } catch (e) {
+      if (/UNIQUE/i.test(String(e?.message))) throw coded(409, 'That Google account is already linked to another account', 'GOOGLE_IN_USE');
+      throw e;
+    }
+    if (!r.meta.changes) {
+      if (await env.DB.prepare('SELECT 1 FROM accounts WHERE google_sub = ?1 AND id != ?2').bind(subHash, target).first()) throw coded(409, 'That Google account is already linked to another account', 'GOOGLE_IN_USE');
+      throw coded(404, 'Not in this household', 'NOT_FOUND');
+    }
     return ok({ ok: true });
   }
 

@@ -1,4 +1,4 @@
-// Password, display name and username changes, and an owner resetting a household member's password.
+// Password, display name and username changes, and an owner resetting a member's password or linking their Google.
 import * as C from '../syncCrypto.js';
 import { changed, patchState, readState } from './state.js';
 import { SyncError, authed, plainError } from './api.js';
@@ -22,6 +22,15 @@ export async function resetMemberPassword(accountId, { next, password = null }) 
   try { await authed('POST', '/api/household/members/' + encodeURIComponent(accountId) + '/password', { newAuthKey: pw.authKey, pwSalt: pw.pwSalt, ...proof }); } catch (e) {
     if (e.status === 403 && /password|confirm/i.test(e.message)) throw new SyncError(403, password ? 'Wrong password' : 'Enter your password to reset theirs.', 'NEED_PROOF');
     if (e.status === 429) throw new Error('Too many password resets today. Try again tomorrow.');
+    throw new Error(plainError(e));
+  }
+}
+export async function linkMemberGoogle(accountId, { google, password = null }) {
+  const proof = password ? { authKey: await authKeyOf(password) } : {};
+  try { await authed('POST', '/api/household/members/' + encodeURIComponent(accountId) + '/google', { google: { challengeId: google.challengeId, idToken: google.idToken }, ...proof }); } catch (e) {
+    if (e.status === 403 && /password|confirm/i.test(e.message)) throw new SyncError(403, password ? 'Wrong password' : 'Enter your password first.', 'NEED_PROOF');
+    if (e.status === 400 && /challenge/i.test(e.message)) throw new Error('Google sign-in took too long – try again.');
+    if (e.status === 429) throw new Error('Too many changes today. Try again tomorrow.');
     throw new Error(plainError(e));
   }
 }

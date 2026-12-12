@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.1.0', date: '2026-12-12',
+    items: [
+      { kind: 'feature', title: 'Link Google for someone', text: 'Owners can link a member’s Google account: Settings › Household, tap the person, then Link Google, and continue with their Google account. Settings › Household shows how many people have Google linked. This is the first step to signing in with Google only.' },
+    ],
+    fixes: [] },
   { version: '3.0.0', date: '2026-12-12',
     items: [
       { kind: 'change', title: 'Forgot your password?', text: 'An owner of your household can set a new password for you: Settings › Household, tap the person, then Reset password. You can also sign in with a passkey and change your password in Settings › Account without the old one.' },
@@ -44,11 +49,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Journal removed', text: 'The Journal tab, its quick add and its reminder are gone, and journal entries are deleted from this phone and your account. Sleep tracking stays, with its own page in Settings › Sleep and on Stats.' },
       { kind: 'change', title: 'Task photos removed', text: 'Tasks no longer have photos. Photos already added are deleted from this phone and your account, which frees up storage. Habit pictures stay.' },
-    ],
-    fixes: [] },
-  { version: '2.7.7', date: '2026-12-12',
-    items: [
-      { kind: 'change', title: 'Handed off tasks count for the other person', text: 'When someone does a task that was handed off to them, it counts in Stats as done for the person who handed it off, with a Handed off tag. That goes for a given or traded turn too.' },
     ],
     fixes: [] },
 ];

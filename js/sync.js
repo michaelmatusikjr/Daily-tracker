@@ -15,7 +15,7 @@ export { devicePasskeys, freshSession, isInvitedAccount, platformAuthenticator }
 export { createAccount, retryFirstSync, signIn } from './sync/signIn.js';
 export { addPasskey, passkeySignIn, passkeysSupported, removePasskey } from './sync/passkeys.js';
 export { GOOGLE_NO_ACCOUNT, createAccountWithGoogle, googleOptions, googleSignIn, linkGoogle, unlinkGoogle } from './sync/google.js';
-export { changePassword, changeUsername, displayNamePending, resetMemberPassword, setDisplayName, shownAccountName, takeDisplayNameRefusal } from './sync/accountEdit.js';
+export { changePassword, changeUsername, displayNamePending, linkMemberGoogle, resetMemberPassword, setDisplayName, shownAccountName, takeDisplayNameRefusal } from './sync/accountEdit.js';
 export { REMOVED_KEY, accountInfo, checkRemove, deleteAccount, signOut, signOutDevice } from './sync/accountMgmt.js';
 export { clearCombineNotes, hhInternals } from './sync/files.js';
 export { initSync } from './sync/wiring.js';

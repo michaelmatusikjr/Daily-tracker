@@ -22,6 +22,7 @@ import { itemsPage, resetItems } from './householdItems.js';
 import { noticeDevices, noDeviceNote } from './noticeLink.js';
 import { openAway, awayNote, awayOn, awayOf } from './away.js';
 import { openResetPassword } from './householdReset.js';
+import { googleSection, googleSummary } from './householdGoogle.js';
 
 // ---------- small helpers ----------
 const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -135,7 +136,7 @@ function noHousehold(st) {
 function inHousehold(st) {
   const hh = st.household;
   const owner = hh.role === 'owner';
-  const out = [];
+  const out = [owner && googleSummary(st.people)].filter(Boolean);
   const ordered = sortPeople(st.people);
   const canDrag = ordered.length > 1;
   const devs = owner ? noticeDevices(() => ctx.rerender?.()) : null;
@@ -278,6 +279,8 @@ function personPage(st, aid) {
   const name = shown(p);
   const out = [section(null, h('div.set-row.hh-person-head', personAvatar(p, 56), h('span.set-text', h('span.set-label.hh-name', name, p.me ? ' · you' : ''), (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null, h('span.set-desc', roleName(p.role)),
 )))];
+  const gs = googleSection(p, name, owner);
+  if (gs) out.push(gs);
   if (owner && !p.me) {
     const fol = followSection(aid, name);
     if (fol) out.push(fol);

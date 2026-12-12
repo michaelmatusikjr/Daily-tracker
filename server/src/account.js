@@ -195,7 +195,7 @@ async function takeChallenge(env, id, purpose, accountId, now) {
 }
 
 /** The challenge is used up first and must be the token's nonce, so a token can't be replayed. */
-async function googleIdentity(env, b, now) {
+export async function googleIdentity(env, b, now) {
   const clientId = String(env.GOOGLE_CLIENT_ID || '').trim();
   if (!clientId) throw new HttpError(404, 'Google sign-in isn’t set up on this server');
   if (!b || typeof b !== 'object') throw bad('Invalid Google sign-in');
