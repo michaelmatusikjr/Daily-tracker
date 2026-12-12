@@ -121,13 +121,11 @@ function moveActiveWorkout(P, T, mk) {
   return null;
 }
 /**
- * After a pull, each live marker's source goes into its target, then is removed (photos follow).
- * Synchronous; returns { photos: [[P, T, Map photoId → taskId]] } for the caller to move.
+ * After a pull, each live marker's source goes into its target, then is removed. Synchronous.
  */
 export function retireMerged(res, incoming, shadows, dev, appliedOther) {
   const mk = res.mk;
-  const out = { photos: [] };
-  if (!mk || !mk.live.size) return out;
+  if (!mk || !mk.live.size) return;
   let s = readState();
   const synced = new Set(s.synced || []);
   const local = () => new Set(getProfiles().map((p) => p.id));
@@ -188,21 +186,11 @@ export function retireMerged(res, incoming, shadows, dev, appliedOther) {
     if (data?.settings?.notifications) mutateProfileData(T, (st) => { st.settings.notifications = true; });
     if (activeWas === P) switchProfile(T);
     const wNote = moveActiveWorkout(P, T, mk);
-    const photos = new Map();
-    for (const t of data?.tasks || []) for (const a of t.attachments || []) photos.set(a.id, CB.mergedId(P, 'task', t.id));
     const unreadable = !data;
     if (!removeProfileLocal(P, { keepBackups: unreadable })) { res.cursorOk = false; continue; }
-    out.photos.push([P, T, photos]);
     synced.delete(P); shadows.delete(P); res.dropped.add(P); res.dirty.delete(P);
     s = patchState((x) => ({ synced: (x.synced || []).filter((id) => id !== P), known: { ...(x.known || {}), [P]: null }, combineNotes: activeWas === P || wNote ? [...(x.combineNotes || []), ...(activeWas === P ? [{ into: T, name: getProfiles().find((p) => p.id === T)?.name || '' }] : []), ...(wNote ? [wNote] : [])].slice(-10) : x.combineNotes }));
   }
-  return out;
-}
-
-
-
-export async function movePhotos(map, T) {
-  try { const { assignFiles } = await import('../attachments.js'); for (const [id, taskId] of map) await assignFiles([id], taskId, T); } catch { /* best effort: opening them still works by id */ }
 }
 
 

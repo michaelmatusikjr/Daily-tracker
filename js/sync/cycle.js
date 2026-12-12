@@ -4,7 +4,6 @@ import { reschedule } from '../notify.js';
 import { scheduleSync as schedulePush } from '../push.js';
 import * as C from '../syncCrypto.js';
 import * as CB from '../combine.js';
-import * as F from '../fileSync.js';
 import * as HH from '../household.js';
 import { BACKOFF, DEBOUNCE_MS, behindMem, changed, deviceId, isSignedIn, patchState, readState, set_behindMem, writeState } from './state.js';
 import { SyncError, clockOffset, plainError } from './api.js';
@@ -12,7 +11,7 @@ import { isObj } from './flatten.js';
 import { dropKept, dropShadow, loadKept, loadShadow, saveKept, saveShadow } from './shadows.js';
 import { decryptAll, diffAll, loadShadows, moveClashingProfiles, pullAll } from './diff.js';
 import { applyAcct, applyHhPrefs, applyHhTrust, reassertPassed } from './acctRecords.js';
-import { movePhotos, retireMerged } from './combineMarkers.js';
+import { retireMerged } from './combineMarkers.js';
 import { applyIncoming } from './apply.js';
 import { pushPending } from './push.js';
 import { ensureKeyPair, ensureNotifyKeys, ensurePrivateKeys } from './keys.js';
@@ -135,7 +134,6 @@ async function cycle() {
       try { if (!keys.notifyKey) await ensureNotifyKeys(); } catch { /* ignore */ }
       try { if (!keys.priv) await ensureKeyPair(); } catch { /* ignore */ }
     })();
-    F.scheduleFilePass(0);
     return true;
   } catch (e) {
     progress = null;
@@ -204,23 +202,20 @@ async function runCycle(my, token, keys, dev) {
     // ---- synchronous: diff local edits, then apply remote ones (no await in between) ----
     // A full pull that skipped rows of an epoch this device lacks is not complete: nothing is built from it and `full` stays set.
     const res = applyIncoming(incoming, full && !incoming.noKeys, dev, shadows, appliedOther);
-    const retired = retireMerged(res, incoming, shadows, dev, appliedOther); // merged-away profiles go into their target
+    retireMerged(res, incoming, shadows, dev, appliedOther); // merged-away profiles go into their target
     reassertPassed(incoming, shadows, res, dev);
     applyAcct(incoming);
     applyHhTrust(incoming);
     applyHhPrefs(incoming);
     if (incoming.combine) patchState({ combineSeen: incoming.combine });
-    // Unreadable or invalid records may refer to photos, so photo clean-up waits for a full pull that reads everything.
     if (incoming.skipped) patchState({ skipped: true });
     else if (full && res.cursorOk) patchState({ skipped: false });
-    // `behind`: this device may lack account records. Cleared only by a pull that applied everything; photo clean-up waits for it.
+    // `behind`: this device may lack account records. Cleared only by a pull that applied everything.
     set_behindMem(!res.cursorOk || !!res.needFull || !!incoming.skipped); // also in memory: the write fails when storage is full
-    // If that write fails too, clear lastOk (a smaller write) so gcReady is false in every tab.
     if (!writeState({ ...readState(), behind: behindMem }) && behindMem) writeState({ ...readState(), lastOk: null });
     for (const pid of res.dropped) await dropShadow(pid);
     for (const pid of res.dirty) await saveShadow(pid, shadows.get(pid));
     for (const pid of res.keptGone) await dropKept(pid);
-    for (const [, T, photos] of retired.photos) if (photos.size) await movePhotos(photos, T);
     checkAlive(my, token);
     // The cursor only moves on when everything that arrived was stored.
     if (res.cursorOk) {

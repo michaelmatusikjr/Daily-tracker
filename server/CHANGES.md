@@ -69,3 +69,11 @@ Backlog #171 items 8, 10 and 4 (SYNC.md › 2.0 household reminders; 2.0 rotatio
 ## Task request notices (app 2.6.0)
 
 `POST /api/household/thanks` also takes `kind: 'ask'` (a household task request, its answer, or a hand-off), with its own limits (30 per sender and recipient an hour, 200 per recipient a day). Any member may send it to any other member, sealed under the household keyring like thanks; the server names the sender in `hh.from`. No migration.
+
+## Task photos removed (app 2.8.0)
+
+The app no longer has task photos, so the server stops storing them.
+
+- **Upgrading an existing database:** run the Deploy server workflow with `migration: 0011_drop_photos.sql` (or back up D1 and run `npm run db:migrate:0011` **before deploying**). It gives each account's photo bytes back to `accounts.bytes`, then deletes every row of `files`, `file_chunks` and `file_uploads`. Safe to re-run. The tables stay (empty) until the cleanup release drops them.
+- `/api/files/*` is gone (404) and the daily purge no longer looks at photo uploads. Apps older than 2.8.0 can no longer upload or download photos; they update on their next open.
+- Tests: `test/files.test.mjs` removed; the 0011 migration is checked in `test/friends.test.mjs`.

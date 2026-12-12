@@ -1,10 +1,8 @@
 // Account management: create, sign in, sign out, delete.
-import { deleteProfileFiles } from '../attachments.js';
 import { disablePush } from '../push.js';
 import { getProfiles, hashOf, removeProfileLocal } from '../store.js';
 import { setHouseholdKeys } from '../pushKey.js';
 import * as C from '../syncCrypto.js';
-import * as F from '../fileSync.js';
 import * as HH from '../household.js';
 import { changed, deviceId, isSignedIn, logoutBody, patchState, readState, writeState } from './state.js';
 import { api, authed, plainError } from './api.js';
@@ -97,20 +95,16 @@ export async function unsyncedReport() {
   }
   return out;
 }
-/**
- * { blocker, photos, ids, seen }: blocker is a reason it can't be done (null when it can); photos/ids are
- * photos here that aren't in the account (the "will be lost" warning); seen is every photo of those profiles here.
- */
+/** A reason removing can't be done, or null when it can. */
 async function removeCheck() {
   const s = readState();
-  const res = (blocker, ph = null) => ({ blocker, photos: ph ? ph.pending + ph.tooLarge + ph.full : 0, ids: ph ? ph.ids : [], seen: ph ? ph.seen : [] });
-  if (!s.token) return res('You were signed out of your account, so this device can’t make sure everything was uploaded. Sign in again first, or keep the copies on this device.');
-  if (s.locked) return res('This device can’t sync until you finish signing in, so it can’t make sure everything was uploaded. Keep the copies on this device instead.');
-  if (Object.keys(s.retiredOut || {}).length) return res('Combining hasn’t finished uploading yet. Try again once everything has synced, or keep the copies on this device.');
+  if (!s.token) return ('You were signed out of your account, so this device can’t make sure everything was uploaded. Sign in again first, or keep the copies on this device.');
+  if (s.locked) return ('This device can’t sync until you finish signing in, so it can’t make sure everything was uploaded. Keep the copies on this device instead.');
+  if (Object.keys(s.retiredOut || {}).length) return ('Combining hasn’t finished uploading yet. Try again once everything has synced, or keep the copies on this device.');
   const r = await unsyncedReport();
   const n = r.pending + r.deletes;
-  if (r.unreadable.length) return res(`${r.unreadable.join(', ')} can’t be read on this device, so it isn’t known what would be lost. Keep the copies on this device instead.`);
-  if (n) return res(`${n.toLocaleString()} change${n === 1 ? '' : 's'} on this device ${n === 1 ? 'hasn’t' : 'haven’t'} been uploaded yet${s.offline || navigator.onLine === false ? ' (you’re offline)' : ''}. Removing now would lose ${n === 1 ? 'it' : 'them'}. Try again once everything has synced, or keep the copies on this device.`);
+  if (r.unreadable.length) return (`${r.unreadable.join(', ')} can’t be read on this device, so it isn’t known what would be lost. Keep the copies on this device instead.`);
+  if (n) return (`${n.toLocaleString()} change${n === 1 ? '' : 's'} on this device ${n === 1 ? 'hasn’t' : 'haven’t'} been uploaded yet${s.offline || navigator.onLine === false ? ' (you’re offline)' : ''}. Removing now would lose ${n === 1 ? 'it' : 'them'}. Try again once everything has synced, or keep the copies on this device.`);
   const stuck = [];
   if (r.tooLarge) stuck.push(`${r.tooLarge.toLocaleString()} item${r.tooLarge === 1 ? ' is' : 's are'} too large to sync`);
   if (r.refused) stuck.push(`${r.refused.toLocaleString()} item${r.refused === 1 ? ' was' : 's were'} refused by the server`);
@@ -118,25 +112,14 @@ async function removeCheck() {
   if (stuck.length) {
     const one = r.tooLarge + r.refused + r.refusedDeletes === 1;
     const text = `${stuck.join(', ')}. ${one ? 'It isn’t' : 'They aren’t'} in the account, so removing now would lose ${one ? 'it' : 'them'}. Keep the copies on this device instead.`;
-    return res(text[0].toUpperCase() + text.slice(1));
+    return (text[0].toUpperCase() + text.slice(1));
   }
-  // Asked of the server each time; when it can't be asked, every such photo counts. A warning, not a refusal.
-  return res(null, await F.unsyncedPhotos());
+  return null;
 }
-const coversAll = (ids, lose) => { const ok = new Set(Array.isArray(lose) ? lose : []); return (ids || []).every((id) => ok.has(id)); };
-const photosWarning = (c) => `${c.photos.toLocaleString()} photo${c.photos === 1 ? ' hasn’t' : 's haven’t'} synced and will be lost.`;
-/**
- * Sync records then photos, then report: null (safe), a string (a reason it can't be done), or { photos, ids, text }
- * (unsynced photos; the person may "Remove anyway": signOut's `lose`).
- */
+/** Sync, then report: null (safe) or a string (a reason it can't be done). */
 export async function checkRemove() {
-  if (isSignedIn()) {
-    await syncNow().catch(() => false);
-    await F.runFilePass({ uploadOnly: true }).catch(() => {});
-  }
-  const c = await removeCheck();
-  if (c.blocker) return c.blocker;
-  return c.photos ? { photos: c.photos, ids: c.ids, text: photosWarning(c) } : null;
+  if (isSignedIn()) await syncNow().catch(() => false);
+  return removeCheck();
 }
 
 /**
@@ -144,13 +127,12 @@ export async function checkRemove() {
  * this account, so signing in again resumes them. remove = true: removed only when everything is uploaded, else
  * { ok: false, reason }. Account data is never touched.
  */
-export async function signOut({ remove = false, lose = null } = {}) {
+export async function signOut({ remove = false } = {}) {
   // Other people's profiles: every space syncs first; what still can't be sent is lost with the copies (the UI asks first).
   if (!remove && isSignedIn() && !readState().signingOut && (await HH.hasLocalData().catch(() => false))) await syncNow().catch(() => false);
   if (remove) {
     const why = await checkRemove();
-    if (typeof why === 'string') return { ok: false, reason: why };
-    if (why && !coversAll(why.ids, lose)) return { ok: false, reason: why.text, warn: { photos: why.photos, ids: why.ids } };
+    if (why) return { ok: false, reason: why };
   }
   const s = patchState({ signingOut: true });
   set_epoch(epoch + 1);
@@ -171,33 +153,29 @@ export async function signOut({ remove = false, lose = null } = {}) {
   };
   const finish = async () => {
     if (remove) {
-      // Checked again under the lock: an edit or photo may have landed. Only what the person agreed to lose goes.
-      const c = await removeCheck();
-      if (c.blocker) { blocked = { reason: c.blocker }; return; }
-      if (!coversAll(c.ids, lose)) { blocked = { reason: photosWarning(c), warn: { photos: c.photos, ids: c.ids } }; return; }
-      await F.stopFiles(); // photo transfers stop before their per-account state is cleared
-      // Last look right before removal: a new edit or photo from another tab refuses. Stored text is snapshotted before
+      // Checked again under the lock: an edit may have landed.
+      const why = await removeCheck();
+      if (why) { blocked = { reason: why }; return; }
+      // Last look right before removal: a new edit from another tab refuses. Stored text is snapshotted before
       // the report and compared with no await before the removal. Logout and shadow cleanup come after (cleanup()).
       const rawNow = () => [localStorage.getItem('dailyTracker:profiles'), ...ids.map((id) => localStorage.getItem('dailyTracker:data:' + id))].join('\u0001');
       const snap = rawNow();
       const last = await unsyncedReport();
-      const seen = new Set(c.seen);
-      const fresh = (await F.localPhotoIds()).filter((id) => !seen.has(id));
-      if (last.pending || last.deletes || last.unreadable.length || last.tooLarge || last.refused || last.refusedDeletes || fresh.length || rawNow() !== snap) {
-        blocked = { reason: 'Something changed on this device while signing out (a new edit or photo). Nothing was removed. Try again.' };
+      if (last.pending || last.deletes || last.unreadable.length || last.tooLarge || last.refused || last.refusedDeletes || rawNow() !== snap) {
+        blocked = { reason: 'Something changed on this device while signing out (a new edit). Nothing was removed. Try again.' };
         return;
       }
-      for (const id of ids) if (removeProfileLocal(id)) deleteProfileFiles(id);
+      for (const id of ids) removeProfileLocal(id);
       removed = true;
-    } else await F.stopFiles();
+    }
     await cleanup();
   };
   let pres = { kept: {}, keptDeletes: {} };
   try { await withLock(finish); } catch {
     if (remove && !removed) blocked = { reason: 'Another window is syncing. Try again in a moment.' };
-    else { try { await F.stopFiles(); await cleanup(); } catch { /* ignore */ } }
+    else { try { await cleanup(); } catch { /* ignore */ } }
   }
-  if (blocked) { patchState({ signingOut: false }); set_epoch(epoch + 1); F.resumeFiles(); changed(); scheduleSync(0); return { ok: false, ...blocked }; }
+  if (blocked) { patchState({ signingOut: false }); set_epoch(epoch + 1); changed(); scheduleSync(0); return { ok: false, ...blocked }; }
   set_keysMem(null); set_flowKey(null); set_pendingUnlock(null); set_signinCtx(null); set_holdForUpdate(false); linkO.clear();
   set_ridCache({ keysRef: null, byK: new Map(), byRid: new Map() });
   const local = new Set(getProfiles().map((p) => p.id));

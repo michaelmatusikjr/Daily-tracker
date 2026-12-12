@@ -161,3 +161,17 @@ test('without migration 0004 the removed-friend lookup falls back to a plain 401
   assert.equal(r.status, 401);
   await db.prepare('CREATE TABLE removed_sessions (token_hash TEXT PRIMARY KEY, removed_at INTEGER NOT NULL)').run();
 });
+
+test('0011: deletes every stored photo and gives its size back to the account', async () => {
+  const a = await makeFriend(), b = await makeFriend();
+  await db.prepare('UPDATE accounts SET bytes = 5000 WHERE id = ?1').bind(a.accountId).run();
+  await db.prepare('UPDATE accounts SET bytes = 300 WHERE id = ?1').bind(b.accountId).run();
+  await db.prepare('INSERT INTO files (account_id, fid, upload, size, chunks, created_at) VALUES (?1, ?2, \'u1\', 1200, 1, 1), (?1, ?3, \'u2\', 800, 1, 1)').bind(a.accountId, rnd(32), rnd(32)).run();
+  await db.prepare('INSERT INTO file_chunks (account_id, upload, n, data) VALUES (?1, \'u1\', 0, \'zz\')').bind(a.accountId).run();
+  await db.prepare('INSERT INTO file_uploads (account_id, upload, fid, size, chunks, created_at) VALUES (?1, \'u3\', \'f3\', 5, 1, 1)').bind(a.accountId).run();
+  const sql = readFileSync(new URL('../migrations/0011_drop_photos.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
+  for (let i = 0; i < 2; i++) for (const s of sql) await db.prepare(s).run(); // safe to run twice
+  for (const t of ['files', 'file_chunks', 'file_uploads']) assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first()).n, 0, t);
+  assert.equal((await db.prepare('SELECT bytes FROM accounts WHERE id = ?1').bind(a.accountId).first()).bytes, 3000);
+  assert.equal((await db.prepare('SELECT bytes FROM accounts WHERE id = ?1').bind(b.accountId).first()).bytes, 300, 'an account with no photos is unchanged');
+});

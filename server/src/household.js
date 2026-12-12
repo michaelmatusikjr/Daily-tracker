@@ -193,7 +193,7 @@ async function retainedEpochs(env, k, cur, hh) {
   return [...set].sort((a, b) => a - b);
 }
 
-// ---------- space access (used by sync.js and files.js) ----------
+// ---------- space access (used by sync.js) ----------
 /**
  * Resolve `?space=` for the signed-in account, or throw 403 NOT_IN_HOUSEHOLD (the same for unknown spaces).
  * `files`: account spaces only.

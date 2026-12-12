@@ -2,7 +2,6 @@
 import { SCHEMA_VERSION, hashOf } from '../store.js';
 import { registerKeyMeta, restampRegisterKey } from '../push.js';
 import * as C from '../syncCrypto.js';
-import * as F from '../fileSync.js';
 import { ACCT_COMBINE, ACCT_HH_TRUST, ACCT_REGISTER_KEY, BLOB_MAX, HH_PREFS, PUSH_BYTES, PUSH_MAX, changed, newer, patchState, readState } from './state.js';
 import { SyncError, authed, serverNow } from './api.js';
 import { flatten, renameLegacyBible } from './flatten.js';
@@ -226,10 +225,9 @@ export function cantSyncNote() {
   if (c.tooLarge) parts.push(`${c.tooLarge.toLocaleString()} item${c.tooLarge === 1 ? ' is' : 's are'} too large to sync`);
   if (c.refused) parts.push(`${c.refused.toLocaleString()} item${c.refused === 1 ? ' was' : 's were'} refused by the server`);
   if (c.deletes) parts.push(`${c.deletes === 1 ? 'a deletion was' : `${c.deletes} profile deletions were`} refused by the server`);
-  const photos = F.photoNote();
-  if (!parts.length) return photos;
+  if (!parts.length) return null;
   const tail = [];
   if (c.tooLarge) tail.push(`Too-large items stay on this device only (editing one tries again).`);
   if (c.refused || c.deletes) tail.push(`What the server refused is kept here and tried again when the app starts.`);
-  return `Couldn’t sync: ${parts.join(', ')}. ${tail.join(' ')}${photos ? ' ' + photos : ''}`;
+  return `Couldn’t sync: ${parts.join(', ')}. ${tail.join(' ')}`;
 }

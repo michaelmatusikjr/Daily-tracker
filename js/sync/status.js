@@ -4,7 +4,7 @@ import { canSyncProfiles, changed, isSynced, patchState, readState } from './sta
 import { serverNow } from './api.js';
 import { dropKept, dropShadow } from './shadows.js';
 import { progress, scheduleSync } from './cycle.js';
-import { reIdWithPhotos } from './diff.js';
+import { reIdLocal } from './diff.js';
 import { signinCtx } from './signIn.js';
 import { combineGate } from '../combine.js';
 
@@ -22,7 +22,7 @@ export async function syncProfiles(ids) {
     if (!getProfiles().some((p) => p.id === id) || (readState().synced || []).includes(id)) continue;
     const known = s.known || {};
     if (Object.prototype.hasOwnProperty.call(known, id)) {
-      if (known[id] === null) { id = await reIdWithPhotos(id); if (!id) continue; }
+      if (known[id] === null) { id = await reIdLocal(id); if (!id) continue; }
       else { merged.push(id); continue; }
     }
     add.push(id);

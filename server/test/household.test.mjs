@@ -505,30 +505,6 @@ test('compaction: replaces deletes only older-epoch rows, only once the new row 
   assert.equal((await push(b, [rec({ replaces: bo.rid })], { epoch: 1 })).status, 200, 'compaction is allowed');
 });
 
-test('files in another account\'s space: owners only, epoch on upload, list shows epoch', async () => {
-  const o = await account(), m = await account(), x = await account();
-  await createHousehold(o);
-  await join(o, m);
-  const fid = rid(), data = rnd(300).slice(0, 400);
-  const up = await call('POST', `/api/files/upload?space=${m.id}`, { token: o.token, body: { fid, size: data.length, epoch: 1 } });
-  assert.equal(up.status, 409); assert.equal(up.body.code, 'EPOCH');
-  const s = await call('POST', `/api/files/upload?space=${m.id}`, { token: o.token, body: { fid, size: data.length, epoch: 0 } });
-  assert.equal(s.status, 200, JSON.stringify(s.body));
-  const r = await mf.dispatchFetch(`https://push.local/api/files/upload/${s.body.upload}/0?space=${m.id}`, { method: 'PUT', headers: { Origin: ORIGIN, 'Content-Type': 'text/plain', Authorization: 'Bearer ' + o.token }, body: data });
-  assert.equal(r.status, 200);
-  assert.equal((await call('POST', `/api/files/upload/${s.body.upload}/commit?space=${m.id}`, { token: o.token })).status, 200);
-  const l = await call('GET', '/api/files/list', { token: m.token });
-  assert.deepEqual(l.body.files.map((f) => [f.fid, f.epoch]), [[fid, 0]]);
-  assert.equal((await call('GET', `/api/files/${fid}/0?space=${m.id}`, { token: o.token })).status, 200);
-  assert.equal((await call('POST', '/api/files/check?space=' + o.id, { token: m.token, body: { fids: [fid] } })).body.code, 'NOT_IN_HOUSEHOLD');
-  assert.equal((await call('POST', '/api/files/check?space=' + m.id, { token: x.token, body: { fids: [fid] } })).body.code, 'NOT_IN_HOUSEHOLD');
-  // A member in a household with an older app (no epoch) can't upload.
-  const old = await call('POST', '/api/files/upload', { token: m.token, body: { fid: rid(), size: 40 } });
-  assert.equal(old.body.code, 'UPDATE_APP');
-  // An account in no household uploads without epoch, as before.
-  assert.equal((await call('POST', '/api/files/upload', { token: x.token, body: { fid: rid(), size: 40 } })).status, 200);
-});
-
 test('account delete and friend delete cascades', async () => {
   // A member deletes its account: membership, key pair, grants to and from it go; hk becomes due.
   const o = await account(), m = await account();

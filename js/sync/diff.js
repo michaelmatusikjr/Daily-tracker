@@ -1,6 +1,5 @@
 // Edit times, diffing local edits against the shadows, pulling and decrypting remote records.
-import { RETIRED_SETTINGS, SCHEMA_VERSION, clearPreMigration, defaultSettings, getProfiles, hashOf, migrateExercise, mutateProfileData, reIdProfile, readPreMigration, readProfileState, uid } from '../store.js';
-import { copyProfileFiles, deleteFiles } from '../attachments.js';
+import { RETIRED_SETTINGS, SCHEMA_VERSION, clearPreMigration, defaultSettings, getProfiles, hashOf, migrateExercise, reIdProfile, readPreMigration, uid } from '../store.js';
 import { setRegisterKeyStamper, validRegisterKey } from '../push.js';
 import * as C from '../syncCrypto.js';
 import { ACCT_COMBINE, ACCT_HH_TRUST, ACCT_REGISTER_KEY, HH_PREF_OF_KEY, changed, deviceId, newer, patchState, readState } from './state.js';
@@ -100,7 +99,6 @@ export function diffAll(s, shadows, dev) {
 
 /**
  * Before a full pull: a device-only profile with an account profile's id moves to a new id here.
- * Its photos are copied, not moved, so the account's copy keeps them.
  */
 export async function moveClashingProfiles(my, token, incoming) {
   const s = readState();
@@ -109,19 +107,13 @@ export async function moveClashingProfiles(my, token, incoming) {
     if (r.p.kind !== 'meta' || r.v === null) continue;
     const pid = r.p.pid;
     if (synced.has(pid) || deletes[pid] || !getProfiles().some((p) => p.id === pid)) continue;
-    await reIdWithPhotos(pid);
+    await reIdLocal(pid);
     checkAlive(my, token);
   }
 }
-export async function reIdWithPhotos(pid) {
+export async function reIdLocal(pid) {
   const nid = 'p' + uid();
-  const data = readProfileState(pid);
-  let map = new Map();
-  try { map = await copyProfileFiles(data, nid); } catch { map = new Map(); }
-  if (!reIdProfile(pid, nid)) { deleteFiles([...map.values()]).catch(() => {}); return null; }
-  if (map.size && !mutateProfileData(nid, (st) => { for (const t of st.tasks) for (const a of t.attachments || []) if (map.has(a.id)) a.id = map.get(a.id); })) {
-    deleteFiles([...map.values()]).catch(() => {});
-  }
+  if (!reIdProfile(pid, nid)) return null;
   patchState((x) => { const k = { ...(x.kept || {}) }; delete k[pid]; return { kept: k }; });
   await dropKept(pid);
   return nid;

@@ -155,13 +155,12 @@ A rule looks like this:
 
 ## Accounts and sync
 
-The same Worker also holds **sync accounts** (`/api/account/*`, `/api/passkey/*`, `/api/sync/*`, `/api/files/*`). The full contract is in [`../SYNC.md`](../SYNC.md). In short:
+The same Worker also holds **sync accounts** (`/api/account/*`, `/api/passkey/*`, `/api/sync/*`). The full contract is in [`../SYNC.md`](../SYNC.md). In short:
 
 - Everything is **end-to-end encrypted** on the devices. The server stores ciphertext records (an opaque id, an edit time, a device id and an encrypted blob), wrapped keys it can't open, and a salted HMAC verifier of the key derived from the password. It never sees a password, a recovery key or the data.
 - Creating an account needs the same **register key** as reminders (`X-Register-Key`), or a single-use **invite code** (`X-Invite-Code`, see below).
 - **`MAX_ACCOUNTS`** (in `wrangler.toml` `[vars]`, default 10; 25 in the deployed config) caps how many accounts can be created.
-- **Task photos** (sync phase 2) are stored as encrypted files: an opaque file id (an HMAC the app derives), and one AES-GCM ciphertext split into chunks of at most 512 KiB of base64url text (a D1 value is limited to about 2 MB). An upload is all-or-nothing: its chunks only become a file when every one is there and the upload is committed. Files count toward the account's **200 MB** (shared with records; 413 beyond); at most 16 MiB of text per file and 8 uploads in progress per account. The server never decides that a photo is unused – only an app that has downloaded everything deletes one, after a 7-day delay (see SYNC.md).
-- New tables: `accounts`, `sessions`, `passkeys`, `records`, `challenges`, and (photos) `files`, `file_uploads`, `file_chunks`. **After updating, run `npm run db:init` once more** (it only adds missing tables and indexes; existing data is untouched), then `npx wrangler deploy`.
+- New tables: `accounts`, `sessions`, `passkeys`, `records`, `challenges`, and `files`, `file_uploads`, `file_chunks` (task photos, removed in app 2.8.0; empty since migration 0011, dropped in a later release). **After updating, run `npm run db:init` once more** (it only adds missing tables and indexes; existing data is untouched), then `npx wrangler deploy`.
 - **Invite codes** (backlog #35, table `invites`): the owner makes one per friend, so the register key is never shared. A code looks like `7K3Q-X9PM` (8 symbols from a 32-symbol alphabet without 0/O/1/I: 40 bits), is single-use and expires after 30 days. The server stores only `HMAC-SHA-256(REGISTER_KEY, "invite:" + code)`; the code itself is shown once, when it is made (changing the register key voids open codes). At most 50 open codes at once.
 
   | Method & path | Auth | Body | Result |
@@ -176,12 +175,12 @@ The same Worker also holds **sync accounts** (`/api/account/*`, `/api/passkey/*`
   Owner calls are rate limited per IP (120/hour; 10 wrong keys/hour). Revoked codes and codes expired for 90 days are removed by the daily purge; used codes stay as the record of who joined.
 - **Upgrading an existing database (release 1.17.0), in this order:** (1) `npm run db:init` (adds the `invites` table); (2) `npm run db:migrate:0002` once (adds `devices.account_id` and `accounts.invited`; it is not repeatable and fresh installs must skip it, they get the columns from `schema.sql`); (3) `npx wrangler deploy`; (4) only then publish the app (fast-forward `main`). The Worker needs both columns: deploying it first makes account creation, login and device sign-up fail with a 500.
 - **Per-account device cap:** a device added through an account session (no register key) counts against that account, at most 5 (409 beyond that); devices added with the register key (the owner) are not capped per account. Deleting an account deletes its devices. Account responses (create, login, passkey login, recovery, `GET /api/account`) include `invited` (true when the account was made with an invite code).
-- Sessions unused for 400 days, expired passkey challenges and photo uploads abandoned for a day are removed by the daily purge. Deleting an account removes all of its records, photos, passkeys and sessions.
+- Sessions unused for 400 days, and expired passkey challenges are removed by the daily purge. Deleting an account removes all of its records, passkeys and sessions.
 
 ## Develop and test
 
 ```sh
-npm test         # crypto vs the web-push reference library, recurrence parity with the app, Worker + D1 in Miniflare (push, accounts/sync, photo files)
+npm test         # crypto vs the web-push reference library, recurrence parity with the app, Worker + D1 in Miniflare (push, accounts/sync)
 npm run dev      # local Worker; trigger the cron with: curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"
 ```
 

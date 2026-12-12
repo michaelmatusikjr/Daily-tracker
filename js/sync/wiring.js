@@ -1,6 +1,5 @@
 // Starts sync and connects it to the store and the page.
 import { SCHEMA_VERSION, subscribe } from '../store.js';
-import * as F from '../fileSync.js';
 import { EVERY_MS, STATE_KEY, changed, deviceId, isSignedIn, patchState, readState } from './state.js';
 import { scheduleSync, set_keysMem, syncNow } from './cycle.js';
 import { signOut } from './accountMgmt.js';
@@ -15,7 +14,7 @@ export function initSync() {
   if (s.paused && s.paused.sv <= SCHEMA_VERSION) patchState({ paused: null });
   if (s.signingOut) signOut({ remove: false }); // a sign-out interrupted by a reload: finish it
   subscribe((st, info = {}) => { if (!info.remote) scheduleSync(); });
-  window.addEventListener('online', () => { patchState({ offline: false }); scheduleSync(0); F.scheduleFilePass(1000); });
+  window.addEventListener('online', () => { patchState({ offline: false }); scheduleSync(0); });
   window.addEventListener('offline', () => changed());
   // Sync when hidden too, so edits are timestamped and sent before the app may be closed.
   document.addEventListener('visibilitychange', () => { if (isSignedIn()) syncNow().catch(() => {}); });

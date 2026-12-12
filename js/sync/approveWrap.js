@@ -1,7 +1,6 @@
 // What a device needs locally to approve another device (the approve wrap).
 import { getProfiles } from '../store.js';
 import * as C from '../syncCrypto.js';
-import * as F from '../fileSync.js';
 import * as HH from '../household.js';
 import { changed, deviceId, isSignedIn, patchState, readState, serverUrl, writeState } from './state.js';
 import { SyncError, api } from './api.js';
@@ -120,8 +119,6 @@ export async function storeKeys(accountId, dataKey, { wrappedPw = null, wrappedG
   holdKey(dataKey);
 }
 async function keyChangeReset(accountId) {
-  await F.stopFiles();
-  await C.idb('shadow', 'readwrite', (s) => s.delete('files:' + accountId)).catch(() => {});
   const s = readState();
   for (const pid of s.synced || []) {
     const sh = await loadShadow(pid).catch(() => ({}));
@@ -137,7 +134,6 @@ async function keyChangeReset(accountId) {
   }
   set_ridCache({ keysRef: null, byK: new Map(), byRid: new Map() });
   patchState({ cursor: 0, full: true, privPulled: null, rk: null, rkp: null, legacyRk: null, skipped: false });
-  F.resumeFiles();
 }
 export async function noteSalt(pwSalt, kdf, { verified = false } = {}) {
   const keys = await getKeys();
@@ -189,7 +185,6 @@ export async function resetForAccount(accountId) {
   const s = readState();
   if (s.accountId && s.accountId !== accountId) {
     // Its profiles stay as kept copies with their shadows, like "Keep copies".
-    await F.stopFiles();
     const pres = await preserveForAccount(s);
     await clearShadows();
     await C.clearKeys().catch(() => {});
@@ -215,7 +210,6 @@ export function startSession(r, username, { created = false, via = null } = {}) 
   });
   unlockedBy = null;
   set_epoch(epoch + 1);
-  F.resumeFiles();
   changed();
 }
 

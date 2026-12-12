@@ -20,5 +20,5 @@ export { GOOGLE_NO_ACCOUNT, canWrapWithoutSecret, createAccountWithGoogle, googl
 export { addRecoveryKey, canResetPassword, changePassword, changeUsername, displayNamePending, removeRecoveryKey, resetPassword, setDisplayName, shownAccountName, takeDisplayNameRefusal } from './sync/recovery.js';
 export { confirmWithDevicePasskey, linkApprove, linkCancel, linkCodeFor, linkDeny, linkOffer, linkPending, linkPoll, linkStart } from './sync/approve.js';
 export { REMOVED_KEY, accountInfo, checkRemove, deleteAccount, signOut, signOutDevice } from './sync/accountMgmt.js';
-export { clearCombineNotes, fileAlive, fileCall, fileContext, gcReady, hhInternals, photoRefs } from './sync/files.js';
+export { clearCombineNotes, hhInternals } from './sync/files.js';
 export { initSync } from './sync/wiring.js';

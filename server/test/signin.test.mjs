@@ -405,7 +405,7 @@ test('QA 2: a Google or plain passkey sign-in alone can’t add, replace or remo
   assert.equal((await send('POST', '/api/account/recovery', { token: p, body: rec })).status, 200);
 });
 
-test('QA 4: a push or upload whose session ends meanwhile (a restart) writes nothing and gets 401', async () => {
+test('QA 4: a push whose session ends meanwhile (a restart) writes nothing and gets 401', async () => {
   // A trigger on the rate counter ends the session between the sign-in check and the write, like a restart would.
   const during = async (aid, key, fn) => {
     await db.prepare(`CREATE TRIGGER qa4_i AFTER INSERT ON rate WHEN NEW.key = '${key}' BEGIN DELETE FROM sessions WHERE account_id = '${aid}'; END`).run();
@@ -418,24 +418,6 @@ test('QA 4: a push or upload whose session ends meanwhile (a restart) writes not
   const ra = await row(a.accountId);
   assert.deepEqual([ra.seq, ra.records, ra.bytes], [0, 0, 0]);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1').bind(a.accountId).first()).n, 0);
-  // Upload start.
-  const b = await create();
-  r = await during(b.accountId, 'fup:' + b.accountId, () => send('POST', '/api/files/upload', { token: b.token, body: { fid: rnd(32), size: 40 } }));
-  assert.equal(r.status, 401);
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM file_uploads WHERE account_id = ?1').bind(b.accountId).first()).n, 0);
-  // A chunk, then the commit.
-  const c = await create();
-  const up = (await send('POST', '/api/files/upload', { token: c.token, body: { fid: rnd(32), size: 40 } })).body.upload;
-  const put = async (token) => (await mf.dispatchFetch(`https://push.local/api/files/upload/${up}/0`, { method: 'PUT', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + token, 'CF-Connecting-IP': freshIp() }, body: 'A'.repeat(40) })).status;
-  assert.equal(await during(c.accountId, 'fup:' + c.accountId, () => put(c.token)), 401);
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM file_chunks WHERE account_id = ?1').bind(c.accountId).first()).n, 0);
-  const t2 = (await login(c.username, c.authKey)).body.token;
-  assert.equal(await put(t2), 200);
-  r = await during(c.accountId, 'fup:' + c.accountId, () => send('POST', `/api/files/upload/${up}/commit`, { token: t2, body: {} }));
-  assert.equal(r.status, 401);
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM files WHERE account_id = ?1').bind(c.accountId).first()).n, 0);
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM file_uploads WHERE account_id = ?1').bind(c.accountId).first()).n, 1, 'left for the purge');
-  assert.equal((await row(c.accountId)).bytes, 0);
 });
 
 test('QA 8: an older app’s password change or recovery on kdf 1 writes nothing when the account changed meanwhile (409)', async () => {

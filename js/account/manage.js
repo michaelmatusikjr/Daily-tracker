@@ -6,7 +6,6 @@ import { confirmSignOutLoss } from '../householdUi.js';
 import { ctx } from '../ctx.js';
 import { getProfiles } from '../store.js';
 import { mountGoogle } from '../google.js';
-import { photosOfProfiles } from '../attachments.js';
 import * as S from '../sync.js';
 import { noPassword } from './panel.js';
 import { openRecovery } from './flows.js';
@@ -89,42 +88,19 @@ export async function openSignOut() {
     { value: 'keep', label: 'Keep copies on this device', style: 'primary' },
     { value: null, label: 'Cancel', style: 'ghost' },
   ]);
-  // Photos that haven't synced are a warning, not a refusal (#130): "Remove anyway" loses exactly the ones listed, "Wait" stops.
-  let lose = null;
-  const warnPhotos = async (w) => {
-    const pick = await choose('Photos haven’t synced', `${w.text} They are only on this device. Wait for them to upload, or remove anyway and lose ${w.photos === 1 ? 'it' : 'them'}.`, [
-      { value: 'wait', label: 'Wait', style: 'primary' },
-      { value: 'anyway', label: 'Remove anyway', style: 'danger' },
-    ]);
-    return pick === 'anyway' ? w.ids : null;
-  };
   if (c === 'remove') {
     toast('Checking that everything is uploaded…', { force: true });
     const why = await S.checkRemove();
-    if (typeof why === 'string') {
+    if (why) {
       c = await cantRemove(why);
       if (!c) return;
-    } else if (why) {
-      lose = await warnPhotos(why);
-      if (!lose) { ctx.rerender?.(); return; }
     }
   }
   if (c === 'remove') {
-    const ids = S.syncedIds();
-    let photos = 0;
-    try { photos = await photosOfProfiles(ids); } catch { /* ignore */ }
     const names = synced.length ? synced.join(', ') : 'Your account’s data';
-    const photoNote = photos ? ` Their ${photos} photo${photos === 1 ? ' is' : 's are'} deleted from this device too${lose ? ` (${lose.length} of them ${lose.length === 1 ? 'was' : 'were'} never uploaded and ${lose.length === 1 ? 'is' : 'are'} lost)` : ` (${photos === 1 ? 'it stays' : 'they stay'} in your account)`}.` : '';
-    const upNote = lose ? 'Everything else has been uploaded.' : `Everything in ${names} has been uploaded.`;
-    if (!(await confirmDialog('Remove from this device?', `${upNote} ${synced.length === 1 ? 'It is' : 'They are'} removed from this device, stay in your account and come back when you sign in again.${photoNote}`, { ok: 'Remove', danger: true }))) return;
+    if (!(await confirmDialog('Remove from this device?', `Everything in ${names} has been uploaded. ${synced.length === 1 ? 'It is' : 'They are'} removed from this device, stay in your account and come back when you sign in again.`, { ok: 'Remove', danger: true }))) return;
   }
-  let r = await S.signOut({ remove: c === 'remove', lose });
-  // Something new turned up while signing out (another window): warn again; only photos the person sees listed are ever lost.
-  while (!r.ok && r.warn && c === 'remove') {
-    lose = await warnPhotos({ text: r.reason, photos: r.warn.photos, ids: r.warn.ids });
-    if (!lose) { ctx.rerender?.(); return; }
-    r = await S.signOut({ remove: true, lose });
-  }
+  let r = await S.signOut({ remove: c === 'remove' });
   if (!r.ok) {
     const again = await cantRemove(r.reason);
     if (!again) { ctx.rerender?.(); return; }

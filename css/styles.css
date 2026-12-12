@@ -719,20 +719,6 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
 .empty-hint { color: var(--text-2); font-size: 14.5px; max-width: 34ch; margin: 0 auto var(--s4); }
 .empty-actions { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: center; }
 
-/* ---------- Journal ---------- */
-.journal-sheet .journal-note { width: 100%; min-height: 120px; resize: vertical; }
-.journal-entry { padding: 10px var(--s4) 6px; }
-.journal-label { margin: 0 0 2px; font-size: 12px; font-weight: 720; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
-.journal-open { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; text-align: left; background: none; border: none; padding: 6px 0 8px; color: inherit; font: inherit; border-radius: var(--r-md, 12px); }
-.journal-entry .journal-open { flex-direction: row; align-items: flex-start; gap: var(--s3); }
-.journal-row { display: flex; align-items: flex-start; gap: var(--s3); }
-.journal-mood { font-size: 22px; line-height: 1.3; flex: none; }
-.journal-text { flex: 1; min-width: 0; }
-.journal-note-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.45; padding-top: 3px; }
-.journal-note-text.muted { color: var(--text-3); }
-.journal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
-.journal-item { background: var(--surface); border: 1px solid var(--card-border); border-radius: 16px; box-shadow: var(--shadow-sm); padding: 8px var(--s4); }
-.journal-date { font-size: 13px; font-weight: 700; color: var(--text-3); }
 
 /* ---------- Settings ---------- */
 .set-group { margin-bottom: var(--s5); }
@@ -1257,29 +1243,7 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
   .progress-table td small { font-size: 10px; }
 }
 
-/* ---------- 1.9.0: task photos ---------- */
-.photo-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.photo-grid:empty { display: none; }
-.photo-item { position: relative; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
-.photo-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.photo-item.missing::after { content: '?'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); }
-.photo-remove { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
-.tv-photos .photo-item { width: 88px; height: 88px; }
-.photo-open { all: unset; display: block; width: 100%; height: 100%; cursor: zoom-in; }
-.photo-open:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
-.meta.clip { gap: 2px; }
-.photo-viewer { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.94); display: grid; grid-template-columns: 56px 1fr 56px; grid-template-rows: 1fr auto; align-items: center; color: #fff; padding: calc(var(--safe-t) + 8px) 0 calc(var(--safe-b) + 8px); }
-.pv-stage { grid-column: 2; grid-row: 1; height: 100%; display: grid; place-items: center; overflow: auto; touch-action: pinch-zoom pan-x pan-y; }
-.pv-img { max-width: 100%; max-height: calc(100dvh - 120px); object-fit: contain; }
-.pv-nav { grid-row: 1; width: 48px; height: 64px; border: 0; background: transparent; color: #fff; display: grid; place-items: center; cursor: pointer; border-radius: 12px; }
-.pv-prev { grid-column: 1; } .pv-next { grid-column: 3; }
-.pv-nav:disabled { opacity: .25; cursor: default; }
-.pv-close { position: absolute; top: calc(var(--safe-t) + 8px); right: 8px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; cursor: pointer; z-index: 1; }
-.pv-count { grid-column: 1 / -1; grid-row: 2; text-align: center; margin: 0; font-size: 14px; opacity: .85; }
-.pv-missing { color: #ddd; }
-.viewer-open { overflow: hidden; }
 .set-check { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; }
-.photo-usage { margin: 6px 0 0; }
 
 /* ---------- 1.9.0: Completed history ---------- */
 .completed-tools { display: grid; gap: var(--s2); margin-bottom: var(--s3); }
@@ -1301,7 +1265,7 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
 
 /* ---------- 1.10.0 ---------- */
 
-/* No double-tap zoom anywhere (pinch is blocked in js/noZoom.js; the photo viewer stays zoomable). */
+/* No double-tap zoom anywhere (pinch is blocked in js/noZoom.js). */
 html { touch-action: manipulation; }
 /* Buttons, labels and lists aren't selectable; only editable text is. */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -1560,12 +1524,6 @@ html { scroll-padding-top: var(--head-h, 72px); }
 .device-only-label { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; color: var(--warn); font-size: 12.5px; font-weight: 650; }
 .device-only-label svg { flex: none; }
 .device-only-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.photo-elsewhere {
-  position: absolute; inset: 0; display: grid; place-items: center; padding: 4px; text-align: center;
-  font-size: 10.5px; line-height: 1.2; font-weight: 620; color: var(--text-3); background: var(--surface-2);
-}
-.photo-item.missing:has(.photo-elsewhere)::after { content: none; }
-.photo-open { position: relative; }
 
 /* ---------- 1.16.0: Storage and clearing completed tasks ---------- */
 .clear-preview { background: var(--surface-2, var(--card)); border: 1px solid var(--border); border-radius: 12px; padding: var(--s3) var(--s4); min-height: 88px; }

@@ -6,7 +6,6 @@ import { accountRoute, authSession, purgeAccounts } from './account.js';
 import { syncRoute } from './sync.js';
 import { linkRoute } from './link.js';
 import { invitesRoute } from './invites.js';
-import { filesRoute, purgeFiles } from './files.js';
 import { householdRoute, purgeHousehold } from './household.js';
 import { watchCron, purgeWatches, remindCron } from './watch.js';
 import { importVapidKeys, sendPush } from './webpush.js';
@@ -144,7 +143,7 @@ async function authDevice(request, env) {
 }
 
 // ---------- Routes ----------
-const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || path === '/api/household' || /^\/api\/(account|passkey|sync|files|invites|google|link|household)\//.test(path);
+const isAccountPath = (path) => path === '/api/account' || path === '/api/invites' || path === '/api/google' || path === '/api/household' || /^\/api\/(account|passkey|sync|invites|google|link|household)\//.test(path);
 
 async function route(request, env, now) {
   const url = new URL(request.url);
@@ -155,7 +154,6 @@ async function route(request, env, now) {
 
   if (isAccountPath(path)) {
     const res = path.startsWith('/api/sync/') ? await syncRoute(request, env, now, path, url)
-      : path.startsWith('/api/files/') ? await filesRoute(request, env, now, path, url)
       : path.startsWith('/api/invites') ? await invitesRoute(request, env, now, path, ip)
       : path.startsWith('/api/link/') ? await linkRoute(request, env, now, path, ip)
       : path === '/api/household' || path.startsWith('/api/household/') ? await householdRoute(request, env, now, path, ip)
@@ -386,7 +384,6 @@ export async function purge(env, now = Date.now()) {
   // Its own try/catch: an older database without the invites table must not fail the whole purge.
   try { await env.DB.prepare('DELETE FROM invites WHERE used_at IS NULL AND (revoked = 1 OR expires_at < ?1)').bind(now - 90 * 86400000).run(); } catch (e) { console.error('invites purge failed', e?.message); }
   await purgeAccounts(env, now);
-  await purgeFiles(env, now);
   try { await purgeHousehold(env, now); } catch (e) { console.error('household purge failed', e?.message); }
   try { await purgeWatches(env, now); } catch (e) { console.error('watch purge failed', e?.message); }
 }

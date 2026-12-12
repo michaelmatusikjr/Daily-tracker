@@ -2,7 +2,7 @@
 # A changed file matching no rule below (and not FULL/IGNORE) runs ALL suites: add a rule when you add an app file.
 # Regenerate a rough draft with `node tests/map-gen.js` (suites that name the file or its exports).
 # FULL: a change here runs every suite (data safety, storage, sync, service worker, server).
-FULL: tests/fastwait.js sw.js js/store.js js/store/* js/sync.js js/sync/* js/syncCrypto.js js/fileSync.js js/household.js js/household/* js/app.js index.html server/*
+FULL: tests/fastwait.js sw.js js/store.js js/store/* js/sync.js js/sync/* js/syncCrypto.js js/household.js js/household/* js/app.js index.html server/*
 # IGNORE: no suite (docs and bookkeeping).
 IGNORE: *.md docs/* tools/* .github/* .gitignore tests/run-all.sh tests/affected.sh tests/test-map.txt tests/map-gen.js
 # Version bumps (sw.js VERSION / store.js APP_VERSION only) and release notes are checked by these:
@@ -20,15 +20,15 @@ js/parse.js: parse
 # Forms, menus, sheets
 js/forms.js js/habitIcon.js js/colorPick.js js/cropper.js js/counterPad.js: t3 t18 t26 t27 t33 t53 t54 t59 t61 t65 t69 t116 t118
 js/itemMenu.js js/rowSwipe.js: t16 t51 t53 t118
-js/taskView.js js/habitSheet.js js/attachments.js js/clearCompleted.js: t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59
+js/taskView.js js/habitSheet.js js/clearCompleted.js js/dropPhotos.js: t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59
 js/keyboard.js js/noZoom.js: t27 t54
 # Bible plans
 js/bibleLogic.js js/biblePlan.js js/biblePlans.js: unit biblePlans bibleLogic t65 t69
 # Workouts
 js/workouts.js: unit
 js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell t108
-# Journal, sleep, stats
-js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66 t51 t10 t16 t20 t21 t67
+# Sleep, stats
+js/sleep.js js/monthGrid.js js/views/sleepStats.js: t31 t32 t54 t66 t51 t10 t16 t20 t21 t67
 js/views/stats.js js/statsLogic.js js/views/habitStats.js js/pulseLogic.js css/stats.css: t10 t14 t18 t20 t21 t31 t34 t51 t62 t66 t69 t77 t81 t87 t115 t118
 # Views
 js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114 t117 t118

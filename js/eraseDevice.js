@@ -46,7 +46,7 @@ async function accountStatus() {
   toast('Checking that everything is uploaded…', { force: true });
   const why = await checkRemove().catch(() => 'This device couldn’t check what is uploaded (are you offline?).');
   if (why === null) return { ok: true };
-  return { text: typeof why === 'string' ? why : why.text };
+  return { text: why };
 }
 
 export async function openEraseDevice({ exportData }) {

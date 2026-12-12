@@ -1,6 +1,5 @@
 // Applying a pull: local edits first, then newer remote records; building profiles from the account.
 import { addRemoteProfile, applyRemoteProfile, getActiveProfile, getProfiles, hashOf, reIdProfile, readProfileForSync, removeProfileLocal, uid, updateProfileRemote } from '../store.js';
-import { deleteProfileFiles } from '../attachments.js';
 import { newer, patchState, readState } from './state.js';
 import { applyRecords, emptyBase, flatten } from './flatten.js';
 import { diffProfile, nextT } from './diff.js';
@@ -85,7 +84,6 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     if (meta && meta.v === null) {
       const unreadable = localIds().has(pid) && !readProfileForSync(pid);
       if (localIds().has(pid) && !removeProfileLocal(pid, { keepBackups: unreadable })) { cursorOk = false; continue; }
-      if (!unreadable) deleteProfileFiles(pid);
       forget(pid); appliedOther.v = true; continue;
     }
     if (!meta && !localIds().has(pid)) { forget(pid); continue; }
@@ -127,7 +125,6 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
       // Deleted in the account: delete it here too, with its photos. Unreadable data keeps its raw backup.
       const unreadable = !readProfileForSync(pid);
       if (!removeProfileLocal(pid, { keepBackups: unreadable })) { cursorOk = false; continue; }
-      if (!unreadable) deleteProfileFiles(pid);
       forget(pid);
       appliedOther.v = true;
       continue;
