@@ -90,7 +90,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await p.click('.completed-filters button:has-text("Category")'); await p.waitForTimeout(300);
     await p.check('.sheet .check-row:has-text("No category") input'); await p.uncheck('.sheet .check-row:has-text("Home") input'); await p.waitForTimeout(300);
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
-    assert((await count()) === '3 completed', 'F2 “No category”');
+    assert((await count()) === '2 completed', 'F2 “No category” (the two one-off tasks with none)');
     await p.click('.completed-active button:has-text("Clear filters")'); await p.waitForTimeout(300);
     assert((await count()) === '6 completed', 'F3 Clear filters');
     const range = async (label) => { await p.click('.completed-filters button >> nth=1'); await p.waitForTimeout(300); await p.check(`.sheet .range-list .check-row:has-text("${label}") input`); await p.waitForTimeout(300); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300); return count(); };
