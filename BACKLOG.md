@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 193. Drop end-to-end encryption, part 2: the switch – Done 2.9.0 (2026-12-12; tests t120, t39 S9, t45 K4, server plain-switch, unit plainSwitch) (user, 2026-12-11)
+- Mick: drop the encryption; no export, habit pictures stay, owners reset a member's password (cleanup release), no recovery keys. Migration 0012 + `/api/sync/convert`: each account's own phone and an owner's phone for the household rewrite their spaces readable once; old rows kept in `records_e2e` (docs/sync/plain-switch.md). App texts no longer promise end-to-end encryption. Next: cleanup release about a week after every account and household space shows `plain_at`.
+
 ### 192. I'm away – Done 2.8.1 (2026-12-12) (user, 2026-12-12)
 - Mick: when someone goes away they can skip tasks, move them until they get back, put them up for grabs, or (owners) assign them to someone else, (members) ask an owner to assign them. Settings › Household › I'm away: dates, a For all choice, then a choice per task (js/away.js, js/awayPlan.js). An `away/<aid>` row shows the dates to the household and lists household tasks for owners (Away card on Today); a member's personal task goes to owners as an owner-only up for grabs with Find someone. Take-turns skip gives the turn to the next person. Fix: turn swaps only to people who take turns. Tests: unit (askRules, hhStats), t118 P1-P11.
 

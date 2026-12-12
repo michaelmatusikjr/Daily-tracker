@@ -77,3 +77,12 @@ The app no longer has task photos, so the server stops storing them.
 - **Upgrading an existing database:** run the Deploy server workflow with `migration: 0011_drop_photos.sql` (or back up D1 and run `npm run db:migrate:0011` **before deploying**). It gives each account's photo bytes back to `accounts.bytes`, then deletes every row of `files`, `file_chunks` and `file_uploads`. Safe to re-run. The tables stay (empty) until the cleanup release drops them.
 - `/api/files/*` is gone (404) and the daily purge no longer looks at photo uploads. Apps older than 2.8.0 can no longer upload or download photos; they update on their next open.
 - Tests: `test/files.test.mjs` removed; the 0011 migration is checked in `test/friends.test.mjs`.
+
+## The encryption switch (app 2.9.0)
+
+Rows stop being end-to-end encrypted (details: `docs/sync/plain-switch.md`).
+
+- **Upgrading an existing database:** run the Deploy server workflow with `migration: 0012_plain_switch.sql` (it backs up D1 first), then publish the app. The migration only adds `plain_at` to `accounts` and `hh_spaces` and the `records_e2e` table; nothing is rewritten until each phone opens 2.9.0.
+- `POST /api/sync/convert` rewrites one space readable in one batch and keeps the old rows in `records_e2e`. Pulls take `plain=1` and say `plain`; pushes take `plain: true`. Apps older than 2.9.0 get 409 `UPDATE_APP` on a switched space.
+- Rolling back: restore the D1 backup point; every device goes back to encrypted rows on its next sync.
+- Tests: `test/plain-switch.test.mjs`.

@@ -1,6 +1,4 @@
-// One-time code (server 2.9.0, docs/sync/plain-switch.md): the encryption switch rewrites one space's encrypted rows as
-// readable ones in a single transaction. Remove in the cleanup release, once every account and household space has
-// plain_at set (SELECT COUNT(*) FROM accounts WHERE plain_at IS NULL, and the same for hh_spaces).
+// One-time (docs/sync/plain-switch.md): remove once no account or household space has plain_at NULL.
 import { HttpError, json, readObject, rateLimit } from './util.js';
 import { authSession } from './account.js';
 import { resolveSpace, accessSql } from './household.js';
@@ -8,16 +6,10 @@ import { resolveSpace, accessSql } from './household.js';
 const bad = (m) => new HttpError(400, m);
 const CHANGED = () => new HttpError(409, 'The space changed meanwhile – try again', { code: 'CHANGED' });
 
-/**
- * POST /api/sync/convert?space= { seq, records: [{ rid, t, dev, blob, private?, from }], skip: [rid] }
- * `from`: the encrypted row the readable record was read from (same t, dev, private; its writer is kept). Every encrypted
- * row must be named once, as a `from` or in `skip` (unreadable or superseded), and `seq` must still be the space's seq:
- * the device saw exactly what is there. The encrypted rows move to records_e2e unchanged.
- */
+/** POST /api/sync/convert (docs/sync/plain-switch.md › The API): every old row named once, seq unchanged. */
 export async function convertRoute(request, env, now, url, L) {
   const { tokenHash, account } = await authSession(request, env, now);
   const sp = await resolveSpace(env, account, url.searchParams.get('space'), { needMember: true });
-  // The own account converts itself (only it reads its private rows); household spaces are converted by an owner.
   if (sp.kind === 'acct' || (sp.kind !== 'own' && sp.member?.role !== 'owner')) throw new HttpError(403, 'Only the account itself or a household owner can switch this', { code: 'NOT_IN_HOUSEHOLD' });
   await rateLimit(env, `convert:${account.id}:${sp.id}`, L.rate.convert, now);
   if (sp.plainAt) throw new HttpError(409, 'Already switched', { code: 'PLAIN' });

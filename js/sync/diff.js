@@ -130,7 +130,7 @@ export async function pullAll(my, token, since) {
   let rotateDue = false, oldRows = 0, plain;
   for (let page = 0; page < 10000; page++) {
     const r = await authed('GET', `/api/sync/pull?since=${seq}&limit=1000&epochs=1&plain=1`);
-    plain = typeof r.plain === 'boolean' ? r.plain : undefined; // undefined: a server before the switch
+    plain = typeof r.plain === 'boolean' ? r.plain : undefined;
     if (Number.isSafeInteger(r.epoch) && r.epoch >= 0) spaceEpoch = r.epoch;
     rotateDue = r.rotateDue === true; oldRows = Number.isSafeInteger(r.oldRows) ? r.oldRows : 0;
     if (typeof r.username === 'string' && r.username && r.username !== readState().username && readState().token === token) { patchState({ username: r.username }); changed(); }

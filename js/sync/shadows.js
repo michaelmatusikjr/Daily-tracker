@@ -34,7 +34,7 @@ async function ridFor(keys, k) {
 // Epoch 0 is the account's own keys, so nothing changes for an account outside a household. Later epochs live in IndexedDB `kr:<accountId>`.
 let epochMem = { accountId: null, map: new Map() }; // Same object every time: the rid cache keys on it.
 export async function epochKeysOf(keys, e) {
-  if (!e || keys.plain) return keys; // a switched space: one set of keys for every row
+  if (!e || keys.plain) return keys;
 
   if (epochMem.accountId !== keys.accountId) epochMem = { accountId: keys.accountId, map: new Map() };
   if (epochMem.map.has(e)) return epochMem.map.get(e);
@@ -44,10 +44,6 @@ export async function epochKeysOf(keys, e) {
   epochMem.map.set(e, k);
   return k;
 }
-/**
- * A switched space's keys (docs/sync/plain-switch.md): `keys` with readable stand-ins for the record keys. The same object
- * every time for the same `keys`, since the rid cache keys on it.
- */
 const plainMem = new WeakMap();
 export function plainKeysOf(keys) {
   if (!keys || keys.plain) return keys;

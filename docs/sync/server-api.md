@@ -17,6 +17,7 @@ Session auth: `Authorization: Bearer <session token>` (32 random bytes b64url; s
 | `GET /api/account` (auth) | → `{ accountId, username, passkeys: [{ id, name, createdAt, prf }], sessions: [{ id, deviceName, lastSeen, current }] }` |
 | `DELETE /api/account/session/<id>` (auth) | sign another device out |
 | `GET /api/sync/pull?since=<seq>&limit=<n≤1000>` (auth) | → `{ records: [{ rid, seq, t, dev, blob }], seq, more }` ordered by seq |
+| `POST /api/sync/convert` (auth, 2.9.0) | the one-time encryption switch; `plain=1` on pulls and `plain: true` on pushes: `docs/sync/plain-switch.md` |
 | `POST /api/sync/push` (auth) | `{ records: [{ rid, t, dev, blob }] }` (≤ 500, blob ≤ 256 KB b64, body ≤ 4 MB) → `{ seq, accepted: n, stale: [rid…] }`. Server upserts each record only if `(t, dev)` is greater than the stored one; every accepted write gets the account's next `seq`. |
 | `POST /api/passkey/register/options` (auth) | → `{ challengeId, options }` (PublicKeyCredentialCreationOptions JSON: rp `{ id: <origin hostname>, name: "Daily Tracker" }`, user id = account id bytes, `residentKey: required`, `userVerification: required`, alg -7 and -257, `attestation: none`, excludeCredentials) |
 | `POST /api/passkey/register` (auth) | `{ challengeId, credential (JSON-serialised, b64url fields), name, wrappedPrf? }` → `{ ok, id }` |

@@ -57,7 +57,6 @@ async function linkFinish(L, r) {
   const { encKey } = await C.dataKeys(dk);
   try {
     const p = await api('GET', '/api/sync/pull?since=0&limit=20&epochs=1&plain=1', undefined, { token: r.token });
-    // A switched account's records are readable (nothing to check them with); otherwise epoch-0 shared rows only.
     for (const rec of (Array.isArray(p.records) && p.plain !== true ? p.records : []).filter((x) => x && x.blob && !(x.epoch > 0) && !x.private)) {
       if ((await C.decryptRecord(encKey, rec.rid, rec.blob)) === null) { bye(); throw new Error('The approval gave a key that doesn’t open your data. Nothing was changed.'); }
     }

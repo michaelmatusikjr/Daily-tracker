@@ -163,10 +163,9 @@ export async function dataKeys(dataKey) {
   return { encKey, macKey };
 }
 
-// The encryption switch (2.9.0, docs/sync/plain-switch.md): a switched space's records are readable JSON. These stand in
-// for a space's keys there, so every caller keeps its checks (rid = ridOf(k), t and dev match) unchanged.
-export const PLAIN = Object.freeze({ plain: 'p' });      // shared records
-export const PLAIN_PRIV = Object.freeze({ plain: 'q' }); // account-private (acct/*) records
+// Switched spaces (docs/sync/plain-switch.md).
+export const PLAIN = Object.freeze({ plain: 'p' });
+export const PLAIN_PRIV = Object.freeze({ plain: 'q' });
 const isPlain = (key) => key === PLAIN || key === PLAIN_PRIV;
 
 export async function ridOf(macKey, k) {
