@@ -253,13 +253,13 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await waitFor(async () => (await tasksOf(N.p)).find((t) => t.id === idH)?.archived === true), 'H3 Nina’s untouched copy is archived');
 
   // ===== I. A check-off done for someone else reaches the household =====
-  const didOf = (p) => A(p, `return (F.model().did || []).filter((x) => x.task === a).map((x) => ({ by: x.by, for: x.for, title: x.title, day: x.day, at: x.at }));`, r1.id);
-  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a); t.done = true; t.completedAt = Date.now(); });`, r1.id);
-  await waitFor(async () => (await didOf(N.p)).length === 1, 15000);
+  const didOf = (p) => A(p, `return (F.model().did || []).filter((x) => x.task === 'did1').map((x) => ({ by: x.by, for: x.for, title: x.title, day: x.day, at: x.at }));`);
+  await addTask(N.p, { id: 'did1', title: 'Take out bins', notes: '', date: TODAY, time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 1 }, done: true, completedAt: Date.now(), doneDates: {}, exceptions: [], order: 50, createdAt: 1, forWho: mid });
+  assert(await waitFor(async () => (await didOf(N.p)).length === 1, 15000), 'I0 Nina’s phone writes the row: ' + JSON.stringify(await didOf(N.p)));
   await syncAll(N.p, O.p, M.p);
   const d1 = await didOf(O.p);
   assert(d1.length === 1 && d1[0].by === nid && d1[0].for === mid && d1[0].title === 'Take out bins' && d1[0].at > 0, 'I1 the owner sees Nina did it for Max: ' + JSON.stringify(d1));
-  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a); t.done = false; delete t.completedAt; });`, r1.id);
+  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === 'did1'); t.done = false; delete t.completedAt; });`);
   await waitFor(async () => (await didOf(N.p)).length === 0, 15000);
   await syncAll(N.p, O.p, M.p);
   assert((await didOf(O.p)).length === 0, 'I2 un-checking takes it back');
