@@ -68,6 +68,11 @@ async function openApp(browser, { profiles = null, gsi = 'stub', offline = false
 }
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(300));
 const lsJSON = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x) || 'null'), k);
+const syncSt = (p) => lsJSON(p, 'dailyTracker:sync');
+const sheetTitle = (p) => p.evaluate(() => { const t = [...document.querySelectorAll('.sheet-root.open .sheet-title')].pop(); return t ? t.textContent : null; }).catch(() => null);
+const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
+const toasts = (p) => (p.__toasts || []).join(' | ');
+const visibleStub = (p, slot) => p.locator(`${slot}:not([hidden]) .gsi-stub`).count();
 const H = (p, src) => p.evaluate(async (s) => {
   const S = await import('./js/sync.js'); const HH = await import('./js/household.js');
   try { return await new Function('S', 'H', 'return (async () => {' + s + '})()')(S, HH); } catch (e) { return { err: e.message, code: e.code || null }; }
