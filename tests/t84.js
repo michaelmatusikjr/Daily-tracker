@@ -235,7 +235,7 @@ await (async () => {
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
     const st = await stored(p);
     const w = st.workouts.find((x) => x.id !== 'a');
-    assert(w && st.version === 26 && Array.isArray(w.setTimes) && w.setTimes.length === 7, 'B13 saved with setTimes (5 warm-ups, 2 sets, the one in progress included): ' + JSON.stringify(w && w.setTimes));
+    assert(w && st.version === 27 && Array.isArray(w.setTimes) && w.setTimes.length === 7, 'B13 saved with setTimes (5 warm-ups, 2 sets, the one in progress included): ' + JSON.stringify(w && w.setTimes));
     assert(Math.abs(w.setTimes[0].s - 32) <= 2 && w.setTimes[0].w === true && w.setTimes[0].wt === 45 && w.setTimes[5].w === false && w.setTimes[5].wt === 225 && w.setTimes[5].r === 5 && Math.abs(w.setTimes[5].s - 70) <= 3 && w.setTimes[6].s >= 35, 'B14 times and weights: ' + JSON.stringify(w.setTimes));
     assert(await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null, 'B15 the active workout is cleared');
     // history row
@@ -281,7 +281,7 @@ await (async () => {
   {
     // ===== D. normalize / import / migration =====
     const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: ex, workouts: [wo('a', '2026-11-04', 'sq', [{ weight: 225, sets: 3, reps: 5 }], { setTimes: [{ w: true, wt: 45, r: 5, s: 40 }, { w: false, wt: 225, r: 5, s: 70 }] })] }) });
-    assert((await stored(p)).version === 26 && (await stored(p)).workouts[0].setTimes.length === 2, 'D1 schema 17 data migrates to 18 and keeps setTimes');
+    assert((await stored(p)).version === 27 && (await stored(p)).workouts[0].setTimes.length === 2, 'D1 schema 17 data migrates to 18 and keeps setTimes');
     const r = await p.evaluate(async () => {
       const S = await import('./js/store.js');
       const good = { w: true, wt: 45, r: 5, s: 40 };
@@ -295,7 +295,7 @@ await (async () => {
         ok: mk([good]).setTimes,
       };
     });
-    assert(r.v === 26, 'D2 SCHEMA_VERSION is 20');
+    assert(r.v === 27, 'D2 SCHEMA_VERSION is 20');
     assert(JSON.stringify(r.bad.setTimes) === JSON.stringify([{ w: true, wt: 45, r: 5, s: 40 }, { w: true, wt: 45, r: 5, skip: true }]), 'D3 invalid setTimes entries are dropped: ' + JSON.stringify(r.bad.setTimes));
     assert(r.none === false && r.cap === 60 && JSON.stringify(r.ok) === JSON.stringify([{ w: true, wt: 45, r: 5, s: 40 }]), 'D4 the field is omitted when empty, capped at 60: ' + JSON.stringify(r));
     // export → import round trip keeps it

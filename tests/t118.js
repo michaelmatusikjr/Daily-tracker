@@ -298,6 +298,46 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await M.p.locator('.st-faces .st-face').count() === 2, 'J8 a member sees only Me and Everyone');
   await O.p.evaluate(() => { location.hash = '#today'; }); await M.p.evaluate(() => { location.hash = '#today'; });
 
+  // ===== K. Covers: a repeating task handed off for a while, then back (2.7.3) =====
+  const D2 = keyOf(new Date(Date.now() + 2 * 86400000)), D3 = keyOf(new Date(Date.now() + 3 * 86400000));
+  const YDAY = keyOf(new Date(Date.now() - 86400000)), D5AGO = keyOf(new Date(Date.now() - 5 * 86400000));
+  const tOf = (p, id) => A(p, `const t = T.getState().tasks.find((x) => x.id === a); return t ? { archived: !!t.archived, endsOn: t.endsOn || null, ex: t.exceptions, cb: t.clearedBefore || null, title: t.title } : null;`, id);
+  await addTask(M.p, { ...task('plantM', 'Water plants'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } });
+  await A(M.p, `X.openHandOff('plantM', a);`, TODAY);
+  await waitDlg(M.p, /For how long/);
+  await sel(M.p, '#handoff-how').selectOption('while');
+  await sel(M.p, 'input[aria-label="Until"]').fill(D2);
+  await M.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Sent to Nina/.test(await toastText(M.p))), 'K1 a cover is sent');
+  await syncAll(M.p, N.p);
+  const k1 = await waitFor(async () => (await asksOf(N.p)).find((x) => x.title === 'Water plants'));
+  await go(N.p, '#today');
+  assert(await waitFor(async () => /Max asked you to cover/.test(await card(N.p))) && /\d to \w/.test(await card(N.p)), 'K2 Nina is asked to cover, with the dates: ' + await card(N.p));
+  await askRow(N.p, k1.id).locator('button:text-is("Accept")').click();
+  await syncAll(N.p, M.p, N.p, M.p);
+  const nPlant = await waitFor(async () => tOf(N.p, k1.id));
+  assert(nPlant && nPlant.endsOn === D2 && nPlant.cb === TODAY && !nPlant.archived, 'K3 Nina’s copy runs today until the end: ' + JSON.stringify(nPlant));
+  const mPlant = await waitFor(async () => { await syncAll(N.p, M.p); const t = await tOf(M.p, 'plantM'); return t && t.ex.includes(D2) && t; }, 20000);
+  assert(mPlant && !mPlant.archived && [TODAY, TOMORROW, D2].every((d) => mPlant.ex.includes(d)) && !mPlant.ex.includes(D3), 'K4 Max keeps it; only the covered days are skipped: ' + JSON.stringify(mPlant));
+  const occ = await A(N.p, `const L = await import('./js/logic.js'); const t = T.getState().tasks.find((x) => x.id === a.id); return [L.occursOn(t, a.d2), L.occursOn(t, a.d3)];`, { id: k1.id, d2: D2, d3: D3 });
+  assert(occ[0] && !occ[1], 'K5 it stops on Nina’s list after the end: ' + occ);
+  await go(M.p, '#today');
+  assert(await waitFor(async () => /Water plants\s*Nina’s covering/.test(await text(M.p, '.covered-section'))), 'K6 Max sees a dimmed “Nina’s covering” line: ' + await text(M.p, '.covered-section'));
+  const giveRows = await A(M.p, `return [...(F.model().asks.values())].filter((x) => x.id === a).map((x) => x.gave);`, k1.id);
+  assert(giveRows[0] === true, 'K7 Max’s phone marks the days as given once');
+  // A cover that has already ended (an owner’s, so no answer is needed): both are told, and it’s back.
+  await addTask(M.p, { ...task('binsM', 'Bins out'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } });
+  await syncAll(M.p, O.p);
+  const kEnd = await A(O.p, `return X.sendRequest({ to: a.to, task: a.t, src: 'binsM', from: a.from, cover: { start: a.s, end: a.e } });`, { to: nid, from: mid, t: { ...task('binsM', 'Bins out'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } }, s: D5AGO, e: YDAY });
+  await syncAll(O.p, N.p, M.p, N.p, M.p);
+  await go(M.p, '#today'); await go(N.p, '#today');
+  assert(await waitFor(async () => { await syncAll(N.p, M.p); await go(M.p, '#today'); return /Nina’s cover ended/.test(await card(M.p)); }, 20000), 'K8 Max is told the cover ended: ' + await card(M.p));
+  assert(await waitFor(async () => /Your cover for Max ended/.test(await card(N.p))), 'K9 Nina is told too: ' + await card(N.p));
+  const mBins = await tOf(M.p, 'binsM');
+  assert(mBins && !mBins.archived && !mBins.ex.includes(TODAY), 'K10 Bins are Max’s again today: ' + JSON.stringify(mBins));
+  await askRow(M.p, kEnd).locator('button:text-is("OK")').click();
+  assert(await waitFor(async () => !/Nina’s cover ended/.test(await card(M.p))), 'K11 OK dismisses it');
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

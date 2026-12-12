@@ -262,7 +262,10 @@ export function buildRules({ today = todayKey() } = {}) {
     const pname = multi ? profile.name : '';
     const text = (o) => { const r = reminderText({ ...o, profile: pname, fmt }); return { title: r.title.slice(0, 120), body: r.body.slice(0, 240) }; };
     for (const t of st.tasks) {
-      if (t.archived) continue;
+      // A repeating task handed off from a later day keeps reminding until then.
+      const later = t.archived && t.archivedOn > today && RECUR.has(t.recur?.type) && t.recur.type !== 'none';
+      if (t.archived && !later) continue;
+      const until = later ? addDays(t.archivedOn, -1) : t.endsOn || null;
       const timedRem = !!t.time && t.reminder !== null && t.reminder !== undefined;
       if (!timedRem && !(!t.time && t.reminderAt)) continue;
       const recur = RECUR.has(t.recur?.type) ? t.recur.type : 'none';
@@ -278,6 +281,7 @@ export function buildRules({ today = todayKey() } = {}) {
         skipDates: nearDates([...Object.keys(t.doneDates || {}).filter((k) => t.doneDates[k]), ...Object.keys(t.missedDates || {})], from, to),
       };
       if (recur === 'none') r.date = t.date;
+      else if (until) r.until = until;
       rules.push(r);
     }
     for (const d of dailyReminders(st, pname)) {

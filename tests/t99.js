@@ -377,7 +377,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
     const r = await S.hhInternals.authed('GET', '/api/sync/pull?space=' + st.hh.spaces.items + '&since=0&epochs=1');
     const out = []; for (const row of r.records) { const rec = await C.decryptRecord(ek.encKey, row.rid, row.blob); if (rec && /^item\\//.test(rec.k)) out.push(rec.sv); }
     return { sv: out, schema: T.SCHEMA_VERSION };`);
-  assert(sv.schema === 26 && sv.sv.length >= 3 && sv.sv.every((x) => x === 26), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
+  assert(sv.schema === 27 && sv.sv.length >= 3 && sv.sv.every((x) => x === 27), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
   assert(!(await syncSt(M.p)).skipped && (await syncSt(M.p)).paused === null || !(await syncSt(M.p)).paused, 'J2 the own sync of M is not paused or skipping with family records in its account');
   // A record from a newer schema in M's account (fam/): M's own sync pauses.
   const pausedBefore = (await syncSt(M.p)).paused;

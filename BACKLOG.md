@@ -58,6 +58,10 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 185. Hand off for a while; household notices at once – Done 2.7.3 (2026-12-12; tests t118 K, unit askRules) (user, 2026-12-12)
+- Hand off… on a repeating task: From now on, Just one day, or For a while (up to 3 months). The receiver's copy has `endsOn`; the giver's covered days are skipped and show a dimmed "<name>'s covering" line; both get a "cover ended" line on the Requests card. Schema 27 (`endsOn`, request `end`). A repeating task handed off from a later day keeps its reminders until then.
+- Household check-off done notices go out right away (the row is already on the server), so closing the app straight after no longer holds them until the next open. Part of #182; Up for grabs, I'm away and day swaps still to come.
+
 ### 184. Completion notices: late check-offs, and the person who asked – Done 2.7.1 (2026-12-12; tests t105 F, t118 I1b) (user, 2026-12-12)
 - Mick (owner, following) got no notice when a member finished a task. Done notices (and "did it for you") fired only for check-offs on the item's own day; now up to 2 days late, with the event dated by the item's day. A request copy's check-off sends the asker a dofor notice (asks.js, after the did row is shared).
 

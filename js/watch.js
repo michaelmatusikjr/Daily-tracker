@@ -508,8 +508,9 @@ async function deliver(d) {
   }
 }
 // Upload first: a completion is told only after the sync cycle that carries the check-off has finished, so a watcher
-// never opens the app to an item that isn't done yet.
-function queueDone(d) {
+// never opens the app to an item that isn't done yet. A household check-off is already on the server: told at once.
+function queueDone(d, stored) {
+  if (stored) { deliver({ ...d, at: Date.now() }).catch(() => {}); return; }
   writeOut([...readOut(), { ...d, at: Date.now() }]);
   setTimeout(() => S.scheduleSync(0), 0);
 }
@@ -531,11 +532,11 @@ export function linkOfSrc(src, date) {
   return src.t === 'f' ? familyItemLink(src.itemId, date) : personalItemLink(src.aid, src.pid, src.kind, src.itemId, date);
 }
 
-export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, name, title, url, by, date = todayKey() }) {
+export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, name, title, url, by, date = todayKey(), stored = false }) {
   if (!available()) return;
   const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: by && name ? `${by} checked off ${title || 'it'} for ${name}`.slice(0, 240) : name ? `Completed by ${name}` : 'Completed' };
   if (url) text.url = url;
-  queueDone({ keyring, ref, person: !!person, pkind: person || also ? (kind === 'habit' ? 'habit' : 'task') : null, also: also || null, alsoRef: alsoRef || null, date, text });
+  queueDone({ keyring, ref, person: !!person, pkind: person || also ? (kind === 'habit' ? 'habit' : 'task') : null, also: also || null, alsoRef: alsoRef || null, date, text }, stored);
 }
 
 let prevDone = null;
@@ -565,7 +566,7 @@ F.onFamilyDone((e, forAid, { asThem = false } = {}) => {
   if (!m) return;
   const only = e.mode === 'only';
   const aid = only ? e.who[0] : forAid || m.me;
-  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, kind: e.kind, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', by: aid !== m.me && !asThem ? F.personOf(m.me)?.name || 'An owner' : null, title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, e.date), date: e.date });
+  itemDone({ keyring: only ? e.who[0] : `hk:${m.hid}`, kind: e.kind, also: only ? null : aid, alsoRef: only ? null : `famx/${m.hid}/${e.id}`, ref: only ? `fam/${m.hid}/item/${e.id}` : `item/${e.id}`, person: only, name: F.personOf(aid)?.name || '', by: aid !== m.me && !asThem ? F.personOf(m.me)?.name || 'An owner' : null, title: (e.kind === 'task' ? e.item.title : e.item.name) || '', url: familyItemLink(e.id, e.date), date: e.date, stored: true });
 });
 
 // ---------- nudge ----------

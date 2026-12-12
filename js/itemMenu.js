@@ -98,7 +98,7 @@ export function taskMenu(id, k) {
         ? { label: 'Unmark missed', icon: 'undo', run: () => setMissed('task', id, k, false) }
         : { label: 'Mark as missed', icon: 'skip', run: () => setMissed('task', id, k, true) }) : null,
       { label: 'Duplicate', icon: 'copy', run: () => duplicateTask(id) },
-      canHandOff(t) ? { label: 'Hand off…', icon: 'user', run: () => openHandOff(id) } : null,
+      canHandOff(t) ? { label: 'Hand off…', icon: 'user', run: () => openHandOff(id, k) } : null,
       { label: rec ? 'Delete…' : 'Delete', icon: 'trash', danger: true, run: () => deleteTask(id, k) },
     ],
   };

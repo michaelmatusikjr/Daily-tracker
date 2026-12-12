@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.3', date: '2026-12-12',
+    items: [
+      { kind: 'feature', title: 'Hand off a task for a while', text: 'Hand off… on a repeating task now asks for how long: from now on, just one day, or for a while. It comes back to your list after that, and you see a faded “covering” line on the days someone else has it.' },
+      { kind: 'change', title: 'Faster household notices', text: 'When someone checks off a household task, the people following it are told right away, even if the app is closed straight after.' },
+    ],
+    fixes: ['Owners had no Hand off… on a household task they had assigned to someone. It’s in the task’s menu now: pick who takes it over, and past check-offs go with it.'] },
   { version: '2.7.2', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'See which tasks someone pitched in on', text: 'On Stats, tap “Did others’ tasks” or “Others did theirs”, or a name under Pitched in, to see each task with how many times it happened. Tap a task to see every time, with the date and time and who it was for or who did it. It follows the period you picked.' },
@@ -60,12 +66,6 @@ export const RELEASES = [
   { version: '2.5.2', date: '2026-12-11',
     items: [
       { kind: 'change', title: 'Stats count this year', text: 'Habit, journal and insight stats that used to count from the very start now count this year: best streak this year, done this year and this year’s completion rate. Workout records are unchanged.' },
-    ],
-    fixes: [] },
-  { version: '2.5.1', date: '2026-12-11',
-    items: [
-      { kind: 'change', title: 'A quieter start', text: 'The “Updating…” bubble is gone. When you open the app and it checks for changes from your other devices and your household, a thin line moves under the top bar instead. For that moment the app is view only: a tap just gives a little shake, so nothing you do can undo someone else’s change.' },
-      { kind: 'feature', title: 'How long the check takes', text: 'Settings › Advanced › Opening check shows how long that check usually takes on this device.' },
     ],
     fixes: [] },
 ];

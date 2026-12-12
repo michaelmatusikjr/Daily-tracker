@@ -10,3 +10,7 @@
 .fd-done-row { display: flex; align-items: center; gap: 10px; }
 .fd-done-name { font-weight: 600; }
 .fd-done-row[data-done="false"] .meta { color: var(--text-2); }
+.handoff-dates { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s2); }
+.handoff-dates[hidden], .handoff-dates [hidden] { display: none; }
+.covered-row { opacity: .55; }
+.covered-row .task-main { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; }

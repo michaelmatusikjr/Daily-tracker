@@ -8,12 +8,14 @@ import * as W from './watch.js';
 import { personAvatar } from './assignUi.js';
 import { todayKey, fmtDateShort, fmtTime, addDays, fromKey } from './dates.js';
 import { ctx } from './ctx.js';
-import { askKey, expOf, isYes, receivedTask, giverStop, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS } from './askRules.js';
+import { askKey, expOf, isYes, receivedTask, giverStop, coverDays, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS, COVER_MAX_DAYS } from './askRules.js';
+import { occursOn } from './logic.js';
 
 const SEEN_KEY = 'dailyTracker:askSeen';
 const SHOW_MS = 14 * 86400000; // an answered request shows on the card this long, until dismissed
 const rnd22 = () => { const b = crypto.getRandomValues(new Uint8Array(16)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const nameOf = (aid) => F.personOf(aid)?.name || 'Someone';
+const spanText = (a, b) => (a === b ? fmtDateShort(a) : `${fmtDateShort(a)} to ${fmtDateShort(b)}`);
 const once = (t) => !t.recur || t.recur.type === 'none';
 
 export const asksOn = () => { const m = F.model(); return !!m && m.people.size >= 2; };
@@ -32,6 +34,7 @@ function travelling(t) {
   const out = { title: t.title, notes: t.notes || '', date: t.date, time: t.time || null, duration: t.duration || null, reminder: t.reminder ?? null, reminderAt: t.reminderAt || null, recur: t.recur || { type: 'none', days: [], interval: 2 }, exceptions: t.exceptions || [] };
   if (t.fixedDay) out.fixedDay = true;
   if (t.noRemind) out.noRemind = true;
+  if (t.endsOn) out.endsOn = t.endsOn;
   return out;
 }
 
@@ -41,8 +44,9 @@ async function notice(aid, title, body) {
 }
 const write = (recs) => HH.famWrite(Object.entries(recs).map(([k, v]) => ({ space: 'done', k, v })));
 
-/** Ask `to` to do `task` (a new one, or `src`: the giver's own task, handed off). An owner's request is approved at once. */
-export async function sendRequest({ to, task, src = null, from = null }) {
+/** Ask `to` to do `task` (a new one, or `src`: the giver's own task, handed off). An owner's request is approved at once.
+ * cover { start, end }: a repeating task handed off for those days only. */
+export async function sendRequest({ to, task, src = null, from = null, cover = null }) {
   const m = F.model();
   if (!m) throw new Error('You’re not in a household.');
   const me = m.me;
@@ -51,13 +55,15 @@ export async function sendRequest({ to, task, src = null, from = null }) {
   const today = todayKey();
   const id = rnd22();
   const t = travelling(task);
-  const start = once(t) || t.date > today ? t.date : today;
+  const cv = src && cover && !once(t) ? cover : null;
+  const start = cv ? cv.start : once(t) || t.date > today ? t.date : today;
   const owner = m.role === 'owner';
-  await write({ [askKey.ask(me, id)]: { to, from: giver, ...(src ? { src } : {}), start, exp: expOf(t, today), at: Date.now(), task: t } });
+  await write({ [askKey.ask(me, id)]: { to, from: giver, ...(src ? { src } : {}), start, ...(cv ? { end: cv.end } : {}), exp: expOf(t, today, cv?.end), at: Date.now(), task: t } });
+  const span = cv ? ` (${spanText(cv.start, cv.end)})` : '';
   if (owner) {
-    notice(to, 'gave you a task', t.title);
-    if (giver !== me) notice(giver, `passed your task to ${nameOf(to)}`, t.title);
-  } else notice(to, src ? 'asked you to take over a task' : 'asked you to do a task', t.title);
+    notice(to, cv ? 'asked you to cover a task' : 'gave you a task', t.title + span);
+    if (giver !== me) notice(giver, `passed your task to ${nameOf(to)}${cv ? ' for a while' : ''}`, t.title + span);
+  } else notice(to, cv ? 'asked you to cover a task' : src ? 'asked you to take over a task' : 'asked you to do a task', t.title + span);
   return id;
 }
 
@@ -99,15 +105,20 @@ function didRows(m) {
   return rows;
 }
 // An owner's no that arrives after a member's yes: the receiver's untouched copy is archived, the giver's comes back.
-function undoFlip(x, me) {
+function undoFlip(x, me, rows) {
   if (x.to === me && x.made) {
     const t = getState().tasks.find((y) => y.id === x.id);
     if (t && !t.archived && !t.done && !t.updatedAt && !Object.keys(t.doneDates || {}).length) update((s) => { const y = s.tasks.find((z) => z.id === x.id); if (y && !y.archived) { y.archived = true; y.archivedOn = todayKey(); } });
   }
+  if (x.from === me && x.src && x.end) { if (x.gave) { uncover(x); rows[askKey.made(x.author, x.id, me)] = null; } return; }
   if (x.from === me && x.src) {
     const t = getState().tasks.find((y) => y.id === x.src);
     if (t?.archived && t.passedTo === x.to) update((s) => { const y = s.tasks.find((z) => z.id === x.src); if (y) { delete y.archived; delete y.archivedOn; delete y.passedTo; y.updatedAt = Date.now(); } });
   }
+}
+// A cover skips the giver's days in it; taking it back gives them back.
+function uncover(x) {
+  update((s) => { const y = s.tasks.find((z) => z.id === x.src); if (y && y.exceptions?.length) { y.exceptions = y.exceptions.filter((k) => k < x.start || k > x.end); y.updatedAt = Date.now(); } });
 }
 async function processOnce() {
   const m = F.model();
@@ -119,10 +130,10 @@ async function processOnce() {
   for (const x of asks()) {
     // A month on, only the request's writer deletes it; nobody acts on it any more.
     if (x.old) { if (x.author === me && x.state !== 'open') rows[askKey.ask(me, x.id)] = null; continue; }
-    if (!isYes(x.state)) { if (x.state !== 'open') undoFlip(x, me); continue; }
+    if (!isYes(x.state)) { if (x.state !== 'open') undoFlip(x, me, rows); continue; }
     if (x.to === me && !x.made) {
       if (!getState().tasks.some((t) => t.id === x.id)) {
-        const task = receivedTask(x.task, x.id, x.start, x.from);
+        const task = receivedTask(x.task, x.id, x.start, x.from, x.end || null);
         update((s) => {
           if (s.tasks.some((t) => t.id === x.id)) return;
           const order = s.tasks.reduce((n, t) => Math.max(n, t.order || 0), 0) + 1;
@@ -131,8 +142,17 @@ async function processOnce() {
       }
       rows[askKey.made(x.author, x.id, me)] = { at: Date.now() };
     }
-    // The giver's copy retires only once the receiver's phone has added theirs.
-    if (x.from === me && x.src && x.made) {
+    // The giver's copy retires (a cover: skips those days) only once the receiver's phone has added theirs.
+    if (x.from === me && x.src && x.made && x.end) {
+      if (!x.gave) {
+        const t = getState().tasks.find((y) => y.id === x.src);
+        if (t && !t.archived) {
+          const days = coverDays(t, x.start, x.end).filter((k) => !(t.exceptions || []).includes(k));
+          if (days.length) update((s) => { const y = s.tasks.find((z) => z.id === x.src); if (y) { y.exceptions = [...(y.exceptions || []), ...days].sort(); y.updatedAt = Date.now(); } });
+        }
+        rows[askKey.made(x.author, x.id, me)] = { at: Date.now() };
+      }
+    } else if (x.from === me && x.src && x.made) {
       const t = getState().tasks.find((y) => y.id === x.src);
       if (t && !t.archived) {
         const stop = giverStop(t, x.start);
@@ -165,6 +185,7 @@ subscribe(() => { clearTimeout(didT); didT = setTimeout(() => { if (F.model()) p
 function whenText(x) {
   const t = x.task;
   if (once(t)) return `${fmtDateShort(t.date)}${t.time ? ', ' + fmtTime(t.time, getState().settings.timeFormat) : ''}`;
+  if (x.end) return `${x.start === x.end ? 'Just ' : ''}${spanText(x.start, x.end)}${t.time ? ', ' + fmtTime(t.time, getState().settings.timeFormat) : ''}`;
   return `Repeats, from ${fmtDateShort(x.start)}${t.time ? ', ' + fmtTime(t.time, getState().settings.timeFormat) : ''}`;
 }
 export function cardItems() {
@@ -173,6 +194,8 @@ export function cardItems() {
   const me = m.me, owner = m.role === 'owner', s = seen();
   const out = [];
   for (const x of asks().sort((a, b) => b.at - a.at)) {
+    // A cover that ended: both people hear once, on the card.
+    if (x.end && isYes(x.state) && x.made && todayKey() > x.end && !s[`${x.id}:end`] && (x.from === me || x.to === me)) { out.push({ x, kind: x.from === me ? 'backToMe' : 'coverDone', key: `${x.id}:end` }); continue; }
     if (x.state === 'open') {
       if (x.to === me) out.push({ x, kind: 'toMe' });
       else if (x.author === me || x.from === me) out.push({ x, kind: 'sent' });
@@ -188,7 +211,10 @@ export function cardItems() {
 function lineOf({ x, kind }) {
   const to = nameOf(x.to), by = nameOf(x.author);
   switch (kind) {
-    case 'toMe': return x.src && x.from !== x.author ? `${by} asked you to take over ${nameOf(x.from)}’s task` : x.src ? `${by} asked you to take over` : `${by} asked you to do`;
+    case 'backToMe': return `${to}’s cover ended. It’s back on your list`;
+    case 'coverDone': return `Your cover for ${nameOf(x.from)} ended`;
+    case 'toMe': if (x.end) return x.from !== x.author ? `${by} asked you to cover for ${nameOf(x.from)}` : `${by} asked you to cover`;
+      return x.src && x.from !== x.author ? `${by} asked you to take over ${nameOf(x.from)}’s task` : x.src ? `${by} asked you to take over` : `${by} asked you to do`;
     case 'approve': return `${by} asked ${to} to do`;
     case 'sent': return `Waiting for ${to}`;
     case 'given': return `${nameOf(x.by)} gave you`;
@@ -209,11 +235,11 @@ export function requestsCard() {
   if (!items.length) return null;
   const rows = items.map((it) => {
     const { x, kind } = it;
-    const person = F.personOf(kind === 'sent' || kind === 'approve' || kind === 'outcome' ? x.to : x.author);
+    const person = F.personOf(kind === 'sent' || kind === 'approve' || kind === 'outcome' || kind === 'backToMe' ? x.to : kind === 'coverDone' ? x.from : x.author);
     const btns = kind === 'toMe' ? [button('Accept', '.primary', () => answer(x.id, 'accept')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'approve' ? [button('Approve', '.primary', () => answer(x.id, 'approve')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'sent' ? [button('Cancel', '.secondary', () => answer(x.id, 'cancel'))]
-      : [button('OK', '.secondary', () => dismiss(x.id))];
+      : [button('OK', '.secondary', () => dismiss(it.key || x.id))];
     return h('li.ask-row', { dataset: { id: x.id, kind } },
       person ? personAvatar(person, 32) : null,
       h('div.ask-text', h('span.meta.ask-line', lineOf(it)), h('span.ask-title', x.task.title), h('span.meta.ask-when', whenText(x))),
@@ -229,7 +255,7 @@ export function canHandOff(t) {
   if (asks().some((x) => x.src === t.id && x.from === giver && (x.state === 'open' || (isYes(x.state) && !x.made)))) return false; // already being handed off
   return !getExternal() || m.role === 'owner';
 }
-export function openHandOff(taskId) {
+export function openHandOff(taskId, k = todayKey()) {
   const t = getState().tasks.find((x) => x.id === taskId);
   if (!canHandOff(t)) return;
   const m = F.model();
@@ -237,23 +263,73 @@ export function openHandOff(taskId) {
   const owner = m.role === 'owner';
   const people = F.assignees().filter((p) => p.aid !== giver);
   const status = h('p.form-error', { role: 'alert' });
+  const today = todayKey();
+  // A repeating task can be covered for a day or a while; the next day it happens is the default.
+  let next = k < today ? today : k;
+  for (let i = 0; i < 366 && !occursOn(t, next); i++) next = addDays(next, 1);
+  const how = once(t) ? null : h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'all' }, 'From now on'), h('option', { value: 'one' }, 'Just one day'), h('option', { value: 'while' }, 'For a while'));
+  const from = h('input.input', { type: 'date', value: next, min: today, 'aria-label': 'From' });
+  const to = h('input.input', { type: 'date', value: addDays(next, 6), min: today, 'aria-label': 'Until' });
+  const dates = h('div.handoff-dates', h('label.field-label', 'From'), from, h('label.field-label.handoff-until', 'Until'), to);
+  const hint = h('p.field-hint');
+  const sync = () => {
+    const v = how?.value || 'all';
+    dates.hidden = v === 'all';
+    to.hidden = v === 'one';
+    dates.querySelector('.handoff-until').hidden = v === 'one';
+    hint.textContent = v === 'all' ? (once(t) ? '' : 'They take it from today on. Past check-offs stay in the history.') : 'It comes back to your list after that. They see it on their list for those days.';
+  };
+  if (how) { how.onchange = sync; from.onchange = () => { if (to.value < from.value) to.value = from.value; }; }
+  sync();
+  const cover = () => {
+    const v = how?.value || 'all';
+    if (v === 'all') return null;
+    const a = from.value, b = v === 'one' ? from.value : to.value;
+    if (!a || !b || a < today || b < a) throw new Error('Pick dates from today on.');
+    if (addDays(a, COVER_MAX_DAYS - 1) < b) throw new Error('A cover can be up to 3 months. Pick “From now on” for longer.');
+    if (!coverDays(t, a, b).length) throw new Error('This task doesn’t happen on those days.');
+    return { start: a, end: b };
+  };
   const pick = (p) => async () => {
     status.textContent = '';
     try {
-      await sendRequest({ to: p.aid, task: t, src: t.id, from: giver });
+      const cv = cover();
+      await sendRequest({ to: p.aid, task: t, src: t.id, from: giver, cover: cv });
       sheet.close();
-      toast(owner ? `Handed off to ${p.name}` : `Sent to ${p.name}. It stays on your list until they accept.`);
+      const span = cv ? ` for ${spanText(cv.start, cv.end)}` : '';
+      toast(owner ? `Handed off to ${p.name}${span}` : `Sent to ${p.name}. It stays on your list until they accept.`);
     } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; }
   };
   const sheet = openSheet({
     title: 'Hand off',
     content: h('div.handoff',
       h('p', h('strong', t.title)),
-      h('p.field-hint', once(t) ? '' : 'They take it from today on. Past check-offs stay in the history.'),
+      how ? h('div.field', h('label.field-label', { for: 'handoff-how' }, 'For how long'), how, dates) : null,
+      hint,
       h('p.field-hint', owner ? 'It goes straight onto their list.' : 'They need to accept it, or an owner can approve it.'),
       h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 32), h('span.assign-name', p.name)))),
       status),
   });
+}
+/** Days of the giver's tasks that someone else covers, for a dimmed line on the giver's day. */
+export function coveredOn(k) {
+  const m = F.model();
+  if (!m?.asks) return [];
+  const giver = getExternal()?.aid || m.me;
+  const tasks = getState().tasks;
+  const out = [];
+  for (const x of asks()) {
+    if (!x.end || x.from !== giver || !isYes(x.state) || k < x.start || k > x.end) continue;
+    const t = tasks.find((y) => y.id === x.src);
+    if (t && occursOn({ ...t, exceptions: (t.exceptions || []).filter((d) => d !== k) }, k)) out.push({ t, who: nameOf(x.to) });
+  }
+  return out;
+}
+export function coveredSection(k) {
+  const list = coveredOn(k);
+  if (!list.length) return null;
+  return h('section.section.covered-section', { 'aria-label': 'Covered by others' },
+    h('ul.tasks.covered-list', list.map(({ t, who }) => h('li.task.covered-row', h('div.task-main', h('span.task-title', t.title), h('span.meta', `${who}’s covering`))))));
 }
 /** "Who does it" in a member's new-task form (owners have Assign to). value(): another person's id, or null for me. */
 export function askField() {

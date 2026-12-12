@@ -1,6 +1,6 @@
-# Task requests (2.6.0; schema 25; server: thanks route takes kind `ask`; did rows 2.6.2, schema 26)
+# Task requests (2.6.0; schema 25; server: thanks route takes kind `ask`; did rows 2.6.2, schema 26; covers 2.7.3, schema 27)
 
-Household people ask each other to do a task, or pass one of their own tasks on. The person asked accepts, or an owner approves. An owner's own request needs no answer. Habits are never passed. Release 2 adds temporary hand-offs and Up for grabs.
+Household people ask each other to do a task, or pass one of their own tasks on. The person asked accepts, or an owner approves. An owner's own request needs no answer. Habits are never passed. A repeating task can also be covered: handed off for some days only (2.7.3). Still to come: Up for grabs, I'm away, day swaps.
 
 Code: `js/askRules.js` (pure rules, `tests/unit/askRules.test.mjs`), `js/household/asks.js` (checking rows, building the model), `js/asks.js` (sending, answering, the follow-up, the Requests card, Hand off, "Who does it"). Browser test `tests/t118.js` (Miniflare 8853).
 
@@ -35,10 +35,14 @@ Known edges, accepted for a household: `t` and `day` are the answering device's 
 
 `did/<writer>/<task>/<day>` in the done space: `{ for, at, title }`, written only by `writer` (the key rule as above). Each phone mirrors its own check-offs of tasks that carry `forWho` (request copies): one row per done day (a one-off: its done day; a repeating task: each day in `doneDates`; an early or late copy: the series id and its day), `at` from `completedAt` / `doneAt`. Un-checking deletes the row; rows older than 400 days are deleted. `model.did` is `[{ by, task, day, for, at, title }]`, the writer's own rows only, both people in the household, never `for` themselves. When a new row is shared (checked off in the last hour), the writer's phone also sends `for` one `dofor` notice through the thanks route. Household stats count these, plus the household items' own `done/` rows (`{ n, at, by }`), for "did a task for someone else".
 
+## Covers (2.7.3)
+
+A request with `src` on a repeating task may carry `end` (`start`..`end`, under 92 days; `normHead` drops it otherwise). `exp` is then the earlier of 3 days on and `end`. The receiver's copy gets `endsOn` = `end` (never later than the giver's own `endsOn`; `occursOn` stops after it, the push rule gets `until`). The giver's phone, once the receiver's marker is there, adds the days the task happens in the span to its `exceptions` (`askRules.coverDays`) instead of archiving it, then writes its own marker `ask/<writer>/<id>/m/<giver>` (`gave`) so its other phones don't add them again. An owner's later no takes those days out of `exceptions` again and deletes the giver's marker. The giver's Today shows each covered day as a dimmed "<name>'s covering" line (`coveredOn`); after `end` both people get a "cover ended" line on the Requests card until OK. A cover's request is kept until 14 days after `end`, even past 30 days. Older apps (schema 26) would read a cover as a full hand-off, so its rows carry schema 27, which those apps skip until they update. A household check-off's done notice is sent at once (the row is already on the server); a person's own check-off still waits for the sync cycle that carries it.
+
 ## What people see
 
 - Members' new-task form has "Who does it" (Me or another person); owners keep Assign to. Picking someone sends a request instead of saving the task.
-- Task menu › Hand off…: one's own task, or for an owner any person's task from their open day. Done one-offs, early/late copies and a task already being handed off can't be.
+- Task menu › Hand off…: one's own task, or for an owner any person's task from their open day. A repeating task asks For how long: From now on, Just one day, or For a while (from, until). Done one-offs, early/late copies and a task already being handed off can't be.
 - Today's Requests card: to the receiver (Accept, Decline), owners (Approve, Decline), the asker (Waiting, Cancel); answered requests show their outcome for 14 days until dismissed with OK (kept per device). Cancelled ones don't show.
 - Notices go through the thanks route with kind `ask`, sealed under the household keyring; the server names the sender. An unreadable one reads "<name> sent you a task request".
 

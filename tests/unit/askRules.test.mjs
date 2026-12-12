@@ -1,7 +1,7 @@
 // Task requests between household people: who may ask and answer, which answer wins, and the receiver's copy.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normHead, normAnswer, headAllowed, answerAllowed, resolve, startOf, expOf, receivedTask, giverStop, isYes, ASK_RE, ANS_RE, MADE_RE, askKey, askPlanted, buildAsks, isAskKey, KEEP_MS } from '../../js/askRules.js';
+import { normHead, normAnswer, headAllowed, answerAllowed, resolve, startOf, expOf, receivedTask, giverStop, coverDays, isYes, ASK_RE, ANS_RE, MADE_RE, askKey, askPlanted, buildAsks, isAskKey, KEEP_MS } from '../../js/askRules.js';
 
 const id = (c) => c.repeat(22);
 const O = id('o'), M = id('m'), N = id('n'), X = id('x');
@@ -118,4 +118,25 @@ test('did rows: a check-off done for someone else, only the writer’s own, neve
     { k: didKey(X, 'task_4', '2027-05-04'), v: { for: M, at: 8, title: 'gone' }, author: X },
   ];
   assert.deepEqual(buildDid(rows, members), [{ by: N, task: 'task_1', day: '2027-05-04', for: M, at: 5, title: 'Bins' }]);
+});
+
+test('covers: a repeating task handed off for some days only', async () => {
+  const { occursOn } = await import('../../js/logic.js');
+  const base = { to: N, from: M, src: 't1', start: '2027-05-03', exp: '2027-05-04', at: 5 };
+  assert.equal(normHead({ ...base, end: '2027-05-09' }).end, '2027-05-09');
+  assert.equal(normHead({ ...base, end: '2027-05-02' }).end, undefined, 'never before the start');
+  assert.equal(normHead({ ...base, end: '2027-09-01' }).end, undefined, 'at most about 3 months');
+  assert.equal(normHead({ ...base, src: null, end: '2027-05-09' }).end, undefined, 'only for a task that is handed off');
+  const t = { id: 't1', title: 'Feed dogs', date: '2027-05-01', recur: { type: 'weekly', days: [1, 3, 5] }, exceptions: ['2027-05-05'] };
+  assert.deepEqual(coverDays(t, '2027-05-03', '2027-05-09'), ['2027-05-03', '2027-05-07'], 'the days it happens, not already skipped');
+  assert.equal(expOf(t, '2027-05-02', '2027-05-03'), '2027-05-03', 'answered by the cover’s last day');
+  assert.equal(expOf(t, '2027-05-02', '2027-06-01'), '2027-05-05');
+  const r = receivedTask(t, id('c'), '2027-05-03', M, '2027-05-09');
+  assert.equal(r.endsOn, '2027-05-09');
+  assert.ok(occursOn(r, '2027-05-07') && !occursOn(r, '2027-05-10'), 'it stops after the cover');
+  assert.equal(receivedTask({ ...t, endsOn: '2027-05-06' }, id('c'), '2027-05-03', M, '2027-05-09').endsOn, '2027-05-06', 'never longer than the giver’s own end');
+  const rows = [{ k: askKey.ask(M, id('r')), v: { ...base, end: '2027-05-09', task: { title: 'x' } }, t: 100, author: M }, { k: askKey.made(M, id('r'), M), v: { at: 1 }, t: 110, author: M }];
+  const x = buildAsks(rows, members, owners, '2027-05-20', 100 + KEEP_MS + 1).asks.get(id('r'));
+  assert.deepEqual([x.end, x.gave, x.made, x.old], ['2027-05-09', true, false, false], 'kept two weeks past its end');
+  assert.equal(buildAsks(rows, members, owners, '2027-05-24', 100 + KEEP_MS + 1).asks.get(id('r')).old, true);
 });

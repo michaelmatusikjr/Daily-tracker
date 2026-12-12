@@ -1,5 +1,6 @@
 // Request rules.
-import { addDays, todayKey } from './dates.js';
+import { addDays, diffDays, todayKey } from './dates.js';
+import { occursOn } from './logic.js';
 
 const ID = '([A-Za-z0-9_-]{22})';
 // ---------- keys ----------
@@ -14,6 +15,7 @@ export const askKey = { ask: (w, id) => `ask/${w}/${id}`, ans: (w, id, aid) => `
 export const ANSWERS = ['accept', 'decline', 'approve', 'cancel'];
 export const KEEP_MS = 30 * 86400000;
 export const WAIT_DAYS = 3;
+export const COVER_MAX_DAYS = 92;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const okAt = (v) => Number.isFinite(v) && v > 0;
@@ -22,7 +24,9 @@ export function normHead(v) {
   if (!isObj(v) || !ID_RE.test(v.to) || !ID_RE.test(v.from) || v.to === v.from) return null;
   if (!DATE_RE.test(v.start) || !DATE_RE.test(v.exp) || !okAt(v.at)) return null;
   const src = typeof v.src === 'string' && SRC_RE.test(v.src) ? v.src : null;
-  return { to: v.to, from: v.from, src, start: v.start, exp: v.exp, at: Math.round(v.at) };
+  // end: a cover, start..end.
+  const end = src && DATE_RE.test(v.end) && v.end >= v.start && diffDays(v.start, v.end) < COVER_MAX_DAYS ? v.end : null;
+  return { to: v.to, from: v.from, src, start: v.start, exp: v.exp, at: Math.round(v.at), ...(end ? { end } : {}) };
 }
 // `h`: the edit time of the request answered; rewriting a request voids older answers.
 export function normAnswer(v) {
@@ -58,19 +62,25 @@ export function resolve(head, answers, owners, today) {
 }
 export const isYes = (state) => state === 'accepted' || state === 'approved';
 export const startOf = (head, res) => (res.day && res.day > head.start ? res.day : head.start);
-export function expOf(task, today) {
+export function expOf(task, today, end = null) {
   const once = !task.recur || task.recur.type === 'none';
   if (once) return task.date > today ? task.date : today;
-  return addDays(today, WAIT_DAYS);
+  const w = addDays(today, WAIT_DAYS);
+  return end && end < w ? (end > today ? end : today) : w;
 }
-export function receivedTask(task, id, start, forWho) {
+export function receivedTask(task, id, start, forWho, end = null) {
   const once = !task.recur || task.recur.type === 'none';
   const { attachments: _a, archived: _ar, archivedOn: _ao, doneDates: _d, missedDates: _m, doneAt: _da, completedAt: _c, done: _dn, doneOn: _do, earlyOf: _e, lateOf: _l, clearedBefore: _cb, order: _o, category: _cat, forWho: _fw, ...rest } = task;
-  return { ...rest, id, done: false, doneDates: {}, exceptions: (task.exceptions || []).filter((k) => k >= start), category: null, ...(forWho ? { forWho } : {}), ...(once ? {} : task.date < start ? { clearedBefore: start } : {}) };
+  return { ...rest, id, done: false, doneDates: {}, exceptions: (task.exceptions || []).filter((k) => k >= start), category: null, ...(forWho ? { forWho } : {}), ...(once ? {} : task.date < start ? { clearedBefore: start } : {}), ...(end && !once && !(rest.endsOn && rest.endsOn < end) ? { endsOn: end } : {}) };
+}
+/** The giver's days in a cover. */
+export function coverDays(task, start, end) {
+  const out = [];
+  for (let k = start; k <= end && out.length < COVER_MAX_DAYS; k = addDays(k, 1)) if (occursOn(task, k)) out.push(k);
+  return out;
 }
 export const giverStop = (task, start) => (!task.recur || task.recur.type === 'none' ? task.date : start);
 
-// did/: the writer checked off a task done for someone else.
 export const DID_RE = /^did\/([A-Za-z0-9_-]{22})\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})$/;
 export const didKey = (w, task, day) => `did/${w}/${task}/${day}`;
 export const DID_KEEP_DAYS = 400;
@@ -96,6 +106,7 @@ export function askPlanted(k, w) {
 
 export function buildAsks(rows, members, owners, today = todayKey(), now = Date.now()) {
   const heads = new Map(), answers = new Map(), made = new Map(), seen = new Map();
+  const ago14 = addDays(today, -14);
   for (const { k, v, t, author } of rows) {
     if (v === null) continue;
     let m;
@@ -119,7 +130,7 @@ export function buildAsks(rows, members, owners, today = todayKey(), now = Date.
     if (seen.get(head.id) > 1 || !headAllowed(head, head.author, members, owners)) continue;
     const ans = (answers.get(hk) || []).filter((x) => x.h === head.t && answerAllowed(head, x.author, x.aid, x.a, owners));
     const res = resolve(head, ans, owners, today);
-    out.set(head.id, { ...head, answers: ans, ...res, start: startOf(head, res), askedFrom: head.start, made: (made.get(hk) || []).some((x) => x.aid === head.to), old: now - head.t > KEEP_MS });
+    out.set(head.id, { ...head, answers: ans, ...res, start: startOf(head, res), askedFrom: head.start, made: (made.get(hk) || []).some((x) => x.aid === head.to), gave: (made.get(hk) || []).some((x) => x.aid === head.from), old: now - head.t > KEEP_MS && !(head.end && head.end >= ago14) });
   }
   const orphans = [];
   for (const [hk, list] of answers) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t });

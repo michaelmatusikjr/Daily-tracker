@@ -41,6 +41,7 @@ export function normTask(t, i) {
     // Done copy of an occurrence finished late: { id: the series, date: the occurrence }.
     ...(isObj(t.lateOf) && typeof t.lateOf.id === 'string' && isValidKey(t.lateOf.date) ? { lateOf: { id: t.lateOf.id.slice(0, 100), date: t.lateOf.date } } : {}),
     ...(isValidKey(t.clearedBefore) ? { clearedBefore: t.clearedBefore } : {}),
+    ...(isValidKey(t.endsOn) && type !== 'none' ? { endsOn: t.endsOn } : {}),
     doneDates: isObj(t.doneDates) ? t.doneDates : {},
     exceptions: Array.isArray(t.exceptions) ? t.exceptions.filter(isValidKey) : [],
     ...(dateFlags(t.missedDates) ? { missedDates: dateFlags(t.missedDates) } : {}),

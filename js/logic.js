@@ -1,5 +1,5 @@
 // Pure domain logic: recurrence, completion, streaks, stats.
-import { addDays, diffDays, dow, daysInMonth, startOfWeek, todayKey, timeToMin, fmtSpan, fmtTime } from './dates.js';
+import { addDays, diffDays, dow, daysInMonth, startOfWeek, todayKey, timeToMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
 
 // ---------- Tasks ----------
 export const isRecurring = (t) => (t.recur?.type || 'none') !== 'none';
@@ -10,6 +10,7 @@ export function occursOn(t, k) {
   if (t.archived && (!t.archivedOn || k >= t.archivedOn)) return false;
   // A one-off finished late lives only on the day it was finished (#73, #154).
   if (t.done && t.doneOn && !isRecurring(t)) return k === t.doneOn;
+  if (t.endsOn && k > t.endsOn) return false; // a cover someone took on for a while
   if (t.clearedBefore && k < t.clearedBefore) return false; // history cleared (Settings › Storage): those days no longer exist
   if (t.exceptions?.includes(k)) return false;
   const r = t.recur || { type: 'none' };
@@ -184,6 +185,10 @@ export function overdueTasks(state, today = todayKey()) {
 }
 
 export function recurrenceLabel(t, dayNames) {
+  const base = recurBase(t, dayNames);
+  return base && t.endsOn ? `${base}, until ${fmtDateShort(t.endsOn)}` : base;
+}
+function recurBase(t, dayNames) {
   const r = t.recur || {};
   switch (r.type) {
     case 'daily': return 'Every day';
@@ -197,6 +202,7 @@ export function recurrenceLabel(t, dayNames) {
     default: return '';
   }
 }
+
 
 export function taskEndTime(t) {
   if (!t.time) return null;

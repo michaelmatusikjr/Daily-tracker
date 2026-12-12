@@ -20,7 +20,7 @@ import { monthGrid, monthNav, yearGrid, yearNav, pinch, ripple, zoomIn, addMonth
 import { dayEntries, isFamily } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { tabSwitch, currentTab, householdView } from '../householdTab.js';
-import { requestsCard } from '../asks.js';
+import { requestsCard, coveredSection } from '../asks.js';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -395,6 +395,8 @@ export function renderToday() {
     if (!nowPlaced) list.append(nowLine());
     root.append(h('section.section', sectionHead('Schedule', null, 'clock'), list));
   }
+  const cov = coveredSection(k);
+  if (cov) root.append(cov);
   if (noGoalHabits.length) {
     const list = h('ul.tasks.no-goal-list');
     for (const hb of noGoalHabits) list.append(habitRow(st, hb, k, today));
