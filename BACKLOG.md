@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 195. A shared task done by someone outside it counts as pitching in – Done 2.9.2 (2026-12-12; unit hhStats) (user, 2026-12-12)
+- Mick ("Count it"): an "anyone" task with 2+ assignees done by someone else now gives one pitched-in row per assignee; the extra rows are `dup`, so the doer's own count goes up once.
+
 ### 194. Helping with one person's task counts as pitching in – Done 2.9.1 (2026-12-12; unit hhStats) (user, 2026-12-12)
 - Mick: Kelli fed the dogs for Kaylynn and Stats didn't show she pitched in. A one-person "anyone" task done by a helper had no `by`/`turn`/`cov`, so `pitchedRows` skipped it. `history()` now marks `help` (the assignee) and it counts as a pitch-in, past check-offs included. Not caused by the 2.9.0 switch.
 

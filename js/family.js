@@ -141,7 +141,7 @@ export function history() {
       if (it) {
         for (const aid of doneBy(m, it, k)) {
           add(aid, it.mode === 'only' ? e.only?.at : single(it) ? anyRec(it, e)?.at : e.per[aid]?.at, it.mode === 'rotate' ? turnOf(m, it, k) : null, coverOf(m, it, k));
-          if (it.mode === 'anyone' && it.who.length === 1 && it.who[0] !== aid) out[out.length - 1].help = it.who[0]; // a helper did one person's task
+          if (it.mode === 'anyone' && it.who.length && !it.who.includes(aid)) out[out.length - 1].help = [...it.who]; // a helper did the assignees' task
           const by = writerOf(m, it, e, aid);
           if (by !== aid) out[out.length - 1].by = by; // an owner checked it off for this person (the thank-you goes to the owner)
         }

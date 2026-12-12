@@ -134,6 +134,7 @@ const ui = (aid) => pitchUi.get(aid) || pitchUi.set(aid, { dir: null, open: new 
 function pitchList(m, rows, aid, dir) {
   const st = ui(aid), groups = pitchedByTask(rows, aid, dir);
   const other = (x) => (dir === 'did' ? x.for : x.doer);
+  const once = (g) => (dir === 'did' ? g.list.filter((x) => !x.dup) : g.list); // a shared task done once lists once
   const who = (a) => (a === m.me ? 'you' : m.people.get(a)?.name || 'someone');
   const ul = h('ul.hh-pp-list', { dataset: { dir } });
   const draw = () => ul.replaceChildren(...groups.map((g) => {
@@ -143,8 +144,8 @@ function pitchList(m, rows, aid, dir) {
       onclick: () => { const k = `${dir}:${g.id}`; st.open.has(k) ? st.open.delete(k) : st.open.add(k); draw(); } },
     p ? face(p, 26) : null,
     h('span.hh-name', g.title || 'A task', h('span.muted.small.hh-sub', `${dir === 'did' ? 'for' : 'by'} ${ppl.map(who).join(', ')}`, g.list.some((x) => x.ho) ? h('span.hh-ho', 'Handed off') : null)),
-    h('span.hh-cnt', `${g.list.length}×`), h('span.chev', { 'aria-hidden': 'true' }, open ? '⌃' : '⌄')),
-    open ? h('ul.hh-times', g.list.map((x) => h('li', h('span', whenText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', who(other(x))) : null))) : null);
+    h('span.hh-cnt', `${once(g).length}×`), h('span.chev', { 'aria-hidden': 'true' }, open ? '⌃' : '⌄')),
+    open ? h('ul.hh-times', once(g).map((x) => h('li', h('span', whenText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', (dir === 'did' && x.grp ? x.grp : [other(x)]).map(who).join(', ')) : null))) : null);
   }));
   draw();
   return ul;

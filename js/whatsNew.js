@@ -7,6 +7,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.9.2', date: '2026-12-12',
+    items: [{ kind: 'change', title: 'Shared tasks count too', text: 'When a task is shared by two or more people and someone else does it, Stats counts it as pitching in for each of them. The person who did it is counted once.' }],
+    fixes: [] },
   { version: '2.9.1', date: '2026-12-12',
     items: [],
     fixes: ['When someone helped with a task that belongs to one person, like feeding the dogs for someone else, Stats didn’t count it as pitching in. Now it does, for past check-offs too.'] },
@@ -55,11 +58,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Faster household notices', text: 'When someone checks off a household task, the people following it are told right away, even if the app is closed straight after.' },
     ],
     fixes: ['Owners had no Hand off… on a household task they had assigned to someone. It’s in the task’s menu now: pick who takes it over, and past check-offs go with it.'] },
-  { version: '2.7.2', date: '2026-12-12',
-    items: [
-      { kind: 'feature', title: 'See which tasks someone pitched in on', text: 'On Stats, tap “Did others’ tasks” or “Others did theirs”, or a name under Pitched in, to see each task with how many times it happened. Tap a task to see every time, with the date and time and who it was for or who did it. It follows the period you picked.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

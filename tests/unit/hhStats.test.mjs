@@ -82,6 +82,14 @@ test('I’m away: one-time tasks move, repeating ones skip, take-turns days for 
 });
 
 test('a helper doing one person’s task counts as pitching in for them', () => {
-  const rows = pitchedRows([{ id: 'dogs', k: '2026-12-12', at: 1, aid: 'k', title: 'Feed the dogs', help: 'y' }, { id: 'dogs', k: '2026-12-11', at: 1, aid: 'y', title: 'Feed the dogs' }]);
+  const rows = pitchedRows([{ id: 'dogs', k: '2026-12-12', at: 1, aid: 'k', title: 'Feed the dogs', help: ['y'] }, { id: 'dogs', k: '2026-12-11', at: 1, aid: 'y', title: 'Feed the dogs' }]);
   assert.deepEqual(rows.map((x) => `${x.doer}>${x.for}`), ['k>y'], 'the assignee doing it is not a pitch-in');
+  const two = pitchedRows([{ id: 'dish', k: '2026-12-12', at: 1, aid: 'k', title: 'Dishes', help: ['y', 'z'] }, { id: 'dish', k: '2026-12-11', at: 1, aid: 'z', title: 'Dishes', help: ['y', 'z'] }]);
+  assert.deepEqual(two.map((x) => `${x.doer}>${x.for}`), ['k>y', 'k>z'], 'a shared task done by someone outside it counts for each of them');
+  const { per, grid } = pitchedSummary(two);
+  assert.equal(per.get('k').length, 1, 'but the doer pitched in once');
+  assert.deepEqual(grid.k, { y: 1, z: 1 });
+  assert.deepEqual(personPitch(two, 'k'), { did: 1, got: 0 });
+  assert.deepEqual(personPitch(two, 'z'), { did: 0, got: 1 });
+  assert.deepEqual(pitchedByTask(two, 'k', 'did')[0].list.map((x) => x.for), ['y', 'z']);
 });
