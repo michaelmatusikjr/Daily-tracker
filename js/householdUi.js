@@ -301,7 +301,7 @@ function personPage(st, aid) {
     };
     out.push(h('div.set-actions.pad.hh-person-actions',
       h('button.btn.secondary', { type: 'button', id: 'hh-role', onclick: change }, toOwner ? 'Make owner' : 'Make member'),
-      h('button.btn.secondary', { type: 'button', id: 'hh-reset-pw', onclick: () => openResetPassword(aid, name) }, 'Reset password'),
+      toOwner ? h('button.btn.secondary', { type: 'button', id: 'hh-reset-pw', onclick: () => openResetPassword(aid, name) }, 'Reset password') : null,
       h('button.btn.danger-ghost', { type: 'button', id: 'hh-remove', onclick: remove }, 'Remove from household')));
   }
   out.push(errLine());

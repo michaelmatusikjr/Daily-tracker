@@ -463,7 +463,7 @@ test('M4: guards compare the exact member set (same counts, different people or 
 });
 
 
-test('owner resets a member’s password: owners only, same household, not self, proof, signed out everywhere, 10/day', async () => {
+test('owner resets a member’s password: owners only, members only, same household, not self, proof, signed out everywhere, 10/day', async () => {
   const o = await account(), o2 = await account(), m = await account(), m2 = await account(), x = await account();
   await createHousehold(o);
   await join(o, o2, 'owner'); await join(o, m); await join(o, m2);
@@ -489,9 +489,11 @@ test('owner resets a member’s password: owners only, same household, not self,
   assert.equal(li.status, 200);
   assert.equal((await call('POST', '/api/account/salt', { body: { username: m.username } })).body.salt, salt);
   assert.ok(await hhOf({ token: li.body.token }), 'still in the household');
-  // Another owner can be reset too (a fresh session of the other owner).
-  assert.equal((await reset(o2, o.id)).status, 200);
+  // Never an owner: a co-owner can't take over another owner's account.
+  const ro = await reset(o2, o.id);
+  assert.equal(ro.status, 403); assert.equal(ro.body.code, 'NOT_A_MEMBER');
+  assert.equal((await call('POST', '/api/account/login', { body: { username: o.username, authKey: o.authKey, deviceName: 'x' } })).status, 200, 'the owner’s password is unchanged');
   // 10 per household per day.
-  for (let i = 0; i < 8; i++) assert.equal((await reset(o2, m2.id)).status, 200);
+  for (let i = 0; i < 9; i++) assert.equal((await reset(o2, m2.id)).status, 200);
   assert.equal((await reset(o2, m2.id)).status, 429);
 });

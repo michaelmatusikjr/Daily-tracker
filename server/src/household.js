@@ -435,8 +435,7 @@ export async function householdRoute(request, env, now, path, ip) {
     return ok({ ok: true });
   }
 
-  // An owner sets a new password for someone else in the household (a forgotten password). That person is signed out
-  // everywhere; the owner confirms with their own password or a fresh sign-in.
+  // An owner sets a member's forgotten password; the member is signed out everywhere.
   const pw = /^\/api\/household\/members\/([A-Za-z0-9_-]{22})\/password$/.exec(path);
   if (pw && M === 'POST') {
     await manage();
@@ -445,14 +444,16 @@ export async function householdRoute(request, env, now, path, ip) {
     const newAuthKey = key32(b.newAuthKey, 'newAuthKey'), pwSalt = key32(b.pwSalt, 'pwSalt');
     const m = await asOwner();
     if (target === aid) throw bad('Change your own password in Settings');
-    const t = await env.DB.prepare('SELECT 1 FROM household_members WHERE account_id = ?1 AND household_id = ?2').bind(target, m.household_id).first();
+    const t = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1 AND household_id = ?2').bind(target, m.household_id).first();
     if (!t) throw coded(404, 'Not in this household', 'NOT_FOUND');
+    // Never an owner: a co-owner can't take over another owner's account.
+    if (t.role !== 'member') throw coded(403, 'Only a member’s password can be reset', 'NOT_A_MEMBER');
     await strongConfirm(env, account, b, ip, now);
     await rateLimit(env, 'd:hreset:' + m.household_id, H.rate.resetPerDay, now);
     const cols = await passwordCols(newAuthKey, pwSalt);
     const set = Object.keys(cols).map((c, i) => `${c} = ?${i + 4}`).join(', ');
     const inSame = `EXISTS (SELECT 1 FROM household_members o JOIN household_members x ON x.household_id = o.household_id
-      WHERE o.account_id = ?2 AND o.role = 'owner' AND x.account_id = ?1)`;
+      WHERE o.account_id = ?2 AND o.role = 'owner' AND x.account_id = ?1 AND x.role = 'member')`;
     await guarded(env, [
       sessionLive(env, tokenHash),
       env.DB.prepare(`UPDATE accounts SET ${set}, updated_at = ?3 WHERE id = ?1 AND ${inSame}`).bind(target, aid, now, ...Object.values(cols)),

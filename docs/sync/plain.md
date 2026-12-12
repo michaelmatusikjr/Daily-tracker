@@ -36,7 +36,8 @@ no recovery keys. The switch itself shipped in 2.9.0 (every record rewritten rea
 - Signing in again to the same account ends the old session on the server; the phone's notification link stays.
 - Owner reset: Settings › Household › a member › Reset password. `POST /api/household/members/<accountId>/password`
   with `{ newAuthKey, pwSalt, authKey? }` (the owner's own password when the session isn't fresh). Only an owner, only
-  for another member of the same household. The member's sessions end; their data is untouched. Limited per day.
+  for a person with the member role in the same household (never another owner: a co-owner can't take over the
+  account that runs the household). The member's sessions end; their data is untouched. Limited per day.
 
 ## Notices
 
