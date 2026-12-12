@@ -17,12 +17,16 @@ const PERSON_RE = /^person\/([A-Za-z0-9_-]{22})$/;
 const MAX_WHO = 12;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_PREV = 6;
+const MAX_SWAPS = 60;
 export function normRot(r) {
   if (!isObj(r) || typeof r.from !== 'string' || !DATE_RE.test(r.from)) return null;
   // `prev`: earlier rotations, so days before `from` keep the turns they had.
   const prev = [];
   if (Array.isArray(r.prev)) for (const x of r.prev.slice(-MAX_PREV)) if (isObj(x) && typeof x.from === 'string' && DATE_RE.test(x.from) && Array.isArray(x.who) && x.who.length >= 1 && x.who.length <= MAX_WHO && x.who.every((a) => typeof a === 'string' && ID_RE.test(a))) prev.push({ from: x.from, who: [...new Set(x.who)] });
-  return { from: r.from, ...(prev.length ? { prev } : {}) };
+  // `swaps`: a day's turn given to someone else; the rotation carries on as before.
+  const swaps = {};
+  if (isObj(r.swaps)) for (const d of Object.keys(r.swaps).filter((x) => DATE_RE.test(x)).sort().slice(-MAX_SWAPS)) if (typeof r.swaps[d] === 'string' && ID_RE.test(r.swaps[d])) swaps[d] = r.swaps[d];
+  return { from: r.from, ...(prev.length ? { prev } : {}), ...(Object.keys(swaps).length ? { swaps } : {}) };
 }
 /** A bad value is null: the field is dropped, never the item. */
 export function normAlso(a) {

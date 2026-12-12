@@ -1,6 +1,5 @@
-// Family items (docs/sync/households-stage2-3.md › Stage 3, households-2x.md › 2.1): what the forms, Today and the menus use;
-// the data layer is js/household.js. Assign to: only me → an ordinary profile item; one other person → `only` (their account);
-// 2+ people or helpers (`also`) → the items space, `anyone` / `rotate` (one check) or `everyone` (a check each).
+// Family items (docs/sync/households-stage2-3.md, households-2x.md); data layer: js/household.js. Assign to: me → a profile item;
+// one other → `only` (their account); 2+ or helpers → the items space: `anyone` / `rotate` (one check) or `everyone`.
 import * as HH from './household.js';
 import { sortPeople } from './householdOrder.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
@@ -70,12 +69,13 @@ export function doersOf(e) {
   const atOf = (aid) => (it.mode === 'only' ? rec?.only?.at : single(it) ? anyRec(it, rec || {})?.at : rec?.per[aid]?.at);
   return (e.doneBy || []).map((aid) => ({ aid, by: writerOf(m, it, rec, aid), at: Number.isFinite(atOf(aid)) ? atOf(aid) : 0 }));
 }
-/** Take turns: the completion record names the turn person (history never changes), else the rotation rule. */
+/** Take turns: the completion record's turn (history never changes), a swapped day, else the rotation. */
 export function turnOf(m, it, k) {
   if (it.mode !== 'rotate' || !it.rot) return null;
   const rec = m.done.get(it.id)?.get(k)?.any;
   if (rec?.turn && it.who.includes(rec.turn)) return rec.turn;
-  return turnIn(it, k, it.rot);
+  const sw = it.rot.swaps?.[k];
+  return sw && it.who.includes(sw) ? sw : turnIn(it, k, it.rot);
 }
 /** `prev` rotations answer for days before `rot.from`; people who left pass their turn on. */
 function turnIn(it, k, rot) {
@@ -301,7 +301,8 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       const from = entry ? todayKey() : (typeof data.date === 'string' ? data.date : todayKey());
       // Days before the new start keep the turns they had: the old rotation is kept as `prev`.
       const keep = prev && entry.mode === 'rotate' ? [...(prev.prev || []), { from: prev.from, who: prevOrder }].filter((x) => x.from < from).slice(-6) : [];
-      rot = { from, ...(keep.length ? { prev: keep } : {}) };
+      const sw = Object.entries(prev?.swaps || {}).filter(([d, a]) => d >= from && people.includes(a));
+      rot = { from, ...(keep.length ? { prev: keep } : {}), ...(sw.length ? { swaps: Object.fromEntries(sw) } : {}) };
     }
   }
   const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(fol ? { followers: fol } : {}), ...fields };

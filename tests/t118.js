@@ -383,6 +383,35 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await waitFor(async () => { await go(M.p, '#today'); return /Olivia removed it|removed it/.test(await card(M.p)); }), 'M9 an owner removes one: ' + await card(M.p));
   assert(!(await tasksOf(N.p)).some((t) => t.title === 'Mop kitchen'), 'M10 nobody got it');
 
+  // ===== N. Take turns: give one turn, trade turns (2.7.5) =====
+  const rotId = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Feed dogs', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid, a.nid], mode: 'rotate' });`, { d: TODAY, mid, nid });
+  await syncAll(O.p, M.p, N.p);
+  const DAYS = [0, 1, 2, 3, 4, 5].map((i) => keyOf(new Date(Date.now() + i * 86400000)));
+  const turns = (p) => A(p, `const m = F.model(); const it = m.items.get(a.id); return a.days.map((d) => F.turnOf(m, it, d));`, { id: rotId, days: DAYS });
+  const t0 = await waitFor(async () => { const t = await turns(O.p); return t[0] && t; });
+  const maxDay = t0[0] === mid ? TODAY : TOMORROW;
+  const eMax = await A(O.p, `return !!F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id);`, { d: maxDay, mid, id: rotId });
+  assert(eMax, 'N0 it’s Max’s turn on ' + maxDay);
+  await A(O.p, `const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: maxDay, mid, id: rotId });
+  await waitDlg(O.p, /Just this turn/);
+  assert(await O.p.locator(`.sheet-root.open .handoff-person[data-aid="${nid}"]`).count() === 1, 'N1 Nina, who takes turns with Max, can be picked (Mick’s report)');
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Handed off to Nina/.test(await toastText(O.p))), 'N2 one turn handed off');
+  await syncAll(O.p, N.p, M.p);
+  const t1 = await waitFor(async () => { const t = await turns(N.p); return t[t0.indexOf(mid)] === nid && t; });
+  assert(t1 && t1.every((a, i) => i === t0.indexOf(mid) || a === t0[i]), 'N3 Nina does Max’s turn, the rest stay the same: ' + JSON.stringify([t0, t1]));
+  assert(await waitFor(async () => A(N.p, `return !!F.dayEntries(a.d).mine.find((x) => x.id === a.id);`, { d: maxDay, id: rotId })), 'N4 it’s on Nina’s day');
+  // Trade: Nina does Max's next turn, Max does Nina's next one after it.
+  const mNext = t1.indexOf(mid);
+  await A(O.p, `const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: DAYS[mNext], mid, id: rotId });
+  await waitDlg(O.p, /Trade turns/);
+  await sel(O.p, '#handoff-how').selectOption('trade');
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Nina takes .* Max takes/.test(await toastText(O.p))), 'N5 turns traded: ' + await toastText(O.p));
+  await syncAll(O.p, N.p);
+  const t2 = await waitFor(async () => { const t = await turns(N.p); return t[mNext] === nid && t; });
+  assert(t2 && t2.indexOf(mid, mNext) > mNext && t1[t2.indexOf(mid, mNext)] === nid, 'N6 Max does Nina’s next turn instead: ' + JSON.stringify([t1, t2]));
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

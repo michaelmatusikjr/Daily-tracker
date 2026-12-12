@@ -10,8 +10,9 @@ export const RELEASES = [
   { version: '2.7.5', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'Up for grabs', text: 'Hand off… now has Up for grabs, and so does Who does it when you make a task. Everyone else in the household sees it on their Requests card and can tap I’ll take it. The first one to tap gets it. It stays yours until someone does, and owners can remove it.' },
+      { kind: 'feature', title: 'Give or trade a turn', text: 'On a take-turns household task, Hand off… now offers Just this turn, Trade turns, For a while, or From now on. The turns carry on as before after that.' },
     ],
-    fixes: [] },
+    fixes: ['On a take-turns task, Hand off… didn’t let you pick the other person taking turns. Now you can.'] },
   { version: '2.7.4', date: '2026-12-12',
     items: [
       { kind: 'look', title: 'Pitched in opens right on the page', text: 'On a person’s Stats, the two Pitched in counts are now tabs. The tasks show right under them, newest first, each with a count and who it was for or who did it. Tap a task to see each time under it. On Everyone, tap a name to see their tasks the same way.' },

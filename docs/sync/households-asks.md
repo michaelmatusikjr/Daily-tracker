@@ -43,6 +43,10 @@ A request with `src` on a repeating task may carry `end` (`start`..`end`, under 
 
 A request with `grab: true` names no `to` (`normHead` rejects one that does). Anyone in the household but `from` may accept; nobody approves it, and an owner's grab is not approved by itself. The first accept wins, except that an owner's decline ("Remove") beats any accept. Once taken, `buildAsks` sets `to` to the taker and the follow-up runs as for any request. Older apps (2.7.4 and before) can't read the head and skip it.
 
+## Turn swaps (2.7.5)
+
+A take-turns item's `rot.swaps` maps a day to the person whose turn it is that day instead (`normRot` keeps the latest 60, valid ids only). `turnOf`: the day's completion record's `turn`, then a swap for a person still in the item, then the rotation. Swaps don't move the count, so the rotation carries on as before. Owners set them from Hand off… (`openFamilyHandOff`): Just this turn, Trade turns (the other person's next turn goes back), For a while (each of the giver's turns in the span). An order change keeps future swaps for people still in it. Older apps ignore swaps and show the plain rotation.
+
 ## What people see
 
 - Members' new-task form has "Who does it" (Me or another person); owners keep Assign to. Picking someone sends a request instead of saving the task.
