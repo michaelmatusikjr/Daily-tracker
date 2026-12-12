@@ -391,7 +391,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(plant === 'ok', 'J3 planted a newer-schema family record in M\'s account');
   await syncNow(M.p);
   const paused = (await syncSt(M.p)).paused;
-  assert(paused && paused.sv === 27, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
+  assert(paused && paused.sv === 28, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
   void pausedBefore;
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));

@@ -311,6 +311,40 @@ export function openHandOff(taskId, k = todayKey()) {
       status),
   });
 }
+/** Owners: hand a household task from one person (the open day's, or its only person) to another. */
+export function famHandOffFrom(e) {
+  const m = F.model();
+  if (!m || m.role !== 'owner' || e.kind !== 'task' || m.people.size < 2) return null;
+  const from = e.as || (e.who.length === 1 ? e.who[0] : e.mode === 'rotate' ? e.turn : null);
+  return from && e.who.includes(from) ? from : null;
+}
+export function openFamilyHandOff(e) {
+  const from = famHandOffFrom(e);
+  if (!from) return;
+  const full = { ...e, ...(F.itemById(e.id) || {}) };
+  const status = h('p.form-error', { role: 'alert' });
+  const people = F.assignees().filter((p) => p.aid !== from && !full.who.includes(p.aid));
+  const pick = (p) => async () => {
+    status.textContent = '';
+    try {
+      const order = full.mode === 'rotate' ? full.order || full.who : full.who;
+      const who = order.map((a) => (a === from ? p.aid : a));
+      const id = await F.saveItem({ entry: full, kind: 'task', data: full.item, who, mode: full.mode, also: full.also, followers: full.followers || undefined });
+      if (!id) return;
+      sheet.close();
+      notice(from, `passed your task to ${p.name}`, full.item.title);
+      toast(`Handed off to ${p.name}`);
+    } catch (err) { status.textContent = err?.message || 'That didn’t work. Try again.'; }
+  };
+  const sheet = openSheet({
+    title: 'Hand off',
+    content: h('div.handoff',
+      h('p', h('strong', full.item.title)),
+      h('p.field-hint', `From ${nameOf(from)}. ${full.mode === 'rotate' ? 'They take that person’s turns from today on.' : 'It moves to their list from today on.'} It goes straight onto their list.`),
+      people.length ? h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 32), h('span.assign-name', p.name)))) : h('p.field-hint', 'Everyone else already has it.'),
+      status),
+  });
+}
 /** Days of the giver's tasks that someone else covers, for a dimmed line on the giver's day. */
 export function coveredOn(k) {
   const m = F.model();

@@ -338,6 +338,23 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await askRow(M.p, kEnd).locator('button:text-is("OK")').click();
   assert(await waitFor(async () => !/Nina’s cover ended/.test(await card(M.p))), 'K11 OK dismisses it');
 
+  // ===== L. An owner hands a household task from one person to another (2.7.3) =====
+  const famId = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Sweep porch', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid], mode: 'only' });`, { d: YDAY, mid });
+  await syncAll(O.p, M.p);
+  const yE = await waitFor(async () => A(M.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); return e ? (await F.setCount(e, 1), true) : false;`, { d: YDAY, id: famId }), 15000);
+  assert(yE === true, 'L0 Max checked it off yesterday');
+  await syncAll(M.p, O.p);
+  const menuL = await A(O.p, `const R = await import('./js/views/familyRows.js'); const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); return e ? R.familyMenu(e).items.map((x) => x.label) : [];`, { d: TODAY, mid, id: famId });
+  assert(menuL.includes('Hand off…'), 'L1 an owner’s menu on Max’s household task has Hand off: ' + menuL.join(','));
+  await A(O.p, `const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: TODAY, mid, id: famId });
+  await waitDlg(O.p, /From Max/);
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Handed off to Nina/.test(await toastText(O.p))), 'L2 handed off');
+  await syncAll(O.p, N.p, M.p);
+  const nL = await waitFor(async () => A(N.p, `const e = F.dayEntries(a.t).mine.find((x) => x.id === a.id); const y = F.dayEntries(a.y, a.nid).mine.find((x) => x.id === a.id); return e && y ? { today: !e.done, yday: y.done } : null;`, { t: TODAY, y: YDAY, id: famId, nid }), 15000);
+  assert(nL && nL.today && nL.yday, 'L3 Nina has it, and yesterday’s check-off came with it: ' + JSON.stringify(nL));
+  assert(!(await A(M.p, `return F.dayEntries(a.d).mine.some((x) => x.id === a.id);`, { d: TODAY, id: famId })), 'L4 gone from Max’s day');
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

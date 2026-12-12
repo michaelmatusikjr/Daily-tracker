@@ -42,7 +42,7 @@ A request with `src` on a repeating task may carry `end` (`start`..`end`, under 
 ## What people see
 
 - Members' new-task form has "Who does it" (Me or another person); owners keep Assign to. Picking someone sends a request instead of saving the task.
-- Task menu › Hand off…: one's own task, or for an owner any person's task from their open day. A repeating task asks For how long: From now on, Just one day, or For a while (from, until). Done one-offs, early/late copies and a task already being handed off can't be.
+- Task menu › Hand off…: one's own task, or for an owner any person's task from their open day. A repeating task asks For how long: From now on, Just one day, or For a while (from, until). Household (Assign to) tasks: owners have Hand off… in the row's menu (`openFamilyHandOff`), which swaps that person for another in the item at once (`F.saveItem`; a one-person item's past check-offs move with it). Members can't change household items, so theirs has none yet. Done one-offs, early/late copies and a task already being handed off can't be.
 - Today's Requests card: to the receiver (Accept, Decline), owners (Approve, Decline), the asker (Waiting, Cancel); answered requests show their outcome for 14 days until dismissed with OK (kept per device). Cancelled ones don't show.
 - Notices go through the thanks route with kind `ask`, sealed under the household keyring; the server names the sender. An unreadable one reads "<name> sent you a task request".
 

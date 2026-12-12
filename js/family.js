@@ -356,6 +356,15 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       }
     }
   }
+  // From one person to another: its past check-offs go with it.
+  if (moved && !toggled && entry.mode === 'only' && place.mode === 'only' && entry.who[0] !== people[0]) {
+    const src = spaceOfEntry(m, entry), dst = people[0] === m.me ? 'own' : people[0];
+    for (const [date, e] of m.done.get(entry.id) || []) {
+      if (!e.only) continue;
+      const k = famKey.onlyDone(m.hid, id, date);
+      ops.push({ space: dst, k, v: { n: e.only.n, at: e.only.at, by: e.only.by || entry.who[0] } }, { space: src, k, v: null });
+    }
+  }
   await HH.famWrite(ops);
   } finally { if (toggled) movingNow.delete(entry.id); }
   ctx.rerender();

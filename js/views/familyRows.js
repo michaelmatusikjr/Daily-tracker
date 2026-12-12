@@ -11,6 +11,7 @@ import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
 import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
+import { famHandOffFrom, openFamilyHandOff } from '../asks.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
 /** Owners edit a family item in the same form as any task / habit. */
@@ -28,6 +29,7 @@ export function familyMenu(e) {
   if (thx) items.push(thx);
   if (F.isOwner()) {
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
+    if (famHandOffFrom(e)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(e) });
     items.push({ label: 'Delete', icon: 'trash', danger: true, run: () => F.deleteItem(e) });
   }
   return items.length ? { title: nameOf(e), items } : null;
