@@ -378,7 +378,8 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await clickDlg(M.p, 'OK');
   await M.p.waitForTimeout(300);
   assert(!(await M.p.evaluate(() => (/hhowner/.test(document.body.textContent) && false))) && (await H(M.p, `return H.status().gone;`)) === null, 'J5 acknowledged: not shown again');
-  // Delete household
+  // Delete household (a sign-in older than 15 minutes: the password is asked)
+  await O.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('dailyTracker:sync')); s.sessionAt = 1; localStorage.setItem('dailyTracker:sync', JSON.stringify(s)); });
   await O.p.click('#hh-delete');
   await waitDlg(O.p, /Delete Smiths\?/);
   await clickDlg(O.p, 'Continue');

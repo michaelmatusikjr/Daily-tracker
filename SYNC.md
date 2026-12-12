@@ -2,8 +2,11 @@
 
 This is the contract between the app (`js/sync*.js`, `js/account*.js`, `js/household*.js`) and the Worker (`server/src/`). Both sides must follow it exactly. Decisions behind it are in `BACKLOG.md` #2.
 
+**Since 3.0 data is readable and there are no encryption keys: [`docs/sync/plain.md`](docs/sync/plain.md) is binding and overrides any key, wrap, keyring, recovery or approval detail in the older files below.**
+
 The contract lives in topic files under `docs/sync/`. Code comments cite headings as `SYNC.md › <heading>`: find the heading below and open only that file. Each topic file stays under ~20 KB; add a new file and a line here rather than growing one.
 
+- [`docs/sync/plain.md`](docs/sync/plain.md) (4 KB): 3.0 readable data, API 3, sign-in without keys, owner reset, notices, the tidy. Headings: What 3.0 changes · Server API 3 · Sign-in and passwords · Notices · Still on the server (the tidy) · Testing
 - [`docs/sync/core.md`](docs/sync/core.md) (8 KB): what phase 1 covers, the user's rules, client crypto. Headings: Scope of phase 1 · Rules from the user · Crypto (client side, WebCrypto only)
 - [`docs/sync/records.md`](docs/sync/records.md) (13 KB): record format and keys, server clock, dirty tracking, import/export while signed in. Headings: Records · Clock · Change tracking (client) · Import / export while signed in
 - [`docs/sync/server-api.md`](docs/sync/server-api.md) (9 KB): Worker endpoints, server details as built (1.7.0). Headings: Server API (Worker, JSON, CORS as today) · Server details as built (server 1.7.0; these are part of the contract)
@@ -13,10 +16,7 @@ The contract lives in topic files under `docs/sync/`. Code comments cite heading
 - [`docs/sync/photos.md`](docs/sync/photos.md) (2 KB): task photos (removed in 2.8.0), register key. Headings: Photos (removed in 2.8.0) · Register key
 - [`docs/sync/friends.md`](docs/sync/friends.md) (3 KB): owner's friends list, account deletion. Headings: Friends: the owner's list and "Delete account" (backlog #46)
 - [`docs/sync/google.md`](docs/sync/google.md) (10 KB): Google Identity Services, passphrase unlock, server checks. Headings: Google sign-in (1.23.1, backlog #68) · Crypto (client) · Google Identity Services (client) · Flows (client) · Server
-- [`docs/sync/face-id.md`](docs/sync/face-id.md) (7 KB): passkey PRF unlock, required wraps, unlock setup. Headings: Face ID first (1.25.0, backlog #88) · Which wraps an account must have · Unlock setup (Google sign-up without a passphrase) · Flows
 - [`docs/sync/password.md`](docs/sync/password.md) (10 KB): binding QA contract changes, kdf 2 random salts. Headings: Password for all + username change (backlog #138–#142) · Contract changes after server QA (1.8.0; binding, they override anything below) · Crypto: random salts, one kind (`kdf: 2`)
-- [`docs/sync/password-switch.md`](docs/sync/password-switch.md) (8 KB): switching existing accounts, transition; removable with the migration. Headings: The one-time switch for existing accounts · Transition
-- [`docs/sync/password-approve.md`](docs/sync/password-approve.md) (7 KB): layered recovery, optional recovery key. Headings: Approve from another device (new; layered recovery) · Recovery key optional
 - [`docs/sync/password-server.md`](docs/sync/password-server.md) (14 KB): endpoints, D1 0006, server details as built. Headings: Server (1.8.0) and D1 migration 0006 · Server details as built (1.8.0; part of the contract)
 - [`docs/sync/password-client.md`](docs/sync/password-client.md) (11 KB): client flows, lock-out prevention, tests. Headings: Client flows · Where data could be lost or an account locked out, and what prevents it · Testing
 - [`docs/sync/testing.md`](docs/sync/testing.md) (4 KB): how sync suites run. Headings: Testing
@@ -31,4 +31,3 @@ The contract lives in topic files under `docs/sync/`. Code comments cite heading
 - [`docs/sync/households-asks.md`](docs/sync/households-asks.md) (4 KB): task requests between household people, hand-offs. Headings: Records (done space, household key) · The outcome · The follow-up (each phone, for its own person) · What people see · Privacy
 - [`docs/sync/households-profile.md`](docs/sync/households-profile.md) (7 KB): account is the profile, display name, household tests. Headings: Account = profile (1.42.0; user: "the account should BE the profile; they're one and the same") · Display name (#150, server 1.10.0) · Testing
 - [`docs/sync/profile-merge.md`](docs/sync/profile-merge.md) (18 KB): the profile merge (#151); removable with the migration. Headings: One profile per account (#151) · What the user sees · The merge (pure, deterministic: `planCombine`) · The combining device · Sync · Undo · Device-only profiles, sign-in, import · Schema 20 · As built (1st build) · As built (QA round 1)
-- [`docs/sync/plain-switch.md`](docs/sync/plain-switch.md) (5 KB): the one-time encryption switch (2.9.0, migration 0012); removable with it. Headings: What changes on the server · The API · Who switches what (app) · Deploying · Cleanup release · Testing

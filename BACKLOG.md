@@ -58,6 +58,10 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 198. Drop end-to-end encryption, part 3: cleanup – Done 3.0.0 (2026-12-12; tests t39, t43, t64, t68, t95–t99, t114, t122, unit syncRecords, server tests) (user, 2026-12-11)
+- Mick: no recovery keys; owners reset members' passwords. The key code, recovery keys, device approval, Google passphrase and passkey unlock go; passkeys and Google sign in directly; notices are readable; Settings › Household › member › Reset password. Server API 3 (`X-App-Api: 3`, else 409 `UPDATE_APP`). One-time `js/sync/dropKeys.js` clears old keys and locks. Rules: `docs/sync/plain.md`.
+- Still to do: the server tidy (drop `records_e2e`, key tables and columns, photo tables) once all devices run 3.0, with Mick's OK.
+
 ### 197. Members undo only their own check-offs – Done 2.9.4 (2026-12-12; tests t101 G8-G10) (user, 2026-12-12)
 - Mick: members can't uncheck what someone else checked off; they can uncheck their own, owners anyone's. `F.canUntick` reads who did it (writer, or `by` when an owner wrote it); `setCount` refuses a lower count otherwise; the check button and menus follow it. Following moved to js/follow.js (family.js size).
 

@@ -80,9 +80,19 @@ The app no longer has task photos, so the server stops storing them.
 
 ## The encryption switch (app 2.9.0)
 
-Rows stop being end-to-end encrypted (details: `docs/sync/plain-switch.md`).
+Rows stop being end-to-end encrypted (the switch's details are in git history; 3.0 rules: `docs/sync/plain.md`).
 
 - **Upgrading an existing database:** run the Deploy server workflow with `migration: 0012_plain_switch.sql` (it backs up D1 first), then publish the app. The migration only adds `plain_at` to `accounts` and `hh_spaces` and the `records_e2e` table; nothing is rewritten until each phone opens 2.9.0.
 - `POST /api/sync/convert` rewrites one space readable in one batch and keeps the old rows in `records_e2e`. Pulls take `plain=1` and say `plain`; pushes take `plain: true`. Apps older than 2.9.0 get 409 `UPDATE_APP` on a switched space.
 - Rolling back: restore the D1 backup point; every device goes back to encrypted rows on its next sync.
 - Tests: `test/plain-switch.test.mjs`.
+
+## No encryption keys (app 3.0.0)
+
+The key code goes (details: `docs/sync/plain.md`).
+
+- **Deploying:** no migration. Run the Deploy server workflow (it saves a D1 restore point first), then publish the app right away: the server refuses apps from before 3.0 (409 `UPDATE_APP` without the `X-App-Api: 3` header), and those apps ask to update.
+- Health says `appApi: 3`. Sign-in, Google and passkeys need no key material; `/api/sync/convert`, recovery, device approval, key grants and rotation are gone. Pushes are `{ records }` at epoch 0.
+- Owners reset a member's password: `POST /api/household/members/<accountId>/password` (`newAuthKey`, `pwSalt`, `authKey` when the session isn't fresh); the member's sessions end.
+- Still in D1 until the tidy (after every device runs 3.0, with the user's OK and a restore point): `records_e2e`, key tables and columns, photo tables.
+- Rolling back: restore the D1 restore point and deploy the 2.9.x Worker; 3.0 apps then ask to update until the app goes back too.

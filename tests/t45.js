@@ -80,7 +80,7 @@ const S = (p, fn, arg) => p.evaluate(async ([src, a]) => { const m = await impor
   assert(await A.p.evaluate(async () => (await import('./js/push.js')).pushConfig().registerKey) === 'changed-on-b-12345', 'K2 a key changed on one device updates the others');
   const exp = await B.p.evaluate(async () => JSON.stringify((await import('./js/store.js')).exportPayload()));
   assert(!exp.includes('changed-on-b') && !exp.includes(RKEY), 'K3 the register key is never in an export');
-  // Since 2.9.0 account rows are readable on the server (docs/sync/plain-switch.md); the server knows its own register key.
+  // Since 2.9.0 account rows are readable on the server (docs/sync/plain.md); the server knows its own register key.
   const recs = (await db.prepare('SELECT blob FROM records WHERE private = 1').all()).results.map((r) => Buffer.from(r.blob, 'base64url').toString('latin1')).join('');
   assert(recs.includes('changed-on-b'), 'K4 the key is an account-private row of the account');
   const aMeta = await A.p.evaluate(async () => (await import('./js/push.js')).registerKeyMeta());
