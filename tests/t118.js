@@ -108,7 +108,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   }, [src, arg]);
   const asksOf = (p) => A(p, `return [...(F.model()?.asks?.values() || [])].map((x) => ({ id: x.id, to: x.to, from: x.from, author: x.author, src: x.src, state: x.state, by: x.by, made: x.made, title: x.task.title, start: x.start }));`);
   const findAsk = async (p, title) => (await asksOf(p)).find((x) => x.title === title);
-  const tasksOf = (p) => A(p, `return T.getState().tasks.map((t) => ({ id: t.id, title: t.title, archived: !!t.archived, archivedOn: t.archivedOn || null, passedTo: t.passedTo || null, forWho: t.forWho || null, clearedBefore: t.clearedBefore || null, recur: t.recur.type, category: t.category, attachments: t.attachments || null, date: t.date }));`);
+  const tasksOf = (p) => A(p, `return T.getState().tasks.map((t) => ({ id: t.id, title: t.title, archived: !!t.archived, archivedOn: t.archivedOn || null, passedTo: t.passedTo || null, forWho: t.forWho || null, handedOff: !!t.handedOff, clearedBefore: t.clearedBefore || null, recur: t.recur.type, category: t.category, attachments: t.attachments || null, date: t.date }));`);
   const card = (p) => p.evaluate(() => (document.querySelector('.asks-card')?.textContent || '').replace(/\s+/g, ' '));
   const askRow = (p, id) => p.locator(`li.ask-row[data-id="${id}"]`);
   const addTask = (p, t) => A(p, `T.update((s) => { s.tasks.push(a); });`, t);
