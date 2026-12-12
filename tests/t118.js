@@ -268,7 +268,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(!(await A(O.p, `return (F.model().did || []).some((x) => x.task === 'forged1');`)), 'I3 a row planted under Nina’s key is ignored');
 
   // ===== J. Household stats (2.7.0) =====
-  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a); t.done = true; t.completedAt = Date.now(); });`, r1.id);
+  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === 'did1'); t.done = true; t.completedAt = Date.now(); });`);
   await waitFor(async () => (await didOf(N.p)).length === 1, 15000);
   await syncAll(N.p, O.p, M.p);
   await O.p.evaluate(() => { location.hash = '#stats'; }); await O.p.waitForTimeout(500);
