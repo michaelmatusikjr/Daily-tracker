@@ -246,7 +246,7 @@ export function requestsCard() {
   const rows = items.map((it) => {
     const { x, kind } = it;
     const person = F.personOf(kind === 'sent' || kind === 'approve' || kind === 'outcome' || kind === 'backToMe' ? x.to : kind === 'coverDone' ? x.from : x.author);
-    const btns = kind === 'grab' ? [button('I’ll take it', '.primary', () => answer(x.id, 'accept')), m.role === 'owner' ? button('Remove', '.secondary', () => answer(x.id, 'decline')) : null].filter(Boolean)
+    const btns = kind === 'grab' ? [button('I’ll take it', '.primary', () => answer(x.id, 'accept')), F.model()?.role === 'owner' ? button('Remove', '.secondary', () => answer(x.id, 'decline')) : null].filter(Boolean)
       : kind === 'toMe' ? [button('Accept', '.primary', () => answer(x.id, 'accept')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'approve' ? [button('Approve', '.primary', () => answer(x.id, 'approve')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'sent' ? [button('Cancel', '.secondary', () => answer(x.id, 'cancel'))]
