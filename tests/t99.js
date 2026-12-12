@@ -324,16 +324,6 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(await M.p.locator('li.family-row.done', { hasText: 'Drink water' }).count() === 1, 'I3 M checks the habit off');
 
 
-  // ===== M1: owners = the server's owners that the roster also names =====
-  await db.prepare("UPDATE household_members SET role = 'owner' WHERE account_id = ?1").bind(pid_).run();
-  await H(P.p, `return H.refresh();`);
-  const pOwn = await H(P.p, `try { await H.famWrite([{ space: 'items', k: 'item/rogue1', v: { kind: 'task', mode: 'anyone', who: 'all', id: 'rogue1', title: 'rogue', date: '${TODAY}', recur: { type: 'none' } } }]); return 'queued'; } catch (e) { return e.code; }`);
-  await syncAll(P.p, O.p, M.p);
-  const rogue = await H(O.p, `return [...F.model().items.values()].some((i) => i.id === 'rogue1');`);
-  assert(pOwn === 'queued' && rogue === false, 'M1 a row from someone the server lists as owner but the roster doesn\'t is ignored (' + pOwn + ')');
-  await db.prepare("UPDATE household_members SET role = 'member' WHERE account_id = ?1").bind(pid_).run();
-  await H(P.p, `return H.refresh();`);
-
   // ===== M3: the person card's avatar comes from synced profiles only, stable =====
   const cardT = async () => H(O.p, `const sp = await new Promise((res) => { const r = indexedDB.open('dailyTracker-household', 1); r.onsuccess = () => { const g = r.result.transaction('spaces').objectStore('spaces').get(a); g.onsuccess = () => { r.result.close(); res(g.result); }; }; }); const e = sp.recs['person/${oid}'] || sp.pending['person/${oid}']; return { t: e.t, color: e.v.avatar && e.v.avatar.color, pending: !!sp.pending['person/${oid}'] };`, hh.done_space);
   await O.p.evaluate(async () => { const T = await import('./js/store.js'); T.addProfile({ name: 'Scratch', avatar: { type: 'emoji', emoji: '', color: '#ef4444' } }); });

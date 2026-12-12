@@ -98,7 +98,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await O.p.locator('.sheet-root.open input[aria-label="Their name"]').fill('Max');
   await O.p.click('#hh-invite-make');
   const link = await waitFor(async () => O.p.inputValue('#hh-link'));
-  assert(/#hh=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}\.m$/.test(link || ''), 'B1 the member invite link is shown');
+  assert(/#hh=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\.m$/.test(link || ''), 'B1 the member invite link is shown');
   assert(await O.p.locator('#hh-copy').count() === 1, 'B2 Copy link button');
   const canShare = await O.p.evaluate(() => typeof navigator.share === 'function');
   assert((await O.p.locator('#hh-share').count()) === (canShare ? 1 : 0), 'B3 Share only when the browser can share');
@@ -113,9 +113,9 @@ const refresh = (p) => H(p, `return H.refresh();`);
 
   // ===== C: the link, signed in (M) =====
   const frag = link.slice(link.indexOf('#'));
-  const bad = frag.replace(/\.([A-Za-z0-9_-]{22})\.m$/, '.AAAAAAAAAAAAAAAAAAAAAA.m');
+  const bad = frag.replace(/\.([A-Za-z0-9_-]{43})\.m$/, '.' + 'A'.repeat(43) + '.m');
   await go(M.p, bad);
-  await waitDlg(M.p, /can’t be verified/);
+  await waitDlg(M.p, /can’t be used/);
   await clickDlg(M.p, 'OK');
   await go(M.p, frag);
   await waitDlg(M.p, /Join hhowner’s household as a member\? Owners can see all your synced data \(including sleep and workouts\)/);

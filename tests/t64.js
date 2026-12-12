@@ -228,7 +228,7 @@ async function finishSignUp(p) {
     await X.p.click('#ob-signin');
     await X.p.waitForTimeout(400);
     await X.p.fill('.sheet-root.open [aria-label="Username"]', 'family');
-    await X.p.fill('.sheet-root.open [aria-label="Password"]', 'a brand new password 9');
+    await X.p.fill('.sheet-root.open [aria-label="Password"]', PW);
     await clickSheet(X.p, 'Sign in');
     await waitFor(async () => (await profiles(X.p)).some((x) => x.id === 'pm'), 20000);
     assert((await profiles(X.p)).some((x) => x.id === 'pm'), 'X3 password sign-in works as before');

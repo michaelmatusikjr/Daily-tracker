@@ -504,7 +504,7 @@ function init() {
     try {
       const s = syncState();
       if (!reconcileWanted) return;
-      if (!hasAccount() || !s.pulled || s.locked || getExternal() || getProfiles().length < 2 || isSheetOpen() || document.querySelector('.onboarding')) return;
+      if (!hasAccount() || !s.pulled || getExternal() || getProfiles().length < 2 || isSheetOpen() || document.querySelector('.onboarding')) return;
       if (!getProfiles().some((p) => isSynced(p.id))) return;
       reconcileTried = true;
       reconcileDeviceProfiles().catch(reconcileFailed);

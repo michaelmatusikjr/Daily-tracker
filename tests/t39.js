@@ -479,7 +479,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await D.p.click('.sheet-root.open .sheet-foot .btn.danger');
   await waitFor(async () => (await D.p.locator('.sheet-root.open .form-error').textContent()) !== '', 10000);
   assert(await D.p.locator('.sheet-root.open .form-error').textContent() === 'Wrong password', 'A1 delete account needs the right password');
-  await D.p.fill('.sheet-root.open [aria-label="Password"]', 'recovered password 3');
+  await D.p.fill('.sheet-root.open [aria-label="Password"]', NEWPW);
   await D.p.click('.sheet-root.open .sheet-foot .btn.danger');
   await waitFor(async () => !(await syncSt(D.p)).accountId, 15000);
   assert((await db.prepare('SELECT COUNT(*) n FROM accounts').first()).n === 0 && (await serverRecords()) === 0, 'A2 the account and its records are deleted on the server');

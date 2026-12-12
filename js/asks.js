@@ -133,7 +133,7 @@ async function processOnce() {
   const m = F.model();
   const st = S.syncState();
   // Only on this person's own synced profile, signed in and fully pulled: never into another person's open profile.
-  if (!m || getExternal() || !st.token || !st.pulled || st.locked || !S.syncedIds().includes(getActiveProfile()?.id) || !(await HH.famPulled())) return;
+  if (!m || getExternal() || !st.token || !st.pulled || !S.syncedIds().includes(getActiveProfile()?.id) || !(await HH.famPulled())) return;
   const me = m.me;
   const rows = {};
   for (const x of asks()) {

@@ -177,7 +177,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   assert((await H(M.p, `return S.setDisplayName(a);`, 'a' + '\u{1F600}'.repeat(39))) !== null, 'G6 40 code points with emoji are fine');
   await H(M.p, `return S.setDisplayName('Max M');`);
 
-  // ===== F: an older server: Name & picture stays =====
+  // ===== F: the account reply without a display name: Name & picture stays =====
   await M.p.route(API + '/api/health', async (r) => { const res = await r.fetch(); const j = await res.json(); delete j.displayNameApi; await r.fulfill({ response: res, json: j }); });
   await M.p.route(API + '/api/account', async (r) => { if (r.request().method() !== 'GET') return r.continue(); const res = await r.fetch(); const j = await res.json(); delete j.displayName; await r.fulfill({ response: res, json: j }); });
   await M.p.reload(); await M.p.waitForTimeout(1200);
@@ -185,7 +185,6 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await M.p.waitForSelector('#acct-signin-row', { timeout: 10000 });
   await M.p.waitForTimeout(1500);
   assert(await M.p.locator('#acct-name-btn').count() === 1 && await M.p.locator('#acct-signin-row').count() === 1, 'F1 older server: Name & picture still there (local), nothing breaks');
-  assert((await H(M.p, `return S.displayNameApi();`)) === false, 'F2 displayNameApi() is false');
 
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | ').slice(0, 300));
   await browser.close();

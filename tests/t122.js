@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
-// 2.9.5: a key-storage error (iOS can drop IndexedDB's connection while the app is in the background) never asks for
-// the password again: the read is retried, the sync waits, and a lock an earlier error left behind is lifted.
+// 2.9.5: a storage error (iOS can drop IndexedDB's connection while the app is in the background) never asks for the
+// password again; 3.0: an old lock from a version before 3.0 is cleared on the first start.
 // Real Worker in Miniflare (port 8856).
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -61,15 +61,14 @@ const data = { version: 6, settings: { onboarded: true, theme: 'light', weekStar
   await reloadFailing(1000);
   await run(`await S.syncNow();`);
   assert(!(await st()).locked, 'L2 storage failing: no lock');
-  assert(await p.evaluate(() => window.__idbFail < 1000), 'L2b the failing reads were tried');
   await p.evaluate(() => { window.__idbFail = 0; });
 
-  // A lock that an older version left after such an error is lifted once the keys read fine.
-  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('dailyTracker:sync')); s.locked = true; localStorage.setItem('dailyTracker:sync', JSON.stringify(s)); });
+  // A lock that a version before 3.0 left behind is cleared on the first 3.0 start.
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('dailyTracker:sync')); s.locked = true; localStorage.setItem('dailyTracker:sync', JSON.stringify(s)); localStorage.removeItem('dailyTracker:keysDropped'); });
   await p.reload(); await p.waitForTimeout(300);
   await run(`await S.syncNow();`);
   const end = Date.now() + 5000; while ((await st()).locked && Date.now() < end) await p.waitForTimeout(200);
-  assert(!(await st()).locked, 'L3 a stale lock is lifted when the keys are there');
+  assert(!(await st()).locked, 'L3 an old lock is cleared on the first 3.0 start');
   assert(await sessions() === n0, 'L4 no new sign-in was made (sessions ' + n0 + ')');
 
   assert(errs.filter((e) => !/Key storage|Sync failed/.test(e)).length === 0, 'no page errors: ' + errs.join(' | '));
