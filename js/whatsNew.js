@@ -7,6 +7,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.9.1', date: '2026-12-12',
+    items: [],
+    fixes: ['When someone helped with a task that belongs to one person, like feeding the dogs for someone else, Stats didn’t count it as pitching in. Now it does, for past check-offs too.'] },
   { version: '2.9.0', date: '2026-12-12',
     items: [
       { kind: 'change', title: 'Simpler sync', text: 'Your account’s data is no longer scrambled on the server, which makes syncing simpler and faster to fix. The first time each phone opens this version it switches its own account over, once. Your password still keeps other people out.' },
@@ -57,11 +60,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'See which tasks someone pitched in on', text: 'On Stats, tap “Did others’ tasks” or “Others did theirs”, or a name under Pitched in, to see each task with how many times it happened. Tap a task to see every time, with the date and time and who it was for or who did it. It follows the period you picked.' },
     ],
     fixes: [] },
-  { version: '2.7.1', date: '2026-12-12',
-    items: [
-      { kind: 'change', title: 'Told when a task you asked for is done', text: 'When someone finishes a task you asked them to do, you get a notification.' },
-    ],
-    fixes: ['If someone checked off a household task after its day, the people following it weren’t told. Now they are, for check-offs up to two days late.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 194. Helping with one person's task counts as pitching in – Done 2.9.1 (2026-12-12; unit hhStats) (user, 2026-12-12)
+- Mick: Kelli fed the dogs for Kaylynn and Stats didn't show she pitched in. A one-person "anyone" task done by a helper had no `by`/`turn`/`cov`, so `pitchedRows` skipped it. `history()` now marks `help` (the assignee) and it counts as a pitch-in, past check-offs included. Not caused by the 2.9.0 switch.
+
 ### 193. Drop end-to-end encryption, part 2: the switch – Done 2.9.0 (2026-12-12; tests t120, t39 S9, t45 K4, server plain-switch, unit plainSwitch) (user, 2026-12-11)
 - Mick: drop the encryption; no export, habit pictures stay, owners reset a member's password (cleanup release), no recovery keys. Migration 0012 + `/api/sync/convert`: each account's own phone and an owner's phone for the household rewrite their spaces readable once; old rows kept in `records_e2e` (docs/sync/plain-switch.md). App texts no longer promise end-to-end encryption. Next: cleanup release about a week after every account and household space shows `plain_at`.
 

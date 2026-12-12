@@ -80,3 +80,8 @@ test('I’m away: one-time tasks move, repeating ones skip, take-turns days for 
   assert.equal(pickFor(mem[2], 'grab'), 'ask', 'a choice the row doesn’t have keeps its default');
   assert.equal(nextTurn(rot, 'b'), 'a');
 });
+
+test('a helper doing one person’s task counts as pitching in for them', () => {
+  const rows = pitchedRows([{ id: 'dogs', k: '2026-12-12', at: 1, aid: 'k', title: 'Feed the dogs', help: 'y' }, { id: 'dogs', k: '2026-12-11', at: 1, aid: 'y', title: 'Feed the dogs' }]);
+  assert.deepEqual(rows.map((x) => `${x.doer}>${x.for}`), ['k>y'], 'the assignee doing it is not a pitch-in');
+});
