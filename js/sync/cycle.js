@@ -42,7 +42,9 @@ export class Aborted extends Error {}
 export async function getKeys() {
   const s = readState();
   if (keysMem && keysMem.accountId === s.accountId) return keysMem;
-  const k = await C.loadKeys();
+  // A storage error is not missing keys: it throws, so the cycle waits instead of asking for the password.
+  let k;
+  try { k = await C.readKeys(); } catch { await new Promise((r) => setTimeout(r, 300)); k = await C.readKeys(); }
   keysMem = k && k.accountId === s.accountId ? k : null;
   return keysMem;
 }
@@ -107,9 +109,15 @@ async function cycle() {
     if (s.paused.sv <= SCHEMA_VERSION) s = patchState({ paused: null });
     else { changed(); return false; }
   }
-  const keys = await getKeys();
+  let keys;
+  try { keys = await getKeys(); } catch (e) {
+    console.warn('Key storage:', e?.message || e);
+    clearTimeout(retryTimer); retryTimer = setTimeout(() => scheduleSync(0), BACKOFF[Math.min(attempt++, BACKOFF.length - 1)]);
+    return false;
+  }
   checkAlive(my, token);
   if (!keys) { if (!s.locked) patchState({ locked: true }); changed(); return false; }
+  if (s.locked && !s.lockWith) { s = patchState({ locked: false }); changed(); } // a lock left by an earlier storage error
   // An unswitched (kdf 1) account, or an older version's restart whose answer was lost: wait.
   if (holdForUpdate) return false;
   if (CB.combineGate()) return false; // an older version's merge stopped before its write: nothing may sync

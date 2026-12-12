@@ -224,6 +224,7 @@ export function syncDb() {
     req.onsuccess = () => {
       const db = req.result;
       db.onversionchange = () => { db.close(); dbp = null; };
+      db.onclose = () => { dbp = null; };
       resolve(db);
     };
     req.onerror = () => reject(req.error || new Error('IndexedDB unavailable'));
@@ -232,22 +233,26 @@ export function syncDb() {
   dbp.catch(() => { dbp = null; });
   return dbp;
 }
+// iOS can drop the connection in the background: reopen once.
+async function txn(store, mode) {
+  try { return (await syncDb()).transaction(store, mode); } catch { dbp = null; return (await syncDb()).transaction(store, mode); }
+}
 export async function idb(store, mode, fn) {
-  const db = await syncDb();
+  const t = await txn(store, mode);
   return new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
     const s = t.objectStore(store);
     let out;
     const r = fn(s);
     if (r && 'onsuccess' in r) r.onsuccess = () => { out = r.result; };
     t.oncomplete = () => resolve(out);
-    t.onerror = () => reject(t.error || new Error('IndexedDB error'));
-    t.onabort = () => reject(t.error || new Error('IndexedDB write was aborted (storage full?)'));
+    t.onerror = () => { dbp = null; reject(t.error || new Error('IndexedDB error')); };
+    t.onabort = () => { dbp = null; reject(t.error || new Error('IndexedDB write was aborted (storage full?)')); };
   });
 }
 
 export const saveKeys = (rec) => idb('keys', 'readwrite', (s) => s.put(rec, 'current'));
-export const loadKeys = () => idb('keys', 'readonly', (s) => s.get('current')).catch(() => null);
+export const readKeys = () => idb('keys', 'readonly', (s) => s.get('current'));
+export const loadKeys = () => readKeys().catch(() => null);
 /** Also removes every keyring this device holds (`kr:*`). */
 export const clearKeys = () => idb('keys', 'readwrite', (s) => { s.delete(IDBKeyRange.bound('kr:', 'kr:\uffff')); return s.delete('current'); });
 

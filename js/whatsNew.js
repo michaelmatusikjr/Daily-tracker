@@ -1,4 +1,4 @@
-// What's new. Each release: add an object at the TOP of RELEASES and drop the oldest, so 10 stay:
+// What's new. Each release: add an object at the TOP and drop the oldest, so 10 stay:
 //   { version, date: 'YYYY-MM-DD', items: [{ kind: 'feature' | 'change' | 'look', title, text }], fixes: ['…'] }
 // Plain words. `dailyTracker:whatsNewSeen` holds the last version seen.
 import { h, openSheet } from './ui.js';
@@ -7,6 +7,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.9.5', date: '2026-12-12',
+    items: [],
+    fixes: ['Opening the app after it sat in the background could ask for your password again, because iPhone briefly lost the app’s saved sign-in storage. Now the app tries again and stays signed in.'] },
   { version: '2.9.4', date: '2026-12-12',
     items: [{ kind: 'change', title: 'Undoing a check-off', text: 'In a household, members can undo only what they checked off themselves. Owners can undo anyone’s.' }],
     fixes: [] },
@@ -47,12 +50,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Owners see who has no phone set up', text: 'In Settings › Household, owners see “No phone set up for notices yet” under anyone whose phone hasn’t been set up for notices in the last 30 days.' },
     ],
     fixes: [] },
-  { version: '2.7.5', date: '2026-12-12',
-    items: [
-      { kind: 'feature', title: 'Up for grabs', text: 'Hand off… now has Up for grabs, and so does Who does it when you make a task. Everyone else in the household sees it on their Requests card and can tap I’ll take it. The first one to tap gets it. It stays yours until someone does, and owners can remove it.' },
-      { kind: 'feature', title: 'Give or trade a turn', text: 'On a take-turns household task, Hand off… now offers Just this turn, Trade turns, For a while, or From now on. The turns carry on as before after that.' },
-    ],
-    fixes: ['If you follow a household task, you weren’t told when it was done or late on a phone that had signed in again. That phone gets them again once it’s opened.', 'On a take-turns task, Hand off… didn’t let you pick the other person taking turns. Now you can.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
