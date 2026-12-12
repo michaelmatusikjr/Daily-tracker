@@ -40,9 +40,9 @@ test('shared tasks: who did each, and who covered whose turns', () => {
 });
 
 test('pitched in by task: each task once, with a count and every time, newest first', () => {
-  const rows = [...pitchedRows(hist, did), { doer: 'a', for: 'c', id: 'dish', title: 'Dishes', k: '2026-11-17', at: 9 }];
+  const rows = [...pitchedRows(hist, did), { doer: 'a', for: 'c', id: 'dish', title: 'Dishes', k: '2026-11-10', at: 9 }, { doer: 'a', for: 'b', id: 'late', title: 'Latest', k: '2026-11-19', at: 1 }];
   const g = pitchedByTask(rows, 'a', 'did');
-  assert.deepEqual(g.map((t) => [t.id, t.list.length]), [['dish', 2], ['bins', 1]]);
-  assert.ok(g[0].list[0].k >= g[0].list[1].k);
+  assert.deepEqual(g.map((t) => [t.id, t.list.length]), [['late', 1], ['dish', 2], ['bins', 1]]);
+  assert.ok(g[1].list[0].k > g[1].list[1].k);
   assert.deepEqual(pitchedByTask(rows, 'a', 'got').map((t) => t.id), ['t9']);
 });

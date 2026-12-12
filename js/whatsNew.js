@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.4', date: '2026-12-12',
+    items: [
+      { kind: 'look', title: 'Pitched in opens right on the page', text: 'On a person’s Stats, the two Pitched in counts are now tabs. The tasks show right under them, newest first, each with a count and who it was for or who did it. Tap a task to see each time under it. On Everyone, tap a name to see their tasks the same way.' },
+    ],
+    fixes: [] },
   { version: '2.7.3', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'Hand off a task for a while', text: 'Hand off… on a repeating task now asks for how long: from now on, just one day, or for a while. It comes back to your list after that, and you see a faded “covering” line on the days someone else has it.' },
@@ -61,11 +66,6 @@ export const RELEASES = [
       { kind: 'look', title: 'A calmer calendar', text: 'Pull down the week strip for a cleaner month: big dates, and a line under each day that fills with how much of it you got done. Small workout and journal icons show in your theme color, and the old Mood key is gone.' },
       { kind: 'feature', title: 'See the whole year', text: 'In the calendar, pinch two fingers together, like zooming out of a photo, or tap Year to see all twelve months at once. Swipe sideways for another year, and tap a month (or spread your fingers on it) to open it.' },
       { kind: 'look', title: 'Days ripple in', text: 'When the calendar opens, the days pop in outward from the day you’re on.' },
-    ],
-    fixes: [] },
-  { version: '2.5.2', date: '2026-12-11',
-    items: [
-      { kind: 'change', title: 'Stats count this year', text: 'Habit, journal and insight stats that used to count from the very start now count this year: best streak this year, done this year and this year’s completion rate. Workout records are unchanged.' },
     ],
     fixes: [] },
 ];

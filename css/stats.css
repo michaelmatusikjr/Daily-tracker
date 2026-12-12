@@ -42,9 +42,18 @@
 .hh-stack span { display: block; height: 100%; }
 .hh-cov { padding: 4px 0 6px; }
 .hh-note { margin: 0 var(--s1) var(--s4); }
-.hh-pitch-row { width: 100%; border: none; background: none; color: inherit; font: inherit; text-align: left; }
-.hh-pitch-row:disabled { opacity: 1; }
-.hh-pitch-row .chev { margin-left: 6px; color: var(--text-3); }
-.hh-back { margin: 0 0 var(--s2); padding-left: 0; }
 .hh-times { margin: 0; padding: 0; list-style: none; }
-.hh-times li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--card-border); }
+.hh-times { margin: 0 0 var(--s2) 36px; font-size: 14px; color: var(--text-2); }
+.hh-times li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+.hh-pp-tabs { display: flex; gap: var(--s2); margin: 0 0 var(--s2); }
+.hh-pp-tab { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: none; border-radius: 14px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; }
+.hh-pp-tab .t { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hh-pp-tab[aria-selected="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.hh-pp-tab:disabled { opacity: .6; }
+.hh-pp-list { margin: 0; padding: 0; list-style: none; }
+.hh-pp-list > li { border-bottom: 1px solid var(--card-border); }
+.hh-pp-list > li:last-child { border-bottom: none; }
+.hh-sub { display: block; }
+.hh-cnt { min-width: 30px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.hh-task .chev, .hh-who .chev { color: var(--text-3); }
+.hh-who-wrap .hh-pp-list { margin: 0 0 var(--s2) 38px; }

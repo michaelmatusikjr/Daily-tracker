@@ -166,5 +166,5 @@ export function pitchedByTask(rows, aid, dir) {
     m.set(x.id, t);
   }
   for (const t of m.values()) t.list.sort((a, b) => b.k.localeCompare(a.k) || b.at - a.at);
-  return [...m.values()].sort((a, b) => b.list.length - a.list.length || (a.title || '').localeCompare(b.title || ''));
+  return [...m.values()].sort((a, b) => b.list[0].k.localeCompare(a.list[0].k) || b.list[0].at - a.list[0].at || (a.title || '').localeCompare(b.title || ''));
 }
