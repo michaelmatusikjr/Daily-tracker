@@ -1165,6 +1165,8 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
 .push-status.on { color: var(--success); }
 .push-status.error { color: var(--danger); }
 .push-status.offline, .push-status.pending, .push-status.ios { color: var(--warn); }
+.notice-link-warn > .set-label { color: var(--warn); }
+.hh-nodevice { display: block; }
 .push-advanced { padding: 12px 0 14px; border-top: 1px solid var(--border); display: block; }
 .push-advanced summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-2); min-height: 32px; display: flex; align-items: center; }
 .push-advanced[open] summary { margin-bottom: 6px; }

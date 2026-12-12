@@ -7,6 +7,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.6', date: '2026-12-12',
+    items: [
+      { kind: 'change', title: 'A warning when household notices can’t reach this phone', text: 'If this phone stops getting household notices, like done and past due for tasks you follow, Settings › Reminders says so and has a Fix it button.' },
+      { kind: 'change', title: 'Owners see who has no phone set up', text: 'In Settings › Household, owners see “No phone set up for notices yet” under anyone whose phone hasn’t been set up for notices in the last 30 days.' },
+    ],
+    fixes: [] },
   { version: '2.7.5', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'Up for grabs', text: 'Hand off… now has Up for grabs, and so does Who does it when you make a task. Everyone else in the household sees it on their Requests card and can tap I’ll take it. The first one to tap gets it. It stays yours until someone does, and owners can remove it.' },
@@ -58,13 +64,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Ask someone to do a task', text: 'In a household, pick who does it when you add a task. They accept it, or an owner approves, and it goes on their list.' },
       { kind: 'feature', title: 'Hand off a task', text: 'Long-press a task and choose Hand off… to pass it to someone else. For a repeating task, they take it from today on. Habits stay yours.' },
       { kind: 'feature', title: 'Requests on Today', text: 'Requests waiting for you, and answers to yours, show in a card at the top of Today.' },
-    ],
-    fixes: [] },
-  { version: '2.5.4', date: '2026-12-11',
-    items: [
-      { kind: 'change', title: 'Stats on one page', text: 'Stats is now one page you scroll: this week’s habits, tasks done and workout days at the top, each with an arrow showing how it compares with the same days last week. Tap This month, This year, Last 14 days or Last 30 days to change every number at once.' },
-      { kind: 'look', title: 'Your habits at a glance', text: 'Under the numbers, a small line shows how your habits went day by day, and each habit shows its rate for the period. Tap a habit to open it. Workouts and Journal & sleep follow further down.' },
-      { kind: 'change', title: 'Habits list moved to Settings', text: 'Adding, ordering and archiving habits is now in Settings › Habits. The button at the bottom of Stats takes you there.' },
     ],
     fixes: [] },
 ];

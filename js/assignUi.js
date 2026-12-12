@@ -6,6 +6,7 @@ import { PROFILE_COLORS } from './store.js';
 import * as F from './family.js';
 
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+// ---------- avatars ----------
 export function openAvatarViewer(avatar, name) {
   if (avatar?.type !== 'photo' || typeof avatar.data !== 'string') return null;
   const prev = document.activeElement;

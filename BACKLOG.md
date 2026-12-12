@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 189. Keep household notices reaching phones – Done 2.7.6 (2026-12-12) (user, 2026-12-12)
+- After #188, Mick asked how to stop it happening again. The phone's tie for household notices is now sent on every app start as well as twice a day, and a refused tie is kept: Settings › Reminders shows "This phone isn't getting household notices" with Fix it (re-sends the tie; if the server no longer has the phone, sets notifications up again). Owners see "No phone set up for notices yet" under people with no device seen in 30 days (new server route GET /api/household/notices, owners only, counts only). t119: the tie survives signing in again with a password; the warning and Fix it; the owner note.
+
 ### 188. Followed-task notices stopped after signing in again – Done 2.7.5 (2026-12-12; read-only D1 check) (user, 2026-12-12)
 - Mick (owner, following tasks) got no done or late notices, though his own reminders and the test worked. D1: the server sent them, but his account's only household push tie was an old desktop browser; his iPhone's push device had none. Cause: replacing a session (password sign-in again) and the short sign-in that fetches a new password wrap logged out the old or temporary session WITH this phone's device id, which drops the tie; the app had marked the tie as made and never sent it again. Now only a real sign-out sends the device id, and the app re-sends the tie twice a day. t113 T3 waits for notices to be on before sending a thanks (it failed on CI twice).
 

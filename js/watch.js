@@ -11,7 +11,8 @@ import { getState, getExternal, getActiveProfile, readProfileState, subscribe } 
 import { todayKey, addDays, fmtTime, isValidKey, startOfWeek } from './dates.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
 import { setHouseholdKeys, householdKeys, takeHouseholdUnreadable, setHouseholdNames, householdNames } from './pushKey.js';
-import { pushEnabled, accountToken } from './push.js';
+import { pushEnabled } from './push.js';
+import { link } from './noticeLink.js';
 import { toast } from './ui.js';
 import './familyRemind.js';
 
@@ -24,7 +25,6 @@ const ROT_HORIZON = 35; // days ahead a Take turns past-due rule is valid (re-se
 const RESEND_MS = 12 * 3600000;
 const OUT_KEY = 'dailyTracker:watchOut';
 const SENT_KEY = 'dailyTracker:watchSent';
-const LINK_KEY = 'dailyTracker:watchDevice';
 
 export class WatchError extends Error { constructor(code, message) { super(message); this.code = code; } }
 
@@ -464,16 +464,7 @@ export async function sync({ force = false } = {}) {
 }
 
 // ---------- push device ----------
-async function linkDevice() {
-  if (!available()) return;
-  let st = null;
-  try { st = JSON.parse(localStorage.getItem('dailyTracker:push') || 'null'); } catch { /* ignore */ }
-  if (!st?.deviceId || !st?.token || !pushEnabled() || !accountToken()) return;
-  // Re-sent twice a day: the server drops the link on a sign-out or a household change, and the phone can't tell.
-  const mark = `${myAid()}:${st.deviceId}:${Math.floor(Date.now() / 43200000)}`;
-  if (localStorage.getItem(LINK_KEY) === mark) return;
-  try { await I().authed('POST', '/api/household/device', { deviceId: st.deviceId, token: st.token }); localStorage.setItem(LINK_KEY, mark); } catch { /* retried on the next sync */ }
-}
+async function linkDevice() { if (available()) await link(myAid()); } // js/noticeLink.js
 
 // ---------- done ----------
 const readOut = () => { try { const v = JSON.parse(localStorage.getItem(OUT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };

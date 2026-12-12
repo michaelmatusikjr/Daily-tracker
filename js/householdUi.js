@@ -19,6 +19,7 @@ import { isRecurring } from './logic.js';
 import { historyPage, resetHistory } from './householdHistory.js';
 import { sortPeople, saveOrder } from './householdOrder.js';
 import { itemsPage, resetItems } from './householdItems.js';
+import { noticeDevices, noDeviceNote } from './noticeLink.js';
 
 // ---------- small helpers ----------
 const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -149,11 +150,12 @@ function inHousehold(st) {
   const out = [];
   const ordered = sortPeople(st.people);
   const canDrag = ordered.length > 1;
+  const devs = owner ? noticeDevices(() => ctx.rerender?.()) : null;
   const rows = ordered.map((p) => {
     const body = [personAvatar(p), h('span.set-text',
       h('span.set-label', shown(p), p.me ? h('span.hh-you', ' · you') : null),
       (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
-      h('span.set-desc', roleName(p.role), !p.verified ? h('span.hh-warn', ' · Couldn’t verify') : null)),
+      h('span.set-desc', roleName(p.role), !p.verified ? h('span.hh-warn', ' · Couldn’t verify') : null), noDeviceNote(devs, p.accountId)),
     ];
     const main = owner && !p.me
       ? h('button.set-row.acct-nav.hh-person', { type: 'button', 'data-aid': p.accountId, onclick: () => ctx.go('settings/household/' + encodeURIComponent(p.accountId)) }, ...body, icon('chevronRight', { size: 18 }))

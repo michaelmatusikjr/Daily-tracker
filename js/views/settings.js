@@ -28,6 +28,7 @@ import { householdPage, householdCat, memberNotifGroup, householdItemsGroup } fr
 import { myRemindersRows } from '../myReminders.js';
 import { upcomingReminders } from '../upcomingReminders.js';
 import { externalOpen } from '../extGuard.js';
+import { linkWarningRow } from '../noticeLink.js';
 import { ownServerPage } from '../ownServer.js';
 import { openEraseDevice } from '../eraseDevice.js';
 import { gateTimesNote } from '../gateTimes.js';
@@ -509,6 +510,8 @@ function pushRows() {
   if (need === 'on') {
     const ps = pushStatus();
     if (ps.kind !== 'on' && ps.kind !== 'pending') rows.push(note(ps.kind, ps.text)); // working: nothing to say
+    const warn = linkWarningRow(ctx.rerender);
+    if (warn) rows.push(warn);
   } else if (need === 'allow') {
     let busy = false;
     rows.push(h('div.set-row.col', h('span.set-label', 'Allow notifications'), h('span.set-desc', 'Reminders then arrive even when the app is closed.'),

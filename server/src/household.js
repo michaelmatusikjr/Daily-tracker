@@ -6,6 +6,7 @@ import { b64urlDecode, b64urlEncode } from './b64.js';
 import { HttpError, json, readObject, rateLimit, randomId, timingSafeEqual } from './util.js';
 import { authSession, requireKeyAuth, strongConfirm, b64Exact } from './account.js';
 import { watchRoute } from './watch.js';
+import { noticesRoute } from './notices.js';
 
 export const HH_LIMITS = {
   maxAccounts: 12,                   // accounts per household
@@ -456,7 +457,7 @@ export async function householdRoute(request, env, now, path, ip) {
   const read = () => rateLimit(env, 'hhr:' + aid, H.rate.read, now);
   const keysRate = () => rateLimit(env, 'hkey:' + aid, H.rate.keys, now);
   const myKey = () => env.DB.prepare('SELECT pub, wrapped_priv FROM account_keys WHERE account_id = ?1').bind(aid).first();
-  // Stage 4b (server 1.11.0): Watch, events, Nudge (server/src/watch.js).
+  if (path === '/api/household/notices') return noticesRoute({ request, env, now, account, ok });
   if (/^\/api\/household\/(watches|watched|watchers|events|nudge|nudge\/mute|assign|device|reminders|thanks)$/.test(path)) return watchRoute({ request, env, now, path, ip, account, ok });
   /** The caller's membership as an owner (403 NOT_IN_HOUSEHOLD otherwise). */
   const asOwner = async () => {

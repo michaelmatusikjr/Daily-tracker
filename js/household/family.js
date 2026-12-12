@@ -9,6 +9,7 @@ import { askNorm, askPlanted, buildAsks, buildDid, isAskKey } from './asks.js';
 
 // Writers' rules are applied here on receipt (the server only knows spaces); every row's author is `writer`.
 // Record keys: famKey (the one place the formats are built).
+// ---------- record paths ----------
 const FAM_ITEM_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/item\/([A-Za-z0-9_-]{1,40})$/;
 const FAM_DONE_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})$/;
 const ITEM_RE = /^item\/([A-Za-z0-9_-]{1,40})$/;

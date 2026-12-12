@@ -1,5 +1,6 @@
 // Date keys are "YYYY-MM-DD" from LOCAL components (never toISOString); parsed keys sit at local noon (DST-safe).
 
+// ---------- date keys ----------
 export const pad = (n) => String(n).padStart(2, '0');
 
 export function toKey(d) {

@@ -816,3 +816,24 @@ test('QA M2: the stale check survives an empty list and a delete', async () => {
   assert.equal((await putR(f.O, [{ item: 'itemS', rev: Number.MAX_SAFE_INTEGER, reminders: [] }], TZ)).status, 200, 'a delete');
   assert.deepEqual((await putR(f.O, [{ item: 'itemS', rev: 9, reminders: [mk()] }], TZ)).body.stale, ['itemS'], 'a deleted item stays deleted');
 });
+
+test('GET /api/household/notices: owners see how many recent notice devices each person has; members get 403', async () => {
+  const f = await family();
+  const M3 = await account();
+  await join(f.O, M3);
+  const r = await call('GET', '/api/household/notices', { token: f.O.token });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const n = Object.fromEntries(r.body.people.map((p) => [p.accountId, p.devices]));
+  assert.equal(n[f.M.id], 1, 'an account device counts');
+  assert.equal(n[M3.id], 0, 'no device: 0');
+  const d = await linkedDevice(M3);
+  assert.equal(d.status, 200);
+  const r2 = await call('GET', '/api/household/notices', { token: f.O.token });
+  assert.equal(r2.body.people.find((p) => p.accountId === M3.id).devices, 1, 'a linked register-key phone counts');
+  await db.prepare('UPDATE devices SET last_seen = 1 WHERE id = ?1').bind(d.deviceId).run();
+  const r3 = await call('GET', '/api/household/notices', { token: f.O.token });
+  assert.equal(r3.body.people.find((p) => p.accountId === M3.id).devices, 0, 'a device not seen for 30 days doesn\'t count');
+  const rm = await call('GET', '/api/household/notices', { token: f.M.token });
+  assert.equal(rm.status, 403);
+  assert.equal(rm.body.code, 'NOT_OWNER');
+});
