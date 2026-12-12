@@ -187,6 +187,8 @@ p { margin: 0; }
   box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 38%, transparent), var(--shadow-md);
   transition: transform .18s var(--ease), box-shadow .2s;
 }
+/* --pin-y: js/pinBars.js moves them back to the bottom edge when iOS leaves them mid-screen. */
+.nav, .fab { translate: 0 var(--pin-y, 0px); }
 .fab:hover { transform: translateY(-2px); }
 .fab:active { transform: scale(.93); }
 
