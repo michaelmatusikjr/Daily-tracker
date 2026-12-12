@@ -6,6 +6,14 @@ import { resolveSpace, accessSql } from './household.js';
 const bad = (m) => new HttpError(400, m);
 const CHANGED = () => new HttpError(409, 'The space changed meanwhile – try again', { code: 'CHANGED' });
 
+/** GET /api/sync/e2e-sample: up to 20 of the own account's old shared rows, for a device to check its keys. */
+export async function sampleRoute(request, env, now, L) {
+  const { account } = await authSession(request, env, now);
+  await rateLimit(env, `pull:${account.id}`, L.rate.pull, now);
+  const r = await env.DB.prepare('SELECT rid, blob FROM records_e2e WHERE account_id = ?1 AND epoch = 0 AND private = 0 LIMIT 20').bind(account.id).all();
+  return json({ records: r.results, now });
+}
+
 /** POST /api/sync/convert (docs/sync/plain-switch.md › The API): every old row named once, seq unchanged. */
 export async function convertRoute(request, env, now, url, L) {
   const { tokenHash, account } = await authSession(request, env, now);

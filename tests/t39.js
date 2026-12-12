@@ -476,11 +476,14 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
     const keys = await C.loadKeys();
     const st = JSON.parse(localStorage.getItem('dailyTracker:sync'));
     const k = 'pm/task/fromfuture';
-    const rid = await C.ridOf(keys.macKey, k);
+    // A switched account (2.9.0, docs/sync/plain-switch.md) takes readable rows.
+    const plain = (await (await fetch(st.serverUrl + '/api/sync/pull?since=0&limit=1&plain=1', { headers: { Authorization: 'Bearer ' + st.token } })).json()).plain === true;
+    const ek = plain ? { encKey: C.PLAIN, macKey: C.PLAIN } : keys;
+    const rid = await C.ridOf(ek.macKey, k);
     const t = Date.now() + 5;
     const dev = 'ZZZZZZZZZZZZZZZZZZZZZZ';
-    const blob = await C.encryptRecord(keys.encKey, rid, { k, v: { id: 'fromfuture', title: 'Future', date: today, newField: 1 }, t, dev, sv: 99 });
-    const r = await fetch(st.serverUrl + '/api/sync/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.token }, body: JSON.stringify({ records: [{ rid, t, dev, blob }] }) });
+    const blob = await C.encryptRecord(ek.encKey, rid, { k, v: { id: 'fromfuture', title: 'Future', date: today, newField: 1 }, t, dev, sv: 99 });
+    const r = await fetch(st.serverUrl + '/api/sync/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.token }, body: JSON.stringify({ ...(plain ? { plain: true } : {}), records: [{ rid, t, dev, blob }] }) });
     return r.status;
   }, [TODAY]);
   assert(pushed === 200, 'Y0 (a newer app version pushed a record)');

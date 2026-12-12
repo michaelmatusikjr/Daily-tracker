@@ -26,6 +26,7 @@ const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'lig
 async function openApp(browser, { profiles = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1 });
   await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
+  await ctx.route('**/api/sync/convert*', (r) => r.abort()); // encrypted rows and epochs: hold back the 2.9.0 switch (t120)
   await ctx.addInitScript(([profs, api, rkey]) => {
     if (localStorage.getItem('dailyTracker:pushConfig')) return;
     if (profs) {

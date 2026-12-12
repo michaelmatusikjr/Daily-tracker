@@ -3,7 +3,7 @@
 import { HttpError, json, readObject, rateLimit } from './util.js';
 import { authSession } from './account.js';
 import { resolveSpace, accessSql, epochSql, checkWriteEpoch, whyWriteFailed } from './household.js';
-import { convertRoute } from './plainSwitch.js';
+import { convertRoute, sampleRoute } from './plainSwitch.js';
 
 export const SYNC_LIMITS = {
   pushRecords: 500,
@@ -76,6 +76,7 @@ function chunks(records) {
 export async function syncRoute(request, env, now, path, url) {
   const M = request.method;
   const ok = (data) => json({ ...data, now });
+  if (path === '/api/sync/e2e-sample' && M === 'GET') return sampleRoute(request, env, now, S);
   if (path === '/api/sync/convert' && M === 'POST') return convertRoute(request, env, now, url, { ...S, RID, DEV, isBlob, chunks });
 
   if (path === '/api/sync/pull' && M === 'GET') {

@@ -157,6 +157,11 @@ test('own account: converts, keeps private and writer, moves the old rows, then 
   const w2 = await pushP(a, [rec({ blob: plainBlob({ k: 'x', v: null, t: 1, dev }) })]);
   assert.equal(w2.status, 200, JSON.stringify(w2.body)); assert.equal(w2.body.accepted, 1);
   assert.equal((await pushP(a, [rec({ replaces: rid() })])).status, 400);
+  // The old shared rows can still be checked by the account's own devices (keys kept after a sign-in).
+  const smp = await call('GET', '/api/sync/e2e-sample', { token: a.token });
+  assert.equal(smp.status, 200);
+  assert.deepEqual(smp.body.records.map((x) => x.rid).sort(), [r1.rid, r2.rid].sort());
+  assert.equal((await call('GET', '/api/sync/e2e-sample', {})).status, 401);
   // Twice: refused.
   const again = await call('POST', '/api/sync/convert', { token: a.token, body: { seq: 0, records: [], skip: [] } });
   assert.equal(again.status, 409); assert.equal(again.body.code, 'PLAIN');

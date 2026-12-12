@@ -29,6 +29,8 @@ encrypted rows to readable rows. It is removable with the switch code in the cle
   - each `from` row exists with the same `t`/`dev`/`private`; `private` only on the own account;
   - the space isn't switched yet (409 `PLAIN`).
   Rate limit 20/hour per account; body up to 24 MB.
+- `GET /api/sync/e2e-sample` (auth) → `{ records: [{ rid, blob }] }`: up to 20 of the own account's old epoch-0 shared
+  rows from `records_e2e`, so a device that kept its keys can still check them after a sign-in (`recordsOpenWith`).
 - `GET /api/health` has `plainApi: 1`.
 
 ## Who switches what (app)

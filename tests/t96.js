@@ -229,14 +229,16 @@ const fakePub = () => Buffer.concat([Buffer.from([4]), require('crypto').randomB
   {
     const SV = await O.p.evaluate(async () => (await import('./js/store.js')).SCHEMA_VERSION);
     // O writes pm/set/theme into M's account directly (as a buggy or old owner app might).
+    // Since 2.9.0 M's account may be switched to readable rows (docs/sync/plain-switch.md): write the way the server expects.
+    const plain = !!(await db.prepare('SELECT plain_at FROM accounts WHERE id = ?1').bind(mid).first())?.plain_at;
     const r = await H(O.p, `
-      const kr = await C.loadKeyring(a.mid); const e = Math.max(...Object.keys(kr.epochs).map(Number)); const ek = kr.epochs[e];
+      const kr = await C.loadKeyring(a.mid); const e = Math.max(...Object.keys(kr.epochs).map(Number)); const ek = a.plain ? { encKey: C.PLAIN, macKey: C.PLAIN } : kr.epochs[e];
       const t = Date.now() + 5000, dev = 'ownerdevownerdevowner1';
       const rid = await C.ridOf(ek.macKey, 'pm/set/theme');
       const blob = await C.encryptRecord(ek.encKey, rid, { k: 'pm/set/theme', v: 'dark', t, dev, sv: a.SV });
       const st = S.syncState();
-      const res = await fetch(a.API + '/api/sync/push?space=' + a.mid, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.token }, body: JSON.stringify({ epoch: e, records: [{ rid, t, dev, blob }] }) });
-      return { status: res.status, rid };`, { mid, SV, API });
+      const res = await fetch(a.API + '/api/sync/push?space=' + a.mid, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.token }, body: JSON.stringify(a.plain ? { plain: true, records: [{ rid, t, dev, blob }] } : { epoch: e, records: [{ rid, t, dev, blob }] }) });
+      return { status: res.status, rid };`, { mid, SV, API, plain });
     assert(r.status === 200, 'the server stores the owner\'s settings write (writer = O)');
     await syncAll(M.p);
     const row = await db.prepare('SELECT writer, t FROM records WHERE account_id = ?1 AND rid = ?2').bind(mid, r.rid).first();
