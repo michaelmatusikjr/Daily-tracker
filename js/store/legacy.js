@@ -58,7 +58,7 @@ function mergeMap(base, leg, cur, since, wrap = (v) => v) {
 
 /** Without a baseline (upgraded before 1.3.2) additions and edits come in but deletions are not applied. */
 export function mergeLegacyInto(cur, leg, since, base = null) {
-  const b = base || { tasks: [], habits: [], categories: [], logs: {}, journal: {} };
+  const b = base || { tasks: [], habits: [], categories: [], logs: {} };
   const out = JSON.parse(JSON.stringify(cur));
   out.tasks = mergeList(b.tasks, leg.tasks, out.tasks, since);
   out.habits = mergeList(b.habits, leg.habits, out.habits, since);
@@ -70,7 +70,6 @@ export function mergeLegacyInto(cur, leg, since, base = null) {
     out.logs[hid] = Object.fromEntries(Object.entries(m).map(([d, x]) => [d, x.v]));
     if (out.autoHabit?.[hid]) for (const d of Object.keys(out.autoHabit[hid])) if (out.logs[hid][d] !== (cur.logs[hid] || {})[d]) delete out.autoHabit[hid][d];
   }
-  out.journal = mergeMap(b.journal, leg.journal, out.journal, since);
   return normalize(out);
 }
 

@@ -7,7 +7,7 @@ import { ctx } from '../ctx.js';
 import { todayKey } from '../dates.js';
 import { insightCarousel } from './habitStats.js';
 import { workoutStatsPanel } from './workouts.js';
-import { journalStatsPanel } from './journalStats.js';
+import { sleepStatsPanel } from './sleepStats.js';
 import { habitInsights } from '../statsLogic.js';
 import { PERIODS, periodRange, pulse } from '../pulseLogic.js';
 import { habitIcon } from '../habitIcon.js';
@@ -91,13 +91,13 @@ export function renderStats() {
   body.append(habitsCard(P, r), tasksCard(P, r));
   if (F.model()) body.append(personPitchCard(F.model().me, r, periodName(r)));
   body.append(h('section', { id: 'st-workouts' }, h('div.section-head', h('h2.section-title', 'Workouts')), ...workoutStatsPanel(st)));
-  body.append(h('section', { id: 'st-journal' }, h('div.section-head', h('h2.section-title', 'Journal & sleep')), journalStatsPanel()));
+  body.append(h('section', { id: 'st-sleep' }, h('div.section-head', h('h2.section-title', 'Sleep')), sleepStatsPanel()));
   body.append(h('button.btn.secondary.block', { type: 'button', id: 'st-manage-habits', onclick: () => ctx.go('settings/habits') }, icon('settings', { size: 16 }), 'Add, order or archive habits'));
   if (ctx.ui.statsFocus) { const id = ctx.ui.statsFocus; ctx.ui.statsFocus = null; requestAnimationFrame(() => document.getElementById('st-' + id)?.scrollIntoView({ block: 'start' })); }
   return root;
 }
 
-/** Another person's habits, read only (owners). Workouts, journal and sleep stay off this page. */
+/** Another person's habits, read only (owners). Workouts and sleep stay off this page. */
 function personBody(aid, r, today) {
   const ost = personState(aid);
   if (ost === undefined) return [h('p.muted.small.hh-note', { id: 'hh-person-loading' }, 'Loading…')];
@@ -108,5 +108,5 @@ function personBody(aid, r, today) {
     kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true)),
     kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
     kpi('kpi-pitched', pp.querySelector('.t').textContent, 'Pitched in', null)),
-  habitsCard(P, r, false), pp, h('p.muted.small.hh-note', 'Read only. Their workouts, journal and sleep aren’t shown here.')];
+  habitsCard(P, r, false), pp, h('p.muted.small.hh-note', 'Read only. Their workouts and sleep aren’t shown here.')];
 }

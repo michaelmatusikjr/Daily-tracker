@@ -46,14 +46,14 @@ async function accountStatus() {
   toast('Checking that everything is uploaded…', { force: true });
   const why = await checkRemove().catch(() => 'This device couldn’t check what is uploaded (are you offline?).');
   if (why === null) return { ok: true };
-  return { text: typeof why === 'string' ? why : `${why.text} (photos only on this device)` };
+  return { text: typeof why === 'string' ? why : why.text };
 }
 
 export async function openEraseDevice({ exportData }) {
   const acct = await accountStatus();
   const lossNote = acct?.text ? ` Not everything is in your account: ${acct.text} Erasing now would lose what isn’t uploaded, so export a backup first.` : '';
   const first = await choose('Erase this device?',
-    `This deletes everything the app keeps on this phone or browser: all your tasks, habits, workouts and journal, photos, settings and reminders. Export a backup first if you might want it back.${lossNote}`, [
+    `This deletes everything the app keeps on this phone or browser: all your tasks, habits, workouts, settings and reminders. Export a backup first if you might want it back.${lossNote}`, [
       { value: 'export', label: 'Export a backup first', style: 'primary' },
       { value: 'go', label: 'Continue without a backup', style: 'danger' },
       { value: null, label: 'Cancel', style: 'ghost' },
@@ -71,7 +71,7 @@ export async function openEraseDevice({ exportData }) {
     : acct ? ' What isn’t uploaded to your account is gone for good.'
       : ' Data on this device that isn’t in an account is gone for good.';
   if (!(await confirmDialog('Are you absolutely sure?',
-    `All your data, photos, settings and reminders on this device are erased and the app starts like a fresh install. This can’t be undone.${keep}${acct ? ' You are signed out first.' : ''}`,
+    `All your data, settings and reminders on this device are erased and the app starts like a fresh install. This can’t be undone.${keep}${acct ? ' You are signed out first.' : ''}`,
     { ok: 'Erase this device', danger: true }))) return;
   toast('Erasing…', { force: true });
   await eraseThisDevice();

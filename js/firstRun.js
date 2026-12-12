@@ -15,7 +15,7 @@ const DEFAULT_WEEK_START = 0; // Sunday: applied when the week-start step is ski
 /** Is this a profile that has never been set up (no tour done, nothing entered)? */
 export function needsFirstSetup() {
   const st = getState();
-  return !st.settings.onboarded && !st.tasks.length && !st.habits.length && !st.workouts.length && !Object.keys(st.journal).length;
+  return !st.settings.onboarded && !st.tasks.length && !st.habits.length && !st.workouts.length;
 }
 function automationSkips() {
   try { return !!navigator.webdriver && !localStorage.getItem(KEY); } catch { return false; }

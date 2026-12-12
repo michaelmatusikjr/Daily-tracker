@@ -10,7 +10,6 @@ import { todayKey, monthStart, isValidKey } from './dates.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
 import { renderStats } from './views/stats.js';
-import { renderJournal } from './views/journal.js';
 import { renderSettings } from './views/settings.js';
 import { openQuickAdd, openHabitForm } from './forms.js';
 import { maybeNudge } from './nudge.js';
@@ -27,14 +26,13 @@ import { initPush, scheduleSync, onPushChange } from './push.js';
 import { renderWorkouts, renderExercise } from './views/workouts.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { openStartOrLog, activeBanner, getActive, openWorkoutScreen } from './activeWorkout.js';
-import { openJournalForm } from './journalForm.js';
 import { openProfileEditor } from './profiles.js';
 import { initApprovals } from './deviceLink.js';
-import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, storedDataProfileIds, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
+import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
 import { renderCompleted } from './views/completed.js';
-import { collectGarbage } from './attachments.js';
+import { dropPhotoStore } from './dropPhotos.js';
 import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
@@ -54,10 +52,9 @@ const TABS = [
   { id: 'today', label: 'Today', icon: 'today' },
   { id: 'workouts', label: 'Workouts', icon: 'dumbbell' },
   { id: 'stats', label: 'Stats', icon: 'stats' },
-  { id: 'journal', label: 'Journal', icon: 'book' },
   { id: 'settings', label: 'Settings', icon: 'settings', desktopOnly: true },
 ];
-const TITLES = { completed: 'Completed', today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', journal: 'Journal', settings: 'Settings' };
+const TITLES = { completed: 'Completed', today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', settings: 'Settings' };
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -137,12 +134,12 @@ function openDeepLink(hash = location.hash) {
     syncTheme();
     toast(`Switched to ${profile.name}`, { force: true });
   }
+  // Daily reminder links keep the 'journal' kind; only the sleep one ('sr') is still sent.
   if (kind === 'journal') {
-    if (id === 'sr') ctx.ui.statsFocus = 'journal';
-    try { history.replaceState(null, '', id === 'sr' ? '#stats' : '#journal'); } catch { }
+    if (id === 'sr') ctx.ui.statsFocus = 'sleep';
+    try { history.replaceState(null, '', id === 'sr' ? '#stats' : '#today'); } catch { }
     render();
     if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
-    else if (id === 'jr') setTimeout(() => openJournalForm(todayKey()), 300);
     return;
   }
   ctx.ui.date = date;
@@ -223,7 +220,6 @@ function render() {
   switch (name) {
     case 'habit': view = renderHabitDetail(arg); break;
     case 'stats': view = renderStats(); break;
-    case 'journal': view = renderJournal(); break;
     case 'completed': view = renderCompleted(); break;
     case 'settings': view = renderSettings(arg); break;
     case 'workouts': view = renderWorkouts(); break;
@@ -259,7 +255,7 @@ function render() {
   document.title = `${TITLES[name]} · Daily Tracker`;
   fab.hidden = name === 'settings' || name === 'stats';
   if (name !== 'today') { ctx.ui.calOpen = false; resetCalendar(); }
-  fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : name === 'journal' ? 'New journal entry' : 'Quick add');
+  fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : 'Quick add');
   if (changedRoute) {
     window.scrollTo(0, 0);
     if (lastRoute !== null) main.focus({ preventScroll: true });
@@ -345,7 +341,6 @@ const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick
   if (name === 'habit') openHabitForm(null);
   else if (name === 'workouts') openStartOrLog();
   else if (name === 'exercise') openWorkoutForm(null, { exerciseId: parseRoute().arg });
-  else if (name === 'journal') openJournalForm(todayKey());
   else openQuickAdd();
 } }, icon('plus', { size: 28 }));
 
@@ -376,7 +371,7 @@ function init() {
     if (sNow !== lastSettingsSig) { applyTheme(st.settings); lastSettingsSig = sNow; }
     if (info.profileSwitched) {
       closeAllSheets();
-      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsPeriod: 'week', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, journalQuery: '', workoutFilter: 'all', workoutDays: 30 });
+      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsPeriod: 'week', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
     render();
@@ -556,17 +551,7 @@ function init() {
   initHhRemind();
   initThanks();
   if (accountsAvailable()) initApprovals();
-  // Photos no task refers to any more (in any profile): clean up a moment after start.
-  setTimeout(() => {
-    const ids = new Set();
-    const states = getProfiles().map((p) => readProfileState(p.id));
-    if (states.some((x) => !x)) return; // a profile can't be read: don't guess what it refers to
-    for (const st of states) for (const t of st.tasks || []) for (const a of t.attachments || []) ids.add(a.id);
-    // Profiles whose data is stored but missing from the index (damaged index): keep their photos.
-    const listed = new Set(getProfiles().map((x) => x.id));
-    const orphanDataIds = new Set(storedDataProfileIds().filter((x) => !listed.has(x)));
-    collectGarbage(ids, Date.now(), orphanDataIds).catch(() => { /* storage unavailable: nothing to clean */ });
-  }, 3000);
+  setTimeout(dropPhotoStore, 3000);
 }
 
 init();

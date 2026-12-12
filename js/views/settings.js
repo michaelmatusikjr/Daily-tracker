@@ -1,7 +1,7 @@
 import { appHeader } from '../header.js';
 import { h, segmented, toast, confirmDialog, iconBtn, choose, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
-import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, mutateProfileData, finalTarget } from '../store.js';
+import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, finalTarget } from '../store.js';
 import { ctx } from '../ctx.js';
 import { ACCENTS, setCustomAccentVars } from '../theme.js';
 import { todayKey } from '../dates.js';
@@ -34,7 +34,6 @@ import { openEraseDevice } from '../eraseDevice.js';
 import { gateTimesNote } from '../gateTimes.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
 import { hasAccount, isSynced, forgetKept, syncState, syncTrouble, accountsAvailable } from '../sync.js';
-import { profileUsage, fmtBytes, storageMessage, exportSize, exportFiles, importFiles, deleteFiles, deleteProfileFiles, reIdPhotos } from '../attachments.js';
 
 /** The free colour picker next to the ready-made swatches: previews live, saves only on Done (#81), Cancel restores. */
 function customAccent(set) {
@@ -91,7 +90,7 @@ const CATS = [
   { id: 'habits', title: 'Habits', sub: 'Add, order, archive', ic: 'habits' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
   { id: 'workouts', title: 'Workouts', sub: 'Units, linked habit', ic: 'dumbbell' },
-  { id: 'journal', title: 'Journal & sleep', sub: 'Sleep tracking, reminders', ic: 'book' },
+  { id: 'sleep', title: 'Sleep', sub: 'Sleep tracking, reminder', ic: 'moon' },
 ];
 // Account & sync (with profiles, #87) opens from the avatar card at the top of the home, so it isn't listed again (v1.24.0).
 const CAT_ACCOUNT = { id: 'account', title: 'Account & sync', sub: 'Name, sign in, invites', ic: 'user' };
@@ -129,9 +128,9 @@ export function renderSettings(arg = null) {
   }
   const nodes = sub === 'all' ? [
     ...secAccount(true), ...secGeneral(), ...secWorkouts(), ...secReminders(), ...secToday(), ...secData(), ...secAdvanced(),
-  ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(true), importFile })]
+  ] : sub === 'ownserver' ? [ownServerPage({ exportData: () => exportData(), importFile })]
     : sub === 'account/signin' ? [accountSignInPage()] : sub === 'account/devices' ? [accountDevicesPage()]
-    : { general: secGeneral, today: secToday, reminders: secReminders, workouts: secWorkouts, journal: secJournal, habits: () => [habitsManagePanel()], account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
+    : { general: secGeneral, today: secToday, reminders: secReminders, workouts: secWorkouts, sleep: secSleep, habits: () => [habitsManagePanel()], account: () => secAccount(false), data: secData, advanced: secAdvanced }[sub]();
   root.append(...nodes.filter(Boolean));
   return root;
 }
@@ -139,7 +138,7 @@ export function renderSettings(arg = null) {
 // Another person's account is open (owners, 2.4.0): their own Settings home and pages, as they see them, view-only
 // (only tasks, habits and logs can be edited in another person's account; device-only parts such as the notifications
 // switch belong to this device, so Reminders shows just their My Reminders list).
-const EXT_CATS = ['general', 'today', 'reminders', 'workouts', 'journal'];
+const EXT_CATS = ['general', 'today', 'reminders', 'workouts', 'sleep'];
 function externalSettings(sub, name) {
   const note = h('section.card.set-card.ext-note', { role: 'status' }, h('p.set-label', `${name}’s settings`), h('p.set-desc', `This is what ${name} sees. Only ${name} can change these settings.`));
   if (!sub) {
@@ -148,7 +147,7 @@ function externalSettings(sub, name) {
     return [h('div.set-home', { id: 'ext-settings' }, note, h('div.card.set-cat-list', CATS.filter((c) => EXT_CATS.includes(c.id) && (!c.when || c.when(getState()))).map(cat)))];
   }
   const nodes = sub === 'reminders' ? [h('section.set-group', { id: 'set-my-reminders' }, h('h2.set-title', 'My Reminders'), h('div.card.set-card', myRemindersRows()))]
-    : { general: secGeneral, today: secToday, workouts: secWorkouts, journal: secJournal }[sub]();
+    : { general: secGeneral, today: secToday, workouts: secWorkouts, sleep: secSleep }[sub]();
   return [note, h('div.ext-readonly', { id: 'ext-settings', inert: '' }, ...nodes.filter(Boolean))];
 }
 
@@ -363,7 +362,7 @@ function secWorkouts() {
       h('p.field-hint', 'Only check-off habits can be linked. A habit can be on one line only.')))];
 }
 
-function secJournal() {
+function secSleep() {
   const set = getState().settings;
   const sl = set.sleep;
   const patch = (p) => setSetting('sleep', { ...sl, ...p });
@@ -386,13 +385,12 @@ function secJournal() {
   };
   return [
     group('Sleep',
-      infoRow('Track my sleep', infoBtn('Sleep tracking', ['Turns on a short morning check-in: “How did you sleep?” with a 1 to 5 rating, and optionally when you fell asleep, when you woke up and how often you woke in the night.', 'Every part is optional. Journal › Stats shows how your sleep has been.']),
+      infoRow('Track my sleep', infoBtn('Sleep tracking', ['Turns on a short morning check-in: “How did you sleep?” with a 1 to 5 rating, and optionally when you fell asleep, when you woke up and how often you woke in the night.', 'Every part is optional. Stats › Sleep shows how your sleep has been.']),
         'Off by default. Asks “How did you sleep?” the first time you open the app each morning.', toggle(sl.on, 'Track my sleep', (on) => patch({ on }))),
       sl.on ? row('Ask after', 'The check-in shows on the first open after this time. “Later” asks again next time you open the app; “Skip today” skips the day.', timeInput('set-sleep-ask', 'Ask after', sl.askTime, (t) => patch({ askTime: t }))) : null),
-    group('Daily reminders',
-      ...(sl.on ? remind('sleepReminder', 'Remind me to record my sleep', 'A notification each morning if you haven’t recorded last night yet.') : []),
-      ...remind('journalReminder', 'Remind me to journal', 'A notification each day if you haven’t written an entry yet.'),
-      h('p.set-desc.pad', 'Like other reminders, these need notifications turned on (Settings › Reminders).')),
+    sl.on ? group('Daily reminder',
+      ...remind('sleepReminder', 'Remind me to record my sleep', 'A notification each morning if you haven’t recorded last night yet.'),
+      h('p.set-desc.pad', 'Like other reminders, this needs notifications turned on (Settings › Reminders).')) : null,
   ];
 }
 
@@ -464,10 +462,8 @@ function secData() {
     storageSection(group),
     group('Your data',
       h('p.set-desc.pad', hasAccount() ? 'Everything is stored on this device; synced data is also in your account. Export saves it in one file.' : 'Everything is stored only on this device. Export saves it in one file.'),
-      photoUsageRow(),
-      includePhotosRow(),
       h('div.set-actions',
-        h('button.btn.secondary', { type: 'button', onclick: () => exportData(includePhotos) }, icon('download', { size: 18 }), 'Export JSON'),
+        h('button.btn.secondary', { type: 'button', onclick: () => exportData() }, icon('download', { size: 18 }), 'Export JSON'),
         h('button.btn.secondary', { type: 'button', onclick: () => fileInput.click() }, icon('upload', { size: 18 }), 'Import JSON'),
         fileInput),
       h('div.set-actions',
@@ -494,8 +490,8 @@ function secAdvanced() {
       h('button.btn.secondary.small', { type: 'button', id: 'own-server-open', onclick: () => ctx.go('settings/ownserver') }, 'Open'))),
     group('Opening check', gateTimesNote()),
     group('Erase this device',
-      h('div.set-row.col', h('span.set-desc', 'Deletes all data, photos, settings and reminders on this device and starts like a fresh install. If you are signed in, what is uploaded to your account stays on the server.'),
-        h('div.set-actions', h('button.btn.danger-ghost.wrap', { type: 'button', id: 'erase-device', onclick: () => openEraseDevice({ exportData: () => exportData(true) }) }, icon('trash', { size: 18 }), 'Erase this device')))),
+      h('div.set-row.col', h('span.set-desc', 'Deletes all data, settings and reminders on this device and starts like a fresh install. If you are signed in, what is uploaded to your account stays on the server.'),
+        h('div.set-actions', h('button.btn.danger-ghost.wrap', { type: 'button', id: 'erase-device', onclick: () => openEraseDevice({ exportData: () => exportData() }) }, icon('trash', { size: 18 }), 'Erase this device')))),
   ];
 }
 
@@ -573,30 +569,9 @@ function group(title, ...rows) {
   return h('section.set-group', h('h2.set-title', title), h('div.card.set-card', rows));
 }
 
-// ---- Photos in Settings › Your data ----
-let includePhotos = true; // per session; default on
-const allAttachmentIds = (payload) => payload.profiles.flatMap((p) => (p.data?.tasks || []).flatMap((t) => (t.attachments || []).map((a) => a.id)));
-function photoUsageRow() {
-  const el = h('p.set-desc.photo-usage', { 'aria-live': 'polite' });
-  profileUsage(getActiveProfile().id).then((u) => {
-    el.textContent = u.count ? `Photos (${getActiveProfile().name}): ${u.count} · ${fmtBytes(u.bytes)}` : `Photos (${getActiveProfile().name}): none`;
-  }).catch((e) => { el.textContent = storageMessage(e); });
-  return el;
-}
-function includePhotosRow() {
-  const size = h('span.muted.small');
-  const box = h('input', { type: 'checkbox', checked: includePhotos, onchange: () => { includePhotos = box.checked; } });
-  exportSize(allAttachmentIds(exportPayload())).then((b) => { size.textContent = b ? ` (adds about ${fmtBytes(b)})` : ' (no photos yet)'; }).catch(() => {});
-  return h('label.set-check', box, ' Include photos in the backup', size);
-}
-
-export async function exportData(withPhotos = true) {
+export async function exportData() {
   try {
     const payload = exportPayload();
-    if (withPhotos) {
-      const ids = allAttachmentIds(payload);
-      if (ids.length) { toast('Preparing backup with photos…', { force: true }); payload.attachments = await exportFiles(ids); }
-    }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = h('a', { href: url, download: `daily-tracker-backup-${todayKey()}.json` });
@@ -627,27 +602,6 @@ async function importFile(input) {
   try {
     const raw = JSON.parse(await file.text());
     const parsed = validateImport(raw);
-    // Photos (optional): stored in IndexedDB once the data import succeeded. Old backups have none.
-    const idMap = new Map(); // backup profile id → id on this device (synced ids get a new one)
-    const restorePhotos = async (profileIdFor) => {
-      if (!Array.isArray(raw?.attachments) || !raw.attachments.length) return;
-      try {
-        const { stored, renamed, error } = await importFiles(raw.attachments, (pid) => profileIdFor(idMap.get(pid) || pid));
-        // Files that had to get a new id (the old one belonged to another profile): update the tasks.
-        const byProfile = new Map();
-        for (const [oldId, r] of renamed) (byProfile.get(r.profileId) || byProfile.set(r.profileId, new Map()).get(r.profileId)).set(oldId, r.id);
-        let unsaved = false;
-        for (const [pid, map] of byProfile) {
-          const ok = mutateProfileData(pid, (s) => { for (const t of s.tasks) for (const a of t.attachments || []) if (map.has(a.id)) a.id = map.get(a.id); });
-          if (!ok) { unsaved = true; await deleteFiles([...map.values()]).catch(() => {}); } // drop the copies nothing points at
-        }
-        if (unsaved) throw new Error('some photos couldn’t be linked to their tasks (storage full?)');
-        if (error) throw error; // after the references are fixed, so nothing keeps pointing at another profile's photo
-        const n = stored.size;
-        if (n) toast(`Backup imported with ${n} photo${n === 1 ? '' : 's'}`, { force: true });
-      }
-      catch (e) { toast(`Backup imported, but photos couldn’t be restored: ${e.message}`, { force: true, duration: 7000 }); }
-    };
     if (parsed.kind === 'multi' && parsed.profiles.length > 1) { toast('This backup holds more than one profile and can’t be imported.', { force: true, duration: 6000 }); return; }
     const counts = (d) => `${d.tasks.length} tasks, ${d.habits.length} habits and ${d.workouts.length} workouts`;
     // #151 one profile per account: an import never creates a profile. It is added to the current profile (combined like
@@ -682,10 +636,7 @@ async function importFile(input) {
       next.settings.notifications = !!cur.settings.notifications;
     }
     next.settings.onboarded = true;
-    // Photos: fresh ids for the tasks this import adds (never sharing files with another profile).
-    const have = new Set(choice === 'add' ? cur.tasks.map((t) => t.id) : []);
-    if (Array.isArray(raw?.attachments)) raw.attachments = reIdPhotos({ tasks: next.tasks.filter((t) => !have.has(t.id)) }, raw.attachments);
-    const snapshot = choice === 'replace' ? JSON.parse(JSON.stringify(cur)) : null; // for Undo (the photos of a replaced task aren't brought back)
+    const snapshot = choice === 'replace' ? JSON.parse(JSON.stringify(cur)) : null; // for Undo
     if (!replaceState(next)) { toast('Go back to your own day to import a backup.', { force: true }); return; }
     forgetKept([T]).catch(() => {});
     if (snapshot) {
@@ -694,7 +645,6 @@ async function importFile(input) {
         toast('Your earlier data is back', { force: true });
       } });
     } else toast('Backup added');
-    await restorePhotos(() => getActiveProfile().id);
   } catch (e) {
     toast(e instanceof SyntaxError ? 'That file is not valid JSON' : (e.message || 'Import failed'), { duration: 6000 });
   }
@@ -703,7 +653,7 @@ async function importFile(input) {
 async function resetAll() {
   if (externalOpen()) { toast('Go back to your own day to reset your data.', { force: true }); return; } // another person's profile is open
   const where = isSynced(getActiveProfile().id) ? 'on this device and in your account (every signed-in device)' : 'on this device';
-  if (!(await confirmDialog('Reset your data?', `This deletes your tasks, habits, workouts and journal ${where}.`, { ok: 'Yes, continue', danger: true }))) return;
+  if (!(await confirmDialog('Reset your data?', `This deletes your tasks, habits, workouts and sleep log ${where}.`, { ok: 'Yes, continue', danger: true }))) return;
   if (!(await confirmDialog('Are you absolutely sure?', 'This cannot be undone. Consider exporting a backup first.', { ok: 'Delete everything', danger: true }))) return;
   const fresh = defaultState();
   fresh.settings = { ...getState().settings, onboarded: true, notifications: false, workoutHabit: [] };
@@ -712,7 +662,6 @@ async function resetAll() {
   // against its preserved shadow (that would tombstone everything in the account).
   if (!isSynced(pid)) await forgetKept([pid]).catch(() => {});
   if (!replaceState(fresh)) { toast('Go back to your own day to reset your data.', { force: true }); return; } // another person's profile is open
-  deleteProfileFiles(pid); // its photos go too
   ctx.setDate(todayKey());
   toast('Your data was reset');
   afterDataRemoved(); // turns closed-app reminders off when nothing needs them any more

@@ -17,10 +17,10 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLo
 function filters() {
   const pid = getActiveProfile()?.id || '';
   ctx.ui.completed = ctx.ui.completed || {};
-  if (!ctx.ui.completed[pid]) ctx.ui.completed[pid] = { q: '', cats: [], range: 'all', from: '', to: '', type: 'all', photos: false, shown: PAGE };
+  if (!ctx.ui.completed[pid]) ctx.ui.completed[pid] = { q: '', cats: [], range: 'all', from: '', to: '', type: 'all', shown: PAGE };
   return ctx.ui.completed[pid];
 }
-const activeCount = (f) => (f.cats.length ? 1 : 0) + (f.range !== 'all' ? 1 : 0) + (f.type !== 'all' ? 1 : 0) + (f.photos ? 1 : 0);
+const activeCount = (f) => (f.cats.length ? 1 : 0) + (f.range !== 'all' ? 1 : 0) + (f.type !== 'all' ? 1 : 0);
 
 /** One entry per completed occurrence: { t, k (occurrence date), day (completion date), at }. */
 export function completedEntries(state) {
@@ -63,7 +63,6 @@ export function filterEntries(entries, f, state, today = todayKey()) {
     if (cats.size && !cats.has(t.category && known.has(t.category) ? t.category : '__none')) return false;
     if (f.type === 'one' && isRecurring(t)) return false;
     if (f.type === 'repeat' && !isRecurring(t)) return false;
-    if (f.photos && !t.attachments?.length) return false;
     if (q && !fold(`${t.title}\n${t.notes || ''}`).includes(q)) return false;
     return true;
   });
@@ -111,8 +110,7 @@ export function renderCompleted() {
         h('div.grid-2', h('div.field', h('label.field-label', 'From'), from), h('div.field', h('label.field-label', 'To'), to))));
     }),
     chip(f.type === 'one' ? 'One-off' : f.type === 'repeat' ? 'Repeating' : 'Type', f.type !== 'all', () => filterSheet('Type',
-      segmented([{ value: 'all', label: 'All' }, { value: 'one', label: 'One-off' }, { value: 'repeat', label: 'Repeating' }], f.type, (v) => { f.type = v; rerender(); }, { label: 'Task type' }))),
-    chip('📎 Has photos', f.photos, () => { f.photos = !f.photos; rerender(); }));
+      segmented([{ value: 'all', label: 'All' }, { value: 'one', label: 'One-off' }, { value: 'repeat', label: 'Repeating' }], f.type, (v) => { f.type = v; rerender(); }, { label: 'Task type' }))));
   const n = activeCount(f);
   root.append(appHeader({
     cls: 'detail', back: { label: 'Back', onclick: () => (history.length > 1 ? history.back() : ctx.go('today')) },
@@ -120,7 +118,7 @@ export function renderCompleted() {
   }));
   root.append(h('div.completed-tools', chips,
     n ? h('div.completed-active', h('span.muted.small', `${n} filter${n === 1 ? '' : 's'} on`),
-      h('button.link-btn', { type: 'button', onclick: () => { Object.assign(f, { cats: [], range: 'all', from: '', to: '', type: 'all', photos: false, q: f.q }); rerender(); } }, 'Clear filters')) : null),
+      h('button.link-btn', { type: 'button', onclick: () => { Object.assign(f, { cats: [], range: 'all', from: '', to: '', type: 'all', q: f.q }); rerender(); } }, 'Clear filters')) : null),
     countEl, results,
     all.length ? h('div.completed-clear', h('button.link-btn', { type: 'button', onclick: () => openClearSheet() }, icon('trash', { size: 14 }), ' Clear old completed tasks…')) : null);
 
@@ -144,7 +142,6 @@ export function renderCompleted() {
         if (isRecurring(t)) meta.push(h('span.meta', icon('repeat', { size: 13 }), k !== g.day ? fmtDateShort(k) : 'Repeats'));
         else if (t.date !== g.day) meta.push(h('span.meta', icon('calendar', { size: 13 }), `Due ${fmtDateShort(t.date)}`));
         if (c) meta.push(h('span.cat', { style: { '--c': c.color } }, c.name));
-        if (t.attachments?.length) meta.push(h('span.meta.clip', '📎', String(t.attachments.length)));
         return h('li', { dataset: { key: `${t.id}|${k}` } }, h('button.completed-row', { type: 'button', onclick: () => openTaskView(t.id, k), 'aria-label': `${t.title}, completed. Open` },
           h('span.completed-check', { 'aria-hidden': 'true' }, icon('check', { size: 14 })),
           h('span.completed-text', h('span.completed-title', t.title), meta.length ? h('span.task-meta', meta) : null)));

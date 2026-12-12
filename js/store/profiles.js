@@ -96,7 +96,7 @@ export function clearPlaceholder(id) {
 export const profileHasContent = (id) => { const st = readProfileState(id); return !!st && hasContent(st); };
 const hasContent = (st) => !!st && (
   (st.tasks || []).length || (st.habits || []).length || (st.exercises || []).length || (st.workouts || []).length
-  || Object.keys(st.logs || {}).length || Object.keys(st.journal || {}).length || Object.keys(st.sleep || {}).length);
+  || Object.keys(st.logs || {}).length || Object.keys(st.sleep || {}).length);
 
 export function isFreshInstall() {
   if (index.profiles.length !== 1 || loadFailure) return false;

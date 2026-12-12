@@ -13,7 +13,6 @@ export const ctx = {
     detailMonth: null,
     habitsReorder: false,
     showArchived: false,
-    journalQuery: '',
     workoutFilter: 'all',
     workoutDays: 30,
     exChart: 'primary',

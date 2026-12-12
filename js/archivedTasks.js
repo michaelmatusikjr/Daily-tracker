@@ -5,7 +5,7 @@ import { getState, subscribe, getExternal } from './store.js';
 import { isRecurring, recurrenceLabel } from './logic.js';
 import { fmtDateShort, fmtDateLong, fmtTime, weekdayLabels } from './dates.js';
 import { deleteArchivedTask } from './actions.js';
-import { photoSection, linkify } from './taskView.js';
+import { linkify } from './taskView.js';
 
 /** The archived tasks, newest archive day first. */
 export const archivedTasks = () => getState().tasks.filter((t) => t.archived).sort((a, b) => (b.archivedOn || '').localeCompare(a.archivedOn || '') || a.title.localeCompare(b.title));
@@ -31,7 +31,6 @@ export function openArchivedTask(id) {
         t.time ? line('clock', fmtTime(t.time, fmt)) : t.duration ? line('clock', `About ${t.duration} min`) : null,
         rec ? line('repeat', recurrenceLabel(t, weekdayLabels('short'))) : null),
       t.notes ? h('section.tv-section', { 'aria-label': 'Notes' }, h('h3.tv-head', 'Notes'), h('p.tv-notes', linkify(t.notes))) : null,
-      t.attachments?.length ? photoSection(t) : null,
       h('button.btn.block.danger-ghost.wrap', { type: 'button', id: 'archived-delete', onclick: async () => { if (await deleteArchivedTask(id)) sheet.close(); } }, icon('trash', { size: 18 }), 'Delete'),
     ].filter(Boolean));
     return true;

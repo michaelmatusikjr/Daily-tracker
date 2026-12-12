@@ -1,8 +1,7 @@
 // State mutations used by views and forms (rules: docs/logic-rules.md › Task completion).
-import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, getActiveProfile, normSleepEntry, normBible, normBibleDay, getExternal, JOURNAL_STORE_MAX } from './store.js';
+import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, normSleepEntry, normBible, normBibleDay, getExternal } from './store.js';
 import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn, finishedOn, cursorDay, planLength, pickUpStart, oldRunDates, expandRun } from './bibleLogic.js';
 import { planById } from './biblePlans.js';
-import { deleteFiles, copyFiles } from './attachments.js';
 import { ctx } from './ctx.js';
 import { toast, haptic, choose, confirmDialog } from './ui.js';
 import { takeover } from './takeover.js';
@@ -133,7 +132,7 @@ function completeTaskLate(t, k) {
     if (getState().tasks.some((y) => y.lateOf && y.lateOf.id === t.id && y.lateOf.date === k)) { toast(`“${t.title}” was already finished late for ${fmtDateShort(k)}`); return; }
     const copyId = `late-${t.id}-${k}`; // the same on every device: two devices finishing it late write one record
     const copy = JSON.parse(JSON.stringify(t));
-    for (const f of ['attachments', 'doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt', 'clearedBefore', 'earlyOf', 'lateOf', 'doneOn']) delete copy[f];
+    for (const f of ['doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt', 'clearedBefore', 'earlyOf', 'lateOf', 'doneOn']) delete copy[f];
     Object.assign(copy, { id: copyId, reminder: null, lateOf: { id: t.id, date: k }, date: today, recur: { type: 'none', days: [], interval: 2 }, exceptions: [], doneDates: {}, done: true, completedAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 });
     update((s) => { if (!s.tasks.some((y) => y.id === copyId)) s.tasks.push(copy); });
     undo = () => update((s) => { s.tasks = s.tasks.filter((y) => y.id !== copyId); });
@@ -176,7 +175,7 @@ export function completeTaskEarly(id, k) {
   if (isRecurring(t)) {
     const copyId = `early-${id}-${k}`; // deterministic: two devices completing the same occurrence early write one record
     const copy = JSON.parse(JSON.stringify(t));
-    for (const f of ['attachments', 'doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt']) delete copy[f];
+    for (const f of ['doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt']) delete copy[f];
     Object.assign(copy, { id: copyId, reminder: null, earlyOf: { id, date: k }, date: today, recur: { type: 'none', days: [], interval: 2 }, exceptions: [], doneDates: {}, done: true, completedAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 });
     update((s) => {
       const x = s.tasks.find((y) => y.id === id);
@@ -247,7 +246,6 @@ export function saveTask(data) {
         if (existing.doneOn) { delete existing.doneOn; existing.done = false; delete existing.completedAt; }
       }
       Object.assign(existing, data, { updatedAt: Date.now() });
-      if ('attachments' in data && !data.attachments?.length) delete existing.attachments;
     } else {
       const maxOrder = s.tasks.reduce((m, t) => Math.max(m, t.order || 0), 0);
       id = uid();
@@ -257,22 +255,9 @@ export function saveTask(data) {
         recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [],
         createdAt: Date.now(), ...data, id, order: maxOrder + 1,
       });
-      if (!data.attachments?.length) delete s.tasks[s.tasks.length - 1].attachments;
     }
   });
   return id;
-}
-
-/** Photos of a deleted task go once Undo is no longer possible (unless it came back). */
-function deleteFilesLater(taskId, ids) {
-  if (!ids.length) return;
-  const pid = getActiveProfile()?.id;
-  setTimeout(() => {
-    // Only the own profile's data says whether the task came back, never another person's open profile.
-    if (getExternal() || getActiveProfile()?.id !== pid) return;
-    if (getState().tasks.some((x) => x.id === taskId)) return;
-    deleteFiles(ids).catch(() => { });
-  }, 8000);
 }
 
 export async function deleteTask(id, k) {
@@ -280,8 +265,6 @@ export async function deleteTask(id, k) {
   const t = st.tasks.find((x) => x.id === id);
   if (!t) return false;
   { const g = refused(); if (g) return g.then((r) => !!r); }
-  // Another person's photos live in their account: only they can delete a task that has photos.
-  if (getExternal() && (t.attachments || []).length) { toast('This task has photos, so only its owner can delete it.', { force: true }); return false; }
   if (isRecurring(t)) {
     const choice = await choose('Delete repeating task', `“${t.title}” repeats. What would you like to delete?`, [
       { value: 'one', label: 'This day only', style: 'secondary' },
@@ -304,7 +287,6 @@ export async function deleteTask(id, k) {
   };
   update((s) => { s.tasks = s.tasks.filter((x) => x.id !== id); setException(s, false); });
   ghost.play();
-  deleteFilesLater(id, (t.attachments || []).map((a) => a.id));
   toast(`Deleted “${t.title}”`, {
     action: 'Undo',
     // Re-insert only this task (never a whole old state: remote edits may have arrived meanwhile).
@@ -313,7 +295,6 @@ export async function deleteTask(id, k) {
   return true;
 }
 
-/** Its photos go after the Undo window (deleteFilesLater). */
 export async function deleteArchivedTask(id) {
   const st = getState();
   const t = st.tasks.find((x) => x.id === id && x.archived);
@@ -325,7 +306,6 @@ export async function deleteArchivedTask(id) {
   const snapshot = JSON.parse(JSON.stringify(t));
   const index = st.tasks.indexOf(t);
   update((s) => { s.tasks = s.tasks.filter((x) => x.id !== id); });
-  deleteFilesLater(id, (t.attachments || []).map((a) => a.id));
   toast(`Deleted “${t.title}”`, {
     action: 'Undo',
     onAction: () => update((s) => { if (!s.tasks.some((x) => x.id === snapshot.id)) s.tasks.splice(Math.min(index, s.tasks.length), 0, snapshot); }),
@@ -375,14 +355,7 @@ export function duplicateTask(id) {
   const copy = { ...JSON.parse(JSON.stringify(t)), id: uid(), done: false, doneDates: {}, createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 };
   delete copy.missedDates;
   delete copy.completedAt; delete copy.doneAt;
-  delete copy.attachments;
   update((s) => { s.tasks.push(copy); });
-  if (t.attachments?.length) {
-    const pid = getActiveProfile()?.id;
-    copyFiles(t.attachments, copy.id, pid).then((list) => {
-      if (list.length) update((s) => { const x = s.tasks.find((y) => y.id === copy.id); if (x) x.attachments = list; });
-    }).catch(() => toast('The copy was made, but its photos couldn’t be copied.', { force: true }));
-  }
 }
 
 export function reorderTasks(ids) {
@@ -647,31 +620,6 @@ export function deleteHabit(id) {
 
 export function reorderHabits(ids) {
   update((s) => { ids.forEach((id, i) => { const x = s.habits.find((y) => y.id === id); if (x) x.order = i; }); });
-}
-
-// ---------- Journal ----------
-const journalEntry = (k) => getState().journal[k] || null;
-function putJournal(k, entry) {
-  update((s) => { if (entry) s.journal[k] = entry; else delete s.journal[k]; });
-}
-
-export function saveJournal(k, { note }) {
-  { const g = refused(); if (g) return g; }
-  const prev = journalEntry(k) ? { ...journalEntry(k) } : null;
-  const n = String(note || '').slice(0, JOURNAL_STORE_MAX);
-  const empty = !n.trim();
-  if (empty && !prev) return;
-  const next = empty ? null : { note: n, updatedAt: Date.now() };
-  putJournal(k, next);
-  if (empty) toast('Journal entry deleted', { action: 'Undo', onAction: () => putJournal(k, prev) });
-}
-
-export function deleteJournal(k) {
-  { const g = refused(); if (g) return g; }
-  const prev = journalEntry(k) ? { ...journalEntry(k) } : null;
-  if (!prev) return;
-  putJournal(k, null);
-  toast(`Deleted journal entry for ${fmtDateShort(k)}`, { action: 'Undo', onAction: () => putJournal(k, prev) });
 }
 
 // ---------- Sleep (#53) ----------

@@ -4,7 +4,6 @@ import { avatarEl } from '../profiles.js';
 import { busy } from '../acctUi.js';
 import { choose, h, openSheet, toast } from '../ui.js';
 import { ctx } from '../ctx.js';
-import { exportFiles, reassignProfileFiles } from '../attachments.js';
 import { icon } from '../icons.js';
 import * as S from '../sync.js';
 import { offerPasskey, set_lastPasskeyPrf, shouldOfferPasskey } from './shared.js';
@@ -71,7 +70,6 @@ async function mergeIntoMine(mine, p) {
   const next = planCombine({ target: { pid: mine.id, meta: { name: mine.name, avatar: mine.avatar }, data: cur }, sources: [{ pid: p.id, meta: { name: p.name, avatar: p.avatar }, data: dev }], settingsFrom: mine.id, notifications: !!cur.settings.notifications, id: 'import', at: 0, targetCategory: false, sourceCategory: false }).data;
   next.settings.onboarded = true;
   if (!replaceState(next)) return false;
-  await reassignProfileFiles(p.id, mine.id).catch(() => {});
   return deleteProfile(p.id);
 }
 
@@ -79,7 +77,7 @@ async function mergeIntoMine(mine, p) {
 async function removeDeviceProfile(mine, p, again) {
   const dev = readProfileState(p.id);
   if (!dev) return false;
-  const pick = await choose(`Remove ${p.name} from this device?`, 'Its data isn’t in your account. Removing it deletes it, and its photos, from this device. The backup file includes the photos.', [
+  const pick = await choose(`Remove ${p.name} from this device?`, 'Its data isn’t in your account. Removing it deletes it from this device.', [
     { value: 'export', label: 'Save a backup file first', style: 'primary' },
     { value: 'go', label: 'Remove', style: 'danger' },
     { value: null, label: 'Cancel', style: 'ghost' },
@@ -87,21 +85,16 @@ async function removeDeviceProfile(mine, p, again) {
   if (!pick) return false;
   if (pick === 'export') {
     const payload = { app: 'daily-tracker', data: dev };
-    try {
-      const ids = [...new Set((dev.tasks || []).flatMap((t) => (t.attachments || []).map((a) => a.id)))];
-      if (ids.length) payload.attachments = await exportFiles(ids);
-    } catch { /* photos that can't be read are left out of the file */ }
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
     const a = h('a', { href: url, download: `daily-tracker-${p.name.replace(/[^\w-]+/g, '-')}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  const snap = { name: p.name, avatar: p.avatar, data: JSON.parse(JSON.stringify(dev)), oldId: p.id };
+  const snap = { name: p.name, avatar: p.avatar, data: JSON.parse(JSON.stringify(dev)) };
   if (!deleteProfile(p.id)) return false;
-  toast(`Removed ${snap.name} from this device`, { force: true, duration: 15000, action: 'Undo', onAction: async () => {
+  toast(`Removed ${snap.name} from this device`, { force: true, duration: 15000, action: 'Undo', onAction: () => {
     const id = addProfile({ name: snap.name, avatar: snap.avatar, data: snap.data });
     if (!id) return;
-    await reassignProfileFiles(snap.oldId, id).catch(() => {});
     switchProfile(mine.id);
     again?.();
   } });

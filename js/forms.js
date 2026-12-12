@@ -1,9 +1,8 @@
 // Bottom-sheet forms: quick add, task editor, habit editor.
 import { colorSwatch } from './colorPick.js';
-import { openJournalForm } from './journalForm.js';
 import { h, openSheet, segmented, toast, iconBtn } from './ui.js';
 import { icon } from './icons.js';
-import { getState, update, uid, getExternal } from './store.js';
+import { getState, update, uid } from './store.js';
 import { ctx } from './ctx.js';
 import { parseQuick } from './parse.js';
 import { saveTask, deleteTask, saveHabit, saveBibleSettings, endBiblePlan } from './actions.js';
@@ -19,9 +18,6 @@ import { dow, fmtTime, fmtDuration, relativeLabel, weekdayLabels, isValidKey, to
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { pushCoversForNotes, onPushChange } from './push.js';
-import { getActiveProfile } from './store.js';
-import { addPhoto, fileUrl, deleteFiles, assignFiles, MAX_PER_TASK } from './attachments.js';
-import { photoStatus as syncedPhotoStatus } from './fileSync.js';
 import { assignField, followersField } from './assignUi.js';
 import { askField, sendRequest } from './asks.js';
 import * as Fam from './family.js';
@@ -261,11 +257,9 @@ export function openQuickAdd() {
     { value: 'task', label: 'Task', icon: 'check' },
     { value: 'habit', label: 'Habit', icon: 'habits' },
     { value: 'workout', label: 'Workout', icon: 'dumbbell' },
-    { value: 'journal', label: 'Journal', icon: 'book' },
   ], 'task', (v) => {
     if (v === 'habit') { sheet.close(); openHabitForm(null); }
     if (v === 'workout') { sheet.close(); openStartOrLog(); }
-    if (v === 'journal') { sheet.close(); openJournalForm(ctx.ui.date); }
   }, { label: 'What to add' });
 
   const sheet = openSheet({ title: 'Quick add', content: [modeSwitch, form] });
@@ -391,68 +385,21 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay, id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
-  // Photos: added files are stored right away but only kept if you save; removals apply on save. Cancel undoes both.
-  const photos = { list: [...(d.attachments || [])], added: [], saved: false };
-  const photoGrid = h('ul.photo-grid', { 'aria-label': 'Photos' });
-  const photoStatus = h('p.field-hint.photo-status', { role: 'status', 'aria-live': 'polite' });
-  const photoInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const f = [...photoInput.files]; photoInput.value = ''; addPhotos(f); } });
-  const addBtn = h('button.btn.secondary.small', { type: 'button', onclick: () => photoInput.click() }, icon('upload', { size: 16 }), 'Add photo');
-  if (getExternal()) { addBtn.hidden = true; photoInput.disabled = true; } // another person's photos live in their account
-  const urls = [];
-  function renderPhotos() {
-    urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-    photoGrid.replaceChildren(...photos.list.map((a, i) => {
-      const img = h('img', { alt: `${title.value.trim() || 'Task'} – photo ${i + 1}`, width: 72, height: 72 });
-      fileUrl(a.id).then((u) => { if (u) { urls.push(u); img.src = u; } else { const li = img.closest('li'); li?.classList.add('missing'); li?.append(h('span.photo-elsewhere', syncedPhotoStatus(getActiveProfile()?.id, a.id) === 'downloading' ? 'Downloading…' : 'Photo on another device')); } });
-      return h('li.photo-item', img, getExternal() ? null : h('button.photo-remove', {
-        type: 'button', 'aria-label': `Remove photo ${i + 1}`,
-        onclick: () => { photos.list.splice(i, 1); renderPhotos(); photoStatus.textContent = 'Photo removed – Save to apply.'; addBtn.focus(); },
-      }, icon('x', { size: 14 })));
-    }));
-    addBtn.disabled = photos.list.length >= MAX_PER_TASK;
-  }
-  async function addPhotos(files) {
-    const room = MAX_PER_TASK - photos.list.length;
-    if (room <= 0) { photoStatus.textContent = `A task can have up to ${MAX_PER_TASK} photos.`; return; }
-    const imgs = files.filter((f) => f && /^image\//.test(f.type || ''));
-    if (!imgs.length) { photoStatus.textContent = files.length ? 'That file isn’t an image.' : ''; return; }
-    const take = imgs.slice(0, room);
-    for (let i = 0; i < take.length; i++) {
-      photoStatus.textContent = take.length > 1 ? `Processing photo ${i + 1} of ${take.length}…` : 'Processing photo…';
-      try {
-        const a = await addPhoto(take[i], getActiveProfile().id, task?.id || null);
-        photos.list.push(a); photos.added.push(a.id);
-        renderPhotos();
-      } catch (e) { photoStatus.textContent = e.message || 'That photo couldn’t be added.'; return; }
-    }
-    photoStatus.textContent = imgs.length > room ? `Added ${take.length}. A task can have up to ${MAX_PER_TASK} photos.` : `${take.length === 1 ? 'Photo' : `${take.length} photos`} added.`;
-  }
-  renderPhotos();
-  const photoField = h('div.field.photo-field',
-    h('span.field-label', 'Photos'), photoGrid,
-    h('div.recur-extra.inline', addBtn, photoInput), photoStatus);
-
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' });
-  const famNote = h('p.field-hint', 'Shared items don’t carry photos. A reminder goes to the people it’s assigned to (on their turn, for Take turns).');
+  const famNote = h('p.field-hint', 'A reminder goes to the people it’s assigned to (on their turn, for Take turns).');
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
   const ask = !assign && isNew ? askField() : null; // a member asks someone else (docs/sync/households-asks.md)
   function syncAssign() {
     const shared = !!assign && !assign.value().personal;
     famNote.hidden = !shared;
-    photoField.hidden = shared;
     if (follow) follow.el.hidden = !shared;
   }
   const err = h('p.form-error', { role: 'alert' });
   const form = h('form.form', {
     onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true,
-    // Desktop: drop or paste images anywhere on the form.
-    ondragover: (e) => { if ([...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file')) e.preventDefault(); },
-    ondrop: (e) => { const f = [...(e.dataTransfer?.files || [])]; if (f.length) { e.preventDefault(); addPhotos(f); } },
-    onpaste: (e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addPhotos(f); } },
   },
     field('Title', title),
     field('Notes', notes),
-    photoField,
     h('div.grid-2', field('Date', date), h('div.field', h('label.field-label', { for: 'task-time' }, 'Time ', clearTime), time)),
     timeExtras,
     taskNotice.el,
@@ -523,19 +470,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       onlyChanged(data, initial, opened, getState().tasks.find((x) => x.id === task.id));
     }
     if ((data.reminder !== null || data.reminderAt) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
-    data.attachments = photos.list.map((a) => ({ id: a.id, w: a.w, h: a.h, type: a.type }));
-    // Photos untouched in this form: keep the stored list (photos added on another device meanwhile stay).
-    if (!isNew && same(data.attachments.map((x) => x.id), (opened.attachments || []).map((x) => x.id))) {
-      const cur = getState().tasks.find((x) => x.id === task.id);
-      if (cur) data.attachments = JSON.parse(JSON.stringify(cur.attachments || []));
-    }
-    const savedId = saveTask(data);
-    // Photos: point new files at the task; delete the ones removed in this edit.
-    const kept = new Set(photos.list.map((a) => a.id));
-    if (photos.added.length) assignFiles(photos.added.filter((x) => kept.has(x)), savedId, getActiveProfile().id).catch(() => {});
-    const removed = [...(d.attachments || []), ...photos.added.map((id) => ({ id }))].map((a) => a.id).filter((x) => !kept.has(x));
-    if (removed.length) deleteFiles(removed).catch(() => {});
-    photos.saved = true;
+    saveTask(data);
     sheet.close();
   }
 
@@ -549,9 +484,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const sheet = openSheet({
     title: isNew ? 'New task' : 'Edit task', content: form, footer,
     onClose: (r) => {
-      urls.forEach((u) => URL.revokeObjectURL(u));
-      // Cancelled: forget photos added in this session (removed ones were never deleted).
-      if (!photos.saved && photos.added.length) deleteFiles(photos.added).catch(() => {});
       opts.onClose?.(r);
     },
   });

@@ -1,7 +1,7 @@
 // Settings › Friends (#46, owners only): accounts made from this owner's invites. The delete confirm lists exactly
 // what the server can see (it only knows ciphertext).
 import { h, openSheet, toast } from './ui.js';
-import { fmtBytes } from './attachments.js';
+import { fmtBytes } from './clearCompleted.js';
 import { isSignedIn as signedIn } from './sync.js';
 import { isOwner, listFriends, friendDetail, deleteFriend, ownerError } from './invites.js';
 
@@ -48,8 +48,7 @@ export function friendsBlock(rerender = () => {}) {
 
 export function removalLines(d) {
   const lines = [`The account and its sign-ins (${plural(d.signIns, 'signed-in device')}${d.passkeys ? `, ${plural(d.passkeys, 'passkey')}` : ''})`];
-  lines.push(`All synced data (${plural(d.records, 'encrypted item')}, ${fmtBytes(Math.max(0, (d.bytes || 0) - (d.photoBytes || 0)))})`); // accounts.bytes already counts the photos
-  if (d.photos) lines.push(`${plural(d.photos, 'photo')} (${fmtBytes(d.photoBytes || 0)})`);
+  lines.push(`All synced data (${plural(d.records, 'encrypted item')}, ${fmtBytes(d.bytes || 0)})`);
   if (d.pushDevices || d.reminderRules) lines.push(`${plural(d.pushDevices, 'device')}’ closed-app reminders and ${plural(d.reminderRules, 'reminder schedule')}`);
   return lines;
 }

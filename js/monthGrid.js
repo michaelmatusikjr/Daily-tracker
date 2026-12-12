@@ -6,7 +6,6 @@ import { attachMenu, dayMenu } from './itemMenu.js';
 import { dayProgress, tasksOn } from './logic.js';
 import { todayKey, addDays, addMonths, startOfWeek, monthStart, daysInMonth, dow, fmt, fmtMonthYear, fmtDateLong, weekdayLabels } from './dates.js';
 
-const wrote = (st, k) => !!st.journal?.[k]?.note;
 const done = (st, k, today) => { if (k > today) return 0; const p = dayProgress(st, k); return p.total ? p.pct : 0; };
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
@@ -25,17 +24,16 @@ export function monthGrid(st, m, { selected, onPick, onMonth }) {
     const inMonth = k.slice(0, 7) === m.slice(0, 7);
     const p = dayProgress(st, k);
     const tasks = tasksOn(st, k);
-    const worked = hasWorkoutOn(st, k), journal = wrote(st, k);
+    const worked = hasWorkoutOn(st, k);
     const pct = k <= today && p.total ? p.pct : 0;
-    const label = `${fmtDateLong(k)}. ${tasks.length} task${tasks.length === 1 ? '' : 's'}${p.habits.total ? `, ${p.habits.done} of ${p.habits.total} habits done` : ''}${worked ? ', workout logged' : ''}${journal ? ', journal written' : ''}`;
+    const label = `${fmtDateLong(k)}. ${tasks.length} task${tasks.length === 1 ? '' : 's'}${p.habits.total ? `, ${p.habits.done} of ${p.habits.total} habits done` : ''}${worked ? ', workout logged' : ''}`;
     const cell = h(`button.cal-day${inMonth ? '' : '.outside'}${k === today ? '.today' : ''}${k === selected ? '.selected' : ''}${p.total && p.pct === 1 && k <= today ? '.perfect' : ''}`, {
       type: 'button', 'aria-label': label, style: { '--p': pct.toFixed(2) }, dataset: { date: k },
       onclick: () => onPick(k),
     },
     h('span.cal-num', String(Number(k.slice(8)))),
     h('span.cal-marks', { 'aria-hidden': 'true' },
-      worked ? h('span.cal-workout', icon('dumbbell', { size: 11 })) : null,
-      journal ? h('span.cal-journal', icon('book', { size: 11 })) : null),
+      worked ? h('span.cal-workout', icon('dumbbell', { size: 11 })) : null),
     h('span.cal-line', { 'aria-hidden': 'true' }));
     const day = k;
     attachMenu(cell, () => dayMenu(day), cell);
@@ -47,8 +45,7 @@ export function monthGrid(st, m, { selected, onPick, onMonth }) {
     card,
     h('div.cal-legend', { 'aria-hidden': 'true' },
       h('span', h('i.lg-line'), 'Done that day'),
-      h('span', icon('dumbbell', { size: 13 }), 'Workout'),
-      h('span', icon('book', { size: 13 }), 'Journal')));
+      h('span', icon('dumbbell', { size: 13 }), 'Workout')));
 }
 
 /** The whole year: twelve small maps shaded by how much of each day got done. Swipe for another year. */

@@ -1,17 +1,16 @@
-// Settings › Storage: habits, workouts and the journal are never touched.
+// Settings › Storage: habits and workouts are never touched.
 import { h, openSheet, toast, confirmDialog, segmented } from './ui.js';
 import { icon } from './icons.js';
-import { getState, update, getActiveProfile, getProfiles, readProfileState, mutateProfileData } from './store.js';
+import { getState, update, getActiveProfile, mutateProfileData } from './store.js';
 import { isRecurring, occursOn } from './logic.js';
 import { todayKey, toKey, addMonths, addDays, fmtDateShort, isValidKey } from './dates.js';
-import { getFile, deleteFiles, profileUsage, fmtBytes } from './attachments.js';
 import { isSynced } from './sync.js';
 import { ctx } from './ctx.js';
 import { archivedRow } from './archivedTasks.js';
 
 const UNDO_MS = 10000;      // how long the Undo toast stays
-const PHOTO_DELAY_MS = 15000; // photos are removed only after that, and only if the tasks didn't come back
 const HORIZON = 800;        // days looked ahead to decide whether a repeating series is still running
+export const fmtBytes = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 const big = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : fmtBytes(b));
 const bytesOf = (v) => JSON.stringify(v).length * 2; // localStorage is UTF-16 (2 bytes per character)
 
@@ -67,51 +66,16 @@ function restoreHistory(t, g) {
   t.updatedAt = Date.now();
 }
 
-function clearablePhotoIds(tasks, pid) {
-  const gone = new Set(tasks.map((t) => t.id));
-  const keep = new Set();
-  for (const p of getProfiles()) {
-    const st = readProfileState(p.id);
-    for (const t of st?.tasks || []) if (p.id !== pid || !gone.has(t.id)) for (const a of t.attachments || []) keep.add(a.id);
-  }
-  const ids = new Set();
-  for (const t of tasks) for (const a of t.attachments || []) if (!keep.has(a.id)) ids.add(a.id);
-  return [...ids];
-}
-
-async function photoStats(ids) {
-  let count = 0, bytes = 0;
-  for (const id of ids) {
-    try { const f = await getFile(id); if (f) { count++; bytes += (f.blob?.size || 0) + (f.thumbBlob?.size || 0); } } catch { /* unreadable: not counted */ }
-  }
-  return { count, bytes };
-}
-
-function deletePhotosLater(ids) {
-  if (!ids.length) return;
-  setTimeout(() => {
-    const keep = new Set();
-    for (const p of getProfiles()) {
-      const st = readProfileState(p.id);
-      if (!st) return; // an unreadable profile: don't guess what it refers to (start-up clean-up decides later)
-      for (const t of st.tasks || []) for (const a of t.attachments || []) keep.add(a.id);
-    }
-    deleteFiles(ids.filter((id) => !keep.has(id))).catch(() => { /* start-up clean-up will catch it */ });
-  }, PHOTO_DELAY_MS);
-}
-
 export function clearTasks({ tasks, partial }, cutoff) {
   const pid = getActiveProfile().id;
   const snaps = tasks.map((t) => JSON.parse(JSON.stringify(t)));
   const idSet = new Set(snaps.map((t) => t.id));
-  const photoIds = clearablePhotoIds(tasks, pid);
   const pids = new Set(partial.map((x) => x.t.id));
   const gone = [];
   update((s) => {
     s.tasks = s.tasks.filter((t) => !idSet.has(t.id));
     for (const t of s.tasks) if (pids.has(t.id)) gone.push(clearHistory(t, cutoff));
   });
-  deletePhotosLater(photoIds);
   const n = gone.reduce((a, g) => a + Object.keys(g.done).length, 0);
   const parts = [];
   if (snaps.length) parts.push(`${snaps.length} completed task${snaps.length === 1 ? '' : 's'}`);
@@ -139,19 +103,15 @@ export function openClearSheet() {
   const dateIn = h('input.input', { type: 'date', value: custom, max: today, 'aria-label': 'Completed before', onchange: (e) => { custom = e.target.value; if (isValidKey(custom) && custom > today) { custom = today; e.target.value = today; } refresh(); } });
   const customRow = h('div.field', { hidden: true }, h('label.field-label', 'Completed before'), dateIn);
   const go = h('button.btn.danger', { type: 'button', disabled: true, onclick: () => run() }, 'Clear…');
-  let plan = null, seq = 0;
+  let plan = null;
   const cutoff = () => (pick === 'custom' ? (isValidKey(custom) ? (custom > today ? today : custom) : null) : pickDate(pick, today));
 
-  async function refresh() {
-    const mine = ++seq;
+  function refresh() {
     customRow.hidden = pick !== 'custom';
     const c = cutoff();
     go.disabled = true; plan = null;
     if (!c) { preview.replaceChildren(h('p.muted', 'Choose a date.')); return; }
     const { tasks, partial } = planClear(getState(), c);
-    const ids = clearablePhotoIds(tasks, pid);
-    const ph = await photoStats(ids);
-    if (mine !== seq) return;
     const comps = partial.reduce((n, x) => n + x.n, 0);
     const taskBytes = tasks.reduce((n, t) => n + bytesOf(t), 0) + comps * 100; // a completion: its date key (+ time) in the task
     plan = { c, tasks, comps };
@@ -159,9 +119,8 @@ export function openClearSheet() {
     const when = `${fmtDateShort(c)}, ${c.slice(0, 4)}`;
     preview.replaceChildren(
       h('p.clear-line', h('strong', String(tasks.length)), ` completed task${tasks.length === 1 ? '' : 's'} before ${when}`),
-      h('p.clear-line', h('strong', String(ph.count)), ` photo${ph.count === 1 ? '' : 's'}`),
       comps ? h('p.clear-line', `Also clears ${comps} completion${comps === 1 ? '' : 's'} of ${partial.length} repeating task${partial.length === 1 ? '' : 's'} before ${when}. The task${partial.length === 1 ? ' keeps' : 's keep'} repeating.`) : null,
-      h('p.clear-line', 'Frees about ', h('strong', fmtBytes(taskBytes + ph.bytes))));
+      h('p.clear-line', 'Frees about ', h('strong', fmtBytes(taskBytes))));
     go.disabled = false;
   }
 
@@ -173,7 +132,7 @@ export function openClearSheet() {
     const synced = isSynced(pid);
     const where = synced ? ' They are also deleted from your account and from your other devices.' : ' This only affects this device.';
     const ok = await confirmDialog('Clear completed tasks?',
-      `Delete ${[fresh.tasks.length ? `${fresh.tasks.length} completed task${fresh.tasks.length === 1 ? '' : 's'} (and their photos)` : '', nc ? `${nc} old completion${nc === 1 ? '' : 's'} of repeating tasks (the tasks stay)` : ''].filter(Boolean).join(' and ')} from ${getActiveProfile().name}.${where} You can undo right after.`,
+      `Delete ${[fresh.tasks.length ? `${fresh.tasks.length} completed task${fresh.tasks.length === 1 ? '' : 's'}` : '', nc ? `${nc} old completion${nc === 1 ? '' : 's'} of repeating tasks (the tasks stay)` : ''].filter(Boolean).join(' and ')} from ${getActiveProfile().name}.${where} You can undo right after.`,
       { ok: 'Clear', danger: true });
     if (!ok) return;
     sheet.close();
@@ -185,7 +144,7 @@ export function openClearSheet() {
   const sheet = openSheet({
     title: 'Clear completed tasks', cls: 'clear-sheet',
     content: h('div.form',
-      h('p.muted', 'Deletes tasks completed before the date you pick. Repeating tasks keep repeating, but their old completions go. Habits, workouts and the journal are never touched.'),
+      h('p.muted', 'Deletes tasks completed before the date you pick. Repeating tasks keep repeating, but their old completions go. Habits and workouts are never touched.'),
       h('div.field', h('label.field-label', 'Completed before'), seg), customRow, preview),
     footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), go],
   });
@@ -199,22 +158,17 @@ const lsBytes = () => {
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('dailyTracker:')) n += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch { /* unavailable */ }
   return n;
 };
-const profileBytes = (id) => { try { return ((localStorage.getItem('dailyTracker:data:' + id) || '').length) * 2; } catch { return 0; } };
 
 export function storageSection(wrapGroup) {
-  const profile = getActiveProfile();
   const dataEl = h('span.set-desc', `${fmtBytes(lsBytes())} on this device`);
-  const photoEl = h('span.set-desc', 'Checking…');
   const deviceEl = h('span.set-desc', '');
-  profileUsage(profile.id).then((u) => { photoEl.textContent = u.count ? `${u.count} photo${u.count === 1 ? '' : 's'} · ${fmtBytes(u.bytes)}` : `No photos`; }).catch(() => { photoEl.textContent = 'Photos can’t be read right now'; });
-  if (navigator.storage?.estimate) navigator.storage.estimate().then((e) => { if (e?.usage != null) deviceEl.textContent = `The app uses about ${big(e.usage)} here (photos, saved files)${e.quota ? `; the browser allows up to ${big(e.quota)}` : ''}`; }).catch(() => {});
+  if (navigator.storage?.estimate) navigator.storage.estimate().then((e) => { if (e?.usage != null) deviceEl.textContent = `The app uses about ${big(e.usage)} here${e.quota ? `; the browser allows up to ${big(e.quota)}` : ''}`; }).catch(() => {});
   const line = (label, el) => h('div.set-row.col', h('div.set-text', h('span.set-label', label), el));
   const sec = wrapGroup('Storage',
     line('App data', dataEl),
-    line('Photos', photoEl),
     line('This device', deviceEl),
     h('div.set-row.col',
-      h('div.set-text', h('span.set-label', 'Clear completed tasks'), h('span.set-desc', 'Free space by deleting old completed tasks and their photos. You can undo right after.')),
+      h('div.set-text', h('span.set-label', 'Clear completed tasks'), h('span.set-desc', 'Free space by deleting old completed tasks. You can undo right after.')),
       h('div.set-actions', h('button.btn.secondary.small', { type: 'button', onclick: () => openClearSheet() }, icon('trash', { size: 16 }), 'Clear completed tasks…'))),
     archivedRow());
   sec.id = 'set-storage';

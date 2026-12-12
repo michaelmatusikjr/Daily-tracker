@@ -22,7 +22,6 @@ export function mergedId(P, kind, id) {
 }
 export const profileCatId = (pid) => 'pc' + mergedId(pid, 'pcat', '').slice(1);
 const nameKey = (n) => String(n || '').trim().toLowerCase();
-export const blockHeader = (label) => `— ${label} —`;
 
 // ---------- transforms of one source's items (shared by the planner and the redirect) ----------
 const mapCat = (P, m, c) => (c === null || c === undefined || c === '' ? m.cat : isObj(m.cats) && m.cats[c] ? m.cats[c] : mergedId(P, 'cat', c));
@@ -44,52 +43,10 @@ function exOf(P, m, e) {
 }
 const woOf = (P, m, w) => ({ ...clone(w), id: mergedId(P, 'wo', w.id), exerciseId: mergedId(P, 'ex', w.exerciseId) });
 
-function sleepLine(e) {
-  if (!e) return '';
-  if (e.skipped) return 'Sleep: skipped';
-  const parts = [];
-  if (e.rating) parts.push(`${e.rating}★`);
-  if (e.asleep || e.woke) parts.push(`${e.asleep || '?'}–${e.woke || '?'}`);
-  if (Number.isInteger(e.wakeups)) parts.push(`${e.wakeups} wake-up${e.wakeups === 1 ? '' : 's'}`);
-  return 'Sleep: ' + (parts.join(', ') || 'logged');
-}
-function splitNote(note) {
-  const re = /\n\n— (.{1,60}) —\n/g;
-  const out = { head: '', blocks: [] };
-  let m, last = 0, cur = null;
-  const s = String(note || '');
-  while ((m = re.exec(s))) {
-    const chunk = s.slice(last, m.index);
-    if (cur) cur.body = chunk; else out.head = chunk;
-    cur = { label: m[1], body: '' };
-    out.blocks.push(cur);
-    last = re.lastIndex;
-  }
-  if (cur) cur.body = s.slice(last); else out.head = s;
-  return out;
-}
-const joinNote = ({ head, blocks }) => head + blocks.map((b) => `\n\n${blockHeader(b.label)}\n${b.body}`).join('');
-function setBlock(note, label, { body, sleep } = {}) {
-  const n = splitNote(note);
-  let b = n.blocks.find((x) => x.label === label);
-  const split = (txt) => { const lines = String(txt || '').split('\n'); const i = lines.length - 1; return /^Sleep: /.test(lines[i]) ? { text: lines.slice(0, i).join('\n'), sleep: lines[i] } : { text: String(txt || ''), sleep: '' }; };
-  const curParts = b ? split(b.body) : { text: '', sleep: '' };
-  const text = body === undefined ? curParts.text : body ?? '';
-  const sl = sleep === undefined ? curParts.sleep : sleep ?? '';
-  const nb = [text, sl].filter(Boolean).join('\n');
-  if (!nb) { if (b) n.blocks = n.blocks.filter((x) => x !== b); }
-  else if (b) b.body = nb;
-  else { b = { label, body: nb }; n.blocks.push(b); }
-  return joinNote(n);
-}
-
-function blockText(body) { const lines = String(body || '').split('\n'); return /^Sleep: /.test(lines[lines.length - 1]) ? lines.slice(0, -1).join('\n') : String(body || ''); }
-function labelsIn(journal) { const out = new Set(); for (const e of Object.values(journal || {})) for (const b of splitNote(e?.note).blocks) out.add(b.label); return out; }
 function uniqueLabel(base, taken) {
   if (!taken.has(base)) return base;
   for (let i = 2; ; i++) { const suf = ` ${i}`; const l = base.slice(0, 60 - suf.length).trimEnd() + suf; if (!taken.has(l)) return l; }
 }
-const sameFamily = (label, base) => label === base || (label.startsWith(base + ' ') && /^\d+$/.test(label.slice(base.length + 1)));
 
 // ---------- the planner ----------
 /** shadowKeysT: LIVE keys in T's sync shadow (an item T deleted comes back with a re-combine). Pure: id and at come in. */
@@ -104,9 +61,9 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
   const exNames = new Set(out.exercises.map((e) => nameKey(e.name)));
   let orderMax = Math.max(-1, ...out.tasks.map((t) => t.order || 0), ...out.habits.map((x) => x.order || 0));
   let todayMax = Math.max(-1, ...[...out.tasks, ...out.habits].filter((x) => Number.isFinite(x.todayOrder)).map((x) => x.todayOrder));
-  const summary = { profiles: [], journalShared: 0, sleepShared: 0, renamed: [], linksDropped: [], settingsDropped: [], target: T, settingsFrom };
+  const summary = { profiles: [], renamed: [], linksDropped: [], settingsDropped: [], target: T, settingsFrom };
   const markers = {};
-  const usedLabels = labelsIn(out.journal);
+  const usedLabels = new Set();
   const catByName = () => new Map(out.categories.map((c) => [nameKey(c.name), c.id]));
   const colorOf = (p, i) => (p.meta?.avatar?.type === 'emoji' && /^#[0-9a-f]{6}$/i.test(p.meta.avatar.color) ? p.meta.avatar.color : PROFILE_COLORS[i % PROFILE_COLORS.length]);
   const profileCat = (p, i) => {
@@ -117,7 +74,7 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
     if (!out.categories.some((c) => c.id === cid)) out.categories.push({ id: cid, name, color: colorOf(p, i) });
     return cid;
   };
-  const count = (d) => ({ tasks: d.tasks.length, habits: d.habits.length, workouts: d.workouts.length, journal: Object.keys(d.journal || {}).length });
+  const count = (d) => ({ tasks: d.tasks.length, habits: d.habits.length, workouts: d.workouts.length });
 
   const tCat = targetCategory ? profileCat(target, 0) : null;
   if (tCat) {
@@ -193,24 +150,8 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
       void also;
       for (const [hid, v] of Object.entries(d[field] || {})) if (movedHabits.has(hid)) out[field][tid('habit', hid)] = clone(v);
     }
-    // Journal: one labelled block per source, never replacing one; skipped when the same text is already there.
-    for (const [date, e] of Object.entries(d.journal || {})) {
-      const cur = out.journal[date];
-      if (cur && (cur.note === e.note || splitNote(cur.note).blocks.some((b) => sameFamily(b.label, base) && blockText(b.body) === e.note))) continue;
-      if (cur) summary.journalShared++;
-      const note = setBlock(cur ? cur.note : '', label, { body: e.note });
-      out.journal[date] = { note, updatedAt: Math.max(cur?.updatedAt || 0, e.updatedAt || 0) || undefined };
-      if (out.journal[date].updatedAt === undefined) delete out.journal[date].updatedAt;
-    }
-    for (const [date, e] of Object.entries(d.sleep || {})) {
-      if (sleepFrom[date] === P) { out.sleep[date] = clone(e); continue; }
-      const line = sleepLine(e);
-      const cur = out.journal[date];
-      if (cur && splitNote(cur.note).blocks.some((b) => sameFamily(b.label, base) && b.body.split('\n').pop() === line)) continue;
-      summary.sleepShared++;
-      const note = setBlock(cur ? cur.note : '', label, { sleep: line });
-      out.journal[date] = { note, ...(cur?.updatedAt ? { updatedAt: cur.updatedAt } : {}) };
-    }
+    // Sleep: one entry a night; the target's, or else the one chosen in sleepFrom, is kept.
+    for (const [date, e] of Object.entries(d.sleep || {})) if (sleepFrom[date] === P) out.sleep[date] = clone(e);
     orderMax = Math.max(orderMax, ...out.tasks.map((t) => t.order || 0), ...out.habits.map((x) => x.order || 0));
     todayMax = Math.max(todayMax, ...[...out.tasks, ...out.habits].filter((x) => Number.isFinite(x.todayOrder)).map((x) => x.todayOrder));
     if (!same) markers[P] = m;
@@ -238,7 +179,7 @@ export function planCombine({ target, sources, settingsFrom, shadowKeysT = new S
 }
 
 // ---------- redirect (sync: a merged-away profile's record → the target) ----------
-const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|journal|sleep|bible|btick|set)(?:\/(.+))?$/;
+const KEY_RE = /^([A-Za-z0-9_-]{1,40})\/(meta|task|habit|cat|ex|wo|log|auto|sleep|bible|btick|set)(?:\/(.+))?$/;
 export function redirectKey(P, m, k) {
   const r = KEY_RE.exec(k);
   if (!r || r[1] !== P) return null;
@@ -253,7 +194,7 @@ export function redirectKey(P, m, k) {
       if (to) return to.startsWith('m') && to === mergedId(P, 'cat', rest) ? `${T}/cat/${to}` : null;
       return `${T}/cat/${mergedId(P, 'cat', rest)}`;
     }
-    case 'journal': case 'sleep': return `${T}/${kind}/${rest}`;
+    case 'sleep': return `${T}/${kind}/${rest}`;
     default: return null;
   }
 }
@@ -271,18 +212,8 @@ export function redirectRecord(P, m, k, v, tState) {
   const r = KEY_RE.exec(k);
   if (!r || r[1] !== P) return null;
   const kind = r[2], T = m.into;
-  if (kind === 'journal' || kind === 'sleep') {
-    const date = r[3];
-    const cur = tState?.journal?.[date]?.note || '';
-    if (kind === 'journal') {
-      const note = setBlock(cur, m.label, { body: v ? v.note : null });
-      return { k: `${T}/journal/${date}`, v: note.trim() ? { note, updatedAt: v?.updatedAt || tState?.journal?.[date]?.updatedAt } : null, fresh: true };
-    }
-    if (v && !tState?.sleep?.[date]) return { k: `${T}/sleep/${date}`, v: clone(v), fresh: true };
-    const note = setBlock(cur, m.label, { sleep: v ? sleepLine(v) : null });
-    if (note === cur) return null;
-    return { k: `${T}/journal/${date}`, v: note.trim() ? { note, ...(tState?.journal?.[date]?.updatedAt ? { updatedAt: tState.journal[date].updatedAt } : {}) } : null, fresh: true };
-  }
+  // A night the target already has keeps the target's entry.
+  if (kind === 'sleep') return v && !tState?.sleep?.[r[3]] ? { k: `${T}/sleep/${r[3]}`, v: clone(v), fresh: true } : null;
   const nk = redirectKey(P, m, k);
   return nk ? { k: nk, v: redirectValue(P, m, k, v) } : null;
 }

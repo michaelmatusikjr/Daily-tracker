@@ -89,13 +89,13 @@ export function defaultSettings() {
 }
 
 export function defaultSleep() {
-  return { on: false, askTime: '06:00', sleepReminder: { on: false, time: '07:30' }, journalReminder: { on: false, time: '21:00' } };
+  return { on: false, askTime: '06:00', sleepReminder: { on: false, time: '07:30' } };
 }
 export function normSleep(v) {
   const def = defaultSleep();
   if (!isObj(v)) return def;
   const rem = (r, d) => ({ on: isObj(r) && typeof r.on === 'boolean' ? r.on : d.on, time: isObj(r) && TIME_RE.test(r.time) ? r.time : d.time });
-  return { on: typeof v.on === 'boolean' ? v.on : false, askTime: TIME_RE.test(v.askTime) ? v.askTime : def.askTime, sleepReminder: rem(v.sleepReminder, def.sleepReminder), journalReminder: rem(v.journalReminder, def.journalReminder) };
+  return { on: typeof v.on === 'boolean' ? v.on : false, askTime: TIME_RE.test(v.askTime) ? v.askTime : def.askTime, sleepReminder: rem(v.sleepReminder, def.sleepReminder) };
 }
 
 export const SWIPE_ACTIONS = ['details', 'missed', 'complete', 'edit', 'delete', 'off'];
@@ -125,7 +125,6 @@ export function defaultState() {
     tasks: [],
     habits: [],
     logs: {},
-    journal: {},
     sleep: {},
     bible: {},
     bibleRuns: {},
@@ -197,9 +196,6 @@ export const migrations = {
   25: (data) => data,
   26: (data) => data,
 };
-export const JOURNAL_MAX = 25000;
-/** Combined profiles' notes are never cut. */
-export const JOURNAL_STORE_MAX = 200000;
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 
 export const set_lastDropped = (v) => (lastDropped = v);

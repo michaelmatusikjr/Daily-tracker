@@ -56,7 +56,7 @@ function markerTarget(live, P) {
 const ID_KINDS = new Set(['task', 'habit', 'ex', 'wo', 'log', 'auto', 'btick', 'cat']);
 /**
  * Redirect items into target T's data and shadow (docs/sync/profile-merge.md). Id kinds win or lose by their own
- * (t, dev) and go pending with it; journal / sleep are stamped by the diff. false when T can't be read or written (nothing changed).
+ * (t, dev) and go pending with it; sleep is stamped by the diff. false when T can't be read or written (nothing changed).
  */
 function redirectBatch(T, items, shadows, dev) {
   const tData = readProfileForSync(T);
@@ -71,9 +71,9 @@ function redirectBatch(T, items, shadows, dev) {
   for (const it of items) {
     const kind = parseKey(it.k)?.kind;
     if (!kind) continue;
-    if (kind === 'journal' || kind === 'sleep') {
+    if (kind === 'sleep') {
       const date = parseKey(it.k).date;
-      if (!it.pending && !(newerThan(it, `${T}/journal/${date}`) && newerThan(it, `${T}/sleep/${date}`))) continue;
+      if (!it.pending && !newerThan(it, `${T}/sleep/${date}`)) continue;
       const out = CB.redirectRecord(it.P, it.m, it.k, it.v, cur);
       const p = out && parseKey(out.k);
       if (!p) continue;

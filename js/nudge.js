@@ -9,7 +9,7 @@ export const NUDGE_KEY = 'dailyTracker:backupNudge';
 export const NUDGE_DAYS = 14;
 const read = () => { try { return localStorage.getItem(NUDGE_KEY) || ''; } catch { return ''; } };
 const write = (v) => { try { localStorage.setItem(NUDGE_KEY, v); } catch { /* ignore */ } };
-const hasData = () => { const s = getState(); return !!(s.tasks?.length || s.habits?.length || s.workouts?.length || s.exercises?.length || Object.keys(s.logs || {}).length || Object.keys(s.journal || {}).length); };
+const hasData = () => { const s = getState(); return !!(s.tasks?.length || s.habits?.length || s.workouts?.length || s.exercises?.length || Object.keys(s.logs || {}).length); };
 
 const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000);
 

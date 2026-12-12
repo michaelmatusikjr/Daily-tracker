@@ -294,7 +294,7 @@ function personPage(st, aid) {
     const toOwner = p.role !== 'owner';
     const change = async () => {
       const ok = await confirmDialog(toOwner ? `Make ${name} an owner?` : `Make ${name} a member?`,
-        toOwner ? `Owners can see the synced data of everyone in the household (including journal, sleep and workouts), and can edit tasks and habits. ${name} will see yours too.` : `${name} will no longer see other people’s data, and the copies on ${name}’s devices are removed.`,
+        toOwner ? `Owners can see the synced data of everyone in the household (including sleep and workouts), and can edit tasks and habits. ${name} will see yours too.` : `${name} will no longer see other people’s data, and the copies on ${name}’s devices are removed.`,
         { ok: toOwner ? 'Make owner' : 'Make member' });
       if (!ok) return;
       const r = await act((unlockWith) => HH.setRole(aid, toOwner ? 'owner' : 'member', { unlockWith }));
@@ -324,7 +324,7 @@ function openInviteSheet() {
   const go = h('button.btn.primary', { type: 'button', id: 'hh-invite-make' }, 'Make invite link');
   const cancel = h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel');
   const note = h('p.field-hint.hh-role-note');
-  const setNote = () => { note.textContent = role === 'owner' ? 'Owners can see the synced data of everyone in the household (including journal, sleep and workouts) and edit their tasks and habits.' : 'Members only see who the owners are. Owners can see their data.'; };
+  const setNote = () => { note.textContent = role === 'owner' ? 'Owners can see the synced data of everyone in the household (including sleep and workouts) and edit their tasks and habits.' : 'Members only see who the owners are. Owners can see their data.'; };
   setNote();
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); go.click(); }, novalidate: true },
     field('Their name', name, 'Only you and the other owners see it.'),
@@ -367,7 +367,7 @@ export async function openJoinLink(inv) {
   }
   const who = full(p.inviter);
   const signedIn = S.hasAccount();
-  const pick = await choose(`${who} invited you`, `Join ${who}’s household as ${article(p.role)}? Owners can see all your synced data (including journal, sleep and workouts).${signedIn ? '' : ' You’ll create an account first.'}`, [
+  const pick = await choose(`${who} invited you`, `Join ${who}’s household as ${article(p.role)}? Owners can see all your synced data (including sleep and workouts).${signedIn ? '' : ' You’ll create an account first.'}`, [
     { value: 'join', label: signedIn ? 'Join' : 'Create account and join', style: 'primary' },
     { value: 'decline', label: 'Decline', style: 'ghost' },
   ]);

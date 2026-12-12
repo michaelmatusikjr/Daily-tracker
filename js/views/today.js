@@ -9,8 +9,7 @@ import { taskRow, habitControl, streakBadge, timeRange, reminderWarnBadge, doneT
 import { canFire } from '../reminders.js';
 import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
 import { openQuickAdd } from '../forms.js';
-import { attachMenu, habitMenu, taskMenu, showMenu, journalMenu } from '../itemMenu.js';
-import { openJournalForm, entryBody } from '../journalForm.js';
+import { attachMenu, habitMenu, taskMenu, showMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
 import { planStatus, behindText, planOn } from '../bibleLogic.js';
 import { planById } from '../biblePlans.js';
@@ -415,10 +414,6 @@ export function renderToday() {
   // ---- Future tasks (today's view only) ----
   if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
 
-  // ---- Journal entry (added from +; read-only here) ----
-  const jc = journalEntryCard(k);
-  if (jc) root.append(jc);
-
   return root;
 }
 
@@ -482,11 +477,3 @@ function missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTas
   return h('section.section.missed-section', { 'aria-label': 'Missed and completed' }, toggle, list);
 }
 
-function journalEntryCard(k) {
-  const entry = getState().journal[k];
-  if (!entry) return null;
-  const btn = h('button.journal-open', { type: 'button', onclick: () => openJournalForm(k), 'aria-label': 'Journal entry. Open to edit' }, ...entryBody(entry));
-  const card = h('section.card.journal-entry', { 'aria-label': 'Journal' }, h('p.journal-label', icon('book', { size: 14 }), 'Journal'), btn);
-  attachMenu(card, () => journalMenu(k), btn);
-  return card;
-}

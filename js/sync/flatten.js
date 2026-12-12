@@ -18,7 +18,6 @@ export function flatten(pid, meta, s) {
   for (const w of s.workouts) m.set(`${pid}/wo/${w.id}`, w);
   for (const [hid, days] of Object.entries(s.logs || {})) for (const [d, v] of Object.entries(days || {})) m.set(`${pid}/log/${hid}/${d}`, v);
   for (const [hid, days] of Object.entries(s.autoHabit || {})) for (const d of Object.keys(days || {})) m.set(`${pid}/auto/${hid}/${d}`, true);
-  for (const [d, e] of Object.entries(s.journal || {})) m.set(`${pid}/journal/${d}`, e);
   for (const [d, e] of Object.entries(s.sleep || {})) m.set(`${pid}/sleep/${d}`, e);
   for (const [id, e] of Object.entries(s.nlog || {})) m.set(`${pid}/nlog/${id}`, e);
   // Bible ticks are keyed by run id, so ending, starting or resuming a run never rewrites a tick record.
@@ -98,12 +97,8 @@ export function validateValue(p, v, sv) {
       }
       case 'log': return Number.isFinite(v) && v > 0 ? { ok: true, v: Math.min(v, 9999) } : { ok: false };
       case 'auto': return v === true ? { ok: true, v: true } : { ok: false };
-      case 'journal': {
-        const j = migrate({ version, journal: { [p.date]: v } }).journal[p.date];
-        // An older app's mood-only entry is empty once the mood is gone: deleted, so sync settles.
-        if (!j && version < 11) return { ok: true, v: null };
-        return j ? { ok: true, v: j } : { ok: false };
-      }
+      // The journal was removed: an older app's entry reads as deleted, so this device never uploads it again.
+      case 'journal': return { ok: true, v: null };
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'nlog': { const e = normNlogEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
       case 'bible': case 'btick': {
@@ -203,8 +198,6 @@ export function applyRecords(s, recs) {
       const days = next[field][p.id] || (next[field][p.id] = {});
       if (v === null) { delete days[p.date]; if (!Object.keys(days).length && p.kind === 'auto') delete next[field][p.id]; }
       else days[p.date] = v;
-    } else if (p.kind === 'journal') {
-      if (v === null) delete next.journal[p.date]; else next.journal[p.date] = v;
     } else if (p.kind === 'sleep') {
       if (v === null) delete next.sleep[p.date]; else next.sleep[p.date] = v;
     } else if (p.kind === 'nlog') {

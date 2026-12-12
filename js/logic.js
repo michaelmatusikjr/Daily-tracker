@@ -131,7 +131,6 @@ export function dailyReminders(state, profile = '') {
   const pre = profile ? `${profile} · ` : '';
   const out = [];
   if (sl?.on && sl.sleepReminder?.on) out.push({ id: 'sr', time: sl.sleepReminder.time, title: `${pre}How did you sleep?`, body: 'Record last night’s sleep.', done: (s, k) => !!s.sleep?.[k] });
-  if (sl?.journalReminder?.on) out.push({ id: 'jr', time: sl.journalReminder.time, title: `${pre}Journal`, body: 'Write a few words about your day.', done: (s, k) => !!s.journal?.[k]?.note });
   return out;
 }
 

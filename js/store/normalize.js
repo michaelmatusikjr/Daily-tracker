@@ -3,7 +3,7 @@ import { PLANS } from '../biblePlans.js';
 import { PLAN_DAYS, expandLegacyTicks } from '../bibleLogic.js';
 import { isValidKey, todayKey } from '../dates.js';
 import { recordPrefs } from '../workouts.js';
-import { ACCENT_IDS, DEFAULT_CUSTOM_ACCENT, JOURNAL_STORE_MAX, RETIRED_SETTINGS, SCHEMA_VERSION, defaultState, migrations, normSleep, normSwipe, uid } from './schema.js';
+import { ACCENT_IDS, DEFAULT_CUSTOM_ACCENT, RETIRED_SETTINGS, SCHEMA_VERSION, defaultState, migrations, normSleep, normSwipe, uid } from './schema.js';
 import { normWorkoutData } from './workoutData.js';
 
 export const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -48,7 +48,6 @@ export function normTask(t, i) {
     ...(Number.isFinite(t.completedAt) && t.completedAt > 0 ? { completedAt: t.completedAt } : {}),
     ...(dateTimes(t.doneAt) ? { doneAt: dateTimes(t.doneAt) } : {}),
     // Metadata only; the images live in IndexedDB.
-    ...(attachmentList(t.attachments) ? { attachments: attachmentList(t.attachments) } : {}),
     order: Number.isFinite(t.order) ? t.order : i,
     ...(Number.isFinite(t.todayOrder) ? { todayOrder: t.todayOrder } : {}),
     createdAt: Number.isFinite(t.createdAt) ? t.createdAt : Date.now(),
@@ -231,14 +230,6 @@ function dateTimes(v) {
   for (const [k, val] of Object.entries(v).slice(0, 20000)) if (isValidKey(k) && Number.isFinite(val) && val > 0) out[k] = val;
   return Object.keys(out).length ? out : null;
 }
-const dim = (v) => (Number.isFinite(v) ? Math.min(10000, Math.max(0, Math.round(v))) : 0);
-function attachmentList(v) {
-  if (!Array.isArray(v)) return null;
-  const out = v.filter((a) => isObj(a) && typeof a.id === 'string' && /^[\w-]{1,60}$/.test(a.id) && ['image/jpeg', 'image/png', 'image/webp'].includes(a.type))
-    .slice(0, 6).map((a) => ({ id: a.id, w: dim(a.w), h: dim(a.h), type: a.type }));
-  return out.length ? out : null;
-}
-
 function dateFlags(v) {
   if (!isObj(v)) return null;
   const out = {};
@@ -333,14 +324,7 @@ export function normalize(data) {
     }
   }
   normWorkoutData(data, out);
-  out.journal = {};
-  if (isObj(data.journal)) {
-    for (const [k, v] of Object.entries(data.journal)) {
-      if (!isValidKey(k) || !isObj(v)) continue;
-      const note = str(v.note, JOURNAL_STORE_MAX);
-      if (note) out.journal[k] = { note, ...(Number.isFinite(v.updatedAt) ? { updatedAt: v.updatedAt } : {}) };
-    }
-  }
+  // The journal was removed: stored entries are dropped here, and sync then deletes them from the account.
   out.sleep = {};
   if (isObj(data.sleep)) {
     for (const [k, v] of Object.entries(data.sleep).slice(0, 20000)) { const e = isValidKey(k) ? normSleepEntry(v) : null; if (e) out.sleep[k] = e; }

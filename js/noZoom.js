@@ -1,23 +1,22 @@
-// No zoom except in the photo viewer (iPhone Safari ignores the viewport setting).
+// No zoom anywhere in the app (iPhone Safari ignores the viewport setting).
 
 const INTERACTIVE = 'button, a, input, textarea, select, label, summary, [role="button"], [contenteditable], .has-menu, li, .task, .habit-row';
-const inViewer = (t) => !!(t && t.closest && t.closest('.photo-viewer'));
 const targetOf = (e) => (e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement);
 
 let installed = false;
 export function initNoZoom() {
   if (installed) return;
   installed = true;
-  const block = (e) => { if (!inViewer(targetOf(e))) e.preventDefault(); };
+  const block = (e) => e.preventDefault();
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, block, { passive: false }));
   document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) block(e); }, { passive: false });
   document.addEventListener('wheel', (e) => { if (e.ctrlKey) block(e); }, { passive: false });
-  // Safety net: snap back a zoom left behind, unless the photo viewer is open.
+  // Safety net: snap back a zoom left behind.
   const vv = window.visualViewport;
   if (vv) {
     let cooling = false;
     vv.addEventListener('resize', () => {
-      if (cooling || vv.scale <= 1.02 || document.body.classList.contains('viewer-open') || document.querySelector('.photo-viewer')) return;
+      if (cooling || vv.scale <= 1.02) return;
       cooling = true; resetZoom(); setTimeout(() => { cooling = false; }, 600);
     });
   }
@@ -28,7 +27,7 @@ export function initNoZoom() {
     const quick = now - lastEnd < 350;
     lastEnd = now;
     const t = targetOf(e);
-    if (quick && e.touches.length === 0 && !inViewer(t) && !(t && t.closest && t.closest(INTERACTIVE))) e.preventDefault();
+    if (quick && e.touches.length === 0 && !(t && t.closest && t.closest(INTERACTIVE))) e.preventDefault();
   }, { passive: false });
 }
 
@@ -44,5 +43,5 @@ export function resetZoom() {
 
 export function resetZoomIfStuck() {
   const vv = window.visualViewport;
-  if (vv && vv.scale > 1.02 && !document.body.classList.contains('viewer-open') && !document.querySelector('.photo-viewer')) resetZoom();
+  if (vv && vv.scale > 1.02) resetZoom();
 }

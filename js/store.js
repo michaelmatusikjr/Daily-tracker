@@ -1,6 +1,6 @@
 // Persistent app state: the public API. The code lives in js/store/ by topic (CODEMAP.md).
 export const APP_VERSION = '2.7.7';
-export { ACCENT_IDS, DEFAULT_CUSTOM_ACCENT, JOURNAL_MAX, JOURNAL_STORE_MAX, MAX_WORKOUT_LINES, RETIRED_SETTINGS, SCHEMA_VERSION, SWIPE_ACTIONS, WORKOUT_TYPES, dataKey, defaultCategories, defaultSettings, defaultSleep, defaultState, defaultSwipe, normSleep, normSwipe, normWorkoutHabit, normWorkoutLines, takeWorkoutHabitNote, uid } from './store/schema.js';
+export { ACCENT_IDS, DEFAULT_CUSTOM_ACCENT, MAX_WORKOUT_LINES, RETIRED_SETTINGS, SCHEMA_VERSION, SWIPE_ACTIONS, WORKOUT_TYPES, dataKey, defaultCategories, defaultSettings, defaultSleep, defaultState, defaultSwipe, normSleep, normSwipe, normWorkoutHabit, normWorkoutLines, takeWorkoutHabitNote, uid } from './store/schema.js';
 export { NLOG_CAP, NLOG_ID_RE, NLOG_SLOTS, PROFILE_COLORS, RUN_RE, migrate, normAvatar, normBible, normBibleDay, normBibleHistory, normNlog, normNlogEntry, normSleepEntry, normalize, normalizeProfileName, validateImport } from './store/normalize.js';
 export { CAPS, normSetTimes } from './store/workoutData.js';
 export { clearPreMigration, freezeStorage, getLoadFailure, getState, handleStorageEvent, hashOf, hashStr, isStorageOk, load, migrateExercise, onSaveError, onSaveOk, readPreMigration, replaceState, resolveLoadFailure, save, storedDataProfileIds, subscribe, update } from './store/runtime.js';

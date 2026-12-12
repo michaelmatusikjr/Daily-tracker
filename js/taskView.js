@@ -1,7 +1,7 @@
 // Read-only "View task" sheet (a tap on a task or a task reminder). Updates live while open.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
-import { getState, subscribe, getActiveProfile } from './store.js';
+import { getState, subscribe } from './store.js';
 import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn } from './logic.js';
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { toggleTask, setMissed } from './actions.js';
@@ -9,9 +9,6 @@ import { openTaskForm } from './forms.js';
 import { taskMenu, showMenu } from './itemMenu.js';
 import { timeRange, reminderWarnBadge } from './views/widgets.js';
 import { canFire } from './reminders.js';
-import { fileUrl } from './attachments.js';
-import { photoStatus, onPhotosChange } from './fileSync.js';
-import { resetZoom } from './noZoom.js';
 
 /** Notes → text nodes and safe links (http/https only, opened in a new tab). Never innerHTML. */
 export function linkify(text) {
@@ -49,98 +46,6 @@ const reminderText = (min) => {
   if (min % 60 === 0) return `${min / 60} hour${min === 60 ? '' : 's'} before`;
   return `${min} min before`;
 };
-
-/** Words for a photo that isn't on this device (see fileSync.photoStatus). */
-const MISSING_TEXT = { downloading: 'Downloading…', full: 'Not enough space on this device', elsewhere: 'Photo on another device' };
-const missingText = (pid, id) => MISSING_TEXT[photoStatus(pid, id)] || MISSING_TEXT.elsewhere;
-
-/** Thumbnail grid; tapping one opens the full-screen viewer. */
-export function photoSection(t) {
-  const list = t.attachments;
-  const pid = getActiveProfile()?.id;
-  const items = list.map((a, i) => {
-    const img = h('img', { alt: `${t.title} – photo ${i + 1} of ${list.length}`, width: 96, height: 96 });
-    const li = h('li.photo-item', h('button.photo-open', { type: 'button', 'aria-label': `Open photo ${i + 1} of ${list.length}`, onclick: () => openPhotoViewer(t.title, list, i) }, img));
-    return { a, img, li, shown: false };
-  });
-  const load = (it) => fileUrl(it.a.id).then((u) => {
-    if (it.shown) { if (u) URL.revokeObjectURL(u); return; }
-    if (u) {
-      it.shown = true;
-      it.img.src = u; it.img.addEventListener('load', () => URL.revokeObjectURL(u), { once: true });
-      it.li.classList.remove('missing'); it.li.querySelector('.photo-elsewhere')?.remove();
-      return;
-    }
-    it.li.classList.add('missing');
-    const text = missingText(pid, it.a.id);
-    const el = it.li.querySelector('.photo-elsewhere');
-    if (el) el.textContent = text; else it.li.querySelector('.photo-open')?.append(h('span.photo-elsewhere', text));
-  });
-  items.forEach(load);
-  const grid = h('ul.photo-grid.tv-photos', items.map((it) => it.li));
-  const off = onPhotosChange(() => {
-    if (!grid.isConnected) { if (grid.dataset.mounted) off(); return; }
-    grid.dataset.mounted = '1';
-    items.filter((it) => !it.shown).forEach(load);
-  });
-  return h('section.tv-section', { 'aria-label': 'Photos' }, h('h3.tv-head', `Photos (${list.length})`), grid);
-}
-
-export function openPhotoViewer(title, list, start = 0) {
-  let i = start;
-  const prevFocus = document.activeElement;
-  const img = h('img.pv-img', { alt: '' });
-  const counter = h('p.pv-count', { 'aria-live': 'polite' });
-  let url = null, token = 0, closed = false;
-  const show = async () => {
-    const my = ++token;
-    const n = list.length;
-    img.alt = `${title} – photo ${i + 1} of ${n}`;
-    counter.textContent = `${i + 1} / ${n}`;
-    prevBtn.disabled = i === 0; nextBtn.disabled = i === n - 1;
-    const u = await fileUrl(list[i].id, 'full');
-    // A newer show() (fast navigation) or a close happened meanwhile: drop this result.
-    if (my !== token || closed) { if (u) URL.revokeObjectURL(u); return; }
-    if (url) URL.revokeObjectURL(url);
-    url = u;
-    if (u) { img.src = u; img.hidden = false; missing.hidden = true; } else {
-      img.removeAttribute('src'); img.hidden = true; missing.hidden = false;
-      const st = photoStatus(getActiveProfile()?.id, list[i].id);
-      missing.textContent = st === 'downloading' ? 'Downloading…' : st === 'full' ? 'Not enough space on this device to download this photo.' : 'Photo on another device – it isn’t available here.';
-    }
-  };
-  // A photo that arrives (or whose status changes) while it's shown.
-  const offPhotos = onPhotosChange(() => { if (closed) { offPhotos(); return; } if (!url) show(); });
-  const go = (d) => { const j = i + d; if (j >= 0 && j < list.length) { i = j; show(); } };
-  const close = () => { closed = true; document.removeEventListener('keydown', onKey, true); root.remove(); if (url) URL.revokeObjectURL(url); url = null; document.body.classList.remove('viewer-open'); resetZoom(); prevFocus?.focus?.({ preventScroll: true }); };
-  const onKey = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
-    else if (e.key === 'Tab') { const f = [...root.querySelectorAll('button:not([disabled])')]; const k = f.indexOf(document.activeElement); e.preventDefault(); f[(k + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus(); }
-  };
-  const prevBtn = h('button.pv-nav.pv-prev', { type: 'button', 'aria-label': 'Previous photo', onclick: () => go(-1) }, icon('chevronLeft', { size: 28 }));
-  const nextBtn = h('button.pv-nav.pv-next', { type: 'button', 'aria-label': 'Next photo', onclick: () => go(1) }, icon('chevronRight', { size: 28 }));
-  const closeBtn = h('button.pv-close', { type: 'button', 'aria-label': 'Close photo' }, icon('x', { size: 24 }));
-  closeBtn.addEventListener('click', close);
-  const missing = h('p.pv-missing', { hidden: true }, 'Photo on another device – it isn’t available here.');
-  const stage = h('div.pv-stage', img, missing);
-  // Swipe (one finger) to move; two fingers are left to the browser for pinch-zoom.
-  let sx = null, sy = 0;
-  stage.addEventListener('touchstart', (e) => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; sy = e.touches[0]?.clientY || 0; }, { passive: true });
-  stage.addEventListener('touchend', (e) => {
-    if (sx === null) return;
-    const t = e.changedTouches[0]; const dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
-  });
-  const root = h('div.photo-viewer', { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${title} photos` }, closeBtn, prevBtn, stage, nextBtn, counter);
-  document.body.append(root);
-  document.body.classList.add('viewer-open');
-  document.addEventListener('keydown', onKey, true);
-  show();
-  closeBtn.focus();
-  return { close, go, root };
-}
 
 /** From a notification: Complete / Missed, or a banner with Undo. state: 'open' | 'done' | 'missed'. */
 export function notifyActions({ state, at = null, fmt = '12', canMiss = true, onDone, onMissed, onUndo }) {
@@ -207,7 +112,6 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'), ...when),
       details.length ? h('section.tv-section', { 'aria-label': 'Details' }, h('h3.tv-head', 'Details'), ...details) : null,
       t.notes ? h('section.tv-section', { 'aria-label': 'Notes' }, h('h3.tv-head', 'Notes'), h('p.tv-notes', linkify(t.notes))) : null,
-      t.attachments?.length ? photoSection(t) : null,
       h(`button.btn.block.tv-done${done ? '.secondary' : '.primary'}`, {
         type: 'button', onclick: () => toggleTask(id, k),
       }, icon(done ? 'undo' : 'check', { size: 18 }), done ? 'Mark not done' : 'Mark done'),
