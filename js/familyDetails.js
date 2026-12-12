@@ -91,6 +91,7 @@ export function openFamilyDetails(e) {
       e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
     doneSection(e, fmt),
+    h('button.btn.secondary.block.fd-stats', { type: 'button', id: 'fd-stats', onclick: () => import('./views/hhStats.js').then((m) => m.openTaskStats(e.id, name)) }, icon('stats', { size: 16 }), 'Who did it, by week, month or year'),
     follow ? h('section.tv-section', { 'aria-label': 'Follow' }, follow.el) : null,
   ].filter(Boolean));
   const sheet = openSheet({ title: name, content, cls: 'task-view-sheet', footer: F.isOwner() ? h('div.sheet-actions', h('button.btn.primary', { type: 'button', onclick: () => { sheet.close(); editEntry(e); } }, 'Edit')) : null });

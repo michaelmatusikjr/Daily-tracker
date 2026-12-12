@@ -267,6 +267,27 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await syncAll(M.p, O.p);
   assert(!(await A(O.p, `return (F.model().did || []).some((x) => x.task === 'forged1');`)), 'I3 a row planted under Nina’s key is ignored');
 
+  // ===== J. Household stats (2.7.0) =====
+  await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === a); t.done = true; t.completedAt = Date.now(); });`, r1.id);
+  await waitFor(async () => (await didOf(N.p)).length === 1, 15000);
+  await syncAll(N.p, O.p, M.p);
+  await O.p.evaluate(() => { location.hash = '#stats'; }); await O.p.waitForTimeout(500);
+  assert(await O.p.locator('.st-faces .st-face').count() === 4, 'J1 an owner sees Me, both members and Everyone on Stats');
+  await O.p.click('.st-face[data-who="all"]'); await O.p.waitForTimeout(300);
+  const nRow = await O.p.locator(`#hh-pitched .hh-who[data-aid="${nid}"] .hh-n`).textContent();
+  assert(nRow === '1', 'J2 Everyone shows Nina pitched in once: ' + nRow);
+  assert(/1/.test(await O.p.locator('#hh-grid tbody').textContent()), 'J3 the who-for-whom grid has the count');
+  await O.p.click(`#hh-pitched .hh-who[data-aid="${nid}"]`); await O.p.waitForTimeout(200);
+  assert(/Take out bins for /.test(await O.p.locator('#hh-pitched').textContent()), 'J4 tapping a name lists what they did');
+  await O.p.click('#hh-per-custom'); await O.p.waitForTimeout(200);
+  assert(await O.p.locator('#hh-per-from').count() === 1, 'J5 Custom shows two dates');
+  await O.p.click(`.st-face[data-who="${mid}"]`); await O.p.waitForTimeout(900);
+  assert(await O.p.locator('#stats-body[data-who="' + mid + '"] #kpi-pitched').count() === 1, 'J6 tapping a face opens that person’s stats');
+  assert(/Others did theirs\s*1/.test(await O.p.locator('#hh-person-pitch').textContent()), 'J7 Max’s page shows Nina covered for him');
+  await M.p.evaluate(() => { location.hash = '#stats'; }); await M.p.waitForTimeout(500);
+  assert(await M.p.locator('.st-faces .st-face').count() === 2, 'J8 a member sees only Me and Everyone');
+  await O.p.evaluate(() => { location.hash = '#today'; }); await M.p.evaluate(() => { location.hash = '#today'; });
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

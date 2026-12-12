@@ -1,4 +1,4 @@
-// Stats tab, "Pulse" (2.5.4): one scrolling page. The period chips change every number; arrows compare with the period before.
+// Stats tab: one page; household views in hhStats.js.
 import { h, s, emptyState } from '../ui.js';
 import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
@@ -11,6 +11,8 @@ import { journalStatsPanel } from './journalStats.js';
 import { habitInsights } from '../statsLogic.js';
 import { PERIODS, periodRange, pulse } from '../pulseLogic.js';
 import { habitIcon } from '../habitIcon.js';
+import { facesRow, statsWho, householdBody, personState, personPitchCard } from './hhStats.js';
+import * as F from '../family.js';
 
 const pct = (x) => (x === null ? '—' : Math.round(x * 100) + '%');
 
@@ -37,17 +39,17 @@ function spark(pts) {
 const openHabit = (hb) => ({ tabindex: '0', role: 'link', 'aria-label': `${hb.name}: open details`, onclick: () => ctx.go('habit/' + hb.id), onkeydown: (e) => { if (e.key === 'Enter') ctx.go('habit/' + hb.id); } });
 const periodName = (r) => PERIODS.find((p) => p.value === r.id).label;
 
-function habitsCard(P, r) {
+function habitsCard(P, r, links = true) {
   const list = h('ul.rate-list');
   for (const x of P.habits.rows) {
-    list.append(h('li.rate-row.rate-open', { style: { '--c': x.hb.color }, dataset: { habit: x.hb.id }, ...openHabit(x.hb) },
+    list.append(h('li.rate-row.rate-open', { style: { '--c': x.hb.color }, dataset: { habit: x.hb.id }, ...(links ? openHabit(x.hb) : {}) },
       h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(x.hb)),
       h('div.rate-main',
         h('div.rate-top', h('span.habit-name', x.hb.name), h('span.rate-val', pct(x.rate)), change(x.rate, x.prev, r.vs, true)),
         h('div.rate-bar', { 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((x.rate || 0) * 100)}%` } })))));
   }
   for (const x of P.noGoal) {
-    list.append(h('li.rate-row.rate-open', { style: { '--c': x.hb.color }, dataset: { habit: x.hb.id }, ...openHabit(x.hb) },
+    list.append(h('li.rate-row.rate-open', { style: { '--c': x.hb.color }, dataset: { habit: x.hb.id }, ...(links ? openHabit(x.hb) : {}) },
       h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(x.hb)),
       h('div.rate-main', h('div.rate-top', h('span.habit-name', x.hb.name), h('span.rate-val', `${x.n} logged`)),
         h('span.muted.small', `${x.days} day${x.days === 1 ? '' : 's'}, no goal`))));
@@ -68,14 +70,17 @@ export function renderStats() {
   const today = todayKey();
   const r = periodRange(ctx.ui.statsPeriod, st, today);
   ctx.ui.statsPeriod = r.id;
+  const who = statsWho();
   const root = h('div.view.view-stats');
   const chips = h('div.st-periods.no-swipe', { role: 'group', 'aria-label': 'Period' }, PERIODS.map((p) => h('button.chip-btn', {
     type: 'button', id: `st-per-${p.value}`, 'aria-pressed': String(p.value === r.id),
     onclick: () => { if (p.value !== r.id) { ctx.ui.statsPeriod = p.value; ctx.rerender(); } },
   }, p.label)));
-  root.append(appHeader({ title: 'Stats', below: [chips] }));
-  const body = h('div.stats-pulse', { id: 'stats-body' });
+  root.append(appHeader({ title: 'Stats', below: [facesRow(), who === 'all' ? null : chips] }));
+  const body = h('div.stats-pulse', { id: 'stats-body', dataset: { who } });
   root.append(body);
+  if (who === 'all') { body.append(...householdBody(() => ctx.rerender()).filter(Boolean)); return root; }
+  if (who !== 'me') { body.append(...personBody(who, r, today)); return root; }
   const P = pulse(st, r, today);
   if (P.habits.rows.length) body.append(insightCarousel(habitInsights(st, today), { auto: false }));
   else if (!st.habits.length) body.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Add a habit and check it off for a few days to see how it’s going here.')));
@@ -84,9 +89,24 @@ export function renderStats() {
     kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
     kpi('kpi-workouts', String(P.workouts.days), 'Workout days', change(P.workouts.days, P.workouts.prev, r.vs))));
   body.append(habitsCard(P, r), tasksCard(P, r));
+  if (F.model()) body.append(personPitchCard(F.model().me, r, periodName(r)));
   body.append(h('section', { id: 'st-workouts' }, h('div.section-head', h('h2.section-title', 'Workouts')), ...workoutStatsPanel(st)));
   body.append(h('section', { id: 'st-journal' }, h('div.section-head', h('h2.section-title', 'Journal & sleep')), journalStatsPanel()));
   body.append(h('button.btn.secondary.block', { type: 'button', id: 'st-manage-habits', onclick: () => ctx.go('settings/habits') }, icon('settings', { size: 16 }), 'Add, order or archive habits'));
   if (ctx.ui.statsFocus) { const id = ctx.ui.statsFocus; ctx.ui.statsFocus = null; requestAnimationFrame(() => document.getElementById('st-' + id)?.scrollIntoView({ block: 'start' })); }
   return root;
+}
+
+/** Another person's habits, read only (owners). Workouts, journal and sleep stay off this page. */
+function personBody(aid, r, today) {
+  const ost = personState(aid);
+  if (ost === undefined) return [h('p.muted.small.hh-note', { id: 'hh-person-loading' }, 'Loading…')];
+  if (!ost) return [h('section.card', h('p.muted.small', 'Their habits aren’t on this phone yet. Try again once it has synced.'))];
+  const P = pulse(ost, r, today);
+  const pp = personPitchCard(aid, r, periodName(r));
+  return [h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': `Compared with ${r.vs}` },
+    kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true)),
+    kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
+    kpi('kpi-pitched', pp.querySelector('.t').textContent, 'Pitched in', null)),
+  habitsCard(P, r, false), pp, h('p.muted.small.hh-note', 'Read only. Their workouts, journal and sleep aren’t shown here.')];
 }

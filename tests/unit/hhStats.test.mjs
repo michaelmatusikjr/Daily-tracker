@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch } from '../../js/pulseLogic.js';
+
+const hist = [
+  { id: 'bins', k: '2026-11-16', at: 1, aid: 'a', title: 'Bins', turn: 'b' }, // a did b's turn
+  { id: 'bins', k: '2026-11-17', at: 2, aid: 'b', title: 'Bins', turn: 'b' }, // b's own turn
+  { id: 'dish', k: '2026-11-17', at: 3, aid: 'c', title: 'Dishes', by: 'a' }, // a checked it off for c
+  { id: 'dish', k: '2026-10-01', at: 4, aid: 'c', title: 'Dishes' }, // outside this month
+  { id: 'gone', k: '2026-11-17', at: 5, aid: 'a', title: 'Old', deleted: true },
+];
+const did = [{ by: 'c', for: 'a', task: 't9', day: '2026-11-18', at: 6, title: 'Mow' }, { by: 'c', for: 'c', task: 'x', day: '2026-11-18', title: 'Self' }];
+
+test('ranges: week, month, year and custom stay up to today and in order', () => {
+  assert.deepEqual(hhRange('week', 1, '2026-11-18'), { id: 'week', from: '2026-11-16', to: '2026-11-18' });
+  assert.equal(hhRange('month', 1, '2026-11-18').from, '2026-11-01');
+  assert.equal(hhRange('year', 1, '2026-11-18').from, '2026-01-01');
+  assert.deepEqual(hhRange('custom', 1, '2026-11-18', { from: '2026-12-20', to: '2026-11-02' }), { id: 'custom', from: '2026-11-02', to: '2026-11-18' });
+  assert.equal(hhRange('nope', 1, '2026-11-18').id, 'week');
+});
+
+test('pitched in: another turn, checked off for someone, or an accepted request; never for yourself', () => {
+  const rows = pitchedRows(hist, did);
+  assert.deepEqual(rows.map((x) => `${x.doer}>${x.for}:${x.id}`), ['a>b:bins', 'a>c:dish', 'c>a:t9']);
+  const r = hhRange('week', 1, '2026-11-18');
+  const { per, grid } = pitchedSummary(inRange(rows, r));
+  assert.equal(per.get('a').length, 2);
+  assert.deepEqual(grid, { a: { b: 1, c: 1 }, c: { a: 1 } });
+  assert.deepEqual(personPitch(rows, 'a'), { did: 2, got: 1 });
+});
+
+test('shared tasks: who did each, and who covered whose turns', () => {
+  const r = hhRange('month', 1, '2026-11-18');
+  const t = taskTotals(hist, r);
+  assert.deepEqual(t.map((x) => [x.id, x.total, x.by]), [['bins', 2, { a: 1, b: 1 }], ['dish', 1, { a: 1 }]]);
+  const d = taskDetail(hist, did, 'bins', r);
+  assert.deepEqual(d.by, { a: 1, b: 1 });
+  assert.deepEqual(d.covered, [{ for: 'b', doers: [['a', 1]] }]);
+  assert.equal(taskTotals(hist, hhRange('year', 1, '2026-11-18')).find((x) => x.id === 'dish').total, 2);
+});

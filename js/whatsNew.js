@@ -7,6 +7,13 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.0', date: '2026-12-12',
+    items: [
+      { kind: 'feature', title: 'Household faces on Stats', text: 'In a household, Stats has a row of faces at the top. Owners can tap a person to see how their habits are going, read only. Tap Everyone for the household page.' },
+      { kind: 'feature', title: 'Who pitched in', text: 'The Everyone page counts how often each person did someone else’s task, with a grid of who covered for whom. Pick this week, month, year or your own dates.' },
+      { kind: 'feature', title: 'Counts for each shared task', text: 'Tap a shared task on the Everyone page, or open its details on Today, to see how many times each person did it and who covered whose turns.' },
+    ],
+    fixes: [] },
   { version: '2.6.2', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'See who did a household task', text: 'Open a household task’s details. If everyone has to do it, you see who has done it and who hasn’t yet. If one person is enough, you see who did it and when.' },
@@ -60,9 +67,6 @@ export const RELEASES = [
   { version: '2.4.5', date: '2026-12-11',
     items: [],
     fixes: ['Finished removing the one-time upgrade steps, this time from the sync server.'] },
-  { version: '2.4.4', date: '2026-12-11',
-    items: [],
-    fixes: ['Removed two one-time upgrade steps that every account has finished, so the app is a little lighter.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

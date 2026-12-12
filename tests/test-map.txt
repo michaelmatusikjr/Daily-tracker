@@ -29,7 +29,7 @@ js/workouts.js: unit
 js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell t108
 # Journal, sleep, stats
 js/journalForm.js js/sleep.js js/monthGrid.js js/views/journal.js js/views/journalStats.js: t31 t32 t54 t66 t51 t10 t16 t20 t21 t67
-js/views/stats.js js/statsLogic.js js/views/habitStats.js js/pulseLogic.js css/stats.css: t10 t14 t18 t20 t21 t31 t34 t51 t62 t66 t69 t77 t81 t87 t115
+js/views/stats.js js/statsLogic.js js/views/habitStats.js js/pulseLogic.js css/stats.css: t10 t14 t18 t20 t21 t31 t34 t51 t62 t66 t69 t77 t81 t87 t115 t118
 # Views
 js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114 t117 t118
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115 t86
@@ -68,3 +68,4 @@ js/upcomingReminders.js: t112
 js/freshGate.js js/gateTimes.js: t114 t3 t54 t99 t101 t41 t40
 js/myReminders.js: t116 t109
 js/asks.js js/askRules.js css/asks.css: t118 unit
+js/views/hhStats.js: t118 t10 t31 unit

@@ -1,4 +1,4 @@
-/* Stats "Pulse" page (2.5.4): period chips, numbers with ▲/▼, the habit sparkline, the insight card's next button. */
+/* Stats page styles. */
 .st-periods { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 var(--s2); }
 .st-periods::-webkit-scrollbar { display: none; }
 .st-periods .chip-btn { flex: none; min-height: 34px; padding: 0 12px; margin: 0; white-space: nowrap; }
@@ -16,3 +16,31 @@
 .insights { position: relative; }
 .insight-next { position: absolute; right: 4px; bottom: 4px; width: 36px; height: 36px; color: var(--text-3); }
 #st-manage-habits { margin: var(--s2) 0 var(--s6); }
+/* Household stats (2.7.0): faces row, pitched-in bars, the who-for-whom grid, shared tasks. */
+.st-faces { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 var(--s2); }
+.st-faces::-webkit-scrollbar { display: none; }
+.st-face { flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; padding: 4px 2px; border: none; border-radius: 14px; background: none; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.st-face[aria-pressed="true"] { color: var(--text); background: var(--surface-2); }
+.st-face[aria-pressed="true"] .avatar { box-shadow: 0 0 0 2px var(--accent); }
+.st-all { width: 34px; height: 34px; background: var(--surface-3); color: var(--accent); font-size: 16px; display: grid; place-items: center; }
+.hh-dates { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--s3); }
+.hh-dates input { flex: 1; min-width: 0; min-height: 40px; }
+.hh-who, .hh-task { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 0; border: none; background: none; color: inherit; text-align: left; font: inherit; }
+.hh-name { flex: 0 1 34%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hh-task .hh-name { flex: 1; }
+.hh-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.hh-bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.hh-n { min-width: 28px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hh-pit-list { margin: 0 0 var(--s2) 38px; padding: 0; list-style: none; font-size: 13px; color: var(--text-2); }
+.hh-pit-list li { padding: 2px 0; }
+.hh-grid-wrap { overflow-x: auto; }
+.hh-grid { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.hh-grid th, .hh-grid td { padding: 6px 4px; text-align: center; border-bottom: 1px solid var(--card-border); }
+.hh-grid tbody th { text-align: left; font-weight: 600; }
+.hh-grid td.z { color: var(--text-3); }
+.hh-grid td.hot { color: var(--accent); font-weight: 800; }
+.hh-tasks { margin: 0; padding: 0; list-style: none; }
+.hh-stack { display: flex; width: 70px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-3); }
+.hh-stack span { display: block; height: 100%; }
+.hh-cov { padding: 4px 0 6px; }
+.hh-note { margin: 0 var(--s1) var(--s4); }
