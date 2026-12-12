@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '2.7.5', date: '2026-12-12',
+    items: [
+      { kind: 'feature', title: 'Up for grabs', text: 'Hand off… now has Up for grabs, and so does Who does it when you make a task. Everyone else in the household sees it on their Requests card and can tap I’ll take it. The first one to tap gets it. It stays yours until someone does, and owners can remove it.' },
+    ],
+    fixes: [] },
   { version: '2.7.4', date: '2026-12-12',
     items: [
       { kind: 'look', title: 'Pitched in opens right on the page', text: 'On a person’s Stats, the two Pitched in counts are now tabs. The tasks show right under them, newest first, each with a count and who it was for or who did it. Tap a task to see each time under it. On Everyone, tap a name to see their tasks the same way.' },
@@ -59,13 +64,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Stats on one page', text: 'Stats is now one page you scroll: this week’s habits, tasks done and workout days at the top, each with an arrow showing how it compares with the same days last week. Tap This month, This year, Last 14 days or Last 30 days to change every number at once.' },
       { kind: 'look', title: 'Your habits at a glance', text: 'Under the numbers, a small line shows how your habits went day by day, and each habit shows its rate for the period. Tap a habit to open it. Workouts and Journal & sleep follow further down.' },
       { kind: 'change', title: 'Habits list moved to Settings', text: 'Adding, ordering and archiving habits is now in Settings › Habits. The button at the bottom of Stats takes you there.' },
-    ],
-    fixes: [] },
-  { version: '2.5.3', date: '2026-12-11',
-    items: [
-      { kind: 'look', title: 'A calmer calendar', text: 'Pull down the week strip for a cleaner month: big dates, and a line under each day that fills with how much of it you got done. Small workout and journal icons show in your theme color, and the old Mood key is gone.' },
-      { kind: 'feature', title: 'See the whole year', text: 'In the calendar, pinch two fingers together, like zooming out of a photo, or tap Year to see all twelve months at once. Swipe sideways for another year, and tap a month (or spread your fingers on it) to open it.' },
-      { kind: 'look', title: 'Days ripple in', text: 'When the calendar opens, the days pop in outward from the day you’re on.' },
     ],
     fixes: [] },
 ];

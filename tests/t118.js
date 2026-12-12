@@ -354,6 +354,35 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(nL && nL.today && nL.yday, 'L3 Nina has it, and yesterday’s check-off came with it: ' + JSON.stringify(nL));
   assert(!(await A(M.p, `return F.dayEntries(a.d).mine.some((x) => x.id === a.id);`, { d: TODAY, id: famId })), 'L4 gone from Max’s day');
 
+  // ===== M. Up for grabs (2.7.5) =====
+  await addTask(M.p, { ...task('fishM', 'Feed fish'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } });
+  await A(M.p, `X.openHandOff('fishM', a);`, TODAY);
+  await waitDlg(M.p, /Up for grabs/);
+  await M.p.click('.sheet-root.open .handoff-grab');
+  assert(await waitFor(async () => /Up for grabs/.test(await toastText(M.p))), 'M1 put up for grabs');
+  await syncAll(M.p, N.p, O.p);
+  const g1 = await waitFor(async () => (await asksOf(N.p)).find((x) => x.title === 'Feed fish'));
+  assert(g1 && g1.to === null && g1.state === 'open', 'M2 nobody has it yet: ' + JSON.stringify(g1));
+  await go(N.p, '#today'); await go(O.p, '#today'); await go(M.p, '#today');
+  assert(await waitFor(async () => /Max put this up for grabs/.test(await card(N.p))) && await askRow(N.p, g1.id).locator('button:text-is("I’ll take it")').count() === 1, 'M3 Nina can take it: ' + await card(N.p));
+  assert(await waitFor(async () => await askRow(O.p, g1.id).locator('button:text-is("Remove")').count() === 1), 'M4 an owner can take it or remove it');
+  assert(await waitFor(async () => /Up for grabs, waiting/.test(await card(M.p))), 'M5 Max sees it waiting');
+  await askRow(N.p, g1.id).locator('button:text-is("I’ll take it")').click();
+  await syncAll(N.p, M.p, O.p, N.p, M.p);
+  const gN = await waitFor(async () => (await tasksOf(N.p)).find((t) => t.id === g1.id));
+  assert(gN && gN.title === 'Feed fish' && !gN.archived, 'M6 it’s on Nina’s list: ' + JSON.stringify(gN));
+  const gM = await waitFor(async () => { await syncAll(N.p, M.p); const t = (await tasksOf(M.p)).find((x) => x.id === 'fishM'); return t?.archived && t; }, 20000);
+  assert(gM && gM.passedTo === nid, 'M7 Max’s copy retires: ' + JSON.stringify(gM));
+  assert(await waitFor(async () => { await go(M.p, '#today'); return /Nina took it/.test(await card(M.p)); }), 'M8 Max is told Nina took it: ' + await card(M.p));
+  const g2 = await A(M.p, `return X.sendRequest({ to: '*', task: a });`, task('mopM', 'Mop kitchen'));
+  await syncAll(M.p, O.p);
+  await go(O.p, '#today');
+  await waitFor(async () => await askRow(O.p, g2).count() === 1);
+  await askRow(O.p, g2).locator('button:text-is("Remove")').click();
+  await syncAll(O.p, M.p, N.p);
+  assert(await waitFor(async () => { await go(M.p, '#today'); return /Olivia removed it|removed it/.test(await card(M.p)); }), 'M9 an owner removes one: ' + await card(M.p));
+  assert(!(await tasksOf(N.p)).some((t) => t.title === 'Mop kitchen'), 'M10 nobody got it');
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

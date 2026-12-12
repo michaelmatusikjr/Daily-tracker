@@ -512,7 +512,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     const askTo = ask?.value();
     if (askTo) {
       famBusy = true;
-      sendRequest({ to: askTo, task: data }).then(() => { sheet.close(); toast('Request sent. It goes on their list once they accept.'); },
+      sendRequest({ to: askTo, task: data }).then(() => { sheet.close(); toast(askTo === '*' ? 'Up for grabs. It goes on the list of whoever takes it.' : 'Request sent. It goes on their list once they accept.'); },
         (e) => { err.textContent = e.message || 'That couldn’t be sent.'; }).finally(() => { famBusy = false; });
       return;
     }

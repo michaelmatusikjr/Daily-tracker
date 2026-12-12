@@ -14,3 +14,5 @@
 .handoff-dates[hidden], .handoff-dates [hidden] { display: none; }
 .covered-row { opacity: .55; }
 .covered-row .task-main { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; }
+.handoff-grab .grab-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.handoff-grab .meta { margin-left: auto; }

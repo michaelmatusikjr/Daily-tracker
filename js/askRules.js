@@ -21,12 +21,14 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const okAt = (v) => Number.isFinite(v) && v > 0;
 
 export function normHead(v) {
-  if (!isObj(v) || !ID_RE.test(v.to) || !ID_RE.test(v.from) || v.to === v.from) return null;
+  // grab: up for grabs, no `to` until someone takes it.
+  const grab = isObj(v) && v.grab === true;
+  if (!isObj(v) || (grab ? v.to != null : !ID_RE.test(v.to)) || !ID_RE.test(v.from) || v.to === v.from) return null;
   if (!DATE_RE.test(v.start) || !DATE_RE.test(v.exp) || !okAt(v.at)) return null;
   const src = typeof v.src === 'string' && SRC_RE.test(v.src) ? v.src : null;
   // end: a cover, start..end.
   const end = src && DATE_RE.test(v.end) && v.end >= v.start && diffDays(v.start, v.end) < COVER_MAX_DAYS ? v.end : null;
-  return { to: v.to, from: v.from, src, start: v.start, exp: v.exp, at: Math.round(v.at), ...(end ? { end } : {}) };
+  return { to: grab ? null : v.to, from: v.from, src, start: v.start, exp: v.exp, at: Math.round(v.at), ...(end ? { end } : {}), ...(grab ? { grab } : {}) };
 }
 // `h`: the edit time of the request answered; rewriting a request voids older answers.
 export function normAnswer(v) {
@@ -36,12 +38,12 @@ export function normAnswer(v) {
 export const normMade = (v) => (isObj(v) && okAt(v.at) ? { at: Math.round(v.at) } : null);
 
 export const headAllowed = (head, author, members, owners) =>
-  members.has(author) && members.has(head.to) && members.has(head.from) && (author === head.from || owners.has(author));
+  members.has(author) && (head.grab || members.has(head.to)) && members.has(head.from) && (author === head.from || owners.has(author));
 
 export function answerAllowed(head, author, aid, a, owners) {
   if (author !== aid) return false;
-  if (a === 'accept') return aid === head.to;
-  if (a === 'approve') return owners.has(aid);
+  if (a === 'accept') return head.grab ? aid !== head.from : aid === head.to;
+  if (a === 'approve') return owners.has(aid) && !head.grab;
   if (a === 'decline') return aid === head.to || owners.has(aid);
   if (a === 'cancel') return aid === head.author || aid === head.from;
   return false;
@@ -49,10 +51,11 @@ export function answerAllowed(head, author, aid, a, owners) {
 
 // Every device picks the same winner, ordered by edit time `t` then account id.
 export function resolve(head, answers, owners, today) {
-  if (owners.has(head.author)) return { state: 'approved', by: head.author, day: null }; // an owner's request needs no answer
+  if (owners.has(head.author) && !head.grab) return { state: 'approved', by: head.author, day: null }; // an owner's request needs no answer
   const ok = answers.filter((x) => x.day <= head.exp && x.h === head.t && answerAllowed(head, x.author, x.aid, x.a, owners));
   // An owner's answer beats a member's; the later owner wins; else the first.
-  const own = ok.filter((x) => owners.has(x.aid));
+  // Up for grabs: an owner's Remove wins, else the first taker.
+  const own = ok.filter((x) => owners.has(x.aid) && (!head.grab || x.a === 'decline'));
   const pool = own.length ? own : ok;
   pool.sort((x, y) => (x.t - y.t) || (x.aid < y.aid ? -1 : x.aid > y.aid ? 1 : 0));
   const w = own.length ? pool[pool.length - 1] : pool[0];
@@ -130,7 +133,8 @@ export function buildAsks(rows, members, owners, today = todayKey(), now = Date.
     if (seen.get(head.id) > 1 || !headAllowed(head, head.author, members, owners)) continue;
     const ans = (answers.get(hk) || []).filter((x) => x.h === head.t && answerAllowed(head, x.author, x.aid, x.a, owners));
     const res = resolve(head, ans, owners, today);
-    out.set(head.id, { ...head, answers: ans, ...res, start: startOf(head, res), askedFrom: head.start, made: (made.get(hk) || []).some((x) => x.aid === head.to), gave: (made.get(hk) || []).some((x) => x.aid === head.from), old: now - head.t > KEEP_MS && !(head.end && head.end >= ago14) });
+    const to = head.grab ? (res.state === 'accepted' ? res.by : null) : head.to;
+    out.set(head.id, { ...head, answers: ans, ...res, to, start: startOf(head, res), askedFrom: head.start, made: !!to && (made.get(hk) || []).some((x) => x.aid === to), gave: (made.get(hk) || []).some((x) => x.aid === head.from), old: now - head.t > KEEP_MS && !(head.end && head.end >= ago14) });
   }
   const orphans = [];
   for (const [hk, list] of answers) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t });

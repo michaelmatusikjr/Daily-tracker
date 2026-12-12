@@ -58,6 +58,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 186. Up for grabs – Done 2.7.5 (2026-12-12; tests t118 M, unit askRules) (user, 2026-12-12)
+- Hand off… and the members' Who does it field have Up for grabs: a request with `grab: true` and no `to`. Anyone but the giver can take it (first taker wins; an owner's Remove beats a take); an owner's own grab still waits for a taker. The giver keeps it until then. Part of #182; I'm away and day swaps still to come.
+
 ### 185. Hand off for a while; household notices at once – Done 2.7.3 (2026-12-12; tests t118 K, unit askRules) (user, 2026-12-12)
 - Hand off… on a repeating task: From now on, Just one day, or For a while (up to 3 months). The receiver's copy has `endsOn`; the giver's covered days are skipped and show a dimmed "<name>'s covering" line; both get a "cover ended" line on the Requests card. Schema 27 (`endsOn`, request `end`). A repeating task handed off from a later day keeps its reminders until then.
 - Household check-off done notices go out right away (the row is already on the server), so closing the app straight after no longer holds them until the next open. Owners get Hand off… on household (Assign to) tasks: Mick found none on a task he had assigned (only personal tasks had it); a one-person item's past check-offs now move with it. Part of #182; Up for grabs, I'm away and day swaps still to come.

@@ -140,3 +140,25 @@ test('covers: a repeating task handed off for some days only', async () => {
   assert.deepEqual([x.end, x.gave, x.made, x.old], ['2027-05-09', true, false, false], 'kept two weeks past its end');
   assert.equal(buildAsks(rows, members, owners, '2027-05-24', 100 + KEEP_MS + 1).asks.get(id('r')).old, true);
 });
+
+test('up for grabs: anyone but the giver takes it, the first taker wins, an owner can remove it', () => {
+  assert.deepEqual(normHead({ grab: true, from: M, start: '2027-05-03', exp: '2027-05-06', at: 5 }), { to: null, from: M, src: null, start: '2027-05-03', exp: '2027-05-06', at: 5, grab: true });
+  assert.equal(normHead({ grab: true, to: N, from: M, start: '2027-05-03', exp: '2027-05-06', at: 5 }), null, 'a grab names nobody');
+  const g = head({ to: null, grab: true });
+  assert.ok(headAllowed(g, M, members, owners) && !headAllowed(g, N, members, owners));
+  assert.ok(answerAllowed(g, N, N, 'accept', owners) && answerAllowed(g, O, O, 'accept', owners) && !answerAllowed(g, M, M, 'accept', owners));
+  assert.ok(!answerAllowed(g, O, O, 'approve', owners), 'nobody to approve it for');
+  assert.ok(answerAllowed(g, O, O, 'decline', owners) && !answerAllowed(g, N, N, 'decline', owners));
+  assert.deepEqual(resolve(g, [], owners, '2027-05-04'), { state: 'open', by: null, day: null });
+  assert.equal(resolve(g, [], owners, '2027-05-07').state, 'expired');
+  const og = head({ to: null, grab: true, from: O, author: O });
+  assert.equal(resolve(og, [], owners, '2027-05-04').state, 'open', 'an owner’s grab still waits for a taker');
+  assert.deepEqual(resolve(g, [ans(N, 'accept', 110), ans(O, 'accept', 120)], owners, '2027-05-04').by, N, 'first taker wins, an owner too');
+  assert.equal(resolve(g, [ans(N, 'accept', 110), ans(O, 'decline', 120)], owners, '2027-05-04').state, 'declined', 'an owner’s Remove wins');
+  const R = id('r');
+  const hv = { grab: true, from: M, start: '2027-05-03', exp: '2027-05-06', at: 1, task: { title: 'Bins' } };
+  const rows = [{ k: askKey.ask(M, R), v: hv, t: 100, author: M }, { k: askKey.ans(M, R, N), v: { a: 'accept', day: '2027-05-04', at: 1, h: 100 }, t: 120, author: N }, { k: askKey.made(M, R, N), v: { at: 1 }, t: 130, author: N }];
+  const x = buildAsks(rows, members, owners, '2027-05-04', 150).asks.get(R);
+  assert.deepEqual([x.state, x.to, x.made, x.grab], ['accepted', N, true, true]);
+  assert.equal(buildAsks(rows.slice(0, 1), members, owners, '2027-05-04', 150).asks.get(R).to, null);
+});

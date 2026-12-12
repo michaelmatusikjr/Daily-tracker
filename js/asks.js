@@ -10,6 +10,7 @@ import { todayKey, fmtDateShort, fmtTime, addDays, fromKey } from './dates.js';
 import { ctx } from './ctx.js';
 import { askKey, expOf, isYes, receivedTask, giverStop, coverDays, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS, COVER_MAX_DAYS } from './askRules.js';
 import { occursOn } from './logic.js';
+import { icon } from './icons.js';
 
 const SEEN_KEY = 'dailyTracker:askSeen';
 const SHOW_MS = 14 * 86400000; // an answered request shows on the card this long, until dismissed
@@ -51,6 +52,7 @@ export async function sendRequest({ to, task, src = null, from = null, cover = n
   if (!m) throw new Error('You’re not in a household.');
   const me = m.me;
   const giver = from || me;
+  const grab = to === '*';
   if (to === giver) throw new Error('That’s already their task.');
   const today = todayKey();
   const id = rnd22();
@@ -58,9 +60,11 @@ export async function sendRequest({ to, task, src = null, from = null, cover = n
   const cv = src && cover && !once(t) ? cover : null;
   const start = cv ? cv.start : once(t) || t.date > today ? t.date : today;
   const owner = m.role === 'owner';
-  await write({ [askKey.ask(me, id)]: { to, from: giver, ...(src ? { src } : {}), start, ...(cv ? { end: cv.end } : {}), exp: expOf(t, today, cv?.end), at: Date.now(), task: t } });
+  await write({ [askKey.ask(me, id)]: { ...(grab ? { grab } : { to }), from: giver, ...(src ? { src } : {}), start, ...(cv ? { end: cv.end } : {}), exp: expOf(t, today, cv?.end), at: Date.now(), task: t } });
   const span = cv ? ` (${spanText(cv.start, cv.end)})` : '';
-  if (owner) {
+  if (grab) {
+    for (const p of F.assignees()) if (p.aid !== giver) notice(p.aid, cv ? 'needs someone to cover a task' : 'put a task up for grabs', t.title + span);
+  } else if (owner) {
     notice(to, cv ? 'asked you to cover a task' : 'gave you a task', t.title + span);
     if (giver !== me) notice(giver, `passed your task to ${nameOf(to)}${cv ? ' for a while' : ''}`, t.title + span);
   } else notice(to, cv ? 'asked you to cover a task' : src ? 'asked you to take over a task' : 'asked you to do a task', t.title + span);
@@ -75,7 +79,11 @@ export async function answer(id, a) {
   if (!x || x.state !== 'open') { toast(x ? 'This request was already answered.' : 'This request is gone.', { force: true }); return false; }
   await write({ [askKey.ans(x.author, id, m.me)]: { a, day: todayKey(), at: Date.now(), h: x.t } });
   const title = x.task.title;
-  if (a === 'accept') { notice(x.author, 'accepted your request', title); toast('Added to your list'); }
+  if (a === 'accept') {
+    notice(x.author, x.grab ? 'took the task you put up for grabs' : 'accepted your request', title);
+    if (x.grab && x.from !== x.author) notice(x.from, 'took over your task', title);
+    toast(x.grab ? 'It’s yours. Added to your list' : 'Added to your list');
+  }
   else if (a === 'approve') { notice(x.author, 'approved your request', title); notice(x.to, 'gave you a task', title); toast(`Approved. It goes on ${nameOf(x.to)}’s list.`); }
   else if (a === 'decline') { notice(x.author, 'declined your request', title); toast('Declined'); }
   else toast('Request cancelled');
@@ -197,6 +205,7 @@ export function cardItems() {
     // A cover that ended: both people hear once, on the card.
     if (x.end && isYes(x.state) && x.made && todayKey() > x.end && !s[`${x.id}:end`] && (x.from === me || x.to === me)) { out.push({ x, kind: x.from === me ? 'backToMe' : 'coverDone', key: `${x.id}:end` }); continue; }
     if (x.state === 'open') {
+      if (x.grab) { if (x.author === me || x.from === me) out.push({ x, kind: 'sent' }); else out.push({ x, kind: 'grab' }); continue; }
       if (x.to === me) out.push({ x, kind: 'toMe' });
       else if (x.author === me || x.from === me) out.push({ x, kind: 'sent' });
       else if (owner) out.push({ x, kind: 'approve' });
@@ -216,10 +225,11 @@ function lineOf({ x, kind }) {
     case 'toMe': if (x.end) return x.from !== x.author ? `${by} asked you to cover for ${nameOf(x.from)}` : `${by} asked you to cover`;
       return x.src && x.from !== x.author ? `${by} asked you to take over ${nameOf(x.from)}’s task` : x.src ? `${by} asked you to take over` : `${by} asked you to do`;
     case 'approve': return `${by} asked ${to} to do`;
-    case 'sent': return `Waiting for ${to}`;
+    case 'sent': return x.grab ? 'Up for grabs, waiting for someone' : `Waiting for ${to}`;
+    case 'grab': return x.from !== x.author ? `${by} put ${nameOf(x.from)}’s task up for grabs` : x.end ? `${by} needs someone to cover` : `${by} put this up for grabs`;
     case 'given': return `${nameOf(x.by)} gave you`;
     case 'passed': return `${by} passed your task to ${to}`;
-    default: return x.state === 'accepted' ? `${to} accepted` : x.state === 'approved' ? `${nameOf(x.by)} approved it for ${to}` : x.state === 'expired' ? `${to} didn’t answer` : x.by === x.to ? `${to} declined` : `${nameOf(x.by)} declined it`;
+    default: return x.grab && x.state === 'accepted' ? `${to} took it` : x.grab && x.state === 'expired' ? 'Nobody took it' : x.grab && x.state === 'declined' ? `${nameOf(x.by)} removed it` : x.state === 'accepted' ? `${to} accepted` : x.state === 'approved' ? `${nameOf(x.by)} approved it for ${to}` : x.state === 'expired' ? `${to} didn’t answer` : x.by === x.to ? `${to} declined` : `${nameOf(x.by)} declined it`;
   }
 }
 function act(btn, fn) {
@@ -236,7 +246,8 @@ export function requestsCard() {
   const rows = items.map((it) => {
     const { x, kind } = it;
     const person = F.personOf(kind === 'sent' || kind === 'approve' || kind === 'outcome' || kind === 'backToMe' ? x.to : kind === 'coverDone' ? x.from : x.author);
-    const btns = kind === 'toMe' ? [button('Accept', '.primary', () => answer(x.id, 'accept')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
+    const btns = kind === 'grab' ? [button('I’ll take it', '.primary', () => answer(x.id, 'accept')), m.role === 'owner' ? button('Remove', '.secondary', () => answer(x.id, 'decline')) : null].filter(Boolean)
+      : kind === 'toMe' ? [button('Accept', '.primary', () => answer(x.id, 'accept')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'approve' ? [button('Approve', '.primary', () => answer(x.id, 'approve')), button('Decline', '.secondary', () => answer(x.id, 'decline'))]
       : kind === 'sent' ? [button('Cancel', '.secondary', () => answer(x.id, 'cancel'))]
       : [button('OK', '.secondary', () => dismiss(it.key || x.id))];
@@ -255,6 +266,7 @@ export function canHandOff(t) {
   if (asks().some((x) => x.src === t.id && x.from === giver && (x.state === 'open' || (isYes(x.state) && !x.made)))) return false; // already being handed off
   return !getExternal() || m.role === 'owner';
 }
+const GRAB = { aid: '*', name: 'Up for grabs' };
 export function openHandOff(taskId, k = todayKey()) {
   const t = getState().tasks.find((x) => x.id === taskId);
   if (!canHandOff(t)) return;
@@ -297,7 +309,7 @@ export function openHandOff(taskId, k = todayKey()) {
       await sendRequest({ to: p.aid, task: t, src: t.id, from: giver, cover: cv });
       sheet.close();
       const span = cv ? ` for ${spanText(cv.start, cv.end)}` : '';
-      toast(owner ? `Handed off to ${p.name}${span}` : `Sent to ${p.name}. It stays on your list until they accept.`);
+      toast(p === GRAB ? `Up for grabs${span}. It stays on your list until someone takes it.` : owner ? `Handed off to ${p.name}${span}` : `Sent to ${p.name}. It stays on your list until they accept.`);
     } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; }
   };
   const sheet = openSheet({
@@ -307,7 +319,8 @@ export function openHandOff(taskId, k = todayKey()) {
       how ? h('div.field', h('label.field-label', { for: 'handoff-how' }, 'For how long'), how, dates) : null,
       hint,
       h('p.field-hint', owner ? 'It goes straight onto their list.' : 'They need to accept it, or an owner can approve it.'),
-      h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 32), h('span.assign-name', p.name)))),
+      h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 32), h('span.assign-name', p.name))),
+        people.length > 1 ? h('button.task.assign-row.handoff-grab', { type: 'button', onclick: pick(GRAB) }, h('span.grab-icon', icon('share', { size: 22 })), h('span.assign-name', 'Up for grabs'), h('span.meta', 'Anyone can take it')) : null),
       status),
   });
 }
@@ -369,9 +382,9 @@ export function coveredSection(k) {
 export function askField() {
   const m = F.model();
   if (!asksOn() || m.role === 'owner' || getExternal()) return null;
-  const sel = h('select.input', { id: 'task-who' }, h('option', { value: '' }, 'Me'), ...F.assignees().filter((p) => !p.me).map((p) => h('option', { value: p.aid }, p.name)));
-  const hint = h('p.field-hint', 'They get it once they accept, or an owner approves. Photos and the category stay with you.');
-  const sync = () => { hint.hidden = !sel.value; };
+  const sel = h('select.input', { id: 'task-who' }, h('option', { value: '' }, 'Me'), ...F.assignees().filter((p) => !p.me).map((p) => h('option', { value: p.aid }, p.name)), h('option', { value: '*' }, 'Up for grabs'));
+  const hint = h('p.field-hint');
+  const sync = () => { hint.hidden = !sel.value; hint.textContent = sel.value === '*' ? 'Anyone else in the household can take it. Nobody has it until then.' : 'They get it once they accept, or an owner approves. Photos and the category stay with you.'; };
   sel.onchange = sync; sync();
   return { el: h('div.field.ask-field', h('label.field-label', { for: 'task-who' }, 'Who does it'), sel, hint), value: () => sel.value || null };
 }
