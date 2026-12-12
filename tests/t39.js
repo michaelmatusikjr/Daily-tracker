@@ -477,7 +477,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
     const st = JSON.parse(localStorage.getItem('dailyTracker:sync'));
     const k = 'pm/task/fromfuture';
     // A switched account (2.9.0, docs/sync/plain-switch.md) takes readable rows.
-    const plain = (await (await fetch(st.serverUrl + '/api/sync/pull?since=0&limit=1&plain=1', { headers: { Authorization: 'Bearer ' + st.token } })).json()).plain === true;
+    const plain = (await (await fetch(st.serverUrl + '/api/sync/pull?since=0&limit=1&epochs=1&plain=1', { headers: { Authorization: 'Bearer ' + st.token } })).json()).plain === true;
     const ek = plain ? { encKey: C.PLAIN, macKey: C.PLAIN } : keys;
     const rid = await C.ridOf(ek.macKey, k);
     const t = Date.now() + 5;

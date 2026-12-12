@@ -43,7 +43,7 @@ const H = (p, src, arg) => p.evaluate(async ([s, a]) => {
 }, [src, arg]);
 const pad = (n) => String(n).padStart(2, '0');
 const TODAY = ((d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`)(new Date());
-const item = (id, title) => ({ kind: 'task', mode: 'anyone', who: [], open: true, id, title, notes: '', date: TODAY, time: null, recur: { type: 'none', days: [], interval: 2 }, createdAt: 1, order: 0 });
+const item = (id, title, who) => ({ kind: 'task', mode: 'anyone', who, open: true, id, title, notes: '', date: TODAY, time: null, recur: { type: 'none', days: [], interval: 2 }, createdAt: 1, order: 0 });
 const readable = (blob) => { try { const v = JSON.parse(Buffer.from(blob, 'base64url').toString('utf8')); return v && typeof v === 'object'; } catch { return false; } };
 const allData = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('dailyTracker:data:')).map((k) => localStorage.getItem(k)).join('\n'));
 const titles = (p) => p.evaluate(async () => { const F = await import('./js/family.js'); const m = F.model(); return m ? [...m.items.values()].map((i) => i.fields?.title) : []; }).catch(() => []);
@@ -79,7 +79,8 @@ const sees = (p, ...ts) => waitFor(async () => { const t = await titles(p); retu
   await H(O.p, `return H.refresh();`);
   await H(O.p, `return H.confirmJoin(a);`, inv.id);
   await syncAll(M.p, O.p, M.p);
-  await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/plainA', v: a }]);`, item('plainA', 'Take out trash'));
+  const wA = await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/plainA', v: a }]);`, item('plainA', 'Take out trash', [oid, mid]));
+  assert(!wA?.err, 'S0a the owner adds a household item: ' + JSON.stringify(wA));
   await syncAll(O.p, M.p, O.p, M.p);
   assert(await sees(M.p, 'Take out trash'), 'S0 the member reads the encrypted household item: ' + JSON.stringify(await titles(M.p)));
 
@@ -107,7 +108,8 @@ const sees = (p, ...ts) => waitFor(async () => { const t = await titles(p); retu
   assert(await sees(O.p, 'Take out trash'), 'P7 the owner still reads the household item: ' + JSON.stringify(await titles(O.p)));
 
   // ===== The member's phone (still held back) reads and writes the switched household =====
-  await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/plainB', v: a }]);`, item('plainB', 'Water plants'));
+  const wB = await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/plainB', v: a }]);`, item('plainB', 'Water plants', [oid, mid]));
+  assert(!wB?.err, 'M0 the owner adds an item after the switch: ' + JSON.stringify(wB));
   await syncAll(O.p, M.p, M.p);
   assert(await sees(M.p, 'Water plants'), 'M1 the member reads an item written after the switch: ' + JSON.stringify(await titles(M.p)));
   const before = (await q('SELECT COUNT(*) n FROM records r JOIN hh_spaces s ON s.id = r.account_id WHERE s.kind = ?1', 'done'))[0].n;
