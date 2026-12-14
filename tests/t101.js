@@ -179,8 +179,12 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   await swipe(O.p, rowSel('Late chore'), -300); // full swipe = the outer action again: un-check
   assert(await waitFor(async () => (await statusOf(O.p, 'Late chore')) === 'pastdue'), 'F6 a full swipe un-checks it (back to Past due)');
   // Family items: Only (by an owner), Everyone (own part only), Anyone.
-  await swipe(O.p, rowSel('Take out trash'), -100);
-  await O.p.locator('li.hh-row[data-title="Take out trash"] .swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click();
+  // The list can redraw (a sync) between the swipe and the tap: swipe again until the tap lands.
+  let tapped = false;
+  for (let i = 0; i < 5 && !tapped; i++) {
+    await swipe(O.p, rowSel('Take out trash'), -100);
+    tapped = await O.p.locator('li.hh-row[data-title="Take out trash"] .swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click({ timeout: 2000 }).then(() => true, () => false);
+  }
   assert(await waitFor(async () => (await statusOf(O.p, 'Take out trash')) === 'done'), 'G1 an owner can check off an Only item for the person');
   await syncAll(O.p, M.p);
   await go(M.p, '#today');

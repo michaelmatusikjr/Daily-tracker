@@ -271,8 +271,8 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   if (helpers !== 'all') helpers = Array.isArray(helpers) ? [...new Set(helpers.filter((a) => m.people.has(a) && !people.includes(a)))] : null;
   if (Array.isArray(helpers) && !helpers.length) helpers = null;
   if (people.length >= 2 && mode === 'everyone') helpers = null;
-  let shared = (hh === undefined ? !!entry?.hhSet : !!hh) || !!helpers;
-  if (people.length >= 2 && mode === 'everyone') shared = false;
+  const sep = people.length >= 2 && mode === 'everyone';
+  const hhFlag = !sep && (hh === undefined ? !!entry?.hhSet : !!hh), shared = hhFlag || !!helpers;
   const place = placeFor(m, id, people, mode, entry, helpers || shared);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
   const fol = followers === undefined ? entry?.followers || null : [...new Set(followers.filter((a) => m.owners.has(a)))];
@@ -291,7 +291,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       rot = { from, ...(keep.length ? { prev: keep } : {}), ...(sw.length ? { swaps: Object.fromEntries(sw) } : {}) };
     }
   }
-  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(shared && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(hhFlag && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];
