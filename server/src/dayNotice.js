@@ -55,6 +55,11 @@ async function rowsOf(env, spaceId, owner, prefix) {
     .bind(spaceId, DAY_LIMITS.maxRecords).all()).results;
   const out = [];
   for (const r of rows) {
+    // CPU: read the key from the blob's first bytes (the app writes k first) and parse only the records wanted.
+    let head = '';
+    try { head = new TextDecoder().decode(b64urlDecode(r.blob.slice(0, 240))); } catch { /* fall back to a full parse */ }
+    const hk = /^\{"k":"([^"\\]{1,170})"/.exec(head);
+    if (hk && !prefix.some((p) => p.test(hk[1]))) continue;
     let rec;
     try { rec = JSON.parse(new TextDecoder().decode(b64urlDecode(r.blob))); } catch { continue; }
     if (!rec || typeof rec.k !== 'string' || rec.v == null || !prefix.some((p) => p.test(rec.k)) || rec.t !== r.t || rec.dev !== r.dev) continue;
