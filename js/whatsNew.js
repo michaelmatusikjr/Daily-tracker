@@ -6,6 +6,15 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.7.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'A new + button', text: 'Tap + on Today and pick Task, Habit or Workout from the little fan of buttons, or press and hold + and slide to one. Quick add is gone, so every new task gets the full form, with repeats. Return still adds the task.' },
+      { kind: 'change', title: 'A quicker start', text: 'New phones now see one welcome screen (your name and an optional set of example habits) and go straight to Today. Small hints on Today show the rest, like pulling down on the week to see the month.' },
+      { kind: 'change', title: 'Missed and Done', text: 'Anything you missed now sits in its own Missed group at the top of Today with a red “Missed” label. Finished items gather in a Done group at the very bottom.' },
+      { kind: 'look', title: 'Calmer rows', text: 'The Habit and Task labels on Today rows are gone, tasks get a checkbox icon so titles line up, and times fit on one line. In dark mode the check circles are brighter. The + button no longer covers the last row.' },
+      { kind: 'change', title: 'Turn on reminders', text: 'When reminders are off on this phone, one notice at the top of Today has a button to turn them on, in place of a bell on every row.' },
+    ],
+    fixes: [] },
   { version: '3.6.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Bring back a deleted day', text: 'Open a repeating household task (Settings › Household › Tasks) to see the days deleted from it, each with Restore. A restored day comes back for everyone, with any check-off it had, also in Stats › Pitched in. If you deleted “This and every one after”, you can bring those days back too. Days skipped with I’m away show here as well. Only owners see this list.' },
@@ -54,11 +63,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Link Google for a co-owner too', text: 'Owners can now link another owner’s Google account, as well as a member’s.' },
     ],
     fixes: ['Link Google only offered to continue as yourself. It now opens Google’s account picker, so you can choose the other person’s account or sign in as them.'] },
-  { version: '3.1.0', date: '2026-12-12',
-    items: [
-      { kind: 'feature', title: 'Link Google for someone', text: 'Owners can link a member’s Google account: Settings › Household, tap the person, then Link Google, and continue with their Google account. Settings › Household shows how many people have Google linked. This is the first step to signing in with Google only.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

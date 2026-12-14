@@ -64,6 +64,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 215. UI/UX review release 1: + fan, welcome screen, Missed and Done groups, calmer rows, reminders notice – Done 3.7.0 (2026-12-14; tests t126, t16, t35, t53, t59) (user, 2026-12-14)
+
 ### 214. Restore deleted days of a repeating household task – Done 3.6.0 (2026-12-14; tests t124 B8d–B8j, unit repeatDelete) (user, 2026-12-14)
 - The task's details card (Settings › Household › Tasks, or from Today) lists `exceptions` days the schedule still has, plus "Every day from X on" for an `endsOn` series, each with Restore (owners only; Undo). Restoring drops the exception, so the day's kept check-off returns to History and Pitched in. I'm away skips are exceptions too and show here. Whole-series deletes are gone and can't be restored.
 
