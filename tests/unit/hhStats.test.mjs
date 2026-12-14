@@ -17,6 +17,7 @@ test('ranges: week, month, year and custom stay up to today and in order', () =>
   assert.equal(hhRange('year', 1, '2026-11-18').from, '2026-01-01');
   assert.deepEqual(hhRange('custom', 1, '2026-11-18', { from: '2026-12-20', to: '2026-11-02' }), { id: 'custom', from: '2026-11-02', to: '2026-11-18' });
   assert.equal(hhRange('nope', 1, '2026-11-18').id, 'week');
+  assert.deepEqual(hhRange('lweek', 1, '2026-11-18'), { id: 'lweek', from: '2026-11-09', to: '2026-11-15' });
 });
 
 test('pitched in: another turn, checked off for someone, or an accepted request; never for yourself', () => {

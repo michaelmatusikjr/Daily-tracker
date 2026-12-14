@@ -2,14 +2,14 @@
 import { h, openSheet } from '../ui.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { todayKey, fmtDateShort, fmtTime, toKey, pad } from '../dates.js';
+import { todayKey, fmtDateShort, fmtTime, toKey, pad, rangeLabel, addMonths, monthStart } from '../dates.js';
 import { avatarEl } from '../profiles.js';
 import { icon } from '../icons.js';
 import { hhPic } from '../householdPhoto.js';
 import * as F from '../family.js';
 import * as HH from '../household.js';
 import { normalize } from '../store/normalize.js';
-import { periodMenu } from './widgets.js';
+import { periodMenu, openRangePicker } from './widgets.js';
 import { HH_PERIODS, hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch, pitchedByTask } from '../pulseLogic.js';
 
 const people = (m) => [...m.people.values()].sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
@@ -49,27 +49,27 @@ function range() {
   ctx.ui.hhPeriod = r.id;
   return r;
 }
-const rangeName = (r) => (r.id === 'custom' ? `${fmtDateShort(r.from)} to ${fmtDateShort(r.to)}` : HH_PERIODS.find((p) => p.value === r.id).label);
+const rangeName = (r) => (r.id === 'custom' ? rangeLabel(r.from, r.to) : HH_PERIODS.find((p) => p.value === r.id).label);
 
-/** Everyone's period button (Week, Month, Year, Custom); `redraw` repaints whatever shows it. */
+/** Custom opens the calendar; the period only changes when its Done is pressed. */
+function pickPeriod(v, redraw) {
+  if (v !== 'custom') { ctx.ui.hhPeriod = v; redraw(); return; }
+  const r = range(), c = r.id === 'custom' ? r : {};
+  openRangePicker({ from: c.from, to: c.to, earliest: addMonths(monthStart(todayKey()), -24), weekStart: getState().settings.weekStart, onDone: (from, to) => { ctx.ui.hhCustom = { from, to }; ctx.ui.hhPeriod = 'custom'; redraw(); } });
+}
+
+/** Everyone's period button; `redraw` repaints whatever shows it. */
 export function hhPeriodButton(redraw, idp = 'hh-per') {
-  return periodMenu(HH_PERIODS, range().id, (v) => { ctx.ui.hhPeriod = v; redraw(); }, idp);
+  const r = range();
+  return periodMenu(HH_PERIODS, r.id, (v) => pickPeriod(v, redraw), idp, r.id === 'custom' ? rangeLabel(r.from, r.to) : null);
 }
 
-/** The task sheet keeps its four chips; they fit. */
+/** The task sheet keeps its chips; Custom shows its dates. */
 function periodPicker(r, redraw, idp) {
-  return h('div', h('div.st-periods.no-swipe', { role: 'group', 'aria-label': 'Period' }, HH_PERIODS.map((p) => h('button.chip-btn', {
+  return h('div.st-periods.no-swipe', { role: 'group', 'aria-label': 'Period' }, HH_PERIODS.map((p) => h('button.chip-btn', {
     type: 'button', id: `${idp}-${p.value}`, 'aria-pressed': String(p.value === r.id),
-    onclick: () => { if (p.value !== r.id) { ctx.ui.hhPeriod = p.value; redraw(); } },
-  }, p.label))), customDates(r, redraw, idp));
-}
-
-/** Custom: the two dates. */
-function customDates(r, redraw, idp = 'hh-per') {
-  if (r.id !== 'custom') return null;
-  const set = (key) => (e) => { if (e.target.value) { ctx.ui.hhCustom = { ...(ctx.ui.hhCustom || {}), from: r.from, to: r.to, [key]: e.target.value }; redraw(); } };
-  return h('div.hh-dates', h('input', { type: 'date', id: `${idp}-from`, value: r.from, max: todayKey(), 'aria-label': 'From', onchange: set('from') }),
-    h('span.muted.small', 'to'), h('input', { type: 'date', id: `${idp}-to`, value: r.to, max: todayKey(), 'aria-label': 'To', onchange: set('to') }));
+    onclick: () => { if (p.value !== r.id || p.value === 'custom') pickPeriod(p.value, redraw); },
+  }, p.value === 'custom' && r.id === 'custom' ? rangeLabel(r.from, r.to) : p.label)));
 }
 
 const bar = (n, max) => h('span.hh-bar', { 'aria-hidden': 'true' }, h('span', { style: { width: `${max ? Math.round((n / max) * 100) : 0}%` } }));
@@ -121,7 +121,7 @@ export function householdBody(redraw) {
   const r = range();
   const { hist, rows } = data(m);
   const inR = inRange(rows, r);
-  return [customDates(r, redraw), pitchedCard(m, inR, r), gridCard(m, inR, r), tasksCard(m, hist, r),
+  return [pitchedCard(m, inR, r), gridCard(m, inR, r), tasksCard(m, hist, r),
     m.role === 'owner' ? null : h('p.muted.small.hh-note', 'Counts the household tasks and requests you’re part of.')];
 }
 

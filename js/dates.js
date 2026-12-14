@@ -118,6 +118,7 @@ export const fmt = (k, opts) => fromKey(k).toLocaleDateString(undefined, opts);
 // Months always abbreviated, weekdays full.
 export const fmtDateLong = (k) => fmt(k, { weekday: 'long', month: 'short', day: 'numeric' });
 export const fmtDateShort = (k) => fmt(k, { month: 'short', day: 'numeric' });
+export const rangeLabel = (from, to) => (from === to ? fmtDateShort(from) : `${fmtDateShort(from)} – ${fmtDateShort(to)}`);
 export const fmtMonthYear = (k) => fmt(k, { month: 'short', year: 'numeric' });
 export const weekdayShort = (k) => fmt(k, { weekday: 'short' });
 export const weekdayNarrow = (k) => fmt(k, { weekday: 'narrow' });

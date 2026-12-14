@@ -1,7 +1,7 @@
 // Stats "Pulse" (2.5.4): the period switch and the numbers it drives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { periodRange, pulse, PERIODS, firstDay, completions } from '../../js/pulseLogic.js';
+import { periodRange, pulse, PERIODS, firstDay, completions, customRange, tapPick, dragPick } from '../../js/pulseLogic.js';
 
 const habit = (o = {}) => ({ id: 'h', name: 'H', goal: { type: 'check', target: 1 }, schedule: { type: 'daily', days: [] }, archived: false, order: 1, createdAt: '2026-01-01', ...o });
 const task = (o = {}) => ({ id: 't', title: 'T', date: '2026-12-07', time: null, recur: { type: 'daily', days: [], interval: 1 }, done: false, doneDates: {}, exceptions: [], ...o });
@@ -10,7 +10,7 @@ const TODAY = '2026-12-11'; // a Friday
 
 test('pulse: each period and the stretch it is compared with', () => {
   const st = state();
-  assert.deepEqual(PERIODS.map((p) => p.value), ['week', 'month', 'year', 'd14', 'd30', 'all']);
+  assert.deepEqual(PERIODS.map((p) => p.value), ['week', 'lweek', 'month', 'year', 'd14', 'd30', 'all', 'custom']);
   const w = periodRange('week', st, TODAY);
   assert.deepEqual([w.from, w.to, w.prev.from, w.prev.to, w.vs], ['2026-12-07', TODAY, '2026-11-30', '2026-12-04', 'last week']);
   assert.equal(periodRange('week', state({ settings: { weekStart: 0 } }), TODAY).from, '2026-12-06');
@@ -70,4 +70,37 @@ test('pulse: the tasks behind each line, newest first; late check-offs count on 
   assert.deepEqual(L.day.map((x) => `${x.id} ${x.k}`), ['r 2026-12-09', 'late 2026-12-08', 'r 2026-12-07'], 'a late one-off shows on the day it was finished');
   assert.deepEqual(L.missed.map((x) => `${x.id} ${x.k}`), ['r 2026-12-10', 'r 2026-12-08'], 'missed: past days only, today is not over');
   assert.equal(L.day[0].at, at('2026-12-09', 20));
+});
+
+test('pulse: Last week is the whole week before this one, by the week-start setting', () => {
+  const lw = periodRange('lweek', state(), TODAY); // Monday weeks: Dec 7 is this week's Monday
+  assert.deepEqual([lw.id, lw.from, lw.to, lw.prev.from, lw.prev.to, lw.vs], ['lweek', '2026-11-30', '2026-12-06', '2026-11-23', '2026-11-29', 'the week before']);
+  const sun = periodRange('lweek', state({ settings: { weekStart: 0 } }), TODAY);
+  assert.deepEqual([sun.from, sun.to], ['2026-11-29', '2026-12-05']);
+  const onMonday = periodRange('lweek', state(), '2026-12-07');
+  assert.deepEqual([onMonday.from, onMonday.to], ['2026-11-30', '2026-12-06']);
+  const newYear = periodRange('lweek', state(), '2027-01-02'); // across the year
+  assert.deepEqual([newYear.from, newYear.to], ['2026-12-21', '2026-12-27']);
+});
+
+test('pulse: a custom range in either order, never past today, compared with as many days before', () => {
+  const c = periodRange('custom', state(), TODAY, { from: '2026-12-05', to: '2026-12-01' });
+  assert.deepEqual([c.id, c.from, c.to, c.prev.from, c.prev.to, c.vs], ['custom', '2026-12-01', '2026-12-05', '2026-11-26', '2026-11-30', 'the 5 days before']);
+  const one = periodRange('custom', state(), TODAY, { from: '2026-12-03', to: '2026-12-03' });
+  assert.deepEqual([one.from, one.to, one.prev.from, one.prev.to, one.vs], ['2026-12-03', '2026-12-03', '2026-12-02', '2026-12-02', 'the day before']);
+  assert.deepEqual(customRange({ from: '2026-12-09', to: '2027-01-04' }, TODAY), { from: '2026-12-09', to: TODAY });
+  assert.deepEqual(customRange({ from: '2027-01-04', to: '2027-02-01' }, TODAY), { from: TODAY, to: TODAY });
+  assert.deepEqual(customRange({}, TODAY), { from: '2026-12-01', to: TODAY });
+});
+
+test('range calendar: two taps in either order, a third starts over; a drag in either direction', () => {
+  let sel = tapPick(null, '2026-12-11'); // last Friday
+  assert.deepEqual(sel, { from: '2026-12-11', to: '2026-12-11', pending: true });
+  sel = tapPick(sel, '2026-12-07'); // then last Monday
+  assert.deepEqual(sel, { from: '2026-12-07', to: '2026-12-11', pending: false });
+  assert.deepEqual(tapPick(tapPick(null, '2026-12-07'), '2026-12-11'), sel, 'Monday then Friday gives the same range');
+  assert.deepEqual(tapPick(sel, '2026-11-20'), { from: '2026-11-20', to: '2026-11-20', pending: true });
+  assert.deepEqual(tapPick(tapPick(null, '2026-12-03'), '2026-12-03'), { from: '2026-12-03', to: '2026-12-03', pending: false });
+  assert.deepEqual(dragPick('2026-12-11', '2026-11-28'), { from: '2026-11-28', to: '2026-12-11', pending: false });
+  assert.deepEqual(dragPick('2026-11-28', '2026-12-11'), { from: '2026-11-28', to: '2026-12-11', pending: false });
 });

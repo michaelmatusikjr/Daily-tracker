@@ -4,15 +4,15 @@ import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { todayKey, fmtDateShort, fmtTime, pad } from '../dates.js';
+import { todayKey, fmtDateShort, fmtTime, pad, rangeLabel } from '../dates.js';
 import { insightCarousel } from './habitStats.js';
 import { workoutStatsPanel } from './workouts.js';
 import { sleepStatsPanel } from './sleepStats.js';
 import { habitInsights } from '../statsLogic.js';
-import { PERIODS, periodRange, pulse, hhDoneBy } from '../pulseLogic.js';
+import { PERIODS, periodRange, pulse, hhDoneBy, firstDay } from '../pulseLogic.js';
 import { habitIcon } from '../habitIcon.js';
 import { facesRow, statsWho, householdBody, personState, personPitchCard, hhPeriodButton, checkedText, openHousehold } from './hhStats.js';
-import { periodMenu } from './widgets.js';
+import { periodMenu, openRangePicker } from './widgets.js';
 import * as F from '../family.js';
 
 const pct = (x) => (x === null ? '—' : Math.round(x * 100) + '%');
@@ -40,7 +40,7 @@ function spark(pts) {
 }
 
 const openHabit = (hb) => ({ tabindex: '0', role: 'link', 'aria-label': `${hb.name}: open details`, onclick: () => ctx.go('habit/' + hb.id), onkeydown: (e) => { if (e.key === 'Enter') ctx.go('habit/' + hb.id); } });
-const periodName = (r) => PERIODS.find((p) => p.value === r.id).label;
+const periodName = (r) => (r.id === 'custom' ? rangeLabel(r.from, r.to) : PERIODS.find((p) => p.value === r.id).label);
 
 function habitsCard(P, r, links = true) {
   const list = h('ul.rate-list');
@@ -106,12 +106,17 @@ function tasksCard(P, r) {
 export function renderStats() {
   const st = getState();
   const today = todayKey();
-  const r = periodRange(ctx.ui.statsPeriod, st, today);
+  const r = periodRange(ctx.ui.statsPeriod, st, today, ctx.ui.statsCustom || {});
   ctx.ui.statsPeriod = r.id;
   const who = statsWho();
   const root = h('div.view.view-stats');
+  const pick = (v) => {
+    if (v !== 'custom') { ctx.ui.statsPeriod = v; ctx.rerender(); return; }
+    const c = r.id === 'custom' ? r : {};
+    openRangePicker({ from: c.from, to: c.to, earliest: firstDay(st, today), weekStart: st.settings.weekStart, onDone: (from, to) => { ctx.ui.statsCustom = { from, to }; ctx.ui.statsPeriod = 'custom'; ctx.rerender(); } });
+  };
   const per = who === 'all' ? hhPeriodButton(() => ctx.rerender())
-    : periodMenu(PERIODS, r.id, (v) => { ctx.ui.statsPeriod = v; ctx.rerender(); }, 'st-per');
+    : periodMenu(PERIODS, r.id, pick, 'st-per', r.id === 'custom' ? rangeLabel(r.from, r.to) : null);
   root.append(appHeader({ title: 'Stats', actions: [per], below: [facesRow()] }));
   const body = h('div.stats-pulse', { id: 'stats-body', dataset: { who } });
   root.append(body);

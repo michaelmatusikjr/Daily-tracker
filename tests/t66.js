@@ -196,7 +196,7 @@ await (async () => {
     assert((await p.textContent('h1.page-title')) === 'Stats' && (await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats', 'A2 the tab opens Stats');
     await p.click('#st-per-btn'); await p.waitForTimeout(350);
     const chips = await p.$$eval('.action-menu .menu-item', (t) => t.map((x) => x.textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? '*' : '')));
-    assert(chips.join(',') === 'This week*,This month,This year,Last 14 days,Last 30 days,All time', 'A3 the period button lists the ranges, This week first: ' + chips.join(','));
+    assert(chips.join(',') === 'This week*,Last week,This month,This year,Last 14 days,Last 30 days,All time,Custom…', 'A3 the period button lists the ranges, This week first: ' + chips.join(','));
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0, 'A4 one page, no section switcher');
     const order = await p.$$eval('#stats-body > section[id]', (t) => t.map((x) => x.id));

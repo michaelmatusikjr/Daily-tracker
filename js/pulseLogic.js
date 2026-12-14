@@ -4,16 +4,21 @@ import { habitCounts, goalHabits } from './statsLogic.js';
 import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek } from './dates.js';
 
 export const PERIODS = [
-  { value: 'week', label: 'This week' }, { value: 'month', label: 'This month' }, { value: 'year', label: 'This year' },
-  { value: 'd14', label: 'Last 14 days' }, { value: 'd30', label: 'Last 30 days' }, { value: 'all', label: 'All time' },
+  { value: 'week', label: 'This week' }, { value: 'lweek', label: 'Last week' }, { value: 'month', label: 'This month' }, { value: 'year', label: 'This year' },
+  { value: 'd14', label: 'Last 14 days' }, { value: 'd30', label: 'Last 30 days' }, { value: 'all', label: 'All time' }, { value: 'custom', label: 'Custom…' },
 ];
 const PREV = { week: 'last week', month: 'last month', year: 'last year', d14: 'the 14 days before', d30: 'the 30 days before' };
 
 /** { from, to, prev: { from, to }, vs }. Calendar periods compare with the same days so far of the one before. */
-export function periodRange(id, st, today = todayKey()) {
+export function periodRange(id, st, today = todayKey(), custom = {}) {
   const min = (a, b) => (a < b ? a : b);
   let from, pFrom, pTo;
   if (id === 'all') return { id, from: firstDay(st, today), to: today, prev: null, vs: null };
+  if (id === 'lweek') return lastWeek(st.settings.weekStart, today);
+  if (id === 'custom') {
+    const c = customRange(custom, today), n = diffDays(c.from, c.to) + 1;
+    return { id, ...c, prev: { from: addDays(c.from, -n), to: addDays(c.from, -1) }, vs: n === 1 ? 'the day before' : `the ${n} days before` };
+  }
   if (id === 'week' || !PREV[id]) { from = startOfWeek(today, st.settings.weekStart); pFrom = addDays(from, -7); pTo = addDays(today, -7); id = 'week'; } else if (id === 'month') {
     from = monthStart(today); pFrom = addMonths(from, -1); pTo = min(addDays(pFrom, diffDays(from, today)), addDays(from, -1));
   } else if (id === 'year') {
@@ -24,6 +29,28 @@ export function periodRange(id, st, today = todayKey()) {
   }
   return { id, from, to: today, prev: { from: pFrom, to: pTo }, vs: PREV[id] };
 }
+
+function lastWeek(weekStart, today) {
+  const from = addDays(startOfWeek(today, weekStart), -7);
+  return { id: 'lweek', from, to: addDays(from, 6), prev: { from: addDays(from, -7), to: addDays(from, -1) }, vs: 'the week before' };
+}
+
+// Missing ends default to this month so far.
+export function customRange(c = {}, today = todayKey()) {
+  let from = c.from || monthStart(today), to = c.to || today;
+  if (from > to) [from, to] = [to, from];
+  if (to > today) to = today;
+  if (from > to) from = to;
+  return { from, to };
+}
+
+// Range calendar taps: a third tap starts over.
+export function tapPick(sel, k) {
+  if (!sel || !sel.pending) return { from: k, to: k, pending: true };
+  return { ...(sel.from <= k ? { from: sel.from, to: k } : { from: k, to: sel.from }), pending: false };
+}
+
+export const dragPick = (a, b) => ({ from: a < b ? a : b, to: a < b ? b : a, pending: false });
 
 /** The earliest day with anything in it: All time starts there. */
 export function firstDay(st, today = todayKey()) {
@@ -96,7 +123,6 @@ function habitSeries(st, from, to, today) {
   return pts;
 }
 
-/** Everything the Pulse page shows for one period. */
 export function pulse(st, r, today = todayKey()) {
   const rows = goalHabits(st).map((hb) => {
     const c = habitCounts(st, hb, r.from, r.to, today), p = r.prev ? habitCounts(st, hb, r.prev.from, r.prev.to, today) : { total: 0 };
@@ -119,23 +145,18 @@ export function pulse(st, r, today = todayKey()) {
   };
 }
 
-// ---------- household (2.7.0) ----------
+// ---------- household ----------
 
 export const HH_PERIODS = [
-  { value: 'week', label: 'This week' }, { value: 'month', label: 'This month' },
-  { value: 'year', label: 'This year' }, { value: 'custom', label: 'Custom' },
+  { value: 'week', label: 'This week' }, { value: 'lweek', label: 'Last week' }, { value: 'month', label: 'This month' },
+  { value: 'year', label: 'This year' }, { value: 'custom', label: 'Custom…' },
 ];
 
 export function hhRange(id, weekStart, today, custom = {}) {
   if (id === 'month') return { id, from: monthStart(today), to: today };
   if (id === 'year') return { id, from: today.slice(0, 4) + '-01-01', to: today };
-  if (id === 'custom') {
-    let from = custom.from || monthStart(today), to = custom.to || today;
-    if (from > to) [from, to] = [to, from];
-    if (to > today) to = today;
-    if (from > to) from = to;
-    return { id, from, to };
-  }
+  if (id === 'lweek') { const { from, to } = lastWeek(weekStart, today); return { id, from, to }; }
+  if (id === 'custom') return { id, ...customRange(custom, today) };
   return { id: 'week', from: startOfWeek(today, weekStart), to: today };
 }
 

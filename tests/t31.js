@@ -75,7 +75,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-sleep').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and sleep');
     assert(/This week/.test(await p.textContent('#st-per-btn')), 'D7 This week by default, on the period button');
     await p.click('#st-per-btn'); await p.waitForTimeout(350);
-    assert(await p.locator('.action-menu .menu-item').count() === 6 && (await p.getAttribute('#st-per-week', 'aria-checked')) === 'true', 'D7b the button opens all six ranges, the current one checked');
+    assert(await p.locator('.action-menu .menu-item').count() === 8 && (await p.getAttribute('#st-per-week', 'aria-checked')) === 'true', 'D7b the button opens all eight ranges, the current one checked');
     await p.click('#st-per-month'); await p.waitForTimeout(400);
     assert(/This month/.test(await p.textContent('#st-per-btn')) && /This month/.test(await p.textContent('#pulse-habits')), 'D8 picking a range switches every number');
     await go(p, '#calendar'); await go(p, '#stats');
