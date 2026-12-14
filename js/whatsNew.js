@@ -6,6 +6,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.2.1', date: '2026-12-14',
+    items: [
+      { kind: 'change', title: 'Completed tasks page removed', text: 'The Completed tasks entry and its page are gone from the account menu. Clearing old completed tasks still lives in Settings › Storage.' },
+      { kind: 'look', title: 'A clearer + button', text: 'The big + button at the bottom has a thin outline in your theme colour, so it stands out over your lists.' },
+    ],
+    fixes: ['The Nudge sheet and household rows on Today had big gaps beside each person’s picture. They are tight again.'] },
   { version: '3.2.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Deleting a repeating task', text: 'When you delete a repeating task, you choose: just this one, this and every one after, or the whole series. Your past check-offs stay unless you delete the whole series. Household tasks work the same way, and their past check-offs always stay in the household’s history.' },
@@ -43,11 +49,6 @@ export const RELEASES = [
   { version: '2.9.1', date: '2026-12-12',
     items: [],
     fixes: ['When someone helped with a task that belongs to one person, like feeding the dogs for someone else, Stats didn’t count it as pitching in. Now it does, for past check-offs too.'] },
-  { version: '2.9.0', date: '2026-12-12',
-    items: [
-      { kind: 'change', title: 'Simpler sync', text: 'Your account’s data is no longer scrambled on the server, which makes syncing simpler and faster to fix. The first time each phone opens this version it switches its own account over, once. Your password still keeps other people out.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
@@ -61,7 +62,6 @@ const entry = (r) => h('section.wn-rel',
   r.items.length ? h('ul.wn-rel-list', r.items.map((it) => h('li', h('b', it.title), ' – ', it.text, h('span.wn-badge.small', { class: 'k-' + it.kind }, KINDS[it.kind] || 'New')))) : null,
   r.fixes.length ? h('div.wn-rel-fixes', h('p.wn-rel-sub', 'Fixes'), h('ul.wn-rel-list', r.fixes.map((f) => h('li', f)))) : null);
 
-/** Settings › What's new: every release's text, newest first. */
 export function openReleaseNotes() {
   return openSheet({ title: 'What’s new', cls: 'wn-sheet', content: h('div.wn-notes', RELEASES.map(entry)) });
 }

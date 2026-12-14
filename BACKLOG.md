@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 208. Dec 13 list, items 1, 3, 10: Completed page removed, + button outline, nudge sheet spacing – Done 3.2.1 (2026-12-14; tests t25, t26, t35, t44, t102, t109) (user, 2026-12-13)
+- Mick: remove the completed-tasks section under the avatar menu and its clear button (Settings › Storage keeps its own Clear completed tasks); give the + button a slight outline that fits the theme; the nudge menu had too much white space. Cause of the gaps: css/stats.css `.hh-who` / `.hh-name` (Stats rows) also matched the household avatar stacks on Today rows and in the Nudge / Check off for sheets; now scoped to Stats. Item 9 (avatars easier to see): options page sent, waiting on Mick's pick.
+
 ### 203. Ask how to delete a repeating task – Done 3.2.0 (2026-12-14; tests t124, t3, t16, unit repeatDelete) (user, 2026-12-14)
 - Mick: deleting a repeating task asks whether to delete that one, every one going forward, or the whole series; same for household tasks. `js/repeatDelete.js`; "this and every one after" sets `endsOn` (never before today; a check-off made today stays), so past check-offs and household history stay; take turns keep earlier turns; household reminders stop at `endsOn`; an edit keeps it.
 
