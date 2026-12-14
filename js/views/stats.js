@@ -9,9 +9,9 @@ import { insightCarousel } from './habitStats.js';
 import { workoutStatsPanel } from './workouts.js';
 import { sleepStatsPanel } from './sleepStats.js';
 import { habitInsights } from '../statsLogic.js';
-import { PERIODS, periodRange, pulse } from '../pulseLogic.js';
+import { PERIODS, periodRange, pulse, hhDoneBy } from '../pulseLogic.js';
 import { habitIcon } from '../habitIcon.js';
-import { facesRow, statsWho, householdBody, personState, personPitchCard, hhPeriodButton } from './hhStats.js';
+import { facesRow, statsWho, householdBody, personState, personPitchCard, hhPeriodButton, checkedText, openHousehold } from './hhStats.js';
 import { periodMenu } from './widgets.js';
 import * as F from '../family.js';
 
@@ -61,7 +61,15 @@ function habitsCard(P, r, links = true) {
     spark(P.habits.series), list.childNodes.length ? list : h('p.muted.small', 'No habits yet.'));
 }
 
-const LINES = [['open', 'Still to do today'], ['all', 'All tasks completed'], ['day', 'Done on the day'], ['missed', 'Missed']];
+const LINES = [['open', 'Still to do today'], ['all', 'All tasks completed'], ['day', 'Done on the day'], ['missed', 'Missed'], ['hh', 'Household tasks done']];
+
+/** Household check-offs this person did in the period (and the one before): they count in Tasks done too. */
+function hhTasks(aid, r) {
+  const hist = F.model() ? F.history() || [] : [];
+  return { list: hhDoneBy(hist, aid, r.from, r.to), prev: r.prev ? hhDoneBy(hist, aid, r.prev.from, r.prev.to).length : undefined };
+}
+const tasksKpi = (P, hh, r) => kpi('kpi-tasks', String(P.tasks.done + hh.list.length), 'Tasks done',
+  change(P.tasks.done + hh.list.length, P.tasks.prev === undefined ? undefined : P.tasks.prev + (hh.prev || 0), r.vs), hh.list.length ? `${hh.list.length} household` : null);
 const SHOW = 20;
 
 function whenText(x, line, fmt) {
@@ -76,10 +84,10 @@ function whenText(x, line, fmt) {
 function tasksCard(P, r) {
   const t = P.tasks, L = t.lists, fmt = getState().settings.timeFormat;
   const ui = (ctx.ui.statsLines ||= { open: null, shown: SHOW });
-  const value = { open: String(t.open), all: String(L.all.length), day: t.due ? `${t.done} of ${t.due} (${pct(t.rate)})` : '0', missed: String(t.missed) };
+  const value = { open: String(t.open), all: String(L.all.length), day: t.due ? `${t.done} of ${t.due} (${pct(t.rate)})` : '0', missed: String(t.missed), hh: String(L.hh.length) };
   const card = h('section.card', { id: 'pulse-tasks' });
   const redraw = () => card.replaceWith(tasksCard(P, r));
-  const lines = LINES.filter(([id]) => id !== 'open' || t.open).map(([id, label]) => {
+  const lines = LINES.filter(([id]) => (id !== 'open' || t.open) && (id !== 'hh' || L.hh.length)).map(([id, label]) => {
     const list = L[id], open = ui.open === id && list.length;
     const btn = h('button.st-line', { type: 'button', id: `st-line-${id}`, 'aria-expanded': String(!!open), disabled: !list.length,
       onclick: () => { ui.open = open ? null : id; ui.shown = SHOW; redraw(); } },
@@ -87,11 +95,11 @@ function tasksCard(P, r) {
     if (!open) return btn;
     const more = list.length - ui.shown;
     return [btn, h('ul.st-tasks', { dataset: { line: id } }, list.slice(0, ui.shown).map((x) => h('li', h('button.st-task', { type: 'button', dataset: { id: x.id, k: x.k },
-      onclick: () => import('../taskView.js').then((m) => m.openTaskView(x.id, x.k)) }, h('span.st-title', x.title || 'A task'), h('span.muted.small', whenText(x, id, fmt))))),
+      onclick: () => (x.hh ? openHousehold(x.id, x.k) : import('../taskView.js').then((m) => m.openTaskView(x.id, x.k))) }, h('span.st-title', x.title || 'A task'), h('span.muted.small', x.hh ? checkedText(x) : whenText(x, id, fmt))))),
     more > 0 ? h('li', h('button.btn.secondary.st-more', { type: 'button', onclick: () => { ui.shown += 50; redraw(); } }, `Show ${Math.min(more, 50)} more`)) : null)];
   });
   card.append(h('div.section-head', h('h2.section-title', 'Tasks'), h('span.muted.small', periodName(r))),
-    ...(t.due || t.open || L.all.length ? lines.flat() : [h('p.muted.small', r.to >= todayKey() ? 'No tasks were due in this period yet.' : 'No tasks were due in this period.')]));
+    ...(t.due || t.open || L.all.length || L.hh.length ? lines.flat() : [h('p.muted.small', r.to >= todayKey() ? 'No tasks were due in this period yet.' : 'No tasks were due in this period.')]));
   return card;
 }
 
@@ -110,11 +118,13 @@ export function renderStats() {
   if (who === 'all') { body.append(...householdBody(() => ctx.rerender()).filter(Boolean)); return root; }
   if (who !== 'me') { body.append(...personBody(who, r, today)); return root; }
   const P = pulse(st, r, today);
+  const hh = hhTasks(F.model()?.me, r);
+  P.tasks.lists.hh = hh.list;
   if (P.habits.rows.length) body.append(insightCarousel(habitInsights(st, today), { auto: false }));
   else if (!st.habits.length) body.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Add a habit and check it off for a few days to see how it’s going here.')));
   body.append(h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': r.vs ? `Compared with ${r.vs}` : 'Summary' },
     kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true), dueSoFar(P.habits)),
-    kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
+    tasksKpi(P, hh, r),
     kpi('kpi-workouts', String(P.workouts.days), 'Workout days', change(P.workouts.days, P.workouts.prev, r.vs))));
   body.append(habitsCard(P, r), tasksCard(P, r));
   if (F.model()) body.append(personPitchCard(F.model().me, r, periodName(r)));
@@ -132,9 +142,10 @@ function personBody(aid, r, today) {
   if (!ost) return [h('section.card', h('p.muted.small', 'Their habits aren’t on this phone yet. Try again once it has synced.'))];
   const P = pulse(ost, r, today);
   const pp = personPitchCard(aid, r, periodName(r));
+  const hh = hhTasks(aid, r);
   return [h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': r.vs ? `Compared with ${r.vs}` : 'Summary' },
     kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true), dueSoFar(P.habits)),
-    kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
+    tasksKpi(P, hh, r),
     kpi('kpi-pitched', pp.querySelector('.t').textContent, 'Pitched in', null)),
   habitsCard(P, r, false), pp, h('p.muted.small.hh-note', 'Read only. Their workouts and sleep aren’t shown here.')];
 }

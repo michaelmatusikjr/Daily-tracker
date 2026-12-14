@@ -156,11 +156,17 @@ function pitchList(m, rows, aid, dir) {
     p ? face(p, 26) : null,
     h('span.hh-name', g.title || 'A task', h('span.muted.small.hh-sub', `${dir === 'did' ? 'for' : 'by'} ${ppl.map(who).join(', ')}`, g.list.some((x) => x.ho) ? h('span.hh-ho', 'Handed off') : null)),
     h('span.hh-cnt', `${once(g).length}×`), h('span.chev', { 'aria-hidden': 'true' }, open ? '⌃' : '⌄')),
-    open ? [h('ul.hh-times', once(g).map((x) => h('li', h('span', whenText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', (dir === 'did' && x.grp ? x.grp : [other(x)]).map(who).join(', ')) : null))),
+    open ? [h('ul.hh-times', once(g).map((x) => h('li', h('span', checkedText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', (dir === 'did' && x.grp ? x.grp : [other(x)]).map(who).join(', ')) : null))),
       openTask(g.id, g.list[0].k)] : null);
   }));
   draw();
   return ul;
+}
+
+/** A household task's details, if it is still on this phone. */
+export function openHousehold(id, k) {
+  const e = F.entryById(id, k) || F.entryById(id);
+  if (e) import('../familyDetails.js').then((m) => m.openFamilyDetails(e));
 }
 
 /** "Open task": the household task's details (owners can edit or delete there), or my own task. Gone or on someone else's phone: nothing. */
@@ -186,7 +192,7 @@ export function personPitchCard(aid, r, label) {
   return card;
 }
 
-function whenText(x) {
+export function checkedText(x) {
   if (!(x.at > 1e12)) return fmtDateShort(x.k);
   const d = new Date(x.at), k = toKey(d);
   const t = fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat);

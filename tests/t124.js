@@ -1,5 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // Deleting a repeating task asks: just this one, this and every one after, or the whole series (own and household tasks).
+// C: un-checking a household task and checking it off again counts for whoever did it, in their Stats.
 // Needs a real browser for the dialog and the household sync. Real Worker in Miniflare (port 8855); owner O, member M.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -47,6 +48,7 @@ const toastText = (p) => p.evaluate(() => document.getElementById('toasts')?.tex
 const undo = async (p) => { await p.click('.toast-action'); await p.waitForTimeout(400); };
 const own = (p, id) => H(p, `return T.getState().tasks.find((t) => t.id === a) || null;`, id);
 /** Starts a delete without waiting for the dialog's answer. */
+const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 150)); } };
 const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions.js').then((A) => { window.__del = A.deleteTask(id, k); }); }, [id, k]).then(() => p.waitForTimeout(400));
 
 (async () => {
@@ -182,6 +184,31 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     await pick(O.p, 'The whole series');
     await syncAll(O.p, M.p);
     assert(await H(M.p, `return [...F.model().items.values()].some((i) => i.fields.title === 'Trash out');`) === false, 'B9 the whole series is gone for everyone');
+
+    // ===== C. Un-check, then check off again: the doer's Stats count it =====
+    const YDAY = day(-1);
+    await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Laundry', date: '${YDAY}', recur: { type: 'none' } }, who: ['${mid}'], mode: 'anyone', hh: true });`);
+    await syncAll(O.p, M.p, O.p);
+    const tickL = (X, n, as = null) => H(X.p, `const x = F.dayEntries('${YDAY}', a); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Laundry'); return await F.setCount(e, ${n} ? e.target : 0);`, as);
+    const laundry = (X) => H(X.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Laundry').map((e) => [e.k, e.aid, e.by || '']);`);
+    await tickL(O, 1); await syncAll(O.p, M.p);
+    assert(JSON.stringify(await laundry(O)) === JSON.stringify([[YDAY, oid, '']]), 'C1 checked off from the owner’s own Today: the owner did it');
+    await tickL(O, 0); await tickL(O, 1, mid); await syncAll(O.p, M.p, O.p);
+    assert(JSON.stringify(await laundry(O)) === JSON.stringify([[YDAY, mid, '']]), 'C2 un-checked, then checked off from Max’s Today: Max did it, on its own day: ' + JSON.stringify(await laundry(O)));
+    const kpiTasks = (X) => X.p.evaluate(() => [document.querySelector('#kpi-tasks .stat-value')?.textContent ?? null, document.querySelector('#kpi-tasks .stat-sub')?.textContent ?? null].join('|'));
+    const openStats = (X, who) => X.p.evaluate(async (w) => { const c = (await import('./js/ctx.js')).ctx; c.ui.statsPeriod = 'd14'; c.ui.statsWho = w; location.hash = '#stats'; c.rerender(); }, who);
+    await openStats(O, mid);
+    assert(await waitFor(async () => (await kpiTasks(O)) === '1|1 household'), 'C3 the owner sees it in Max’s Tasks done: ' + await kpiTasks(O));
+    await openStats(O, 'me');
+    assert(await waitFor(async () => (await kpiTasks(O)) === '0|'), 'C4 and no longer in the owner’s own: ' + await kpiTasks(O));
+    await tickL(M, 0); await syncAll(M.p);
+    assert((await laundry(M)).length === 0, 'C5 Max un-checks it on his phone');
+    await tickL(M, 1); await syncAll(M.p, O.p, M.p);
+    assert(JSON.stringify(await laundry(M)) === JSON.stringify([[YDAY, mid, '']]), 'C6 and checks it off again');
+    await openStats(M, 'me');
+    assert(await waitFor(async () => (await kpiTasks(M)) === '1|1 household'), 'C7 Max’s own Stats count it: ' + await kpiTasks(M));
+    await M.p.click('#st-line-hh'); await M.p.waitForTimeout(200);
+    assert(/Laundry/.test(await M.p.evaluate(() => document.querySelector('ul.st-tasks[data-line="hh"]')?.textContent ?? '')), 'C8 the Household tasks done line lists it');
     await M.ctx.close(); await O.ctx.close();
   } finally {
     assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));

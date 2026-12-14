@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch, pitchedByTask } from '../../js/pulseLogic.js';
+import { hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch, pitchedByTask, hhDoneBy } from '../../js/pulseLogic.js';
 
 const hist = [
   { id: 'bins', k: '2026-11-16', at: 1, aid: 'a', title: 'Bins', turn: 'b' }, // a did b's turn
@@ -97,4 +97,22 @@ test('a helper doing one person’s task counts as pitching in for them', () => 
   assert.deepEqual(personPitch(two, 'k'), { did: 1, got: 0 });
   assert.deepEqual(personPitch(two, 'z'), { did: 0, got: 1 });
   assert.deepEqual(pitchedByTask(two, 'k', 'did')[0].list.map((x) => x.for), ['y', 'z']);
+});
+
+test('household tasks a person did count for them, also after un-checking and checking off again from their Today', () => {
+  const laundry = (o) => ({ id: 'wash', k: '2026-12-13', title: 'Laundry', ...o });
+  // An owner (d) checks off Mickey's (m) task from their own Today: it counts for the owner and is a pitch-in for Mickey.
+  const fromOwner = [laundry({ at: 1, aid: 'd', help: ['m'] })];
+  assert.deepEqual(hhDoneBy(fromOwner, 'd', '2026-12-13', '2026-12-19').map((x) => x.id), ['wash']);
+  assert.deepEqual(hhDoneBy(fromOwner, 'm', '2026-12-13', '2026-12-19'), []);
+  assert.deepEqual(personPitch(pitchedRows(fromOwner), 'm'), { did: 0, got: 1 });
+  // Un-checked, then checked off again a day later from Mickey's Today: his own, on the task's day, not a pitch-in.
+  const again = [laundry({ at: 2, aid: 'm' })];
+  assert.deepEqual(hhDoneBy(again, 'm', '2026-12-13', '2026-12-19').map((x) => [x.id, x.k]), [['wash', '2026-12-13']]);
+  assert.deepEqual(hhDoneBy(again, 'd', '2026-12-13', '2026-12-19'), []);
+  assert.deepEqual(pitchedRows(again), []);
+  // An owner's check-off written as someone else counts for the doer; a deleted task and other days drop out.
+  assert.equal(hhDoneBy([laundry({ at: 3, aid: 'm', by: 'd' })], 'd', '2026-12-13', '2026-12-13').length, 1);
+  assert.equal(hhDoneBy([laundry({ at: 3, aid: 'm', deleted: true })], 'm', '2026-12-13', '2026-12-13').length, 0);
+  assert.equal(hhDoneBy(again, 'm', '2026-12-14', '2026-12-19').length, 0);
 });
