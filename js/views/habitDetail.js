@@ -6,7 +6,7 @@ import { ctx } from '../ctx.js';
 import { streaks, completionRate, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime } from '../dates.js';
 import { habitIcon } from '../habitIcon.js';
-import { setArchived, deleteHabit, toggleHabitDay } from '../actions.js';
+import { setArchived, deleteHabit, toggleHabitDay, linkHabitToWorkouts } from '../actions.js';
 import { looksLikeBibleReading, finishedOn } from '../bibleLogic.js';
 import { openNewPlan } from '../biblePlan.js';
 import { onCounterHold } from '../counterPad.js';
@@ -66,6 +66,7 @@ export function renderHabitDetail(id) {
     statCard('✅', String(totalCompletions(st, hb, yearStart(today))), 'Done this year')));
 
   root.append(heatmap(hb));
+  if (!hb.archived && !none) root.append(workoutLink(st, hb));
 
   root.append(h('section.detail-actions',
     // A Bible-looking habit (or one that had a plan) without a plan can get one (#91); a finished plan offers a new one (#101).
@@ -84,6 +85,15 @@ export function renderHabitDetail(id) {
   return root;
 }
 
+/** Review issue 1: logging a workout checks this habit off for that day. */
+function workoutLink(st, hb) {
+  const on = (st.settings.workoutHabit || []).some((l) => l.habitId === hb.id);
+  return h('section.card.wo-link-card',
+    h('div.set-row',
+      h('div.set-text', h('span.set-label', 'Linked to workouts'), h('span.set-desc', on ? 'Logging a workout checks this off for that day.' : 'Turn on to check this off whenever you log a workout.')),
+      h('button.switch#wo-link', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': 'Linked to workouts', onclick: () => linkHabitToWorkouts(hb.id, !on) }, h('span.knob'))));
+}
+
 /** "Last 30 days · 3 of 4 weeks" for weekly habits (the current week counts once its target is met). */
 const weeksLabel = (r, label) => `${label} · ${r.hit} of ${r.counted} week${r.counted === 1 ? '' : 's'}`;
 
@@ -95,16 +105,19 @@ function heatmap(hb) {
   const st = getState();
   const today = todayKey();
   const ws = st.settings.weekStart;
-  const start = startOfWeek(addDays(today, -52 * 7), ws);
+  // Review issue 15: the whole grid fits the screen, so a phone shows the last 6 months and wider screens a year.
+  const weeks = innerWidth < 700 ? 26 : 53;
+  const start = startOfWeek(addDays(today, -(weeks - 1) * 7), ws);
   const none = isNoGoal(hb);
   const target = none ? Math.max(1, ...Object.values(st.logs[hb.id] || {})) : habitTarget(hb);
   const hs = habitStart(st, hb);
-  const grid = h('div.heatmap', { 'aria-hidden': 'true', style: { '--c': hb.color } });
-  const months = h('div.heatmap-months', { 'aria-hidden': 'true' });
-  let weekIdx = 0, lastMonth = null;
+  const grid = h('div.heatmap', { 'aria-hidden': 'true', style: { '--c': hb.color, '--w': weeks } });
+  const months = h('div.heatmap-months', { 'aria-hidden': 'true', style: { '--w': weeks } });
+  let weekIdx = 0, lastMonth = fromKey(start).getMonth(), total = 0;
   for (let w = start; w <= today; w = addDays(w, 7), weekIdx++) {
     const m = fromKey(w).getMonth();
-    if (m !== lastMonth) {
+    // A month that starts in the first two columns would crowd the next label, so only whole months are named.
+    if (m !== lastMonth && weekIdx > 0) {
       months.append(h('span', { style: { gridColumn: String(weekIdx + 1) } }, fmt(w, { month: 'short' })));
       lastMonth = m;
     }
@@ -112,20 +125,20 @@ function heatmap(hb) {
       const k = addDays(w, i);
       if (k > today) { grid.append(h('span.hm.future')); continue; }
       const v = habitVal(st, hb, k);
+      if (none ? v > 0 : v >= target) total++;
       const level = v <= 0 ? 0 : v >= target ? 4 : Math.max(1, Math.min(3, Math.ceil((v / target) * 3)));
       const off = hb.schedule.type === 'days' && !isScheduled(hb, k);
-      grid.append(h(`span.hm.l${level}${off ? '.off' : ''}${k < hs ? '.pre' : ''}`, { title: none ? `${fmtDateShort(k)}: ${v || 'none'}` : `${fmtDateShort(k)}: ${v >= target ? 'done' : v ? `${v}/${target}` : off ? 'not scheduled' : 'not done'}` }));
+      grid.append(h(`span.hm.l${level}${off ? '.off' : ''}${k < hs && v <= 0 ? '.pre' : ''}`, { title: none ? `${fmtDateShort(k)}: ${v || 'none'}` : `${fmtDateShort(k)}: ${v >= target ? 'done' : v ? `${v}/${target}` : off ? 'not scheduled' : 'not done'}` }));
     }
   }
   const dl = weekdayLabels('short');
   const labels = h('div.heatmap-days', { 'aria-hidden': 'true' }, Array.from({ length: 7 }, (_, i) => h('span', i % 2 ? dl[(ws + i) % 7] : '')));
-  const scroller = h('div.heatmap-scroll.no-swipe', h('div.heatmap-inner', months, grid));
-  const total = none ? Object.values(st.logs[hb.id] || {}).filter((x) => x > 0).length : Object.values(st.logs[hb.id] || {}).filter((x) => x >= target).length;
-  requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
+  const span = weeks > 26 ? 'Past year' : 'Past 6 months';
+  const count = none ? `${total} ${total === 1 ? 'day' : 'days'} logged` : `${total} ${total === 1 ? 'completion' : 'completions'}`;
   return h('section.card.heatmap-card',
-    h('div.section-head', h('h2.section-title', 'Past year'), h('span.muted.small', none ? `${total} days logged` : `${total} completions`)),
-    h('p.sr-only', `Heatmap of the past year: ${total} days completed.`),
-    h('div.heatmap-wrap', labels, scroller),
+    h('div.section-head', h('h2.section-title', span), h('span.muted.small', count)),
+    h('p.sr-only', `Heatmap of the ${span.toLowerCase()}: ${count}.`),
+    h('div.heatmap-wrap', labels, h('div.heatmap-inner', months, grid)),
     h('div.heatmap-legend', { 'aria-hidden': 'true' }, 'Less', [0, 1, 2, 3, 4].map((l) => h(`span.hm.l${l}`, { style: { '--c': hb.color } })), 'More'));
 }
 
@@ -140,6 +153,7 @@ function monthCalendar(hb) {
   const first = startOfWeek(m, ws);
   const none = isNoGoal(hb);
   const target = habitTarget(hb);
+  const hs = habitStart(st, hb);
   const names = weekdayLabels('narrow');
   const grid = h('div.mini-cal', { role: 'grid', 'aria-label': fmtMonthYear(m) });
   for (let i = 0; i < 7; i++) grid.append(h('span.mc-head', { 'aria-hidden': 'true' }, names[(ws + i) % 7]));
@@ -148,6 +162,7 @@ function monthCalendar(hb) {
   for (let k = first; k <= last; k = addDays(k, 1)) {
     if (k.slice(0, 7) !== m.slice(0, 7)) { grid.append(h('span.mc-day.outside', { 'aria-hidden': 'true' })); continue; }
     const v = habitVal(st, hb, k);
+    if (k < hs && v <= 0) { grid.append(h('span.mc-day.pre', { 'aria-label': `${fmtDateShort(k)}: before this habit started` }, String(Number(k.slice(8))))); continue; }
     const done = none ? v > 0 : v >= target;
     const off = hb.schedule.type === 'days' && !isScheduled(hb, k);
     const cell = h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}`, {

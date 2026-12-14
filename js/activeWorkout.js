@@ -83,15 +83,14 @@ export function openStartPicker({ exerciseId = null } = {}) {
       const same = getState().exercises.find((e) => e.name.toLowerCase() === n.toLowerCase());
       if (same && same.type !== 'cardio' && !same.archived) { exId = same.id; newEx = null; renderTarget(); return; } // already there: just use it
       if (same) { nerr.textContent = `You already have “${same.name}”${same.archived ? ' (archived)' : ''}.`; name.focus(); return; }
-      if (!cat) { nerr.textContent = 'Pick an implement: Barbell, Dumbbell, Kettlebell, Bodyweight or Machine / cable.'; return; }
+      if (!cat) { nerr.textContent = 'Pick the equipment it’s done with.'; return; }
       exId = null; newEx = { name: n, cat }; renderTarget();
     };
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
     sheetFoot.replaceChildren(h('button.link-btn', { type: 'button', onclick: renderPick }, 'Back'), h('button.btn.primary', { type: 'button', id: 'start-new-go', onclick: next }, 'Continue'));
     body.replaceChildren(
       h('div.field', h('label.field-label', { for: 'start-new-name' }, 'New exercise'), name),
-      h('div.field', { role: 'group', 'aria-label': 'Implement' }, h('span.field-label', 'What is it done with?'), categoryPicker({ value: cat, cardio: false, onChange: (v) => { cat = v; nerr.textContent = ''; } })),
-      nerr);
+      h('div.field', h('span.field-label', 'What is it done with?'), categoryPicker({ value: cat, cardio: false, onChange: (v) => { cat = v; nerr.textContent = ''; } }), nerr));
     requestAnimationFrame(() => name.focus({ preventScroll: true }));
   }
 
@@ -267,6 +266,7 @@ export function openWorkoutScreen() {
     }
     const last = !reviewing && a.cur >= total() - 1;
     nextBtn.disabled = last;
+    completeBtn.classList.toggle('early', a.cur < total() - 1); // review issue 14: small until the last set
     nextBtn.replaceChildren(...(last ? ['Last set'] : [reviewing ? 'Next' : 'Next set', icon('chevronRight', { size: 26 })]));
     if (animate) haptic(8);
   }
@@ -325,7 +325,9 @@ export function openWorkoutScreen() {
     rerender();
   }
   const pause = () => { close(); };
-  const complete = () => {
+  const complete = async () => {
+    const left = Math.min(a.sets, total() - 1 - a.cur);
+    if (left > 0 && !(await confirmDialog(`End with ${left} ${left === 1 ? 'set' : 'sets'} left?`, 'The sets you finished are logged; the rest are not.', { ok: 'End workout' }))) return;
     record(); // the step in progress counts too
     const done = { exerciseId: a.exerciseId, sets: a.sets, reps: a.reps, weight: a.weight, setTimes: normSetTimes(a.times) };
     close();
@@ -341,6 +343,7 @@ export function openWorkoutScreen() {
   }
   document.addEventListener('keydown', onKey, true);
 
+  const completeBtn = h('button.btn.primary.aw-complete', { type: 'button', onclick: complete }, icon('check', { size: 18 }), 'Complete workout');
   const stage = h('div.aw-stage.no-swipe', review, bb.el);
   const panel = h('div.aw-panel.no-swipe', board, nextBtn, skip, addWarm);
   const root = h('div.aw', { role: 'dialog', 'aria-label': `${ex.name} workout`, 'aria-modal': 'true' },
@@ -348,7 +351,7 @@ export function openWorkoutScreen() {
     impl === 'barbell' ? barToggle : null, stage, panel,
     h('footer.aw-foot',
       h('button.btn.secondary.aw-pause', { type: 'button', onclick: pause }, icon('pause', { size: 18 }), 'Pause workout'),
-      h('button.btn.primary.aw-complete', { type: 'button', onclick: complete }, icon('check', { size: 18 }), 'Complete workout')));
+      completeBtn));
   onSwipe(panel, { left: () => next(), right: () => back(), threshold: 40 });
   onSwipe(stage, { left: () => next(), right: () => back(), threshold: 40 });
   document.body.append(root);
@@ -356,7 +359,7 @@ export function openWorkoutScreen() {
   screen = { close };
   rerender(); // the "Return to active workout" banner goes while the screen is open
   paint();
-  requestAnimationFrame(() => root.querySelector('.aw-complete')?.focus({ preventScroll: true }));
+  requestAnimationFrame(() => nextBtn.focus({ preventScroll: true }));
 }
 
 export function activeBanner() {

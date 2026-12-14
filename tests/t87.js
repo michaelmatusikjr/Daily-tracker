@@ -14,7 +14,7 @@ const hist = [
   wo('p1', '2026-11-04', 'pu', [{ weight: null, sets: 3, reps: 15 }]), wo('p2', '2026-11-17', 'pu', [{ weight: null, sets: 3, reps: 20 }], { time: 90 }), wo('p3', '2026-11-18', 'pu', [{ weight: null, sets: 1, reps: 5 }], { time: 60 }),
   wo('r1', '2026-11-03', 'run', [], { distance: 1, time: 600 }),
 ];
-const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [role=tab]`, (t) => t.map((x) => x.textContent.trim()));
+const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [role=tab], [role=group][aria-label="${label}"] .chip`, (t) => t.map((x) => x.textContent.trim())); // 3.8.0: category chips
 const txt = (p, sel) => p.textContent(sel).then((t) => t.replace(/\s+/g, ' ').trim());
 const pos = async (p) => (await txt(p, '.aw-set .aw-lab')) + ' ' + (await txt(p, '.aw-setnum')) + ' ' + (await txt(p, '.aw-set .aw-of'));
 const artLabel = (p) => p.getAttribute('.aw-stage svg', 'aria-label');
@@ -58,17 +58,17 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: ex.map((e) => (e.type === 'bodyweight' ? { ...e, type: 'strength', implement: 'bodyweight' } : e.type === 'strength' ? { ...e, implement: 'barbell' } : e)), workouts: hist }) });
     await go(p, '#workouts');
     assert((await tabsOf(p, 'Exercise category')).join() === 'All,Barbell,Bodyweight,Cardio', 'B1 Workouts tabs: All + the implements and Cardio that have entries (no Strength tab): ' + (await tabsOf(p, 'Exercise category')).join());
-    await p.click('[role=tab]:has-text("Bodyweight")'); await p.waitForTimeout(250);
+    await p.click('.cat-chips .chip:has-text("Bodyweight")'); await p.waitForTimeout(250);
     assert((await p.$$eval('.ex-tile-name', (t2) => t2.map((x) => x.textContent))).join() === 'Push-ups', 'B2 the Bodyweight tab shows only Push-ups');
     // the exercise editor: implement required for a new exercise, can be changed on an existing one
     await p.click('[aria-label="Manage exercises"]'); await p.waitForTimeout(350);
     assert((await p.textContent('.ex-manage')).includes('Barbell') && (await p.textContent('.ex-manage')).includes('Bodyweight'), 'B3 the exercise list names each implement');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(350); // New exercise
-    await p.fill('.sheet input[aria-label="Exercise name"]', 'Goblet squat'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(200);
-    assert((await p.textContent('.sheet .form-error')).includes('Pick an implement'), 'B4 a new exercise cannot be saved without an implement');
-    assert(JSON.stringify(await p.$$eval('.sheet .cat-pick', (b) => b.map((x) => x.textContent))) === '["Barbell","Dumbbell","Kettlebell","Bodyweight","Machine / cable","Cardio"]', 'B5 the implement list, Barbell first');
+    await p.fill('.sheet input[aria-label="Exercise name"]', 'Odd lift'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(200);
+    assert((await p.textContent('.sheet #cat-err')).includes('Pick the equipment'), 'B4 a new exercise cannot be saved without equipment; the message sits under the choices');
+    assert(JSON.stringify(await p.$$eval('.sheet .cat-pick', (b) => b.map((x) => x.textContent))) === '["Cardio","Barbell","Dumbbell","Kettlebell","Bodyweight","Machine / cable"]' && await p.getAttribute('.sheet .type-pick', 'aria-pressed') === 'true', 'B5 Strength or Cardio first, then the equipment, Barbell first');
     await p.click('.sheet .cat-pick[data-cat=kettlebell]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
-    const made = (await stored(p)).exercises.find((e) => e.name === 'Goblet squat');
+    const made = (await stored(p)).exercises.find((e) => e.name === 'Odd lift');
     assert(made && made.type === 'strength' && made.implement === 'kettlebell', 'B6 saved as a strength exercise with the Kettlebell implement: ' + JSON.stringify(made));
     // change the implement of a custom lift
     await go(p, '#exercise/cu'); await p.click('[aria-label="Edit My custom lift"]'); await p.waitForTimeout(350);
@@ -79,13 +79,14 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     await p.click('.sheet .cat-pick[data-cat=cardio]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
     assert((await exs(p)).includes('cu:cardio:-'), 'B9 switching to Cardio drops the implement: ' + await exs(p));
     await p.click('[aria-label="Edit My custom lift"]'); await p.waitForTimeout(350);
-    await p.click('.sheet .cat-pick[data-cat=machine]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
+    assert(await p.locator('.sheet .impl-picks').count() === 0, 'B9b Cardio has no equipment choices');
+    await p.click('.sheet .type-pick'); await p.click('.sheet .cat-pick[data-cat=machine]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
     // the log form: a new exercise typed there needs an implement too
     await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(300); await p.click('#choose-log'); await p.waitForTimeout(400);
-    await p.fill('.ex-search', 'Cable fly'); await p.click('.ex-chip.add'); await p.waitForTimeout(200);
-    assert(await p.locator('.sheet .cat-pick').count() === 6 && await p.locator('.sheet .cat-pick[aria-pressed=true]').count() === 0, 'B10 the log form asks what a new exercise is done with, nothing pre-selected');
+    await p.fill('.ex-search', 'Odd move'); await p.click('.ex-chip.add'); await p.waitForTimeout(200);
+    assert(await p.locator('.sheet .cat-pick').count() === 6 && await p.locator('.sheet .cat-pick[aria-pressed=true]').count() === 0, 'B10 the log form asks what a new exercise is done with, nothing pre-selected for a name it can’t guess');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
-    assert((await p.textContent('.sheet .form-error')).includes('done with'), 'B11 saving without it is refused');
+    assert((await p.textContent('.sheet #cat-err')).includes('Pick the equipment'), 'B11 saving without it is refused, with the message under the choices');
     await p.click('.sheet .cat-pick[data-cat=machine]'); await p.waitForTimeout(150);
     await p.locator('.wo-line [data-f=weight] input').fill('60'); await p.locator('.wo-line [data-f=sets] input').fill('3'); await p.locator('.wo-line [data-f=reps] input').fill('10');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(600);
@@ -122,7 +123,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     await p.click('#start-new-go'); await p.waitForTimeout(150);
     assert((await p.textContent('.start-body .form-error')).includes('name'), 'C3 a name is required');
     await p.fill('#start-new-name', 'Dumbbell curl'); await p.click('#start-new-go'); await p.waitForTimeout(150);
-    assert((await p.textContent('.start-body .form-error')).includes('Pick an implement'), 'C4 an implement is required');
+    assert((await p.textContent('.start-body .form-error')).includes('Pick the equipment'), 'C4 an implement is required');
     await p.click('.start-body .cat-pick[data-cat=dumbbell]'); await p.click('#start-new-go'); await p.waitForTimeout(300);
     assert((await txt(p, '.start-body .ex-chip.selected')).includes('Dumbbell curl') && (await txt(p, '.start-body .ex-chip.selected')).includes('Dumbbell'), 'C5 then the target step: Dumbbell curl · Dumbbell');
     assert((await stored(p)).exercises.length === 2, 'C6 nothing is created until the workout starts');
@@ -185,7 +186,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     assert((await p.textContent('.start-body label[for=st-weight]')).includes('optional') && await p.inputValue('#st-weight') === '', 'D11 bodyweight: the weight is optional (added weight)');
     await p.click('#start-go'); await p.waitForTimeout(600);
     assert((await artLabel(p)) === 'Bodyweight exercise' && (await txt(p, '.aw-weight b')) === 'Bodyweight' && (await pos(p)) === 'SET 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 0 && await p.locator('.aw-bars').count() === 0, 'D12 bodyweight: the figure, no weight, no warm-ups: ' + await artLabel(p));
-    await p.click('.aw-complete'); await p.waitForTimeout(600);
+    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
     assert(await p.inputValue('.wo-line [data-f=sets] input') === '3' && await p.inputValue('.wo-line [data-f=reps] input') === '20' && await p.inputValue('.wo-line [data-f=weight] input') === '', 'D13 Complete opens the log form with sets and reps, no weight');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(600);
     assert((await stored(p)).workouts.length === h2.length + 1 && await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null, 'D14 saved and the active workout ends');
@@ -200,7 +201,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
   // ===== E. PR celebration for another implement; the habit link keeps its types =====
   {
     const exs3 = [{ id: 'db', name: 'Curl', type: 'strength', implement: 'dumbbell', archived: false, createdAt: 1 }, { id: 'pu', name: 'Push-ups', type: 'strength', implement: 'bodyweight', archived: false, createdAt: 2 }];
-    const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: exs3, workouts: [wo('1', '2026-11-02', 'db', [{ weight: 50, sets: 1, reps: 5 }]), wo('2', '2026-11-09', 'db', [{ weight: 55, sets: 1, reps: 5 }])], settings: { ...base().settings, workoutRecords: { strength: ['1rm'], distances: [], times: [] } } }), clock: false });
+    const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: exs3, workouts: [wo('1', '2026-11-02', 'db', [{ weight: 50, sets: 1, reps: 1 }]), wo('2', '2026-11-09', 'db', [{ weight: 55, sets: 1, reps: 1 }])], settings: { ...base().settings, workoutRecords: { strength: ['1rm'], distances: [], times: [] } } }), clock: false });
     await go(p, '#exercise/db'); await p.click('#log-btn'); await p.waitForTimeout(450);
     await p.fill('#wo-weight', '60'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(500);
     assert(await p.locator('.takeover .pr-celebration').count() === 1 && await p.locator('.takeover .barbell').count() === 0 && await p.locator('.takeover .pr-flip').count() === 1, 'E1 a dumbbell PR flips a counter instead of loading a barbell');

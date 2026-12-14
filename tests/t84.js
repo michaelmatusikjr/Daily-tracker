@@ -97,7 +97,7 @@ await (async () => {
     assert(await p.locator('.aw').count() === 1 && /^[01]:\d\d$|^\d+:\d\d$/.test(await txt(p, '.aw-timer')), 'C6 the banner reopens the screen: timer ' + await txt(p, '.aw-timer'));
     assert((await p.getAttribute('.aw-bars button:has-text("35")', 'aria-checked')) === 'true', 'C7 the bar choice is kept');
     // ===== D. complete =====
-    await p.click('.aw-complete'); await p.waitForTimeout(600);
+    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
     assert(await p.locator('.aw').count() === 0 && (await p.textContent('.sheet-title')) === 'Log workout', 'D1 Complete opens the log form');
     assert(await p.inputValue('#wo-sets') === '3' && await p.inputValue('#wo-reps') === '5' && await p.inputValue('#wo-weight') === '235', 'D2 prefilled with sets, reps and weight');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
@@ -230,7 +230,7 @@ await (async () => {
     await p.clock.runFor(20000);
     await p.reload(); await p.waitForTimeout(900);
     assert(await pos(p) === 'SET 2 of 3' && (await active(p)).times.length === 6, 'B11 after pause + reload: same step, six times kept');
-    await p.click('.aw-complete'); await p.waitForTimeout(600);
+    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
     assert((await p.textContent('.sheet-title')) === 'Log workout' && await p.inputValue('#wo-weight') === '225', 'B12 Complete opens the prefilled form');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
     const st = await stored(p);
@@ -262,7 +262,7 @@ await (async () => {
     await p.click('.aw-bars button:has-text("35")'); await p.waitForTimeout(250);
     a = await active(p);
     assert(await pos(p) === 'SET 3 of 3' && a.cur === 7 && a.bar === 35, 'C3 a bar change keeps the same work set: ' + JSON.stringify([a.cur, await pos(p)]));
-    await p.click('.aw-complete'); await p.waitForTimeout(600);
+    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
     const w = (await stored(p)).workouts.find((x) => x.id !== 'a');
     assert(w.setTimes.length === 8 && w.setTimes.filter((t) => t.skip).length === 5 && w.setTimes.filter((t) => !t.w && Number.isInteger(t.s)).length === 3, 'C4 skipped warm-ups are kept as skipped, all three sets timed: ' + JSON.stringify(w.setTimes));

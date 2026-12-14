@@ -6,22 +6,33 @@ import { todayKey, isValidKey, fmtDateShort } from './dates.js';
 import { saveWorkout, deleteWorkout } from './actions.js';
 import { blockedExternal } from './extGuard.js';
 import {
-  rankedExercises, lastWorkout, exerciseById, workoutSummary, CATEGORIES, categoryInfo, exKind, exIcon, weightLabel, distLabel,
+  rankedExercises, lastWorkout, exerciseById, workoutSummary, CATEGORIES, IMPLEMENTS, categoryInfo, exKind, exIcon, weightLabel, distLabel,
   convWeight, convDist, trimNum, readTime, timeInputValue, lineUnit, plannedReps, isFailed, lastSuccessWeight, workPicks,
 } from './workouts.js';
 
-const CARDIO_RE = /\b(run|running|jog|walk|walking|hike|cycle|cycling|bike|biking|ride|swim|swimming|row|rowing|elliptical|cardio|treadmill|stairs|skate|ski)\b/i;
+const CARDIO_RE = /\b(run|running|jog|walk|walking|hike|cycle|cycling|bike|biking|ride|swim|swimming|rowing|elliptical|cardio|treadmill|stairs|skate|ski)\b/i;
 const BODY_RE = /\b(push[- ]?ups?|sit[- ]?ups?|pull[- ]?ups?|chin[- ]?ups?|dips?|planks?|burpees?|lunges?|crunch(es)?|wall[- ]?sits?|air squats?|bodyweight squats?)\b/i;
-/** A first guess for a new exercise's category from its name: 'cardio', 'bodyweight', or null (the person must pick an implement, #135). */
-export const guessType = (name) => (CARDIO_RE.test(name) ? 'cardio' : BODY_RE.test(name) ? 'bodyweight' : null);
+// Equipment named in the name wins; then cardio and bodyweight names; then the usual barbell and dumbbell lifts.
+const GUESSES = [
+  ['barbell', /\bbarbell\b/i], ['dumbbell', /\b(dumbbells?|db)\b/i], ['kettlebell', /\b(kettlebells?|kb)\b/i], ['machine', /\b(machine|cable|smith|pulldowns?|leg press|pec deck)\b/i],
+  ['cardio', CARDIO_RE], ['bodyweight', BODY_RE], ['kettlebell', /\b(goblet|swings?|get[- ]?ups?)\b/i],
+  ['barbell', /\b(squats?|deadlifts?|bench|overhead press|military press|cleans?|snatch(es)?|barbell rows?|rows?)\b/i],
+  ['dumbbell', /\b(curls?|fl(y|ies|yes)|lateral raises?|shrugs?)\b/i],
+];
+/** Review issue 13: a first guess for a new exercise from its name (an equipment id or 'cardio'), or null. */
+export const guessType = (name) => GUESSES.find(([, re]) => re.test(name))?.[0] || null;
 
-/** The implement picker (#135): nothing pre-selected when `value` is null; the caller requires a choice. */
-export function categoryPicker({ value = null, onChange = () => {}, cardio = true, label = 'Implement' } = {}) {
+/** Strength or Cardio first; Strength then asks for the equipment. `cardio: false` shows the equipment only. */
+export function categoryPicker({ value = null, onChange = () => {}, cardio = true, label = 'Equipment' } = {}) {
   let cur = value;
   const group = h('div.cat-picks', { role: 'group', 'aria-label': label });
-  const draw = () => group.replaceChildren(...CATEGORIES.filter((c) => cardio || c.id !== 'cardio').map((c) => h('button.chip.cat-pick', {
-    type: 'button', 'aria-pressed': String(cur === c.id), dataset: { cat: c.id }, onclick: () => { cur = c.id; draw(); onChange(c.id); },
-  }, icon(c.icon, { size: 16 }), c.label)));
+  const pick = (v) => { cur = v; draw(); onChange(v); };
+  const chip = (c, cls = 'cat-pick') => h(`button.chip.${cls}`, { type: 'button', 'aria-pressed': String(cur === c.id), dataset: { cat: c.id }, onclick: () => pick(c.id) }, icon(c.icon, { size: 16 }), c.label);
+  const draw = () => group.replaceChildren(
+    cardio ? h('div.type-picks', { role: 'group', 'aria-label': 'Type' },
+      h('button.chip.type-pick', { type: 'button', 'aria-pressed': String(cur !== 'cardio'), onclick: () => { if (cur === 'cardio') pick(null); } }, icon('dumbbell', { size: 16 }), 'Strength'),
+      chip(CATEGORIES.find((c) => c.id === 'cardio'))) : null,
+    cur === 'cardio' ? null : h('div.impl-picks', { role: 'group', 'aria-label': 'Equipment' }, ...IMPLEMENTS.map((c) => chip(c))));
   draw();
   return group;
 }
@@ -106,8 +117,9 @@ export function openWorkoutForm(workout, opts = {}) {
         h('div.ex-selected',
           h('span.ex-chip.selected', icon(newEx ? categoryInfo(newEx.cat || 'barbell').icon : exIcon(ex), { size: 18 }), h('b', ex.name)),
           isNew ? h('button.link-btn', { type: 'button', onclick: () => { exId = null; newEx = null; query = ''; renderAll(true); } }, 'Change') : null),
-        newEx ? h('div.field', h('span.field-label', `What is “${newEx.name}” done with?`),
-          categoryPicker({ value: newEx.cat, label: 'Implement', onChange: (v) => { newEx.cat = v; flip = false; renderFields(); renderPicker(); } })) : null].filter(Boolean));
+        newEx ? h('div.field', h('span.field-label', `What kind of exercise is “${newEx.name}”?`),
+          categoryPicker({ value: newEx.cat, onChange: (v) => { newEx.cat = v; flip = false; renderFields(); renderPicker(); } }),
+          h('p.form-error#cat-err', { role: 'alert' })) : null].filter(Boolean));
       return;
     }
     const search = h('input.input.ex-search', { type: 'text', value: query, autofocus: !exBox.isConnected, placeholder: 'Exercise – pick or type a new one', autocomplete: 'off', 'aria-label': 'Exercise', maxlength: 60 });
@@ -336,7 +348,12 @@ export function openWorkoutForm(workout, opts = {}) {
     if (!isValidKey(d)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
     if (d > todayKey()) { err.textContent = 'Workouts can’t be logged in the future.'; date.focus(); return; }
     if (!exId && !newEx) { err.textContent = 'Pick an exercise, or type a new one.'; exBox.querySelector('input')?.focus(); return; }
-    if (newEx && !newEx.cat) { err.textContent = 'Pick what the new exercise is done with (Barbell, Dumbbell, … or Cardio).'; exBox.querySelector('.cat-pick')?.focus(); return; }
+    if (newEx && !newEx.cat) {
+      // Review issue 13: the message sits under the choices, which scroll into view (the bottom one hid behind Save).
+      const ce = exBox.querySelector('#cat-err');
+      ce.textContent = 'Pick the equipment it’s done with, or Cardio.';
+      ce.scrollIntoView({ block: 'center' }); exBox.querySelector('.cat-pick')?.focus({ preventScroll: true }); return;
+    }
     const type = exType();
     const fail = (msg) => { err.textContent = msg; return null; };
     const outLines = [];

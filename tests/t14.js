@@ -41,7 +41,7 @@ await (async () => {
 
   // ===== UI: toasts, Undo, badge, detail cards =====
   {
-    const hist = [W('w1', '2026-11-03', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-05', 'run', { distance: 3.11, distanceUnit: 'mi', time: 25 * 60 })];
+    const hist = [W('w1', '2026-11-03', 'sq', { lines: [L(225, 3, 5), L(245, 1, 1)] }), W('w2', '2026-11-05', 'run', { distance: 3.11, distanceUnit: 'mi', time: 25 * 60 })];
     const { ctx: c2, p: q } = await open(browser, { workouts: hist });
     const log = async (name, fill) => {
       await q.keyboard.press('Escape'); await q.waitForTimeout(250); // dismiss any takeover
@@ -50,7 +50,7 @@ await (async () => {
     };
     await log('Squat', async () => { await fillWs(q, '235', '3', '5'); });
     const t1 = '🏆 ' + (await q.textContent('.takeover-msg'));
-    assert(t1.includes('🏆 New 3×5 max & 1-rep max: Squat 235 lbs'), 'U1 record toast names the record: ' + t1.slice(0, 50));
+    assert(t1.includes('🏆 New 3×5 max: Squat 235 lbs') && !t1.includes('1-rep'), 'U1 record toast names the record (a 3×5 is no 1-rep max): ' + t1.slice(0, 50));
     await go(q, '#exercise/sq');
     assert(await q.locator('.wo-entry .pr-badge.current').count() === 1, 'U1 🏆 badge in history');
     await q.click('.takeover'); await q.waitForTimeout(450);
@@ -63,7 +63,7 @@ await (async () => {
     assert(('🏆 ' + (await q.textContent('.takeover-msg'))).includes('🏆 Fastest 5K: Run 24:50'), 'U4 "🏆 Fastest 5K: Run 24:50"');
     await go(q, '#exercise/sq');
     const card = await q.textContent('.view');
-    assert(card.includes('1-rep max') && card.includes('3×5 max') && card.includes('235 lbs') && card.includes('Nov 13'), 'U5 Strength card: 1-rep max and 3×5 max with dates');
+    assert(card.includes('1-rep max') && card.includes('3×5 max') && card.includes('235 lbs') && card.includes('245 lbs') && card.includes('Nov 13'), 'U5 Strength card: 1-rep max and 3×5 max with dates');
     assert(await q.locator('.line-chart .mark').count() === 2, 'U5 chart marks 3×5 days');
     await go(q, '#exercise/run');
     const rows = await q.$$eval('.dist-table tbody tr', (e) => e.map((x) => x.textContent));
@@ -80,7 +80,7 @@ await (async () => {
     const habits = [{ id: 'hb', name: 'Calisthenics', createdAt: '2026-11-01' }];
     const { ctx: c3, p: q } = await open(browser, { workouts: hist, habits, settings: { workoutHabit: { habitId: 'hb', filter: 'bodyweight' } } });
     const guess = await q.evaluate(async () => { const F = await import('./js/workoutForm.js'); return ['Push-ups', 'pushup', 'Sit-ups', 'Pull up', 'Chin-ups', 'Dips', 'Plank', 'Burpees', 'Lunges', 'Crunches', 'Wall sit', 'Air squat', 'Bodyweight squats', 'Squats', 'Bench press', 'Run'].map(F.guessType); });
-    assert(JSON.stringify(guess) === JSON.stringify([...Array(13).fill('bodyweight'), null, null, 'cardio']), 'G guessing: bodyweight and cardio names; anything else is left for the person to pick the implement (#135)');
+    assert(JSON.stringify(guess) === JSON.stringify([...Array(13).fill('bodyweight'), 'barbell', 'barbell', 'cardio']), 'G guessing: bodyweight, cardio and barbell lift names (3.7.0)');
     await go(q, '#workouts'); await q.click('.fab'); await q.waitForTimeout(250); await q.click('#choose-log'); await q.waitForTimeout(350); await q.click('.ex-chip:has-text("Push-ups")'); await q.waitForTimeout(150);
     assert(await q.locator('#wo-time').count() === 1 && (await q.textContent('.wo-fields')).includes('Extra weight'), 'F bodyweight form: sets/reps, optional extra weight and hold time');
     await q.keyboard.press('Escape'); await q.waitForTimeout(250);
@@ -190,7 +190,7 @@ await (async () => {
     assert(!t.includes('🏆') && await q.locator('.takeover').count() === 0, 'P1 note-only change: no 🏆');
     await openEdit(); await q.locator('.wo-line [data-f=weight] input').fill('245'); await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     t = ('🏆 ' + (await q.textContent('.takeover-msg')));
-    assert(t.includes('🏆 New 3×5 max & 1-rep max: Squat 245 lbs'), 'P1 a raised weight is newly earned and celebrates both records: ' + t.slice(0, 60));
+    assert(t.includes('🏆 New 3×5 max: Squat 245 lbs') && !t.includes('1-rep'), 'P1 a raised weight is newly earned and celebrated: ' + t.slice(0, 60));
     await c2.close();
   }
 
@@ -202,8 +202,8 @@ await (async () => {
     const cols = await q.$$eval('.split-bar > *', (e) => e.map((x) => getComputedStyle(x).backgroundColor));
     assert(cols.length === 3 && new Set(cols).size === 3, `P4c ${width}${dark ? ' dark' : ''} three distinct split colours ${cols.join(' ')}`);
     await go(q, '#workouts'); await q.waitForTimeout(250);
-    const vis = await q.evaluate(() => { const b = [...document.querySelectorAll('.cat-tabs [role=tab]')].find((x) => x.textContent.trim() === 'Cardio').getBoundingClientRect(); return b.right <= document.documentElement.clientWidth && b.width > 0; });
-    assert(vis, `P4d ${width}${dark ? ' dark' : ''} "Cardio" tab fully visible`);
+    const vis = await q.evaluate(() => { const b = [...document.querySelectorAll('.cat-chips .chip')].find((x) => x.textContent.trim() === 'Cardio').getBoundingClientRect(); return b.right <= document.documentElement.clientWidth && b.width > 0; });
+    assert(vis, `P4d ${width}${dark ? ' dark' : ''} "Cardio" chip fully visible`);
     assert(await q.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `P4d ${width} no page overflow`);
     if (width === 320) { await q.screenshot({ path: `${__dirname}/l15-workouts-${dark ? 'dark' : 'light'}.png` }); await go(q, '#stats'); await q.locator('#st-workouts').scrollIntoViewIfNeeded(); await q.waitForTimeout(250); await q.locator('.split-bar').scrollIntoViewIfNeeded(); await q.screenshot({ path: `${__dirname}/l15-stats-${dark ? 'dark' : 'light'}.png` }); }
     await c4.close();

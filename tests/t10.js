@@ -261,10 +261,10 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await logWorkout(p, { name: 'Walk', time: '0:45', dist: '3.5' });
     assert(!(await toastText(p)).includes('🏆'), 'W4 a longer walk is not a record (records are standard distances only)');
     // Filters
-    await go(p, '#workouts'); await p.click('[role=tab]:has-text("Cardio")'); await p.waitForTimeout(150);
+    await go(p, '#workouts'); await p.click('.cat-chips .chip:has-text("Cardio")'); await p.waitForTimeout(150);
     const names = await p.$$eval('.ex-tile-name', (e) => e.map((x) => x.textContent));
     assert(names.length === 1 && names[0] === 'Walk', 'W7 Cardio tab shows only Walk: ' + names.join());
-    await p.click('[role=tab]:has-text("All")');
+    await p.click('.cat-chips .chip:has-text("All")');
     await p.screenshot({ path: SP + '/w-history.png', fullPage: true });
     // Units
     await go(p, '#settings/all'); await p.click('.segmented button:has-text("kg")'); await p.waitForTimeout(150);

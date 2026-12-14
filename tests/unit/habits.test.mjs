@@ -74,16 +74,16 @@ test('Bible ticks beyond the plan day are kept', () => {
 test('failed lifts: records, summary, prefill and context', () => {
   const w = (id, date, weight, sets, reps, repsDone) => ({ id, date, exerciseId: 'sq', lines: [{ weight, sets, reps }], weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date), ...(repsDone === undefined ? {} : { repsDone }) });
   const st = { ...defaultState(), exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }],
-    workouts: [w('a', '2026-11-02', 200, 3, 5), w('b', '2026-11-04', 215, 3, 5, 12), w('c', '2026-11-06', 225, 3, 5, 0), w('d', '2026-11-08', 205, 3, 5), w('e', '2026-11-10', 230, 3, 5, 14)] };
+    workouts: [w('a', '2026-11-02', 200, 3, 5), w('b', '2026-11-04', 215, 3, 5, 12), w('c', '2026-11-06', 225, 3, 5, 0), w('d', '2026-11-08', 205, 3, 5), w('e', '2026-11-10', 230, 3, 5, 14), w('f', '2026-11-12', 240, 1, 3, 1)] };
   const rec = computeRecords(st, 'sq');
   const kinds = (id) => (rec.records.get(id) || []).map((x) => x.kind).join('+');
-  assert.equal(kinds('b'), '1rm', 'B1 a failed 215 with 12 of 15 reps is the 1RM record but no 3×5 record');
+  assert.equal(kinds('b'), '', 'B1 a failed 215 with 12 of 15 reps is no record (not a single, not a full 3×5)');
   assert.equal(kinds('c'), '', 'B2 a lift with 0 reps completed counts for nothing');
   assert.ok(kinds('d') === '3x5' && rec.summary.bests.find((x) => x.id === '3x5').best?.v === 205, 'B3 the failed 215 did not raise the 3×5 best');
-  assert.ok(kinds('e') === '1rm' && rec.summary.bests.find((x) => x.id === '1rm').best?.v === 230, 'B4 a later failed 230 (14 of 15) is the new 1RM');
+  assert.ok(kinds('e') === '' && kinds('f') === '1rm' && rec.summary.bests.find((x) => x.id === '1rm').best?.v === 240, 'B4 only a failed attempt with exactly 1 rep done is a 1RM');
   assert.ok(isFailed(st.workouts[1]) && !isFailed(st.workouts[0]) && /12 of 15 reps/.test(workoutSummary(st.workouts[1], st.exercises[0], st.settings)), 'B5 failed entries read "12 of 15 reps"');
   assert.ok(lastSuccessWeight(st, 'sq', 3, 5) === 205 && lastSuccessWeight(st, 'sq', 5, 5) === null, 'B6 the prefill weight is the last successful 3×5');
   const c = setsRepsContext(st, 'sq', 3, 5);
   assert.ok(c.previous.weight === 230 && c.previous.failed && c.best === 205, 'B7 Previous = last attempt, Best = best success');
-  assert.ok(rec.latest.get('1rm') === 'e' && kinds('a') === '', 'B8 only the newest holder of a record is current');
+  assert.ok(rec.latest.get('1rm') === 'f' && kinds('a') === '', 'B8 only the newest holder of a record is current');
 });

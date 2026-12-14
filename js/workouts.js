@@ -308,7 +308,7 @@ export function computeRecords(state, exerciseId) {
         if (!(l.weight > 0) || !(l.reps >= 1)) continue;
         if (failed && !(w.repsDone >= 1)) continue;
         const v = dispW(w, l);
-        d.one = Math.max(d.one ?? 0, v);
+        if (failed ? w.repsDone === 1 : l.reps === 1) d.one = Math.max(d.one ?? 0, v); // a 1-rep max is a set of exactly one rep
         if (failed) continue; // #118: a failed attempt counts only toward the 1-rep max
         for (const r of THRESH) {
           if (l.reps < r) continue;
@@ -323,9 +323,9 @@ export function computeRecords(state, exerciseId) {
         const q = b.id === '1rm' ? (d.one !== null ? [d.one] : []) : qualifying(d, b);
         const dv = q.length ? Math.max(...q) : null;
         if (dv === null || (best[b.id] !== null && dv <= best[b.id].v)) continue;
-        // The first sets×reps best counts once there are earlier entries; the very first 1-rep max does not.
-        if (i > 0 && (b.id !== '1rm' || best[b.id] !== null)) {
-          add(w, b.id === '1rm' ? { kind: '1rm', title: 'New 1-rep max', value: wtxt(dv) }
+        // A first best counts once there are earlier entries (the very first entry sets no records).
+        if (i > 0) {
+          add(w, b.id === '1rm' ? { kind: '1rm', title: best[b.id] === null ? 'First 1-rep max' : 'New 1-rep max', value: wtxt(dv) }
             : { kind: b.id, title: best[b.id] === null ? `First ${b.sets}×${b.reps}` : `New ${b.sets}×${b.reps} max`, value: wtxt(dv) });
         }
         best[b.id] = { v: dv, date: w.date };

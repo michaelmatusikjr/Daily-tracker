@@ -337,7 +337,7 @@ function secWorkouts() {
     h('p.set-desc.pad', 'Each workout keeps the unit it was logged in; everything is shown converted to these units.')),
   group('Records to track',
     h('div.set-row.col', { id: 'rec-strength' },
-      h('div.set-text', h('span.set-label', 'Strength', infoBtn('Strength records', ['A 1-rep max is the heaviest weight you lifted for at least one rep. Add your own sets × reps bests too: “3×5” is the heaviest weight you managed for 3 sets of at least 5 reps at that weight on one day, and so on.', 'Nothing is deleted when you turn one off: the workouts stay, and the record comes back if you turn it on again.'])),
+      h('div.set-text', h('span.set-label', 'Strength', infoBtn('Strength records', ['A 1-rep max is the heaviest weight you lifted in a set of exactly one rep. Add your own sets × reps bests too: “3×5” is the heaviest weight you managed for 3 sets of at least 5 reps at that weight on one day, and so on.', 'Nothing is deleted when you turn one off: the workouts stay, and the record comes back if you turn it on again.'])),
         h('span.set-desc', 'Records show up on the exercise page and as a 🏆 when you beat one.')),
       h('div.set-checks', checkRow('1-rep max', 'Heaviest weight for one rep', prefs.strength.includes('1rm'),
         (on) => rec({ strength: on ? [...prefs.strength, '1rm'] : prefs.strength.filter((id) => id !== '1rm') }), { dataset: { best: '1rm' } })),

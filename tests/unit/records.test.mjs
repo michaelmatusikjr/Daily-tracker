@@ -19,25 +19,26 @@ test('strength: 3×5 across entries of one day, 1RM, ties and first entries', ()
   let r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(225, 2, 5)] }), W('w2', '2026-11-01', 'sq', { lines: [L(225, 1, 5)] })], 'sq');
   assert.equal(r.summary.threeByFive?.v, 225, 'S1 225 2×5 + 225 1×5 on one day = 3×5');
   r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(225, 2, 5), L(225, 1, 4)] })], 'sq');
-  assert.ok(r.summary.threeByFive === null && r.summary.oneRm?.v === 225, 'S2 2×5 + 1×4 is not 3×5');
+  assert.ok(r.summary.threeByFive === null && !r.summary.oneRm, 'S2 2×5 + 1×4 is not 3×5, and sets of 5 or 4 are no 1-rep max');
   r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(200, 3, 8)] }), W('w2', '2026-11-02', 'sq', { lines: [L(210, 5, 5)] })], 'sq');
   assert.ok(r.summary.threeByFive?.v === 210 && r.records.w2.includes('New 3×5 max: 210 lbs'), 'S3 3×8 and 5×5 count');
   r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-02', 'sq', { lines: [L(135, 3, 20)] })], 'sq');
   assert.ok(!r.records.w2 && !r.records.w1, 'S4 lighter with more reps, and the first entry, are not records');
   r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-03', 'sq', { lines: [L(235, 2, 5)] }), W('w3', '2026-11-03', 'sq', { lines: [L(235, 1, 5)] }), W('w4', '2026-11-05', 'sq', { lines: [L(275, 1, 1)] })], 'sq');
-  assert.equal(r.records.w2?.join(), 'New 1-rep max: 235 lbs');
+  assert.ok(!r.records.w2, 'S5 a heavier 2×5 is no 1-rep max (3.7.0: only sets of exactly 1 rep)');
   assert.equal(r.records.w3?.join(), 'New 3×5 max: 235 lbs', 'S5 the entry completing the 3rd set gets the 3×5 record');
-  assert.ok(r.records.w4?.join() === 'New 1-rep max: 275 lbs' && r.summary.oneRm.v === 275 && r.summary.threeByFive.v === 235, 'S6 single heavy rep = 1RM only');
+  assert.ok(r.records.w4?.join() === 'First 1-rep max: 275 lbs' && r.summary.oneRm.v === 275 && r.summary.threeByFive.v === 235, 'S6 single heavy rep = 1RM only');
   r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(100, 3, 5)], weightUnit: 'kg' }), W('w2', '2026-11-02', 'sq', { lines: [L(220.5, 3, 5)] })], 'sq');
   assert.ok(!r.records.w2, 'S8 100 kg vs 220.5 lb is a tie');
 });
 
-test('strength: 1-rep max is never below the 3×5 max (random histories)', () => {
+test('strength: 1-rep max is the heaviest set of exactly 1 rep (random histories)', () => {
   for (let t = 0; t < 200; t++) {
     const ws = [];
     for (let i = 0; i < 12; i++) ws.push(W('w' + (i + 1), `2026-10-${String(1 + (i % 9)).padStart(2, '0')}`, 'sq', { lines: [L(95 + 10 * Math.floor(Math.random() * 15), 1 + Math.floor(Math.random() * 4), 1 + Math.floor(Math.random() * 8))] }));
     const x = rec(ws, 'sq');
-    if (x.summary.threeByFive) assert.ok(x.summary.oneRm.v >= x.summary.threeByFive.v, JSON.stringify(ws));
+    const singles = ws.flatMap((w) => w.lines).filter((l) => l.reps === 1).map((l) => l.weight);
+    assert.equal(x.summary.oneRm?.v ?? null, singles.length ? Math.max(...singles) : null, JSON.stringify(ws));
   }
 });
 
@@ -47,8 +48,8 @@ test('strength: mixed units group by the raw weight; first 3×5; record order', 
   r = rec([W('w0', '2026-10-01', 'sq', { lines: [L(100, 1, 5)] }), W('w1', '2026-11-01', 'sq', { lines: [L(225, 2, 5)] }), W('w2', '2026-11-01', 'sq', { lines: [L(102.06, 1, 5)], weightUnit: 'kg' })], 'sq');
   assert.equal(r.summary.threeByFive?.v, 225, 'P4a 225 lb and 102.06 kg combine');
   assert.equal(r.records.w2?.[0], 'First 3×5: 225 lbs', 'P4b first 3×5 after earlier entries is a record');
-  r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5)] }), W('w2', '2026-11-02', 'sq', { lines: [L(235, 3, 5)] })], 'sq');
-  assert.equal(r.records.w2?.join('|'), 'New 3×5 max: 235 lbs|New 1-rep max: 235 lbs', 'P2 3×5 before 1RM');
+  r = rec([W('w1', '2026-11-01', 'sq', { lines: [L(225, 3, 5), L(240, 1, 1)] }), W('w2', '2026-11-02', 'sq', { lines: [L(235, 3, 5), L(250, 1, 1)] })], 'sq');
+  assert.equal(r.records.w2?.join('|'), 'New 3×5 max: 235 lbs|New 1-rep max: 250 lbs', 'P2 3×5 before 1RM');
   r = rec([W('w1', '2025-12-01', 'pu', { lines: [L(null, 1, 10)] }), W('w2', '2026-11-02', 'pu', { lines: [L(null, 1, 20)], time: 30 }), W('w3', '2026-11-03', 'pu', { lines: [L(null, 1, 30)], time: 40 })], 'pu');
   assert.equal(r.records.w3?.join('|'), 'Most reps in a year: 50|Most reps in a month: 50|Most reps in a week: 50|Most reps in a day: 30|Longest hold: 0:40', 'P2 bodyweight order');
 });

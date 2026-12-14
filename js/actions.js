@@ -590,6 +590,13 @@ export function editWorkoutLines(edit) {
 export const addWorkoutLine = () => editWorkoutLines((ls) => [...ls, { habitId: null, types: [...WORKOUT_TYPES] }]);
 export const removeWorkoutLine = (i) => editWorkoutLines((ls) => ls.filter((_, n) => n !== i));
 export const setWorkoutLineHabit = (i, habitId) => editWorkoutLines((ls) => ls.map((l, n) => (n === i ? { ...l, habitId: habitId || null } : habitId && l.habitId === habitId ? { ...l, habitId: null } : l)));
+/** Habit details' "Linked to workouts" switch: on fills an empty link line (or adds one) for every workout type. */
+export const linkHabitToWorkouts = (habitId, on) => editWorkoutLines((ls) => {
+  if (!on) return ls.filter((l) => l.habitId !== habitId);
+  if (ls.some((l) => l.habitId === habitId)) return ls;
+  const i = ls.findIndex((l) => !l.habitId);
+  return i >= 0 ? ls.map((l, n) => (n === i ? { ...l, habitId } : l)) : [...ls, { habitId, types: [...WORKOUT_TYPES] }];
+});
 export const setWorkoutLineTypes = (i, types) => editWorkoutLines((ls) => ls.map((l, n) => (n === i ? { ...l, types } : l)));
 
 export function resyncExerciseDates(s, exerciseId) {
@@ -855,16 +862,19 @@ export function seedExamples() {
     { name: 'Evening prayer', emoji: '🙏', color: '#6366f1', goal: { type: 'check', target: 1, unit: '' }, target: '23:59', schedule: { type: 'daily', days: [], times: 3 } },
     { name: 'Workout', emoji: '🏃', color: '#ef4444', goal: { type: 'check', target: 1, unit: '' }, target: null, schedule: { type: 'perWeek', days: [], times: 3 } },
   ];
-  let bibleId = null;
+  let bibleId = null, workoutId = null;
   update((s) => {
     let order = s.habits.reduce((m, x) => Math.max(m, x.order || 0), 0);
     for (const e of examples) {
       if (s.habits.some((x) => x.name === e.name)) continue;
       const id = uid();
       if (e.name === 'Read Bible') bibleId = id;
+      if (e.name === 'Workout') workoutId = id;
       s.habits.push({ id, reminder: null, archived: false, createdAt: today, order: ++order, ...(e.name === 'Read Bible' ? { planOffer: true } : {}), ...e });
     }
   });
+  // Review issue 1: the example Workout habit counts logged workouts, unless another habit already does.
+  if (workoutId && !linkedIds(getState().settings).length) linkHabitToWorkouts(workoutId, true);
   return bibleId;
 }
 

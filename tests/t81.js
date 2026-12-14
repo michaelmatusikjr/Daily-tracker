@@ -90,7 +90,7 @@ const lifts = [
 ];
 const run = [wo('r1', '2026-11-03', 'run', [], { distance: 1, time: 600 }), wo('r2', '2026-11-12', 'run', [], { distance: 1, time: 560 })];
 const push = [wo('p1', '2026-11-04', 'pu', [{ weight: null, sets: 3, reps: 15 }]), wo('p2', '2026-11-17', 'pu', [{ weight: null, sets: 3, reps: 20 }])];
-const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [role=tab]`, (t) => t.map((x) => x.textContent.trim()));
+const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [role=tab], [role=group][aria-label="${label}"] .chip`, (t) => t.map((x) => x.textContent.trim())); // 3.8.0: category chips
 
 await (async () => {
   const browser = await chromium.launch();
@@ -107,9 +107,9 @@ await (async () => {
     const t = await p.locator('.ex-tile:has-text("Squat")').textContent();
     assert(/215 lbs · 3 × 5/.test(t) && /days? ago/.test(t) || /215 lbs · 3 × 5 · .*ago/.test(t), 'A5 a tile shows the last session: ' + t);
     assert(await p.locator('.ex-tile:has-text("Squat") .ex-tile-pr').count() === 1 && await p.locator('.ex-tile:has-text("Deadlift") .ex-tile-pr').count() === 0, 'A6 the trophy is on tiles whose newest session set a current PR (Squat yes, Deadlift no)');
-    await p.click('[role=tab]:has-text("Cardio")'); await p.waitForTimeout(250);
-    assert((await p.$$eval('.ex-tile-name', (t2) => t2.map((x) => x.textContent))).join() === 'Run', 'A7 the Cardio tab shows only its exercises');
-    await p.click('[role=tab]:has-text("All")'); await p.waitForTimeout(250);
+    await p.click('.cat-chips .chip:has-text("Cardio")'); await p.waitForTimeout(250);
+    assert((await p.$$eval('.ex-tile-name', (t2) => t2.map((x) => x.textContent))).join() === 'Run', 'A7 the Cardio chip shows only its exercises');
+    await p.click('.cat-chips .chip:has-text("All")'); await p.waitForTimeout(250);
     await p.click('.ex-tile:has-text("Squat")'); await p.waitForTimeout(500);
     assert(await p.evaluate(() => location.hash) === '#exercise/sq', 'A8 a tile opens the exercise screen');
     await ctx.close();
@@ -118,18 +118,12 @@ await (async () => {
     // A9 one category only: just All + that category; narrow screen: the tabs wrap into rows that each span the full width
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: lifts }), width: 320 });
     await go(p, '#workouts');
-    assert((await tabsOf(p, 'Exercise category')).join() === 'All,Barbell', 'A9 one category: All + Barbell');
+    assert((await tabsOf(p, 'Exercise category')).length === 0 && await p.locator('.cat-chips').count() === 0, 'A9 one category: no chips (3.8.0)');
     await ctx.close();
     const full = await open(browser, { data: base({ version: 15, exercises: ex, workouts: [...lifts, ...run, ...push] }), width: 300 });
     await go(full.p, '#workouts');
-    const r = await full.p.evaluate(() => {
-      const bar = document.querySelector('.cat-tabs'); const bb = bar.getBoundingClientRect(); const cs = getComputedStyle(bar);
-      const inner = bb.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      const rows = {};
-      for (const b of bar.querySelectorAll('[role=tab]')) { const r2 = b.getBoundingClientRect(); (rows[Math.round(r2.top)] ||= []).push(r2.width); }
-      return { inner, rows: Object.values(rows).map((w) => w.reduce((a, c) => a + c, 0) + (w.length - 1) * parseFloat(cs.columnGap || 0)), counts: Object.values(rows).map((w) => w.length) };
-    });
-    assert(r.rows.length >= 2 && r.rows.every((w) => Math.abs(w - r.inner) < 3), 'A10 four tabs on a narrow phone wrap and every row fills the width: ' + JSON.stringify(r));
+    const r = await full.p.evaluate(() => [...document.querySelectorAll('.cat-chips .chip')].every((b) => b.getBoundingClientRect().right <= document.documentElement.clientWidth) && document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    assert(r, 'A10 the chips wrap on a narrow phone without overflow');
     await full.ctx.close();
   }
 
@@ -278,7 +272,7 @@ await (async () => {
     let st = await stored(p);
     const saved = st.workouts.find((w) => !['a', 'b', 'c', 'd'].includes(w.id));
     assert(saved && saved.repsDone === 11 && saved.lines[0].weight === 215 && saved.lines[0].sets === 3 && saved.lines[0].reps === 5, 'A14 saved with repsDone 11: ' + JSON.stringify(saved));
-    assert(await p.locator('.takeover').count() === 0, 'A15 a failed lift that beats nothing is no PR (a failed 215 ties the 1RM of 215)');
+    assert(await p.locator('.takeover').count() === 0, 'A15 a failed lift that beats nothing is no PR');
     // shown in the latest-workout row
     assert((await p.textContent('.latest-workout')).includes('11 of 15 reps'), 'A16 the entry reads "11 of 15 reps"');
     // edit it: the form shows the switch off with 11; turn it on and save → repsDone removed
@@ -291,7 +285,7 @@ await (async () => {
     await ctx.close();
   }
   {
-    // B. a failed lift above the 1RM is the 1RM record; kg steps are 2.5; bodyweight keeps its form
+    // B. kg steps are 2.5; a failed 3×5 is no 1RM; bodyweight keeps its form
     const { ctx, p } = await open(browser, { data: base({ version: 15, exercises: ex, workouts: [wo('a', '2026-11-02', 'sq', [{ weight: 100, sets: 3, reps: 5 }], { weightUnit: 'kg' }), wo('b', '2026-11-05', 'sq', [{ weight: 102.5, sets: 3, reps: 5 }], { weightUnit: 'kg' })], settings: { ...base().settings, weightUnit: 'kg' } }) });
     await go(p, '#exercise/sq'); await p.click('#log-btn'); await p.waitForTimeout(500);
     assert(await val(p, '#wo-weight') === '102.5', 'B1 kg: prefilled 102.5');
@@ -301,7 +295,7 @@ await (async () => {
     await p.click('#wo-all'); // not all reps; 14 of 15
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
     const tk = p.locator('.takeover');
-    assert(await tk.count() === 1 && /1-rep max/.test(await tk.textContent()) && !/3×5/.test(await p.textContent('.takeover-msg')), 'B3 a failed 107.5 (14 of 15) is a new 1-rep max, not a 3×5: ' + (await p.textContent('.takeover-msg')));
+    assert(await tk.count() === 0, 'B3 a failed 107.5 (14 of 15) is no record: not a single rep, not a full 3×5 (3.7.0)');
     await ctx.close();
   }
   {
@@ -322,7 +316,7 @@ const { chromium, assert, base, habit, open, stored, go, finish } = require('./h
 const wo = (id, date, exerciseId, lines, extra = {}) => ({ id, date, exerciseId, lines, weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date), ...extra });
 const ex = [{ id: 'dl', name: 'Deadlift', type: 'strength' }, { id: 'run', name: 'Run', type: 'cardio' }, { id: 'pu', name: 'Push-ups', type: 'bodyweight' }];
 const hist = [
-  wo('d1', '2026-11-02', 'dl', [{ weight: 300, sets: 1, reps: 5 }]), wo('d2', '2026-11-09', 'dl', [{ weight: 315, sets: 1, reps: 5 }]),
+  wo('d1', '2026-11-02', 'dl', [{ weight: 300, sets: 1, reps: 1 }]), wo('d2', '2026-11-09', 'dl', [{ weight: 315, sets: 1, reps: 1 }]),
   wo('r1', '2026-11-02', 'run', [], { distance: 3.1, time: 1800 }), wo('r2', '2026-11-09', 'run', [], { distance: 3.1, time: 1780 }),
   wo('p1', '2026-11-02', 'pu', [{ weight: null, sets: 3, reps: 10 }]), wo('p2', '2026-11-04', 'pu', [{ weight: null, sets: 3, reps: 12 }]),
 ];
@@ -478,7 +472,7 @@ await (async () => {
     assert(await txt(p, '.wo-count') === `${cids.length} workouts in range` && cids.length === 5 && cids.every((id) => id.startsWith('s')) && (await txt(p, '.wo-range[data-range="custom"]')).includes('Nov 1') && (await txt(p, '.wo-range[data-range="custom"]')).includes('Nov 10'), 'D6 custom Nov 1–Nov 10: five squats, the chip shows the dates: ' + cids.join() + ' ' + await txt(p, '.wo-range[data-range="custom"]'));
     // ===== E. category filter + empty state =====
     await p.click('.wo-range[data-range="all"]'); await p.waitForTimeout(400);
-    await p.click('.cat-tabs button:has-text("Cardio")'); await p.waitForTimeout(400);
+    await p.click('.cat-chips .chip:has-text("Cardio")'); await p.waitForTimeout(400);
     assert(await rows(p) === 3 && await txt(p, '.wo-count') === '3 workouts' && await p.locator('.wo-history-list .wo-entry .wo-title:has-text("Run")').count() === 3, 'E1 the category tab filters History (Cardio: 3 runs)');
     await p.click('.wo-range[data-range="30"]'); await p.waitForTimeout(400);
     assert(await rows(p) === 1 && await txt(p, '.wo-count') === '1 workout in range', 'E2 category + range combine, singular count: ' + await txt(p, '.wo-count'));
