@@ -63,7 +63,7 @@ const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts(
 const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
-const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 
 // 2.0.0 (#171.11): Watch left the row menu (Follow lives in the details; swipes: left = Check off, Nudge…; right = Edit, View details).
@@ -153,7 +153,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await go(O.p, '#today'); await go(M.p, '#today');
   await showTab(O.p, 'Household'); await showTab(M.p, 'Household');
   assert(await waitFor(async () => (await H(O.p, `return W.available();`)) === true && (await H(M.p, `return W.available();`)) === true, 15000), 'A1 Watch is available');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 6), 'A2 the owner\'s Household tab lists the items');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 5), 'A2 the owner\'s Today lists other people\'s household items');
   const famDone = (title) => H(M.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === a); await F.setCount(x, x.target);`, title);
   const wkinds = async (title) => { await hold(O.p, rowSel(title)); const mi = await menuItems(O.p); await closeSheets(O.p); return mi; };
   const dbKinds = async () => (await db.prepare('SELECT kinds, scope FROM watches WHERE watcher = ?1 AND id IN (SELECT value FROM json_each(?2)) ORDER BY id').bind(oid, JSON.stringify(((await H(O.p, 'return W.watchList();')) || []).map((w) => w.id))).all()).results.map((r) => r.scope + ':' + r.kinds).sort().join(' '); // the watch list's own entries (2.4.0: owners also follow household items automatically)
@@ -244,7 +244,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await prow.click(); await O.p.waitForTimeout(800);
   assert(/Checked off for Max/.test(await toastText(O.p)), 'D6 a toast confirms: ' + await toastText(O.p));
   assert(await waitFor(async () => (await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); return x.doneBy.includes('${mid}');`)) === true), 'D7 Max counts as having done it (the layer accepts the owner\'s record)');
-  assert(await O.p.locator('li.hh-row[data-title="Brush teeth"] .hh-who-done, li.hh-row[data-title="Brush teeth"] [class*="done"]').count() > 0, 'D8 the row shows who did it');
+  assert(await O.p.locator('li.family-row[data-title="Brush teeth"] .hh-who-done, li.family-row[data-title="Brush teeth"] [class*="done"]').count() > 0, 'D8 the row shows who did it');
   assert(await waitFor(async () => to(pid_, b5).length >= 1, 15000), 'D9 ticking for Max tells P (who watches Max)');
   await syncAll(O.p, M.p, O.p);
   assert(await waitFor(async () => (await H(M.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); return x.n >= x.target;`)) === true, 15000), 'D10 it syncs to Max\'s device as done');

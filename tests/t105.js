@@ -68,7 +68,7 @@ const waitDlg = (p, re) => waitFor(async () => re.test(await dlg(p)), 10000);
 const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
-const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 
 // 2.0.0 (#171.11): Watch left the row menu (Follow lives in the details; swipes: left = Check off, Nudge…; right = Edit, View details).
@@ -165,7 +165,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(it.also === 'all' && it.loc === 'items' && it.mode === 'anyone' && it.who.length === 1 && it.who[0] === mid, 'A1 an item for ONE person with the switch on lives in the items space (open, anyone mode): ' + JSON.stringify({ o: it.open, l: it.loc, m: it.mode }));
   const it2 = await H(O.p, `return F.itemById('${water}');`);
   assert(!it2.also && it2.loc !== 'items' || it2.mode === 'everyone', 'A2 the same without the switch: not open (' + it2.loc + ' / ' + it2.mode + ')');
-  assert(await waitFor(async () => (await P.p.locator('li.hh-row[data-title="Feed dogs"]').count()) === 1), 'A3 a member who isn\'t assigned sees the open item on the Household tab');
+  assert(await waitFor(async () => (await P.p.locator('li.hh-row[data-title="Feed dogs"]').count()) === 1), 'A3 a member who isn\'t assigned sees the open item on Today');
   assert((await P.p.locator('li.hh-row[data-title="Water lawn"]').count()) === 0, 'A4 …and not the item that isn\'t open');
   const pPlan = await H(P.p, `const e = F.dayEntries('${TODAY}'); return { n: [...e.mine, ...e.group].map((x) => x.item.title), can: F.canTick([...e.mine, ...e.group].find((x) => x.item.title === 'Feed dogs')) };`);
   assert(pPlan.can === true && !pPlan.n.includes('Water lawn'), 'A5 the member can tick it (canTick): ' + JSON.stringify(pPlan));
@@ -178,7 +178,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(/Done by you/.test(await text(P.p, 'li.hh-row[data-title="Feed dogs"]')), 'A8 the row says who did it (to the one who did): ' + await text(P.p, 'li.hh-row[data-title="Feed dogs"]'));
   await syncAll(P.p, O.p, M.p);
   assert(await waitFor(async () => /Done by Pat|Done by hhpartner/.test(await text(O.p, 'li.hh-row[data-title="Feed dogs"]')), 12000), 'A9 the owner sees "Done by <name>": ' + await text(O.p, 'li.hh-row[data-title="Feed dogs"]'));
-  assert(await waitFor(async () => /Done by/.test(await text(M.p, 'li.hh-row[data-title="Feed dogs"]'))), 'A10 and so does the assignee');
+  assert(await waitFor(async () => /Done by/.test(await M.p.locator('li.family-row', { hasText: 'Feed dogs' }).first().textContent())), 'A10 and so does the assignee (their own row)');
   assert(await waitFor(async () => to(oid, b0).length === 1, 15000), 'A11 the watcher got ONE push');
   let sh = await swPush(O.p, to(oid, b0)[0].payload);
   assert(sh[0].title === '✓ Feed dogs' && /^Completed by /.test(sh[0].body), 'A12 (#170) done notification: title "✓ <item>", body "Completed by <name>": ' + JSON.stringify([sh[0].title, sh[0].body]));

@@ -78,7 +78,7 @@ const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts(
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 const row = (p, title) => p.locator('li.hh-row', { hasText: title });
-const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const statusOf = (p, title) => row(p, title).first().getAttribute('data-status');
 
 (async () => {

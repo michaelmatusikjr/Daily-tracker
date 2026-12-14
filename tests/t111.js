@@ -70,7 +70,7 @@ const hold = async (p, sel, ms = 650) => {
 };
 const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts().then((a) => a.map((x) => x.trim()));
 const closeRow = (p) => p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow()).then(() => p.waitForTimeout(350));
-const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return p.locator(`li.hh-row[data-title="${title}"] .sw-btn`).allInnerTexts().then((a) => a.map((x) => x.trim())); };
 
 (async () => {

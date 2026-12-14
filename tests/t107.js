@@ -63,7 +63,7 @@ const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts(
 const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
-const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {

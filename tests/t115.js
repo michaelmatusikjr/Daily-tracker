@@ -230,7 +230,7 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
   assert(await P.p.locator('.sheet-root.open .acct-menu-head').count() === 1 && await P.p.locator('.sheet-root.open button.acct-menu-head').count() === 0, 'A9 a member (no other people to open) keeps a plain, non-tappable account row');
   await closeSheets(P.p);
 
-  // --- 11: the Household rows look like Mine rows ---
+  // --- 11: other people's household rows look like your own rows ---
   assert(await waitFor(async () => (await M.p.locator('li.family-row[data-id]').count()) >= 2, 20000), 'R0 (setup) the member has the items on Mine');
   const mineSel = 'main li.family-row:not(.hh-row):has-text("Daily trash")';
   const fmt = (p, sel) => p.locator(sel).first().evaluate((e) => {
@@ -238,36 +238,33 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
     return { radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, bg: cs.backgroundColor, pl: cs.paddingLeft, pr: cs.paddingRight, border: cs.borderTopWidth, hasBar: !!bar, barBg: bar ? getComputedStyle(bar).backgroundColor : '', barW: bar ? bar.getBoundingClientRect().width : 0, chk: chk ? Math.round(chk.getBoundingClientRect().width) : 0, chkRight: chk ? Math.round(e.getBoundingClientRect().right - chk.getBoundingClientRect().right) : 0, fs: ttl ? getComputedStyle(ttl).fontSize + '/' + getComputedStyle(ttl).fontWeight : '', swipe: e.classList.contains('swipe-row') };
   });
   const mine = await fmt(M.p, mineSel);
-  await M.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await M.p.waitForTimeout(500);
-  assert(await waitFor(async () => (await M.p.locator('li.hh-row[data-title="Daily trash"]').count()) === 1), 'R1 (setup) the Household tab has the row');
-  const hhr = await fmt(M.p, 'li.hh-row[data-title="Daily trash"]');
+  // Other people's household rows (the owner sees Max's Daily trash) look like your own rows.
+  for (const q of [M.p, O.p, M.p, O.p]) await syncNow(q);
+  await go(O.p, '#today');
+  await O.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await O.p.waitForTimeout(500);
+  const hs = 'li.hh-row[data-title="Daily trash"]';
+  assert(await waitFor(async () => (await O.p.locator(hs).count()) === 1), 'R1 (setup) the owner has Max\'s row on Today');
+  const hhr = await fmt(O.p, hs);
   assert(hhr.hasBar && hhr.barBg === mine.barBg && Math.abs(hhr.barW - mine.barW) < 0.6, 'R2 the same coloured type bar on the left');
   assert(hhr.radius === mine.radius && hhr.shadow === mine.shadow && hhr.bg === mine.bg && hhr.pl === mine.pl && hhr.pr === mine.pr && hhr.border === mine.border, 'R3 the same card: radius, shadow, background, padding ' + JSON.stringify([hhr.radius, hhr.pl, mine.radius, mine.pl]));
   assert(hhr.chk === mine.chk && hhr.chk > 0 && hhr.chkRight === mine.chkRight, 'R4 the same round check button on the right (' + hhr.chk + 'px, ' + hhr.chkRight + ' from the edge)');
   assert(hhr.fs === mine.fs, 'R5 the same title type: ' + hhr.fs);
-  assert(hhr.swipe && mine.swipe === false || hhr.swipe, 'R6 swipeable rows');
-  assert(await M.p.locator('li.hh-row .hh-status.done, li.hh-row > .hh-status').count() === 0, 'R7 no status pill on the row');
+  assert(hhr.swipe, 'R6 swipeable rows');
+  assert(await O.p.locator('li.hh-row .hh-status.done, li.hh-row > .hh-status').count() === 0, 'R7 no status pill on the row');
   // the check button ticks it
-  await M.p.locator('li.hh-row[data-title="Daily trash"] .habit-check').click(); await M.p.waitForTimeout(600);
-  assert(await M.p.locator('li.hh-row[data-title="Daily trash"].done .habit-check.done').count() === 1, 'R8 the check button checks the row off');
-  await M.p.locator('li.hh-row[data-title="Daily trash"] .habit-check').click(); await M.p.waitForTimeout(600);
-  assert(await M.p.locator('li.hh-row[data-title="Daily trash"].done').count() === 0, 'R9 …and back');
+  await O.p.locator(`${hs} .habit-check`).click(); await O.p.waitForTimeout(600);
+  assert(await O.p.locator(`${hs}.done .habit-check.done`).count() === 1, 'R8 the check button checks the row off');
+  await O.p.locator(`${hs} .habit-check`).click(); await O.p.waitForTimeout(600);
+  assert(await O.p.locator(`${hs}.done`).count() === 0, 'R9 …and back');
   // the same swipe layer as Mine
   const layerOf = async (p, sel) => { await swipe(p, sel, -100); const r = await p.locator(sel.replace(/ \.task-main$/, '')).first().evaluate((e) => ({ under: !!e.querySelector(':scope > .swipe-under'), slot: !!e.querySelector('.sw-slot'), lift: !!e.querySelector('.sw-lift'), shafts: e.querySelectorAll('.sw-shaft').length, cls: e.classList.contains('swiping') })); await closeRow(p); return r; };
-  const hl = await layerOf(M.p, 'li.hh-row[data-title="Daily trash"] .task-main');
-  assert(hl.under && hl.slot && hl.lift && hl.cls && hl.shafts >= 1, 'R10 swiping a Household row shows the same lift-out layer as Mine: ' + JSON.stringify(hl));
-  const b = await (async () => { await swipe(M.p, 'li.hh-row[data-title="Daily trash"] .task-main', -100); const t = await M.p.locator('li.hh-row[data-title="Daily trash"] .sw-btn').allInnerTexts(); await closeRow(M.p); return t.map((x) => x.trim()); })();
-  assert(b.length === 1 && /Check off/.test(b[0]), 'R11 the Household swipe actions are unchanged (member left: Check off): ' + b.join('|'));
-  await shot(M.p, 'household-rows');
-  await M.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await M.p.waitForTimeout(400);
+  const hl = await layerOf(O.p, `${hs} .task-main`);
+  assert(hl.under && hl.slot && hl.lift && hl.cls && hl.shafts >= 1, 'R10 swiping a household row shows the same lift-out layer as Mine: ' + JSON.stringify(hl));
+  await closeRow(O.p);
+  await shot(O.p, 'household-rows');
   await shot(M.p, 'mine-rows');
-  // owner: Household tab, swipe actions as before
-  for (const q of [M.p, O.p, M.p, O.p]) await syncNow(q);
-  await go(O.p, '#today');
-  await O.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await O.p.waitForTimeout(500);
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Daily trash"]:not(.done)').count()) === 1), 'R12 (setup) the owner\'s Household tab');
-  await swipe(O.p, 'li.hh-row[data-title="Daily trash"] .task-main', -100);
-  const ob = (await O.p.locator('li.hh-row[data-title="Daily trash"] .sw-btn').allInnerTexts()).map((x) => x.trim());
+  await swipe(O.p, `${hs} .task-main`, -100);
+  const ob = (await O.p.locator(`${hs} .sw-btn`).allInnerTexts()).map((x) => x.trim());
   assert(ob.length === 2 && /Check off/.test(ob[0]) && /Nudge/.test(ob[1]), 'R13 owner swipe left is unchanged: ' + ob.join('|'));
   await closeRow(O.p);
 

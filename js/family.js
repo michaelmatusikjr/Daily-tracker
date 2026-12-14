@@ -102,7 +102,7 @@ export function dayEntries(k, as = null) {
     const by = doneBy(m, it, k);
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length === it.who.length) : by.length > 0;
-    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), followers: it.followers || null, n, target, done, doneBy: by, mine, canDo, date: k, ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
+    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null, n, target, done, doneBy: by, mine, canDo, date: k, ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
     (mine ? out.mine : out.group).push(e);
   }
   return out;
@@ -114,7 +114,7 @@ export function entryById(id, k = todayKey()) {
 export function itemById(id) {
   const m = model();
   const it = m?.items.get(id);
-  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), followers: it.followers || null, rev: it.rev || 0, ...(it.order ? { order: it.order } : {}), ...(it.rot ? { rot: it.rot } : {}) } : null;
+  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null, rev: it.rev || 0, ...(it.order ? { order: it.order } : {}), ...(it.rot ? { rot: it.rot } : {}) } : null;
 }
 
 export function doneDays(id, aid = null) {
@@ -257,9 +257,9 @@ function placeFor(m, id, who, mode, entry = null, also = null) {
 const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e.loc) : 'items');
 const keyOfEntry = (m, e) => (e.mode === 'only' ? famKey.onlyItem(m.hid, e.id) : famKey.item(e.id));
 function valueOf(e) {
-  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...(e.mode === 'rotate' && e.order ? e.order : e.who)] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.also && (e.mode === 'anyone' || e.mode === 'rotate') ? { also: e.also === 'all' ? 'all' : [...e.also] } : {}), ...(e.hh && (e.mode === 'anyone' || e.mode === 'rotate') ? { hh: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
+  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...(e.mode === 'rotate' && e.order ? e.order : e.who)] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.also && (e.mode === 'anyone' || e.mode === 'rotate') ? { also: e.also === 'all' ? 'all' : [...e.also] } : {}), ...(e.hhSet && (e.mode === 'anyone' || e.mode === 'rotate') ? { hh: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
 }
-/** `hh`: a household item (everyone sees it); undefined keeps the entry's. */
+/** `hh`: household item; undefined keeps the entry's own flag (not one implied by helpers). */
 export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, hh, open = false, followers }) {
   const m = model();
   if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
@@ -271,12 +271,12 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   if (helpers !== 'all') helpers = Array.isArray(helpers) ? [...new Set(helpers.filter((a) => m.people.has(a) && !people.includes(a)))] : null;
   if (Array.isArray(helpers) && !helpers.length) helpers = null;
   if (people.length >= 2 && mode === 'everyone') helpers = null;
-  let shared = (hh === undefined ? !!entry?.hh : !!hh) || !!helpers;
+  let shared = (hh === undefined ? !!entry?.hhSet : !!hh) || !!helpers;
   if (people.length >= 2 && mode === 'everyone') shared = false;
   const place = placeFor(m, id, people, mode, entry, helpers || shared);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
   const fol = followers === undefined ? entry?.followers || null : [...new Set(followers.filter((a) => m.owners.has(a)))];
-  // Take turns: the rotation starts on the task's start day (new) or today (people / order edited).
+  // Take turns start on the task's start day (new) or today (people / order edited).
   let rot = null, whoOut = people;
   if (place.mode === 'rotate') {
     const prev = entry?.mode === 'rotate' ? entry.rot : null;

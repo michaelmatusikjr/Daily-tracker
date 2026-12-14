@@ -68,7 +68,7 @@ const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts(
 const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
-const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const prow = (id, title) => ({ kind: 'task', aid: MID, pid: 'pm', id, title, personName: 'Max' });
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 
@@ -159,7 +159,7 @@ let MID = null;
   await go(O.p, '#today'); await go(M.p, '#today');
   await showTab(O.p, 'Household'); await showTab(M.p, 'Household');
   assert(await waitFor(async () => (await H(O.p, `return W.available();`)) === true && (await H(M.p, `return W.available();`)) === true, 15000), 'A1 Watch is available to the owner and the member (server 1.11.0, household)');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Fam sweep"]').count()) === 1) && (await O.p.locator('li.hh-row[data-title="Brush teeth"]').count()) === 1, 'A2 the owner\'s Household tab lists the household items');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Fam sweep"]').count()) === 1) && (await O.p.locator('li.family-row:not(.hh-row)', { hasText: 'Brush teeth' }).count()) === 1, 'A2 the owner\'s Today lists other people\'s household items, and their own as ordinary rows');
 
   // ===== The menu =====
   await hold(O.p, rowSel('Fam sweep'));
@@ -170,9 +170,7 @@ let MID = null;
   assert(sb.length === 2 && /Check off/.test(sb[0]) && /Nudge/.test(sb[1]), 'B2 an owner\'s swipe left: inner Check off, outer Nudge…: ' + sb.join('|'));
   await O.p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow());
   await O.p.waitForTimeout(400);
-  sb = await swipeBtns(M.p, 'Brush teeth', -100);
-  assert(sb.length === 1 && /Check off/.test(sb[0]), 'B3 a member\'s swipe left has Check off only (no Nudge): ' + sb.join('|'));
-  await M.p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow());
+  assert(await M.p.locator('li.hh-row').count() === 0 && await M.p.locator('li.family-row', { hasText: 'Brush teeth' }).count() === 1, 'B3 a member\'s own household items are ordinary rows (no Nudge); member swipes on other people\'s rows: t111');
 
   // ===== Watch an item; the server holds opaque tags only =====
   // (#169: another person's personal items are no longer rows in the Household tab; the Watch API is driven directly)

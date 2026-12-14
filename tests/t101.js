@@ -76,7 +76,7 @@ const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts(
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 const row = (p, title) => p.locator('li.hh-row', { hasText: title });
-const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
+const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const statusOf = (p, title) => row(p, title).first().getAttribute('data-status');
 const ownRow = (p, title) => p.locator('li.family-row:not(.hh-row)', { hasText: title });
 const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.mine.concat(d.group).find((e) => e.item.title === a)?.done;`, title);
@@ -168,9 +168,9 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert(oi.join('|') === ['Check off', 'View details', 'Edit'].join('|'), 'F1 press-and-hold on a family item for another person: ' + oi.join('|'));
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await swipe(O.p, rowSel('Late chore'), -100);
-  const under = await O.p.locator('.swipe-under.side-left .sw-btn').allInnerTexts();
+  const under = await O.p.locator('li.hh-row[data-title="Late chore"] .swipe-under.side-left .sw-btn').allInnerTexts();
   assert(under.some((x) => /Check off/.test(x)), 'F2 a partial swipe left reveals Check off: ' + under.join('|'));
-  await O.p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click();
+  await O.p.locator('li.hh-row[data-title="Late chore"] .swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click();
   await O.p.waitForTimeout(500);
   assert((await statusOf(O.p, 'Late chore')) === 'done', 'F3 checking off an Only item for the person marks it done');
   await syncAll(O.p, M.p);
@@ -180,7 +180,7 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert(await waitFor(async () => (await statusOf(O.p, 'Late chore')) === 'pastdue'), 'F6 a full swipe un-checks it (back to Past due)');
   // Family items: Only (by an owner), Everyone (own part only), Anyone.
   await swipe(O.p, rowSel('Take out trash'), -100);
-  await O.p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click();
+  await O.p.locator('li.hh-row[data-title="Take out trash"] .swipe-under.side-left .sw-btn', { hasText: 'Check off' }).click();
   assert(await waitFor(async () => (await statusOf(O.p, 'Take out trash')) === 'done'), 'G1 an owner can check off an Only item for the person');
   await syncAll(O.p, M.p);
   await go(M.p, '#today');

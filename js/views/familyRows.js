@@ -5,10 +5,11 @@ import { getState } from '../store.js';
 import { habitIcon } from '../habitIcon.js';
 import { attachMenu } from '../itemMenu.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
-import { fmtTime, fmtDuration } from '../dates.js';
+import { fmtTime, fmtDuration, todayKey } from '../dates.js';
 import { recurrenceLabel, isRecurring } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
+import * as W from '../watch.js';
 import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { famHandOffFrom, openFamilyHandOff } from '../asks.js';
@@ -30,6 +31,11 @@ export function familyMenu(e) {
   if (thx) items.push(thx);
   if (F.isOwner()) {
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
+    // What owners had on these rows in the old Household tab (js/householdTab.js does the work).
+    const others = e.who.some((a) => a !== F.model()?.me), day = e.date || todayKey();
+    const hhRow = async () => { const T = await import('../householdTab.js'); return [T, T.rowOf(e, day)]; };
+    if (others && e.mode === 'everyone' && day <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: async () => { const [T, r] = await hhRow(); T.openCheckForPicker(r); } });
+    if (others && !e.done && W.available()) items.push({ label: 'Nudge…', icon: 'bell', run: async () => { const [T, r] = await hhRow(); T.openNudgePicker(r); } });
     if (famHandOffFrom(e)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(e) });
     items.push({ label: e.kind === 'task' && isRecurring(e.item) ? 'Delete…' : 'Delete', icon: 'trash', danger: true, run: () => deleteFamily(e) });
   }
@@ -80,7 +86,7 @@ export function familyRow(e, { timed = false } = {}) {
   } else {
     control = h(`button.habit-check.check${e.done ? '.done' : ''}`, { type: 'button', style: { '--c': e.kind === 'habit' ? f.color : 'var(--accent)' }, 'aria-pressed': String(e.done), disabled: !canTick, 'aria-label': label, onclick: () => F.tap(e) }, icon('check', { size: 22 }));
   }
-  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}`, { dataset: { id: e.id, kind: 'family' } }, main, control);
+  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, main, control);
   if (e.kind === 'habit') row.style.setProperty('--c', f.color);
   attachMenu(row, () => familyMenu(e), main);
   return row;
