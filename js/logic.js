@@ -41,14 +41,12 @@ export const lateFrom = (t, k) => {
 };
 export const isTaskMissed = (t, k) => !!t.missedDates?.[k] && !isTaskDone(t, k);
 
-// Deleting part of a repeating series (js/repeatDelete.js).
-/** First day that goes. Never before today, so past check-offs stay; a check-off already made today stays too. */
+/** Never before today, so past check-offs stay, and one made today too. */
 export function stopFrom(k, doneToday, today = todayKey()) {
   const start = k > today ? k : today;
   return start === today && doneToday ? addDays(today, 1) : start;
 }
 
-/** The fields that end a series before `start` (pure). Exceptions and records for days from `start` on go with it. */
 export function endFields(t, start) {
   const end = addDays(start, -1);
   const out = { endsOn: t.endsOn && t.endsOn < end ? t.endsOn : end };

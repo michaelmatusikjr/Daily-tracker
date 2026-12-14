@@ -1,12 +1,16 @@
-// What's new. Each release: add an object at the TOP and drop the oldest, so 10 stay:
-//   { version, date: 'YYYY-MM-DD', items: [{ kind: 'feature' | 'change' | 'look', title, text }], fixes: ['…'] }
-// Plain words. `dailyTracker:whatsNewSeen` holds the last version seen.
+// What's new: newest release on top, keep 10. { version, date, items: [{ kind: 'feature'|'change'|'look', title, text }], fixes: [] }
+// `dailyTracker:whatsNewSeen` holds the last version seen.
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.2.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'Deleting a repeating task', text: 'When you delete a repeating task, you choose: just this one, this and every one after, or the whole series. Your past check-offs stay unless you delete the whole series. Household tasks work the same way, and their past check-offs always stay in the household’s history.' },
+    ],
+    fixes: [] },
   { version: '3.1.1', date: '2026-12-13',
     items: [
       { kind: 'feature', title: 'Link Google for a co-owner too', text: 'Owners can now link another owner’s Google account, as well as a member’s.' },
@@ -44,12 +48,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Simpler sync', text: 'Your account’s data is no longer scrambled on the server, which makes syncing simpler and faster to fix. The first time each phone opens this version it switches its own account over, once. Your password still keeps other people out.' },
     ],
     fixes: [] },
-  { version: '2.8.1', date: '2026-12-12',
-    items: [
-      { kind: 'feature', title: 'I’m away', text: 'Settings › Household › I’m away. Pick your dates, then choose for each task: skip those days, move a one-time task to when you’re back, put it up for grabs, give it to someone, or ask an owner to find someone. Others in the household see that you’re away.' },
-      { kind: 'feature', title: 'Owners can find someone', text: 'When someone who’s away asks an owner for help, the owner gets a Find someone button on the Requests card, and an Away card for take-turns tasks.' },
-    ],
-    fixes: ['On a take-turns task, Just this turn and For a while listed people who don’t take turns, and picking them did nothing. Now only people who take turns are listed.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
