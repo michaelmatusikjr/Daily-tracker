@@ -1,4 +1,4 @@
-// Desktop (mouse) buttons for what a phone swipes: hover actions on rows, week and calendar buttons. Needs real hover and media queries.
+// Desktop (mouse) buttons for what a phone swipes: hover actions on rows, week and calendar buttons. Needs real hover and media queries; the buttons wait a moment before showing.
 const { chromium, assert, task, habit, base, open, stored, finish } = require('./h118.js');
 
 (async () => {
@@ -11,18 +11,18 @@ const { chromium, assert, task, habit, base, open, stored, finish } = require('.
   {
     const { ctx, p } = await open(browser, { data, hash: '#today', width: 1200, height: 800, touch: false });
     await p.hover('li.task[data-id="t1"] .task-title');
-    await p.waitForTimeout(250);
+    await p.waitForTimeout(600);
     assert(JSON.stringify(await labels(p)) === '["Missed","Edit","Details","Complete"]', 'A1 hovering a task shows its swipe buttons in swipe order: ' + (await labels(p)).join(','));
     const fits = await p.evaluate(() => { const b = document.querySelector('.row-acts').getBoundingClientRect(); const c = document.querySelector('li.task[data-id="t1"] .check').getBoundingClientRect(); return b.right <= c.left + 1; });
     assert(fits, 'A2 the buttons sit left of the check button, so it stays clickable');
     await p.mouse.move(5, 790); await p.waitForTimeout(200);
     assert(await p.locator('.row-acts').count() === 0, 'A3 moving the mouse away hides them');
-    await p.hover('li.task[data-id="t1"] .task-title'); await p.waitForTimeout(200);
+    await p.hover('li.task[data-id="t1"] .task-title'); await p.waitForTimeout(600);
     await p.click('.row-acts .ra-btn[aria-label="Complete"]'); await p.waitForTimeout(500);
     const done = await p.evaluate(async () => { const L = await import('./js/logic.js'); const S = await import('./js/store.js'); return L.isTaskDone(S.getState().tasks.find((t) => t.id === 't1'), '2026-11-18'); });
     assert(done, 'A4 Complete marks the task done');
     assert((await stored(p)).tasks.length === 1 && await p.locator('.sheet').count() === 0, 'A5 the click does not also open the task');
-    await p.hover('li.habit-row[data-id="h1"] .habit-name'); await p.waitForTimeout(200);
+    await p.hover('li.habit-row[data-id="h1"] .habit-name'); await p.waitForTimeout(600);
     assert((await labels(p)).includes('Edit'), 'A6 habit rows get the buttons too');
     await p.click('.row-acts .ra-btn[aria-label="Edit"]'); await p.waitForTimeout(500);
     assert(await p.locator('.sheet').count() > 0, 'A7 Edit opens the habit form');

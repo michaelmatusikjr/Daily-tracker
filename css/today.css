@@ -93,7 +93,7 @@
 .ob-welcome .ob-foot { justify-content: center; }
 
 /* Mouse and trackpad only: buttons for what a phone does by swiping (js/rowSwipe.js hoverActions, the Today header). */
-@media not ((hover: hover) and (pointer: fine)) { .mouse-only { display: none !important; } }
+@media not ((hover: hover) and (pointer: fine) and (min-width: 700px)) { .mouse-only { display: none !important; } }
 
 .row-acts {
   position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; display: flex; gap: 6px; align-items: center;
@@ -108,7 +108,9 @@
 .ra-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .ra-btn:active { transform: scale(.94); }
 .ra-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ra-btn.sw-details { color: var(--on-accent); }
+.ra-details { background: var(--accent); color: var(--on-accent) !important; }
+.ra-complete { background: #12924a; } .ra-missed { background: #64748b; } .ra-edit { background: #d97706; }
+.ra-nudge { background: #7c3aed; } .ra-delete { background: #d92d20; }
 @keyframes raIn { from { opacity: 0; transform: translate(6px, -50%); } }
 @media (prefers-reduced-motion: reduce) { .row-acts { animation: none; } }
 

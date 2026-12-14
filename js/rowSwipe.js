@@ -51,19 +51,20 @@ export function sideActions(kind, id, k, side) {
   return out;
 }
 
-const MOUSE = '(hover: hover) and (pointer: fine)';
+// Narrow windows keep the phone layout; a short pause keeps a quick click from landing on the bar.
+const MOUSE = '(hover: hover) and (pointer: fine) and (min-width: 700px)';
 /**
  * Mouse and keyboard: the row's swipe buttons sit at its end while the mouse or keyboard focus is on it (a desktop has no swipe).
  * Built on demand so the actions match the item and the swipe settings at that moment.
  */
 export function hoverActions(li, getActions) {
-  let bar = null;
-  const hide = () => { bar?.remove(); bar = null; };
+  let bar = null, timer = 0;
+  const hide = () => { clearTimeout(timer); bar?.remove(); bar = null; };
   const show = () => {
     if (bar || !li.isConnected || li.classList.contains('swiping') || (document.body.classList.contains('sheet-open') && !li.closest('.sheet'))) return;
     const acts = getActions();
     if (!acts.length) return;
-    bar = h('div.row-acts', { role: 'group', 'aria-label': 'Actions' }, acts.map((a) => h(`button.ra-btn.sw-${a.name}`, {
+    bar = h('div.row-acts', { role: 'group', 'aria-label': 'Actions' }, acts.map((a) => h(`button.ra-btn.ra-${a.name}`, {
       type: 'button', title: a.label, 'aria-label': a.label,
       onclick: (e) => { e.stopPropagation(); hide(); a.run(); },
     }, icon(a.icon, { size: 18 }))));
@@ -73,7 +74,8 @@ export function hoverActions(li, getActions) {
     bar.style.right = chk ? `${Math.max(8, Math.round(r.right - chk.getBoundingClientRect().left + 6))}px` : '8px';
     li.append(bar);
   };
-  li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(); });
+  li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && matchMedia(MOUSE).matches) { clearTimeout(timer); timer = setTimeout(show, 350); } });
+  li.addEventListener('pointerdown', (e) => { if (!bar?.contains(e.target)) clearTimeout(timer); });
   li.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !bar?.contains(document.activeElement)) hide(); });
   li.addEventListener('focusin', (e) => { if (matchMedia(MOUSE).matches && e.target.matches(':focus-visible')) show(); });
   li.addEventListener('focusout', (e) => { if (!li.contains(e.relatedTarget) && !li.matches(':hover')) hide(); });
