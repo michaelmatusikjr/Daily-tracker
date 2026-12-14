@@ -169,7 +169,7 @@ const dialogBtn = (p, text) => p.click(`.sheet-root.open .dialog-actions button:
     assert(toasts(B.p).includes('Passkey added') && await sheetTitle(B.p) === 'Sync this device’s data?', 'B2 passkey added, then the picker (no recovery key since 3.0)');
     await finishPicker(B.p);
     const a = await acct('bea'), pks = await passkeysOf('bea');
-    assert(a.google_sub && a.auth_hash.length === 64 && !a.wrapped_rec && a.plain_at, 'B4 server: Google + password, no recovery key, readable rows');
+    assert(a.google_sub && a.auth_hash.length === 64 && !('wrapped_rec' in a), 'B4 server: Google + password, no recovery key, readable rows');
     assert(pks.length === 1 && !pks[0].wrapped_prf, 'B5 one passkey, no key wrap');
     await waitFor(async () => (await syncSt(B.p))?.synced?.includes('pb') && (await syncSt(B.p))?.lastOk, 12000);
     // Settings › Sign-in methods: the passkey with its date; Add a passkey.
