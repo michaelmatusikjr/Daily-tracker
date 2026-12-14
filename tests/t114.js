@@ -313,6 +313,9 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert(setPh === true, 'E9 the owner sets the household photo: ' + JSON.stringify(setPh));
   assert(await waitFor(async () => { await syncAll(O.p, M.p); await go(M.p, '#calendar'); await go(M.p, '#today'); return (await M.p.locator('li.family-row[data-title="Water the plants"] img.hh-photo').count()) === 1; }, 20000), 'E10 the photo reaches the member\'s household rows');
   assert(await M.p.locator('li.family-row[data-title="Make your bed"] img.hh-photo').count() === 0, 'E11 …and not their own-style rows');
+  await go(O.p, '#stats');
+  assert(await waitFor(async () => (await O.p.locator('.st-face[data-who="all"] .st-all img').count()) === 1), 'E10b the Everyone face on Stats shows the household photo');
+  await go(O.p, '#today');
   const cleared = await H(O.p, `await H.setHouseholdPhoto(null); await new Promise((r) => setTimeout(r, 400)); return H.householdPhoto();`);
   assert(cleared === null, 'E12 the owner can remove the photo: ' + JSON.stringify(cleared));
 

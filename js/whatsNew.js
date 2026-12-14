@@ -8,7 +8,7 @@ import { fmtDateShort } from './dates.js';
 export const RELEASES = [
   { version: '3.10.0', date: '2026-12-14',
     items: [
-      { kind: 'feature', title: 'A household photo', text: 'Owners can add a photo in Settings › Household. It marks household tasks and habits on Today in place of the colored side bar. Until a photo is added, a small house shows instead.' },
+      { kind: 'feature', title: 'A household photo', text: 'Owners can add a photo in Settings › Household. It marks household tasks and habits on Today in place of the colored side bar. It also stands for Everyone when you pick whose stats to see. Until a photo is added, a small house shows instead.' },
       { kind: 'feature', title: 'A picture for each task', text: 'Your tasks show a picture picked from the title, like a tooth for “Call the dentist”, in place of the gray square. To choose your own, tap Change under Picture in the task form.' },
       { kind: 'look', title: 'Times under the title', text: 'Scheduled tasks and habits show their time on the line under the title, so the title gets the full width of the row.' },
       { kind: 'look', title: 'Tighter rows, roomier lists', text: 'The colored side bars are gone, which closes the gap at the left of each row, and there’s more space between your Anytime list and the household one.' },
