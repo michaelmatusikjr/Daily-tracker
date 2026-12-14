@@ -56,7 +56,16 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 182. Household requests, part 2 (user, 2026-12-11)
 - Temporary hand-offs of a repeating task ("just this one" or "for a while", then it comes back), with a dimmed "<name>'s covering" line on the giver's Today and a notice when it ends. Up for grabs: offer a task to anyone. "I'm away": asks how long, then who takes each task. Day swaps on a rotation ("I'll take today if you take tomorrow"), accepted or owner-approved, then turns go back to normal. Mick (Dec 11): an owner's answer beats a member's; between owners the later wins (done in 2.6.0).
 
+### 201. Google-only sign-in, part 2: remove passwords and passkeys (user, 2026-12-12)
+- Once a D1 check shows all 5 accounts have Google: sign-in, create and invites become Google only; change password, owner password reset and passkeys go; old server routes answer 410 `UPDATE_APP`; owner proof becomes a fresh Google sign-in. Restore point and Mick's OK before the server update.
+
+### 202. t17 P1 fails in the evening in America/New_York (found 2026-12-14)
+- `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
+
 ## Done
+
+### 200. Google-only sign-in, part 1: owners link everyone's Google – Done 3.1.0, 3.1.1 (2026-12-12/14; tests t123, server google.test) (user, 2026-12-12)
+- Mick picked "owners link everyone". Settings › Household › a person › Link Google (members and, from 3.1.1, co-owners). 3.1.1: the link opens Google's account chooser (`prompt=select_account`, a page trip back to the app) because the one-tap button on a phone only offered the owner's own Google. Needs the app folder as an authorized redirect URI in Google Cloud. Rules: `docs/sync/google.md`, `docs/sync/plain.md`.
 
 ### 198. Drop end-to-end encryption, part 3: cleanup – Done 3.0.0 (2026-12-12; tests t39, t43, t64, t68, t95–t99, t114, t122, unit syncRecords, server tests) (user, 2026-12-11)
 - Mick: no recovery keys; owners reset members' passwords. The key code, recovery keys, device approval, Google passphrase and passkey unlock go; passkeys and Google sign in directly; notices are readable; Settings › Household › member › Reset password. Server API 3 (`X-App-Api: 3`, else 409 `UPDATE_APP`). One-time `js/sync/dropKeys.js` clears old keys and locks. Rules: `docs/sync/plain.md`.
