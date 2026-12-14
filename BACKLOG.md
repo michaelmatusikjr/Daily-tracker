@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 211. Dec 13 list, item 9: bigger avatars – Done 3.4.1 (2026-12-14) (user, 2026-12-13)
+- Mick picked option 2 "Bigger" from the avatar options page: task-row pictures 18 to 24 px with -6px overlap (`whoAvatars`, `whoStack`, `doneAvatars`), Nudge / Check off for / hand-off list pictures 30 and 32 to 36 px. Items 1, 3, 10 shipped in 3.2.1.
+
 ### 210. Dec 13 list, items 7 and 11: Household task/habit switch, one Today list – Done 3.4.0 (2026-12-14; tests t101, t103, t105, t106, t109, t111, t114, t115; schema 28) (user, 2026-12-13)
 - The share switch says Household task or Household habit: everyone sees it, ticked people can check it off, owners always can and aren't listed. Stored as `hh: true`; older let-others-check-off items count as household (`isHousehold`). Mick picked "One mixed timeline" for Today: other people's household items go into your Schedule and Anytime with their photo, lighter text, "you can help" when you can. Mine/Household tabs and Anyone can do are gone (docs/sync/households-hh.md, households-today.md).
 
