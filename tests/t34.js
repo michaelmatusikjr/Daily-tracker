@@ -69,7 +69,7 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     await ctx.close();
   }
 
-  // ===== C. pill: Undo-bearing toast at the top =====
+  // ===== C. pill: an Undo-bearing toast sits low, just above the + button (review 8; it used to cover the header) =====
   {
     const { ctx, p } = await open(browser, base({ tasks: [task('a', 'Alpha'), task('b', 'Beta')] }));
     await p.evaluate(async () => { const m = await import('/js/actions.js'); await m.deleteTask('a', (await import('/js/dates.js')).todayKey()); });
@@ -77,7 +77,7 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     const pill = p.locator('#toasts .toast');
     assert(await pill.count() === 1 && /Deleted/.test(await pill.innerText()), 'C1 delete shows a pill');
     const box = await pill.boundingBox(), fab = await p.locator('.fab').boundingBox();
-    assert(box.y < 120 && box.y >= 0, `C2 pill is at the top (y=${Math.round(box.y)})`);
+    assert(box.y > 400, `C2 pill sits in the lower half, clear of the header (y=${Math.round(box.y)})`);
     assert(box.y + box.height < fab.y, 'C3 pill does not overlap the + button');
     assert(await p.locator('.task[data-id="a"]').count() === 0, 'C4 task removed (ghost row is gone)');
     await p.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/pill-light.png` : '/dev/null' }).catch(() => {});
