@@ -28,9 +28,9 @@ async function open(browser, { data = null, raw = null, init = null, width = 390
 }
 const stored = (p) => p.evaluate((k) => JSON.parse(localStorage.getItem(localStorage.getItem('dailyTracker:profiles') ? 'dailyTracker:data:' + JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId : k)), KEY);
 async function openTaskFormWithTime(p) {
-  await p.click('.fab'); await p.waitForTimeout(250);
-  await p.fill('.qa-input', 'Dentist 3pm');
-  await p.click('text=More options'); await p.waitForTimeout(300);
+  await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
+  await p.fill('.sheet input[placeholder="What do you need to do?"]', 'Dentist');
+  await p.fill('.sheet #task-time', '15:00'); await p.locator('.sheet #task-time').dispatchEvent('input'); await p.waitForTimeout(200);
 }
 
 (async () => {
@@ -106,7 +106,7 @@ async function openTaskFormWithTime(p) {
   {
     const data = base({ tasks: [{ id: 't', title: 'Dentist', date: '2026-11-20', time: '15:00', reminder: 10 }], habits: [{ id: 'h', name: 'Stretch', target: '08:00', warn: 30, createdAt: '2026-11-01' }] });
     const { ctx, p } = await open(browser, { init: notifStub('denied', 'denied'), data });
-    assert(await p.locator('.habit-row .warn-badge').count() === 1, 'R3 blocked: habit badge');
+    assert(await p.locator('.habit-row .warn-badge, .task .warn-badge').count() === 0, 'R3 blocked: no per-row badges on Today (3.7.0: one notice at the top instead)');
     await openTaskFormWithTime(p);
     await p.selectOption('.sheet select >> nth=0', '10'); await p.waitForTimeout(200);
     assert((await p.locator('.reminder-note.warn').textContent()).includes("Notifications are blocked for this app – reminders won't appear"), 'R3 blocked warning on form');
@@ -146,8 +146,8 @@ async function openTaskFormWithTime(p) {
     assert(lines === 1 && !(await ov()), 'L 320px non-today header fits on one line');
     await p.screenshot({ path: SP + '/x-today-next-320.png' });
     await p.click('.fab'); await p.waitForTimeout(300);
-    const opts = await p.$$eval('.sheet .segmented button', (b) => b.map((x) => x.textContent));
-    assert(JSON.stringify(opts) === '["Task","Habit","Workout"]', 'X Quick add offers Task, Habit and Workout (no Alarm; Journal removed in 2.8.0)');
+    const opts = await p.$$eval('.arc-btn', (b) => b.map((x) => x.textContent));
+    assert(JSON.stringify(opts) === '["Task","Habit","Workout"]', 'X the + arc offers Task, Habit and Workout (no Alarm; Journal removed in 2.8.0)');
     await ctx.close();
   }
 

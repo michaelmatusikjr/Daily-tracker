@@ -47,7 +47,6 @@ await (async () => {
     await ctx.close();
   }
   const imp = (mod, call) => `(async () => { const m = await import('./js/${mod}'); ${call} })()`;
-  await place('Quick add', imp('forms.js', 'm.openQuickAdd();'), '.sheet input, .sheet textarea');
   await place('New habit: name', imp('forms.js', 'm.openHabitForm(null);'), '.sheet input[placeholder^="e.g. Drink"]');
   await place('New habit: unit (below the fold)', imp('forms.js', 'm.openHabitForm(null);'), '.sheet input[aria-label="Unit"]', {
     after: (p) => p.locator('.sheet [role="radio"], .sheet .seg-btn', { hasText: 'Count' }).first().click() });

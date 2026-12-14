@@ -115,24 +115,24 @@ const count = (p, sel) => p.locator(sel).count();
     assert(await p.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth) === 'none', 'G1 #77 scroll bar hidden');
     assert(await p.evaluate(async () => (await import('./js/views/today.js')) && true) && await p.evaluate(() => { const s = [...document.styleSheets].flatMap((x) => [...x.cssRules]).find((r) => r.selectorText === '.cal-open .cal-panel'); return s && s.style.animation; }).then((a) => /0\.32s|\.32s/.test(a)), 'G2 #79 the calendar panel animation is 0.32 s (was 0.26 s)');
     // 80
-    assert(await count(p, '.missed-section') === 1 && await p.locator('.missed-section .mc-list').isHidden() && (await p.getAttribute('#mc-toggle', 'aria-expanded')) === 'false', 'G3 #80 Missed and completed starts collapsed');
-    await p.click('#mc-toggle'); await p.waitForTimeout(200);
-    assert(await p.locator('.missed-section .mc-list').isVisible(), 'G4 tapping expands it');
-    await p.click('.missed-section .habit-row[data-id="h1"] .habit-check'); await p.waitForTimeout(500);
-    assert(await p.locator('.missed-section .mc-list').count() === 0 || await p.locator('.missed-section .mc-list').isVisible(), 'G5 it stays open while you change things inside it');
+    assert(await count(p, '.done-section') === 1 && await p.locator('.done-section .done-list').isHidden() && (await p.getAttribute('#done-toggle', 'aria-expanded')) === 'false', 'G3 #80 the Done group starts collapsed');
+    await p.click('#done-toggle'); await p.waitForTimeout(200);
+    assert(await p.locator('.done-section .done-list').isVisible(), 'G4 tapping expands it');
+    await p.click('.done-section .habit-row[data-id="h1"] .habit-check'); await p.waitForTimeout(500);
+    assert(await p.locator('.done-section .done-list').count() === 0 || await p.locator('.done-section .done-list').isVisible(), 'G5 it stays open while you change things inside it');
     await go(p, '#habits'); await go(p, '#today');
-    assert(await p.locator('.missed-section .mc-list').isHidden(), 'G6 collapsed again after leaving the tab');
-    await p.click('#mc-toggle'); await p.waitForTimeout(150);
-    await p.click('.fab'); await p.waitForTimeout(500);
+    assert(await p.locator('.done-section .done-list').isHidden(), 'G6 collapsed again after leaving the tab');
+    await p.click('#done-toggle'); await p.waitForTimeout(150);
+    await p.click('.done-section .task-main'); await p.waitForTimeout(500);
     await p.keyboard.press('Escape'); await p.waitForTimeout(500);
-    assert(await p.locator('.missed-section .mc-list').isHidden(), 'G7 collapsed after a sheet opened');
-    await p.click('#mc-toggle'); await p.waitForTimeout(150);
+    assert(await p.locator('.done-section .done-list').isHidden(), 'G7 collapsed after a sheet opened');
+    await p.click('#done-toggle'); await p.waitForTimeout(150);
     await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
     await p.waitForTimeout(300);
-    assert(await p.locator('.missed-section .mc-list').isHidden(), 'G8 collapsed after the app went to the background');
+    assert(await p.locator('.done-section .done-list').isHidden(), 'G8 collapsed after the app went to the background');
     await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); });
-    await p.click('#mc-toggle'); await p.reload(); await p.waitForTimeout(700);
-    assert(await p.locator('.missed-section .mc-list').isHidden() && !(await p.evaluate(() => JSON.stringify(localStorage)).then((s) => /mcOpen/.test(s))), 'G9 collapsed after a reload; nothing stored');
+    await p.click('#done-toggle'); await p.reload(); await p.waitForTimeout(700);
+    assert(await p.locator('.done-section .done-list').isHidden() && !(await p.evaluate(() => JSON.stringify(localStorage)).then((s) => /mcOpen/.test(s))), 'G9 collapsed after a reload; nothing stored');
     await ctx.close();
   }
   {

@@ -96,7 +96,7 @@ await (async () => {
     await p.locator('.habit-row[data-id="h1"] .habit-count').click(); await p.waitForTimeout(250);
     assert((await rowTime(p)) === '3 PM', 'E4 2nd done: the 3rd time');
     await p.locator('.habit-row[data-id="h1"] .habit-count').click(); await p.waitForTimeout(250);
-    assert((await p.locator('.missed-section .habit-row[data-id="h1"] .habit-count.done').count()) === 1 && (await p.locator('.timeline .habit-row[data-id="h1"]').count()) === 0, 'E5 all done: the row moves to Missed and completed (1.21.0)');
+    assert((await p.locator('.done-section .habit-row[data-id="h1"] .habit-count.done').count()) === 1 && (await p.locator('.timeline .habit-row[data-id="h1"]').count()) === 0, 'E5 all done: the row moves to Done (3.7.0)');
     await p.clock.setSystemTime(new Date(2026, 10, 18, 16, 0));
     await go(p, '#habits'); await go(p, '#today');
     assert((await p.locator('.habit-row').count()) >= 2, 'E6 still one row per habit');

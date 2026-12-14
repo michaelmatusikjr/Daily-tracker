@@ -34,3 +34,20 @@ export function prepareGhost(row) {
     };
   } catch { return none; }
 }
+
+/** A small "Nice!" that floats up from a check button just ticked. On the page, not in the row, so a re-render can't cut it short. */
+export function cheer(el) {
+  try {
+    if (!el?.getBoundingClientRect || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width) return;
+    const n = document.createElement('span');
+    n.className = 'cheer';
+    n.setAttribute('aria-hidden', 'true');
+    n.textContent = 'Nice!';
+    n.style.left = `${r.left + r.width / 2}px`;
+    n.style.top = `${r.top}px`;
+    document.body.append(n);
+    setTimeout(() => n.remove(), 900);
+  } catch { /* cosmetic */ }
+}

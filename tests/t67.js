@@ -92,11 +92,10 @@ const wk = (extra = {}) => base({ exercises, ...extra });
     await ctx.close();
   }
 
-  // ===== C. #85 first-run setup =====
+  // ===== C. #85 first run (3.7.0: one welcome screen) =====
   const fresh = async (flag) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
     await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
-    if (flag) await ctx.addInitScript(() => localStorage.setItem('dailyTracker:firstRunTest', '1'));
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
     await p.goto(URL); await p.waitForTimeout(800);
@@ -104,55 +103,24 @@ const wk = (extra = {}) => base({ exercises, ...extra });
   };
   const deviceOnly = async (p) => { await p.click('#ob-device-only'); await p.waitForTimeout(500); await p.click('.sheet-root.open .btn.primary'); await p.waitForTimeout(700); };
   {
-    const { ctx, p } = await fresh(false);
-    await deviceOnly(p);
-    assert(await p.locator('.ob-firstrun').count() === 0 && await p.locator('.onboarding').count() === 1, 'C1 browser automation skips the setup form unless the test flag is set (the welcome tour comes straight away)');
-    await ctx.close();
-  }
-  {
+    // 3.7.0 (review issue 3): the preferences form is gone; “Use without an account” leads straight to one welcome screen.
     const { ctx, p } = await fresh(true);
     await deviceOnly(p);
-    assert(await p.locator('.ob-firstrun').count() === 1 && await p.getAttribute('.ob-firstrun', 'data-step') === 'reminders', 'C2 with the flag, “Use without an account” leads to the setup form (habit reminders first)');
-    await p.click('.ob-firstrun .segmented button:has-text("15 min")'); await p.click('#fr-next'); await p.waitForTimeout(250);
-    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'workouts', 'C3 next step: workouts');
-    await p.click('.ob-firstrun .segmented button:has-text("kg")'); await p.click('.ob-firstrun .segmented button:has-text("km")');
-    await p.click('.ob-firstrun .set-pick[data-best="5x5"]'); await p.click('#fr-next'); await p.waitForTimeout(250);
-    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'week', 'C4 next step: week start');
-    await p.click('.ob-firstrun .segmented button:has-text("Sunday")'); await p.click('#fr-next'); await p.waitForTimeout(250);
-    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'look' && await p.textContent('#fr-next') === 'Done', 'C5 last step: appearance, with Done');
-    await p.click('.ob-firstrun .segmented button:has-text("Dark")'); await p.click('.ob-firstrun .swatch[aria-label="Teal"]');
-    await p.click('#fr-next'); await p.waitForTimeout(700);
-    assert(await p.locator('.ob-firstrun').count() === 0 && await p.locator('.onboarding').count() === 1, 'C6 Done leads on to the welcome tour');
+    assert(await p.locator('.ob-firstrun').count() === 0 && await p.locator('.ob-welcome').count() === 1, 'C1 one welcome screen, no preferences form');
+    assert(await p.locator('.ob-welcome .ob-name').count() === 1 && await p.locator('.ob-welcome .ob-check input').isChecked(), 'C2 it asks for a name and offers example habits (ticked)');
+    await p.fill('.ob-welcome .ob-name', 'Ana'); await p.click('.ob-next'); await p.waitForTimeout(700);
+    assert(await p.locator('.onboarding').count() === 0 && await p.locator('.view-today').count() === 1, 'C3 Get started goes to Today');
     const ids = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId);
     const s = await p.evaluate((i) => JSON.parse(localStorage.getItem('dailyTracker:data:' + i)), ids);
-    assert(s.settings.habitWarnDefault === 15 && s.settings.weightUnit === 'kg' && s.settings.distanceUnit === 'km' && s.settings.workoutRecords.strength.includes('5x5') && s.settings.weekStart === 0 && s.settings.theme === 'dark' && s.settings.accent === 'teal', 'C7 the answers are saved as settings: ' + JSON.stringify({ w: s.settings.habitWarnDefault, u: s.settings.weightUnit, d: s.settings.distanceUnit, r: s.settings.workoutRecords.strength, ws: s.settings.weekStart, t: s.settings.theme, a: s.settings.accent }));
-    await ctx.close();
-  }
-  {
-    const { ctx, p } = await fresh(true);
-    await deviceOnly(p);
-    await p.click('#fr-skip-all'); await p.waitForTimeout(600);
-    assert(await p.locator('.ob-firstrun').count() === 0 && await p.locator('.onboarding').count() === 1, 'C8 Skip all goes to the welcome tour');
-    const ids = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId);
-    const st = await p.evaluate((i) => JSON.parse(localStorage.getItem('dailyTracker:data:' + i)) || {}, ids);
-    assert(!st.settings || (st.settings.weightUnit !== 'kg' && st.settings.weekStart === 0), 'C9 nothing is changed when skipped, except weeks default to Sunday (1.32.0)');
-    await ctx.close();
-  }
-  {
-    const { ctx, p } = await fresh(true);
-    await deviceOnly(p);
-    for (let i = 0; i < 3; i++) { await p.click('#fr-skip-step'); await p.waitForTimeout(200); }
-    assert(await p.getAttribute('.ob-firstrun', 'data-step') === 'look', 'C10 every step can be skipped on its own');
-    await p.click('#fr-next'); await p.waitForTimeout(500);
-    assert(await p.locator('.onboarding:not(.ob-firstrun)').count() === 1, 'C11 …and the last one finishes the form');
+    const prof = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:profiles')).profiles[0].name);
+    assert(s.settings.onboarded === true && s.settings.weekStart === 0 && s.habits.length > 0 && prof === 'Ana', 'C4 onboarded, weeks start on Sunday, examples added, name kept');
     await ctx.close();
   }
   {
     // Existing users never see it, even with the flag set.
     const { ctx, p } = await open(browser, { data: wk({ habits: [habit('h1', 'Water')] }) });
-    await p.evaluate(() => localStorage.setItem('dailyTracker:firstRunTest', '1'));
     await p.reload(); await p.waitForTimeout(1500);
-    assert(await p.locator('.ob-firstrun').count() === 0, 'C12 an existing (onboarded) profile never gets the form');
+    assert(await p.locator('.onboarding').count() === 0, 'C12 an existing (onboarded) profile never gets the welcome screen');
     const r = await p.evaluate(async () => { const F = await import('./js/firstRun.js'); const S = await import('./js/store.js'); let called = 0; F.runFirstSetup(() => { called++; }); const a = called; S.update((s) => { s.settings.onboarded = false; }); F.runFirstSetup(() => { called++; }); return { a, called, shown: !!document.querySelector('.ob-firstrun') }; });
     assert(r.a === 1 && r.called === 2 && !r.shown, 'C13 a profile that already has data is skipped even when not onboarded (a sign-in that downloaded profiles)');
     await ctx.close();

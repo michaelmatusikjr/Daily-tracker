@@ -19,7 +19,7 @@ const WO = { exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }], workout
 async function open(browser, data, { init = null, clock = null } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
   // v1.23.0 (#80): "Missed and completed" starts collapsed; this suite uses its rows.
-  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   await ctx.addInitScript(([d, extra]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));

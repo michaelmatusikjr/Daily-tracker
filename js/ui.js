@@ -188,8 +188,8 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
     h('div.sheet-head', h('h2.sheet-title', { id: titleId }, title), closeBtn),
     h('div.sheet-body', content),
     footer ? h('div.sheet-foot', footer) : null);
-  ctx.ui.mcOpen = false; // #80: opening a sheet collapses Today's "Missed and completed" (done in place: no re-render)
-  { const l = document.getElementById('mc-list'); if (l) { l.hidden = true; document.getElementById('mc-toggle')?.setAttribute('aria-expanded', 'false'); } }
+  ctx.ui.doneOpen = false; // #80: opening a sheet collapses Today's "Done" group (done in place: no re-render)
+  { const l = document.getElementById('done-list'); if (l) { l.hidden = true; document.getElementById('done-toggle')?.setAttribute('aria-expanded', 'false'); } }
   const openedAt = Date.now();
   // Ignore backdrop clicks right after opening (e.g. a double-tap on the button that opened it).
   const backdrop = h('div.sheet-backdrop', { onclick: () => { if (Date.now() - openedAt > 350) close(); } });

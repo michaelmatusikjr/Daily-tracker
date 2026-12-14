@@ -11,7 +11,8 @@ import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
 import { renderStats } from './views/stats.js';
 import { renderSettings } from './views/settings.js';
-import { openQuickAdd, openHabitForm } from './forms.js';
+import { openTaskForm, openHabitForm } from './forms.js';
+import { addArc } from './addArc.js';
 import { maybeNudge } from './nudge.js';
 import { maybeShowRemovedNotice } from './ownServer.js';
 import { showOnboarding, startFirstRun, startInviteFlow } from './onboarding.js';
@@ -208,7 +209,7 @@ function render() {
   }
   const routeKey = name + '/' + (arg || '');
   const changedRoute = routeKey !== lastRoute;
-  if (changedRoute) ctx.ui.mcOpen = false;
+  if (changedRoute) ctx.ui.doneOpen = false;
   const fk = document.activeElement?.closest?.('[data-fk]')?.dataset.fk;
   // A re-render caused by the user's own input keeps the scroll position and the focused control (iOS otherwise scrolls
   // to wherever focus lands). Background renders never scroll.
@@ -255,7 +256,8 @@ function render() {
   document.title = `${TITLES[name]} · Daily Tracker`;
   fab.hidden = name === 'settings' || name === 'stats';
   if (name !== 'today') { ctx.ui.calOpen = false; resetCalendar(); }
-  fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : 'Quick add');
+  fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : 'Add');
+  if (name !== 'today') arc.close();
   if (changedRoute) {
     window.scrollTo(0, 0);
     if (lastRoute !== null) main.focus({ preventScroll: true });
@@ -335,14 +337,22 @@ function rollover() {
   return true;
 }
 
-const fab = h('button.fab', { type: 'button', 'aria-label': 'Quick add', onclick: () => {
+const fab = h('button.fab', { type: 'button', 'aria-label': 'Add', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: () => {
   if (isSheetOpen()) return; // ignore double-taps while a sheet is open
   const { name } = parseRoute();
   if (name === 'habit') openHabitForm(null);
   else if (name === 'workouts') openStartOrLog();
   else if (name === 'exercise') openWorkoutForm(null, { exerciseId: parseRoute().arg });
-  else openQuickAdd();
+  else arc.toggle();
 } }, icon('plus', { size: 28 }));
+const arc = addArc(fab, {
+  isOn: () => parseRoute().name === 'today' && !isSheetOpen(),
+  items: [
+    { id: 'task', label: 'Task', icon: 'check', run: () => openTaskForm(null, { date: ctx.ui.date }) },
+    { id: 'habit', label: 'Habit', icon: 'habits', run: () => openHabitForm(null) },
+    { id: 'workout', label: 'Workout', icon: 'dumbbell', run: () => openStartOrLog() },
+  ],
+});
 
 ctx.rerender = render;
 ctx.openDeepLink = (hash) => openDeepLink(hash);
@@ -544,7 +554,7 @@ function init() {
   const dropped = takeWorkoutHabitNote(getActiveProfile()?.id);
   if (dropped) { save(); setTimeout(() => toast('Workouts now check off one habit. We kept the first one you had linked; the other checks stay as ordinary checks. You can change it in Settings › Workouts.', { force: true, duration: 9000 }), 400); }
   initSleepPrompt();
-  document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.ui.mcOpen) { ctx.ui.mcOpen = false; if (parseRoute().name === 'today') render(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.ui.doneOpen) { ctx.ui.doneOpen = false; if (parseRoute().name === 'today') render(); } });
   setTimeout(() => { if (!getActiveProfile()?.introPending && !maybeShowRemovedNotice()) maybeNudge(); }, 2500);
   registerSW();
   initPush();

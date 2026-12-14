@@ -14,7 +14,7 @@ const WO = { exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }], workout
 async function open(browser, data, { reduced = false } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block', reducedMotion: reduced ? 'reduce' : 'no-preference' });
   // v1.23.0 (#80): "Missed and completed" starts collapsed; this suite uses its rows.
-  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   await ctx.addInitScript((d) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
@@ -51,15 +51,19 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     await ctx.close();
   }
 
-  // ===== A. quick add: viewing day = no toast, other day = "Added to … · View" =====
+  // ===== A. + › Task: viewing day = no toast, other day = "Added to … · View" =====
   {
     const { ctx, p } = await open(browser, base());
-    await p.click('.fab'); await p.waitForTimeout(400);
-    await p.fill('.qa-form input', 'Buy milk'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
-    assert((await stored(p)).tasks.length === 1, 'A6 quick add saved a task');
+    const TF = 'input[placeholder="What do you need to do?"]';
+    await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(400);
+    await p.fill(TF, 'Buy milk'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+    assert((await stored(p)).tasks.length === 1, 'A6 + › Task saved a task');
     assert(await toastCount(p) === 0, 'A6b adding for the viewed day shows no toast');
-    await p.click('.fab'); await p.waitForTimeout(400);
-    await p.fill('.qa-form input', 'Dentist tomorrow'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+    await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(400);
+    await p.fill(TF, 'Dentist');
+    const tmw = await p.evaluate(async () => (await import('/js/dates.js')).addDays((await import('/js/dates.js')).todayKey(), 1));
+    await p.fill('.sheet input[type=date]', tmw); await p.locator('.sheet input[type=date]').dispatchEvent('change');
+    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(500);
     const t = p.locator('#toasts .toast');
     assert(await t.count() === 1 && /Added to/.test(await t.innerText()) && await t.locator('.toast-action').innerText() === 'View', 'A7 adding for another day shows "Added to … View"');
     await ctx.close();

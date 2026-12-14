@@ -20,7 +20,7 @@ async function open(browser, { data = base(), hash = '', width = 390, height = 8
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
   }, JSON.stringify(data));
   // v1.23.0 (#80): "Missed and completed" starts collapsed; suites that use its rows pass expandMc: true.
-  if (expandMc) await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
+  if (expandMc) await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage();
   if (clock) await p.clock.install({ time: NOW });
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));

@@ -52,8 +52,8 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     assert(await p.locator('.journal-entry').count() === 0, 'C4 not on a day that had an entry either');
     assert((await p.evaluate(async () => (await import('./js/store.js')).getState().journal)) === undefined, 'C5 stored journal entries are dropped from the app state');
     await p.click('.fab'); await p.waitForTimeout(350);
-    const modes = await p.$$eval('.sheet .segmented button', (b) => b.map((x) => x.textContent.trim()));
-    assert(!modes.includes('Journal'), 'C6 quick add has no Journal option: ' + modes.join(','));
+    const modes = await p.$$eval('.arc-btn', (b) => b.map((x) => x.textContent.trim()));
+    assert(!modes.includes('Journal'), 'C6 the + arc has no Journal option: ' + modes.join(','));
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     await go(p, '#journal');
     assert((await p.textContent('h1.page-title')).includes('Nov') && await p.locator('.week-strip').count() === 1, 'C7 an old #journal link opens Today');

@@ -7,8 +7,8 @@ const headings = (p) => p.$$eval('.view-today > section .section-title, .view-to
 const names = (p, sel) => p.$$eval(sel, (e) => e.map((x) => (x.querySelector('.task-title, .habit-name, .missed-name') || x).textContent.trim()));
 const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(300); };
 const prevDay = async (p, n = 1) => { for (let i = 0; i < n; i++) { await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(250); } };
-const mc = '.missed-section';
-const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); });
+const mc = ':is(.missed-section, .done-section)'; // 3.7.0: Missed at the top, Done at the bottom
+const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); });
 
 (async () => {
   const browser = await chromium.launch();
@@ -36,8 +36,8 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     await p.click('.task:has-text("Buy milk") .check'); await p.waitForTimeout(350);
     await p.click('.habit-row[data-id="h1"] .habit-check'); await p.waitForTimeout(350);
     h = await headings(p);
-    assert(h[0].startsWith('Missed earlier') && h[1].startsWith('Missed and completed') && h.indexOf('Schedule') > 2, 'A3 order: Missed earlier, Missed and completed, then the lists (' + h + ')');
-    assert((await p.textContent(mc + ' .section-head')).includes('2'), 'A4 the count (2) sits on the right of the heading');
+    assert(h[0].startsWith('Missed earlier') && h[h.length - 1].startsWith('Done') && h.indexOf('Schedule') > 0, 'A3 order: Missed earlier, the lists, then Done at the bottom (' + h + ')');
+    assert((await p.textContent('.done-section .section-head')).includes('2'), 'A4 the count (2) sits on the right of the heading');
     assert(await p.locator('.task:has-text("Buy milk")').count() === 1 && await p.locator(`${mc} .task:has-text("Buy milk")`).count() === 1, 'A5 the completed task left Anytime and sits in the section');
     assert(await p.locator(`${mc} .habit-row[data-id="h1"]`).count() === 1 && await p.locator('section:not(.missed-section) .habit-row[data-id="h1"]').count() === 0, 'A6 the completed habit moved too');
     const t1 = await p.textContent(`${mc} .task:has-text("Buy milk")`);
@@ -46,10 +46,10 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     // mark one missed -> dimmed row "Marked missed"
     await p.click('.task:has-text("Gym bag") .task-main', { button: 'right' }); await p.waitForTimeout(300);
     await p.click('.sheet.action-menu .menu-item:has-text("Mark as missed")'); await p.waitForTimeout(350);
-    assert(await p.locator(`${mc} .missed-row:has-text("Gym bag")`).count() === 1 && (await p.textContent(`${mc} .missed-row`)).includes('Marked missed'), 'A9 a missed task shows dimmed with "Marked missed"');
-    assert((await p.textContent(mc + ' .section-head')).includes('3'), 'A10 count is 3');
-    const order = await names(p, mc + ' li');
-    assert(order[order.length - 1] === 'Gym bag', 'A11 missed items come after the completed ones (' + order + ')');
+    assert(await p.locator('.missed-section .missed-row:has-text("Gym bag")').count() === 1 && (await p.textContent('.missed-section .missed-row')).includes('Marked missed'), 'A9 a missed task shows dimmed with "Marked missed"');
+    assert((await p.textContent('.missed-section .section-head')).includes('1') && (await p.textContent('.done-section .section-head')).includes('2'), 'A10 counts: 1 missed, 2 done');
+    h = await headings(p);
+    assert(h[1].startsWith('Missed') && !h[1].startsWith('Missed earlier') && h[h.length - 1].startsWith('Done'), 'A11 the Missed group is at the top, Done at the bottom (' + h + ')');
     // un-complete from the section -> back in the Schedule/Anytime
     await ex(p); await p.click(`${mc} .task:has-text("Buy milk") .check`); await p.waitForTimeout(350);
     assert(await p.locator(`${mc} .task:has-text("Buy milk")`).count() === 0 && await p.locator('section:has(h2:text("Anytime")) .task:has-text("Buy milk")').count() === 1, 'A12 un-completing returns it to Anytime');

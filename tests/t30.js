@@ -30,9 +30,13 @@ async function open(browser, data) {
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(350));
 const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
 const byTitle = async (p, t) => (await stored(p)).tasks.find((x) => x.title === t);
-const quickAdd = async (p, text) => {
-  await p.click('button.fab'); await p.waitForTimeout(400);
-  await p.fill('.qa-input', text); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+// 3.7.0: quick add is gone; + › Task opens the task form.
+const quickAdd = async (p, title, { date = null, time = null } = {}) => {
+  await p.click('button.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(400);
+  await p.fill('.sheet-root:last-child input[placeholder="What do you need to do?"]', title);
+  if (date) { await p.fill('.sheet-root:last-child input[type=date]', date); await p.locator('.sheet-root:last-child input[type=date]').dispatchEvent('change'); }
+  if (time) { await p.fill('.sheet-root:last-child #task-time', time); await p.locator('.sheet-root:last-child #task-time').dispatchEvent('input'); await p.waitForTimeout(150); }
+  await p.click('.sheet-root:last-child .sheet-foot .btn.primary'); await p.waitForTimeout(500);
 };
 const rules = (p) => p.evaluate(async (today) => (await import('./js/push.js')).buildRules({ hideText: false, today }).rules, TODAY);
 const S = '.sheet-root:last-child';
@@ -46,10 +50,10 @@ await (async () => {
     const { ctx, p } = await open(browser, base({ tasks: [existing] }));
     const st = await p.evaluate(async () => (await import('./js/store.js')).getState());
     assert(st.tasks[0].reminder === null && !st.tasks[0].reminderAt && st.settings.taskDefaults.on === true && st.settings.taskDefaults.anytimeReminderTime === '06:00', 'Q0 defaults on, 06:00; existing task untouched');
-    await quickAdd(p, 'Dentist tomorrow');
+    await quickAdd(p, 'Dentist', { date: '2026-11-19' });
     let t = await byTitle(p, 'Dentist');
     assert(t && t.time === null && t.reminder === null && t.reminderAt === null && t.date === '2026-11-19', 'Q1 Anytime task: no default reminder since 2.4.0 (' + JSON.stringify({ time: t?.time, r: t?.reminder, at: t?.reminderAt }) + ')');
-    await quickAdd(p, 'Gym 6pm');
+    await quickAdd(p, 'Gym', { time: '18:00' });
     t = await byTitle(p, 'Gym');
     assert(t && t.time === '18:00' && t.reminder === 0 && !t.reminderAt, 'Q2 timed task → reminder at the time of the event (lead 0)');
     assert((await byTitle(p, 'Old task')).reminder === null && !(await byTitle(p, 'Old task')).reminderAt, 'Q3 existing tasks not changed');
@@ -58,7 +62,7 @@ await (async () => {
     await p.click('.set-row:has-text("Default reminders for new tasks") .switch'); await p.waitForTimeout(300);
     assert((await stored(p)).settings.taskDefaults.on === false, 'Q8 the default can be turned off');
     await go(p, 'today');
-    await quickAdd(p, 'Call Bo 3pm');
+    await quickAdd(p, 'Call Bo', { time: '15:00' });
     const b = await byTitle(p, 'Call Bo');
     assert(b.reminder === null && b.time === '15:00', 'Q9 defaults off → no reminders added');
     await ctx.close();
@@ -67,8 +71,8 @@ await (async () => {
   // ===== Full task form =====
   {
     const { ctx, p } = await open(browser, base({ tasks: [task('t1', 'Has reminder', { reminderAt: '08:30' }), task('t2', 'Timed', { time: '13:00', reminder: 15 })] }));
-    await p.click('button.fab'); await p.waitForTimeout(400);
-    await p.fill('.qa-input', 'Big one'); await p.click('button:has-text("More options")'); await p.waitForTimeout(500);
+    await p.click('button.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(500);
+    await p.fill(`${S} input[placeholder="What do you need to do?"]`, 'Big one');
     assert(await p.locator(`${S} #task-remind-at`).isHidden() && await p.locator(`${S} select`).first().isHidden(), 'T1 new Anytime task: no reminder control until a time is entered');
     await p.fill(`${S} #task-time`, '16:00'); await p.locator(`${S} #task-time`).dispatchEvent('input'); await p.waitForTimeout(200);
     assert(await p.locator(`${S} #task-remind-at`).isHidden() && (await p.locator(`${S} select`).evaluateAll((e) => e.map((x) => x.value))).includes('0'), 'T2 choosing a time shows the reminder, "At the time"');

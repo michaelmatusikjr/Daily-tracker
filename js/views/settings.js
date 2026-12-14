@@ -7,7 +7,7 @@ import { ACCENTS, setCustomAccentVars } from '../theme.js';
 import { todayKey } from '../dates.js';
 import { notifySupported, requestPermission, showNotification, reschedule } from '../notify.js';
 import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
-import { showOnboarding } from '../onboarding.js';
+import { resetHints } from '../todayTips.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
@@ -206,7 +206,7 @@ function secGeneral() {
       h('p.set-desc.pad', 'What changed in each version of Daily Tracker.'),
       h('div.set-actions',
         h('button.btn.secondary', { id: 'whatsnew-open', type: 'button', onclick: () => openReleaseNotes() }, icon('sparkles', { size: 18 }), 'What’s new'),
-        h('button.btn.ghost', { type: 'button', onclick: () => showOnboarding() }, icon('sparkles', { size: 18 }), 'Show welcome tour'))),
+        h('button.btn.ghost', { type: 'button', id: 'tips-again', onclick: () => { resetHints(); toast('Tips will show on Today again'); } }, icon('sparkles', { size: 18 }), 'Show tips again'))),
   ];
 }
 
@@ -405,7 +405,8 @@ function secReminders() {
   // Only a problem is worth a banner now (2.4.0: My Reminders lists what is set; no upcoming list).
   const banner = count && !notifOn ? h('div.reminder-banner.warn', { role: 'status' }, icon('bellOff', { size: 18 }),
     h('span', h('b', `${countText} won’t appear. `), reminderProblem(rStatus) || ''),
-    rStatus === 'needs-install' ? h('button.link-btn.inline', { type: 'button', onclick: () => { ctx.ui.scrollTo = 'set-install'; ctx.go('settings/general'); } }, 'How to add it') : null) : null;
+    rStatus === 'needs-install' ? h('button.link-btn.inline', { type: 'button', onclick: () => { ctx.ui.scrollTo = 'set-install'; ctx.go('settings/general'); } }, 'How to add it')
+      : rStatus === 'off' || rStatus === 'default' ? h('button.btn.primary.small', { type: 'button', id: 'rem-banner-on', onclick: async () => { await ensureReminderPermission(); ctx.rerender(); } }, icon('bell', { size: 16 }), 'Turn on reminders') : null) : null;
   let notifDesc = pushCoversForNotes() ? null : 'Reminders fire while the app is open or was recently used. Browsers cannot guarantee reminders when the app is fully closed.';
   if (rStatus === 'needs-install') notifDesc = 'On iPhone, add the app to your Home Screen first to enable notifications.';
   else if (rStatus === 'unsupported') notifDesc = 'This browser does not support notifications.';
@@ -522,7 +523,8 @@ function pushRows() {
       } }, icon('bell', { size: 16 }), 'Allow notifications'))));
   } else if (need === 'denied') rows.push(note('blocked', `Notifications are blocked, so reminders won’t arrive when the app is closed. ${blockedHelp()}`));
   else if (need === 'install') rows.push(note('ios', 'To get reminders when the app is closed, add Daily Tracker to your Home Screen: tap Share, then Add to Home Screen (iOS 16.4 or later), and open it from there.'));
-  else if (need === 'signin') rows.push(note('signin', 'Sign in to get reminders when the app is closed.'));
+  else if (need === 'signin') rows.push(h('div.set-row.col.push-status.signin', h('span.set-desc', 'Sign in to get reminders when the app is closed.'),
+    h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'push-signin', onclick: () => ctx.go('settings/account/signin') }, icon('user', { size: 16 }), 'Sign in'))));
   else if (need === 'unsupported') rows.push(note('unsupported', 'This browser can’t receive push notifications.'));
   return rows;
 }

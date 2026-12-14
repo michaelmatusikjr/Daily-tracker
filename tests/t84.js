@@ -33,8 +33,8 @@ await (async () => {
     assert((await p.textContent('.sheet-title')) === 'Log workout', 'A2 Log opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     await go(p, '#today'); await p.click('.fab'); await p.waitForTimeout(350);
-    await p.click('button[role=radio]:has-text("Workout")'); await p.waitForTimeout(450);
-    assert(await p.locator('#choose-start').count() === 1, 'A3 quick add › Workout offers the same choice');
+    await p.click('.arc-btn[data-add="workout"]'); await p.waitForTimeout(450);
+    assert(await p.locator('#choose-start').count() === 1, 'A3 Today + › Workout offers the same choice');
     await p.click('#choose-start'); await p.waitForTimeout(450);
     const names = await p.$$eval('.start-body .ex-chip', (b) => b.map((x) => x.textContent));
     assert(names.slice().sort().join() === 'Deadlift,New exercise,Push-ups,Squat', 'A4 quick-add Start lists the strength exercises of every implement (Push-ups is the Bodyweight implement since #135; no cardio) and New exercise: ' + names.join());

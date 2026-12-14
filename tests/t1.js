@@ -11,14 +11,12 @@ const SP = __dirname;
   await p.waitForTimeout(700);
   await p.screenshot({ path: SP + '/m-onboard.png' });
   await p.click('.ob-first button:has-text("Use without an account")'); await p.waitForTimeout(450); await p.click('.dialog-actions button:has-text("Use without an account")'); await p.waitForTimeout(500); // first screen of a fresh install (1.15.1)
-  await p.click('.ob-next'); await p.waitForTimeout(500);
-  await p.click('.ob-next'); await p.waitForTimeout(500);
   await p.screenshot({ path: SP + '/m-onboard3.png' });
   await p.click('.ob-next'); await p.waitForTimeout(500);
-  // quick add
-  for (const t of ['Gym 6pm for 1h', 'Call mom tomorrow 14:30', 'Buy groceries #errands', 'Standup at 9 for 15m', 'Read a chapter', 'Lunch at noon']) {
-    await p.click('.fab'); await p.waitForTimeout(350);
-    await p.fill('.qa-input', t);
+  // 3.7.0: + opens the add arc; Task opens the task form
+  for (const t of ['Gym', 'Call mom', 'Buy groceries', 'Standup', 'Read a chapter', 'Lunch']) {
+    await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(350);
+    await p.fill('input[placeholder="What do you need to do?"]', t);
     if (t.startsWith('Standup')) await p.screenshot({ path: SP + '/m-quickadd.png' });
     await p.keyboard.press('Enter'); await p.waitForTimeout(350);
   }
@@ -47,7 +45,7 @@ const SP = __dirname;
   }));
   console.log(JSON.stringify(info));
   // open edit form
-  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.click('.task-main'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.click('.task-main'); await p.waitForTimeout(400);
   await p.screenshot({ path: SP + '/m-edit-dark.png' });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(300);

@@ -6,6 +6,7 @@ import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { bumpHabit, toggleTask } from '../actions.js';
 import { onCounterHold } from '../counterPad.js';
+import { cheer } from '../motion.js';
 import { habitVal, habitTarget, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
 import { fmtTime, fmtDuration, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime } from '../dates.js';
 import { openTaskView } from '../taskView.js';
@@ -49,7 +50,7 @@ export function habitControl(hb, k, { big = false } = {}) {
       type: 'button', style, 'aria-pressed': String(done), 'data-fk': 'hc-' + hb.id, 'aria-disabled': future ? 'true' : null,
       title: future ? 'You can check this off on the day' : null,
       'aria-label': future ? `${hb.name}: upcoming` : done ? `${hb.name}: done. Tap to undo` : `Mark ${hb.name} done`,
-      onclick: () => bumpHabit(hb.id, k, 1),
+      onclick: (e) => { if (!done && !future) cheer(e.currentTarget); bumpHabit(hb.id, k, 1); },
     }, icon('check', { size: big ? 28 : 22 }));
   }
   const size = big ? 72 : 46;
@@ -57,7 +58,7 @@ export function habitControl(hb, k, { big = false } = {}) {
     type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-disabled': future ? 'true' : null,
     title: future ? 'You can log this on the day' : null,
     'aria-label': future ? `${hb.name}: upcoming, target ${target}` : `${hb.name}: ${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''}. Tap or press Up to add one; Down or minus to remove one.`,
-    onclick: () => bumpHabit(hb.id, k, 1),
+    onclick: (e) => { if (v + 1 === target && !future) cheer(e.currentTarget); bumpHabit(hb.id, k, 1); },
     onkeydown: (e) => {
       if (['ArrowDown', '-', 'Subtract'].includes(e.key)) { e.preventDefault(); bumpHabit(hb.id, k, -1); }
       else if (['ArrowUp', '+', '=', 'Add'].includes(e.key)) { e.preventDefault(); bumpHabit(hb.id, k, 1); }
@@ -87,7 +88,7 @@ export function doneText(at, fmt, from = null) {
 }
 
 /** Task row with one-tap completion. */
-export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null, doneLabel = false } = {}) {
+export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null, doneLabel = false, late = false } = {}) {
   const st = getState();
   const done = isTaskDone(t, k);
   const cat = t.category ? st.categories.find((c) => c.id === t.category) : null;
@@ -104,9 +105,8 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   else if (t.duration) meta.push(h('span.meta', { title: 'Estimated duration' }, icon('clock', { size: 13 }), fmtDuration(t.duration)));
   if (cat) meta.push(h('span.cat', { style: { '--c': cat.color } }, cat.name));
   if (isRecurring(t)) meta.push(h('span.meta', { title: 'Repeats' }, icon('repeat', { size: 13 }), recurrenceLabel(t, weekdayLabels('short'))));
-  if ((t.reminder !== null && t.time) || (!t.time && t.reminderAt)) {
-    meta.push(canFire() ? h('span.meta', { title: 'Reminder set' }, icon('bell', { size: 13 }), h('span.sr-only', 'Reminder set')) : reminderWarnBadge());
-  }
+  if (((t.reminder !== null && t.time) || (!t.time && t.reminderAt)) && canFire()) meta.push(h('span.meta', { title: 'Reminder set' }, icon('bell', { size: 13 }), h('span.sr-only', 'Reminder set')));
+  if (late && !done) meta.unshift(h('span.late-label', `Missed · ${fmtTime(t.time, fmt)}`));
   if (t.notes) meta.push(h('span.meta', { title: 'Has notes' }, icon('note', { size: 13 }), h('span.sr-only', 'Has notes')));
 
   let isNow = false;
@@ -115,9 +115,11 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
     isNow = nowMin >= s && nowMin < s + (t.duration || 30);
   }
 
-  const row = h(`li.task${done ? '.done' : ''}${anim ? '.pop' : ''}${ctx.anim.has('new-' + t.id) ? '.slide-in' : ''}${isNow ? '.is-now' : ''}`, {
+  const row = h(`li.task${done ? '.done' : ''}${anim ? '.pop' : ''}${ctx.anim.has('new-' + t.id) ? '.slide-in' : ''}${isNow ? '.is-now' : ''}${late && !done ? '.late' : ''}`, {
     dataset: { id: t.id },
   },
+  // Same width as a habit's icon, so task and habit titles line up.
+  h('span.task-icon', { 'aria-hidden': 'true' }, h('span.task-box')),
   h('button.task-main', { type: 'button', onclick: () => openTaskView(t.id, k), 'aria-label': `Open “${t.title}”` },
     h('span.task-title-row',
       h('span.task-title', t.title)),
@@ -126,7 +128,7 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   h(`button.habit-check.check${done ? '.done' : ''}${!done && ctx.anim.has('u-' + t.id) ? '.uncheck' : ''}`, {
     type: 'button', style: { '--c': 'var(--accent)' }, 'aria-pressed': String(done), 'data-fk': 'tc-' + t.id,
     'aria-label': done ? `Mark “${t.title}” as not done` : `Complete “${t.title}”`,
-    onclick: () => (onCheck ? onCheck() : toggleTask(t.id, k)),
+    onclick: (e) => { if (!done) cheer(e.currentTarget); return onCheck ? onCheck() : toggleTask(t.id, k); },
   }, icon('check', { size: 22 })),
   draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + t.id, 'aria-label': `Reorder “${t.title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   attachMenu(row, () => taskMenu(t.id, k), row.querySelector('.task-main'));

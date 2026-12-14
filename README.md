@@ -111,7 +111,6 @@ js/app.js               Bootstrap, routing, timers
 js/store.js             State, persistence, schema migration, import validation
 js/dates.js             Local-date utilities
 js/logic.js             Recurrence, streaks, completion rates, day progress
-js/parse.js             Natural-language quick-add parser
 js/actions.js           State mutations (with undo)
 js/forms.js             Quick add, task and habit forms
 js/ui.js                DOM helpers, sheets, toasts, gestures, drag-sort

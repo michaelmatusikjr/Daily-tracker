@@ -16,7 +16,6 @@ js/logic.js: unit t124 t3 t20 t28 t37 t44 t53 t54 t59 t65 t66 t69 t77
 js/dates.js: unit t17 t28 t34 t35 t45 t62 t65 t51
 js/ctx.js: t3 t20 t34 t54 t65
 js/ui.js js/takeover.js js/picker.js js/motion.js: t1 t3 t10 t12 t14 t18 t25 t31 t34 t35 t37 t44 t58 t61 t62 t65 t67 t77
-js/parse.js: parse
 # Forms, menus, sheets
 js/forms.js js/habitIcon.js js/colorPick.js js/cropper.js js/counterPad.js: t3 t18 t26 t27 t33 t53 t54 t59 t61 t65 t69 t116 t118
 js/itemMenu.js js/rowSwipe.js: t16 t51 t53 t118
@@ -37,7 +36,7 @@ js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
 # Accounts, profiles, onboarding, invites
 js/account.js js/account/* js/acctUi.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t95 t98 t102 t115
-js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67
+js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67 t10 t86
 js/eraseDevice.js: t86
 js/theme.js: t37 t61
 js/pwa.js js/icons.js: t1 t58 nullcheck
@@ -72,3 +71,4 @@ js/views/hhStats.js: t118 t10 t31 unit
 js/noticeLink.js server/src/notices.js: t119 t113
 js/repeatDelete.js: t124 t3 t16
 js/dayLists.js: t125
+js/addArc.js js/todayTips.js js/views/todayDone.js css/today.css: t126 t1 t3 t59 t62 t37

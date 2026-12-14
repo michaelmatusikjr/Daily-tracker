@@ -111,7 +111,6 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const { ctx, p } = await open(browser);
     await p.click('.ob-first button:has-text("Use without an account")'); await p.waitForTimeout(450); await p.click('.dialog-actions button:has-text("Use without an account")'); await p.waitForTimeout(300); // first screen (1.15.1)
     assert(await p.locator('.onboarding input.ob-name').count() === 1, 'P1 new user: name step in onboarding');
-    await p.click('.ob-next'); await p.waitForTimeout(600); await p.click('.ob-next'); await p.waitForTimeout(600);
     await p.fill('.ob-name', 'Jo'); await p.click('.ob-next'); await p.waitForTimeout(400);
     assert((await idx(p)).profiles[0].name === 'Jo', 'P1 onboarding name saved');
     await ctx.close();
@@ -211,11 +210,11 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const habit = { id: 'hx', name: 'Exercise', emoji: '💪', createdAt: '2026-11-01' };
     const { ctx, p } = await open(browser, { legacy: v3({ settings: { onboarded: true, theme: 'light' }, habits: [habit] }) });
     await p.click('.sheet-foot .btn.ghost'); await p.waitForTimeout(200);
-    // Quick add has Workout
+    // 3.7.0: the + arc on Today has Workout
     await p.click('.fab'); await p.waitForTimeout(200);
-    assert(JSON.stringify(await p.$$eval('.sheet .segmented button', (b) => b.map((x) => x.textContent))) === '["Task","Habit","Workout"]', 'W0 Quick add offers Workout');
-    await p.click('.sheet .segmented button:has-text("Workout")'); await p.waitForTimeout(300);
-    assert(await p.locator('#choose-start').count() === 1, 'W0 quick add › Workout offers Start or Log (1.31.0)');
+    assert(JSON.stringify(await p.$$eval('.arc-btn', (b) => b.map((x) => x.textContent))) === '["Task","Habit","Workout"]', 'W0 the + arc offers Workout');
+    await p.click('.arc-btn[data-add="workout"]'); await p.waitForTimeout(300);
+    assert(await p.locator('#choose-start').count() === 1, 'W0 + › Workout offers Start or Log (1.31.0)');
     await p.click('#choose-log'); await p.waitForTimeout(400);
     assert((await p.textContent('.sheet-title')) === 'Log workout', 'W0 opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);

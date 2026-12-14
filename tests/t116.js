@@ -43,10 +43,7 @@ const S = '.sheet-root:last-child';
     assert(!(await noonRules(p)).some((x) => x.date === TOMORROW), 'N4 all done that day: no check-in');
 
     // The task form.
-    await p.click('button.fab'); await p.waitForTimeout(400);
-    const more = p.locator(`${S} button`, { hasText: /details|More/i }).first();
-    if (await more.count()) { await more.click(); await p.waitForTimeout(500); }
-    else { await p.evaluate(async () => (await import('./js/forms.js')).openTaskForm(null)); await p.waitForTimeout(500); }
+    await p.click('button.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(500);
     const form = '.sheet-root.open form';
     assert(!/Duration/.test(await p.textContent(form)), 'F1 no Duration field');
     assert(/(^|\s)Time/.test(await p.textContent(`${form} label[for="task-time"]`)) && !/Start time/.test(await p.textContent(form)), 'F2 the field is called "Time"');

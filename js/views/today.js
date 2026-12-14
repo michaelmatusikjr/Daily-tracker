@@ -1,19 +1,17 @@
-import { h, iconBtn, makeSortable, emptyState, sectionHead, toast, isSheetOpen } from '../ui.js';
+import { h, iconBtn, makeSortable, emptyState, sectionHead } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState, getActiveProfile, getExternal } from '../store.js';
 import { appHeader } from '../header.js';
 import { ctx } from '../ctx.js';
-import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, weekCount, isTaskMissed, isTaskDone, habitWarns, isHabitMissed, habitMissWarning, isRecurring, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
+import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskMissed, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
 import { fmt as fmtDate, addDays, todayKey, startOfWeek, fromKey, fmtDateLong, fmtDateShort, nowMin, timeToMin, fmtTime, weekdayNarrow, weekdayLabels } from '../dates.js';
-import { taskRow, habitControl, streakBadge, timeRange, reminderWarnBadge, doneText } from './widgets.js';
-import { canFire } from '../reminders.js';
+import { taskRow, habitControl, streakBadge, doneText } from './widgets.js';
 import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
-import { openQuickAdd } from '../forms.js';
-import { attachMenu, habitMenu, taskMenu, showMenu } from '../itemMenu.js';
+import { openTaskForm } from '../forms.js';
+import { attachMenu, habitMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
 import { planStatus, behindText, planOn } from '../bibleLogic.js';
 import { planById } from '../biblePlans.js';
-import { openTaskView } from '../taskView.js';
 import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, yearGrid, yearNav, pinch, ripple, zoomIn, addMonths, monthStart } from '../monthGrid.js';
 import { dayEntries, isFamily } from '../family.js';
@@ -21,6 +19,8 @@ import { familyRow } from './familyRows.js';
 import { rowOf, householdRow } from '../householdTab.js';
 import { requestsCard, coveredSection } from '../asks.js';
 import { awayCard } from '../away.js';
+import { missedSection, doneSection } from './todayDone.js';
+import { todayTips } from '../todayTips.js';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -92,20 +92,28 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   if (hb.goal.type === 'count') sub.push(`${v}/${habitTarget(hb)}${hb.goal.unit ? ' ' + hb.goal.unit : ''}`);
   const shown = habitShownTime(hb, v, k === today ? nowMin() : k < today ? 1440 : null);
   if (hb.target && !timed && !isNoGoal(hb)) sub.push(`by ${fmtTime(shown, fmt)}`);
-  const warnBadge = habitWarns(st, hb).length > 0 && !canFire();
+  const late = k === today && hb.target && !isNoGoal(hb) && !habitDone(st, hb, k) && !doneLabel && timeToMin(shown) < nowMin();
   const mw = k === today ? habitMissWarning(st, hb, today) : null;
   const missWarn = !!mw;
-  const li = h(`li.habit-row${mw ? (mw.level === 'urgent' ? '.miss-warn' : '.miss-note') : ''}${timed ? '.timed' : ''}${isWeekly(hb) ? '.weekly' : ''}${weekMet ? '.week-done' : ''}`, { dataset: { id: hb.id, kind: 'habit' }, style: { '--c': hb.color } },
-    timed ? h('span.task-time', h('small', 'by'), h('span', fmtTime(shown, fmt))) : null,
+  const li = h(`li.habit-row${mw ? (mw.level === 'urgent' ? '.miss-warn' : '.miss-note') : ''}${late ? '.late' : ''}${timed ? '.timed' : ''}${isWeekly(hb) ? '.weekly' : ''}${weekMet ? '.week-done' : ''}`, { dataset: { id: hb.id, kind: 'habit' }, style: { '--c': hb.color } },
+    timed ? rail(shown, fmt, true) : null,
     h('button.habit-row-main', { type: 'button', onclick: () => ctx.go('habit/' + hb.id), 'aria-label': `${hb.name} details` },
       h('span.emoji-bubble', { 'aria-hidden': 'true' }, habitIcon(hb)),
-      h('span.habit-row-text', h('span.habit-name', hb.name), sub.length || s.current || warnBadge || missWarn ? h('span.habit-sub', missWarn ? h('span.miss-text', mw.text) : null, streakBadge(s, hb.id), warnBadge ? reminderWarnBadge() : null, h('span.sub-text', sub.join(' · '))) : null)),
+      h('span.habit-row-text', h('span.habit-name', hb.name), sub.length || s.current || missWarn || late ? h('span.habit-sub', late ? lateLabel(shown, fmt) : null, missWarn ? h('span.miss-text', mw.text) : null, streakBadge(s, hb.id), h('span.sub-text', sub.join(' · '))) : null)),
     habitControl(hb, k),
     draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   return attachRowSwipe(typeBar(attachLi(li, () => habitMenu(hb.id, k)), 'Habit'), 'habit', hb.id, k);
 }
 
-/** Its text doubles as the row's type for screen readers. */
+/** The time column, on one line; an end-of-day complete-by time reads "today". */
+export function rail(time, fmt, by = false) {
+  if (by && time === '23:59') return h('span.task-time', h('span', 'today'));
+  return h('span.task-time', h('span', (by ? 'by ' : '') + fmtTime(time, fmt)));
+}
+/** Past its time today and not done: still tappable, marked in red. */
+export const lateLabel = (time, fmt) => h('span.late-label', `Missed · ${fmtTime(time, fmt)}`);
+
+/** Visually hidden now (the row's icon shows its kind); its text still gives screen readers the row's type. */
 function typeBar(li, label) {
   li.classList.add('has-bar');
   li.prepend(h(`span.type-bar.${label === 'Habit' ? 'bar-habit' : label === 'Family' ? 'bar-family' : 'bar-task'}`, h('span', label)));
@@ -182,16 +190,6 @@ function settingsTip() {
 }
 
 const attachLi = (li, build) => { attachMenu(li, build, li.querySelector('button')); return li; };
-
-function menuHint(hasItems) {
-  if (!hasItems || tipsSeen().itemMenu || !getState().settings.onboarded) return;
-  setTimeout(() => {
-    // Never replace a showing toast (it may carry an Undo).
-    if (document.querySelector('#toasts .toast') || isSheetOpen() || tipsSeen().itemMenu) return;
-    try { localStorage.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), itemMenu: true })); } catch { return; }
-    toast('Tip: press and hold any item for more options.', { duration: 6000, force: true });
-  }, 600);
-}
 
 export function renderToday() {
   const st = getState();
@@ -287,7 +285,7 @@ export function renderToday() {
   applyCal();
   if (ctx.ui.stripIn) { const dir = ctx.ui.stripIn; ctx.ui.stripIn = 0; requestAnimationFrame(() => slideIn(strip, dir)); }
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
-  const tip = settingsTip();
+  const tip = settingsTip() || (isToday ? todayTips() : null);
   if (tip) root.append(tip);
   const asks = isToday ? requestsCard() : null;
   if (asks) root.append(asks);
@@ -335,7 +333,7 @@ export function renderToday() {
   const otherAnytime = famOther.filter((e) => !famTime(e)).sort((a, b) => Number(a.done) - Number(b.done));
   const famLi = (e, timed) => {
     const li = typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
-    if (timed) li.querySelector('.type-bar').after(e.kind === 'habit' ? h('span.task-time', h('small', 'by'), h('span', fmtTime(famTime(e), fmt))) : h('span.task-time', h('span', fmtTime(famTime(e), fmt))));
+    if (timed) li.querySelector('.type-bar').after(rail(famTime(e), fmt, e.kind === 'habit'));
     return li;
   };
   const dayTasks = tasksOn(st, k);
@@ -344,11 +342,11 @@ export function renderToday() {
   const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)));
   if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length) {
     root.append(h('section.card', emptyState(isToday ? '🌤️' : '🗓️', 'Nothing scheduled',
-      'Tap + and type something like “Gym 6pm” or “Call mom tomorrow 14:30”.',
-      h('button.btn.primary', { type: 'button', onclick: () => openQuickAdd() }, icon('plus', { size: 18 }), 'Add a task'))));
+      'Tap + to add a habit, task or workout.',
+      h('button.btn.primary', { type: 'button', onclick: () => openTaskForm(null, { date: k }) }, icon('plus', { size: 18 }), 'Add a task'))));
   }
-  const mc = missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTasks, missedHabits });
-  if (mc) root.append(mc);
+  const missed = missedSection(st, k, { missedTasks, missedHabits });
+  if (missed) root.append(missed);
 
   const anyItems = sortAnytime([
     ...anytime.map((t) => ({ kind: 'task', item: t })),
@@ -389,9 +387,10 @@ export function renderToday() {
       if (e.kind === 'family') { list.append(famLi(e.e, true)); continue; }
       if (e.kind === 'other') { list.append(householdRow(rowOf(e.e, k), { timed: true })); continue; }
       const t = e.t;
-      const row = attachRowSwipe(typeBar(taskRow(t, k, { nowMin: now }), 'Task'), 'task', t.id, k);
+      const late = isToday && now >= timeToMin(t.time) + (t.duration || 30);
+      const row = attachRowSwipe(typeBar(taskRow(t, k, { nowMin: now, late }), 'Task'), 'task', t.id, k);
       row.classList.add('timed');
-      row.querySelector('.type-bar').after(h('span.task-time', h('span', fmtTime(t.time, fmt)), t.duration ? h('small', timeRange(t, fmt).split(' – ')[1] || '') : null));
+      row.querySelector('.type-bar').after(rail(t.time, fmt)); // one line: the duration shows under the title
       list.append(row);
     }
     if (!nowPlaced) list.append(nowLine());
@@ -405,7 +404,10 @@ export function renderToday() {
     root.append(h('section.section.no-goal-section', { 'aria-label': 'Habits with no goal' }, sectionHead('No goal', h('span.muted.small', 'tap + to add one'), 'plus'), list));
   }
 
-  menuHint(habits.length + timed.length + anytime.length > 0);
+  const done = doneSection(k, { doneTasks, doneHabits }, (x) => (x.kind === 'task'
+    ? attachRowSwipe(typeBar(taskRow(x.item, k, { doneLabel: true }), 'Task'), 'task', x.item.id, k)
+    : habitRow(st, x.item, k, today, { doneLabel: true })));
+  if (done) root.append(done);
 
   // ---- Future tasks (today's view only) ----
   if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
@@ -435,44 +437,3 @@ function futureSection(st, today) {
   }
   return sec;
 }
-
-/** "Missed and completed" (#72) for day k: un-checking sends an item back to the Schedule. */
-function missedCompletedSection(st, k, today, { doneTasks, doneHabits, missedTasks, missedHabits }) {
-  const n = doneTasks.length + doneHabits.length + missedTasks.length + missedHabits.length;
-  if (!n) return null;
-  const at = (x) => (x.kind === 'task' ? (isRecurring(x.item) ? x.item.doneAt?.[k] : x.item.completedAt) : x.item.doneAt?.[k]) || 0;
-  const done = [...doneTasks.map((t) => ({ kind: 'task', item: t })), ...doneHabits.map((hb) => ({ kind: 'habit', item: hb }))]
-    .sort((a, b) => at(a) - at(b) || (a.item.order || 0) - (b.item.order || 0));
-  const list = h('ul.tasks.mc-list');
-  for (const x of done) {
-    list.append(x.kind === 'task'
-      ? attachRowSwipe(typeBar(taskRow(x.item, k, { doneLabel: true }), 'Task'), 'task', x.item.id, k)
-      : habitRow(st, x.item, k, today, { doneLabel: true }));
-  }
-  const fmt = st.settings.timeFormat;
-  for (const hb of missedHabits) {
-    const btn = h('button.missed-item', { type: 'button', style: { '--c': hb.color }, onclick: () => { const m = habitMenu(hb.id, k); if (m) showMenu(m.title, m.items, { mode: 'touch' }); } },
-      h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)), h('span.missed-name', hb.name), h('span.muted.small', 'Marked missed'));
-    const li = h('li.missed-row', { dataset: { id: hb.id, kind: 'habit' } }, btn);
-    attachMenu(li, () => habitMenu(hb.id, k), btn);
-    list.append(li);
-  }
-  for (const t of missedTasks) {
-    const btn = h('button.missed-item', { type: 'button', onclick: () => openTaskView(t.id, k) },
-      h('span.missed-dash', { 'aria-hidden': 'true' }, '–'), h('span.missed-name', t.title), h('span.muted.small', 'Marked missed' + (t.time ? ' · ' + fmtTime(t.time, fmt) : '')));
-    const li = h('li.missed-row', { dataset: { id: t.id, kind: 'task' } }, btn);
-    attachMenu(li, () => taskMenu(t.id, k), btn);
-    list.append(li);
-  }
-  const open = !!ctx.ui.mcOpen;
-  list.hidden = !open;
-  const chev = h('span.mc-chev', { 'aria-hidden': 'true' }, icon('chevronDown', { size: 16 }));
-  const toggle = h('button.mc-toggle', { type: 'button', id: 'mc-toggle', 'aria-expanded': String(open), 'aria-controls': 'mc-list', onclick: () => {
-    ctx.ui.mcOpen = list.hidden; // what the screen shows now decides (a sheet may have collapsed it)
-    list.hidden = !ctx.ui.mcOpen;
-    toggle.setAttribute('aria-expanded', String(ctx.ui.mcOpen));
-  } }, sectionHead('Missed and completed', h('span.muted.small', String(n), ' ', chev), 'check'));
-  list.id = 'mc-list';
-  return h('section.section.missed-section', { 'aria-label': 'Missed and completed' }, toggle, list);
-}
-

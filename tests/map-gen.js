@@ -6,7 +6,7 @@ const ROOT = path.join(__dirname, '..');
 const suites = fs.readdirSync(__dirname).filter((f) => /^(t\d+(-sw)?|nullcheck|h118)\.js$|\.mjs$/.test(f));
 const src = Object.fromEntries(suites.map((f) => [f, fs.readFileSync(path.join(__dirname, f), 'utf8')]));
 const files = [...fs.readdirSync(path.join(ROOT, 'js')).filter((f) => f.endsWith('.js')).map((f) => 'js/' + f), ...fs.readdirSync(path.join(ROOT, 'js/views')).map((f) => 'js/views/' + f)];
-const name = (f) => f.replace(/\.(m?js)$/, '').replace(/^tests\//, '').replace(/^parse-test$/, 'parse').replace(/^biblePlansCheck$/, 'biblePlans').replace(/^bibleLogicCheck$/, 'bibleLogic');
+const name = (f) => f.replace(/\.(m?js)$/, '').replace(/^tests\//, '').replace(/^biblePlansCheck$/, 'biblePlans').replace(/^bibleLogicCheck$/, 'bibleLogic');
 for (const f of files) {
   const code = fs.readFileSync(path.join(ROOT, f), 'utf8');
   const names = [...code.matchAll(/export (?:async )?(?:function|const|let|class) ([A-Za-z0-9_]+)/g)].map((m) => m[1]).filter((n) => n.length >= 7);

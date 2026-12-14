@@ -108,8 +108,8 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     await p.click('.head-actions button[aria-label="Previous day"]'); await p.waitForTimeout(350);
     assert(await p.locator('.task:has-text("Water plants")').count() === 0, 'T6 yesterday no longer shows the late occurrence');
     await p.click('.head-actions button[aria-label="Next day"]'); await p.waitForTimeout(350);
-    if (!(await p.locator('#mc-toggle[aria-expanded="true"]').count())) await p.click('#mc-toggle');
-    assert(await p.locator('.mc-list .task:has-text("Water plants")').count() === 1 && await p.locator('.mc-list .task:has-text("Old errand")').count() === 1, 'T7 today lists both as done');
+    if (!(await p.locator('#done-toggle[aria-expanded="true"]').count())) await p.click('#done-toggle');
+    assert(await p.locator('.done-list .task:has-text("Water plants")').count() === 1 && await p.locator('.done-list .task:has-text("Old errand")').count() === 1, 'T7 today lists both as done');
     // Undo: un-check today's copy of the repeating one (its occurrence is back) and restore the one-off
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('late-r1-' + (await import('./js/dates.js')).addDays((await import('./js/dates.js')).todayKey(), -1), (await import('./js/dates.js')).todayKey()); A.toggleTask('o1', (await import('./js/dates.js')).todayKey()); });
     await p.waitForTimeout(400);

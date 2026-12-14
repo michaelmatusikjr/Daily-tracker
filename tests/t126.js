@@ -1,0 +1,133 @@
+// 3.7.0 review release 1 (issues 2-5, 9-12, 20): + arc positions and press-and-hold need real pointer layout, so a browser.
+const { chromium, devices } = require('playwright');
+const APP = 'http://127.0.0.1:8080/';
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+const pad = (n) => String(n).padStart(2, '0');
+const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const TODAY = key(new Date());
+const task = (id, title, o = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: 1, order: 1, ...o });
+const base = (o = {}, s = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', ...s }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
+
+async function open(browser, data, { tips = '{"settingsMoved":true,"itemMenu":true,"addArc":true,"addHold":true,"monthPull":true}', tipsTest = false } = {}) {
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+  await ctx.addInitScript(([d, tips, tt]) => {
+    if (localStorage.getItem('dailyTracker:profiles')) return;
+    localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
+    localStorage.setItem('dailyTracker:data:p', d);
+    localStorage.setItem('dailyTracker:tips', tips);
+    localStorage.setItem('dailyTracker:whatsNewSeen', '9.9.9');
+    if (tt) localStorage.setItem('dailyTracker:tipsTest', '1');
+  }, [JSON.stringify(data), tips, tipsTest]);
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(APP); await p.waitForTimeout(700);
+  p.errs = errs;
+  return { ctx, p };
+}
+const center = async (loc) => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+
+(async () => {
+  const browser = await chromium.launch();
+
+  // ===== A: the + arc (issue 12) =====
+  {
+    const { ctx, p } = await open(browser, base());
+    await p.click('.fab'); await p.waitForTimeout(350);
+    const labels = await p.locator('.arc-btn .arc-label').allTextContents();
+    assert(JSON.stringify(labels) === '["Task","Habit","Workout"]', 'A1 tap + opens Task, Habit, Workout');
+    assert(await p.getAttribute('.fab', 'aria-expanded') === 'true', 'A2 + reports the arc as open');
+    const f = await center(p.locator('.fab'));
+    const t = await center(p.locator('.arc-btn[data-add="task"]'));
+    const hb = await center(p.locator('.arc-btn[data-add="habit"]'));
+    const w = await center(p.locator('.arc-btn[data-add="workout"]'));
+    assert(Math.abs(t.x - f.x) < 6 && t.y < f.y - 60, 'A3 Task sits straight above +');
+    assert(hb.x < f.x - 40 && hb.y < f.y - 40 && Math.abs((f.x - hb.x) - (f.y - hb.y)) < 8, 'A4 Habit sits up and to the left at 45 degrees');
+    assert(Math.abs(w.y - f.y) < 6 && w.x < f.x - 60, 'A5 Workout sits straight left of +');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+    assert(await p.locator('.arc-root').count() === 0, 'A6 Escape closes the arc');
+    await p.click('.fab'); await p.waitForTimeout(300);
+    await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(450);
+    assert(await p.locator('.sheet input[placeholder="What do you need to do?"]').count() === 1 && await p.locator('.arc-root').count() === 0, 'A7 Task opens the full task form');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    // press and hold +, slide to Habit, let go
+    await p.mouse.move(f.x, f.y); await p.mouse.down(); await p.waitForTimeout(450);
+    assert(await p.locator('.arc-btn').count() === 3, 'A8 holding + opens the arc');
+    await p.mouse.move(hb.x, hb.y, { steps: 8 }); await p.waitForTimeout(80);
+    assert(await p.locator('.arc-btn[data-add="habit"].hot').count() === 1, 'A9 sliding onto Habit lights it');
+    await p.mouse.up(); await p.waitForTimeout(500);
+    assert(await p.locator('.arc-root').count() === 0 && await p.locator('.sheet').count() === 1 && (await p.textContent('.sheet')).includes('habit'), 'A10 letting go on Habit opens the habit form');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    assert(!p.errs.length, 'A11 no page errors: ' + p.errs.join(' | '));
+    await ctx.close();
+  }
+
+  // ===== B: one Today list with Missed on top and Done at the bottom (issues 4, 10, 11) =====
+  {
+    const data = base({ tasks: [
+      task('late', 'Early call', { time: '00:00', duration: 1 }),
+      task('miss', 'Skipped thing', { missedDates: { [TODAY]: true } }),
+      task('done', 'Finished thing', { done: true, doneOn: TODAY }),
+      task('open', 'Open thing'),
+    ] });
+    const { ctx, p } = await open(browser, data);
+    assert(await p.locator('.type-bar:not(.bar-family)').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().height <= 1)), 'B1 no Habit/Task labels on rows');
+    assert(await p.locator('li.task[data-id="open"] .task-icon .task-box').count() === 1, 'B2 tasks get a checkbox icon');
+    const late = p.locator('li.task.late[data-id="late"] .late-label');
+    assert(await late.count() === 1 && /^Missed · 12:00\s?AM$/.test((await late.textContent()).trim()), 'B3 a late task reads "Missed · 12:00 AM"');
+    const before = await p.evaluate(() => { const m = document.querySelector('.missed-section'), d = document.querySelector('.done-section'); return !!(m && d && (m.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)); });
+    assert(before, 'B4 Missed group comes before the Done group');
+    assert((await p.textContent('.missed-section')).includes('Skipped thing'), 'B5 a missed task sits in Missed');
+    assert(await p.locator('.done-section #done-toggle').count() === 1, 'B6 Done group has its fold button');
+    await p.click('#done-toggle'); await p.waitForTimeout(300);
+    assert((await p.textContent('#done-list')).includes('Finished thing'), 'B7 a done task sits in Done');
+    const times = await p.locator('.task-time').evaluateAll((els) => els.every((e) => e.getClientRects().length <= 1 || e.scrollHeight <= e.clientHeight + 2));
+    assert(times, 'B8 times fit on one line');
+    await p.click('li.task[data-id="open"] .check'); await p.waitForTimeout(120);
+    assert(await p.locator('.cheer').count() >= 1 && (await p.textContent('.cheer')).includes('Nice!'), 'B9 checking off shows "Nice!"');
+    assert(!p.errs.length, 'B10 no page errors: ' + p.errs.join(' | '));
+    await ctx.close();
+  }
+
+  // ===== C: small hints and the reminders notice on Today (issues 2, 3, 9) =====
+  {
+    const { ctx, p } = await open(browser, base(), { tips: '{"settingsMoved":true}', tipsTest: true });
+    const hint = async () => (await p.locator('.today-notice.hint').count()) ? p.getAttribute('.today-notice.hint', 'data-hint') : null;
+    assert(await hint() === 'addArc', 'C1 the first hint explains +');
+    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
+    assert(await hint() === 'addHold', 'C2 then the press-and-hold hint');
+    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
+    assert(await hint() === 'monthPull' && (await p.textContent('.today-notice.hint')).includes('Pull down on the week for the month'), 'C3 then the month hint');
+    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
+    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
+    assert(await hint() === null, 'C4 each hint shows once');
+    await ctx.close();
+  }
+  {
+    const data = base({ tasks: [task('r', 'Pills', { time: '23:59', reminder: 0 })] }, { notifications: true });
+    const { ctx, p } = await open(browser, data, { tips: '{"settingsMoved":true}', tipsTest: true });
+    const n = p.locator('.today-notice.rem-notice');
+    assert(await n.count() === 1 && (await n.textContent()).includes('won’t appear'), 'C5 reminders that can’t show get one notice at the top');
+    assert(await p.locator('li.task .warn-badge, li.task .bell-off').count() === 0, 'C6 no bells on the rows');
+    await p.click('.rem-notice .link-btn'); await p.waitForTimeout(250);
+    assert(await n.count() === 0, 'C7 Not now hides it');
+    await ctx.close();
+  }
+  {
+    const { ctx, p } = await open(browser, base());
+    assert(await p.locator('.today-notice').count() === 0, 'C8 automation without the test flag shows no notice');
+    await ctx.close();
+  }
+
+  // ===== D: brighter circles in dark mode (issue 20) =====
+  {
+    const data = base({ tasks: [task('o', 'Open')] });
+    const lum = async (p) => p.$eval('.task-box', (e) => { const m = getComputedStyle(e).borderTopColor.match(/[\d.]+/g).map(Number); return m[0] + m[1] + m[2]; });
+    const L = await open(browser, data);
+    const D = await open(browser, base({ tasks: data.tasks }, { theme: 'dark' }));
+    assert(await lum(D.p) > 300, 'D1 dark mode check circles are bright enough to see');
+    await L.ctx.close(); await D.ctx.close();
+  }
+
+  await browser.close();
+})();

@@ -16,11 +16,6 @@ const URL = 'http://127.0.0.1:8080/';
     assert(imp === false, 'A2 an import from an older version drops priority');
     const syn = await p.evaluate(async () => { const S = await import('./js/store.js'); return Object.keys(S.migrate({ version: 15, tasks: [{ id: 'y', title: 'Rec', priority: 1 }] }).tasks[0]).includes('priority'); });
     assert(syn === false, 'A3 a synced record from an older version drops priority');
-    await p.click('.fab'); await p.waitForTimeout(400);
-    assert(!/!!/.test(await p.textContent('.sheet-root.open')), 'A4 quick add has no “!!” hint');
-    await p.fill('.sheet-root.open input', 'Pay rent !! tomorrow'); await p.waitForTimeout(200);
-    assert(await p.locator('.sheet-root.open .pchip:has(svg)').count() >= 0 && !/High|Medium|Low/.test(await p.textContent('.sheet-root.open .qa-preview, .sheet-root.open')), 'A5 “!!” sets nothing');
-    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await p.evaluate(async () => (await import('./js/forms.js')).openTaskForm?.(null));
     await p.waitForTimeout(400);
     assert(await p.locator('.sheet-root.open :text("Priority")').count() === 0, 'A6 the task form has no Priority field');
@@ -63,33 +58,22 @@ const URL = 'http://127.0.0.1:8080/';
     await ctx.close();
   }
 
-  // ===== D. #125 first-run preferences =====
+  // ===== D. #125 first run (3.7.0: one welcome screen) =====
   {
     const mk = async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
       await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
-      await ctx.addInitScript(() => localStorage.setItem('dailyTracker:firstRunTest', '1'));
       const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
       await p.goto(URL); await p.waitForTimeout(800);
       await p.click('#ob-device-only'); await p.waitForTimeout(500); await p.click('.sheet-root.open .btn.primary'); await p.waitForTimeout(700);
       return { ctx, p };
     };
     const { ctx, p } = await mk();
-    for (const step of ['reminders', 'workouts', 'week', 'look']) {
-      assert(await p.getAttribute('.ob-firstrun', 'data-step') === step, 'D0 step ' + step);
-      assert(await p.locator('.ob-firstrun [aria-checked="true"]').count() === 0, `D1 nothing is selected on the ${step} step`);
-      assert(/preferences/i.test(await p.textContent('.ob-firstrun .fr-intro')), `D2 the ${step} step says these are your preferences`);
-      if (step === 'week') {
-        const labels = await p.locator('.ob-firstrun .segmented button').allTextContents();
-        assert(labels.join() === 'Sunday,Monday', 'D3 Sunday is on the left: ' + labels);
-      }
-      if (step !== 'look') await p.click('#fr-next'); await p.waitForTimeout(250);
-    }
-    await p.click('.ob-firstrun .swatch[aria-label="Cyan"]');
-    assert(await p.locator('.ob-firstrun .swatch[aria-checked="true"]').count() === 1, 'D4 a picked swatch shows as selected');
-    await p.click('#fr-skip-all'); await p.waitForTimeout(600);
+    // 3.7.0 (review issue 3): the preferences form is gone; one welcome screen, then Today.
+    assert(await p.locator('.ob-firstrun').count() === 0 && await p.locator('.ob-welcome').count() === 1, 'D0 no preferences form: straight to the welcome screen');
+    await p.click('.ob-next'); await p.waitForTimeout(600);
     const s = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:' + JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId)));
-    assert(s.settings.weekStart === 0 && s.settings.accent === 'cyan', 'D5 a skipped week start is Sunday; a picked accent is kept');
+    assert(s.settings.weekStart === 0, 'D5 a new profile starts its week on Sunday');
     await ctx.close();
   }
 

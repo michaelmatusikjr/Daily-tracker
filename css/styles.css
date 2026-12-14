@@ -820,12 +820,8 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
 .ob-top { display: flex; align-items: center; justify-content: space-between; padding: var(--s3) var(--s3) 0 var(--s5); }
 .ob-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 760; }
 .ob-brand svg { width: 24px; height: 24px; padding: 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); }
-.ob-track {
-  flex: 1; min-width: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; outline: none;
-}
-.ob-track::-webkit-scrollbar { display: none; }
 .ob-slide {
-  flex: 0 0 100%; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: var(--s6) var(--s8);
 }
 .ob-art {
@@ -1833,15 +1829,6 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .js-axis { display: flex; justify-content: space-between; }
 .sleep-stats .t { font-weight: 700; }
 
-/* First-run setup (#85, v1.24.0) */
-.ob-firstrun .fr-main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5) var(--s6); }
-.ob-firstrun .ob-title, .ob-firstrun .ob-text { text-align: left; margin: 0; }
-.ob-firstrun .fr-body { display: flex; flex-direction: column; gap: var(--s3); }
-.ob-firstrun .fr-intro { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.4; }
-.ob-firstrun .fr-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
-.ob-firstrun .fr-foot-btns { display: flex; gap: var(--s2); }
-.ob-firstrun .ob-dot[aria-selected="true"] { background: var(--accent); }
-
 /* Bible plan runs (1.27.0, #101): past plans list. */
 .bible-past { list-style: none; margin: 0; padding: 0; }
 .bible-past-row { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px; }
@@ -1858,7 +1845,6 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 /* What's new 1.25.0: Sign in with Face ID */
 
 /* ---------- 1.29.0 ---------- */
-.onboarding.ob-firstrun { z-index: 40; } /* below sheets (z 50) */
 .rec-x { color: var(--text-3); align-self: center; padding: 0 2px; }
 .inline-form .input#rec-sets, .inline-form .input#rec-reps { width: 64px; flex: 0 0 64px; text-align: center; }
 .wh-lines { display: grid; gap: var(--s3); margin: var(--s2) 0; }

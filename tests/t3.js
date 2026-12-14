@@ -23,14 +23,14 @@ await (async () => {
   assert(await p.locator('.overdue-card .task').count() === 2, 'overdue shown');
   await p.click('.overdue-card .move-btn'); await p.waitForTimeout(300);
   assert(await p.locator('.overdue-card .task').count() === 1, 'moved one to today');
-  // XSS title via quick add
+  // XSS title via the task form (3.7.0: "n" opens the + arc with Task focused)
   await p.keyboard.press('n'); await p.waitForTimeout(300);
-  await p.fill('.qa-input', '<img src=x onerror=alert(1)> test');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  await p.fill('input[placeholder="What do you need to do?"]', '<img src=x onerror=alert(1)> test');
   await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   assert(await p.locator('img[src=x]').count() === 0, 'no XSS injection');
   // Recurring task via full form
-  await p.click('.fab'); await p.waitForTimeout(300);
-  await p.click('text=More options'); await p.waitForTimeout(300);
+  await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
   await p.fill('.sheet input[type=text]', 'Daily review');
   await p.fill('.sheet input[type=time]', '17:00');
   await p.selectOption('.sheet select >> nth=1', 'daily');
@@ -63,8 +63,8 @@ await (async () => {
   const cnt = p.locator('.habit-count').first();
   await cnt.click(); await cnt.click(); await cnt.click(); await p.waitForTimeout(300);
   assert(await p.locator('.habit-count.done').count() === 1, 'count habit reached target');
-  if (!(await p.locator('#mc-toggle[aria-expanded="true"]').count())) await p.click('#mc-toggle'); // a met habit moves to Missed and completed
-  await p.locator('#mc-list .habit-row:has(.habit-count.done) .habit-row-main').first().click({ button: 'right' }); await p.waitForTimeout(300); // v1.18: right-click on the counter itself opens the − / + pad
+  if (!(await p.locator('#done-toggle[aria-expanded="true"]').count())) await p.click('#done-toggle'); // a met habit moves to Missed and completed
+  await p.locator('#done-list .habit-row:has(.habit-count.done) .habit-row-main').first().click({ button: 'right' }); await p.waitForTimeout(300); // v1.18: right-click on the counter itself opens the − / + pad
   await p.click('.sheet.action-menu .menu-item:has-text("Remove one")'); await p.waitForTimeout(300);
   assert(await p.locator('.habit-count.done').count() === 0, 'right-click menu › Remove one decrements (1.5.0)');
   await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(300);
@@ -134,7 +134,7 @@ await (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, acceptDownloads: true });
   // v1.23.0 (#80): "Missed and completed" starts collapsed; these older checks use its rows, so keep it open in this suite.
-  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
+  await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage(); await p.clock.install({ time: new Date(2026, 10, 10, 15, 0) }); // tests assume "today" is Tue 2026-11-10
   const errs = [];
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
@@ -149,7 +149,7 @@ await (async () => {
   assert(await p.locator('.load-fail').count() === 1, '1 warning card shown');
   assert(await p.evaluate(() => Object.keys(localStorage).some((k) => k.includes(':backup-'))), '1 backup key written');
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); // dismiss the unreadable-data takeover
-  await p.click('.fab'); await p.fill('.qa-input', 'Should not save'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.fill('input[placeholder="What do you need to do?"]', 'Should not save'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   assert((await stored()) === '{"version":1, "tasks": [ broken', '1 raw data not overwritten');
   await p.screenshot({ path: SP + '/q-loadfail.png' });
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Export raw data')]);
@@ -202,7 +202,7 @@ await (async () => {
   const r5 = await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setHabitValue('p', '2026-11-11', 1); const S = await import('./js/store.js'); return S.getState().logs.p?.['2026-11-11']; });
   assert(r5 === undefined, '5 setHabitValue rejects future dates');
   // 10. delete this day only + undo restores done
-  await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.evaluate(() => { const l = document.getElementById('mc-list'); if (l && l.hidden) document.getElementById('mc-toggle').click(); }); await p.locator('.task', { hasText: 'Daily standup' }).locator('.task-main').click(); await p.waitForTimeout(300); await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(300); // 1.7.2: tap opens View task; Edit from there
+  await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.locator('.task', { hasText: 'Daily standup' }).locator('.task-main').click(); await p.waitForTimeout(300); await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(300); // 1.7.2: tap opens View task; Edit from there
   await p.click('.sheet-foot .danger-ghost'); await p.waitForTimeout(300);
   await p.click('text=Just this one'); await p.waitForTimeout(400);
   await p.click('.toast-action'); await p.waitForTimeout(300);
@@ -212,22 +212,9 @@ await (async () => {
   assert((await p.locator('.task', { hasText: 'Daily standup' }).textContent()).includes('Weekly'), '30 recurrence label shown');
   await p.click('.chip-btn:has-text("Today")'); await p.waitForTimeout(200);
 
-  // 11. duration without time
-  await p.click('.fab'); await p.waitForTimeout(300);
-  await p.fill('.qa-input', 'Study for 3 hours tomorrow');
-  assert((await p.locator('.qa-preview').textContent()).includes('3h'), '11 preview shows 3h');
-  await p.keyboard.press('Enter'); await p.waitForTimeout(300);
-  assert(JSON.parse(await stored()).tasks.find((t) => t.title === 'Study').duration === 180, '11 saved duration 180');
-  // 15. More options with #newtag then cancel
-  await p.click('.fab'); await p.waitForTimeout(300);
-  await p.fill('.qa-input', 'Thing #garden');
-  await p.click('text=More options'); await p.waitForTimeout(300);
-  assert((await p.locator('.sheet .chip[aria-checked="true"]').textContent()).includes('Garden'), '15 pending category preselected');
-  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
-  assert(!JSON.parse(await stored()).categories.some((c) => c.name === 'Garden'), '15 cancel does not create category');
-  // 18. double tap FAB
+  // 18. double tap FAB: the arc opens and closes again, no sheet
   await p.dblclick('.fab'); await p.waitForTimeout(500);
-  assert(await p.locator('.sheet-root.open').count() === 1, '18 double-tap keeps sheet open');
+  assert(await p.locator('.sheet-root.open').count() === 0, '18 double-tap opens no sheet');
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   // 16. celebration toast has undo — complete all items today
   await p.evaluate(async () => {
@@ -242,9 +229,9 @@ await (async () => {
   assert(await p.locator('.takeover').count() === 0, '17 tap dismisses takeover');
   // Back to not done for the next steps. A DOM click: on GitHub's runners Playwright finds the button outside the viewport here.
   await p.evaluate(() => document.querySelector('.task .check').click()); await p.waitForTimeout(300);
-  // 28. quick add has no Journal option (removed in 2.8.0)
+  // 28. the + arc has no Journal option (removed in 2.8.0)
   await p.click('.fab'); await p.waitForTimeout(300);
-  assert(await p.locator('.sheet .segmented button:has-text("Journal")').count() === 0, '28 quick add has no Journal option');
+  assert(await p.locator('.arc-btn').count() === 3 && await p.locator('.arc-btn:has-text("Journal")').count() === 0, '28 the + arc has no Journal option');
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
 
   // 21. ZWJ emoji
@@ -264,7 +251,7 @@ await (async () => {
 
   // 23. weekly default follows date
   await p.click('a[data-tab="today"]'); await p.waitForTimeout(200);
-  await p.click('.fab'); await p.click('text=More options'); await p.waitForTimeout(300);
+  await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
   await p.selectOption('.sheet select >> nth=1', 'weekly');
   await p.fill('.sheet input[type=date]', '2026-11-13'); await p.locator('.sheet input[type=date]').dispatchEvent('change');
   const pressed = await p.locator('.sheet .day-chip[aria-pressed="true"]').getAttribute('aria-label');
@@ -282,9 +269,10 @@ await (async () => {
   // 25/26 no journal tab
   assert(await p.locator('a[data-tab="journal"]').count() === 0, '25 there is no Journal tab');
 
-  // 31 + 7 onboarding replay
+  // 31 + 7 welcome screen shown again (3.7.0: Settings offers "Show tips again" instead)
   await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
-  await p.click('text=Show welcome tour'); await p.waitForTimeout(400);
+  assert(await p.locator('#tips-again').count() === 1 && await p.locator('text=Show welcome tour').count() === 0, '31 Settings offers Show tips again');
+  await p.evaluate(async () => (await import('./js/onboarding.js')).showOnboarding()); await p.waitForTimeout(400);
   assert(await p.evaluate(() => document.querySelector('.app').hasAttribute('inert')), '7 background inert during onboarding');
   for (let i = 0; i < 6; i++) await p.keyboard.press('Tab');
   assert(await p.evaluate(() => document.querySelector('.onboarding').contains(document.activeElement)), '7 focus stays in onboarding');
@@ -359,27 +347,6 @@ await (async () => {
   await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
   assert(await backups() === 1, 'N6 backups cleaned to the latest after reset');
 
-  // N8 preview: tap the date guess to keep the words in the title
-  await p.click('.fab'); await p.waitForTimeout(300);
-  await p.fill('.qa-input', 'Call mom tomorrow 3pm');
-  await p.screenshot({ path: `${SP}/n8-preview.png` });
-  await p.click('.pchip.guess >> nth=0'); await p.waitForTimeout(150);
-  assert((await p.locator('.qa-title').textContent()).includes('Call mom tomorrow'), 'N8 date guess dropped → title keeps words');
-  assert(await p.locator('.pchip.restore').count() === 1, 'N8 restore chip offered');
-  await p.screenshot({ path: `${SP}/n8-dropped.png` });
-  await p.keyboard.press('Enter'); await p.waitForTimeout(300);
-  const task = await p.evaluate((k) => JSON.parse(localStorage.getItem(localStorage.getItem('dailyTracker:profiles') ? 'dailyTracker:data:' + JSON.parse(localStorage.getItem('dailyTracker:profiles')).activeId : k)).tasks[0], KEY);
-  assert(task.title === 'Call mom tomorrow' && task.time === '15:00' && task.date === '2026-11-10', 'N8 saved without the date guess');
-  // 1: dropping the time on "Monday gym 6pm" keeps the Monday date and offers restore
-  await p.click('.fab'); await p.waitForTimeout(300);
-  await p.fill('.qa-input', 'Monday gym 6pm');
-  await p.click('.pchip.guess:has-text("6 PM")'); await p.waitForTimeout(150);
-  const chipsTxt = await p.locator('.qa-preview').textContent();
-  assert(chipsTxt.includes('Monday') && chipsTxt.includes('“6pm” as time'), '1 date kept + time restore chip: ' + chipsTxt);
-  assert((await p.locator('.qa-title').textContent()).includes('gym 6pm'), '1 title keeps "6pm"');
-  await p.click('.pchip.restore'); await p.waitForTimeout(150);
-  assert((await p.locator('.qa-preview').textContent()).includes('6 PM'), '1 restore brings the time back');
-  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   console.log(errs.join('\n') || 'no console errors');
   await b.close();
 })();

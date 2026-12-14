@@ -1,20 +1,18 @@
-// Bottom-sheet forms: quick add, task editor, habit editor.
+// Bottom-sheet forms: task editor, habit editor.
 import { colorSwatch } from './colorPick.js';
 import { h, openSheet, segmented, toast, iconBtn } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update, uid } from './store.js';
 import { ctx } from './ctx.js';
-import { parseQuick } from './parse.js';
 import { saveTask, deleteTask, saveHabit, saveBibleSettings, endBiblePlan } from './actions.js';
 import { looksLikeBibleReading } from './bibleLogic.js';
 import { openBibleSetup, beginBiblePlan, saveOrBegin } from './biblePlan.js';
 import { planById } from './biblePlans.js';
 import { taskDefaultReminder } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
-import { openStartOrLog } from './activeWorkout.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets } from './ui.js';
-import { dow, fmtTime, fmtDuration, relativeLabel, weekdayLabels, isValidKey, todayKey } from './dates.js';
+import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime } from './dates.js';
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { pushCoversForNotes, onPushChange } from './push.js';
@@ -162,107 +160,6 @@ export function ensureCategory(name) {
   const nice = name.charAt(0).toUpperCase() + name.slice(1);
   update((s) => { s.categories.push({ id, name: nice, color }); }, { silent: true });
   return id;
-}
-
-// ---------------- Quick add ----------------
-export function openQuickAdd() {
-  const st = getState();
-  const input = h('input.input.qa-input', {
-    type: 'text', placeholder: 'Try “Gym 6pm” or “Call mom tomorrow 14:30”', autofocus: true,
-    'aria-label': 'New task', enterkeyhint: 'done', autocomplete: 'off', maxlength: 200, spellcheck: 'true',
-  });
-  const preview = h('div.qa-preview');
-  const ignore = { date: false, time: false, duration: false }; // guesses the user tapped away
-  const parsed = () => {
-    const p = parseQuick(input.value, todayKey(), { noDate: ignore.date, noTime: ignore.time, noDuration: ignore.duration });
-    p.date = p.date || ctx.ui.date;
-    return p;
-  };
-  const NAMES = { date: 'date', time: 'time', duration: 'duration' };
-  function renderPreview() {
-    if (!input.value.trim()) Object.keys(ignore).forEach((k) => { ignore[k] = false; });
-    const p = parsed();
-    const full = parseQuick(input.value, todayKey());
-    const chip = (ic, text, cls = '') => h(`span.pchip${cls ? '.' + cls : ''}`, icon(ic, { size: 14 }), text);
-    const guess = (key, ic, text) => h('button.pchip.guess', {
-      type: 'button', title: `Keep “${p.parts[key]}” in the title`,
-      'aria-label': `${NAMES[key]}: ${text}. Tap to keep “${p.parts[key]}” in the title instead`,
-      onclick: () => { ignore[key] = true; renderPreview(); input.focus(); },
-    }, icon(ic, { size: 14 }), text, icon('x', { size: 12, cls: 'pchip-x' }));
-    const restore = (key) => h('button.pchip.muted.restore', {
-      type: 'button', 'aria-label': `Use “${full.parts[key]}” as the ${NAMES[key]} again`,
-      onclick: () => { Object.keys(ignore).forEach((k) => { if (k === key || !full.parts[k]) ignore[k] = false; }); renderPreview(); input.focus(); },
-    }, icon('refresh', { size: 12 }), `“${full.parts[key]}” as ${NAMES[key]}`);
-    const fmt = st.settings.timeFormat;
-    const chips = [];
-    chips.push(p.parts.date ? guess('date', 'calendar', relativeLabel(p.date)) : chip('calendar', relativeLabel(p.date)));
-    if (p.time) chips.push(p.parts.time ? guess('time', 'clock', fmtTime(p.time, fmt)) : chip('clock', fmtTime(p.time, fmt)));
-    if (p.duration) chips.push(guess('duration', 'clock', fmtDuration(p.duration)));
-    if (!p.time && !p.duration) chips.push(chip('list', 'Anytime', 'muted'));
-    if (p.tag) chips.push(chip('tag', p.tag));
-    // Offer a restore chip for every guess the full parse found but this one doesn't show.
-    for (const key of Object.keys(ignore)) if (full.parts[key] && !p.parts[key]) chips.push(restore(key));
-    const showTitle = input.value.trim() && p.title !== input.value.trim();
-    preview.replaceChildren(...chips);
-    titleLine.textContent = showTitle ? `Title: “${p.title}”` : '';
-  }
-  const titleLine = h('p.qa-title', { 'aria-live': 'polite' });
-  input.addEventListener('input', renderPreview);
-  renderPreview();
-
-  const submit = () => {
-    const raw = input.value.trim();
-    if (!raw) {
-      input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
-      input.focus();
-      return;
-    }
-    const p = parsed();
-    const data = {
-      title: p.title.slice(0, 200), date: p.date, time: p.time, duration: p.duration,
-      category: p.tag ? ensureCategory(p.tag) : null,
-      ...taskDefaultReminder(getState(), p.time),
-    };
-    saveTask(data);
-    // First reminder ever: let the browser ask (never switches notifications back on by itself).
-    if ((data.reminder !== null || data.reminderAt) && reminderStatus() === 'default') ensureReminderPermission();
-    sheet.close();
-    const where = relativeLabel(p.date);
-    if (p.date !== ctx.ui.date) {
-      toast(`Added to ${where}${p.time ? ' at ' + fmtTime(p.time, st.settings.timeFormat) : ''}`,
-        { action: 'View', onAction: () => { ctx.setDate(p.date); ctx.go('today'); } });
-    }
-  };
-
-  const form = h('form.qa-form', { onsubmit: (e) => { e.preventDefault(); submit(); } },
-    input,
-    preview,
-    titleLine,
-    h('p.field-hint', 'Tap a guessed date or time to keep those words in the title. Understands today, tomorrow, weekdays, “6pm”, “18:00”, “at 9”, “for 30m”, and #tags.'),
-    h('div.qa-actions',
-      h('button.btn.ghost', {
-        type: 'button',
-        onclick: () => {
-          const p = parsed();
-          sheet.close();
-          openTaskForm(null, {
-            title: input.value.trim() ? p.title : '', date: p.date, time: p.time, duration: p.duration,
-            category: p.tag ? findCategory(p.tag) : null, newCategory: p.tag && !findCategory(p.tag) ? p.tag : null,
-          });
-        },
-      }, 'More options'),
-      h('button.btn.primary', { type: 'submit' }, icon('plus', { size: 18 }), 'Add task')));
-
-  const modeSwitch = segmented([
-    { value: 'task', label: 'Task', icon: 'check' },
-    { value: 'habit', label: 'Habit', icon: 'habits' },
-    { value: 'workout', label: 'Workout', icon: 'dumbbell' },
-  ], 'task', (v) => {
-    if (v === 'habit') { sheet.close(); openHabitForm(null); }
-    if (v === 'workout') { sheet.close(); openStartOrLog(); }
-  }, { label: 'What to add' });
-
-  const sheet = openSheet({ title: 'Quick add', content: [modeSwitch, form] });
 }
 
 // ---------------- Task form ----------------
@@ -472,6 +369,10 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if ((data.reminder !== null || data.reminderAt) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     saveTask(data);
     sheet.close();
+    if (isNew && data.date !== ctx.ui.date) {
+      toast(`Added to ${relativeLabel(data.date)}${data.time ? ' at ' + fmtTime(data.time, getState().settings.timeFormat) : ''}`,
+        { action: 'View', onAction: () => { ctx.setDate(data.date); ctx.go('today'); } });
+    }
   }
 
   const footer = [
