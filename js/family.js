@@ -33,6 +33,8 @@ const targetOf = (it) => (it.kind === 'habit' ? (it.fields.goal?.type === 'none'
 /** An open item keeps a tick made in the person's account during a move (L1). */
 const anyRec = (it, e) => e.any || (it.also || (it.mode === 'anyone' && it.who.length === 1) ? e.only : null) || null;
 export const isFamily = (e) => !!e && (e.mode === 'anyone' || e.mode === 'rotate');
+/** Household item: everyone sees it; older let-others-check-off items count. */
+export const isHousehold = (it) => !!it && (it.mode === 'anyone' || it.mode === 'rotate') && (it.hh === true || !!it.also);
 export function helps(it, aid) {
   if (!it || !aid || !(it.mode === 'anyone' || it.mode === 'rotate') || it.who.includes(aid)) return false;
   return it.also === 'all' || (Array.isArray(it.also) && it.also.includes(aid));
@@ -53,14 +55,14 @@ function doneBy(m, it, date) {
   if (single(it)) {
     const r = anyRec(it, e);
     if (!r || r.n < target) return [];
-    // `by` (who did it, kept when an owner moved the check-off along) is trusted only when an owner wrote the record (M1).
+    // `by` is trusted only when an owner wrote the record (M1).
     return [r.by && m.people.has(r.by) && m.owners.has(r.author) ? r.by : r.author];
   }
   return it.who.filter((a) => (e.per[a]?.n || 0) >= target);
 }
 function writerOf(m, it, e, aid) {
   const r = it.mode === 'only' ? e?.only : it.mode === 'everyone' ? e?.per[aid] : null;
-  // Checked off from that person's own Today: as them (`by` = the person, trusted only when an owner wrote it).
+  // From that person's own Today: as them.
   if (r && r.by === aid && r.author && m.owners.has(r.author)) return aid;
   return r && r.author && m.people.has(r.author) ? r.author : aid;
 }
@@ -93,14 +95,14 @@ export function dayEntries(k, as = null) {
     // Take turns: only that day's person has it on Today; the others see it under "Anyone can do".
     const mine = rotate ? turn === who : it.who.includes(who);
     const canDo = !mine && ((rotate && it.who.includes(who)) || helps(it, who));
-    if (!mine && m.role !== 'owner' && !canDo) continue;
+    if (!mine && m.role !== 'owner' && !canDo && !isHousehold(it)) continue;
     if (rotate && !turn) continue;
     if (!isDue(m, it, k, settings)) continue;
     const target = targetOf(it);
     const by = doneBy(m, it, k);
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length === it.who.length) : by.length > 0;
-    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, followers: it.followers || null, n, target, done, doneBy: by, mine, canDo, date: k, ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
+    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), followers: it.followers || null, n, target, done, doneBy: by, mine, canDo, date: k, ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
     (mine ? out.mine : out.group).push(e);
   }
   return out;
@@ -112,7 +114,7 @@ export function entryById(id, k = todayKey()) {
 export function itemById(id) {
   const m = model();
   const it = m?.items.get(id);
-  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, followers: it.followers || null, rev: it.rev || 0, ...(it.order ? { order: it.order } : {}), ...(it.rot ? { rot: it.rot } : {}) } : null;
+  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), followers: it.followers || null, rev: it.rev || 0, ...(it.order ? { order: it.order } : {}), ...(it.rot ? { rot: it.rot } : {}) } : null;
 }
 
 export function doneDays(id, aid = null) {
@@ -136,7 +138,7 @@ export function history() {
   const out = [];
   for (const [id, days] of m.done) {
     const it = m.items.get(id);
-    if (it && !owner && !it.who.includes(m.me) && !helps(it, m.me)) continue;
+    if (it && !owner && !it.who.includes(m.me) && !isHousehold(it)) continue;
     for (const [k, e] of days) {
       const add = (aid, at, turn = null, cov = null) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it, ...(turn ? { turn, turnName: nameOf(turn) } : {}), ...(cov ? { cov } : {}) });
       if (it) {
@@ -255,9 +257,10 @@ function placeFor(m, id, who, mode, entry = null, also = null) {
 const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e.loc) : 'items');
 const keyOfEntry = (m, e) => (e.mode === 'only' ? famKey.onlyItem(m.hid, e.id) : famKey.item(e.id));
 function valueOf(e) {
-  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...(e.mode === 'rotate' && e.order ? e.order : e.who)] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.also && (e.mode === 'anyone' || e.mode === 'rotate') ? { also: e.also === 'all' ? 'all' : [...e.also] } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
+  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...(e.mode === 'rotate' && e.order ? e.order : e.who)] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.also && (e.mode === 'anyone' || e.mode === 'rotate') ? { also: e.also === 'all' ? 'all' : [...e.also] } : {}), ...(e.hh && (e.mode === 'anyone' || e.mode === 'rotate') ? { hh: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
 }
-export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, open = false, followers }) {
+/** `hh`: a household item (everyone sees it); undefined keeps the entry's. */
+export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, hh, open = false, followers }) {
   const m = model();
   if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
   const people = who.filter((a) => m.people.has(a));
@@ -268,7 +271,9 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   if (helpers !== 'all') helpers = Array.isArray(helpers) ? [...new Set(helpers.filter((a) => m.people.has(a) && !people.includes(a)))] : null;
   if (Array.isArray(helpers) && !helpers.length) helpers = null;
   if (people.length >= 2 && mode === 'everyone') helpers = null;
-  const place = placeFor(m, id, people, mode, entry, helpers);
+  let shared = (hh === undefined ? !!entry?.hh : !!hh) || !!helpers;
+  if (people.length >= 2 && mode === 'everyone') shared = false;
+  const place = placeFor(m, id, people, mode, entry, helpers || shared);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
   const fol = followers === undefined ? entry?.followers || null : [...new Set(followers.filter((a) => m.owners.has(a)))];
   // Take turns: the rotation starts on the task's start day (new) or today (people / order edited).
@@ -286,7 +291,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       rot = { from, ...(keep.length ? { prev: keep } : {}), ...(sw.length ? { swaps: Object.fromEntries(sw) } : {}) };
     }
   }
-  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(fol ? { followers: fol } : {}), ...fields };
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(shared && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];
@@ -296,13 +301,13 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
     ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: null });
     undo.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: valueOf(entry) }, { space: place.space, k: place.key, v: null });
   }
-  // "Let others check it off" on a one-person item moves it between that person's account and the shared items.
+  // Household on a one-person item moves it between that person's account and the shared items.
   const isOpen = place.mode !== 'only';
   const toggled = !!entry && moved && people.length === 1 && entry.who.length === 1 && entry.who[0] === people[0] && (entry.mode === 'only') !== (place.mode === 'only');
   if (toggled) {
     const name = taskName(kind, data);
-    const ok = await confirmDialog(isOpen ? `Let others check off “${name}”?` : `Make “${name}” only for the person it’s assigned to?`,
-      isOpen ? 'It becomes a shared Family item, so the people you picked can see it and check it off. Past check-offs come with it.' : 'It moves back to the person it’s assigned to, and the others stop seeing it. Past check-offs come with it.',
+    const ok = await confirmDialog(isOpen ? `Make “${name}” a household ${kind}?` : `Make “${name}” only for the person it’s assigned to?`,
+      isOpen ? 'Everyone in the household will see it, and the people you picked can check it off. Past check-offs come with it.' : 'It moves back to the person it’s assigned to, and the others stop seeing it. Past check-offs come with it.',
       { ok: 'Move' });
     if (!ok) return null;
     // One move of an item at a time: a later one bails.
@@ -312,7 +317,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   try {
   if (toggled) {
     const name = taskName(kind, data);
-    // The check-offs MOVE: the source records are removed (Undo puts them back), so an un-tick after the move can't fall back to them.
+    // Check-offs MOVE (Undo restores them), so an un-tick can't fall back to the source.
     const srcSpace = spaceOfEntry(m, entry);
     // From the latest state: a check-off just taken off elsewhere must not be carried.
     try { const S = await import('./sync.js'); await Promise.race([S.syncNow(), new Promise((r) => setTimeout(r, 5000))]); } catch { /* offline: this device's copy */ }
@@ -354,7 +359,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   if (added.length) for (const fn of assignHooks) { try { fn({ id, kind, title: taskName(kind, data), who: added, time: kind === 'task' ? data.time || null : data.target || null }); } catch { /* never blocks a save */ } }
   if (toggled) {
     const name = taskName(kind, data);
-    toast(isOpen ? `Others can now check off “${name}”` : `“${name}” is back to its assigned person`, {
+    toast(isOpen ? `“${name}” is now a household ${kind}` : `“${name}” is back to its assigned person`, {
       action: 'Undo',
       onAction: async () => { try { await HH.famWrite(undo); } catch { toast('Couldn’t undo the move', { force: true }); } ctx.rerender(); },
     });
@@ -366,7 +371,7 @@ const alsoSig = (x) => (x === 'all' ? 'all' : Array.isArray(x) ? [...x].sort().j
 export function assignChanged(entry, a) {
   const same = a.who.length === entry.who.length && a.who.every((x) => entry.who.includes(x));
   const order = a.mode === 'rotate' && entry.mode === 'rotate' && a.who.some((x, i) => x !== entry.who[i]);
-  return !same || order || (a.who.length > 1 && a.mode !== entry.mode) || alsoSig(a.also) !== alsoSig(entry.also);
+  return !same || order || (a.who.length > 1 && a.mode !== entry.mode) || alsoSig(a.also) !== alsoSig(entry.also) || (a.hh !== undefined && !!a.hh !== !!entry.hh);
 }
 export const placeOf = (e) => { const m = model(); return { space: spaceOfEntry(m, e), key: keyOfEntry(m, e), value: valueOf(e) }; };
 export async function deleteItem(e) {
@@ -387,7 +392,7 @@ export async function deleteItem(e) {
 // ---------- moving between the profile and the family ----------
 const taskName = (kind, f) => (kind === 'task' ? f.title : f.name);
 /** Move a personal item to the family (owners), with Undo; the personal one is archived (its history stays). */
-export async function moveToFamily({ kind, personalId, data, who, mode, also, open = false, followers }) {
+export async function moveToFamily({ kind, personalId, data, who, mode, also, hh, open = false, followers }) {
   const st = getState();
   const list = kind === 'task' ? st.tasks : st.habits;
   const orig = list.find((x) => x.id === personalId);
@@ -402,7 +407,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, op
   const snap = clone(orig);
   const index = list.indexOf(orig);
   let id;
-  try { id = await saveItem({ entry: null, kind, data, who, mode, also, open, followers }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
+  try { id = await saveItem({ entry: null, kind, data, who, mode, also, hh, open, followers }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
   // Its check-offs come with it: the current user's own.
   const carried = await carryOwnDone(kind, orig, id);
   update((s) => {

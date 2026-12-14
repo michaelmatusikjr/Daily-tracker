@@ -385,7 +385,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay, id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' });
   const famNote = h('p.field-hint', 'A reminder goes to the people it’s assigned to (on their turn, for Take turns).');
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
   const ask = !assign && isNew ? askField() : null; // a member asks someone else (docs/sync/households-asks.md)
@@ -440,7 +440,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if (!isValidKey(date.value)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
     const data = collect();
     const fam = opts.family || null;
-    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
+    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
     if (fam || (a && !a.personal)) {
       if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
       famBusy = true; if (saveBtn) saveBtn.disabled = true;
@@ -448,9 +448,9 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
-          else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) sheet.close();
       })();
@@ -715,7 +715,7 @@ export function openHabitForm(habit, opts = {}) {
   const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also } : null, kind: 'habit', onChange: () => syncFollow() });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, kind: 'habit', onChange: () => syncFollow() });
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null;
   function syncFollow() { if (follow) follow.el.hidden = !assign || assign.value().personal; }
   const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category
@@ -767,7 +767,7 @@ export function openHabitForm(habit, opts = {}) {
     if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
     const data = collect();
     const fam = opts.family || null;
-    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, personal: false } : null);
+    const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
     if (fam || (a && !a.personal)) {
       if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
       famBusy = true; if (saveBtn) saveBtn.disabled = true;
@@ -775,9 +775,9 @@ export function openHabitForm(habit, opts = {}) {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() }));
-          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also, followers: follow?.value() });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) sheet.close();
       })();

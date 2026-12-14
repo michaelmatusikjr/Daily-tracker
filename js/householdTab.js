@@ -80,7 +80,7 @@ function nudgeEntitled(r) {
   const out = new Set([...m.owners]);
   const e = r.family;
   for (const a of e.who) out.add(a);
-  for (const a of m.people.keys()) if (F.helps(e, a)) out.add(a); // the helpers (`also`) may see it too
+  for (const a of m.people.keys()) if (F.helps(e, a) || F.isHousehold(e)) out.add(a); // a household item: everyone sees it
   return out;
 }
 function nudgeDefaults(r) {

@@ -64,11 +64,14 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
   let mode = initial?.mode === 'anyone' || initial?.mode === 'rotate' ? 'anyone' : 'everyone';
   let turnsOn = initial?.mode === 'rotate';
   let order = initial?.mode === 'rotate' && initial.who?.length ? initial.who.filter(known) : [];
-  // "Let others check it off": 'all' (everyone else in the household) or the picked people (never the assigned ones).
-  const a0 = initial?.also === 'all' ? 'all' : Array.isArray(initial?.also) ? initial.also.filter(known) : null;
-  let helpersOn = a0 === 'all' || (Array.isArray(a0) && a0.length > 0);
-  let helpAll = a0 === 'all' || !helpersOn; // switching it on starts with "Everyone else in the household"
-  const picked = new Set(Array.isArray(a0) ? a0 : []);
+  // Household task / habit: the whole household sees it; the members ticked below may also check it off (owners always can).
+  // An older item that let others check it off is a household item, its helpers ticked; 'all' stays 'all' while everyone stays ticked.
+  const m = F.model();
+  const isOwnerAid = (a) => !!m?.owners.has(a);
+  const wasAll = initial?.also === 'all';
+  const a0 = wasAll ? people.map((p) => p.aid) : Array.isArray(initial?.also) ? initial.also.filter(known) : [];
+  let helpersOn = !!initial?.hh || wasAll || a0.length > 0;
+  const picked = new Set(a0);
   const rows = [];
   const list = h('div.assign-list', { role: 'group', 'aria-label': 'Assign to' });
   const modeBox = h('div.assign-mode');
@@ -76,6 +79,8 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
   const orderBox = h('div.assign-order', { role: 'group', 'aria-label': 'Turn order' });
   const helpBox = h('div.assign-help');
   const helpPick = h('div.assign-help-list', { role: 'group', 'aria-label': 'Who else can check it off' });
+  const listed = () => people.filter((p) => !chosen.has(p.aid) && !isOwnerAid(p.aid));
+  const allPicked = () => listed().every((p) => picked.has(p.aid));
   const hint = h('p.field-hint.assign-hint');
   const live = h('p.sr-only', { 'aria-live': 'polite' });
   const rotOk = () => chosen.size >= 2 && mode === 'anyone' && !!rotation();
@@ -127,21 +132,21 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
   function drawHelpers() {
     helpBox.hidden = !helpOk();
     if (helpBox.hidden) return;
-    const others = people.filter((p) => !chosen.has(p.aid));
-    for (const a of [...picked]) if (chosen.has(a)) picked.delete(a);
+    const label = kind === 'habit' ? 'Household habit' : 'Household task';
+    const others = listed();
     const one = chosen.size === 1 ? people.find((p) => chosen.has(p.aid)) : null;
-    const note = one ? (kind === 'habit' ? 'Makes it a Family habit. The people below can check it off too.' : `Makes it a Family task. ${one.me ? 'You get' : `${one.name} gets`} the reminder; the people below can check it off too.`) : 'The people below can check it off too. Reminders still go only to the people it’s assigned to.';
-    helpPick.hidden = !helpersOn;
-    if (helpersOn) {
-      const allBox = h('input', { type: 'checkbox', id: 'assign-help-all', checked: helpAll, onchange: () => { helpAll = allBox.checked; changed(); } });
-      helpPick.replaceChildren(h('label.check-row.assign-help-all', allBox, h('span', 'Everyone else in the household')),
+    const remind = kind === 'habit' ? '' : one ? ` ${one.me ? 'You get' : `${one.name} gets`} the reminder.` : ' Reminders go only to the people it’s assigned to.';
+    const note = `Everyone in the household can see it.${remind}${others.length ? ' The people ticked below can check it off too. Owners always can.' : ''}`;
+    helpPick.hidden = !helpersOn || !others.length;
+    if (!helpPick.hidden) {
+      helpPick.replaceChildren(h('span.field-label.assign-sub', 'Who else can check it off'),
         ...others.map((p) => {
-          const box = h('input', { type: 'checkbox', checked: helpAll || picked.has(p.aid), disabled: helpAll, 'aria-label': `${nameOf(p)} can check it off`, dataset: { aid: p.aid },
+          const box = h('input', { type: 'checkbox', checked: picked.has(p.aid), 'aria-label': `${nameOf(p)} can check it off`, dataset: { aid: p.aid },
             onchange: () => { if (box.checked) picked.add(p.aid); else picked.delete(p.aid); onChange(value()); } });
-          return h('label.check-row.assign-help-row', { dataset: { aid: p.aid } }, box, personAvatar(p, 22), h('span.assign-name', nameOf(p)));
+          return h('label.check-row.assign-help-row', { dataset: { aid: p.aid } }, box, personAvatar(p, 28), h('span.assign-name', nameOf(p)));
         }));
     }
-    helpBox.replaceChildren(h('div.set-row.assign-switch-row', h('span.set-label', 'Let others check it off'), sw('assign-help', 'Let others check it off', helpersOn, () => { helpersOn = !helpersOn; changed(); })),
+    helpBox.replaceChildren(h('div.set-row.assign-switch-row', h('span.set-label', label), sw('assign-help', label, helpersOn, () => { helpersOn = !helpersOn; changed(); })),
       helpersOn ? h('p.field-hint', note) : null, helpPick);
   }
   function draw() {
@@ -172,12 +177,13 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
     const sel = people.map((p) => p.aid).filter((a) => chosen.has(a));
     const rot = rotating();
     const who = rot ? turns() : sel;
+    const hh = helpersOn && helpOk();
     let also = null;
-    if (helpersOn && helpOk()) {
-      if (helpAll) also = 'all';
-      else { const l = people.map((p) => p.aid).filter((a) => picked.has(a) && !chosen.has(a)); also = l.length ? l : null; }
+    if (hh) {
+      const l = listed().map((p) => p.aid).filter((a) => picked.has(a));
+      also = wasAll && allPicked() ? 'all' : l.length ? l : null;
     }
-    return { who, mode: who.length < 2 ? (also ? 'anyone' : 'everyone') : rot ? 'rotate' : mode, also, personal: who.length === 1 && who[0] === me && !also };
+    return { who, mode: who.length < 2 ? (hh ? 'anyone' : 'everyone') : rot ? 'rotate' : mode, also, hh, personal: who.length === 1 && who[0] === me && !hh };
   }
   draw();
   const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), list, modeBox, turnsBox, orderBox, helpBox, hint, live);

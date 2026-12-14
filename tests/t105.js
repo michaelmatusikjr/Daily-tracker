@@ -202,7 +202,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(un && un.also === 'all' && un.loc === 'items', 'B4 Undo puts it back, open, in the items space');
   // Turning it on for the other item (water lawn) and cancelling the confirm changes nothing.
   await H(O.p, `const e = F.itemById('${water}'); window.__mv2 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', open: true });`);
-  await waitDlg(O.p, /Let others check off “Water lawn”\?/);
+  await waitDlg(O.p, /Make “Water lawn” a household task\?/);
   await clickDlg(O.p, 'Cancel');
   await O.p.evaluate(() => window.__mv2); await O.p.waitForTimeout(300);
   assert((await H(O.p, `return F.itemById('${water}').also;`)) === null, 'B5 cancelling the confirm leaves the item as it was');
@@ -210,7 +210,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await H(M.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Water lawn'); await F.setCount(x, 1);`);
   await syncAll(M.p, O.p, M.p, O.p);
   await H(O.p, `const e = F.itemById('${water}'); window.__mv3 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', open: true });`);
-  await waitDlg(O.p, /Let others check off “Water lawn”\?/);
+  await waitDlg(O.p, /Make “Water lawn” a household task\?/);
   await clickDlg(O.p, 'Move');
   await O.p.evaluate(() => window.__mv3); await O.p.waitForTimeout(500);
   const wby = await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Water lawn'); return { open: !!x.also, done: x.done, by: x.doneBy };`);
@@ -252,7 +252,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   // ===== #169: View details =====
   await hold(O.p, rowSel('Feed dogs'));
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await O.p.waitForTimeout(600);
-  assert(await waitFor(async () => (await O.p.locator('.family-details').count()) === 1 && /Feed dogs/.test(await text(O.p, '.task-view-sheet')) && /Everyone else in the household can check it off/.test(await text(O.p, '.task-view-sheet'))), 'D1 a family row opens the same details card as its notification');
+  assert(await waitFor(async () => (await O.p.locator('.family-details').count()) === 1 && /Feed dogs/.test(await text(O.p, '.task-view-sheet')) && /Everyone in the household can check it off/.test(await text(O.p, '.task-view-sheet'))), 'D1 a family row opens the same details card as its notification');
   assert((await O.p.locator('.family-details .fd-done-row[data-done="true"]').count()) === 1 && /Done by/.test(await O.p.textContent('.family-details')) && /Done · \d/.test(await O.p.textContent('.family-details .fd-done-row')), 'D1b done once: who did it and when');
   await closeSheets(O.p);
   await hold(M.p, rowSel('Feed dogs'));

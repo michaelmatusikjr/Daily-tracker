@@ -16,7 +16,7 @@ export function visibleItems() {
   const m = F.model();
   if (!m) return null;
   const owner = m.role === 'owner';
-  return [...m.items.values()].filter((it) => owner || it.who.includes(m.me) || F.helps(it, m.me));
+  return [...m.items.values()].filter((it) => owner || it.who.includes(m.me) || F.isHousehold(it));
 }
 export function whoLine(it) {
   const m = F.model();

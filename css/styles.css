@@ -2170,7 +2170,7 @@ body.aw-open { overflow: hidden; }
 .assign-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 630; }
 .assign-mode { margin-top: var(--s2); }
 .assign-mode .segmented button { white-space: normal; }
-/* 2.1 (#172): Take turns + turn order (numbers fixed on the left, cards with a drag handle; mockups/turn-order.html), Let others check it off */
+/* 2.1 (#172): Take turns + turn order (numbers fixed on the left, cards with a drag handle; mockups/turn-order.html), the Household task switch */
 .assign-sub { display: block; margin: var(--s3) 0 var(--s2); }
 .assign-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 2px var(--s1); border-bottom: none; }
 .assign-order-grid { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; }
@@ -2181,7 +2181,6 @@ body.aw-open { overflow: hidden; }
 .assign-order-cards.is-sorting .assign-order-card:not(.dragging) { transition: transform .18s var(--ease); }
 .assign-grip { width: 44px; height: 44px; display: grid; place-items: center; touch-action: none; }
 .assign-help-list { display: flex; flex-direction: column; gap: 2px; margin-top: var(--s1); }
-.assign-help-all { border-bottom: 1px solid var(--surface-3); padding-bottom: var(--s2); margin-bottom: 2px; }
 .assign-help-row { gap: var(--s3); min-height: 40px; }
 .family-row .task-main[aria-disabled="true"] { cursor: default; }
 

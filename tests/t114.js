@@ -1,8 +1,8 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // 2.1 (#172 items 1-7, 9): the assignment rework. Real Worker in Miniflare (port 8851). Owner O, members M, P, Q. Covers: the Assign to
-// form states (Everyone separately | Anyone can complete, Take turns + turn order with keyboard reordering, Let others check it off
-// with "Everyone else in the household" or picked people), `also` on items-space items (validation, `open: true` → `also: 'all'`,
-// re-save keeps it), one person + helpers = Family, helper can check off / non-helper member can't (and doesn't see it), the turn
+// form states (Everyone separately | Anyone can complete, Take turns + turn order with keyboard reordering, the Household task switch
+// with picked members), `also` and `hh` on items-space items (validation, `open: true` → `also: 'all'`,
+// re-save keeps it), one person + helpers = Family, helper can check off / non-helper member can't (but sees it), the turn
 // person vs "Anyone can do" grouping, Everyone separately and Only look like ordinary tasks, the Family bar (class, label, contrast
 // in light and dark), owners still check off an Only task from the Household tab. I: #172 item 17, sync before editing on open
 // (two devices of one account: held ticks / forms after a stale resume, offline and failed sync, the form's field diff). J: #172 item 18,
@@ -136,22 +136,21 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await sel(O.p, 'input[placeholder^="What do you need"]').fill('Water the plants');
   assert(await sel(O.p, '.assign-mode').isHidden() && /Just you/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A1 just me: no Who completes it, "Just you" hint');
-  assert(await sel(O.p, '#assign-help').isVisible() && (await sel(O.p, '#assign-help').getAttribute('aria-checked')) === 'false', 'A2 "Let others check it off" is offered (off) for one person');
+  assert(await sel(O.p, '#assign-help').isVisible() && (await sel(O.p, '#assign-help').getAttribute('aria-checked')) === 'false', 'A2 "Household task" is offered (off) for one person');
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
   assert(/Only that person/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A3 one other person: the Only hint');
   await sel(O.p, '#assign-help').click();
-  assert(await sel(O.p, '#assign-help-all').isChecked() && /Makes it a Family task/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A4 switching it on: "Everyone else in the household" is ticked and the hint says Family');
+  assert(/Everyone in the household can see it/.test(await text(O.p, '.sheet-root.open .assign-field')) && await O.p.locator('#assign-help-all').count() === 0, 'A4 switching it on: the hint says everyone sees it; no "Everyone else" box');
   const helpRows = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-help-row')].map((r) => r.dataset.aid));
-  assert(helpRows.length === 3 && !helpRows.includes(mid), 'A5 the picker lists only the people not assigned: ' + JSON.stringify(helpRows));
-  assert(await sel(O.p, `.assign-help-row[data-aid="${pid_}"] input`).isDisabled(), 'A6 with Everyone else ticked, single people are ticked and disabled');
-  await sel(O.p, '#assign-help-all').uncheck();
+  assert(helpRows.length === 2 && !helpRows.includes(mid) && !helpRows.includes(oid), 'A5 the picker lists only members not assigned, never owners: ' + JSON.stringify(helpRows));
+  assert(!(await sel(O.p, `.assign-help-row[data-aid="${pid_}"] input`).isChecked()), 'A6 nobody is ticked to start');
   await sel(O.p, `.assign-help-row[data-aid="${pid_}"] input`).check();
   await clickDlg(O.p, 'Add task');
   await syncAll(O.p, M.p, P.p, Q.p);
   const water = await H(O.p, `const m = F.model(); return [...m.items.values()].find((x) => x.fields.title === 'Water the plants')?.id;`);
-  const wItem = await H(M.p, `const e = F.itemById(a); return e && { mode: e.mode, who: e.who, also: e.also, loc: e.loc };`, water);
-  assert(wItem && wItem.mode === 'anyone' && wItem.loc === 'items' && JSON.stringify(wItem.who) === JSON.stringify([mid]) && JSON.stringify(wItem.also) === JSON.stringify([pid_]), 'A7 one person + a helper = items space, Anyone, who [M], also [P]: ' + JSON.stringify(wItem));
+  const wItem = await H(M.p, `const e = F.itemById(a); return e && { mode: e.mode, who: e.who, also: e.also, loc: e.loc, hh: e.hh };`, water);
+  assert(wItem && wItem.mode === 'anyone' && wItem.loc === 'items' && wItem.hh === true && JSON.stringify(wItem.who) === JSON.stringify([mid]) && JSON.stringify(wItem.also) === JSON.stringify([pid_]), 'A7 one person + a helper = items space, Anyone, household, who [M], also [P]: ' + JSON.stringify(wItem));
 
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
@@ -161,7 +160,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
   const segs = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-mode button')].map((b) => b.textContent + ':' + b.getAttribute('aria-checked')));
   assert(JSON.stringify(segs) === JSON.stringify(['Everyone separately:true', 'Anyone can complete:false']), 'A8 2+ people: Everyone separately | Anyone can complete (default Everyone separately): ' + JSON.stringify(segs));
-  assert(await sel(O.p, '.assign-help').isHidden(), 'A9 no "Let others check it off" for Everyone separately');
+  assert(await sel(O.p, '.assign-help').isHidden(), 'A9 no Household switch for Everyone separately');
   await sel(O.p, '.assign-mode button:has-text("Anyone can complete")').click();
   assert(await sel(O.p, '.assign-help').isVisible() && await sel(O.p, '.assign-turns').isHidden(), 'A10 Anyone can complete: helpers offered; no Take turns for a one-off task');
   await sel(O.p, 'select:has(option[value="daily"])').selectOption('daily');
@@ -195,6 +194,8 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert(norm[0].also === 'all' && !('open' in norm[0]), 'B1 an older item with open: true reads as also: "all" (and drops `open`): ' + JSON.stringify(norm[0]));
   assert(norm[1].ok && !('also' in norm[1].v) && norm[2].ok && !('also' in norm[2].v), 'B2 a bad `also` drops the field, never the item');
   assert(norm[3].also === 'all' && !('also' in norm[4]) && JSON.stringify(norm[5].also) === JSON.stringify([pid_]), 'B3 "all" kept; never on Everyone separately; a list is de-duplicated');
+  const hhN = await H(O.p, `const v = a; return [H.famNorm('item/x1', { ...v, hh: true }, 28).v, H.famNorm('item/x1', { ...v, hh: 'yes' }, 28).v, H.famNorm('item/x1', { ...v, mode: 'everyone', who: [a.who[0], '${pid_}'], hh: true }, 28).v];`, v0);
+  assert(hhN[0].hh === true && !('hh' in hhN[1]) && !('hh' in hhN[2]), 'B3b `hh` (household item) kept only as true on Anyone / Take turns items: ' + JSON.stringify(hhN.map((x) => x.hh)));
   // An older client's record (sv 23, `open: true`) written straight into the items space, then read by everyone.
   await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/oldopen1', v: { kind: 'task', mode: 'anyone', who: ['${mid}', '${oid}'], open: true, id: 'oldopen1', title: 'Old open', notes: '', date: '${TODAY}', time: null, recur: { type: 'none', days: [], interval: 2 }, createdAt: 1, order: 0 } }]);`);
   await syncAll(O.p, M.p, P.p, Q.p);
@@ -205,12 +206,12 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const resaved = await H(Q.p, `const e = F.itemById('oldopen1'); return e && { also: e.also, title: e.item.title };`);
   assert(resaved && resaved.also === 'all' && resaved.title === 'Old open 2', 'B5 re-saving keeps also "all": ' + JSON.stringify(resaved));
 
-  // ===== C. Helpers: P can check off "Water the plants", Q can't (and doesn't see it) =====
+  // ===== C. Helpers: P can check off "Water the plants", Q can't (but sees it: a household item) =====
   const ent = async (X, id) => H(X.p, `const d = F.dayEntries('${TODAY}'); const e = d.mine.concat(d.group).find((x) => x.id === a); return e ? { mine: e.mine, canDo: !!e.canDo, can: F.canTick(e) } : null;`, id);
   const wm = await ent(M, water), wp = await ent(P, water), wq = await ent(Q, water);
   assert(wm && wm.mine && wm.can, 'C1 the assignee has it in their own list and can tick it');
   assert(wp && !wp.mine && wp.canDo && wp.can, 'C2 the helper has it under Anyone can do and can tick it: ' + JSON.stringify(wp));
-  assert(wq === null, 'C3 a member who is neither assigned nor a helper doesn\'t see it: ' + JSON.stringify(wq));
+  assert(wq && !wq.mine && !wq.canDo && !wq.can, 'C3 a member who is neither assigned nor a helper sees it but can\'t tick it: ' + JSON.stringify(wq));
   const qTick = await H(Q.p, `const it = F.itemById(a); return F.canTick({ ...it, mine: false, date: '${TODAY}', n: 0, target: 1 });`, water);
   assert(qTick === false, 'C4 that member can\'t check it off');
   await go(P.p, '#today');
@@ -287,7 +288,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return F.setCount(e, 1);`, trash);
   await syncAll(M.p, O.p);
   await H(O.p, `const e = F.itemById(a); window.__mv = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: 'all' });`, trash);
-  assert(await waitDlg(O.p, /Let others check off/), 'G1 the move asks first');
+  assert(await waitDlg(O.p, /a household task\?/), 'G1 the move asks first');
   await clickDlg(O.p, 'Move');
   await O.p.evaluate(() => window.__mv);
   await syncAll(O.p, M.p, Q.p);
@@ -302,7 +303,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   // Reverse: helpers off (back to Only) carries today's tick and removes the shared record; un-tick while Only, then helpers on again: no old tick comes back.
   await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return F.setCount(e, 1);`, trash);
   await syncAll(M.p, O.p);
-  await H(O.p, `const e = F.itemById(a); window.__mv = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: null });`, trash);
+  await H(O.p, `const e = F.itemById(a); window.__mv = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: null, hh: false });`, trash);
   assert(await waitDlg(O.p, /only for the person/), 'G5 helpers off asks first');
   await clickDlg(O.p, 'Move');
   await O.p.evaluate(() => window.__mv);
@@ -312,7 +313,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return F.setCount(e, 0);`, trash);
   await syncAll(M.p, O.p);
   await H(O.p, `const e = F.itemById(a); window.__mv = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: 'all' });`, trash);
-  await waitDlg(O.p, /Let others check off/); await clickDlg(O.p, 'Move');
+  await waitDlg(O.p, /a household task\?/); await clickDlg(O.p, 'Move');
   await O.p.evaluate(() => window.__mv);
   await syncAll(O.p, M.p, O.p);
   assert((await doneOf(M, trash)) === false && (await doneOf(O, trash)) === false, 'G7 helpers on again: the tick taken off while Only does not come back');
@@ -334,8 +335,8 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const dbl = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Sweep porch', date: '${TODAY}', recur: { type: 'none' } }, who: [a] });`, mid);
   await syncAll(O.p);
   await H(O.p, `const e = F.itemById(a); window.__d1 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: 'all' }); window.__d2 = F.saveItem({ entry: e, kind: 'task', data: e.item, who: e.who, mode: 'anyone', also: 'all' });`, dbl);
-  await waitDlg(O.p, /Let others check off/); await clickDlg(O.p, 'Move');
-  await waitDlg(O.p, /Let others check off/); await clickDlg(O.p, 'Move');
+  await waitDlg(O.p, /a household task\?/); await clickDlg(O.p, 'Move');
+  await waitDlg(O.p, /a household task\?/); await clickDlg(O.p, 'Move');
   const r12 = await O.p.evaluate(async () => [await window.__d1, await window.__d2]);
   const after12 = await H(O.p, `const e = F.itemById(a); return e && { loc: e.loc, mode: e.mode };`, dbl);
   assert(r12.filter(Boolean).length === 1 && after12?.loc === 'items' && after12.mode === 'anyone', 'G9 the second Save of the same move bails (moved once): ' + JSON.stringify([r12, after12]));

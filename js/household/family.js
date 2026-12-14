@@ -41,7 +41,7 @@ export function alsoOf(v) {
 }
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
-  const { kind, mode, who, open: _open, also: _also, followers, rot, ...rest } = v;
+  const { kind, mode, who, open: _open, also: _also, hh, followers, rot, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
   if (items ? !(mode === 'anyone' || mode === 'everyone' || mode === 'rotate') : mode !== 'only') return { ok: false };
   const rotation = mode === 'rotate' ? normRot(rot) : null;
@@ -59,7 +59,7 @@ function famNormItem(v, id, sv, items) {
   const helpers = items ? alsoOf(v) : null;
   // Bad `followers` entries drop the field, never the item.
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
-  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
 }
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
@@ -151,12 +151,12 @@ export async function rebuildFam() {
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
         const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
-        const { kind, mode, who: _w, open: _o, also: _a, followers, rot, ...fields } = v;
+        const { kind, mode, who: _w, open: _o, also: _a, hh: _h, followers, rot, ...fields } = v;
         if (!who.length) continue;
         const a0 = alsoOf(v);
         const also = a0 === 'all' ? 'all' : Array.isArray(a0) ? a0.filter((a) => members.has(a) && !who.includes(a)) : null;
         // `order` keeps people who left, so the cycle length never changes.
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, also: also && also.length ? also : null, followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, also: also && also.length ? also : null, hh: v.hh === true && (mode === 'anyone' || mode === 'rotate'), followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;
