@@ -45,7 +45,7 @@ await (async () => {
   // delete this day only
   await row2.locator('.task-main').click(); await p.waitForTimeout(300); await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(300); // 1.7.2: tap opens View task; Edit from there
   await p.click('.sheet-foot .danger-ghost'); await p.waitForTimeout(300);
-  await p.click('text=Just this one'); await p.waitForTimeout(500);
+  await p.click('.sheet.dialog button:has-text("Just ")'); await p.waitForTimeout(500);
   assert(await p.locator('.task', { hasText: 'Daily review' }).count() === 0, 'occurrence removed');
   await p.click('[aria-label="Next day"]'); await p.waitForTimeout(300);
   assert(await p.locator('.task', { hasText: 'Daily review' }).count() === 1, 'series continues day after');
@@ -204,7 +204,7 @@ await (async () => {
   // 10. delete this day only + undo restores done
   await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.locator('.task', { hasText: 'Daily standup' }).locator('.task-main').click(); await p.waitForTimeout(300); await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(300); // 1.7.2: tap opens View task; Edit from there
   await p.click('.sheet-foot .danger-ghost'); await p.waitForTimeout(300);
-  await p.click('text=Just this one'); await p.waitForTimeout(400);
+  await p.click('.sheet.dialog button:has-text("Just ")'); await p.waitForTimeout(400);
   await p.click('.toast-action'); await p.waitForTimeout(300);
   const r1 = JSON.parse(await stored()).tasks.find((t) => t.id === 'r1');
   assert(!r1.exceptions.includes('2026-11-11') && r1.doneDates['2026-11-11'] === true, '10 undo restores occurrence and its done state');

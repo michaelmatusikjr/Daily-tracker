@@ -26,7 +26,9 @@ function change(now, before, vs, pts = false) {
   return h(`span.chg.${up ? 'up' : 'dn'}`, { title: `${up ? 'Up' : 'Down'} ${Math.abs(d)}${pts ? ' points' : ''} on ${vs}` }, `${up ? '▲' : '▼'} ${Math.abs(d)}${pts ? '%' : ''}`);
 }
 
-const kpi = (id, value, label, chg) => h('div.stat-card.kpi', { id }, h('span.stat-value', value), h('span.stat-label', label), chg);
+const kpi = (id, value, label, chg, sub = null) => h('div.stat-card.kpi', { id }, h('span.stat-value', value), h('span.stat-label', label), sub ? h('span.stat-sub', sub) : null, chg);
+// Review 6: the percent alone read 100% when 1 of 5 habits had come due.
+const dueSoFar = (H) => (H.total ? `${H.done} of ${H.total} due so far` : 'None due yet');
 
 /** A small line of the habit share over the period. */
 function spark(pts) {
@@ -59,14 +61,14 @@ function habitsCard(P, r, links = true) {
     spark(P.habits.series), list.childNodes.length ? list : h('p.muted.small', 'No habits yet.'));
 }
 
-const LINES = [['all', 'All tasks completed'], ['day', 'Done on the day'], ['missed', 'Missed']];
+const LINES = [['open', 'Still to do today'], ['all', 'All tasks completed'], ['day', 'Done on the day'], ['missed', 'Missed']];
 const SHOW = 20;
 
 function whenText(x, line, fmt) {
   const day = x.day || x.k;
   const d = x.at ? new Date(x.at) : null;
   const time = d ? ' · ' + fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, fmt) : '';
-  if (line === 'missed') return fmtDateShort(x.k);
+  if (line === 'missed' || line === 'open') return fmtDateShort(x.k);
   return fmtDateShort(day) + time + (line === 'all' && x.due !== day ? ` · was due ${fmtDateShort(x.due)}` : '');
 }
 
@@ -74,10 +76,10 @@ function whenText(x, line, fmt) {
 function tasksCard(P, r) {
   const t = P.tasks, L = t.lists, fmt = getState().settings.timeFormat;
   const ui = (ctx.ui.statsLines ||= { open: null, shown: SHOW });
-  const value = { all: String(L.all.length), day: t.due ? `${t.done} of ${t.due} (${pct(t.rate)})` : '0', missed: String(t.missed) };
+  const value = { open: String(t.open), all: String(L.all.length), day: t.due ? `${t.done} of ${t.due} (${pct(t.rate)})` : '0', missed: String(t.missed) };
   const card = h('section.card', { id: 'pulse-tasks' });
   const redraw = () => card.replaceWith(tasksCard(P, r));
-  const lines = LINES.map(([id, label]) => {
+  const lines = LINES.filter(([id]) => id !== 'open' || t.open).map(([id, label]) => {
     const list = L[id], open = ui.open === id && list.length;
     const btn = h('button.st-line', { type: 'button', id: `st-line-${id}`, 'aria-expanded': String(!!open), disabled: !list.length,
       onclick: () => { ui.open = open ? null : id; ui.shown = SHOW; redraw(); } },
@@ -89,7 +91,7 @@ function tasksCard(P, r) {
     more > 0 ? h('li', h('button.btn.secondary.st-more', { type: 'button', onclick: () => { ui.shown += 50; redraw(); } }, `Show ${Math.min(more, 50)} more`)) : null)];
   });
   card.append(h('div.section-head', h('h2.section-title', 'Tasks'), h('span.muted.small', periodName(r))),
-    ...(t.due || L.all.length ? lines.flat() : [h('p.muted.small', 'No tasks in this period.')]));
+    ...(t.due || t.open || L.all.length ? lines.flat() : [h('p.muted.small', r.to >= todayKey() ? 'No tasks were due in this period yet.' : 'No tasks were due in this period.')]));
   return card;
 }
 
@@ -110,8 +112,8 @@ export function renderStats() {
   const P = pulse(st, r, today);
   if (P.habits.rows.length) body.append(insightCarousel(habitInsights(st, today), { auto: false }));
   else if (!st.habits.length) body.append(h('section.card', emptyState('📊', 'No habit stats yet', 'Add a habit and check it off for a few days to see how it’s going here.')));
-  body.append(h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': `Compared with ${r.vs}` },
-    kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true)),
+  body.append(h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': r.vs ? `Compared with ${r.vs}` : 'Summary' },
+    kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true), dueSoFar(P.habits)),
     kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
     kpi('kpi-workouts', String(P.workouts.days), 'Workout days', change(P.workouts.days, P.workouts.prev, r.vs))));
   body.append(habitsCard(P, r), tasksCard(P, r));
@@ -130,8 +132,8 @@ function personBody(aid, r, today) {
   if (!ost) return [h('section.card', h('p.muted.small', 'Their habits aren’t on this phone yet. Try again once it has synced.'))];
   const P = pulse(ost, r, today);
   const pp = personPitchCard(aid, r, periodName(r));
-  return [h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': `Compared with ${r.vs}` },
-    kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true)),
+  return [h('section.stat-grid.tiles-3', { id: 'pulse-kpis', 'aria-label': r.vs ? `Compared with ${r.vs}` : 'Summary' },
+    kpi('kpi-habits', pct(P.habits.rate), 'Habits', change(P.habits.rate, P.habits.prev, r.vs, true), dueSoFar(P.habits)),
     kpi('kpi-tasks', String(P.tasks.done), 'Tasks done', change(P.tasks.done, P.tasks.prev, r.vs)),
     kpi('kpi-pitched', pp.querySelector('.t').textContent, 'Pitched in', null)),
   habitsCard(P, r, false), pp, h('p.muted.small.hh-note', 'Read only. Their workouts and sleep aren’t shown here.')];

@@ -32,8 +32,8 @@ export async function passkeySignIn() {
     cred = await navigator.credentials.get({ publicKey: {
       challenge: C.unb64u(o.options.challenge), rpId: o.options.rpId, allowCredentials: [], userVerification: 'required', timeout: o.options.timeout,
     } });
-  } catch (e) { throw new Error(e?.name === 'NotAllowedError' ? 'Passkey sign-in was cancelled.' : 'Couldn’t use a passkey here.'); }
-  if (!cred) throw new Error('Passkey sign-in was cancelled.');
+  } catch (e) { throw new Error(e?.name === 'NotAllowedError' ? 'Passkey sign-in was canceled.' : 'Couldn’t use a passkey here.'); }
+  if (!cred) throw new Error('Passkey sign-in was canceled.');
   let r;
   try { r = await api('POST', '/api/passkey/login', { challengeId: o.challengeId, credential: credJSON(cred), deviceName: deviceName() }); } catch (e) {
     throw new Error(e.status === 401 ? 'That passkey isn’t linked to an account on this server.' : plainError(e));
@@ -70,7 +70,7 @@ export async function addPasskey({ name = deviceName(), password = null, google 
     } });
   } catch (e) {
     if (e?.name === 'InvalidStateError') throw new Error('This device already has a passkey for your account.');
-    throw new Error(e?.name === 'NotAllowedError' ? 'Adding the passkey was cancelled.' : 'Couldn’t create a passkey here.');
+    throw new Error(e?.name === 'NotAllowedError' ? 'Adding the passkey was canceled.' : 'Couldn’t create a passkey here.');
   }
   let r;
   try { r = await authed('POST', '/api/passkey/register', { challengeId: o.challengeId, credential: credJSON(cred), name: String(name).slice(0, 60), ...proof }); } catch (e) {

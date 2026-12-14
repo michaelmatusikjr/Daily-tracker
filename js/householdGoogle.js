@@ -48,7 +48,7 @@ export function takeGoogleReturn() {
   const back = p?.aid ? '#settings/household/' + p.aid : '#settings/household';
   try { history.replaceState(null, '', location.pathname + location.search + back); } catch { location.hash = back; }
   if (!p || q.get('state') !== p.state || Date.now() - p.at > MAX_MS) return { error: 'Google sign-in didn’t finish. Try again.' };
-  if (!q.get('id_token')) return { error: q.get('error') === 'access_denied' ? 'Google sign-in was cancelled.' : 'Google sign-in didn’t work – try again.' };
+  if (!q.get('id_token')) return { error: q.get('error') === 'access_denied' ? 'Google sign-in was canceled.' : 'Google sign-in didn’t work – try again.' };
   return { ...p, idToken: q.get('id_token') };
 }
 

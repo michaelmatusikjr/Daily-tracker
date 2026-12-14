@@ -72,8 +72,8 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     const { p } = O;
     await startDelete(p, 'w1', TODAY);
     const dt = await dialogText(p);
-    assert(/Just this one/.test(dt) && /This and every one after/.test(dt) && /The whole series/.test(dt) && /past check-offs stay/i.test(dt), 'A1 the dialog offers three choices and says past check-offs stay: ' + dt);
-    await pick(p, 'This and every one after');
+    assert(/Just \w{3}, \w{3} \d+/.test(dt) && /\w{3}, \w{3} \d+ and every one after/.test(dt) && /The whole series/.test(dt) && /past check-offs stay/i.test(dt), 'A1 the dialog offers three choices and says past check-offs stay: ' + dt);
+    await pick(p, 'and every one after');
     let w1 = await own(p, 'w1');
     assert(w1.endsOn === day(-1) && w1.doneDates[day(-1)] === true && !w1.doneDates[day(2)] && w1.exceptions.join() === day(-3), 'A2 this and every one after: ends yesterday, keeps past check-offs, drops later ones');
     assert(await H(p, `const L = await import('./js/logic.js'); const s = T.getState(); return [L.tasksOn(s, '${TODAY}').some((t) => t.id === 'w1'), L.tasksOn(s, '${day(-1)}').some((t) => t.id === 'w1')];`).then((r) => r.join()) === 'false,true', 'A3 gone from today on, still on past days');
@@ -83,17 +83,17 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     assert(!w1.endsOn && w1.doneDates[day(2)] === true && w1.exceptions.length === 2, 'A5 Undo puts the series back as it was');
 
     await startDelete(p, 'w2', TODAY);
-    await pick(p, 'This and every one after');
+    await pick(p, 'and every one after');
     const w2 = await own(p, 'w2');
     assert(w2.endsOn === TODAY && w2.doneDates[TODAY] === true, 'A6 already done today: today’s check-off stays, it stops after today');
 
     await startDelete(p, 'w1', day(-2));
-    assert(/Every one from today on/.test(await dialogText(p)), 'A7 from a past day, the middle choice starts today');
-    await pick(p, 'Every one from today on');
+    assert(/Today, \w{3}, \w{3} \d+, and every one after/.test(await dialogText(p)), 'A7 from a past day, the middle choice starts today (and names it)');
+    await pick(p, 'and every one after');
     assert((await own(p, 'w1')).endsOn === day(-1), 'A8 a past day never ends the series before today');
 
     await startDelete(p, 'w3', TODAY);
-    await pick(p, 'Just this one');
+    await pick(p, 'Just ');
     assert((await own(p, 'w3')).exceptions.includes(TODAY) && !(await own(p, 'w3')).endsOn, 'A9 just this one skips only that day');
     await startDelete(p, 'w3', TODAY);
     await pick(p, 'The whole series');
@@ -126,7 +126,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/views/familyRows.js')]).then(([F, R]) => { const x = F.dayEntries(t); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Trash out'); R.familyMenu(e).items.find((i) => /Delete/.test(i.label)).run(); }); }, [day(1)]);
     await O.p.waitForTimeout(400);
     assert(/stay in the household’s history/.test(await dialogText(O.p)), 'B2 the household dialog says past check-offs stay in its history');
-    await pick(O.p, 'Just this one');
+    await pick(O.p, 'Just ');
     await syncAll(O.p, M.p);
     assert(await H(M.p, entry(M, 'Trash out', day(1))) === null && await H(M.p, entry(M, 'Trash out', day(2))) !== null, 'B3 just this one: gone that day for everyone, back the day after');
     assert(await turns(O) === before, 'B4 turns before that day are unchanged');
@@ -137,7 +137,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     const histBefore = await H(O.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Dishes').length;`);
     await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/repeatDelete.js')]).then(([F, D]) => { const x = F.dayEntries(t); D.deleteFamily([...x.mine, ...x.group].find((y) => y.item.title === 'Dishes')); }); }, [TODAY]);
     await O.p.waitForTimeout(400);
-    await pick(O.p, 'This and every one after');
+    await pick(O.p, 'and every one after');
     await syncAll(O.p, M.p, O.p);
     const dishes = await H(M.p, `const m = F.model(); return [...m.items.values()].find((i) => i.fields.title === 'Dishes')?.fields.endsOn || null;`);
     assert(dishes === TODAY, 'B5 everyone did it today, so it stops after today (' + dishes + ')');
@@ -153,7 +153,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     assert(await trashY() === 1, 'B8b yesterday’s check-off is in the history');
     await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/repeatDelete.js')]).then(([F, D]) => { const x = F.dayEntries(t); D.deleteFamily([...x.mine, ...x.group].find((y) => y.item.title === 'Trash out')); }); }, [day(-1)]);
     await O.p.waitForTimeout(400);
-    await pick(O.p, 'Just this one');
+    await pick(O.p, 'Just ');
     await syncAll(O.p, M.p, O.p);
     assert(await trashY() === 0, 'B8c just this one on a done day takes its check-off out of the history');
     // Deleted days in the details card: each comes back with Restore, its check-off with it (owners only)

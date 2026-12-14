@@ -712,6 +712,9 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
 .wn-toast .icon-btn { color: var(--toast-fg); }
 @media (prefers-reduced-motion: reduce) { .wn-toast { transition: opacity .2s; transform: translate(-50%, 0); } }
 @media (min-width: 900px) { .toasts { left: calc(50% + var(--nav-w) / 2); } }
+/* Review 8: a toast with Undo sits just above the tab bar and the + button, clear of the header it used to cover. */
+.toasts:has(.toast-action) { top: auto; bottom: calc(var(--nav-h) + var(--safe-b) + var(--s4) + 68px); }
+.toasts:has(.toast-action) .toast:not(.show), .toasts:has(.toast-action) .toast.leaving { transform: translateY(120%); }
 
 /* ---------- Empty states ---------- */
 .empty { text-align: center; padding: var(--s6) var(--s4) var(--s5); }
@@ -2032,7 +2035,7 @@ body.aw-open { overflow: hidden; }
 .type-picks, .impl-picks { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .cat-pick, .type-pick { min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px; font-weight: 650; }
 .cat-pick svg, .type-pick svg { color: var(--accent); }
-:is(.cat-pick, .type-pick, .cat-chips .chip)[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+:is(.cat-pick, .type-pick, .cat-chips .chip, .assign-presets .chip)[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 :is(.cat-pick, .type-pick)[aria-pressed="true"] svg { color: var(--on-accent); }
 .ex-impl { font-weight: 560; color: var(--text-2); }
 .aw-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); padding: var(--s3) 0 calc(var(--safe-b) + var(--s3)); }
@@ -2153,6 +2156,9 @@ body.aw-open { overflow: hidden; }
 .meta.family-tag { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--bar-family-bg); color: var(--bar-family-fg); }
 .meta.done-avatars, .meta.family-who { display: inline-flex; align-items: center; gap: 2px; }
 .assign-list { display: flex; flex-direction: column; gap: var(--s2); }
+.assign-presets { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
+.assign-more-btn { margin: var(--s2) 0 0; }
+.assign-summary { margin-top: var(--s3); color: var(--text); }
 .assign-row { gap: var(--s3); cursor: pointer; min-height: 62px; user-select: none; -webkit-user-select: none; }
 .assign-row.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--card-border)); }
 .assign-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 630; }

@@ -126,8 +126,8 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
           onclick: (e) => {
             const m = taskMenu(id, k);
             if (!m) return;
-            // The menu's Delete shows its own Undo toast; don't add a second one.
-            const items = m.items.map((it) => (it && it.danger ? { ...it, run: () => { deletingHere = true; it.run(); } } : it));
+            // Edit and Mark done are already buttons here (review 22); Delete shows its own Undo toast, so don't add a second.
+            const items = m.items.filter((it) => it && !['Edit', 'Mark done', 'Mark not done'].includes(it.label)).map((it) => (it.danger ? { ...it, run: () => { deletingHere = true; it.run(); } } : it));
             showMenu(m.title, items, { mode: 'touch', anchor: e.currentTarget, keepOthers: true });
           },
         }, icon('list', { size: 16 }), 'More')),

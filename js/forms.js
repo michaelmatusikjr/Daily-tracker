@@ -137,7 +137,7 @@ function swatches(colors, value, onChange, label, { custom = false, onPreview = 
   // Stored as a plain #rrggbb.
   const isCustom = custom && !colors.includes(value);
   const cus = custom ? colorSwatch({
-    value, checked: isCustom, label: 'Custom colour',
+    value, checked: isCustom, label: 'Custom color',
     onPreview, onRestore,
     onCommit: (c) => { all().forEach((x) => x.setAttribute('aria-checked', String(x === cus))); cus.dataset.checked = 'true'; onChange(c); },
   }) : null;
@@ -284,12 +284,10 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' });
-  const famNote = h('p.field-hint', 'A reminder goes to the people it’s assigned to (on their turn, for Take turns).');
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
   const ask = !assign && isNew ? askField() : null; // a member asks someone else (docs/sync/households-asks.md)
   function syncAssign() {
     const shared = !!assign && !assign.value().personal;
-    famNote.hidden = !shared;
     if (follow) follow.el.hidden = !shared;
   }
   const err = h('p.form-error', { role: 'alert' });
@@ -308,7 +306,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     assign?.el || null,
     ask?.el || null,
     follow?.el || null,
-    assign ? famNote : null,
     err);
   time.id = 'task-time';
   syncTime(); syncRecur(); syncAssign();

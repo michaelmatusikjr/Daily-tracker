@@ -188,7 +188,7 @@ const hasText = (p, re, sel = 'main') => waitFor(async () => re.test(await text(
     await O.p.click('#hh-link-google');
     await waitFor(async () => O.p.locator('#hh-google-go').count());
     await O.p.click('#hh-google-go');
-    assert(await waitFor(async () => /was cancelled/.test(toasts(O.p)), 15000), 'F1 toast: Google sign-in was cancelled');
+    assert(await waitFor(async () => /was canceled/.test(toasts(O.p)), 15000), 'F1 toast: Google sign-in was canceled');
     assert((await db.prepare('SELECT google_sub FROM accounts WHERE id = ?1').bind(mid).first()).google_sub === before, 'F2 the member’s Google is unchanged');
 
     assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));

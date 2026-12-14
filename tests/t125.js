@@ -86,6 +86,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await go('#settings/all'); await go('#settings/reminders');
   const grp = p.locator('#set-day-lists');
   assert(await grp.count() && /Anytime task lists/.test(await grp.textContent()) && /Morning list/.test(await grp.textContent()) && /Afternoon list/.test(await grp.textContent()), 'D3 the group shows both lists');
+  assert(/Notices are off on this phone/.test(await p.textContent('#day-lists-off').catch(() => '')), 'D3b notices are off on this phone: a warning above the lists (review 16)');
   assert(await p.inputValue('#set-day-am') === '06:00' && await p.inputValue('#set-day-pm') === '16:00', 'D4 the times show');
   await grp.locator('button.switch[aria-label="Morning list"]').click();
   assert(await waitFor(async () => (await rowOf(aid))?.am === null), 'D5 morning off reaches the server');

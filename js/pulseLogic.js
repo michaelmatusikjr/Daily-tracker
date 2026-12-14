@@ -59,22 +59,22 @@ const newest = (a, b) => (b.day || b.k).localeCompare(a.day || a.k) || (b.at || 
 
 /** `lists`: the tasks behind each number, newest first. */
 function taskCounts(st, from, to, today, lists = false) {
-  let done = 0, due = 0, missed = 0;
-  const onDay = [], miss = [];
+  let done = 0, due = 0, missed = 0, open = 0;
+  const onDay = [], miss = [], left = [];
   for (let k = from; k <= to && k <= today; k = addDays(k, 1)) {
     for (const t of tasksOn(st, k)) {
       const d = isTaskDone(t, k);
       if (d) done++;
-      else if (k === today) continue; // today isn't over
+      else if (k === today) { open++; if (lists) left.push({ id: t.id, title: t.title, k, at: 0 }); continue; } // today isn't over: counted apart
       else missed++;
       due++;
       if (lists) (d ? onDay : miss).push({ id: t.id, title: t.title, k, at: (isRecurring(t) ? t.doneAt?.[k] : t.completedAt) || 0 });
     }
   }
-  const out = { done, due, missed, rate: due ? done / due : null };
+  const out = { done, due, missed, open, rate: due ? done / due : null };
   if (lists) {
     const all = completions(st).filter((x) => x.day >= from && x.day <= to);
-    out.lists = { all: all.sort(newest), day: onDay.sort(newest), missed: miss.sort(newest) };
+    out.lists = { all: all.sort(newest), day: onDay.sort(newest), missed: miss.sort(newest), open: left };
   }
   return out;
 }
@@ -112,7 +112,7 @@ export function pulse(st, r, today = todayKey()) {
   const tasks = taskCounts(st, r.from, r.to, today, true);
   const p = r.prev;
   return {
-    habits: { rate: rate(now), prev: p ? rate(before) : undefined, rows, series: habitSeries(st, r.from, r.to, today) },
+    habits: { rate: rate(now), done: now.done, total: now.total, prev: p ? rate(before) : undefined, rows, series: habitSeries(st, r.from, r.to, today) },
     noGoal,
     tasks: { ...tasks, prev: p ? taskCounts(st, p.from, p.to, today).done : undefined },
     workouts: { days: workoutDays(st, r.from, r.to), prev: p ? workoutDays(st, p.from, p.to) : undefined },

@@ -40,7 +40,7 @@ import { hasAccount, isSynced, forgetKept, syncState, syncTrouble, accountsAvail
 function customAccent(set) {
   const on = set.accent === 'custom';
   return colorSwatch({
-    value: set.accentCustom, checked: on, label: 'Custom accent colour',
+    value: set.accentCustom, checked: on, label: 'Custom accent color',
     onPreview: (c) => setCustomAccentVars(c),
     onCommit: (c) => update((s) => { s.settings.accent = 'custom'; s.settings.accentCustom = c; }),
     onRestore: () => { const cur = getState().settings; setCustomAccentVars(cur.accent === 'custom' ? cur.accentCustom : null); },
@@ -86,7 +86,7 @@ function toggle(checked, label, onChange) {
 // ---------- Settings home and its category pages (#51) ----------
 // The home lists categories; each opens #settings/<id>. "#settings/all" is every category on one page (old tests; not linked).
 const CATS = [
-  { id: 'general', title: 'General', sub: 'Theme, units, install', ic: 'sun' },
+  { id: 'general', title: 'General', sub: 'Theme, week start, install', ic: 'sun' },
   { id: 'today', title: 'Today & tasks', sub: 'Defaults, swipes, categories', ic: 'check' },
   { id: 'habits', title: 'Habits', sub: 'Add, order, archive', ic: 'habits' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
@@ -98,7 +98,7 @@ const CAT_ACCOUNT = { id: 'account', title: 'Account & sync', sub: 'Name, sign i
 const CATS_2 = [
   { id: 'data', title: 'Your data', sub: 'Backup, storage', ic: 'download' },
 ];
-const CAT_ADV = { id: 'advanced', title: 'Advanced', sub: 'Server, keys', ic: 'key' };
+const CAT_ADV = { id: 'advanced', title: 'Advanced', sub: 'Server, erase this device', ic: 'key' };
 const ALL_CATS = [...CATS, CAT_ACCOUNT, ...CATS_2, CAT_ADV];
 
 export function renderSettings(arg = null) {
@@ -197,7 +197,7 @@ function secGeneral() {
         { value: 'system', label: 'Auto', icon: 'monitor' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' },
       ], set.theme, (v) => setSetting('theme', v), { label: 'Theme', small: true })),
       row('Accent color', null, accents, '.col'),
-      set.accent === 'custom' ? h('p.set-desc.pad', 'Your colour is lightened or darkened automatically in light and dark mode so text on it stays readable.') : null),
+      set.accent === 'custom' ? h('p.set-desc.pad', 'Your color is lightened or darkened automatically in light and dark mode so text on it stays readable.') : null),
     group('Preferences',
       row('Week starts on', null, segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], set.weekStart, (v) => setSetting('weekStart', v), { label: 'Week starts on', small: true })),
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
@@ -430,7 +430,7 @@ function secReminders() {
     }, icon('bell', { size: 16 }), 'Send test')) : null,
     ...pushRows(),
     reminderHowItWorks()));
-  return [top, h('section.set-group', { id: 'set-my-reminders' }, h('h2.set-title', 'My Reminders'), h('div.card.set-card', myRemindersRows())), dayListsGroup({ row, toggle }), memberNotifGroup(), householdItemsGroup()];
+  return [top, h('section.set-group', { id: 'set-my-reminders' }, h('h2.set-title', 'My Reminders'), h('div.card.set-card', myRemindersRows())), dayListsGroup({ row, toggle, notifOn }), memberNotifGroup(), householdItemsGroup()];
 }
 
 /** "Get set up" (moved here from Account): closed-app reminders aren't on for this signed-in device yet. */

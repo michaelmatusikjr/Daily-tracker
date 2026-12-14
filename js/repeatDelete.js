@@ -1,6 +1,6 @@
 // Deleting a repeating task: only this one, this and every later one, or the whole series (own and household tasks); restoring household days.
 import { choose, toast } from './ui.js';
-import { todayKey, fmtDateShort } from './dates.js';
+import { todayKey, fmtDateShort, fmt } from './dates.js';
 import { isRecurring, stopFrom, endFields, removedDays } from './logic.js';
 import { SCHEMA_VERSION } from './store.js';
 import { ctx } from './ctx.js';
@@ -8,10 +8,11 @@ import { refused } from './freshGate.js';
 import * as HH from './household.js';
 import * as F from './family.js';
 
+const day = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' }); // "Mon, Dec 14"
 export function askRepeat(name, k, note, today = todayKey()) {
   return choose('Delete repeating task', `“${name}” repeats. Which ones would you like to delete? ${note}`, [
-    { value: 'one', label: 'Just this one', style: 'secondary' },
-    { value: 'after', label: k < today ? 'Every one from today on' : 'This and every one after', style: 'secondary' },
+    { value: 'one', label: `Just ${day(k)}`, style: 'secondary' },
+    { value: 'after', label: `${k < today ? `Today, ${day(today)},` : day(k)} and every one after`, style: 'secondary' },
     { value: 'all', label: 'The whole series', style: 'danger' },
     { value: null, label: 'Cancel', style: 'ghost' },
   ]);

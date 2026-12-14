@@ -22,3 +22,4 @@
 .away-row .task-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 10rem; padding: 8px 0; }
 .away-row .away-pick { flex: 1 1 10rem; width: auto; }
 .hh-away { display: block; color: var(--accent); }
+.acct-backup { display: grid; gap: var(--s2); margin: var(--s2) 0 var(--s3); }

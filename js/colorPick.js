@@ -4,12 +4,12 @@ import { h, openSheet } from './ui.js';
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** onRestore() runs whenever the sheet closes any other way. */
-export function openColorSheet({ title = 'Custom colour', value = '#7c3aed', onPreview, onCommit, onRestore }) {
+export function openColorSheet({ title = 'Custom color', value = '#7c3aed', onPreview, onCommit, onRestore }) {
   const start = HEX.test(value) ? value.toLowerCase() : '#7c3aed';
   let cur = start, committed = false;
   const input = h('input.swatch-color.color-big', { type: 'color', value: start, 'aria-label': title });
   // The hex code is typeable too (#128): a clear way to set an exact colour without the native picker.
-  const code = h('input.input.color-hex.mono', { type: 'text', value: start, maxlength: '7', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Colour code (#rrggbb)' });
+  const code = h('input.input.color-hex.mono', { type: 'text', value: start, maxlength: '7', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Color code (#rrggbb)' });
   const chip = h('span.color-chip', { style: { background: start }, 'aria-hidden': 'true' });
   const show = (c) => { cur = c; input.value = c; code.value = c; chip.style.background = c; onPreview?.(c); };
   input.addEventListener('input', () => show(input.value.toLowerCase()));
@@ -20,7 +20,7 @@ export function openColorSheet({ title = 'Custom colour', value = '#7c3aed', onP
   const sheet = openSheet({
     title, cls: 'dialog',
     content: [
-      h('p.dialog-msg', 'Try colours: they show right away but are only saved when you tap Done. Cancel keeps your old colour.'),
+      h('p.dialog-msg', 'Try colors: they show right away but are only saved when you tap Done. Cancel keeps your old color.'),
       h('div.color-row', chip, input, code),
     ],
     footer: [cancel, done],
@@ -29,7 +29,7 @@ export function openColorSheet({ title = 'Custom colour', value = '#7c3aed', onP
   return sheet;
 }
 
-export function colorSwatch({ value, checked, label = 'Custom colour', onPreview, onCommit, onRestore }) {
+export function colorSwatch({ value, checked, label = 'Custom color', onPreview, onCommit, onRestore }) {
   const btn = h('button.swatch.swatch-custom', {
     type: 'button', title: label, 'aria-label': label, 'data-checked': String(!!checked), style: { '--c': HEX.test(value) ? value : '#7c3aed' },
     role: 'radio', 'aria-checked': String(!!checked),

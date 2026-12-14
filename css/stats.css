@@ -73,3 +73,4 @@
 .period-btn { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .menu-item[aria-checked="true"] { color: var(--accent); }
 .menu-item[aria-checked] svg { margin-left: auto; color: var(--accent); }
+.kpi .stat-sub { white-space: normal; line-height: 1.25; }

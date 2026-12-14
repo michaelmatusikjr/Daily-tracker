@@ -121,7 +121,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await undo(p);
     assert(!(await stored(p)).tasks.find((t) => t.id === 't2').exceptions.includes(TODAY), 'T10 Undo removes it');
     await hold(p, cdp, '.task:has-text("Water plants") .task-main'); await pick(p, 'Delete…');
-    assert((await p.textContent('.sheet.dialog')).includes('Just this one') && (await p.textContent('.sheet.dialog')).includes('This and every one after') && (await p.textContent('.sheet.dialog')).includes('The whole series'), 'T11 recurring delete asks this one / this and after / whole series');
+    assert(/Just \w{3}, \w{3} \d+/.test(await p.textContent('.sheet.dialog')) && (await p.textContent('.sheet.dialog')).includes('and every one after') && (await p.textContent('.sheet.dialog')).includes('The whole series'), 'T11 recurring delete asks this one / this and after / whole series');
     await esc(p);
     // drag handle: long-press doesn't open the menu
     await hold(p, cdp, '.task:has-text("Buy milk") .drag-handle');

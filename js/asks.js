@@ -86,7 +86,7 @@ export async function answer(id, a) {
   }
   else if (a === 'approve') { notice(x.author, 'approved your request', title); notice(x.to, 'gave you a task', title); toast(`Approved. It goes on ${nameOf(x.to)}’s list.`); }
   else if (a === 'decline') { notice(x.author, 'declined your request', title); toast('Declined'); }
-  else toast('Request cancelled');
+  else toast('Request canceled');
   return true;
 }
 

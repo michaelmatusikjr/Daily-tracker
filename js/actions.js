@@ -269,7 +269,7 @@ export async function deleteTask(id, k) {
     const { askRepeat } = await import('./repeatDelete.js');
     const choice = await askRepeat(t.title, k, 'Your past check-offs stay unless you delete the whole series.');
     if (!choice || !getState().tasks.some((x) => x.id === id)) return false;
-    if (choice === 'one') { skipTaskDay(id, k, 'Removed from this day'); return true; }
+    if (choice === 'one') { skipTaskDay(id, k, `Removed from ${fmtDateShort(k)}`); return true; }
     if (choice === 'after') {
       const start = stopFrom(k, isTaskDone(t, todayKey()));
       if (start > t.date) return endTask(id, start);

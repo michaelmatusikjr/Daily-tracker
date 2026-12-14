@@ -35,7 +35,7 @@ export const RELEASES = [
     fixes: ['Deleting just one day of a repeating household task left that day’s check-off in Stats › Pitched in and in the household history. It now goes with the day. A household task deleted for good no longer shows in Pitched in either; the history page still lists it as a deleted item.'] },
   { version: '3.5.0', date: '2026-12-14',
     items: [
-      { kind: 'feature', title: 'Morning and afternoon task lists', text: 'Each morning you get a notice with your anytime tasks for the day, including household tasks that are yours that day. In the afternoon, another notice lists the ones still not done. They come at 6 AM and 4 PM unless you change them in Settings › Anytime task lists, where each one can also be turned off.' },
+      { kind: 'feature', title: 'Morning and afternoon task lists', text: 'Each morning you get a notice with your anytime tasks for the day, including household tasks that are yours that day. In the afternoon, another notice lists the ones still not done. They come at 6 AM and 4 PM unless you change them in Settings › Reminders, under Anytime task lists, where each one can also be turned off.' },
     ],
     fixes: [] },
   { version: '3.4.1', date: '2026-12-14',
@@ -60,7 +60,7 @@ export const RELEASES = [
   { version: '3.2.1', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Completed tasks page removed', text: 'The Completed tasks entry and its page are gone from the account menu. Clearing old completed tasks still lives in Settings › Storage.' },
-      { kind: 'look', title: 'A clearer + button', text: 'The big + button at the bottom has a thin outline in your theme colour, so it stands out over your lists.' },
+      { kind: 'look', title: 'A clearer + button', text: 'The big + button at the bottom has a thin outline in your theme color, so it stands out over your lists.' },
     ],
     fixes: ['The Nudge sheet and household rows on Today had big gaps beside each person’s picture. They are tight again.'] },
   { version: '3.2.0', date: '2026-12-14',

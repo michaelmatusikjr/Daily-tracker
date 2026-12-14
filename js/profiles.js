@@ -5,7 +5,7 @@ import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { imageSources, hasTransparency, blobFromSrc } from './habitIcon.js';
 import { getActiveProfile, updateProfile, PROFILE_COLORS } from './store.js';
 import { ctx } from './ctx.js';
-import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending } from './sync.js';
+import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending, accountsAvailable } from './sync.js';
 import { profileMenuSection, ownRowAction, openPerson } from './householdUi.js';
 import * as HH from './household.js';
 import { openNotifications } from './notifyLog.js';
@@ -88,8 +88,14 @@ export function openProfileMenu() {
       signedIn && s.username && s.displayName && s.displayName !== s.username ? h('span.device-only-label', `@${s.username}`) : null,
       signedIn ? (st ? h('span.device-only-label', st.text) : null) : h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only'))),
     own && own.current ? icon('check', { size: 20, cls: 'profile-check' }) : null);
+  // Review 19: the avatar's phone badge opens this sheet, so the sheet says what it means and how to fix it.
+  const backup = signedIn ? null : h('div.acct-backup', { id: 'acct-backup' },
+    h('p.muted.small', 'Your habits, tasks and workouts are saved only on this phone. If you lose the phone or clear Safari’s data, they’re gone.'),
+    h('button.btn.primary.block', { type: 'button', id: 'acct-backup-btn', onclick: () => { sheet.close(); ctx.go(accountsAvailable() ? 'settings/account' : 'settings/data'); } },
+      icon('upload', { size: 18 }), accountsAvailable() ? 'Back up or sign in' : 'Back up'));
   const content = [
     head,
+    backup,
     ...profileMenuSection(() => sheet.close()),
     // Another person's day is open (owners): their notifications and their own Settings (view-only).
     h('div.menu-items',
@@ -113,7 +119,7 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
   name.addEventListener('input', renderPreview);
 
   const emojiRow = h('div.emoji-grid.avatar-emojis', { role: 'radiogroup', 'aria-label': 'Avatar emoji' });
-  const colorRow = h('div.swatches', { role: 'radiogroup', 'aria-label': 'Avatar colour' });
+  const colorRow = h('div.swatches', { role: 'radiogroup', 'aria-label': 'Avatar color' });
   const renderChoices = () => {
     emojiRow.replaceChildren(...AVATAR_EMOJIS.map((e) => h('button.emoji-btn', {
       type: 'button', role: 'radio', 'aria-checked': String(avatar.type === 'emoji' && (avatar.emoji || '') === e), 'aria-label': e || 'Initials',

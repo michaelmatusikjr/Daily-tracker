@@ -81,7 +81,14 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
   const helpPick = h('div.assign-help-list', { role: 'group', 'aria-label': 'Who else can check it off' });
   const listed = () => people.filter((p) => !chosen.has(p.aid) && !isOwnerAid(p.aid));
   const allPicked = () => listed().every((p) => picked.has(p.aid));
-  const hint = h('p.field-hint.assign-hint');
+  const hint = h('p.field-hint.assign-hint.assign-summary');
+  // Review 17: four presets cover most items; the full controls sit under More options (kept open on this device once opened).
+  const MORE_KEY = 'dailyTracker:assignMore';
+  const others = people.filter((p) => !p.me);
+  let lastOther = initial?.who?.length === 1 && initial.who[0] !== me ? initial.who[0] : others[0]?.aid;
+  const presetBox = h('div.assign-presets', { role: 'group', 'aria-label': 'Who does it' });
+  const moreBtn = h('button.link-btn.assign-more-btn', { type: 'button', 'aria-expanded': 'false', onclick: () => { moreOn = !moreOn; try { localStorage.setItem(MORE_KEY, moreOn ? '1' : '0'); } catch { /* private mode */ } draw(); } });
+  const moreBox = h('div.assign-more');
   const live = h('p.sr-only', { 'aria-live': 'polite' });
   const rotOk = () => chosen.size >= 2 && mode === 'anyone' && !!rotation();
   const rotating = () => turnsOn && rotOk();
@@ -93,6 +100,44 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
   const nameOf = (p) => (p.me ? `${p.name} (you)` : p.name);
   const sw = (id, label, on, flip) => h('button.switch', { type: 'button', role: 'switch', id, 'aria-checked': String(on), 'aria-label': label, onclick: flip }, h('span.knob'));
   const changed = () => { draw(); onChange(value()); };
+  const helping = () => helpersOn && helpOk();
+  function presetOf() {
+    const all = chosen.size === people.length && chosen.size >= 2;
+    if (chosen.size === 1 && !helping()) return chosen.has(me) ? 'me' : 'other';
+    if (all && rotating()) return 'turns';
+    if (all && mode === 'everyone') return 'everyone';
+    return null;
+  }
+  function setPreset(v) {
+    const one = chosen.size === 1 && !chosen.has(me) ? [...chosen][0] : lastOther;
+    chosen.clear(); turnsOn = false; helpersOn = false;
+    if (v === 'me') chosen.add(me);
+    else if (v === 'other') chosen.add(one);
+    else { people.forEach((p) => chosen.add(p.aid)); mode = v === 'turns' ? 'anyone' : 'everyone'; turnsOn = v === 'turns'; }
+    rows.forEach((fn) => fn()); changed();
+  }
+  function drawPresets() {
+    const cur = presetOf();
+    const opts = [['me', 'Just me'], ...(others.length ? [['other', 'Someone else'], ...(rotation() ? [['turns', 'Take turns']] : []), ['everyone', 'Everyone separately']] : [])];
+    presetBox.replaceChildren(...opts.map(([v, label]) => h('button.chip', { type: 'button', 'aria-pressed': String(cur === v), dataset: { preset: v }, onclick: () => setPreset(v) }, label)));
+  }
+  const joinAnd = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  function summary() {
+    const nm = (p) => (p.me ? 'you' : p.name);
+    const ps = (rotating() ? turns() : people.map((p) => p.aid).filter((a) => chosen.has(a))).map((a) => people.find((p) => p.aid === a));
+    const names = joinAnd(ps.map(nm));
+    const task = kind !== 'habit';
+    const all = helping() ? ' Everyone in the household can see it.' : '';
+    if (ps.length === 1) {
+      const p = ps[0];
+      if (!helping()) return p.me ? 'Just you: an ordinary item in your own list.' : `Only ${p.name} (and the owners) will see it.${task ? ` ${p.name} gets the reminder.` : ''}`;
+      return `${cap(nm(p))} ${p.me ? 'do' : 'does'} it.${all}`;
+    }
+    if (rotating()) return `${cap(names)} take turns, starting with ${nm(ps[0])}. Only the person whose turn it is gets the reminder.`;
+    if (mode === 'everyone') return `${cap(names)} each get their own copy to check off.`;
+    return `Any one of ${names} can check it off.${task ? ' They all get the reminder.' : ''}${all}`;
+  }
 
   // ---- Take turns: numbers 1..n fixed, the person cards with a ≡ handle.
   function drawOrder() {
@@ -150,11 +195,20 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
       helpersOn ? h('p.field-hint', note) : null, helpPick);
   }
   function draw() {
+    drawPresets();
     drawMode();
     drawOrder();
     drawHelpers();
-    const helping = helpersOn && helpOk();
-    hint.textContent = chosen.size === 1 && !helping ? (chosen.has(me) ? 'Just you: an ordinary item in your own list.' : 'Only that person (and the owners) will see it.') : '';
+    const cur = presetOf();
+    if (cur === null) moreOn = true; // a custom setup keeps the options open
+    const single = cur === 'other' && !moreOn; // Someone else: pick one person
+    list.hidden = !moreOn && cur !== 'other';
+    list.querySelectorAll('.assign-row').forEach((r) => { r.hidden = single && r.dataset.aid === me; });
+    moreBox.hidden = !moreOn;
+    moreBtn.textContent = moreOn ? 'Fewer options' : 'More options';
+    moreBtn.setAttribute('aria-expanded', String(moreOn));
+    moreBtn.hidden = cur === null;
+    hint.textContent = summary();
     hint.hidden = !hint.textContent;
   }
   for (const p of people) {
@@ -163,7 +217,8 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
       personAvatar(p, 36), h('span.assign-name', nameOf(p)), circle);
     const paint = () => { const on = chosen.has(p.aid); row.setAttribute('aria-checked', String(on)); circle.classList.toggle('done', on); row.classList.toggle('on', on); };
     const flip = () => {
-      if (!chosen.has(p.aid)) chosen.add(p.aid);
+      if (!moreOn && presetOf() === 'other') { chosen.clear(); chosen.add(p.aid); lastOther = p.aid; }
+      else if (!chosen.has(p.aid)) chosen.add(p.aid);
       else if (chosen.size > 1) chosen.delete(p.aid);
       else return; // someone always has it
       rows.forEach((fn) => fn()); changed();
@@ -185,8 +240,11 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
     }
     return { who, mode: who.length < 2 ? (hh ? 'anyone' : 'everyone') : rot ? 'rotate' : mode, also, hh, personal: who.length === 1 && who[0] === me && !hh };
   }
+  let moreOn = false;
+  try { moreOn = localStorage.getItem(MORE_KEY) === '1'; } catch { /* private mode */ }
+  moreBox.append(modeBox, turnsBox, helpBox);
   draw();
-  const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), list, modeBox, turnsBox, orderBox, helpBox, hint, live);
+  const el = h('div.field.assign-field', { role: 'group', 'aria-label': 'Assign to' }, h('span.field-label', 'Assign to'), presetBox, list, moreBtn, moreBox, orderBox, hint, live);
   return { el, value, refresh: draw };
 }
 

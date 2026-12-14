@@ -154,10 +154,10 @@ export function toast(message, { action, onAction, duration, force = false } = {
         onAction?.();
       },
     }, action) : null);
-  // Swipe up to dismiss.
+  // Swipe away to dismiss (up at the top, down for Undo toasts at the bottom).
   let sy = null;
   el.addEventListener('pointerdown', (e) => { sy = e.clientY; });
-  el.addEventListener('pointermove', (e) => { if (sy !== null && sy - e.clientY > 30) { sy = null; dismiss(); } });
+  el.addEventListener('pointermove', (e) => { if (sy !== null && Math.abs(sy - e.clientY) > 30) { sy = null; dismiss(); } });
   const endSwipe = () => { sy = null; };
   el.addEventListener('pointerup', endSwipe);
   el.addEventListener('pointercancel', endSwipe);

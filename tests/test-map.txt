@@ -19,7 +19,7 @@ js/ui.js js/takeover.js js/picker.js js/motion.js: t1 t3 t10 t12 t14 t18 t25 t31
 # Forms, menus, sheets
 js/forms.js js/habitIcon.js js/colorPick.js js/cropper.js js/counterPad.js: t3 t18 t26 t27 t33 t53 t54 t59 t61 t65 t69 t116 t118
 js/itemMenu.js js/rowSwipe.js: t16 t51 t53 t118
-js/taskView.js js/habitSheet.js js/clearCompleted.js js/dropPhotos.js: t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59
+js/taskView.js js/habitSheet.js js/clearCompleted.js js/dropPhotos.js: t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59 t128
 js/keyboard.js js/noZoom.js: t27 t54
 js/pinBars.js: unit t121
 # Bible plans
@@ -29,13 +29,13 @@ js/workouts.js: unit
 js/workouts.js js/workoutForm.js js/views/workouts.js js/activeWorkout.js js/barbell.js js/barbellArt.js js/implementArt.js js/prCelebration.js js/takeover.js: t10 t12 t14 t16 t21 t31 t34 t35 t67 t69 t77 t66 t81 t84 t87 barbell t108 t127
 # Sleep, stats
 js/sleep.js js/monthGrid.js js/views/sleepStats.js: t31 t32 t54 t66 t51 t10 t16 t20 t21 t67
-js/views/stats.js js/statsLogic.js js/views/habitStats.js js/pulseLogic.js css/stats.css: t10 t14 t18 t20 t21 t31 t34 t51 t62 t66 t69 t77 t81 t87 t115 t118
+js/views/stats.js js/statsLogic.js js/views/habitStats.js js/pulseLogic.js css/stats.css: t10 t14 t18 t20 t21 t31 t34 t51 t62 t66 t69 t77 t81 t87 t115 t118 t128
 # Views
 js/views/today.js js/header.js: t1 t3 t20 t28 t31 t34 t35 t37 t51 t54 t62 t65 t108 t16 t101 t111 t114 t117 t118
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115 t86 t127
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
 # Accounts, profiles, onboarding, invites
-js/account.js js/account/* js/acctUi.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t95 t98 t102 t115
+js/account.js js/account/* js/acctUi.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t95 t98 t102 t115 t128
 js/onboarding.js js/firstRun.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67 t10 t86
 js/eraseDevice.js: t86
 js/theme.js: t37 t61
@@ -69,6 +69,6 @@ js/myReminders.js: t116 t109
 js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js: t118 unit
 js/views/hhStats.js: t118 t10 t31 unit
 js/noticeLink.js server/src/notices.js: t119 t113
-js/repeatDelete.js: t124 t3 t16
+js/repeatDelete.js: t124 t3 t16 t128
 js/dayLists.js: t125
 js/addArc.js js/todayTips.js js/views/todayDone.js css/today.css: t126 t1 t3 t59 t62 t37
