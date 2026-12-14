@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.12.1', date: '2026-12-14',
+    items: [
+      { kind: 'change', title: 'Household items move to Done', text: 'When a household task or habit is checked off, it now drops into the Done section at the bottom of Today, just like your own. This includes other people’s household items you can see. Uncheck it there to put it back on the list.' },
+    ],
+    fixes: [] },
   { version: '3.12.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Last week in Stats', text: 'Pick Last week from the Stats menu to see the full week before this one. It starts on the same day as This week, which you set in Settings.' },
@@ -67,11 +72,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Missed and Done', text: 'Anything you missed now sits in its own Missed group at the top of Today with a red “Missed” label. Finished items gather in a Done group at the very bottom.' },
       { kind: 'look', title: 'Calmer rows', text: 'The Habit and Task labels on Today rows are gone, tasks get a checkbox icon so titles line up, and times fit on one line. In dark mode the check circles are brighter. The + button no longer covers the last row.' },
       { kind: 'change', title: 'Turn on reminders', text: 'When reminders are off on this phone, one notice at the top of Today has a button to turn them on, in place of a bell on every row.' },
-    ],
-    fixes: [] },
-  { version: '3.6.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'Bring back a deleted day', text: 'Open a repeating household task (Settings › Household › Tasks) to see the days deleted from it, each with Restore. A restored day comes back for everyone, with any check-off it had, also in Stats › Pitched in. If you deleted “This and every one after”, you can bring those days back too. Days skipped with I’m away show here as well. Only owners see this list.' },
     ],
     fixes: [] },
 ];

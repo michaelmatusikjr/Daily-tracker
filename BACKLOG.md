@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 223. Checked-off household items move to Done on Today – Done 3.12.1 (2026-12-14; tests t101 G11–G15) (user, 2026-12-14)
+- `e.done` household entries (yours and other people's) leave Schedule/Anytime for the Done group (`doneFamily` in `doneSection`, sorted by check-off time via `doersOf`). Everyone items move once your own part is done.
+
 ### 222. Last week and a custom date range in Stats – Done 3.12.0 (2026-12-14; tests t130, t66, t31, t118 J5, unit pulse, unit hhStats) (user, 2026-12-14)
 - Last week (`lastWeek` in `js/pulseLogic.js`) follows the weekStart setting, compared with the week before. Custom… opens `openRangePicker` (`js/views/widgets.js`): a scrolling month calendar, two taps in either order (`tapPick`) or a drag (`dragPick`) with auto-scroll near the edges; touch: sideways drag or a 220 ms press then drag selects, a quick up/down swipe scrolls. Done applies; Clear empties; Esc keeps the old range. Label `rangeLabel` shows on the button and card headers. Household stats use the same picker in place of the two date inputs.
 
