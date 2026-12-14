@@ -6,6 +6,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.12.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'Last week in Stats', text: 'Pick Last week from the Stats menu to see the full week before this one. It starts on the same day as This week, which you set in Settings.' },
+      { kind: 'feature', title: 'Pick any range', text: 'Choose Custom… in the Stats menu to open a calendar. Tap a first and a last day in either order, or press and drag across days, and the calendar scrolls when you drag near its top or bottom. Tap Done to see those days. The menu button and cards show the dates you picked. Household stats have the same choices.' },
+    ],
+    fixes: [] },
   { version: '3.11.1', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Household picture editor', text: 'The household picture now has the same choices as your own avatar: a photo you can scale, rotate and move, a Genmoji or image, or an emoji on a color. Owners open it from Settings › Household › Picture.' },
@@ -68,9 +74,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Bring back a deleted day', text: 'Open a repeating household task (Settings › Household › Tasks) to see the days deleted from it, each with Restore. A restored day comes back for everyone, with any check-off it had, also in Stats › Pitched in. If you deleted “This and every one after”, you can bring those days back too. Days skipped with I’m away show here as well. Only owners see this list.' },
     ],
     fixes: [] },
-  { version: '3.5.1', date: '2026-12-14',
-    items: [],
-    fixes: ['Deleting just one day of a repeating household task left that day’s check-off in Stats › Pitched in and in the household history. It now goes with the day. A household task deleted for good no longer shows in Pitched in either; the history page still lists it as a deleted item.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
