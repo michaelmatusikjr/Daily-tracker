@@ -83,7 +83,6 @@ const SHELL = [
   './js/habitSheet.js',
   './js/clearCompleted.js',
   './js/dropPhotos.js',
-  './js/views/completed.js',
   './js/habitIcon.js',
   './js/noZoom.js',
   './js/cropper.js',

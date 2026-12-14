@@ -60,7 +60,6 @@ await (async () => {
   await place('Create account (invite): password', imp('account.js', 'm.openCreateWithInvite({ code: "ABCD-EFGH", onDone() {}, onCancel() {} });'), '.sheet input[type=password]');
   await place('Settings: new category (page)', '0', 'input[aria-label="New category name"]', { hash: '#settings/all' });
   await place('Settings: push server URL (page)', 'document.querySelector("details.push-advanced").open = true', 'details.push-advanced input', { hash: '#settings/all' });
-  await place('Completed: search (header)', '0', '.completed-search input, .view input[type=search], .view input', { hash: '#completed' });
   await place('First-run welcome screen', '0', '.onboarding input', { d: base({ settings: { onboarded: false, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }) });
   await place('Setup wizard (invite): code', imp('onboarding.js', 'm.startInviteFlow({});'), '.onboarding input', { d: base({ settings: { onboarded: true, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false } }) });
 

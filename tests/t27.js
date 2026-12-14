@@ -61,9 +61,7 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
     assert(await p.locator('.progress-card').count() === 0 && !/halfway|keep going|nice start|fresh start|plan something|enjoy/i.test(await p.textContent('.view-today')), 'N1 v1.18: no progress card and no encouragement text on Today (2 of 3 done)');
     assert(await p.locator('a[href="#completed"]').count() === 0, 'N2 no “Completed ›” link on Today');
     await go(p, '#calendar');
-    assert(await p.locator('.cal-completed-btn').count() === 0, 'N3 Calendar no longer has a “Completed tasks” button (v1.14: it lives in the avatar menu)');
-    await p.click('.avatar-btn'); await p.waitForTimeout(300); await p.click('.menu-item:has-text("Completed tasks")'); await p.waitForTimeout(400);
-    assert(await p.evaluate(() => location.hash) === '#completed' && (await p.textContent('.page-title')).includes('Completed'), 'N3 avatar-menu entry opens the Completed view');
+    assert(await p.locator('.cal-completed-btn').count() === 0, 'N3 Calendar has no “Completed tasks” button (the Completed page was removed in Dec 2026)');
     await go(p, '#statistics');
     assert(await p.locator('.completed-link').count() === 0 && (await p.textContent('.page-title')).includes('Nov'), 'N4 an unknown hash (old #statistics) falls back to Today, no Completed link there');
     // ---- #15 no zoom / no selecting UI ----

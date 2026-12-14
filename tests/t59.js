@@ -87,11 +87,6 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     // history: its due day shows it open
     await prevDay(p, 3);
     assert(await p.locator('.task:has-text("Old errand")').count() === 0, 'B6 (#154) the due day no longer shows it');
-    // Completed tasks list files it under the day it was finished
-    await go(p, '#completed');
-    const ct = await p.textContent('body');
-    assert(ct.includes('Old errand'), 'B7 it shows in the Completed tasks list');
-    await go(p, '#today');
     // reload persistence
     await p.reload(); await p.waitForTimeout(600);
     t = (await stored(p)).tasks.find((x) => x.id === 't3');

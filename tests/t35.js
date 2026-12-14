@@ -158,7 +158,7 @@ await (async () => {
   const browser = await chromium.launch();
   for (const theme of ['light', 'dark']) {
     const { ctx, p } = await open(browser, theme);
-    for (const tab of ['today', 'habits', 'workouts', 'completed']) {
+    for (const tab of ['today', 'habits', 'workouts']) {
       await go(p, tab);
       const L = `${theme} ${tab}`;
       const head = p.locator('.app-head');
@@ -205,7 +205,7 @@ await (async () => {
     await ctx.close();
   }
 
-  // Avatar: no arrow, opens the menu; menu has "Completed tasks"
+  // Avatar: no arrow, opens the menu; the menu has no "Completed tasks" (removed Dec 2026)
   {
     const { ctx, p } = await open(browser, 'light');
     assert(await p.locator('.avatar-chevron').count() === 0, 'avatar has no dropdown arrow');
@@ -217,21 +217,7 @@ await (async () => {
     await go(p, 'today');
     await p.locator('.avatar-btn').click(); await p.waitForTimeout(400);
     assert(await p.locator('.acct-menu-head').count() === 1, 'tapping the avatar opens the account menu');
-    const item = p.locator('.menu-item', { hasText: 'Completed tasks' });
-    assert(await item.count() === 1, 'menu has "Completed tasks"');
-    await item.click(); await p.waitForTimeout(500);
-    assert(p.url().endsWith('#completed') && await p.locator('.view-completed').count() === 1, 'Completed tasks opens the Completed view');
-    assert(await p.locator('.app-head input[type=search]').count() === 1, 'Completed: search pinned in the header');
-    assert(await p.locator('.completed-filters .filter-chip').count() >= 3, 'Completed: filters kept (Category, Date, Type)');
-    // long name wraps
-    const t = p.locator('.completed-title', { hasText: 'A really long completed' });
-    assert(await t.count() === 1, 'long completed task listed');
-    const m = await t.evaluate((el) => { const cs = getComputedStyle(el); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3; return { h: el.getBoundingClientRect().height, lh, to: cs.textOverflow, ws: cs.whiteSpace }; });
-    assert(m.h > m.lh * 1.6, `long completed name wraps (height ${m.h} vs line ${m.lh})`);
-    assert(m.to !== 'ellipsis' && m.ws !== 'nowrap', `no ellipsis / nowrap (${m.to}, ${m.ws})`);
-    // Back returns to where we came from
-    await p.locator('.app-head [aria-label="Back"]').click(); await p.waitForTimeout(400);
-    assert(await p.locator('.view-today').count() === 1, 'Back from Completed returns to Today');
+    assert(await p.locator('.menu-item', { hasText: 'Completed' }).count() === 0, 'menu has no "Completed tasks"');
     await ctx.close();
   }
 

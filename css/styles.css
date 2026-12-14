@@ -184,7 +184,8 @@ p { margin: 0; }
   width: 60px; height: 60px; border-radius: 20px; border: none;
   display: grid; place-items: center;
   background: var(--accent); color: var(--on-accent);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 38%, transparent), var(--shadow-md);
+  /* A thin accent ring with a page-coloured gap keeps it distinct over cards and rows. */
+  box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4px color-mix(in srgb, var(--accent) 55%, var(--bg)), 0 10px 24px color-mix(in srgb, var(--accent) 38%, transparent), var(--shadow-md);
   transition: transform .18s var(--ease), box-shadow .2s;
 }
 /* --pin-y: js/pinBars.js moves them back to the bottom edge when iOS leaves them mid-screen. */
@@ -1247,23 +1248,9 @@ body:has(.wn-toast.show) .toasts { top: calc(env(safe-area-inset-top, 0px) + 64p
 
 .set-check { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; }
 
-/* ---------- 1.9.0: Completed history ---------- */
-.completed-tools { display: grid; gap: var(--s2); margin-bottom: var(--s3); }
-.completed-search { width: 100%; }
-.completed-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.completed-active { display: flex; align-items: center; gap: var(--s3); }
-.completed-count { margin: 0; font-weight: 650; color: var(--text-2); font-size: 14px; }
-.completed-day { margin-bottom: var(--s3); }
-.completed-day-head { font-size: 13px; font-weight: 700; color: var(--text-3); margin: var(--s3) 0 6px; text-transform: none; }
-.completed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
-.completed-row { width: 100%; min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.completed-check { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); flex: none; }
-.completed-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-.completed-title { font-weight: 600; overflow-wrap: anywhere; white-space: normal; }
-.check-list, .range-list { display: grid; gap: 2px; }
+/* ---------- 1.9.0: check rows ---------- */
 .check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
 .check-row input { width: 20px; height: 20px; accent-color: var(--accent); }
-.cat-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 
 /* ---------- 1.10.0 ---------- */
 
@@ -1451,7 +1438,6 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 .app-head .week-strip { margin-bottom: 0; padding-bottom: var(--s2); }
 .app-head .ws-day { padding-top: 4px; padding-bottom: 6px; }
 .app-head .seg-tabs { margin: 0 0 var(--s2); }
-.app-head .completed-search { margin: 0 0 var(--s2); }
 .coach-tip { margin: 0 0 var(--s3); }
 .coach-tip::before { display: none; }
 .detail-sub { margin: -4px 0 var(--s3); color: var(--c, var(--text-2)); font-size: 14px; font-weight: 650; }
@@ -1531,7 +1517,6 @@ html { scroll-padding-top: var(--head-h, 72px); }
 .clear-preview { background: var(--surface-2, var(--card)); border: 1px solid var(--border); border-radius: 12px; padding: var(--s3) var(--s4); min-height: 88px; }
 .clear-preview p { margin: 2px 0; }
 .clear-line { font-size: 15px; }
-.completed-clear { text-align: center; margin: var(--s5) 0 var(--s3); }
 .save-banner .link-btn { color: #fff; min-height: 0; font-weight: 700; }
 .clear-sheet .sheet-foot .btn.danger { min-width: 120px; }
 
@@ -2220,7 +2205,7 @@ body.aw-open { overflow: hidden; }
 .app-head.today-head:has(+ .hh-switch-wrap) { margin-bottom: var(--s1); } /* the switch sits right under the week strip */
 .hh-switch-wrap .segmented button { flex: 1; min-height: 38px; }
 .hh-who { display: inline-flex; align-items: center; flex: none; }
-.hh-who > * + * { margin-left: -8px; }
+span.hh-who > * + * { margin-left: -8px; }
 .hh-name { font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
 .hh-watch-tag { display: inline-flex; align-items: center; gap: 3px; }
 .hh-watchers .hh-watcher { padding-block: 8px; }

@@ -100,7 +100,7 @@ const noProfileWord = async (p, where) => {
   await go(A.p, '#today');
   await A.p.click('.avatar-btn'); await A.p.waitForSelector('.sheet-root.open .acct-menu-head');
   const menu = await dlg(A.p);
-  assert(/Sam/.test(menu) && /Settings/.test(menu) && /Completed tasks/.test(menu), 'B1 the menu shows who you are, Completed tasks and Settings: ' + menu.slice(0, 120));
+  assert(/Sam/.test(menu) && /Settings/.test(menu) && !/Completed tasks/.test(menu), 'B1 the menu shows who you are and Settings (no Completed tasks): ' + menu.slice(0, 120));
   assert(await A.p.locator('.sheet-root.open .profile-list, .sheet-root.open .profile-item').count() === 0, 'B2 no profile list or switcher');
   assert(!/Edit|Delete|Combine|Add profile|Switch to|profile/i.test(menu), 'B3 no Edit profile, Delete, Combine or Add: ' + menu);
   await noProfileWord(A.p, 'the account menu');

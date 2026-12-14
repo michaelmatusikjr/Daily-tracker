@@ -227,10 +227,7 @@ await (async () => {
     assert(after.tasks.find((x) => x.id === 'a').title === 'Edited elsewhere', 'Undo merges, never restores an old snapshot');
 
     // Clear again, let the Undo window pass
-    await go(p, 'completed');
-    assert(await p.getByText(/Clear old completed tasks/).count() === 1, 'Completed screen has the shortcut');
-    await p.getByText(/Clear old completed tasks/).click(); await p.waitForTimeout(500);
-    assert(/Clear completed tasks/.test(await sheetText(p)), 'shortcut opens the sheet');
+    await openSheet(p);
     await pickSeg(p, '3 months'); await preview(p);
     await p.getByRole('button', { name: /^Clear…/ }).click(); await p.waitForTimeout(300);
     await p.locator('.sheet-root.open .btn.danger').last().click(); await p.waitForTimeout(400);
@@ -269,20 +266,18 @@ await (async () => {
       assert(Object.keys(dd.doneDates).length === 52 && Object.keys(dd.doneAt).length === 52 && Object.keys(dd.doneDates).every((k) => k >= '2026-08-18') && !dd.exceptions.includes('2026-07-05') && dd.exceptions.includes('2026-10-30'), 'old completions/exceptions removed, later ones kept');
       assert(st.tasks.find((x) => x.id === 'wk').date === '2026-01-05' && st.tasks.find((x) => x.id === 'mo').date === '2026-01-31' && st.tasks.find((x) => x.id === 'iv').date === '2026-01-01', 'weekly/monthly/interval anchors unchanged');
       const chk = await p.evaluate(async () => {
-        const L = await import('./js/logic.js'), S = await import('./js/store.js'), C = await import('./js/views/completed.js');
+        const L = await import('./js/logic.js'), S = await import('./js/store.js');
         const s = S.getState(); const g = (id) => s.tasks.find((x) => x.id === id);
         return {
           before: s.tasks.map((t) => L.occursOn(t, '2026-07-10') || L.occursOn(t, '2026-08-17') || L.occursOn(t, '2026-03-02')),
           overdue: L.overdueTasks(s, '2026-11-18').length,
           wk: [L.occursOn(g('wk'), '2026-09-07'), L.occursOn(g('wk'), '2026-09-08')], mo: [L.occursOn(g('mo'), '2026-09-30'), L.occursOn(g('mo'), '2026-09-29')],
           iv: [L.occursOn(g('iv'), '2026-09-07'), L.occursOn(g('iv'), '2026-09-08')], dd: L.occursOn(g('dd'), '2026-08-18'),
-          completedBefore: C.completedEntries(s).filter((e) => e.k < '2026-08-18').length, future: L.futureTasks(s, '2026-11-18').soon.length,
+          completedBefore: s.tasks.flatMap((t) => (L.isRecurring(t) ? Object.keys(t.doneDates || {}).filter((k) => t.doneDates[k] && !(t.clearedBefore && k < t.clearedBefore)) : t.done ? [t.doneOn || t.date] : [])).filter((k) => k < '2026-08-18').length, future: L.futureTasks(s, '2026-11-18').soon.length,
         };
       });
       assert(chk.before.every((x) => !x) && chk.overdue === 0 && chk.completedBefore === 0, 'no occurrences, overdue or completed entries before the date');
       assert(chk.wk[0] && !chk.wk[1] && chk.mo[0] && !chk.mo[1] && chk.iv[0] && !chk.iv[1] && chk.dd, 'weekly Mon, monthly 31st->30th, every-3-days and daily still land on their days');
-      await go(p, 'completed'); const ctext = await p.locator('.view-completed').innerText();
-      assert(!/Jul \d|Aug 1[0-7]\b/.test(ctext), 'Completed screen shows nothing before the date');
       await go(p, 'calendar');
       // Undo, with a completion added meanwhile
       await p.evaluate(async () => { (await import('./js/store.js')).update((s) => { s.tasks.find((x) => x.id === 'dd').doneDates['2026-11-18'] = true; }); });

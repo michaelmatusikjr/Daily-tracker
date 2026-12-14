@@ -1,6 +1,5 @@
-// v1.9.1: QA fixes: Completed category + focus. (The photo checks went with task photos in 2.8.0.)
+// v1.9.1: QA fixes: focus back to the row after View task. (The photo checks went with task photos in 2.8.0.)
 const { chromium } = require('playwright');
-const path = require('path');
 const URL = 'http://127.0.0.1:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 const errs = [];
@@ -29,24 +28,13 @@ const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() 
 const stored = (p, id) => p.evaluate((i) => JSON.parse(localStorage.getItem('dailyTracker:data:' + i)), id);
 (async () => {
   const browser = await chromium.launch();
-  // ===== 3 + 4. Completed: deleted category = No category; focus back to the row =====
+  // ===== 4. Focus back to the row after View task (the Completed page was removed in Dec 2026; Today rows keep this) =====
   {
-    const data = base({ tasks: [task('a', 'Work done', { done: true, category: 'c1' }), task('b', 'Orphan category', { done: true, category: 'gone' }), task('c', 'Plain', { done: true })] });
+    const data = base({ tasks: [task('a', 'Work item', { category: 'c1' }), task('b', 'Plain', { order: 2 })] });
     const { ctx, p } = await open(browser, { data });
-    await go(p, '#completed');
-    await p.click('.completed-filters button:has-text("Category")'); await p.waitForTimeout(300);
-    await p.check('.sheet .check-row:has-text("No category") input'); await p.waitForTimeout(300);
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
-    const t = await p.$$eval('.completed-title', (e) => e.map((x) => x.textContent).sort());
-    assert(JSON.stringify(t) === '["Orphan category","Plain"]', 'C1 a deleted category counts as “No category”: ' + t);
-    await p.click('.completed-row:has-text("Plain")'); await p.waitForTimeout(500);
+    await p.click('.task:has-text("Plain") .task-main'); await p.waitForTimeout(500);
     await p.keyboard.press('Escape'); await p.waitForTimeout(600);
-    assert(await p.evaluate(() => document.activeElement?.classList.contains('completed-row') && document.activeElement.textContent.includes('Plain')), 'C2 closing View returns focus to its Completed row');
-    // Mark not done from the view: focus moves to a neighbouring Completed row (not the title)
-    await p.click('.completed-row:has-text("Orphan category")'); await p.waitForTimeout(500);
-    await p.click('.tv-done'); await p.waitForTimeout(400);
-    await p.keyboard.press('Escape'); await p.waitForTimeout(600);
-    assert(await p.evaluate(() => document.activeElement?.classList.contains('completed-row')), 'C3 when the row is gone, focus goes to a neighbouring Completed row');
+    assert(await p.evaluate(() => document.activeElement?.classList.contains('task-main') && document.activeElement.closest('.task')?.textContent.includes('Plain')), 'C2 closing View returns focus to its Today row');
     await ctx.close();
   }
   console.log(errs.join('\n') || 'no console errors');

@@ -1,6 +1,5 @@
-// v1.9.0: #7 Completed history, #8 focus after delete (reminder-note states are in t24). Task photos (#6) were removed in 2.8.0.
+// v1.9.0: #7 Completed (page removed Dec 2026; completedAt still recorded), #8 focus after delete (reminder-note states are in t24). Task photos (#6) were removed in 2.8.0.
 const { chromium } = require('playwright');
-const path = require('path');
 const URL = 'http://127.0.0.1:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 const errs = [];
@@ -57,102 +56,28 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await ctx.close();
   }
 
-  // ===================== #7 Completed =====================
+  // ===================== #7 Completed: the page and its menu entry were removed (Dec 2026) =====================
   {
     const ts = (k, h = 12) => new Date(`${k}T${String(h).padStart(2, '0')}:00:00`).getTime();
     const data = base({ tasks: [
-      task('a1', 'Café crème order', { done: true, completedAt: ts('2026-11-18', 9), category: 'c1', priority: 3, notes: 'Ask about naïve beans' }),
-      task('a2', 'Old done, no timestamp', { date: '2026-10-02', done: true }),
-      task('a3', 'Water plants', { date: '2026-11-01', recur: { type: 'daily', days: [], interval: 2 }, doneDates: { '2026-11-16': true, '2026-11-17': true, '2026-11-18': true }, doneAt: { '2026-11-18': ts('2026-11-18', 8) }, category: 'c2' }),
+      task('a1', 'Café crème order', { done: true, completedAt: ts('2026-11-18', 9) }),
+      task('a3', 'Water plants', { date: '2026-11-01', recur: { type: 'daily', days: [], interval: 2 }, doneDates: { '2026-11-16': true } }),
       task('a4', 'Not done yet'),
-      task('a6', 'Last year', { date: '2025-12-30', done: true }),
     ] });
     const { ctx, p } = await open(browser, { data });
-    await go(p, '#calendar'); await p.click('.avatar-btn'); await p.waitForTimeout(300); await p.click('.menu-item:has-text("Completed tasks")'); await p.waitForTimeout(400);
-    assert(await p.evaluate(() => location.hash) === '#completed', 'H1 reachable from Calendar');
-    const count = () => p.textContent('.completed-count');
-    const titles = () => p.$$eval('.completed-title', (e) => e.map((x) => x.textContent));
-    assert((await count()) === '6 completed', 'H2 one row per completed occurrence (3 repeating + 3 one-off): ' + await count());
-    const t0 = await titles();
-    assert(t0[0] === 'Café crème order' && t0[1] === 'Water plants' && t0.filter((x) => x === 'Water plants').length === 3 && !t0.includes('Not done yet'), 'H3 newest first, recurring occurrences as rows: ' + t0.join(' | '));
-    assert((await p.$$eval('.completed-day-head', (e) => e.map((x) => x.textContent)))[0].startsWith('Today'), 'H4 grouped by completion date');
-    // Search: accents + notes, debounced
-    await p.fill('.completed-search', 'cafe'); await p.waitForTimeout(400);
-    assert((await count()) === '1 completed' && (await titles())[0] === 'Café crème order', 'S1 search is accent-insensitive');
-    await p.fill('.completed-search', 'NAIVE'); await p.waitForTimeout(400);
-    assert((await count()) === '1 completed', 'S2 search covers notes, case-insensitive');
-    await p.fill('.completed-search', ''); await p.waitForTimeout(400);
-    // Filters
-    await p.click('.completed-filters button:has-text("Category")'); await p.waitForTimeout(300);
-    await p.check('.sheet .check-row:has-text("Home") input'); await p.waitForTimeout(300);
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
-    assert((await count()) === '3 completed' && (await p.textContent('.completed-active')).includes('1 filter on'), 'F1 category filter (+ active count)');
-    await p.click('.completed-filters button:has-text("Category")'); await p.waitForTimeout(300);
-    await p.check('.sheet .check-row:has-text("No category") input'); await p.uncheck('.sheet .check-row:has-text("Home") input'); await p.waitForTimeout(300);
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
-    assert((await count()) === '2 completed', 'F2 “No category” (the two one-off tasks with none)');
-    await p.click('.completed-active button:has-text("Clear filters")'); await p.waitForTimeout(300);
-    assert((await count()) === '6 completed', 'F3 Clear filters');
-    const range = async (label) => { await p.click('.completed-filters button >> nth=1'); await p.waitForTimeout(300); await p.check(`.sheet .range-list .check-row:has-text("${label}") input`); await p.waitForTimeout(300); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300); return count(); };
-    assert((await range('This week')) === '4 completed', 'F4 date: this week (Mon 16 – today)');
-    assert((await range('This month')) === '4 completed', 'F5 date: this month');
-    assert((await range('Last 30 days')) === '4 completed', 'F6 date: last 30 days');
-    assert((await range('This year')) === '5 completed', 'F7 date: this year');
-    await p.click('.completed-filters button >> nth=1'); await p.waitForTimeout(300);
-    await p.fill('.sheet input[aria-label="From"]', '2026-10-01'); await p.dispatchEvent('.sheet input[aria-label="From"]', 'change');
-    await p.fill('.sheet input[aria-label="To"]', '2026-10-31'); await p.dispatchEvent('.sheet input[aria-label="To"]', 'change'); await p.waitForTimeout(300);
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
-    assert((await count()) === '1 completed' && (await titles())[0] === 'Old done, no timestamp', 'F8 custom range; no timestamp falls back to the due date');
-    await p.click('.completed-active button:has-text("Clear filters")'); await p.waitForTimeout(300);
-    await p.click('.completed-filters button:has-text("Type")'); await p.waitForTimeout(300);
-    await p.click('.sheet .segmented button:has-text("Repeating")'); await p.waitForTimeout(300); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
-    assert((await count()) === '3 completed', 'F10 type: repeating');
-    assert(await p.locator('.completed-filters button:has-text("Has photos")').count() === 0, 'F11 no “Has photos” filter (photos removed in 2.8.0)');
-    // Filters remembered for the session (navigating away and back)
-    await go(p, '#today'); await go(p, '#completed');
-    assert((await count()) === '3 completed', 'F12 filters kept for the session');
-    await p.click('.completed-active button:has-text("Clear filters")'); await p.waitForTimeout(300);
-    // Tap → View → Mark not done → row disappears live
-    await p.click('.completed-row:has-text("Café crème order")'); await p.waitForTimeout(500);
-    assert(await p.locator('.task-view-sheet').count() === 1, 'T1 tapping a row opens View task');
-    await p.click('.tv-done'); await p.waitForTimeout(400);
+    await p.click('.avatar-btn'); await p.waitForTimeout(300);
+    const items = await p.$$eval('.sheet .menu-item', (e) => e.map((x) => x.textContent.trim()));
+    assert(items.length && !items.some((x) => /Completed/.test(x)), 'H1 the account menu has no Completed tasks entry: ' + items.join('|'));
     await esc(p);
-    assert((await count()) === '5 completed' && !(await titles()).includes('Café crème order'), 'T2 Mark not done removes it from the list');
-    // completedAt recorded from now on
+    await go(p, '#completed');
+    assert(await p.locator('.view-completed').count() === 0 && await p.locator('.task:has-text("Not done yet")').count() === 1, 'H2 an old #completed link opens Today');
+    // completedAt recorded
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('a4', '2026-11-18'); A.toggleTask('a3', '2026-11-15'); });
     const st = await stored(p);
     // Since v1.21.0 (#73) ticking a past day is a late completion: the one-off keeps completedAt (+ doneOn),
     // a repeating task's occurrence gets a done copy dated today instead of doneAt on the old day.
     const lateCopy = st.tasks.find((x) => x.id === 'late-a3-2026-11-15');
     assert(st.tasks.find((x) => x.id === 'a4').completedAt > 0 && lateCopy && lateCopy.done && lateCopy.completedAt > 0 && lateCopy.lateOf.date === '2026-11-15', 'T3 completedAt recorded (late completion for past days)');
-    await ctx.close();
-  }
-  // Performance: 5000 completions
-  {
-    const done = {};
-    for (let i = 0; i < 5000; i++) { const d = new Date(2026, 10, 18); d.setDate(d.getDate() - i); done[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`] = true; }
-    const data = base({ tasks: [task('big', 'Daily log', { date: '2013-01-01', recur: { type: 'daily', days: [], interval: 2 }, doneDates: done })] });
-    const { ctx, p } = await open(browser, { data });
-    const t0 = Date.now();
-    await go(p, '#completed');
-    const ms = Date.now() - t0;
-    const rowsN = await p.locator('.completed-row').count();
-    assert((await p.textContent('.completed-count')) === '5000 completed' && rowsN === 150 && ms < 2500, `PF1 5000 completions: renders the first 150 rows in ${ms} ms`);
-    await p.click('.completed-more'); await p.waitForTimeout(300);
-    assert(await p.locator('.completed-row').count() >= 300, 'PF2 Show more loads the next page');
-    const t1 = Date.now();
-    await p.fill('.completed-search', 'daily'); await p.waitForTimeout(400);
-    assert((await p.textContent('.completed-count')) === '5000 completed' && Date.now() - t1 < 1500, 'PF3 search over 5000 stays quick');
-    await ctx.close();
-  }
-  // Layout 320/390/1280 light/dark
-  for (const [width, dark] of [[320, false], [320, true], [390, false], [1280, true]]) {
-    const data = base({ tasks: [task('a1', 'A rather long completed task title that should truncate nicely', { done: true, completedAt: NOW.getTime(), category: 'c1', priority: 2 })] });
-    const { ctx, p } = await open(browser, { width, dark, data });
-    await go(p, '#completed');
-    const fits = await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-    assert(fits, `Y ${width} ${dark ? 'dark' : 'light'}: Completed fits`);
-    if (width === 320) await p.screenshot({ path: path.join(__dirname, `l25-completed-${dark ? 'dark' : 'light'}.png`) });
     await ctx.close();
   }
 

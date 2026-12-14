@@ -31,7 +31,6 @@ import { openProfileEditor } from './profiles.js';
 import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
 import { openHabitView } from './habitSheet.js';
-import { renderCompleted } from './views/completed.js';
 import { dropPhotoStore } from './dropPhotos.js';
 import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
@@ -55,7 +54,7 @@ const TABS = [
   { id: 'stats', label: 'Stats', icon: 'stats' },
   { id: 'settings', label: 'Settings', icon: 'settings', desktopOnly: true },
 ];
-const TITLES = { completed: 'Completed', today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', settings: 'Settings' };
+const TITLES = { today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', settings: 'Settings' };
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -221,7 +220,6 @@ function render() {
   switch (name) {
     case 'habit': view = renderHabitDetail(arg); break;
     case 'stats': view = renderStats(); break;
-    case 'completed': view = renderCompleted(); break;
     case 'settings': view = renderSettings(arg); break;
     case 'workouts': view = renderWorkouts(); break;
     case 'exercise': view = renderExercise(arg); break;

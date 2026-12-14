@@ -68,7 +68,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   // e.g. an old notification for a day that was skipped since: don't open an empty sheet.
   if (isRecurring(t) && !occursOn(t, k)) { toast('That occurrence was skipped or moved.'); return null; }
   const body = h('div.task-view');
-  const rowOrder = [...document.querySelectorAll('.task[data-id], .completed-list li[data-key]')].map((e) => e.dataset.key || e.dataset.id);
+  const rowOrder = [...document.querySelectorAll('.task[data-id]')].map((e) => e.dataset.id);
   let deletingHere = false;
   const render = () => {
     const st = getState();
@@ -143,8 +143,8 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       // The row that opened the view may have been re-rendered (e.g. after an edit): focus its replacement.
       const a = document.activeElement;
       if (a && a !== document.body && !sheet.panel.contains(a)) return;
-      const rowBtn = (key) => document.querySelector(`.task[data-id="${CSS.escape(key)}"] .task-main, .completed-list li[data-key="${CSS.escape(key)}"] .completed-row`);
-      const selfKey = rowOrder.includes(`${id}|${k}`) ? `${id}|${k}` : id;
+      const rowBtn = (key) => document.querySelector(`.task[data-id="${CSS.escape(key)}"] .task-main`);
+      const selfKey = id;
       let target = rowBtn(selfKey);
       if (!target) {
         // The task is gone: focus the next row, else the previous one, else the heading (never <body>).
