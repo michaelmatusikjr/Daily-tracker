@@ -67,7 +67,7 @@ function whenText(x, line, fmt) {
   const d = x.at ? new Date(x.at) : null;
   const time = d ? ' · ' + fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, fmt) : '';
   if (line === 'missed') return fmtDateShort(x.k);
-  return fmtDateShort(day) + time + (line === 'all' && x.k !== day ? ` · was due ${fmtDateShort(x.k)}` : '');
+  return fmtDateShort(day) + time + (line === 'all' && x.due !== day ? ` · was due ${fmtDateShort(x.due)}` : '');
 }
 
 /** Each line opens its tasks right under it; a task opens the usual task view (Edit, Delete). */

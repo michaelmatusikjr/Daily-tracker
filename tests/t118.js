@@ -292,9 +292,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await O.p.click('#hh-pitched .hh-pp-list .hh-task'); await O.p.waitForTimeout(200);
   assert(await O.p.locator('#hh-pitched .hh-times li').count() === 1, 'J4b tapping a task opens each time under it');
   assert(await O.p.locator('#hh-pitched .hh-ho').count() === 0, 'J4c a plain check-off for someone has no Handed off tag');
-  await O.p.click('#hh-pitched .hh-open'); await O.p.waitForTimeout(400);
-  assert(/Take out bins/.test(await O.p.evaluate(() => document.querySelector('.task-view-sheet .sheet-title')?.textContent ?? '')) && await O.p.locator('.task-view-sheet #fd-delete').count() === 1, 'J4d Open task shows the task with Edit and Delete for an owner');
-  await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(350);
+  assert(await O.p.locator('#hh-pitched .hh-open').count() === 0, 'J4d a request’s task lives on its owner’s phone: no Open task here');
   await O.p.click('#hh-per-btn'); await O.p.waitForTimeout(350); await O.p.click('#hh-per-custom'); await O.p.waitForTimeout(400);
   assert(await O.p.locator('#hh-per-from').count() === 1, 'J5 Custom shows two dates');
   await O.p.click(`.st-face[data-who="${mid}"]`); await O.p.waitForTimeout(900);
@@ -364,6 +362,10 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const nL = await waitFor(async () => A(N.p, `const e = F.dayEntries(a.t).mine.find((x) => x.id === a.id); const y = F.dayEntries(a.y, a.nid).mine.find((x) => x.id === a.id); return e && y ? { today: !e.done, yday: y.done } : null;`, { t: TODAY, y: YDAY, id: famId, nid }), 15000);
   assert(nL && nL.today && nL.yday, 'L3 Nina has it, and yesterday’s check-off came with it: ' + JSON.stringify(nL));
   assert(!(await A(M.p, `return F.dayEntries(a.d).mine.some((x) => x.id === a.id);`, { d: TODAY, id: famId })), 'L4 gone from Max’s day');
+  await A(O.p, `const D = await import('./js/familyDetails.js'); D.openFamilyDetails(F.dayEntries(a.d, a.nid).mine.find((x) => x.id === a.id));`, { d: TODAY, nid, id: famId });
+  await O.p.waitForTimeout(400);
+  assert(await O.p.locator('.task-view-sheet #fd-delete').count() === 1, 'L5 an owner’s household task details have Delete next to Edit');
+  await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(350);
 
   // ===== M. Up for grabs (2.7.5) =====
   await addTask(M.p, { ...task('fishM', 'Feed fish'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } });

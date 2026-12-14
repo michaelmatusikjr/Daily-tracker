@@ -36,19 +36,19 @@ export function firstDay(st, today = todayKey()) {
   return min;
 }
 
-/** Every check-off: { id, title, k (the day it was for), day (the day it was checked off), at }. Late ones count on the day they were finished. */
+/** Every check-off: { id, title, k (the day it shows on), due, day (the day it was checked off), at }. Late ones count on the day they were finished. */
 export function completions(st) {
   const out = [];
   for (const t of st.tasks || []) {
     if (!isRecurring(t)) {
       if (!t.done) continue;
       const at = Number.isFinite(t.completedAt) ? t.completedAt : 0;
-      out.push({ id: t.id, title: t.title, k: t.doneOn || t.date, day: at ? toKey(new Date(at)) : t.doneOn || t.date, at });
+      out.push({ id: t.id, title: t.title, k: t.doneOn || t.date, due: t.date, day: at ? toKey(new Date(at)) : t.doneOn || t.date, at });
     } else {
       for (const k of Object.keys(t.doneDates || {})) {
         if (!t.doneDates[k] || (t.clearedBefore && k < t.clearedBefore)) continue;
         const at = Number.isFinite(t.doneAt?.[k]) ? t.doneAt[k] : 0;
-        out.push({ id: t.id, title: t.title, k, day: at ? toKey(new Date(at)) : k, at });
+        out.push({ id: t.id, title: t.title, k, due: k, day: at ? toKey(new Date(at)) : k, at });
       }
     }
   }
