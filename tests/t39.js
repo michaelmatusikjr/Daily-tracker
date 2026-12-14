@@ -110,8 +110,8 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   const stA = await syncSt(A.p);
   assert(stA.synced.includes('pm') && stA.username === 'family', 'S8 Mick syncs to the account');
   console.log('records on server:', await serverRecords());
-  const plainNow = (await db.prepare('SELECT plain_at FROM accounts WHERE username = ?1').bind('family').first())?.plain_at;
-  assert(plainNow, 'S9 a new account is made with readable rows');
+  const accRow = await db.prepare('SELECT * FROM accounts WHERE username = ?1').bind('family').first();
+  assert(accRow && !('plain_at' in accRow) && !('wrapped_pw' in accRow), 'S9 a new account has no key columns (0013)');
   await go(A.p, '#today');
   assert(await A.p.locator('.avatar-btn .device-badge').count() === 0, 'S10 synced profile: no device-only badge');
 

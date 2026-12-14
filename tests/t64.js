@@ -188,7 +188,7 @@ async function finishSignUp(p) {
     await finishSignUp(G.p);
     await waitFor(async () => (await syncSt(G.p))?.token, 10000);
     const g = await db.prepare("SELECT * FROM accounts WHERE username = 'gail'").first();
-    assert(g && g.auth_hash.length === 64 && g.google_sub && !g.wrapped_gp && !g.wrapped_rec && g.plain_at, 'G5 server: password + Google, no recovery key, no passphrase, readable rows');
+    assert(g && g.auth_hash.length === 64 && g.google_sub && !('wrapped_gp' in g) && !('wrapped_rec' in g), 'G5 server: password + Google, no recovery key, no passphrase, readable rows');
     // Google then signs in on a new device with nothing else to type.
     const H = await openApp(browser, {});
     await H.p.evaluate(() => { window.__gsiSub = 'sub-gail'; });

@@ -101,7 +101,7 @@ async function joinAs(p, username, code) {
   await waitFor(async () => /Delete jake_r.s account/.test(await sheetText(O.p)));
   await O.p.click('#friend-delete-confirm');
   await waitFor(async () => (await count(O.p, '#friends-block .friend-list li')) === 1);
-  assert(!(await db.prepare('SELECT 1 FROM accounts WHERE id = ?1').bind(jakeId).first()) && (await db.prepare('SELECT COUNT(*) AS n FROM files WHERE account_id = ?1').bind(jakeId).first()).n === 0, 'C1 jake’s account and files are gone from the server, the list shows one friend');
+  assert(!(await db.prepare('SELECT 1 FROM accounts WHERE id = ?1').bind(jakeId).first()) && (await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1').bind(jakeId).first()).n === 0, 'C1 jake’s account and data are gone from the server, the list shows one friend');
   assert(await count(O.p, '#friends-block li[data-friend="sarah.m"]') === 1, 'C2 sarah is untouched');
   // jake's phone: his next sync gets ACCOUNT_REMOVED
   await J.p.evaluate(async () => { const S = await import('./js/sync.js'); await S.syncNow().catch(() => {}); });
