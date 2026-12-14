@@ -6,6 +6,13 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.4.0', date: '2026-12-14',
+    items: [
+      { kind: 'change', title: 'One Today list', text: 'The Mine and Household tabs on Today are gone. Other people’s household tasks and habits now sit in your own Schedule and Anytime, by time, with the person’s picture and in lighter text so yours stand out. The ones you can check off say “you can help”.' },
+      { kind: 'change', title: 'Household task or habit', text: 'When you make or edit a shared item, the switch now says Household task or Household habit. Everyone in the household can see it, and the people you tick can check it off too. Owners aren’t listed because they always can. Items that were set to let others check off are household items now.' },
+      { kind: 'feature', title: 'Check off or nudge from your own row', text: 'Owners can use Check off for… and Nudge… from the menu on their own shared items on Today.' },
+    ],
+    fixes: [] },
   { version: '3.3.0', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Stats time range in one button', text: 'The time ranges on Stats are now one button at the top. Tap it to pick This week, This month, This year, Last 14 days, Last 30 days or the new All time.' },
@@ -50,9 +57,6 @@ export const RELEASES = [
   { version: '2.9.3', date: '2026-12-12',
     items: [],
     fixes: ['After closing the keyboard or switching back from another app, the bottom bar and + button could get stuck in the middle of the screen, covering your list until you reopened the app. Now they snap back to the bottom on their own.'] },
-  { version: '2.9.2', date: '2026-12-12',
-    items: [{ kind: 'change', title: 'Shared tasks count too', text: 'When a task is shared by two or more people and someone else does it, Stats counts it as pitching in for each of them. The person who did it is counted once.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

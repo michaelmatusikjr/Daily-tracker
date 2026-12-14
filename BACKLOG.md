@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 210. Dec 13 list, items 7 and 11: Household task/habit switch, one Today list – Done 3.4.0 (2026-12-14; tests t101, t103, t105, t106, t109, t111, t114, t115; schema 28) (user, 2026-12-13)
+- The share switch says Household task or Household habit: everyone sees it, ticked people can check it off, owners always can and aren't listed. Stored as `hh: true`; older let-others-check-off items count as household (`isHousehold`). Mick picked "One mixed timeline" for Today: other people's household items go into your Schedule and Anytime with their photo, lighter text, "you can help" when you can. Mine/Household tabs and Anyone can do are gone (docs/sync/households-hh.md, households-today.md).
+
 ### 209. Dec 13 list, items 4, 5, 6: Stats time range menu, All time, All tasks completed, tappable task lists – Done 3.3.0 (2026-12-14; tests t31 D/E, t34, t35, t66, t118 J4d/J5/L5, unit pulse) (user, 2026-12-13)
 - Mick picked "one button with a menu" for the range (`periodMenu` in widgets.js; Everyone uses `hhPeriodButton`). All time runs from `firstDay()`, with no comparison. Tasks lines (All tasks completed = every check-off whose day falls in the range, late ones included; Done on the day; Missed) open inline lists; a task opens `openTaskView`. Pitched in shows Open task when the task is on this phone; household details have Delete for owners via `deleteFamily`.
 
