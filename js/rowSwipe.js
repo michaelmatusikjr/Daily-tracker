@@ -1,4 +1,5 @@
 // Swipe actions on task and habit rows ("lift-out"): a partial swipe holds two actions open; a full swipe runs the outer one.
+// With a mouse the same actions show as buttons on the row under the pointer (hoverActions).
 // Which actions each side has is settings.swipe.
 import { h, haptic, claimSwipe } from './ui.js';
 import { icon } from './icons.js';
@@ -50,6 +51,35 @@ export function sideActions(kind, id, k, side) {
   return out;
 }
 
+const MOUSE = '(hover: hover) and (pointer: fine)';
+/**
+ * Mouse and keyboard: the row's swipe buttons sit at its end while the mouse or keyboard focus is on it (a desktop has no swipe).
+ * Built on demand so the actions match the item and the swipe settings at that moment.
+ */
+export function hoverActions(li, getActions) {
+  let bar = null;
+  const hide = () => { bar?.remove(); bar = null; };
+  const show = () => {
+    if (bar || !li.isConnected || li.classList.contains('swiping') || (document.body.classList.contains('sheet-open') && !li.closest('.sheet'))) return;
+    const acts = getActions();
+    if (!acts.length) return;
+    bar = h('div.row-acts', { role: 'group', 'aria-label': 'Actions' }, acts.map((a) => h(`button.ra-btn.sw-${a.name}`, {
+      type: 'button', title: a.label, 'aria-label': a.label,
+      onclick: (e) => { e.stopPropagation(); hide(); a.run(); },
+    }, icon(a.icon, { size: 18 }))));
+    // Sit just left of the row's check button so it stays clickable; rows without one use the row's end.
+    const chk = [...li.children].reverse().find((c) => c.matches('.check, .habit-check'));
+    const r = li.getBoundingClientRect();
+    bar.style.right = chk ? `${Math.max(8, Math.round(r.right - chk.getBoundingClientRect().left + 6))}px` : '8px';
+    li.append(bar);
+  };
+  li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(); });
+  li.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !bar?.contains(document.activeElement)) hide(); });
+  li.addEventListener('focusin', (e) => { if (matchMedia(MOUSE).matches && e.target.matches(':focus-visible')) show(); });
+  li.addEventListener('focusout', (e) => { if (!li.contains(e.relatedTarget) && !li.matches(':hover')) hide(); });
+  return li;
+}
+
 /** Touch only. A swipe toward a side with no actions does nothing here, so the page's day-swipe still works. */
 export function attachRowSwipe(li, kind, id, k) {
   return makeSwipeable(li, (side) => sideActions(kind, id, k, side));
@@ -57,6 +87,11 @@ export function attachRowSwipe(li, kind, id, k) {
 
 export function makeSwipeable(li, actionsFor) {
   li.classList.add('swipe-row');
+  hoverActions(li, () => {
+    const out = [];
+    for (const a of [...actionsFor('right').reverse(), ...actionsFor('left')]) if (!out.some((x) => x.name === a.name)) out.push(a);
+    return out;
+  });
   let sx = 0, sy = 0, base = 0, active = false, lock = null, dx = 0, side = null, acts = [], layer = null, dragged = false, wasOpen = false, lastMx = 0, raf = 0;
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -213,7 +248,7 @@ export function makeSwipeable(li, actionsFor) {
   let swipedAt = 0;
   li.addEventListener('touchend', () => { if (dragged) swipedAt = Date.now(); });
   li.addEventListener('click', (e) => {
-    if (e.target.closest('.swipe-under')) return;
+    if (e.target.closest('.swipe-under, .row-acts')) return;
     if (Date.now() - swipedAt < 350) { e.preventDefault(); e.stopPropagation(); return; }
     if (openRow?.li === li) { e.preventDefault(); e.stopPropagation(); close(true); }
   }, true);

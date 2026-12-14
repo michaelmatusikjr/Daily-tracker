@@ -210,7 +210,7 @@ export function renderToday() {
     h('span.ws-bar', { style: { '--p': p.total ? p.pct : 0 }, 'data-empty': p.total ? null : '' })));
   }
 
-  // ---- Pull-down month calendar (v1.18): the strip opens into the full month; scrolling or tapping a day closes it ----
+  // ---- Month calendar (v1.18): the strip opens into the full month; scrolling or tapping a day closes it ----
   const calPanel = h('div.cal-panel', { id: 'cal-panel' });
   // Pull down on the strip; this button is for keyboards and screen readers only.
   const grab = h('button.cal-grab.sr-only', { type: 'button', 'aria-controls': 'cal-panel', onclick: () => setCal(!ctx.ui.calOpen) });
@@ -262,17 +262,23 @@ export function renderToday() {
     }, { passive: true });
   };
   pull(strip, (down) => { if (down && !strip.classList.contains('ws-dragging')) setCal(true); });
-  weekSwipe(strip, (dir) => { ctx.ui.stripIn = dir; ctx.setDate(addDays(k, 7 * dir)); });
+  const toWeek = (dir) => { ctx.ui.stripIn = dir; ctx.setDate(addDays(k, 7 * dir)); };
+  weekSwipe(strip, toWeek);
+  // A desktop can't swipe or pull: these buttons show only with a mouse (css/today.css).
+  const weekBtn = (dir) => iconBtn(dir < 0 ? 'chevronsLeft' : 'chevronsRight', dir < 0 ? 'Previous week' : 'Next week', () => toWeek(dir), 'ws-week.mouse-only');
+  const calBtn = iconBtn('calendar', 'Month calendar', () => setCal(!ctx.ui.calOpen), 'cal-btn.mouse-only');
+  calBtn.setAttribute('aria-hidden', 'true'); calBtn.tabIndex = -1; // keyboards and screen readers use the grab button
   pull(calPanel, (down) => { if (!down) setCal(false); });
   const head = appHeader({
     cls: 'today-head', onAvatar: () => markTipSeen(),
     title: [h('span.title-long', fmtDateLong(k)), !isToday ? h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' })) : null],
     actions: [
       !isToday ? h('button.chip-btn', { type: 'button', onclick: () => closeAndGo(today) }, 'Today') : null,
+      calBtn,
       iconBtn('chevronLeft', 'Previous day', () => ctx.setDate(addDays(k, -1))),
       iconBtn('chevronRight', 'Next day', () => ctx.setDate(addDays(k, 1))),
     ],
-    below: [strip, calPanel, grab],
+    below: [h('div.ws-row', weekBtn(-1), strip, weekBtn(1)), calPanel, grab],
   });
   root.append(head);
   if (ctx.ui.calOpen) fillCal();

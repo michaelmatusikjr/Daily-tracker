@@ -15,6 +15,7 @@ import { openStartPicker } from '../activeWorkout.js';
 import { openWorkoutForm, categoryPicker, guessType } from '../workoutForm.js';
 import { deleteWorkout, deleteExercise, resyncExerciseDates, setExerciseArchived } from '../actions.js';
 import { attachMenu, workoutMenu, exerciseMenu } from '../itemMenu.js';
+import { hoverActions } from '../rowSwipe.js';
 
 export const typeIcon = (ex, size = 18) => icon(exIcon(ex), { size });
 const dayLabel = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -25,7 +26,7 @@ function allRecords(st) {
   return map;
 }
 
-/** 🏆 filled = a current record; an outline trophy = a record that was later beaten (#114). `latest` maps record kind → the entry that holds it now. */
+/** 🏆 filled = a current record; an outline trophy = a record that was later beaten. `latest` maps record kind → the entry that holds it now. */
 function prBadge(labels, workoutId = null, latest = null) {
   if (!labels) return null;
   const text = labels.map(recordText);
@@ -36,7 +37,7 @@ function prBadge(labels, workoutId = null, latest = null) {
     : h('span.pr-badge.beaten', { title: `${text.join(' · ')} (beaten since)`, 'aria-label': label, role: 'img' }, icon('trophy', { size: 16 }));
 }
 
-/** #146: set times from `setTimes` (skipped warm-ups left out); null when none. */
+/** Set times from `setTimes` (skipped warm-ups left out); null when none. */
 export function setTimesText(w) {
   const t = (w.setTimes || []).filter((x) => !x.skip && Number.isFinite(x.s));
   if (!t.length) return null;
@@ -93,6 +94,7 @@ function entryRow(w, st, records, { showName = true, latest = null, dayNum = fal
     dayNum ? h('span.wo-daynum', { 'aria-hidden': 'true' }, String(Number(w.date.slice(8, 10)))) : null,
     h('div.wo-swipe', card, h('div.wo-delbg', { 'aria-hidden': 'true' }, icon('trash', { size: 20 }), 'Delete')));
   swipeToDelete(card, del);
+  hoverActions(li.querySelector('.wo-swipe'), () => [{ name: 'delete', label: 'Delete', icon: 'trash', run: del }]);
   attachMenu(li, () => workoutMenu(w.id), li.querySelector('.wo-main'));
   return li;
 }
@@ -102,7 +104,7 @@ const uiKey = () => 'dailyTracker:ui:' + (getActiveProfile()?.id || '');
 function uiPrefs() { try { return JSON.parse(localStorage.getItem(uiKey()) || '{}'); } catch { return {}; } }
 export function setUiPref(patch) { try { localStorage.setItem(uiKey(), JSON.stringify({ ...uiPrefs(), ...patch })); } catch { /* per-device convenience only */ } }
 
-/** The strength columns of the PRs table (#115): each tracked sets × reps best first (by sets, then reps), the 1-rep max last. */
+/** The strength columns of the PRs table: each tracked sets × reps best first (by sets, then reps), the 1-rep max last. */
 export const progressSpecs = (st) => { const all = strengthSpecs(recordPrefs(st).strength); return [...all.filter((b) => b.id !== '1rm'), ...all.filter((b) => b.id === '1rm')]; };
 
 const lastDate = (st, id) => st.workouts.reduce((m, w) => (w.exerciseId === id && w.date > m ? w.date : m), '');
@@ -113,7 +115,7 @@ export function orderedExercises(st, list) {
   return [...list.filter((e) => pos.has(e.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id)), ...rest];
 }
 
-/** PR rows for one implement (#135), from computeRecords (one source of truth). */
+/** PR rows for one implement, from computeRecords (one source of truth). */
 export function strengthProgress(st, cat) {
   const specs = progressSpecs(st);
   return orderedExercises(st, st.exercises.filter((e) => !e.archived && exKind(e) === 'strength' && (!cat || categoryOf(e) === cat) && st.workouts.some((w) => w.exerciseId === e.id))).map((ex) => {
@@ -291,7 +293,7 @@ function openRangeSheet() {
   });
 }
 
-/** #147: every workout, newest first, by month, loaded 30 at a time as you scroll. */
+/** Every workout, newest first, by month, loaded 30 at a time as you scroll. */
 function historyPanel(st, f) {
   let range = ctx.ui.woRange || 'all';
   if (!RANGES.some((r) => r.value === range)) range = 'all';
@@ -355,14 +357,14 @@ export function renderWorkouts() {
     return root;
   }
 
-  // Category chips (review 21): only once there are 2+ categories to pick between.
+  // Category chips: only once there are 2+ categories to pick between.
   const types = usedCategories(st);
   let f = ctx.ui.workoutFilter || 'all';
   if (f !== 'all' && !types.includes(f)) f = ctx.ui.workoutFilter = 'all';
   const bar = types.length < 2 ? null : h('div.cat-chips', { role: 'group', 'aria-label': 'Exercise category' },
     [{ value: 'all', label: 'All' }, ...types.map((t) => ({ value: t, label: categoryInfo(t).label }))].map((o) =>
       h('button.chip', { type: 'button', 'aria-pressed': String(o.value === f), dataset: { cat: o.value }, onclick: () => { ctx.ui.workoutFilter = o.value; ctx.rerender(); } }, o.label)));
-  // #147: Exercises (the tiles) | History (every workout, newest first).
+  // Exercises (the tiles) | History (every workout, newest first).
   const view = uiPrefs().woView === 'history' ? 'history' : 'exercises';
   const switcher = segmented([{ value: 'exercises', label: 'Exercises' }, { value: 'history', label: 'History' }], view,
     (v) => { setUiPref({ woView: v }); ctx.rerender(); }, { label: 'Workouts view' });
@@ -400,7 +402,7 @@ export function renderExercise(id) {
     title: ex.name + (ex.archived ? ' (archived)' : ''),
     actions: [iconBtn('edit', `Edit ${ex.name}`, () => openExerciseEditor(ex))],
   }));
-  // #119: strength exercises (any implement) split into Start (the full-screen workout) and Log; cardio keeps only Log.
+  // Strength exercises (any implement) split into Start (the full-screen workout) and Log; cardio keeps only Log.
   const logBtn = (cls) => h(`button.btn.${cls}.block.log-btn`, { type: 'button', id: 'log-btn', onclick: () => openWorkoutForm(null, { exerciseId: id }) }, icon(cls === 'primary' ? 'plus' : 'edit', { size: 20 }), `Log ${ex.name}`);
   root.append(ex.type !== 'cardio'
     ? h('div.log-split',
@@ -413,7 +415,7 @@ export function renderExercise(id) {
     return root;
   }
 
-  // The most recent workout first (#114), then records, totals and the chart; the older ones are the "Workout history" below.
+  // The most recent workout first, then records, totals and the chart; the older ones are the "Workout history" below.
   const newest = list[list.length - 1];
   root.append(h('section.section.latest-workout', h('div.section-head', h('h2.section-title', 'Latest workout')),
     h('ul.wo-list', entryRow(newest, st, records, { showName: false, latest }))));
@@ -488,7 +490,7 @@ function recordsCard(ex, sum, s) {
   const cell = (value, label, sub) => statCard(value ?? '—', label, sub);
   const card = h('section.section', h('div.section-head', h('h2.section-title', '🏆 Records')));
   if (sum.type === 'strength') {
-    // Only the bests chosen in Settings › Workouts (#83); the default is 1-rep max and 3×5.
+    // Only the bests chosen in Settings › Workouts; the default is 1-rep max and 3×5.
     if (!sum.bests.length) { card.append(h('p.muted.small', 'No strength records are being tracked. Choose some in Settings › Workouts.')); return card; }
     card.append(h('div.stat-grid', sum.bests.map((b) => cell(b.best && wt(b.best.v), b.label,
       b.best ? fmtDateShort(b.best.date) : b.id === '1rm' ? 'Log a lift' : `${b.sets} sets of ${b.reps}+ reps at one weight`))));
@@ -504,7 +506,7 @@ function recordsCard(ex, sum, s) {
       sum.hold ? cell(fmtClock(sum.hold.v), 'Longest hold', fmtDateShort(sum.hold.date)) : null));
     return card;
   }
-  // Cardio: the tracked distances (fastest time) and times (farthest distance), from Settings › Workouts (#83).
+  // Cardio: the tracked distances (fastest time) and times (farthest distance), from Settings › Workouts.
   const tracked = sum.tracked;
   const dkm = tracked.distances.filter((km) => sum.distances[distKind(km)]);
   const missing = tracked.distances.find((km) => !sum.distances[distKind(km)]);
@@ -582,7 +584,7 @@ export function openExerciseEditor(ex) {
   const picker = h('div');
   const drawPicker = () => picker.replaceChildren(categoryPicker({ value: cat, onChange: (v) => { cat = v; catErr.textContent = ''; } }));
   drawPicker();
-  // Review issue 13: a new exercise starts on the equipment its name suggests (Squats: Barbell), which can be changed.
+  // A new exercise starts on the equipment its name suggests (Squats: Barbell), which can be changed.
   if (isNew) name.addEventListener('change', () => { const g = guessType(name.value); if (!cat && g) { cat = g; catErr.textContent = ''; drawPicker(); } });
   const arch = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': String(archived), 'aria-label': 'Archived', onclick: () => { archived = !archived; arch.setAttribute('aria-checked', String(archived)); } }, h('span.knob'));
   const save = () => {

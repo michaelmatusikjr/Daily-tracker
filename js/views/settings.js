@@ -68,7 +68,7 @@ function swipeMockup(set) {
       h('div.swm-side.right', btn('right', 'outer', '.outer'), btn('right', 'inner', '')),
       h('div.swm-row', { 'aria-hidden': 'true' }, h('span.swm-check'), h('span.swm-lines', h('i'), h('i.short'))),
       h('div.swm-side.left', btn('left', 'inner', ''), btn('left', 'outer', '.outer'))),
-    h('p.set-desc.pad', 'Outer = runs on a full swipe. Delete can be undone from the message that appears. Swipe actions work on Today; swiping anywhere else still changes the day.'));
+    h('p.set-desc.pad', 'Outer = runs on a full swipe. Delete can be undone from the message that appears. Swipe actions work on Today; swiping anywhere else still changes the day. With a mouse, point at a row to see these buttons.'));
 }
 const SWIPE_ICONS = { details: 'list', missed: 'skip', complete: 'check', edit: 'edit', delete: 'trash', off: 'x' };
 const SWIPE_SHORT = { details: 'Details', missed: 'Missed', complete: 'Complete', edit: 'Edit', delete: 'Delete', off: 'Off' };
