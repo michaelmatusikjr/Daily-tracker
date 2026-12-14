@@ -201,7 +201,7 @@ await (async () => {
     assert(await p.locator('.cal-completed-btn, a[href="#completed"]').count() === 0, `${theme}: Calendar has no Completed button`);
     // Sub-tabs pinned
     await go(p, 'stats');
-    assert(await p.locator('.app-head .st-periods').count() === 1, `${theme}: Stats period chips pinned under the title (2.5.4)`);
+    assert(await p.locator('.app-head #st-per-btn').count() === 1, `${theme}: Stats period button pinned in the header`);
     await ctx.close();
   }
 

@@ -11,7 +11,8 @@ import { sleepStatsPanel } from './sleepStats.js';
 import { habitInsights } from '../statsLogic.js';
 import { PERIODS, periodRange, pulse } from '../pulseLogic.js';
 import { habitIcon } from '../habitIcon.js';
-import { facesRow, statsWho, householdBody, personState, personPitchCard } from './hhStats.js';
+import { facesRow, statsWho, householdBody, personState, personPitchCard, hhPeriodButton } from './hhStats.js';
+import { periodMenu } from './widgets.js';
 import * as F from '../family.js';
 
 const pct = (x) => (x === null ? '—' : Math.round(x * 100) + '%');
@@ -88,7 +89,7 @@ function tasksCard(P, r) {
     more > 0 ? h('li', h('button.btn.secondary.st-more', { type: 'button', onclick: () => { ui.shown += 50; redraw(); } }, `Show ${Math.min(more, 50)} more`)) : null)];
   });
   card.append(h('div.section-head', h('h2.section-title', 'Tasks'), h('span.muted.small', periodName(r))),
-    t.due || L.all.length ? lines.flat() : h('p.muted.small', 'No tasks in this period.'));
+    ...(t.due || L.all.length ? lines.flat() : [h('p.muted.small', 'No tasks in this period.')]));
   return card;
 }
 
@@ -99,11 +100,9 @@ export function renderStats() {
   ctx.ui.statsPeriod = r.id;
   const who = statsWho();
   const root = h('div.view.view-stats');
-  const chips = h('div.st-periods.no-swipe', { role: 'group', 'aria-label': 'Period' }, PERIODS.map((p) => h('button.chip-btn', {
-    type: 'button', id: `st-per-${p.value}`, 'aria-pressed': String(p.value === r.id),
-    onclick: () => { if (p.value !== r.id) { ctx.ui.statsPeriod = p.value; ctx.rerender(); } },
-  }, p.label)));
-  root.append(appHeader({ title: 'Stats', below: [facesRow(), who === 'all' ? null : chips] }));
+  const per = who === 'all' ? hhPeriodButton(() => ctx.rerender())
+    : periodMenu(PERIODS, r.id, (v) => { ctx.ui.statsPeriod = v; ctx.rerender(); }, 'st-per');
+  root.append(appHeader({ title: 'Stats', actions: [per], below: [facesRow()] }));
   const body = h('div.stats-pulse', { id: 'stats-body', dataset: { who } });
   root.append(body);
   if (who === 'all') { body.append(...householdBody(() => ctx.rerender()).filter(Boolean)); return root; }

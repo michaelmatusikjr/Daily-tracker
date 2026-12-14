@@ -194,15 +194,17 @@ await (async () => {
     assert(nav.join(',') === 'Today,Workouts,Stats', 'A1 Stats comes after Workouts (no Journal): ' + nav.join(','));
     await p.click('#nav a[href="#stats"]'); await p.waitForTimeout(500);
     assert((await p.textContent('h1.page-title')) === 'Stats' && (await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats', 'A2 the tab opens Stats');
-    const chips = await p.$$eval('.st-periods button', (t) => t.map((x) => x.textContent.trim() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')));
-    assert(chips.join(',') === 'This week*,This month,This year,Last 14 days,Last 30 days', 'A3 period chips, This week first: ' + chips.join(','));
+    await p.click('#st-per-btn'); await p.waitForTimeout(350);
+    const chips = await p.$$eval('.action-menu .menu-item', (t) => t.map((x) => x.textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? '*' : '')));
+    assert(chips.join(',') === 'This week*,This month,This year,Last 14 days,Last 30 days,All time', 'A3 the period button lists the ranges, This week first: ' + chips.join(','));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0, 'A4 one page, no section switcher');
     const order = await p.$$eval('#stats-body > section[id]', (t) => t.map((x) => x.id));
     assert(order.join() === 'insights,pulse-kpis,pulse-habits,pulse-tasks,st-workouts,st-sleep', 'A5 insights, numbers, habits, tasks, workouts, sleep: ' + order.join());
     const kpi = (id) => p.evaluate((i) => { const t = document.getElementById(i); return t.querySelector('.stat-value').textContent + '|' + (t.querySelector('.chg')?.className.replace('chg ', '') || '') + '|' + (t.querySelector('.chg')?.textContent || ''); }, id);
     // This week (Mon 16 to Wed 18) vs Mon 9 to Wed 11: Floss 0 of 2 days (today not done) vs 3 of 3.
     assert((await kpi('kpi-habits')) === '0%|dn|▼ 43%' && (await kpi('kpi-workouts')) === '1|flat|=', 'A6 this week vs the same days of last week: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
-    await p.click('#st-per-month'); await p.waitForTimeout(300);
+    await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
     assert((await kpi('kpi-habits')) === '53%||' && (await kpi('kpi-workouts')) === '3|up|▲ 2', 'A7 This month: habits 16 of 30, no habit history in October to compare; 3 workout days vs 1: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
     await ctx.close();
     const e = await open(browser, { data: base() });
@@ -244,7 +246,7 @@ await (async () => {
   // ===== C. Habits card: rates for the period, no-goal totals, the line, rows open the habit =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    await go(p, '#stats'); await p.click('#st-per-month'); await p.waitForTimeout(300);
+    await go(p, '#stats'); await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
     const rows = await p.$$eval('#pulse-habits .rate-row', (r) => r.map((x) => x.querySelector('.habit-name').textContent + '=' + x.querySelector('.rate-val').textContent));
     assert(rows.join() === 'Floss=71%,Water=36%,Run=50%,Mood=15 logged', 'C1 per-habit rates this month; no-goal shows its total: ' + rows.join());
     assert((await p.textContent('.rate-row[data-habit="n"]')).includes('15 days, no goal'), 'C2 no-goal habit shows days logged and no rate');

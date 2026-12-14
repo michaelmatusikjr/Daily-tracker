@@ -1,5 +1,5 @@
 // Small components shared by several views.
-import { h, ring } from '../ui.js';
+import { h, ring, openSheet } from '../ui.js';
 import { attachMenu, taskMenu } from '../itemMenu.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
@@ -140,3 +140,17 @@ export function timeRange(t, fmt) {
 }
 
 export { weekCount };
+
+/** Stats period: one button that shows the pick and opens the list (Mick's pick, Dec 2026). Item ids are `${idp}-${value}`. */
+export function periodMenu(list, cur, onPick, idp) {
+  const label = (list.find((p) => p.value === cur) || list[0]).label;
+  const btn = h('button.chip-btn.period-btn.no-swipe', { type: 'button', id: `${idp}-btn`, 'aria-haspopup': 'menu', 'aria-label': `Period: ${label}`, onclick: () => {
+    const r = btn.getBoundingClientRect();
+    const at = matchMedia('(min-width: 600px)').matches ? { x: r.left, y: r.bottom + 4, top: r.top - 4 } : null;
+    const sheet = openSheet({ title: 'Show', cls: 'action-menu', at, content: h('div.menu-list', { role: 'menu', 'aria-label': 'Period' }, list.map((p) => h('button.menu-item', {
+      type: 'button', role: 'menuitemradio', id: `${idp}-${p.value}`, 'aria-checked': String(p.value === cur),
+      onclick: () => { sheet.close(); if (p.value !== cur) onPick(p.value); },
+    }, h('span', p.label), p.value === cur ? icon('check', { size: 18 }) : null))) });
+  } }, label, icon('chevronDown', { size: 16 }));
+  return btn;
+}

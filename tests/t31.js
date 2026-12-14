@@ -73,11 +73,13 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
     assert(/Floss/.test(await p.textContent('#pulse-habits .rate-list')), 'D5 Stats shows habit stats');
     assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-sleep').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and sleep');
-    assert(await p.locator('#st-per-week[aria-pressed="true"]').count() === 1, 'D7 This week by default');
-    await p.click('#st-per-month'); await p.waitForTimeout(300);
-    assert(await p.locator('#st-per-month[aria-pressed="true"]').count() === 1 && /This month/.test(await p.textContent('#pulse-habits')), 'D8 the period chips switch every number');
+    assert(/This week/.test(await p.textContent('#st-per-btn')), 'D7 This week by default, on the period button');
+    await p.click('#st-per-btn'); await p.waitForTimeout(350);
+    assert(await p.locator('.action-menu .menu-item').count() === 6 && (await p.getAttribute('#st-per-week', 'aria-checked')) === 'true', 'D7b the button opens all six ranges, the current one checked');
+    await p.click('#st-per-month'); await p.waitForTimeout(400);
+    assert(/This month/.test(await p.textContent('#st-per-btn')) && /This month/.test(await p.textContent('#pulse-habits')), 'D8 picking a range switches every number');
     await go(p, '#calendar'); await go(p, '#stats');
-    assert(await p.locator('#st-per-month[aria-pressed="true"]').count() === 1, 'D9 the period is remembered while navigating');
+    assert(/This month/.test(await p.textContent('#st-per-btn')), 'D9 the period is remembered while navigating');
     await p.click('#st-manage-habits'); await p.waitForTimeout(300);
     assert((await p.evaluate(() => location.hash)) === '#settings/habits' && await p.locator('#habit-new').count() === 1, 'D10 Manage habits opens Settings › Habits');
     await ctx.close();
@@ -109,8 +111,8 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     assert(await p.locator('.st-tasks').count() === 1 && /Trash.*Nov 17/.test(await txt('.st-tasks[data-line="missed"]')), 'E4 one list open at a time; Missed lists the missed day');
     await p.click('#st-line-missed'); await p.waitForTimeout(150);
     assert(await p.locator('.st-tasks').count() === 0, 'E5 tap again to close');
-    await p.click('#st-per-all'); await p.waitForTimeout(300);
-    assert(await p.locator('#st-per-all[aria-pressed="true"]').count() === 1 && /All time/.test(await txt('#pulse-tasks')) && await p.locator('#pulse-kpis .chg').count() === 0, 'E6 All time: nothing to compare with');
+    await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-all'); await p.waitForTimeout(400);
+    assert(/All time/.test(await p.textContent('#st-per-btn')) && /All time/.test(await txt('#pulse-tasks')) && await p.locator('#pulse-kpis .chg').count() === 0, 'E6 All time: nothing to compare with');
     await ctx.close();
   }
 

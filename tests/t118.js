@@ -295,7 +295,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await O.p.click('#hh-pitched .hh-open'); await O.p.waitForTimeout(400);
   assert(/Take out bins/.test(await O.p.evaluate(() => document.querySelector('.task-view-sheet .sheet-title')?.textContent ?? '')) && await O.p.locator('.task-view-sheet #fd-delete').count() === 1, 'J4d Open task shows the task with Edit and Delete for an owner');
   await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(350);
-  await O.p.click('#hh-per-custom'); await O.p.waitForTimeout(200);
+  await O.p.click('#hh-per-btn'); await O.p.waitForTimeout(350); await O.p.click('#hh-per-custom'); await O.p.waitForTimeout(400);
   assert(await O.p.locator('#hh-per-from').count() === 1, 'J5 Custom shows two dates');
   await O.p.click(`.st-face[data-who="${mid}"]`); await O.p.waitForTimeout(900);
   assert(await O.p.locator('#stats-body[data-who="' + mid + '"] #kpi-pitched').count() === 1, 'J6 tapping a face opens that person’s stats');

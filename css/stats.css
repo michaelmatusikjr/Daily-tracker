@@ -70,3 +70,6 @@
 .st-title { font-weight: 600; }
 .st-more { margin: 6px 0; }
 .hh-open-row { margin: 0 0 var(--s2) 36px; }
+.period-btn { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.menu-item[aria-checked="true"] { color: var(--accent); }
+.menu-item[aria-checked] svg { margin-left: auto; color: var(--accent); }
