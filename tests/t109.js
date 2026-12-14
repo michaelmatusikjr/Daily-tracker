@@ -369,7 +369,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await O.p.click('.avatar-btn'); await O.p.waitForSelector('.hh-prof');
   assert(/Member/.test(await text(O.p, `.hh-prof[data-aid="${mid}"] .hh-role-label`)) && /Owner/.test(await text(O.p, `.hh-prof[data-aid="${pid_}"] .hh-role-label`)), 'H7a the household rows say Owner / Member, not "Household"');
   const menu = await O.p.locator('.sheet .menu-items .menu-item').allInnerTexts();
-  assert(menu.some((t) => /’s completed tasks/.test(t)) && menu.some((t) => /’s notifications/.test(t)) && menu.some((t) => /’s settings/.test(t)), 'H7b the menu items name M: ' + menu.join('|'));
+  assert(!menu.some((t) => /completed tasks/i.test(t)) && menu.some((t) => /’s notifications/.test(t)) && menu.some((t) => /’s settings/.test(t)), 'H7b the menu items name M: ' + menu.join('|'));
   await O.p.locator('.sheet .menu-items .menu-item', { hasText: /’s settings/ }).click(); await O.p.waitForSelector('#ext-settings');
   assert(await O.p.evaluate(() => location.hash) === '#settings' && await O.p.locator('.hh-person-head').count() === 0, 'H7c (2.4.0) Settings opens M\'s own Settings page, not the owner\'s Household page for M');
   await go(O.p, '#today');

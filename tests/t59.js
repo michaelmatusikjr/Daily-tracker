@@ -272,11 +272,9 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('mc-list'
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.completeTaskEarly('t4', '2026-11-19'); });
     await p.waitForTimeout(300);
     assert((await stored(p)).tasks.some((x) => x.id === 'early-t4-2026-11-19' && x.earlyOf), 'G8 the early copy has the deterministic id early-<series>-<date>');
-    // 4. Completed list: a late one-off is opened on the day it was finished
+    // 4. a late one-off records the day it was finished
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t5', '2026-11-18'); const S = await import('./js/store.js'); S.update((s) => { Object.assign(s.tasks.find((x) => x.id === 't5'), { date: '2026-11-14' }); }); });
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.update((s) => { s.tasks.find((x) => x.id === 't5').doneOn = '2026-11-18'; }); });
-    const ent = await p.evaluate(async () => { const C = await import('./js/views/completed.js'); const S = await import('./js/store.js'); return C.completedEntries(S.getState()).filter((e) => e.t.id === 't5').map((e) => e.k); });
-    assert(ent.join() === '2026-11-18', 'G9 Completed entry for a late one-off uses the day finished (' + ent + ')');
     // 7. becoming repeating clears the late marker
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.saveTask({ id: 't5', recur: { type: 'daily', days: [], interval: 2 } }); });
     const t5 = await tk('t5');
