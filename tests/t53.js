@@ -10,7 +10,7 @@ const each = (o = {}) => habit('h1', 'Water', { goal: { type: 'count', target: 3
 const one = (o = {}) => habit('h2', 'Pills', { goal: { type: 'count', target: 3, unit: '' }, target: '20:00', warn: 30, order: 2, ...o });
 const occ = (p) => p.evaluate(async () => (await import('./js/notify.js')).reminderOccurrences(new Date(2026, 10, 18, 0, 0).getTime(), new Date(2026, 10, 18, 23, 59).getTime()).map((o) => o.key.split(':').slice(1).join(':')));
 const rules = (p) => p.evaluate(async () => (await import('./js/push.js')).buildRules({ hideText: false, today: '2026-11-18' }).rules.filter((r) => r.kind === 'habit').map((r) => ({ id: r.id.split(':').slice(1).join(':'), time: r.time, skip: r.skipDates, tag: r.tag.split(':').slice(1).join(':'), title: r.title, body: r.body })));
-const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-time span`).last().innerText();
+const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-time span`).last().innerText().then((t) => t.replace(/^by /, ''));
 await (async () => {
   const browser = await chromium.launch();
   // ===== schema + import =====
@@ -90,7 +90,7 @@ await (async () => {
     const logs = (n) => ({ h1: { '2026-11-18': n }, h2: { '2026-11-18': n } });
     const { ctx, p } = await open(browser, { data: base({ habits: [each(), one()], logs: logs(0) }) });
     assert((await rowTime(p)) === '12 PM', 'E1 10:00, no completions: 1st time (9:00) passed → row shows the 2nd (12:00 PM): ' + await rowTime(p));
-    assert((await p.locator('.habit-row[data-id="h2"] .task-time span').last().innerText()) === '8 PM', 'E2 single time habit unchanged');
+    assert((await rowTime(p, 'h2')) === '8 PM', 'E2 single time habit unchanged');
     await p.locator('.habit-row[data-id="h1"] .habit-count').click(); await p.waitForTimeout(250);
     assert((await rowTime(p)) === '12 PM', 'E3 one tap counts as the 1st instance: still the 2nd time');
     await p.locator('.habit-row[data-id="h1"] .habit-count').click(); await p.waitForTimeout(250);

@@ -292,20 +292,12 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await ctx.close();
   }
 
-  // ===== Hint toast =====
+  // ===== Hint toast: replaced by Today's hint card (t126 C) =====
   {
     const { ctx, p } = await open(browser, { tips: { settingsMoved: true } });
     await p.waitForTimeout(900);
-    assert((await p.textContent('#toasts')).includes('Tip: press and hold any item for more options.'), 'N1 one-time hint on Today');
-    assert(JSON.parse(await p.evaluate(() => localStorage.getItem('dailyTracker:tips'))).itemMenu === true, 'N1 remembered');
-    await p.reload(); await p.waitForTimeout(1000);
-    assert(!(await p.textContent('#toasts')).includes('Tip:'), 'N2 not shown again');
+    assert(!(await p.textContent('#toasts')).includes('Tip:'), 'N1 no hint toast any more');
     await ctx.close();
-    const empty = seed({ tasks: [], habits: [] });
-    const c2 = await open(browser, { tips: { settingsMoved: true }, data: empty });
-    await c2.p.waitForTimeout(900);
-    assert(!(await c2.p.textContent('#toasts')).includes('Tip:'), 'N3 not shown when Today has no items');
-    await c2.ctx.close();
   }
 
   // ===== Layout at 320 light/dark =====

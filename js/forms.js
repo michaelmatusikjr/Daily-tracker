@@ -181,6 +181,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   if (pendingCat) d.category = '__new';
 
   const title = h('input.input', { type: 'text', value: d.title, placeholder: 'What do you need to do?', maxlength: 200, autofocus: isNew && !d.title, required: true, autocomplete: 'off' });
+  if (isNew) title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } }); // Return adds, as quick add did
   const notes = h('textarea.input', { rows: 2, placeholder: 'Notes (optional)', maxlength: 2000 }, d.notes || '');
   const date = h('input.input', { type: 'date', value: d.date, required: true });
   const time = h('input.input', { type: 'time', value: d.time || '' });

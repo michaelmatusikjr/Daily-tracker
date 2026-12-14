@@ -39,7 +39,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     assert(h[0].startsWith('Missed earlier') && h[h.length - 1].startsWith('Done') && h.indexOf('Schedule') > 0, 'A3 order: Missed earlier, the lists, then Done at the bottom (' + h + ')');
     assert((await p.textContent('.done-section .section-head')).includes('2'), 'A4 the count (2) sits on the right of the heading');
     assert(await p.locator('.task:has-text("Buy milk")').count() === 1 && await p.locator(`${mc} .task:has-text("Buy milk")`).count() === 1, 'A5 the completed task left Anytime and sits in the section');
-    assert(await p.locator(`${mc} .habit-row[data-id="h1"]`).count() === 1 && await p.locator('section:not(.missed-section) .habit-row[data-id="h1"]').count() === 0, 'A6 the completed habit moved too');
+    assert(await p.locator(`${mc} .habit-row[data-id="h1"]`).count() === 1 && await p.locator('section:not(.missed-section):not(.done-section) .habit-row[data-id="h1"]').count() === 0, 'A6 the completed habit moved too');
     const t1 = await p.textContent(`${mc} .task:has-text("Buy milk")`);
     assert(/Done \d{1,2}(:\d{2})? (AM|PM)/.test(t1) && !t1.includes('from'), 'A7 task row says "Done <time>" (' + t1.trim() + ')');
     assert(/Done \d{1,2}(:\d{2})? (AM|PM)/.test(await p.textContent(`${mc} .habit-row[data-id="h1"]`)), 'A8 habit row says "Done <time>"');

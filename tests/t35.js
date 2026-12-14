@@ -67,9 +67,8 @@ await (async () => {
       habits: [habit('h1', 'Read', { target: '12:00' }), habit('h2', 'Stretch', { order: 2 })],
     });
     const { ctx, p } = await open(browser, data);
-    const by = await box(p, '.habit-row.timed .task-time small'), tm = await box(p, '.habit-row.timed .task-time > span');
-    assert(by && tm && by.y + by.height <= tm.y + 1, `D1 "by" is above the time (by.y=${Math.round(by.y)}, time.y=${Math.round(tm.y)})`);
-    assert(Math.abs(by.x - tm.x) < 2, 'D2 "by" aligned with the time');
+    const tt = p.locator('.habit-row.timed .task-time').first(); // 3.7.0: "by 12 PM" on one line
+    assert(/^by 12\s?PM$/.test((await tt.innerText()).trim()) && await tt.evaluate((e) => e.getBoundingClientRect().height < 26), 'D1 "by" and the time share one line: ' + (await tt.innerText()));
     assert(/^9/.test((await p.locator('.task.timed .task-time').innerText()).trim()), 'D3 timed task rail unchanged');
     const hb = await box(p, '.habit-row .habit-check');
     const vw = 390;

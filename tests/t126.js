@@ -74,7 +74,7 @@ const center = async (loc) => { const b = await loc.boundingBox(); return { x: b
     assert(await p.locator('.type-bar:not(.bar-family)').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().height <= 1)), 'B1 no Habit/Task labels on rows');
     assert(await p.locator('li.task[data-id="open"] .task-icon .task-box').count() === 1, 'B2 tasks get a checkbox icon');
     const late = p.locator('li.task.late[data-id="late"] .late-label');
-    assert(await late.count() === 1 && /^Missed · 12:00\s?AM$/.test((await late.textContent()).trim()), 'B3 a late task reads "Missed · 12:00 AM"');
+    assert(await late.count() === 1 && /^Missed · 12(:00)?\s?AM$/.test((await late.textContent()).trim()), 'B3 a late task reads "Missed · 12 AM"');
     const before = await p.evaluate(() => { const m = document.querySelector('.missed-section'), d = document.querySelector('.done-section'); return !!(m && d && (m.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)); });
     assert(before, 'B4 Missed group comes before the Done group');
     assert((await p.textContent('.missed-section')).includes('Skipped thing'), 'B5 a missed task sits in Missed');
@@ -122,7 +122,7 @@ const center = async (loc) => { const b = await loc.boundingBox(); return { x: b
   // ===== D: brighter circles in dark mode (issue 20) =====
   {
     const data = base({ tasks: [task('o', 'Open')] });
-    const lum = async (p) => p.$eval('.task-box', (e) => { const m = getComputedStyle(e).borderTopColor.match(/[\d.]+/g).map(Number); return m[0] + m[1] + m[2]; });
+    const lum = async (p) => p.$eval('.task-box', (e) => { const c = getComputedStyle(e).borderTopColor; const m = c.match(/[\d.]+/g).map(Number); const k = c.startsWith('color(') ? 255 : 1; return (m[0] + m[1] + m[2]) * k; });
     const L = await open(browser, data);
     const D = await open(browser, base({ tasks: data.tasks }, { theme: 'dark' }));
     assert(await lum(D.p) > 300, 'D1 dark mode check circles are bright enough to see');

@@ -407,10 +407,9 @@ export function renderToday() {
   const done = doneSection(k, { doneTasks, doneHabits }, (x) => (x.kind === 'task'
     ? attachRowSwipe(typeBar(taskRow(x.item, k, { doneLabel: true }), 'Task'), 'task', x.item.id, k)
     : habitRow(st, x.item, k, today, { doneLabel: true })));
-  if (done) root.append(done);
-
-  // ---- Future tasks (today's view only) ----
+  // ---- Future tasks (today's view only), then Done at the very bottom ----
   if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
+  if (done) root.append(done);
 
   return root;
 }
