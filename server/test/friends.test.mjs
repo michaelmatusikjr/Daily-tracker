@@ -54,7 +54,7 @@ test('friends list and detail are owner-only and show only invited accounts', as
   assert.ok(!l.body.friends.some((x) => x.id === me.accountId), 'the owner\'s own account is not a friend');
   const row = l.body.friends.find((x) => x.id === f.accountId);
   assert.equal(row.inactive, false);
-  assert.equal(row.kdf, 2, '1.8.0: Security update done (a new account is made switched)');
+  assert.ok(!('kdf' in row));
   assert.ok(!JSON.stringify(row).includes('hash') && !JSON.stringify(row).includes('wrapped'));
   // 60 days without a sync: inactive
   await db.prepare('UPDATE accounts SET updated_at = ?2 WHERE id = ?1').bind(f.accountId, l.body.now - 61 * 86400000).run();
@@ -62,13 +62,12 @@ test('friends list and detail are owner-only and show only invited accounts', as
   assert.equal(l2.body.friends.find((x) => x.id === f.accountId).inactive, true);
   assert.equal(l2.body.friends.find((x) => x.id === f.accountId).daysSinceSync, 61);
   // detail counts
-  await db.prepare('INSERT INTO files (account_id, fid, upload, size, chunks, created_at) VALUES (?1, ?2, ?3, 1000, 1, 1)').bind(f.accountId, rnd(32), rnd(16)).run();
   await db.prepare('INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, tz, created_at, updated_at, last_seen, account_id) VALUES (?1, \'h\', \'e\', \'p\', \'a\', \'UTC\', 1, 1, 1, ?2)').bind('dev' + rnd(12), f.accountId).run();
   const dev = (await db.prepare('SELECT id FROM devices WHERE account_id = ?1').bind(f.accountId).first()).id;
   await db.prepare('INSERT INTO rules (device_id, rule_id, def) VALUES (?1, \'r1\', \'{}\'), (?1, \'r2\', \'{}\')').bind(dev).run();
   const d = await send('GET', `/api/invites/friends/${f.accountId}`, { key: KEY });
   assert.equal(d.status, 200);
-  assert.equal(d.body.friend.photos, 1); assert.equal(d.body.friend.photoBytes, 1000);
+  assert.ok(!('photos' in d.body.friend) && !('photoBytes' in d.body.friend));
   assert.equal(d.body.friend.pushDevices, 1); assert.equal(d.body.friend.reminderRules, 2);
   assert.equal(d.body.friend.signIns, 1);
   assert.equal((await send('GET', `/api/invites/friends/${f.accountId}`)).status, 403);
@@ -89,18 +88,14 @@ test('delete removes every row of the friend, keeps the invite as history and le
   const f = await makeFriend(), other = await makeFriend();
   const aid = f.accountId;
   await db.prepare('INSERT INTO records (account_id, rid, seq, t, dev, blob) VALUES (?1, \'a\', 1, 1, \'d\', \'x\'), (?2, \'a\', 1, 1, \'d\', \'x\')').bind(aid, other.accountId).run();
-  await db.prepare('INSERT INTO files (account_id, fid, upload, size, chunks, created_at) VALUES (?1, \'f\', \'u\', 5, 1, 1)').bind(aid).run();
-  await db.prepare('INSERT INTO file_chunks (account_id, upload, n, data) VALUES (?1, \'u\', 0, \'zz\')').bind(aid).run();
-  await db.prepare('INSERT INTO file_uploads (account_id, upload, fid, size, chunks, created_at) VALUES (?1, \'u2\', \'f2\', 5, 1, 1)').bind(aid).run();
   await db.prepare('INSERT INTO passkeys (id, account_id, alg, jwk, name, created_at) VALUES (?1, ?2, -7, \'{}\', \'k\', 1)').bind('pk' + rnd(8), aid).run();
   await db.prepare('INSERT INTO devices (id, token_hash, endpoint, p256dh, auth, tz, created_at, updated_at, last_seen, account_id) VALUES (\'devA\', \'h\', \'e\', \'p\', \'a\', \'UTC\', 1, 1, 1, ?1)').bind(aid).run();
   await db.prepare('INSERT INTO rules (device_id, rule_id, def) VALUES (\'devA\', \'r\', \'{}\')').run();
   await db.prepare('INSERT INTO fired (device_id, rule_id, date, at) VALUES (\'devA\', \'r\', \'2026-01-01\', 1)').run();
   await db.prepare('INSERT INTO username_history (username, account_id, retired_at) VALUES (?1, ?2, 1)').bind('old-' + f.username, aid).run();
-  await db.prepare("INSERT INTO links (id, account_id, commitment, secret_hash, device_name, state, created_at, expires_at) VALUES (?1, ?2, 'c', 's', 'd', 'pending', 1, 9999999999999)").bind(rnd(16), aid).run();
   const r = await send('DELETE', `/api/invites/friends/${aid}`, { key: KEY });
   assert.equal(r.status, 200);
-  for (const t of ['records', 'files', 'file_chunks', 'file_uploads', 'passkeys', 'sessions', 'devices', 'username_history', 'links']) {
+  for (const t of ['records', 'passkeys', 'sessions', 'devices', 'username_history']) {
     assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE account_id = ?1`).bind(aid).first()).n, 0, t);
   }
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM rules WHERE device_id = \'devA\'').first()).n, 0);
@@ -160,18 +155,4 @@ test('without migration 0004 the removed-friend lookup falls back to a plain 401
   const r = await send('GET', '/api/account', { token: rnd(32) });
   assert.equal(r.status, 401);
   await db.prepare('CREATE TABLE removed_sessions (token_hash TEXT PRIMARY KEY, removed_at INTEGER NOT NULL)').run();
-});
-
-test('0011: deletes every stored photo and gives its size back to the account', async () => {
-  const a = await makeFriend(), b = await makeFriend();
-  await db.prepare('UPDATE accounts SET bytes = 5000 WHERE id = ?1').bind(a.accountId).run();
-  await db.prepare('UPDATE accounts SET bytes = 300 WHERE id = ?1').bind(b.accountId).run();
-  await db.prepare('INSERT INTO files (account_id, fid, upload, size, chunks, created_at) VALUES (?1, ?2, \'u1\', 1200, 1, 1), (?1, ?3, \'u2\', 800, 1, 1)').bind(a.accountId, rnd(32), rnd(32)).run();
-  await db.prepare('INSERT INTO file_chunks (account_id, upload, n, data) VALUES (?1, \'u1\', 0, \'zz\')').bind(a.accountId).run();
-  await db.prepare('INSERT INTO file_uploads (account_id, upload, fid, size, chunks, created_at) VALUES (?1, \'u3\', \'f3\', 5, 1, 1)').bind(a.accountId).run();
-  const sql = readFileSync(new URL('../migrations/0011_drop_photos.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
-  for (let i = 0; i < 2; i++) for (const s of sql) await db.prepare(s).run(); // safe to run twice
-  for (const t of ['files', 'file_chunks', 'file_uploads']) assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first()).n, 0, t);
-  assert.equal((await db.prepare('SELECT bytes FROM accounts WHERE id = ?1').bind(a.accountId).first()).bytes, 3000);
-  assert.equal((await db.prepare('SELECT bytes FROM accounts WHERE id = ?1').bind(b.accountId).first()).bytes, 300, 'an account with no photos is unchanged');
 });

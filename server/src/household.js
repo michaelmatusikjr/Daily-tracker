@@ -101,9 +101,8 @@ const householdRow = (env, hid) => env.DB.prepare('SELECT * FROM households WHER
 // ---------- space access (used by sync.js) ----------
 /**
  * Resolve `?space=` for the signed-in account, or throw 403 NOT_IN_HOUSEHOLD (the same for unknown spaces).
- * `files`: account spaces only.
  */
-export async function resolveSpace(env, account, space, { files = false, needMember = false } = {}) {
+export async function resolveSpace(env, account, space, { needMember = false } = {}) {
   const own = space === null || space === undefined || space === '' || space === account.id;
   if (own) {
     const member = needMember ? await membershipOf(env, account.id) : undefined;
@@ -123,7 +122,7 @@ export async function resolveSpace(env, account, space, { files = false, needMem
     return { id: space, kind: 'acct', table: 'accounts', keyring: space, target: t, canWrite: true, writer: account.id, hid: m.household_id, member: m };
   }
   const s = sp.results[0];
-  if (!s || files || s.household_id !== m.household_id) throw NOT_IN();
+  if (!s || s.household_id !== m.household_id) throw NOT_IN();
   if (s.kind === 'owners' && m.role !== 'owner') throw NOT_IN();
   const ring = s.kind === 'owners' ? 'ok' : 'hk';
   return {
@@ -184,10 +183,8 @@ function deleteHouseholdStatements(env, hh, members) {
   const spaces = JSON.stringify([hh.items_space, hh.done_space, hh.owners_space]);
   return [
     env.DB.prepare('DELETE FROM records WHERE account_id IN (SELECT value FROM json_each(?1))').bind(spaces),
-    env.DB.prepare('DELETE FROM records_e2e WHERE account_id IN (SELECT value FROM json_each(?1))').bind(spaces),
     env.DB.prepare('DELETE FROM hh_spaces WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM household_invites WHERE household_id = ?1').bind(hh.id),
-    env.DB.prepare('DELETE FROM key_grants WHERE keyring IN (?1, ?2)').bind(`hk:${hh.id}`, `ok:${hh.id}`),
     env.DB.prepare('DELETE FROM watches WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM hh_reminders WHERE household_id = ?1').bind(hh.id),
     env.DB.prepare('DELETE FROM hh_reminder_items WHERE household_id = ?1').bind(hh.id),
@@ -205,8 +202,6 @@ function deleteHouseholdStatements(env, hh, members) {
 export async function accountDeleteStatements(env, aid, { deleteHousehold = false } = {}) {
   const m = await membershipOf(env, aid);
   const tail = [
-    env.DB.prepare('DELETE FROM account_keys WHERE account_id = ?1').bind(aid),
-    env.DB.prepare('DELETE FROM key_grants WHERE keyring = ?1 OR grantee = ?1').bind(aid),
     env.DB.prepare("DELETE FROM household_invites WHERE (created_by = ?1 AND state IN ('open', 'accepted')) OR account_id = ?1").bind(aid),
     env.DB.prepare('DELETE FROM watches WHERE watcher = ?1 OR keyring = ?1').bind(aid),
     env.DB.prepare('DELETE FROM watch_done WHERE watcher = ?1').bind(aid),
@@ -287,7 +282,7 @@ export async function householdRoute(request, env, now, path, ip) {
         .bind(hid, aid, now, items, done, owners),
       abortUnless(env),
       env.DB.prepare("INSERT INTO household_members (account_id, household_id, role, joined_at, added_by) VALUES (?1, ?2, 'owner', ?3, NULL)").bind(aid, hid, now),
-      env.DB.prepare(`INSERT INTO hh_spaces (id, household_id, kind, keyring, updated_at, plain_at) VALUES (?1, ?4, 'items', ?5, ?7, ?7), (?2, ?4, 'done', ?5, ?7, ?7), (?3, ?4, 'owners', ?6, ?7, ?7)`)
+      env.DB.prepare(`INSERT INTO hh_spaces (id, household_id, kind, keyring, updated_at) VALUES (?1, ?4, 'items', ?5, ?7), (?2, ?4, 'done', ?5, ?7), (?3, ?4, 'owners', ?6, ?7)`)
         .bind(items, done, owners, hid, `hk:${hid}`, `ok:${hid}`, now),
     ], async () => {
       if (await membershipOf(env, aid)) throw coded(409, 'You are already in a household', 'IN_HOUSEHOLD');

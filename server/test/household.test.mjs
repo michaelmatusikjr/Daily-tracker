@@ -98,14 +98,14 @@ test('create: one household per account, three spaces, already plain; no keys an
   assert.deepEqual(hh.members.map((m) => [m.accountId, m.role]), [[a.id, 'owner']]);
   for (const k of ['keyrings', 'missing', 'mac']) assert.ok(!(k in hh), k + ' is gone');
   assert.ok(!('pub' in hh.members[0]));
-  const spaces = (await db.prepare('SELECT plain_at FROM hh_spaces WHERE household_id = ?1').bind(hh.id).all()).results;
+  const spaces = (await db.prepare('SELECT * FROM hh_spaces WHERE household_id = ?1').bind(hh.id).all()).results;
   assert.equal(spaces.length, 3);
-  assert.ok(spaces.every((x) => x.plain_at > 0), 'new spaces start plain');
+  assert.ok(spaces.every((x) => !('plain_at' in x)), 'no switch column (0013)');
   const r2 = await call('POST', '/api/household', { token: a.token, body: { id: rnd(16) } });
   assert.deepEqual([r2.status, r2.body.code], [409, 'IN_HOUSEHOLD']);
   assert.equal((await call('GET', '/api/account', { token: a.token })).body.household.role, 'owner');
   for (const p of ['/api/household/grants', '/api/household/keys/me']) assert.ok([404, 405].includes((await call('GET', p, { token: a.token })).status), p + ' is gone');
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM key_grants').first()).n, 0, 'no grants written');
+  assert.equal(await db.prepare("SELECT 1 FROM sqlite_master WHERE name IN ('key_grants', 'account_keys')").first(), null, 'no key tables');
 });
 
 test('invites: peek answers one 403 for every bad case; accept once; decline; revoke; owner-only; expiry', async () => {

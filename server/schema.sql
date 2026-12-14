@@ -41,16 +41,11 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 
 -- ===== Accounts and sync (SYNC.md). Additive only: safe to re-run on the live database. =====
--- The server only holds ciphertext: blobs and wrapped keys are encrypted on the devices.
 CREATE TABLE IF NOT EXISTS accounts (
   id          TEXT PRIMARY KEY,      -- random 128-bit id (base64url)
   username    TEXT NOT NULL UNIQUE,  -- lower-case, [a-z0-9._-]{3,40}
   auth_salt   TEXT NOT NULL,         -- random 16 bytes (base64url) for auth_hash
   auth_hash   TEXT NOT NULL,         -- PBKDF2-SHA-256(authKey, auth_salt, 100000), hex
-  rec_salt    TEXT NOT NULL,
-  rec_hash    TEXT NOT NULL,         -- PBKDF2-SHA-256(recAuth, rec_salt, 100000), hex
-  wrapped_pw  TEXT NOT NULL,         -- dataKey wrapped with the password key (opaque to the server)
-  wrapped_rec TEXT NOT NULL,         -- dataKey wrapped with the recovery key
   seq         INTEGER NOT NULL DEFAULT 0, -- last sync sequence number handed out
   records     INTEGER NOT NULL DEFAULT 0, -- number of rows in records
   bytes       INTEGER NOT NULL DEFAULT 0, -- total blob length in records
@@ -58,23 +53,9 @@ CREATE TABLE IF NOT EXISTS accounts (
   updated_at  INTEGER NOT NULL,
   invited     INTEGER NOT NULL DEFAULT 0, -- 1: created with an invite code (never gets the owner's register key)
   -- Google sign-in (migration 0005). A Google-created account has no password until one is added:
-  -- auth_hash = '' and wrapped_pw = '' then (a password login can never match an empty verifier).
+  -- auth_hash = '' then (a password login can never match an empty verifier).
   google_sub  TEXT,                  -- SHA-256 of "daily-tracker/google-sub/" + the Google account's sub (never the email)
-  wrapped_gp  TEXT,                  -- dataKey wrapped with the passphrase key (opaque to the server)
-  -- Password for all + username change (migration 0006, server 1.8.0). New accounts are inserted with kdf = 2.
-  kdf         INTEGER NOT NULL DEFAULT 1, -- 1: legacy salts L(username); 2: random salts below
-  pw_kdf_salt TEXT,                  -- kdf 2: random password salt (made by the client, not secret)
-  rec_kdf_salt TEXT,                 -- kdf 2: random recovery salt; rec_hash = '' and wrapped_rec = '' = no recovery key
-  pw_due_at   INTEGER,               -- password-less account: when "Not now" runs out (then sync pauses)
-  kdf_due_at  INTEGER,               -- unswitched account: when "Not now" for the Security update runs out
-  key_salt    TEXT,                  -- data-key verifier: HMAC salt / hash of keyAuth = HKDF(dataKey, "daily-tracker/v1/key-auth")
-  key_hash    TEXT,                  -- (set at create, Security update, restart; NULL on unswitched accounts)
-  -- Households (migration 0007, server 1.9.0): the account keyring's current epoch (SYNC.md › Households › Epochs).
-  epoch       INTEGER NOT NULL DEFAULT 0,
-  rotate_due  INTEGER,               -- set: the next push must wait until the keyring is rotated
-  rotated_at  INTEGER,
-  -- Encryption switch (migration 0012, server 2.9.0): set once this account's records were rewritten readable (docs/sync/plain-switch.md).
-  plain_at    INTEGER,
+  pw_kdf_salt TEXT,                  -- random password salt (made by the client, not secret; migration 0006)
   -- Display name (migration 0008, server 1.10.0): cosmetic, 1-40 chars, not unique; NULL = show the username.
   display_name TEXT
 );
@@ -99,23 +80,20 @@ CREATE TABLE IF NOT EXISTS passkeys (
   alg         INTEGER NOT NULL,      -- COSE alg: -7 (ES256) or -257 (RS256)
   jwk         TEXT NOT NULL,         -- public key as JWK JSON
   sign_count  INTEGER NOT NULL DEFAULT 0,
-  wrapped_prf TEXT,                  -- dataKey wrapped with the passkey's PRF key, if any
   name        TEXT NOT NULL,
   created_at  INTEGER NOT NULL,
-  last_used   INTEGER,
-  prf_kdf_salt TEXT,                 -- kdf 2: random salt of this passkey's PRF wrap (migration 0006)
-  legacy_prf  INTEGER NOT NULL DEFAULT 0 -- 1: this wrap existed before migration 0006 (proof for a kdf 1 Security update)
+  last_used   INTEGER
 );
 CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys (account_id);
--- Encrypted sync records. rid is an opaque HMAC of the record key; the latest (t, dev) wins.
+-- Sync records (stored readable since 3.0, docs/sync/plain.md); the latest (t, dev) wins.
 CREATE TABLE IF NOT EXISTS records (
   account_id TEXT NOT NULL,
   rid        TEXT NOT NULL,
   seq        INTEGER NOT NULL,       -- account sequence number of the last accepted write
   t          INTEGER NOT NULL,       -- edit time (ms)
   dev        TEXT NOT NULL,          -- writer's device id
-  blob       TEXT NOT NULL,          -- ciphertext (base64url)
-  epoch      INTEGER NOT NULL DEFAULT 0, -- keyring epoch it was written under (migration 0007)
+  blob       TEXT NOT NULL,
+  epoch      INTEGER NOT NULL DEFAULT 0, -- always 0 since 3.0 (migration 0007)
   writer     TEXT,                   -- account that wrote it, when not the space's own account (migration 0007)
   private    INTEGER NOT NULL DEFAULT 0, -- 1: an account-private record (acct/*), only its own account sees it (migration 0007)
   PRIMARY KEY (account_id, rid)
@@ -131,40 +109,6 @@ CREATE TABLE IF NOT EXISTS challenges (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS challenges_expiry ON challenges (expires_at);
--- Encrypted task photos (SYNC.md › Phase 2). fid is an opaque HMAC; the file is one AES-GCM
--- ciphertext (base64url), stored in chunks of at most 512 KiB characters (a D1 value is limited
--- to ~2 MB). An upload is only visible once committed (a row in files); until then its chunks
--- belong to a row in file_uploads, which the daily purge removes after a day.
-CREATE TABLE IF NOT EXISTS files (
-  account_id TEXT NOT NULL,
-  fid        TEXT NOT NULL,          -- 32 bytes base64url (HMAC)
-  upload     TEXT NOT NULL,          -- the upload whose chunks hold the data
-  size       INTEGER NOT NULL,       -- total characters (counted in accounts.bytes)
-  chunks     INTEGER NOT NULL,
-  created_at INTEGER NOT NULL,
-  epoch      INTEGER NOT NULL DEFAULT 0, -- keyring epoch of its fid and encryption (migration 0007)
-  PRIMARY KEY (account_id, fid)
-);
-CREATE INDEX IF NOT EXISTS files_upload ON files (account_id, upload);
-CREATE TABLE IF NOT EXISTS file_uploads (
-  account_id TEXT NOT NULL,
-  upload     TEXT NOT NULL,          -- random 16 bytes base64url
-  fid        TEXT NOT NULL,
-  size       INTEGER NOT NULL,
-  chunks     INTEGER NOT NULL,
-  created_at INTEGER NOT NULL,
-  epoch      INTEGER NOT NULL DEFAULT 0, -- migration 0007
-  PRIMARY KEY (account_id, upload)
-);
-CREATE INDEX IF NOT EXISTS file_uploads_age ON file_uploads (created_at);
-CREATE TABLE IF NOT EXISTS file_chunks (
-  account_id TEXT NOT NULL,
-  upload     TEXT NOT NULL,
-  n          INTEGER NOT NULL,       -- 0-based chunk number
-  data       TEXT NOT NULL,          -- base64url characters
-  PRIMARY KEY (account_id, upload, n)
-);
-
 -- ===== Invite codes (backlog #35). Additive only: safe to re-run on the live database. =====
 -- A friend's single-use code for creating an account without the register key. Only an HMAC of
 -- the code is stored (the code itself is shown once, to the owner, when it is made).
@@ -195,49 +139,22 @@ CREATE TABLE IF NOT EXISTS username_history (username TEXT PRIMARY KEY, account_
 CREATE INDEX IF NOT EXISTS username_history_account ON username_history (account_id);
 -- Keys the Worker makes itself (name 'fakeSalt': the key of the fake salts for unknown names). Never returned by any endpoint.
 CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);
--- Approve from another device: the server only relays public keys, a commitment and AES-GCM ciphertext.
-CREATE TABLE IF NOT EXISTS links (
-  id                  TEXT PRIMARY KEY,      -- random 16 bytes (base64url)
-  account_id          TEXT,                  -- NULL: unknown username (or too many open links): nobody ever sees it
-  commitment          TEXT NOT NULL,         -- SHA-256(pubN || nonceN), base64url
-  secret_hash         TEXT NOT NULL,         -- SHA-256(linkSecret), base64url (only the new device knows linkSecret)
-  device_name         TEXT NOT NULL,
-  pub_n               TEXT,                  -- new device's P-256 public key (raw, 65 bytes), after reveal
-  nonce_n             TEXT,
-  pub_o               TEXT,                  -- approving device's P-256 public key, after offer
-  wrapped             TEXT,                  -- AES-GCM(K, dataKey), after approve
-  state               TEXT NOT NULL,         -- pending, offer, revealed, approved, collected, denied
-  created_at          INTEGER NOT NULL,
-  expires_at          INTEGER NOT NULL,      -- created_at + 10 minutes
-  approved_by_session TEXT,                  -- the approving device's session id (set at offer)
-  approved_at         INTEGER,
-  collected_at        INTEGER,               -- the new device fetched its session (within 2 minutes of approval)
-  proof_used_at       INTEGER                -- used as proof for a password reset / switch (single use)
-);
-CREATE INDEX IF NOT EXISTS links_account ON links (account_id, state);
-CREATE INDEX IF NOT EXISTS links_expiry ON links (expires_at);
 
 -- ===== Households (migration 0007, server 1.9.0; SYNC.md › Households). Additive only: safe to re-run. =====
 -- `records.account_id` holds a space id: an account id, or one of a household's three spaces (hh_spaces).
-CREATE TABLE IF NOT EXISTS account_keys (account_id TEXT PRIMARY KEY, pub TEXT NOT NULL, wrapped_priv TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS households (id TEXT PRIMARY KEY, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-  hk_epoch INTEGER NOT NULL DEFAULT 0, ok_epoch INTEGER NOT NULL DEFAULT 0, hk_rotate_due INTEGER, ok_rotate_due INTEGER, hk_rotated_at INTEGER, ok_rotated_at INTEGER,
   items_space TEXT NOT NULL, done_space TEXT NOT NULL, owners_space TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS household_members (account_id TEXT PRIMARY KEY, household_id TEXT NOT NULL, role TEXT NOT NULL, joined_at INTEGER NOT NULL,
   added_by TEXT, mute_nudges INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS household_members_hh ON household_members (household_id);
 CREATE TABLE IF NOT EXISTS hh_spaces (id TEXT PRIMARY KEY, household_id TEXT NOT NULL, kind TEXT NOT NULL, keyring TEXT NOT NULL,
-  seq INTEGER NOT NULL DEFAULT 0, records INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
-  plain_at INTEGER); -- migration 0012: set once the space's records were rewritten readable
+  seq INTEGER NOT NULL DEFAULT 0, records INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS hh_spaces_hh ON hh_spaces (household_id);
 CREATE TABLE IF NOT EXISTS household_invites (id TEXT PRIMARY KEY, household_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
   token_hash TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
   state TEXT NOT NULL,
   account_id TEXT, mac TEXT, accepted_at INTEGER, signup_account TEXT);
 CREATE INDEX IF NOT EXISTS household_invites_hh ON household_invites (household_id, state);
-CREATE TABLE IF NOT EXISTS key_grants (keyring TEXT NOT NULL, epoch INTEGER NOT NULL, grantee TEXT NOT NULL, sender TEXT NOT NULL,
-  wrapped TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (keyring, epoch, grantee));
-CREATE INDEX IF NOT EXISTS key_grants_grantee ON key_grants (grantee);
 
 -- ===== Households stage 4b: Watch, notifications, Nudge (migration 0009, server 1.11.0; SYNC.md › Stage 4b as built). Additive only: safe to re-run. =====
 CREATE TABLE IF NOT EXISTS watches (
@@ -315,9 +232,3 @@ CREATE TABLE IF NOT EXISTS hh_reminder_items (
   rev          INTEGER NOT NULL,
   PRIMARY KEY (household_id, item)
 );
-
--- ===== Encryption switch (migration 0012, server 2.9.0; docs/sync/plain-switch.md). The encrypted rows a space had when it
--- switched, kept unchanged as a fallback until the cleanup release drops this table. =====
-CREATE TABLE IF NOT EXISTS records_e2e (account_id TEXT NOT NULL, rid TEXT NOT NULL, seq INTEGER NOT NULL, t INTEGER NOT NULL, dev TEXT NOT NULL,
-  blob TEXT NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, writer TEXT, private INTEGER NOT NULL DEFAULT 0, moved_at INTEGER NOT NULL,
-  PRIMARY KEY (account_id, rid));

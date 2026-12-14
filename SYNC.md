@@ -6,7 +6,7 @@ This is the contract between the app (`js/sync*.js`, `js/account*.js`, `js/house
 
 The contract lives in topic files under `docs/sync/`. Code comments cite headings as `SYNC.md › <heading>`: find the heading below and open only that file. Each topic file stays under ~20 KB; add a new file and a line here rather than growing one.
 
-- [`docs/sync/plain.md`](docs/sync/plain.md) (4 KB): 3.0 readable data, API 3, sign-in without keys, owner reset, notices, the tidy. Headings: What 3.0 changes · Server API 3 · Sign-in and passwords · Notices · Still on the server (the tidy) · Testing
+- [`docs/sync/plain.md`](docs/sync/plain.md) (4 KB): 3.0 readable data, API 3, sign-in without keys, owner reset, notices, the tidy. Headings: What 3.0 changes · Server API 3 · Sign-in and passwords · Notices · The server tidy · Testing
 - [`docs/sync/core.md`](docs/sync/core.md) (8 KB): what phase 1 covers, the user's rules, client crypto. Headings: Scope of phase 1 · Rules from the user · Crypto (client side, WebCrypto only)
 - [`docs/sync/records.md`](docs/sync/records.md) (13 KB): record format and keys, server clock, dirty tracking, import/export while signed in. Headings: Records · Clock · Change tracking (client) · Import / export while signed in
 - [`docs/sync/server-api.md`](docs/sync/server-api.md) (9 KB): Worker endpoints, server details as built (1.7.0). Headings: Server API (Worker, JSON, CORS as today) · Server details as built (server 1.7.0; these are part of the contract)

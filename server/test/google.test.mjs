@@ -170,8 +170,8 @@ test('create: register key or invite, a password, only a hash of sub; username a
   assert.equal(r.body.username, u.username);
   assert.ok(r.body.token && r.body.sessionId && r.body.accountId);
   const row = await db.prepare('SELECT * FROM accounts WHERE id = ?1').bind(r.body.accountId).first();
-  assert.deepEqual([row.kdf, row.pw_kdf_salt, row.wrapped_pw, row.wrapped_gp, row.rec_hash], [2, u.pwSalt, '', null, '']);
-  assert.ok(row.plain_at > 0);
+  assert.equal(row.pw_kdf_salt, u.pwSalt);
+  for (const c of ['rec_salt', 'rec_hash', 'wrapped_pw', 'wrapped_rec', 'wrapped_gp', 'kdf', 'epoch', 'plain_at']) assert.ok(!(c in row), c + ' is gone (0013)');
   assert.notEqual(row.auth_hash, '', 'a password');
   assert.equal(row.google_sub, crypto.createHash('sha256').update('daily-tracker/google-sub/' + u.sub).digest('hex'), 'only a hash of sub');
   assert.ok(!JSON.stringify(row).includes('someone@example.com') && !JSON.stringify(row).includes(u.sub), 'no email and no raw sub stored');

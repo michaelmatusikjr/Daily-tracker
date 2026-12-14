@@ -1,6 +1,6 @@
 {
   "name": "daily-tracker-push",
-  "version": "3.1.1",
+  "version": "3.2.0",
   "private": true,
   "type": "module",
   "description": "Web Push reminder and account sync server for Daily Tracker (Cloudflare Worker + D1)",
@@ -19,6 +19,7 @@
     "db:migrate:0007": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0007_household.sql",
     "db:migrate:0011": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0011_drop_photos.sql",
     "db:migrate:0012": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0012_plain_switch.sql",
+    "db:migrate:0013": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0013_tidy.sql",
     "db:init:local": "wrangler d1 execute daily-tracker-push --local --file=schema.sql",
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",
