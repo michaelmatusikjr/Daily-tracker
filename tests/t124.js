@@ -156,6 +156,26 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     await pick(O.p, 'Just this one');
     await syncAll(O.p, M.p, O.p);
     assert(await trashY() === 0, 'B8c just this one on a done day takes its check-off out of the history');
+    // Deleted days in the details card: each comes back with Restore, its check-off with it (owners only)
+    const openDetails = (X, title) => X.p.evaluate(([t]) => Promise.all([import('./js/family.js'), import('./js/familyDetails.js'), import('./js/householdItems.js')]).then(([F, D, I]) => { const it = I.visibleItems().find((i) => i.fields.title === t); D.openFamilyDetails({ ...F.itemById(it.id), done: false, n: 0, target: 1, doneBy: [], date: F.itemById(it.id).item.date }); }), [title]).then(() => X.p.waitForTimeout(400));
+    const removedRows = (X) => X.p.evaluate(() => [...document.querySelectorAll('#fd-removed .fd-removed-row')].filter((r) => r.offsetParent).map((r) => r.dataset.day));
+    await openDetails(O, 'Trash out');
+    assert((await removedRows(O)).join() === [day(-1), day(1)].join(), 'B8d the details card lists both deleted days: ' + (await removedRows(O)).join());
+    await O.p.click(`#fd-removed .fd-removed-row[data-day="${day(-1)}"] button`); await O.p.waitForTimeout(500);
+    assert(/Brought back “Trash out”/.test(await toastText(O.p)) && (await removedRows(O)).join() === day(1), 'B8e Restore brings the day back and the list updates');
+    await syncAll(O.p, M.p, O.p);
+    assert(await trashY() === 1, 'B8f the restored day’s check-off is back in the history');
+    assert(await H(M.p, entry(M, 'Trash out', day(-1))) !== null, 'B8g the restored day is back for everyone');
+    await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(300);
+    await openDetails(O, 'Dishes!');
+    assert((await removedRows(O)).join() === 'end', 'B8h an ended series offers its later days back');
+    await O.p.click('#fd-removed .fd-removed-row[data-day="end"] button'); await O.p.waitForTimeout(500);
+    await syncAll(O.p, M.p, O.p);
+    assert(await H(M.p, entry(M, 'Dishes!', day(1))) !== null && await O.p.evaluate(() => getComputedStyle(document.getElementById('fd-removed')).display) === 'none', 'B8i restoring the end makes it repeat again, and the empty list hides');
+    await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(300);
+    await openDetails(M, 'Trash out');
+    assert(await M.p.evaluate(() => !document.getElementById('fd-removed')), 'B8j members don’t get the deleted-days list');
+    await M.p.keyboard.press('Escape'); await M.p.waitForTimeout(300);
     // Whole series
     await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/repeatDelete.js')]).then(([F, D]) => { const x = F.dayEntries(t); D.deleteFamily([...x.mine, ...x.group].find((y) => y.item.title === 'Trash out')); }); }, [TODAY]);
     await O.p.waitForTimeout(400);

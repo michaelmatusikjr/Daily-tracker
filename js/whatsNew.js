@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.6.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'Bring back a deleted day', text: 'Open a repeating household task (Settings › Household › Tasks) to see the days deleted from it, each with Restore. A restored day comes back for everyone, with any check-off it had, also in Stats › Pitched in. If you deleted “This and every one after”, you can bring those days back too. Days skipped with I’m away show here as well. Only owners see this list.' },
+    ],
+    fixes: [] },
   { version: '3.5.1', date: '2026-12-14',
     items: [],
     fixes: ['Deleting just one day of a repeating household task left that day’s check-off in Stats › Pitched in and in the household history. It now goes with the day. A household task deleted for good no longer shows in Pitched in either; the history page still lists it as a deleted item.'] },
@@ -52,13 +57,6 @@ export const RELEASES = [
   { version: '3.1.0', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'Link Google for someone', text: 'Owners can link a member’s Google account: Settings › Household, tap the person, then Link Google, and continue with their Google account. Settings › Household shows how many people have Google linked. This is the first step to signing in with Google only.' },
-    ],
-    fixes: [] },
-  { version: '3.0.0', date: '2026-12-12',
-    items: [
-      { kind: 'change', title: 'Forgot your password?', text: 'An owner of your household can set a new password for you: Settings › Household, tap the person, then Reset password. You can also sign in with a passkey and change your password in Settings › Account without the old one.' },
-      { kind: 'change', title: 'Recovery keys are gone', text: 'Recovery keys and approving a new phone from another one aren’t needed any more. A new phone signs in with your password, a passkey or Google.' },
-      { kind: 'change', title: 'Notices you can read anywhere', text: 'Household notices show the same on every phone, so a re-linked phone no longer shows unreadable notices.' },
     ],
     fixes: [] },
 ];

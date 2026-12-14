@@ -55,6 +55,13 @@ export function endFields(t, start) {
   return out;
 }
 
+export function removedDays(t) {
+  if (!isRecurring(t)) return { days: [], endedFrom: null };
+  const open = { ...t, exceptions: [], endsOn: null };
+  const days = [...new Set(t.exceptions || [])].filter((k) => (!t.endsOn || k <= t.endsOn) && occursOn(open, k)).sort();
+  return { days, endedFrom: t.endsOn ? addDays(t.endsOn, 1) : null };
+}
+
 // ---------- Rotation ("Take turns") ----------
 const ROT_MAX_SCAN = 5000;
 /** Occurrences of `t` in [from, k): the Nth occurrence's turn is N mod people; skipped days don't count, missed turns do. */

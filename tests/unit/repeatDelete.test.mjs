@@ -1,7 +1,7 @@
 // Deleting part of a repeating series: where it stops, and that past days keep their check-offs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stopFrom, endFields, occursOn, rotationTurn } from '../../js/logic.js';
+import { stopFrom, endFields, occursOn, rotationTurn, removedDays } from '../../js/logic.js';
 
 const T = '2027-03-10';
 test('stopFrom never reaches into the past, and keeps a check-off made today', () => {
@@ -27,4 +27,13 @@ test('ending a rotation keeps the turns before it', () => {
   const who = ['a', 'b', 'c'];
   const ended = { ...t, ...endFields(t, '2027-03-08') };
   for (let d = 1; d <= 7; d++) { const k = `2027-03-0${d}`; assert.equal(rotationTurn(ended, who, null, k), rotationTurn(t, who, null, k)); }
+});
+
+test('removedDays lists deleted days the schedule still has, and where an ended series stopped', () => {
+  const t = { date: '2027-03-01', recur: { type: 'weekly', days: [1, 3] }, exceptions: ['2027-03-10', '2027-03-08', '2027-03-09', '2027-02-22', '2027-03-08'] };
+  assert.deepEqual(removedDays(t), { days: ['2027-03-08', '2027-03-10'], endedFrom: null }, 'a Tuesday or a day before the start is no deleted day');
+  assert.deepEqual(removedDays({ ...t, endsOn: '2027-03-09' }), { days: ['2027-03-08'], endedFrom: '2027-03-10' }, 'days after the end belong to the ended part');
+  assert.deepEqual(removedDays({ date: '2027-03-01', recur: { type: 'none' }, exceptions: ['2027-03-01'] }), { days: [], endedFrom: null }, 'a one-off task has none');
+  const back = { ...t, exceptions: t.exceptions.filter((d) => d !== '2027-03-10') };
+  assert.ok(occursOn(back, '2027-03-10') && !occursOn(back, '2027-03-08'), 'taking a day out of the exceptions brings it back');
 });

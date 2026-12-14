@@ -5,9 +5,9 @@ import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import * as F from './family.js';
 import * as W from './watch.js';
-import { fmtTime, weekdayLabels, fmtDateShort, todayKey, toKey, pad } from './dates.js';
+import { fmtTime, weekdayLabels, fmtDateShort, weekdayShort, todayKey, toKey, pad } from './dates.js';
 import { personAvatar } from './assignUi.js';
-import { isRecurring, recurrenceLabel } from './logic.js';
+import { isRecurring, recurrenceLabel, removedDays } from './logic.js';
 import { editEntry } from './views/familyRows.js';
 
 const KIND_CHOICES = [['both', 'Both', 'Done and past due', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Past due', 'Tell me only when it’s past due', ['pastdue']]];
@@ -70,6 +70,22 @@ function doneSection(e, fmt) {
   }).filter(Boolean);
   return rows.length ? h('section.tv-section.fd-done', { 'aria-label': 'Who did it' }, h('h3.tv-head', e.mode === 'everyone' ? 'Who’s done it' : 'Done by'), h('ul.fd-done-list', rows)) : null;
 }
+// Days deleted from a repeating series, each with Restore. Owners only, since only owners delete days.
+function removedSection(e) {
+  if (e.kind !== 'task' || !F.isOwner() || !isRecurring(e.item)) return null;
+  const wrap = h('section.tv-section.fd-removed', { id: 'fd-removed', 'aria-label': 'Deleted days' });
+  const draw = () => {
+    const cur = F.itemById(e.id);
+    const { days, endedFrom } = cur ? removedDays(cur.item) : { days: [], endedFrom: null };
+    const row = (k, label) => h('li.fd-removed-row', { dataset: { day: k } }, h('span', label),
+      h('button.btn.small.secondary', { type: 'button', onclick: async () => { const { restoreFamily } = await import('./repeatDelete.js'); if (await restoreFamily(e.id, k)) draw(); } }, 'Restore'));
+    const rows = [...days.map((k) => row(k, `${weekdayShort(k)}, ${fmtDateShort(k)}`)), ...(endedFrom ? [row('end', `Every day from ${weekdayShort(endedFrom)}, ${fmtDateShort(endedFrom)} on`)] : [])];
+    wrap.replaceChildren(...(rows.length ? [h('h3.tv-head', 'Deleted days'), h('ul.fd-removed-list', rows)] : []));
+    wrap.style.display = rows.length ? '' : 'none';
+  };
+  draw();
+  return wrap;
+}
 export function openFamilyDetails(e) {
   const st = getState();
   const f = e.item;
@@ -92,6 +108,7 @@ export function openFamilyDetails(e) {
       e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
     doneSection(e, fmt),
+    removedSection(e),
     h('button.btn.secondary.block.fd-stats', { type: 'button', id: 'fd-stats', onclick: () => import('./views/hhStats.js').then((m) => m.openTaskStats(e.id, name)) }, icon('stats', { size: 16 }), 'Who did it, by week, month or year'),
     follow ? h('section.tv-section', { 'aria-label': 'Follow' }, follow.el) : null,
   ].filter(Boolean));

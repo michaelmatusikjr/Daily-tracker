@@ -1,7 +1,7 @@
-// Deleting a repeating task: only this one, this and every later one, or the whole series (own and household tasks).
+// Deleting a repeating task: only this one, this and every later one, or the whole series (own and household tasks); restoring household days.
 import { choose, toast } from './ui.js';
 import { todayKey, fmtDateShort } from './dates.js';
-import { isRecurring, stopFrom, endFields } from './logic.js';
+import { isRecurring, stopFrom, endFields, removedDays } from './logic.js';
 import { SCHEMA_VERSION } from './store.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
@@ -35,10 +35,23 @@ export async function deleteFamily(e) {
   return patch(cur, endFields(cur.item, start), `Deleted “${name}” from ${fmtDateShort(start)} on`);
 }
 
+/** Owners only, as deleting is. */
+export async function restoreFamily(id, k) {
+  { const g = refused(); if (g) return g.then(() => false); }
+  const cur = F.itemById(id);
+  if (!cur || cur.kind !== 'task') return false;
+  const { days, endedFrom } = removedDays(cur.item);
+  if (k === 'end') return endedFrom ? patch(cur, { endsOn: undefined }, `“${cur.item.title}” repeats again from ${fmtDateShort(endedFrom)} on`) : false;
+  if (!days.includes(k)) return false;
+  return patch(cur, { exceptions: (cur.item.exceptions || []).filter((d) => d !== k) }, `Brought back “${cur.item.title}” on ${fmtDateShort(k)}`);
+}
+
 async function patch(e, fields, msg) {
   if (!F.isOwner()) return false;
   const { space, key, value } = F.placeOf(e);
-  const n = HH.famNorm(key, { ...value, ...fields }, SCHEMA_VERSION);
+  const next = { ...value, ...fields };
+  for (const f of Object.keys(fields)) if (next[f] === undefined) delete next[f];
+  const n = HH.famNorm(key, next, SCHEMA_VERSION);
   if (!n.ok) { toast('That couldn’t be changed.', { force: true }); return false; }
   try { await HH.famWrite([{ space, k: key, v: n.v }]); } catch { toast('That couldn’t be changed.', { force: true }); return false; }
   ctx.rerender();
