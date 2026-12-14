@@ -81,7 +81,7 @@ await (async () => {
     assert(await p.locator('.task[data-id="t2"] .check').evaluate((e) => e.classList.contains('habit-check') && getComputedStyle(e).borderRadius.startsWith('50%') || parseFloat(getComputedStyle(e).borderRadius) >= 20), 'E4 task check uses the habit-check style (round)');
     const hbDone = await p.locator('.task[data-id="t3"] .check').evaluate((e) => getComputedStyle(e).backgroundColor);
     assert(hbDone !== 'rgba(0, 0, 0, 0)' && await p.locator('.task[data-id="t3"] .task-title').evaluate((e) => getComputedStyle(e).textDecorationLine === 'line-through'), 'E5 done task: filled check and strike-through title');
-    assert(await p.locator('.task[data-id="t4"] .prio-flag').count() === 0 && await p.locator('.task[data-id="t4"] .cat').count() === 1 && await p.locator('.task[data-id="t4"] .task-meta svg').count() >= 1, 'E6 category chip and bell visible; no priority flag (1.32.0)');
+    assert(await p.locator('.task[data-id="t4"] .prio-flag').count() === 0 && await p.locator('.task[data-id="t4"] .cat').count() === 1, 'E6 category chip visible; no priority flag (1.32.0; the bell shows only while notices are on, review 2026-12)');
     // drag handle in Anytime: right of the check
     const dh = await box(p, '.tasks:not(.compact) .task[data-id="t2"] .drag-handle'), c2 = await box(p, '.task[data-id="t2"] .check');
     assert(dh && dh.x >= c2.x + c2.width - 1, 'E7 drag handle is to the right of the check, not overlapping');
