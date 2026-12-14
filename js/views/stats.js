@@ -66,7 +66,7 @@ const LINES = [['open', 'Still to do today'], ['all', 'All tasks completed'], ['
 /** Household check-offs this person did in the period (and the one before): they count in Tasks done too. */
 function hhTasks(aid, r) {
   const hist = F.model() ? F.history() || [] : [];
-  return { list: hhDoneBy(hist, aid, r.from, r.to), prev: r.prev ? hhDoneBy(hist, aid, r.prev.from, r.prev.to).length : undefined };
+  return { list: hhDoneBy(hist, aid, r.id === 'all' ? '0000-01-01' : r.from, r.to), prev: r.prev ? hhDoneBy(hist, aid, r.prev.from, r.prev.to).length : undefined };
 }
 const tasksKpi = (P, hh, r) => kpi('kpi-tasks', String(P.tasks.done + hh.list.length), 'Tasks done',
   change(P.tasks.done + hh.list.length, P.tasks.prev === undefined ? undefined : P.tasks.prev + (hh.prev || 0), r.vs), hh.list.length ? `${hh.list.length} household` : null);
