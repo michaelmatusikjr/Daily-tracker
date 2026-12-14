@@ -10,7 +10,7 @@ const each = (o = {}) => habit('h1', 'Water', { goal: { type: 'count', target: 3
 const one = (o = {}) => habit('h2', 'Pills', { goal: { type: 'count', target: 3, unit: '' }, target: '20:00', warn: 30, order: 2, ...o });
 const occ = (p) => p.evaluate(async () => (await import('./js/notify.js')).reminderOccurrences(new Date(2026, 10, 18, 0, 0).getTime(), new Date(2026, 10, 18, 23, 59).getTime()).map((o) => o.key.split(':').slice(1).join(':')));
 const rules = (p) => p.evaluate(async () => (await import('./js/push.js')).buildRules({ hideText: false, today: '2026-11-18' }).rules.filter((r) => r.kind === 'habit').map((r) => ({ id: r.id.split(':').slice(1).join(':'), time: r.time, skip: r.skipDates, tag: r.tag.split(':').slice(1).join(':'), title: r.title, body: r.body })));
-const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .task-time span`).last().innerText().then((t) => t.replace(/^by /, ''));
+const rowTime = (p, id = 'h1') => p.locator(`.habit-row[data-id="${id}"] .meta.when`).innerText().then((t) => t.replace(/^by /, ''));
 await (async () => {
   const browser = await chromium.launch();
   // ===== schema + import =====

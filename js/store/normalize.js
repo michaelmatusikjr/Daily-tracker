@@ -23,6 +23,7 @@ export function normTask(t, i) {
     time: TIME_RE.test(t.time) ? t.time : null,
     duration: Number.isFinite(t.duration) && t.duration > 0 ? Math.min(t.duration, 1440) : null,
     category: typeof t.category === 'string' ? t.category : null,
+    ...(str(t.emoji, 16).trim() ? { emoji: str(t.emoji, 16).trim() } : {}),
     reminder: Number.isFinite(t.reminder) && t.reminder >= 0 ? t.reminder : null,
     reminderAt: !TIME_RE.test(t.time) && TIME_RE.test(t.reminderAt) ? t.reminderAt : null,
     recur: {

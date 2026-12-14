@@ -120,12 +120,12 @@ await (async () => {
     await ctx.close();
   }
 
-  // B (59): a timed habit shows its time once (in the rail), not again under the title.
+  // B (59): a timed habit shows its time once (3.10.0: under the title), not again in the sub text.
   {
     const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
-    const rail = await p.textContent('.habit-row.timed:has-text("Floss") .task-time');
+    const rail = await p.textContent('.habit-row.timed:has-text("Floss") .meta.when');
     const sub = await p.locator('.habit-row:has-text("Floss") .sub-text').allTextContents();
-    assert(rail.includes('by') && sub.every((t) => !/by\s*\d/.test(t)), `B1 timed habit time only in the rail (rail "${rail.trim()}", sub "${sub.join('|')}")`);
+    assert(rail.includes('by') && sub.every((t) => !/by\s*\d/.test(t)), `B1 timed habit time shown once (time "${rail.trim()}", sub "${sub.join('|')}")`);
     await ctx.close();
   }
 

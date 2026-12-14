@@ -58,13 +58,17 @@ export function status() {
     error: lastError,
   };
 }
-let nameCache = '';
+let nameCache = '', photoCache = null;
 const householdName = () => nameCache;
+/** The household photo owners set (a small JPEG data URL), or null. */
+export const householdPhoto = () => photoCache;
+export const validPhoto = (p) => (typeof p === 'string' && p.length <= 100000 && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
 export async function refreshName() {
   const st = I().readState();
   const id = st.hh?.spaces?.items;
   const sp = id ? await hget('spaces', id).catch(() => null) : null;
   nameCache = sp?.pending?.meta?.v?.name || sp?.recs?.meta?.v?.name || '';
+  photoCache = validPhoto((sp?.pending?.meta || sp?.recs?.meta)?.v?.photo);
 }
 export async function refresh() {
   await S.syncNow().catch(() => false);

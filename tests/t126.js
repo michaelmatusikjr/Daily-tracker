@@ -95,8 +95,8 @@ async function arcRoomy(p, name) {
       task('open', 'Open thing'),
     ] });
     const { ctx, p } = await open(browser, data);
-    assert(await p.locator('.type-bar:not(.bar-family)').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().height <= 1)), 'B1 no Habit/Task labels on rows');
-    assert(await p.locator('li.task[data-id="open"] .task-icon .task-box').count() === 1, 'B2 tasks get a checkbox icon');
+    assert(await p.locator('.type-bar').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().height <= 1)), 'B1 no Habit/Task labels on rows');
+    assert(await p.locator('li.task[data-id="open"] .task-icon .task-pic').count() === 1, 'B2 tasks get a picture');
     const late = p.locator('li.task.late[data-id="late"] .late-label');
     assert(await late.count() === 1 && /^Missed · 12(:00)?\s?AM$/.test((await late.textContent()).trim()), 'B3 a late task reads "Missed · 12 AM"');
     const before = await p.evaluate(() => { const m = document.querySelector('.missed-section'), d = document.querySelector('.done-section'); return !!(m && d && (m.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)); });
@@ -105,7 +105,7 @@ async function arcRoomy(p, name) {
     assert(await p.locator('.done-section #done-toggle').count() === 1, 'B6 Done group has its fold button');
     await p.click('#done-toggle'); await p.waitForTimeout(300);
     assert((await p.textContent('#done-list')).includes('Finished thing'), 'B7 a done task sits in Done');
-    const times = await p.locator('.task-time').evaluateAll((els) => els.every((e) => e.getClientRects().length <= 1 || e.scrollHeight <= e.clientHeight + 2));
+    const times = await p.locator('.meta.when').evaluateAll((els) => els.every((e) => e.getClientRects().length <= 1 || e.scrollHeight <= e.clientHeight + 2));
     assert(times, 'B8 times fit on one line');
     await p.click('li.task[data-id="open"] .check'); await p.waitForTimeout(120);
     assert(await p.locator('.cheer').count() >= 1 && (await p.textContent('.cheer')).includes('Nice!'), 'B9 checking off shows "Nice!"');
@@ -146,11 +146,34 @@ async function arcRoomy(p, name) {
   // ===== D: brighter circles in dark mode (issue 20) =====
   {
     const data = base({ tasks: [task('o', 'Open')] });
-    const lum = async (p) => p.$eval('.task-box', (e) => { const c = getComputedStyle(e).borderTopColor; const m = c.match(/[\d.]+/g).map(Number); const k = c.startsWith('color(') ? 255 : 1; return (m[0] + m[1] + m[2]) * k; });
+    const lum = async (p) => p.$eval('li.task .habit-check', (e) => { const c = getComputedStyle(e).borderTopColor; const m = c.match(/[\d.]+/g).map(Number); const k = c.startsWith('color(') ? 255 : 1; return (m[0] + m[1] + m[2]) * k; });
     const L = await open(browser, data);
     const D = await open(browser, base({ tasks: data.tasks }, { theme: 'dark' }));
     assert(await lum(D.p) > 300, 'D1 dark mode check circles are bright enough to see');
     await L.ctx.close(); await D.ctx.close();
+  }
+
+  // ===== E (3.10.0): a picture for each task, the time under the title, room between Anytime lists =====
+  {
+    const data = base({ tasks: [task('d', 'Call the dentist'), task('g', 'Practice', { emoji: '🎸' }), task('z', 'Zzqx'), task('t', 'Standup', { time: '09:30' })] });
+    const { ctx, p } = await open(browser, data);
+    const pic = (id) => p.locator(`li.task[data-id="${id}"] .task-icon .task-pic`).innerText();
+    assert((await pic('d')).includes('🦷'), 'E1 a picture is picked from the title');
+    assert((await pic('g')).includes('🎸'), 'E2 a chosen picture wins');
+    assert(await p.locator('li.task[data-id="z"] .task-pic.tile svg').count() === 1, 'E3 no match falls back to the checklist tile');
+    assert(/9:30/.test(await p.locator('li.task[data-id="t"] .task-main .meta.when').innerText()), 'E4 the time sits under the title');
+    await p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
+    await p.waitForSelector('.sheet-root.open .pic-field');
+    await p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill('Take out the trash');
+    assert((await p.locator('.sheet-root.open .pic-preview').innerText()).includes('🗑'), 'E5 the form previews the picture from the title');
+    await p.click('.sheet-root.open .pic-toggle');
+    await p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🧹"]');
+    assert(/Your pick/.test(await p.locator('.sheet-root.open .pic-status').innerText()), 'E6 choosing one marks it as your pick');
+    await p.click('.sheet-root.open button:text-is("Add task")'); await p.waitForTimeout(400);
+    const saved = await p.evaluate(async () => (await import('./js/store.js')).getState().tasks.find((t) => t.title === 'Take out the trash')?.emoji);
+    assert(saved === '🧹', 'E7 the chosen picture is saved with the task: ' + saved);
+    assert(!p.errs.length, 'E8 no page errors: ' + p.errs.join(' | '));
+    await ctx.close();
   }
 
   await browser.close();

@@ -80,8 +80,8 @@ const ids = (p, sel) => p.locator(sel).evaluateAll((els) => els.map((e) => e.dat
     assert(bars.length === 5, `B1 [${theme}] 5 bars (got ${bars.length})`);
     assert(byId.h1?.t === 'Habit' && byId.h2?.t === 'Habit' && byId.t1?.t === 'Task' && byId.t2?.t === 'Task' && byId.t3?.t === 'Task', `B2 [${theme}] labels right (habit, timed habit, anytime/timed/overdue tasks)`);
     assert(byId.h1.bg === byId.h2.bg && byId.t1.bg === byId.t2.bg && byId.h1.bg !== byId.t1.bg, `B3 [${theme}] one colour per type, different between types`);
-    // 3.7.0 (review issue 10): the Habit/Task bar is for screen readers only; a task shows a box where a habit shows its icon.
-    assert(byId.h1.h <= 1 && byId.t1.h <= 1 && await p.locator('.task[data-id="t1"] .task-icon .task-box').count() === 1, `B4 [${theme}] bar hidden from view, task box shown instead`);
+    // 3.7.0 (review issue 10): the Habit/Task bar is for screen readers only; a task shows its picture where a habit shows its icon.
+    assert(byId.h1.h <= 1 && byId.t1.h <= 1 && await p.locator('.task[data-id="t1"] .task-icon .task-pic').count() === 1, `B4 [${theme}] bar hidden from view, task picture shown instead`);
     assert(byId.h1.fg !== byId.h1.bg && byId.t1.fg !== byId.t1.bg, `B5 [${theme}] text colour differs from bar`);
     const lum = (c) => { const m = c.match(/\d+/g).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
     const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };

@@ -5,7 +5,7 @@ import { appHeader } from '../header.js';
 import { ctx } from '../ctx.js';
 import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskMissed, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
 import { fmt as fmtDate, addDays, todayKey, startOfWeek, fromKey, fmtDateLong, fmtDateShort, nowMin, timeToMin, fmtTime, weekdayNarrow, weekdayLabels } from '../dates.js';
-import { taskRow, habitControl, streakBadge, doneText } from './widgets.js';
+import { taskRow, habitControl, streakBadge, doneText, whenTag } from './widgets.js';
 import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
 import { openTaskForm } from '../forms.js';
 import { attachMenu, habitMenu } from '../itemMenu.js';
@@ -96,20 +96,14 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   const mw = k === today ? habitMissWarning(st, hb, today) : null;
   const missWarn = !!mw;
   const li = h(`li.habit-row${mw ? (mw.level === 'urgent' ? '.miss-warn' : '.miss-note') : ''}${late ? '.late' : ''}${timed ? '.timed' : ''}${isWeekly(hb) ? '.weekly' : ''}${weekMet ? '.week-done' : ''}`, { dataset: { id: hb.id, kind: 'habit' }, style: { '--c': hb.color } },
-    timed ? rail(shown, fmt, true) : null,
     h('button.habit-row-main', { type: 'button', onclick: () => ctx.go('habit/' + hb.id), 'aria-label': `${hb.name} details` },
       h('span.emoji-bubble', { 'aria-hidden': 'true' }, habitIcon(hb)),
-      h('span.habit-row-text', h('span.habit-name', hb.name), sub.length || s.current || missWarn || late ? h('span.habit-sub', late ? lateLabel(shown, fmt) : null, missWarn ? h('span.miss-text', mw.text) : null, streakBadge(s, hb.id), h('span.sub-text', sub.join(' · '))) : null)),
+      h('span.habit-row-text', h('span.habit-name', hb.name), sub.length || s.current || missWarn || late || timed ? h('span.habit-sub', late ? lateLabel(shown, fmt) : timed ? whenTag(shown, fmt, true) : null, missWarn ? h('span.miss-text', mw.text) : null, streakBadge(s, hb.id), h('span.sub-text', sub.join(' · '))) : null)),
     habitControl(hb, k),
     draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + hb.id, 'aria-label': `Reorder ${hb.name} (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   return attachRowSwipe(typeBar(attachLi(li, () => habitMenu(hb.id, k)), 'Habit'), 'habit', hb.id, k);
 }
 
-/** The time column, on one line; an end-of-day complete-by time reads "today". */
-export function rail(time, fmt, by = false) {
-  if (by && time === '23:59') return h('span.task-time', h('span', 'today'));
-  return h('span.task-time', h('span', (by ? 'by ' : '') + fmtTime(time, fmt)));
-}
 /** Past its time today and not done: still tappable, marked in red. */
 export const lateLabel = (time, fmt) => h('span.late-label', `Missed · ${fmtTime(time, fmt)}`);
 
@@ -331,11 +325,7 @@ export function renderToday() {
   const famOther = fam.group.filter((e) => e.canDo || !getExternal());
   const otherTimed = famOther.filter((e) => famTime(e));
   const otherAnytime = famOther.filter((e) => !famTime(e)).sort((a, b) => Number(a.done) - Number(b.done));
-  const famLi = (e, timed) => {
-    const li = typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
-    if (timed) li.querySelector('.type-bar').after(rail(famTime(e), fmt, e.kind === 'habit'));
-    return li;
-  };
+  const famLi = (e, timed) => typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
   const dayTasks = tasksOn(st, k);
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
   const doneTasks = dayTasks.filter((t) => isTaskDone(t, k));
@@ -388,9 +378,8 @@ export function renderToday() {
       if (e.kind === 'other') { list.append(householdRow(rowOf(e.e, k), { timed: true })); continue; }
       const t = e.t;
       const late = isToday && now >= timeToMin(t.time) + (t.duration || 30);
-      const row = attachRowSwipe(typeBar(taskRow(t, k, { nowMin: now, late }), 'Task'), 'task', t.id, k);
+      const row = attachRowSwipe(typeBar(taskRow(t, k, { nowMin: now, late, timed: true }), 'Task'), 'task', t.id, k);
       row.classList.add('timed');
-      row.querySelector('.type-bar').after(rail(t.time, fmt)); // one line: the duration shows under the title
       list.append(row);
     }
     if (!nowPlaced) list.append(nowLine());

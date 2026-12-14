@@ -14,6 +14,8 @@ import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { famHandOffFrom, openFamilyHandOff } from '../asks.js';
 import { deleteFamily } from '../repeatDelete.js';
+import { taskPic, whenTag } from './widgets.js';
+import { hhMark, hhHabitMark } from '../householdPhoto.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
 /** Owners edit a family item in the same form as any task / habit. */
@@ -27,7 +29,7 @@ export function familyMenu(e) {
   const items = [];
   if (F.canTick(e) && (!e.done || F.canUntick(e))) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
   items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
-  const thx = thankMenuItem(e); // done by someone else: "Send a thank you"
+  const thx = thankMenuItem(e);
   if (thx) items.push(thx);
   if (F.isOwner()) {
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
@@ -53,7 +55,12 @@ export function turnText(e) {
   const doer = by && by.aid !== e.turn ? `, done by ${by.me ? 'you' : by.name}` : '';
   return h('span.meta.family-turn', { title: 'Taking turns' }, icon('repeat', { size: 13 }), `${t ? (t.me ? 'Your' : t.name + '’s') : 'Someone’s'} turn${doer}`);
 }
-/** One family row. `timed`: its start time sits in a rail like timed tasks. */
+/** The row's leading picture: the household photo for household items, else what an own task or habit shows. */
+export function leadPic(kind, item, household) {
+  if (household) return kind === 'habit' ? hhHabitMark(item) : hhMark();
+  return kind === 'habit' ? h('span.task-icon', { 'aria-hidden': 'true' }, h('span.emoji-bubble', habitIcon(item))) : taskPic(item);
+}
+/** One family row. `timed`: a Schedule row, its time first under the title. */
 export function familyRow(e, { timed = false } = {}) {
   const st = getState();
   const fmt = st.settings.timeFormat;
@@ -64,6 +71,7 @@ export function familyRow(e, { timed = false } = {}) {
   else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.also ? doneByText(e) : doneAvatars(e.doneBy));
   else if (e.mode === 'rotate') meta.push(turnText(e));
   if (!e.mine && e.mode !== 'rotate') meta.push(whoAvatars(e));
+  if (timed) meta.unshift(whenTag(e.kind === 'task' ? f.time : f.target, fmt, e.kind === 'habit'));
   if (e.kind === 'task') {
     if (f.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(f.time, fmt)));
     if (f.duration) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtDuration(f.duration)));
@@ -75,7 +83,7 @@ export function familyRow(e, { timed = false } = {}) {
   const title = nameOf(e);
   const open = F.isOwner() ? () => editEntry(e) : null;
   const main = h('button.task-main', { type: 'button', onclick: open, 'aria-label': open ? `Edit “${title}”` : `${title}, a family item`, 'aria-disabled': open ? null : 'true' },
-    h('span.task-title-row', e.kind === 'habit' ? h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(f)) : null, h('span.task-title', title)),
+    h('span.task-title-row', h('span.task-title', title)),
     h('span.task-meta', meta.filter(Boolean)));
   const label = e.done ? `Mark “${title}” as not done` : `Complete “${title}”`;
   let control;
@@ -86,7 +94,7 @@ export function familyRow(e, { timed = false } = {}) {
   } else {
     control = h(`button.habit-check.check${e.done ? '.done' : ''}`, { type: 'button', style: { '--c': e.kind === 'habit' ? f.color : 'var(--accent)' }, 'aria-pressed': String(e.done), disabled: !canTick, 'aria-label': label, onclick: () => F.tap(e) }, icon('check', { size: 22 }));
   }
-  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, main, control);
+  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control);
   if (e.kind === 'habit') row.style.setProperty('--c', f.color);
   attachMenu(row, () => familyMenu(e), main);
   return row;

@@ -13,8 +13,8 @@ import { makeSwipeable } from './rowSwipe.js';
 import { attachMenu, showMenu } from './itemMenu.js';
 import { thankMenuItem } from './thanks.js';
 import { todayKey, nowMin, timeToMin, fmtTime } from './dates.js';
-import { editEntry, turnText } from './views/familyRows.js';
-import { habitIcon } from './habitIcon.js';
+import { editEntry, turnText, leadPic } from './views/familyRows.js';
+import { whenTag } from './views/widgets.js';
 import { openFamilyDetails, openWatchKindsSheet } from './familyDetails.js';
 
 export { openWatchKindsSheet };
@@ -177,19 +177,19 @@ export function householdRow(r, { timed = false } = {}) {
   else if (r.family.mode === 'rotate') meta.push(turnText(r.family));
   if (r.family.canDo) meta.push(h('span.meta.hh-help', 'you can help'));
   if (r.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
+  if (r.time && timed) meta.unshift(whenTag(r.time, fmt, r.famKind === 'habit'));
   if (STATUS_CHIP[r.status]) meta.push(h(`span.meta.hh-status.${r.status}`, { 'data-status': r.status }, STATUS_CHIP[r.status]));
   const wt = W.available() ? W.targetOfRow(r) : null;
   if (wt && (W.itemWatch(wt.ref) || (wt.personal && wt.aid && W.personWatch(wt.aid)) || F.following(r.family))) meta.push(h('span.meta.hh-watch-tag', { 'aria-label': 'Watching' }, icon('bell', { size: 13 }), 'Watching'));
   const habit = r.famKind === 'habit';
   const main = h('button.task-main', { type: 'button', 'aria-label': `${r.title}, ${name}, ${STATUS_TEXT[r.status]}. Actions`, onclick: () => { const m = rowMenu(r); showMenu(m.title, m.items, { mode: 'touch' }); } },
-    h('span.task-title-row', habit ? h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(r.family.item)) : null, h('span.task-title', r.title)),
+    h('span.task-title-row', h('span.task-title', r.title)),
     h('span.task-meta', meta.filter(Boolean)));
   const label = r.done ? `Mark “${r.title}” as not done` : `Complete “${r.title}”`;
   const check = h(`button.habit-check.check${r.done ? '.done' : ''}`, { type: 'button', style: { '--c': habit ? r.family.item.color : 'var(--accent)' }, 'aria-pressed': String(r.done), disabled: !r.can, 'aria-label': label, onclick: () => setRowDone(r, !r.done) }, icon('check', { size: 22 }));
   const li = h(`li.task.family-row.has-bar.hh-row${r.family.mine ? '' : '.hh-other'}${timed ? '.timed' : ''}${r.done ? '.done' : ''}.${r.status}`, { dataset: { id: r.id, kind: r.kind, status: r.status, ref: r.ref, title: r.title } },
     F.isFamily(r.family) ? h('span.type-bar.bar-family', h('span', 'Family')) : h(`span.type-bar.${habit ? 'bar-habit' : 'bar-task'}`, h('span', habit ? 'Habit' : 'Task')),
-    timed ? (habit ? h('span.task-time', h('small', 'by'), h('span', fmtTime(r.time, fmt))) : h('span.task-time', h('span', fmtTime(r.time, fmt)))) : null,
-    main, check);
+    leadPic(r.famKind, r.family.item, F.isFamily(r.family)), main, check);
   if (habit) li.style.setProperty('--c', r.family.item.color);
   makeSwipeable(li, (side) => rowActions(r, side));
   attachMenu(li, () => rowMenu(r), main);

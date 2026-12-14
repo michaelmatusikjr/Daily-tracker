@@ -6,5 +6,5 @@ export { alsoOf, famAvailable, famKey, famModel, famNorm, famPulled, famWrite, n
 export { closeProfile, editProfileData, getOpenProfile, openProfile, sessionGone, setTabPref, tabPrefs, tabProfiles } from './household/external.js';
 import './household/spaceSync.js';
 export { ackGone, ackNotice, afterOwn } from './household/cycle.js';
-export { INVITE_RE, acceptInvite, confirmJoin, createHousehold, declineInvite, deleteHousehold, inviteFromLocation, inviteFromText, leave, makeInvite, parseInviteLink, peekInvite, ready, rejectJoin, removeMember, revokeInvite, setRole, signupHeader } from './household/flows.js';
-export { refresh, shownName, signOutCheck, status, withHandle } from './household/status.js';
+export { INVITE_RE, acceptInvite, confirmJoin, createHousehold, declineInvite, deleteHousehold, inviteFromLocation, inviteFromText, leave, makeInvite, parseInviteLink, peekInvite, ready, rejectJoin, removeMember, revokeInvite, setHouseholdPhoto, setRole, signupHeader } from './household/flows.js';
+export { householdPhoto, refresh, shownName, signOutCheck, status, withHandle } from './household/status.js';

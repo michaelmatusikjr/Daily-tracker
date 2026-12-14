@@ -1,12 +1,12 @@
 // Flows the UI starts: create, invite, join, roles, leave, delete.
 import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
-import { I, ROLES, changed, editSpace, fail, readView, set_view, wipeLocal } from './core.js';
+import { I, ROLES, changed, editSpace, fail, hget, readView, set_view, wipeLocal } from './core.js';
 import { call, plain, serverError } from './errors.js';
 import { fetchView, newSpace } from './records.js';
 import { pushSpace } from './spaceSync.js';
 import { dropAccount, set_checkedThisLoad } from './cycle.js';
-import { status, withHandle } from './status.js';
+import { status, validPhoto, withHandle } from './status.js';
 
 // ---------- flows the UI starts ----------
 const withLock = (fn) => I().withLock(fn);
@@ -68,6 +68,20 @@ export async function createHousehold({ name = '' } = {}) {
   S.scheduleSync(0);
   changed();
   return status();
+}
+/** Owners set (a data URL) or remove (null) the household photo. It rides the items-space meta record with the name. */
+export async function setHouseholdPhoto(photo) {
+  if (photo !== null && !validPhoto(photo)) fail('BAD_PHOTO', 'That photo couldn’t be used.');
+  await withLock(async () => {
+    const h = readView();
+    if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change the household photo.');
+    const sp = await hget('spaces', h.spaces.items).catch(() => null);
+    const cur = (sp?.pending?.meta || sp?.recs?.meta)?.v || {};
+    await putRecords(h.spaces.items, { kind: 'items' }, { meta: { name: typeof cur.name === 'string' ? cur.name : '', ...(photo ? { photo } : {}) } });
+    await pushSpace({ keys: await I().getKeys(), alive: () => {} }, { id: h.spaces.items, kind: 'items' }).catch((e) => console.warn('Household: the photo will be saved with the next sync', e?.message || e));
+  });
+  S.scheduleSync(0);
+  changed();
 }
 export async function putRecords(spaceId, desc, recs) {
   const dev = I().deviceId();

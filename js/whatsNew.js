@@ -6,6 +6,14 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.10.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'A household photo', text: 'Owners can add a photo in Settings › Household. It marks household tasks and habits on Today in place of the colored side bar. Until a photo is added, a small house shows instead.' },
+      { kind: 'feature', title: 'A picture for each task', text: 'Your tasks show a picture picked from the title, like a tooth for “Call the dentist”, in place of the gray square. To choose your own, tap Change under Picture in the task form.' },
+      { kind: 'look', title: 'Times under the title', text: 'Scheduled tasks and habits show their time on the line under the title, so the title gets the full width of the row.' },
+      { kind: 'look', title: 'Tighter rows, roomier lists', text: 'The colored side bars are gone, which closes the gap at the left of each row, and there’s more space between your Anytime list and the household one.' },
+    ],
+    fixes: [] },
   { version: '3.9.1', date: '2026-12-14',
     items: [
       { kind: 'look', title: 'Roomier + menu', text: 'The Task, Habit and Workout buttons that fan out from + are bigger, with larger words, and sit farther apart so they no longer overlap, even on the smallest iPhone.' },
@@ -62,13 +70,6 @@ export const RELEASES = [
       { kind: 'change', title: 'One Today list', text: 'The Mine and Household tabs on Today are gone. Other people’s household tasks and habits now sit in your own Schedule and Anytime, by time, with the person’s picture and in lighter text so yours stand out. The ones you can check off say “you can help”.' },
       { kind: 'change', title: 'Household task or habit', text: 'When you make or edit a shared item, the switch now says Household task or Household habit. Everyone in the household can see it, and the people you tick can check it off too. Owners aren’t listed because they always can. Items that were set to let others check off are household items now.' },
       { kind: 'feature', title: 'Check off or nudge from your own row', text: 'Owners can use Check off for… and Nudge… from the menu on their own shared items on Today.' },
-    ],
-    fixes: [] },
-  { version: '3.3.0', date: '2026-12-14',
-    items: [
-      { kind: 'change', title: 'Stats time range in one button', text: 'The time ranges on Stats are now one button at the top. Tap it to pick This week, This month, This year, Last 14 days, Last 30 days or the new All time.' },
-      { kind: 'feature', title: 'All tasks completed', text: 'Stats › Tasks has a new line counting every task you checked off in the range, late ones included.' },
-      { kind: 'feature', title: 'Tap a Stats line to see its tasks', text: 'Tap All tasks completed, Done on the day or Missed to see those tasks, then tap one to view, edit or delete it. In Pitched in, open a person’s list and tap Open task.' },
     ],
     fixes: [] },
 ];

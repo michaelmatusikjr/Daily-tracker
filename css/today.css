@@ -1,25 +1,42 @@
 /* Today screen. */
-/* Kind bars stay for screen readers; the Family bar stays visible as the only household marker. */
-.has-bar > .type-bar:not(.bar-family) {
+/* Kind bars stay for screen readers only; each row's picture shows its kind (the household photo marks household items). */
+.has-bar > .type-bar {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
 }
-.task.has-bar:not(:has(> .bar-family)), .habit-row.has-bar:not(:has(> .bar-family)) { padding-left: 6px; }
+.task.has-bar, .habit-row.has-bar, .task.has-bar.timed, .habit-row.has-bar.timed { padding-left: 6px; }
+.tasks + .tasks { margin-top: var(--s2); }
 
-.task-icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; }
-.task-box {
-  width: 22px; height: 22px; border-radius: 6px;
-  border: 2px solid color-mix(in srgb, var(--text-3) 70%, transparent); background: var(--surface);
-}
-.task.done .task-box { border-color: var(--accent); background: var(--accent-soft); }
+.task-icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; position: relative; }
+.task-icon > .emoji-bubble { width: 44px; height: 44px; }
+.task-pic { --c: var(--accent); }
+.task-pic.tile { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.task.done .task-pic, .task.done .hh-mark { filter: grayscale(1); opacity: .55; }
 .tasks .task .task-main { padding-left: 2px; }
 
-.task-time { width: 74px; flex-direction: row; align-items: center; white-space: nowrap; font-size: 12.5px; }
-@media (max-width: 370px) { .task-time { width: 64px; font-size: 11.5px; } }
+.hh-photo, .hh-house { width: 36px; height: 36px; border-radius: 11px; }
+.hh-photo { object-fit: cover; display: block; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bar-family-bg) 45%, transparent); }
+.hh-house { display: grid; place-items: center; background: color-mix(in srgb, var(--bar-family-bg) 15%, transparent); color: color-mix(in srgb, var(--bar-family-bg) 85%, var(--text)); }
+.hh-photo.big, .hh-house.big { width: 48px; height: 48px; border-radius: 14px; flex: none; }
+.hh-head .hh-photo-btn { margin-left: auto; flex: none; }
+.hh-bubble { position: relative; overflow: visible; }
+.hh-badge {
+  position: absolute; right: -4px; bottom: -4px; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--bar-family-bg); color: var(--bar-family-fg); box-shadow: 0 0 0 2px var(--surface); overflow: hidden;
+}
+.hh-badge.has-photo { border-radius: 6px; background: none; }
+.hh-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.meta.when { font-weight: 700; color: var(--text-2); gap: 3px; }
+.task.is-now .meta.when { color: var(--accent); }
+
+.pic-row { display: flex; align-items: center; gap: var(--s3); }
+.pic-row .pic-status { flex: 1; color: var(--text-2); font-size: 14px; }
+.pic-more { margin-top: var(--s2); }
+.emoji-btn.pic-auto { font-size: 12px; font-weight: 700; }
 
 .late-label { color: var(--miss-warn); font-weight: 760; font-size: 12.5px; }
 .late .habit-check:not(.done) { border-style: dashed; border-color: color-mix(in srgb, var(--miss-warn) 55%, transparent); }
-.late .task-time { color: var(--miss-warn); border-right-color: color-mix(in srgb, var(--miss-warn) 40%, transparent); }
 
 .missed-section .section-head { color: var(--miss-warn); }
 .done-section { margin-top: var(--s4); }
@@ -47,10 +64,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .habit-check:not(.done) { border-color: color-mix(in srgb, var(--c) 85%, #fff 15%); background: color-mix(in srgb, var(--c) 10%, transparent); }
-  :root:not([data-theme="light"]) .task-box { border-color: color-mix(in srgb, var(--text-2) 85%, transparent); }
 }
 [data-theme="dark"] .habit-check:not(.done) { border-color: color-mix(in srgb, var(--c) 85%, #fff 15%); background: color-mix(in srgb, var(--c) 10%, transparent); }
-[data-theme="dark"] .task-box { border-color: color-mix(in srgb, var(--text-2) 85%, transparent); }
 
 .fab { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .fab svg { transition: transform .18s var(--ease); }

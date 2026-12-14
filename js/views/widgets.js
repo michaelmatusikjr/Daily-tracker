@@ -12,6 +12,7 @@ import { fmtTime, fmtDuration, weekdayLabels, fmtDateShort, todayKey, timeToMin,
 import { openTaskView } from '../taskView.js';
 import { planOn } from '../bibleLogic.js';
 import { canFire, reminderProblem } from '../reminders.js';
+import { taskEmoji } from '../taskEmoji.js';
 
 /** Small bell-off badge for a reminder that can't fire right now. */
 export function reminderWarnBadge() {
@@ -87,8 +88,16 @@ export function doneText(at, fmt, from = null) {
   return ['Done' + (time ? ' ' + time : ''), from ? `from ${fmtDateShort(from)}` : ''].filter(Boolean).join(' · ');
 }
 
-/** Task row with one-tap completion. */
-export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null, doneLabel = false, late = false } = {}) {
+/** A task's picture, in the slot a habit's picture uses: its emoji (chosen or from the title), else a checklist tile. */
+export function taskPic(t) {
+  const e = taskEmoji(t);
+  return h('span.task-icon', { 'aria-hidden': 'true' }, e ? h('span.emoji-bubble.task-pic', e) : h('span.task-pic.tile', icon('checklist', { size: 20 })));
+}
+/** The time of a scheduled row, first on the line under its title; an end-of-day complete-by time reads "today". */
+export const whenTag = (time, fmt, by = false) => h('span.meta.when', icon('clock', { size: 13 }), by && time === '23:59' ? 'today' : (by ? 'by ' : '') + fmtTime(time, fmt));
+
+/** Task row with one-tap completion. `timed`: a Schedule row, its time first under the title. */
+export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null, doneLabel = false, late = false, timed = false } = {}) {
   const st = getState();
   const done = isTaskDone(t, k);
   const cat = t.category ? st.categories.find((c) => c.id === t.category) : null;
@@ -99,8 +108,8 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   if (dateLabel) meta.unshift(h('span.meta.future-date', icon('calendar', { size: 13 }), dateLabel));
   if (showDate) meta.push(h('span.meta', icon('calendar', { size: 13 }), fmtDateShort(t.date)));
   if (t.time && !showDate) {
-    // time shown in the rail; show duration only
-    if (t.duration) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtDuration(t.duration)));
+    if (timed && !(late && !done)) meta.push(whenTag(t.time, fmt));
+    if (t.duration) meta.push(h('span.meta', timed ? null : icon('clock', { size: 13 }), fmtDuration(t.duration)));
   } else if (t.time) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(t.time, fmt)));
   else if (t.duration) meta.push(h('span.meta', { title: 'Estimated duration' }, icon('clock', { size: 13 }), fmtDuration(t.duration)));
   if (cat) meta.push(h('span.cat', { style: { '--c': cat.color } }, cat.name));
@@ -118,8 +127,7 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   const row = h(`li.task${done ? '.done' : ''}${anim ? '.pop' : ''}${ctx.anim.has('new-' + t.id) ? '.slide-in' : ''}${isNow ? '.is-now' : ''}${late && !done ? '.late' : ''}`, {
     dataset: { id: t.id },
   },
-  // Same width as a habit's icon, so task and habit titles line up.
-  h('span.task-icon', { 'aria-hidden': 'true' }, h('span.task-box')),
+  taskPic(t),
   h('button.task-main', { type: 'button', onclick: () => openTaskView(t.id, k), 'aria-label': `Open “${t.title}”` },
     h('span.task-title-row',
       h('span.task-title', t.title)),
