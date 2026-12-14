@@ -1,9 +1,9 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // Release 2.0.0, UI cluster (BACKLOG #171 items 1, 2, 3, 5, 11, 12). Real Worker in Miniflare (port 8850). Owner O, members M and P.
-// Covers: the slim "<person>'s day" pill and the avatar menu listing your own account first (1); the "Anyone can do" group on Mine
-// for open household items (2); the personal order of people: drag handle (keyboard), account-private record, used by Settings and
+// Covers: the slim "<person>'s day" pill and the avatar menu listing your own account first (1); open household items on the one
+// Today list (2); the personal order of people: drag handle (keyboard), account-private record, used by Settings and
 // "Assign to" (3); Settings › Household tabs People | History | Habits & Tasks with the item lists and the details card (5); the
-// Household tab rows' menu (no Watch / Hide) and swipes (left: Check off, Nudge…; right: Edit, View details; members: one each) and the
+// other people's household rows' menu (no Watch / Hide) and swipes (left: Check off, Nudge…; right: Edit, View details; members: one each) and the
 // old hidden list being cleared (11). (#6 and #7: t112.)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -70,7 +70,6 @@ const hold = async (p, sel, ms = 650) => {
 };
 const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts().then((a) => a.map((x) => x.trim()));
 const closeRow = (p) => p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow()).then(() => p.waitForTimeout(350));
-const showTab = async (p, name) => { await p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`).click(); await p.waitForTimeout(400); };
 const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
 const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return p.locator(`li.hh-row[data-title="${title}"] .sw-btn`).allInnerTexts().then((a) => a.map((x) => x.trim())); };
 
@@ -118,27 +117,22 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   await go(O.p, '#today'); await go(M.p, '#today');
   assert(await waitFor(async () => (await H(M.p, `return F.model()?.items.size;`)) >= 4, 20000), 'S0 the household items reached the member');
 
-  assert(await waitFor(async () => (await O.p.locator('.hh-switch').count()) === 1), 'W0 the switch shows');
-
-  // ===== #2 "Anyone can do" on Mine =====
-  assert(await waitFor(async () => (await M.p.locator('.anyone-section li[data-id]').count()) === 1), 'A1 a member sees the open item they aren\'t assigned to in an "Anyone can do" group on Mine');
-  assert(/Anyone can do/.test(await text(M.p, '.anyone-section')) && /Open water/.test(await text(M.p, '.anyone-section')), 'A2 the group is titled and holds Open water');
-  assert(await M.p.locator('.anyone-section ~ *, .anyone-section').count() >= 1 && (await M.p.locator('.anyone-section li').count()) === 1 && !/Pat only|Dentist/.test(await text(M.p, '.anyone-section')), 'A3 only open items, not other people\'s own');
-  assert(await M.p.locator('.anyone-section .habit-check').first().isEnabled(), 'A4 the member can tick it');
-  await M.p.locator('.anyone-section .habit-check').first().click();
-  assert(await waitFor(async () => /Done by you/.test(await text(M.p, '.anyone-section'))), 'A5 ticking shows "Done by …" and it stays that day: ' + await text(M.p, '.anyone-section'));
+  // ===== #2 open household items on the one Today list =====
+  const ow = `li.hh-row[data-title="Open water"]`;
+  assert(await waitFor(async () => (await M.p.locator(ow).count()) === 1), 'A1 a member sees the open item they aren\'t assigned to on their Today');
+  assert(/you can help/.test(await text(M.p, ow)) && await M.p.locator('.anyone-section, .hh-switch').count() === 0, 'A2 marked "you can help", no separate group or tabs');
+  assert(!/Pat only|Dentist/.test(await text(M.p)), 'A3 only open items, not other people\'s own');
+  assert(await M.p.locator(`${ow} .habit-check`).isEnabled(), 'A4 the member can tick it');
+  await M.p.locator(`${ow} .habit-check`).click();
+  assert(await waitFor(async () => /Done by you/.test(await text(M.p, ow))), 'A5 ticking shows "Done by …" and it stays that day: ' + await text(M.p, ow));
   await syncAll(M.p, O.p);
   await go(O.p, '#today');
   assert(await waitFor(async () => (await H(O.p, `return F.dayEntries('${TODAY}').mine.find((e) => e.item.title === 'Open water')?.done;`)) === true), 'A6 the owner (assigned) sees it done by Max');
   await M.p.evaluate(async (k) => { (await import('./js/ctx.js')).ctx.setDate(k); }, PLUS3);
   await M.p.waitForTimeout(500);
-  assert(await M.p.locator('.anyone-section').count() === 0, 'A7 it drops off the next day');
+  assert(await M.p.locator(ow).count() === 0, 'A7 it drops off the next day');
   await M.p.evaluate(async (k) => { (await import('./js/ctx.js')).ctx.setDate(k); }, TODAY);
   await M.p.waitForTimeout(400);
-  assert((await M.p.locator('.hh-switch button[aria-selected="true"]').innerText()) === 'Mine', 'A8 (setup) back on Mine');
-  await showTab(M.p, 'Household');
-  assert(await waitFor(async () => (await M.p.locator('li.hh-row[data-title="Open water"]').count()) === 1), 'A9 it stays on the Household tab too');
-  await showTab(M.p, 'Mine');
 
   // ===== #1 the slim pill and the avatar menu =====
   const mPid = await H(O.p, `return H.status().people.find((p) => p.accountId === '${mid}').profiles[0]?.pid;`);
@@ -211,11 +205,9 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   const mt = await M.p.locator('.hh-item-row .set-label').allInnerTexts();
   assert(mt.sort().join('|') === 'Daily trash|Dentist|Open water', 'T12 …and their tasks plus the open ones: ' + mt.join('|'));
 
-  // ===== #11 Household tab rows: menu, swipes, old hidden list =====
-  await H(O.p, `H.setTabPref('hidden', ['item/x']); return true;`);
-  await go(O.p, '#today'); await showTab(O.p, 'Household');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 5), 'H1 the owner\'s Household tab lists the items');
-  assert(await waitFor(async () => (await H(O.p, `return H.tabPrefs().hidden;`)) === null), 'H2 an old "hidden" list is cleared (everything shows again)');
+  // ===== #11 other people's household rows: menu, swipes =====
+  await go(O.p, '#today');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 4), 'H1 the owner\'s Today lists other people\'s household items');
   await hold(O.p, rowSel('Daily trash'));
   const mi = await menuItems(O.p);
   assert(!mi.some((x) => /Watch|watching|Hide|hidden|Nudge/i.test(x)) && mi.includes('View details') && mi.includes('Edit') && mi.includes('Check off'), 'H3 the menu: Check off, View details, Edit (no Watch, Hide, Show hidden, Nudge): ' + mi.join('|'));
@@ -241,18 +233,20 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   assert(b.length === 1 && /Not done/.test(b[0]), 'H10 a done row: Not done only, no Nudge: ' + b.join('|'));
   await closeRow(O.p);
   // Members.
-  await go(M.p, '#today'); await showTab(M.p, 'Household');
-  assert(await waitFor(async () => (await M.p.locator('li.hh-row[data-title="Read"]').count()) === 1), 'H11 (setup) the member\'s Household tab');
-  b = await btns(M.p, 'Read', -100);
+  // Members: the open item someone else is assigned to (A5 checked it off; undo first).
+  await go(M.p, '#today');
+  assert(await waitFor(async () => (await M.p.locator('li.hh-row[data-title="Open water"]').count()) === 1), 'H11 (setup) the member has the open row');
+  if (await M.p.locator('li.hh-row[data-title="Open water"].done').count()) { await M.p.locator('li.hh-row[data-title="Open water"] .habit-check').click(); await M.p.waitForTimeout(600); }
+  b = await btns(M.p, 'Open water', -100);
   assert(b.length === 1 && /Check off/.test(b[0]), 'H12 a member: swipe left = Check off only: ' + b.join('|'));
   await closeRow(M.p);
-  b = await btns(M.p, 'Read', 100);
+  b = await btns(M.p, 'Open water', 100);
   assert(b.length === 1 && /View details/.test(b[0]), 'H13 a member: swipe right = View details only: ' + b.join('|'));
   await closeRow(M.p);
-  await swipe(M.p, rowSel('Read'), 300);
+  await swipe(M.p, rowSel('Open water'), 300);
   assert(await waitFor(async () => (await M.p.locator('.family-details').count()) === 1), 'H14 a full swipe right opens the details for a member');
   await closeSheets(M.p);
-  await hold(M.p, rowSel('Read'));
+  await hold(M.p, rowSel('Open water'));
   assert((await menuItems(M.p)).join('|') === 'Check off|View details', 'H15 a member\'s menu: Check off, View details');
   await closeSheets(M.p);
 

@@ -2200,9 +2200,8 @@ body.aw-open { overflow: hidden; }
 .cat-tag .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
 /* Household tab (households stage 4a): the Mine | Household switch and the combined schedule */
-.hh-switch-wrap { margin: 0 0 var(--s3); }
-.app-head.today-head:has(+ .hh-switch-wrap) { margin-bottom: var(--s1); } /* the switch sits right under the week strip */
-.hh-switch-wrap .segmented button { flex: 1; min-height: 38px; }
+.hh-other .task-title { color: var(--text-2); } /* other people's items sit a little lighter so yours stand out */
+.hh-help { color: var(--accent); font-weight: 600; }
 .hh-who { display: inline-flex; align-items: center; flex: none; }
 span.hh-who > * + * { margin-left: -8px; }
 .hh-name { font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }

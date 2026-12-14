@@ -2,7 +2,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // #169 (household changes): avatars (the person card and its fallbacks), the large "Assign to" rows, Follow (the "Followed by" field of
 // a household task, the follow choice in the details, Follow habits / Follow tasks on the person page with Done / Past due / Both),
 // household-task notifications ("<creator> assigned you <task>", reminders for Only / Everyone tasks, the Anyone past-due push to the
-// assigned people and the following owners), the owner's view of another person's Today and the Household tab with household items only.
+// assigned people and the following owners), the owner's view of another person's Today and other people's household items on the one Today list.
 // Real Worker in Miniflare (port 8846) with fake push devices that decrypt what the Worker sends. Owners O and P, member M.
 const { chromium } = require('playwright');
 const crypto = require('crypto');
@@ -61,7 +61,7 @@ const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').repla
 const toastText = (p) => text(p, '#toasts');
 const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
-const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
+const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const listeners = {}; const shown = [];
@@ -345,24 +345,26 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const tt = await toastText(P.p);
   assert(/Couldn’t load that item yet/.test(tt) && !/deleted/.test(tt), 'J3 an item that never arrives: "Couldn’t load that item yet", not "deleted": ' + tt);
 
-  // ===== #9 the owner viewing another person\'s Today; the Household tab =====
-  await go(O.p, '#today'); await showTab(O.p, 'Household');
-  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 4), 'H1 the Household tab lists the household items');
+  // ===== #9 the owner viewing another person\'s Today; household items on the one Today list =====
+  await go(O.p, '#today');
+  assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 2), 'H1 the owner\'s Today lists other people\'s household items');
+  const famTitles = (await O.p.locator('li.family-row .task-title').allInnerTexts()).sort();
   const hhTitles = await O.p.locator('li.hh-row').evaluateAll((els) => els.map((e) => e.dataset.title).sort());
   const allFam = await H(O.p, `const e = F.dayEntries('${TODAY}'); return [...e.mine, ...e.group].map((x) => x.item.title).sort();`);
-  assert(JSON.stringify(hhTitles) === JSON.stringify(allFam) && !hhTitles.includes('Owner chore') && !hhTitles.includes('Sweep') && hhTitles.includes('Walk dogs') && hhTitles.includes('Feed fish'), 'H2 household items only: every household task and habit, no personal items: ' + hhTitles.join('|'));
+  const grpFam = await H(O.p, `return F.dayEntries('${TODAY}').group.map((x) => x.item.title).sort();`);
+  assert(JSON.stringify(famTitles) === JSON.stringify(allFam) && JSON.stringify(hhTitles) === JSON.stringify(grpFam) && !famTitles.includes('Owner chore') && !famTitles.includes('Sweep') && famTitles.includes('Walk dogs') && famTitles.includes('Feed fish'), 'H2 every household task and habit once (other people\'s as household rows), no personal items: ' + famTitles.join('|'));
   assert(await O.p.locator('.hh-choose-btn').count() === 0 && (await O.p.evaluate(async () => typeof (await import('./js/householdTab.js')).openChoosePeople)) === 'undefined', 'H3 no "Choose people"');
-  assert(!/Owner chore/.test(await text(O.p, '.hh-tab')), 'H4 O\'s own personal task isn\'t on the household tab');
-  await go(M.p, '#today'); await showTab(M.p, 'Household');
-  const mTitles = await M.p.locator('li.hh-row').evaluateAll((els) => els.map((e) => e.dataset.title).sort());
-  assert(mTitles.includes('Walk dogs') && mTitles.includes('Feed fish') && !mTitles.includes('Sweep'), 'H5 a member\'s tab: the household items assigned to them: ' + mTitles.join('|'));
-  await go(O.p, '#today'); await showTab(O.p, 'Mine');
+  assert(!hhTitles.includes('Owner chore'), 'H4 O\'s own personal task isn\'t a household row');
+  await go(M.p, '#today');
+  const mTitles = (await M.p.locator('li.family-row .task-title').allInnerTexts()).sort();
+  assert(mTitles.includes('Walk dogs') && mTitles.includes('Feed fish') && !mTitles.includes('Sweep'), 'H5 a member: the household items assigned to them: ' + mTitles.join('|'));
+  await go(O.p, '#today');
   await O.p.evaluate(async ([a]) => { await (await import('./js/household.js')).openProfile(a, 'pm'); }, [mid]);
   await go(O.p, '#today');
   await O.p.waitForSelector('.family-row');
-  const viewTitles = await O.p.locator('.family-row .task-title').allInnerTexts();
-  await go(M.p, '#today'); await showTab(M.p, 'Mine');
-  const mOwn = (await M.p.locator('.family-row .task-title').allInnerTexts()).sort();
+  const viewTitles = await O.p.locator('.family-row:not(.hh-row) .task-title').allInnerTexts();
+  await go(M.p, '#today');
+  const mOwn = (await M.p.locator('.family-row:not(.hh-row) .task-title').allInnerTexts()).sort();
   assert(JSON.stringify(viewTitles.slice().sort()) === JSON.stringify(mOwn) && mOwn.length >= 3 && viewTitles.includes('Water garden'), 'H6 O viewing M\'s Today sees the household items assigned to M, exactly as M sees them: ' + viewTitles.join('|'));
   assert(!viewTitles.includes('Owner chore'), 'H7 and not O\'s own items');
   // The account menu while M's day is open: role labels, and Completed / Notifications / Settings are M's.

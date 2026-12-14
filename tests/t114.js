@@ -3,8 +3,8 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // form states (Everyone separately | Anyone can complete, Take turns + turn order with keyboard reordering, the Household task switch
 // with picked members), `also` and `hh` on items-space items (validation, `open: true` → `also: 'all'`,
 // re-save keeps it), one person + helpers = Family, helper can check off / non-helper member can't (but sees it), the turn
-// person vs "Anyone can do" grouping, Everyone separately and Only look like ordinary tasks, the Family bar (class, label, contrast
-// in light and dark), owners still check off an Only task from the Household tab. I: #172 item 17, sync before editing on open
+// person vs the others in the order, Everyone separately and Only look like ordinary tasks, the Family bar (class, label, contrast
+// in light and dark), owners still check off an Only task from someone else's row. I: #172 item 17, sync before editing on open
 // (two devices of one account: held ticks / forms after a stale resume, offline and failed sync, the form's field diff). J: #172 item 18,
 // notifications name the item and the person, and a tap opens the item; an unreadable one still names the person.
 const { chromium } = require('playwright');
@@ -76,7 +76,7 @@ const hold = async (p, sel, ms = 650) => {
 };
 const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts().then((a) => a.map((x) => x.trim()));
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
-const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
+const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 const row = (p, title) => p.locator('li.hh-row', { hasText: title });
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const SW_SRC = fs.readFileSync(__ROOT + '/sw.js', 'utf8');
@@ -210,18 +210,20 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const ent = async (X, id) => H(X.p, `const d = F.dayEntries('${TODAY}'); const e = d.mine.concat(d.group).find((x) => x.id === a); return e ? { mine: e.mine, canDo: !!e.canDo, can: F.canTick(e) } : null;`, id);
   const wm = await ent(M, water), wp = await ent(P, water), wq = await ent(Q, water);
   assert(wm && wm.mine && wm.can, 'C1 the assignee has it in their own list and can tick it');
-  assert(wp && !wp.mine && wp.canDo && wp.can, 'C2 the helper has it under Anyone can do and can tick it: ' + JSON.stringify(wp));
+  assert(wp && !wp.mine && wp.canDo && wp.can, 'C2 the helper can tick it: ' + JSON.stringify(wp));
   assert(wq && !wq.mine && !wq.canDo && !wq.can, 'C3 a member who is neither assigned nor a helper sees it but can\'t tick it: ' + JSON.stringify(wq));
   const qTick = await H(Q.p, `const it = F.itemById(a); return F.canTick({ ...it, mine: false, date: '${TODAY}', n: 0, target: 1 });`, water);
   assert(qTick === false, 'C4 that member can\'t check it off');
   await go(P.p, '#today');
-  assert(await waitFor(async () => /Water the plants/.test(await text(P.p, '.anyone-section'))), 'C5 P sees it in the Anyone can do group on Mine');
-  await P.p.locator('.anyone-section li', { hasText: 'Water the plants' }).locator('.habit-check').click();
+  const pw = P.p.locator('li.hh-row[data-title="Water the plants"]');
+  assert(await waitFor(async () => (await pw.count()) === 1 && /you can help/.test(await pw.textContent())), 'C5 P sees it on Today, marked "you can help"');
+  await pw.locator('.habit-check').click();
   await syncAll(P.p, M.p);
   const mDone = await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return e && e.done && e.doneBy[0];`, water);
   assert(mDone === pid_, 'C6 the helper\'s tick completes it for the assignee (done by P)');
   await go(Q.p, '#today');
-  assert(!/Water the plants/.test(await text(Q.p)), 'C7 nothing of it on Q\'s Today');
+  const qw = Q.p.locator('li.hh-row[data-title="Water the plants"]');
+  assert(await waitFor(async () => (await qw.count()) === 1) && await qw.locator('.habit-check').isDisabled() && !/you can help/.test(await qw.textContent()), 'C7 Q sees it on Today (a household task) but can\'t tick it');
   // Helpers aren't reminded (rules come from the assignees / the turn person only)
   const tmr = keyOf(new Date(Date.now() + 86400000));
   const sweep = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Sweep', date: '${tmr}', time: null, reminderAt: '09:00', recur: { type: 'none' } }, who: ['${mid}'], mode: 'anyone', also: ['${pid_}'] });`);
@@ -230,18 +232,18 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const mR = await rulesOf(M), pR = await rulesOf(P);
   assert(Array.isArray(mR) && mR.some((x) => x.includes(sweep)) && Array.isArray(pR) && !pR.some((x) => x.includes(sweep)), 'C8 the assignee gets the reminder rule, the helper doesn\'t: ' + JSON.stringify([mR, pR]));
 
-  // ===== D. Take turns: the turn person vs Anyone can do =====
+  // ===== D. Take turns: the turn person vs the others =====
   const turn = await H(O.p, `const m = F.model(); return F.turnOf(m, m.items.get(a), '${TODAY}');`, dogs);
   const [T, N] = turn === mid ? [M, P] : [P, M];
   const otherName = turn === mid ? 'Max' : 'Pat';
   await go(T.p, '#today'); await go(N.p, '#today');
   await syncAll(T.p, N.p);
   await go(T.p, '#today'); await go(N.p, '#today');
-  const tRow = T.p.locator('li.family-row:not([data-open])', { hasText: 'Feed the dogs' });
+  const tRow = T.p.locator('li.family-row:not(.hh-row)', { hasText: 'Feed the dogs' });
   assert(await waitFor(async () => (await tRow.count()) === 1) && /Your turn/.test(await tRow.textContent()), 'D1 the turn person has it in their own list ("Your turn")');
-  assert(await T.p.locator('.anyone-section li', { hasText: 'Feed the dogs' }).count() === 0, 'D2 …and not under Anyone can do');
-  const nRow = N.p.locator('.anyone-section li', { hasText: 'Feed the dogs' });
-  assert(await waitFor(async () => (await nRow.count()) === 1) && /turn/.test(await nRow.textContent()) && new RegExp(otherName).test(await nRow.textContent()), 'D3 the other person in the order sees it under Anyone can do with whose turn it is: ' + await nRow.textContent().catch(() => ''));
+  assert(await T.p.locator('li.hh-row', { hasText: 'Feed the dogs' }).count() === 0, 'D2 …and not a second time as someone else\'s row');
+  const nRow = N.p.locator('li.hh-row', { hasText: 'Feed the dogs' });
+  assert(await waitFor(async () => (await nRow.count()) === 1) && /turn/.test(await nRow.textContent()) && new RegExp(otherName).test(await nRow.textContent()), 'D3 the other person in the order sees it on Today with whose turn it is: ' + await nRow.textContent().catch(() => ''));
   assert(await nRow.locator('.habit-check').isEnabled(), 'D4 …and can check it off');
   assert((await ent(Q, dogs)) === null, 'D5 someone not in the order (no helpers) doesn\'t see it');
 
@@ -270,17 +272,16 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const tBar = await T.p.evaluate(() => { const li = [...document.querySelectorAll('.view-today li.family-row')].find((x) => x.textContent.includes('Feed the dogs')); return li?.querySelector('.type-bar')?.textContent; });
   assert(tBar === 'Family', 'E6 Take turns items are Family too');
 
-  // ===== F. Owners still check off an Only task from the Household tab =====
+  // ===== F. Owners still check off an Only task from someone else's row =====
   const hr = await O.p.evaluate(async ([k, id]) => { const HT = await import('./js/householdTab.js'); const r = HT.dayRows(k).rows.find((x) => x.id === id); if (!r) return null; const can = r.can; await HT.setRowDone(r, true); return { can }; }, [TODAY, piano]);
-  assert(hr && hr.can, 'F1 the owner can check off the Only task on the Household tab');
+  assert(hr && hr.can, 'F1 the owner can check off the Only task from someone else\'s row');
   await syncAll(O.p, M.p);
   const pianoDone = await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === a); return e && e.done;`, piano);
   assert(pianoDone === true, 'F2 …and it is done for the person');
   await go(O.p, '#today');
-  await O.p.evaluate(() => localStorage.setItem('dailyTracker:todayTab', 'household'));
   await go(O.p, '#calendar'); await go(O.p, '#today');
   const tags = await O.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('li.hh-row')].map((li) => [li.dataset.title, !!li.querySelector('.type-bar.bar-family')])));
-  assert(tags['Practice piano'] === false && tags['Make your bed'] === false && tags['Water the plants'] === true, 'F3 on the Household tab only Family items carry the Family bar: ' + JSON.stringify(tags));
+  assert(tags['Practice piano'] === false && tags['Make your bed'] === false && tags['Water the plants'] === true, 'F3 on other people\'s rows only Family items carry the Family bar: ' + JSON.stringify(tags));
 
   // ===== G. Turning helpers on for an Only item moves it (confirm) and keeps today's check-off =====
   const trash = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Take out trash', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'] });`);

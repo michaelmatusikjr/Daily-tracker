@@ -58,7 +58,7 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
 const waitDlg = (p, re) => waitFor(async () => re.test(await dlg(p)), 10000);
 const toastText = (p) => text(p, '#toasts');
 /** Stage 4a: items assigned to others live in the Household tab (was Today's "Family" group). */
-const tabTo = async (p, t) => { await p.evaluate(async (v) => { localStorage.setItem('dailyTracker:todayTab', v); (await import('./js/ctx.js')).ctx.rerender(); }, t); await p.waitForTimeout(500); };
+const tabTo = async (p) => { await p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await p.waitForTimeout(500); }; // one Today list since the tabs went
 const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText: title });
 
 (async () => {

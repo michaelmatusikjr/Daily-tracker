@@ -1,8 +1,8 @@
-// The Household tab on Today (docs/sync/households-stage4.md): the household's items of the selected day in one schedule.
-// Owners see every household item; members the ones assigned to them (and open ones). User text goes in as text nodes.
-import { h, sectionHead, openSheet, toast, tabs } from './ui.js';
+// Household rows on Today (docs/sync/households-stage4.md, households-today.md): other people's household items, mixed into
+// the one Today list with the person's photo. Owners see every household item. User text goes in as text nodes.
+import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
-import { getState, getExternal } from './store.js';
+import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import * as HH from './household.js';
 import * as F from './family.js';
@@ -19,12 +19,6 @@ import { openFamilyDetails, openWatchKindsSheet } from './familyDetails.js';
 
 export { openWatchKindsSheet };
 
-const TAB_KEY = 'dailyTracker:todayTab';
-export function lastTab() { try { return localStorage.getItem(TAB_KEY) === 'household' ? 'household' : 'mine'; } catch { return 'mine'; } }
-function rememberTab(t) { try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } }
-
-export const tabAvailable = () => !getExternal() && !!F.model();
-export const currentTab = () => (tabAvailable() && lastTab() === 'household' ? 'household' : 'mine');
 
 // ---------- rows ----------
 const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target) || null;
@@ -38,25 +32,21 @@ function statusOf(done, time, k) {
 export const STATUS_TEXT = { done: 'Done', pending: 'Not yet', pastdue: 'Past due', notdone: 'Not done', missed: 'Missed' };
 
 const refOf = (r) => (r.family.loc === 'items' ? `item/${r.id}` : `fam/${F.model().hid}/item/${r.id}`);
-/** Hiding items was removed in 2.0.0: clear the old stored list, so anything hidden shows again. */
-function clearOldHidden() {
-  try { if (HH.tabPrefs().hidden) HH.setTabPref('hidden', null); } catch { /* ignore */ }
-}
 export function dayRows(k) {
-  const m = F.model();
-  if (!m) return { rows: [], missed: [] };
-  const rows = [];
+  if (!F.model()) return { rows: [], missed: [] };
   const fam = F.dayEntries(k);
-  for (const e of [...fam.mine, ...fam.group]) {
-    const time = famTime(e);
-    const people0 = (e.mode === 'rotate' ? [e.turn] : e.who).map((a) => F.personOf(a)).filter(Boolean); // Take turns: the person whose turn it is that day
-    const names = e.mode === 'rotate' ? people0 : sortPeople(people0); // else this person's own order (#171.3)
-    const all = names.length >= m.people.size;
-    const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: statusOf(e.done, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
-    r.ref = refOf(r);
-    rows.push(r);
-  }
-  return { rows, missed: [] };
+  return { rows: [...fam.mine, ...fam.group].map((e) => rowOf(e, k)), missed: [] };
+}
+/** One Today entry (F.dayEntries) as a household row. */
+export function rowOf(e, k) {
+  const m = F.model();
+  const time = famTime(e);
+  const people0 = (e.mode === 'rotate' ? [e.turn] : e.who).map((a) => F.personOf(a)).filter(Boolean); // Take turns: the person whose turn it is that day
+  const names = e.mode === 'rotate' ? people0 : sortPeople(people0); // else this person's own order (#171.3)
+  const all = names.length >= m.people.size;
+  const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: statusOf(e.done, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
+  r.ref = refOf(r);
+  return r;
 }
 
 // ---------- ticking ----------
@@ -176,7 +166,7 @@ const STATUS_CHIP = { pastdue: 'Past due', notdone: 'Not done' };
 function whoStack(people, size = 18) {
   return h('span.hh-who', { 'aria-hidden': 'true' }, people.slice(0, 3).map((p) => personAvatar(p, size)));
 }
-function rowEl(r, { timed = false } = {}) {
+export function householdRow(r, { timed = false } = {}) {
   const fmt = getState().settings.timeFormat;
   const meta = [];
   const name = r.personName;
@@ -185,6 +175,7 @@ function rowEl(r, { timed = false } = {}) {
   if (r.family.mode === 'everyone') meta.push(doneAvatars(r.family.doneBy));
   else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(r.family.also ? doneByText(r.family) : doneAvatars(r.family.doneBy));
   else if (r.family.mode === 'rotate') meta.push(turnText(r.family));
+  if (r.family.canDo) meta.push(h('span.meta.hh-help', 'you can help'));
   if (r.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
   if (STATUS_CHIP[r.status]) meta.push(h(`span.meta.hh-status.${r.status}`, { 'data-status': r.status }, STATUS_CHIP[r.status]));
   const wt = W.available() ? W.targetOfRow(r) : null;
@@ -195,7 +186,7 @@ function rowEl(r, { timed = false } = {}) {
     h('span.task-meta', meta.filter(Boolean)));
   const label = r.done ? `Mark “${r.title}” as not done` : `Complete “${r.title}”`;
   const check = h(`button.habit-check.check${r.done ? '.done' : ''}`, { type: 'button', style: { '--c': habit ? r.family.item.color : 'var(--accent)' }, 'aria-pressed': String(r.done), disabled: !r.can, 'aria-label': label, onclick: () => setRowDone(r, !r.done) }, icon('check', { size: 22 }));
-  const li = h(`li.task.family-row.has-bar.hh-row${timed ? '.timed' : ''}${r.done ? '.done' : ''}.${r.status}`, { dataset: { id: r.id, kind: r.kind, status: r.status, ref: r.ref, title: r.title } },
+  const li = h(`li.task.family-row.has-bar.hh-row${r.family.mine ? '' : '.hh-other'}${timed ? '.timed' : ''}${r.done ? '.done' : ''}.${r.status}`, { dataset: { id: r.id, kind: r.kind, status: r.status, ref: r.ref, title: r.title } },
     F.isFamily(r.family) ? h('span.type-bar.bar-family', h('span', 'Family')) : h(`span.type-bar.${habit ? 'bar-habit' : 'bar-task'}`, h('span', habit ? 'Habit' : 'Task')),
     timed ? (habit ? h('span.task-time', h('small', 'by'), h('span', fmtTime(r.time, fmt))) : h('span.task-time', h('span', fmtTime(r.time, fmt)))) : null,
     main, check);
@@ -203,23 +194,6 @@ function rowEl(r, { timed = false } = {}) {
   makeSwipeable(li, (side) => rowActions(r, side));
   attachMenu(li, () => rowMenu(r), main);
   return li;
-}
-
-export function householdView(k) {
-  const m = F.model();
-  clearOldHidden();
-  const { rows } = dayRows(k);
-  const root = h('div.hh-tab', { id: 'today-tab-panel', role: 'tabpanel', 'aria-labelledby': 'today-tab-household' });
-  if (!rows.length) {
-    root.append(h('section.card.hh-empty', h('p.muted', m.role === 'owner' ? 'No household items for this day. Assign a task or habit to someone else to add one.' : 'No household items for this day.')));
-    return root;
-  }
-  const byTime = (a, b) => timeToMin(a.time) - timeToMin(b.time);
-  const timed = rows.filter((r) => r.time).sort(byTime);
-  const anytime = rows.filter((r) => !r.time);
-  if (timed.length) root.append(h('section.section.hh-schedule', sectionHead('Schedule', null, 'clock'), h('ol.timeline.hh-list', timed.map((r) => rowEl(r, { timed: true })))));
-  if (anytime.length) root.append(h('section.section.hh-anytime', sectionHead('Anytime', h('span.muted.small', `${anytime.filter((r) => r.done).length}/${anytime.length}`), 'list'), h('ul.tasks.hh-list', anytime.map((r) => rowEl(r)))));
-  return root;
 }
 
 // ---------- notification links (#156, #157; the forms are described in js/watch.js) ----------
@@ -271,10 +245,3 @@ export async function openHhLink(hash) {
   return null;
 }
 
-export function tabSwitch() {
-  if (!tabAvailable()) return null;
-  const cur = currentTab();
-  const el = tabs([{ value: 'mine', label: 'Mine' }, { value: 'household', label: 'Household' }], cur, (v) => { rememberTab(v); ctx.rerender(); }, { label: 'Today view', idPrefix: 'today-tab' });
-  el.classList.add('hh-switch');
-  return el;
-}

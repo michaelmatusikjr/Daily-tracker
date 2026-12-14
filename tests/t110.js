@@ -59,7 +59,7 @@ const text = (p, sel = 'main') => p.textContent(sel).then((t) => (t || '').repla
 const toastText = (p) => text(p, '#toasts');
 const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
-const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
+const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const listeners = {}; const shown = [];

@@ -67,7 +67,7 @@ const clickDlg = async (p, label) => { const b = p.locator(`.sheet-root.open but
 const waitDlg = (p, re) => waitFor(async () => re.test(await dlg(p)), 10000);
 const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
-const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
+const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 

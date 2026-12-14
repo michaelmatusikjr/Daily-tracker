@@ -238,7 +238,7 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
     return { radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, bg: cs.backgroundColor, pl: cs.paddingLeft, pr: cs.paddingRight, border: cs.borderTopWidth, hasBar: !!bar, barBg: bar ? getComputedStyle(bar).backgroundColor : '', barW: bar ? bar.getBoundingClientRect().width : 0, chk: chk ? Math.round(chk.getBoundingClientRect().width) : 0, chkRight: chk ? Math.round(e.getBoundingClientRect().right - chk.getBoundingClientRect().right) : 0, fs: ttl ? getComputedStyle(ttl).fontSize + '/' + getComputedStyle(ttl).fontWeight : '', swipe: e.classList.contains('swipe-row') };
   });
   const mine = await fmt(M.p, mineSel);
-  await M.p.locator('.hh-switch button[role="tab"]:text-is("Household")').click(); await M.p.waitForTimeout(500);
+  await M.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await M.p.waitForTimeout(500);
   assert(await waitFor(async () => (await M.p.locator('li.hh-row[data-title="Daily trash"]').count()) === 1), 'R1 (setup) the Household tab has the row');
   const hhr = await fmt(M.p, 'li.hh-row[data-title="Daily trash"]');
   assert(hhr.hasBar && hhr.barBg === mine.barBg && Math.abs(hhr.barW - mine.barW) < 0.6, 'R2 the same coloured type bar on the left');
@@ -259,12 +259,12 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
   const b = await (async () => { await swipe(M.p, 'li.hh-row[data-title="Daily trash"] .task-main', -100); const t = await M.p.locator('li.hh-row[data-title="Daily trash"] .sw-btn').allInnerTexts(); await closeRow(M.p); return t.map((x) => x.trim()); })();
   assert(b.length === 1 && /Check off/.test(b[0]), 'R11 the Household swipe actions are unchanged (member left: Check off): ' + b.join('|'));
   await shot(M.p, 'household-rows');
-  await M.p.locator('.hh-switch button[role="tab"]:text-is("Mine")').click(); await M.p.waitForTimeout(400);
+  await M.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await M.p.waitForTimeout(400);
   await shot(M.p, 'mine-rows');
   // owner: Household tab, swipe actions as before
   for (const q of [M.p, O.p, M.p, O.p]) await syncNow(q);
   await go(O.p, '#today');
-  await O.p.locator('.hh-switch button[role="tab"]:text-is("Household")').click(); await O.p.waitForTimeout(500);
+  await O.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await O.p.waitForTimeout(500);
   assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Daily trash"]:not(.done)').count()) === 1), 'R12 (setup) the owner\'s Household tab');
   await swipe(O.p, 'li.hh-row[data-title="Daily trash"] .task-main', -100);
   const ob = (await O.p.locator('li.hh-row[data-title="Daily trash"] .sw-btn').allInnerTexts()).map((x) => x.trim());

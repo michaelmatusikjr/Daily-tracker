@@ -92,7 +92,7 @@ export function dayEntries(k, as = null) {
   for (const it of m.items.values()) {
     const rotate = it.mode === 'rotate';
     const turn = rotate ? turnOf(m, it, k) : null;
-    // Take turns: only that day's person has it on Today; the others see it under "Anyone can do".
+    // Take turns: only that day's person has it on Today; the others see it with "you can help".
     const mine = rotate ? turn === who : it.who.includes(who);
     const canDo = !mine && ((rotate && it.who.includes(who)) || helps(it, who));
     if (!mine && m.role !== 'owner' && !canDo && !isHousehold(it)) continue;

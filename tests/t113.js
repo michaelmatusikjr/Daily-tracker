@@ -76,7 +76,7 @@ const hold = async (p, sel, ms = 650) => {
 };
 const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts().then((a) => a.map((x) => x.trim()));
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
-const showTab = async (p, name) => { await tabBtn(p, name).click(); await p.waitForTimeout(400); };
+const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 const row = (p, title) => p.locator('li.hh-row', { hasText: title });
 const rowSel = (title) => `li.hh-row[data-title="${title}"] .task-main`;
 const statusOf = (p, title) => row(p, title).first().getAttribute('data-status');
