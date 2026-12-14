@@ -90,7 +90,7 @@ await (async () => {
     await p.fill(`${S} #task-remind-at`, '09:45'); await p.locator(`${S} #task-remind-at`).dispatchEvent('change');
     await p.click(`${S} .sheet-foot .btn.primary`); await p.waitForTimeout(500);
     assert((await byTitle(p, 'Has reminder')).reminderAt === '09:45', 'T9 changed Anytime reminder saved');
-    assert(await p.locator('.task:has-text("Has reminder") .meta[title^="Reminder"]').count() === 1, 'T10 bell badge on an Anytime task with a reminder');
+    assert(await p.locator('.task:has-text("Has reminder") .warn-badge').count() === 0, 'T10 no crossed-out bell on the row (3.7.0: one notice at the top of Today instead)');
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     // Edit an existing task without a reminder: no default is injected
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.update((s) => { s.tasks.push({ ...JSON.parse(JSON.stringify(s.tasks[0])), id: 'zz', title: 'Plain', reminderAt: null, reminder: null }); }); });
