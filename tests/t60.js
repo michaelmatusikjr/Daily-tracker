@@ -49,7 +49,7 @@ const second = data({ tasks: [task('s1', 'Sam’s thing', { time: '09:00', remin
 await (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
-    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js',
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: SERVER_DIR + '/..', scriptPath: SERVER_DIR + '/src/index.js',
     compatibilityDate: '2026-07-01', port: 8801, host: '127.0.0.1', d1Databases: ['DB'],
     bindings: { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://127.0.0.1:8080', REGISTER_KEY: RKEY },
     outboundService: async () => new Response(null, { status: 201 }),
@@ -163,7 +163,7 @@ await (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
     modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
-    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8803, host: '127.0.0.1',
+    modulesRoot: SERVER_DIR + '/..', scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8803, host: '127.0.0.1',
     d1Databases: ['DB'],
     bindings: { VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://localhost:8080', REGISTER_KEY: RKEY, MAX_ACCOUNTS: '20' },
   });

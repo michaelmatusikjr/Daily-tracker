@@ -43,6 +43,7 @@ import { initFreshGate } from './freshGate.js';
 import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { initWatch } from './watch.js';
 import { initHhRemind } from './hhRemind.js';
+import { initDayLists } from './dayLists.js';
 import { initThanks, showPending } from './thanks.js';
 import { mergedId } from './combine.js';
 import { flushNotifications } from './notifyLog.js';
@@ -551,6 +552,7 @@ function init() {
   initFreshGate({ isSignedIn, syncNow, syncState }); // edits wait for the first sync after an open / resume
   initWatch();
   initHhRemind();
+  initDayLists();
   initThanks();
   setTimeout(dropPhotoStore, 3000);
 }

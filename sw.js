@@ -144,6 +144,7 @@ const SHELL = [
   './js/archivedTasks.js',
   './js/watch.js',
   './js/hhRemind.js',
+  './js/dayLists.js',
   './js/thanks.js',
   './js/thanksArt.js',
   './js/householdItems.js',

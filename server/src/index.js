@@ -7,6 +7,7 @@ import { syncRoute } from './sync.js';
 import { invitesRoute } from './invites.js';
 import { householdRoute, purgeHousehold } from './household.js';
 import { watchCron, purgeWatches, remindCron } from './watch.js';
+import { dayCron, dayNoticesRoute, purgeDayNotices } from './dayNotice.js';
 import { importVapidKeys, sendPush } from './webpush.js';
 import { nextFire, isDateKey, isValidTimeZone, localToUTC, addDays } from './recur.js';
 
@@ -157,6 +158,7 @@ async function route(request, env, now) {
     const res = path.startsWith('/api/sync/') ? await syncRoute(request, env, now, path, url)
       : path.startsWith('/api/invites') ? await invitesRoute(request, env, now, path, ip)
       : path === '/api/household' || path.startsWith('/api/household/') ? await householdRoute(request, env, now, path, ip)
+      : path === '/api/account/day-notices' ? await dayNoticesRoute(request, env, now)
       : await accountRoute(request, env, now, path, ip);
     if (res) return res;
     throw new HttpError(404, 'Not found');
@@ -284,7 +286,7 @@ export async function health(env, now = Date.now()) {
     ok: vapidPublic && vapidPrivate && !!env.REGISTER_KEY && db && cronOk,
     time: now, vapidPublic, vapidPublicKey: vapidPublic ? env.VAPID_PUBLIC_KEY : null, vapidPrivate,
     registerKey: !!env.REGISTER_KEY, db, lastCronAt, lastCronError: meta.lastCronError || null,
-    appApi: 3,
+    appApi: 3, dayLists: 1,
   };
 }
 
@@ -360,6 +362,7 @@ async function cronRun(env, now, { fetchImpl = fetch } = {}) {
   // Never allowed to stop the reminders above.
   try { const w = await watchCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('watch cron failed', e?.message); }
   try { const w = await remindCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('household reminder cron failed', e?.message); }
+  try { const w = await dayCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('day list cron failed', e?.message); }
   const d = new Date(now);
   if (d.getUTCHours() === 3 && d.getUTCMinutes() === 0) { await purge(env, now); stats.purged = true; }
   return stats;
@@ -381,6 +384,7 @@ export async function purge(env, now = Date.now()) {
   await purgeAccounts(env, now);
   try { await purgeHousehold(env, now); } catch (e) { console.error('household purge failed', e?.message); }
   try { await purgeWatches(env, now); } catch (e) { console.error('watch purge failed', e?.message); }
+  try { await purgeDayNotices(env); } catch (e) { console.error('day list purge failed', e?.message); }
 }
 
 export default {

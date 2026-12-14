@@ -27,7 +27,7 @@ const freshIp = () => `30.${(ipN >> 8) & 255}.${ipN & 255}.${(ipN++ % 250) + 1}`
 before(async () => {
   mf = new Miniflare({
     modules: true,
-    modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: new URL('../..', import.meta.url).pathname,
     scriptPath: new URL('../src/index.js', import.meta.url).pathname,
     compatibilityDate: '2026-07-01',
     d1Databases: ['DB'],
@@ -265,7 +265,7 @@ test('no password: unlink refused; add a password and delete the account by conf
 });
 
 test('Google turned off on the server: the endpoints say it isn’t set up', async () => {
-  const m2 = new Miniflare({ modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], scriptPath: new URL('../src/index.js', import.meta.url).pathname, compatibilityDate: '2026-07-01', d1Databases: ['DB'], bindings: { ALLOWED_ORIGINS: ORIGIN, REGISTER_KEY } });
+  const m2 = new Miniflare({ modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: new URL('../..', import.meta.url).pathname, scriptPath: new URL('../src/index.js', import.meta.url).pathname, compatibilityDate: '2026-07-01', d1Databases: ['DB'], bindings: { ALLOWED_ORIGINS: ORIGIN, REGISTER_KEY } });
   try {
     const d2 = await m2.getD1Database('DB');
     for (const stmt of SCHEMA) await d2.prepare(stmt).run();

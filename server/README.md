@@ -133,6 +133,7 @@ All endpoints take and return JSON. CORS is limited to `ALLOWED_ORIGINS`, and re
 | `PUT /api/schedule` | `Authorization: Bearer <token>`, `X-Device: <deviceId>` | `{tz, rules:[…]}` | Replaces the device's rules. Rate limit: 120/hour. |
 | `POST /api/subscription` | same | `{subscription}` | Updates a rotated subscription. Rate limit: 30/hour. |
 | `DELETE /api/device` | same | — | Deletes the device and everything for it. |
+| `PUT /api/account/day-notices` | account session | `{am, pm, tz}` (`"HH:MM"` or `null`) | The two daily task lists (`docs/sync/day-notices.md`); both `null` turns them off. Rate limit: 60/hour. |
 
 A rule looks like this:
 

@@ -8,7 +8,7 @@ IGNORE: *.md docs/* tools/* .github/* .gitignore tests/run-all.sh tests/affected
 # Version bumps (sw.js VERSION / store.js APP_VERSION only) and release notes are checked by these:
 VERSION: t58 t62
 js/whatsNew.js: t58 t62
-# Reminders / push (also run `cd server && npm test` when js/logic.js or recurrence changes)
+# Reminders / push (also run `cd server && npm test` when js/logic.js, js/turns.js, js/dates.js or recurrence changes: the Worker imports them)
 js/push.js js/pushKey.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66 t108 t17 t110 t112 t116
 # Core data and rules
 js/actions.js: t124 t3 t10 t12 t14 t16 t18 t20 t21 t25 t26 t27 t28 t34 t35 t37 t39 t45 t51 t53 t54 t59 t65 t67 t69 t77
@@ -71,3 +71,4 @@ js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js: t118 unit
 js/views/hhStats.js: t118 t10 t31 unit
 js/noticeLink.js server/src/notices.js: t119 t113
 js/repeatDelete.js: t124 t3 t16
+js/dayLists.js: t125

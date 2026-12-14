@@ -14,7 +14,7 @@ let mf, db, ipN = 0, userN = 0;
 const freshIp = () => `41.${(ipN >> 8) & 255}.${ipN & 255}.${(ipN++ % 250) + 1}`;
 before(async () => {
   mf = new Miniflare({
-    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: new URL('../..', import.meta.url).pathname,
     scriptPath: new URL('../src/index.js', import.meta.url).pathname, compatibilityDate: '2026-07-01',
     d1Databases: ['DB'], bindings: { ALLOWED_ORIGINS: ORIGIN, REGISTER_KEY, MAX_ACCOUNTS: '200', MAX_HOUSEHOLDS: '100' },
   });

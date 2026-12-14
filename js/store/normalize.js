@@ -299,6 +299,9 @@ export function normalize(data) {
     on: typeof td.on === 'boolean' ? td.on : def.settings.taskDefaults.on,
     anytimeReminderTime: TIME_RE.test(td.anytimeReminderTime) ? td.anytimeReminderTime : def.settings.taskDefaults.anytimeReminderTime,
   };
+  const dl = isObj(out.settings.dayLists) ? out.settings.dayLists : {};
+  const dlTime = (v, d) => (v === null || TIME_RE.test(v) ? v : d);
+  out.settings.dayLists = { am: dlTime(dl.am, '06:00'), pm: dlTime(dl.pm, '16:00') };
   for (const k of RETIRED_SETTINGS) delete out.settings[k];
   out.settings.swipe = normSwipe(out.settings.swipe);
   out.settings.sleep = normSleep(out.settings.sleep);

@@ -1,0 +1,28 @@
+# Daily task lists (item 8, server 3.3.0)
+
+Mick (2026-12-14): "a notification to go out for each member at the start of the day (default is 6am, but it's configurable in the settings) that lists the anytime tasks only for that day that are assigned to them. No need to put household tasks there unless the household task is assigned to them for that day. Another notification goes out (again, configurable) when it's 4pm for any anytime tasks that have still not been done for that day." He picked "the server builds them" (over lists the phone builds ahead of time), so the list is right on the day even when no phone was opened.
+
+## The setting
+
+- `settings.dayLists = { am: 'HH:MM' | null, pm: 'HH:MM' | null }`, default `{ am: '06:00', pm: '16:00' }`; `null` turns that list off. Synced like any setting (`<pid>/set/dayLists`); older apps skip the unknown key.
+- Settings › Reminders › **Anytime task lists** (signed-in accounts only): a switch and a time per list. `js/dayLists.js`.
+- The app sends `PUT /api/account/day-notices { am, pm, tz }` (tz = the phone's `Intl` zone) after a sync cycle when the times, the zone or the account changed, at most once a day otherwise, and at once on a change in Settings. A 404 (a server before 3.3.0) is remembered for a day.
+
+## Server
+
+- Table `day_notices (account_id PK, am, pm, tz, next_at, next_kind 'am'|'pm', next_date, updated_at)` (migration 0014). Both times off deletes the row; the purge drops rows of accounts that are gone.
+- `next_at` is the earlier of the two times strictly after now, in `tz` (`recur.js localToUTC`: a spring-forward gap fires when the clocks jump, fall-back fires once).
+- Cron (every minute, `dayCron`): rows with `next_at <= now`, 50 a run. Each row first moves to its next time (compare-and-set on `next_at`, so two runs never send twice); a time missed by more than 15 minutes is skipped, never sent late.
+- The list (`server/src/dayList.js`, mirrors Today): the person's own tasks due that day (`js/logic.js tasksOn`, `occursOn`) with no time, not done and not marked missed, in Today's order; then household **tasks** with no time that are theirs that day: Only items in their account, Everyone / Anyone items that list them, a Take-turns item on their turn (`js/turns.js turnOf`), and not checked off (Everyone: their own check; Anyone and Take turns: anyone's). Habits are left out. Writer rules as on the phones (`js/household/family.js rebuildFam`): items only from owners, check-offs from the person or an owner, Anyone check-offs from members; records whose key doesn't match their rid are passed over.
+- Nothing left: no notice. Otherwise one push to each of the person's devices (their own and household-linked ones):
+  `{ hh: { kr: '', e: 0, id: 'day:<am|pm>:<date>', enc, kind: 'day' }, url: './#today', tag: 'day:<date>' }`, `enc` = base64url JSON `{ title, body }`. Title "Today’s anytime tasks: N" (morning) or "Still to do today: N" (afternoon); body one "• title" line per task (60 characters at most), then "+ N more" within 240 characters. The same tag per day: the afternoon list replaces the morning one.
+- The Worker imports `js/logic.js`, `js/turns.js` and `js/dates.js` (wrangler bundles them). **A change to those files runs the server tests too.** Miniflare needs `modulesRoot` at the repo root (all server tests and browser suites set it).
+
+## Not changed
+
+- The noon check-in (2.4.0, "You have N tasks scheduled for today", from the phone) still comes.
+- Per-task reminders are unchanged.
+
+## Testing
+
+`server/test/day-notices.test.mjs` (route, list rules, text, cron once / late / empty, purge, migration) and `tests/t125.js` (Miniflare 8871: defaults reach the server, Settings changes, a list built from the app's synced records shown by the real `sw.js`).

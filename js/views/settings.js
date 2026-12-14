@@ -26,6 +26,7 @@ import { colorSwatch } from '../colorPick.js';
 import { avatarEl } from '../profiles.js';
 import { householdPage, householdCat, memberNotifGroup, householdItemsGroup } from '../householdUi.js';
 import { myRemindersRows } from '../myReminders.js';
+import { dayListsGroup } from '../dayLists.js';
 import { upcomingReminders } from '../upcomingReminders.js';
 import { externalOpen } from '../extGuard.js';
 import { linkWarningRow } from '../noticeLink.js';
@@ -428,7 +429,7 @@ function secReminders() {
     }, icon('bell', { size: 16 }), 'Send test')) : null,
     ...pushRows(),
     reminderHowItWorks()));
-  return [top, h('section.set-group', { id: 'set-my-reminders' }, h('h2.set-title', 'My Reminders'), h('div.card.set-card', myRemindersRows())), memberNotifGroup(), householdItemsGroup()];
+  return [top, h('section.set-group', { id: 'set-my-reminders' }, h('h2.set-title', 'My Reminders'), h('div.card.set-card', myRemindersRows())), dayListsGroup({ row, toggle }), memberNotifGroup(), householdItemsGroup()];
 }
 
 /** "Get set up" (moved here from Account): closed-app reminders aren't on for this signed-in device yet. */

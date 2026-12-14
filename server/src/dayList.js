@@ -1,0 +1,86 @@
+// A person's open anytime tasks on a day: mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
+import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime } from '../../js/logic.js';
+import { turnOf } from '../../js/turns.js';
+
+const TASK_RE = /^[A-Za-z0-9_-]{1,40}\/task\/[^/]{1,100}$/;
+const FAM_ITEM_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/item\/([A-Za-z0-9_-]{1,40})$/;
+const FAM_DONE_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})$/;
+const ITEM_RE = /^item\/([A-Za-z0-9_-]{1,40})$/;
+const DONE_RE = /^done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]{22}))?$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const okTask = (t) => isObj(t) && typeof t.title === 'string' && !!t.title.trim() && typeof t.date === 'string' && DATE_RE.test(t.date);
+const timed = (t) => typeof t.time === 'string' && /^\d{2}:\d{2}$/.test(t.time);
+const ticked = (r) => isObj(r) && Number.isInteger(r.n) && r.n >= 1;
+const ids = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
+function rotOf(r, fields) {
+  if (!isObj(r) || typeof r.from !== 'string' || !DATE_RE.test(r.from)) return { from: fields.date };
+  const prev = Array.isArray(r.prev) ? r.prev.filter((x) => isObj(x) && typeof x.from === 'string' && DATE_RE.test(x.from) && ids(x.who).length).map((x) => ({ from: x.from, who: ids(x.who) })) : [];
+  const swaps = isObj(r.swaps) ? Object.fromEntries(Object.entries(r.swaps).filter(([d, a]) => DATE_RE.test(d) && typeof a === 'string')) : {};
+  return { from: r.from, ...(prev.length ? { prev } : {}), swaps };
+}
+
+// Writer rules as on the phones (js/household/family.js rebuildFam): a row from anyone else counts for nothing.
+export function openAnytime({ me, day, own = [], items = [], done = [], hh = null }) {
+  const tasks = [], fam = new Map(), dayDone = new Map();
+  const doneOf = (id) => { let e = dayDone.get(id); if (!e) dayDone.set(id, e = { any: null, per: {}, only: null }); return e; };
+  for (const { k, v, author } of own) {
+    if (!isObj(v)) continue;
+    let m;
+    if (TASK_RE.test(k)) { if (okTask(v)) tasks.push(v); continue; }
+    if (!hh) continue;
+    if ((m = FAM_ITEM_RE.exec(k))) {
+      if (m[1] !== hh.id || v.kind !== 'task' || !(author === me || hh.owners.has(author))) continue;
+      const { kind: _k, mode: _m, followers: _f, ...fields } = v;
+      if (okTask(fields)) fam.set(m[2], { id: m[2], mode: 'only', who: [me], fields });
+    } else if ((m = FAM_DONE_RE.exec(k))) {
+      if (m[1] === hh.id && m[3] === day && (author === me || hh.owners.has(author))) doneOf(m[2]).only = v;
+    }
+  }
+  if (hh) {
+    for (const { k, v, author } of items) {
+      const m = ITEM_RE.exec(k);
+      if (!m || !isObj(v) || v.kind !== 'task' || !hh.owners.has(author) || !['anyone', 'everyone', 'rotate'].includes(v.mode)) continue;
+      const { kind: _k, mode, who: w, open, also, followers: _f, rot, ...fields } = v;
+      if (!okTask(fields)) continue;
+      const who = w === 'all' ? [...hh.members] : ids(w).filter((a) => hh.members.has(a));
+      if (!who.length) continue;
+      const a0 = mode === 'everyone' ? null : also === 'all' || (open === true && mode === 'anyone' && !Array.isArray(also)) ? 'all' : ids(also).filter((a) => hh.members.has(a) && !who.includes(a));
+      const helpers = a0 === 'all' || (Array.isArray(a0) && a0.length > 0);
+      fam.set(m[1], { id: m[1], mode, who, fields, helpers, ...(mode === 'rotate' ? { rot: rotOf(rot, fields), order: ids(w) } : {}) });
+    }
+    for (const { k, v, author } of done) {
+      const m = DONE_RE.exec(k);
+      if (!m || m[2] !== day || !isObj(v)) continue;
+      const [, id, , aid] = m;
+      if (aid) { if (hh.members.has(aid) && (author === aid || hh.owners.has(author))) doneOf(id).per[aid] = v; }
+      else if (hh.members.has(author)) doneOf(id).any = v;
+    }
+  }
+  const mine = tasksOn({ tasks }, day).filter((t) => !timed(t) && !isTaskDone(t, day) && !isTaskMissed(t, day));
+  const out = sortAnytime(mine.map((t) => ({ kind: 'task', item: t }))).map((x) => x.item.title.trim());
+  const model = { done: new Map([...dayDone].map(([id, e]) => [id, new Map([[day, e]])])) };
+  const famOpen = [];
+  for (const it of fam.values()) {
+    if (timed(it.fields) || !occursOn(it.fields, day)) continue;
+    const e = dayDone.get(it.id) || { any: null, per: {}, only: null };
+    if (it.mode === 'rotate' ? turnOf(model, it, day) !== me : !it.who.includes(me)) continue;
+    // js/family.js anyRec: a tick made in one person's account still counts.
+    const any = e.any || (it.helpers || (it.mode === 'anyone' && it.who.length === 1) ? e.only : null);
+    const open = it.mode === 'only' ? !ticked(e.only) : it.mode === 'everyone' ? !ticked(e.per[me]) : !ticked(any);
+    if (open) famOpen.push(it.fields);
+  }
+  famOpen.sort((a, b) => (a.order || 0) - (b.order || 0) || a.title.localeCompare(b.title));
+  return [...out, ...famOpen.map((f) => f.title.trim())];
+}
+
+const MAX_BODY = 240, MAX_LINE = 60;
+// The service worker shows at most 240 characters of body.
+export function listText(kind, titles) {
+  const title = kind === 'am' ? `Today’s anytime tasks: ${titles.length}` : `Still to do today: ${titles.length}`;
+  const lines = titles.map((t) => `• ${t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t}`);
+  let shown = lines.length;
+  const text = (n) => [...lines.slice(0, n), ...(n < lines.length ? [`+ ${lines.length - n} more`] : [])].join('\n');
+  while (shown > 1 && text(shown).length > MAX_BODY) shown--;
+  return { title, body: text(shown) };
+}

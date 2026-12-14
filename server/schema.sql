@@ -232,3 +232,8 @@ CREATE TABLE IF NOT EXISTS hh_reminder_items (
   rev          INTEGER NOT NULL,
   PRIMARY KEY (household_id, item)
 );
+
+-- ===== Daily task lists (migration 0014, server 3.3.0; docs/sync/day-notices.md). Additive only: safe to re-run. =====
+CREATE TABLE IF NOT EXISTS day_notices (account_id TEXT PRIMARY KEY, am TEXT, pm TEXT, tz TEXT NOT NULL,
+  next_at INTEGER, next_kind TEXT, next_date TEXT, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS day_notices_next ON day_notices (next_at);

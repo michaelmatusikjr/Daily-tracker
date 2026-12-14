@@ -32,7 +32,7 @@ function subscription(name) {
 before(async () => {
   mf = new Miniflare({
     modules: true,
-    modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: new URL('../..', import.meta.url).pathname,
     scriptPath: new URL('../src/index.js', import.meta.url).pathname,
     compatibilityDate: '2026-07-01',
     d1Databases: ['DB'],
@@ -307,7 +307,7 @@ test('register needs the register key, and only push-service endpoints are accep
 
 test('register is refused (503) when REGISTER_KEY is not set, and health says so', async () => {
   const mf2 = new Miniflare({
-    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: new URL('../..', import.meta.url).pathname,
     scriptPath: new URL('../src/index.js', import.meta.url).pathname, compatibilityDate: '2026-07-01', d1Databases: ['DB'],
     bindings: { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: 'not-a-key', ALLOWED_ORIGINS: ORIGIN },
   });
@@ -322,7 +322,7 @@ test('register is refused (503) when REGISTER_KEY is not set, and health says so
 
 test('device cap (MAX_DEVICES)', async () => {
   const mf3 = new Miniflare({
-    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }], modulesRoot: new URL('../..', import.meta.url).pathname,
     scriptPath: new URL('../src/index.js', import.meta.url).pathname, compatibilityDate: '2026-07-01', d1Databases: ['DB'],
     bindings: { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, ALLOWED_ORIGINS: ORIGIN, REGISTER_KEY, MAX_DEVICES: '2' },
   });

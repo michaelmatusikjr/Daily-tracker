@@ -103,3 +103,9 @@ Drops what encryption and photos left in D1: `records_e2e`, `account_keys`, `key
 
 - **Deploying:** every device must run 3.0 first. Run the Deploy server workflow with migration `0013_tidy.sql`: it saves a D1 restore point, runs the migration, then deploys. Run the migration once (it drops columns).
 - Rolling back: restore the D1 restore point and deploy the 3.1.x Worker.
+
+## Daily task lists (release 3.3.0 of the server)
+
+Each person's open anytime tasks at their morning and afternoon times (6 AM and 4 PM by default, set in the app), built here from their synced records (`docs/sync/day-notices.md`). New: `PUT /api/account/day-notices`, table `day_notices`, a step in the every-minute cron, `dayLists: 1` in `/api/health`. The Worker now imports `js/logic.js` and `js/turns.js` from the app (bundled by wrangler).
+
+- **Upgrading:** run the Deploy server workflow with migration `0014_day_notices.sql` (additive, repeatable; it saves a D1 restore point first). Then publish the app. Until a phone with the new app syncs, nothing is sent for that account.
