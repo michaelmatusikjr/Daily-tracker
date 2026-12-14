@@ -7,6 +7,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.1.1', date: '2026-12-13',
+    items: [
+      { kind: 'feature', title: 'Link Google for a co-owner too', text: 'Owners can now link another owner’s Google account, as well as a member’s.' },
+    ],
+    fixes: ['Link Google only offered to continue as yourself. It now opens Google’s account picker, so you can choose the other person’s account or sign in as them.'] },
   { version: '3.1.0', date: '2026-12-12',
     items: [
       { kind: 'feature', title: 'Link Google for someone', text: 'Owners can link a member’s Google account: Settings › Household, tap the person, then Link Google, and continue with their Google account. Settings › Household shows how many people have Google linked. This is the first step to signing in with Google only.' },
@@ -45,12 +50,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Owners can find someone', text: 'When someone who’s away asks an owner for help, the owner gets a Find someone button on the Requests card, and an Away card for take-turns tasks.' },
     ],
     fixes: ['On a take-turns task, Just this turn and For a while listed people who don’t take turns, and picking them did nothing. Now only people who take turns are listed.'] },
-  { version: '2.8.0', date: '2026-12-12',
-    items: [
-      { kind: 'change', title: 'Journal removed', text: 'The Journal tab, its quick add and its reminder are gone, and journal entries are deleted from this phone and your account. Sleep tracking stays, with its own page in Settings › Sleep and on Stats.' },
-      { kind: 'change', title: 'Task photos removed', text: 'Tasks no longer have photos. Photos already added are deleted from this phone and your account, which frees up storage. Habit pictures stay.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

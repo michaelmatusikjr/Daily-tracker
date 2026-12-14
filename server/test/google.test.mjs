@@ -371,7 +371,7 @@ test('unlinked Google sign-in: 404 + a single-use ticket bound to that Google ac
   assert.deepEqual([li.status, li.body.accountId, li.body.hasPassword, li.body.hasData], [200, c.body.accountId, true, false]);
 });
 
-test('owner links a member’s Google: owners only, members only, same household, proof, not in use, replaces a lost one', async () => {
+test('owner links a member’s Google: owners only, members and co-owners, same household, proof, not in use, replaces a lost one', async () => {
   const o = await createPassword(), o2 = await createPassword(), m = await createPassword(), x = await createPassword();
   const hh = (a) => send('POST', '/api/household', { token: a.token, body: { id: rnd(16) } });
   const join = async (owner, p, role = 'member') => {
@@ -389,8 +389,6 @@ test('owner links a member’s Google: owners only, members only, same household
   assert.equal((await link(m, o.accountId, subM)).status, 403, 'a member can’t');
   assert.equal((await link(o, o.accountId, subM)).status, 400, 'not your own');
   assert.equal((await link(o, x.accountId, subM)).status, 404, 'another household');
-  const ro = await link(o, o2.accountId, subM);
-  assert.deepEqual([ro.status, ro.body.code], [403, 'NOT_A_MEMBER'], 'never another owner');
   assert.equal((await send('POST', `/api/household/members/${m.accountId}/google`, { token: o.token, body: { google: { challengeId: rnd(16), idToken: 'x' } } })).status, 400, 'bad challenge');
   // Only owners see who has Google.
   let view = (await send('GET', '/api/household', { token: o.token })).body.household;
@@ -414,4 +412,8 @@ test('owner links a member’s Google: owners only, members only, same household
   assert.equal((await link(o, m.accountId, subNew, { authKey: o.authKey })).status, 200);
   assert.equal((await login(subM)).status, 404, 'the old Google account no longer signs in');
   assert.equal((await login(subNew)).body.accountId, m.accountId);
+  // A co-owner's Google too.
+  const subO2 = 'sub-hh-o2-' + crypto.randomUUID();
+  assert.equal((await link(o, o2.accountId, subO2, { authKey: o.authKey })).status, 200, 'a co-owner');
+  assert.equal((await login(subO2)).body.accountId, o2.accountId);
 });

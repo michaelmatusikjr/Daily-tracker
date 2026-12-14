@@ -473,15 +473,14 @@ export async function householdRoute(request, env, now, path, ip) {
     if (target === aid) throw bad('Link your own Google in Settings');
     const t = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1 AND household_id = ?2').bind(target, m.household_id).first();
     if (!t) throw coded(404, 'Not in this household', 'NOT_FOUND');
-    // Never an owner: a co-owner can't take over another owner's account.
-    if (t.role !== 'member') throw coded(403, 'Owners link their own Google', 'NOT_A_MEMBER');
+    // Co-owners too (Mick, Dec 12): either owner can link the other's Google.
     await strongConfirm(env, account, b, ip, now);
     await rateLimit(env, 'd:hreset:' + m.household_id, H.rate.resetPerDay, now);
     const subHash = await googleIdentity(env, b.google || {}, now);
     if (!subHash) throw coded(403, 'Google sign-in didn’t work – try again', 'GOOGLE_FAILED');
     if (account.google_sub === subHash) throw coded(409, 'That’s your own Google account. Sign in with theirs.', 'GOOGLE_IN_USE');
     const inSame = `EXISTS (SELECT 1 FROM household_members o JOIN household_members x ON x.household_id = o.household_id
-      WHERE o.account_id = ?2 AND o.role = 'owner' AND x.account_id = ?1 AND x.role = 'member')`;
+      WHERE o.account_id = ?2 AND o.role = 'owner' AND x.account_id = ?1)`;
     const free = 'NOT EXISTS (SELECT 1 FROM accounts WHERE google_sub = ?3 AND id != ?1)';
     let r;
     try { r = await env.DB.prepare(`UPDATE accounts SET google_sub = ?3, updated_at = ?4 WHERE id = ?1 AND ${inSame} AND ${free}`).bind(target, aid, subHash, now).run(); } catch (e) {

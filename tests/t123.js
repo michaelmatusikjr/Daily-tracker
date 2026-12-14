@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // Owner links a member's Google (Settings › Household › a person), the step before Google-only sign-in.
-// Needs a real browser for the Google button (GIS stubbed as in t64) and the Settings pages. Real Worker in Miniflare (port 8857).
+// Needs a real browser for Google's account chooser (a page trip, routed here) and the sign-in button (GIS stubbed as in t64) and the Settings pages. Real Worker in Miniflare (port 8857).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -45,7 +45,17 @@ async function openApp(browser, { profiles = null, gsi = 'stub', offline = false
   const googleReqs = [];
   ctx.on('request', (r) => { if (/accounts\.google\.com|googleapis|\/api\/google\//.test(r.url())) googleReqs.push(r.url()); });
   await ctx.route(GSI, (r) => (gsi === 'stub' ? r.fulfill({ status: 200, contentType: 'text/javascript', body: GSI_STUB }) : r.abort()));
-  await ctx.route('https://accounts.google.com/**', (r) => (r.request().url() === GSI ? r.fallback() : r.abort()));
+  // Google's account chooser: answers at once as g.sub (or "cancelled"), back to the app with the token in the fragment.
+  const g = { sub: 'sub-family', urls: [], deny: false };
+  await ctx.route('https://accounts.google.com/**', (r) => {
+    const u = new URL(r.request().url());
+    if (u.href === GSI) return r.fallback();
+    if (u.pathname !== '/o/oauth2/v2/auth') return r.abort();
+    g.urls.push(u.href);
+    const q = u.searchParams;
+    const frag = g.deny ? `state=${q.get('state')}&error=access_denied` : `state=${q.get('state')}&id_token=${mint(q.get('nonce'), g.sub)}&authuser=1&prompt=consent`;
+    return r.fulfill({ status: 302, headers: { location: q.get('redirect_uri') + '#' + frag } });
+  });
   await ctx.addInitScript(([profs, api, rkey, off]) => {
     if (off) Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false, configurable: true });
     localStorage.setItem('dailyTracker:googleTest', '1');
@@ -64,7 +74,7 @@ async function openApp(browser, { profiles = null, gsi = 'stub', offline = false
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
   await p.goto(APP); await p.waitForTimeout(700);
-  return { ctx, p, googleReqs };
+  return { ctx, p, googleReqs, g };
 }
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(300));
 const lsJSON = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x) || 'null'), k);
@@ -117,15 +127,18 @@ const hasText = (p, re, sel = 'main') => waitFor(async () => re.test(await text(
     assert(await hasText(O.p, /Google sign-in.*Not linked yet/), 'A2 the member’s page says Google isn’t linked');
     assert(await O.p.locator('#hh-link-google').count() === 1, 'A3 with a Link Google button');
 
-    // B: link with the member's Google (the stub signs in as window.__gsiSub)
-    await O.p.evaluate(() => { window.__gsiSub = 'sub-max'; });
+    // B: link with the member's Google through Google's account chooser (a full-page trip and back)
+    O.g.sub = 'sub-max';
     await O.p.click('#hh-link-google');
-    await waitFor(async () => visibleStub(O.p, '#google-slot-hhlink'));
+    await waitFor(async () => O.p.locator('#hh-google-go').count());
     assert(/Max|gmember/.test(await sheetTitle(O.p) || ''), 'B1 the sheet names the person');
-    await O.p.click('#google-slot-hhlink .gsi-stub');
-    assert(await waitFor(async () => /can now sign in with Google/.test(toasts(O.p))), 'B2 toast: they can sign in with Google');
+    await O.p.click('#hh-google-go');
+    assert(await waitFor(async () => /can now sign in with Google/.test(toasts(O.p)), 15000), 'B2 toast: they can sign in with Google ' + toasts(O.p));
+    const u0 = new URL(O.g.urls[0] || 'http://x/');
+    assert(u0.searchParams.get('prompt') === 'select_account' && u0.searchParams.get('redirect_uri') === APP && u0.searchParams.get('response_type') === 'id_token', 'B0 Google is asked for its account chooser, back to the app');
+    assert(!/id_token|state=/.test(await O.p.evaluate(() => location.href)), 'B6 Google’s answer is gone from the address');
     assert(!!(await db.prepare('SELECT google_sub FROM accounts WHERE id = ?1').bind(mid).first()).google_sub, 'B3 server: the member has Google linked');
-    assert(await hasText(O.p, /Google sign-in.*Linked/), 'B4 the page now says Linked, offering Replace');
+    assert(await hasText(O.p, /Google sign-in.*Linked/), 'B4 back on the member’s page, now Linked');
     assert(/Replace/.test(await text(O.p, '#hh-link-google')), 'B5 Replace button');
 
     // C: the member stays signed in; the member's own page has no Link button and members never see Google status
@@ -139,6 +152,43 @@ const hasText = (p, re, sel = 'main') => waitFor(async () => re.test(await text(
     await waitFor(async () => visibleStub(N.p, '#google-slot-first'));
     if (await visibleStub(N.p, '#google-slot-first')) await N.p.click('#google-slot-first .gsi-stub');
     assert(await waitFor(async () => (await syncSt(N.p))?.username === 'gmember', 15000), 'D1 a new device signs in as the member with that Google account');
+
+    // E: a co-owner's Google; an older session asks the owner's password after coming back
+    const K = await openApp(browser, { profiles: [['pk', 'Kay', data()]] });
+    const rk = await H(K.p, `await S.createAccount({ username: 'gowner2', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pk']); await S.syncNow(); return true;`);
+    assert(rk === true, 'setup: account gowner2 ' + JSON.stringify(rk));
+    const inv2 = await H(O.p, `return (await H.makeInvite({ name: 'Kay' })).link;`);
+    await H(K.p, `await H.acceptInvite('${String(inv2).slice(String(inv2).indexOf('#'))}'); return true;`);
+    const kid = (await db.prepare("SELECT id FROM accounts WHERE username = 'gowner2'").first()).id;
+    const c2 = await H(O.p, `await H.refresh(); const w = H.status().waiting[0]; await H.confirmJoin(w.id); await H.setRole('${kid}', 'owner'); await H.refresh(); return true;`);
+    assert(c2 === true, 'setup: Kay is a co-owner ' + JSON.stringify(c2));
+    await db.prepare('UPDATE sessions SET created_at = created_at - ?2 WHERE account_id = (SELECT id FROM accounts WHERE username = ?1)').bind('gowner', 20 * 60000).run();
+    await go(O.p, '#settings/household/' + kid);
+    assert(await waitFor(async () => O.p.locator('#hh-link-google').count()), 'E1 a co-owner’s page offers Link Google');
+    O.g.sub = 'sub-kay';
+    await O.p.click('#hh-link-google');
+    await waitFor(async () => O.p.locator('#hh-google-go').count());
+    await O.p.click('#hh-google-go');
+    assert(await waitFor(async () => /Confirm it/.test(await sheetTitle(O.p) || ''), 15000), 'E2 back from Google, the owner’s password is asked');
+    await O.p.fill('.sheet-root.open input[type="password"]', PW);
+    await O.p.click('.sheet-root.open .btn.primary');
+    assert(await waitFor(async () => !!(await db.prepare('SELECT google_sub FROM accounts WHERE id = ?1').bind(kid).first())?.google_sub, 10000), 'E3 server: the co-owner has Google linked');
+    const N2 = await openApp(browser);
+    await N2.p.evaluate(() => { window.__gsiSub = 'sub-kay'; });
+    await waitFor(async () => visibleStub(N2.p, '#google-slot-first'));
+    if (await visibleStub(N2.p, '#google-slot-first')) await N2.p.click('#google-slot-first .gsi-stub');
+    assert(await waitFor(async () => (await syncSt(N2.p))?.username === 'gowner2', 15000), 'E4 the co-owner signs in with that Google account');
+
+    // F: cancelled at Google: nothing changes and the owner is told
+    const before = (await db.prepare('SELECT google_sub FROM accounts WHERE id = ?1').bind(mid).first()).google_sub;
+    O.g.deny = true;
+    await go(O.p, '#settings/household/' + mid);
+    await waitFor(async () => O.p.locator('#hh-link-google').count());
+    await O.p.click('#hh-link-google');
+    await waitFor(async () => O.p.locator('#hh-google-go').count());
+    await O.p.click('#hh-google-go');
+    assert(await waitFor(async () => /was cancelled/.test(toasts(O.p)), 15000), 'F1 toast: Google sign-in was cancelled');
+    assert((await db.prepare('SELECT google_sub FROM accounts WHERE id = ?1').bind(mid).first()).google_sub === before, 'F2 the member’s Google is unchanged');
 
     assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   } finally {

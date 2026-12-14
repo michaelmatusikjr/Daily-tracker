@@ -20,6 +20,7 @@ import { initSleepPrompt } from './sleep.js';
 import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
 import * as HH from './household.js';
 import { openJoinLink, maybeShowGone } from './householdUi.js';
+import { takeGoogleReturn, finishGoogleReturn } from './householdGoogle.js';
 import { registerSW, onInstallChange, safeReload } from './pwa.js';
 import { reschedule } from './notify.js';
 import { initPush, scheduleSync, onPushChange } from './push.js';
@@ -358,6 +359,7 @@ function init() {
   initSelectPickers();
   // iOS keeps a native <select> picker open across a re-render: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);
+  const gBack = takeGoogleReturn(); // before routing: Google's answer is in the address
   const hhInvite = HH.inviteFromLocation();
   const invite = captureInviteFromUrl();
   load();
@@ -365,6 +367,7 @@ function init() {
   buildNav();
   document.body.append(fab);
   render();
+  if (gBack) setTimeout(() => finishGoogleReturn(gBack), 300);
   syncTheme();
   let scheduleTimer;
   subscribe((st, info = {}) => {
