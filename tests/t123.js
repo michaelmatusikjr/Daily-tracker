@@ -131,7 +131,7 @@ const hasText = (p, re, sel = 'main') => waitFor(async () => re.test(await text(
     O.g.sub = 'sub-max';
     await O.p.click('#hh-link-google');
     await waitFor(async () => O.p.locator('#hh-google-go').count());
-    assert(/Max|gmember/.test(await sheetTitle(O.p) || ''), 'B1 the sheet names the person');
+    assert(/Max|gmember/.test(await sheetTitle(O.p) || ''), 'B1 the sheet names the person: ' + await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open')].map((r) => r.className + ':' + (r.querySelector('.sheet-title')?.textContent ?? '-')).join(' | ')));
     await O.p.click('#hh-google-go');
     assert(await waitFor(async () => /can now sign in with Google/.test(toasts(O.p)), 15000), 'B2 toast: they can sign in with Google ' + toasts(O.p));
     const u0 = new URL(O.g.urls[0] || 'http://x/');
