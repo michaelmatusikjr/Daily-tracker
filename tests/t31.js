@@ -89,6 +89,31 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     await ctx.close();
   }
 
+  // ===== Tasks lines open their tasks; All time (Stats, Dec 2026) =====
+  {
+    const task = (id, title, o = {}) => ({ id, title, date: '2026-11-16', time: null, recur: { type: 'none', days: [], interval: 1 }, done: false, doneDates: {}, exceptions: [], order: 1, category: null, notes: '', createdAt: 1, ...o });
+    const { ctx, p } = await open(browser, base({ tasks: [
+      task('t1', 'Trash', { recur: { type: 'daily', days: [], interval: 1 }, doneDates: { '2026-11-16': true }, doneAt: { '2026-11-16': new Date(2026, 10, 16, 8, 0).getTime() } }),
+      task('t2', 'Pay bill', { date: '2026-11-10', done: true, doneOn: '2026-11-17', completedAt: new Date(2026, 10, 17, 9, 0).getTime(), order: 2 }),
+    ] }));
+    await go(p, '#stats'); await p.locator('#pulse-tasks').scrollIntoViewIfNeeded();
+    const txt = (sel) => p.evaluate((s) => document.querySelector(s)?.textContent ?? null, sel);
+    assert(/All tasks completed\s*2/.test(await txt('#st-line-all')) && /Missed\s*1/.test(await txt('#st-line-missed')) && await p.locator('#st-line-day').count() === 1, 'E1 Tasks has All tasks completed, Done on the day and Missed lines');
+    await p.click('#st-line-all'); await p.waitForTimeout(150);
+    const all = await p.$$eval('.st-tasks[data-line="all"] .st-task', (b) => b.map((x) => x.textContent));
+    assert(all.length === 2 && /^Pay bill.*was due Nov 10/.test(all[0]) && /^Trash/.test(all[1]) && (await p.getAttribute('#st-line-all', 'aria-expanded')) === 'true', 'E2 the line opens its tasks on the page, newest first, a late one says when it was due: ' + all.join(' | '));
+    await p.click('.st-tasks[data-line="all"] .st-task[data-id="t2"]'); await p.waitForTimeout(400);
+    assert((await txt('.task-view-sheet .sheet-title')) === 'Pay bill' && await p.locator('.task-view-sheet .tv-edit').count() === 1, 'E3 a task opens the task view with Edit');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
+    await p.click('#st-line-missed'); await p.waitForTimeout(150);
+    assert(await p.locator('.st-tasks').count() === 1 && /Trash.*Nov 17/.test(await txt('.st-tasks[data-line="missed"]')), 'E4 one list open at a time; Missed lists the missed day');
+    await p.click('#st-line-missed'); await p.waitForTimeout(150);
+    assert(await p.locator('.st-tasks').count() === 0, 'E5 tap again to close');
+    await p.click('#st-per-all'); await p.waitForTimeout(300);
+    assert(await p.locator('#st-per-all[aria-pressed="true"]').count() === 1 && /All time/.test(await txt('#pulse-tasks')) && await p.locator('#pulse-kpis .chg').count() === 0, 'E6 All time: nothing to compare with');
+    await ctx.close();
+  }
+
   // ===== Workouts sub-tabs =====
   {
     const { ctx, p } = await open(browser);

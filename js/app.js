@@ -373,7 +373,7 @@ function init() {
     if (sNow !== lastSettingsSig) { applyTheme(st.settings); lastSettingsSig = sNow; }
     if (info.profileSwitched) {
       closeAllSheets();
-      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsPeriod: 'week', statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, workoutFilter: 'all', workoutDays: 30 });
+      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsPeriod: 'week', statsLines: null, statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
     render();

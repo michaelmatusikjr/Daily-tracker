@@ -145,10 +145,19 @@ function pitchList(m, rows, aid, dir) {
     p ? face(p, 26) : null,
     h('span.hh-name', g.title || 'A task', h('span.muted.small.hh-sub', `${dir === 'did' ? 'for' : 'by'} ${ppl.map(who).join(', ')}`, g.list.some((x) => x.ho) ? h('span.hh-ho', 'Handed off') : null)),
     h('span.hh-cnt', `${once(g).length}×`), h('span.chev', { 'aria-hidden': 'true' }, open ? '⌃' : '⌄')),
-    open ? h('ul.hh-times', once(g).map((x) => h('li', h('span', whenText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', (dir === 'did' && x.grp ? x.grp : [other(x)]).map(who).join(', ')) : null))) : null);
+    open ? [h('ul.hh-times', once(g).map((x) => h('li', h('span', whenText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', (dir === 'did' && x.grp ? x.grp : [other(x)]).map(who).join(', ')) : null))),
+      openTask(g.id, g.list[0].k)] : null);
   }));
   draw();
   return ul;
+}
+
+/** "Open task": the household task's details (owners can edit or delete there), or my own task. Gone or on someone else's phone: nothing. */
+function openTask(id, k) {
+  const e = F.entryById(id, k) || F.entryById(id);
+  const run = e ? () => import('../familyDetails.js').then((m) => m.openFamilyDetails(e))
+    : getState().tasks.some((t) => t.id === id) ? () => import('../taskView.js').then((m) => m.openTaskView(id, k)) : null;
+  return run ? h('div.hh-open-row', h('button.btn.secondary.small.hh-open', { type: 'button', dataset: { id }, onclick: run }, 'Open task')) : null;
 }
 
 export function personPitchCard(aid, r, label) {

@@ -1,11 +1,11 @@
 // Stats numbers for one period, each compared with the one before.
-import { activeHabits, isNoGoal, tasksOn, isTaskDone, dayProgress } from './logic.js';
+import { activeHabits, isNoGoal, tasksOn, isTaskDone, dayProgress, isRecurring } from './logic.js';
 import { habitCounts, goalHabits } from './statsLogic.js';
-import { todayKey, addDays, addMonths, diffDays, monthStart, startOfWeek } from './dates.js';
+import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek } from './dates.js';
 
 export const PERIODS = [
   { value: 'week', label: 'This week' }, { value: 'month', label: 'This month' }, { value: 'year', label: 'This year' },
-  { value: 'd14', label: 'Last 14 days' }, { value: 'd30', label: 'Last 30 days' },
+  { value: 'd14', label: 'Last 14 days' }, { value: 'd30', label: 'Last 30 days' }, { value: 'all', label: 'All time' },
 ];
 const PREV = { week: 'last week', month: 'last month', year: 'last year', d14: 'the 14 days before', d30: 'the 30 days before' };
 
@@ -13,6 +13,7 @@ const PREV = { week: 'last week', month: 'last month', year: 'last year', d14: '
 export function periodRange(id, st, today = todayKey()) {
   const min = (a, b) => (a < b ? a : b);
   let from, pFrom, pTo;
+  if (id === 'all') return { id, from: firstDay(st, today), to: today, prev: null, vs: null };
   if (id === 'week' || !PREV[id]) { from = startOfWeek(today, st.settings.weekStart); pFrom = addDays(from, -7); pTo = addDays(today, -7); id = 'week'; } else if (id === 'month') {
     from = monthStart(today); pFrom = addMonths(from, -1); pTo = min(addDays(pFrom, diffDays(from, today)), addDays(from, -1));
   } else if (id === 'year') {
@@ -24,8 +25,42 @@ export function periodRange(id, st, today = todayKey()) {
   return { id, from, to: today, prev: { from: pFrom, to: pTo }, vs: PREV[id] };
 }
 
-function taskCounts(st, from, to, today) {
+/** The earliest day with anything in it: All time starts there. */
+export function firstDay(st, today = todayKey()) {
+  let min = today;
+  const see = (k) => { if (typeof k === 'string' && k.length === 10 && k < min) min = k; };
+  for (const hb of st.habits || []) see(hb.createdAt);
+  for (const l of Object.values(st.logs || {})) for (const k of Object.keys(l || {})) see(k);
+  for (const t of st.tasks || []) { see(t.date); for (const k of Object.keys(t.doneDates || {})) see(k); }
+  for (const w of st.workouts || []) see(w.date);
+  return min;
+}
+
+/** Every check-off: { id, title, k (the day it was for), day (the day it was checked off), at }. Late ones count on the day they were finished. */
+export function completions(st) {
+  const out = [];
+  for (const t of st.tasks || []) {
+    if (!isRecurring(t)) {
+      if (!t.done) continue;
+      const at = Number.isFinite(t.completedAt) ? t.completedAt : 0;
+      out.push({ id: t.id, title: t.title, k: t.doneOn || t.date, day: at ? toKey(new Date(at)) : t.doneOn || t.date, at });
+    } else {
+      for (const k of Object.keys(t.doneDates || {})) {
+        if (!t.doneDates[k] || (t.clearedBefore && k < t.clearedBefore)) continue;
+        const at = Number.isFinite(t.doneAt?.[k]) ? t.doneAt[k] : 0;
+        out.push({ id: t.id, title: t.title, k, day: at ? toKey(new Date(at)) : k, at });
+      }
+    }
+  }
+  return out;
+}
+
+const newest = (a, b) => (b.day || b.k).localeCompare(a.day || a.k) || (b.at || 0) - (a.at || 0) || String(a.title).localeCompare(String(b.title));
+
+/** `lists`: the tasks behind each number, newest first. */
+function taskCounts(st, from, to, today, lists = false) {
   let done = 0, due = 0, missed = 0;
+  const onDay = [], miss = [];
   for (let k = from; k <= to && k <= today; k = addDays(k, 1)) {
     for (const t of tasksOn(st, k)) {
       const d = isTaskDone(t, k);
@@ -33,9 +68,15 @@ function taskCounts(st, from, to, today) {
       else if (k === today) continue; // today isn't over
       else missed++;
       due++;
+      if (lists) (d ? onDay : miss).push({ id: t.id, title: t.title, k, at: (isRecurring(t) ? t.doneAt?.[k] : t.completedAt) || 0 });
     }
   }
-  return { done, due, missed, rate: due ? done / due : null };
+  const out = { done, due, missed, rate: due ? done / due : null };
+  if (lists) {
+    const all = completions(st).filter((x) => x.day >= from && x.day <= to);
+    out.lists = { all: all.sort(newest), day: onDay.sort(newest), missed: miss.sort(newest) };
+  }
+  return out;
 }
 
 const workoutDays = (st, from, to) => new Set((st.workouts || []).filter((w) => w.date >= from && w.date <= to).map((w) => w.date)).size;
@@ -46,7 +87,7 @@ const add = (a, c) => ({ done: a.done + c.done, total: a.total + c.total });
 function habitSeries(st, from, to, today) {
   const pts = [];
   if (to >= today) to = addDays(today, -1);
-  const step = diffDays(from, to) > 62 ? 7 : 1;
+  const span = diffDays(from, to), step = span > 730 ? 30 : span > 62 ? 7 : 1;
   for (let k = from; k <= to; k = addDays(k, step)) {
     let done = 0, total = 0;
     for (let j = 0; j < step && addDays(k, j) <= to; j++) { const p = dayProgress(st, addDays(k, j)).habits; done += p.done; total += p.total; }
@@ -58,22 +99,23 @@ function habitSeries(st, from, to, today) {
 /** Everything the Pulse page shows for one period. */
 export function pulse(st, r, today = todayKey()) {
   const rows = goalHabits(st).map((hb) => {
-    const c = habitCounts(st, hb, r.from, r.to, today), p = habitCounts(st, hb, r.prev.from, r.prev.to, today);
-    return { hb, rate: rate(c), prev: rate(p), c };
+    const c = habitCounts(st, hb, r.from, r.to, today), p = r.prev ? habitCounts(st, hb, r.prev.from, r.prev.to, today) : { total: 0 };
+    return { hb, rate: rate(c), prev: r.prev ? rate(p) : undefined, c };
   });
   const now = rows.reduce((a, x) => add(a, x.c), { done: 0, total: 0 });
-  const before = goalHabits(st).reduce((a, hb) => add(a, habitCounts(st, hb, r.prev.from, r.prev.to, today)), { done: 0, total: 0 });
+  const before = r.prev ? goalHabits(st).reduce((a, hb) => add(a, habitCounts(st, hb, r.prev.from, r.prev.to, today)), { done: 0, total: 0 }) : { done: 0, total: 0 };
   const noGoal = activeHabits(st).filter(isNoGoal).map((hb) => {
     let n = 0, days = 0;
     for (const [k, v] of Object.entries(st.logs[hb.id] || {})) if (k >= r.from && k <= r.to && v > 0) { n += v; days++; }
     return { hb, n, days };
   });
-  const tasks = taskCounts(st, r.from, r.to, today);
+  const tasks = taskCounts(st, r.from, r.to, today, true);
+  const p = r.prev;
   return {
-    habits: { rate: rate(now), prev: rate(before), rows, series: habitSeries(st, r.from, r.to, today) },
+    habits: { rate: rate(now), prev: p ? rate(before) : undefined, rows, series: habitSeries(st, r.from, r.to, today) },
     noGoal,
-    tasks: { ...tasks, prev: taskCounts(st, r.prev.from, r.prev.to, today).done },
-    workouts: { days: workoutDays(st, r.from, r.to), prev: workoutDays(st, r.prev.from, r.prev.to) },
+    tasks: { ...tasks, prev: p ? taskCounts(st, p.from, p.to, today).done : undefined },
+    workouts: { days: workoutDays(st, r.from, r.to), prev: p ? workoutDays(st, p.from, p.to) : undefined },
   };
 }
 

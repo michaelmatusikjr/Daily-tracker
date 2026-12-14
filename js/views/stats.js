@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { todayKey } from '../dates.js';
+import { todayKey, fmtDateShort, fmtTime, pad } from '../dates.js';
 import { insightCarousel } from './habitStats.js';
 import { workoutStatsPanel } from './workouts.js';
 import { sleepStatsPanel } from './sleepStats.js';
@@ -58,11 +58,38 @@ function habitsCard(P, r, links = true) {
     spark(P.habits.series), list.childNodes.length ? list : h('p.muted.small', 'No habits yet.'));
 }
 
+const LINES = [['all', 'All tasks completed'], ['day', 'Done on the day'], ['missed', 'Missed']];
+const SHOW = 20;
+
+function whenText(x, line, fmt) {
+  const day = x.day || x.k;
+  const d = x.at ? new Date(x.at) : null;
+  const time = d ? ' · ' + fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, fmt) : '';
+  if (line === 'missed') return fmtDateShort(x.k);
+  return fmtDateShort(day) + time + (line === 'all' && x.k !== day ? ` · was due ${fmtDateShort(x.k)}` : '');
+}
+
+/** Each line opens its tasks right under it; a task opens the usual task view (Edit, Delete). */
 function tasksCard(P, r) {
-  const t = P.tasks;
-  const row = (label, value) => h('div.set-row', h('span.set-label', label), h('span.t', value));
-  return h('section.card', { id: 'pulse-tasks' }, h('div.section-head', h('h2.section-title', 'Tasks'), h('span.muted.small', periodName(r))),
-    t.due ? [row('Done on the day', `${t.done} of ${t.due} (${pct(t.rate)})`), row('Missed', String(t.missed))] : h('p.muted.small', 'No tasks in this period.'));
+  const t = P.tasks, L = t.lists, fmt = getState().settings.timeFormat;
+  const ui = (ctx.ui.statsLines ||= { open: null, shown: SHOW });
+  const value = { all: String(L.all.length), day: t.due ? `${t.done} of ${t.due} (${pct(t.rate)})` : '0', missed: String(t.missed) };
+  const card = h('section.card', { id: 'pulse-tasks' });
+  const redraw = () => card.replaceWith(tasksCard(P, r));
+  const lines = LINES.map(([id, label]) => {
+    const list = L[id], open = ui.open === id && list.length;
+    const btn = h('button.st-line', { type: 'button', id: `st-line-${id}`, 'aria-expanded': String(!!open), disabled: !list.length,
+      onclick: () => { ui.open = open ? null : id; ui.shown = SHOW; redraw(); } },
+    h('span.set-label', label), h('span.t', value[id]), h('span.chev', { 'aria-hidden': 'true' }, list.length ? (open ? '⌃' : '⌄') : ''));
+    if (!open) return btn;
+    const more = list.length - ui.shown;
+    return [btn, h('ul.st-tasks', { dataset: { line: id } }, list.slice(0, ui.shown).map((x) => h('li', h('button.st-task', { type: 'button', dataset: { id: x.id, k: x.k },
+      onclick: () => import('../taskView.js').then((m) => m.openTaskView(x.id, x.k)) }, h('span.st-title', x.title || 'A task'), h('span.muted.small', whenText(x, id, fmt))))),
+    more > 0 ? h('li', h('button.btn.secondary.st-more', { type: 'button', onclick: () => { ui.shown += 50; redraw(); } }, `Show ${Math.min(more, 50)} more`)) : null)];
+  });
+  card.append(h('div.section-head', h('h2.section-title', 'Tasks'), h('span.muted.small', periodName(r))),
+    t.due || L.all.length ? lines.flat() : h('p.muted.small', 'No tasks in this period.'));
+  return card;
 }
 
 export function renderStats() {
