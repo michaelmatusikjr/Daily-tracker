@@ -324,13 +324,17 @@ export function renderToday() {
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
   const fam = dayEntries(k, getExternal()?.aid || null);
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
-  const famTimed = fam.mine.filter((e) => famTime(e));
-  const famAnytime = fam.mine.filter((e) => !famTime(e));
+  // Checked-off household items go to Done like your own; unchecking brings them back.
+  const famOpen = fam.mine.filter((e) => !e.done);
+  const famTimed = famOpen.filter((e) => famTime(e));
+  const famAnytime = famOpen.filter((e) => !famTime(e));
   // Other people's household items mix into the same Schedule and Anytime (one Today list), with their photo.
   // On someone else's Today (an owner looking in) only the ones that person can help with.
   const famOther = fam.group.filter((e) => e.canDo || !getExternal());
-  const otherTimed = famOther.filter((e) => famTime(e));
-  const otherAnytime = famOther.filter((e) => !famTime(e)).sort((a, b) => Number(a.done) - Number(b.done));
+  const otherOpen = famOther.filter((e) => !e.done);
+  const otherTimed = otherOpen.filter((e) => famTime(e));
+  const otherAnytime = otherOpen.filter((e) => !famTime(e));
+  const doneFamily = [...fam.mine, ...famOther].filter((e) => e.done);
   const famLi = (e, timed) => typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
   const dayTasks = tasksOn(st, k);
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
@@ -399,9 +403,10 @@ export function renderToday() {
     root.append(h('section.section.no-goal-section', { 'aria-label': 'Habits with no goal' }, sectionHead('No goal', h('span.muted.small', 'tap + to add one'), 'plus'), list));
   }
 
-  const done = doneSection(k, { doneTasks, doneHabits }, (x) => (x.kind === 'task'
+  const done = doneSection(k, { doneTasks, doneHabits, doneFamily }, (x) => (x.kind === 'task'
     ? attachRowSwipe(typeBar(taskRow(x.item, k, { doneLabel: true }), 'Task'), 'task', x.item.id, k)
-    : habitRow(st, x.item, k, today, { doneLabel: true })));
+    : x.kind === 'habit' ? habitRow(st, x.item, k, today, { doneLabel: true })
+      : x.item.mine ? famLi(x.item, false) : householdRow(rowOf(x.item, k))));
   // ---- Future tasks (today's view only), then Done at the very bottom ----
   if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
   if (done) root.append(done);

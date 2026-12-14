@@ -7,6 +7,7 @@ import { fmtTime } from '../dates.js';
 import { attachMenu, habitMenu, taskMenu, showMenu } from '../itemMenu.js';
 import { habitIcon } from '../habitIcon.js';
 import { openTaskView } from '../taskView.js';
+import { doersOf } from '../family.js';
 
 export function missedSection(st, k, { missedTasks, missedHabits }) {
   const n = missedTasks.length + missedHabits.length;
@@ -30,12 +31,13 @@ export function missedSection(st, k, { missedTasks, missedHabits }) {
   return h('section.section.missed-section', { 'aria-label': 'Missed' }, sectionHead('Missed', h('span.muted.small', String(n)), 'alert'), list);
 }
 
-/** rowOf(x) builds the ordinary row for { kind, item } so a done item looks like it did, crossed out. */
-export function doneSection(k, { doneTasks, doneHabits }, rowOf) {
-  const n = doneTasks.length + doneHabits.length;
+/** rowOf(x) builds the ordinary row for { kind, item } (kind task, habit or family) so a done item looks like it did, crossed out. */
+export function doneSection(k, { doneTasks, doneHabits, doneFamily = [] }, rowOf) {
+  const n = doneTasks.length + doneHabits.length + doneFamily.length;
   if (!n) return null;
-  const at = (x) => (x.kind === 'task' ? (isRecurring(x.item) ? x.item.doneAt?.[k] : x.item.completedAt) : x.item.doneAt?.[k]) || 0;
-  const done = [...doneTasks.map((t) => ({ kind: 'task', item: t })), ...doneHabits.map((hb) => ({ kind: 'habit', item: hb }))]
+  const at = (x) => (x.kind === 'family' ? Math.max(0, ...doersOf(x.item).map((d) => d.at))
+    : x.kind === 'task' ? (isRecurring(x.item) ? x.item.doneAt?.[k] : x.item.completedAt) : x.item.doneAt?.[k]) || 0;
+  const done = [...doneTasks.map((t) => ({ kind: 'task', item: t })), ...doneHabits.map((hb) => ({ kind: 'habit', item: hb })), ...doneFamily.map((e) => ({ kind: 'family', item: e }))]
     .sort((a, b) => at(a) - at(b) || (a.item.order || 0) - (b.item.order || 0));
   const list = h('ul.tasks.mc-list.done-list', { id: 'done-list' }, done.map(rowOf));
   const open = !!ctx.ui.doneOpen;

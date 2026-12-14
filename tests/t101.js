@@ -79,6 +79,9 @@ const row = (p, title) => p.locator('li.hh-row', { hasText: title });
 const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
 const statusOf = (p, title) => row(p, title).first().getAttribute('data-status');
 const ownRow = (p, title) => p.locator('li.family-row:not(.hh-row)', { hasText: title });
+const openDone = async (p) => { if ((await p.evaluate(() => document.querySelector('#done-toggle')?.getAttribute('aria-expanded'))) === 'false') await p.locator('#done-toggle').click(); };
+const inDone = (p, title) => p.evaluate((t) => [...document.querySelectorAll('#done-list li.family-row')].some((li) => li.dataset.title === t), title);
+const inList = (p, title) => p.evaluate((t) => [...document.querySelectorAll('li.family-row')].some((li) => li.dataset.title === t && !li.closest('#done-list')), title);
 const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.mine.concat(d.group).find((e) => e.item.title === a)?.done;`, title);
 
 (async () => {
@@ -176,6 +179,7 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   await syncAll(O.p, M.p);
   await go(M.p, '#today');
   assert(await waitFor(async () => (await H(M.p, `return F.dayEntries('${TODAY}').mine.find((e) => e.item.title === 'Late chore')?.done;`)) === true), 'F4 the owner\'s check-off reaches the member');
+  await openDone(O.p); // a checked-off item sits in Done
   await swipe(O.p, rowSel('Late chore'), -300); // full swipe = the outer action again: un-check
   assert(await waitFor(async () => (await statusOf(O.p, 'Late chore')) === 'pastdue'), 'F6 a full swipe un-checks it (back to Past due)');
   // Family items: Only (by an owner), Everyone (own part only), Anyone.
@@ -205,6 +209,18 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert((await ent(P.p, 'Feed the dog')).can === false && (await ent(M.p, 'Feed the dog')).can === true && (await ent(O.p, 'Feed the dog')).can === true, 'G8 only the member who checked it off, or an owner, can undo it');
   assert((await H(P.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.item.title === 'Feed the dog'); return await F.setCount(e, 0);`)) === false && (await ent(P.p, 'Feed the dog')).done === true, 'G9 another member\'s undo is refused');
   assert((await ent(M.p, 'Take out trash')).can === false, 'G10 a member can\'t undo what an owner checked off for them');
+  // Checked-off household items go to Done like your own (user, 2026-12-14).
+  await go(O.p, '#today'); await go(M.p, '#today');
+  assert(await waitFor(async () => (await inDone(O.p, 'Feed the dog')) && !(await inList(O.p, 'Feed the dog'))), 'G11 another person\'s checked-off item moves to Done on the owner\'s Today');
+  assert(await waitFor(async () => (await inDone(M.p, 'Take out trash')) && (await inDone(M.p, 'Feed the dog')) && (await inDone(M.p, 'Brush teeth'))), 'G12 your own checked-off household items move to Done (an Everyone item once your part is done)');
+  assert((await inList(O.p, 'Brush teeth')) && !(await inDone(O.p, 'Brush teeth')), 'G13 an Everyone item stays on the list until your own part is done');
+  const dn = await O.p.evaluate(() => ({ shown: Number(document.querySelector('#done-toggle .muted')?.textContent.match(/\d+/)?.[0]), rows: document.querySelectorAll('#done-list > li').length }));
+  assert(dn.rows >= 2 && dn.shown === dn.rows, 'G13b the Done count includes them: ' + JSON.stringify(dn));
+  await openDone(O.p);
+  await O.p.locator('#done-list li.hh-row[data-title="Feed the dog"] .habit-check').click();
+  assert(await waitFor(async () => (await inList(O.p, 'Feed the dog')) && !(await inDone(O.p, 'Feed the dog'))), 'G14 un-checking it in Done (an owner) puts it back on the list');
+  await O.p.locator('li.hh-row[data-title="Feed the dog"] .habit-check').click();
+  assert(await waitFor(async () => inDone(O.p, 'Feed the dog')), 'G15 checking it off again sends it back to Done');
 
   // ===== Edit =====
   await hold(O.p, rowSel('Take out trash'));
