@@ -85,6 +85,7 @@ const swipe = async (p, sel, dx, steps = 5) => {
 const closeRow = (p) => p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow()).then(() => p.waitForTimeout(350));
 const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursive: true }); await p.screenshot({ path: `${shotDir}/${name}.png` }); } };
 
+const openDone = async (p) => { if ((await p.evaluate(() => document.querySelector('#done-toggle')?.getAttribute('aria-expanded'))) === 'false') { await p.locator('#done-toggle').click(); await p.waitForTimeout(200); } }; // checked-off rows sit in Done
 (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
@@ -254,6 +255,7 @@ const shot = async (p, name) => { if (shotDir) { fs.mkdirSync(shotDir, { recursi
   // the check button ticks it
   await O.p.locator(`${hs} .habit-check`).click(); await O.p.waitForTimeout(600);
   assert(await O.p.locator(`${hs}.done .habit-check.done`).count() === 1, 'R8 the check button checks the row off');
+  await openDone(O.p);
   await O.p.locator(`${hs} .habit-check`).click(); await O.p.waitForTimeout(600);
   assert(await O.p.locator(`${hs}.done`).count() === 0, 'R9 …and back');
   // the same swipe layer as Mine

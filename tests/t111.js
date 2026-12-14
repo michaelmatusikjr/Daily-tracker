@@ -71,6 +71,7 @@ const hold = async (p, sel, ms = 650) => {
 const menuItems = (p) => p.locator('.sheet-root.open .menu-item').allInnerTexts().then((a) => a.map((x) => x.trim()));
 const closeRow = (p) => p.evaluate(async () => (await import('./js/rowSwipe.js')).closeOpenRow()).then(() => p.waitForTimeout(350));
 const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
+const openDone = async (p) => { if ((await p.evaluate(() => document.querySelector('#done-toggle')?.getAttribute('aria-expanded'))) === 'false') { await p.locator('#done-toggle').click(); await p.waitForTimeout(200); } }; // checked-off rows sit in Done
 const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return p.locator(`li.hh-row[data-title="${title}"] .sw-btn`).allInnerTexts().then((a) => a.map((x) => x.trim())); };
 
 (async () => {
@@ -229,14 +230,14 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   await swipe(O.p, rowSel('Daily trash'), -100);
   await O.p.locator('li.hh-row[data-title="Daily trash"] .sw-btn', { hasText: 'Check off' }).click();
   assert(await waitFor(async () => (await O.p.locator('li.hh-row[data-title="Daily trash"].done').count()) === 1), 'H9 (setup) checked off');
-  await closeSheets(O.p); b = await btns(O.p, 'Daily trash', -100);
+  await closeSheets(O.p); await openDone(O.p); b = await btns(O.p, 'Daily trash', -100);
   assert(b.length === 1 && /Not done/.test(b[0]), 'H10 a done row: Not done only, no Nudge: ' + b.join('|'));
   await closeRow(O.p);
   // Members.
   // Members: the open item someone else is assigned to (A5 checked it off; undo first).
   await go(M.p, '#today');
   assert(await waitFor(async () => (await M.p.locator('li.hh-row[data-title="Open water"]').count()) === 1), 'H11 (setup) the member has the open row');
-  if (await M.p.locator('li.hh-row[data-title="Open water"].done').count()) { await M.p.locator('li.hh-row[data-title="Open water"] .habit-check').click(); await M.p.waitForTimeout(600); }
+  if (await M.p.locator('li.hh-row[data-title="Open water"].done').count()) { await openDone(M.p); await M.p.locator('li.hh-row[data-title="Open water"] .habit-check').click(); await M.p.waitForTimeout(600); }
   b = await btns(M.p, 'Open water', -100);
   assert(b.length === 1 && /Check off/.test(b[0]), 'H12 a member: swipe left = Check off only: ' + b.join('|'));
   await closeRow(M.p);

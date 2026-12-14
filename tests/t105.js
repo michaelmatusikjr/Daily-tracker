@@ -70,6 +70,7 @@ const closeSheets = (p) => p.evaluate(async () => (await import('./js/ui.js')).c
 const tabBtn = (p, name) => p.locator(`.hh-switch button[role="tab"]:text-is("${name}")`);
 const showTab = async (p) => { await p.waitForTimeout(400); }; // one Today list since the tabs went
 const rowSel = (title) => `li.family-row[data-title="${title}"] .task-main`; // other people's rows and your own (one Today list)
+const openDone = async (p) => { if ((await p.evaluate(() => document.querySelector('#done-toggle')?.getAttribute('aria-expanded'))) === 'false') { await p.locator('#done-toggle').click(); await p.waitForTimeout(200); } }; // checked-off rows sit in Done
 const menuClick = async (p, title, label) => { await hold(p, rowSel(title)); await p.locator('.sheet-root.open .menu-item', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 
 // 2.0.0 (#171.11): Watch left the row menu (Follow lives in the details; swipes: left = Check off, Nudge…; right = Edit, View details).
@@ -261,7 +262,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await M.p.locator('.family-details').count() === 1 && await M.p.locator('.task-view-sheet .btn.primary:has-text("Edit")').count() === 0, 'D2 a member gets the read-only card (no Edit)');
   await closeSheets(M.p);
   // ===== #163: a photo avatar opens larger =====
-  await go(O.p, '#today'); await showTab(O.p, 'Household');
+  await go(O.p, '#today'); await showTab(O.p, 'Household'); await openDone(O.p); // Feed dogs is checked off
   const photo = O.p.locator('li.hh-row[data-title="Feed dogs"] .avatar.photo.avatar-zoom');
   assert(await waitFor(async () => (await photo.count()) === 1), 'E1 Max\'s photo avatar in a Household row is tappable');
   await photo.click(); await O.p.waitForTimeout(300);

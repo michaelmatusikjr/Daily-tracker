@@ -62,6 +62,7 @@ const toastText = (p) => text(p, '#toasts');
 const tabTo = async (p) => { await p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await p.waitForTimeout(500); }; // one Today list since the tabs went
 const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText: title });
 
+const openDone = async (p) => { if ((await p.evaluate(() => document.querySelector('#done-toggle')?.getAttribute('aria-expanded'))) === 'false') { await p.locator('#done-toggle').click(); await p.waitForTimeout(200); } }; // checked-off rows sit in Done
 (async () => {
   const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
   const mf = new Miniflare({
@@ -174,6 +175,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   const oFam = await H(O.p, `const e = F.dayEntries((await import('./js/dates.js')).todayKey()); return { group: e.group.map((x) => x.item.title + ':' + x.mode + ':' + x.done), mine: e.mine.map((x) => x.item.title) };`);
   assert(oFam.group.includes('Take out trash:only:true'), 'B12 the entry is "only", done: ' + JSON.stringify(oFam));
   // Untick (back to not done) by M.
+  await openDone(M.p);
   await M.p.locator('li.family-row', { hasText: 'Take out trash' }).locator('button.habit-check').click();
   await syncAll(M.p, O.p);
   await tabTo(O.p, 'household');
@@ -246,7 +248,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
 
   // ===== Editing a family item (owner), moving between people =====
   await go(O.p, '#today');
-  await tabTo(O.p, 'household');
+  await tabTo(O.p, 'household'); await openDone(O.p);
   await O.p.locator('li.hh-row[data-kind="family"]', { hasText: 'Take out trash' }).locator('button.task-main').click();
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Edit' }).click();
   await O.p.waitForSelector('.sheet-root.open .assign-field');
@@ -292,7 +294,7 @@ const hhRow = (p, title) => p.locator('li.hh-row[data-kind="family"]', { hasText
   assert(await waitFor(async () => (await M.p.locator('li.family-row', { hasText: 'owner chore' }).count()) === 0), 'G6 and the family item is gone from M');
 
   // ===== Conversion: family → personal, Undo =====
-  await go(O.p, '#today');
+  await go(O.p, '#today'); await openDone(O.p);
   await O.p.locator('li.family-row', { hasText: 'Brush teeth' }).locator('button.task-main').click();
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
