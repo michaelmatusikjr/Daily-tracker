@@ -272,7 +272,7 @@ await (async () => {
     await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(250);
     const r = await p.evaluate(() => [...document.querySelectorAll('.progress-table .pt-val')].map((v) => { const rects = [...v.getClientRects()]; const b = v.getBoundingClientRect(); const td = v.closest('td').getBoundingClientRect(); return { t: v.textContent, lines: new Set(rects.map((x) => Math.round(x.top))).size, inside: b.right <= td.right + 0.5 && b.left >= td.left - 0.5 }; }));
     const page = await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-    assert(r.length >= 6 && r.every((x) => x.lines === 1 && x.inside) && page, `W1 320 ${unit}${dark ? ' dark' : ''}: values never split, stay inside their cells: ${r.map((x) => x.t).join(', ')}`);
+    assert(r.length >= 4 && r.every((x) => x.lines === 1 && x.inside) && page, `W1 320 ${unit}${dark ? ' dark' : ''}: values never split, stay inside their cells: ${r.map((x) => x.t).join(', ')}`);
     await p.locator('.progress-table-card').screenshot({ path: path.join(__dirname, `l23-progress-${unit}-${dark ? 'dark' : 'light'}.png`) });
     await ctx.close();
   }

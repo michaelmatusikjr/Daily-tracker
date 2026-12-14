@@ -578,7 +578,7 @@ export function openExerciseEditor(ex) {
   let archived = !!ex?.archived;
   const name = h('input.input', { type: 'text', maxlength: 60, value: ex?.name || '', autofocus: true, 'aria-label': 'Exercise name' });
   const err = h('p.form-error', { role: 'alert' });
-  const catErr = h('p.form-error#cat-err', { role: 'alert' });
+  const catErr = h('p.cat-err', { id: 'cat-err', role: 'alert' });
   const picker = h('div');
   const drawPicker = () => picker.replaceChildren(categoryPicker({ value: cat, onChange: (v) => { cat = v; catErr.textContent = ''; } }));
   drawPicker();

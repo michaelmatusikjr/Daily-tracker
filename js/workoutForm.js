@@ -119,7 +119,7 @@ export function openWorkoutForm(workout, opts = {}) {
           isNew ? h('button.link-btn', { type: 'button', onclick: () => { exId = null; newEx = null; query = ''; renderAll(true); } }, 'Change') : null),
         newEx ? h('div.field', h('span.field-label', `What kind of exercise is “${newEx.name}”?`),
           categoryPicker({ value: newEx.cat, onChange: (v) => { newEx.cat = v; flip = false; renderFields(); renderPicker(); } }),
-          h('p.form-error#cat-err', { role: 'alert' })) : null].filter(Boolean));
+          h('p.cat-err', { id: 'cat-err', role: 'alert' })) : null].filter(Boolean));
       return;
     }
     const search = h('input.input.ex-search', { type: 'text', value: query, autofocus: !exBox.isConnected, placeholder: 'Exercise – pick or type a new one', autocomplete: 'off', 'aria-label': 'Exercise', maxlength: 60 });

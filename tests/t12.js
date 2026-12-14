@@ -227,7 +227,7 @@ await (async () => {
     await p.evaluate(async () => { const A = await import('./js/actions.js'); const S = await import('./js/store.js'); S.update((st) => { st.exercises[0].type = 'cardio'; A.resyncExerciseDates(st, 'pl'); }); });
     s = await active(p);
     assert(s.logs.hB?.['2026-11-10'] === 1 && s.autoHabit.hB?.['2026-11-10'], '8 exercise type change re-syncs its dates');
-    await go(p, '#exercise/pl'); await p.click('[aria-label="Edit Plank"]'); await p.click('.sheet .cat-pick[data-cat=barbell]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(250);
+    await go(p, '#exercise/pl'); await p.click('[aria-label="Edit Plank"]'); await p.click('.sheet .type-pick'); await p.click('.sheet .cat-pick[data-cat=barbell]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(250);
     s = await active(p);
     assert(!s.logs.hB?.['2026-11-10'], '8 switching back via the editor un-checks (auto only)');
     // Linked habit becomes a count habit → link cleared + note

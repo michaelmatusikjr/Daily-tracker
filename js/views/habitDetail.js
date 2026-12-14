@@ -91,7 +91,7 @@ function workoutLink(st, hb) {
   return h('section.card.wo-link-card',
     h('div.set-row',
       h('div.set-text', h('span.set-label', 'Linked to workouts'), h('span.set-desc', on ? 'Logging a workout checks this off for that day.' : 'Turn on to check this off whenever you log a workout.')),
-      h('button.switch#wo-link', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': 'Linked to workouts', onclick: () => linkHabitToWorkouts(hb.id, !on) }, h('span.knob'))));
+      h('button.switch', { id: 'wo-link', type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': 'Linked to workouts', onclick: () => linkHabitToWorkouts(hb.id, !on) }, h('span.knob'))));
 }
 
 /** "Last 30 days · 3 of 4 weeks" for weekly habits (the current week counts once its target is met). */

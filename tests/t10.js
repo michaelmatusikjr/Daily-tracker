@@ -219,9 +219,9 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert((await p.textContent('.sheet-title')) === 'Log workout', 'W0 opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     // Validation
-    await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350); await p.fill('.ex-search', 'Squats'); await p.click('.ex-chip.add');
+    await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350); await p.fill('.ex-search', 'Odd lift'); await p.click('.ex-chip.add'); // a name with no equipment guess (review 13)
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
-    assert((await p.textContent('.sheet .form-error')).includes('done with'), 'W5 a new exercise needs an implement (#135)');
+    assert((await p.textContent('.sheet #cat-err')).includes('done with'), 'W5 a new exercise needs an implement (#135); the message sits under the choices');
     await p.click('.cat-pick[data-cat=barbell]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
     assert((await p.textContent('.sheet .form-error')).includes('Enter a weight'), 'W5 empty entry rejected');
     await p.locator('.wo-line [data-f=weight] input').fill('225');
@@ -240,7 +240,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
     assert((await stored(p)).workouts.length === 2, 'W1 pick → Save logs a repeat');
     // PR
-    await logWorkout(p, { name: 'Squats', lines: [[245, 1, 3]] });
+    await logWorkout(p, { name: 'Squats', lines: [[245, 1, 1]] }); // a single: the 1-rep max counts only sets of one rep (review 7)
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     const sqId0 = (await stored(p)).exercises.find((e) => e.name === 'Squats').id;
     await go(p, '#exercise/' + sqId0);
