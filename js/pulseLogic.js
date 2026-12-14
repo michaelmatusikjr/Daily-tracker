@@ -143,6 +143,7 @@ export function hhRange(id, weekStart, today, custom = {}) {
 export function pitchedRows(hist = [], did = []) {
   const out = [];
   for (const r of hist) {
+    if (r.deleted) continue; // a deleted task leaves Stats, as in taskTotals; the History page keeps it
     if (r.by && r.by !== r.aid) out.push({ doer: r.by, for: r.aid, id: r.id, title: r.title, k: r.k, at: r.at, req: false });
     else if (r.cov && r.cov !== r.aid && (!r.turn || r.turn === r.aid)) out.push({ doer: r.aid, for: r.cov, id: r.id, title: r.title, k: r.k, at: r.at, req: false, ho: true });
     else if (r.turn && r.turn !== r.aid) out.push({ doer: r.aid, for: r.turn, id: r.id, title: r.title, k: r.k, at: r.at, req: false });

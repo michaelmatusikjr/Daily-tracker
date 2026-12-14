@@ -139,18 +139,20 @@ export function history() {
   for (const [id, days] of m.done) {
     const it = m.items.get(id);
     if (it && !owner && !it.who.includes(m.me) && !isHousehold(it)) continue;
+    const skip = new Set(it?.fields.exceptions || []); // a removed day drops its check-off
     for (const [k, e] of days) {
+      if (skip.has(k)) continue;
       const add = (aid, at, turn = null, cov = null) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it, ...(turn ? { turn, turnName: nameOf(turn) } : {}), ...(cov ? { cov } : {}) });
       if (it) {
         for (const aid of doneBy(m, it, k)) {
           add(aid, it.mode === 'only' ? e.only?.at : single(it) ? anyRec(it, e)?.at : e.per[aid]?.at, it.mode === 'rotate' ? turnOf(m, it, k) : null, coverOf(m, it, k));
           if (it.mode === 'anyone' && it.who.length && !it.who.includes(aid)) out[out.length - 1].help = [...it.who];
           const by = writerOf(m, it, e, aid);
-          if (by !== aid) out[out.length - 1].by = by; // an owner did it for them (thanks go to the owner)
+          if (by !== aid) out[out.length - 1].by = by; // an owner did it for them
         }
         continue;
       }
-      // Item gone: the records say who did it; skip an `only` record when an `any` one exists that day.
+      // Item gone: the records say who did it; an `any` record wins over `only`.
       if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at, e.any.turn || null, e.any.cov || null); }
       if (e.only && !e.any) { const who = e.only.target || e.only.author; if (owner || who === m.me) add(who, e.only.at); }
       for (const [aid, r] of Object.entries(e.per)) if (r.n > 0 && (owner || aid === m.me)) add(aid, r.at);
@@ -173,7 +175,7 @@ export function canUntick(e) {
   const m = model(), it = m?.items.get(e.id);
   if (!it || m.role === 'owner') return !!it;
   const d = m.done.get(it.id)?.get(e.date) || {}, r = it.mode === 'only' ? d.only : single(it) ? anyRec(it, d) : d.per?.[m.me];
-  const w = r?.by && m.owners.has(r.author) && m.people.has(r.by) ? r.by : r?.author; // an owner's write keeps who did it
+  const w = r?.by && m.owners.has(r.author) && m.people.has(r.by) ? r.by : r?.author; // owner writes keep the doer
   return !w || w === m.me;
 }
 const doneHooks = new Set();
@@ -240,7 +242,7 @@ function cleanFields(kind, data, base = null) {
   const ex = kind === 'task' ? [...new Set([...(base?.exceptions || []), ...(Array.isArray(data.skipDays) ? data.skipDays : [])])] : [];
   delete f.skipDays;
   if (ex.length) f.exceptions = ex.sort().slice(-200);
-  if (kind === 'task' && base?.endsOn && !f.endsOn) f.endsOn = base.endsOn; // an ended series stays ended through edits
+  if (kind === 'task' && base?.endsOn && !f.endsOn) f.endsOn = base.endsOn; // edits keep the end
   f.category = null;
   if (kind === 'habit') { f.reminder = null; delete f.category; delete f.reminderAt; } else { f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; if (data.noRemind === true && f.reminder === null && !(typeof f.reminderAt === 'string' && f.reminderAt)) f.noRemind = true; else delete f.noRemind; f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; f.reminderAt = typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt) ? f.reminderAt : null; }
   if (kind === 'task') delete f.warn;

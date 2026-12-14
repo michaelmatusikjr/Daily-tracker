@@ -6,6 +6,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.5.1', date: '2026-12-14',
+    items: [],
+    fixes: ['Deleting just one day of a repeating household task left that day’s check-off in Stats › Pitched in and in the household history. It now goes with the day. A household task deleted for good no longer shows in Pitched in either; the history page still lists it as a deleted item.'] },
   { version: '3.5.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Morning and afternoon task lists', text: 'Each morning you get a notice with your anytime tasks for the day, including household tasks that are yours that day. In the afternoon, another notice lists the ones still not done. They come at 6 AM and 4 PM unless you change them in Settings › Anytime task lists, where each one can also be turned off.' },
@@ -58,9 +61,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Notices you can read anywhere', text: 'Household notices show the same on every phone, so a re-linked phone no longer shows unreadable notices.' },
     ],
     fixes: [] },
-  { version: '2.9.5', date: '2026-12-12',
-    items: [],
-    fixes: ['Opening the app after it sat in the background could ask for your password again, because iPhone briefly lost the app’s saved sign-in storage. Now the app tries again and stays signed in.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

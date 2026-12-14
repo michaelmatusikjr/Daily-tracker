@@ -29,6 +29,11 @@ test('pitched in: another turn, checked off for someone, or an accepted request;
   assert.deepEqual(personPitch(rows, 'a'), { did: 2, got: 1 });
 });
 
+test('pitched in leaves out a deleted task', () => {
+  const gone = [{ id: 'x', k: '2026-11-17', at: 1, aid: 'b', by: 'a', title: '', deleted: true }];
+  assert.deepEqual(pitchedRows(gone, []), []);
+});
+
 test('shared tasks: who did each, and who covered whose turns', () => {
   const r = hhRange('month', 1, '2026-11-18');
   const t = taskTotals(hist, r);

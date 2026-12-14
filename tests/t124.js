@@ -146,6 +146,16 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     // An edit keeps the end
     await H(O.p, `const e = F.itemById([...F.model().items.values()].find((i) => i.fields.title === 'Dishes').id); const { endsOn, ...rest } = e.item; return F.saveItem({ entry: e, kind: 'task', data: { ...rest, title: 'Dishes!' }, who: e.who, mode: e.mode });`);
     assert(await H(O.p, `return [...F.model().items.values()].find((i) => i.fields.title === 'Dishes!')?.fields.endsOn;`) === TODAY, 'B8 editing an ended task keeps its end');
+    // Just this one on a checked-off day takes that check-off out of the history (and Stats)
+    const tickOn = (X, title, k) => H(X.p, `const x = F.dayEntries('${k}'); const e = [...x.mine, ...x.group].find((y) => y.item.title === '${title}'); return await F.setCount(e, e.target);`);
+    await tickOn(O, 'Trash out', day(-1)); await syncAll(O.p, M.p, O.p);
+    const trashY = () => H(O.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Trash out' && e.k === '${day(-1)}').length;`);
+    assert(await trashY() === 1, 'B8b yesterday’s check-off is in the history');
+    await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/repeatDelete.js')]).then(([F, D]) => { const x = F.dayEntries(t); D.deleteFamily([...x.mine, ...x.group].find((y) => y.item.title === 'Trash out')); }); }, [day(-1)]);
+    await O.p.waitForTimeout(400);
+    await pick(O.p, 'Just this one');
+    await syncAll(O.p, M.p, O.p);
+    assert(await trashY() === 0, 'B8c just this one on a done day takes its check-off out of the history');
     // Whole series
     await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/repeatDelete.js')]).then(([F, D]) => { const x = F.dayEntries(t); D.deleteFamily([...x.mine, ...x.group].find((y) => y.item.title === 'Trash out')); }); }, [TODAY]);
     await O.p.waitForTimeout(400);

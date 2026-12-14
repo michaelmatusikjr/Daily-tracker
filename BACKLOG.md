@@ -64,12 +64,5 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 211. Dec 13 list, item 9: bigger avatars – Done 3.4.1 (2026-12-14) (user, 2026-12-13)
-- Mick picked option 2 "Bigger" from the avatar options page: task-row pictures 18 to 24 px with -6px overlap (`whoAvatars`, `whoStack`, `doneAvatars`), Nudge / Check off for / hand-off list pictures 30 and 32 to 36 px. Items 1, 3, 10 shipped in 3.2.1.
-
-### 210. Dec 13 list, items 7 and 11: Household task/habit switch, one Today list – Done 3.4.0 (2026-12-14; tests t101, t103, t105, t106, t109, t111, t114, t115; schema 28) (user, 2026-12-13)
-- The share switch says Household task or Household habit: everyone sees it, ticked people can check it off, owners always can and aren't listed. Stored as `hh: true`; older let-others-check-off items count as household (`isHousehold`). Mick picked "One mixed timeline" for Today: other people's household items go into your Schedule and Anytime with their photo, lighter text, "you can help" when you can. Mine/Household tabs and Anyone can do are gone (docs/sync/households-hh.md, households-today.md).
-
-### 209. Dec 13 list, items 4, 5, 6: Stats time range menu, All time, All tasks completed, tappable task lists – Done 3.3.0 (2026-12-14; tests t31 D/E, t34, t35, t66, t118 J4d/J5/L5, unit pulse) (user, 2026-12-13)
-- Mick picked "one button with a menu" for the range (`periodMenu` in widgets.js; Everyone uses `hhPeriodButton`). All time runs from `firstDay()`, with no comparison. Tasks lines (All tasks completed = every check-off whose day falls in the range, late ones included; Done on the day; Missed) open inline lists; a task opens `openTaskView`. Pitched in shows Open task when the task is on this phone; household details have Delete for owners via `deleteFamily`.
-
+### 213. Deleted household task stayed in Pitched in – Done 3.5.1 (2026-12-14; tests t124 B8b/B8c, unit hhStats) (user, 2026-12-14)
+- Mick deleted Kay's Feed the dogs (AM) from Stats › Pitched in and it stayed. "Just this one" on a household day only added an exception, so `history()` still counted that day's check-off; it now skips exception days (personal tasks already drop `doneDates[k]`). `pitchedRows` also skips deleted items, as `taskTotals` does; the History page still lists them.
