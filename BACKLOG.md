@@ -64,6 +64,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 216. UI/UX review release 2: workout link switch, 1-rep max from singles, equipment guess, end-early question, habit history, category chips – Done 3.8.0 (2026-12-14; tests t127, t10, t12, t21, t87) (user, 2026-12-14)
+
 ### 215. UI/UX review release 1: + fan, welcome screen, Missed and Done groups, calmer rows, reminders notice – Done 3.7.0 (2026-12-14; tests t126, t16, t35, t53, t59) (user, 2026-12-14)
 
 ### 214. Restore deleted days of a repeating household task – Done 3.6.0 (2026-12-14; tests t124 B8d–B8j, unit repeatDelete) (user, 2026-12-14)

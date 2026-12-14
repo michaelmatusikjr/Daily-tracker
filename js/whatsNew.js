@@ -6,6 +6,16 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.8.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'Workouts check off a habit', text: 'Open a habit and turn on “Linked to workouts”, and logging any workout checks it off for that day. The example Workout habit is linked for you.' },
+      { kind: 'change', title: '1-rep max', text: 'The 1-rep max now comes only from sets of exactly one rep, so a heavy set of 3 no longer counts as one. Your first single shows as “First 1-rep max”.' },
+      { kind: 'change', title: 'Easier new exercises', text: 'A new exercise starts on the equipment its name suggests (Goblet squat: Kettlebell), which you can change. Strength or Cardio comes first, Cardio needs no equipment, and the “pick the equipment” message now sits right under the choices.' },
+      { kind: 'change', title: 'Ending a workout early', text: 'Complete workout stays small until your last set. Ending sooner asks “End with N sets left?” first.' },
+      { kind: 'look', title: 'Habit history', text: 'Days before a habit started are blank in its month and history grid, the grid fits the screen (6 months on a phone), and it says “1 completion”.' },
+      { kind: 'look', title: 'Workout categories', text: 'The category filter on Workouts is a row of chips, shown once you have exercises in 2 or more categories.' },
+    ],
+    fixes: [] },
   { version: '3.7.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'A new + button', text: 'Tap + on Today and pick Task, Habit or Workout from the little fan of buttons, or press and hold + and slide to one. Quick add is gone, so every new task gets the full form, with repeats. Return still adds the task.' },
@@ -58,11 +68,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Deleting a repeating task', text: 'When you delete a repeating task, you choose: just this one, this and every one after, or the whole series. Your past check-offs stay unless you delete the whole series. Household tasks work the same way, and their past check-offs always stay in the household’s history.' },
     ],
     fixes: [] },
-  { version: '3.1.1', date: '2026-12-13',
-    items: [
-      { kind: 'feature', title: 'Link Google for a co-owner too', text: 'Owners can now link another owner’s Google account, as well as a member’s.' },
-    ],
-    fixes: ['Link Google only offered to continue as yourself. It now opens Google’s account picker, so you can choose the other person’s account or sign in as them.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
