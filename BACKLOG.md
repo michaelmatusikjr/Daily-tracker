@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 220. Swipe actions on a computer – Done 3.11.0 (2026-12-14; tests t129) (user, 2026-12-14)
+- With a mouse on a window at least 700 px wide, Today rows and workout history rows show their swipe actions as buttons after a short hover (`hoverActions` in `js/rowSwipe.js`); keyboard focus shows them too. Week arrows and a month calendar button show only there. Phones are unchanged.
+
 ### 219. Household tasks a person checked off didn't count in their own Stats – Done 3.10.1 (2026-12-14; tests t124 C1–C8, unit hhStats) (user, 2026-12-14)
 - Mick unchecked Mickey's Laundry Day and checked it off again from Mickey's Today; the record (by Mickey, on its own day) was right, but a household task done by the person themselves counted nowhere in their Stats (only cross-person check-offs show, as Pitched in). Tasks done now adds household check-offs by that person (`hhDoneBy` via `doerOf`), with an "N household" note and a "Household tasks done" line on the Tasks card. No data repair.
 

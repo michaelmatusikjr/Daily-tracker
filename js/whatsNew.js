@@ -6,6 +6,12 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.11.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'Swipe actions on a computer', text: 'With a mouse, point at a task or habit on Today and its swipe buttons appear at the end of the row, like Complete, Missed, Edit and Details. Workout history rows get a Delete button the same way.' },
+      { kind: 'feature', title: 'Week and calendar buttons', text: 'On a computer, arrows beside the week strip move a week back or ahead, and a calendar button at the top opens the month calendar.' },
+    ],
+    fixes: [] },
   { version: '3.10.1', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Household tasks in Stats', text: 'Household tasks you checked off now count in Tasks done, for you and on each person’s Stats page, with a “Household tasks done” line that lists them. A task checked off again from someone’s Today counts for them.' },
@@ -63,11 +69,6 @@ export const RELEASES = [
   { version: '3.5.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Morning and afternoon task lists', text: 'Each morning you get a notice with your anytime tasks for the day, including household tasks that are yours that day. In the afternoon, another notice lists the ones still not done. They come at 6 AM and 4 PM unless you change them in Settings › Reminders, under Anytime task lists, where each one can also be turned off.' },
-    ],
-    fixes: [] },
-  { version: '3.4.1', date: '2026-12-14',
-    items: [
-      { kind: 'look', title: 'Bigger pictures', text: 'People’s pictures on task rows are a third bigger and overlap less, and the pictures in Nudge, Check off for and hand-off lists are bigger too, so it’s easier to see who’s who.' },
     ],
     fixes: [] },
 ];
