@@ -171,7 +171,6 @@ export function pitchedSummary(rows) {
 
 const doerOf = (r) => (r.by && r.by !== r.aid ? r.by : r.aid);
 
-/** Household check-offs `aid` did (their own or for someone), on the day they belong to. A person's own household tasks count only here. */
 export function hhDoneBy(hist = [], aid, from, to) {
   return hist.filter((x) => !x.deleted && x.k >= from && x.k <= to && doerOf(x) === aid)
     .map((x) => ({ id: x.id, title: x.title, k: x.k, at: x.at || 0, hh: true }))
