@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.5.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'Morning and afternoon task lists', text: 'Each morning you get a notice with your anytime tasks for the day, including household tasks that are yours that day. In the afternoon, another notice lists the ones still not done. They come at 6 AM and 4 PM unless you change them in Settings › Anytime task lists, where each one can also be turned off.' },
+    ],
+    fixes: [] },
   { version: '3.4.1', date: '2026-12-14',
     items: [
       { kind: 'look', title: 'Bigger pictures', text: 'People’s pictures on task rows are a third bigger and overlap less, and the pictures in Nudge, Check off for and hand-off lists are bigger too, so it’s easier to see who’s who.' },
@@ -56,9 +61,6 @@ export const RELEASES = [
   { version: '2.9.5', date: '2026-12-12',
     items: [],
     fixes: ['Opening the app after it sat in the background could ask for your password again, because iPhone briefly lost the app’s saved sign-in storage. Now the app tries again and stays signed in.'] },
-  { version: '2.9.4', date: '2026-12-12',
-    items: [{ kind: 'change', title: 'Undoing a check-off', text: 'In a household, members can undo only what they checked off themselves. Owners can undo anyone’s.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
