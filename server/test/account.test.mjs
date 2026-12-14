@@ -93,7 +93,7 @@ test('create: register key, validation, verifier only, duplicate username, CORS 
   assert.equal(row.username, 'alice.smith');
   const expect = crypto.createHmac('sha256', Buffer.from(row.auth_salt, 'base64url')).update(Buffer.from(u.authKey, 'base64url')).digest('hex');
   assert.equal(row.auth_hash, expect, 'HMAC-SHA-256(salt, authKey) verifier');
-  assert.deepEqual([row.rec_hash, row.wrapped_rec, row.wrapped_pw], ['', '', ''], 'no recovery key, nothing wrapped');
+  for (const c of ['rec_salt', 'rec_hash', 'wrapped_pw', 'wrapped_rec', 'wrapped_gp', 'kdf', 'epoch', 'plain_at']) assert.ok(!(c in row), c + ' is gone (0013)');
   assert.equal(Buffer.from(row.auth_salt, 'base64url').length, 16, 'random 16-byte salt');
   assert.ok(!JSON.stringify(row).includes(u.authKey), 'secrets not stored');
   const sess = await db.prepare('SELECT * FROM sessions WHERE account_id = ?').bind(r.body.accountId).first();
@@ -462,7 +462,7 @@ for (const [label, alg] of [['ES256', -7], ['RS256', -257]]) {
     assert.deepEqual([r.body.ok, r.body.id], [true, auth.id]);
     const row = await db.prepare('SELECT * FROM passkeys WHERE id = ?').bind(auth.id).first();
     assert.equal(row.alg, alg);
-    assert.equal(row.wrapped_prf, null);
+    assert.ok(!('wrapped_prf' in row), 'no key column');
     const acc = (await send('GET', '/api/account', { token: a.token })).body;
     assert.deepEqual(acc.passkeys.map((p) => [p.id, p.name]), [[auth.id, 'iPhone passkey']]);
 

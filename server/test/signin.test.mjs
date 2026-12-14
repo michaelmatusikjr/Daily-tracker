@@ -112,8 +112,8 @@ test('salt lookup: fakes for unknown and former names (stable, right shape), the
 test('create: stored salt, kdf 2, already plain, no key columns; login answers; former names refused', async () => {
   const a = await create();
   const r1 = await row(a.accountId);
-  assert.deepEqual([r1.kdf, r1.pw_kdf_salt, r1.wrapped_pw, r1.rec_hash, r1.wrapped_rec, r1.wrapped_gp], [2, a.pwSalt, '', '', '', null]);
-  assert.ok(r1.plain_at > 0, 'a new account starts in the plain format');
+  assert.equal(r1.pw_kdf_salt, a.pwSalt);
+  for (const c of ['rec_salt', 'rec_hash', 'wrapped_pw', 'wrapped_rec', 'wrapped_gp', 'kdf', 'epoch', 'plain_at']) assert.ok(!(c in r1), c + ' is gone (0013)');
   let r = await send('POST', '/api/account/create', { body: newUser({ pwSalt: undefined }), key: KEY });
   assert.equal(r.status, 400, 'pwSalt is required');
   r = await send('POST', '/api/account/create', { body: newUser({ authKey: 'short' }), key: KEY });

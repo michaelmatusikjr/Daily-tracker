@@ -96,3 +96,10 @@ The key code goes (details: `docs/sync/plain.md`).
 - Owners reset a member's password: `POST /api/household/members/<accountId>/password` (`newAuthKey`, `pwSalt`, `authKey` when the session isn't fresh); the member's sessions end.
 - Still in D1 until the tidy (after every device runs 3.0, with the user's OK and a restore point): `records_e2e`, key tables and columns, photo tables.
 - Rolling back: restore the D1 restore point and deploy the 2.9.x Worker; 3.0 apps then ask to update until the app goes back too.
+
+## The tidy (server 3.2.0, migration 0013)
+
+Drops what encryption and photos left in D1: `records_e2e`, `account_keys`, `key_grants`, `links`, the photo tables, the key columns of `accounts`, `passkeys` and `households`, and `plain_at`. No API change for 3.x apps; the account info and Friends detail no longer report photo counts.
+
+- **Deploying:** every device must run 3.0 first. Run the Deploy server workflow with migration `0013_tidy.sql`: it saves a D1 restore point, runs the migration, then deploys. Run the migration once (it drops columns).
+- Rolling back: restore the D1 restore point and deploy the 3.1.x Worker.

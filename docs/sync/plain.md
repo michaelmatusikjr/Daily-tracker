@@ -47,10 +47,11 @@ no recovery keys. The switch itself shipped in 2.9.0 (every record rewritten rea
   from the server's `from`.
 - Watch tags are a SHA-256 of the keyring name and the item reference: the server still never sees item names.
 
-## Still on the server (the tidy)
+## The server tidy
 
-`records_e2e`, the key tables and key columns, and the photo tables (removed in 2.8.0) stay until the tidy release,
-after all devices run 3.0 and with the user's OK. The tidy needs a D1 restore point first.
+Migration 0013 (server 3.2.0) drops `records_e2e`, the key tables (`account_keys`, `key_grants`, `links`), the key
+columns of accounts, passkeys and households, `plain_at`, and the photo tables (removed in 2.8.0). It runs once every
+device runs 3.0, with the user's OK and a D1 restore point first.
 
 ## Testing
 

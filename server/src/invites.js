@@ -61,7 +61,6 @@ const friendRow = (a, now) => ({
   id: a.id, username: a.username, displayName: a.display_name || null, createdAt: a.created_at, lastSync: a.updated_at,
   bytes: a.bytes, records: a.records, active: now - a.updated_at < INACTIVE_AFTER_MS,
   inactive: now - a.updated_at >= INACTIVE_AFTER_MS, daysSinceSync: Math.max(0, Math.floor((now - a.updated_at) / 86400000)),
-  kdf: a.kdf ?? 1,
 });
 
 const statusOf = (r, now) => (r.revoked ? 'revoked' : r.used_at ? 'used' : r.expires_at <= now ? 'expired' : 'unused');
@@ -85,26 +84,25 @@ export async function invitesRoute(request, env, now, path, ip) {
   // The owner's own account (made with the register key) is never listed and can never be deleted here.
   if (path === '/api/invites/friends' && M === 'GET') {
     await requireOwner(request, env, now, ip);
-    const { results } = await env.DB.prepare('SELECT id, username, display_name, created_at, updated_at, bytes, records, kdf FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
+    const { results } = await env.DB.prepare('SELECT id, username, display_name, created_at, updated_at, bytes, records FROM accounts WHERE invited = 1 ORDER BY updated_at DESC LIMIT 200').all();
     return ok({ friends: results.map((a) => friendRow(a, now)), inactiveAfterDays: 60 });
   }
   const fm = /^\/api\/invites\/friends\/([A-Za-z0-9_-]{22})$/.exec(path);
   if (fm && (M === 'GET' || M === 'DELETE')) {
     await requireOwner(request, env, now, ip);
     const aid = fm[1];
-    const a = await env.DB.prepare('SELECT id, username, display_name, created_at, updated_at, bytes, records, invited, kdf FROM accounts WHERE id = ?1').bind(aid).first();
+    const a = await env.DB.prepare('SELECT id, username, display_name, created_at, updated_at, bytes, records, invited FROM accounts WHERE id = ?1').bind(aid).first();
     if (!a) throw new HttpError(404, 'No such account');
     if (!a.invited) throw new HttpError(403, 'This is not a friend’s account: the owner’s own account can’t be removed here', { code: 'NOT_A_FRIEND' });
     if (M === 'GET') {
-      const [pk, ss, fl, dv, rl] = await env.DB.batch([
+      const [pk, ss, dv, rl] = await env.DB.batch([
         env.DB.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE account_id = ?1').bind(aid),
         env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1').bind(aid),
-        env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM files WHERE account_id = ?1').bind(aid),
         env.DB.prepare('SELECT COUNT(*) AS n FROM devices WHERE account_id = ?1').bind(aid),
         env.DB.prepare('SELECT COUNT(*) AS n FROM rules WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?1)').bind(aid),
       ]);
       const hm = await membershipOf(env, aid);
-      return ok({ friend: { ...friendRow(a, now), household: hm ? hm.role : null, passkeys: pk.results[0].n, signIns: ss.results[0].n, photos: fl.results[0].n, photoBytes: fl.results[0].bytes, pushDevices: dv.results[0].n, reminderRules: rl.results[0].n } });
+      return ok({ friend: { ...friendRow(a, now), household: hm ? hm.role : null, passkeys: pk.results[0].n, signIns: ss.results[0].n, pushDevices: dv.results[0].n, reminderRules: rl.results[0].n } });
     }
     await runAccountDelete(env, aid, deleteAccountStatements(env, aid, { tombstone: true, now }), { deleteHousehold: true });
     return ok({ ok: true, removed: a.username });

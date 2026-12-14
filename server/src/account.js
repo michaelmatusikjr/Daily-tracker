@@ -122,10 +122,10 @@ export async function strongConfirm(env, account, b, ip, now) {
   if (strongFresh(account, now)) return;
   throw new HttpError(403, 'Confirm with your password');
 }
-/** The columns a new password sets. The old key columns are emptied: nothing is wrapped any more. */
+/** The columns a new password sets. */
 export async function passwordCols(authKey, pwSalt) {
   const v = await makeVerifier(authKey);
-  return { auth_salt: v.salt, auth_hash: v.hash, wrapped_pw: '', pw_kdf_salt: pwSalt, wrapped_gp: null, kdf: 2 };
+  return { auth_salt: v.salt, auth_hash: v.hash, pw_kdf_salt: pwSalt };
 }
 
 // ---------- Sessions ----------
@@ -161,7 +161,7 @@ export async function authSession(request, env, now) {
   return { tokenHash, sessionId: row.session_id, account: row };
 }
 
-const hasDataSql = '(EXISTS (SELECT 1 FROM records WHERE account_id = ?1) OR EXISTS (SELECT 1 FROM files WHERE account_id = ?1) OR EXISTS (SELECT 1 FROM file_uploads WHERE account_id = ?1))';
+const hasDataSql = 'EXISTS (SELECT 1 FROM records WHERE account_id = ?1)';
 async function hasData(env, aid) {
   const r = await env.DB.prepare(`SELECT ${hasDataSql} AS d`).bind(aid).first();
   return !!(r && r.d);
@@ -292,8 +292,6 @@ export async function accountRoute(request, env, now, path, ip) {
     }
     return { accountId, username: cols.username, displayName: null, token: s.token, sessionId: s.id, invited: !!inviteHash };
   };
-  // The recovery columns are NOT NULL until the server tidy drops them; they stay empty.
-  const newAccountCols = async (authKey, pwSalt) => ({ ...(await passwordCols(authKey, pwSalt)), rec_salt: DUMMY_SALT, rec_hash: '', wrapped_rec: '', plain_at: now });
 
   if (path === '/api/account/create' && M === 'POST') {
     const inviteHash = await authorizeCreate();
@@ -302,7 +300,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const authKey = key32(b.authKey, 'authKey'), pwSalt = key32(b.pwSalt, 'pwSalt');
     const deviceName = label(b.deviceName, 'deviceName');
     await accountCap(username);
-    const r = await insertAccount({ username, ...(await newAccountCols(authKey, pwSalt)) }, inviteHash, deviceName);
+    const r = await insertAccount({ username, ...(await passwordCols(authKey, pwSalt)) }, inviteHash, deviceName);
     return ok(r, 201);
   }
 
@@ -341,7 +339,7 @@ export async function accountRoute(request, env, now, path, ip) {
     const subHash = given(b.signupTicket) ? await takeChallenge(env, b.signupTicket, 'gsignup', null, now) : await googleIdentity(env, b, now);
     if (!subHash) throw bad(GOOGLE_RETRY);
     if (await env.DB.prepare('SELECT 1 FROM accounts WHERE google_sub = ?1').bind(subHash).first()) throw new HttpError(409, 'This Google account is already linked to an account');
-    const r = await insertAccount({ username, ...(await newAccountCols(authKey, pwSalt)), google_sub: subHash }, inviteHash, deviceName);
+    const r = await insertAccount({ username, ...(await passwordCols(authKey, pwSalt)), google_sub: subHash }, inviteHash, deviceName);
     return ok(r, 201);
   }
 
@@ -504,7 +502,7 @@ export async function accountRoute(request, env, now, path, ip) {
     if (!account.google_sub) throw new HttpError(404, 'Google sign-in isn’t on for this account');
     if (!hasPassword(account)) throw new HttpError(409, 'Add a password first');
     await confirm(await readObject(request, L.smallBody), { fresh: true });
-    await env.DB.prepare('UPDATE accounts SET google_sub = NULL, wrapped_gp = NULL WHERE id = ?1').bind(aid).run();
+    await env.DB.prepare('UPDATE accounts SET google_sub = NULL WHERE id = ?1').bind(aid).run();
     return ok({ ok: true });
   }
 
@@ -522,11 +520,9 @@ export async function accountRoute(request, env, now, path, ip) {
   }
 
   if (path === '/api/account' && M === 'GET') {
-    const [pks, sess, files, uploads, data, hm] = await env.DB.batch([
+    const [pks, sess, data, hm] = await env.DB.batch([
       env.DB.prepare('SELECT id, name, created_at, last_used FROM passkeys WHERE account_id = ?1 ORDER BY created_at').bind(aid),
       env.DB.prepare('SELECT id, device_name, created_at, last_seen FROM sessions WHERE account_id = ?1 ORDER BY last_seen DESC').bind(aid),
-      env.DB.prepare('SELECT COUNT(*) AS n FROM files WHERE account_id = ?1').bind(aid),
-      env.DB.prepare('SELECT COUNT(*) AS n FROM file_uploads WHERE account_id = ?1').bind(aid),
       env.DB.prepare(`SELECT ${hasDataSql} AS d`).bind(aid),
       env.DB.prepare('SELECT household_id, role FROM household_members WHERE account_id = ?1').bind(aid),
     ]);
@@ -534,7 +530,7 @@ export async function accountRoute(request, env, now, path, ip) {
     return ok({
       household: hhRow ? { id: hhRow.household_id, role: hhRow.role } : null,
       accountId: aid, username: account.username, displayName: account.display_name || null, invited: !!account.invited, google: !!account.google_sub, hasPassword: hasPassword(account),
-      records: account.records, bytes: account.bytes, files: files.results[0]?.n ?? 0, uploads: uploads.results[0]?.n ?? 0,
+      records: account.records, bytes: account.bytes,
       pwSalt: account.pw_kdf_salt || null, hasData: !!data.results[0]?.d,
       passkeys: pks.results.map((p) => ({ id: p.id, name: p.name, createdAt: p.created_at, lastUsed: p.last_used ?? null })),
       sessions: sess.results.map((s) => ({ id: s.id, deviceName: s.device_name, createdAt: s.created_at, lastSeen: s.last_seen, current: s.id === sessionId })),
@@ -628,15 +624,10 @@ export function deleteAccountStatements(env, aid, { tombstone = false, now = 0 }
     env.DB.prepare('DELETE FROM devices WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM household_devices WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM records WHERE account_id = ?1').bind(aid),
-    env.DB.prepare('DELETE FROM records_e2e WHERE account_id = ?1').bind(aid),
-    env.DB.prepare('DELETE FROM file_chunks WHERE account_id = ?1').bind(aid),
-    env.DB.prepare('DELETE FROM file_uploads WHERE account_id = ?1').bind(aid),
-    env.DB.prepare('DELETE FROM files WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM passkeys WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM challenges WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM username_history WHERE account_id = ?1').bind(aid),
-    env.DB.prepare('DELETE FROM links WHERE account_id = ?1').bind(aid),
     env.DB.prepare('DELETE FROM accounts WHERE id = ?1').bind(aid),
   ];
 }
@@ -647,5 +638,4 @@ export async function purgeAccounts(env, now) {
     env.DB.prepare('DELETE FROM sessions WHERE last_seen < ?1').bind(now - L.sessionTtlMs),
   ]);
   try { await env.DB.prepare('DELETE FROM removed_sessions WHERE removed_at < ?1').bind(now - L.sessionTtlMs).run(); } catch (e) { console.error('tombstone purge failed', e?.message); }
-  try { await env.DB.prepare('DELETE FROM links WHERE expires_at < ?1').bind(now - 3600000).run(); } catch (e) { console.error('links purge failed', e?.message); }
 }
