@@ -89,7 +89,7 @@ export function openNudgePicker(r) {
   const checked = new Map(people.map((p) => [p.aid, pre.has(p.aid)]));
   const rows = people.map((p) => h('label.hh-choose-row.hh-nudge-row', { dataset: { aid: p.aid } },
     h('input', { type: 'checkbox', checked: checked.get(p.aid), 'aria-label': `Nudge ${p.name}`, onchange: (e) => { checked.set(p.aid, e.target.checked); sync(); } }),
-    h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p, 30)), h('span.hh-choose-name', p.name)));
+    h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p, 36)), h('span.hh-choose-name', p.name)));
   const send = h('button.btn.primary', { type: 'button', id: 'hh-nudge-send', onclick: async () => {
     const picked = people.filter((p) => checked.get(p.aid));
     if (!picked.length) return;
@@ -127,7 +127,7 @@ export function openCheckForPicker(r) {
     content: h('div.hh-choose.hh-checkfor', h('p.muted.small', `“${r.title}”. Tap a person to check it off for them, or tap again to undo.`), people.length ? people.map((p) => {
       const done = e.doneBy.includes(p.aid);
       return h('button.hh-choose-row.hh-checkfor-row', { type: 'button', dataset: { aid: p.aid, done: String(done) }, onclick: async () => { sheet.close(); const prev = done ? F.everyoneRecord(e, p.aid) : null; if (await F.setCountFor(e, p.aid, done ? 0 : e.target)) { ctx.rerender(); if (done && prev) toast(`${p.name}’s check-off removed.`, { force: true, action: 'Undo', onAction: async () => { await F.restoreFor(e, p.aid, prev); ctx.rerender(); } }); else toast(done ? `${p.name}’s check-off removed.` : `Checked off for ${p.name}.`, { force: true }); } } },
-        h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p, 30)), h('span.hh-choose-name', p.name), h('span.muted.small', done ? 'Done · tap to undo' : 'Not done'));
+        h('span.hh-who', { 'aria-hidden': 'true' }, personAvatar(p, 36)), h('span.hh-choose-name', p.name), h('span.muted.small', done ? 'Done · tap to undo' : 'Not done'));
     }) : h('p.muted', 'There’s no one else on this item.')),
   });
   return sheet;
@@ -163,7 +163,7 @@ function rowActions(r, side) {
 // ---------- view ----------
 // A row looks and feels like a Mine row (js/rowSwipe.js makeSwipeable); the swipe actions stay Household's.
 const STATUS_CHIP = { pastdue: 'Past due', notdone: 'Not done' };
-function whoStack(people, size = 18) {
+function whoStack(people, size = 24) {
   return h('span.hh-who', { 'aria-hidden': 'true' }, people.slice(0, 3).map((p) => personAvatar(p, size)));
 }
 export function householdRow(r, { timed = false } = {}) {

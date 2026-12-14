@@ -37,7 +37,7 @@ export function zoomable(el, avatar, name) {
 export const personAvatar = (p, size = 28) => zoomable(avatarEl({ name: p.name || p.username || '?', avatar: p.avatar || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username || p.name || '') % PROFILE_COLORS.length] } }, size), p.avatar, p.name || p.username);
 /** The small "Family" tag in a row's meta line. */
 export const familyTag = () => h('span.meta.family-tag', { title: 'A family item' }, 'Family');
-export function doneAvatars(aids, size = 18) {
+export function doneAvatars(aids, size = 24) {
   const list = aids.map((a) => F.personOf(a)).filter(Boolean);
   if (!list.length) return null;
   return h('span.meta.done-avatars', { 'aria-label': `Done by ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, size)));

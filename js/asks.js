@@ -254,7 +254,7 @@ export function requestsCard() {
       : kind === 'sent' ? [button('Cancel', '.secondary', () => answer(x.id, 'cancel'))]
       : [button('OK', '.secondary', () => dismiss(it.key || x.id))];
     return h('li.ask-row', { dataset: { id: x.id, kind } },
-      person ? personAvatar(person, 32) : null,
+      person ? personAvatar(person, 36) : null,
       h('div.ask-text', h('span.meta.ask-line', lineOf(it)), h('span.ask-title', x.task.title), h('span.meta.ask-when', whenText(x))),
       h('div.ask-btns', btns));
   });
@@ -321,7 +321,7 @@ export function openHandOff(taskId, k = todayKey()) {
       how ? h('div.field', h('label.field-label', { for: 'handoff-how' }, 'For how long'), how, dates) : null,
       hint,
       h('p.field-hint', owner ? 'It goes straight onto their list.' : 'They need to accept it, or an owner can approve it.'),
-      h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 32), h('span.assign-name', p.name))),
+      h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 36), h('span.assign-name', p.name))),
         people.length > 1 ? h('button.task.assign-row.handoff-grab', { type: 'button', onclick: pick(GRAB) }, h('span.grab-icon', icon('share', { size: 22 })), h('span.assign-name', 'Up for grabs'), h('span.meta', 'Anyone can take it')) : null),
       status),
   });
@@ -404,7 +404,7 @@ export function openFamilyHandOff(e) {
       : mode === 'trade' ? `They do ${nameOf(from)}’s turn on ${fmtDateShort(first)}, and ${nameOf(from)} does their next turn.`
       : mode === 'while' ? `They do ${nameOf(from)}’s turns on those days. The turns carry on as before.`
       : `From ${nameOf(from)}. ${rot ? 'They take that person’s turns from today on.' : 'It moves to their list from today on.'} It goes straight onto their list.`;
-    list.replaceChildren(...(people.length ? people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 32), h('span.assign-name', p.name))) : [h('p.field-hint', mode === 'all' && rot ? 'Everyone else already takes turns. Pick Just this turn, Trade turns or For a while.' : 'Everyone else already has it.')]));
+    list.replaceChildren(...(people.length ? people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 36), h('span.assign-name', p.name))) : [h('p.field-hint', mode === 'all' && rot ? 'Everyone else already takes turns. Pick Just this turn, Trade turns or For a while.' : 'Everyone else already has it.')]));
   };
   if (how) how.onchange = sync;
   sync();

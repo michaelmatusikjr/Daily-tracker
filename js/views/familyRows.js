@@ -44,7 +44,7 @@ export function familyMenu(e) {
 /** The people an assigned-to-others entry is for (avatars). */
 function whoAvatars(e) {
   const list = e.who.map((a) => F.personOf(a)).filter(Boolean);
-  return h('span.meta.family-who', { 'aria-label': `For ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, 18)));
+  return h('span.meta.family-who', { 'aria-label': `For ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, 24)));
 }
 /** "Maddie's turn" (Take turns), plus "done by Sam" once it is done by someone else. */
 export function turnText(e) {

@@ -2203,7 +2203,7 @@ body.aw-open { overflow: hidden; }
 .hh-other .task-title { color: var(--text-2); } /* other people's items sit a little lighter so yours stand out */
 .hh-help { color: var(--accent); font-weight: 600; }
 .hh-who { display: inline-flex; align-items: center; flex: none; }
-span.hh-who > * + * { margin-left: -8px; }
+span.hh-who > * + * { margin-left: -6px; }
 .hh-name { font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
 .hh-watch-tag { display: inline-flex; align-items: center; gap: 3px; }
 .hh-watchers .hh-watcher { padding-block: 8px; }

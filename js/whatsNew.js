@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.4.1', date: '2026-12-14',
+    items: [
+      { kind: 'look', title: 'Bigger pictures', text: 'People’s pictures on task rows are a third bigger and overlap less, and the pictures in Nudge, Check off for and hand-off lists are bigger too, so it’s easier to see who’s who.' },
+    ],
+    fixes: [] },
   { version: '3.4.0', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'One Today list', text: 'The Mine and Household tabs on Today are gone. Other people’s household tasks and habits now sit in your own Schedule and Anytime, by time, with the person’s picture and in lighter text so yours stand out. The ones you can check off say “you can help”.' },
@@ -54,9 +59,6 @@ export const RELEASES = [
   { version: '2.9.4', date: '2026-12-12',
     items: [{ kind: 'change', title: 'Undoing a check-off', text: 'In a household, members can undo only what they checked off themselves. Owners can undo anyone’s.' }],
     fixes: [] },
-  { version: '2.9.3', date: '2026-12-12',
-    items: [],
-    fixes: ['After closing the keyboard or switching back from another app, the bottom bar and + button could get stuck in the middle of the screen, covering your list until you reopened the app. Now they snap back to the bottom on their own.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

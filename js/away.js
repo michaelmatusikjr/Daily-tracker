@@ -153,7 +153,7 @@ export function findSomeone(x) {
   const sheet = openSheet({
     title: 'Find someone',
     content: h('div.handoff', h('p', h('strong', x.task.title)), h('p.field-hint', `${nameOf(x.from)} is away. It goes straight onto their list.`),
-      h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 32), h('span.assign-name', p.name)))), status),
+      h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 36), h('span.assign-name', p.name)))), status),
   });
 }
 
@@ -172,7 +172,7 @@ export function awayCard() {
       const btns = [h('button.btn.small.primary', { type: 'button', onclick: () => openFamilyHandOff({ ...full, as: aid, date: days[0], turn: aid }) }, 'Hand off')];
       if (it.mode !== 'rotate') btns.push(h('button.btn.small.secondary', { type: 'button', onclick: async () => { await F.saveItem({ entry: full, kind: 'task', data: { ...full.item, skipDays: days }, who: full.who, mode: full.mode, also: full.also, followers: full.followers || undefined }); toast('Skipped those days'); } }, 'Skip those days'));
       const p = F.personOf(aid);
-      rows.push(h('li.ask-row.away-ask', { dataset: { id, aid } }, p ? personAvatar(p, 32) : null,
+      rows.push(h('li.ask-row.away-ask', { dataset: { id, aid } }, p ? personAvatar(p, 36) : null,
         h('div.ask-text', h('span.meta.ask-line', `${nameOf(aid)} is away and asks you to cover`), h('span.ask-title', it.fields.title), h('span.meta.ask-when', days.length === 1 ? fmtDateShort(days[0]) : `${days.length} days, ${spanText(days[0], days[days.length - 1])}`)),
         h('div.ask-btns', btns)));
     }
