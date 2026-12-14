@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 221. Household picture uses the avatar editor – Done 3.11.1 (2026-12-14; tests t114 E8–E15, t61, t102) (user, 2026-12-14)
+- The picture part of Name & picture moved to `js/avatarPicker.js`; Settings › Household › Picture uses it. Stored as `meta.avatar` (normAvatar); a 3.10.0 `meta.photo` still reads as a photo.
+
 ### 220. Swipe actions on a computer – Done 3.11.0 (2026-12-14; tests t129) (user, 2026-12-14)
 - With a mouse on a window at least 700 px wide, Today rows and workout history rows show their swipe actions as buttons after a short hover (`hoverActions` in `js/rowSwipe.js`); keyboard focus shows them too. Week arrows and a month calendar button show only there. Phones are unchanged.
 

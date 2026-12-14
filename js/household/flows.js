@@ -6,7 +6,8 @@ import { call, plain, serverError } from './errors.js';
 import { fetchView, newSpace } from './records.js';
 import { pushSpace } from './spaceSync.js';
 import { dropAccount, set_checkedThisLoad } from './cycle.js';
-import { status, validPhoto, withHandle } from './status.js';
+import { status, withHandle } from './status.js';
+import { normAvatar } from '../store/normalize.js';
 
 // ---------- flows the UI starts ----------
 const withLock = (fn) => I().withLock(fn);
@@ -69,16 +70,17 @@ export async function createHousehold({ name = '' } = {}) {
   changed();
   return status();
 }
-/** Owners set (a data URL) or remove (null) the household photo. It rides the items-space meta record with the name. */
-export async function setHouseholdPhoto(photo) {
-  if (photo !== null && !validPhoto(photo)) fail('BAD_PHOTO', 'That photo couldn’t be used.');
+/** Owners set (an avatar) or remove (null) the household picture. It rides the items-space meta record with the name. */
+export async function setHouseholdAvatar(avatar) {
+  if (avatar !== null && (typeof avatar !== 'object' || (avatar.type === 'photo' && normAvatar(avatar).type !== 'photo'))) fail('BAD_PHOTO', 'That picture couldn’t be used.');
+  const av = avatar && normAvatar(avatar);
   await withLock(async () => {
     const h = readView();
-    if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change the household photo.');
+    if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change the household picture.');
     const sp = await hget('spaces', h.spaces.items).catch(() => null);
     const cur = (sp?.pending?.meta || sp?.recs?.meta)?.v || {};
-    await putRecords(h.spaces.items, { kind: 'items' }, { meta: { name: typeof cur.name === 'string' ? cur.name : '', ...(photo ? { photo } : {}) } });
-    await pushSpace({ keys: await I().getKeys(), alive: () => {} }, { id: h.spaces.items, kind: 'items' }).catch((e) => console.warn('Household: the photo will be saved with the next sync', e?.message || e));
+    await putRecords(h.spaces.items, { kind: 'items' }, { meta: { name: typeof cur.name === 'string' ? cur.name : '', ...(av ? { avatar: av } : {}) } });
+    await pushSpace({ keys: await I().getKeys(), alive: () => {} }, { id: h.spaces.items, kind: 'items' }).catch((e) => console.warn('Household: the picture will be saved with the next sync', e?.message || e));
   });
   S.scheduleSync(0);
   changed();

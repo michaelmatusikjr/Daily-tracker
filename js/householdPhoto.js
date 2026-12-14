@@ -1,47 +1,49 @@
-// The household photo: the mark on household rows (a house until an owner sets one) and its row in Settings › Household.
-import { h, toast, choose } from './ui.js';
+// The household picture: the mark on household rows (a house until an owner sets one) and its editor in Settings › Household.
+import { h, toast, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import * as HH from './household.js';
 import { habitIcon } from './habitIcon.js';
-import { processPhoto } from './profiles.js';
+import { avatarEl } from './profiles.js';
+import { avatarPicker } from './avatarPicker.js';
+import { PROFILE_COLORS } from './store.js';
 
-const pic = (cls, size) => { const src = HH.householdPhoto(); return src ? h(`img.hh-photo${cls}`, { src, alt: '', draggable: 'false' }) : h(`span.hh-house${cls}`, icon('home', { size })); };
-/** The leading picture of a household task (same slot as a task's picture). */
-export const hhMark = () => h('span.task-icon.hh-mark', { 'aria-hidden': 'true' }, pic('', 18));
-/** A household habit keeps its own picture, with the household photo as a small badge. */
-export function hhHabitMark(habit) {
-  const src = HH.householdPhoto();
-  return h('span.task-icon.hh-mark', { 'aria-hidden': 'true' }, h('span.emoji-bubble.hh-bubble', habitIcon(habit),
-    h(`span.hh-badge${src ? '.has-photo' : ''}`, src ? h('img', { src, alt: '', draggable: 'false' }) : icon('home', { size: 11 }))));
+export function hhPic(size, cls = '') {
+  const avatar = HH.householdAvatar();
+  if (!avatar) return h(`span.hh-house${cls}`, { style: { width: size + 'px', height: size + 'px' } }, icon('home', { size: Math.round(size * 0.5) }));
+  const el = avatarEl({ name: HH.householdName() || 'Household', avatar }, size);
+  el.classList.add('hh-avatar');
+  return el;
 }
+export const hhMark = () => h('span.task-icon.hh-mark', { 'aria-hidden': 'true' }, hhPic(36));
+export const hhHabitMark = (habit) => h('span.task-icon.hh-mark', { 'aria-hidden': 'true' },
+  h('span.emoji-bubble.hh-bubble', habitIcon(habit), h('span.hh-badge', hhPic(19))));
 
-async function pickPhoto() {
-  const input = h('input', { type: 'file', accept: 'image/*' });
-  input.addEventListener('change', async () => {
-    const file = input.files?.[0];
-    if (!file) return;
+function openPictureEditor(name) {
+  const cur = HH.householdAvatar();
+  const err = h('p.form-error', { role: 'alert' });
+  const pic = avatarPicker(cur || { type: 'emoji', emoji: '', color: PROFILE_COLORS[0] }, { nameOf: () => name, err });
+  let busy = false;
+  const save = async (avatar) => {
+    if (busy) return;
+    busy = true; err.textContent = '';
     try {
-      await HH.setHouseholdPhoto(await processPhoto(file, 128));
-      toast('Household photo saved.');
-    } catch (e) { toast(e?.message || 'That photo couldn’t be saved.'); }
-    ctx.rerender?.();
-  });
-  input.click();
+      await HH.setHouseholdAvatar(avatar);
+      sheet.close();
+      toast(avatar ? 'Household picture saved.' : 'Household picture removed.');
+      ctx.rerender?.();
+    } catch (e) { err.textContent = e?.message || 'That picture couldn’t be saved.'; } finally { busy = false; }
+  };
+  const content = h('div.form.hh-pic-form', h('div.profile-edit-top', pic.preview, h('p.set-desc', 'It marks household tasks and habits for everyone in the household.')), pic.field, err);
+  const footer = [
+    cur ? h('button.btn.ghost', { type: 'button', id: 'hh-pic-remove', onclick: () => save(null) }, 'Remove') : h('span'),
+    h('button.btn.primary', { type: 'button', id: 'hh-pic-save', onclick: () => save(pic.value()) }, 'Save'),
+  ];
+  const sheet = openSheet({ title: 'Household picture', content, footer });
 }
-async function photoMenu() {
-  if (!HH.householdPhoto()) return pickPhoto();
-  const v = await choose('Household photo', 'It marks household tasks and habits for everyone in the household.',
-    [{ label: 'Choose a new photo', value: 'new', style: 'primary' }, { label: 'Remove the photo', value: 'remove' }]);
-  if (v === 'new') return pickPhoto();
-  if (v !== 'remove') return;
-  try { await HH.setHouseholdPhoto(null); toast('Household photo removed.'); } catch (e) { toast(e?.message || 'That couldn’t be changed.'); }
-  ctx.rerender?.();
-}
-/** Settings › Household's top row: the photo, the name and your role; owners can add or change the photo. */
 export function hhHead(name, desc, owner) {
-  const has = !!HH.householdPhoto();
-  return h('div.set-row.hh-head', pic('.big', 24), h('span.set-text', h('span.set-label.hh-name', name), h('span.set-desc', desc),
-    owner && !has ? h('span.set-desc', 'Add a photo to mark household tasks and habits.') : null),
-  owner ? h('button.btn.ghost.small.hh-photo-btn', { type: 'button', onclick: photoMenu }, has ? 'Photo…' : 'Add photo') : null);
+  const has = !!HH.householdAvatar();
+  return h('div.set-row.hh-head', hhPic(48, '.big'), h('span.set-text', h('span.set-label.hh-name', name), h('span.set-desc', desc),
+    owner && !has ? h('span.set-desc', 'Add a picture to mark household tasks and habits.') : null),
+  owner ? h('button.btn.ghost.small.hh-photo-btn', { type: 'button', onclick: () => openPictureEditor(name) }, has ? 'Picture…' : 'Add picture') : null);
 }

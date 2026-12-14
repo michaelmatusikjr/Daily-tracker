@@ -1,16 +1,13 @@
 // Account UI: avatar, the account menu, Name & picture, first-open intro and photo processing.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
-import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
-import { imageSources, hasTransparency, blobFromSrc } from './habitIcon.js';
+import { avatarPicker } from './avatarPicker.js';
 import { getActiveProfile, updateProfile, PROFILE_COLORS } from './store.js';
 import { ctx } from './ctx.js';
 import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending, accountsAvailable } from './sync.js';
 import { profileMenuSection, ownRowAction, openPerson } from './householdUi.js';
 import * as HH from './household.js';
 import { openNotifications } from './notifyLog.js';
-
-const AVATAR_EMOJIS = ['', '😀', '😎', '🦊', '🐼', '🐱', '🐶', '🦁', '🐸', '🌻', '⭐', '🚀', '⚽', '🎧', '🌈', '🍀'];
 
 export function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -97,7 +94,6 @@ export function openProfileMenu() {
     head,
     backup,
     ...profileMenuSection(() => sheet.close()),
-    // Another person's day is open (owners): their notifications and their own Settings (view-only).
     h('div.menu-items',
       action('bell', who ? `${who.name}’s notifications` : 'Notifications', () => { sheet.close(); if (who) openNotifications({ aid: who.aid, name: who.name }); else openNotifications(); }),
       action('settings', who ? `${who.name}’s settings` : 'Settings', () => { sheet.close(); ctx.go('settings'); })),
@@ -106,76 +102,17 @@ export function openProfileMenu() {
 }
 
 // ---------------- Name & picture (the one profile's name and avatar are the account's) ----------------
-/** Signed in: the name is also the account's display name. */
 export function openProfileEditor(profile, { intro = false, onDone = null } = {}) {
   profile = profile || getActiveProfile();
   const signed = hasAccount();
-  let avatar = { ...profile.avatar };
   const name = h('input.input', { type: 'text', id: 'display-name-input', value: intro ? '' : signed ? (syncState().displayName || profile.name) : profile.name, placeholder: intro ? 'Your name' : 'Name', autofocus: true, autocomplete: 'given-name', 'aria-label': 'Name' });
-  const preview = h('div.avatar-preview');
   const err = h('p.form-error', { role: 'alert' });
-  let syncAdjust = () => {};
-  const renderPreview = () => { preview.replaceChildren(avatarEl({ name: name.value || profile?.name || '', avatar }, 72, 'Avatar preview')); syncAdjust(); };
-  name.addEventListener('input', renderPreview);
-
-  const emojiRow = h('div.emoji-grid.avatar-emojis', { role: 'radiogroup', 'aria-label': 'Avatar emoji' });
-  const colorRow = h('div.swatches', { role: 'radiogroup', 'aria-label': 'Avatar color' });
-  const renderChoices = () => {
-    emojiRow.replaceChildren(...AVATAR_EMOJIS.map((e) => h('button.emoji-btn', {
-      type: 'button', role: 'radio', 'aria-checked': String(avatar.type === 'emoji' && (avatar.emoji || '') === e), 'aria-label': e || 'Initials',
-      onclick: () => { avatar = { type: 'emoji', emoji: e, color: avatar.color || PROFILE_COLORS[0] }; renderChoices(); renderPreview(); },
-    }, e || h('span.initials-chip', 'Aa'))));
-    colorRow.replaceChildren(...PROFILE_COLORS.map((c) => h('button.swatch', {
-      type: 'button', role: 'radio', 'aria-checked': String(avatar.type !== 'photo' && avatar.color === c), 'aria-label': c, style: { '--c': c },
-      onclick: () => { avatar = { type: 'emoji', emoji: avatar.type === 'emoji' ? avatar.emoji : '', color: c }; renderChoices(); renderPreview(); },
-    })));
-  };
-  renderChoices(); renderPreview();
-
-  const photoStatus = h('p.field-hint.icon-status', { role: 'status', 'aria-live': 'polite' });
-  const edit = async (src, label) => {
-    err.textContent = '';
-    try {
-      const blob = typeof src === 'string' ? await blobFromSrc(src) : src;
-      const sticker = await hasTransparency(blob);
-      const data = await openCropper(blob, { size: 192, quality: 0.8, title: 'Adjust photo', shape: 'round', maxBytes: 100000, ...(sticker ? { background: avatar.color || PROFILE_COLORS[0], minZoom: 0.4 } : {}) });
-      if (!data) return; // cancelled: keep the current avatar
-      avatar = { type: 'photo', data };
-      photoStatus.textContent = `${label} set as the avatar.`;
-      renderChoices(); renderPreview();
-    } catch (e) { err.textContent = e.message || 'That image couldn’t be used.'; }
-  };
-  /** Scale / rotate / position the current emoji or photo. */
-  const adjust = async () => {
-    err.textContent = '';
-    try {
-      const isPhoto = avatar.type === 'photo';
-      if (!isPhoto && !avatar.emoji) return;
-      const color = avatar.color || PROFILE_COLORS[0];
-      const data = await openCropper(isPhoto ? await srcToCanvas(avatar.data) : emojiCanvas(avatar.emoji), { size: 192, quality: 0.8, title: 'Adjust avatar', shape: 'round', maxBytes: 100000, background: isPhoto ? '#ffffff' : color, minZoom: 0.4 });
-      if (!data) return;
-      avatar = { type: 'photo', data };
-      photoStatus.textContent = 'Avatar adjusted.';
-      renderChoices(); renderPreview();
-    } catch (e) { err.textContent = e.message || 'That image couldn’t be used.'; }
-  };
-  const { pasteBox, fileInput: file } = imageSources({
-    onImage: (src, label) => edit(src, label),
-    onEmoji: (v) => { avatar = { type: 'emoji', emoji: v, color: avatar.color || PROFILE_COLORS[0] }; photoStatus.textContent = `${v} set as the avatar.`; renderChoices(); renderPreview(); },
-    onMessage: (m) => { photoStatus.textContent = m; },
-  });
-  file.setAttribute('aria-label', 'Choose a photo');
-  const imagePanel = h('div.avatar-image-panel', { hidden: true }, pasteBox, photoStatus);
-  const imageToggle = h('button.link-btn', { type: 'button', 'aria-expanded': 'false', onclick: () => { imagePanel.hidden = !imagePanel.hidden; imageToggle.setAttribute('aria-expanded', String(!imagePanel.hidden)); if (!imagePanel.hidden) pasteBox.focus(); } }, 'Use image / Genmoji');
-  const adjustBtn = h('button.btn.secondary.small.avatar-adjust', { type: 'button', onclick: adjust }, icon('rotate', { size: 16 }), 'Scale / rotate');
-  const photoBtns = h('div.set-actions',
-    h('button.btn.secondary.small', { type: 'button', onclick: () => file.click() }, icon('upload', { size: 16 }), 'Choose photo'),
-    adjustBtn, file);
-  syncAdjust = () => { adjustBtn.hidden = !(avatar.type === 'photo' || avatar.emoji); };
-  syncAdjust();
+  const pic = avatarPicker(profile.avatar, { nameOf: () => name.value || profile?.name || '', err });
+  const preview = pic.preview;
+  name.addEventListener('input', pic.render);
 
   const save = async () => {
-    const typed = Array.from(name.value.trim()).length > 40 ? '' : name.value.trim(); // (too long: refused below)
+    const typed = Array.from(name.value.trim()).length > 40 ? '' : name.value.trim();
     if (Array.from(name.value.trim()).length > 40) { err.textContent = 'A name can be up to 40 characters.'; name.focus(); return; }
     const n = typed || (intro ? 'Me' : signed ? profile.name : '');
     if (!n) { err.textContent = 'Please enter a name.'; name.focus(); return; }
@@ -189,7 +126,7 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
     }
     // A name the server refused isn't applied: the picture is saved, the field returns to the old name.
     const keep = nameErr ? (was || profile.name) : n; // (setDisplayName keeps an offline change itself: an error here is a refusal)
-    if (!updateProfile(profile.id, { name: keep, avatar })) { err.textContent = 'Couldn’t save – this device’s storage is full. Try a smaller photo or remove old data.'; return; }
+    if (!updateProfile(profile.id, { name: keep, avatar: pic.value() })) { err.textContent = 'Couldn’t save – this device’s storage is full. Try a smaller photo or remove old data.'; return; }
     if (nameErr) {
       name.value = was || profile.name;
       err.textContent = `The name wasn’t changed: ${nameErr.message || 'try again'}`;
@@ -202,7 +139,7 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
   const content = h('form.form', { onsubmit: (e) => { e.preventDefault(); save(); }, novalidate: true },
     intro ? h('p.set-desc', 'What should we call you?') : null,
     h('div.profile-edit-top', preview, h('div.field', h('label.field-label', 'Name'), name)),
-    h('div.field', { role: 'group', 'aria-label': 'Picture' }, h('span.field-label', 'Picture'), photoBtns, emojiRow, h('div.icon-adjust-row', imageToggle), imagePanel, colorRow),
+    pic.field,
     signed ? h('p.field-hint', `Household members see this name${syncState().username ? `, with @${syncState().username} under it` : ''}. You still sign in with your username. Leave it empty to show your username.`) : null,
     err);
   const footer = [

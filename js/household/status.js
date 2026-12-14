@@ -2,6 +2,7 @@
 import * as S from '../sync.js';
 import { I, hall, hget, lastError, readView } from './core.js';
 import { apiOk } from './cycle.js';
+import { normAvatar } from '../store/normalize.js';
 
 // ---------- sign-out ----------
 export async function signOutCheck() {
@@ -58,17 +59,17 @@ export function status() {
     error: lastError,
   };
 }
-let nameCache = '', photoCache = null;
-const householdName = () => nameCache;
-/** The household photo owners set (a small JPEG data URL), or null. */
-export const householdPhoto = () => photoCache;
-export const validPhoto = (p) => (typeof p === 'string' && p.length <= 100000 && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : null);
+let nameCache = '', avatarCache = null;
+export const householdName = () => nameCache;
+/** The household picture owners set (an avatar: photo, or emoji or initials on a color), or null. 3.10.0 kept a bare `photo`. */
+export const householdAvatar = () => avatarCache;
+export const readHhAvatar = (v) => (v?.avatar && typeof v.avatar === 'object' ? normAvatar(v.avatar) : typeof v?.photo === 'string' && normAvatar({ type: 'photo', data: v.photo }).type === 'photo' ? { type: 'photo', data: v.photo } : null);
 export async function refreshName() {
   const st = I().readState();
   const id = st.hh?.spaces?.items;
   const sp = id ? await hget('spaces', id).catch(() => null) : null;
   nameCache = sp?.pending?.meta?.v?.name || sp?.recs?.meta?.v?.name || '';
-  photoCache = validPhoto((sp?.pending?.meta || sp?.recs?.meta)?.v?.photo);
+  avatarCache = readHhAvatar((sp?.pending?.meta || sp?.recs?.meta)?.v);
 }
 export async function refresh() {
   await S.syncNow().catch(() => false);

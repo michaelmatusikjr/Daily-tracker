@@ -5,6 +5,7 @@ import { ctx } from '../ctx.js';
 import { todayKey, fmtDateShort, fmtTime, toKey, pad } from '../dates.js';
 import { avatarEl } from '../profiles.js';
 import { icon } from '../icons.js';
+import { hhPic } from '../householdPhoto.js';
 import * as F from '../family.js';
 import * as HH from '../household.js';
 import { normalize } from '../store/normalize.js';
@@ -40,7 +41,7 @@ export function facesRow() {
   const list = m.role === 'owner' ? people(m) : people(m).filter((p) => p.me);
   return h('div.st-faces.no-swipe', { role: 'group', 'aria-label': 'Whose stats' },
     list.map((p) => h('button.st-face', { type: 'button', dataset: { who: p.me ? 'me' : p.aid }, 'aria-pressed': String(p.me ? who === 'me' : who === p.aid), onclick: pick(p.me ? 'me' : p.aid) }, face(p, 34), h('span', p.me ? 'Me' : p.name))),
-    h('button.st-face', { type: 'button', dataset: { who: 'all' }, 'aria-pressed': String(who === 'all'), onclick: pick('all') }, h('span.avatar.st-all', { 'aria-hidden': 'true' }, HH.householdPhoto() ? h('img', { src: HH.householdPhoto(), alt: '' }) : icon('home', { size: 18 })), h('span', 'Everyone')));
+    h('button.st-face', { type: 'button', dataset: { who: 'all' }, 'aria-pressed': String(who === 'all'), onclick: pick('all') }, HH.householdAvatar() ? hhPic(34) : h('span.avatar.st-all', { 'aria-hidden': 'true' }, icon('home', { size: 18 })), h('span', 'Everyone')));
 }
 
 function range() {

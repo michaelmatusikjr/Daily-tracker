@@ -307,17 +307,30 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const marks = await M.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.view-today li.family-row')].map((li) => [li.dataset.title, !!li.querySelector('.task-icon.hh-mark')])));
   assert(marks['Water the plants'] === true && marks['Make your bed'] === false && marks['Practice piano'] === false, 'E7 only household items carry the household mark: ' + JSON.stringify(marks));
   const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-  const notOwner = await H(M.p, `return H.setHouseholdPhoto(a);`, PHOTO);
-  assert(notOwner && notOwner.code === 'NOT_OWNER', 'E8 members can\'t set the household photo: ' + JSON.stringify(notOwner));
-  const setPh = await H(O.p, `await H.setHouseholdPhoto(a); return true;`, PHOTO);
+  const PIC = { type: 'photo', data: PHOTO };
+  const notOwner = await H(M.p, `return H.setHouseholdAvatar(a);`, PIC);
+  assert(notOwner && notOwner.code === 'NOT_OWNER', 'E8 members can\'t set the household picture: ' + JSON.stringify(notOwner));
+  const setPh = await H(O.p, `await H.setHouseholdAvatar(a); return true;`, PIC);
   assert(setPh === true, 'E9 the owner sets the household photo: ' + JSON.stringify(setPh));
-  assert(await waitFor(async () => { await syncAll(O.p, M.p); await go(M.p, '#calendar'); await go(M.p, '#today'); return (await M.p.locator('li.family-row[data-title="Water the plants"] img.hh-photo').count()) === 1; }, 20000), 'E10 the photo reaches the member\'s household rows');
-  assert(await M.p.locator('li.family-row[data-title="Make your bed"] img.hh-photo').count() === 0, 'E11 …and not their own-style rows');
+  assert(await waitFor(async () => { await syncAll(O.p, M.p); await go(M.p, '#calendar'); await go(M.p, '#today'); return (await M.p.locator('li.family-row[data-title="Water the plants"] .hh-avatar img').count()) === 1; }, 20000), 'E10 the photo reaches the member\'s household rows');
+  assert(await M.p.locator('li.family-row[data-title="Make your bed"] .hh-avatar').count() === 0, 'E11 …and not their own-style rows');
   await go(O.p, '#stats');
-  assert(await waitFor(async () => (await O.p.locator('.st-face[data-who="all"] .st-all img').count()) === 1), 'E10b the Everyone face on Stats shows the household photo');
+  assert(await waitFor(async () => (await O.p.locator('.st-face[data-who="all"] .hh-avatar img').count()) === 1), 'E10b the Everyone face on Stats shows the household photo');
+  // 3.11.1: the same picture editor as Name & picture (emoji, color, Scale / rotate).
+  await go(O.p, '#settings/household');
+  await O.p.click('.hh-head .hh-photo-btn');
+  await O.p.waitForSelector('.sheet-root.open .avatar-emojis');
+  assert(await O.p.locator('.sheet-root.open .avatar-adjust').isVisible(), 'E12 the editor offers Scale / rotate for the current photo');
+  await O.p.click('.sheet-root.open .avatar-emojis button[aria-label="🦊"]');
+  await O.p.click('.sheet-root.open .swatches .swatch >> nth=2');
+  await O.p.click('#hh-pic-save'); await O.p.waitForTimeout(500);
+  const fox = await H(O.p, `return H.householdAvatar();`);
+  assert(fox && fox.type === 'emoji' && fox.emoji === '🦊' && /^#/.test(fox.color), 'E13 an emoji on a color can be the household picture: ' + JSON.stringify(fox));
+  assert(await O.p.locator('.hh-head .hh-avatar .avatar-emoji').count() === 1, 'E14 Settings › Household shows it');
+  await O.p.click('.hh-head .hh-photo-btn');
+  await O.p.click('#hh-pic-remove'); await O.p.waitForTimeout(500);
+  assert(await H(O.p, `return H.householdAvatar();`) === null && await O.p.locator('.hh-head .hh-house').count() === 1, 'E15 the owner can remove the picture (the house shows again)');
   await go(O.p, '#today');
-  const cleared = await H(O.p, `await H.setHouseholdPhoto(null); await new Promise((r) => setTimeout(r, 400)); return H.householdPhoto();`);
-  assert(cleared === null, 'E12 the owner can remove the photo: ' + JSON.stringify(cleared));
 
   // ===== F. Owners still check off an Only task from someone else's row =====
   const hr = await O.p.evaluate(async ([k, id]) => { const HT = await import('./js/householdTab.js'); const r = HT.dayRows(k).rows.find((x) => x.id === id); if (!r) return null; const can = r.can; await HT.setRowDone(r, true); return { can }; }, [TODAY, piano]);

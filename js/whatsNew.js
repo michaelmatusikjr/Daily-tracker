@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.11.1', date: '2026-12-14',
+    items: [
+      { kind: 'change', title: 'Household picture editor', text: 'The household picture now has the same choices as your own avatar: a photo you can scale, rotate and move, a Genmoji or image, or an emoji on a color. Owners open it from Settings › Household › Picture.' },
+    ],
+    fixes: [] },
   { version: '3.11.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Swipe actions on a computer', text: 'With a mouse, point at a task or habit on Today and its swipe buttons appear at the end of the row, like Complete, Missed, Edit and Details. Workout history rows get a Delete button the same way.' },
@@ -66,11 +71,6 @@ export const RELEASES = [
   { version: '3.5.1', date: '2026-12-14',
     items: [],
     fixes: ['Deleting just one day of a repeating household task left that day’s check-off in Stats › Pitched in and in the household history. It now goes with the day. A household task deleted for good no longer shows in Pitched in either; the history page still lists it as a deleted item.'] },
-  { version: '3.5.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'Morning and afternoon task lists', text: 'Each morning you get a notice with your anytime tasks for the day, including household tasks that are yours that day. In the afternoon, another notice lists the ones still not done. They come at 6 AM and 4 PM unless you change them in Settings › Reminders, under Anytime task lists, where each one can also be turned off.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

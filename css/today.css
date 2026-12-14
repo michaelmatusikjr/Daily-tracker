@@ -14,18 +14,12 @@
 .task.done .task-pic, .task.done .hh-mark { filter: grayscale(1); opacity: .55; }
 .tasks .task .task-main { padding-left: 2px; }
 
-.hh-photo, .hh-house { width: 36px; height: 36px; border-radius: 11px; }
-.hh-photo { object-fit: cover; display: block; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bar-family-bg) 45%, transparent); }
-.hh-house { display: grid; place-items: center; background: color-mix(in srgb, var(--bar-family-bg) 15%, transparent); color: color-mix(in srgb, var(--bar-family-bg) 85%, var(--text)); }
-.hh-photo.big, .hh-house.big { width: 48px; height: 48px; border-radius: 14px; flex: none; }
+.hh-house { display: grid; place-items: center; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--bar-family-bg) 15%, transparent); color: color-mix(in srgb, var(--bar-family-bg) 85%, var(--text)); }
+.hh-avatar { flex: none; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bar-family-bg) 45%, transparent); }
 .hh-head .hh-photo-btn { margin-left: auto; flex: none; }
 .hh-bubble { position: relative; overflow: visible; }
-.hh-badge {
-  position: absolute; right: -4px; bottom: -4px; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--bar-family-bg); color: var(--bar-family-fg); box-shadow: 0 0 0 2px var(--surface); overflow: hidden;
-}
-.hh-badge.has-photo { border-radius: 6px; background: none; }
-.hh-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hh-badge { position: absolute; right: -4px; bottom: -4px; display: flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); }
+.hh-badge > * { box-shadow: none; }
 
 .meta.when { font-weight: 700; color: var(--text-2); gap: 3px; }
 .task.is-now .meta.when { color: var(--accent); }
