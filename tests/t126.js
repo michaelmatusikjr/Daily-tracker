@@ -161,7 +161,7 @@ async function arcRoomy(p, name) {
     assert((await pic('d')).includes('🦷'), 'E1 a picture is picked from the title');
     assert((await pic('g')).includes('🎸'), 'E2 a chosen picture wins');
     assert(await p.locator('li.task[data-id="z"] .task-pic.tile svg').count() === 1, 'E3 no match falls back to the checklist tile');
-    assert(/9:30/.test(await p.locator('li.task[data-id="t"] .task-main .meta.when').innerText()), 'E4 the time sits under the title');
+    assert(/9:30/.test(await p.locator('li.task[data-id="t"] .task-main :is(.meta.when, .late-label)').innerText()), 'E4 the time sits under the title');
     await p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
     await p.waitForSelector('.sheet-root.open .pic-field');
     await p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill('Take out the trash');

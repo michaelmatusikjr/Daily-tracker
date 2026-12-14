@@ -67,9 +67,9 @@ await (async () => {
       habits: [habit('h1', 'Read', { target: '12:00' }), habit('h2', 'Stretch', { order: 2 })],
     });
     const { ctx, p } = await open(browser, data);
-    const tt = p.locator('.habit-row.timed .meta.when').first(); // 3.10.0: the time sits under the title
-    assert(/^by 12\s?PM$/.test((await tt.innerText()).trim()) && await tt.evaluate((e) => e.getBoundingClientRect().height < 26), 'D1 "by" and the time share one line: ' + (await tt.innerText()));
-    assert(/^9/.test((await p.locator('.task.timed .meta.when').innerText()).trim()), 'D3 timed task shows its time under the title');
+    const tt = p.locator('.habit-row.timed :is(.meta.when, .late-label)').first(); // 3.10.0: under the title (Missed once past)
+    assert(/^(by|Missed ·) 12\s?PM$/.test((await tt.innerText()).trim()) && await tt.evaluate((e) => e.getBoundingClientRect().height < 26), 'D1 "by" and the time share one line: ' + (await tt.innerText()));
+    assert(/^9/.test((await p.locator('.task.timed :is(.meta.when, .late-label)').innerText()).trim().replace(/^Missed · /, '')), 'D3 timed task shows its time under the title');
     const hb = await box(p, '.habit-row .habit-check');
     const vw = 390;
     for (const id of ['t1', 't2', 't3', 't4']) {

@@ -123,9 +123,9 @@ await (async () => {
   // B (59): a timed habit shows its time once (3.10.0: under the title), not again in the sub text.
   {
     const { ctx, p } = await open(browser, { expandMc: true, data: seed() });
-    const rail = await p.textContent('.habit-row.timed:has-text("Floss") .meta.when');
+    const rail = await p.textContent('.habit-row.timed:has-text("Floss") :is(.meta.when, .late-label)');
     const sub = await p.locator('.habit-row:has-text("Floss") .sub-text').allTextContents();
-    assert(rail.includes('by') && sub.every((t) => !/by\s*\d/.test(t)), `B1 timed habit time shown once (time "${rail.trim()}", sub "${sub.join('|')}")`);
+    assert(/by|Missed/.test(rail) && sub.every((t) => !/by\s*\d/.test(t)), `B1 timed habit time shown once (time "${rail.trim()}", sub "${sub.join('|')}")`);
     await ctx.close();
   }
 
