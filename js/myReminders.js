@@ -16,6 +16,7 @@ export function myReminderItems(st = getState(), today = todayKey()) {
   for (const t of st.tasks) {
     if (t.archived) continue;
     const rec = isRecurring(t);
+    if (rec && t.endsOn && t.endsOn < today) continue; // a series deleted from some day on
     if (!rec) {
       if (t.done || t.date < today || t.missedDates?.[t.date]) continue;
       if (t.date === today && t.time && timeToMin(t.time) <= nowMin()) continue; // already passed today

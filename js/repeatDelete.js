@@ -1,0 +1,47 @@
+// Deleting a repeating task: only this one, this and every later one, or the whole series (own and household tasks).
+import { choose, toast } from './ui.js';
+import { todayKey, fmtDateShort } from './dates.js';
+import { isRecurring, stopFrom, endFields } from './logic.js';
+import { SCHEMA_VERSION } from './store.js';
+import { ctx } from './ctx.js';
+import { refused } from './freshGate.js';
+import * as HH from './household.js';
+import * as F from './family.js';
+
+export function askRepeat(name, k, note, today = todayKey()) {
+  return choose('Delete repeating task', `“${name}” repeats. Which ones would you like to delete? ${note}`, [
+    { value: 'one', label: 'Just this one', style: 'secondary' },
+    { value: 'after', label: k < today ? 'Every one from today on' : 'This and every one after', style: 'secondary' },
+    { value: 'all', label: 'The whole series', style: 'danger' },
+    { value: null, label: 'Cancel', style: 'ghost' },
+  ]);
+}
+
+/** Delete from a household row or form. Repeating tasks ask first; habits and one-off tasks go as before. */
+export async function deleteFamily(e) {
+  if (e.kind !== 'task' || !isRecurring(e.item)) return F.deleteItem(e);
+  { const g = refused(); if (g) return g.then(() => false); }
+  const live = F.itemById(e.id);
+  if (!live) return false;
+  const name = live.item.title, k = e.date || todayKey();
+  const choice = await askRepeat(name, k, 'Past check-offs stay in the household’s history.');
+  if (!choice) return false;
+  const cur = F.itemById(e.id); // it may have changed while the question was open
+  if (!cur) return false;
+  if (choice === 'all') return F.deleteItem({ ...e, ...cur });
+  if (choice === 'one') return patch(cur, { exceptions: [...new Set([...(cur.item.exceptions || []), k])].sort().slice(-200) }, `Removed “${name}” from ${fmtDateShort(k)}`);
+  const start = stopFrom(k, F.doneDays(e.id).includes(todayKey()));
+  if (start <= cur.item.date) return F.deleteItem({ ...e, ...cur });
+  return patch(cur, endFields(cur.item, start), `Deleted “${name}” from ${fmtDateShort(start)} on`);
+}
+
+async function patch(e, fields, msg) {
+  if (!F.isOwner()) return false;
+  const { space, key, value } = F.placeOf(e);
+  const n = HH.famNorm(key, { ...value, ...fields }, SCHEMA_VERSION);
+  if (!n.ok) { toast('That couldn’t be changed.', { force: true }); return false; }
+  try { await HH.famWrite([{ space, k: key, v: n.v }]); } catch { toast('That couldn’t be changed.', { force: true }); return false; }
+  ctx.rerender();
+  toast(msg, { action: 'Undo', onAction: async () => { await HH.famWrite([{ space, k: key, v: value }]).catch(() => {}); ctx.rerender(); } });
+  return true;
+}

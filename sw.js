@@ -139,6 +139,7 @@ const SHELL = [
   './js/askRules.js',
   './js/combine.js',
   './js/views/familyRows.js',
+  './js/repeatDelete.js',
   './js/householdTab.js',
   './js/householdHistory.js',
   './js/archivedTasks.js',

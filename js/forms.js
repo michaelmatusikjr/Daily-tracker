@@ -477,7 +477,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const footer = [
     !isNew ? h('button.btn.danger-ghost', {
       type: 'button',
-      onclick: async () => { const ok = opts.family ? await Fam.deleteItem(opts.family) : await deleteTask(task.id, ctx.ui.date); if (ok) sheet.close(); },
+      onclick: async () => { const ok = opts.family ? await (await import('./repeatDelete.js')).deleteFamily({ ...opts.family, date: opts.family.date || ctx.ui.date }) : await deleteTask(task.id, ctx.ui.date); if (ok) sheet.close(); },
     }, icon('trash', { size: 18 }), 'Delete') : h('span'),
     (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Add task' : 'Save')),
   ];

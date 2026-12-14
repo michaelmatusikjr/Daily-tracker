@@ -3,10 +3,10 @@ import { WORKOUT_TYPES, MAX_WORKOUT_LINES, update, getState, uid, normSleepEntry
 import { toggleReading, doneDates as bibleDoneDates, expandLegacyTicks, planOn, finishedOn, cursorDay, planLength, pickUpStart, oldRunDates, expandRun } from './bibleLogic.js';
 import { planById } from './biblePlans.js';
 import { ctx } from './ctx.js';
-import { toast, haptic, choose, confirmDialog } from './ui.js';
+import { toast, haptic, confirmDialog } from './ui.js';
 import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
-import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal } from './logic.js';
+import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal, stopFrom, endFields } from './logic.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPLEMENT_IDS } from './workouts.js';
 import { celebratePR } from './prCelebration.js';
@@ -266,13 +266,14 @@ export async function deleteTask(id, k) {
   if (!t) return false;
   { const g = refused(); if (g) return g.then((r) => !!r); }
   if (isRecurring(t)) {
-    const choice = await choose('Delete repeating task', `“${t.title}” repeats. What would you like to delete?`, [
-      { value: 'one', label: 'This day only', style: 'secondary' },
-      { value: 'all', label: 'Whole series', style: 'danger' },
-      { value: null, label: 'Cancel', style: 'ghost' },
-    ]);
-    if (!choice) return false;
+    const { askRepeat } = await import('./repeatDelete.js');
+    const choice = await askRepeat(t.title, k, 'Your past check-offs stay unless you delete the whole series.');
+    if (!choice || !getState().tasks.some((x) => x.id === id)) return false;
     if (choice === 'one') { skipTaskDay(id, k, 'Removed from this day'); return true; }
+    if (choice === 'after') {
+      const start = stopFrom(k, isTaskDone(t, todayKey()));
+      if (start > t.date) return endTask(id, start);
+    }
   }
   const snapshot = JSON.parse(JSON.stringify(t));
   const index = st.tasks.indexOf(t);
@@ -291,6 +292,23 @@ export async function deleteTask(id, k) {
     action: 'Undo',
     // Re-insert only this task (never a whole old state: remote edits may have arrived meanwhile).
     onAction: () => update((s) => { if (!s.tasks.some((x) => x.id === snapshot.id)) s.tasks.splice(Math.min(index, s.tasks.length), 0, snapshot); setException(s, true); }),
+  });
+  return true;
+}
+
+function endTask(id, start) {
+  const FIELDS = ['endsOn', 'exceptions', 'doneDates', 'missedDates', 'doneAt'];
+  const t = getState().tasks.find((x) => x.id === id);
+  const prev = JSON.parse(JSON.stringify(t));
+  update((s) => {
+    const x = s.tasks.find((y) => y.id === id);
+    if (!x) return;
+    Object.assign(x, endFields(x, start), { updatedAt: Date.now() });
+    for (const f of ['missedDates', 'doneAt']) if (x[f] && !Object.keys(x[f]).length) delete x[f];
+  });
+  toast(`Deleted “${t.title}” from ${start === todayKey() ? 'today' : fmtDateShort(start)} on`, {
+    action: 'Undo',
+    onAction: () => update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) for (const f of FIELDS) { if (prev[f] === undefined) delete x[f]; else x[f] = prev[f]; } }),
   });
   return true;
 }

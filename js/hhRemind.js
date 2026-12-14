@@ -55,7 +55,7 @@ export async function remindersFor(m, it, today = todayKey()) {
       recur: recur === 'none' ? { type: 'none' } : { type: recur, start: f.date, ...(recur === 'weekly' ? { days: f.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, f.recur.interval || 1) } : {}) },
       exceptions: near(f.exceptions || [], from, '9999-12-31'),
       skipDates: near([...done, ...(rot ? notTurnDays(m, it, aid, from, until) : [])], from, rot ? until : addDays(today, 60)),
-      ...(rot ? { until } : {}),
+      ...(rot || f.endsOn ? { until: rot && !(f.endsOn && f.endsOn < until) ? until : f.endsOn } : {}),
     };
     if (rule.offsetDays < -1 || rule.offsetDays > 1) continue; // the server only takes -1..1: skip this row, never fail the whole chunk
     if (recur === 'none') rule.date = f.date;

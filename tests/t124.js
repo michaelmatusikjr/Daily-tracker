@@ -1,0 +1,160 @@
+const __ROOT = require('path').resolve(__dirname, '..');
+// Deleting a repeating task asks: just this one, this and every one after, or the whole series (own and household tasks).
+// Needs a real browser for the dialog and the household sync. Real Worker in Miniflare (port 8855); owner O, member M.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const SERVER_DIR = __ROOT + '/server';
+const APP = 'http://localhost:8080/';
+const API = 'http://127.0.0.1:8855';
+const RKEY = 'reg-key-for-sync-tests-1';
+const PW = 'correct horse battery';
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+const errs = [];
+const pad = (n) => String(n).padStart(2, '0');
+const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return keyOf(d); };
+const TODAY = day(0);
+const task = (id, title, o = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1, ...o });
+const daily = { type: 'daily', days: [], interval: 2 };
+const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: false, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
+
+async function openApp(browser, profiles) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light' });
+  await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
+  await ctx.addInitScript(([profs, api, rkey]) => {
+    if (localStorage.getItem('dailyTracker:pushConfig')) return;
+    localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
+    for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
+    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
+  }, [profiles, API, RKEY]);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+  await p.goto(APP); await p.waitForTimeout(500);
+  return { ctx, p };
+}
+const syncSt = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:sync') || 'null'));
+const syncNow = (p) => p.evaluate(async () => (await import('./js/sync.js')).syncNow());
+/** Run code in the page with S (sync), H (household), F (family), T (store), A (actions), R (family rows). */
+const H = (p, src, arg) => p.evaluate(async ([s, a]) => {
+  const S = await import('./js/sync.js'); const HH = await import('./js/household.js'); const F = await import('./js/family.js'); const T = await import('./js/store.js'); const A = await import('./js/actions.js'); const R = await import('./js/views/familyRows.js');
+  try { return await new Function('S', 'H', 'F', 'T', 'A', 'R', 'a', 'return (async () => {' + s + '})()')(S, HH, F, T, A, R, a); } catch (e) { return { err: e.message }; }
+}, [src, arg]);
+const dialogText = (p) => p.evaluate(() => document.querySelector('.sheet.dialog')?.textContent || '');
+const pick = async (p, label) => { await p.locator('.sheet.dialog button', { hasText: label }).first().click(); await p.waitForTimeout(500); };
+const toastText = (p) => p.evaluate(() => document.getElementById('toasts')?.textContent || '');
+const undo = async (p) => { await p.click('.toast-action'); await p.waitForTimeout(400); };
+const own = (p, id) => H(p, `return T.getState().tasks.find((t) => t.id === a) || null;`, id);
+/** Starts a delete without waiting for the dialog's answer. */
+const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions.js').then((A) => { window.__del = A.deleteTask(id, k); }); }, [id, k]).then(() => p.waitForTimeout(400));
+
+(async () => {
+  const { Miniflare } = await import(SERVER_DIR + '/node_modules/miniflare/dist/src/index.js');
+  const mf = new Miniflare({
+    modules: true, modulesRules: [{ type: 'ESModule', include: ['**/*.js'] }],
+    modulesRoot: SERVER_DIR, scriptPath: SERVER_DIR + '/src/index.js', compatibilityDate: '2026-07-01', port: 8855, host: '127.0.0.1',
+    d1Databases: ['DB'],
+    bindings: { VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', VAPID_SUBJECT: 'mailto:test@example.com', ALLOWED_ORIGINS: 'http://localhost:8080', REGISTER_KEY: RKEY, MAX_ACCOUNTS: '20' },
+    outboundService: async () => new Response(null, { status: 201 }),
+  });
+  await mf.ready;
+  const db = await mf.getD1Database('DB');
+  for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
+  const browser = await chromium.launch();
+  try {
+    // ===== Own tasks =====
+    const O = await openApp(browser, [['po', 'Olive', data({ tasks: [
+      task('w1', 'Water plants', { date: day(-5), recur: daily, doneDates: { [day(-1)]: true, [day(2)]: true }, exceptions: [day(-3), day(4)] }),
+      task('w2', 'Stretch', { date: day(-2), recur: daily, doneDates: { [TODAY]: true } }),
+      task('w3', 'Read', { date: day(-2), recur: daily }),
+    ] })]]);
+    const { p } = O;
+    await startDelete(p, 'w1', TODAY);
+    const dt = await dialogText(p);
+    assert(/Just this one/.test(dt) && /This and every one after/.test(dt) && /The whole series/.test(dt) && /past check-offs stay/i.test(dt), 'A1 the dialog offers three choices and says past check-offs stay: ' + dt);
+    await pick(p, 'This and every one after');
+    let w1 = await own(p, 'w1');
+    assert(w1.endsOn === day(-1) && w1.doneDates[day(-1)] === true && !w1.doneDates[day(2)] && w1.exceptions.join() === day(-3), 'A2 this and every one after: ends yesterday, keeps past check-offs, drops later ones');
+    assert(await H(p, `const L = await import('./js/logic.js'); const s = T.getState(); return [L.tasksOn(s, '${TODAY}').some((t) => t.id === 'w1'), L.tasksOn(s, '${day(-1)}').some((t) => t.id === 'w1')];`).then((r) => r.join()) === 'false,true', 'A3 gone from today on, still on past days');
+    assert(/Deleted “Water plants” from today on/.test(await toastText(p)), 'A4 toast says from when');
+    await undo(p);
+    w1 = await own(p, 'w1');
+    assert(!w1.endsOn && w1.doneDates[day(2)] === true && w1.exceptions.length === 2, 'A5 Undo puts the series back as it was');
+
+    await startDelete(p, 'w2', TODAY);
+    await pick(p, 'This and every one after');
+    const w2 = await own(p, 'w2');
+    assert(w2.endsOn === TODAY && w2.doneDates[TODAY] === true, 'A6 already done today: today’s check-off stays, it stops after today');
+
+    await startDelete(p, 'w1', day(-2));
+    assert(/Every one from today on/.test(await dialogText(p)), 'A7 from a past day, the middle choice starts today');
+    await pick(p, 'Every one from today on');
+    assert((await own(p, 'w1')).endsOn === day(-1), 'A8 a past day never ends the series before today');
+
+    await startDelete(p, 'w3', TODAY);
+    await pick(p, 'Just this one');
+    assert((await own(p, 'w3')).exceptions.includes(TODAY) && !(await own(p, 'w3')).endsOn, 'A9 just this one skips only that day');
+    await startDelete(p, 'w3', TODAY);
+    await pick(p, 'The whole series');
+    assert(await own(p, 'w3') === null, 'A10 the whole series deletes the task');
+    const rem = await H(p, `const R2 = await import('./js/myReminders.js'); return R2.myReminderItems({ ...T.getState(), tasks: [{ ...T.getState().tasks.find((t) => t.id === 'w1'), time: '08:00', reminder: 0 }] }).length;`);
+    assert(rem === 0, 'A11 an ended series is no longer listed under My Reminders');
+
+    // ===== Household tasks =====
+    const M = await openApp(browser, [['pm', 'Max', data()]]);
+    for (const [X, u, pid] of [[O, 'rdowner', 'po'], [M, 'rdmember', 'pm']]) {
+      await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
+    }
+    const oid = (await syncSt(O.p)).accountId, mid = (await syncSt(M.p)).accountId;
+    const syncAll = async (...ps) => { for (let i = 0; i < 3; i++) for (const x of ps) await syncNow(x); };
+    await H(O.p, `return H.createHousehold({ name: 'Smiths' });`);
+    await syncAll(O.p);
+    const inv = await H(O.p, `return H.makeInvite({ name: 'Max', role: 'member' });`);
+    await H(M.p, `return H.acceptInvite(a);`, inv.link);
+    await syncAll(O.p); await H(O.p, `return H.refresh();`); await H(O.p, `return H.confirmJoin(a);`, inv.id);
+    await syncAll(M.p, O.p, M.p, O.p);
+    await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Trash out', date: '${day(-4)}', recur: { type: 'daily' } }, who: ['${oid}', '${mid}'], mode: 'rotate' });
+      await F.saveItem({ kind: 'task', data: { title: 'Dishes', date: '${day(-4)}', recur: { type: 'daily' } }, who: ['${oid}', '${mid}'], mode: 'everyone' });`);
+    await syncAll(O.p, M.p, O.p);
+    const entry = (X, title, k) => `const x = F.dayEntries('${k}'); return [...x.mine, ...x.group].find((y) => y.item.title === '${title}') || null;`;
+    const turns = (X) => H(X.p, `const m = F.model(); const it = [...m.items.values()].find((i) => i.fields.title === 'Trash out'); return [-4, -3, -2, -1, 0].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return F.turnOf(m, it, k); }).join();`);
+    const before = await turns(O);
+    const label = await H(O.p, `const e = (() => { ${entry(O, 'Trash out', TODAY)} })(); return R.familyMenu(e).items.find((i) => /Delete/.test(i.label)).label;`);
+    assert(label === 'Delete…', 'B1 a repeating household task’s menu says Delete…');
+    // Just this one, from the menu
+    await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/views/familyRows.js')]).then(([F, R]) => { const x = F.dayEntries(t); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Trash out'); R.familyMenu(e).items.find((i) => /Delete/.test(i.label)).run(); }); }, [day(1)]);
+    await O.p.waitForTimeout(400);
+    assert(/stay in the household’s history/.test(await dialogText(O.p)), 'B2 the household dialog says past check-offs stay in its history');
+    await pick(O.p, 'Just this one');
+    await syncAll(O.p, M.p);
+    assert(await H(M.p, entry(M, 'Trash out', day(1))) === null && await H(M.p, entry(M, 'Trash out', day(2))) !== null, 'B3 just this one: gone that day for everyone, back the day after');
+    assert(await turns(O) === before, 'B4 turns before that day are unchanged');
+    // M ticks today, then O deletes this and every one after from today
+    const tickToday = (X, title) => H(X.p, `const x = F.dayEntries('${TODAY}'); const e = [...x.mine, ...x.group].find((y) => y.item.title === '${title}'); return await F.setCount(e, e.target);`);
+    await tickToday(O, 'Dishes'); await tickToday(M, 'Dishes');
+    await syncAll(M.p, O.p, M.p, O.p);
+    const histBefore = await H(O.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Dishes').length;`);
+    await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/repeatDelete.js')]).then(([F, D]) => { const x = F.dayEntries(t); D.deleteFamily([...x.mine, ...x.group].find((y) => y.item.title === 'Dishes')); }); }, [TODAY]);
+    await O.p.waitForTimeout(400);
+    await pick(O.p, 'This and every one after');
+    await syncAll(O.p, M.p, O.p);
+    const dishes = await H(M.p, `const m = F.model(); return [...m.items.values()].find((i) => i.fields.title === 'Dishes')?.fields.endsOn || null;`);
+    assert(dishes === TODAY, 'B5 everyone did it today, so it stops after today (' + dishes + ')');
+    assert(await H(M.p, entry(M, 'Dishes', TODAY)) !== null && await H(M.p, entry(M, 'Dishes', day(1))) === null, 'B6 still on today with its check-offs, gone tomorrow');
+    assert(await H(O.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Dishes' && !e.deleted).length;`) === histBefore && histBefore === 2, 'B7 the household history keeps both check-offs');
+    // An edit keeps the end
+    await H(O.p, `const e = F.itemById([...F.model().items.values()].find((i) => i.fields.title === 'Dishes').id); const { endsOn, ...rest } = e.item; return F.saveItem({ entry: e, kind: 'task', data: { ...rest, title: 'Dishes!' }, who: e.who, mode: e.mode });`);
+    assert(await H(O.p, `return [...F.model().items.values()].find((i) => i.fields.title === 'Dishes!')?.fields.endsOn;`) === TODAY, 'B8 editing an ended task keeps its end');
+    // Whole series
+    await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/repeatDelete.js')]).then(([F, D]) => { const x = F.dayEntries(t); D.deleteFamily([...x.mine, ...x.group].find((y) => y.item.title === 'Trash out')); }); }, [TODAY]);
+    await O.p.waitForTimeout(400);
+    await pick(O.p, 'The whole series');
+    await syncAll(O.p, M.p);
+    assert(await H(M.p, `return [...F.model().items.values()].some((i) => i.fields.title === 'Trash out');`) === false, 'B9 the whole series is gone for everyone');
+    await M.ctx.close(); await O.ctx.close();
+  } finally {
+    assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
+    await browser.close(); await mf.dispose();
+  }
+})().catch((e) => { console.error(e); process.exitCode = 1; });

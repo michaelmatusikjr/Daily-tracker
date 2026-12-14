@@ -238,6 +238,7 @@ function cleanFields(kind, data, base = null) {
   const ex = kind === 'task' ? [...new Set([...(base?.exceptions || []), ...(Array.isArray(data.skipDays) ? data.skipDays : [])])] : [];
   delete f.skipDays;
   if (ex.length) f.exceptions = ex.sort().slice(-200);
+  if (kind === 'task' && base?.endsOn && !f.endsOn) f.endsOn = base.endsOn; // an ended series stays ended through edits
   f.category = null;
   if (kind === 'habit') { f.reminder = null; delete f.category; delete f.reminderAt; } else { f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; if (data.noRemind === true && f.reminder === null && !(typeof f.reminderAt === 'string' && f.reminderAt)) f.noRemind = true; else delete f.noRemind; f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; f.reminderAt = typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt) ? f.reminderAt : null; }
   if (kind === 'task') delete f.warn;
@@ -367,6 +368,7 @@ export function assignChanged(entry, a) {
   const order = a.mode === 'rotate' && entry.mode === 'rotate' && a.who.some((x, i) => x !== entry.who[i]);
   return !same || order || (a.who.length > 1 && a.mode !== entry.mode) || alsoSig(a.also) !== alsoSig(entry.also);
 }
+export const placeOf = (e) => { const m = model(); return { space: spaceOfEntry(m, e), key: keyOfEntry(m, e), value: valueOf(e) }; };
 export async function deleteItem(e) {
   const m = model();
   if (!m || m.role !== 'owner') return false;
