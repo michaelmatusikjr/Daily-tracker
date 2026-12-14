@@ -8,8 +8,8 @@ const TODAY = key(new Date());
 const task = (id, title, o = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: 1, order: 1, ...o });
 const base = (o = {}, s = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', ...s }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
 
-async function open(browser, data, { tips = '{"settingsMoved":true,"itemMenu":true,"addArc":true,"addHold":true,"monthPull":true}', tipsTest = false } = {}) {
-  const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+async function open(browser, data, { tips = '{"settingsMoved":true,"itemMenu":true,"addArc":true,"addHold":true,"monthPull":true}', tipsTest = false, viewport = null } = {}) {
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], ...(viewport ? { viewport } : {}), serviceWorkers: 'block' });
   await ctx.addInitScript(([d, tips, tt]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
@@ -26,6 +26,22 @@ async function open(browser, data, { tips = '{"settingsMoved":true,"itemMenu":tr
   return { ctx, p };
 }
 const center = async (loc) => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+// The arc's buttons and the + are large, apart and fully on screen.
+async function arcRoomy(p, name) {
+  await p.click('.fab'); await p.waitForTimeout(350);
+  const vw = p.viewportSize().width;
+  const boxes = await p.$$eval('.arc-btn, .fab', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }));
+  const dots = await p.$$eval('.arc-dot', (els) => els.map((e) => e.getBoundingClientRect().width));
+  let clash = false;
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    if (a.l < b.r + 8 && b.l < a.r + 8 && a.t < b.b + 8 && b.t < a.b + 8) clash = true;
+  }
+  assert(!clash, `${name}: no two + menu items (or the +) come within 8 px of each other`);
+  assert(dots.length === 3 && dots.every((w) => w >= 64), `${name}: each + menu circle is at least 64 px wide`);
+  assert(boxes.every((b) => b.l >= 0 && b.r <= vw && b.t >= 0), `${name}: the whole + menu fits on screen`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+}
 
 (async () => {
   const browser = await chromium.launch();
@@ -46,6 +62,7 @@ const center = async (loc) => { const b = await loc.boundingBox(); return { x: b
     assert(Math.abs(w.y - f.y) < 6 && w.x < f.x - 60, 'A5 Workout sits straight left of +');
     await p.keyboard.press('Escape'); await p.waitForTimeout(250);
     assert(await p.locator('.arc-root').count() === 0, 'A6 Escape closes the arc');
+    await arcRoomy(p, 'A12 iPhone 13');
     await p.click('.fab'); await p.waitForTimeout(300);
     await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(450);
     assert(await p.locator('.sheet input[placeholder="What do you need to do?"]').count() === 1 && await p.locator('.arc-root').count() === 0, 'A7 Task opens the full task form');
@@ -59,6 +76,13 @@ const center = async (loc) => { const b = await loc.boundingBox(); return { x: b
     assert(await p.locator('.arc-root').count() === 0 && await p.locator('.sheet').count() === 1 && (await p.textContent('.sheet')).includes('habit'), 'A10 letting go on Habit opens the habit form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     assert(!p.errs.length, 'A11 no page errors: ' + p.errs.join(' | '));
+    await ctx.close();
+  }
+
+  // ===== A2: the + menu on the narrowest iPhone (320 px) =====
+  {
+    const { ctx, p } = await open(browser, base(), { viewport: { width: 320, height: 568 } });
+    await arcRoomy(p, 'A13 320 px wide');
     await ctx.close();
   }
 

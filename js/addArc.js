@@ -3,7 +3,7 @@ import { h, haptic } from './ui.js';
 import { icon } from './icons.js';
 
 const ANGLES = [90, 135, 180]; // degrees from the + button's center, counterclockwise from the right
-const RADIUS = 96;
+const RADIUS = 164;
 const HOLD_MS = 320;
 const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
@@ -23,7 +23,7 @@ export function addArc(fab, { items, isOn }) {
   function open({ hold = false } = {}) {
     if (root) return;
     btns = items.map((it, i) => h('button.arc-btn', { type: 'button', dataset: { add: it.id }, style: { '--i': i }, onclick: () => pick(i) },
-      h('span.arc-dot', { 'aria-hidden': 'true' }, icon(it.icon, { size: 24 })), h('span.arc-label', it.label)));
+      h('span.arc-dot', { 'aria-hidden': 'true' }, icon(it.icon, { size: 30 })), h('span.arc-label', it.label)));
     root = h('div.arc-root', { role: 'group', 'aria-label': 'Add' },
       h('div.arc-dim', { onclick: () => close(), 'aria-hidden': 'true' }), ...btns);
     if (calm()) root.classList.add('calm');
@@ -54,7 +54,7 @@ export function addArc(fab, { items, isOn }) {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close({ focus: true }); }
   }
   const near = (x, y) => {
-    let best = -1, bd = 44;
+    let best = -1, bd = 60;
     btns.forEach((b, i) => {
       const r = b.querySelector('.arc-dot').getBoundingClientRect();
       const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));

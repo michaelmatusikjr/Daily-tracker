@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.9.1', date: '2026-12-14',
+    items: [
+      { kind: 'look', title: 'Roomier + menu', text: 'The Task, Habit and Workout buttons that fan out from + are bigger, with larger words, and sit farther apart so they no longer overlap, even on the smallest iPhone.' },
+    ],
+    fixes: [] },
   { version: '3.9.0', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Simpler household assigning', text: 'When you add a task or habit, pick Just me, Someone else, Take turns (for repeating tasks) or Everyone separately. Every other choice is under More options, and a line at the bottom says in plain words who does it and who gets the reminder.' },
@@ -66,12 +71,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Tap a Stats line to see its tasks', text: 'Tap All tasks completed, Done on the day or Missed to see those tasks, then tap one to view, edit or delete it. In Pitched in, open a person’s list and tap Open task.' },
     ],
     fixes: [] },
-  { version: '3.2.1', date: '2026-12-14',
-    items: [
-      { kind: 'change', title: 'Completed tasks page removed', text: 'The Completed tasks entry and its page are gone from the account menu. Clearing old completed tasks still lives in Settings › Storage.' },
-      { kind: 'look', title: 'A clearer + button', text: 'The big + button at the bottom has a thin outline in your theme color, so it stands out over your lists.' },
-    ],
-    fixes: ['The Nudge sheet and household rows on Today had big gaps beside each person’s picture. They are tight again.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
