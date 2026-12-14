@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 209. Dec 13 list, items 4, 5, 6: Stats time range menu, All time, All tasks completed, tappable task lists – Done 3.3.0 (2026-12-14; tests t31 D/E, t34, t35, t66, t118 J4d/J5/L5, unit pulse) (user, 2026-12-13)
+- Mick picked "one button with a menu" for the range (`periodMenu` in widgets.js; Everyone uses `hhPeriodButton`). All time runs from `firstDay()`, with no comparison. Tasks lines (All tasks completed = every check-off whose day falls in the range, late ones included; Done on the day; Missed) open inline lists; a task opens `openTaskView`. Pitched in shows Open task when the task is on this phone; household details have Delete for owners via `deleteFamily`.
+
 ### 208. Dec 13 list, items 1, 3, 10: Completed page removed, + button outline, nudge sheet spacing – Done 3.2.1 (2026-12-14; tests t25, t26, t35, t44, t102, t109) (user, 2026-12-13)
 - Mick: remove the completed-tasks section under the avatar menu and its clear button (Settings › Storage keeps its own Clear completed tasks); give the + button a slight outline that fits the theme; the nudge menu had too much white space. Cause of the gaps: css/stats.css `.hh-who` / `.hh-name` (Stats rows) also matched the household avatar stacks on Today rows and in the Nudge / Check off for sheets; now scoped to Stats. Item 9 (avatars easier to see): options page sent, waiting on Mick's pick.
 

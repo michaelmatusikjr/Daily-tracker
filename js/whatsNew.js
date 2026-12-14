@@ -6,6 +6,13 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.3.0', date: '2026-12-14',
+    items: [
+      { kind: 'change', title: 'Stats time range in one button', text: 'The time ranges on Stats are now one button at the top. Tap it to pick This week, This month, This year, Last 14 days, Last 30 days or the new All time.' },
+      { kind: 'feature', title: 'All tasks completed', text: 'Stats › Tasks has a new line counting every task you checked off in the range, late ones included.' },
+      { kind: 'feature', title: 'Tap a Stats line to see its tasks', text: 'Tap All tasks completed, Done on the day or Missed to see those tasks, then tap one to view, edit or delete it. In Pitched in, open a person’s list and tap Open task.' },
+    ],
+    fixes: [] },
   { version: '3.2.1', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Completed tasks page removed', text: 'The Completed tasks entry and its page are gone from the account menu. Clearing old completed tasks still lives in Settings › Storage.' },
@@ -46,9 +53,6 @@ export const RELEASES = [
   { version: '2.9.2', date: '2026-12-12',
     items: [{ kind: 'change', title: 'Shared tasks count too', text: 'When a task is shared by two or more people and someone else does it, Stats counts it as pitching in for each of them. The person who did it is counted once.' }],
     fixes: [] },
-  { version: '2.9.1', date: '2026-12-12',
-    items: [],
-    fixes: ['When someone helped with a task that belongs to one person, like feeding the dogs for someone else, Stats didn’t count it as pitching in. Now it does, for past check-offs too.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
