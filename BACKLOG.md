@@ -64,6 +64,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 217. UI/UX review release 3: household presets, Stats due so far, dated delete choices, low Undo toast, backup button, notices-off warning, tidier menu, American spellings – Done 3.9.0 (2026-12-14; tests t128, t114 P, t125 D3b, t34, t124) (user, 2026-12-14)
+
 ### 216. UI/UX review release 2: workout link switch, 1-rep max from singles, equipment guess, end-early question, habit history, category chips – Done 3.8.0 (2026-12-14; tests t127, t10, t12, t21, t87) (user, 2026-12-14)
 
 ### 215. UI/UX review release 1: + fan, welcome screen, Missed and Done groups, calmer rows, reminders notice – Done 3.7.0 (2026-12-14; tests t126, t16, t35, t53, t59) (user, 2026-12-14)

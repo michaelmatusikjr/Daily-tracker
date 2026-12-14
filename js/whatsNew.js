@@ -6,6 +6,15 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.9.0', date: '2026-12-14',
+    items: [
+      { kind: 'change', title: 'Simpler household assigning', text: 'When you add a task or habit, pick Just me, Someone else, Take turns (for repeating tasks) or Everyone separately. Every other choice is under More options, and a line at the bottom says in plain words who does it and who gets the reminder.' },
+      { kind: 'change', title: 'Clearer Stats', text: 'The Habits tile now says how many habits were due so far (like “3 of 5 due so far”), so a lone early check-off no longer reads as 100%. The Tasks card adds “Still to do today”.' },
+      { kind: 'change', title: 'Deleting a repeating task', text: 'The choices now name the day, like “Just Mon, Dec 14”. The Undo message shows near the bottom of the screen instead of covering the top.' },
+      { kind: 'feature', title: 'Back up your data', text: 'If you aren’t signed in, the Account sheet explains that your data lives only on this phone and offers a Back up or sign in button.' },
+      { kind: 'look', title: 'Tidier menus and words', text: 'In a task’s details, More no longer repeats Edit and Mark done. Settings › Reminders warns when notices are off on this phone, settings descriptions match what’s inside, and the app uses American spellings throughout.' },
+    ],
+    fixes: ['Screen readers read “Compared with null” on the All time Stats tiles. They now say “Summary”.'] },
   { version: '3.8.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Workouts check off a habit', text: 'Open a habit and turn on “Linked to workouts”, and logging any workout checks it off for that day. The example Workout habit is linked for you.' },
@@ -63,11 +72,6 @@ export const RELEASES = [
       { kind: 'look', title: 'A clearer + button', text: 'The big + button at the bottom has a thin outline in your theme color, so it stands out over your lists.' },
     ],
     fixes: ['The Nudge sheet and household rows on Today had big gaps beside each person’s picture. They are tight again.'] },
-  { version: '3.2.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'Deleting a repeating task', text: 'When you delete a repeating task, you choose: just this one, this and every one after, or the whole series. Your past check-offs stay unless you delete the whole series. Household tasks work the same way, and their past check-offs always stay in the household’s history.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
