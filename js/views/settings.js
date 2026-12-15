@@ -86,7 +86,7 @@ function toggle(checked, label, onChange) {
 // ---------- Settings home and its category pages (#51) ----------
 // The home lists categories; each opens #settings/<id>. "#settings/all" is every category on one page (old tests; not linked).
 const CATS = [
-  { id: 'general', title: 'General', sub: 'Theme, week start, install', ic: 'sun' },
+  { id: 'general', title: 'General', sub: 'Theme, time format, install', ic: 'sun' },
   { id: 'today', title: 'Today & tasks', sub: 'Defaults, swipes, categories', ic: 'check' },
   { id: 'habits', title: 'Habits', sub: 'Add, order, archive', ic: 'habits' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },

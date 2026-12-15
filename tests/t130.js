@@ -1,7 +1,7 @@
 // Stats Last week and the custom range calendar: menus, taps, mouse and touch drags and scrolling while dragging need a real browser.
 const { chromium, assert, habit, base, open, finish } = require('./h118.js');
 
-// Today in these suites is Wed Nov 18 2026; weeks start on Monday, so last week is Nov 9 to Nov 15.
+// Today in these suites is Wed Nov 18 2026; weeks start on Sunday, so last week is Nov 8 to Nov 14.
 const logs = { h1: { '2026-11-10': 1, '2026-11-11': 1, '2026-11-03': 1 } };
 const data = () => base({ habits: [habit('h1', 'Water', { createdAt: '2026-06-01' })], logs });
 const txt = (p, sel) => p.evaluate((s) => document.querySelector(s)?.textContent ?? null, sel);
@@ -46,7 +46,7 @@ const touch = {
     assert(items[1] === 'Last week' && items.at(-1) === 'Custom…', 'A1 the menu offers Last week after This week, and Custom at the end: ' + items.join(', '));
     await p.click('#st-per-lweek'); await p.waitForTimeout(450);
     assert(/Last week/.test(await txt(p, '#st-per-btn')) && /Last week/.test(await txt(p, '#pulse-habits')), 'A2 Last week is on the button and the cards');
-    assert(/2 of 7 due so far/.test(await txt(p, '#kpi-habits')), 'A3 Last week counts Mon Nov 9 to Sun Nov 15: ' + await txt(p, '#kpi-habits'));
+    assert(/2 of 7 due so far/.test(await txt(p, '#kpi-habits')), 'A3 Last week counts Sun Nov 8 to Sat Nov 14: ' + await txt(p, '#kpi-habits'));
     assert((await p.getAttribute('#pulse-kpis', 'aria-label')) === 'Compared with the week before', 'A4 it is compared with the week before');
     await ctx.close();
   }

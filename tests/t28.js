@@ -138,7 +138,7 @@ await (async () => {
     assert(!byId['hw:h5'] && !byId['h:h5'], 'R4 Anytime habit with a legacy reminder: no rules');
     assert(byId['hw:h1'].skipDates.includes(TODAY), 'R5 done today → warning skipped for today (skipDates)');
     assert(byId['hw:h1'].kind === 'habit' && byId['hw:h1'].offsetDays === 0 && byId['hw:h1'].recur.type === 'daily' && /^\.\/#open\/habit\//.test(byId['hw:h1'].url) && byId['hw:h1'].tag.includes('hw:h1'), 'R6 rule shape reuses the habit rule');
-    assert(byId['hw:h6']?.skipDates.includes('2026-11-19') && byId['hw:h6'].skipDates.includes('2026-11-22'), 'R7 weekly habit with target met: rest of the week skipped');
+    assert(byId['hw:h6']?.skipDates.includes('2026-11-19') && byId['hw:h6'].skipDates.includes('2026-11-21') && !byId['hw:h6'].skipDates.includes('2026-11-22'), 'R7 weekly habit with target met: rest of the Sunday–Saturday week skipped');
     // A missed habit is skipped too
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.update((s) => { s.habits.find((x) => x.id === 'h2').missed = { '2026-11-18': true }; }); });
     const r2 = await rules(p);

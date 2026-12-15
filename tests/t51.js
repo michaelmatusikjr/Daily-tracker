@@ -142,7 +142,7 @@ await (async () => {
   assert((await p.locator('.app-head.cal-open').count()) === 1, 'B1 pulling the strip down opens the month calendar');
   assert(await p.locator('.week-strip').isHidden(), 'B2 the strip is replaced by the month');
   const cells = await p.locator('.cal-day').count();
-  assert(cells === 42, 'B3 the Nov 2026 grid (weeks from Oct 26 to Dec 6): ' + cells);
+  assert(cells === 35, 'B3 the Nov 2026 grid (weeks from Nov 1 to Dec 5): ' + cells);
   assert((await p.locator('.cal-nav-title').innerText()) === 'Nov 2026' || /Nov/.test(await p.locator('.cal-nav-title').innerText()), 'B4 month title');
   const y1 = await p.locator('.section').first().evaluate((e) => e.getBoundingClientRect().top);
   assert(y1 > y0 + 150, `B5 the rest of Today moves down (${y0} → ${y1})`);
@@ -174,17 +174,18 @@ await (async () => {
   // ---- tap a date: closes; strip shows that day's week with it selected ----
   await p.locator('.cal-day[data-date="2026-11-25"]').click(); await p.waitForTimeout(300);
   assert((await p.locator('.app-head.cal-open').count()) === 0, 'C1 tapping a date collapses the calendar');
-  assert((await selected(p)) === '25' && /Nov 25/.test(await p.locator('.title-long').innerText()), 'C2 the tapped day is selected: week of Nov 23–29, title Nov 25');
+  assert((await selected(p)) === '25' && /Nov 25/.test(await p.locator('.title-long').innerText()), 'C2 the tapped day is selected: week of Nov 22–28, title Nov 25');
   const nums = await p.locator('.ws-num').allInnerTexts();
-  assert(nums.join(',') === '23,24,25,26,27,28,29', 'C3 strip shows the tapped day\'s week: ' + nums);
+  assert(nums.join(',') === '22,23,24,25,26,27,28', 'C3 strip shows the tapped day\'s week: ' + nums);
   // ---- scroll closes it, strip unchanged ----
   await swipe(p, '.week-strip', 0, { dy: 70 });
   assert((await p.locator('.app-head.cal-open').count()) === 1, 'D1 reopened');
   await p.waitForTimeout(500);
-  await p.evaluate(() => window.scrollTo(0, 300)); await p.waitForTimeout(400);
+  // A five-week month leaves the short day too short to scroll, so give the page room.
+  await p.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 300); }); await p.waitForTimeout(400);
   assert((await p.locator('.app-head.cal-open').count()) === 0, 'D2 scrolling collapses it');
-  assert((await selected(p)) === '25' && (await p.locator('.ws-num').allInnerTexts()).join(',') === '23,24,25,26,27,28,29', 'D3 after scrolling the strip shows what it showed before');
-  await p.evaluate(() => window.scrollTo(0, 0));
+  assert((await selected(p)) === '25' && (await p.locator('.ws-num').allInnerTexts()).join(',') === '22,23,24,25,26,27,28', 'D3 after scrolling the strip shows what it showed before');
+  await p.evaluate(() => { document.body.style.minHeight = ''; window.scrollTo(0, 0); });
   // grab handle (keyboard / mouse users)
   await p.evaluate(() => document.querySelector('.cal-grab').click()); await p.waitForTimeout(200);
   assert((await p.locator('.app-head.cal-open').count()) === 1 && (await p.locator('.cal-grab').getAttribute('aria-expanded')) === 'true', 'E1 the handle opens it');

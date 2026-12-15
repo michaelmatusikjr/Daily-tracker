@@ -24,7 +24,6 @@ await (async () => {
   const steps = [
     ['accent swatch', '.swatches[aria-label="Accent color"] .swatch[aria-label="Teal"]', () => p.evaluate(() => document.documentElement.dataset.accent || getComputedStyle(document.documentElement).getPropertyValue('--accent'))],
     ['theme', '[role="radiogroup"][aria-label="Theme"] [role="radio"]:not([aria-checked="true"]), .segmented[aria-label="Theme"] button:not([aria-pressed="true"]):not([aria-checked="true"])', null],
-    ['week start', '[aria-label="Week starts on"] button:not([aria-pressed="true"]):not([aria-checked="true"]), [aria-label="Week starts on"] [role="radio"]:not([aria-checked="true"])', null],
     ['time format', '[aria-label="Time format"] button:not([aria-pressed="true"]):not([aria-checked="true"]), [aria-label="Time format"] [role="radio"]:not([aria-checked="true"])', null],
   ];
   for (const [name, sel] of steps) {
