@@ -207,7 +207,7 @@ export function ruleFor(kind, x, today = todayKey(), opt = {}) {
   if (type === 'daily') recur = { type: 'daily', start };
   else if (type === 'days' && (x.schedule.days || []).length) recur = { type: 'weekly', start, days: [...x.schedule.days] };
   else if (type === 'perWeek' && Array.isArray(opt.done)) {
-    const ws = Number.isInteger(opt.weekStart) ? opt.weekStart : 1, times = Math.max(1, x.schedule.times || 1);
+    const ws = Number.isInteger(opt.weekStart) ? opt.weekStart : 0, times = Math.max(1, x.schedule.times || 1);
     const skip = [];
     for (let w = startOfWeek(from, ws); w <= addDays(today, 21); w = addDays(w, 7)) {
       const end = addDays(w, 6);
@@ -395,7 +395,7 @@ function pastRule(it, days, today, state) {
   const done = Object.fromEntries(days.map((d) => [d, true]));
   if (it.kind === 'task') return ruleFor('task', { ...it.fields, done: days.length > 0, doneDates: done }, today);
   const perWeek = it.fields.schedule?.type === 'perWeek';
-  return ruleFor('habit', perWeek ? it.fields : { ...it.fields, missed: { ...(it.fields.missed || {}), ...done } }, today, { done: days, weekStart: state?.weekStart ?? getState().settings?.weekStart ?? 1 });
+  return ruleFor('habit', perWeek ? it.fields : { ...it.fields, missed: { ...(it.fields.missed || {}), ...done } }, today, { done: days, weekStart: state?.weekStart ?? getState().settings?.weekStart ?? 0 });
 }
 const sigOf = (list, tz) => JSON.stringify([tz, list.map((x) => [x.id, x.keyring, x.epoch, x.tag, x.scope, x.kinds, x.rule || null, x.plain || null])]);
 const hashStr = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0; return String(h); };

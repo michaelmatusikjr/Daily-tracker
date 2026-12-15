@@ -174,7 +174,7 @@ const MAX_MONTHS = 60;
 const longDate = (k) => fromKey(k).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
 /** The custom range calendar: tap two days in either order, or press and drag. `onDone(from, to)` runs only on Done. */
-export function openRangePicker({ from = null, to = null, earliest, weekStart = 1, onDone }) {
+export function openRangePicker({ from = null, to = null, earliest, weekStart = 0, onDone }) {
   const today = todayKey();
   const first = monthStart(earliest && earliest < today ? earliest : addMonths(today, -12));
   const start = first < addMonths(monthStart(today), -(MAX_MONTHS - 1)) ? addMonths(monthStart(today), -(MAX_MONTHS - 1)) : first;

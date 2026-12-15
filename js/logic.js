@@ -306,7 +306,7 @@ export function isScheduled(h, k) {
   return true;
 }
 
-export const habitWeekStart = (state, k) => startOfWeek(k, state.settings?.weekStart ?? 1);
+export const habitWeekStart = (state, k) => startOfWeek(k, state.settings?.weekStart ?? 0);
 
 export function weekCount(state, h, k) {
   const ws = habitWeekStart(state, k);

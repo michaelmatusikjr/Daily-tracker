@@ -199,7 +199,6 @@ function secGeneral() {
       row('Accent color', null, accents, '.col'),
       set.accent === 'custom' ? h('p.set-desc.pad', 'Your color is lightened or darkened automatically in light and dark mode so text on it stays readable.') : null),
     group('Preferences',
-      row('Week starts on', null, segmented([{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], set.weekStart, (v) => setSetting('weekStart', v), { label: 'Week starts on', small: true })),
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
     group('App', installCtl),
     group('What’s new',

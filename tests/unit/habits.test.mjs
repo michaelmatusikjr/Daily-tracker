@@ -87,3 +87,9 @@ test('failed lifts: records, summary, prefill and context', () => {
   assert.ok(c.previous.weight === 230 && c.previous.failed && c.best === 205, 'B7 Previous = last attempt, Best = best success');
   assert.ok(rec.latest.get('1rm') === 'f' && kinds('a') === '', 'B8 only the newest holder of a record is current');
 });
+
+test('weeks always start on Sunday: a saved or synced Monday is replaced', () => {
+  for (const ws of [1, 0, undefined, 'x']) assert.equal(normalize({ version: 11, settings: { weekStart: ws }, habits: [], tasks: [] }).settings.weekStart, 0);
+  assert.equal(defaultState().settings.weekStart, 0);
+  assert.equal(habitWeekStart({ settings: {} }, '2026-12-16'), '2026-12-13');
+});

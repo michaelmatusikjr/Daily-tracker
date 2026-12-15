@@ -49,7 +49,9 @@ export function diffDays(a, b) {
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
 }
 
-export function startOfWeek(k, weekStart = 1) {
+export const WEEK_START = 0;
+
+export function startOfWeek(k, weekStart = WEEK_START) {
   const off = (dow(k) - weekStart + 7) % 7;
   return addDays(k, -off);
 }

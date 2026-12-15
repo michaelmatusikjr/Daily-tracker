@@ -71,7 +71,7 @@ export function defaultSettings() {
     theme: 'system',
     accent: 'indigo',
     accentCustom: DEFAULT_CUSTOM_ACCENT,
-    weekStart: 1,
+    weekStart: 0,
     timeFormat: prefers12h() ? '12' : '24',
     notifications: false,
     onboarded: false,
