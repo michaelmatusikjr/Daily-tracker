@@ -54,6 +54,7 @@ export const RELEASES = [
       { kind: 'feature', title: 'Week and calendar buttons', text: 'On a computer, arrows beside the week strip move a week back or ahead, and a calendar button at the top opens the month calendar.' },
     ],
     fixes: [] },
+];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
 const SEEN_KEY = 'dailyTracker:whatsNewSeen';
