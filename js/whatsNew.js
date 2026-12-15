@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.14.0', date: '2026-12-15',
+    items: [
+      { kind: 'change', title: 'Weeks start on Sunday', text: 'Every week in Daily Tracker now runs Sunday to Saturday for everyone, so weekly goals, the calendar, This week, Last week and household stats all line up. The week start choice in Settings is gone.' },
+    ],
+    fixes: [] },
   { version: '3.13.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Nudge again?', text: 'If you or another owner nudged someone about the same item less than 2 minutes ago, Daily Tracker now says who nudged them and asks first. Tap Nudge anyway to send it, or Dismiss to leave it.' },
@@ -60,16 +65,6 @@ export const RELEASES = [
       { kind: 'look', title: 'Tidier menus and words', text: 'In a task’s details, More no longer repeats Edit and Mark done. Settings › Reminders warns when notices are off on this phone, settings descriptions match what’s inside, and the app uses American spellings throughout.' },
     ],
     fixes: ['Screen readers read “Compared with null” on the All time Stats tiles. They now say “Summary”.'] },
-  { version: '3.8.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'Workouts check off a habit', text: 'Open a habit and turn on “Linked to workouts”, and logging any workout checks it off for that day. The example Workout habit is linked for you.' },
-      { kind: 'change', title: '1-rep max', text: 'The 1-rep max now comes only from sets of exactly one rep, so a heavy set of 3 no longer counts as one. Your first single shows as “First 1-rep max”.' },
-      { kind: 'change', title: 'Easier new exercises', text: 'A new exercise starts on the equipment its name suggests (Goblet squat: Kettlebell), which you can change. Strength or Cardio comes first, Cardio needs no equipment, and the “pick the equipment” message now sits right under the choices.' },
-      { kind: 'change', title: 'Ending a workout early', text: 'Complete workout stays small until your last set. Ending sooner asks “End with N sets left?” first.' },
-      { kind: 'look', title: 'Habit history', text: 'Days before a habit started are blank in its month and history grid, the grid fits the screen (6 months on a phone), and it says “1 completion”.' },
-      { kind: 'look', title: 'Workout categories', text: 'The category filter on Workouts is a row of chips, shown once you have exercises in 2 or more categories.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 225. Weeks start on Sunday for everyone – Done 3.14.0 (2026-12-15; tests unit habits, t28 R7, t51 B3–D3, t66 A6, t130) (user, 2026-12-15)
+- The week-start setting is gone. `normalize()` pins `settings.weekStart` to 0, so a Monday saved or synced by an older version is replaced; the field stays so sync records line up. `js/firstRun.js` (it only set Sunday for new profiles) was removed.
+
 ### 224. Ask before a second nudge within 2 minutes – Done 3.13.0, server 3.4.0 (2026-12-14; tests t103 G6–G9, server household-watch RECENT) (user, 2026-12-14)
 - The app sends a hash of household + item as `tag`; any owner's repeat nudge to the same person within 2 minutes gets 409 RECENT `{ by }`, and the picker asks "[owner] just nudged [member] to “[task]” less than 2 minutes ago" with Nudge anyway (`force`) and Dismiss.
 
@@ -71,7 +74,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 - `e.done` household entries (yours and other people's) leave Schedule/Anytime for the Done group (`doneFamily` in `doneSection`, sorted by check-off time via `doersOf`). Everyone items move once your own part is done.
 
 ### 222. Last week and a custom date range in Stats – Done 3.12.0 (2026-12-14; tests t130, t66, t31, t118 J5, unit pulse, unit hhStats) (user, 2026-12-14)
-- Last week (`lastWeek` in `js/pulseLogic.js`) follows the weekStart setting, compared with the week before. Custom… opens `openRangePicker` (`js/views/widgets.js`): a scrolling month calendar, two taps in either order (`tapPick`) or a drag (`dragPick`) with auto-scroll near the edges; touch: sideways drag or a 220 ms press then drag selects, a quick up/down swipe scrolls. Done applies; Clear empties; Esc keeps the old range. Label `rangeLabel` shows on the button and card headers. Household stats use the same picker in place of the two date inputs.
+- Last week (`lastWeek` in `js/pulseLogic.js`) runs Sunday to Saturday, compared with the week before. Custom… opens `openRangePicker` (`js/views/widgets.js`): a scrolling month calendar, two taps in either order (`tapPick`) or a drag (`dragPick`) with auto-scroll near the edges; touch: sideways drag or a 220 ms press then drag selects, a quick up/down swipe scrolls. Done applies; Clear empties; Esc keeps the old range. Label `rangeLabel` shows on the button and card headers. Household stats use the same picker in place of the two date inputs.
 
 ### 221. Household picture uses the avatar editor – Done 3.11.1 (2026-12-14; tests t114 E8–E15, t61, t102) (user, 2026-12-14)
 - The picture part of Name & picture moved to `js/avatarPicker.js`; Settings › Household › Picture uses it. Stored as `meta.avatar` (normAvatar); a 3.10.0 `meta.photo` still reads as a photo.
@@ -88,8 +91,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 217. UI/UX review release 3: household presets, Stats due so far, dated delete choices, low Undo toast, backup button, notices-off warning, tidier menu, American spellings – Done 3.9.0 (2026-12-14; tests t128, t114 P, t125 D3b, t34, t124) (user, 2026-12-14)
 
 ### 216. UI/UX review release 2: workout link switch, 1-rep max from singles, equipment guess, end-early question, habit history, category chips – Done 3.8.0 (2026-12-14; tests t127, t10, t12, t21, t87) (user, 2026-12-14)
-
-### 215. UI/UX review release 1: + fan, welcome screen, Missed and Done groups, calmer rows, reminders notice – Done 3.7.0 (2026-12-14; tests t126, t16, t35, t53, t59) (user, 2026-12-14)
-
-### 214. Restore deleted days of a repeating household task – Done 3.6.0 (2026-12-14; tests t124 B8d–B8j, unit repeatDelete) (user, 2026-12-14)
-- The task's details card (Settings › Household › Tasks, or from Today) lists `exceptions` days the schedule still has, plus "Every day from X on" for an `endsOn` series, each with Restore (owners only; Undo). Restoring drops the exception, so the day's kept check-off returns to History and Pitched in. I'm away skips are exceptions too and show here. Whole-series deletes are gone and can't be restored.
