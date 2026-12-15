@@ -1,7 +1,7 @@
 // Times-a-week tasks (js/logic.js taskWeek and friends): shown daily until the week's count is met, Sunday weeks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { occursOn, tasksOn, taskWeek, ownWeek, weekWarn, weekText, weekHiddenDays, catchUpDay, catchUpText, dayProgress, recurrenceLabel, futureTasks, pastWeeks, weekLines } from '../../js/logic.js';
+import { occursOn, tasksOn, taskWeek, ownWeek, weekWarn, weekText, weekHiddenDays, catchUpDay, catchUpText, dayProgress, recurrenceLabel, futureTasks, pastWeeks, weekLines, memberWeek } from '../../js/logic.js';
 import { normTask } from '../../js/store/normalize.js';
 
 // 2026-12-13 is a Sunday: the week runs Dec 13 to Dec 19.
@@ -67,4 +67,30 @@ test('week history: this week and the weeks before', () => {
   assert.deepEqual(pastWeeks(t, '2026-12-15', done), [1, 4]);
   assert.deepEqual(weekLines(t, '2026-12-15', done), ['1 of 4 this week', 'Weeks before: 1 · 4 of 4']);
   assert.deepEqual(weekLines(t, '2026-12-01', done), ['4 of 4 this week']);
+});
+
+test('household: Anyone shares one count, Everyone counts each person on their own', () => {
+  const t = task({ recur: { type: 'perWeek', times: 2, days: [], interval: 2 } });
+  const by = { a: ['2026-12-13'], b: ['2026-12-14'] }; // A did Sunday, B did Monday
+  const anyDay = (d) => by.a.includes(d) || by.b.includes(d);
+  const per = (aid) => (d) => (aid ? by[aid].includes(d) : by.a.includes(d) && by.b.includes(d));
+  // Anyone: Sunday and Monday make 2 of 2, so it's gone for everyone on Tuesday.
+  const any = memberWeek(t, '2026-12-15', ['a', 'b'], 'a', false, () => anyDay);
+  assert.equal(any.count, 2); assert.equal(any.hidden, true);
+  // Everyone, seen by A: only A's own Sunday counts.
+  const mine = memberWeek(t, '2026-12-15', ['a', 'b'], 'a', true, per);
+  assert.equal(mine.count, 1); assert.equal(mine.hidden, false);
+  // Everyone, seen by an owner outside the group: each has 1 of 2, not 0 for "nobody did it on the same day".
+  const out = memberWeek(t, '2026-12-15', ['a', 'b'], 'o', true, per);
+  assert.equal(out.count, 1); assert.equal(out.hidden, false);
+  // Once A has met it but B hasn't, the owner still sees it, at B's count.
+  by.a.push('2026-12-15');
+  const half = memberWeek(t, '2026-12-16', ['a', 'b'], 'o', true, per);
+  assert.equal(half.count, 1); assert.equal(half.hidden, false);
+  assert.equal(memberWeek(t, '2026-12-16', ['a', 'b'], 'a', true, per).hidden, true);
+  // Both met: hidden for the owner too.
+  by.b.push('2026-12-16');
+  assert.equal(memberWeek(t, '2026-12-17', ['a', 'b'], 'o', true, per).hidden, true);
+  // Not a times-a-week task: no week.
+  assert.equal(memberWeek(task({ recur: { type: 'daily', days: [], interval: 2 } }), '2026-12-15', ['a'], 'a', false, () => anyDay), null);
 });

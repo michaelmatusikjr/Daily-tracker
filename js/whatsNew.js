@@ -6,6 +6,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.15.2', date: '2026-12-15',
+    items: [],
+    fixes: ['A times-a-week household task for Everyone now counts each person on their own days. Before, an owner outside the group saw a day count only when everyone did it that same day, and the task’s details did the same.', 'Times-a-week household tasks no longer show “Past due” or “Not done” on a single day, the same as your own times-a-week tasks.'] },
   { version: '3.15.1', date: '2026-12-15',
     items: [],
     fixes: ['A times-a-week task no longer shows the “Must be done on this day” box. It never did anything for those tasks, since they have no set day.'] },
@@ -51,14 +54,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Household tasks in Stats', text: 'Household tasks you checked off now count in Tasks done, for you and on each person’s Stats page, with a “Household tasks done” line that lists them. A task checked off again from someone’s Today counts for them.' },
     ],
     fixes: ['A household task checked off for yourself, or from another person’s Today, didn’t show in that person’s Stats.'] },
-  { version: '3.10.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'A household photo', text: 'Owners can add a photo in Settings › Household. It marks household tasks and habits on Today in place of the colored side bar. It also stands for Everyone when you pick whose stats to see. Until a photo is added, a small house shows instead.' },
-      { kind: 'feature', title: 'A picture for each task', text: 'Your tasks show a picture picked from the title, like a tooth for “Call the dentist”, in place of the gray square. To choose your own, tap Change under Picture in the task form.' },
-      { kind: 'look', title: 'Times under the title', text: 'Scheduled tasks and habits show their time on the line under the title, so the title gets the full width of the row.' },
-      { kind: 'look', title: 'Tighter rows, roomier lists', text: 'The colored side bars are gone, which closes the gap at the left of each row, and there’s more space between your Anytime list and the household one.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

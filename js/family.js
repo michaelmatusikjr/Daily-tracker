@@ -4,7 +4,7 @@ import { sortPeople } from './householdOrder.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey, addDays } from './dates.js';
-import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, taskWeek } from './logic.js';
+import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, memberWeek } from './logic.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
 import { turnOf, coverOf } from './turns.js';
@@ -101,7 +101,7 @@ export function dayEntries(k, as = null) {
     const canDo = !mine && ((rotate && it.who.includes(who)) || helps(it, who));
     if (!mine && m.role !== 'owner' && !canDo && !isHousehold(it)) continue;
     if (rotate && !turn) continue;
-    const week = it.kind === 'task' && taskWeek(it.fields, k, (d) => doneOn(m, it, d, it.who.includes(who) ? who : null));
+    const week = it.kind === 'task' && memberWeek(it.fields, k, it.who, who, it.mode === 'everyone', (a) => (d) => doneOn(m, it, d, a));
     if (week?.hidden || !isDue(m, it, k, settings)) continue;
     const target = targetOf(it);
     const by = doneBy(m, it, k);

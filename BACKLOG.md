@@ -64,8 +64,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 228. Times-a-week household tasks with Anyone and Everyone – Done 3.15.2 (2026-12-15; unit perWeek memberWeek) (user, 2026-12-15)
+- Anyone: one shared count. Everyone: each person's own N. `memberWeek`: an outsider sees whoever is furthest behind. No Past due / Not done chip on these rows.
+
 ### 227. "Must be done on this day" off times-a-week tasks – Done 3.15.1 (2026-12-15; test t131 D4–D5) (user, 2026-12-15)
-- The box only keeps a task out of Future tasks, which never lists times-a-week tasks, so it did nothing there. The form hides it for Times a week and saves it unticked.
+- The box only keeps tasks out of Future tasks, which skips times-a-week anyway.
 
 ### 226. Times-a-week tasks – Done 3.15.0, server 3.5.0 (2026-12-15; tests t131, unit perWeek, server day-notices) (user, 2026-12-15)
 - Repeat › Times a week… (1–6, Sunday to Saturday): shows every day until it's done that many times, then hides until Sunday; once a day. Rows show dots and "2 of 4 this week"; "Needed every day to reach 4" / "Last day…" / "Can't reach…" when the days left only just cover the count, plus an 8 AM catch-up reminder that day. Details show this week and the weeks before. Reminders go to the server as daily with the met days skipped. Schema 29 (no migration) so older apps pause sync instead of dropping `times`. Take turns isn't offered with it.
@@ -95,5 +98,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 - Side bars are hidden (kept for screen readers). Owners set one household photo (items-space `meta.photo`, about 128 px JPEG) that marks household items; a house shows until then. Own tasks show an emoji picked from the title (`js/taskEmoji.js`) or chosen in the form (`task.emoji`). Scheduled rows show the time under the title (`.meta.when`); the time column is gone.
 
 ### 217. UI/UX review release 3: household presets, Stats due so far, dated delete choices, low Undo toast, backup button, notices-off warning, tidier menu, American spellings – Done 3.9.0 (2026-12-14; tests t128, t114 P, t125 D3b, t34, t124) (user, 2026-12-14)
-
-### 216. UI/UX review release 2: workout link switch, 1-rep max from singles, equipment guess, end-early question, habit history, category chips – Done 3.8.0 (2026-12-14; tests t127, t10, t12, t21, t87) (user, 2026-12-14)

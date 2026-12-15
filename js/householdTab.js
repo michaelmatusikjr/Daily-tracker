@@ -44,7 +44,7 @@ export function rowOf(e, k) {
   const people0 = (e.mode === 'rotate' ? [e.turn] : e.who).map((a) => F.personOf(a)).filter(Boolean); // Take turns: the person whose turn it is that day
   const names = e.mode === 'rotate' ? people0 : sortPeople(people0); // else this person's own order (#171.3)
   const all = names.length >= m.people.size;
-  const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: statusOf(e.done, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
+  const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: e.week ? (e.done ? 'done' : 'pending') : statusOf(e.done, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
   r.ref = refOf(r);
   return r;
 }

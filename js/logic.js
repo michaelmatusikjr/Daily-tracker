@@ -123,6 +123,13 @@ export function taskWeek(t, k, done) {
   return { times, count: Math.min(count, times), left, days, met: !left, hidden: !left && !doneK, catchUp: left > 0 && !doneK && left >= days };
 }
 export const ownWeek = (t, k) => taskWeek(t, k, (d) => !!t.doneDates?.[d]);
+// Everyone counts each person's own days: someone outside the group sees whoever is furthest behind.
+export function memberWeek(t, k, group, who, everyone, doneFor) {
+  const ws = (everyone && !group.includes(who) ? group : [group.includes(who) ? who : null]).map((a) => taskWeek(t, k, doneFor(a))).filter(Boolean);
+  if (!ws.length) return null;
+  const low = ws.reduce((a, b) => (b.count < a.count || (b.count === a.count && b.catchUp && !a.catchUp) ? b : a));
+  return { ...low, hidden: ws.every((w) => w.hidden) };
+}
 export function weekWarn(w) {
   if (!w?.catchUp) return null;
   if (w.left > w.days) return { level: 'urgent', text: `Can’t reach ${w.times} this week` };
