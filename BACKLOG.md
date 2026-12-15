@@ -96,8 +96,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 219. Household tasks a person checked off didn't count in their own Stats – Done 3.10.1 (2026-12-14; tests t124 C1–C8, unit hhStats) (user, 2026-12-14)
 - Mick unchecked Mickey's Laundry Day and checked it off again from Mickey's Today; the record (by Mickey, on its own day) was right, but a household task done by the person themselves counted nowhere in their Stats (only cross-person check-offs show, as Pitched in). Tasks done now adds household check-offs by that person (`hhDoneBy` via `doerOf`), with an "N household" note and a "Household tasks done" line on the Tasks card. No data repair.
-
-### 218. Household photo, task pictures and times under the title – Done 3.10.0 (2026-12-14; tests t114 E7–E12, t126 E, t35, t37, t53, t54, unit taskEmoji) (user, 2026-12-14)
-- Side bars are hidden (kept for screen readers). Owners set one household photo (items-space `meta.photo`, about 128 px JPEG) that marks household items; a house shows until then. Own tasks show an emoji picked from the title (`js/taskEmoji.js`) or chosen in the form (`task.emoji`). Scheduled rows show the time under the title (`.meta.when`); the time column is gone.
-
-### 217. UI/UX review release 3: household presets, Stats due so far, dated delete choices, low Undo toast, backup button, notices-off warning, tidier menu, American spellings – Done 3.9.0 (2026-12-14; tests t128, t114 P, t125 D3b, t34, t124) (user, 2026-12-14)
