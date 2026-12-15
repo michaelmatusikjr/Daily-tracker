@@ -24,7 +24,7 @@ export const WATCH_LIMITS = {
   cronBatch: 200,
   concurrency: 6,
   rate: { watches: 120, events: 600 },       // per hour, per account
-  nudge: { perPair: 3, perRecipientDay: 20 },
+  nudge: { perPair: 3, perRecipientDay: 20, recentMs: 120000 },
   assign: { perPair: 30, perRecipientDay: 200 },
   thanks: { perPair: 20, perRecipientDay: 100 },
   dofor: { perPair: 30, perRecipientDay: 200 },
@@ -310,9 +310,21 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
     // Members can't opt out of nudges (#166): only an owner's mute counts.
     if (to.mute_nudges && to.role === 'owner') throw coded(409, 'This person has turned nudges off', 'MUTED');
     // Limits count every accepted attempt (also when the person has no device with notifications).
+    // A repeat nudge about the same item within 2 minutes, by any owner, asks the sender first. Stored in `rate` (no
+    // migration): key nr:<to>:<tag>:<sender>, count = time of the nudge, win = hour window so the cron prunes it.
+    const tag = b.tag === undefined ? null : b.tag;
+    if (tag !== null && (typeof tag !== 'string' || !ID22.test(tag))) throw bad('Invalid tag');
+    if (tag && b.force !== true) {
+      const pre = `nr:${b.to}:${tag}:`;
+      const last = await env.DB.prepare('SELECT key, count FROM rate WHERE key >= ?1 AND key < ?2 AND count > ?3 ORDER BY count DESC LIMIT 1')
+        .bind(pre, pre + '~', now - L.nudge.recentMs).first();
+      if (last) throw coded(409, 'They were nudged about this a moment ago', 'RECENT', { by: last.key.slice(pre.length), at: last.count });
+    }
     if ((await rateBump(env, `nudge:${aid}:${b.to}`, now)) > L.nudge.perPair) throw coded(429, 'You nudged them a few times already – try again later', 'NUDGE_LIMIT');
     if ((await rateBump(env, `d:nudgeto:${b.to}`, now)) > L.nudge.perRecipientDay) throw coded(429, 'They have been nudged enough for today', 'NUDGE_LIMIT');
     const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
+    if (tag) await env.DB.prepare('INSERT INTO rate (key, win, count) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET win = ?2, count = ?3')
+      .bind(`nr:${b.to}:${tag}:${aid}`, Math.floor(now / 3600000), now).run();
     const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(b.to, b.epoch, b.id, enc, `nudge:${b.to}`, 'nudge', aid) })), { fetchImpl });
     if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
     return ok({ delivered: res.ok });

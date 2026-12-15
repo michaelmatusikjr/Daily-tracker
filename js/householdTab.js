@@ -1,6 +1,6 @@
 // Household rows on Today (docs/sync/households-stage4.md, households-today.md): other people's household items, mixed into
 // the one Today list with the person's photo. Owners see every household item. User text goes in as text nodes.
-import { h, openSheet, toast } from './ui.js';
+import { h, openSheet, toast, choose } from './ui.js';
 import { icon } from './icons.js';
 import { getState } from './store.js';
 import { ctx } from './ctx.js';
@@ -95,8 +95,16 @@ export function openNudgePicker(r) {
     if (!picked.length) return;
     send.disabled = true;
     sheet.close();
-    const res = await W.nudgeMany(picked.map((p) => ({ aid: p.aid, name: p.name })), { title: r.title, url: (aid) => nudgeLink(r, aid) });
-    toast(nudgeSummary(res), { force: true });
+    const item = { id: r.id, title: r.title, url: (aid) => nudgeLink(r, aid) };
+    let res = await W.nudgeMany(picked.map((p) => ({ aid: p.aid, name: p.name })), item);
+    const recent = res.filter((x) => x.status === 'recent');
+    if (recent.length) {
+      const again = await choose('Nudge again?', recent.map((x) => `${nudgerName(x.by)} just nudged ${x.name} to “${r.title}” less than 2 minutes ago.`).join('\n'),
+        [{ value: true, label: 'Nudge anyway', style: 'primary' }, { value: false, label: 'Dismiss', style: 'ghost' }]);
+      res = res.filter((x) => x.status !== 'recent');
+      if (again) res = res.concat(await W.nudgeMany(recent.map((x) => ({ aid: x.aid, name: x.name })), item, { force: true }));
+    }
+    if (res.length) toast(nudgeSummary(res), { force: true });
   } }, 'Send nudge');
   const sync = () => { const n = people.filter((p) => checked.get(p.aid)).length; send.disabled = !n; send.textContent = n > 1 ? `Send ${n} nudges` : 'Send nudge'; };
   const sheet = openSheet({
@@ -106,6 +114,10 @@ export function openNudgePicker(r) {
   });
   sync();
   return sheet;
+}
+function nudgerName(aid) {
+  if (aid && aid === F.model()?.me) return 'You';
+  return (aid && F.personOf(aid)?.name) || 'Another owner';
 }
 function nudgeSummary(res) {
   const ok = res.filter((x) => x.status === 'sent').map((x) => x.name);

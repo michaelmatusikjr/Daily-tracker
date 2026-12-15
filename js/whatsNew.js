@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.13.0', date: '2026-12-14',
+    items: [
+      { kind: 'feature', title: 'Nudge again?', text: 'If you or another owner nudged someone about the same item less than 2 minutes ago, Daily Tracker now says who nudged them and asks first. Tap Nudge anyway to send it, or Dismiss to leave it.' },
+    ],
+    fixes: [] },
   { version: '3.12.1', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Household items move to Done', text: 'When a household task or habit is checked off, it now drops into the Done section at the bottom of Today, just like your own. This includes other people’s household items you can see. Uncheck it there to put it back on the list.' },
@@ -63,15 +68,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Ending a workout early', text: 'Complete workout stays small until your last set. Ending sooner asks “End with N sets left?” first.' },
       { kind: 'look', title: 'Habit history', text: 'Days before a habit started are blank in its month and history grid, the grid fits the screen (6 months on a phone), and it says “1 completion”.' },
       { kind: 'look', title: 'Workout categories', text: 'The category filter on Workouts is a row of chips, shown once you have exercises in 2 or more categories.' },
-    ],
-    fixes: [] },
-  { version: '3.7.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'A new + button', text: 'Tap + on Today and pick Task, Habit or Workout from the little fan of buttons, or press and hold + and slide to one. Quick add is gone, so every new task gets the full form, with repeats. Return still adds the task.' },
-      { kind: 'change', title: 'A quicker start', text: 'New phones now see one welcome screen (your name and an optional set of example habits) and go straight to Today. Small hints on Today show the rest, like pulling down on the week to see the month.' },
-      { kind: 'change', title: 'Missed and Done', text: 'Anything you missed now sits in its own Missed group at the top of Today with a red “Missed” label. Finished items gather in a Done group at the very bottom.' },
-      { kind: 'look', title: 'Calmer rows', text: 'The Habit and Task labels on Today rows are gone, tasks get a checkbox icon so titles line up, and times fit on one line. In dark mode the check circles are brighter. The + button no longer covers the last row.' },
-      { kind: 'change', title: 'Turn on reminders', text: 'When reminders are off on this phone, one notice at the top of Today has a button to turn them on, in place of a bell on every row.' },
     ],
     fixes: [] },
 ];

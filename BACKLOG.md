@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 224. Ask before a second nudge within 2 minutes – Done 3.13.0, server 3.4.0 (2026-12-14; tests t103 G6–G9, server household-watch RECENT) (user, 2026-12-14)
+- The app sends a hash of household + item as `tag`; any owner's repeat nudge to the same person within 2 minutes gets 409 RECENT `{ by }`, and the picker asks "[owner] just nudged [member] to “[task]” less than 2 minutes ago" with Nudge anyway (`force`) and Dismiss.
+
 ### 223. Checked-off household items move to Done on Today – Done 3.12.1 (2026-12-14; tests t101 G11–G15) (user, 2026-12-14)
 - `e.done` household entries (yours and other people's) leave Schedule/Anytime for the Done group (`doneFamily` in `doneSection`, sorted by check-off time via `doersOf`). Everyone items move once your own part is done.
 
@@ -90,6 +93,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 214. Restore deleted days of a repeating household task – Done 3.6.0 (2026-12-14; tests t124 B8d–B8j, unit repeatDelete) (user, 2026-12-14)
 - The task's details card (Settings › Household › Tasks, or from Today) lists `exceptions` days the schedule still has, plus "Every day from X on" for an `endsOn` series, each with Restore (owners only; Undo). Restoring drops the exception, so the day's kept check-off returns to History and Pitched in. I'm away skips are exceptions too and show here. Whole-series deletes are gone and can't be restored.
-
-### 213. Deleted household task stayed in Pitched in – Done 3.5.1 (2026-12-14; tests t124 B8b/B8c, unit hhStats) (user, 2026-12-14)
-- Mick deleted Kay's Feed the dogs (AM) from Stats › Pitched in and it stayed. "Just this one" on a household day only added an exception, so `history()` still counted that day's check-off; it now skips exception days (personal tasks already drop `doneDates[k]`). `pitchedRows` also skips deleted items, as `taskTotals` does; the History page still lists them.

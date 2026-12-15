@@ -271,9 +271,18 @@ let MID = null;
   assert(await waitFor(async () => /watch/i.test(await text(M.p, '#hh-watchers'))) && (await M.p.locator('#hh-nudge-switch').count()) === 0, 'G4 (#166) members have no "Let owners nudge me" switch');
   assert(/hhowner watches you and 2 of your items|hhowner watches you and 1 of your item/.test(await text(M.p, '#hh-watchers')) || await waitFor(async () => /hhowner watches/.test(await text(M.p, '#hh-watchers'))), 'H1 a member sees who watches: ' + await text(M.p, '#hh-watchers'));
   assert((await H(M.p, `return await W.setMuteNudges(true).then(() => null).catch((e) => e.code || e.message);`)) !== null, 'G5 (#166) a member can’t mute nudges');
-  nb = await nudge('Fam sweep'); nb = await nudge('Fam sweep');
-  assert(to(mid, nb).length === 1, 'G8 the third nudge still goes');
+  // A second nudge about the same item within 2 minutes asks first: Dismiss sends nothing, Nudge anyway sends.
+  const again = async (label) => { await O.p.getByRole('button', { name: label }).click(); await O.p.waitForTimeout(600); };
   nb = await nudge('Fam sweep');
+  const msg = await O.p.evaluate(() => document.querySelector('.dialog-msg')?.textContent ?? null);
+  assert(msg === 'You just nudged Max to “Fam sweep” less than 2 minutes ago.', 'G6 a repeat within 2 minutes asks first: ' + msg);
+  await again('Dismiss');
+  assert(to(mid, nb).length === 0, 'G7 Dismiss sends nothing');
+  nb = await nudge('Fam sweep'); await again('Nudge anyway');
+  assert(to(mid, nb).length === 1 && /Nudged Max/.test(await toastText(O.p)), 'G7b Nudge anyway sends it');
+  nb = await nudge('Fam sweep'); await again('Nudge anyway');
+  assert(to(mid, nb).length === 1, 'G8 the third nudge still goes');
+  nb = await nudge('Fam sweep'); await again('Nudge anyway');
   await waitFor(async () => /few times already/.test(await toastText(O.p)), 8000); // the refusal comes from the server (fastwait can't see it)
   assert(/few times already/.test(await toastText(O.p)) && to(mid, nb).length === 0, 'G9 the fourth within the hour is refused: ' + await toastText(O.p));
 

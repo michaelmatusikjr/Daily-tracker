@@ -357,6 +357,30 @@ test('past due: a gone device (410) is deleted and the others still get it', asy
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM devices WHERE endpoint = ?1').bind(dead).first()).n, 0, 'gone device deleted');
 });
 
+test('nudge: a repeat about the same item within 2 minutes, by any owner, answers 409 RECENT unless forced', async () => {
+  const f = await family();
+  const nudge = (a, to, extra = {}) => call('POST', '/api/household/nudge', { token: a.token, body: { to, epoch: 0, id: id22(), enc: encOf(), ...extra } });
+  const tag = id22(), other = id22();
+  assert.equal((await nudge(f.O, f.M.id, { tag: 'x' })).status, 400, 'tag format');
+  assert.equal((await nudge(f.O, f.M.id, { tag })).status, 200);
+  const b = pushed.length;
+  const r = await nudge(f.O2, f.M.id, { tag });
+  assert.equal(r.status, 409); assert.equal(r.body.code, 'RECENT');
+  assert.equal(r.body.by, f.O.id, 'names the owner who nudged'); assert.ok(Date.now() - r.body.at < 120000);
+  assert.equal(pushesTo(f.M, b).length, 0, 'nothing sent');
+  assert.equal((await nudge(f.O, f.M.id, { tag })).body.code, 'RECENT', 'the same owner is asked too');
+  assert.equal((await nudge(f.O, f.M.id, { tag: other })).status, 200, 'another item is separate');
+  assert.equal((await nudge(f.O, f.M2.id, { tag })).status, 200, 'another person is separate');
+  assert.equal((await nudge(f.O, f.M.id)).status, 200, 'no tag: no check (older app)');
+  const forced = await nudge(f.O2, f.M.id, { tag, force: true });
+  assert.equal(forced.status, 200, 'Nudge anyway');
+  assert.equal((await nudge(f.O, f.M.id, { tag: other, force: true })).status, 429, 'forcing keeps the per-pair limit');
+  assert.equal((await nudge(f.O, f.M2.id, { tag })).body.by, f.O.id);
+  // Older than 2 minutes: no question.
+  await db.prepare('UPDATE rate SET count = count - 121000 WHERE key LIKE ?1').bind(`nr:${f.M.id}:${tag}:%`).run();
+  assert.equal((await nudge(f.O2, f.M.id, { tag })).status, 200, 'past the window it is sent without a question');
+});
+
 test('nudge: owners only, formats, epoch, delivered count, 3/h per pair, 20/day per recipient, mute (409, uncounted)', async () => {
   const f = await family();
   const nudge = (a, to, extra = {}) => call('POST', '/api/household/nudge', { token: a.token, body: { to, epoch: 0, id: id22(), enc: encOf(), ...extra } });

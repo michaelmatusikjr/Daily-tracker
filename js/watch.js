@@ -551,12 +551,15 @@ F.onFamilyDone((e, forAid, { asThem = false } = {}) => {
 });
 
 // ---------- nudge ----------
-export async function nudge(aid, name, item = null) {
+export async function nudge(aid, name, item = null, { force = false } = {}) {
   if (!available() || !isOwner()) throw new WatchError('NOT_OWNER', 'Only owners can nudge.');
   const me = F.personOf(myAid())?.name || 'Someone';
   const text = { title: `${me} nudged you`.slice(0, 160), body: item && item.title ? String(item.title).slice(0, 240) : 'Open Daily Tracker' };
   if (item && item.url) text.url = item.url;
-  return sendPush(aid, name, text);
+  // The server sees only a hash of the item, enough to ask before a second nudge about it within 2 minutes.
+  const hid = F.model()?.hid;
+  const extra = item && item.id && hid ? { tag: await sha22(`nudge|${hid}|${item.id}`), ...(force ? { force: true } : {}) } : null;
+  return sendPush(aid, name, text, '/api/household/nudge', extra);
 }
 async function sendPush(aid, name, text, route = '/api/household/nudge', extra = null, forcedId = null, ring = null) {
   const e = curEpoch(ring || aid);
@@ -571,6 +574,7 @@ async function sendPush(aid, name, text, route = '/api/household/nudge', extra =
     try { res = await post(route); } catch (err) { if (route === '/api/household/assign' && err?.status === 404 && !err?.code) res = await post('/api/household/nudge'); else throw err; }
     return { delivered: res.delivered || 0, id };
   } catch (err) {
+    if (err?.code === 'RECENT') { const w = new WatchError('RECENT', `${name || 'They'} was just nudged about this.`); w.by = err.data?.by || null; throw w; }
     if (err?.code === 'MUTED') throw new WatchError('MUTED', `${name || 'They'} turned nudges off.`);
     if (err?.code === 'ASSIGN_LIMIT') throw new WatchError('LIMIT', /today/.test(err.message || '') ? `${name || 'They'} already got a lot of assignment notices today.` : `Too many assignment notices to ${name || 'them'} this hour. Try again later.`);
     if (err?.code === 'THANKS_LIMIT') throw new WatchError('LIMIT', 'You’ve sent a lot of notices to them lately. Try again later.');
@@ -618,10 +622,11 @@ export async function sendNotice(aid, name, kind, text) {
   return { delivered: r.delivered, id };
 }
 
-export async function nudgeMany(people, item = null) {
+/** status 'recent' (with `by`, who nudged) when someone nudged that person about this item under 2 minutes ago. */
+export async function nudgeMany(people, item = null, opts = {}) {
   const out = [];
   for (const p of people) {
-    try { const r = await nudge(p.aid, p.name, item && { title: item.title, url: typeof item.url === 'function' ? item.url(p.aid) : item.url }); out.push({ aid: p.aid, name: p.name, status: r.delivered ? 'sent' : 'quiet' }); } catch (e) { out.push({ aid: p.aid, name: p.name, status: 'failed', message: e?.message || 'That didn’t work.' }); }
+    try { const r = await nudge(p.aid, p.name, item && { id: item.id, title: item.title, url: typeof item.url === 'function' ? item.url(p.aid) : item.url }, opts); out.push({ aid: p.aid, name: p.name, status: r.delivered ? 'sent' : 'quiet' }); } catch (e) { out.push({ aid: p.aid, name: p.name, ...(e?.code === 'RECENT' ? { status: 'recent', by: e.by } : { status: 'failed', message: e?.message || 'That didn’t work.' }) }); }
   }
   return out;
 }
