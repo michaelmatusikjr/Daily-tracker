@@ -202,8 +202,8 @@ await (async () => {
     const order = await p.$$eval('#stats-body > section[id]', (t) => t.map((x) => x.id));
     assert(order.join() === 'insights,pulse-kpis,pulse-habits,pulse-tasks,st-workouts,st-sleep', 'A5 insights, numbers, habits, tasks, workouts, sleep: ' + order.join());
     const kpi = (id) => p.evaluate((i) => { const t = document.getElementById(i); return t.querySelector('.stat-value').textContent + '|' + (t.querySelector('.chg')?.className.replace('chg ', '') || '') + '|' + (t.querySelector('.chg')?.textContent || ''); }, id);
-    // This week (Mon 16 to Wed 18) vs Mon 9 to Wed 11: Floss 0 of 2 days (today not done) vs 3 of 3.
-    assert((await kpi('kpi-habits')) === '0%|dn|▼ 43%' && (await kpi('kpi-workouts')) === '1|flat|=', 'A6 this week vs the same days of last week: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
+    // This week (Sun 15 to Wed 18) vs Sun 8 to Wed 11: Floss 0 of 3 days (today not done) vs 4 of 4.
+    assert((await kpi('kpi-habits')) === '0%|dn|▼ 56%' && (await kpi('kpi-workouts')) === '1|flat|=', 'A6 this week vs the same days of last week: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
     await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
     assert((await kpi('kpi-habits')) === '53%||' && (await kpi('kpi-workouts')) === '3|up|▲ 2', 'A7 This month: habits 16 of 30, no habit history in October to compare; 3 workout days vs 1: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
     await ctx.close();
