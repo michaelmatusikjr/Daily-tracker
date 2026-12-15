@@ -339,8 +339,8 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🌱"]');
   await O.p.click('.sheet-root.open .pic-colors .swatch[aria-label="#10b981"]');
   await O.p.click('.sheet-root.open button:text-is("Save")');
-  const wItem = await waitFor(() => H(O.p, `const e = F.itemById(a); return !!e && e.item.emoji === '🌱' && e.item.color === '#10b981';`, water));
-  assert(wItem === true, 'E17 the household task saves its picture and color');
+  const wPic = await waitFor(() => H(O.p, `const e = F.itemById(a); return !!e && e.item.emoji === '🌱' && e.item.color === '#10b981';`, water));
+  assert(wPic === true, 'E17 the household task saves its picture and color');
   const wRow = await waitFor(async () => { await syncAll(O.p, M.p); await go(M.p, '#calendar'); await go(M.p, '#today');
     return M.p.evaluate(() => { const b = document.querySelector('li.family-row[data-title="Water the plants"] .hh-mark .task-pic'); return b && b.textContent.includes('🌱') && { c: b.style.getPropertyValue('--c'), badge: !!b.querySelector('.hh-badge') }; }); }, 20000);
   assert(wRow && wRow.c === '#10b981' && wRow.badge, 'E18 the row shows the picture on its color with the household badge: ' + JSON.stringify(wRow));
