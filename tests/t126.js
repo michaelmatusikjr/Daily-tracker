@@ -176,5 +176,40 @@ async function arcRoomy(p, name) {
     await ctx.close();
   }
 
+  // ===== F (3.17.0): editing a task changes its picture and background color =====
+  {
+    const data = base({ tasks: [task('r', 'Practice', { emoji: '🎸', recur: { type: 'daily', days: [], interval: 2 } }), task('n', 'Zzqx')] });
+    const { ctx, p } = await open(browser, data);
+    const edit = (id) => p.evaluate(async (id) => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === id)); }, id);
+    await edit('r');
+    await p.waitForSelector('.sheet-root.open .pic-field');
+    assert(await p.locator('.sheet-root.open .pic-field').isVisible(), 'F1 editing a repeating task shows its Picture field');
+    await p.click('.sheet-root.open .pic-toggle');
+    await p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🎯"]');
+    await p.click('.sheet-root.open .pic-colors .swatch[aria-label="#ef4444"]');
+    assert(await p.locator('.sheet-root.open .pic-preview').evaluate((b) => b.style.getPropertyValue('--c')) === '#ef4444', 'F2 the preview shows the new color');
+    await p.click('.sheet-root.open button:text-is("Save")'); await p.waitForTimeout(400);
+    const r = await p.evaluate(async () => { const t = (await import('./js/store.js')).getState().tasks.find((x) => x.id === 'r'); return { e: t.emoji, c: t.color }; });
+    assert(r.e === '🎯' && r.c === '#ef4444', 'F3 the new picture and color are saved: ' + JSON.stringify(r));
+    const row = await p.evaluate(() => { const b = document.querySelector('li.task[data-id="r"] .task-pic'); return b && { t: b.textContent, c: b.style.getPropertyValue('--c'), bg: getComputedStyle(b).backgroundColor }; });
+    assert(row && row.t.includes('🎯') && row.c === '#ef4444' && row.bg !== 'rgba(0, 0, 0, 0)', 'F4 the row shows them: ' + JSON.stringify(row));
+    await edit('n');
+    await p.waitForSelector('.sheet-root.open .pic-field');
+    await p.click('.sheet-root.open .pic-toggle');
+    await p.click('.sheet-root.open .pic-colors .swatch[aria-label="#10b981"]');
+    await p.click('.sheet-root.open button:text-is("Save")'); await p.waitForTimeout(400);
+    assert(await p.locator('li.task[data-id="n"] .task-pic.tile.colored').count() === 1, 'F5 a task with no emoji keeps its checklist tile, on the new color');
+    await edit('r');
+    await p.waitForSelector('.sheet-root.open .pic-field');
+    await p.click('.sheet-root.open .pic-toggle');
+    await p.click('.sheet-root.open .pic-more .pic-auto');
+    await p.click('.sheet-root.open .pic-color-default');
+    await p.click('.sheet-root.open button:text-is("Save")'); await p.waitForTimeout(400);
+    const back = await p.evaluate(async () => { const t = (await import('./js/store.js')).getState().tasks.find((x) => x.id === 'r'); return { e: t.emoji ?? null, c: t.color ?? null }; });
+    assert(back.e === null && back.c === null, 'F6 Auto and Default color go back to the picture from the title: ' + JSON.stringify(back));
+    assert(!p.errs.length, 'F7 no page errors: ' + p.errs.join(' | '));
+    await ctx.close();
+  }
+
   await browser.close();
 })();

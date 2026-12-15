@@ -331,6 +331,27 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.click('#hh-pic-remove'); await O.p.waitForTimeout(500);
   assert(await H(O.p, `return H.householdAvatar();`) === null && await O.p.locator('.hh-head .hh-house').count() === 1, 'E15 the owner can remove the picture (the house shows again)');
   await go(O.p, '#today');
+  // 3.17.0: editing a household task changes its picture and background color; household habits keep their new icon.
+  await O.p.evaluate(async (id) => { const F = await import('./js/family.js'); const e = F.itemById(id); (await import('./js/forms.js')).openTaskForm(e.item, {}, { family: e }); }, water);
+  await O.p.waitForSelector('.sheet-root.open .pic-field');
+  assert(await O.p.locator('.sheet-root.open .pic-field').isVisible() && /household picture/.test(await O.p.locator('.sheet-root.open .pic-status').innerText()), 'E16 editing a household task shows its Picture field');
+  await O.p.click('.sheet-root.open .pic-toggle');
+  await O.p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🌱"]');
+  await O.p.click('.sheet-root.open .pic-colors .swatch[aria-label="#10b981"]');
+  await O.p.click('.sheet-root.open button:text-is("Save")');
+  const wItem = await waitFor(() => H(O.p, `const e = F.itemById(a); return !!e && e.item.emoji === '🌱' && e.item.color === '#10b981';`, water));
+  assert(wItem === true, 'E17 the household task saves its picture and color');
+  const wRow = await waitFor(async () => { await syncAll(O.p, M.p); await go(M.p, '#calendar'); await go(M.p, '#today');
+    return M.p.evaluate(() => { const b = document.querySelector('li.family-row[data-title="Water the plants"] .hh-mark .task-pic'); return b && b.textContent.includes('🌱') && { c: b.style.getPropertyValue('--c'), badge: !!b.querySelector('.hh-badge') }; }); }, 20000);
+  assert(wRow && wRow.c === '#10b981' && wRow.badge, 'E18 the row shows the picture on its color with the household badge: ' + JSON.stringify(wRow));
+  await H(O.p, `return F.saveItem({ kind: 'habit', data: { name: 'Stretch', emoji: '🧘', color: '#6366f1', goal: { type: 'check', target: 1, unit: '' }, target: null, schedule: { type: 'daily', days: [], times: 3 } }, who: [a], mode: 'anyone', hh: true });`, mid);
+  const stretch = await waitFor(() => H(O.p, `return [...F.model().items.values()].find((x) => x.fields.name === 'Stretch')?.id;`));
+  await O.p.evaluate(async (id) => { const F = await import('./js/family.js'); const e = F.itemById(id); (await import('./js/forms.js')).openHabitForm(e.item, { family: e }); }, stretch);
+  await O.p.waitForSelector('.sheet-root.open .emoji-grid');
+  await O.p.click('.sheet-root.open .emoji-grid .emoji-btn[aria-label="🏊"]');
+  await O.p.click('.sheet-root.open button:text-is("Save")');
+  const hEmoji = await waitFor(() => H(O.p, `const e = F.itemById(a); return e && e.item.emoji === '🏊' && e.item.emoji;`, stretch));
+  assert(hEmoji === '🏊', 'E19 a household habit keeps the icon picked when editing it (it was reset to ✅): ' + JSON.stringify(hEmoji));
 
   // ===== F. Owners still check off an Only task from someone else's row =====
   const hr = await O.p.evaluate(async ([k, id]) => { const HT = await import('./js/householdTab.js'); const r = HT.dayRows(k).rows.find((x) => x.id === id); if (!r) return null; const can = r.can; await HT.setRowDone(r, true); return { can }; }, [TODAY, piano]);

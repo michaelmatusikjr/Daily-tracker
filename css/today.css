@@ -11,6 +11,9 @@
 .task-icon > .emoji-bubble { width: 44px; height: 44px; }
 .task-pic { --c: var(--accent); }
 .task-pic.tile { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.task-pic.tile.colored { background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
+.pic-color-label { margin: var(--s3) 0 var(--s2); }
+.pic-preview-slot { display: flex; flex: none; }
 .task.done .task-pic, .task.done .hh-mark { filter: grayscale(1); opacity: .55; }
 .tasks .task .task-main { padding-left: 2px; }
 

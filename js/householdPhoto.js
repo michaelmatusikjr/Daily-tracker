@@ -18,6 +18,7 @@ export function hhPic(size, cls = '') {
 export const hhMark = () => h('span.task-icon.hh-mark', { 'aria-hidden': 'true' }, hhPic(36));
 export const hhHabitMark = (habit) => h('span.task-icon.hh-mark', { 'aria-hidden': 'true' },
   h('span.emoji-bubble.hh-bubble', habitIcon(habit), h('span.hh-badge', hhPic(19))));
+export const hhTaskMark = (bubble) => { bubble.classList.add('hh-bubble'); bubble.append(h('span.hh-badge', hhPic(19))); return h('span.task-icon.hh-mark', { 'aria-hidden': 'true' }, bubble); };
 
 function openPictureEditor(name) {
   const cur = HH.householdAvatar();

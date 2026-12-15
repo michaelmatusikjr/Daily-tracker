@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.17.0', date: '2026-12-15',
+    items: [
+      { kind: 'feature', title: 'Picture and color for every task', text: 'When you add or edit a task, tap Change next to Picture to pick its emoji and its background color. Owners can do this for household tasks too: a task with its own picture shows it with the household picture as a small badge, and one without keeps showing the household picture. On a repeating task, the change shows on every day.' },
+    ],
+    fixes: ['Editing a household habit now keeps the icon you pick. Before, it went back to a check mark when you saved.'] },
   { version: '3.16.0', date: '2026-12-15',
     items: [
       { kind: 'look', title: 'One line for whose turn it is', text: 'On a household task that people take turns on, the row now shows one line: the turns symbol, the picture of the person whose turn it is, and “Maddie’s turn.” The separate picture and name above it are gone.' },
@@ -46,12 +51,6 @@ export const RELEASES = [
   { version: '3.11.1', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Household picture editor', text: 'The household picture now has the same choices as your own avatar: a photo you can scale, rotate and move, a Genmoji or image, or an emoji on a color. Owners open it from Settings › Household › Picture.' },
-    ],
-    fixes: [] },
-  { version: '3.11.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'Swipe actions on a computer', text: 'With a mouse, point at a task or habit on Today and its swipe buttons appear at the end of the row, like Complete, Missed, Edit and Details. Workout history rows get a Delete button the same way.' },
-      { kind: 'feature', title: 'Week and calendar buttons', text: 'On a computer, arrows beside the week strip move a week back or ahead, and a calendar button at the top opens the month calendar.' },
     ],
     fixes: [] },
 ];

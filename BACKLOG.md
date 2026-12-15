@@ -64,6 +64,10 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 230. Edit a task's picture and background color – Done 3.17.0 (2026-12-15; tests t126 F, t114 E16–E19) (user, 2026-12-15)
+- Mick couldn't change a task's picture or background color when editing. Tasks had no color, household tasks had no Picture field, and household habit saves dropped the emoji (reset to ✅; `delete data.emoji` from 3.10.0).
+- Task `color` (#rrggbb, normTask) set under Picture > Change (Default = accent). Household task with its own emoji or color shows it with the household badge (`hhTaskMark`), else the household picture. One record per repeating task, so a change shows on every day.
+
 ### 229. One whose-turn line on take-turns rows – Done 3.16.0 (2026-12-15; tests t114 D) (user, 2026-12-15)
 - The turns icon, the turn person's avatar and "Maddie's turn" in one element (`turnText`); household rows drop their separate avatar + name for take-turns items. Other modes unchanged.
 
@@ -91,8 +95,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 221. Household picture uses the avatar editor – Done 3.11.1 (2026-12-14; tests t114 E8–E15, t61, t102) (user, 2026-12-14)
 - The picture part of Name & picture moved to `js/avatarPicker.js`; Settings › Household › Picture uses it. Stored as `meta.avatar` (normAvatar); a 3.10.0 `meta.photo` still reads as a photo.
 
-### 220. Swipe actions on a computer – Done 3.11.0 (2026-12-14; tests t129) (user, 2026-12-14)
-- With a mouse on a window at least 700 px wide, Today rows and workout history rows show their swipe actions as buttons after a short hover (`hoverActions` in `js/rowSwipe.js`); keyboard focus shows them too. Week arrows and a month calendar button show only there. Phones are unchanged.
-
-### 219. Household tasks a person checked off didn't count in their own Stats – Done 3.10.1 (2026-12-14; tests t124 C1–C8, unit hhStats) (user, 2026-12-14)
-- Mick unchecked Mickey's Laundry Day and checked it off again from Mickey's Today; the record (by Mickey, on its own day) was right, but a household task done by the person themselves counted nowhere in their Stats (only cross-person check-offs show, as Pitched in). Tasks done now adds household check-offs by that person (`hhDoneBy` via `doerOf`), with an "N household" note and a "Household tasks done" line on the Tasks card. No data repair.

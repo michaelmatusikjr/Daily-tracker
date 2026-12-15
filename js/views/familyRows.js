@@ -14,8 +14,8 @@ import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { famHandOffFrom, openFamilyHandOff } from '../asks.js';
 import { deleteFamily } from '../repeatDelete.js';
-import { taskPic, whenTag, weekMeta } from './widgets.js';
-import { hhMark, hhHabitMark } from '../householdPhoto.js';
+import { taskPic, taskBubble, whenTag, weekMeta } from './widgets.js';
+import { hhMark, hhHabitMark, hhTaskMark } from '../householdPhoto.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
 /** Owners edit a family item in the same form as any task / habit. */
@@ -56,8 +56,9 @@ export function turnText(e) {
   return h('span.meta.family-turn', { title: 'Taking turns' }, icon('repeat', { size: 13 }), t ? personAvatar(t, 20) : null,
     h('span.family-turn-text', `${t ? (t.me ? 'Your' : t.name + '’s') : 'Someone’s'} turn${doer}`));
 }
-/** The row's leading picture: the household photo for household items, else what an own task or habit shows. */
+/** The row's leading picture: the household mark on household items, else the item's own picture. */
 export function leadPic(kind, item, household) {
+  if (household && kind === 'task' && (item.emoji || item.color)) return hhTaskMark(taskBubble(item));
   if (household) return kind === 'habit' ? hhHabitMark(item) : hhMark();
   return kind === 'habit' ? h('span.task-icon', { 'aria-hidden': 'true' }, h('span.emoji-bubble', habitIcon(item))) : taskPic(item);
 }

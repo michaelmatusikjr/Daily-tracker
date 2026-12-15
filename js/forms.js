@@ -184,7 +184,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const title = h('input.input', { type: 'text', value: d.title, placeholder: 'What do you need to do?', maxlength: 200, autofocus: isNew && !d.title, required: true, autocomplete: 'off' });
   if (isNew) title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } }); // Return adds, as quick add did
   const notes = h('textarea.input', { rows: 2, placeholder: 'Notes (optional)', maxlength: 2000 }, d.notes || '');
-  const pic = opts.family ? null : picField(d.emoji, title); // household items show the household photo instead
+  const pic = picField(d.emoji, title, d.color, { household: !!opts.family });
   const date = h('input.input', { type: 'date', value: d.date, required: true });
   const time = h('input.input', { type: 'time', value: d.time || '' });
   const clearTime = h('button.btn.ghost.small', { type: 'button', onclick: () => { time.value = ''; time.dispatchEvent(new Event('input')); } }, 'Clear');
@@ -295,14 +295,14 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   function syncAssign() {
     const shared = !!assign && !assign.value().personal;
     if (follow) follow.el.hidden = !shared;
-    if (pic) pic.el.hidden = shared;
+    pic.setHousehold(assign ? shared : !!opts.family);
   }
   const err = h('p.form-error', { role: 'alert' });
   const form = h('form.form', {
     onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true,
   },
     field('Title', title),
-    pic?.el || null,
+    pic.el,
     field('Notes', notes),
     h('div.grid-2', field('Date', date), h('div.field', h('label.field-label', { for: 'task-time' }, 'Time ', clearTime), time)),
     timeExtras,
@@ -331,7 +331,8 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       recur: { type: recur.type, days: [...recur.days], interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)), ...(recur.type === 'perWeek' ? { times: recur.times } : {}) },
     };
     data.fixedDay = recur.type !== 'perWeek' && fixedDay.checked;
-    if (pic) data.emoji = pic.value();
+    data.emoji = pic.value();
+    data.color = pic.color();
     return data;
   }
   const initial = isNew ? null : collect(true); // what the form showed when it opened (#172 item 17)
@@ -346,7 +347,6 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
     if (fam || (a && !a.personal)) {
-      delete data.emoji;
       if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
       famBusy = true; if (saveBtn) saveBtn.disabled = true;
       (async () => {
@@ -678,7 +678,6 @@ export function openHabitForm(habit, opts = {}) {
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
     if (fam || (a && !a.personal)) {
-      delete data.emoji;
       if (fam) onlyChanged(data, initial, opened, Fam.itemById(fam.id)?.item);
       famBusy = true; if (saveBtn) saveBtn.disabled = true;
       (async () => {
