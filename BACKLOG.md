@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 229. One whose-turn line on take-turns rows – Done 3.16.0 (2026-12-15; tests t114 D) (user, 2026-12-15)
+- The turns icon, the turn person's avatar and "Maddie's turn" in one element (`turnText`); household rows drop their separate avatar + name for take-turns items. Other modes unchanged.
+
 ### 228. Times-a-week household tasks with Anyone and Everyone – Done 3.15.2 (2026-12-15; unit perWeek memberWeek) (user, 2026-12-15)
 - Anyone: one shared count. Everyone: each person's own N. `memberWeek`: an outsider sees whoever is furthest behind. No Past due / Not done chip on these rows.
 

@@ -2155,6 +2155,9 @@ body.aw-open { overflow: hidden; }
 /* Family items (households stage 3): the Family tag, who-has-done-it avatars, and the "Assign to" field */
 .meta.family-tag { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--bar-family-bg); color: var(--bar-family-fg); }
 .meta.done-avatars, .meta.family-who { display: inline-flex; align-items: center; gap: 2px; }
+.meta.family-turn { gap: 5px; max-width: 100%; }
+.meta.family-turn .avatar { flex: none; }
+.family-turn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-2); }
 .assign-list { display: flex; flex-direction: column; gap: var(--s2); }
 .assign-presets { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
 .assign-more-btn { margin: var(--s2) 0 0; }

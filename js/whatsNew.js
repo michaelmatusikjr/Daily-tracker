@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.16.0', date: '2026-12-15',
+    items: [
+      { kind: 'look', title: 'One line for whose turn it is', text: 'On a household task that people take turns on, the row now shows one line: the turns symbol, the picture of the person whose turn it is, and “Maddie’s turn.” The separate picture and name above it are gone.' },
+    ],
+    fixes: [] },
   { version: '3.15.2', date: '2026-12-15',
     items: [],
     fixes: ['A times-a-week household task for Everyone now counts each person on their own days. Before, an owner outside the group saw a day count only when everyone did it that same day, and the task’s details did the same.', 'Times-a-week household tasks no longer show “Past due” or “Not done” on a single day, the same as your own times-a-week tasks.'] },
@@ -49,12 +54,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Week and calendar buttons', text: 'On a computer, arrows beside the week strip move a week back or ahead, and a calendar button at the top opens the month calendar.' },
     ],
     fixes: [] },
-  { version: '3.10.1', date: '2026-12-14',
-    items: [
-      { kind: 'change', title: 'Household tasks in Stats', text: 'Household tasks you checked off now count in Tasks done, for you and on each person’s Stats page, with a “Household tasks done” line that lists them. A task checked off again from someone’s Today counts for them.' },
-    ],
-    fixes: ['A household task checked off for yourself, or from another person’s Today, didn’t show in that person’s Stats.'] },
-];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
 const SEEN_KEY = 'dailyTracker:whatsNewSeen';

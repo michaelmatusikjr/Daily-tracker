@@ -48,12 +48,13 @@ function whoAvatars(e) {
   const list = e.who.map((a) => F.personOf(a)).filter(Boolean);
   return h('span.meta.family-who', { 'aria-label': `For ${list.map((p) => p.name).join(', ')}`, role: 'img' }, list.map((p) => personAvatar(p, 24)));
 }
-/** "Maddie's turn" (Take turns), plus "done by Sam" once it is done by someone else. */
+/** Take turns: the rotation icon, that person's avatar and "Maddie's turn", plus "done by Sam" once someone else did it. */
 export function turnText(e) {
   const t = F.personOf(e.turn);
   const by = e.done && e.doneBy?.length ? F.personOf(e.doneBy[0]) : null;
   const doer = by && by.aid !== e.turn ? `, done by ${by.me ? 'you' : by.name}` : '';
-  return h('span.meta.family-turn', { title: 'Taking turns' }, icon('repeat', { size: 13 }), `${t ? (t.me ? 'Your' : t.name + '’s') : 'Someone’s'} turn${doer}`);
+  return h('span.meta.family-turn', { title: 'Taking turns' }, icon('repeat', { size: 13 }), t ? personAvatar(t, 20) : null,
+    h('span.family-turn-text', `${t ? (t.me ? 'Your' : t.name + '’s') : 'Someone’s'} turn${doer}`));
 }
 /** The row's leading picture: the household photo for household items, else what an own task or habit shows. */
 export function leadPic(kind, item, household) {

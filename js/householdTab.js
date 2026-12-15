@@ -182,11 +182,11 @@ export function householdRow(r, { timed = false } = {}) {
   const fmt = getState().settings.timeFormat;
   const meta = [];
   const name = r.personName;
-  meta.push(whoStack(r.people));
-  meta.push(h('span.hh-name', name));
+  const rot = r.family.mode === 'rotate'; // its turn line carries the person's avatar and name
+  if (!rot) meta.push(whoStack(r.people), h('span.hh-name', name));
   if (r.family.mode === 'everyone') meta.push(doneAvatars(r.family.doneBy));
   else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(r.family.also ? doneByText(r.family) : doneAvatars(r.family.doneBy));
-  else if (r.family.mode === 'rotate') meta.push(turnText(r.family));
+  else if (rot) meta.push(turnText(r.family));
   if (r.family.canDo) meta.push(h('span.meta.hh-help', 'you can help'));
   weekMeta(meta, r.family.week);
   if (r.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
