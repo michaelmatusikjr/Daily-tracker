@@ -4,7 +4,7 @@ import { TIME_RE, isObj, str } from './normalize.js';
 
 
 // ---------- schema ----------
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
 export let lastDropped = 0;

@@ -1,5 +1,5 @@
 // Stats numbers for one period, each compared with the one before.
-import { activeHabits, isNoGoal, tasksOn, isTaskDone, dayProgress, isRecurring } from './logic.js';
+import { activeHabits, isNoGoal, tasksOn, isTaskDone, dayProgress, isRecurring, isPerWeek } from './logic.js';
 import { habitCounts, goalHabits } from './statsLogic.js';
 import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek } from './dates.js';
 
@@ -91,6 +91,7 @@ function taskCounts(st, from, to, today, lists = false) {
   for (let k = from; k <= to && k <= today; k = addDays(k, 1)) {
     for (const t of tasksOn(st, k)) {
       const d = isTaskDone(t, k);
+      if (!d && k !== today && isPerWeek(t)) continue; // a times-a-week task only counts the days it's done
       if (d) done++;
       else if (k === today) { open++; if (lists) left.push({ id: t.id, title: t.title, k, at: 0 }); continue; } // today isn't over: counted apart
       else missed++;

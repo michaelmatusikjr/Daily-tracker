@@ -14,7 +14,7 @@ export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function normTask(t, i) {
   if (!isObj(t) || !str(t.title).trim()) return null;
   const recur = isObj(t.recur) ? t.recur : { type: 'none' };
-  const type = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'interval'].includes(recur.type) ? recur.type : 'none';
+  const type = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'interval', 'perWeek'].includes(recur.type) ? recur.type : 'none';
   return {
     id: str(t.id, 40) || uid(),
     title: str(t.title, 200).trim(),
@@ -30,6 +30,7 @@ export function normTask(t, i) {
       type,
       days: Array.isArray(recur.days) ? recur.days.filter((d) => Number.isInteger(d) && d >= 0 && d < 7) : [],
       interval: Number.isInteger(recur.interval) && recur.interval > 0 ? recur.interval : 2,
+      ...(type === 'perWeek' ? { times: Number.isInteger(recur.times) && recur.times > 0 && recur.times < 7 ? recur.times : 3 } : {}),
     },
     done: !!t.done,
     ...(t.fixedDay === true ? { fixedDay: true } : {}),

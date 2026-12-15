@@ -1,11 +1,10 @@
-// Family items (docs/sync/households-stage2-3.md, households-2x.md); data: js/household.js. Assign to: me → a profile item;
-// one other → `only` (their account); 2+ or helpers → the items space: `anyone` / `rotate` (one check) or `everyone`.
+// Family items (docs/sync/households-stage2-3.md). Assign to: me → profile item; one other → `only`; 2+ → `anyone` / `rotate` / `everyone`.
 import * as HH from './household.js';
 import { sortPeople } from './householdOrder.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey, addDays } from './dates.js';
-import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly } from './logic.js';
+import { occursOn, isRecurring, isDueOn, habitStart, habitTarget, isNoGoal, isWeekly, taskWeek } from './logic.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
 import { turnOf, coverOf } from './turns.js';
@@ -55,10 +54,15 @@ function doneBy(m, it, date) {
   if (single(it)) {
     const r = anyRec(it, e);
     if (!r || r.n < target) return [];
-    // `by` is trusted only when an owner wrote the record (M1).
+    // `by` is trusted only when an owner wrote the record.
     return [r.by && m.people.has(r.by) && m.owners.has(r.author) ? r.by : r.author];
   }
   return it.who.filter((a) => (e.per[a]?.n || 0) >= target);
+}
+// Everyone: that person's (null: all of theirs); else anyone's.
+function doneOn(m, it, d, aid) {
+  const by = doneBy(m, it, d);
+  return it.mode === 'everyone' ? (aid ? by.includes(aid) : by.length === it.who.length) : by.length > 0;
 }
 function writerOf(m, it, e, aid) {
   const r = it.mode === 'only' ? e?.only : it.mode === 'everyone' ? e?.per[aid] : null;
@@ -97,16 +101,18 @@ export function dayEntries(k, as = null) {
     const canDo = !mine && ((rotate && it.who.includes(who)) || helps(it, who));
     if (!mine && m.role !== 'owner' && !canDo && !isHousehold(it)) continue;
     if (rotate && !turn) continue;
-    if (!isDue(m, it, k, settings)) continue;
+    const week = it.kind === 'task' && taskWeek(it.fields, k, (d) => doneOn(m, it, d, it.who.includes(who) ? who : null));
+    if (week?.hidden || !isDue(m, it, k, settings)) continue;
     const target = targetOf(it);
     const by = doneBy(m, it, k);
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length === it.who.length) : by.length > 0;
-    const e = { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null, n, target, done, doneBy: by, mine, canDo, date: k, ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
+    const e = { ...entryBase(it), n, target, done, doneBy: by, mine, canDo, date: k, ...(week ? { week } : {}), ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
     (mine ? out.mine : out.group).push(e);
   }
   return out;
 }
+const entryBase = (it) => ({ id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null });
 export function entryById(id, k = todayKey()) {
   const d = dayEntries(k);
   return [...d.mine, ...d.group].find((e) => e.id === id) || null;
@@ -114,7 +120,7 @@ export function entryById(id, k = todayKey()) {
 export function itemById(id) {
   const m = model();
   const it = m?.items.get(id);
-  return it ? { id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null, rev: it.rev || 0, ...(it.order ? { order: it.order } : {}), ...(it.rot ? { rot: it.rot } : {}) } : null;
+  return it ? { ...entryBase(it), rev: it.rev || 0, ...(it.order ? { order: it.order } : {}), ...(it.rot ? { rot: it.rot } : {}) } : null;
 }
 
 export function doneDays(id, aid = null) {
@@ -122,14 +128,11 @@ export function doneDays(id, aid = null) {
   const it = m?.items.get(id);
   if (!it) return [];
   const out = [];
-  for (const [date] of m.done.get(id) || []) {
-    const by = doneBy(m, it, date);
-    if (it.mode === 'everyone' ? (aid ? by.includes(aid) : by.length === it.who.length) : by.length > 0) out.push(date);
-  }
+  for (const [date] of m.done.get(id) || []) if (doneOn(m, it, date, aid)) out.push(date);
   return out.sort();
 }
 
-// ---------- history (1.47.0, #168) ----------
+// ---------- history ----------
 export function history() {
   const m = model();
   if (!m) return null;
@@ -244,7 +247,7 @@ function cleanFields(kind, data, base = null) {
   if (ex.length) f.exceptions = ex.sort().slice(-200);
   if (kind === 'task' && base?.endsOn && !f.endsOn) f.endsOn = base.endsOn; // edits keep the end
   f.category = null;
-  if (kind === 'habit') { f.reminder = null; delete f.category; delete f.reminderAt; } else { f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; if (data.noRemind === true && f.reminder === null && !(typeof f.reminderAt === 'string' && f.reminderAt)) f.noRemind = true; else delete f.noRemind; f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; f.reminderAt = typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt) ? f.reminderAt : null; }
+  if (kind === 'habit') { f.reminder = null; delete f.category; delete f.reminderAt; } else { f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; if (data.noRemind === true && f.reminder === null && !(typeof f.reminderAt === 'string' && f.reminderAt)) f.noRemind = true; else delete f.noRemind; f.reminderAt = typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt) ? f.reminderAt : null; }
   if (kind === 'task') delete f.warn;
   f.createdAt = base?.createdAt ?? (kind === 'habit' ? todayKey() : Date.now());
   f.order = base?.order ?? 0;
@@ -252,7 +255,7 @@ function cleanFields(kind, data, base = null) {
 }
 function placeFor(m, id, who, mode, entry = null, also = null) {
   if (also && who.length === 1) return { mode: 'anyone', space: 'items', key: famKey.item(id) };
-  // An Only item assigned to me stays put while Assign to is untouched (L5).
+  // An Only item assigned to me stays put while Assign to is untouched.
   if (who.length === 1 && (who[0] !== m.me || (entry?.mode === 'only' && entry.who[0] === m.me))) return { mode: 'only', space: who[0] === m.me ? 'own' : who[0], key: famKey.onlyItem(m.hid, id) };
   return { mode, space: 'items', key: famKey.item(id) };
 }

@@ -14,7 +14,7 @@ import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { famHandOffFrom, openFamilyHandOff } from '../asks.js';
 import { deleteFamily } from '../repeatDelete.js';
-import { taskPic, whenTag } from './widgets.js';
+import { taskPic, whenTag, weekMeta } from './widgets.js';
 import { hhMark, hhHabitMark } from '../householdPhoto.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
@@ -75,7 +75,8 @@ export function familyRow(e, { timed = false } = {}) {
   if (e.kind === 'task') {
     if (f.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(f.time, fmt)));
     if (f.duration) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtDuration(f.duration)));
-    if (isRecurring(f)) meta.push(h('span.meta', icon('repeat', { size: 13 }), recurrenceLabel(f, weekdayLabels('short'))));
+    if (isRecurring(f) && !e.week) meta.push(h('span.meta', icon('repeat', { size: 13 }), recurrenceLabel(f, weekdayLabels('short'))));
+    weekMeta(meta, e.week);
   } else {
     if (f.goal?.type === 'count') meta.push(h('span.meta', `${e.n}/${e.target}${f.goal.unit ? ' ' + f.goal.unit : ''}`));
     if (f.target && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), `by ${fmtTime(f.target, fmt)}`));

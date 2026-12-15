@@ -7,7 +7,7 @@ import { ctx } from '../ctx.js';
 import { bumpHabit, toggleTask } from '../actions.js';
 import { onCounterHold } from '../counterPad.js';
 import { cheer } from '../motion.js';
-import { habitVal, habitTarget, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom } from '../logic.js';
+import { habitVal, habitTarget, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom, ownWeek, weekText, weekWarn } from '../logic.js';
 import { fmtTime, fmtDuration, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime, addMonths, monthStart, daysInMonth, diffDays, fromKey, rangeLabel } from '../dates.js';
 import { tapPick, dragPick, customRange } from '../pulseLogic.js';
 import { openTaskView } from '../taskView.js';
@@ -97,6 +97,13 @@ export function taskPic(t) {
 /** The time of a scheduled row, first on the line under its title; an end-of-day complete-by time reads "today". */
 export const whenTag = (time, fmt, by = false) => h('span.meta.when', icon('clock', { size: 13 }), by && time === '23:59' ? 'today' : (by ? 'by ' : '') + fmtTime(time, fmt));
 
+export function weekMeta(meta, w) {
+  if (!w) return;
+  meta.push(h('span.meta.week-dots', h('span.dots', { 'aria-hidden': 'true' }, '●'.repeat(w.count) + '○'.repeat(w.left)), weekText(w)));
+  const warn = weekWarn(w);
+  if (warn) meta.unshift(h(`span.late-label.catch-up.${warn.level}`, warn.text));
+}
+
 /** Task row with one-tap completion. `timed`: a Schedule row, its time first under the title. */
 export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null, doneLabel = false, late = false, timed = false } = {}) {
   const st = getState();
@@ -114,7 +121,9 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   } else if (t.time) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(t.time, fmt)));
   else if (t.duration) meta.push(h('span.meta', { title: 'Estimated duration' }, icon('clock', { size: 13 }), fmtDuration(t.duration)));
   if (cat) meta.push(h('span.cat', { style: { '--c': cat.color } }, cat.name));
-  if (isRecurring(t)) meta.push(h('span.meta', { title: 'Repeats' }, icon('repeat', { size: 13 }), recurrenceLabel(t, weekdayLabels('short'))));
+  const wk = ownWeek(t, k);
+  if (isRecurring(t) && !wk) meta.push(h('span.meta', { title: 'Repeats' }, icon('repeat', { size: 13 }), recurrenceLabel(t, weekdayLabels('short'))));
+  weekMeta(meta, wk);
   if (((t.reminder !== null && t.time) || (!t.time && t.reminderAt)) && canFire()) meta.push(h('span.meta', { title: 'Reminder set' }, icon('bell', { size: 13 }), h('span.sr-only', 'Reminder set')));
   if (late && !done) meta.unshift(h('span.late-label', `Missed · ${fmtTime(t.time, fmt)}`));
   if (t.notes) meta.push(h('span.meta', { title: 'Has notes' }, icon('note', { size: 13 }), h('span.sr-only', 'Has notes')));

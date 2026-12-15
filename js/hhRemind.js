@@ -6,7 +6,7 @@ import * as S from './sync.js';
 import * as W from './watch.js';
 import * as C from './syncCrypto.js';
 import { todayKey, addDays } from './dates.js';
-import { reminderText } from './logic.js';
+import { reminderText, isPerWeek, weekHiddenDays } from './logic.js';
 import { getState } from './store.js';
 import { reminderMinutes, notTurnDays, ROT_HORIZON } from './familyRemind.js';
 
@@ -34,7 +34,7 @@ export async function remindersFor(m, it, today = todayKey()) {
   const rem = reminderMinutes(it.fields, it.mode);
   if (!rem) return [];
   const f = it.fields;
-  const recur = RECUR.has(f.recur?.type) ? f.recur.type : 'none';
+  const recur = isPerWeek(f) ? 'daily' : RECUR.has(f.recur?.type) ? f.recur.type : 'none';
   const rot = it.mode === 'rotate';
   const from = addDays(today, -1), until = addDays(today, ROT_HORIZON);
   const out = [];
@@ -54,7 +54,7 @@ export async function remindersFor(m, it, today = todayKey()) {
       time, offsetDays: Math.floor(mins / 1440),
       recur: recur === 'none' ? { type: 'none' } : { type: recur, start: f.date, ...(recur === 'weekly' ? { days: f.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, f.recur.interval || 1) } : {}) },
       exceptions: near(f.exceptions || [], from, '9999-12-31'),
-      skipDates: near([...done, ...(rot ? notTurnDays(m, it, aid, from, until) : [])], from, rot ? until : addDays(today, 60)),
+      skipDates: near([...done, ...weekHiddenDays(f, from, addDays(today, 60), (d) => done.includes(d)), ...(rot ? notTurnDays(m, it, aid, from, until) : [])], from, rot ? until : addDays(today, 60)),
       ...(rot || f.endsOn ? { until: rot && !(f.endsOn && f.endsOn < until) ? until : f.endsOn } : {}),
     };
     if (rule.offsetDays < -1 || rule.offsetDays > 1) continue; // the server only takes -1..1: skip this row, never fail the whole chunk

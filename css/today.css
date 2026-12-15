@@ -30,6 +30,9 @@
 .emoji-btn.pic-auto { font-size: 12px; font-weight: 700; }
 
 .late-label { color: var(--miss-warn); font-weight: 760; font-size: 12.5px; }
+.late-label.catch-up.warn { color: var(--miss-note); }
+.week-dots { gap: 5px; }
+.week-dots .dots { letter-spacing: 1px; color: var(--accent); font-size: 11px; }
 .late .habit-check:not(.done) { border-style: dashed; border-color: color-mix(in srgb, var(--miss-warn) 55%, transparent); }
 
 .missed-section .section-head { color: var(--miss-warn); }

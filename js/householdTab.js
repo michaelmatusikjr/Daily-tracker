@@ -14,7 +14,7 @@ import { attachMenu, showMenu } from './itemMenu.js';
 import { thankMenuItem } from './thanks.js';
 import { todayKey, nowMin, timeToMin, fmtTime } from './dates.js';
 import { editEntry, turnText, leadPic } from './views/familyRows.js';
-import { whenTag } from './views/widgets.js';
+import { whenTag, weekMeta } from './views/widgets.js';
 import { openFamilyDetails, openWatchKindsSheet } from './familyDetails.js';
 
 export { openWatchKindsSheet };
@@ -188,6 +188,7 @@ export function householdRow(r, { timed = false } = {}) {
   else if (r.family.mode === 'anyone' && r.family.done && r.family.doneBy.length) meta.push(r.family.also ? doneByText(r.family) : doneAvatars(r.family.doneBy));
   else if (r.family.mode === 'rotate') meta.push(turnText(r.family));
   if (r.family.canDo) meta.push(h('span.meta.hh-help', 'you can help'));
+  weekMeta(meta, r.family.week);
   if (r.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
   if (r.time && timed) meta.unshift(whenTag(r.time, fmt, r.famKind === 'habit'));
   if (STATUS_CHIP[r.status]) meta.push(h(`span.meta.hh-status.${r.status}`, { 'data-status': r.status }, STATUS_CHIP[r.status]));

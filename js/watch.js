@@ -191,7 +191,7 @@ export function ruleFor(kind, x, today = todayKey(), opt = {}) {
   const from = addDays(today, -1);
   if (!x) return null;
   if (kind === 'task') {
-    if (x.archived || typeof x.time !== 'string' || !isValidKey(x.date)) return null;
+    if (x.archived || typeof x.time !== 'string' || !isValidKey(x.date) || x.recur?.type === 'perWeek') return null; // times a week: never past due on a day
     const type = RECUR_OK.has(x.recur?.type) ? x.recur.type : 'none';
     if (type === 'none') {
       if (x.done || x.date < from || x.missedDates?.[x.date]) return null;

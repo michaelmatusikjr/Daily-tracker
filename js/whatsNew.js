@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.15.0', date: '2026-12-15',
+    items: [
+      { kind: 'feature', title: 'Times a week', text: 'Pick Times a week… under Repeat to make a task like “Walk the dog, 4 times a week.” It shows every day, with dots and “2 of 4 this week,” until it’s done that many times. Then it’s gone until the week starts over on Sunday. It can be checked off once a day. If every day left is needed to reach the count, the row says so, and a reminder goes out at 8 AM that day. The task’s details show how many it got in the weeks before.' },
+    ],
+    fixes: [] },
   { version: '3.14.0', date: '2026-12-15',
     items: [
       { kind: 'change', title: 'Weeks start on Sunday', text: 'Every week in Daily Tracker now runs Sunday to Saturday for everyone, so weekly goals, the calendar, This week, Last week and household stats all line up. The week start choice in Settings is gone.' },
@@ -56,15 +61,6 @@ export const RELEASES = [
       { kind: 'look', title: 'Roomier + menu', text: 'The Task, Habit and Workout buttons that fan out from + are bigger, with larger words, and sit farther apart so they no longer overlap, even on the smallest iPhone.' },
     ],
     fixes: [] },
-  { version: '3.9.0', date: '2026-12-14',
-    items: [
-      { kind: 'change', title: 'Simpler household assigning', text: 'When you add a task or habit, pick Just me, Someone else, Take turns (for repeating tasks) or Everyone separately. Every other choice is under More options, and a line at the bottom says in plain words who does it and who gets the reminder.' },
-      { kind: 'change', title: 'Clearer Stats', text: 'The Habits tile now says how many habits were due so far (like “3 of 5 due so far”), so a lone early check-off no longer reads as 100%. The Tasks card adds “Still to do today”.' },
-      { kind: 'change', title: 'Deleting a repeating task', text: 'The choices now name the day, like “Just Mon, Dec 14”. The Undo message shows near the bottom of the screen instead of covering the top.' },
-      { kind: 'feature', title: 'Back up your data', text: 'If you aren’t signed in, the Account sheet explains that your data lives only on this phone and offers a Back up or sign in button.' },
-      { kind: 'look', title: 'Tidier menus and words', text: 'In a task’s details, More no longer repeats Edit and Mark done. Settings › Reminders warns when notices are off on this phone, settings descriptions match what’s inside, and the app uses American spellings throughout.' },
-    ],
-    fixes: ['Screen readers read “Compared with null” on the All time Stats tiles. They now say “Summary”.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

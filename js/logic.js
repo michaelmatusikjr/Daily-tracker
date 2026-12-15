@@ -1,5 +1,5 @@
 // Pure domain logic: recurrence, completion, streaks, stats.
-import { addDays, diffDays, dow, daysInMonth, startOfWeek, todayKey, timeToMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
+import { addDays, diffDays, dow, daysInMonth, startOfWeek, WEEK_START, todayKey, timeToMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
 
 // ---------- Tasks ----------
 export const isRecurring = (t) => (t.recur?.type || 'none') !== 'none';
@@ -30,6 +30,7 @@ export function occursOn(t, k) {
       const n = Math.max(1, r.interval || 1);
       return diffDays(t.date, k) % n === 0;
     }
+    case 'perWeek': return true;
     default: return k === t.date;
   }
 }
@@ -86,7 +87,7 @@ export const FUTURE_DAYS = 14;
 export function futureTasks(state, today = todayKey()) {
   const out = [];
   for (const t of state.tasks) {
-    if (t.fixedDay || t.archived) continue;
+    if (t.fixedDay || t.archived || isPerWeek(t)) continue;
     let date = null;
     if (!isRecurring(t)) {
       if (t.date > today) date = t.date;
@@ -104,8 +105,61 @@ export function futureTasks(state, today = todayKey()) {
 export function tasksOn(state, k) {
   const late = new Set();
   for (const y of state.tasks) if (y.lateOf && y.done && !y.archived && y.lateOf.date === k) late.add(y.lateOf.id);
-  return state.tasks.filter((t) => occursOn(t, k) && !(late.size && isRecurring(t) && late.has(t.id)));
+  return state.tasks.filter((t) => occursOn(t, k) && !(late.size && isRecurring(t) && late.has(t.id)) && !ownWeek(t, k)?.hidden);
 }
+
+// ---------- Times a week (tasks) ----------
+export const TASK_WEEK_START = WEEK_START;
+export const isPerWeek = (t) => t?.recur?.type === 'perWeek';
+export const perWeekTimes = (t) => Math.min(6, Math.max(1, t.recur?.times || 1));
+// hidden: count met and k isn't a done day. catchUp: days left only just cover the ticks still needed.
+export function taskWeek(t, k, done) {
+  if (!isPerWeek(t)) return null;
+  const ws = startOfWeek(k, TASK_WEEK_START), end = addDays(ws, 6), times = perWeekTimes(t), doneK = !!done(k);
+  let count = 0, days = 0;
+  for (let d = ws; d <= end; d = addDays(d, 1)) if (d >= t.date && done(d)) count++;
+  for (let d = doneK ? addDays(k, 1) : k; d <= end; d = addDays(d, 1)) if (occursOn(t, d)) days++;
+  const left = Math.max(0, times - count);
+  return { times, count: Math.min(count, times), left, days, met: !left, hidden: !left && !doneK, catchUp: left > 0 && !doneK && left >= days };
+}
+export const ownWeek = (t, k) => taskWeek(t, k, (d) => !!t.doneDates?.[d]);
+export function weekWarn(w) {
+  if (!w?.catchUp) return null;
+  if (w.left > w.days) return { level: 'urgent', text: `Can’t reach ${w.times} this week` };
+  return { level: 'warn', text: w.days === 1 ? 'Last day to reach it this week' : `Needed every day to reach ${w.times}` };
+}
+export const weekText = (w) => `${w.count} of ${w.times} this week`;
+export function pastWeeks(t, k, done, n = 4) {
+  const out = [];
+  for (let ws = addDays(startOfWeek(k, TASK_WEEK_START), -7); out.length < n && addDays(ws, 6) >= t.date; ws = addDays(ws, -7)) {
+    let c = 0;
+    for (let d = ws; d <= addDays(ws, 6); d = addDays(d, 1)) if (d >= t.date && done(d)) c++;
+    out.push(Math.min(c, perWeekTimes(t)));
+  }
+  return out;
+}
+export function weekLines(t, k, done) {
+  const w = taskWeek(t, k, done), past = pastWeeks(t, k, done);
+  return [weekText(w), past.length ? `Weeks before: ${past.join(' · ')} of ${w.times}` : null].filter(Boolean);
+}
+export function weekHiddenDays(t, from, to, done) {
+  const out = [];
+  if (isPerWeek(t)) for (let d = from; d <= to; d = addDays(d, 1)) if (taskWeek(t, d, done).hidden) out.push(d);
+  return out;
+}
+// First day this week the catch-up warning shows if nothing more is done.
+export function catchUpDay(t, today, done) {
+  if (!isPerWeek(t) || t.archived) return null;
+  const end = addDays(startOfWeek(today, TASK_WEEK_START), 6);
+  for (let d = today; d <= end; d = addDays(d, 1)) {
+    const w = taskWeek(t, d, done);
+    if (w.met) return null;
+    if (w.catchUp && occursOn(t, d)) return { date: d, w };
+  }
+  return null;
+}
+export const CATCH_UP_TIME = '08:00';
+export const catchUpText = (name, w) => ({ title: `Catch up: ${name}`.slice(0, 120), body: `${weekText(w)}. ${weekWarn(w).text}.` });
 
 export function splitTasks(tasks) {
   const timed = tasks.filter((t) => t.time).sort((a, b) => a.time.localeCompare(b.time) || a.order - b.order);
@@ -219,6 +273,7 @@ function recurBase(t, dayNames) {
     }
     case 'monthly': return `Monthly on day ${Number(t.date.slice(8))}`;
     case 'interval': return `Every ${r.interval} days`;
+    case 'perWeek': return `${perWeekTimes(t)}× a week`;
     default: return '';
   }
 }
@@ -424,7 +479,8 @@ export function scheduleLabel(h, dayNames) {
 
 // ---------- Day-level aggregates ----------
 export function dayProgress(state, k) {
-  const tasks = tasksOn(state, k);
+  // A times-a-week task counts on the days it's done, never against a day.
+  const tasks = tasksOn(state, k).filter((t) => !isPerWeek(t) || isTaskDone(t, k));
   const tDone = tasks.filter((t) => isTaskDone(t, k)).length;
   // Weekly and no-goal habits aren't in the day's numbers.
   const habits = activeHabits(state).filter((h) => !isWeekly(h) && !isNoGoal(h) && habitStart(state, h) <= k && isDueOn(state, h, k));

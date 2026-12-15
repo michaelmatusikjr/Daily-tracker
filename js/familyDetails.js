@@ -7,7 +7,7 @@ import * as F from './family.js';
 import * as W from './watch.js';
 import { fmtTime, weekdayLabels, fmtDateShort, weekdayShort, todayKey, toKey, pad } from './dates.js';
 import { personAvatar } from './assignUi.js';
-import { isRecurring, recurrenceLabel, removedDays } from './logic.js';
+import { isRecurring, recurrenceLabel, removedDays, isPerWeek, weekLines } from './logic.js';
 import { editEntry } from './views/familyRows.js';
 
 const KIND_CHOICES = [['both', 'Both', 'Done and past due', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Past due', 'Tell me only when it’s past due', ['pastdue']]];
@@ -90,6 +90,7 @@ export function openFamilyDetails(e) {
   const st = getState();
   const f = e.item;
   const name = e.kind === 'task' ? f.title : f.name;
+  const doneSet = new Set(e.kind === 'task' && isPerWeek(f) ? F.doneDays(e.id, e.who?.length === 1 ? e.who[0] : null) : []);
   const fmt = st.settings.timeFormat;
   const people = (e.who || []).map((a) => F.personOf(a)).filter(Boolean);
   const modeText = e.mode === 'everyone' ? 'Everyone does it' : e.mode === 'only' ? 'Only ' + (people[0]?.name || 'one person') : e.mode === 'rotate' ? 'Taking turns' : people.length === 1 ? 'For' : 'Anyone can do it';
@@ -106,6 +107,7 @@ export function openFamilyDetails(e) {
       e.also ? line('check', e.also === 'all' ? 'Everyone in the household can check it off' : `Also checked off by: ${e.also.map((a) => F.personOf(a)?.name).filter(Boolean).join(', ') || 'no one'}`) : null,
       time ? line('clock', e.kind === 'task' ? fmtTime(time, fmt) : `Complete by ${fmtTime(time, fmt)}`) : null,
       e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
+      e.kind === 'task' && isPerWeek(f) ? line('stats', weekLines(f, e.date || todayKey(), (d) => doneSet.has(d)).join('. ')) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
     doneSection(e, fmt),
     removedSection(e),

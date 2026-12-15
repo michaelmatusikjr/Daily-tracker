@@ -2,7 +2,7 @@
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
-import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn } from './logic.js';
+import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn, isPerWeek, weekLines } from './logic.js';
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { toggleTask, setMissed } from './actions.js';
 import { openTaskForm } from './forms.js';
@@ -85,6 +85,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     if (t.time) when.push(h('div.tv-line', icon('clock', { size: 16 }), h('span', timeRange(t, fmt))));
     else if (t.duration) when.push(h('div.tv-line', icon('clock', { size: 16 }), h('span', `About ${t.duration} min`)));
     if (rec) when.push(h('div.tv-line', icon('repeat', { size: 16 }), h('span', `${recurrenceLabel(t, weekdayLabels('short'))} · showing ${fmtDateShort(k)}`)));
+    if (isPerWeek(t)) when.push(h('div.tv-line', icon('stats', { size: 16 }), h('span', weekLines(t, k, (d) => !!t.doneDates?.[d]).join('. '))));
     const details = [];
     if (cat) details.push(h('div.tv-line', icon('tag', { size: 16 }), h('span.cat', { style: { '--c': cat.color } }, cat.name)));
     if (!t.time && t.reminderAt) {

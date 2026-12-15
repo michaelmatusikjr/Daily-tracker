@@ -4,7 +4,7 @@ import { PUSH_SERVER_URL, VAPID_PUBLIC_KEY } from './pushConfig.js';
 import { getProfiles, readProfileState, getState, update, getExternal } from './store.js';
 import { reschedule } from './notify.js';
 import { todayKey, toKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
-import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal, tasksOn, isTaskDone, isTaskMissed } from './logic.js';
+import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal, tasksOn, isTaskDone, isTaskMissed, isPerWeek, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
 import { isIOS, isStandalone } from './pwa.js';
 import { blockedHelp } from './reminders.js';
 import { habitText } from './habitIcon.js';
@@ -266,9 +266,12 @@ export function buildRules({ today = todayKey() } = {}) {
       const later = t.archived && t.archivedOn > today && RECUR.has(t.recur?.type) && t.recur.type !== 'none';
       if (t.archived && !later) continue;
       const until = later ? addDays(t.archivedOn, -1) : t.endsOn || null;
+      const isDone = (d) => !!t.doneDates?.[d];
+      const cu = !t.archived && catchUpDay(t, today, isDone);
+      if (cu) rules.push({ id: safeId(`${profile.id}:cu:${t.id}`).slice(0, 128), kind: 'task', ...catchUpText(t.title, cu.w), url: deepLink('task', profile.id, t.id), tag: `${profile.id}:cu:${t.id}:{date}`.slice(0, 128), time: CATCH_UP_TIME, offsetDays: 0, recur: { type: 'none' }, date: cu.date, exceptions: [], skipDates: [] });
       const timedRem = !!t.time && t.reminder !== null && t.reminder !== undefined;
       if (!timedRem && !(!t.time && t.reminderAt)) continue;
-      const recur = RECUR.has(t.recur?.type) ? t.recur.type : 'none';
+      const recur = isPerWeek(t) ? 'daily' : RECUR.has(t.recur?.type) ? t.recur.type : 'none'; // times a week: daily, less the days it's hidden
       if (recur === 'none' && (t.done || t.date < from || t.missedDates?.[t.date])) continue;
       const mins = timedRem ? timeToMin(t.time) - (t.reminder || 0) : timeToMin(t.reminderAt);
       const r = {
@@ -278,7 +281,7 @@ export function buildRules({ today = todayKey() } = {}) {
         time: minToTime(((mins % 1440) + 1440) % 1440), offsetDays: Math.floor(mins / 1440),
         recur: recur === 'none' ? { type: 'none' } : { type: recur, start: t.date, ...(recur === 'weekly' ? { days: t.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, t.recur.interval || 1) } : {}) },
         exceptions: nearDates(t.exceptions || [], from, '9999-12-31'),
-        skipDates: nearDates([...Object.keys(t.doneDates || {}).filter((k) => t.doneDates[k]), ...Object.keys(t.missedDates || {})], from, to),
+        skipDates: nearDates([...Object.keys(t.doneDates || {}).filter((k) => t.doneDates[k]), ...Object.keys(t.missedDates || {}), ...weekHiddenDays(t, from, to, isDone)], from, to),
       };
       if (recur === 'none') r.date = t.date;
       else if (until) r.until = until;

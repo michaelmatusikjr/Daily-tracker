@@ -271,21 +271,24 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     recur.days = [dow(date.value)];
     daysRow.replaceChildren(makeDayChips());
   });
-  const recurSel = select([['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Mon–Fri)'], ['weekly', 'Weekly on…'], ['monthly', 'Monthly (same date)'], ['interval', 'Every N days']], recur.type);
+  const recurSel = select([['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Mon–Fri)'], ['weekly', 'Weekly on…'], ['monthly', 'Monthly (same date)'], ['interval', 'Every N days'], ['perWeek', 'Times a week…']], recur.type);
   const daysRow = h('div.recur-extra', makeDayChips());
   const intervalInput = h('input.input.narrow', { type: 'number', min: 2, max: 365, value: recur.interval || 2, inputmode: 'numeric', 'aria-label': 'Repeat every N days' });
   const intervalRow = h('div.recur-extra.inline', h('span', 'Every'), intervalInput, h('span', 'days'));
+  recur.times = recur.times || 3;
+  const timesRow = h('div.recur-extra.inline', stepper(recur.times, 1, 6, (v) => { recur.times = v; }, 'Times a week'), h('span', 'times a week (Sun–Sat)'));
   const syncRecur = () => {
     recur.type = recurSel.value;
     daysRow.hidden = recur.type !== 'weekly';
     intervalRow.hidden = recur.type !== 'interval';
+    timesRow.hidden = recur.type !== 'perWeek';
     assign?.refresh?.(); // "Take turns" needs a repeating task
   };
   recurSel.addEventListener('change', syncRecur);
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay, id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' && recur.type !== 'perWeek' });
   const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
   const ask = !assign && isNew ? askField() : null; // a member asks someone else (docs/sync/households-asks.md)
   function syncAssign() {
@@ -305,7 +308,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     taskNotice.el,
     groupField('Category', catWrap),
     field('Repeat', recurSel),
-    daysRow, intervalRow,
+    daysRow, intervalRow, timesRow,
     fixedRow,
     assign?.el || null,
     ask?.el || null,
@@ -324,7 +327,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       reminder: hasTime && reminder.value !== '' ? Number(reminder.value) : null,
       reminderAt: !hasTime && /^\d{2}:\d{2}$/.test(reminderAt.value) ? reminderAt.value : null,
       category: category === '__new' ? (dry ? '__new' : pendingCat ? ensureCategory(pendingCat) : null) : category,
-      recur: { type: recur.type, days: [...recur.days], interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)) },
+      recur: { type: recur.type, days: [...recur.days], interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)), ...(recur.type === 'perWeek' ? { times: recur.times } : {}) },
     };
     data.fixedDay = fixedDay.checked;
     if (pic) data.emoji = pic.value();

@@ -244,7 +244,7 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   const recs = await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND private = 1').bind(oid).first();
   assert(recs.n >= 1, 'K6 the choices are account-private records (never readable by owners): ' + recs.n);
   const sv = await H(O.p, `return T.SCHEMA_VERSION;`);
-  assert(sv === 28, 'K7 schema 22');
+  assert(sv === 29, 'K7 schema 22');
   // A device that was left on the old Household tab just shows the one list.
   await O.p.evaluate(() => localStorage.setItem('dailyTracker:todayTab', 'household'));
   await O.p.reload(); await O.p.waitForTimeout(1200);

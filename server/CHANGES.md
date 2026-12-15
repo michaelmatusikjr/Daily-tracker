@@ -113,3 +113,7 @@ Each person's open anytime tasks at their morning and afternoon times (6 AM and 
 ## Nudge again? (release 3.4.0 of the server, app 3.13.0)
 
 `POST /api/household/nudge` takes an optional `tag` (22 base64url characters, a hash of the household and item that the app makes) and `force`. When any owner nudged the same person with the same tag less than 2 minutes ago and `force` isn't `true`, it answers 409 `RECENT { by, at }` (the sender's account id and the time) and sends nothing, uncounted. The last nudge per person, tag and sender is a row in `rate` (`nr:<to>:<tag>:<sender>`, `count` = time), pruned by the cron. No migration; a request without `tag` works as before.
+
+## Times a week (release 3.5.0 of the server, app 3.15.0)
+
+A task can repeat a set number of times a week (`recur: { type: 'perWeek', times: 1–6 }`), Sunday to Saturday. The day-list notices skip a family task once its week has the count, and on days it's already done, using the week's done records. Reminders need no server change: the app sends such a task as `daily` with the met days in `skipDates`, plus a one-off catch-up rule. No migration.

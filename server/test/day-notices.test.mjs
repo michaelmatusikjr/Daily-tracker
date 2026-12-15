@@ -132,6 +132,22 @@ test('the list: open anytime tasks only; household tasks only when they are the 
   assert.deepEqual(openAnytime({ me, day, own, items, done: [...done, { k: `done/e1/${day}/${me}`, v: { n: 1, at: 1, by: me }, author: me }], hh }), ['Dishes', 'Only mine', 'Turns']);
 });
 
+test('the list: a times-a-week task leaves once its week (Sunday to Saturday) has the count', () => {
+  const me = 'A'.repeat(22), o = 'O'.repeat(22), day = '2031-03-05'; // a Wednesday; the week began Sunday Mar 2
+  const hh = { id: 'h1', members: new Set([me, o]), owners: new Set([o]) };
+  const pw = { recur: { type: 'perWeek', times: 2 } };
+  const own = [
+    { k: 'p1/task/t1', v: task('t1', 'Mine twice', '2031-03-01', { ...pw, doneDates: { '2031-03-02': true, '2031-03-04': true } }), author: me },
+    { k: 'p1/task/t2', v: task('t2', 'Mine once so far', '2031-03-01', { ...pw, doneDates: { '2031-03-01': true, '2031-03-04': true } }), author: me },
+    { k: 'fam/h1/item/f1', v: { kind: 'task', mode: 'only', ...task('f1', 'Walk the dog', '2031-03-01', pw) }, author: o },
+    { k: 'fam/h1/done/f1/2031-03-02', v: { n: 1, at: 1 }, author: me },
+    { k: 'fam/h1/done/f1/2031-03-03', v: { n: 1, at: 1 }, author: me },
+  ];
+  const items = [{ k: 'item/e1', v: { kind: 'task', mode: 'everyone', who: 'all', ...task('e1', 'Everyone twice', '2031-03-01', pw) }, author: o }];
+  const done = [{ k: `done/e1/2031-03-03/${o}`, v: { n: 1, at: 1 }, author: o }, { k: `done/e1/2031-03-04/${o}`, v: { n: 1, at: 1 }, author: o }, { k: `done/e1/2031-03-03/${me}`, v: { n: 1, at: 1 }, author: me }];
+  assert.deepEqual(openAnytime({ me, day, own, items, done, hh }), ['Mine once so far', 'Everyone twice']);
+});
+
 test('the text: counts, a line per task, "+ N more" within 240 characters', () => {
   assert.deepEqual(listText('am', ['A', 'B']), { title: 'Today’s anytime tasks: 2', body: '• A\n• B' });
   const t = listText('pm', Array.from({ length: 40 }, (_, i) => `Task number ${i}`));

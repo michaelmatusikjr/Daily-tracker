@@ -1,5 +1,6 @@
 // A person's open anytime tasks on a day: mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
-import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime } from '../../js/logic.js';
+import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek, TASK_WEEK_START } from '../../js/logic.js';
+import { addDays, startOfWeek } from '../../js/dates.js';
 import { turnOf } from '../../js/turns.js';
 
 const TASK_RE = /^[A-Za-z0-9_-]{1,40}\/task\/[^/]{1,100}$/;
@@ -22,8 +23,11 @@ function rotOf(r, fields) {
 
 // Writer rules as on the phones (js/household/family.js rebuildFam): a row from anyone else counts for nothing.
 export function openAnytime({ me, day, own = [], items = [], done = [], hh = null }) {
-  const tasks = [], fam = new Map(), dayDone = new Map();
-  const doneOf = (id) => { let e = dayDone.get(id); if (!e) dayDone.set(id, e = { any: null, per: {}, only: null }); return e; };
+  const tasks = [], fam = new Map(), weekDone = new Map();
+  // The whole week's check-offs: a times-a-week task leaves the list once its count is met.
+  const ws = startOfWeek(day, TASK_WEEK_START), we = addDays(ws, 6);
+  const doneOf = (id, d) => { let w = weekDone.get(id); if (!w) weekDone.set(id, w = new Map()); let e = w.get(d); if (!e) w.set(d, e = { any: null, per: {}, only: null }); return e; };
+  const inWeek = (d) => d >= ws && d <= we;
   for (const { k, v, author } of own) {
     if (!isObj(v)) continue;
     let m;
@@ -34,7 +38,7 @@ export function openAnytime({ me, day, own = [], items = [], done = [], hh = nul
       const { kind: _k, mode: _m, followers: _f, ...fields } = v;
       if (okTask(fields)) fam.set(m[2], { id: m[2], mode: 'only', who: [me], fields });
     } else if ((m = FAM_DONE_RE.exec(k))) {
-      if (m[1] === hh.id && m[3] === day && (author === me || hh.owners.has(author))) doneOf(m[2]).only = v;
+      if (m[1] === hh.id && inWeek(m[3]) && (author === me || hh.owners.has(author))) doneOf(m[2], m[3]).only = v;
     }
   }
   if (hh) {
@@ -51,24 +55,28 @@ export function openAnytime({ me, day, own = [], items = [], done = [], hh = nul
     }
     for (const { k, v, author } of done) {
       const m = DONE_RE.exec(k);
-      if (!m || m[2] !== day || !isObj(v)) continue;
-      const [, id, , aid] = m;
-      if (aid) { if (hh.members.has(aid) && (author === aid || hh.owners.has(author))) doneOf(id).per[aid] = v; }
-      else if (hh.members.has(author)) doneOf(id).any = v;
+      if (!m || !inWeek(m[2]) || !isObj(v)) continue;
+      const [, id, d, aid] = m;
+      if (aid) { if (hh.members.has(aid) && (author === aid || hh.owners.has(author))) doneOf(id, d).per[aid] = v; }
+      else if (hh.members.has(author)) doneOf(id, d).any = v;
     }
   }
   const mine = tasksOn({ tasks }, day).filter((t) => !timed(t) && !isTaskDone(t, day) && !isTaskMissed(t, day));
   const out = sortAnytime(mine.map((t) => ({ kind: 'task', item: t }))).map((x) => x.item.title.trim());
-  const model = { done: new Map([...dayDone].map(([id, e]) => [id, new Map([[day, e]])])) };
+  const model = { done: new Map([...weekDone].map(([id, w]) => [id, new Map(w.has(day) ? [[day, w.get(day)]] : [])])) };
+  // js/family.js anyRec: a tick made in one person's account still counts.
+  const isDone = (it, e) => {
+    if (!e) return false;
+    const any = e.any || (it.helpers || (it.mode === 'anyone' && it.who.length === 1) ? e.only : null);
+    return it.mode === 'only' ? ticked(e.only) : it.mode === 'everyone' ? ticked(e.per[me]) : ticked(any);
+  };
   const famOpen = [];
   for (const it of fam.values()) {
     if (timed(it.fields) || !occursOn(it.fields, day)) continue;
-    const e = dayDone.get(it.id) || { any: null, per: {}, only: null };
     if (it.mode === 'rotate' ? turnOf(model, it, day) !== me : !it.who.includes(me)) continue;
-    // js/family.js anyRec: a tick made in one person's account still counts.
-    const any = e.any || (it.helpers || (it.mode === 'anyone' && it.who.length === 1) ? e.only : null);
-    const open = it.mode === 'only' ? !ticked(e.only) : it.mode === 'everyone' ? !ticked(e.per[me]) : !ticked(any);
-    if (open) famOpen.push(it.fields);
+    const w = weekDone.get(it.id);
+    if (isDone(it, w?.get(day)) || taskWeek(it.fields, day, (d) => isDone(it, w?.get(d)))?.hidden) continue;
+    famOpen.push(it.fields);
   }
   famOpen.sort((a, b) => (a.order || 0) - (b.order || 0) || a.title.localeCompare(b.title));
   return [...out, ...famOpen.map((f) => f.title.trim())];

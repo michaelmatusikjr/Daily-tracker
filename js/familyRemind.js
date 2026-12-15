@@ -2,7 +2,7 @@
 // person has done it, Anyone days anyone has, Take turns remind on turn days only. Other assignees: js/hhRemind.js.
 import * as F from './family.js';
 import { dateAt, addDays, timeToMin, minToTime } from './dates.js';
-import { reminderText, occursOn } from './logic.js';
+import { reminderText, occursOn, isPerWeek, taskWeek, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
 import { getProfiles, readProfileState } from './store.js';
 import * as HH from './household.js';
 import * as S from './sync.js';
@@ -72,8 +72,9 @@ function familyRules(today, from, to) {
   const rules = [];
   const m = F.model();
   for (const { id, f, me, it, rem } of remindable()) {
-    const recur = RECUR.has(f.recur?.type) ? f.recur.type : 'none';
+    const recur = isPerWeek(f) ? 'daily' : RECUR.has(f.recur?.type) ? f.recur.type : 'none';
     const done = F.doneDays(id, me);
+    const isDone = (d) => done.includes(d);
     if (recur === 'none' && (done.length || f.date < from)) continue;
     const t = reminderText({ kind: rem.timed ? 'task' : 'anytime', name: f.title, profile: 'Household', lead: rem.lead, time: f.time, fmt });
     const rot = it.mode === 'rotate';
@@ -83,11 +84,18 @@ function familyRules(today, from, to) {
       url: link(id), tag: safe(`fam:${id}:{date}`),
       time: minToTime(((rem.mins % 1440) + 1440) % 1440), offsetDays: Math.floor(rem.mins / 1440),
       recur: recur === 'none' ? { type: 'none' } : { type: recur, start: f.date, ...(recur === 'weekly' ? { days: f.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, f.recur.interval || 1) } : {}) },
-      exceptions: near(f.exceptions || [], from, '9999-12-31'), skipDates: near([...done, ...(rot ? notTurnDays(m, it, me, from, until) : [])], from, rot ? until : to),
+      exceptions: near(f.exceptions || [], from, '9999-12-31'), skipDates: near([...done, ...weekHiddenDays(f, from, to, isDone), ...(rot ? notTurnDays(m, it, me, from, until) : [])], from, rot ? until : to),
       ...(rot || f.endsOn ? { until: rot && !(f.endsOn && f.endsOn < until) ? until : f.endsOn } : {}),
     };
     if (recur === 'none') r.date = f.date;
     rules.push(r);
+  }
+  // Times-a-week tasks: a heads-up the morning the days left only just cover what's still needed.
+  for (const it of m.items.values()) {
+    if (it.kind !== 'task' || it.mode === 'rotate' || !it.who.includes(m.me)) continue;
+    const done = F.doneDays(it.id, m.me);
+    const cu = catchUpDay(it.fields, today, (d) => done.includes(d));
+    if (cu) rules.push({ id: safe(`famcu:${it.id}`), kind: 'task', ...catchUpText(it.fields.title, cu.w), url: link(it.id), tag: safe(`famcu:${it.id}:{date}`), time: CATCH_UP_TIME, offsetDays: 0, recur: { type: 'none' }, date: cu.date, exceptions: [], skipDates: [] });
   }
   return rules;
 }
@@ -100,7 +108,7 @@ export function familyReminderOccurrences(days, from, until) {
   for (const { id, f, me, it, rem } of remindable()) {
     const done = new Set(F.doneDays(id, me));
     for (const k of days) {
-      if (!occursOn(f, k) || done.has(k)) continue;
+      if (!occursOn(f, k) || done.has(k) || taskWeek(f, k, (d) => done.has(d))?.hidden) continue;
       if (it.mode === 'rotate' && F.turnOf(m, it, k) !== me) continue;
       const at = dateAt(addDays(k, Math.floor(rem.mins / 1440)), minToTime(((rem.mins % 1440) + 1440) % 1440)).getTime();
       if (at < from || at > until) continue;
