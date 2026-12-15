@@ -6,6 +6,9 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.15.1', date: '2026-12-15',
+    items: [],
+    fixes: ['A times-a-week task no longer shows the “Must be done on this day” box. It never did anything for those tasks, since they have no set day.'] },
   { version: '3.15.0', date: '2026-12-15',
     items: [
       { kind: 'feature', title: 'Times a week', text: 'Pick Times a week… under Repeat to make a task like “Walk the dog, 4 times a week.” It shows every day, with dots and “2 of 4 this week,” until it’s done that many times. Then it’s gone until the week starts over on Sunday. It can be checked off once a day. If every day left is needed to reach the count, the row says so, and a reminder goes out at 8 AM that day. The task’s details show how many it got in the weeks before.' },
@@ -54,11 +57,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'A picture for each task', text: 'Your tasks show a picture picked from the title, like a tooth for “Call the dentist”, in place of the gray square. To choose your own, tap Change under Picture in the task form.' },
       { kind: 'look', title: 'Times under the title', text: 'Scheduled tasks and habits show their time on the line under the title, so the title gets the full width of the row.' },
       { kind: 'look', title: 'Tighter rows, roomier lists', text: 'The colored side bars are gone, which closes the gap at the left of each row, and there’s more space between your Anytime list and the household one.' },
-    ],
-    fixes: [] },
-  { version: '3.9.1', date: '2026-12-14',
-    items: [
-      { kind: 'look', title: 'Roomier + menu', text: 'The Task, Habit and Workout buttons that fan out from + are bigger, with larger words, and sit farther apart so they no longer overlap, even on the smallest iPhone.' },
     ],
     fixes: [] },
 ];

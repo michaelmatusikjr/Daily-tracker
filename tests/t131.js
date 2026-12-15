@@ -46,7 +46,9 @@ const row = (p, title) => p.locator('section:not(.future-section) .task', { hasT
   // The form offers "Times a week…" with a 1 to 6 stepper and saves it.
   await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
   await p.fill('.sheet input[type=text]', 'Walk the dog');
+  await p.check('#task-fixed-day');
   await p.selectOption('.sheet select >> nth=1', 'perWeek');
+  assert(!(await p.locator('#task-fixed-day').isVisible()), 'D4 "Must be done on this day" is hidden for Times a week');
   const stepper = p.locator('.sheet .stepper[aria-label="Times a week"]');
   assert(await stepper.isVisible(), 'D1 the times stepper shows for Times a week');
   await stepper.locator('[aria-label="Increase"]').click();
@@ -54,6 +56,7 @@ const row = (p, title) => p.locator('section:not(.future-section) .task', { hasT
   const nt = (await stored(p)).tasks.find((t) => t.title === 'Walk the dog');
   assert(nt && nt.recur.type === 'perWeek' && nt.recur.times === 4, 'D2 saved as 4 times a week: ' + JSON.stringify(nt && nt.recur));
   assert((await stored(p)).version === 29, 'D3 stored at schema 29');
+  assert(!nt.fixedDay, 'D5 a box ticked before switching to Times a week is not saved');
 
   await ctx.close(); await browser.close();
   finish('t131');
