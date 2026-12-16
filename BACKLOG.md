@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 231. Photos for task pictures – Done 3.18.0 (2026-12-16; tests t126 G, t114 E20–E21) (user, 2026-12-16)
+- Task `icon` ({type:'image', data}, same rules as habit icons, normTask) set under Picture > Change: Choose photo…/paste, Scale / rotate, Remove photo. Picking an emoji clears it. Household tasks too (owner); members see it with the household badge.
+
 ### 230. Edit a task's picture and background color – Done 3.17.0 (2026-12-15; tests t126 F, t114 E16–E19) (user, 2026-12-15)
 - Mick couldn't change a task's picture or background color when editing. Tasks had no color, household tasks had no Picture field, and household habit saves dropped the emoji (reset to ✅; `delete data.emoji` from 3.10.0).
 - Task `color` (#rrggbb, normTask) set under Picture > Change (Default = accent). Household task with its own emoji or color shows it with the household badge (`hhTaskMark`), else the household picture. One record per repeating task, so a change shows on every day.

@@ -352,6 +352,20 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.click('.sheet-root.open button:text-is("Save")');
   const hEmoji = await waitFor(() => H(O.p, `const e = F.itemById(a); return e && e.item.emoji === '🏊' && e.item.emoji;`, stretch));
   assert(hEmoji === '🏊', 'E19 a household habit keeps the icon picked when editing it (it was reset to ✅): ' + JSON.stringify(hEmoji));
+  // 3.18.0: a household task's picture can be a photo; members see it with the household badge.
+  const jpeg = Buffer.from(await O.p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#264653'; x.fillRect(0, 0, 200, 200); x.fillStyle = '#e9c46a'; x.fillRect(50, 50, 100, 100); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; }), 'base64');
+  await O.p.evaluate(async (id) => { const F = await import('./js/family.js'); const e = F.itemById(id); (await import('./js/forms.js')).openTaskForm(e.item, {}, { family: e }); }, water);
+  await O.p.waitForSelector('.sheet-root.open .pic-field');
+  await O.p.click('.sheet-root.open .pic-toggle');
+  await O.p.setInputFiles('.sheet-root.open .pic-more input[type=file]', { name: 'plants.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await O.p.waitForSelector('.cropper-sheet .cropper-save');
+  await O.p.click('.cropper-sheet .cropper-save'); await O.p.waitForTimeout(400);
+  await O.p.click('.sheet-root.open button:text-is("Save")');
+  const wPhoto = await waitFor(() => H(O.p, `const e = F.itemById(a); return !!e && e.item.icon?.type === 'image' && e.item.icon.data.startsWith('data:image/jpeg');`, water));
+  assert(wPhoto === true, 'E20 the household task saves its photo');
+  const wImg = await waitFor(async () => { await syncAll(O.p, M.p); await go(M.p, '#calendar'); await go(M.p, '#today');
+    return M.p.evaluate(() => { const b = document.querySelector('li.family-row[data-title="Water the plants"] .hh-mark .task-pic'); return !!b && !!b.querySelector('img.habit-img') && !!b.querySelector('.hh-badge'); }); }, 20000);
+  assert(wImg === true, 'E21 members see the photo with the household badge');
 
   // ===== F. Owners still check off an Only task from someone else's row =====
   const hr = await O.p.evaluate(async ([k, id]) => { const HT = await import('./js/householdTab.js'); const r = HT.dayRows(k).rows.find((x) => x.id === id); if (!r) return null; const can = r.can; await HT.setRowDone(r, true); return { can }; }, [TODAY, piano]);

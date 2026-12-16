@@ -211,5 +211,47 @@ async function arcRoomy(p, name) {
     await ctx.close();
   }
 
+  // ===== G (3.18.0): a task's picture can be a photo, set when adding or editing =====
+  {
+    const data = base({ tasks: [task('g', 'Walk the dog', { emoji: '🐕' })] });
+    const { ctx, p } = await open(browser, data);
+    const jpeg = Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#2a9d8f'; x.fillRect(0, 0, 300, 300); x.fillStyle = '#e76f51'; x.fillRect(60, 60, 180, 180); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; }), 'base64');
+    const edit = (id) => p.evaluate(async (id) => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === id)); }, id);
+    const stored = () => p.evaluate(async () => { const t = (await import('./js/store.js')).getState().tasks.find((x) => x.id === 'g'); return { e: t.emoji ?? null, i: t.icon?.data?.slice(0, 23) ?? null, n: t.icon ? Math.floor((t.icon.data.length - t.icon.data.indexOf(',') - 1) * 3 / 4) : 0 }; });
+    await edit('g');
+    await p.waitForSelector('.sheet-root.open .pic-field');
+    await p.click('.sheet-root.open .pic-toggle');
+    assert(await p.locator('.sheet-root.open .pic-photo-remove').isHidden(), 'G1 no Remove photo button before a photo is set');
+    await p.setInputFiles('.sheet-root.open .pic-more input[type=file]', { name: 'dog.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForSelector('.cropper-sheet .cropper-save');
+    await p.click('.cropper-sheet .cropper-save'); await p.waitForTimeout(400);
+    assert(await p.locator('.sheet-root.open .pic-preview img.habit-img').count() === 1, 'G2 the preview shows the photo');
+    assert((await p.textContent('.sheet-root.open .pic-status')) === 'Your photo', 'G3 the status says it is your photo');
+    await p.click('.sheet-root.open button:text-is("Save")'); await p.waitForTimeout(400);
+    let st = await stored();
+    assert(st.i === 'data:image/jpeg;base64,' && st.n > 0 && st.n <= 40 * 1024, 'G4 the photo is saved as a small JPEG: ' + JSON.stringify(st));
+    assert(await p.locator('li.task[data-id="g"] .task-pic img.habit-img.photo').count() === 1, 'G5 the row shows the photo');
+    await edit('g');
+    await p.waitForSelector('.sheet-root.open .pic-field');
+    assert(await p.locator('.sheet-root.open .pic-preview img.habit-img').count() === 1, 'G6 editing again shows the saved photo');
+    await p.click('.sheet-root.open .pic-toggle');
+    await p.click('.sheet-root.open .pic-photo-remove');
+    await p.click('.sheet-root.open button:text-is("Save")'); await p.waitForTimeout(400);
+    st = await stored();
+    assert(st.i === null && st.e === '🐕', 'G7 Remove photo goes back to the emoji: ' + JSON.stringify(st));
+    await p.evaluate(async () => (await import('./js/forms.js')).openTaskForm());
+    await p.waitForSelector('.sheet-root.open .pic-field');
+    await p.fill('.sheet-root.open input[placeholder="What do you need to do?"]', 'Photo task');
+    await p.click('.sheet-root.open .pic-toggle');
+    await p.setInputFiles('.sheet-root.open .pic-more input[type=file]', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForSelector('.cropper-sheet .cropper-save');
+    await p.click('.cropper-sheet .cropper-save'); await p.waitForTimeout(400);
+    await p.click('.sheet-root.open button:text-is("Add task")'); await p.waitForTimeout(400);
+    const added = await p.evaluate(async () => (await import('./js/store.js')).getState().tasks.find((x) => x.title === 'Photo task')?.icon?.type ?? null);
+    assert(added === 'image', 'G8 a new task can be added with a photo');
+    assert(!p.errs.length, 'G9 no page errors: ' + p.errs.join(' | '));
+    await ctx.close();
+  }
+
   await browser.close();
 })();

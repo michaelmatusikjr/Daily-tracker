@@ -24,6 +24,7 @@ export function normTask(t, i) {
     duration: Number.isFinite(t.duration) && t.duration > 0 ? Math.min(t.duration, 1440) : null,
     category: typeof t.category === 'string' ? t.category : null,
     ...(str(t.emoji, 16).trim() ? { emoji: str(t.emoji, 16).trim() } : {}),
+    ...(imageIcon(t.icon) ? { icon: imageIcon(t.icon) } : {}),
     ...(/^#[0-9a-f]{6}$/i.test(t.color) ? { color: t.color } : {}),
     reminder: Number.isFinite(t.reminder) && t.reminder >= 0 ? t.reminder : null,
     reminderAt: !TIME_RE.test(t.time) && TIME_RE.test(t.reminderAt) ? t.reminderAt : null,

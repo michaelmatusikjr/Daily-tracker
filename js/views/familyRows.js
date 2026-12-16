@@ -58,7 +58,7 @@ export function turnText(e) {
 }
 /** The row's leading picture: the household mark on household items, else the item's own picture. */
 export function leadPic(kind, item, household) {
-  if (household && kind === 'task' && (item.emoji || item.color)) return hhTaskMark(taskBubble(item));
+  if (household && kind === 'task' && (item.emoji || item.color || item.icon)) return hhTaskMark(taskBubble(item));
   if (household) return kind === 'habit' ? hhHabitMark(item) : hhMark();
   return kind === 'habit' ? h('span.task-icon', { 'aria-hidden': 'true' }, h('span.emoji-bubble', habitIcon(item))) : taskPic(item);
 }

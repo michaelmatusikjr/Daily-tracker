@@ -13,7 +13,7 @@ import { tapPick, dragPick, customRange } from '../pulseLogic.js';
 import { openTaskView } from '../taskView.js';
 import { planOn } from '../bibleLogic.js';
 import { canFire, reminderProblem } from '../reminders.js';
-import { taskEmoji } from '../taskEmoji.js';
+import { taskBubble } from '../taskPicField.js';
 
 /** Small bell-off badge for a reminder that can't fire right now. */
 export function reminderWarnBadge() {
@@ -89,13 +89,7 @@ export function doneText(at, fmt, from = null) {
   return ['Done' + (time ? ' ' + time : ''), from ? `from ${fmtDateShort(from)}` : ''].filter(Boolean).join(' · ');
 }
 
-/** A task's picture bubble: its emoji (chosen or from the title), else a checklist tile, on its color if it has one. */
-export function taskBubble(t) {
-  const e = taskEmoji(t);
-  const el = e ? h('span.emoji-bubble.task-pic', e) : h('span.task-pic.tile', icon('checklist', { size: 20 }));
-  if (/^#[0-9a-f]{6}$/i.test(t?.color || '')) { el.style.setProperty('--c', t.color); el.classList.add('colored'); }
-  return el;
-}
+export { taskBubble };
 /** A task's picture, in the slot a habit's picture uses. */
 export const taskPic = (t) => h('span.task-icon', { 'aria-hidden': 'true' }, taskBubble(t));
 /** The time of a scheduled row, first on the line under its title; an end-of-day complete-by time reads "today". */

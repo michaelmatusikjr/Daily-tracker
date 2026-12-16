@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.18.0', date: '2026-12-16',
+    items: [
+      { kind: 'feature', title: 'Photos for task pictures', text: 'A task’s picture can now be a photo or a Genmoji, just like a habit’s. When you add or edit a task, tap Change next to Picture, then Choose photo… or paste one in. You can scale or rotate it, or tap Remove photo to go back to an emoji. Owners can give household tasks a photo too.' },
+    ],
+    fixes: [] },
   { version: '3.17.0', date: '2026-12-15',
     items: [
       { kind: 'feature', title: 'Picture and color for every task', text: 'When you add or edit a task, tap Change next to Picture to pick its emoji and its background color. Owners can do this for household tasks too: a task with its own picture shows it with the household picture as a small badge, and one without keeps showing the household picture. On a repeating task, the change shows on every day.' },
@@ -46,11 +51,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Last week in Stats', text: 'Pick Last week from the Stats menu to see the full week before this one. It starts on the same day as This week, which you set in Settings.' },
       { kind: 'feature', title: 'Pick any range', text: 'Choose Custom… in the Stats menu to open a calendar. Tap a first and a last day in either order, or press and drag across days, and the calendar scrolls when you drag near its top or bottom. Tap Done to see those days. The menu button and cards show the dates you picked. Household stats have the same choices.' },
-    ],
-    fixes: [] },
-  { version: '3.11.1', date: '2026-12-14',
-    items: [
-      { kind: 'change', title: 'Household picture editor', text: 'The household picture now has the same choices as your own avatar: a photo you can scale, rotate and move, a Genmoji or image, or an emoji on a color. Owners open it from Settings › Household › Picture.' },
     ],
     fixes: [] },
 ];
