@@ -267,6 +267,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await shot(M.p, 'mine-rows');
   await swipe(O.p, `${hs} .task-main`, -100);
   const ob = (await O.p.locator(`${hs} .sw-btn`).allInnerTexts()).map((x) => x.trim());
+  if (ob.length !== 2) console.log('DEBUG R13', JSON.stringify(await O.p.evaluate(async () => { const W = await import('./js/watch.js'); const F = await import('./js/family.js'); const S = await import('./js/sync.js'); let h = null; try { h = await S.householdWatchApi(); } catch (e) { h = String(e); } return { avail: W.available(), model: !!F.model(), owner: F.isOwner && F.isOwner(), api: h }; })));
   assert(ob.length === 2 && /Check off/.test(ob[0]) && /Nudge/.test(ob[1]), 'R13 owner swipe left is unchanged: ' + ob.join('|'));
   await closeRow(O.p);
 
