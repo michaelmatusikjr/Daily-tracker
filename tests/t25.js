@@ -41,7 +41,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await p.click('.task:has-text("Fix the sink") .task-main'); await p.waitForTimeout(400);
     assert(await p.locator('.task-view-sheet').count() === 1 && await p.locator('.tv-photos, .photo-thumb, .photo-add').count() === 0, 'P1 View task shows no photo section, even for a task that had photos');
     await p.click('.tv-actions .tv-edit'); await p.waitForTimeout(400);
-    assert(await p.locator('.sheet input[type=file], .photo-add, .photo-strip').count() === 0, 'P2 the task form has no photo picker');
+    assert(await p.locator('.sheet .photo-add, .sheet .photo-strip').count() === 0 && await p.locator('.sheet input[type=file]').count() === await p.locator('.sheet .pic-more input[type=file]').count(), 'P2 the task form has no photo attachments (only the picture field takes a photo)');
     await esc(p); await esc(p);
     const st = await p.evaluate(async () => (await import('./js/store.js')).getState());
     assert(!('attachments' in st.tasks.find((x) => x.id === 't1')), 'P3 old photo references are dropped from the task when the app loads');
