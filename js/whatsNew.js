@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.20.1', date: '2026-12-16',
+    items: [
+      { kind: 'look', title: 'Workout numbers line up', text: 'While you lift, the set, weight and reps numbers are now the same size and sit level with each other, with their labels lined up above.' },
+    ],
+    fixes: [] },
   { version: '3.20.0', date: '2026-12-16',
     items: [
       { kind: 'feature', title: 'See your tasks, the household’s, or both', text: 'In a household, Today now has three chips under the week: All, Mine and Household. Mine shows your own tasks and habits plus household tasks that are yours today: assigned to you, your turn, or ones anyone can do. Household shows every household task, yours included. Each chip shows how many are still left today, and the app remembers your choice.' },
@@ -45,11 +50,6 @@ export const RELEASES = [
   { version: '3.14.0', date: '2026-12-15',
     items: [
       { kind: 'change', title: 'Weeks start on Sunday', text: 'Every week in Daily Tracker now runs Sunday to Saturday for everyone, so weekly goals, the calendar, This week, Last week and household stats all line up. The week start choice in Settings is gone.' },
-    ],
-    fixes: [] },
-  { version: '3.13.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'Nudge again?', text: 'If you or another owner nudged someone about the same item less than 2 minutes ago, Daily Tracker now says who nudged them and asks first. Tap Nudge anyway to send it, or Dismiss to leave it.' },
     ],
     fixes: [] },
 ];

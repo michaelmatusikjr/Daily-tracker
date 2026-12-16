@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 234. Workout readout numbers line up – Done 3.20.1 (2026-12-16; tests t84 B3) (user, 2026-12-16)
+- Mick: "Make these numbers all aligned vertically." Set, weight and reps values are one size (48px, was 40/52/40) with line-height 1 in the value row, so they share a top and baseline; "of N" and "lbs" don't shift them.
+
 ### 233. Today view chips: All, Mine, Household – Done 3.20.0 (2026-12-16; tests unit todayView, t133) (user, 2026-12-16)
 - Mick picked "Chips with counts" from four mockups, and Mine includes "anyone can do it" items (user, 2026-12-16). Chips under the week strip, households only (hidden on someone else's Today and while the month calendar is open). Mine = own items + `dayEntries().mine` (assigned, your turn, anyone incl. you); Household = `.mine` + `.group` (other people's turns you can help with stay Household only). Counts = still left today. Choice kept per device in `dailyTracker:todayView` (`js/todayView.js`); a hidden part also leaves Missed, Done, Covered and Future tasks.
 
@@ -94,7 +97,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 224. Ask before a second nudge within 2 minutes – Done 3.13.0, server 3.4.0 (2026-12-14; tests t103 G6–G9, server household-watch RECENT) (user, 2026-12-14)
 - The app sends a hash of household + item as `tag`; any owner's repeat nudge to the same person within 2 minutes gets 409 RECENT `{ by }`, and the picker asks "[owner] just nudged [member] to “[task]” less than 2 minutes ago" with Nudge anyway (`force`) and Dismiss.
-
-### 223. Checked-off household items move to Done on Today – Done 3.12.1 (2026-12-14; tests t101 G11–G15) (user, 2026-12-14)
-- `e.done` household entries (yours and other people's) leave Schedule/Anytime for the Done group (`doneFamily` in `doneSection`, sorted by check-off time via `doersOf`). Everyone items move once your own part is done.
-
