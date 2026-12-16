@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.20.0', date: '2026-12-16',
+    items: [
+      { kind: 'feature', title: 'See your tasks, the household’s, or both', text: 'In a household, Today now has three chips under the week: All, Mine and Household. Mine shows your own tasks and habits plus household tasks that are yours today: assigned to you, your turn, or ones anyone can do. Household shows every household task, yours included. Each chip shows how many are still left today, and the app remembers your choice.' },
+    ],
+    fixes: [] },
   { version: '3.19.0', date: '2026-12-16',
     items: [
       { kind: 'feature', title: 'End date for repeating tasks', text: 'When you add or edit a repeating task, pick an End date under Repeat. It’s the last day the task can show: a task that repeats on Mondays with an end date on a Friday shows for the last time on the Monday before, and the form names that day. Leave it blank and the task keeps repeating. On a times-a-week task, the end date runs to the Saturday of that week, so the last week is a whole one. Your past check-offs stay. Owners can set one on household tasks too.' },
@@ -45,11 +50,6 @@ export const RELEASES = [
   { version: '3.13.0', date: '2026-12-14',
     items: [
       { kind: 'feature', title: 'Nudge again?', text: 'If you or another owner nudged someone about the same item less than 2 minutes ago, Daily Tracker now says who nudged them and asks first. Tap Nudge anyway to send it, or Dismiss to leave it.' },
-    ],
-    fixes: [] },
-  { version: '3.12.1', date: '2026-12-14',
-    items: [
-      { kind: 'change', title: 'Household items move to Done', text: 'When a household task or habit is checked off, it now drops into the Done section at the bottom of Today, just like your own. This includes other people’s household items you can see. Uncheck it there to put it back on the list.' },
     ],
     fixes: [] },
 ];

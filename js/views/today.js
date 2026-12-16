@@ -14,13 +14,15 @@ import { planStatus, behindText, planOn } from '../bibleLogic.js';
 import { planById } from '../biblePlans.js';
 import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, yearGrid, yearNav, pinch, ripple, zoomIn, addMonths, monthStart } from '../monthGrid.js';
-import { dayEntries, isFamily } from '../family.js';
+import { dayEntries, isFamily, model as famModel } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { rowOf, householdRow } from '../householdTab.js';
 import { requestsCard, coveredSection } from '../asks.js';
 import { awayCard } from '../away.js';
 import { missedSection, doneSection } from './todayDone.js';
 import { todayTips } from '../todayTips.js';
+import { savedView, shows, viewCounts } from '../todayView.js';
+import { viewChips } from './todayChips.js';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -292,8 +294,13 @@ export function renderToday() {
   const away = isToday ? awayCard() : null;
   if (away) root.append(away);
 
+  // ---- The view (households only): a part the view hides stays off every list ----
+  const inHH = !!famModel() && !getExternal();
+  const view = inHH ? savedView() : 'all';
+  const showOwn = shows(view, 'own');
+
   // ---- Overdue (rollover) ----
-  if (isToday) {
+  if (isToday && showOwn) {
     const overdue = overdueTasks(st, today);
     if (overdue.length) {
       const list = h('ul.tasks.compact');
@@ -312,17 +319,19 @@ export function renderToday() {
   // ---- Habits due ----
   // Weekly habits show all week and never count toward the day's ring.
   const weekMet = (hb) => isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, k), today).met && !habitDone(st, hb, k);
-  const dueHabits = activeHabits(st)
+  const dueAll = activeHabits(st)
     .filter((hb) => habitStart(st, hb) <= k || k >= hb.createdAt)
     .filter((hb) => !isNoGoal(hb) && (isWeekly(hb) || isDueOn(st, hb, k)));
-  const noGoalHabits = activeHabits(st).filter((hb) => isNoGoal(hb) && (habitStart(st, hb) <= k || k >= hb.createdAt));
+  const dueHabits = showOwn ? dueAll : [];
+  const noGoalHabits = showOwn ? activeHabits(st).filter((hb) => isNoGoal(hb) && (habitStart(st, hb) <= k || k >= hb.createdAt)) : [];
   // Marked missed or completed (#72): the item leaves the lists for "Missed and completed" (missed still counts as not done).
   const habits = dueHabits.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k));
   const doneHabits = dueHabits.filter((hb) => habitDone(st, hb, k));
   const missedHabits = dueHabits.filter((hb) => isHabitMissed(st, hb, k));
 
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
-  const fam = dayEntries(k, getExternal()?.aid || null);
+  const famAll = dayEntries(k, getExternal()?.aid || null);
+  const fam = { mine: shows(view, 'mine') ? famAll.mine : [], group: shows(view, 'other') ? famAll.group : [] };
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
   // Checked-off household items go to Done like your own; unchecking brings them back.
   const famOpen = fam.mine.filter((e) => !e.done);
@@ -336,11 +345,19 @@ export function renderToday() {
   const otherAnytime = otherOpen.filter((e) => !famTime(e));
   const doneFamily = [...fam.mine, ...famOther].filter((e) => e.done);
   const famLi = (e, timed) => typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
-  const dayTasks = tasksOn(st, k);
+  const allTasks = tasksOn(st, k);
+  const dayTasks = showOwn ? allTasks : [];
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
   const doneTasks = dayTasks.filter((t) => isTaskDone(t, k));
   const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)));
-  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length) {
+  if (inHH) {
+    // Counts are what's still left today: open tasks and habits, not missed or done.
+    const ownLeft = allTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)).length + dueAll.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).length;
+    head.querySelector('.ws-row').after(viewChips(view, viewCounts({ own: ownLeft, mine: famAll.mine.filter((e) => !e.done).length, other: famAll.group.filter((e) => !e.done).length })));
+  }
+  if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length && view !== 'all') {
+    root.append(h('section.card', emptyState('🌤️', view === 'mine' ? 'Nothing for you' : 'Nothing for the household', 'Tap All to see everything.')));
+  } else if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length) {
     root.append(h('section.card', emptyState(isToday ? '🌤️' : '🗓️', 'Nothing scheduled',
       'Tap + to add a habit, task or workout.',
       h('button.btn.primary', { type: 'button', onclick: () => openTaskForm(null, { date: k }) }, icon('plus', { size: 18 }), 'Add a task'))));
@@ -395,7 +412,7 @@ export function renderToday() {
     if (!nowPlaced) list.append(nowLine());
     root.append(h('section.section', sectionHead('Schedule', null, 'clock'), list));
   }
-  const cov = coveredSection(k);
+  const cov = showOwn ? coveredSection(k) : null;
   if (cov) root.append(cov);
   if (noGoalHabits.length) {
     const list = h('ul.tasks.no-goal-list');
@@ -408,7 +425,7 @@ export function renderToday() {
     : x.kind === 'habit' ? habitRow(st, x.item, k, today, { doneLabel: true })
       : x.item.mine ? famLi(x.item, false) : householdRow(rowOf(x.item, k))));
   // ---- Future tasks (today's view only), then Done at the very bottom ----
-  if (isToday) { const fut = futureSection(st, today); if (fut) root.append(fut); }
+  if (isToday && showOwn) { const fut = futureSection(st, today); if (fut) root.append(fut); }
   if (done) root.append(done);
 
   return root;

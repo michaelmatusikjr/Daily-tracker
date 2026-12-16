@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 233. Today view chips: All, Mine, Household – Done 3.20.0 (2026-12-16; tests unit todayView, t133) (user, 2026-12-16)
+- Mick picked "Chips with counts" from four mockups, and Mine includes "anyone can do it" items (user, 2026-12-16). Chips under the week strip, households only (hidden on someone else's Today and while the month calendar is open). Mine = own items + `dayEntries().mine` (assigned, your turn, anyone incl. you); Household = `.mine` + `.group` (other people's turns you can help with stay Household only). Counts = still left today. Choice kept per device in `dailyTracker:todayView` (`js/todayView.js`); a hidden part also leaves Missed, Done, Covered and Future tasks.
+
 ### 232. End date for repeating tasks – Done 3.19.0 (2026-12-16; tests unit endDate, t132) (user, 2026-12-16)
 - Task form › End date (shown when the task repeats) saves the existing `endsOn` field (also set by "delete every one after"), so reminders, day lists and the server already honor it; no server change. Hint names the last repeat day (`lastOccurrence`); times a week snaps to that week's Saturday (`perWeekEnd`), only when the user picks a date or switches the type. Clearing it removes `endsOn` (household: `cleanFields` keeps the old end only when the form sent none). Older tests' `.sheet input[type=date]` now skip `#task-ends-on`.
 
