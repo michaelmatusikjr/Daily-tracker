@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Mockup of the workout readout row (SET / WEIGHT / REPS) at iPhone width: 3.20.1 next to the roomier version. -->
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  body { margin: 0; background: var(--bg); color: var(--text); display: flex; gap: 24px; padding: 16px; }
+  .phone { width: 358px; padding: 0 16px; background: var(--bg); }
+  .phone h2 { font-size: 13px; color: var(--text-2); margin: 0 0 30px; }
+  .after .aw-board { row-gap: 8px; padding: 20px 0 14px; }
+  .after .aw-cell { padding: 0 8px; }
+  .after .aw-board small { margin-left: 2px; }
+  .after .aw-next { margin-top: 14px; }
+</style></head><body>
+<div class="phone"><h2>3.20.1</h2><div id="a"></div></div>
+<div class="phone after"><h2>New</h2><div id="b"></div></div>
+<script>
+const board = '<div class="aw-board"><div class="aw-cell aw-set work"><span class="aw-lab">SET</span><b class="aw-val aw-setnum">3</b><span class="aw-of">of 3</span></div><div class="aw-cell aw-w"><span class="aw-lab">WEIGHT</span><div class="aw-weight"><b class="aw-val">145</b><small> lbs</small></div></div><div class="aw-cell aw-r"><span class="aw-lab">REPS</span><div class="aw-reps"><b class="aw-val">5</b></div></div></div><button class="btn primary aw-next" disabled>Last set</button>';
+const heavy = board.replace('>145<', '>142.5<').replace('>3</b>', '>12</b>').replace('of 3', 'of 12').replace('>5</b>', '>20</b>');
+for (const id of ['a', 'b']) document.getElementById(id).innerHTML = board + '<div style="height:40px"></div>' + heavy;
+</script></body></html>
