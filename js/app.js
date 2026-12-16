@@ -16,7 +16,6 @@ import { addArc } from './addArc.js';
 import { maybeNudge } from './nudge.js';
 import { maybeShowRemovedNotice } from './ownServer.js';
 import { showOnboarding, startFirstRun, startInviteFlow } from './onboarding.js';
-import { initWhatsNew } from './whatsNew.js';
 import { initSleepPrompt } from './sleep.js';
 import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
 import * as HH from './household.js';
@@ -550,7 +549,6 @@ function init() {
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
   if (!(invite.present || invite.code) && getState().settings.onboarded && !getActiveProfile()?.introPending && getActive()) setTimeout(() => { if (!isSheetOpen() && !document.querySelector('.onboarding')) openWorkoutScreen(); }, 0);
-  initWhatsNew();
   const dropped = takeWorkoutHabitNote(getActiveProfile()?.id);
   if (dropped) { save(); setTimeout(() => toast('Workouts now check off one habit. We kept the first one you had linked; the other checks stay as ordinary checks. You can change it in Settings › Workouts.', { force: true, duration: 9000 }), 400); }
   initSleepPrompt();

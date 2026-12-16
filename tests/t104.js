@@ -21,7 +21,6 @@ async function open(browser, data) {
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:whatsNewSeen', '1.44.0');
   }, [JSON.stringify(data)]);
   const p = await ctx.newPage();
   const errs = [];
