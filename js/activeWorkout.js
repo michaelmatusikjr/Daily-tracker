@@ -255,6 +255,7 @@ export function openWorkoutScreen() {
       cell(c.warm ? 'aw-set.warm' : 'aw-set.work', c.warm ? 'WARM-UP' : 'SET', h('b.aw-val.aw-setnum', String(c.n)), h('span.aw-of', `of ${nOf(c)}`)),
       cell('aw-w', 'WEIGHT', h('div.aw-weight', c.weight > 0 ? [h('b.aw-val', trimNum(c.weight, 2)), h('small', ` ${u}`)] : h('b.aw-bodyword', 'Bodyweight'))),
       cell('aw-r', 'REPS', h('div.aw-reps', h('b.aw-val', String(c.reps)))));
+    board.classList.toggle('long', c.weight > 0 && trimNum(c.weight, 2).length >= 5); // keeps all three numbers one size while a wide weight fits its column
     bb.set(c.weight, a.bar);
     skip.hidden = !(a.cur < warm.length && !reviewing);
     addWarm.hidden = !canAddWarm || warm.length > 0 || a.cur !== 0 || reviewing || a.times.length > 0;

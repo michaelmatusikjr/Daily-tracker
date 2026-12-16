@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.20.2', date: '2026-12-16',
+    items: [
+      { kind: 'look', title: 'More room for workout numbers', text: 'The set, weight and reps row has more space above, below and between its columns, and the weight column is a little wider. Weights like 142.5 keep “lbs” on the same line; when the weight is that long, all three numbers get a bit smaller together so they still match.' },
+    ],
+    fixes: [] },
   { version: '3.20.1', date: '2026-12-16',
     items: [
       { kind: 'look', title: 'Workout numbers line up', text: 'While you lift, the set, weight and reps numbers are now the same size and sit level with each other, with their labels lined up above.' },
@@ -45,11 +50,6 @@ export const RELEASES = [
   { version: '3.15.0', date: '2026-12-15',
     items: [
       { kind: 'feature', title: 'Times a week', text: 'Pick Times a week… under Repeat to make a task like “Walk the dog, 4 times a week.” It shows every day, with dots and “2 of 4 this week,” until it’s done that many times. Then it’s gone until the week starts over on Sunday. It can be checked off once a day. If every day left is needed to reach the count, the row says so, and a reminder goes out at 8 AM that day. The task’s details show how many it got in the weeks before.' },
-    ],
-    fixes: [] },
-  { version: '3.14.0', date: '2026-12-15',
-    items: [
-      { kind: 'change', title: 'Weeks start on Sunday', text: 'Every week in Daily Tracker now runs Sunday to Saturday for everyone, so weekly goals, the calendar, This week, Last week and household stats all line up. The week start choice in Settings is gone.' },
     ],
     fixes: [] },
 ];

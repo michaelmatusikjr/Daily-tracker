@@ -2005,18 +2005,20 @@ body.aw-open { overflow: hidden; }
 .aw-split { font-size: 13px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .aw-split.work { color: var(--accent); }
 .aw-panel { touch-action: pan-y; }
-.aw-board { display: grid; grid-template-columns: .9fr 1.5fr .8fr; grid-template-rows: auto auto auto; border-top: 1px solid var(--border); padding: 12px 0 4px; }
-.aw-cell { text-align: center; display: grid; grid-template-rows: subgrid; grid-row: span 3; align-items: end; min-width: 0; }
+.aw-board { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.7fr) minmax(0, .8fr); grid-template-rows: auto auto auto; row-gap: 8px; border-top: 1px solid var(--border); padding: 20px 0 14px; }
+.aw-cell { text-align: center; display: grid; grid-template-rows: subgrid; grid-row: span 3; align-items: end; min-width: 0; padding: 0 8px; }
 .aw-cell + .aw-cell { border-left: 1px solid var(--border); }
 .aw-lab { font-size: 11.5px; font-weight: 750; color: var(--text-2); letter-spacing: .02em; }
 /* One size and line-height 1 everywhere in the value row, so the three numbers share a baseline and top edge. */
 .aw-board b, .aw-weight, .aw-reps { font-size: 48px; line-height: 1; }
+.aw-weight { white-space: nowrap; }
+.aw-board.long b, .aw-board.long .aw-weight, .aw-board.long .aw-reps { font-size: 40px; }
 .aw-board b { font-weight: 820; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
-.aw-board small { font-size: 15px; line-height: 1; color: var(--text-2); font-weight: 650; }
+.aw-board small { font-size: 15px; line-height: 1; color: var(--text-2); font-weight: 650; margin-left: 2px; }
 .aw-board .aw-cell.aw-w b.aw-bodyword { font-size: 18px; font-weight: 760; line-height: 2.4; letter-spacing: 0; display: block; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
 .aw-of { font-size: 12px; color: var(--text-2); font-weight: 600; }
 .aw-set.work b { color: var(--accent); }
-.aw-next { height: 74px; width: 100%; margin-top: 10px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 18px; font-weight: 780; }
+.aw-next { height: 74px; width: 100%; margin-top: 14px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 18px; font-weight: 780; }
 .aw-next:disabled { opacity: .45; }
 .aw-review { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: var(--s3); max-width: 100%; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .aw-review-back { min-height: 32px; padding: 0 10px; font-size: 13px; }

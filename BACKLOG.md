@@ -64,8 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 234. Workout readout numbers line up – Done 3.20.1 (2026-12-16; tests t84 B3) (user, 2026-12-16)
+### 234. Workout readout numbers line up – Done 3.20.1, roomier 3.20.2 (2026-12-16; tests t84 B3) (user, 2026-12-16)
 - Mick: "Make these numbers all aligned vertically." Set, weight and reps values are one size (48px, was 40/52/40) with line-height 1 in the value row, so they share a top and baseline; "of N" and "lbs" don't shift them.
+- 3.20.2 (Mick: "needs just a little more space"): row-gap 8, padding 20/14, cell padding 0 8, columns .8/1.7/.8, weight nowrap; a weight of 5+ characters adds `.aw-board.long` (all three 40px). Preview: `mockups/workout-readout.html`.
 
 ### 233. Today view chips: All, Mine, Household – Done 3.20.0 (2026-12-16; tests unit todayView, t133) (user, 2026-12-16)
 - Mick picked "Chips with counts" from four mockups, and Mine includes "anyone can do it" items (user, 2026-12-16). Chips under the week strip, households only (hidden on someone else's Today and while the month calendar is open). Mine = own items + `dayEntries().mine` (assigned, your turn, anyone incl. you); Household = `.mine` + `.group` (other people's turns you can help with stay Household only). Counts = still left today. Choice kept per device in `dailyTracker:todayView` (`js/todayView.js`); a hidden part also leaves Missed, Done, Covered and Future tasks.
