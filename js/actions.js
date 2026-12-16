@@ -246,6 +246,7 @@ export function saveTask(data) {
         if (existing.doneOn) { delete existing.doneOn; existing.done = false; delete existing.completedAt; }
       }
       Object.assign(existing, data, { updatedAt: Date.now() });
+      if (!existing.endsOn) delete existing.endsOn;
     } else {
       const maxOrder = s.tasks.reduce((m, t) => Math.max(m, t.order || 0), 0);
       id = uid();
@@ -255,6 +256,7 @@ export function saveTask(data) {
         recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [],
         createdAt: Date.now(), ...data, id, order: maxOrder + 1,
       });
+      if (!data.endsOn) delete s.tasks[s.tasks.length - 1].endsOn;
     }
   });
   return id;

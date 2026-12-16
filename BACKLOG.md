@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 232. End date for repeating tasks – Done 3.19.0 (2026-12-16; tests unit endDate, t132) (user, 2026-12-16)
+- Task form › End date (shown when the task repeats) saves the existing `endsOn` field (also set by "delete every one after"), so reminders, day lists and the server already honor it; no server change. Hint names the last repeat day (`lastOccurrence`); times a week snaps to that week's Saturday (`perWeekEnd`), only when the user picks a date or switches the type. Clearing it removes `endsOn` (household: `cleanFields` keeps the old end only when the form sent none). Older tests' `.sheet input[type=date]` now skip `#task-ends-on`.
+
 ### 231. Photos for task pictures – Done 3.18.0 (2026-12-16; tests t126 G, t114 E20–E21) (user, 2026-12-16)
 - Task `icon` ({type:'image', data}, same rules as habit icons, normTask) set under Picture > Change: Choose photo…/paste, Scale / rotate, Remove photo. Picking an emoji clears it. Household tasks too (owner); members see it with the household badge.
 
@@ -91,10 +94,4 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 223. Checked-off household items move to Done on Today – Done 3.12.1 (2026-12-14; tests t101 G11–G15) (user, 2026-12-14)
 - `e.done` household entries (yours and other people's) leave Schedule/Anytime for the Done group (`doneFamily` in `doneSection`, sorted by check-off time via `doersOf`). Everyone items move once your own part is done.
-
-### 222. Last week and a custom date range in Stats – Done 3.12.0 (2026-12-14; tests t130, t66, t31, t118 J5, unit pulse, unit hhStats) (user, 2026-12-14)
-- Last week (`lastWeek` in `js/pulseLogic.js`) runs Sunday to Saturday, compared with the week before. Custom… opens `openRangePicker` (`js/views/widgets.js`): a scrolling month calendar, two taps in either order (`tapPick`) or a drag (`dragPick`) with auto-scroll near the edges; touch: sideways drag or a 220 ms press then drag selects, a quick up/down swipe scrolls. Done applies; Clear empties; Esc keeps the old range. Label `rangeLabel` shows on the button and card headers. Household stats use the same picker in place of the two date inputs.
-
-### 221. Household picture uses the avatar editor – Done 3.11.1 (2026-12-14; tests t114 E8–E15, t61, t102) (user, 2026-12-14)
-- The picture part of Name & picture moved to `js/avatarPicker.js`; Settings › Household › Picture uses it. Stored as `meta.avatar` (normAvatar); a 3.10.0 `meta.photo` still reads as a photo.
 

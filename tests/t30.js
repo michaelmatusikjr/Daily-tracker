@@ -34,7 +34,7 @@ const byTitle = async (p, t) => (await stored(p)).tasks.find((x) => x.title === 
 const quickAdd = async (p, title, { date = null, time = null } = {}) => {
   await p.click('button.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(400);
   await p.fill('.sheet-root:last-child input[placeholder="What do you need to do?"]', title);
-  if (date) { await p.fill('.sheet-root:last-child input[type=date]', date); await p.locator('.sheet-root:last-child input[type=date]').dispatchEvent('change'); }
+  if (date) { await p.fill('.sheet-root:last-child input[type=date]:not(#task-ends-on)', date); await p.locator('.sheet-root:last-child input[type=date]:not(#task-ends-on)').dispatchEvent('change'); }
   if (time) { await p.fill('.sheet-root:last-child #task-time', time); await p.locator('.sheet-root:last-child #task-time').dispatchEvent('input'); await p.waitForTimeout(150); }
   await p.click('.sheet-root:last-child .sheet-foot .btn.primary'); await p.waitForTimeout(500);
 };

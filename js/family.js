@@ -245,7 +245,7 @@ function cleanFields(kind, data, base = null) {
   const ex = kind === 'task' ? [...new Set([...(base?.exceptions || []), ...(Array.isArray(data.skipDays) ? data.skipDays : [])])] : [];
   delete f.skipDays;
   if (ex.length) f.exceptions = ex.sort().slice(-200);
-  if (kind === 'task' && base?.endsOn && !f.endsOn) f.endsOn = base.endsOn; // edits keep the end
+  if (kind === 'task' && base?.endsOn && !('endsOn' in f)) f.endsOn = base.endsOn; // kept on edit
   f.category = null;
   if (kind === 'habit') { f.reminder = null; delete f.category; delete f.reminderAt; } else { f.reminder = Number.isFinite(f.reminder) ? f.reminder : null; if (data.noRemind === true && f.reminder === null && !(typeof f.reminderAt === 'string' && f.reminderAt)) f.noRemind = true; else delete f.noRemind; f.reminderAt = typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt) ? f.reminderAt : null; }
   if (kind === 'task') delete f.warn;

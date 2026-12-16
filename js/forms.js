@@ -8,11 +8,11 @@ import { saveTask, deleteTask, saveHabit, saveBibleSettings, endBiblePlan } from
 import { looksLikeBibleReading } from './bibleLogic.js';
 import { openBibleSetup, beginBiblePlan, saveOrBegin } from './biblePlan.js';
 import { planById } from './biblePlans.js';
-import { taskDefaultReminder } from './logic.js';
+import { taskDefaultReminder, perWeekEnd, lastOccurrence } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets } from './ui.js';
-import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime } from './dates.js';
+import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime, fmt, fmtDateShort, addDays } from './dates.js';
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { pushCoversForNotes, onPushChange } from './push.js';
@@ -265,7 +265,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   // Recurrence
   const recur = { ...d.recur, days: d.recur.days?.length ? [...d.recur.days] : [dow(d.date)] };
   let daysTouched = !isNew;
-  const makeDayChips = () => dayChips(recur.days, (v) => { recur.days = v; daysTouched = true; });
+  const makeDayChips = () => dayChips(recur.days, (v) => { recur.days = v; daysTouched = true; syncEnd(); });
   date.addEventListener('change', () => {
     if (daysTouched || !isValidKey(date.value)) return;
     recur.days = [dow(date.value)];
@@ -277,15 +277,36 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const intervalRow = h('div.recur-extra.inline', h('span', 'Every'), intervalInput, h('span', 'days'));
   recur.times = recur.times || 3;
   const timesRow = h('div.recur-extra.inline', stepper(recur.times, 1, 6, (v) => { recur.times = v; }, 'Times a week'), h('span', 'times a week (Sun–Sat)'));
-  const syncRecur = () => {
+  // End date: the last day the task can show; blank repeats forever. Times a week runs to Saturday so the last week is whole.
+  const endsOn = h('input.input', { type: 'date', value: d.recur.type !== 'none' && isValidKey(d.endsOn) ? d.endsOn : '', id: 'task-ends-on' });
+  const clearEnd = h('button.btn.ghost.small', { type: 'button', onclick: () => { endsOn.value = ''; syncEnd(); } }, 'Clear');
+  const endHint = h('p.field-hint', { 'aria-live': 'polite' });
+  const endRow = h('div.field.task-end', h('label.field-label', { for: 'task-ends-on' }, 'End date ', clearEnd), endsOn, endHint);
+  const day = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
+  function syncEnd(snap = false) {
+    const v = isValidKey(endsOn.value) ? endsOn.value : '';
+    if (v && snap && recur.type === 'perWeek') endsOn.value = perWeekEnd(v);
+    const end = v ? endsOn.value : '';
+    endsOn.min = isValidKey(date.value) ? date.value : '';
+    clearEnd.hidden = !end;
+    if (!end) endHint.textContent = 'Optional. Leave it blank to keep repeating.';
+    else if (recur.type === 'perWeek') endHint.textContent = `The last week is ${fmtDateShort(addDays(end, -6))} to ${fmtDateShort(end)}.`;
+    else { const last = isValidKey(date.value) ? lastOccurrence({ date: date.value, recur: { ...recur, interval: parseInt(intervalInput.value, 10) || 2 } }, end) : null; endHint.textContent = last ? `Last one: ${day(last)}` : 'No repeat day falls between the date and the end date.'; }
+  }
+  endsOn.addEventListener('change', () => syncEnd(true));
+  date.addEventListener('change', () => syncEnd());
+  const syncRecur = (snap = false) => {
     recur.type = recurSel.value;
+    endRow.hidden = recur.type === 'none';
+    syncEnd(snap);
     daysRow.hidden = recur.type !== 'weekly';
     intervalRow.hidden = recur.type !== 'interval';
     timesRow.hidden = recur.type !== 'perWeek';
     fixedRow.hidden = recur.type === 'perWeek'; // a times-a-week task has no set day
     assign?.refresh?.(); // "Take turns" needs a repeating task
   };
-  recurSel.addEventListener('change', syncRecur);
+  recurSel.addEventListener('change', () => syncRecur(true));
+  intervalInput.addEventListener('input', () => syncEnd());
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay && d.recur?.type !== 'perWeek', id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
@@ -310,6 +331,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     groupField('Category', catWrap),
     field('Repeat', recurSel),
     daysRow, intervalRow, timesRow,
+    endRow,
     fixedRow,
     assign?.el || null,
     ask?.el || null,
@@ -330,6 +352,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       category: category === '__new' ? (dry ? '__new' : pendingCat ? ensureCategory(pendingCat) : null) : category,
       recur: { type: recur.type, days: [...recur.days], interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)), ...(recur.type === 'perWeek' ? { times: recur.times } : {}) },
     };
+    data.endsOn = recur.type !== 'none' && isValidKey(endsOn.value) ? endsOn.value : null;
     data.fixedDay = recur.type !== 'perWeek' && fixedDay.checked;
     data.emoji = pic.value();
     data.color = pic.color();
@@ -345,6 +368,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if (!t) { err.textContent = 'Please give the task a title.'; title.focus(); return; }
     if (!isValidKey(date.value)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
     const data = collect();
+    if (data.endsOn && (data.endsOn < data.date || !lastOccurrence(data, data.endsOn))) { err.textContent = data.endsOn < data.date ? 'The end date can’t be before the date.' : 'No repeat day falls between the date and the end date.'; endsOn.focus(); return; }
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
     if (fam || (a && !a.personal)) {

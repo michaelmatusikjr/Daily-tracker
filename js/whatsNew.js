@@ -6,6 +6,11 @@ import { APP_VERSION, getState } from './store.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.19.0', date: '2026-12-16',
+    items: [
+      { kind: 'feature', title: 'End date for repeating tasks', text: 'When you add or edit a repeating task, pick an End date under Repeat. It’s the last day the task can show: a task that repeats on Mondays with an end date on a Friday shows for the last time on the Monday before, and the form names that day. Leave it blank and the task keeps repeating. On a times-a-week task, the end date runs to the Saturday of that week, so the last week is a whole one. Your past check-offs stay. Owners can set one on household tasks too.' },
+    ],
+    fixes: [] },
   { version: '3.18.0', date: '2026-12-16',
     items: [
       { kind: 'feature', title: 'Photos for task pictures', text: 'A task’s picture can now be a photo or a Genmoji, just like a habit’s. When you add or edit a task, tap Change next to Picture, then Choose photo… or paste one in. You can scale or rotate it, or tap Remove photo to go back to an emoji. Owners can give household tasks a photo too.' },
@@ -45,12 +50,6 @@ export const RELEASES = [
   { version: '3.12.1', date: '2026-12-14',
     items: [
       { kind: 'change', title: 'Household items move to Done', text: 'When a household task or habit is checked off, it now drops into the Done section at the bottom of Today, just like your own. This includes other people’s household items you can see. Uncheck it there to put it back on the list.' },
-    ],
-    fixes: [] },
-  { version: '3.12.0', date: '2026-12-14',
-    items: [
-      { kind: 'feature', title: 'Last week in Stats', text: 'Pick Last week from the Stats menu to see the full week before this one. It starts on the same day as This week, which you set in Settings.' },
-      { kind: 'feature', title: 'Pick any range', text: 'Choose Custom… in the Stats menu to open a calendar. Tap a first and a last day in either order, or press and drag across days, and the calendar scrolls when you drag near its top or bottom. Tap Done to see those days. The menu button and cards show the dates you picked. Household stats have the same choices.' },
     ],
     fixes: [] },
 ];

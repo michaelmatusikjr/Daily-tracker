@@ -253,7 +253,7 @@ await (async () => {
   await p.click('a[data-tab="today"]'); await p.waitForTimeout(200);
   await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
   await p.selectOption('.sheet select >> nth=1', 'weekly');
-  await p.fill('.sheet input[type=date]', '2026-11-13'); await p.locator('.sheet input[type=date]').dispatchEvent('change');
+  await p.fill('.sheet input[type=date]:not(#task-ends-on)', '2026-11-13'); await p.locator('.sheet input[type=date]:not(#task-ends-on)').dispatchEvent('change');
   const pressed = await p.locator('.sheet .day-chip[aria-pressed="true"]').getAttribute('aria-label');
   assert(pressed === 'Friday', '23 weekly days follow date (' + pressed + ')');
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);

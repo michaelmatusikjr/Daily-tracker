@@ -122,6 +122,12 @@ export function taskWeek(t, k, done) {
   const left = Math.max(0, times - count);
   return { times, count: Math.min(count, times), left, days, met: !left, hidden: !left && !doneK, catchUp: left > 0 && !doneK && left >= days };
 }
+export const perWeekEnd = (k) => addDays(startOfWeek(k, TASK_WEEK_START), 6);
+export function lastOccurrence(t, end) {
+  const r = { date: t.date, recur: t.recur, endsOn: end };
+  for (let k = end, i = 0; k >= t.date && i < 800; k = addDays(k, -1), i++) if (occursOn(r, k)) return k;
+  return null;
+}
 export const ownWeek = (t, k) => taskWeek(t, k, (d) => !!t.doneDates?.[d]);
 // Everyone counts each person's own days: someone outside the group sees whoever is furthest behind.
 export function memberWeek(t, k, group, who, everyone, doneFor) {

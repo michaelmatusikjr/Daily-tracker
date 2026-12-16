@@ -62,7 +62,7 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(400);
     await p.fill(TF, 'Dentist');
     const tmw = await p.evaluate(async () => (await import('/js/dates.js')).addDays((await import('/js/dates.js')).todayKey(), 1));
-    await p.fill('.sheet input[type=date]', tmw); await p.locator('.sheet input[type=date]').dispatchEvent('change');
+    await p.fill('.sheet input[type=date]:not(#task-ends-on)', tmw); await p.locator('.sheet input[type=date]:not(#task-ends-on)').dispatchEvent('change');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(500);
     const t = p.locator('#toasts .toast');
     assert(await t.count() === 1 && /Added to/.test(await t.innerText()) && await t.locator('.toast-action').innerText() === 'View', 'A7 adding for another day shows "Added to … View"');

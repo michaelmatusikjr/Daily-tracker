@@ -104,7 +104,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert((await stored(p)).tasks.find((t) => t.id === 't3').done === false, 'T7 Mark not done');
     // Move to… date picker
     await hold(p, cdp, '.task:has-text("Read book") .task-main'); await pick(p, 'Move to…');
-    await p.fill('.sheet input[type=date]', '2026-11-20'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
+    await p.fill('.sheet input[type=date]:not(#task-ends-on)', '2026-11-20'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
     assert((await stored(p)).tasks.find((t) => t.id === 't4').date === '2026-11-20', 'T8 Move to… a picked date');
     await undo(p);
     // Delete + Undo
@@ -188,7 +188,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert(JSON.stringify(await menuItems(p)) === JSON.stringify(['Edit', 'Log again today', 'View exercise', 'Delete']), 'W1 workout menu');
     await pick(p, 'Log again today');
     const vals = await p.$$eval('.wo-line [data-f=weight] input, .wo-line [data-f=sets] input, .wo-line [data-f=reps] input', (e) => e.map((x) => x.value));
-    assert(await p.inputValue('.sheet input[type=date]') === TODAY && vals.slice().sort().join(',') === '185,3,5' && (await p.textContent('.last-time')).startsWith('Copied from'), 'W2 Log again today: prefilled, dated today');
+    assert(await p.inputValue('.sheet input[type=date]:not(#task-ends-on)') === TODAY && vals.slice().sort().join(',') === '185,3,5' && (await p.textContent('.last-time')).startsWith('Copied from'), 'W2 Log again today: prefilled, dated today');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
     let st = await stored(p);
     assert(st.workouts.filter((w) => w.date === TODAY && w.exerciseId === 'sq').length === 1 && st.logs.h3?.[TODAY] === 1, 'W2 saved, and the workout→habit link checks the habit');
@@ -224,12 +224,12 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     let items = await menuItems(p);
     assert(JSON.stringify(items) === JSON.stringify(['Open day', 'Add task on this day']), 'C1 future day: no workout logging');
     await pick(p, 'Add task on this day');
-    assert(await p.inputValue('.sheet input[type=date]') === '2026-11-20', 'C2 Add task on this day prefills the date');
+    assert(await p.inputValue('.sheet input[type=date]:not(#task-ends-on)') === '2026-11-20', 'C2 Add task on this day prefills the date');
     await esc(p);
     await hold(p, cdp, day(12));
     assert((await menuItems(p)).includes('Log workout on this day'), 'C3 past day offers Log workout');
     await pick(p, 'Log workout on this day');
-    assert(await p.inputValue('.sheet input[type=date]') === '2026-11-12', 'C3 workout form dated that day');
+    assert(await p.inputValue('.sheet input[type=date]:not(#task-ends-on)') === '2026-11-12', 'C3 workout form dated that day');
     await esc(p);
     await hold(p, cdp, day(12)); await pick(p, 'Open day');
     assert(await p.evaluate(() => location.hash) === '#today' && (await p.textContent('.page-title')).includes('12'), 'C4 Open day');

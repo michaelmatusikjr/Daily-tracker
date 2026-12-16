@@ -74,7 +74,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
   }
   if (time !== null) await p.fill('#wo-time', time);
   if (dist !== null) await p.fill('#wo-dist', String(dist));
-  if (date) await p.fill('.sheet input[type=date]', date);
+  if (date) await p.fill('.sheet input[type=date]:not(#task-ends-on)', date);
   await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
 }
 
@@ -225,7 +225,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('.cat-pick[data-cat=barbell]'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
     assert((await p.textContent('.sheet .form-error')).includes('Enter a weight'), 'W5 empty entry rejected');
     await p.locator('.wo-line [data-f=weight] input').fill('225');
-    await p.fill('.sheet input[type=date]', '2026-11-13'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
+    await p.fill('.sheet input[type=date]:not(#task-ends-on)', '2026-11-13'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
     assert((await p.textContent('.sheet .form-error')).includes('future'), 'W5 future date rejected');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await logWorkout(p, { name: 'Squats', isNew: true, lines: [[225, 3, 5]], date: '2026-11-10' });
