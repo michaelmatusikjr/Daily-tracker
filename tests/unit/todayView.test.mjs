@@ -1,7 +1,7 @@
 // The Today view chips: which parts each view shows and what each chip counts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shows, viewCounts, savedView, VIEWS } from '../../js/todayView.js';
+import { shows, viewCounts, savedView, saveView, VIEWS } from '../../js/todayView.js';
 
 test('All shows every part', () => {
   for (const part of ['own', 'mine', 'other']) assert.equal(shows('all', part), true);
@@ -23,4 +23,14 @@ test('counts: household items that are yours count in both Mine and Household', 
 test('no saved choice (or no storage) means All', () => {
   assert.equal(savedView(), 'all');
   assert.deepEqual(VIEWS, ['all', 'mine', 'hh']);
+});
+test('your own day and other people\'s days keep separate choices', () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  try {
+    saveView('mine');
+    saveView('hh', true);
+    assert.equal(savedView(), 'mine');
+    assert.equal(savedView(true), 'hh');
+  } finally { delete globalThis.localStorage; }
 });

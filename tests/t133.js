@@ -1,6 +1,7 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // Today view chips (All, Mine, Household) in a household: real browser plus the Worker in Miniflare (port 8858), since the
-// household's items arrive by sync. Covers: chips only in a household, what each view shows, the counts, and that the choice stays.
+// household's items arrive by sync. Covers: chips only in a household, what each view shows, the counts, that the choice stays,
+// and the chips on someone else's day an owner opens (their counts, a separate choice).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -80,9 +81,19 @@ const has = async (p, re) => re.test(await text(p));
   await H(O.p, `return H.refresh();`);
   await H(O.p, `return H.confirmJoin(a);`, inv.id);
   await syncAll(M.p, O.p, M.p, O.p);
+  // A second owner W with an own task, so O can open an owner's day as well as a member's.
+  const W = await openApp(browser, { profiles: [['pw', 'Wren', data({ tasks: [task('w1', 'Wren chore')] })]] });
+  await H(W.p, `await S.createAccount({ username: 'tvowner2', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['pw']); await S.syncNow(); await S.syncNow();`);
+  const wid = (await syncSt(W.p)).accountId;
+  const invW = await H(O.p, `return H.makeInvite({ name: 'Wren', role: 'owner' });`);
+  await H(W.p, `return H.acceptInvite(a);`, invW.link);
+  await syncAll(O.p);
+  await H(O.p, `return H.refresh();`);
+  await H(O.p, `return H.confirmJoin(a);`, invW.id);
+  await syncAll(W.p, O.p, M.p, W.p, O.p, M.p);
   await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Take out trash', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'] });
     await F.saveItem({ kind: 'task', data: { title: 'Feed the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${oid}', '${mid}'], mode: 'anyone' });`);
-  await syncAll(O.p, M.p, O.p, M.p);
+  await syncAll(O.p, M.p, W.p, O.p, M.p, W.p);
   await go(O.p, '#today'); await go(M.p, '#today');
 
   // ===== Owner: All by default, then Mine and Household =====
@@ -105,6 +116,27 @@ const has = async (p, re) => re.test(await text(p));
   assert(JSON.stringify(await nums(M.p)) === JSON.stringify({ all: 3, mine: 3, hh: 2 }), 'C3 member counts: ' + JSON.stringify(await nums(M.p)));
   await chip(M.p, 'hh').click(); await M.p.waitForTimeout(300);
   assert(!(await has(M.p, /Max chore/)) && await has(M.p, /Take out trash/), 'C4 member Household: household tasks only');
+
+  // ===== Someone else's day (O looking in): their chips, their counts, a choice kept apart from O's own =====
+  const openDay = async (aid, pid) => { await H(O.p, `return H.openProfile(a[0], a[1]);`, [aid, pid]); await go(O.p, '#today'); };
+  await openDay(wid, 'pw');
+  assert(await waitFor(async () => (await chip(O.p, 'all').count()) === 1 && await has(O.p, /Wren chore/)), 'E1 another owner\'s day has the chips');
+  assert(await checked(O.p) === 'all' && JSON.stringify(await nums(O.p)) === JSON.stringify({ all: 3, mine: 1, hh: 2 }), 'E2 their counts as on their phone (an owner sees every household item): ' + JSON.stringify(await nums(O.p)));
+  assert(await has(O.p, /Take out trash/) && await has(O.p, /Feed the dog/), 'E3 an owner\'s All shows every household item');
+  await chip(O.p, 'mine').click(); await O.p.waitForTimeout(300);
+  assert(await checked(O.p) === 'mine' && await has(O.p, /Wren chore/) && !(await has(O.p, /Take out trash/)) && !(await has(O.p, /Owner chore/)), 'E4 Mine is theirs: their own task only');
+  await chip(O.p, 'hh').click(); await O.p.waitForTimeout(300);
+  assert(!(await has(O.p, /Wren chore/)) && await has(O.p, /Take out trash/) && await has(O.p, /Feed the dog/), 'E5 Household: the household items, not their own task');
+  await openDay(mid, 'pm');
+  assert(await waitFor(async () => (await checked(O.p)) === 'hh' && await has(O.p, /Take out trash/)), 'E6 the choice for other people\'s days carries to the next person');
+  await chip(O.p, 'all').click(); await O.p.waitForTimeout(300);
+  assert(JSON.stringify(await nums(O.p)) === JSON.stringify({ all: 3, mine: 3, hh: 2 }) && await has(O.p, /Max chore/), 'E7 a member\'s day: their counts: ' + JSON.stringify(await nums(O.p)));
+  await H(O.p, `return H.closeProfile();`); await go(O.p, '#today');
+  assert(await waitFor(async () => (await checked(O.p)) === 'all' && await has(O.p, /Owner chore/)), 'E8 O\'s own day kept its own choice (All)');
+  await chip(O.p, 'mine').click(); await O.p.waitForTimeout(300);
+  await openDay(wid, 'pw');
+  assert(await waitFor(async () => (await checked(O.p)) === 'all'), 'E9 and changing O\'s own choice leaves other people\'s days alone');
+  await H(O.p, `return H.closeProfile();`);
 
   // ===== Outside a household: no chips, and a saved view is ignored =====
   const solo = await openApp(browser, { profiles: [['ps', 'Solo', data({ tasks: [task('s1', 'Solo chore')] })]] });

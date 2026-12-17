@@ -295,8 +295,9 @@ export function renderToday() {
   if (away) root.append(away);
 
   // ---- The view (households only): a part the view hides stays off every list ----
-  const inHH = !!famModel() && !getExternal();
-  const view = inHH ? savedView() : 'all';
+  const ext = getExternal();
+  const inHH = !!famModel();
+  const view = inHH ? savedView(!!ext) : 'all';
   const showOwn = shows(view, 'own');
 
   // ---- Overdue (rollover) ----
@@ -330,16 +331,19 @@ export function renderToday() {
   const missedHabits = dueHabits.filter((hb) => isHabitMissed(st, hb, k));
 
   // ---- Tasks and habits: the Schedule (timed) and the Anytime list ----
-  const famAll = dayEntries(k, getExternal()?.aid || null);
-  const fam = { mine: shows(view, 'mine') ? famAll.mine : [], group: shows(view, 'other') ? famAll.group : [] };
+  const famAll = dayEntries(k, ext?.aid || null);
+  // On someone else's day (an owner looking in): an owner's sees every household item, as on their own phone;
+  // a member's only the ones they can help with.
+  const extOwner = !!ext && !!famModel()?.owners.has(ext.aid);
+  const groupAll = famAll.group.filter((e) => e.canDo || !ext || extOwner);
+  const fam = { mine: shows(view, 'mine') ? famAll.mine : [], group: shows(view, 'other') ? groupAll : [] };
   const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
   // Checked-off household items go to Done like your own; unchecking brings them back.
   const famOpen = fam.mine.filter((e) => !e.done);
   const famTimed = famOpen.filter((e) => famTime(e));
   const famAnytime = famOpen.filter((e) => !famTime(e));
   // Other people's household items mix into the same Schedule and Anytime (one Today list), with their photo.
-  // On someone else's Today (an owner looking in) only the ones that person can help with.
-  const famOther = fam.group.filter((e) => e.canDo || !getExternal());
+  const famOther = fam.group;
   const otherOpen = famOther.filter((e) => !e.done);
   const otherTimed = otherOpen.filter((e) => famTime(e));
   const otherAnytime = otherOpen.filter((e) => !famTime(e));
@@ -353,10 +357,10 @@ export function renderToday() {
   if (inHH) {
     // Counts are what's still left today: open tasks and habits, not missed or done.
     const ownLeft = allTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)).length + dueAll.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).length;
-    head.querySelector('.ws-row').after(viewChips(view, viewCounts({ own: ownLeft, mine: famAll.mine.filter((e) => !e.done).length, other: famAll.group.filter((e) => !e.done).length })));
+    head.querySelector('.ws-row').after(viewChips(view, viewCounts({ own: ownLeft, mine: famAll.mine.filter((e) => !e.done).length, other: groupAll.filter((e) => !e.done).length })));
   }
   if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length && view !== 'all') {
-    root.append(h('section.card', emptyState('🌤️', view === 'mine' ? 'Nothing for you' : 'Nothing for the household', 'Tap All to see everything.')));
+    root.append(h('section.card', emptyState('🌤️', view === 'mine' ? (ext ? 'Nothing for them' : 'Nothing for you') : 'Nothing for the household', 'Tap All to see everything.')));
   } else if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length) {
     root.append(h('section.card', emptyState(isToday ? '🌤️' : '🗓️', 'Nothing scheduled',
       'Tap + to add a habit, task or workout.',

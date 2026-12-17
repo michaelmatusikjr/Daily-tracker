@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.21.0', date: '2026-12-17',
+    items: [
+      { kind: 'feature', title: 'All, Mine and Household on someone else’s day', text: 'When an owner opens another person’s day, the All, Mine and Household chips are there too, counted from that person’s side: Mine is their own tasks and the household tasks that are theirs today. Another owner’s day now lists every household task, the way it looks on their own phone. The chip you pick there is remembered on its own, so it never changes the one on your own Today.' },
+    ],
+    fixes: [] },
   { version: '3.20.3', date: '2026-12-16',
     items: [
       { kind: 'change', title: 'Quiet updates', text: 'The app now updates in the background without showing a What’s new message. You can still read about each update in Settings › What’s new.' },
@@ -47,9 +52,6 @@ export const RELEASES = [
   { version: '3.15.2', date: '2026-12-15',
     items: [],
     fixes: ['A times-a-week household task for Everyone now counts each person on their own days. Before, an owner outside the group saw a day count only when everyone did it that same day, and the task’s details did the same.', 'Times-a-week household tasks no longer show “Past due” or “Not done” on a single day, the same as your own times-a-week tasks.'] },
-  { version: '3.15.1', date: '2026-12-15',
-    items: [],
-    fixes: ['A times-a-week task no longer shows the “Must be done on this day” box. It never did anything for those tasks, since they have no set day.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
