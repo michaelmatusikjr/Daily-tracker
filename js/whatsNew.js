@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.22.0', date: '2026-12-17',
+    items: [
+      { kind: 'change', title: 'Past-due notices: the person first, owners 15 minutes later', text: 'When a household task with a time is past due, the person who has to do it is now told right at its time. Owners who follow the task hear about it 15 minutes later, and only if it still isn’t done. Tasks assigned to just one person now send that person a past-due notice too. If your own reminder for the task already goes off at its time, you get just that one.' },
+    ],
+    fixes: [] },
   { version: '3.21.0', date: '2026-12-17',
     items: [
       { kind: 'feature', title: 'All, Mine and Household on someone else’s day', text: 'When an owner opens another person’s day, the All, Mine and Household chips are there too, counted from that person’s side: Mine is their own tasks and the household tasks that are theirs today. Another owner’s day now lists every household task, the way it looks on their own phone. The chip you pick there is remembered on its own, so it never changes the one on your own Today.' },
@@ -49,9 +54,6 @@ export const RELEASES = [
       { kind: 'look', title: 'One line for whose turn it is', text: 'On a household task that people take turns on, the row now shows one line: the turns symbol, the picture of the person whose turn it is, and “Maddie’s turn.” The separate picture and name above it are gone.' },
     ],
     fixes: [] },
-  { version: '3.15.2', date: '2026-12-15',
-    items: [],
-    fixes: ['A times-a-week household task for Everyone now counts each person on their own days. Before, an owner outside the group saw a day count only when everyone did it that same day, and the task’s details did the same.', 'Times-a-week household tasks no longer show “Past due” or “Not done” on a single day, the same as your own times-a-week tasks.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 236. Past due: the person first, owners 15 minutes later – Done 3.22.0 (2026-12-17; tests t109 G4b–G4d) (user, 2026-12-17)
+- Mick: past-due notices go to the assignee right away; if still not done 15 minutes later, the owners who follow it. Assigned people (Only, Anyone, Everyone: each their own, Take turns: the turn person) get grace 0, following owners keep 15 (once each, cancelled by a completion). Only tasks now notify their assignee too. Skipped for a person whose own reminder fires at the due time (lead 0), so they never get two at once. Client only.
+
 ### 235. Chips on someone else's day – Done 3.21.0 (2026-12-17; tests unit todayView, t133) (user, 2026-12-17)
 - Mick: "When I look at another owner's profile, I should be able to see their All/Mine/Household pills as well." Chips now show on any day an owner opens (owner or member), Mine with that person's avatar, counts from their side. Another owner's day lists every household item (as on their phone); a member's stays help-able only. Choice kept apart in `dailyTracker:todayViewOther`.
 
@@ -93,8 +96,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 226. Times-a-week tasks – Done 3.15.0, server 3.5.0 (2026-12-15; tests t131, unit perWeek, server day-notices) (user, 2026-12-15)
 - Repeat › Times a week… (1–6, Sunday to Saturday): shows every day until it's done that many times, then hides until Sunday; once a day. Rows show dots and "2 of 4 this week"; "Needed every day to reach 4" / "Last day…" / "Can't reach…" when the days left only just cover the count, plus an 8 AM catch-up reminder that day. Details show this week and the weeks before. Reminders go to the server as daily with the met days skipped. Schema 29 (no migration) so older apps pause sync instead of dropping `times`. Take turns isn't offered with it.
-
-### 225. Weeks start on Sunday for everyone – Done 3.14.0 (2026-12-15; tests unit habits, t28 R7, t51 B3–D3, t66 A6, t130) (user, 2026-12-15)
-- The week-start setting is gone. `normalize()` pins `settings.weekStart` to 0, so a Monday saved or synced by an older version is replaced; the field stays so sync records line up. `js/firstRun.js` (it only set Sunday for new profiles) was removed.
-
-### 224. Ask before a second nudge within 2 minutes – Done 3.13.0, server 3.4.0 (2026-12-14; tests t103 G6–G9, server household-watch RECENT) (user, 2026-12-14)
