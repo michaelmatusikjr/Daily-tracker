@@ -302,6 +302,14 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
     for (const pl of to(aid, g0).map((x) => x.payload).filter((q) => q.hh && q.tag?.startsWith('hh:pd'))) { const r = await swPush(X.p, pl); if (r[0]?.title === '⏰ Feed fish') { s2 = r; break; } } // 2.4.0: Everyone items send their own per-person past-due pushes too
     assert(s2[0] && s2[0].title === '⏰ Feed fish' && s2[0].body === 'Feed fish has not been completed by Max and Pat' && s2[0].url.includes(`#open/hhf/${items.fish}/`), `G4 (${aid === oid ? 'O' : aid === mid ? 'M' : 'P'}) "<task> has not been completed by <assigned names>": ` + JSON.stringify(s2[0]));
   }
+  // 3.22.0: the people who have to do it hear the moment it's past due, the following owners 15 minutes later
+  const graceOf = async (aid) => JSON.parse((await fishRows(aid))[0].rule).graceMin;
+  assert((await graceOf(mid)) === 0 && (await graceOf(pid_)) === 0 && (await graceOf(oid)) === 15, 'G4b assigned people at the due time, the owner 15 minutes later');
+  const pastOf = async (X, id) => H(X.p, `const a = await W.autoEntries('${TODAY}', {}); return a.filter((x) => x.kinds.includes('pastdue') && x.plain?.url?.includes('${id}')).map((x) => x.rule.graceMin);`);
+  assert(JSON.stringify(await pastOf(M, items.garden)) === '[]', 'G4c an Only task whose reminder fires at its time: no second notice for the assignee');
+  items.dishes = await H(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Do dishes', date: '${TODAY}', time: '23:59', reminder: 10, recur: { type: 'none' } }, who: ['${mid}'], mode: 'only' });`);
+  await syncAll(O.p, M.p);
+  assert(await waitFor(async () => JSON.stringify(await pastOf(M, items.dishes)) === '[0]', 10000) && JSON.stringify(await pastOf(O, items.dishes)) === '[15]', 'G4d an Only task: the assignee at the due time, the following owner 15 minutes later');
   // Completed before the time: no push; unfollowed: none for that owner.
   items.cat = await mkItem(O, 'Feed cat', [mid, pid_], 'anyone');
   await syncAll(O.p, M.p, P.p, O.p);

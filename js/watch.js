@@ -13,13 +13,14 @@ import { setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled } from './push.js';
 import { link } from './noticeLink.js';
 import { toast } from './ui.js';
-import './familyRemind.js';
+import { remindsAtDue } from './familyRemind.js';
 
 const I = () => S.hhInternals;
 const te = new TextEncoder();
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const MAX_ENTRIES = 200;
 const GRACE_MIN = 15;
+const ASSIGNEE_GRACE_MIN = 0; // the person who has to do it hears the moment it's past due, following owners GRACE_MIN later (Mick, 2026-12-17)
 const ROT_HORIZON = 35; // days ahead a Take turns past-due rule is valid (re-sent every day the app is open)
 const RESEND_MS = 12 * 3600000;
 const OUT_KEY = 'dailyTracker:watchOut';
@@ -316,6 +317,8 @@ export async function autoEntries(today, state) {
     const fk = normKinds(pref?.kinds);
     let wantDone = follows && fk.includes('done');
     let wantPast = follows && fk.includes('pastdue') && it.mode !== 'everyone' && !(only && assigned);
+    if (only && assigned) wantPast = pref ? !!pref.on && fk.includes('pastdue') : true;
+    const atDue = (rule) => (rule ? { ...rule, graceMin: ASSIGNEE_GRACE_MIN } : null);
     let rotTargets = [], everyTargets = [];
     if (it.mode === 'everyone') {
       // Each entry sits on that person's account keyring with the tag of `famx/<hid>/<id>`, which only their own check-off
@@ -338,8 +341,10 @@ export async function autoEntries(today, state) {
       const title0 = (it.kind === 'task' ? it.fields.title : it.fields.name) || '';
       const pref0 = `famx/${m.hid}/${it.id}`;
       for (const aid of everyTargets) {
+        if (aid === me && remindsAtDue(it)) continue;
         const days = F.doneDays(it.id, aid);
-        const rule = pastRule(it, days, today, state);
+        const rule0 = pastRule(it, days, today, state);
+        const rule = aid === me ? atDue(rule0) : rule0;
         if (!rule) continue;
         const ep = curEpoch(aid);
         const k2 = ep === null ? null : await ringKeys(aid, ep);
@@ -367,9 +372,13 @@ export async function autoEntries(today, state) {
         for (const aid of rotTargets) {
           const skip = [];
           for (let d = addDays(today, -1); d <= until; d = addDays(d, 1)) if (F.turnOf(m, it, d) !== aid) skip.push(d);
-          const rule = { ...rule0, skipDates: [...new Set([...rule0.skipDates, ...skip])].sort().slice(-400), until };
+          const rule = { ...rule0, skipDates: [...new Set([...rule0.skipDates, ...skip])].sort().slice(-400), until, ...(aid === me ? { graceMin: ASSIGNEE_GRACE_MIN } : {}) };
           const name = F.personOf(aid)?.name || 'someone';
           const rid = `a${(await sha22('a:' + ref + ':' + aid)).slice(0, 21)}`;
+          if (aid === me && remindsAtDue(it)) {
+            if (wantDone && first) { out.push({ ...base, id: rid, parent: rid, noDedup: true, kinds: ['done'] }); first = false; }
+            continue;
+          }
           out.push({ ...base, id: rid, parent: rid, noDedup: true, kinds: wantDone && first ? ['done', 'pastdue'] : ['pastdue'], rule, keys,
             plain: { title: `⏰ ${title}`.slice(0, 160), body: `${title} has not been completed by ${name}`.slice(0, 240), url: familyItemLink(it.id, 'today') } });
           first = false;
@@ -377,9 +386,10 @@ export async function autoEntries(today, state) {
         continue;
       }
     } else if (wantPast) {
-      const rule = pastRule(it, F.doneDays(it.id), today, state);
+      const rule0 = pastRule(it, F.doneDays(it.id), today, state);
+      const rule = !assigned ? rule0 : remindsAtDue(it) ? null : atDue(rule0);
       if (rule) {
-        const names = joinNames(it.who.map((a) => F.personOf(a)?.name).filter(Boolean));
+        const names = only && assigned ? '' : joinNames(it.who.map((a) => F.personOf(a)?.name).filter(Boolean));
         const plain = it.mode === 'anyone'
           ? { title: `⏰ ${title}`.slice(0, 160), body: `${title} has not been completed by ${names}`.slice(0, 240), url: familyItemLink(it.id, 'today') }
           : { ...pastDueText(title, names, rule.time, state.fmt, familyItemLink(it.id, 'today')) };

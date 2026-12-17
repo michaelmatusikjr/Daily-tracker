@@ -32,6 +32,11 @@ export function reminderMinutes(f, mode = null) {
   if (!hasTime && typeof f.reminderAt === 'string' && /^\d{2}:\d{2}$/.test(f.reminderAt)) return { mins: timeToMin(f.reminderAt), timed: false, lead: 0 };
   return null;
 }
+/** A reminder of this person's fires at the item's own time, so a past-due notice at that minute would only repeat it. */
+export function remindsAtDue(it) {
+  const r = reminderMinutes(it.fields, it.mode);
+  return !!r && r.timed && r.lead === 0 && wanted().on;
+}
 export function notTurnDays(m, it, aid, from, to) {
   const out = [];
   if (it.mode !== 'rotate') return out;
