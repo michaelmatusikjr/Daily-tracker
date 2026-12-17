@@ -310,6 +310,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   items.dishes = await H(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Do dishes', date: '${TODAY}', time: '23:59', reminder: 10, recur: { type: 'none' } }, who: ['${mid}'], mode: 'only' });`);
   await syncAll(O.p, M.p);
   assert(await waitFor(async () => JSON.stringify(await pastOf(M, items.dishes)) === '[0]', 10000) && JSON.stringify(await pastOf(O, items.dishes)) === '[15]', 'G4d an Only task: the assignee at the due time, the following owner 15 minutes later');
+  await H(M.p, `const e = F.dayEntries('${TODAY}').mine.find((x) => x.id === '${items.dishes}'); return await F.setCount(e, 1);`); // done, so G7 hears nothing for it
+  await H(M.p, `await W.sync({ force: true });`);
   // Completed before the time: no push; unfollowed: none for that owner.
   items.cat = await mkItem(O, 'Feed cat', [mid, pid_], 'anyone');
   await syncAll(O.p, M.p, P.p, O.p);
