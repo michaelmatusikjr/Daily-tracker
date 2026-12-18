@@ -70,6 +70,10 @@ await (async () => {
     assert(await p.locator(SHEET).count() === 1 && (await p.textContent(SHEET + ' .sheet-title')).includes('How did you sleep?'), 'C1 the first open after the set time asks');
     assert(await p.locator('.sleep-rate').count() === 5 && (await p.textContent(SHEET)).includes('Awful') && (await p.textContent(SHEET)).includes('Great'), 'C2 five ratings, 1 (Awful) to 5 (Great)');
     assert((await p.textContent(SHEET)).includes('Fell asleep around') && (await p.textContent(SHEET)).includes('Woke up') && (await p.textContent(SHEET)).includes('Woke during the night') && (await p.textContent(SHEET)).includes('Optional'), 'C3 the optional fields');
+    // The reminder's tap while the morning prompt shows: one sheet, the plain one; no second tap or prompt stacks on it.
+    await p.evaluate(async () => { const m = await import('./js/sleep.js'); m.openSleepCheckin(); m.openSleepCheckin(); m.maybeAskSleep(); });
+    await p.waitForTimeout(500);
+    assert(await p.locator(SHEET).count() === 1 && (await p.textContent(SHEET + ' .sheet-title')) === 'How did you sleep?', 'C3b the reminder tap replaces the morning prompt, never stacks');
     await p.click('.sleep-rate[data-rating="4"]');
     await p.fill('[data-field="asleep"]', '22:45'); await p.dispatchEvent('[data-field="asleep"]', 'change');
     await p.fill('[data-field="woke"]', '06:20'); await p.dispatchEvent('[data-field="woke"]', 'change');

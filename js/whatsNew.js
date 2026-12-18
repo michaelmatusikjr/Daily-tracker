@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.22.1', date: '2026-12-18',
+    items: [],
+    fixes: ['Tapping the sleep reminder now opens one “How did you sleep?” sheet. Before, the morning check-in could open too, so two sheets showed one on top of the other.'] },
   { version: '3.22.0', date: '2026-12-17',
     items: [
       { kind: 'change', title: 'Past-due notices: the person first, owners 15 minutes later', text: 'When a household task with a time is past due, the person who has to do it is now told right at its time. Owners who follow the task hear about it 15 minutes later, and only if it still isn’t done. Tasks assigned to just one person now send that person a past-due notice too. If your own reminder for the task already goes off at its time, you get just that one.' },
@@ -49,11 +52,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Picture and color for every task', text: 'When you add or edit a task, tap Change next to Picture to pick its emoji and its background color. Owners can do this for household tasks too: a task with its own picture shows it with the household picture as a small badge, and one without keeps showing the household picture. On a repeating task, the change shows on every day.' },
     ],
     fixes: ['Editing a household habit now keeps the icon you pick. Before, it went back to a check mark when you saved.'] },
-  { version: '3.16.0', date: '2026-12-15',
-    items: [
-      { kind: 'look', title: 'One line for whose turn it is', text: 'On a household task that people take turns on, the row now shows one line: the turns symbol, the picture of the person whose turn it is, and “Maddie’s turn.” The separate picture and name above it are gone.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

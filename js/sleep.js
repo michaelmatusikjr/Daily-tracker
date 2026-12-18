@@ -3,6 +3,7 @@ import { h, openSheet, isSheetOpen } from './ui.js';
 import { getState } from './store.js';
 import { todayKey, timeToMin, fmtTime, addDays, fmtDateLong } from './dates.js';
 import { saveSleep, skipSleepToday } from './actions.js';
+import { sleepSheetStep } from './logic.js';
 
 export const SLEEP_RATINGS = [
   { v: 1, label: 'Awful' }, { v: 2, label: 'Poor' }, { v: 3, label: 'OK' }, { v: 4, label: 'Good' }, { v: 5, label: 'Great' },
@@ -34,7 +35,11 @@ export function sleepStats(state, end = todayKey(), n = 14) {
   };
 }
 
+let current = null; // the open sleep sheet: { k, ask, sheet }
 export function openSleepCheckin(k = todayKey(), { ask = false, onLater = null } = {}) {
+  const step = sleepSheetStep(current, { k, ask });
+  if (step === 'keep') return current.sheet;
+  if (step === 'replace') current.sheet.close();
   const st = getState();
   const cur = st.sleep[k] && hasSleepData(st.sleep[k]) ? st.sleep[k] : null;
   const fmt = st.settings.timeFormat;
@@ -67,8 +72,9 @@ export function openSleepCheckin(k = todayKey(), { ask = false, onLater = null }
       h('button.btn.primary', { type: 'button', id: 'sleep-save', onclick: save }, 'Save'),
       ask ? h('div.sleep-ask-actions', later, skip) : null,
       ask ? h('p.set-desc.sleep-foot', `Shows on the first open after ${fmtTime(st.settings.sleep.askTime, fmt)}. Later = ask again next time you open the app.`) : null),
-    onClose: () => { asking = false; },
+    onClose: () => { asking = false; if (current?.sheet === sheet) current = null; },
   });
+  current = { k, ask, sheet };
   return sheet;
 }
 

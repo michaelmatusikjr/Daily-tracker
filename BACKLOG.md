@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 237. One sleep sheet from the reminder – Done 3.22.1 (2026-12-18; unit sleepSheetStep, t66 C3b) (user, 2026-12-18)
+- Sleep sheets never stack: the reminder's tap replaces that day's morning prompt; anything else keeps the open sheet.
+
 ### 236. Past due: the person first, owners 15 minutes later – Done 3.22.0 (2026-12-17; tests t109 G4b–G4d) (user, 2026-12-17)
 - Mick: past-due notices go to the assignee right away; if still not done 15 minutes later, the owners who follow it. Assigned people (Only, Anyone, Everyone: each their own, Take turns: the turn person) get grace 0, following owners keep 15 (once each, cancelled by a completion). Only tasks now notify their assignee too. Skipped for a person whose own reminder fires at the due time (lead 0), so they never get two at once. Client only.
 
@@ -92,7 +95,5 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 228. Times-a-week household tasks with Anyone and Everyone – Done 3.15.2 (2026-12-15; unit perWeek memberWeek) (user, 2026-12-15)
 - Anyone: one shared count. Everyone: each person's own N. `memberWeek`: an outsider sees whoever is furthest behind. No Past due / Not done chip on these rows.
 
-### 227. "Must be done on this day" off times-a-week tasks – Done 3.15.1 (2026-12-15; test t131 D4–D5) (user, 2026-12-15)
-
 ### 226. Times-a-week tasks – Done 3.15.0, server 3.5.0 (2026-12-15; tests t131, unit perWeek, server day-notices) (user, 2026-12-15)
-- Repeat › Times a week… (1–6, Sunday to Saturday): shows every day until it's done that many times, then hides until Sunday; once a day. Rows show dots and "2 of 4 this week"; "Needed every day to reach 4" / "Last day…" / "Can't reach…" when the days left only just cover the count, plus an 8 AM catch-up reminder that day. Details show this week and the weeks before. Reminders go to the server as daily with the met days skipped. Schema 29 (no migration) so older apps pause sync instead of dropping `times`. Take turns isn't offered with it.
+- Repeat › Times a week… (1–6, Sunday to Saturday): shows every day until it's done that many times, then hides until Sunday; once a day. Rows show dots and "2 of 4 this week"; "Needed every day to reach 4" / "Last day…" / "Can't reach…" when the days left only just cover the count, plus an 8 AM catch-up reminder that day. Details show this week and the weeks before. Server reminders: daily, met days skipped. Schema 29 (no migration): older apps pause sync instead of dropping `times`. No Take turns, no "Must be done on this day" box (3.15.1).

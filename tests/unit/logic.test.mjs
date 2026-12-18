@@ -2,7 +2,7 @@
 // Use these while working on recurrence, streaks, dates or workout records; run the browser suites at the end.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { occursOn, isTaskDone, streaks, completionRate, dayProgress, habitDone, habitStart, weekCount, totalCompletions, noGoalStats, daysThisYear } from '../../js/logic.js';
+import { occursOn, isTaskDone, streaks, completionRate, dayProgress, habitDone, habitStart, weekCount, totalCompletions, noGoalStats, daysThisYear, sleepSheetStep } from '../../js/logic.js';
 import { addDays, diffDays, daysInMonth, startOfWeek, fmtSpan, fmtDuration, toKey, timeToMin } from '../../js/dates.js';
 
 const task = (o = {}) => ({ id: 't', title: 'T', date: '2026-11-02', time: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], ...o });
@@ -145,4 +145,15 @@ test('habits: best streak, totals and rates are for this year', () => {
   const n = habit({ id: 'n', goal: { type: 'none' } });
   const ns = state({ habits: [n], logs: { n: { '2025-12-20': 3, '2025-12-21': 1, '2025-12-31': 2, '2026-01-01': 2 } } });
   assert.deepEqual(noGoalStats(ns, n, '2026-01-01'), { days: 1, total: 2, current: 2, best: 2 });
+});
+
+test('sleepSheetStep: never two sleep sheets at once', () => {
+  const k = '2026-12-18';
+  assert.equal(sleepSheetStep(null, { k, ask: true }), 'open');
+  assert.equal(sleepSheetStep(null, { k, ask: false }), 'open');
+  assert.equal(sleepSheetStep({ k, ask: true }, { k, ask: false }), 'replace', 'the reminder tap takes the morning prompt\'s place');
+  assert.equal(sleepSheetStep({ k, ask: false }, { k, ask: true }), 'keep', 'the morning prompt never stacks on an open sheet');
+  assert.equal(sleepSheetStep({ k, ask: false }, { k, ask: false }), 'keep', 'a second tap keeps the open sheet');
+  assert.equal(sleepSheetStep({ k, ask: true }, { k, ask: true }), 'keep');
+  assert.equal(sleepSheetStep({ k: '2026-12-17', ask: true }, { k, ask: false }), 'keep', 'another day\'s sheet is not closed under the user');
 });

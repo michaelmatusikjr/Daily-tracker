@@ -507,3 +507,7 @@ export function dayProgress(state, k) {
   };
 }
 
+export function sleepSheetStep(open, want) {
+  if (!open) return 'open';
+  return open.k === want.k && open.ask && !want.ask ? 'replace' : 'keep';
+}
