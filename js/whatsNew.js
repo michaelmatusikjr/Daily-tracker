@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.24.1', date: '2026-12-19',
+    items: [],
+    fixes: ['Reminders that arrive with the app closed now show their real text even when the phone can’t unlock it. Before, a reminder could say only “Reminder: Open Daily Tracker to see it”. The app now keeps a copy of your reminder texts on this phone to fall back on.'] },
   { version: '3.24.0', date: '2026-12-18',
     items: [
       { kind: 'change', title: 'Move household tasks in Anytime', text: 'Household tasks in the Anytime list now have a drag handle, so you can put them anywhere among your own anytime tasks and habits, in All, Mine and Household. The order is yours: moving a household task never changes where it sits for anyone else in the household. On someone else’s day, household tasks stay where they are.' },
@@ -45,11 +48,6 @@ export const RELEASES = [
   { version: '3.20.0', date: '2026-12-16',
     items: [
       { kind: 'feature', title: 'See your tasks, the household’s, or both', text: 'In a household, Today now has three chips under the week: All, Mine and Household. Mine shows your own tasks and habits plus household tasks that are yours today: assigned to you, your turn, or ones anyone can do. Household shows every household task, yours included. Each chip shows how many are still left today, and the app remembers your choice.' },
-    ],
-    fixes: [] },
-  { version: '3.19.0', date: '2026-12-16',
-    items: [
-      { kind: 'feature', title: 'End date for repeating tasks', text: 'When you add or edit a repeating task, pick an End date under Repeat. It’s the last day the task can show: a task that repeats on Mondays with an end date on a Friday shows for the last time on the Monday before, and the form names that day. Leave it blank and the task keeps repeating. On a times-a-week task, the end date runs to the Saturday of that week, so the last week is a whole one. Your past check-offs stay. Owners can set one on household tasks too.' },
     ],
     fixes: [] },
 ];

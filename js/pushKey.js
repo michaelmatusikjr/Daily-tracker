@@ -60,6 +60,17 @@ export async function encryptJson(rec, ruleId, obj) {
   return rec.kid + b64url(out);
 }
 
+// ---------- sw.js fallback texts (Cache Storage) ----------
+export const TEXT_CACHE = 'dailyTracker-reminderText';
+const textUrl = () => new URL('__reminder-text', location.href).href;
+export async function saveReminderTexts(rules) {
+  const t = {};
+  for (const r of rules) t[r.id] = { title: String(r.title || '').slice(0, 160), body: String(r.body || '').slice(0, 240) };
+  const c = await caches.open(TEXT_CACHE);
+  await c.put(textUrl(), new Response(JSON.stringify({ t }), { headers: { 'Content-Type': 'application/json' } }));
+}
+export const dropReminderTexts = () => caches.delete(TEXT_CACHE);
+
 // ---------- household notices: the service worker names people from this map ----------
 export const setHouseholdNames = (map) => idb('readwrite', (s) => (map && Object.keys(map).length ? s.put(map, 'hhNames') : s.delete('hhNames')));
 export const householdNames = async () => (await idb('readonly', (s) => s.get('hhNames'))) || {};

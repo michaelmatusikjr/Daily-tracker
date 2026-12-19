@@ -242,10 +242,14 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
     await cdp2.send('ServiceWorker.enable');
     const regId2 = await new Promise((res) => { cdp2.on('ServiceWorker.workerRegistrationUpdated', (e) => { const x = e.registrations.find((y) => !y.isDeleted); if (x) res(x.registrationId); }); setTimeout(() => res(null), 3000); });
     if (regId2) {
-      await cdp2.send('ServiceWorker.deliverPushMessage', { origin: APP.slice(0, -1), registrationId: regId2, data: JSON.stringify({ enc: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', id: 'p:t:t1', url: './#today', tag: 'gen-1' }) });
-      await p.waitForTimeout(800);
+      // The app keeps a local copy of the texts (Cache Storage), so a push the key can't open still says what it's about.
+      const saved = await p.evaluate(async () => { const r = await (await caches.open('dailyTracker-reminderText')).match(new URL('__reminder-text', location.href).href); return r ? (await r.json()).t : null; });
+      const dentistId = saved && Object.keys(saved).find((k) => (saved[k].body || '').startsWith('Dentist – '));
+      assert(!!dentistId, 'ENC5a the sync saved the reminder texts on this device');
+      await cdp2.send('ServiceWorker.deliverPushMessage', { origin: APP.slice(0, -1), registrationId: regId2, data: JSON.stringify({ enc: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', id: dentistId || 'p:t:t1', url: './#today', tag: 'gen-1' }) });
+      await new Promise((r) => setTimeout(r, 800));
       const notes = await p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ t: n.title, b: n.body })));
-      if (notes.length) assert(notes.some((n) => n.t === 'Reminder' && n.b === 'Open Daily Tracker to see it'), 'ENC5 no key: generic notification');
+      if (notes.length) assert(notes.some((n) => n.t === saved[dentistId].title && n.b.startsWith('Dentist – ')), 'ENC5 no key: the notification still shows the real text, not "Open Daily Tracker to see it"');
       const flagged = await p.evaluate(() => import('./js/pushKey.js').then((m) => m.decryptFailed()));
       assert(flagged, 'ENC6 the service worker left a flag for the app');
       await p.evaluate(async () => (await import('./js/push.js')).syncNow({ force: true })); await p.waitForTimeout(800);
@@ -264,8 +268,10 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
   assert(calls.includes('DELETE /api/device') && await devices() === 0, 'F1 off: DELETE /api/device, server forgot the device');
   assert(!st?.on && !st?.token && await p.evaluate(() => window.__fakePush.unsubscribes >= 1), 'F2 off: unsubscribed, token removed');
   assert(!(await p.evaluate(async () => (await import('./js/push.js')).pushCoversReminders())), 'F3 off: local timers back');
+  assert(!(await p.evaluate(() => caches.has('dailyTracker-reminderText'))), 'F3b off: the saved reminder texts are gone');
   await pushOn(p); await p.waitForTimeout(1500);
   assert(await devices() === 1, 'F4 on again');
+  assert(await p.evaluate(async () => !!(await (await caches.open('dailyTracker-reminderText')).match(new URL('__reminder-text', location.href).href))), 'F4b on again: the texts are saved again');
   await p.evaluate(async () => { const P = await import('./js/push.js'); const S = await import('./js/store.js'); const fresh = S.defaultState(); fresh.settings = { ...S.getState().settings, notifications: false }; S.replaceState(fresh); await P.afterDataRemoved(); });
   await p.waitForTimeout(500);
   assert(await devices() === 0, 'F5 reset data (only profile) → device deleted');

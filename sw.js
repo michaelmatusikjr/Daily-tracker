@@ -1,5 +1,5 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '3.24.0';
+const VERSION = '3.24.1';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -263,6 +263,21 @@ async function decryptReminder(enc, id) {
   } catch { return { text: null, flag: true }; } // the current key can't read it
 }
 
+async function savedText(id) {
+  try {
+    const res = await (await caches.open('dailyTracker-reminderText')).match(new URL('__reminder-text', self.registration.scope).href);
+    const t = res && (await res.json()).t?.[String(id)];
+    return t && (t.title || t.body) ? { title: String(t.title || ''), body: String(t.body || '') } : null;
+  } catch { return null; }
+}
+function genericText(id) {
+  const s = String(id || '');
+  if (/:hw:/.test(s)) return ['Habit reminder', 'Tap to see which habit'];
+  if (/^fam/.test(s)) return ['Household task reminder', 'Tap to see which task'];
+  if (/:(t|cu):/.test(s)) return ['Task reminder', 'Tap to see which task'];
+  return ['Reminder', 'Open Daily Tracker to see it'];
+}
+
 /** Never a text with nothing to tap: it opens Notification history. */
 const HH_UNREADABLE = {
   done: ['A task you follow was completed', 'Open Daily Tracker to see which'],
@@ -354,13 +369,13 @@ async function onPush(event) {
     const sealed = t ? null : { kr: String(d.hh.kr || ''), e: Number(d.hh.e) || 0, id: String(d.hh.id || ''), enc: String(d.hh.enc || ''), kind: String(d.hh.kind || ''), ...(typeof d.hh.from === 'string' ? { from: d.hh.from } : {}) };
     return logQuick(title, opts.body, opts.data.url, d.tag, sealed);
   }
-  let title = 'Reminder', body = 'Open Daily Tracker to see it';
+  let [title, body] = genericText(d.id), got = false;
   if (d.enc) {
-    try {
-      const r = await decryptReminder(d.enc, d.id);
-      if (r.text) { title = r.text.title || title; body = r.text.body; }
-      else if (r.flag) await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed'));
-    } catch { /* storage unavailable: generic notification */ }
+    let r = null;
+    for (let i = 0; i < 2 && !r; i++) { try { r = await decryptReminder(d.enc, d.id); } catch { /* storage error: try again */ } }
+    if (r?.text) { title = r.text.title || title; body = r.text.body; got = true; }
+    else if (r?.flag) { try { await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed')); } catch { /* ignore */ } }
+    if (!got) { const t = await savedText(d.id); if (t) { title = t.title || title; body = t.body; } }
   } else {
     try { await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed')); } catch { /* ignore */ }
   }

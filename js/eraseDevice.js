@@ -31,6 +31,7 @@ export async function eraseThisDevice() {
   let names = [...DBS];
   try { const all = await indexedDB.databases?.(); if (all) names = [...new Set([...names, ...all.map((d) => d.name).filter((n) => /^dailyTracker/.test(n || ''))])]; } catch { }
   await Promise.all(names.map(deleteDb));
+  try { await caches.delete('dailyTracker-reminderText'); } catch { }
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('dailyTracker') && k !== MARKER) localStorage.removeItem(k);
     if (carry) localStorage.setItem(PUSH_KEY, JSON.stringify(carry));

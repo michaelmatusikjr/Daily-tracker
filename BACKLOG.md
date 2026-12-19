@@ -64,5 +64,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 240. Closed-app reminders never show only "Open Daily Tracker to see it" – Done 3.24.1 (2026-12-19; tests t17-sw R1–R5, t17 ENC5a/ENC5/F3b/F4b) (user, 2026-12-19)
+- Mick's iPhone showed two 9:50 PM habit reminders as "Reminder / Open Daily Tracker to see it" (the service worker couldn't decrypt them). Each sync now saves rule id → title/body in Cache Storage (`dailyTracker-reminderText`, cleared on push off and erase); sw.js retries IndexedDB once, then uses that copy, then a generic text naming the kind (habit / task / household task).
 ### 239. Move household tasks in Anytime – Done 3.24.0 (2026-12-18; tests unit logic sortAnytime, t101 C6b–C6f) (user, 2026-12-18)
 - Mick: "Let's the household habits anytime be movable with the other anytime habits." One Anytime list: own items and household rows (yours and others' you can help with) mixed, each with a drag handle on your own day. Places in `settings.hhAnyOrder`, in the same sequence as `todayOrder`; ids of items no longer in the household are dropped at the next move.

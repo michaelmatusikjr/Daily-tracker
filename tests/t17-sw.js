@@ -33,7 +33,11 @@ async function seal(key, id, obj, kid = KID) {
   return kid + b64u(Buffer.concat([iv, ct]));
 }
 
-function load({ windows = [], kv = new Map() } = {}) {
+/** Cache Storage with the app's saved reminder texts (js/pushKey.js saveReminderTexts). */
+function fakeCaches(texts) {
+  return { open: async (name) => ({ match: async (url) => (texts && name === 'dailyTracker-reminderText' && url === SCOPE + '__reminder-text' ? { json: async () => ({ t: texts }) } : undefined) }), keys: async () => [], delete: async () => true };
+}
+function load({ windows = [], kv = new Map(), texts = null, idb = null } = {}) {
   const listeners = {};
   const log = { shown: [], opened: [], focused: [], posted: [] };
   const self = {
@@ -47,7 +51,7 @@ function load({ windows = [], kv = new Map() } = {}) {
     addEventListener: (t, fn) => { listeners[t] = fn; },
     skipWaiting: () => {},
   };
-  vm.runInNewContext(fs.readFileSync((__ROOT + '/sw.js'), 'utf8'), { self, caches: {}, fetch: () => {}, setTimeout, URL, Request: class {}, Response: class {}, console, indexedDB: fakeIdb(kv), crypto: webcrypto, atob, TextEncoder, TextDecoder, Uint8Array, JSON, Date, String, Promise });
+  vm.runInNewContext(fs.readFileSync((__ROOT + '/sw.js'), 'utf8'), { self, caches: fakeCaches(texts), fetch: () => {}, setTimeout, URL, Request: class {}, Response: class {}, console, indexedDB: idb || fakeIdb(kv), crypto: webcrypto, atob, TextEncoder, TextDecoder, Uint8Array, JSON, Date, String, Promise });
   const fire = async (type, ev) => { let p; ev.waitUntil = (x) => { p = x; }; listeners[type](ev); await p; };
   return { fire, log, kv };
 }
@@ -66,10 +70,10 @@ const clickEvent = (url) => { const n = { closed: false, data: { url }, close() 
     assert(s.title === 'Now' && s.opts.body === 'Dentist – 9:00 AM' && s.opts.tag === 'p:t:t1:2026-11-20' && s.opts.data.url === SCOPE + '#open/task/p/t1/2026-11-20' && s.opts.icon && s.opts.badge, 'push → decrypted showNotification(title, {body, tag, data:{url}, icon, badge})');
     assert(!kv.has('decryptFailed'), 'no failure flag after a good decrypt');
     await fire('push', pushEvent({ enc, id: 'p:t:OTHER', url: './#today' }));
-    assert(log.shown[1].title === 'Reminder' && log.shown[1].opts.body === 'Open Daily Tracker to see it' && kv.has('decryptFailed'), 'wrong rule id (AAD) → generic notification + failure flag');
+    assert(log.shown[1].title === 'Task reminder' && log.shown[1].opts.body === 'Tap to see which task' && kv.has('decryptFailed'), 'wrong rule id (AAD) → generic notification naming the kind + failure flag');
     kv.delete('decryptFailed');
     await fire('push', pushEvent({ enc: await seal(key, 'p:t:t1', { title: 'Old', body: 'x' }, 'BBBBBBBBBBB'), id: 'p:t:t1', url: './#today' }));
-    assert(log.shown[log.shown.length - 1].title === 'Reminder' && kv.has('decryptFailed'), 'a push made under an older key label: generic notification + flag, so the app sends its rules again (1.21.0 #67)');
+    assert(log.shown[log.shown.length - 1].title === 'Task reminder' && kv.has('decryptFailed'), 'a push made under an older key label: generic notification + flag, so the app sends its rules again (1.21.0 #67)');
     await fire('push', pushEvent({ enc, id: 'p:t:t1', url: 'https://evil.example/#x' }));
     assert(log.shown[log.shown.length - 1].opts.data.url === SCOPE, 'foreign URLs are replaced by the app scope');
     await fire('push', { data: null });
@@ -84,6 +88,45 @@ const clickEvent = (url) => { const n = { closed: false, data: { url }, close() 
     const { fire, log, kv } = load();
     await fire('push', pushEvent({ enc: await seal(key, 'a', { title: 'T', body: 'B' }), id: 'a', url: './' }));
     assert(log.shown[0].title === 'Reminder' && log.shown[0].opts.body === 'Open Daily Tracker to see it' && kv.has('decryptFailed'), 'missing key → generic notification, the app is told to make a new key');
+  }
+  {
+    // Dec 18: two habit reminders on an iPhone showed only "Reminder / Open Daily Tracker to see it". Whatever stops the
+    // decrypt (no key, a replaced key, IndexedDB failing), the app's local copy of the texts is shown instead.
+    const key = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const id = 'pmx:hw:h1';
+    const texts = { [id]: { title: 'Read the Bible', body: '15 minutes left today' } };
+    const enc = await seal(key, id, { title: 'Read the Bible', body: '15 minutes left today' });
+    const push = pushEvent({ enc, id, url: './#open/habit/pmx/h1/2026-12-18', tag: id + ':2026-12-18' });
+    const real = (s) => s.title === 'Read the Bible' && s.opts.body === '15 minutes left today';
+    {
+      const { fire, log, kv } = load({ texts });
+      await fire('push', push);
+      assert(real(log.shown[0]) && kv.has('decryptFailed'), 'R1 key missing: the saved text is shown, and the app is still told to re-send');
+    }
+    {
+      const other = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      const { fire, log } = load({ texts, kv: new Map([['reminder', { key: other, kid: 'CCCCCCCCCCC' }]]) });
+      await fire('push', push);
+      assert(real(log.shown[0]), 'R2 key replaced (new key label not uploaded yet): the saved text is shown');
+    }
+    {
+      const broken = { open: () => { throw new Error('Connection to Indexed Database server lost'); } };
+      const { fire, log } = load({ texts, idb: broken });
+      await fire('push', push);
+      assert(real(log.shown[0]), 'R3 IndexedDB fails in the worker: the saved text is shown');
+    }
+    {
+      let calls = 0; const kv = new Map([['reminder', { key, kid: KID }]]); const ok = fakeIdb(kv);
+      const flaky = { open: () => { if (calls++ === 0) throw new Error('Connection to Indexed Database server lost'); return ok.open(); } };
+      const { fire, log } = load({ idb: flaky });
+      await fire('push', push);
+      assert(real(log.shown[0]), 'R4 IndexedDB fails once: a second try decrypts it');
+    }
+    {
+      const { fire, log } = load();
+      await fire('push', push);
+      assert(log.shown[0].title === 'Habit reminder' && log.shown[0].opts.body === 'Tap to see which habit' && log.shown[0].opts.data.url === SCOPE + '#open/habit/pmx/h1/2026-12-18', 'R5 nothing to read at all: it says it is a habit, and the tap opens that habit');
+    }
   }
   {
     const { fire, log } = load({ windows: [SCOPE + '#today'] });

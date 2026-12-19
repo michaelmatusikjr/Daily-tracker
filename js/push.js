@@ -8,7 +8,7 @@ import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyRemin
 import { isIOS, isStandalone } from './pwa.js';
 import { blockedHelp } from './reminders.js';
 import { habitText } from './habitIcon.js';
-import { ensureKey, cachedKey, takeDecryptFailure, encryptJson } from './pushKey.js';
+import { ensureKey, cachedKey, takeDecryptFailure, encryptJson, saveReminderTexts, dropReminderTexts } from './pushKey.js';
 
 const STATE_KEY = 'dailyTracker:push';
 const CONFIG_KEY = 'dailyTracker:pushConfig';
@@ -437,6 +437,8 @@ export async function disablePush() {
   const s = loadState();
   clearTimeout(debounceTimer); clearTimeout(retryTimer);
   writeJSON(STATE_KEY, { pendingDelete: s.deviceId ? { serverUrl: s.serverUrl, deviceId: s.deviceId, token: s.token } : null });
+  sealedCache = null; // the next sync saves the texts again
+  try { await dropReminderTexts(); } catch { }
   changed();
   reschedule();
   // Unsubscribe here first (no network), so no more pushes arrive even if the server can't be reached.
@@ -543,6 +545,7 @@ async function syncCore({ keepalive, force }) {
         return { ...rest, enc: await encryptJson(keyRec, rest.id, { title: t, body: b }) };
       })) };
       sealedCache = { hash, payload };
+      try { await saveReminderTexts(rules); } catch { /* no Cache Storage: the push text still decrypts */ }
       return payload;
     };
     if (!keepalive) await sealed();
