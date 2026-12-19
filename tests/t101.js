@@ -151,8 +151,25 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert((await statusOf(O.p, 'Take out trash')) === 'pending', 'C2 a later timed item is pending (2.1.0: no status pill, an unchecked round button)');
   const order = await O.p.locator('ol.timeline li.hh-row .task-title').allInnerTexts();
   assert(order.indexOf('Late chore') >= 0 && order.indexOf('Late chore') < order.indexOf('Take out trash'), 'C4 the Schedule is in time order: ' + order.join(' > '));
-  const any = await O.p.locator('ul.hh-list li.hh-row .task-title').allInnerTexts();
-  assert(any.includes('Feed the dog') && !any.includes('Late chore') && /Brush teeth/.test(await text(O.p, 'ul.family-anytime')), 'C6 untimed items are under Anytime');
+  const any = await O.p.locator('ul.any-list li.hh-row .task-title').allInnerTexts();
+  assert(any.includes('Feed the dog') && !any.includes('Late chore') && /Brush teeth/.test(await text(O.p, 'ul.any-list')), 'C6 untimed items are under Anytime');
+  {
+    // Household Anytime rows move with the rest; the order is this person's own (settings.hhAnyOrder).
+    const anyTitles = () => O.p.locator('ul.any-list > li .task-title').allInnerTexts();
+    const before = await anyTitles();
+    assert(before.length > 1 && await O.p.locator('ul.any-list li.hh-row .drag-handle').count() === (await O.p.locator('ul.any-list li.hh-row').count()), 'C6b every household Anytime row has a drag handle: ' + before.join('|'));
+    await O.p.locator('ul.any-list > li').last().locator('.drag-handle').focus();
+    await O.p.keyboard.press('ArrowUp');
+    assert(await waitFor(async () => { const a = await anyTitles(); return a[a.length - 2] === before[before.length - 1]; }), 'C6c a household row moves up with the arrow key: ' + (await anyTitles()).join('|'));
+    const saved = await O.p.evaluate(async () => (await import('./js/store.js')).getState().settings.hhAnyOrder || null);
+    assert(saved && Object.keys(saved).length >= 1, 'C6d the order is saved for this person: ' + JSON.stringify(saved));
+    await O.p.reload(); await O.p.waitForTimeout(600);
+    await showTab(O.p, 'Household');
+    assert(await waitFor(async () => { const a = await anyTitles(); return a[a.length - 2] === before[before.length - 1]; }), 'C6e the moved order stays after a reload');
+    // A sheet that opens after the reload can hold the focus, so send the key to the handle itself.
+    await O.p.evaluate(() => { const r = [...document.querySelectorAll('ul.any-list > li')]; r[r.length - 2].querySelector('.drag-handle').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+    assert(await waitFor(async () => (await anyTitles()).join('|') === before.join('|')), 'C6f moving it back restores the first order');
+  }
   assert(await O.p.locator('#hh-missed-toggle').count() === 0, 'C7 no "Missed" section (family items are never marked missed)');
   const fam = row(O.p, 'Take out trash').first();
   assert(await fam.locator('.type-bar.bar-family').count() === 0 && /Max/.test(await fam.textContent()) && (await statusOf(O.p, 'Take out trash')) === 'pending', 'D1 an Only item shows the person it is for and its status, no Family tag (2.1 #172 item 9)');

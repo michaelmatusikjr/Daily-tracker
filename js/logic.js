@@ -179,11 +179,13 @@ export function splitTasks(tasks) {
   return { timed, anytime };
 }
 
+const ANY_RANK = { task: 1, habit: 2, family: 3, other: 4 };
+const anyPos = (x) => (x.kind === 'task' || x.kind === 'habit' ? x.item.todayOrder : x.pos);
 export function sortAnytime(items) {
-  const rank = (x) => (Number.isFinite(x.item.todayOrder) ? 0 : x.kind === 'task' ? 1 : 2);
+  const rank = (x) => (Number.isFinite(anyPos(x)) ? 0 : ANY_RANK[x.kind] || 2);
   return [...items].sort((a, b) => rank(a) - rank(b)
-    || (rank(a) === 0 ? a.item.todayOrder - b.item.todayOrder : 0)
-    || (a.item.order || 0) - (b.item.order || 0));
+    || (rank(a) === 0 ? anyPos(a) - anyPos(b) : 0)
+    || (rank(a) <= 2 ? (a.item.order || 0) - (b.item.order || 0) : 0));
 }
 
 export function warnTitle(hb, left) {

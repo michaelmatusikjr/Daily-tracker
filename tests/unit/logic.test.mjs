@@ -2,7 +2,7 @@
 // Use these while working on recurrence, streaks, dates or workout records; run the browser suites at the end.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { occursOn, isTaskDone, streaks, completionRate, dayProgress, habitDone, habitStart, weekCount, totalCompletions, noGoalStats, daysThisYear, sleepSheetStep } from '../../js/logic.js';
+import { occursOn, isTaskDone, streaks, completionRate, dayProgress, habitDone, habitStart, weekCount, totalCompletions, noGoalStats, daysThisYear, sleepSheetStep, sortAnytime } from '../../js/logic.js';
 import { addDays, diffDays, daysInMonth, startOfWeek, fmtSpan, fmtDuration, toKey, timeToMin } from '../../js/dates.js';
 
 const task = (o = {}) => ({ id: 't', title: 'T', date: '2026-11-02', time: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], ...o });
@@ -156,4 +156,13 @@ test('sleepSheetStep: never two sleep sheets at once', () => {
   assert.equal(sleepSheetStep({ k, ask: false }, { k, ask: false }), 'keep', 'a second tap keeps the open sheet');
   assert.equal(sleepSheetStep({ k, ask: true }, { k, ask: true }), 'keep');
   assert.equal(sleepSheetStep({ k: '2026-12-17', ask: true }, { k, ask: false }), 'keep', 'another day\'s sheet is not closed under the user');
+});
+
+test('sortAnytime: household rows take their place from this person\'s order, else after their own items', () => {
+  const own = (id, todayOrder, kind = 'task') => ({ kind, item: { id, order: 0, ...(todayOrder === undefined ? {} : { todayOrder }) } });
+  const hh = (id, pos, kind = 'family') => ({ kind, item: { id }, pos });
+  const ids = (xs) => sortAnytime(xs).map((x) => x.item.id).join(',');
+  assert.equal(ids([hh('o', undefined, 'other'), hh('f'), own('h', undefined, 'habit'), own('t')]), 't,h,f,o');
+  assert.equal(ids([own('a', 0), own('b', 2), hh('f', 1), hh('o', 3, 'other'), own('c')]), 'a,f,b,o,c');
+  assert.equal(ids([hh('f2'), hh('f1')]), 'f2,f1'); // unordered household rows keep the order given
 });

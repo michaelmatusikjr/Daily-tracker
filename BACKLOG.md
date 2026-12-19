@@ -64,33 +64,5 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 238. Household week start: Sunday or Monday – Done 3.23.0, server 3.6.0 (2026-12-18; tests t134, unit perWeek, server day-notices) (user, 2026-12-18)
-- Owners pick it in Settings › Household; it rides the items-space `meta` record (`weekStart: 1`, absent = Sunday) and is kept in localStorage `dailyTracker:hhWeekStart`. One value for everyone (Mick: per household). `settings.weekStart` stays 0 and unused. All weeks come from dated check-offs, so all history regroups; nothing stored per week. Not in a household: Sunday.
-
-### 237. One sleep sheet from the reminder – Done 3.22.1 (2026-12-18; unit sleepSheetStep, t66 C3b) (user, 2026-12-18)
-- Sleep sheets never stack: the reminder's tap replaces that day's morning prompt; anything else keeps the open sheet.
-
-### 236. Past due: the person first, owners 15 minutes later – Done 3.22.0 (2026-12-17; tests t109 G4b–G4d) (user, 2026-12-17)
-- Mick: past-due notices go to the assignee right away; if still not done 15 minutes later, the owners who follow it. Assigned people (Only, Anyone, Everyone: each their own, Take turns: the turn person) get grace 0, following owners keep 15 (once each, cancelled by a completion). Only tasks now notify their assignee too. Skipped for a person whose own reminder fires at the due time (lead 0), so they never get two at once. Client only.
-
-### 235. Chips on someone else's day – Done 3.21.0 (2026-12-17; tests unit todayView, t133) (user, 2026-12-17)
-- Mick: "When I look at another owner's profile, I should be able to see their All/Mine/Household pills as well." Chips now show on any day an owner opens (owner or member), Mine with that person's avatar, counts from their side. Another owner's day lists every household item (as on their phone); a member's stays help-able only. Choice kept apart in `dailyTracker:todayViewOther`.
-
-### 233. Today view chips: All, Mine, Household – Done 3.20.0 (2026-12-16; tests unit todayView, t133) (user, 2026-12-16)
-- Mick picked "Chips with counts" from four mockups, and Mine includes "anyone can do it" items (user, 2026-12-16). Chips under the week strip, households only (hidden while the month calendar is open; on someone else's Today since 3.21.0). Mine = own items + `dayEntries().mine` (assigned, your turn, anyone incl. you); Household = `.mine` + `.group` (other people's turns you can help with stay Household only). Counts = still left today. Choice kept per device in `dailyTracker:todayView` (`js/todayView.js`); a hidden part also leaves Missed, Done, Covered and Future tasks.
-
-### 232. End date for repeating tasks – Done 3.19.0 (2026-12-16; tests unit endDate, t132) (user, 2026-12-16)
-- Task form › End date (shown when the task repeats) saves the existing `endsOn` field (also set by "delete every one after"), so reminders, day lists and the server already honor it; no server change. Hint names the last repeat day (`lastOccurrence`); times a week snaps to that week's Saturday (`perWeekEnd`), only when the user picks a date or switches the type. Clearing it removes `endsOn` (household: `cleanFields` keeps the old end only when the form sent none). Older tests' `.sheet input[type=date]` now skip `#task-ends-on`.
-
-### 231. Photos for task pictures – Done 3.18.0 (2026-12-16; tests t126 G, t114 E20–E21) (user, 2026-12-16)
-- Task `icon` ({type:'image', data}, same rules as habit icons, normTask) set under Picture > Change: Choose photo…/paste, Scale / rotate, Remove photo. Picking an emoji clears it. Household tasks too (owner); members see it with the household badge.
-
-### 230. Edit a task's picture and background color – Done 3.17.0 (2026-12-15; tests t126 F, t114 E16–E19) (user, 2026-12-15)
-- Mick couldn't change a task's picture or background color when editing. Tasks had no color, household tasks had no Picture field, and household habit saves dropped the emoji (reset to ✅; `delete data.emoji` from 3.10.0).
-- Task `color` (#rrggbb, normTask) set under Picture > Change (Default = accent). Household task with its own emoji or color shows it with the household badge (`hhTaskMark`), else the household picture. One record per repeating task, so a change shows on every day.
-
-### 228. Times-a-week household tasks with Anyone and Everyone – Done 3.15.2 (2026-12-15; unit perWeek memberWeek) (user, 2026-12-15)
-- Anyone: one shared count. Everyone: each person's own N. `memberWeek`: an outsider sees whoever is furthest behind. No Past due / Not done chip on these rows.
-
-### 226. Times-a-week tasks – Done 3.15.0, server 3.5.0 (2026-12-15; tests t131, unit perWeek, server day-notices) (user, 2026-12-15)
-- Repeat › Times a week… (1–6, Sunday to Saturday): shows every day until it's done that many times, then hides until Sunday; once a day. Rows show dots and "2 of 4 this week"; "Needed every day to reach 4" / "Last day…" / "Can't reach…" when the days left only just cover the count, plus an 8 AM catch-up reminder that day. Details show this week and the weeks before. Server reminders: daily, met days skipped. Schema 29 (no migration): older apps pause sync instead of dropping `times`. No Take turns, no "Must be done on this day" box (3.15.1).
+### 239. Move household tasks in Anytime – Done 3.24.0 (2026-12-18; tests unit logic sortAnytime, t101 C6b–C6f) (user, 2026-12-18)
+- Mick: "Let's the household habits anytime be movable with the other anytime habits." One Anytime list: own items and household rows (yours and others' you can help with) mixed, each with a drag handle on your own day. Places in `settings.hhAnyOrder`, in the same sequence as `todayOrder`; ids of items no longer in the household are dropped at the next move.

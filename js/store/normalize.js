@@ -310,6 +310,10 @@ export function normalize(data) {
   for (const k of RETIRED_SETTINGS) delete out.settings[k];
   out.settings.swipe = normSwipe(out.settings.swipe);
   out.settings.sleep = normSleep(out.settings.sleep);
+  if (isObj(out.settings.hhAnyOrder)) {
+    const ord = Object.entries(out.settings.hhAnyOrder).filter(([id, n]) => id.length <= 64 && Number.isFinite(n)).slice(0, 500);
+    if (ord.length) out.settings.hhAnyOrder = Object.fromEntries(ord); else delete out.settings.hhAnyOrder;
+  } else delete out.settings.hhAnyOrder;
   out.settings.exerciseOrder = Array.isArray(out.settings.exerciseOrder)
     ? [...new Set(out.settings.exerciseOrder.filter((id) => typeof id === 'string' && id && id.length <= 40))].slice(0, 500) : [];
   { const rp = recordPrefs({ settings: out.settings }, false); out.settings.workoutRecords = { strength: rp.strength, distances: rp.distances, times: rp.times }; }

@@ -178,7 +178,7 @@ const STATUS_CHIP = { pastdue: 'Past due', notdone: 'Not done' };
 function whoStack(people, size = 24) {
   return h('span.hh-who', { 'aria-hidden': 'true' }, people.slice(0, 3).map((p) => personAvatar(p, size)));
 }
-export function householdRow(r, { timed = false } = {}) {
+export function householdRow(r, { timed = false, draggable = false } = {}) {
   const fmt = getState().settings.timeFormat;
   const meta = [];
   const name = r.personName;
@@ -202,7 +202,8 @@ export function householdRow(r, { timed = false } = {}) {
   const check = h(`button.habit-check.check${r.done ? '.done' : ''}`, { type: 'button', style: { '--c': habit ? r.family.item.color : 'var(--accent)' }, 'aria-pressed': String(r.done), disabled: !r.can, 'aria-label': label, onclick: () => setRowDone(r, !r.done) }, icon('check', { size: 22 }));
   const li = h(`li.task.family-row.has-bar.hh-row${r.family.mine ? '' : '.hh-other'}${timed ? '.timed' : ''}${r.done ? '.done' : ''}.${r.status}`, { dataset: { id: r.id, kind: r.kind, status: r.status, ref: r.ref, title: r.title } },
     F.isFamily(r.family) ? h('span.type-bar.bar-family', h('span', 'Family')) : h(`span.type-bar.${habit ? 'bar-habit' : 'bar-task'}`, h('span', habit ? 'Habit' : 'Task')),
-    leadPic(r.famKind, r.family.item, F.isFamily(r.family)), main, check);
+    leadPic(r.famKind, r.family.item, F.isFamily(r.family)), main, check,
+    draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + r.id, 'aria-label': `Reorder “${r.title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   if (habit) li.style.setProperty('--c', r.family.item.color);
   makeSwipeable(li, (side) => rowActions(r, side));
   attachMenu(li, () => rowMenu(r), main);

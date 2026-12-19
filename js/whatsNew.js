@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.24.0', date: '2026-12-18',
+    items: [
+      { kind: 'change', title: 'Move household tasks in Anytime', text: 'Household tasks in the Anytime list now have a drag handle, so you can put them anywhere among your own anytime tasks and habits, in All, Mine and Household. The order is yours: moving a household task never changes where it sits for anyone else in the household. On someone else’s day, household tasks stay where they are.' },
+    ],
+    fixes: [] },
   { version: '3.23.0', date: '2026-12-18',
     items: [
       { kind: 'feature', title: 'Start the week on Monday', text: 'Owners can now pick Sunday or Monday in Settings › Household › Week starts on. It applies to everyone in the household: Stats, times-a-week counts and their dots, catch-up warnings and reminders, and the daily task lists. Past weeks regroup too, so all your history lines up with the new start day. Nothing you checked off changes; it’s only counted in a different week.' },
@@ -45,11 +50,6 @@ export const RELEASES = [
   { version: '3.19.0', date: '2026-12-16',
     items: [
       { kind: 'feature', title: 'End date for repeating tasks', text: 'When you add or edit a repeating task, pick an End date under Repeat. It’s the last day the task can show: a task that repeats on Mondays with an end date on a Friday shows for the last time on the Monday before, and the form names that day. Leave it blank and the task keeps repeating. On a times-a-week task, the end date runs to the Saturday of that week, so the last week is a whole one. Your past check-offs stay. Owners can set one on household tasks too.' },
-    ],
-    fixes: [] },
-  { version: '3.18.0', date: '2026-12-16',
-    items: [
-      { kind: 'feature', title: 'Photos for task pictures', text: 'A task’s picture can now be a photo or a Genmoji, just like a habit’s. When you add or edit a task, tap Change next to Picture, then Choose photo… or paste one in. You can scale or rotate it, or tap Remove photo to go back to an emoji. Owners can give household tasks a photo too.' },
     ],
     fixes: [] },
 ];

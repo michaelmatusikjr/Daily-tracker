@@ -348,7 +348,7 @@ export function renderToday() {
   const otherTimed = otherOpen.filter((e) => famTime(e));
   const otherAnytime = otherOpen.filter((e) => !famTime(e));
   const doneFamily = [...fam.mine, ...famOther].filter((e) => e.done);
-  const famLi = (e, timed) => typeBar(familyRow(e, { timed }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
+  const famLi = (e, timed, draggable = false) => typeBar(familyRow(e, { timed, draggable }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
   const allTasks = tasksOn(st, k);
   const dayTasks = showOwn ? allTasks : [];
   const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
@@ -369,25 +369,32 @@ export function renderToday() {
   const missed = missedSection(st, k, { missedTasks, missedHabits });
   if (missed) root.append(missed);
 
-  const anyItems = sortAnytime([
+  const ownAny = [
     ...anytime.map((t) => ({ kind: 'task', item: t })),
     ...habits.filter((hb) => !hb.target).map((hb) => ({ kind: 'habit', item: hb })),
+  ];
+  // Household rows take their place from this person's own order (settings.hhAnyOrder); on someone else's day they
+  // can't be moved, so one person's order never changes another's.
+  const hhOrd = st.settings.hhAnyOrder || {};
+  const anyItems = sortAnytime([
+    ...ownAny,
+    ...famAnytime.map((e) => ({ kind: 'family', item: e, pos: hhOrd[e.id] })),
+    ...otherAnytime.map((e) => ({ kind: 'other', item: e, pos: hhOrd[e.id] })),
   ]);
   anyItems.sort((a, b) => (a.kind === 'habit' && weekMet(a.item) ? 1 : 0) - (b.kind === 'habit' && weekMet(b.item) ? 1 : 0));
-  if (anyItems.length || famAnytime.length || otherAnytime.length) {
+  if (anyItems.length) {
     const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length;
-    const parts = [];
-    if (anyItems.length) {
-      const list = h('ul.tasks');
-      const drag = anyItems.length > 1;
-      for (const x of anyItems) list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
-      makeSortable(list, { onReorder: (ids) => reorderToday(ids) });
-      parts.push(list);
+    const list = h('ul.tasks.any-list');
+    const drag = anyItems.length > 1;
+    const hhDrag = drag && !ext;
+    for (const x of anyItems) {
+      if (x.kind === 'family') list.append(famLi(x.item, false, hhDrag));
+      else if (x.kind === 'other') list.append(householdRow(rowOf(x.item, k), { draggable: hhDrag }));
+      else list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
     }
-    // Not draggable: their order isn't a profile setting.
-    if (famAnytime.length) parts.push(h('ul.tasks.family-anytime', famAnytime.map((e) => famLi(e, false))));
-    if (otherAnytime.length) parts.push(h('ul.tasks.hh-list', otherAnytime.map((e) => householdRow(rowOf(e, k)))));
-    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), ...parts));
+    const hhIds = ext ? null : [...(famModel()?.items.keys() || [])];
+    makeSortable(list, { onReorder: (ids) => reorderToday(ids, hhIds) });
+    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + ownAny.length}`), 'list'), list));
   }
 
   const entries = [

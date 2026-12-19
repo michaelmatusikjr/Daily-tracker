@@ -384,15 +384,23 @@ export function reorderTasks(ids) {
   });
 }
 
-export function reorderToday(ids) {
+/** `hhIds`: every household item id this person can see; their places live in settings.hhAnyOrder (their own, synced to their devices only). */
+export function reorderToday(ids, hhIds = null) {
+  const hh = new Set(hhIds || []);
   const write = (map) => update((s) => {
     for (const x of [...s.tasks, ...s.habits]) {
       if (!(x.id in map)) continue;
       if (map[x.id] === null) delete x.todayOrder; else x.todayOrder = map[x.id];
     }
+    if (hhIds) {
+      const ord = {};
+      for (const [id, n] of Object.entries(map)) if (hh.has(id)) ord[id] = n;
+      if (Object.keys(ord).length) s.settings.hhAnyOrder = ord; else delete s.settings.hhAnyOrder;
+    }
   });
   const st = getState();
-  const all = [...st.tasks, ...st.habits];
+  const hhOrd = st.settings.hhAnyOrder || {};
+  const all = [...st.tasks, ...st.habits, ...[...hh].map((id) => ({ id, todayOrder: hhOrd[id] }))];
   const known = new Set(all.map((x) => x.id));
   const visible = ids.filter((id, i) => known.has(id) && ids.indexOf(id) === i);
   const vis = new Set(visible);

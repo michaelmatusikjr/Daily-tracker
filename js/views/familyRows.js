@@ -63,7 +63,7 @@ export function leadPic(kind, item, household) {
   return kind === 'habit' ? h('span.task-icon', { 'aria-hidden': 'true' }, h('span.emoji-bubble', habitIcon(item))) : taskPic(item);
 }
 /** One family row. `timed`: a Schedule row, its time first under the title. */
-export function familyRow(e, { timed = false } = {}) {
+export function familyRow(e, { timed = false, draggable = false } = {}) {
   const st = getState();
   const fmt = st.settings.timeFormat;
   const f = e.item;
@@ -97,7 +97,8 @@ export function familyRow(e, { timed = false } = {}) {
   } else {
     control = h(`button.habit-check.check${e.done ? '.done' : ''}`, { type: 'button', style: { '--c': e.kind === 'habit' ? f.color : 'var(--accent)' }, 'aria-pressed': String(e.done), disabled: !canTick, 'aria-label': label, onclick: () => F.tap(e) }, icon('check', { size: 22 }));
   }
-  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control);
+  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control,
+    draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + e.id, 'aria-label': `Reorder “${title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   if (e.kind === 'habit') row.style.setProperty('--c', f.color);
   attachMenu(row, () => familyMenu(e), main);
   return row;
