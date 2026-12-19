@@ -8,7 +8,7 @@ import { bumpHabit, toggleTask } from '../actions.js';
 import { onCounterHold } from '../counterPad.js';
 import { cheer } from '../motion.js';
 import { habitVal, habitTarget, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom, ownWeek, weekText, weekWarn } from '../logic.js';
-import { fmtTime, fmtDuration, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime, addMonths, monthStart, daysInMonth, diffDays, fromKey, rangeLabel } from '../dates.js';
+import { fmtTime, fmtDuration, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime, addMonths, monthStart, daysInMonth, diffDays, fromKey, rangeLabel, weekStartDay } from '../dates.js';
 import { tapPick, dragPick, customRange } from '../pulseLogic.js';
 import { openTaskView } from '../taskView.js';
 import { planOn } from '../bibleLogic.js';
@@ -181,7 +181,7 @@ const MAX_MONTHS = 60;
 const longDate = (k) => fromKey(k).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
 /** The custom range calendar: tap two days in either order, or press and drag. `onDone(from, to)` runs only on Done. */
-export function openRangePicker({ from = null, to = null, earliest, weekStart = 0, onDone }) {
+export function openRangePicker({ from = null, to = null, earliest, weekStart = weekStartDay(), onDone }) {
   const today = todayKey();
   const first = monthStart(earliest && earliest < today ? earliest : addMonths(today, -12));
   const start = first < addMonths(monthStart(today), -(MAX_MONTHS - 1)) ? addMonths(monthStart(today), -(MAX_MONTHS - 1)) : first;

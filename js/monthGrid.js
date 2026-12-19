@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { hasWorkoutOn } from './workouts.js';
 import { attachMenu, dayMenu } from './itemMenu.js';
 import { dayProgress, tasksOn } from './logic.js';
-import { todayKey, addDays, addMonths, startOfWeek, monthStart, daysInMonth, dow, fmt, fmtMonthYear, fmtDateLong, weekdayLabels } from './dates.js';
+import { todayKey, addDays, addMonths, startOfWeek, monthStart, daysInMonth, dow, fmt, fmtMonthYear, fmtDateLong, weekdayLabels, weekStartDay } from './dates.js';
 
 const done = (st, k, today) => { if (k > today) return 0; const p = dayProgress(st, k); return p.total ? p.pct : 0; };
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
@@ -12,7 +12,7 @@ const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce
 /** One month as a card. `m` = 'YYYY-MM-01'. The line under each day fills with how much of it got done. */
 export function monthGrid(st, m, { selected, onPick, onMonth }) {
   const today = todayKey();
-  const ws = st.settings.weekStart;
+  const ws = weekStartDay();
   const [y, mo] = m.split('-').map(Number);
   const dim = daysInMonth(y, mo - 1);
   const first = startOfWeek(m, ws);
@@ -51,7 +51,7 @@ export function monthGrid(st, m, { selected, onPick, onMonth }) {
 /** The whole year: twelve small maps shaded by how much of each day got done. Swipe for another year. */
 export function yearGrid(st, y, { onPick, onYear }) {
   const today = todayKey();
-  const ws = st.settings.weekStart;
+  const ws = weekStartDay();
   const months = [];
   for (let i = 0; i < 12; i++) {
     const m = `${y}-${String(i + 1).padStart(2, '0')}-01`;

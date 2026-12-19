@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { missedDaysRun, missedWeeksRun, habitMissWarning, habitWeekStart, futureTasks, weekCount } from '../../js/logic.js';
-import { toKey } from '../../js/dates.js';
+import { toKey, setWeekStartDay } from '../../js/dates.js';
 import { normalize } from '../../js/store/normalize.js';
 import { defaultState } from '../../js/store/schema.js';
 import { toggleReading } from '../../js/bibleLogic.js';
@@ -14,8 +14,9 @@ const day = (n) => toKey(new Date(NOWD.getFullYear(), NOWD.getMonth(), NOWD.getD
 
 test('weekly count follows the week start', () => {
   const h = { id: 'h', schedule: { type: 'perWeek', times: 2 }, goal: { type: 'check' }, createdAt: '2026-11-01' };
-  const mk = (ws) => ({ settings: { weekStart: ws }, logs: { h: { '2026-11-08': 1, '2026-11-09': 1 } } });
-  assert.deepEqual([weekCount(mk(0), h, '2026-11-10'), weekCount(mk(1), h, '2026-11-10')], [2, 1], '3 weekCount respects week start');
+  const st = { settings: {}, logs: { h: { '2026-11-08': 1, '2026-11-09': 1 } } };
+  const at = (ws) => { setWeekStartDay(ws); try { return weekCount(st, h, '2026-11-10'); } finally { setWeekStartDay(0); } };
+  assert.deepEqual([at(0), at(1)], [2, 1], '3 weekCount respects week start');
 });
 
 test('missed days in a row and the Future tasks window', () => {

@@ -1,5 +1,5 @@
 // Pure domain logic: recurrence, completion, streaks, stats.
-import { addDays, diffDays, dow, daysInMonth, startOfWeek, WEEK_START, todayKey, timeToMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
+import { addDays, diffDays, dow, daysInMonth, startOfWeek, weekStartDay, todayKey, timeToMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
 
 // ---------- Tasks ----------
 export const isRecurring = (t) => (t.recur?.type || 'none') !== 'none';
@@ -102,33 +102,32 @@ export function futureTasks(state, today = todayKey()) {
   return { soon: out.filter((x) => x.date <= edge), later: out.filter((x) => x.date > edge) };
 }
 
-export function tasksOn(state, k) {
+export function tasksOn(state, k, ws = weekStartDay()) {
   const late = new Set();
   for (const y of state.tasks) if (y.lateOf && y.done && !y.archived && y.lateOf.date === k) late.add(y.lateOf.id);
-  return state.tasks.filter((t) => occursOn(t, k) && !(late.size && isRecurring(t) && late.has(t.id)) && !ownWeek(t, k)?.hidden);
+  return state.tasks.filter((t) => occursOn(t, k) && !(late.size && isRecurring(t) && late.has(t.id)) && !ownWeek(t, k, ws)?.hidden);
 }
 
 // ---------- Times a week (tasks) ----------
-export const TASK_WEEK_START = WEEK_START;
 export const isPerWeek = (t) => t?.recur?.type === 'perWeek';
 export const perWeekTimes = (t) => Math.min(6, Math.max(1, t.recur?.times || 1));
 // hidden: count met and k isn't a done day. catchUp: days left only just cover the ticks still needed.
-export function taskWeek(t, k, done) {
+export function taskWeek(t, k, done, wsDay = weekStartDay()) {
   if (!isPerWeek(t)) return null;
-  const ws = startOfWeek(k, TASK_WEEK_START), end = addDays(ws, 6), times = perWeekTimes(t), doneK = !!done(k);
+  const ws = startOfWeek(k, wsDay), end = addDays(ws, 6), times = perWeekTimes(t), doneK = !!done(k);
   let count = 0, days = 0;
   for (let d = ws; d <= end; d = addDays(d, 1)) if (d >= t.date && done(d)) count++;
   for (let d = doneK ? addDays(k, 1) : k; d <= end; d = addDays(d, 1)) if (occursOn(t, d)) days++;
   const left = Math.max(0, times - count);
   return { times, count: Math.min(count, times), left, days, met: !left, hidden: !left && !doneK, catchUp: left > 0 && !doneK && left >= days };
 }
-export const perWeekEnd = (k) => addDays(startOfWeek(k, TASK_WEEK_START), 6);
+export const perWeekEnd = (k) => addDays(startOfWeek(k), 6);
 export function lastOccurrence(t, end) {
   const r = { date: t.date, recur: t.recur, endsOn: end };
   for (let k = end, i = 0; k >= t.date && i < 800; k = addDays(k, -1), i++) if (occursOn(r, k)) return k;
   return null;
 }
-export const ownWeek = (t, k) => taskWeek(t, k, (d) => !!t.doneDates?.[d]);
+export const ownWeek = (t, k, ws) => taskWeek(t, k, (d) => !!t.doneDates?.[d], ws);
 // Everyone counts each person's own days: someone outside the group sees whoever is furthest behind.
 export function memberWeek(t, k, group, who, everyone, doneFor) {
   const ws = (everyone && !group.includes(who) ? group : [group.includes(who) ? who : null]).map((a) => taskWeek(t, k, doneFor(a))).filter(Boolean);
@@ -144,7 +143,7 @@ export function weekWarn(w) {
 export const weekText = (w) => `${w.count} of ${w.times} this week`;
 export function pastWeeks(t, k, done, n = 4) {
   const out = [];
-  for (let ws = addDays(startOfWeek(k, TASK_WEEK_START), -7); out.length < n && addDays(ws, 6) >= t.date; ws = addDays(ws, -7)) {
+  for (let ws = addDays(startOfWeek(k), -7); out.length < n && addDays(ws, 6) >= t.date; ws = addDays(ws, -7)) {
     let c = 0;
     for (let d = ws; d <= addDays(ws, 6); d = addDays(d, 1)) if (d >= t.date && done(d)) c++;
     out.push(Math.min(c, perWeekTimes(t)));
@@ -163,7 +162,7 @@ export function weekHiddenDays(t, from, to, done) {
 // First day this week the catch-up warning shows if nothing more is done.
 export function catchUpDay(t, today, done) {
   if (!isPerWeek(t) || t.archived) return null;
-  const end = addDays(startOfWeek(today, TASK_WEEK_START), 6);
+  const end = addDays(startOfWeek(today), 6);
   for (let d = today; d <= end; d = addDays(d, 1)) {
     const w = taskWeek(t, d, done);
     if (w.met) return null;
@@ -374,7 +373,7 @@ export function isScheduled(h, k) {
   return true;
 }
 
-export const habitWeekStart = (state, k) => startOfWeek(k, state.settings?.weekStart ?? 0);
+export const habitWeekStart = (_state, k) => startOfWeek(k);
 
 export function weekCount(state, h, k) {
   const ws = habitWeekStart(state, k);

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { occursOn, tasksOn, taskWeek, ownWeek, weekWarn, weekText, weekHiddenDays, catchUpDay, catchUpText, dayProgress, recurrenceLabel, futureTasks, pastWeeks, weekLines, memberWeek } from '../../js/logic.js';
 import { normTask } from '../../js/store/normalize.js';
+import { setWeekStartDay } from '../../js/dates.js';
 
 // 2026-12-13 is a Sunday: the week runs Dec 13 to Dec 19.
 const task = (o = {}) => ({ id: 't', title: 'Walk Bella', date: '2026-12-13', time: null, recur: { type: 'perWeek', times: 4, days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], ...o });
@@ -93,4 +94,20 @@ test('household: Anyone shares one count, Everyone counts each person on their o
   assert.equal(memberWeek(t, '2026-12-17', ['a', 'b'], 'o', true, per).hidden, true);
   // Not a times-a-week task: no week.
   assert.equal(memberWeek(task({ recur: { type: 'daily', days: [], interval: 2 } }), '2026-12-15', ['a'], 'a', false, () => anyDay), null);
+});
+
+test('Monday weeks: the same check-offs regroup, nothing stored changes', () => {
+  // Done Sun Dec 13 and Mon to Wed Dec 14-16. Sunday weeks: 4 this week. Monday weeks (Dec 14-20): Sunday is last week's.
+  const t = task({ date: '2026-12-01', doneDates: doneOn('2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16') });
+  const before = JSON.stringify(t);
+  assert.equal(ownWeek(t, '2026-12-17').count, 4);
+  setWeekStartDay(1);
+  try {
+    const w = ownWeek(t, '2026-12-17');
+    assert.deepEqual([w.count, w.left, w.days], [3, 1, 4]);
+    assert.deepEqual(pastWeeks(t, '2026-12-17', (d) => !!t.doneDates[d]).slice(0, 1), [1], 'Sunday Dec 13 counts in the week of Dec 7');
+    assert.equal(tasksOn(state([t]), '2026-12-17').length, 1, 'still shown: not met yet');
+    assert.equal(ownWeek(t, '2026-12-17', 0).count, 4, 'an explicit start wins (the server passes the household one)');
+  } finally { setWeekStartDay(0); }
+  assert.equal(JSON.stringify(t), before);
 });

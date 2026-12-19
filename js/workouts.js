@@ -247,8 +247,8 @@ export function distanceName(km, unit) {
   return `${trimNum(v, 2)} ${distLabel(unit)}`;
 }
 
-function periodKeys(date, weekStart) {
-  return { week: startOfWeek(date, weekStart), month: date.slice(0, 7), year: date.slice(0, 4) };
+function periodKeys(date) {
+  return { week: startOfWeek(date), month: date.slice(0, 7), year: date.slice(0, 4) };
 }
 
 /**
@@ -344,7 +344,7 @@ export function computeRecords(state, exerciseId) {
     const names = { day: 'day', week: 'week', month: 'month', year: 'year' };
     list.forEach((w, i) => {
       const reps = w.lines.reduce((n, l) => n + (l.reps > 0 ? l.reps * Math.max(1, l.sets || 1) : 0), 0);
-      const keys = { day: w.date, ...periodKeys(w.date, s.weekStart) };
+      const keys = { day: w.date, ...periodKeys(w.date) };
       for (const p of ['day', 'week', 'month', 'year']) {
         const total = (totals[p].get(keys[p]) || 0) + reps;
         totals[p].set(keys[p], total);
@@ -358,7 +358,7 @@ export function computeRecords(state, exerciseId) {
         best.hold = { v: w.time, date: w.date };
       }
     });
-    const now = periodKeys(todayKey(), s.weekStart);
+    const now = periodKeys(todayKey());
     const current = { week: totals.week.get(now.week) || 0, month: totals.month.get(now.month) || 0, year: totals.year.get(now.year) || 0 };
     sortRecords(records);
     return { records, list, latest: latestHolders(records, list), summary: { type, ...best, current } };
@@ -461,7 +461,7 @@ export function exerciseTotals(state, exerciseId) {
 
 export function periodStats(state, today = todayKey()) {
   const s = state.settings;
-  const weekStart = startOfWeek(today, s.weekStart);
+  const weekStart = startOfWeek(today);
   const monthStart = today.slice(0, 8) + '01';
   const weekDays = new Set(), monthDays = new Set();
   let strength = 0, bodyweight = 0, cardio = 0, cardioTime = 0, cardioDist = 0;

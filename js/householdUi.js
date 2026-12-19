@@ -23,7 +23,7 @@ import { noticeDevices, noDeviceNote } from './noticeLink.js';
 import { openAway, awayNote, awayOn, awayOf } from './away.js';
 import { openResetPassword } from './householdReset.js';
 import { googleSection, googleSummary } from './householdGoogle.js';
-import { hhHead } from './householdPhoto.js';
+import { hhHead, hhWeekRow } from './householdPhoto.js';
 
 // ---------- small helpers ----------
 const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -156,7 +156,7 @@ function inHousehold(st) {
   const peopleCard = h('div.card.set-card.hh-people', rows);
   if (canDrag) makeSortable(peopleCard, { onReorder: (ids) => { saveOrder(ids); ctx.rerender?.(); } });
   out.push(hhTabBar('people'));
-  out.push(section(null, hhHead(hh.name || 'Your household', `You are ${article(hh.role)}`, owner)));
+  out.push(section(null, hhHead(hh.name || 'Your household', `You are ${article(hh.role)}`, owner), hhWeekRow(owner)));
   if (awayOn()) {
     const a = awayOf(F.model().me);
     out.push(section(null, h('button.set-row.acct-nav', { type: 'button', id: 'hh-away', onclick: openAway }, icon('calendar', { size: 20 }), h('span.set-text', h('span.set-label', 'I’m away…'), h('span.set-desc', a ? 'You’re away. Tap to change or end it.' : 'Skip, move or hand off your tasks while you’re away')), icon('chevronRight', { size: 18 }))));

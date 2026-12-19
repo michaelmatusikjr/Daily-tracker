@@ -79,7 +79,7 @@ export async function listFor(env, aid, day) {
   let items = [], done = [];
   for (const s of spaces) {
     // A row with no writer has no author here and counts for nothing.
-    const rows = await rowsOf(env, s.id, null, s.kind === 'items' ? [/^item\//] : [/^done\//]);
+    const rows = await rowsOf(env, s.id, null, s.kind === 'items' ? [/^item\//, /^meta$/] : [/^done\//]);
     if (s.kind === 'items') items = items.concat(rows); else done = done.concat(rows);
   }
   return openAnytime({ me: aid, day, own, items, done, hh });

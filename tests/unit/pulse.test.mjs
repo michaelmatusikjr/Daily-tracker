@@ -2,10 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { periodRange, pulse, PERIODS, firstDay, completions, customRange, tapPick, dragPick } from '../../js/pulseLogic.js';
+import { setWeekStartDay } from '../../js/dates.js';
 
 const habit = (o = {}) => ({ id: 'h', name: 'H', goal: { type: 'check', target: 1 }, schedule: { type: 'daily', days: [] }, archived: false, order: 1, createdAt: '2026-01-01', ...o });
 const task = (o = {}) => ({ id: 't', title: 'T', date: '2026-12-07', time: null, recur: { type: 'daily', days: [], interval: 1 }, done: false, doneDates: {}, exceptions: [], ...o });
-const state = (o = {}) => ({ settings: { weekStart: 1 }, tasks: [], habits: [], logs: {}, workouts: [], ...o });
+const state = (o = {}) => ({ settings: {}, tasks: [], habits: [], logs: {}, workouts: [], ...o });
+// Monday weeks unless a check says Sunday.
+setWeekStartDay(1);
+const onSunday = (fn) => { setWeekStartDay(0); try { return fn(); } finally { setWeekStartDay(1); } };
 const TODAY = '2026-12-11'; // a Friday
 
 test('pulse: each period and the stretch it is compared with', () => {
@@ -13,7 +17,7 @@ test('pulse: each period and the stretch it is compared with', () => {
   assert.deepEqual(PERIODS.map((p) => p.value), ['week', 'lweek', 'month', 'year', 'd14', 'd30', 'all', 'custom']);
   const w = periodRange('week', st, TODAY);
   assert.deepEqual([w.from, w.to, w.prev.from, w.prev.to, w.vs], ['2026-12-07', TODAY, '2026-11-30', '2026-12-04', 'last week']);
-  assert.equal(periodRange('week', state({ settings: { weekStart: 0 } }), TODAY).from, '2026-12-06');
+  assert.equal(onSunday(() => periodRange('week', state(), TODAY)).from, '2026-12-06');
   const m = periodRange('month', st, TODAY);
   assert.deepEqual([m.from, m.prev.from, m.prev.to], ['2026-12-01', '2026-11-01', '2026-11-11']);
   const m31 = periodRange('month', st, '2026-03-31'); // February has no 31st: stop at its last day
@@ -75,7 +79,7 @@ test('pulse: the tasks behind each line, newest first; late check-offs count on 
 test('pulse: Last week is the whole week before this one, by the week-start setting', () => {
   const lw = periodRange('lweek', state(), TODAY); // Monday weeks: Dec 7 is this week's Monday
   assert.deepEqual([lw.id, lw.from, lw.to, lw.prev.from, lw.prev.to, lw.vs], ['lweek', '2026-11-30', '2026-12-06', '2026-11-23', '2026-11-29', 'the week before']);
-  const sun = periodRange('lweek', state({ settings: { weekStart: 0 } }), TODAY);
+  const sun = onSunday(() => periodRange('lweek', state(), TODAY));
   assert.deepEqual([sun.from, sun.to], ['2026-11-29', '2026-12-05']);
   const onMonday = periodRange('lweek', state(), '2026-12-07');
   assert.deepEqual([onMonday.from, onMonday.to], ['2026-11-30', '2026-12-06']);

@@ -146,6 +146,11 @@ test('the list: a times-a-week task leaves once its week (Sunday to Saturday) ha
   const items = [{ k: 'item/e1', v: { kind: 'task', mode: 'everyone', who: 'all', ...task('e1', 'Everyone twice', '2031-03-01', pw) }, author: o }];
   const done = [{ k: `done/e1/2031-03-03/${o}`, v: { n: 1, at: 1 }, author: o }, { k: `done/e1/2031-03-04/${o}`, v: { n: 1, at: 1 }, author: o }, { k: `done/e1/2031-03-03/${me}`, v: { n: 1, at: 1 }, author: me }];
   assert.deepEqual(openAnytime({ me, day, own, items, done, hh }), ['Mine once so far', 'Everyone twice']);
+  // An owner set Monday weeks (Mar 3 to 9): Sunday's check-offs belong to the week before, for every task.
+  const monday = [...items, { k: 'meta', v: { name: 'Home', weekStart: 1 }, author: o }];
+  assert.deepEqual(openAnytime({ me, day, own, items: monday, done, hh }), ['Mine twice', 'Mine once so far', 'Everyone twice', 'Walk the dog']);
+  // Only an owner's meta counts.
+  assert.deepEqual(openAnytime({ me, day, own, items: [...items, { k: 'meta', v: { name: 'Home', weekStart: 1 }, author: me }], done, hh }), ['Mine once so far', 'Everyone twice']);
 });
 
 test('the text: counts, a line per task, "+ N more" within 240 characters', () => {

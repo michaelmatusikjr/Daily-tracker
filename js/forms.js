@@ -12,7 +12,7 @@ import { taskDefaultReminder, perWeekEnd, lastOccurrence } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets } from './ui.js';
-import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime, fmt, fmtDateShort, addDays } from './dates.js';
+import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime, fmt, fmtDateShort, addDays, weekStartDay } from './dates.js';
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { pushCoversForNotes, onPushChange } from './push.js';
@@ -96,7 +96,7 @@ function select(options, value, attrs = {}) {
 }
 
 function orderedDays() {
-  const ws = getState().settings.weekStart;
+  const ws = weekStartDay();
   return Array.from({ length: 7 }, (_, i) => (ws + i) % 7);
 }
 

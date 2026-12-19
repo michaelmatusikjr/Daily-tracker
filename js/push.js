@@ -318,7 +318,7 @@ export function buildRules({ today = todayKey() } = {}) {
       if (type === 'days' && !recur.days.length) continue;
       const base = Object.keys(hb.missed || {});
       if (type === 'perWeek' && weekCount(st, hb, today) >= (hb.schedule.times || 1)) {
-        const ws = startOfWeek(today, st.settings.weekStart ?? 0);
+        const ws = startOfWeek(today);
         for (let i = 0; i < 7; i++) { const k = addDays(ws, i); if (k >= today) base.push(k); }
       }
       // "N minutes left": one rule per time; skipped once the goal (or that instance) is done.

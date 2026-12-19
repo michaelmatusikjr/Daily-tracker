@@ -1,7 +1,7 @@
 // Stats numbers for one period, each compared with the one before.
 import { activeHabits, isNoGoal, tasksOn, isTaskDone, dayProgress, isRecurring, isPerWeek } from './logic.js';
 import { habitCounts, goalHabits } from './statsLogic.js';
-import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek } from './dates.js';
+import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek, weekStartDay } from './dates.js';
 
 export const PERIODS = [
   { value: 'week', label: 'This week' }, { value: 'lweek', label: 'Last week' }, { value: 'month', label: 'This month' }, { value: 'year', label: 'This year' },
@@ -14,12 +14,12 @@ export function periodRange(id, st, today = todayKey(), custom = {}) {
   const min = (a, b) => (a < b ? a : b);
   let from, pFrom, pTo;
   if (id === 'all') return { id, from: firstDay(st, today), to: today, prev: null, vs: null };
-  if (id === 'lweek') return lastWeek(st.settings.weekStart, today);
+  if (id === 'lweek') return lastWeek(weekStartDay(), today);
   if (id === 'custom') {
     const c = customRange(custom, today), n = diffDays(c.from, c.to) + 1;
     return { id, ...c, prev: { from: addDays(c.from, -n), to: addDays(c.from, -1) }, vs: n === 1 ? 'the day before' : `the ${n} days before` };
   }
-  if (id === 'week' || !PREV[id]) { from = startOfWeek(today, st.settings.weekStart); pFrom = addDays(from, -7); pTo = addDays(today, -7); id = 'week'; } else if (id === 'month') {
+  if (id === 'week' || !PREV[id]) { from = startOfWeek(today); pFrom = addDays(from, -7); pTo = addDays(today, -7); id = 'week'; } else if (id === 'month') {
     from = monthStart(today); pFrom = addMonths(from, -1); pTo = min(addDays(pFrom, diffDays(from, today)), addDays(from, -1));
   } else if (id === 'year') {
     from = today.slice(0, 4) + '-01-01'; pFrom = `${Number(today.slice(0, 4)) - 1}-01-01`; pTo = min(addDays(pFrom, diffDays(from, today)), addDays(from, -1));

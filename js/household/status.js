@@ -3,6 +3,7 @@ import * as S from '../sync.js';
 import { I, hall, hget, lastError, readView } from './core.js';
 import { apiOk } from './cycle.js';
 import { normAvatar } from '../store/normalize.js';
+import { setWeekStartDay } from '../dates.js';
 
 // ---------- sign-out ----------
 export async function signOutCheck() {
@@ -70,7 +71,19 @@ export async function refreshName() {
   const sp = id ? await hget('spaces', id).catch(() => null) : null;
   nameCache = sp?.pending?.meta?.v?.name || sp?.recs?.meta?.v?.name || '';
   avatarCache = readHhAvatar((sp?.pending?.meta || sp?.recs?.meta)?.v);
+  const meta = sp?.pending?.meta || sp?.recs?.meta;
+  if (!id || meta || sp?.pulled) applyWeekStart(readHhWeekStart(meta?.v));
 }
+// ---------- week start ----------
+// Kept on the device so the first screen after an open (even offline) has it; not pulled yet keeps the last one.
+const WS_KEY = 'dailyTracker:hhWeekStart';
+export const readHhWeekStart = (v) => (v?.weekStart === 1 ? 1 : 0);
+export const householdWeekStart = () => { try { return localStorage.getItem(WS_KEY) === '1' ? 1 : 0; } catch { return 0; } };
+function applyWeekStart(n) {
+  try { if (n === 1) localStorage.setItem(WS_KEY, '1'); else localStorage.removeItem(WS_KEY); } catch { }
+  setWeekStartDay(n);
+}
+export const loadWeekStart = () => setWeekStartDay(householdWeekStart());
 export async function refresh() {
   await S.syncNow().catch(() => false);
   await loadProfilesList().catch(() => {});

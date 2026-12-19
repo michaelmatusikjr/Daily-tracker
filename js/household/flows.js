@@ -79,8 +79,32 @@ export async function setHouseholdAvatar(avatar) {
     if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change the household picture.');
     const sp = await hget('spaces', h.spaces.items).catch(() => null);
     const cur = (sp?.pending?.meta || sp?.recs?.meta)?.v || {};
-    await putRecords(h.spaces.items, { kind: 'items' }, { meta: { name: typeof cur.name === 'string' ? cur.name : '', ...(av ? { avatar: av } : {}) } });
+    await putRecords(h.spaces.items, { kind: 'items' }, { meta: metaWith(cur, { avatar: av || undefined }) });
     await pushSpace({ keys: await I().getKeys(), alive: () => {} }, { id: h.spaces.items, kind: 'items' }).catch((e) => console.warn('Household: the picture will be saved with the next sync', e?.message || e));
+  });
+  S.scheduleSync(0);
+  changed();
+}
+// The meta record carries the name, picture and week start: a change to one keeps the others.
+function metaWith(cur, patch) {
+  const out = { name: typeof cur.name === 'string' ? cur.name : '' };
+  const av = 'avatar' in patch ? patch.avatar : cur.avatar && typeof cur.avatar === 'object' ? cur.avatar : undefined;
+  const ws = 'weekStart' in patch ? patch.weekStart : cur.weekStart;
+  if (av) out.avatar = av;
+  else if (!('avatar' in patch) && typeof cur.photo === 'string') out.photo = cur.photo;
+  if (ws === 1) out.weekStart = 1;
+  return out;
+}
+/** Owners pick the household's first day of the week: 0 Sunday (the default), 1 Monday. */
+export async function setHouseholdWeekStart(n) {
+  if (n !== 0 && n !== 1) fail('BAD_DAY', 'Choose Sunday or Monday.');
+  await withLock(async () => {
+    const h = readView();
+    if (!h || h.role !== 'owner') fail('NOT_OWNER', 'Only owners can change when the week starts.');
+    const sp = await hget('spaces', h.spaces.items).catch(() => null);
+    const cur = (sp?.pending?.meta || sp?.recs?.meta)?.v || {};
+    await putRecords(h.spaces.items, { kind: 'items' }, { meta: metaWith(cur, { weekStart: n }) });
+    await pushSpace({ keys: await I().getKeys(), alive: () => {} }, { id: h.spaces.items, kind: 'items' }).catch((e) => console.warn('Household: the week start will be saved with the next sync', e?.message || e));
   });
   S.scheduleSync(0);
   changed();

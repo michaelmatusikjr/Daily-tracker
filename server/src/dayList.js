@@ -1,5 +1,5 @@
 // A person's open anytime tasks on a day: mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
-import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek, TASK_WEEK_START } from '../../js/logic.js';
+import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek } from '../../js/logic.js';
 import { addDays, startOfWeek } from '../../js/dates.js';
 import { turnOf } from '../../js/turns.js';
 
@@ -10,6 +10,8 @@ const ITEM_RE = /^item\/([A-Za-z0-9_-]{1,40})$/;
 const DONE_RE = /^done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]{22}))?$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+// The household's first day of the week (0 Sunday, 1 Monday) rides the items-space meta record an owner writes.
+export const weekStartOf = (items = [], hh = null) => (hh && items.some(({ k, v, author }) => k === 'meta' && hh.owners.has(author) && isObj(v) && v.weekStart === 1) ? 1 : 0);
 const okTask = (t) => isObj(t) && typeof t.title === 'string' && !!t.title.trim() && typeof t.date === 'string' && DATE_RE.test(t.date);
 const timed = (t) => typeof t.time === 'string' && /^\d{2}:\d{2}$/.test(t.time);
 const ticked = (r) => isObj(r) && Number.isInteger(r.n) && r.n >= 1;
@@ -25,7 +27,7 @@ function rotOf(r, fields) {
 export function openAnytime({ me, day, own = [], items = [], done = [], hh = null }) {
   const tasks = [], fam = new Map(), weekDone = new Map();
   // The whole week's check-offs: a times-a-week task leaves the list once its count is met.
-  const ws = startOfWeek(day, TASK_WEEK_START), we = addDays(ws, 6);
+  const wsDay = weekStartOf(items, hh), ws = startOfWeek(day, wsDay), we = addDays(ws, 6);
   const doneOf = (id, d) => { let w = weekDone.get(id); if (!w) weekDone.set(id, w = new Map()); let e = w.get(d); if (!e) w.set(d, e = { any: null, per: {}, only: null }); return e; };
   const inWeek = (d) => d >= ws && d <= we;
   for (const { k, v, author } of own) {
@@ -61,7 +63,7 @@ export function openAnytime({ me, day, own = [], items = [], done = [], hh = nul
       else if (hh.members.has(author)) doneOf(id, d).any = v;
     }
   }
-  const mine = tasksOn({ tasks }, day).filter((t) => !timed(t) && !isTaskDone(t, day) && !isTaskMissed(t, day));
+  const mine = tasksOn({ tasks }, day, wsDay).filter((t) => !timed(t) && !isTaskDone(t, day) && !isTaskMissed(t, day));
   const out = sortAnytime(mine.map((t) => ({ kind: 'task', item: t }))).map((x) => x.item.title.trim());
   const model = { done: new Map([...weekDone].map(([id, w]) => [id, new Map(w.has(day) ? [[day, w.get(day)]] : [])])) };
   // js/family.js anyRec: a tick made in one person's account still counts.
@@ -75,7 +77,7 @@ export function openAnytime({ me, day, own = [], items = [], done = [], hh = nul
     if (timed(it.fields) || !occursOn(it.fields, day)) continue;
     if (it.mode === 'rotate' ? turnOf(model, it, day) !== me : !it.who.includes(me)) continue;
     const w = weekDone.get(it.id);
-    if (isDone(it, w?.get(day)) || taskWeek(it.fields, day, (d) => isDone(it, w?.get(d)))?.hidden) continue;
+    if (isDone(it, w?.get(day)) || taskWeek(it.fields, day, (d) => isDone(it, w?.get(d)), wsDay)?.hidden) continue;
     famOpen.push(it.fields);
   }
   famOpen.sort((a, b) => (a.order || 0) - (b.order || 0) || a.title.localeCompare(b.title));

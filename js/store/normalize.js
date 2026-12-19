@@ -294,7 +294,7 @@ export function normalize(data) {
   if (out.settings.accent === 'custom' && !customOk) out.settings.accent = 'indigo';
   out.settings.notifications = !!out.settings.notifications;
   out.settings.onboarded = !!out.settings.onboarded;
-  // Weeks always start on Sunday; a Monday saved by an older version (or synced from one) is replaced.
+  // Unused: the household picks the week start (dates.js weekStartDay). A Monday saved by an older version is replaced.
   out.settings.weekStart = 0;
   if (!['12', '24'].includes(out.settings.timeFormat)) out.settings.timeFormat = def.settings.timeFormat;
   const hw = out.settings.habitWarnDefault;

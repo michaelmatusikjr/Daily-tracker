@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.23.0', date: '2026-12-18',
+    items: [
+      { kind: 'feature', title: 'Start the week on Monday', text: 'Owners can now pick Sunday or Monday in Settings › Household › Week starts on. It applies to everyone in the household: Stats, times-a-week counts and their dots, catch-up warnings and reminders, and the daily task lists. Past weeks regroup too, so all your history lines up with the new start day. Nothing you checked off changes; it’s only counted in a different week.' },
+    ],
+    fixes: [] },
   { version: '3.22.1', date: '2026-12-18',
     items: [],
     fixes: ['Tapping the sleep reminder now opens one “How did you sleep?” sheet. Before, the morning check-in could open too, so two sheets showed one on top of the other.'] },
@@ -47,11 +52,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Photos for task pictures', text: 'A task’s picture can now be a photo or a Genmoji, just like a habit’s. When you add or edit a task, tap Change next to Picture, then Choose photo… or paste one in. You can scale or rotate it, or tap Remove photo to go back to an emoji. Owners can give household tasks a photo too.' },
     ],
     fixes: [] },
-  { version: '3.17.0', date: '2026-12-15',
-    items: [
-      { kind: 'feature', title: 'Picture and color for every task', text: 'When you add or edit a task, tap Change next to Picture to pick its emoji and its background color. Owners can do this for household tasks too: a task with its own picture shows it with the household picture as a small badge, and one without keeps showing the household picture. On a repeating task, the change shows on every day.' },
-    ],
-    fixes: ['Editing a household habit now keeps the icon you pick. Before, it went back to a check mark when you saved.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

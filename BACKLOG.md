@@ -64,6 +64,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 238. Household week start: Sunday or Monday – Done 3.23.0, server 3.6.0 (2026-12-18; tests t134, unit perWeek, server day-notices) (user, 2026-12-18)
+- Owners pick it in Settings › Household; it rides the items-space `meta` record (`weekStart: 1`, absent = Sunday) and is kept in localStorage `dailyTracker:hhWeekStart`. One value for everyone (Mick: per household). `settings.weekStart` stays 0 and unused. All weeks come from dated check-offs, so all history regroups; nothing stored per week. Not in a household: Sunday.
+
 ### 237. One sleep sheet from the reminder – Done 3.22.1 (2026-12-18; unit sleepSheetStep, t66 C3b) (user, 2026-12-18)
 - Sleep sheets never stack: the reminder's tap replaces that day's morning prompt; anything else keeps the open sheet.
 
@@ -72,10 +75,6 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 235. Chips on someone else's day – Done 3.21.0 (2026-12-17; tests unit todayView, t133) (user, 2026-12-17)
 - Mick: "When I look at another owner's profile, I should be able to see their All/Mine/Household pills as well." Chips now show on any day an owner opens (owner or member), Mine with that person's avatar, counts from their side. Another owner's day lists every household item (as on their phone); a member's stays help-able only. Choice kept apart in `dailyTracker:todayViewOther`.
-
-### 234. Workout readout numbers line up – Done 3.20.1, roomier 3.20.2 (2026-12-16; tests t84 B3) (user, 2026-12-16)
-- Mick: "Make these numbers all aligned vertically." Set, weight and reps values are one size (48px, was 40/52/40) with line-height 1 in the value row, so they share a top and baseline; "of N" and "lbs" don't shift them.
-- 3.20.2 (Mick: "needs just a little more space"): row-gap 8, padding 20/14, cell padding 0 8, columns .8/1.7/.8, weight nowrap; a weight of 5+ characters adds `.aw-board.long` (all three 40px). Preview: `mockups/workout-readout.html`.
 
 ### 233. Today view chips: All, Mine, Household – Done 3.20.0 (2026-12-16; tests unit todayView, t133) (user, 2026-12-16)
 - Mick picked "Chips with counts" from four mockups, and Mine includes "anyone can do it" items (user, 2026-12-16). Chips under the week strip, households only (hidden while the month calendar is open; on someone else's Today since 3.21.0). Mine = own items + `dayEntries().mine` (assigned, your turn, anyone incl. you); Household = `.mine` + `.group` (other people's turns you can help with stay Household only). Counts = still left today. Choice kept per device in `dailyTracker:todayView` (`js/todayView.js`); a hidden part also leaves Missed, Done, Covered and Future tasks.
@@ -89,8 +88,6 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 230. Edit a task's picture and background color – Done 3.17.0 (2026-12-15; tests t126 F, t114 E16–E19) (user, 2026-12-15)
 - Mick couldn't change a task's picture or background color when editing. Tasks had no color, household tasks had no Picture field, and household habit saves dropped the emoji (reset to ✅; `delete data.emoji` from 3.10.0).
 - Task `color` (#rrggbb, normTask) set under Picture > Change (Default = accent). Household task with its own emoji or color shows it with the household badge (`hhTaskMark`), else the household picture. One record per repeating task, so a change shows on every day.
-
-### 229. One whose-turn line on take-turns rows – Done 3.16.0 (2026-12-15; tests t114 D) (user, 2026-12-15)
 
 ### 228. Times-a-week household tasks with Anyone and Everyone – Done 3.15.2 (2026-12-15; unit perWeek memberWeek) (user, 2026-12-15)
 - Anyone: one shared count. Everyone: each person's own N. `memberWeek`: an outsider sees whoever is furthest behind. No Past due / Not done chip on these rows.

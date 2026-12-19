@@ -196,7 +196,7 @@ export function renderToday() {
   const root = h('div.view.view-today');
 
   // ---- Header (v1.14: fixed; week strip pinned under the title row) ----
-  const ws = startOfWeek(k, st.settings.weekStart);
+  const ws = startOfWeek(k);
   const strip = h('div.week-strip.no-swipe', { role: 'group', 'aria-label': 'Week' });
   const longNames = weekdayLabels('long');
   for (let i = 0; i < 7; i++) {

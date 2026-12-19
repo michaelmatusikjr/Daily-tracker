@@ -50,8 +50,20 @@ export function diffDays(a, b) {
 }
 
 export const WEEK_START = 0;
+// Household week start: 0 Sunday, 1 Monday.
+let weekStartNow = WEEK_START;
+const wsListeners = new Set();
+export const weekStartDay = () => weekStartNow;
+export function setWeekStartDay(n) {
+  const v = n === 1 ? 1 : 0;
+  if (v === weekStartNow) return false;
+  weekStartNow = v;
+  for (const fn of wsListeners) try { fn(v); } catch (e) { console.warn('week start listener', e); }
+  return true;
+}
+export function onWeekStartChange(fn) { wsListeners.add(fn); return () => wsListeners.delete(fn); }
 
-export function startOfWeek(k, weekStart = WEEK_START) {
+export function startOfWeek(k, weekStart = weekStartNow) {
   const off = (dow(k) - weekStart + 7) % 7;
   return addDays(k, -off);
 }

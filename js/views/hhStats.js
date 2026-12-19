@@ -2,7 +2,7 @@
 import { h, openSheet } from '../ui.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { todayKey, fmtDateShort, fmtTime, toKey, pad, rangeLabel, addMonths, monthStart } from '../dates.js';
+import { todayKey, fmtDateShort, fmtTime, toKey, pad, rangeLabel, addMonths, monthStart, weekStartDay } from '../dates.js';
 import { avatarEl } from '../profiles.js';
 import { icon } from '../icons.js';
 import { hhPic } from '../householdPhoto.js';
@@ -45,7 +45,7 @@ export function facesRow() {
 }
 
 function range() {
-  const r = hhRange(ctx.ui.hhPeriod, getState().settings.weekStart, todayKey(), ctx.ui.hhCustom || {});
+  const r = hhRange(ctx.ui.hhPeriod, weekStartDay(), todayKey(), ctx.ui.hhCustom || {});
   ctx.ui.hhPeriod = r.id;
   return r;
 }
@@ -55,7 +55,7 @@ const rangeName = (r) => (r.id === 'custom' ? rangeLabel(r.from, r.to) : HH_PERI
 function pickPeriod(v, redraw) {
   if (v !== 'custom') { ctx.ui.hhPeriod = v; redraw(); return; }
   const r = range(), c = r.id === 'custom' ? r : {};
-  openRangePicker({ from: c.from, to: c.to, earliest: addMonths(monthStart(todayKey()), -24), weekStart: getState().settings.weekStart, onDone: (from, to) => { ctx.ui.hhCustom = { from, to }; ctx.ui.hhPeriod = 'custom'; redraw(); } });
+  openRangePicker({ from: c.from, to: c.to, earliest: addMonths(monthStart(todayKey()), -24), onDone: (from, to) => { ctx.ui.hhCustom = { from, to }; ctx.ui.hhPeriod = 'custom'; redraw(); } });
 }
 
 /** Everyone's period button; `redraw` repaints whatever shows it. */

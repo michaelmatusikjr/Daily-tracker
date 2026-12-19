@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { streaks, completionRate, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
-import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime } from '../dates.js';
+import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime, weekStartDay } from '../dates.js';
 import { habitIcon } from '../habitIcon.js';
 import { setArchived, deleteHabit, toggleHabitDay, linkHabitToWorkouts } from '../actions.js';
 import { looksLikeBibleReading, finishedOn } from '../bibleLogic.js';
@@ -104,7 +104,7 @@ function statCard(emoji, value, label) {
 function heatmap(hb) {
   const st = getState();
   const today = todayKey();
-  const ws = st.settings.weekStart;
+  const ws = weekStartDay();
   // Review issue 15: the whole grid fits the screen, so a phone shows the last 6 months and wider screens a year.
   const weeks = innerWidth < 700 ? 26 : 53;
   const start = startOfWeek(addDays(today, -(weeks - 1) * 7), ws);
@@ -147,7 +147,7 @@ function monthCalendar(hb) {
   const today = todayKey();
   if (!ctx.ui.detailMonth || ctx.ui.detailHabit !== hb.id) { ctx.ui.detailMonth = monthStart(today); ctx.ui.detailHabit = hb.id; }
   const m = ctx.ui.detailMonth;
-  const ws = st.settings.weekStart;
+  const ws = weekStartDay();
   const [y, mo] = m.split('-').map(Number);
   const dim = daysInMonth(y, mo - 1);
   const first = startOfWeek(m, ws);

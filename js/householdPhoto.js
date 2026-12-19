@@ -1,5 +1,6 @@
 // The household picture: the mark on household rows (a house until an owner sets one) and its editor in Settings › Household.
-import { h, toast, openSheet } from './ui.js';
+import { h, toast, openSheet, segmented } from './ui.js';
+import { weekStartDay } from './dates.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import * as HH from './household.js';
@@ -47,4 +48,24 @@ export function hhHead(name, desc, owner) {
   return h('div.set-row.hh-head', hhPic(48, '.big'), h('span.set-text', h('span.set-label.hh-name', name), h('span.set-desc', desc),
     owner && !has ? h('span.set-desc', 'Add a picture to mark household tasks and habits.') : null),
   owner ? h('button.btn.ghost.small.hh-photo-btn', { type: 'button', onclick: () => openPictureEditor(name) }, has ? 'Picture…' : 'Add picture') : null);
+}
+
+const DAY_NAMES = ['Sunday', 'Monday'];
+/** Week starts on: owners pick it for everyone; members see it. */
+export function hhWeekRow(owner) {
+  const ws = weekStartDay();
+  const label = h('div.set-text', h('span.set-label', 'Week starts on'),
+    h('span.set-desc', owner ? 'For everyone’s stats and times-a-week counts, past weeks included.' : 'An owner sets this for the household.'));
+  if (!owner) return h('div.set-row.hh-week', label, h('span.set-desc', { id: 'hh-week-day' }, DAY_NAMES[ws]));
+  let busy = false;
+  const pick = async (v) => {
+    if (busy || v === weekStartDay()) return;
+    busy = true;
+    try {
+      await HH.setHouseholdWeekStart(v);
+      toast(`Weeks now start on ${DAY_NAMES[v]}.`);
+    } catch (e) { toast(e?.message || 'That couldn’t be saved. Try again.'); }
+    finally { busy = false; ctx.rerender?.(); }
+  };
+  return h('div.set-row.hh-week', label, segmented([{ value: 0, label: 'Sun' }, { value: 1, label: 'Mon' }], ws, pick, { label: 'Week starts on', small: true }));
 }

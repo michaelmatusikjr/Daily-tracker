@@ -113,7 +113,7 @@ export function renderStats() {
   const pick = (v) => {
     if (v !== 'custom') { ctx.ui.statsPeriod = v; ctx.rerender(); return; }
     const c = r.id === 'custom' ? r : {};
-    openRangePicker({ from: c.from, to: c.to, earliest: firstDay(st, today), weekStart: st.settings.weekStart, onDone: (from, to) => { ctx.ui.statsCustom = { from, to }; ctx.ui.statsPeriod = 'custom'; ctx.rerender(); } });
+    openRangePicker({ from: c.from, to: c.to, earliest: firstDay(st, today), onDone: (from, to) => { ctx.ui.statsCustom = { from, to }; ctx.ui.statsPeriod = 'custom'; ctx.rerender(); } });
   };
   const per = who === 'all' ? hhPeriodButton(() => ctx.rerender())
     : periodMenu(PERIODS, r.id, pick, 'st-per', r.id === 'custom' ? rangeLabel(r.from, r.to) : null);

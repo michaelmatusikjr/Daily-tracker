@@ -6,7 +6,7 @@ import { h, closeAllSheets, isSheetOpen, confirmDialog, toast, choose } from './
 import { takeover } from './takeover.js';
 import { icon } from './icons.js';
 import { applyTheme } from './theme.js';
-import { todayKey, monthStart, isValidKey } from './dates.js';
+import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
 import { renderStats } from './views/stats.js';
@@ -41,7 +41,7 @@ import { takeDisplayNameRefusal } from './sync.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced, isSignedIn, syncNow } from './sync.js';
 import { initFreshGate } from './freshGate.js';
 import { updateProfile, getExternal, normalizeProfileName } from './store.js';
-import { initWatch } from './watch.js';
+import { initWatch, scheduleSync as scheduleWatchSync } from './watch.js';
 import { initHhRemind } from './hhRemind.js';
 import { initDayLists } from './dayLists.js';
 import { initThanks, showPending } from './thanks.js';
@@ -371,6 +371,7 @@ function init() {
   const hhInvite = HH.inviteFromLocation();
   const invite = captureInviteFromUrl();
   load();
+  HH.loadWeekStart();
   applyTheme(getState().settings);
   buildNav();
   document.body.append(fab);
@@ -391,6 +392,8 @@ function init() {
     scheduleTimer = setTimeout(reschedule, 300);
     scheduleSync();
   });
+  // The household's week start changed: counts, stats and the reminders built from them all regroup.
+  onWeekStartChange(() => { render(); clearTimeout(scheduleTimer); scheduleTimer = setTimeout(reschedule, 300); scheduleSync(0); scheduleWatchSync(0); });
   window.addEventListener('hashchange', () => {
     if (/^#hh=/i.test(location.hash)) { const hi = HH.inviteFromLocation(); if (hi) { closeAllSheets(); openJoinLink(hi); return; } }
     if (/^#invite=/i.test(location.hash)) { const inv = captureInviteFromUrl(); if (inv.present) {

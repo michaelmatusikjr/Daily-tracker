@@ -117,3 +117,7 @@ Each person's open anytime tasks at their morning and afternoon times (6 AM and 
 ## Times a week (release 3.5.0 of the server, app 3.15.0)
 
 A task can repeat a set number of times a week (`recur: { type: 'perWeek', times: 1–6 }`), Sunday to Saturday. The day-list notices skip a family task once its week has the count, and on days it's already done, using the week's done records. Reminders need no server change: the app sends such a task as `daily` with the met days in `skipDates`, plus a one-off catch-up rule. No migration.
+
+## Household week start (release 3.6.0 of the server, app 3.23.0)
+
+An owner can make the household's weeks start on Monday: the items-space `meta` record (name, picture) gets `weekStart: 1` (absent = Sunday). The day lists read it (only from a `meta` row an owner wrote) and group times-a-week counts by it, for household and personal tasks alike. Everything is still counted from dated check-offs, so past weeks regroup and nothing stored changes. No migration.
