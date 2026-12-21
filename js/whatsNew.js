@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.32.1', date: '2026-12-21',
+    items: [],
+    fixes: ['When an owner hands a household task to someone from now on, that person now gets a notification too. Before, only the person it came from was told.'] },
   { version: '3.32.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Finishing a workout is one question', text: 'Complete workout now asks only “Did you finish all 25 reps?” Yes saves the workout right away. No shows one dot for each rep, all filled in; tap the reps you missed, then Save workout. Sets you never started are already empty. The log form no longer opens when you finish.' },
@@ -56,9 +59,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Late check-offs name the day', text: 'When someone checks off a task or habit for an earlier day, the notification owners get now says which day it counts for, like “Completed by Max for Sat, Dec 20”. Habits checked off for yesterday or the day before now send that notification too.' },
     ],
     fixes: [] },
-  { version: '3.24.1', date: '2026-12-19',
-    items: [],
-    fixes: ['Reminders that arrive with the app closed now show their real text even when the phone can’t unlock it. Before, a reminder could say only “Reminder: Open Daily Tracker to see it”. The app now keeps a copy of your reminder texts on this phone to fall back on.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

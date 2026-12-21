@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 248. Push the new person on a from-now-on household hand-off – Done 3.32.1 (2026-12-21) (user, 2026-12-21)
+- Mick said yes to adding it. The receiver's notice moved into `applyHandOff`, so an owner's approval of a member's request sends it once.
 ### 247. Finish workout: one question, dots only on No – Done 3.32.0 (2026-12-21; tests unit repsFromDots, t84 D1–D3/B12–B13, t87 D13, t127 C2) (user, 2026-12-21)
 - Mick picked mockup C (tap the missed reps) shown only after No to "Did you finish all reps?". Yes saves at once; No: a dot per rep (unstarted sets empty), Save stores `repsDone`. Closing the sheet resumes the workout.
 ### 246. Hand off a repeating task for a day or a while – Done 3.31.0 (2026-12-21; tests t118 T) (user, 2026-12-21)

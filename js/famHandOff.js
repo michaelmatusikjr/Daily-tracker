@@ -64,6 +64,7 @@ export async function applyHandOff(full, from, p, how, { first = null, from: a =
     if (full.who.includes(p.aid)) throw new Error(`${p.name} already has it.`);
     const who = (rot ? full.order || full.who : full.who).map((x) => (x === from ? p.aid : x));
     id = await F.saveItem({ entry: full, kind: 'task', data: full.item, who, mode: full.mode, also: full.also, followers: full.followers || undefined });
+    if (id) notice(p.aid, rot ? `gave you ${nameOf(from)}’s turns` : `gave you ${nameOf(from)}’s task`, full.item.title);
     return id ? { id, msg, note } : null;
   }
   if (!full.who.includes(p.aid)) throw new Error(`${p.name} doesn’t take turns on this task.`);
@@ -221,7 +222,6 @@ export async function answerFamAsk(id, a) {
   await write({ [faskKey.ans(x.author, id, m.me)]: { a, at: Date.now(), h: x.t } });
   if (a === 'approve') {
     notice(x.author, `approved your hand-off to ${nameOf(x.to)}`, x.title);
-    if (x.how === 'all') notice(x.to, `gave you ${nameOf(x.author)}’s task`, x.title); // a turn's notice went with the swap
     toast(`Approved. It goes to ${nameOf(x.to)}.`);
   } else if (a === 'decline') { notice(x.author, 'declined your hand-off', x.title); toast('Declined'); } else toast('Request canceled');
   return true;
