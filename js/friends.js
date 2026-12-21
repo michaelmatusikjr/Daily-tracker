@@ -3,6 +3,7 @@
 import { h, openSheet, toast } from './ui.js';
 import { fmtBytes } from './clearCompleted.js';
 import { isSignedIn as signedIn } from './sync.js';
+import { handlesShown } from './google.js';
 import { isOwner, listFriends, friendDetail, deleteFriend, ownerError } from './invites.js';
 
 let cache = null; // kept at most a minute (the owner's calls share a 120/hour limit)
@@ -36,7 +37,7 @@ export function friendsBlock(rerender = () => {}) {
     list.replaceChildren(...fr.map((f) => h('li', { 'data-friend': f.username },
       h('span.friend-ic', { 'aria-hidden': 'true' }, ((f.displayName || f.username)[0] || '?').toUpperCase()),
       h('div.set-text', h('span.set-label', f.displayName || f.username, f.inactive ? h('span.badge-inactive', 'Inactive') : null),
-        f.displayName ? h('span.set-desc.friend-handle', `@${f.username}`) : null,
+        f.displayName && handlesShown() ? h('span.set-desc.friend-handle', `@${f.username}`) : null,
         h('span.set-desc', `Synced ${agoText(f.lastSync, r.now)} · ${fmtBytes(f.bytes || 0)}`)),
       h('button.btn.danger-ghost.small', { type: 'button', 'aria-label': `Delete ${f.displayName || f.username}’s account`, onclick: (e) => confirmDelete(f, r.now, e.currentTarget, rerender) }, 'Delete account'))));
   };

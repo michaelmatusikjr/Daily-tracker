@@ -26,6 +26,12 @@ export function normUsername(u) {
   return /^[a-z0-9._-]{3,40}$/.test(x) ? x : null;
 }
 
+export function hiddenUsername(name, rnd = randomBytes(4)) {
+  const base = String(name || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+  const n = new DataView(rnd.buffer, rnd.byteOffset, 4).getUint32(0) % 1e6;
+  return `${base || 'member'}-${String(n).padStart(6, '0')}`;
+}
+
 // ---------- password ----------
 export const newSalt = () => b64u(randomBytes(32));
 export function saltBytes(s) {

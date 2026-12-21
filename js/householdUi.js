@@ -22,7 +22,7 @@ import { noticeDevices, noDeviceNote } from './noticeLink.js';
 import { openAway, awayNote, awayOn, awayOf } from './away.js';
 import { openResetPassword } from './householdReset.js';
 import { googleSection, googleSummary } from './householdGoogle.js';
-import { askGoogle, googleOnly } from './google.js';
+import { askGoogle, googleOnly, handlesShown } from './google.js';
 import { hhHead, hhWeekRow } from './householdPhoto.js';
 
 // ---------- small helpers ----------
@@ -144,7 +144,7 @@ function inHousehold(st) {
   const rows = ordered.map((p) => {
     const body = [personAvatar(p), h('span.set-text',
       h('span.set-label', shown(p), p.me ? h('span.hh-you', ' · you') : null),
-      (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
+      (p.displayName || p.inviteName) && handlesShown() ? h('span.set-desc.hh-handle', `@${p.username}`) : null,
       h('span.set-desc', roleName(p.role)), noDeviceNote(devs, p.accountId), awayNote(p.accountId)),
     ];
     const main = owner && !p.me
@@ -284,7 +284,7 @@ function personPage(st, aid) {
   if (!st.household || !p) return [section('Person', h('p.set-desc.pad', 'This person isn’t in the household (any more).'), h('div.set-actions', h('button.btn.secondary.small', { type: 'button', onclick: back }, 'Back to Household')))];
   const owner = st.household.role === 'owner';
   const name = shown(p);
-  const out = [section(null, h('div.set-row.hh-person-head', personAvatar(p, 56), h('span.set-text', h('span.set-label.hh-name', name, p.me ? ' · you' : ''), (p.displayName || p.inviteName) ? h('span.set-desc.hh-handle', `@${p.username}`) : null, h('span.set-desc', roleName(p.role)),
+  const out = [section(null, h('div.set-row.hh-person-head', personAvatar(p, 56), h('span.set-text', h('span.set-label.hh-name', name, p.me ? ' · you' : ''), (p.displayName || p.inviteName) && handlesShown() ? h('span.set-desc.hh-handle', `@${p.username}`) : null, h('span.set-desc', roleName(p.role)),
 )))];
   const gs = googleSection(p, name, owner);
   if (gs) out.push(gs);

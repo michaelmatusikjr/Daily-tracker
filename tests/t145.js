@@ -137,14 +137,16 @@ const makeGoogle = (p, username, sub, pid = null) => H(p, `await S.checkServer()
     await N.p.click('#google-slot-signin .gsi-stub');
     assert(await waitFor(async () => (await syncSt(N.p))?.username === 'gowner', 15000), 'B3 Google signs this device in');
 
-    // C: Settings › Account: no password row, Ways to sign in is Google only
+    // C: Settings › Account & sync: Google and the devices sit on the page itself; no username or @handle anywhere
     await go(O.p, '#settings/account');
-    assert(await hasText(O.p, /Ways to sign in\s*Google/), 'C0 the account page sums up the ways to sign in as Google');
+    assert(await hasText(O.p, /Sign in\s*Google\s*Connected/), 'C0 the page says Google is how you sign in: ' + await text(O.p));
+    assert(await waitFor(async () => /This device/.test(await text(O.p, '#acct-devices'))), 'C1 signed-in devices are listed on the page');
+    assert(await O.p.locator('#acct-signin-row, #acct-devices-row, #acct-handle, #acct-pw-btn, #acct-faceid-add, #acct-google-remove').count() === 0, 'C2 no sub-page rows, handle, password, passkey or Disconnect');
+    assert(!/@gowner|Username|Passkeys/.test(await text(O.p)), 'C3 no username shown');
     await go(O.p, '#settings/account/signin');
-    assert(await waitFor(async () => O.p.locator('#acct-username').count()), 'C1a Ways to sign in page');
-    assert(await O.p.locator('#acct-pw-btn').count() === 0 && !/Password/.test(await text(O.p, '.acct-cred')), 'C1 no password row');
-    assert(await hasText(O.p, /Google.*Connected/), 'C2 Ways to sign in lists Google');
-    assert(await O.p.locator('#acct-faceid-add').count() === 0 && await O.p.locator('#acct-google-remove').count() === 0 && !/Passkeys/.test(await text(O.p)), 'C3 no passkeys, no Disconnect');
+    assert(await waitFor(async () => /Google.*Connected/.test(await text(O.p))) && await O.p.locator('#acct-username').count() === 0, 'C4 the old Ways to sign in link still opens, Google only');
+    await go(O.p, '#settings/household');
+    assert(await hasText(O.p, /Max/) && !/@gmember|@gowner/.test(await text(O.p)), 'C5 household list shows no @handles');
 
     // D: the owner's page for a member: Link Google, no Reset password; after a while the owner confirms with their own Google
     await db.prepare('UPDATE sessions SET created_at = created_at - ?2 WHERE account_id = (SELECT id FROM accounts WHERE username = ?1)').bind('gowner', 20 * 60000).run();
@@ -164,17 +166,21 @@ const makeGoogle = (p, username, sub, pid = null) => H(p, `await S.checkServer()
     const g2 = await H(N2.p, `const o = await S.googleOptions(); const t = await window.__gsiMint(o.nonce, 'sub-max-2'); await S.googleSignIn({ challengeId: o.challengeId, idToken: t }); return S.syncState().username;`);
     assert(g2 === 'gmember', 'D5 the member signs in with the new Google account: ' + JSON.stringify(g2));
 
-    // E: a username change after a while asks for Google, not a password
-    await go(O.p, '#settings/account/signin');
-    await waitFor(async () => O.p.locator('#acct-username-btn').count());
-    await O.p.click('#acct-username-btn');
-    await waitFor(async () => O.p.locator('.sheet-root.open input').count());
-    assert(await O.p.locator('.sheet-root.open input[type="password"]').count() === 0, 'E1 the username sheet has no password field');
-    await O.p.fill('.sheet-root.open input', 'gowner-new');
-    await O.p.click('.sheet-root.open .btn.primary');
-    assert(await waitFor(async () => visibleStub(O.p, '#google-slot-proof'), 10000), 'E2 Google confirms it');
-    await O.p.click('#google-slot-proof .gsi-stub');
-    assert(await waitFor(async () => !!(await db.prepare("SELECT 1 AS x FROM accounts WHERE username = 'gowner-new'").first()), 10000), 'E3 server: renamed');
+    // E: signing up asks for a name, not a username; the server gets a hidden username and the name as the display name
+    const F = await openApp(browser, { profiles: [['pf', 'Nora', data()]] });
+    await H(F.p, 'await S.checkServer(); return true;');
+    await go(F.p, '#settings/account');
+    await waitFor(async () => F.p.locator('#acct-create').count());
+    await F.p.click('#acct-create');
+    assert(await waitFor(async () => F.p.locator('.sheet-root.open input[aria-label="Your name"]').count()), 'E1 the sign-up sheet asks for your name');
+    assert(await F.p.locator('.sheet-root.open input[aria-label="Username"]').count() === 0 && !/Username/.test(await text(F.p, '.sheet-root.open')), 'E2 no username field');
+    assert(await waitFor(async () => visibleStub(F.p, '#google-slot-create')), 'E3 Google button');
+    await F.p.evaluate(() => { window.__gsiSub = 'sub-nora'; });
+    await F.p.click('#google-slot-create .gsi-stub');
+    await F.p.fill('.sheet-root.open input[aria-label="Your name"]', 'Nora Lee');
+    await F.p.click('.sheet-root.open .sheet-foot .btn.primary');
+    const row = await waitFor(async () => db.prepare("SELECT username, display_name FROM accounts WHERE display_name = 'Nora Lee'").first(), 15000);
+    assert(row && /^nora-lee-\d{6}$/.test(row.username), 'E4 server: hidden username, name saved ' + JSON.stringify(row));
 
     assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   } finally {
