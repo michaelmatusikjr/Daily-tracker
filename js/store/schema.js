@@ -76,6 +76,7 @@ export function defaultSettings() {
     notifications: false,
     onboarded: false,
     weightUnit: 'lb',
+    barLight: false,
     distanceUnit: 'mi',
     // The key keeps its old name so sync records line up.
     workoutHabit: [],

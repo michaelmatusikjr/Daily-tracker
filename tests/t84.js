@@ -73,8 +73,8 @@ await (async () => {
     assert(await pos(p) === 'Workout set 1 of 3' && await p.locator('.aw-review').isHidden(), 'B9 Back to current');
     assert(await p.getAttribute('.barbell-art', 'data-plates') === '45,45,5' && await p.locator('.barbell .bb-plate:not(.out)').count() === 3 && (await p.$$eval('.bb-plate:not(.out) text', (t) => t.map((x) => x.textContent))).join() === '45,45,5', 'B9b 235 = 45,45,5 a side, numbered plates: ' + await p.getAttribute('.barbell-art', 'data-plates') + ' ' + await p.locator('.barbell .bb-plate:not(.out)').count() + ' ' + (await p.$$eval('.bb-plate text', (t) => t.map((x) => x.textContent))).join());
     // bar toggle: the work set stays the same one; finished warm-ups keep their own weight
-    await p.click('.aw-bars button:has-text("35")'); await p.waitForTimeout(300);
-    assert((await p.getAttribute('.aw-bars button:has-text("35")', 'aria-checked')) === 'true' && await p.getAttribute('.barbell-art', 'data-plates') === '45,45,10' && await pos(p) === 'Workout set 1 of 3', 'B12 the 35-lb bar: 235 needs 100 a side (45,45,10), still Set 1');
+    await p.dispatchEvent('.aw-stage', 'contextmenu'); await p.waitForTimeout(300); await p.click('.aw-barpick [data-bar="35"]'); await p.waitForTimeout(300);
+    assert(JSON.parse(await p.evaluate(() => localStorage.getItem('dailyTracker:active:p'))).bar === 35 && (await stored(p)).settings.barLight === false && await p.getAttribute('.barbell-art', 'data-plates') === '45,45,10' && await pos(p) === 'Workout set 1 of 3', 'B12 the 35-lb bar: 235 needs 100 a side (45,45,10), still Set 1');
     await swipe(p, '.aw-panel', 120);
     assert(await txt(p, '.aw-weight b') === '185', 'B13 a warm-up already done keeps its own weight after the bar changed: ' + await txt(p, '.aw-weight b'));
     await p.click('.aw-review-back'); await p.clock.runFor(2000);
@@ -96,7 +96,7 @@ await (async () => {
     assert(act.exerciseId === 'sq' && act.weight === 235 && act.bar === 35 && act.sets === 3 && act.reps === 5 && act.cur === 6 && act.view === 6 && act.times.length === 6 && !('idx' in act), 'C5 it is stored per profile with the step and the times: ' + JSON.stringify(act));
     await p.click('#aw-banner'); await p.waitForTimeout(500);
     assert(await p.locator('.aw').count() === 1 && /^[01]:\d\d$|^\d+:\d\d$/.test(await txt(p, '.aw-timer')), 'C6 the banner reopens the screen: timer ' + await txt(p, '.aw-timer'));
-    assert((await p.getAttribute('.aw-bars button:has-text("35")', 'aria-checked')) === 'true', 'C7 the bar choice is kept');
+    assert(JSON.parse(await p.evaluate(() => localStorage.getItem('dailyTracker:active:p'))).bar === 35, 'C7 the bar choice is kept');
     // ===== D. complete =====
     await p.click('.aw-complete'); await p.waitForTimeout(400);
     assert((await p.textContent('.sheet-title')) === 'Finish workout' && await txt(p, '.fin-q') === 'Did you finish all 15 reps?' && await p.locator('.sheet input, .sheet .fin-dot').count() === 0, 'D1 Complete asks one question and nothing else');
@@ -114,7 +114,6 @@ await (async () => {
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(500);
     assert(await p.locator('.aw').count() === 0 && await p.locator('#aw-banner').count() === 0 && st.workouts.length === hist.length + 1, 'E2 discarding ends it without logging');
     // work 50 on a 45 bar → only two bar sets
-    await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('dailyTracker:bar:')).forEach((k) => localStorage.removeItem(k)));
     await go(p, '#exercise/sq'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '50'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(600);
     assert(await pos(p) === 'Warm-up set 1 of 2', 'E3 work 50 on the 45 bar: just two bar sets: ' + await pos(p));
@@ -274,7 +273,7 @@ await (async () => {
     await p.clock.runFor(5000);
     for (let i = 0; i < 7; i++) { await p.clock.runFor(1000); await p.click('#aw-next'); await p.waitForTimeout(60); }
     let a = await active(p);
-    await p.click('.aw-bars button:has-text("35")'); await p.waitForTimeout(250);
+    await p.dispatchEvent('.aw-stage', 'contextmenu'); await p.waitForTimeout(300); await p.click('.aw-barpick [data-bar="35"]'); await p.waitForTimeout(300);
     a = await active(p);
     assert(await pos(p) === 'Workout set 3 of 3' && a.cur === 7 && a.bar === 35, 'C3 a bar change keeps the same work set: ' + JSON.stringify([a.cur, await pos(p)]));
     await p.click('.aw-complete'); await p.waitForTimeout(400); await p.click('#fin-yes'); await p.waitForTimeout(700);
@@ -283,6 +282,16 @@ await (async () => {
     await go(p, '#exercise/sq');
     const line = await p.evaluate(() => [...document.querySelectorAll('.wo-times')].map((e) => e.textContent));
     assert(line.length === 1 && /^Warm-ups (\d:\d\d · ){5}Sets \d:\d\d · \d:\d\d · \d:\d\d · Rest \d:\d\d · \d:\d\d · \d:\d\d · Total \d:\d\d$/.test(line[0]), 'C5 the history line: warm-ups, sets, rest, total: ' + line.join('|'));
+    // Settings › Workouts › Barbell: one bar for every lift
+    await go(p, '#settings/workouts'); await p.waitForTimeout(300);
+    await p.click('[aria-label="Bar weight"] button:has-text("35")'); await p.waitForTimeout(300);
+    assert((await stored(p)).settings.barLight === true, 'C5b the Barbell setting picks the 35 lb bar for every lift');
+    await go(p, '#exercise/sq'); await p.click('#start-btn'); await p.waitForTimeout(450);
+    await p.fill('#st-weight', '135'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(700);
+    assert((await active(p)).bar === 35 && await p.locator('.aw-bars').count() === 0 && await p.locator('.aw-stage.closeup .barbell-art.close').count() === 1, 'C5c a new workout starts on that bar; no bar buttons on the screen, the barbell close-up instead');
+    const art = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const n = document.querySelector('.bb-plate .bb-num'); return { barMid: Math.round(r('.aw-stage .barbell').bottom), clocks: [Math.round(r('.aw-clocks').top), Math.round(r('.aw-clocks').bottom)], num: n ? Math.round(n.getBoundingClientRect().height) : 0, cardBottom: Math.round(r('.aw-board').bottom), numTop: n ? Math.round(n.getBoundingClientRect().top) : 0 }; });
+    assert(art.barMid > art.clocks[0] && art.barMid < art.clocks[1] && art.num >= 28 && art.numTop > art.cardBottom, 'C5d the bar sits behind the timers and the plate numbers are big and below the set card: ' + JSON.stringify(art));
+    await p.click('.aw-x'); await p.waitForTimeout(300); await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
     // dumbbell: Add warm-up sets while no set is done
     await go(p, '#exercise/db'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '50'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(700);

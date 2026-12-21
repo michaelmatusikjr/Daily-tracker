@@ -2021,15 +2021,16 @@ body.aw-open { overflow: hidden; }
 .aw-next:disabled { opacity: .45; }
 .aw-review { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: var(--s3); max-width: 100%; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .aw-review-back { min-height: 32px; padding: 0 10px; font-size: 13px; }
-.aw-bars { display: flex; align-self: flex-start; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; margin: var(--s2) 0 0; }
-.aw-bars button { border: 0; background: transparent; color: var(--text-2); font-size: 13px; font-weight: 650; min-height: 34px; padding: 0 12px; border-radius: 9px; }
-.aw-bars button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-[data-theme="dark"] .aw-bars button[aria-checked="true"] { background: var(--surface-3); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .aw-bars button[aria-checked="true"] { background: var(--surface-3); } }
 /* The picture takes whatever height is left, so the bigger timers and Next button never push the buttons off the screen. */
 .aw-stage { position: relative; flex: 1 1 0; min-height: 80px; display: grid; grid-template-rows: minmax(0, 1fr); align-items: center; padding: var(--s2) 0; touch-action: pan-y; }
 .aw-stage .barbell-art { width: 100%; max-width: 560px; height: 100%; min-height: 0; margin: 0 auto; }
 .aw-stage .barbell { height: 100%; }
+/* Barbell close-up (user picked "one side close up", 2026-12-21): the bar sits behind the timers, the plates rise behind the set card. */
+.aw-head, .aw-board, .aw-clocks, .aw-actions { position: relative; z-index: 1; }
+.aw-stage.closeup { display: block; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.aw-stage.closeup .barbell-art { position: absolute; left: 0; right: 0; bottom: -56px; height: auto; max-width: none; z-index: 0; pointer-events: none; }
+.aw-stage.closeup .barbell { height: auto; }
+.aw-barpick .btn { min-height: 56px; font-size: 17px; }
 .aw-addwarm[hidden], .aw-review[hidden] { display: none; }
 .aw-addwarm { display: flex; margin: var(--s2) auto 0; min-height: 40px; }
 /* #135: implement picker chips (new exercise, exercise editor) */
