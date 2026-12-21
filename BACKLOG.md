@@ -64,6 +64,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 242. Workout screen: bigger timers, real pause, set header, rest time – Done 3.26.0 (2026-12-21; tests unit workouts, t84 B2–B3b/B10b–B10g/B14/B16) (user, 2026-12-21)
+- Mick: both timers 50% bigger than the old 36px workout timer (now 54px, side by side under the title); Next 50% taller (111px); the barbell picture flexes to fit. Pause stops both timers (`pausedAt`; Resume shifts `startedAt`/`stepStart`), Next/Skip/Complete resume first; "Return to app without pausing" leaves it running. Set header "Workout set # of #" in the accent's triad color (oklch hue +120°, warm-ups +240°), then one line "# reps at [weight]". Rest = step time − 10 s × reps (`restSec`, derived, nothing new stored), shown as "Last rest" under the timers, in the review pill and in history ("Rest …").
 ### 241. Late check-off notices name the day – Done 3.25.0 (2026-12-21; tests t103 F7b–F7e) (user, 2026-12-21)
 - Mick: when a member completes a habit or task from a previous day and an owner follows it, the notification should say the day. Done notices for an earlier day end "for Sat, Dec 20" (household items: their check-off date; a task finished late: its due day). Personal habits checked off for the last 2 days now send a done notice too (server takes event dates up to 3 days old); a late copy of a repeating task is told under the original's ref so item followers hear of it.
 ### 240. Closed-app reminders never show only "Open Daily Tracker to see it" – Done 3.24.1 (2026-12-19; tests t17-sw R1–R5, t17 ENC5a/ENC5/F3b/F4b) (user, 2026-12-19)

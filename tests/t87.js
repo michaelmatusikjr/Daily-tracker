@@ -16,6 +16,7 @@ const hist = [
 ];
 const tabsOf = (p, label) => p.$$eval(`[role=tablist][aria-label="${label}"] [role=tab], [role=group][aria-label="${label}"] .chip`, (t) => t.map((x) => x.textContent.trim())); // 3.8.0: category chips
 const txt = (p, sel) => p.textContent(sel).then((t) => t.replace(/\s+/g, ' ').trim());
+const split = async (p) => (await txt(p, '.aw-split .aw-clocklab')) + ' · ' + (await txt(p, '.aw-split .aw-clocknum'));
 const pos = async (p) => (await txt(p, '.aw-set .aw-lab')) + ' ' + (await txt(p, '.aw-setnum')) + ' ' + (await txt(p, '.aw-set .aw-of'));
 const artLabel = (p) => p.getAttribute('.aw-stage svg', 'aria-label');
 const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.type}:${e.implement ?? '-'}`).join();
@@ -159,22 +160,22 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     const leave = async () => { await p.click('.aw-x'); await p.waitForTimeout(300); await p.click('.sheet .btn.danger'); await p.waitForTimeout(400); };
     await start('sq');
     assert((await artLabel(p)).includes('bar') && await p.locator('.aw-bars').count() === 1 && await p.locator('.aw-addwarm:not([hidden])').count() === 0, 'D1 barbell: the bar (plates), the bar toggle, warm-up plan, no "Add warm-up sets"');
-    assert((await pos(p)) === 'WARM-UP 1 of 5', 'D2 the barbell keeps its five warm-ups');
+    assert((await pos(p)) === 'Warm-up set 1 of 5', 'D2 the barbell keeps its five warm-ups');
     await leave();
     await start('db');
     assert(/^Dumbbell, 50 lb$/.test(await artLabel(p)) && await p.locator('.aw-bars').count() === 0, 'D3 dumbbell: its own illustration, no bar toggle: ' + await artLabel(p));
-    assert((await pos(p)) === 'SET 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 1, 'D4 dumbbell: work sets only, with an "Add warm-up sets" button');
+    assert((await pos(p)) === 'Workout set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 1, 'D4 dumbbell: work sets only, with an "Add warm-up sets" button');
     await p.click('#aw-addwarm'); await p.waitForTimeout(300);
     const w = [];
     for (let i = 0; i < 3; i++) { w.push(`${await pos(p)}=${await txt(p, '.aw-weight b')}x${(await txt(p, '.aw-reps')).replace(/\D/g, '')}`); if (await p.locator('#aw-next').isDisabled()) break; await p.click('#aw-next'); await p.waitForTimeout(150); }
-    assert(w.join() === 'WARM-UP 1 of 2=25x5,WARM-UP 2 of 2=35x3,SET 1 of 3=50x10', 'D5 added warm-ups: about 50% and 75% rounded down to 5 lb: ' + w.join());
+    assert(w.join() === 'Warm-up set 1 of 2=25x5,Warm-up set 2 of 2=35x3,Workout set 1 of 3=50x10', 'D5 added warm-ups: about 50% and 75% rounded down to 5 lb: ' + w.join());
     assert(await p.locator('.aw-addwarm:not([hidden])').count() === 0, 'D6 the button goes once they are added');
-    await p.click('.aw-pause'); await p.waitForTimeout(300);
+    await p.click('.aw-leave'); await p.waitForTimeout(300);
     assert((await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:active:p')))).warm === true, 'D7 the added warm-ups are kept with the active workout');
     await p.click('#aw-banner'); await p.waitForTimeout(400); await leave();
     await start('lt');
     await p.click('#aw-addwarm'); await p.waitForTimeout(300);
-    assert((await pos(p)) === 'WARM-UP 1 of 1' && (await txt(p, '.aw-weight b')) === '5', 'D8 a light weight (15 lb) gets a single warm-up set (5 lb): ' + await pos(p) + ' ' + await txt(p, '.aw-weight b'));
+    assert((await pos(p)) === 'Warm-up set 1 of 1' && (await txt(p, '.aw-weight b')) === '5', 'D8 a light weight (15 lb) gets a single warm-up set (5 lb): ' + await pos(p) + ' ' + await txt(p, '.aw-weight b'));
     await leave();
     await start('kb');
     assert(/^Kettlebell, 35 lb$/.test(await artLabel(p)), 'D9 kettlebell illustration: ' + await artLabel(p));
@@ -185,7 +186,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     await go(p, '#exercise/pu'); await p.click('#start-btn'); await p.waitForTimeout(450);
     assert((await p.textContent('.start-body label[for=st-weight]')).includes('optional') && await p.inputValue('#st-weight') === '', 'D11 bodyweight: the weight is optional (added weight)');
     await p.click('#start-go'); await p.waitForTimeout(600);
-    assert((await artLabel(p)) === 'Bodyweight exercise' && (await txt(p, '.aw-weight b')) === 'Bodyweight' && (await pos(p)) === 'SET 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 0 && await p.locator('.aw-bars').count() === 0, 'D12 bodyweight: the figure, no weight, no warm-ups: ' + await artLabel(p));
+    assert((await artLabel(p)) === 'Bodyweight exercise' && (await txt(p, '.aw-weight b')) === 'bodyweight' && (await pos(p)) === 'Workout set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 0 && await p.locator('.aw-bars').count() === 0, 'D12 bodyweight: the figure, no weight, no warm-ups: ' + await artLabel(p));
     await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
     assert(await p.inputValue('.wo-line [data-f=sets] input') === '3' && await p.inputValue('.wo-line [data-f=reps] input') === '20' && await p.inputValue('.wo-line [data-f=weight] input') === '', 'D13 Complete opens the log form with sets and reps, no weight');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(600);
@@ -223,8 +224,8 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     await p.evaluate(() => localStorage.setItem('dailyTracker:active:p', JSON.stringify({ exerciseId: 'sq', sets: 3, reps: 5, weight: 225, bar: 45, startedAt: Date.now() - 600000, idx: 2, workSet: 2 })));
     await p.reload(); await p.waitForTimeout(900);
     assert(await p.locator('.aw').count() === 1 && await p.locator('#aw-banner').count() === 0, 'F1 starting the app with a workout in progress opens the workout screen by itself');
-    assert((await txt(p, '.aw-timer')).startsWith('10:') && (await pos(p)) === 'WARM-UP 3 of 5', 'F2 same place and timer as when it was left: ' + await txt(p, '.aw-timer') + ' ' + await pos(p));
-    await p.click('.aw-pause'); await p.waitForTimeout(350);
+    assert((await txt(p, '.aw-timer')).startsWith('10:') && (await pos(p)) === 'Warm-up set 3 of 5', 'F2 same place and timer as when it was left: ' + await txt(p, '.aw-timer') + ' ' + await pos(p));
+    await p.click('.aw-leave'); await p.waitForTimeout(350);
     assert(await p.locator('.aw').count() === 0 && await p.locator('#aw-banner').count() === 1, 'F3 Pause still returns to the app with the banner');
     await p.reload(); await p.waitForTimeout(900);
     assert(await p.locator('.aw').count() === 1, 'F4 a paused workout reopens on the next start too');

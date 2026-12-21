@@ -4,6 +4,14 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.26.0', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'Bigger workout timers and Next button', text: 'The workout timer and the set timer now sit side by side under the exercise name, both 50% bigger, and the Next set button is 50% taller. The barbell picture shrinks to make room.' },
+      { kind: 'change', title: 'Pause stops the timers', text: 'Pause workout now stops both timers until you tap Resume workout. To leave the workout running, tap Return to app without pausing. Closing the app never pauses a workout.' },
+      { kind: 'look', title: 'Set header and one reps line', text: 'Each set now shows a colored header, “Workout set 2 of 5”, in a color from your accent’s color triad, and one line under it, such as “5 reps at 225 lbs”.' },
+      { kind: 'feature', title: 'Rest time worked out for you', text: 'When you tap Next set or Complete workout, the app works out your rest as the set timer minus about 10 seconds a rep. The last rest shows under the timers, and each set’s rest shows in the workout history.' },
+    ],
+    fixes: [] },
   { version: '3.25.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Late check-offs name the day', text: 'When someone checks off a task or habit for an earlier day, the notification owners get now says which day it counts for, like “Completed by Max for Sat, Dec 20”. Habits checked off for yesterday or the day before now send that notification too.' },
@@ -43,11 +51,6 @@ export const RELEASES = [
   { version: '3.20.2', date: '2026-12-16',
     items: [
       { kind: 'look', title: 'More room for workout numbers', text: 'The set, weight and reps row has more space above, below and between its columns, and the weight column is a little wider. Weights like 142.5 keep “lbs” on the same line; when the weight is that long, all three numbers get a bit smaller together so they still match.' },
-    ],
-    fixes: [] },
-  { version: '3.20.1', date: '2026-12-16',
-    items: [
-      { kind: 'look', title: 'Workout numbers line up', text: 'While you lift, the set, weight and reps numbers are now the same size and sit level with each other, with their labels lined up above.' },
     ],
     fixes: [] },
 ];

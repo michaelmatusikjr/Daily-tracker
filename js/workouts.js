@@ -103,6 +103,22 @@ export function paceText(w, settings) {
   return `${fmtClock(w.time / d)}/${distLabel(settings.distanceUnit)}`;
 }
 
+// ---------- Rest ----------
+// A step's time runs from one Next tap to the next: the rest before the set plus the set itself, about 10 s a rep (user, 2026-12-21).
+export const SEC_PER_REP = 10;
+export const restSec = (t) => (Number.isFinite(t?.s) && !t.skip ? Math.max(0, t.s - SEC_PER_REP * (Number(t.r) || 0)) : null);
+
+/** Set times from `setTimes` (skipped warm-ups left out) with the work sets' rest; null when none. */
+export function setTimesText(w) {
+  const t = (w.setTimes || []).filter((x) => !x.skip && Number.isFinite(x.s));
+  if (!t.length) return null;
+  const wu = t.filter((x) => x.w), ws = t.filter((x) => !x.w);
+  const parts = [];
+  if (wu.length) parts.push('Warm-ups ' + wu.map((x) => fmtClock(x.s)).join(' · '));
+  if (ws.length) parts.push('Sets ' + ws.map((x) => fmtClock(x.s)).join(' · '), 'Rest ' + ws.map((x) => fmtClock(restSec(x))).join(' · '));
+  return parts.join(' · ') + ` · Total ${fmtClock(t.reduce((n, x) => n + x.s, 0))}`;
+}
+
 // ---------- Summaries ----------
 export const lineUnit = (l, w) => l.unit || w.weightUnit;
 

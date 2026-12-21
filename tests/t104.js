@@ -164,22 +164,5 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     await ctx.close();
   }
 
-  // ===== #160 the word "Bodyweight" fits its cell on the workout board =====
-  {
-    const { ctx, p } = await open(browser, base());
-    await p.setViewportSize({ width: 390, height: 844 });
-    const r = await p.evaluate(() => {
-      const board = document.createElement('div'); board.className = 'aw-board'; board.style.cssText = 'position:fixed;top:0;left:0;width:358px;display:grid;grid-template-columns:1fr 1fr 1fr;';
-      board.innerHTML = '<div class="aw-cell"><b>3</b></div><div class="aw-cell aw-w"><div class="aw-weight"><b class="aw-bodyword">Bodyweight</b></div></div><div class="aw-cell"><b>5</b></div>';
-      document.body.append(board);
-      const w = board.querySelector('.aw-bodyword'), cell = board.querySelector('.aw-w');
-      const out = { fs: parseFloat(getComputedStyle(w).fontSize), sw: w.scrollWidth, cw: cell.clientWidth, h: w.getBoundingClientRect().height, align: getComputedStyle(w).textAlign };
-      board.remove();
-      return out;
-    });
-    assert(r.fs <= 20 && r.sw <= r.cw && r.align === 'center', 'W1 (#160) "Bodyweight" is small, centred and inside its cell: ' + JSON.stringify(r));
-    await ctx.close();
-  }
-
   await browser.close();
 })().catch((e) => { console.log('FAIL: ' + (e && e.stack || e)); process.exit(1); });

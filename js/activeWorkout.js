@@ -6,7 +6,7 @@ import { ctx } from './ctx.js';
 import { getState, getActiveProfile, CAPS, normSetTimes } from './store.js';
 import { createExercise } from './actions.js';
 import { blockedExternal } from './extGuard.js';
-import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon } from './workouts.js';
+import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon, restSec } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
 import { getBarPref, setBarPref } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
@@ -26,6 +26,7 @@ export function getActive() {
     if ('view' in a && !('cur' in a)) delete a.view;
     if ('cur' in a && 'view' in a && a.view > a.cur) a.view = a.cur;
     if (!Number.isFinite(a.stepStart)) delete a.stepStart;
+    if (!Number.isFinite(a.pausedAt) || a.pausedAt > Date.now() + 60000) delete a.pausedAt; // a clock far ahead would freeze the timers in the future
     a.times = normSetTimes(a.times);
     if (a.untimed !== true) delete a.untimed;
     return a.weight > 0 || implementOf(ex) === 'bodyweight' || a.noWeightOk ? a : null; // only a bodyweight exercise can have no (added) weight
@@ -199,8 +200,11 @@ export function openWorkoutScreen() {
   if (!Array.isArray(a.times)) a.times = [];
   putActive(a);
   const bb = createImplementArt(impl, { unit });
-  const timer = h('div.aw-timer', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');
-  const split = h('div.aw-split', { 'aria-hidden': 'true' });
+  const timer = h('b.aw-timer.aw-clocknum', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');
+  const timerLab = h('span.aw-clocklab', 'Workout');
+  const splitLab = h('span.aw-clocklab'), splitNum = h('b.aw-clocknum');
+  const split = h('div.aw-split', { 'aria-hidden': 'true' }, splitLab, splitNum);
+  const restLine = h('div.aw-rest', { 'aria-live': 'polite' });
   const board = h('div.aw-board', { role: 'group', 'aria-label': 'Set', 'aria-live': 'polite' });
   const review = h('div.aw-review', { hidden: true });
   const skip = h('button.btn.secondary.aw-skip', { type: 'button', onclick: () => skipWarmups() }, icon('chevronRight', { size: 16 }), 'Skip to work sets');
@@ -221,7 +225,8 @@ export function openWorkoutScreen() {
   }
   const nOf = (c) => (c.warm ? Math.max(c.n, warm.length) : a.sets);
   const stepName = (c) => `${c.warm ? 'Warm-up' : 'Set'} ${c.n}`;
-  const seconds = () => Math.max(0, Math.min(86400, Math.round((Date.now() - a.stepStart) / 1000)));
+  const now = () => (Number.isFinite(a.pausedAt) ? a.pausedAt : Date.now()); // paused: every timer stands still
+  const seconds = () => Math.max(0, Math.min(86400, Math.round((now() - a.stepStart) / 1000)));
   /** Close the step in progress: record how long it took (or that a warm-up was skipped). */
   function record(skipped = false) {
     if (a.untimed) { delete a.untimed; return; }
@@ -229,9 +234,17 @@ export function openWorkoutScreen() {
     if (a.times.length >= 60) return;
     a.times.push(skipped ? { w: true, wt: c.weight, r: c.reps, skip: true } : { w: c.warm, wt: c.weight, r: c.reps, s: seconds() });
   }
+  /** Pause or resume: the start times move by the paused time, so both timers carry on where they stood. */
+  function setPaused(on) {
+    if (on === Number.isFinite(a.pausedAt)) return;
+    if (on) a.pausedAt = Date.now();
+    else { const d = Math.max(0, Date.now() - a.pausedAt); a.startedAt += d; a.stepStart += d; delete a.pausedAt; }
+    putActive(a); paintPause(); tick();
+  }
   function next() {
     if (a.view < a.cur) { a.view++; putActive(a); paint(true); return; }
     if (a.cur >= total() - 1) return;
+    setPaused(false);
     record();
     a.cur++; a.view = a.cur; a.stepStart = Date.now();
     putActive(a); paint(true); tick();
@@ -242,6 +255,7 @@ export function openWorkoutScreen() {
   }
   function skipWarmups() {
     if (a.cur >= warm.length || a.view !== a.cur) return;
+    setPaused(false);
     while (a.cur < warm.length) { record(true); a.cur++; }
     a.view = a.cur; a.stepStart = Date.now();
     putActive(a); paint(true); tick();
@@ -250,19 +264,18 @@ export function openWorkoutScreen() {
   function paint(animate = false) {
     const c = stepInfo(a.view);
     const reviewing = a.view < a.cur;
-    const cell = (cls, label, ...kids) => h(`div.aw-cell.${cls}`, h('span.aw-lab', label), ...kids);
     board.replaceChildren(
-      cell(c.warm ? 'aw-set.warm' : 'aw-set.work', c.warm ? 'WARM-UP' : 'SET', h('b.aw-val.aw-setnum', String(c.n)), h('span.aw-of', `of ${nOf(c)}`)),
-      cell('aw-w', 'WEIGHT', h('div.aw-weight', c.weight > 0 ? [h('b.aw-val', trimNum(c.weight, 2)), h('small', ` ${u}`)] : h('b.aw-bodyword', 'Bodyweight'))),
-      cell('aw-r', 'REPS', h('div.aw-reps', h('b.aw-val', String(c.reps)))));
-    board.classList.toggle('long', c.weight > 0 && trimNum(c.weight, 2).length >= 5); // keeps all three numbers one size while a wide weight fits its column
+      h(`div.aw-set.${c.warm ? 'warm' : 'work'}`, h('span.aw-lab', c.warm ? 'Warm-up set' : 'Workout set'), ' ', h('b.aw-setnum', String(c.n)), ' ', h('span.aw-of', `of ${nOf(c)}`)),
+      h('div.aw-line', h('span.aw-reps', h('b', String(c.reps)), c.reps === 1 ? ' rep' : ' reps'), ' at ',
+        h('span.aw-weight', c.weight > 0 ? [h('b', trimNum(c.weight, 2)), ` ${u}`] : h('b.aw-bodyword', 'bodyweight'))));
+    board.classList.toggle('long', c.weight > 0 && trimNum(c.weight, 2).length >= 5); // a wide weight still fits one line
     bb.set(c.weight, a.bar);
     skip.hidden = !(a.cur < warm.length && !reviewing);
     addWarm.hidden = !canAddWarm || warm.length > 0 || a.cur !== 0 || reviewing || a.times.length > 0;
     review.hidden = !reviewing;
     if (reviewing) {
       review.replaceChildren(
-        h('span.aw-review-text', `${stepName(c)} ${c.rec ? (c.rec.skip ? 'skipped' : `took ${fmtClock(c.rec.s)}`) : ''}`.trim()),
+        h('span.aw-review-text', `${stepName(c)} ${c.rec ? (c.rec.skip ? 'skipped' : `took ${fmtClock(c.rec.s)}, rest ${fmtClock(restSec(c.rec))}`) : ''}`.trim()),
         h('button.link-btn.aw-review-back', { type: 'button', onclick: () => { a.view = a.cur; putActive(a); paint(true); } }, 'Back to current'));
     }
     const last = !reviewing && a.cur >= total() - 1;
@@ -285,11 +298,16 @@ export function openWorkoutScreen() {
   }
   paintBars();
 
+  const clockText = (el, sec) => { el.textContent = fmtClock(sec); el.classList.toggle('long', el.textContent.length > 5); };
   const tick = () => {
-    timer.textContent = fmtClock(Math.max(0, (Date.now() - a.startedAt) / 1000));
+    clockText(timer, Math.max(0, (now() - a.startedAt) / 1000));
     const c = planStep(a.cur);
     split.className = `aw-split${c.warm ? '' : ' work'}`;
-    split.textContent = `${c.warm ? 'Warm-up' : 'Set'} ${c.warm ? a.cur + 1 : a.cur - warm.length + 1} · ${fmtClock(Math.max(0, (Date.now() - a.stepStart) / 1000))}`;
+    splitLab.textContent = `${c.warm ? 'Warm-up' : 'Set'} ${c.warm ? a.cur + 1 : a.cur - warm.length + 1}`;
+    clockText(splitNum, Math.max(0, (now() - a.stepStart) / 1000));
+    const last = [...a.times].reverse().find((t) => !t.skip);
+    const rest = last ? `Last rest ${fmtClock(restSec(last))}` : '';
+    if (restLine.textContent !== rest) restLine.textContent = rest; // a live region: only a new rest is announced
   };
   tick();
   const tickId = setInterval(tick, 1000);
@@ -325,10 +343,11 @@ export function openWorkoutScreen() {
     screen = null;
     rerender();
   }
-  const pause = () => { close(); };
+  const leave = () => { close(); };
   const complete = async () => {
     const left = Math.min(a.sets, total() - 1 - a.cur);
     if (left > 0 && !(await confirmDialog(`End with ${left} ${left === 1 ? 'set' : 'sets'} left?`, 'The sets you finished are logged; the rest are not.', { ok: 'End workout' }))) return;
+    setPaused(false);
     record(); // the step in progress counts too
     const done = { exerciseId: a.exerciseId, sets: a.sets, reps: a.reps, weight: a.weight, setTimes: normSetTimes(a.times) };
     close();
@@ -345,21 +364,29 @@ export function openWorkoutScreen() {
   document.addEventListener('keydown', onKey, true);
 
   const completeBtn = h('button.btn.primary.aw-complete', { type: 'button', onclick: complete }, icon('check', { size: 18 }), 'Complete workout');
+  const pauseBtn = h('button.btn.secondary.aw-pause', { type: 'button', onclick: () => setPaused(!Number.isFinite(a.pausedAt)) });
+  const leaveBtn = h('button.btn.secondary.aw-leave', { type: 'button', onclick: leave });
+  function paintPause() {
+    const p = Number.isFinite(a.pausedAt);
+    root.classList.toggle('paused', p);
+    timerLab.textContent = p ? 'Paused' : 'Workout';
+    pauseBtn.replaceChildren(icon(p ? 'play' : 'pause', { size: 18 }), p ? 'Resume workout' : 'Pause workout');
+    leaveBtn.replaceChildren(icon('arrowLeft', { size: 18 }), p ? 'Return to app' : 'Return to app without pausing');
+  }
   const stage = h('div.aw-stage.no-swipe', review, bb.el);
   const panel = h('div.aw-panel.no-swipe', board, nextBtn, skip, addWarm);
   const root = h('div.aw', { role: 'dialog', 'aria-label': `${ex.name} workout`, 'aria-modal': 'true' },
-    h('header.aw-head', iconBtn('x', 'Discard workout', discard, 'aw-x'), h('div.aw-title', h('b', ex.name), h('span', a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`)), h('div.aw-clock', timer, split)),
+    h('header.aw-head', iconBtn('x', 'Discard workout', discard, 'aw-x'), h('div.aw-title', h('b', ex.name), h('span', a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`))),
+    h('div.aw-clocks', h('div.aw-clock', timerLab, timer), split), restLine,
     impl === 'barbell' ? barToggle : null, stage, panel,
-    h('footer.aw-foot',
-      h('button.btn.secondary.aw-pause', { type: 'button', onclick: pause }, icon('pause', { size: 18 }), 'Pause workout'),
-      completeBtn));
+    h('footer.aw-foot', pauseBtn, completeBtn, leaveBtn));
   onSwipe(panel, { left: () => next(), right: () => back(), threshold: 40 });
   onSwipe(stage, { left: () => next(), right: () => back(), threshold: 40 });
   document.body.append(root);
   document.body.classList.add('aw-open');
   screen = { close };
   rerender(); // the "Return to active workout" banner goes while the screen is open
-  paint();
+  paint(); paintPause();
   requestAnimationFrame(() => nextBtn.focus({ preventScroll: true }));
 }
 
@@ -369,6 +396,6 @@ export function activeBanner() {
   if (!a) return null;
   const ex = exerciseById(getState(), a.exerciseId);
   return h('button.aw-banner', { type: 'button', id: 'aw-banner', onclick: () => openWorkoutScreen() },
-    icon('dumbbell', { size: 18 }), h('span.aw-banner-text', `Return to active ${ex.name} workout`), icon('chevronRight', { size: 18 }));
+    icon('dumbbell', { size: 18 }), h('span.aw-banner-text', `Return to ${Number.isFinite(a.pausedAt) ? 'paused' : 'active'} ${ex.name} workout`), icon('chevronRight', { size: 18 }));
 }
 

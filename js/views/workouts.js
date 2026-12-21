@@ -9,7 +9,7 @@ import { fmt, fmtDateShort, fmtMonthYear, diffDays, todayKey, addDays } from '..
 import {
   computeRecords, strengthSpecs, recordPrefs, exerciseById, workoutSummary, periodStats, exerciseTotals, chartSeries,
   CATEGORIES, IMPLEMENTS, categoryInfo, categoryOf, implementOf, exKind, exIcon,
-  fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor,
+  fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor, setTimesText,
 } from '../workouts.js';
 import { openStartPicker } from '../activeWorkout.js';
 import { openWorkoutForm, categoryPicker, guessType } from '../workoutForm.js';
@@ -35,17 +35,6 @@ function prBadge(labels, workoutId = null, latest = null) {
   return current
     ? h('span.pr-badge.current', { title: text.join(' · '), 'aria-label': label }, '🏆')
     : h('span.pr-badge.beaten', { title: `${text.join(' · ')} (beaten since)`, 'aria-label': label, role: 'img' }, icon('trophy', { size: 16 }));
-}
-
-/** Set times from `setTimes` (skipped warm-ups left out); null when none. */
-export function setTimesText(w) {
-  const t = (w.setTimes || []).filter((x) => !x.skip && Number.isFinite(x.s));
-  if (!t.length) return null;
-  const wu = t.filter((x) => x.w).map((x) => fmtClock(x.s)), ws = t.filter((x) => !x.w).map((x) => fmtClock(x.s));
-  const parts = [];
-  if (wu.length) parts.push('Warm-ups ' + wu.join(' · '));
-  if (ws.length) parts.push('Sets ' + ws.join(' · '));
-  return parts.join(' · ') + ` · Total ${fmtClock(t.reduce((n, x) => n + x.s, 0))}`;
 }
 
 /** Swipe a history card left to delete it (with Undo); a short swipe springs back. */
