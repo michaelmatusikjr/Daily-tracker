@@ -64,6 +64,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 241. Simpler Assign to and automatic task pictures – Done 3.25.0 (2026-12-21; tests t99 A0–A7, t114 A8–A16/P1–P12, t109 B2–B6, t126 E6b) (user, 2026-12-21)
+- Mick (items 8, 11, 12): Assign to is Just me (default) | Someone else; Someone else opens a multi-select list of everyone (nobody ticked; empty = stays with you) with two switches, Everyone gets their own task (mode everyone) and Take turns (rotate, repeating tasks only), both off by default (= anyone), only one on at a time. More options and the presets are gone. The Picture field dropped the suggested-emoji grid: auto from the title unless own emoji, photo or Genmoji; "Use the automatic emoji" goes back. Fixed a "null" text node under the Household task switch (replaceChildren with null).
 ### 240. Closed-app reminders never show only "Open Daily Tracker to see it" – Done 3.24.1 (2026-12-19; tests t17-sw R1–R5, t17 ENC5a/ENC5/F3b/F4b) (user, 2026-12-19)
 - Mick's iPhone showed two 9:50 PM habit reminders as "Reminder / Open Daily Tracker to see it" (the service worker couldn't decrypt them). Each sync now saves rule id → title/body in Cache Storage (`dailyTracker-reminderText`, cleared on push off and erase); sw.js retries IndexedDB once, then uses that copy, then a generic text naming the kind (habit / task / household task).
 ### 239. Move household tasks in Anytime – Done 3.24.0 (2026-12-18; tests unit logic sortAnytime, t101 C6b–C6f) (user, 2026-12-18)

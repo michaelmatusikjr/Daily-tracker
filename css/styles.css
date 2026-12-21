@@ -738,6 +738,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 }
 .switch[aria-checked="true"] { background: var(--accent); }
 .switch[aria-checked="true"] .knob { transform: translateX(20px); }
+.switch:disabled { opacity: .45; }
 .cat-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
 .cat-item { display: flex; align-items: center; gap: var(--s3); min-height: 44px; }
 .cat-name { flex: 1; font-weight: 560; }
@@ -2148,13 +2149,11 @@ body.aw-open { overflow: hidden; }
 .family-turn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-2); }
 .assign-list { display: flex; flex-direction: column; gap: var(--s2); }
 .assign-presets { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
-.assign-more-btn { margin: var(--s2) 0 0; }
+.assign-switches { margin-top: var(--s2); }
 .assign-summary { margin-top: var(--s3); color: var(--text); }
 .assign-row { gap: var(--s3); cursor: pointer; min-height: 62px; user-select: none; -webkit-user-select: none; }
 .assign-row.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--card-border)); }
 .assign-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 630; }
-.assign-mode { margin-top: var(--s2); }
-.assign-mode .segmented button { white-space: normal; }
 /* 2.1 (#172): Take turns + turn order (numbers fixed on the left, cards with a drag handle; mockups/turn-order.html), the Household task switch */
 .assign-sub { display: block; margin: var(--s3) 0 var(--s2); }
 .assign-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 2px var(--s1); border-bottom: none; }
