@@ -157,7 +157,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   assert(/^Task/.test(((await mRow.textContent()) || '').trim()) && await mRow.locator('.type-bar.bar-task').count() === 1 && await mRow.locator('.family-tag').count() === 0, 'B4 an Only item looks like an ordinary task (Task bar, no Family tag; 2.1 #172 item 9)');
   assert(await M.p.locator('li.family-row .task-main[aria-disabled="true"]').count() === 1, 'B5 M can\'t open it for editing');
   const mMenu = await M.p.evaluate(async () => { const F = await import('./js/family.js'); const k = (await import('./js/dates.js')).todayKey(); const R = await import('./js/views/familyRows.js'); return R.familyMenu(F.dayEntries(k).mine[0]).items.map((i) => i.label); });
-  assert(JSON.stringify(mMenu) === JSON.stringify(['Mark done', 'View details']), 'B6 M\'s menu only offers checking it off: ' + JSON.stringify(mMenu));
+  assert(JSON.stringify(mMenu) === JSON.stringify(['Mark done', 'View details', 'Hand off…']), 'B6 M\'s menu offers checking it off and asking to hand it off: ' + JSON.stringify(mMenu));
   const denied = await H(M.p, `try { await H.famWrite([{ space: 'items', k: 'item/zzz', v: {} }]); return 'wrote'; } catch (e) { return e.code; }`);
   assert(denied === 'NOT_ALLOWED', 'B7 M can\'t write family items (' + denied + ')');
   await mRow.locator('button.habit-check').click();
