@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 257. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.42.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
+Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.
+
 ### 256. Reminders switch grid – Done 3.41.0 (t109 D3)
 - Mick picked mockup B: Done/Late switches per row for members (owners) and all household tasks/habits, grouped by repeat. 3.37.2: wider time boxes.
 ### 255. Daily task lists show every task – Done 3.39.0 / server 3.8.0 (2026-12-21; tests server day-notices, t125 L2) (user, 2026-12-21)
