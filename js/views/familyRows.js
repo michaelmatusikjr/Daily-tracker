@@ -6,7 +6,7 @@ import { habitIcon } from '../habitIcon.js';
 import { attachMenu } from '../itemMenu.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
 import { fmtTime, fmtDuration, todayKey } from '../dates.js';
-import { recurrenceLabel, isRecurring } from '../logic.js';
+import { recurrenceLabel, isRecurring, lapsed } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
 import * as W from '../watch.js';
@@ -79,6 +79,7 @@ export function familyRow(e, { timed = false, draggable = false } = {}) {
     if (f.duration) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtDuration(f.duration)));
     if (isRecurring(f) && !e.week) meta.push(h('span.meta', icon('repeat', { size: 13 }), recurrenceLabel(f, weekdayLabels('short'))));
     weekMeta(meta, e.week);
+    if (!e.done && lapsed(f, e.date)) meta.unshift(h('span.late-label', 'Missed'));
   } else {
     if (f.goal?.type === 'count') meta.push(h('span.meta', `${e.n}/${e.target}${f.goal.unit ? ' ' + f.goal.unit : ''}`));
     if (f.target && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), `by ${fmtTime(f.target, fmt)}`));

@@ -281,15 +281,20 @@ export function lapsed(t, k, today = todayKey()) {
   return !!n && n <= today;
 }
 export const missedOn = (t, k, today = todayKey()) => isTaskMissed(t, k) || lapsed(t, k, today);
+export function carryDay(t, today = todayKey()) {
+  if (!carries(t)) return null;
+  const r = ruleOf(t);
+  for (let d = addDays(today, -1), i = 0; d >= t.date && i < CARRY_SCAN; d = addDays(d, -1), i++) {
+    if (occursOn(r, d)) return nextDue(t, d) > today && occursOn(t, d) ? d : null;
+  }
+  return null;
+}
 export function carriedTasks(state, today = todayKey()) {
   const late = new Set(state.tasks.filter((y) => y.lateOf).map((y) => y.lateOf.id + '|' + y.lateOf.date));
   const out = [];
   for (const t of state.tasks) {
-    if (!carries(t)) continue;
-    const r = ruleOf(t);
-    let k = null;
-    for (let d = addDays(today, -1), i = 0; d >= t.date && i < CARRY_SCAN; d = addDays(d, -1), i++) if (occursOn(r, d)) { k = d; break; }
-    if (!k || nextDue(t, k) <= today || !occursOn(t, k) || isTaskDone(t, k) || t.missedDates?.[k] || late.has(t.id + '|' + k)) continue;
+    const k = carryDay(t, today);
+    if (!k || isTaskDone(t, k) || t.missedDates?.[k] || late.has(t.id + '|' + k)) continue;
     out.push({ t, k });
   }
   return out.sort((a, b) => a.k.localeCompare(b.k) || (a.t.order || 0) - (b.t.order || 0));

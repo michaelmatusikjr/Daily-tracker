@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.33.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Household tasks stay until the next one is due', text: 'A repeating household task that isn’t done on its day now stays on Today in the From earlier card, with its date, until the next one is due. Checking it off there counts for the day it was due. Once the next one is due, the earlier one shows as missed on its day. It works the same in All, Mine and Household, and on another person’s day.' },
+    ],
+    fixes: [] },
   { version: '3.32.1', date: '2026-12-21',
     items: [],
     fixes: ['When an owner hands a household task to someone from now on, that person now gets a notification too. Before, only the person it came from was told.'] },
@@ -52,11 +57,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Pause stops the timers', text: 'Pause workout now stops both timers until you tap Resume workout. To leave the workout running, tap Return to app without pausing. Closing the app never pauses a workout.' },
       { kind: 'look', title: 'Set header and one reps line', text: 'Each set now shows a colored header, “Workout set 2 of 5”, in a color from your accent’s color triad, and one line under it, such as “5 reps at 225 lbs”.' },
       { kind: 'feature', title: 'Rest time worked out for you', text: 'When you tap Next set or Complete workout, the app works out your rest as the set timer minus about 10 seconds a rep. The last rest shows under the timers, and each set’s rest shows in the workout history.' },
-    ],
-    fixes: [] },
-  { version: '3.25.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Late check-offs name the day', text: 'When someone checks off a task or habit for an earlier day, the notification owners get now says which day it counts for, like “Completed by Max for Sat, Dec 20”. Habits checked off for yesterday or the day before now send that notification too.' },
     ],
     fixes: [] },
 ];

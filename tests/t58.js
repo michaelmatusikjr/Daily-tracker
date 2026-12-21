@@ -25,7 +25,7 @@ const seed = () => base({ habits: [habit('h1', 'Floss')] });
     const expectTitles = RELS.map((r) => r.label || 'Version ' + r.v);
     assert(titles.length === VERS.length && VERS.length <= 10 && expectTitles.every((v, i) => titles[i].startsWith(v)), 'D2 notes newest first, at most 10 (' + titles.join('|') + ')');
     const notes = await p.textContent('.wn-notes');
-    assert(notes.includes(FIRST_TITLE) && notes.includes(LAST_TITLE) && notes.includes('Dec 1'), 'D3 notes text and short date');
+    assert(notes.includes(FIRST_TITLE) && notes.includes(LAST_TITLE) && /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}/.test(notes), 'D3 notes text and short date');
     assert(await p.locator('button:has-text("Replay tour")').count() === 0, 'D4 no Replay tour');
     assert(await p.evaluate(() => JSON.stringify(Object.keys(JSON.parse(localStorage.getItem('dailyTracker:data:p'))).includes('whatsNewSeen'))) === 'false', 'D5 not in profile data');
     await ctx.close();

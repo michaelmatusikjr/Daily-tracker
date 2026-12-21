@@ -16,7 +16,7 @@ import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, yearGrid, yearNav, pinch, ripple, zoomIn, addMonths, monthStart } from '../monthGrid.js';
 import { dayEntries, isFamily, model as famModel } from '../family.js';
 import { familyRow } from './familyRows.js';
-import { rowOf, householdRow } from '../householdTab.js';
+import { rowOf, householdRow, carriedEntries } from '../householdTab.js';
 import { requestsCard, coveredSection } from '../asks.js';
 import { awayCard } from '../away.js';
 import { missedSection, doneSection } from './todayDone.js';
@@ -300,20 +300,25 @@ export function renderToday() {
   const view = inHH ? savedView(!!ext) : 'all';
   const showOwn = shows(view, 'own');
 
-  // ---- Overdue (rollover): one-offs, and repeating tasks until their next one is due ----
-  if (isToday && showOwn) {
-    const overdue = overdueTasks(st, today);
-    const carried = carriedTasks(st, today);
-    if (overdue.length || carried.length) {
+  // ---- Overdue (rollover): one-offs, and repeating tasks (own and household) until their next one is due ----
+  if (isToday) {
+    const overdue = showOwn ? overdueTasks(st, today) : [];
+    const own = [...overdue.map((t) => ({ t, k: t.date })), ...(showOwn ? carriedTasks(st, today) : [])];
+    const hc = inHH ? carriedEntries(ext?.aid || null, today) : { mine: [], group: [] };
+    const extOwner = !!ext && !!famModel()?.owners.has(ext.aid);
+    const hh = [...(shows(view, 'mine') ? hc.mine : []), ...(shows(view, 'other') ? hc.group.filter((e) => e.canDo || !ext || extOwner) : [])];
+    const rows = [...own.map((x) => ({ ...x, kind: 'own' })), ...hh.map((e) => ({ e, k: e.date, kind: 'hh' }))].sort((a, b) => a.k.localeCompare(b.k));
+    if (rows.length) {
       const list = h('ul.tasks.compact');
-      for (const { t, k: due } of [...overdue.map((t) => ({ t, k: t.date })), ...carried].sort((a, b) => a.k.localeCompare(b.k))) {
+      for (const x of rows) {
+        if (x.kind === 'hh') { list.append(dueOn(x.e.mine ? typeBar(familyRow(x.e), isFamily(x.e) ? 'Family' : 'Task') : householdRow(rowOf(x.e, x.k)), x.k)); continue; }
+        const { t, k: due } = x;
         const row = attachRowSwipe(typeBar(taskRow(t, due, { showDate: due }), 'Task'), 'task', t.id, due);
         if (!isRecurring(t)) row.querySelector('.check').before(h('button.btn.small.secondary.move-btn', { type: 'button', onclick: () => moveToToday([t.id]), 'aria-label': `Move “${t.title}” to today` }, icon('arrowRight', { size: 16 }), h('span.hide-xs', 'Today')));
         list.append(row);
       }
-      const n = overdue.length + carried.length;
       root.append(h('section.card.overdue-card', { 'aria-label': 'From earlier' },
-        sectionHead(`From earlier · ${n}`,
+        sectionHead(`From earlier · ${rows.length}`,
           overdue.length > 1 ? h('button.link-btn', { type: 'button', onclick: () => moveToToday(overdue.map((t) => t.id)) }, 'Move all to today') : null, 'alert'),
         list));
     }
@@ -442,6 +447,12 @@ export function renderToday() {
   if (done) root.append(done);
 
   return root;
+}
+
+/** A carried household row shows the day it was due, like your own. */
+function dueOn(li, k) {
+  li.querySelector('.task-meta')?.prepend(h('span.meta', icon('calendar', { size: 13 }), fmtDateShort(k)));
+  return li;
 }
 
 // At the same time: your tasks, then your habits and household items, then other people's.

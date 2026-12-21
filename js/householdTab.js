@@ -13,6 +13,7 @@ import { makeSwipeable } from './rowSwipe.js';
 import { attachMenu, showMenu } from './itemMenu.js';
 import { thankMenuItem } from './thanks.js';
 import { todayKey, nowMin, timeToMin, fmtTime } from './dates.js';
+import { lapsed, carryDay } from './logic.js';
 import { editEntry, turnText, leadPic } from './views/familyRows.js';
 import { whenTag, weekMeta } from './views/widgets.js';
 import { openFamilyDetails, openWatchKindsSheet } from './familyDetails.js';
@@ -22,10 +23,10 @@ export { openWatchKindsSheet };
 
 // ---------- rows ----------
 const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target) || null;
-/** done / pending / pastdue (time passed today) / notdone (an earlier day) */
-function statusOf(done, time, k) {
+/** done / pending / pastdue (time passed today) / notdone (an earlier day, still open) / missed (its next one is due) */
+function statusOf(done, time, k, e = null) {
   if (done) return 'done';
-  if (k < todayKey()) return 'notdone';
+  if (k < todayKey()) return e?.kind === 'task' && lapsed(e.item, k) ? 'missed' : 'notdone';
   if (k === todayKey() && time && timeToMin(time) < nowMin()) return 'pastdue';
   return 'pending';
 }
@@ -37,6 +38,20 @@ export function dayRows(k) {
   const fam = F.dayEntries(k);
   return { rows: [...fam.mine, ...fam.group].map((e) => rowOf(e, k)), missed: [] };
 }
+/** Repeating tasks carried to today (docs/logic-rules.md): each open entry of its own day, ticked for that day. */
+export function carriedEntries(as = null, today = todayKey()) {
+  const out = { mine: [], group: [] };
+  const byDay = new Map();
+  for (const it of F.model()?.items.values() || []) {
+    const d = it.kind === 'task' ? carryDay(it.fields, today) : null;
+    if (d) byDay.set(d, [...(byDay.get(d) || []), it.id]);
+  }
+  for (const [d, ids] of byDay) {
+    const day = F.dayEntries(d, as);
+    for (const side of ['mine', 'group']) for (const e of day[side]) if (ids.includes(e.id) && !e.done) out[side].push(e);
+  }
+  return out;
+}
 /** One Today entry (F.dayEntries) as a household row. */
 export function rowOf(e, k) {
   const m = F.model();
@@ -44,7 +59,7 @@ export function rowOf(e, k) {
   const people0 = (e.mode === 'rotate' ? [e.turn] : e.who).map((a) => F.personOf(a)).filter(Boolean); // Take turns: the person whose turn it is that day
   const names = e.mode === 'rotate' ? people0 : sortPeople(people0); // else this person's own order (#171.3)
   const all = names.length >= m.people.size;
-  const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: e.week ? (e.done ? 'done' : 'pending') : statusOf(e.done, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
+  const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: e.week ? (e.done ? 'done' : 'pending') : statusOf(e.done, time, k, e), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
   r.ref = refOf(r);
   return r;
 }
@@ -174,7 +189,7 @@ function rowActions(r, side) {
 
 // ---------- view ----------
 // A row looks and feels like a Mine row (js/rowSwipe.js makeSwipeable); the swipe actions stay Household's.
-const STATUS_CHIP = { pastdue: 'Past due', notdone: 'Not done' };
+const STATUS_CHIP = { pastdue: 'Past due', notdone: 'Not done', missed: 'Missed' };
 function whoStack(people, size = 24) {
   return h('span.hh-who', { 'aria-hidden': 'true' }, people.slice(0, 3).map((p) => personAvatar(p, size)));
 }
