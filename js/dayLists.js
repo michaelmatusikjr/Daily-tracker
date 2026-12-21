@@ -1,4 +1,4 @@
-// Anytime-task lists (docs/sync/day-notices.md): the server sends them; we send it the times.
+// Daily task lists (docs/sync/day-notices.md): the server sends them; we send it the times.
 import { h } from './ui.js';
 import { getState, update } from './store.js';
 import { hasAccount, isSignedIn, onSyncCycle } from './sync.js';
@@ -46,7 +46,7 @@ export function dayListsGroup({ row, toggle, notifOn = true }) {
   ];
   const off = !notifOn && (t.am || t.pm) ? h('div.reminder-banner.warn', { role: 'status', id: 'day-lists-off' },
     h('span', h('b', 'Notices are off on this phone. '), 'These lists won’t arrive here until reminders are turned on at the top of this page.')) : null;
-  return h('section.set-group', { id: 'set-day-lists' }, h('h2.set-title', 'Anytime task lists'), off, h('div.card.set-card',
-    ...one('am', 'Morning list', 'Your anytime tasks for the day, including household tasks that are yours that day.', '06:00'),
-    ...one('pm', 'Afternoon list', 'The anytime tasks you still have left. Nothing is sent when everything is done.', '16:00')));
+  return h('section.set-group', { id: 'set-day-lists' }, h('h2.set-title', 'Daily task lists'), off, h('div.card.set-card',
+    ...one('am', 'Morning list', 'All your tasks for the day, timed and anytime, including household tasks that are yours that day.', '06:00'),
+    ...one('pm', 'Afternoon list', 'The tasks you still have left today. Nothing is sent when everything is done.', '16:00')));
 }

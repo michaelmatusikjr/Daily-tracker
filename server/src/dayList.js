@@ -1,6 +1,6 @@
-// A person's open anytime tasks on a day: mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
+// A person's open tasks on a day, timed and anytime: mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
 import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek } from '../../js/logic.js';
-import { addDays, startOfWeek } from '../../js/dates.js';
+import { addDays, startOfWeek, fmtTime } from '../../js/dates.js';
 import { turnOf } from '../../js/turns.js';
 
 const TASK_RE = /^[A-Za-z0-9_-]{1,40}\/task\/[^/]{1,100}$/;
@@ -24,7 +24,7 @@ function rotOf(r, fields) {
 }
 
 // Writer rules as on the phones (js/household/family.js rebuildFam): a row from anyone else counts for nothing.
-export function openAnytime({ me, day, own = [], items = [], done = [], hh = null }) {
+export function openTasks({ me, day, own = [], items = [], done = [], hh = null }) {
   const tasks = [], fam = new Map(), weekDone = new Map();
   // The whole week's check-offs: a times-a-week task leaves the list once its count is met.
   const wsDay = weekStartOf(items, hh), ws = startOfWeek(day, wsDay), we = addDays(ws, 6);
@@ -63,8 +63,10 @@ export function openAnytime({ me, day, own = [], items = [], done = [], hh = nul
       else if (hh.members.has(author)) doneOf(id, d).any = v;
     }
   }
-  const mine = tasksOn({ tasks }, day, wsDay).filter((t) => !timed(t) && !isTaskDone(t, day) && !isTaskMissed(t, day));
-  const out = sortAnytime(mine.map((t) => ({ kind: 'task', item: t }))).map((x) => x.item.title.trim());
+  const mine = tasksOn({ tasks }, day, wsDay).filter((t) => !isTaskDone(t, day) && !isTaskMissed(t, day));
+  const row = (t) => ({ title: t.title.trim(), ...(timed(t) ? { time: t.time } : {}) });
+  const ownTimed = mine.filter(timed).map(row);
+  const ownAny = sortAnytime(mine.filter((t) => !timed(t)).map((t) => ({ kind: 'task', item: t }))).map((x) => row(x.item));
   const model = { done: new Map([...weekDone].map(([id, w]) => [id, new Map(w.has(day) ? [[day, w.get(day)]] : [])])) };
   // js/family.js anyRec: a tick made in one person's account still counts.
   const isDone = (it, e) => {
@@ -74,21 +76,23 @@ export function openAnytime({ me, day, own = [], items = [], done = [], hh = nul
   };
   const famOpen = [];
   for (const it of fam.values()) {
-    if (timed(it.fields) || !occursOn(it.fields, day)) continue;
+    if (!occursOn(it.fields, day)) continue;
     if (it.mode === 'rotate' ? turnOf(model, it, day) !== me : !it.who.includes(me)) continue;
     const w = weekDone.get(it.id);
     if (isDone(it, w?.get(day)) || taskWeek(it.fields, day, (d) => isDone(it, w?.get(d)), wsDay)?.hidden) continue;
     famOpen.push(it.fields);
   }
   famOpen.sort((a, b) => (a.order || 0) - (b.order || 0) || a.title.localeCompare(b.title));
-  return [...out, ...famOpen.map((f) => f.title.trim())];
+  // The Schedule (by time) first, then the Anytime list, as on Today.
+  const allTimed = [...ownTimed, ...famOpen.filter(timed).map(row)].sort((a, b) => a.time.localeCompare(b.time));
+  return [...allTimed, ...ownAny, ...famOpen.filter((f) => !timed(f)).map(row)];
 }
 
 const MAX_BODY = 240, MAX_LINE = 60;
 // The service worker shows at most 240 characters of body.
-export function listText(kind, titles) {
-  const title = kind === 'am' ? `Today’s anytime tasks: ${titles.length}` : `Still to do today: ${titles.length}`;
-  const lines = titles.map((t) => `• ${t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t}`);
+export function listText(kind, rows) {
+  const title = kind === 'am' ? `Today’s tasks: ${rows.length}` : `Still to do today: ${rows.length}`;
+  const lines = rows.map(({ title: t, time }) => `• ${time ? fmtTime(time) + ' ' : ''}${t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t}`);
   let shown = lines.length;
   const text = (n) => [...lines.slice(0, n), ...(n < lines.length ? [`+ ${lines.length - n} more`] : [])].join('\n');
   while (shown > 1 && text(shown).length > MAX_BODY) shown--;

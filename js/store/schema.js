@@ -86,7 +86,7 @@ export function defaultSettings() {
     habitWarnDefault: 30,
     // New tasks only.
     taskDefaults: { on: true, anytimeReminderTime: '06:00' },
-    // The anytime-task lists the server sends (js/dayLists.js); null turns one off.
+    // The daily task lists the server sends (js/dayLists.js); null turns one off.
     dayLists: { am: '06:00', pm: '16:00' },
     swipe: defaultSwipe(),
   };

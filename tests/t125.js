@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
-// Item 8 (user, 2026-12-14): the morning and afternoon anytime-task lists. The app sends its two times and time zone
-// (Settings › Reminders › Anytime task lists, 6 AM and 4 PM by default); the server builds the list from the synced
+// Item 8 (user, 2026-12-14; all of the day's tasks since 2026-12-21): the morning and afternoon task lists. The app sends its two times and time zone
+// (Settings › Reminders › Daily task lists, 6 AM and 4 PM by default); the server builds the list from the synced
 // records and the real sw.js shows it. Real Worker in Miniflare (port 8871).
 const { chromium } = require('playwright');
 const crypto = require('crypto');
@@ -73,7 +73,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
 
   // ---- not signed in: no lists (the server sends them) ----
   await go('#settings/reminders');
-  assert(!(await p.locator('#set-day-lists').count()), 'D1 not signed in: no Anytime task lists group');
+  assert(!(await p.locator('#set-day-lists').count()), 'D1 not signed in: no Daily task lists group');
 
   // ---- signed in: the defaults reach the server on the next sync ----
   await p.evaluate(async ([pw, rkey]) => { const S = await import('./js/sync.js'); await S.createAccount({ username: 'daylists', password: pw, registerKey: rkey }); await S.syncProfiles(['p']); await S.syncNow(); await S.syncNow(); }, [PW, RKEY]);
@@ -85,7 +85,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   // ---- Settings › Reminders: turn the morning list off, move the afternoon one ----
   await go('#settings/all'); await go('#settings/reminders');
   const grp = p.locator('#set-day-lists');
-  assert(await grp.count() && /Anytime task lists/.test(await grp.textContent()) && /Morning list/.test(await grp.textContent()) && /Afternoon list/.test(await grp.textContent()), 'D3 the group shows both lists');
+  assert(await grp.count() && /Daily task lists/.test(await grp.textContent()) && /Morning list/.test(await grp.textContent()) && /Afternoon list/.test(await grp.textContent()), 'D3 the group shows both lists');
   assert(/Notices are off on this phone/.test(await p.textContent('#day-lists-off').catch(() => '')), 'D3b notices are off on this phone: a warning above the lists (review 16)');
   assert(await p.inputValue('#set-day-am') === '06:00' && await p.inputValue('#set-day-pm') === '16:00', 'D4 the times show');
   await grp.locator('button.switch[aria-label="Morning list"]').click();
@@ -108,8 +108,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const got = pushed.filter((x) => x.who === aid);
   assert(got.length === 1, 'L1 one push at the afternoon time');
   const shown = got.length ? await swPush(p, got[0].payload) : [];
-  assert(shown.length === 1 && shown[0].title === 'Still to do today: 1' && shown[0].body === '• Water plants' && /#today$/.test(shown[0].url) && shown[0].tag === `day:${TODAY}`,
-    'L2 the phone shows "Still to do today: 1" with the anytime task left (not the timed or done one), tap opens Today: ' + JSON.stringify(shown));
+  assert(shown.length === 1 && shown[0].title === 'Still to do today: 2' && shown[0].body === '• 9 AM Dentist\n• Water plants' && /#today$/.test(shown[0].url) && shown[0].tag === `day:${TODAY}`,
+    'L2 the phone shows "Still to do today: 2": the timed task, then the anytime one (not the done one); tap opens Today: ' + JSON.stringify(shown));
 
   const bad = errs.filter((e) => !/401|403|404|Failed to fetch|Load failed|net::|favicon/.test(e));
   assert(bad.length === 0, 'Z no page errors: ' + bad.slice(0, 3).join(' | '));

@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 255. Daily task lists show every task – Done 3.39.0 / server 3.8.0 (2026-12-21; tests server day-notices, t125 L2) (user, 2026-12-21)
+- Mick: "it should include all tasks for that day whether they are anytime tasks or not." Habits still left out. Tapping the notice to open a one-card list of the day: mockups first.
+
 ### 254. Pitched in: task pictures, times grouped by person – Done 3.38.0 (2026-12-21; tests t118 J4e/J4f/J7d) (user, 2026-12-21)
 - Mick picked mockup C of three. Each task row in Pitched in leads with the task's own picture (`taskBubble` of the household item or own task, else from its title), not a member's. Opening a task groups its times under each person it was done for (or who did it, on Others did theirs) with picture, name and count; a check-off shared by several people shows under each.
 ### 253. Workout details timeline – Done 3.37.0 (2026-12-21; tests unit detailSteps, t84 B16/C5, t81 C2, t108 E7) (user, 2026-12-21)

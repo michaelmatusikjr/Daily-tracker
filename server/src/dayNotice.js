@@ -4,7 +4,7 @@ import { HttpError, json, readObject, rateLimit } from './util.js';
 import { authSession } from './account.js';
 import { addDays, isValidTimeZone, localToUTC, wallTime } from './recur.js';
 import { devicesOf, goneDelete, sendAll } from './pushOut.js';
-import { listText, openAnytime } from './dayList.js';
+import { listText, openTasks } from './dayList.js';
 
 export const DAY_LIMITS = { batch: 50, late: 15 * 60000, maxRecords: 20000 };
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -72,7 +72,7 @@ const OWN = [/^[A-Za-z0-9_-]{1,40}\/task\//, /^fam\//];
 export async function listFor(env, aid, day) {
   const own = (await rowsOf(env, aid, aid, OWN)).filter((r) => r.k.startsWith('fam/') || r.author === aid);
   const mem = await env.DB.prepare('SELECT household_id FROM household_members WHERE account_id = ?1').bind(aid).first();
-  if (!mem) return openAnytime({ me: aid, day, own });
+  if (!mem) return openTasks({ me: aid, day, own });
   const people = (await env.DB.prepare('SELECT account_id, role FROM household_members WHERE household_id = ?1').bind(mem.household_id).all()).results;
   const hh = { id: mem.household_id, members: new Set(people.map((p) => p.account_id)), owners: new Set(people.filter((p) => p.role === 'owner').map((p) => p.account_id)) };
   const spaces = (await env.DB.prepare("SELECT id, kind FROM hh_spaces WHERE household_id = ?1 AND kind IN ('items', 'done')").bind(mem.household_id).all()).results;
@@ -82,7 +82,7 @@ export async function listFor(env, aid, day) {
     const rows = await rowsOf(env, s.id, null, s.kind === 'items' ? [/^item\//, /^meta$/] : [/^done\//]);
     if (s.kind === 'items') items = items.concat(rows); else done = done.concat(rows);
   }
-  return openAnytime({ me: aid, day, own, items, done, hh });
+  return openTasks({ me: aid, day, own, items, done, hh });
 }
 
 // ---------- cron ----------
@@ -107,10 +107,10 @@ export async function dayCron(env, now = Date.now(), { fetchImpl } = {}) {
   for (const r of send) {
     const mine = devs.get(r.account_id) || [];
     if (!mine.length) continue;
-    let titles;
-    try { titles = await listFor(env, r.account_id, r.next_date); } catch (e) { console.error('day list failed', e?.message); continue; }
-    if (!titles.length) continue;
-    const enc = b64urlEncode(utf8(JSON.stringify(listText(r.next_kind, titles))));
+    let rows;
+    try { rows = await listFor(env, r.account_id, r.next_date); } catch (e) { console.error('day list failed', e?.message); continue; }
+    if (!rows.length) continue;
+    const enc = b64urlEncode(utf8(JSON.stringify(listText(r.next_kind, rows))));
     // One tag per day: the afternoon list replaces the morning one.
     const payload = { hh: { kr: '', e: 0, id: `day:${r.next_kind}:${r.next_date}`, enc, kind: 'day' }, url: './#today', tag: `day:${r.next_date}` };
     for (const d of mine) jobs.push({ dev: d, payload });

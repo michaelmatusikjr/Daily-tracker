@@ -6,7 +6,8 @@ import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { Miniflare } from 'miniflare';
-import { listText, openAnytime } from '../src/dayList.js';
+import { listText, openTasks } from '../src/dayList.js';
+const titles = (rows) => rows.map((r) => (r.time ? `${r.time} ${r.title}` : r.title));
 import { nextNotice } from '../src/dayNotice.js';
 
 const require = createRequire(import.meta.url);
@@ -103,7 +104,7 @@ test('next time: the earlier of the two, strictly later, in the person\'s zone; 
   assert.equal(nextNotice(null, null, 'UTC', at), null);
 });
 
-test('the list: open anytime tasks only; household tasks only when they are the person\'s that day; writer rules', () => {
+test('the list: open tasks, timed first by time; household tasks only when they are the person\'s that day; writer rules', () => {
   const me = 'A'.repeat(22), o = 'O'.repeat(22), x = 'X'.repeat(22), day = '2031-03-03';
   const hh = { id: 'h1', members: new Set([me, o, x]), owners: new Set([o]) };
   const own = [
@@ -126,10 +127,10 @@ test('the list: open anytime tasks only; household tasks only when they are the 
   ];
   const done = [{ k: `done/n2/${day}`, v: { n: 1, at: 1, by: x }, author: x }, { k: `done/e1/${day}/${x}`, v: { n: 1, at: 1, by: x }, author: x }];
   // Day 3 of the rotation from Mar 1: index 2 → who[0] (me) for r1, x for r2.
-  assert.deepEqual(openAnytime({ me, day, own, items, done, hh }), ['Dishes', 'Everyone', 'Only mine', 'Turns']);
-  assert.deepEqual(openAnytime({ me, day, own: own.slice(0, 5) }), ['Dishes']);
+  assert.deepEqual(titles(openTasks({ me, day, own, items, done, hh })), ['09:00 Timed', 'Dishes', 'Everyone', 'Only mine', 'Turns']);
+  assert.deepEqual(titles(openTasks({ me, day, own: own.slice(0, 5) })), ['09:00 Timed', 'Dishes']);
   // Done for me (Everyone counts per person).
-  assert.deepEqual(openAnytime({ me, day, own, items, done: [...done, { k: `done/e1/${day}/${me}`, v: { n: 1, at: 1, by: me }, author: me }], hh }), ['Dishes', 'Only mine', 'Turns']);
+  assert.deepEqual(titles(openTasks({ me, day, own, items, done: [...done, { k: `done/e1/${day}/${me}`, v: { n: 1, at: 1, by: me }, author: me }], hh })), ['09:00 Timed', 'Dishes', 'Only mine', 'Turns']);
 });
 
 test('the list: a times-a-week task leaves once its week (Sunday to Saturday) has the count', () => {
@@ -145,17 +146,17 @@ test('the list: a times-a-week task leaves once its week (Sunday to Saturday) ha
   ];
   const items = [{ k: 'item/e1', v: { kind: 'task', mode: 'everyone', who: 'all', ...task('e1', 'Everyone twice', '2031-03-01', pw) }, author: o }];
   const done = [{ k: `done/e1/2031-03-03/${o}`, v: { n: 1, at: 1 }, author: o }, { k: `done/e1/2031-03-04/${o}`, v: { n: 1, at: 1 }, author: o }, { k: `done/e1/2031-03-03/${me}`, v: { n: 1, at: 1 }, author: me }];
-  assert.deepEqual(openAnytime({ me, day, own, items, done, hh }), ['Mine once so far', 'Everyone twice']);
+  assert.deepEqual(titles(openTasks({ me, day, own, items, done, hh })), ['Mine once so far', 'Everyone twice']);
   // An owner set Monday weeks (Mar 3 to 9): Sunday's check-offs belong to the week before, for every task.
   const monday = [...items, { k: 'meta', v: { name: 'Home', weekStart: 1 }, author: o }];
-  assert.deepEqual(openAnytime({ me, day, own, items: monday, done, hh }), ['Mine twice', 'Mine once so far', 'Everyone twice', 'Walk the dog']);
+  assert.deepEqual(titles(openTasks({ me, day, own, items: monday, done, hh })), ['Mine twice', 'Mine once so far', 'Everyone twice', 'Walk the dog']);
   // Only an owner's meta counts.
-  assert.deepEqual(openAnytime({ me, day, own, items: [...items, { k: 'meta', v: { name: 'Home', weekStart: 1 }, author: me }], done, hh }), ['Mine once so far', 'Everyone twice']);
+  assert.deepEqual(titles(openTasks({ me, day, own, items: [...items, { k: 'meta', v: { name: 'Home', weekStart: 1 }, author: me }], done, hh })), ['Mine once so far', 'Everyone twice']);
 });
 
 test('the text: counts, a line per task, "+ N more" within 240 characters', () => {
-  assert.deepEqual(listText('am', ['A', 'B']), { title: 'Today’s anytime tasks: 2', body: '• A\n• B' });
-  const t = listText('pm', Array.from({ length: 40 }, (_, i) => `Task number ${i}`));
+  assert.deepEqual(listText('am', [{ title: 'A', time: '09:30' }, { title: 'B', time: '14:00' }, { title: 'C' }]), { title: 'Today’s tasks: 3', body: '• 9:30 AM A\n• 2 PM B\n• C' });
+  const t = listText('pm', Array.from({ length: 40 }, (_, i) => ({ title: `Task number ${i}` })));
   assert.equal(t.title, 'Still to do today: 40');
   assert.ok(t.body.length <= 240 && /\+ \d+ more$/.test(t.body));
 });
@@ -184,6 +185,7 @@ test('cron: sends each list once at its time, the 4 PM one replaces the morning 
   const day = '2031-03-03';
   await put(M.id, 'p1/task/t1', task('t1', 'Water plants', '2031-03-01'));
   await put(items, 'item/e1', { kind: 'task', mode: 'everyone', who: 'all', ...task('e1', 'Take out trash', '2031-03-01') }, O.id);
+  await put(items, 'item/e2', { kind: 'task', mode: 'everyone', who: 'all', ...task('e2', 'Dentist', day, { time: '08:30', recur: { type: 'none' } }) }, O.id);
   // Set the times while it's Mar 2 evening in Chicago.
   await db.prepare("INSERT INTO day_notices (account_id, am, pm, tz, next_at, next_kind, next_date, updated_at) VALUES (?1, '06:00', '16:00', 'America/Chicago', ?2, 'am', ?3, 0)")
     .bind(M.id, Date.UTC(2031, 2, 3, 12, 0), day).run();
@@ -197,7 +199,7 @@ test('cron: sends each list once at its time, the 4 PM one replaces the morning 
   assert.equal(got.length, 1, 'once');
   assert.equal(got[0].tag, `day:${day}`);
   assert.equal(got[0].hh.kind, 'day');
-  assert.deepEqual(textOf(got[0]), { title: 'Today’s anytime tasks: 2', body: '• Water plants\n• Take out trash' });
+  assert.deepEqual(textOf(got[0]), { title: 'Today’s tasks: 3', body: '• 8:30 AM Dentist\n• Water plants\n• Take out trash' });
   // By 4 PM the trash is out.
   await put(doneSp, `done/e1/${day}/${M.id}`, { n: 1, at: 1, by: M.id }, M.id);
   from = pushed.length;
@@ -205,7 +207,7 @@ test('cron: sends each list once at its time, the 4 PM one replaces the morning 
   got = mine(M, from);
   assert.equal(got.length, 1);
   assert.equal(got[0].tag, `day:${day}`, 'same tag: replaces the morning list');
-  assert.deepEqual(textOf(got[0]), { title: 'Still to do today: 1', body: '• Water plants' });
+  assert.deepEqual(textOf(got[0]), { title: 'Still to do today: 2', body: '• 8:30 AM Dentist\n• Water plants' });
   // Next morning everything is done (Water plants ticked for Mar 4 too): no notice.
   await put(M.id, 'p1/task/t1', task('t1', 'Water plants', '2031-03-01', { doneDates: { '2031-03-04': true } }));
   await put(doneSp, `done/e1/2031-03-04/${M.id}`, { n: 1, at: 1, by: M.id }, M.id);
