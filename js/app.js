@@ -4,7 +4,7 @@ import { load, subscribe, getState, getLoadFailure, resolveLoadFailure, onSaveEr
 import { ctx } from './ctx.js';
 import { h, closeAllSheets, isSheetOpen, confirmDialog, toast, choose } from './ui.js';
 import { takeover } from './takeover.js';
-import { icon } from './icons.js';
+import { icon, appMark } from './icons.js';
 import { applyTheme } from './theme.js';
 import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
 import { renderToday, resetCalendar } from './views/today.js';
@@ -74,7 +74,7 @@ function parseRoute() {
 
 function buildNav() {
   nav.replaceChildren(
-    h('div.nav-brand', h('span.brand-mark', { 'aria-hidden': 'true' }, icon('check', { size: 16 })), h('span', 'Daily Tracker')),
+    h('div.nav-brand', h('span.brand-mark', { 'aria-hidden': 'true' }, appMark()), h('span', 'Daily Tracker')),
     ...TABS.map((t) => h(`a.nav-item${t.desktopOnly ? '.desktop-only' : ''}`, {
       href: '#' + t.id, dataset: { tab: t.id },
       onclick: t.id === 'today' ? () => { ctx.ui.date = todayKey(); if (parseRoute().name === 'today') render(); } : null,
@@ -261,7 +261,7 @@ function render() {
       a.setAttribute('aria-current', 'page');
     } else a.removeAttribute('aria-current');
   });
-  document.title = `${TITLES[name]} · Daily Tracker`;
+  document.title = `${TITLES[name]} · Daily Tracker ${APP_VERSION_STR}`;
   fab.hidden = name === 'settings' || name === 'stats';
   if (name !== 'today') { ctx.ui.calOpen = false; resetCalendar(); }
   fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : 'Add');

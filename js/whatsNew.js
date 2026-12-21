@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.45.0', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'App icon and version on desktop', text: 'On a computer, the sidebar shows the Daily Tracker app icon in your accent color, and the window’s title bar shows the app version after the page name.' }],
+    fixes: [] },
   { version: '3.44.1', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Swipe the PR card away', text: 'The personal record card after a workout can be swiped away in any direction, and nothing behind it scrolls while it is showing.' }],
@@ -40,10 +44,6 @@ export const RELEASES = [
   { version: '3.37.2', date: '2026-12-21',
     items: [],
     fixes: ['Time boxes in Settings, like the morning and afternoon list times, are wider so AM and PM aren’t cut off.'] },
-  { version: '3.37.1', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Rest time counts 5 seconds a rep', text: 'A set’s rest is now its time minus 5 seconds a rep (it was 10), for warm-ups and work sets.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

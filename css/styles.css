@@ -216,9 +216,10 @@ p { margin: 0; }
   .main { padding-top: calc(var(--safe-t) + 40px); padding-bottom: 120px; }
   .fab { bottom: 32px; right: 32px; width: 64px; height: 64px; }
 }
+/* Matches icons/icon.svg: the light accent shade in both themes, so the white mark always reads. */
 .brand-mark {
-  width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center;
-  background: var(--accent); color: var(--on-accent);
+  width: 28px; height: 28px; border-radius: 6.5px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-l) 82%, #fff), color-mix(in srgb, var(--accent-l) 78%, #000));
 }
 
 /* ---------- Page head ---------- */

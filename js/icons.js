@@ -81,3 +81,10 @@ export function icon(name, { size = 20, cls = '' } = {}) {
   }
   return cache.get(key).cloneNode(true);
 }
+
+/** The Home Screen icon's ring and check, drawn white; .brand-mark paints the accent tile behind it. */
+export function appMark() {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = '<svg width="28" height="28" viewBox="0 0 512 512" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="256" cy="256" r="148" stroke-opacity=".28"/><circle cx="256" cy="256" r="148" stroke-dasharray="700 930" transform="rotate(-90 256 256)"/><path d="M188 262l46 46 92-104" stroke-width="40" stroke-linejoin="round"/></svg>';
+  return tpl.content.firstElementChild;
+}
