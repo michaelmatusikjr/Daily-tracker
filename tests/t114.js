@@ -8,6 +8,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // (two devices of one account: held ticks / forms after a stale resume, offline and failed sync, the form's field diff). J: #172 item 18,
 // notifications name the item and the person, and a tap opens the item; an unreadable one still names the person.
 const { chromium } = require('playwright');
+const { setWho, setSwitch } = require('./assignPick.js');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
 const APP = 'http://localhost:8080/';
@@ -33,7 +34,6 @@ async function openApp(browser, { profiles = null } = {}) {
       for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
     }
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:assignMore', '1'); // review 17: the full Assign to controls open
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
   }, [profiles, API, RKEY]);
   const p = await ctx.newPage();
@@ -136,10 +136,9 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await sel(O.p, 'input[placeholder^="What do you need"]').fill('Water the plants');
-  assert(await sel(O.p, '.assign-mode').isHidden() && /Just you/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A1 just me: no Who completes it, "Just you" hint');
+  assert(await sel(O.p, '.assign-field > .assign-list').isHidden() && /Just you/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A1 just me: no Who completes it, "Just you" hint');
   assert(await sel(O.p, '#assign-help').isVisible() && (await sel(O.p, '#assign-help').getAttribute('aria-checked')) === 'false', 'A2 "Household task" is offered (off) for one person');
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
+  await setWho(O.p, [mid], oid);
   assert(/Only .+? \(and the owners\) will see it/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A3 one other person: the Only hint');
   await sel(O.p, '#assign-help').click();
   assert(/Everyone in the household can see it/.test(await text(O.p, '.sheet-root.open .assign-field')) && await O.p.locator('#assign-help-all').count() === 0, 'A4 switching it on: the hint says everyone sees it; no "Everyone else" box');
@@ -156,17 +155,16 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await sel(O.p, 'input[placeholder^="What do you need"]').fill('Feed the dogs');
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
-  const segs = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-mode button')].map((b) => b.textContent + ':' + b.getAttribute('aria-checked')));
-  assert(JSON.stringify(segs) === JSON.stringify(['Everyone separately:true', 'Anyone can complete:false']), 'A8 2+ people: Everyone separately | Anyone can complete (default Everyone separately): ' + JSON.stringify(segs));
-  assert(await sel(O.p, '.assign-help').isHidden(), 'A9 no Household switch for Everyone separately');
-  await sel(O.p, '.assign-mode button:has-text("Anyone can complete")').click();
-  assert(await sel(O.p, '.assign-help').isVisible() && await sel(O.p, '.assign-turns').isHidden(), 'A10 Anyone can complete: helpers offered; no Take turns for a one-off task');
+  await setWho(O.p, [mid, pid_], oid);
+  const sws = () => O.p.evaluate(() => ['assign-each', 'assign-turns'].map((id) => { const b = document.getElementById(id); return b && `${b.getAttribute('aria-checked')}${b.disabled ? '-off' : ''}`; }));
+  assert(JSON.stringify(await sws()) === '["false","false-off"]' && /^Any one of .+ can check it off\./.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A8 2+ people: both switches off by default, so any one of them can check it off: ' + JSON.stringify(await sws()));
+  await sel(O.p, '#assign-each').click();
+  assert(await sel(O.p, '.assign-help').isHidden() && /each get their own task/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A9 Everyone gets their own: no Household switch');
+  await sel(O.p, '#assign-each').click();
+  assert(await sel(O.p, '.assign-help').isVisible() && await sel(O.p, '#assign-turns').isDisabled(), 'A10 both off: helpers offered; Take turns unavailable for a one-off task');
   await sel(O.p, 'select:has(option[value="daily"])').selectOption('daily');
   await O.p.waitForTimeout(150);
-  assert(await sel(O.p, '#assign-turns').isVisible(), 'A11 a repeating task offers Take turns under Anyone can complete');
+  assert(await sel(O.p, '#assign-turns').isEnabled(), 'A11 a repeating task offers Take turns');
   await sel(O.p, '#assign-turns').click();
   const order0 = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-order-card')].map((c) => c.dataset.aid));
   const nums = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-order-n')].map((c) => c.textContent));
@@ -184,40 +182,37 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert(dItem && dItem.mode === 'rotate' && JSON.stringify(dItem.who) === JSON.stringify(order1) && !dItem.also, 'A15 saved as Take turns in the chosen order: ' + JSON.stringify(dItem));
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openHabitForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
-  await sel(O.p, '.assign-mode button:has-text("Anyone can complete")').click();
-  assert(await sel(O.p, '.assign-turns').isHidden(), 'A16 habits have no Take turns');
+  await setWho(O.p, [oid, mid], oid);
+  assert(await sel(O.p, '#assign-turns').count() === 0 && await sel(O.p, '#assign-each').isEnabled(), 'A16 habits have no Take turns');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
-  // ===== P. Review 17: presets, More options, the summary line =====
-  await O.p.evaluate(() => localStorage.removeItem('dailyTracker:assignMore'));
+  // ===== P. Just me / Someone else, the switches, the summary line =====
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-presets');
   const presets = () => O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-presets .chip')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
   const summ = () => text(O.p, '.sheet-root.open .assign-summary');
   const checkedRows = () => O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row[aria-checked="true"]')].map((r) => r.dataset.aid));
-  assert(JSON.stringify(await presets()) === '["Just me*","Someone else","Everyone separately"]', 'P1 a one-off task: three presets, Just me picked: ' + JSON.stringify(await presets()));
-  assert(await sel(O.p, '.assign-field > .assign-list').isHidden() && await sel(O.p, '.assign-more').isHidden() && (await sel(O.p, '.assign-more-btn').textContent()) === 'More options', 'P2 the people and the detailed controls wait under More options');
+  assert(JSON.stringify(await presets()) === '["Just me*","Someone else"]', 'P1 two choices, Just me picked: ' + JSON.stringify(await presets()));
+  assert(await sel(O.p, '.assign-field > .assign-list').isHidden() && await sel(O.p, '.assign-switches').isHidden() && await O.p.locator('.sheet-root.open .assign-more-btn').count() === 0, 'P2 the people list and switches wait for Someone else');
   assert(/^Just you/.test(await summ()), 'P3 the summary line: ' + await summ());
   await sel(O.p, '.assign-presets .chip:has-text("Someone else")').click();
-  const vis = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((r) => !r.hidden).map((r) => r.dataset.aid));
-  assert(vis.length === 3 && !vis.includes(oid), 'P4 Someone else lists only the other people: ' + JSON.stringify(vis));
+  const vis = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((r) => !r.hidden && r.offsetParent).map((r) => r.dataset.aid));
+  assert(vis.length === 4 && (await checkedRows()).length === 0, 'P4 Someone else lists everyone, nobody ticked: ' + JSON.stringify(vis));
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
-  assert(JSON.stringify(await checkedRows()) === JSON.stringify([pid_]), 'P5 tapping a person picks just that person');
+  assert(JSON.stringify(await checkedRows()) === JSON.stringify([pid_]), 'P5 tapping a person ticks them');
   assert(/^Only .+ \(and the owners\) will see it\. .+ gets the reminder\.$/.test(await summ()), 'P6 the summary names who sees it and gets the reminder: ' + await summ());
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   await sel(O.p, 'select:has(option[value="daily"])').selectOption('daily');
   await O.p.waitForTimeout(150);
-  assert(JSON.stringify(await presets()) === '["Just me","Someone else*","Take turns","Everyone separately"]', 'P7 a repeating task adds Take turns: ' + JSON.stringify(await presets()));
-  await sel(O.p, '.assign-presets .chip:has-text("Take turns")').click();
-  assert(await sel(O.p, '.assign-order-card').count() === 4 && /take turns, starting with/.test(await summ()), 'P8 Take turns: everyone in a turn order, and the summary says who starts: ' + await summ());
-  await sel(O.p, '.assign-presets .chip:has-text("Everyone separately")').click();
-  assert((await checkedRows()).length === 4 && /each get their own copy to check off\.$/.test(await summ()) && await sel(O.p, '.assign-order-card').count() === 0, 'P9 Everyone separately: ' + await summ());
-  await sel(O.p, '.assign-more-btn').click();
-  assert(await sel(O.p, '.assign-mode').isVisible() && (await sel(O.p, '.assign-more-btn').textContent()) === 'Fewer options' && await O.p.evaluate(() => localStorage.getItem('dailyTracker:assignMore')) === '1', 'P10 More options shows the detailed controls and stays open on this device');
-  await sel(O.p, '.assign-mode button:has-text("Anyone can complete")').click();
-  assert(!(await presets()).some((x) => x.endsWith('*')) && await sel(O.p, '.assign-more-btn').isHidden() && /^Any one of .+ can check it off\./.test(await summ()), 'P11 a setup that matches no preset keeps the options open: ' + await summ());
+  assert(/^Any one of .+ can check it off\./.test(await summ()), 'P7 more than one person: any one of them by default: ' + await summ());
+  await sel(O.p, '#assign-turns').click();
+  assert(await sel(O.p, '.assign-order-card').count() === 2 && /take turns, starting with/.test(await summ()), 'P8 Take turns: a turn order, and the summary says who starts: ' + await summ());
+  await sel(O.p, '#assign-each').click();
+  assert((await sel(O.p, '#assign-turns').getAttribute('aria-checked')) === 'false' && /each get their own task to check off\./.test(await summ()) && await sel(O.p, '.assign-order-card').count() === 0, 'P9 Everyone gets their own turns Take turns off: ' + await summ());
+  assert(!/null/.test(await text(O.p, '.sheet-root.open .assign-field')), 'P10 no stray "null" text');
   await sel(O.p, '.assign-presets .chip:has-text("Just me")').click();
-  assert(JSON.stringify(await checkedRows()) === JSON.stringify([oid]) && /^Just you/.test(await summ()), 'P12 back to Just me');
+  assert(JSON.stringify(await checkedRows()) === JSON.stringify([oid]) && /^Just you/.test(await summ()) && await sel(O.p, '.assign-field > .assign-list').isHidden(), 'P11 back to Just me');
+  assert(!/null/.test(await text(O.p, '.sheet-root.open .assign-field')), 'P12 no "null" under Household task while it is off');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
   // ===== B. The `also` field: validation, conversion of `open`, re-save =====
@@ -336,7 +331,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.waitForSelector('.sheet-root.open .pic-field');
   assert(await O.p.locator('.sheet-root.open .pic-field').isVisible() && /household picture/.test(await O.p.locator('.sheet-root.open .pic-status').innerText()), 'E16 editing a household task shows its Picture field');
   await O.p.click('.sheet-root.open .pic-toggle');
-  await O.p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🌱"]');
+  await O.p.fill('.sheet-root.open .pic-more input[aria-label="Your own emoji"]', '🌱');
   await O.p.click('.sheet-root.open .pic-colors .swatch[aria-label="#10b981"]');
   await O.p.click('.sheet-root.open button:text-is("Save")');
   const wPic = await waitFor(() => H(O.p, `const e = F.itemById(a); return !!e && e.item.emoji === '🌱' && e.item.color === '#10b981';`, water));

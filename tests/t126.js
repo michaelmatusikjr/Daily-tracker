@@ -166,8 +166,9 @@ async function arcRoomy(p, name) {
     await p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill('Take out the trash');
     assert((await p.locator('.sheet-root.open .pic-preview').innerText()).includes('🗑'), 'E5 the form previews the picture from the title');
     await p.click('.sheet-root.open .pic-toggle');
-    await p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🧹"]');
-    assert(/Your pick/.test(await p.locator('.sheet-root.open .pic-status').innerText()), 'E6 choosing one marks it as your pick');
+    await p.fill('.sheet-root.open .pic-more input[aria-label="Your own emoji"]', '🧹');
+    assert(/Your pick/.test(await p.locator('.sheet-root.open .pic-status').innerText()), 'E6 typing one marks it as your pick');
+    assert(await p.locator('.sheet-root.open .pic-more .emoji-btn').count() === 0 && await p.locator('.sheet-root.open .pic-more .pic-auto').isVisible(), 'E6b no list of suggested emojis; a way back to the automatic one');
     await p.click('.sheet-root.open button:text-is("Add task")'); await p.waitForTimeout(400);
     const saved = await p.evaluate(async () => (await import('./js/store.js')).getState().tasks.find((t) => t.title === 'Take out the trash')?.emoji);
     assert(saved === '🧹', 'E7 the chosen picture is saved with the task: ' + saved);
@@ -184,7 +185,7 @@ async function arcRoomy(p, name) {
     await p.waitForSelector('.sheet-root.open .pic-field');
     assert(await p.locator('.sheet-root.open .pic-field').isVisible(), 'F1 editing a repeating task shows its Picture field');
     await p.click('.sheet-root.open .pic-toggle');
-    await p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🎯"]');
+    await p.fill('.sheet-root.open .pic-more input[aria-label="Your own emoji"]', '🎯');
     await p.click('.sheet-root.open .pic-colors .swatch[aria-label="#ef4444"]');
     assert(await p.locator('.sheet-root.open .pic-preview').evaluate((b) => b.style.getPropertyValue('--c')) === '#ef4444', 'F2 the preview shows the new color');
     await p.click('.sheet-root.open button:text-is("Save")'); await p.waitForTimeout(400);

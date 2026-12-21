@@ -4,6 +4,12 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.29.1', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Simpler Assign to', text: 'A new task is for just you. Tap Someone else to open a list of everyone in the household and tick who it’s for, one person or several. Under the list are two switches: Everyone gets their own task, and Take turns. Both start off, which means any one of the people ticked can check it off. Only one switch can be on at a time.' },
+      { kind: 'change', title: 'Automatic task pictures', text: 'A new task always gets its picture from its title. The list of suggested emojis is gone. Under Change you can still type your own emoji or add a photo or Genmoji, and go back to the automatic one.' },
+    ],
+    fixes: ['A stray “null” no longer shows under the Household task switch when it’s off.'] },
   { version: '3.29.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'New workout screen layout', text: 'The set now shows in one colored card, “Workout set 2 of 5”, with the reps and weight as “5 × 225”. The two timers sit side by side in their own tiles, and the set timer shows your last rest. Pause is a big square button right beside Next set, and Return to app is at the top. The Skip to work sets button is gone: tap Next set to move through warm-ups.' },
@@ -50,11 +56,6 @@ export const RELEASES = [
   { version: '3.22.1', date: '2026-12-18',
     items: [],
     fixes: ['Tapping the sleep reminder now opens one “How did you sleep?” sheet. Before, the morning check-in could open too, so two sheets showed one on top of the other.'] },
-  { version: '3.22.0', date: '2026-12-17',
-    items: [
-      { kind: 'change', title: 'Past-due notices: the person first, owners 15 minutes later', text: 'When a household task with a time is past due, the person who has to do it is now told right at its time. Owners who follow the task hear about it 15 minutes later, and only if it still isn’t done. Tasks assigned to just one person now send that person a past-due notice too. If your own reminder for the task already goes off at its time, you get just that one.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

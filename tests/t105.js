@@ -37,7 +37,6 @@ async function openApp(browser, { profiles = null } = {}) {
       for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
     }
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:assignMore', '1'); // review 17: the full Assign to controls open
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
   }, [profiles, API, RKEY]);
   const p = await ctx.newPage();
@@ -281,6 +280,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert((await O.p.locator('.avatar-viewer').count()) === 0, 'E6 tapping initials opens nothing');
   // Assign to list: the tap opens the viewer and does not toggle the checkbox.
   await H(O.p, `const f = await import('./js/forms.js'); f.openTaskForm();`); await O.p.waitForTimeout(600);
+  await O.p.click('.sheet-root.open [data-preset="other"]');
   const chk = O.p.locator(`.assign-row[data-aid="${mid}"]`);
   const was = await chk.isChecked();
   await O.p.locator('.assign-row[data-aid=\"' + mid + '\"] .avatar-zoom').click(); await O.p.waitForTimeout(250);

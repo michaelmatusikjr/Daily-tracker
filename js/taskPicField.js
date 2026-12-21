@@ -1,4 +1,4 @@
-// The task form's Picture field: an emoji (picked from the title until the person chooses one) or a photo, on a color.
+// The task form's Picture field: the emoji picked from the title, unless the person types their own or adds a photo or Genmoji, on a color.
 import { h } from './ui.js';
 import { icon } from './icons.js';
 import { autoEmoji, taskEmoji } from './taskEmoji.js';
@@ -7,7 +7,6 @@ import { openCropper, srcToCanvas } from './cropper.js';
 import { colorSwatch } from './colorPick.js';
 import { hhPic } from './householdPhoto.js';
 
-const CHOICES = ['✅', '📞', '✉️', '🛒', '💳', '🧹', '🧺', '🍳', '🦷', '🩺', '💊', '👥', '💻', '📚', '📝', '🏋️', '🚗', '✈️', '🎂', '🙏', '🐕', '🌱', '🔧', '📦', '🎯', '⭐', '❤️'];
 export const TASK_COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#f59e0b', '#10b981', '#14b8a6', '#0ea5e9', '#64748b'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -26,8 +25,7 @@ export function picField(initial, title, initialColor = null, { household = fals
   let img = validIcon(photo);
   const preview = h('span.pic-preview-slot', { 'aria-hidden': 'true' });
   const status = h('span.pic-status');
-  const grid = h('div.emoji-grid', { role: 'radiogroup', 'aria-label': 'Picture' });
-  const custom = h('input.input.narrow', { type: 'text', maxlength: 8, placeholder: '🙂', 'aria-label': 'Your own emoji', value: chosen && !CHOICES.includes(chosen) ? chosen : '' });
+  const custom = h('input.input.narrow', { type: 'text', maxlength: 8, placeholder: '🙂', 'aria-label': 'Your own emoji', value: chosen });
   const colors = h('div.swatches.pic-colors', { role: 'radiogroup', 'aria-label': 'Background color' });
   const note = h('p.field-hint.icon-status', { role: 'status', 'aria-live': 'polite' });
   const say = (m) => { note.textContent = m; };
@@ -59,7 +57,8 @@ export function picField(initial, title, initialColor = null, { household = fals
   const { pasteBox, fileInput } = imageSources({ onImage: useImage, onEmoji: (v) => { custom.value = v; pick(v); say(`${v} set as the picture.`); }, onMessage: say });
   const adjustBtn = h('button.btn.secondary.small.pic-photo-adjust', { type: 'button', onclick: adjust }, icon('rotate', { size: 16 }), 'Scale / rotate');
   const removeBtn = h('button.link-btn.pic-photo-remove', { type: 'button', onclick: () => { img = null; render(); say('Photo removed.'); } }, 'Remove photo');
-  const more = h('div.pic-more', grid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom),
+  const autoBtn = h('button.link-btn.pic-auto', { type: 'button', onclick: () => { pick(''); say('Back to the emoji picked from the title.'); } }, 'Use the automatic emoji');
+  const more = h('div.pic-more', h('div.recur-extra.inline', h('span', 'Your own emoji'), custom), autoBtn,
     h('p.field-label', 'Photo or Genmoji'), pasteBox,
     h('div.icon-adjust-row', h('button.btn.secondary.small.pic-photo-btn', { type: 'button', onclick: () => fileInput.click() }, icon('upload', { size: 16 }), 'Choose photo…'), fileInput, adjustBtn, removeBtn),
     note, h('p.field-label.pic-color-label', 'Background color'), colors);
@@ -80,9 +79,7 @@ export function picField(initial, title, initialColor = null, { household = fals
     toggle.setAttribute('aria-expanded', String(open));
     more.hidden = !open;
     adjustBtn.hidden = removeBtn.hidden = !img;
-    grid.replaceChildren(
-      h('button.emoji-btn.pic-auto', { type: 'button', role: 'radio', 'aria-checked': String(!chosen && !img), onclick: () => pick('') }, 'Auto'),
-      ...CHOICES.map((c) => h('button.emoji-btn', { type: 'button', role: 'radio', 'aria-checked': String(!img && c === chosen), 'aria-label': c, onclick: () => pick(c) }, c)));
+    autoBtn.hidden = !chosen && !img;
     const isOwn = !!color && !TASK_COLORS.includes(color);
     own.setAttribute('aria-checked', String(isOwn)); own.dataset.checked = String(isOwn);
     colors.replaceChildren(

@@ -30,7 +30,7 @@
 .pic-row { display: flex; align-items: center; gap: var(--s3); }
 .pic-row .pic-status { flex: 1; color: var(--text-2); font-size: 14px; }
 .pic-more { margin-top: var(--s2); }
-.emoji-btn.pic-auto { font-size: 12px; font-weight: 700; }
+.pic-auto { display: block; margin: var(--s1) 0 var(--s2); }
 
 .late-label { color: var(--miss-warn); font-weight: 760; font-size: 12.5px; }
 .late-label.catch-up.warn { color: var(--miss-note); }

@@ -9,6 +9,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // family records carry sv 19 (an app on 18 pauses on them), a newer record pauses this app.
 const { chromium } = require('playwright');
 const fs = require('fs');
+const { setWho, setSwitch } = require('./assignPick.js');
 const SERVER_DIR = __ROOT + '/server';
 const APP = 'http://localhost:8080/';
 const API = 'http://127.0.0.1:8838';
@@ -33,7 +34,6 @@ async function openApp(browser, { profiles = null } = {}) {
       for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
     }
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:assignMore', '1'); // review 17: the full Assign to controls open
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
   }, [profiles, API, RKEY]);
   const p = await ctx.newPage();
@@ -114,16 +114,30 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await go(O.p, '#today');
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
+  assert(await O.p.getAttribute('.sheet-root.open [data-preset="me"]', 'aria-pressed') === 'true' && await O.p.locator('.sheet-root.open .assign-field > .assign-list').isHidden(), 'A0 a new task is Just me, the list closed');
+  await O.p.click('.sheet-root.open [data-preset="other"]');
   let rows = await O.p.locator('.sheet-root.open .assign-row').count();
   const firstChecked = await O.p.evaluate(() => { const r = document.querySelector('.sheet-root.open .assign-row'); return { aid: r.dataset.aid, checked: r.getAttribute('aria-checked') === 'true' }; });
-  assert(rows === 3 && firstChecked.aid === oid && firstChecked.checked, 'A1 task form: "Assign to" lists everyone, the current user first and checked');
-  assert(/hhowner \(you\)/.test(await text(O.p, '.sheet-root.open .assign-list')), 'A2 the current user is marked "(you)"');
-  assert(await O.p.locator('.sheet-root.open .assign-mode').isHidden(), 'A3 no Everyone / Anyone toggle with one person checked');
+  assert(rows === 3 && firstChecked.aid === oid && !firstChecked.checked && await O.p.locator('.sheet-root.open .assign-row[aria-checked="true"]').count() === 0, 'A1 Someone else: a list of everyone, the current user first, nobody ticked yet');
+  assert(/hhowner \(you\)/.test(await text(O.p, '.sheet-root.open .assign-field > .assign-list')), 'A2 the current user is marked "(you)"');
+  assert(/Tap who it’s for/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A2b nobody ticked: the hint asks who it is for');
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
-  assert(await O.p.locator('.sheet-root.open .assign-mode').isVisible(), 'A4 the toggle appears when two people are checked');
+  const sws = () => O.p.evaluate(() => ['assign-each', 'assign-turns'].map((id) => { const b = document.getElementById(id); return b && `${b.getAttribute('aria-checked')}${b.disabled ? '-off' : ''}`; }));
+  assert(JSON.stringify(await sws()) === '["false-off","false-off"]', 'A3 one person: both switches shown, off and unavailable: ' + JSON.stringify(await sws()));
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
+  assert(JSON.stringify(await sws()) === '["false","false-off"]', 'A4 two people: Everyone gets their own is available; Take turns waits for a repeating task: ' + JSON.stringify(await sws()));
+  await O.p.locator('.sheet-root.open select:has(option[value="daily"])').selectOption('daily');
+  await O.p.click('.sheet-root.open #assign-each');
+  assert(JSON.stringify(await sws()) === '["true","false"]', 'A4b Everyone gets their own on');
+  await O.p.click('.sheet-root.open #assign-turns');
+  assert(JSON.stringify(await sws()) === '["false","true"]', 'A4c turning on Take turns turns Everyone gets their own off');
+  await O.p.click('.sheet-root.open #assign-each');
+  assert(JSON.stringify(await sws()) === '["true","false"]', 'A4d and the other way round');
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`); // the last one can't be unchecked
-  assert(await O.p.isChecked(`.sheet-root.open .assign-row[data-aid="${oid}"]`), 'A5 the last person stays checked');
+  await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
+  assert(/Tap who it’s for/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A5 everyone can be unticked; the hint says it stays with you');
+  await O.p.click('.sheet-root.open [data-preset="me"]');
+  assert(await O.p.locator('.sheet-root.open .assign-field > .assign-list').isHidden() && /^Just you/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A5b back to Just me');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await M.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await M.p.waitForSelector('.sheet-root.open .form');
@@ -131,7 +145,8 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await M.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openHabitForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
-  assert(await O.p.locator('.sheet-root.open .assign-row').count() === 3, 'A7 the habit form has "Assign to" too');
+  await O.p.click('.sheet-root.open [data-preset="other"]');
+  assert(await O.p.locator('.sheet-root.open .assign-row').count() === 3 && await O.p.locator('.sheet-root.open #assign-turns').count() === 0 && /own habit/.test(await text(O.p, '.sheet-root.open .assign-switches')), 'A7 the habit form has "Assign to" too (no Take turns)');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
   // ===== Only <M>: created in the task form =====
@@ -139,10 +154,8 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
     await X.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
     await X.p.waitForSelector('.sheet-root.open .assign-field');
     await X.p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill(title);
-    const cur = await X.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.dataset.aid));
-    for (const a of aids) if (!cur.includes(a)) await X.p.click(`.sheet-root.open .assign-row[data-aid="${a}"]`); // check first: the last person can't be unchecked
-    for (const a of cur) if (!aids.includes(a)) await X.p.click(`.sheet-root.open .assign-row[data-aid="${a}"]`);
-    if (mode) await X.p.click(`.sheet-root.open .assign-mode button:has-text("${mode === 'anyone' ? 'Anyone' : 'Everyone'}")`);
+    await setWho(X.p, aids, oid);
+    if (mode) await setSwitch(X.p, 'assign-each', mode === 'everyone');
     await clickDlg(X.p, 'Add task');
   };
   const wBefore = (await db.prepare('SELECT COUNT(*) AS n FROM records WHERE account_id = ?1 AND writer = ?2').bind(mid, oid).first()).n;
@@ -254,9 +267,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   const ed = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.dataset.aid));
   assert(ed.length === 1 && ed[0] === mid, 'F1 editing shows the current assignment (M only)');
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`); // keep M checked: add P
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`); // now only P
+  await setWho(O.p, [pid_], oid);
   await clickDlg(O.p, 'Save');
   await tabTo(O.p, 'mine');
   await syncAll(O.p, M.p, P.p);
@@ -270,8 +281,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   const yest = await O.p.evaluate(async () => { const T = await import('./js/store.js'); const D = await import('./js/dates.js'); const y = D.addDays(D.todayKey(), -1); T.update((s) => { const t = s.tasks.find((x) => x.id === 'o1'); t.date = y; t.recur = { type: 'daily', days: [], interval: 2 }; t.doneDates = { [y]: true }; t.doneAt = { [y]: Date.now() - 86400000 }; }); return y; });
   await O.p.evaluate(async () => { const T = await import('./js/store.js'); (await import('./js/forms.js')).openTaskForm(T.getState().tasks.find((t) => t.id === 'o1')); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
+  await setWho(O.p, [mid], oid);
   await clickDlg(O.p, 'Save');
   await waitDlg(O.p, /Move “owner chore” to the family\?/);
   assert(/Undo is offered|Past check-offs|past check-offs come with it/.test(await dlg(O.p)), 'G1 the move asks first');
@@ -316,7 +326,8 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openHabitForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await O.p.locator('.sheet-root.open input[placeholder^="e.g. Drink water"]').fill('Drink water');
-  await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
+  await setWho(O.p, [oid, mid], oid);
+  await setSwitch(O.p, 'assign-each', true);
   await clickDlg(O.p, 'Create habit');
   await syncAll(O.p, M.p);
   await go(M.p, '#today');

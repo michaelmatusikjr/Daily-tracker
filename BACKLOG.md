@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 244. Simpler Assign to and automatic task pictures – Done 3.29.1 (2026-12-21; tests t99 A0–A7, t114 A8–A16/P1–P12, t109 B2–B6, t126 E6b) (user, 2026-12-21)
+- Mick (items 8, 11, 12; picked mockup A of three): Assign to is Just me (default) | Someone else; Someone else opens a multi-select list of everyone (nobody ticked; empty = stays with you) with two switches, Everyone gets their own task (mode everyone) and Take turns (rotate, repeating tasks only), both off by default (= anyone), only one on at a time. More options and presets gone. Picture field: no suggested-emoji grid; auto from the title unless own emoji, photo or Genmoji; "Use the automatic emoji" goes back. Fixed "null" text under Household task (replaceChildren with a null child).
 ### 243. Workout screen design B – Done 3.29.0 (2026-12-21; tests t84 B2–B3b, B5c, C) (user, 2026-12-21)
 - Mick picked mockup B of three: set card in the triad color with "5 × 225" (× is a drawn icon centered on cap-trimmed digits), timers as two tiles with "last rest" on the set timer, a 111px Pause square beside Next, Return to app in the header, Complete below. Skip to work sets removed (Mick: not needed); old skipped records still read.
 ### 243. Hand off from anywhere; members' hand-offs need an owner; owners set others away – Done 3.28.0 (2026-12-21; tests unit askRules, t118 A–D, K, Q–S, t99 B6) (user, 2026-12-21)

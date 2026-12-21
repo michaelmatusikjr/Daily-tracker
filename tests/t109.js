@@ -39,7 +39,6 @@ async function openApp(browser, { profiles = null } = {}) {
       for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
     }
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
-    localStorage.setItem('dailyTracker:assignMore', '1'); // review 17: the full Assign to controls open
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
   }, [profiles, API, RKEY]);
   const p = await ctx.newPage();
@@ -140,17 +139,19 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await go(O.p, '#today');
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
+  await O.p.click('.sheet-root.open [data-preset="other"]');
   const rowsInfo = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].map((r) => ({ aid: r.dataset.aid, role: r.getAttribute('role'), checked: r.getAttribute('aria-checked'), h: Math.round(r.getBoundingClientRect().height), circle: !!r.querySelector('.habit-check'), avatar: !!r.querySelector('.avatar'), box: !!r.querySelector('input[type=checkbox]') })));
   assert(rowsInfo.length === 3 && rowsInfo.every((r) => r.role === 'checkbox' && r.circle && r.avatar && !r.box && r.h >= 56), 'B1 Assign to rows are large rows with an avatar and a round check circle, no small checkbox: ' + JSON.stringify(rowsInfo[0]));
-  assert(rowsInfo[0].aid === oid && rowsInfo[0].checked === 'true' && rowsInfo[1].checked === 'false', 'B2 the current user first and checked');
+  assert(rowsInfo[0].aid === oid && rowsInfo[0].checked === 'false' && rowsInfo[1].checked === 'false', 'B2 Someone else: the current user first, nobody ticked yet');
   assert(await O.p.locator('.sheet-root.open .followers-field').isHidden(), 'B3 no "Followed by" while it is just you');
   await O.p.locator(`.sheet-root.open .assign-row[data-aid="${mid}"] .assign-name`).click();
-  assert((await O.p.getAttribute(`.sheet-root.open .assign-row[data-aid="${mid}"]`, 'aria-checked')) === 'true' && await O.p.locator('.sheet-root.open .assign-mode').isVisible(), 'B4 tapping anywhere on the row selects it (the name), and the toggle appears');
-  await O.p.locator(`.sheet-root.open .assign-row[data-aid="${oid}"]`).click();
+  assert((await O.p.getAttribute(`.sheet-root.open .assign-row[data-aid="${mid}"]`, 'aria-checked')) === 'true' && await O.p.locator('.sheet-root.open .assign-switches').isVisible(), 'B4 tapping anywhere on the row selects it (the name), with the switches under the list');
   await O.p.locator(`.sheet-root.open .assign-row[data-aid="${mid}"]`).click();
-  assert((await O.p.getAttribute(`.sheet-root.open .assign-row[data-aid="${mid}"]`, 'aria-checked')) === 'true', 'B5 the last person can\'t be unselected');
+  assert((await O.p.getAttribute(`.sheet-root.open .assign-row[data-aid="${mid}"]`, 'aria-checked')) === 'false', 'B5 tapping again unticks');
+  await O.p.locator(`.sheet-root.open .assign-row[data-aid="${mid}"]`).click();
   await O.p.locator(`.sheet-root.open .assign-row[data-aid="${oid}"]`).focus(); await O.p.keyboard.press('Space');
   assert((await O.p.getAttribute(`.sheet-root.open .assign-row[data-aid="${oid}"]`, 'aria-checked')) === 'true', 'B6 the keyboard (Space) toggles a row too');
+  await O.p.click('.sheet-root.open #assign-each'); // everyone gets their own
 
   // ===== #3 Followed by (the task form) =====
   const fol = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .followers-field input[type=checkbox]')].map((i) => ({ aid: i.dataset.aid, on: i.checked })));
