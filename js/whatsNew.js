@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.27.1', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Automatic task pictures', text: 'A new task always gets its picture from its title. The list of suggested emojis is gone. Under Change you can still type your own emoji or add a photo or Genmoji, and go back to the automatic one.' },
+    ],
+    fixes: ['A stray “null” no longer shows under the Household task switch when it’s off.'] },
   { version: '3.27.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Sign in with Google only', text: 'Everyone in your household now has Google linked, so Google is the one way to sign in. The sign-in screen is a single Continue with Google button. Passwords and passkeys (Face ID) no longer sign in, and the password settings are gone. When the app needs to check it’s you, like before deleting the household, you continue with Google. Devices that are already signed in stay signed in.' },
@@ -46,11 +51,6 @@ export const RELEASES = [
   { version: '3.21.0', date: '2026-12-17',
     items: [
       { kind: 'feature', title: 'All, Mine and Household on someone else’s day', text: 'When an owner opens another person’s day, the All, Mine and Household chips are there too, counted from that person’s side: Mine is their own tasks and the household tasks that are theirs today. Another owner’s day now lists every household task, the way it looks on their own phone. The chip you pick there is remembered on its own, so it never changes the one on your own Today.' },
-    ],
-    fixes: [] },
-  { version: '3.20.3', date: '2026-12-16',
-    items: [
-      { kind: 'change', title: 'Quiet updates', text: 'The app now updates in the background without showing a What’s new message. You can still read about each update in Settings › What’s new.' },
     ],
     fixes: [] },
 ];

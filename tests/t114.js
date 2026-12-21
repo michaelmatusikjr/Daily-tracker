@@ -138,6 +138,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await sel(O.p, 'input[placeholder^="What do you need"]').fill('Water the plants');
   assert(await sel(O.p, '.assign-mode').isHidden() && /Just you/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A1 just me: no Who completes it, "Just you" hint');
   assert(await sel(O.p, '#assign-help').isVisible() && (await sel(O.p, '#assign-help').getAttribute('aria-checked')) === 'false', 'A2 "Household task" is offered (off) for one person');
+  assert(!/null/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A2b no stray "null" under Household task while it is off');
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${oid}"]`);
   assert(/Only .+? \(and the owners\) will see it/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A3 one other person: the Only hint');
@@ -336,7 +337,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.waitForSelector('.sheet-root.open .pic-field');
   assert(await O.p.locator('.sheet-root.open .pic-field').isVisible() && /household picture/.test(await O.p.locator('.sheet-root.open .pic-status').innerText()), 'E16 editing a household task shows its Picture field');
   await O.p.click('.sheet-root.open .pic-toggle');
-  await O.p.click('.sheet-root.open .pic-more .emoji-btn[aria-label="🌱"]');
+  await O.p.fill('.sheet-root.open .pic-more input[aria-label="Your own emoji"]', '🌱');
   await O.p.click('.sheet-root.open .pic-colors .swatch[aria-label="#10b981"]');
   await O.p.click('.sheet-root.open button:text-is("Save")');
   const wPic = await waitFor(() => H(O.p, `const e = F.itemById(a); return !!e && e.item.emoji === '🌱' && e.item.color === '#10b981';`, water));

@@ -167,11 +167,11 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
         { value: 'everyone', label: 'Everyone separately' },
         { value: 'anyone', label: 'Anyone can complete' },
       ], mode, (v) => { mode = v; changed(); }, { label: 'Who completes it' }),
-      mode === 'everyone' ? h('p.field-hint', 'Each person gets their own copy to check off, like a separate task for each. Edit it once and it changes for all of them.') : null);
+      ...(mode === 'everyone' ? [h('p.field-hint', 'Each person gets their own copy to check off, like a separate task for each. Edit it once and it changes for all of them.')] : []));
     }
     if (!turnsBox.hidden) {
       turnsBox.replaceChildren(h('div.set-row.assign-switch-row', h('span.set-label', 'Take turns'), sw('assign-turns', 'Take turns', turnsOn, () => { turnsOn = !turnsOn; changed(); })),
-        turnsOn ? h('p.field-hint', 'Only the person whose turn it is gets it and the reminder.') : null);
+        ...(turnsOn ? [h('p.field-hint', 'Only the person whose turn it is gets it and the reminder.')] : []));
     }
   }
   function drawHelpers() {
@@ -191,8 +191,8 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
           return h('label.check-row.assign-help-row', { dataset: { aid: p.aid } }, box, personAvatar(p, 28), h('span.assign-name', nameOf(p)));
         }));
     }
-    helpBox.replaceChildren(h('div.set-row.assign-switch-row', h('span.set-label', label), sw('assign-help', label, helpersOn, () => { helpersOn = !helpersOn; changed(); })),
-      helpersOn ? h('p.field-hint', note) : null, helpPick);
+    helpBox.replaceChildren(...[h('div.set-row.assign-switch-row', h('span.set-label', label), sw('assign-help', label, helpersOn, () => { helpersOn = !helpersOn; changed(); })),
+      helpersOn ? h('p.field-hint', note) : null, helpPick].filter(Boolean)); // replaceChildren turns null into the text "null"
   }
   function draw() {
     drawPresets();
