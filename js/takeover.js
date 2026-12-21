@@ -53,10 +53,36 @@ export function takeover({ emoji = '🎉', message, action, onAction, kind = 'ce
     id: 'takeover', role: action || kind === 'alert' ? 'alertdialog' : 'status', 'aria-labelledby': msgId,
     'aria-live': kind === 'alert' ? 'assertive' : 'polite',
     onclick: (e) => {
-      if (e.target.closest('.takeover-action')) return;
+      if (e.target.closest('.takeover-action') || dragged) { dragged = false; return; }
       if (Date.now() - openedAt > 250) remove(); // ignore the tail of the tap that triggered it
     },
   }, card);
+
+  // Swipe the card away in any direction; nothing behind the overlay scrolls while it is open (user, 2026-12-21).
+  let sx = null, sy = 0, dragged = false;
+  const stop = (e) => e.preventDefault();
+  root.addEventListener('touchmove', stop, { passive: false });
+  root.addEventListener('wheel', stop, { passive: false });
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.takeover-action')) return;
+    sx = e.clientX; sy = e.clientY; card.style.transition = 'none';
+    try { card.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+  });
+  card.addEventListener('pointermove', (e) => {
+    if (sx === null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.hypot(dx, dy) > 8) dragged = true;
+    card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 25}deg)`;
+  });
+  const release = (e) => {
+    if (sx === null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    sx = null; card.style.transition = '';
+    if (Math.hypot(dx, dy) > 70) { card.style.transform = `translate(${dx * 4}px, ${dy * 4}px) rotate(${dx / 10}deg)`; remove(); }
+    else card.style.transform = '';
+  };
+  card.addEventListener('pointerup', release);
+  card.addEventListener('pointercancel', release);
 
   function onKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); remove(); }
@@ -68,6 +94,7 @@ export function takeover({ emoji = '🎉', message, action, onAction, kind = 'ce
     clearTimeout(timer);
     document.removeEventListener('keydown', onKey, true);
     if (current === api) current = null;
+    document.body.classList.remove('takeover-open');
     if (prevFocus?.isConnected && prevFocus !== document.body) { try { prevFocus.focus({ preventScroll: true }); } catch { /* ignore */ } }
     if (immediate) { root.remove(); return; }
     root.classList.add('leaving');
@@ -77,6 +104,7 @@ export function takeover({ emoji = '🎉', message, action, onAction, kind = 'ce
   current = api;
   document.addEventListener('keydown', onKey, true);
   document.body.append(root);
+  document.body.classList.add('takeover-open');
   requestAnimationFrame(() => root.classList.add('show'));
   (btn || card).focus({ preventScroll: true });
   if (withConfetti && !reduced()) confetti(root);

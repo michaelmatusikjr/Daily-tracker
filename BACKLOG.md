@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 254. Swipe away the PR card; nothing scrolls behind it – Done 3.44.1 (2026-12-21; tests t14 U4b–U4d) (user, 2026-12-21)
+- In `takeover()` (all full-screen cards): drag the card past 70 px in any direction to dismiss, shorter drags snap back without dismissing; the overlay blocks touchmove/wheel and `body.takeover-open` hides overflow.
 ### 259. From earlier in the day lists and card – Done 3.44.0 / server 3.10.0 (2026-12-21; tests unit dayRows, server day-notices, t125 L2/C2) (user, 2026-12-21)
 - Mick: "Yes, add it" (carried-over tasks): notices and the day card start with From earlier, each with its day.
 

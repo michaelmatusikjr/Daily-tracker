@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.44.1', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Swipe the PR card away', text: 'The personal record card after a workout can be swiped away in any direction, and nothing behind it scrolls while it is showing.' }],
+    fixes: [] },
   { version: '3.44.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Tasks from earlier days in your day lists', text: 'The morning and afternoon task lists and the day card now start with tasks from earlier days that aren’t done yet, each with the day it was due. Checking one off on the card counts for that day.' }],
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.37.1', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Rest time counts 5 seconds a rep', text: 'A set’s rest is now its time minus 5 seconds a rep (it was 10), for warm-ups and work sets.' }],
-    fixes: [] },
-  { version: '3.37.0', date: '2026-12-21',
-    items: [
-      { kind: 'feature', title: 'Workout details', text: 'History cards show just the exercise and one line. Tap a card to see its details: warm-up sets and work sets on a timeline, with the reps, weight and time of each set and a rest before each work set. Press and hold a card to edit it.' }],
     fixes: [] },
 ];
 
