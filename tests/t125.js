@@ -19,6 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad = (n) => String(n).padStart(2, '0');
 const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const TODAY = keyOf(new Date());
+const YESTERDAY = keyOf(new Date(Date.now() - 86400000));
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const vapid = webpush.generateVAPIDKeys();
 const task = (id, title, extra = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1, ...extra });
@@ -62,7 +63,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
     localStorage.setItem('dailyTracker:data:p', JSON.stringify(d));
     localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
-  }, [data([task('a', 'Water plants'), task('b', 'Dentist', { time: '09:00' }), task('c', 'Already done', { done: true, doneOn: TODAY })]), API, RKEY]);
+  }, [data([task('a', 'Water plants'), task('b', 'Dentist', { time: '09:00' }), task('c', 'Already done', { done: true, doneOn: TODAY }), task('d', 'Old one', { date: YESTERDAY })]), API, RKEY]);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
@@ -108,8 +109,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const got = pushed.filter((x) => x.who === aid);
   assert(got.length === 1, 'L1 one push at the afternoon time');
   const shown = got.length ? await swPush(p, got[0].payload) : [];
-  assert(shown.length === 1 && shown[0].title === 'Still to do today: 2' && shown[0].body === '• 9 AM Dentist\n• Water plants' && shown[0].url.endsWith(`#open/day/${TODAY}`) && shown[0].tag === `day:${TODAY}`,
-    'L2 the phone shows "Still to do today: 2": the timed task, then the anytime one (not the done one); tap opens the day card: ' + JSON.stringify(shown));
+  assert(shown.length === 1 && shown[0].title === 'Still to do today: 3' && /^• [A-Z][a-z]{2} \d{1,2} Old one\n• 9 AM Dentist\n• Water plants$/.test(shown[0].body) && shown[0].url.endsWith(`#open/day/${TODAY}`) && shown[0].tag === `day:${TODAY}`,
+    'L2 the phone shows "Still to do today: 3": yesterday\'s task with its day, the timed task, then the anytime one (not the done one); tap opens the day card: ' + JSON.stringify(shown));
 
   // ---- the day card the notice opens (Mick picked mockup A, 2026-12-21) ----
   await go(`#open/day/${TODAY}`);
@@ -118,12 +119,12 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const cardText = async () => p.evaluate(() => document.querySelector('.sheet.day-card')?.textContent ?? null);
   const heads = await p.evaluate(() => [...document.querySelectorAll('.day-card .dc-head')].map((x) => x.textContent));
   const rows = await p.evaluate(() => [...document.querySelectorAll('.day-card .dc-row')].map((x) => x.textContent.trim()));
-  assert(JSON.stringify(heads) === '["Schedule","Anytime"]' && /(9 AM|09:00)\s*Dentist/.test(rows[0] || '') && /Water plants/.test(rows[1] || '') && rows.length === 2,
-    'C2 Schedule (timed, with its time) then Anytime, one row each: ' + JSON.stringify(rows));
-  assert(/2 left · 1 done/.test(await cardText()) && /Done: Already done/.test(await cardText()), 'C3 counts and the done line');
+  assert(JSON.stringify(heads) === '["From earlier","Schedule","Anytime"]' && /Old one/.test(rows[0] || '') && /(9 AM|09:00)\s*Dentist/.test(rows[1] || '') && /Water plants/.test(rows[2] || '') && rows.length === 3,
+    'C2 From earlier, Schedule (timed, with its time), then Anytime, one row each: ' + JSON.stringify(rows));
+  assert(/3 left · 1 done/.test(await cardText()) && /Done: Already done/.test(await cardText()), 'C3 counts and the done line');
   await p.locator('.day-card .dc-row', { hasText: 'Water plants' }).locator('button.dc-check').click();
   await p.waitForTimeout(300);
-  assert(/1 left · 2 done/.test(await cardText()) && /Done: .*Water plants/.test(await cardText()) && /Done: .*Already done/.test(await cardText()), 'C4 checking a task off in the card updates it: ' + await cardText());
+  assert(/2 left · 2 done/.test(await cardText()) && /Done: .*Water plants/.test(await cardText()) && /Done: .*Already done/.test(await cardText()), 'C4 checking a task off in the card updates it: ' + await cardText());
   assert((await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')).tasks.find((t) => t.id === 'a').done)) === true, 'C5 the check-off is saved');
   await p.locator('.day-card button.dc-open').click();
   await p.waitForTimeout(500);

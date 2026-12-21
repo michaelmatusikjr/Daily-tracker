@@ -541,18 +541,22 @@ export function sleepSheetStep(open, want) {
   return open.k === want.k && open.ask && !want.ask ? 'replace' : 'keep';
 }
 
-/** The day card's rows (js/dayLists.js) for day k, as on Today: own tasks not marked missed, plus household tasks that are this person's that day. */
-export function dayRows(k, st, fam = [], today = todayKey()) {
+/** The day card's rows for day k, as on Today; on today, carried tasks first (`earlier`: household ones). */
+export function dayRows(k, st, fam = [], today = todayKey(), earlier = []) {
   const own = tasksOn(st, k).filter((t) => !missedOn(t, k, today)).map((t) => ({
     kind: 'task', item: t, id: t.id, title: t.title, time: t.time || null, done: isTaskDone(t, k), tag: null,
   }));
   const hhOrd = st.settings.hhAnyOrder || {};
+  const tagOf = (e) => (e.mode === 'rotate' ? 'Your turn' : e.mode === 'anyone' ? 'Household' : null);
   const hh = fam.filter((e) => e.kind === 'task').map((e) => ({
-    kind: 'family', item: e.item, e, id: e.id, title: e.item.title, time: e.item.time || null, done: e.done, pos: hhOrd[e.id],
-    tag: e.mode === 'rotate' ? 'Your turn' : e.mode === 'anyone' ? 'Household' : null,
+    kind: 'family', item: e.item, e, id: e.id, title: e.item.title, time: e.item.time || null, done: e.done, pos: hhOrd[e.id], tag: tagOf(e),
   }));
+  const early = k !== today ? [] : [
+    ...[...overdueTasks(st, today).map((t) => ({ t, k: t.date })), ...carriedTasks(st, today)].map(({ t, k: due }) => ({ kind: 'task', item: t, id: t.id, title: t.title, due, done: false, tag: null })),
+    ...earlier.filter((e) => e.kind === 'task' && !e.done).map((e) => ({ kind: 'family', item: e.item, e, id: e.id, title: e.item.title, due: e.date, done: false, tag: tagOf(e) })),
+  ].sort((a, b) => a.due.localeCompare(b.due));
   const all = [...own, ...hh];
   const timed = all.filter((r) => r.time).sort((a, b) => a.time.localeCompare(b.time));
   const anytime = sortAnytime(all.filter((r) => !r.time));
-  return { timed, open: anytime.filter((r) => !r.done), done: anytime.filter((r) => r.done), left: all.filter((r) => !r.done).length, total: all.length };
+  return { early, timed, open: anytime.filter((r) => !r.done), done: anytime.filter((r) => r.done), left: early.length + all.filter((r) => !r.done).length, total: early.length + all.length };
 }

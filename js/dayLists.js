@@ -2,11 +2,12 @@
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update, subscribe } from './store.js';
-import { fromKey, fmtTime } from './dates.js';
+import { fromKey, fmtTime, fmtDateShort, todayKey } from './dates.js';
 import { dayRows } from './logic.js';
 import { toggleTask } from './actions.js';
 import { dayEntries, canTick, canUntick, tap } from './family.js';
 import { onFamilyChange } from './household/family.js';
+import { carriedEntries } from './householdTab.js';
 import { hasAccount, isSignedIn, onSyncCycle } from './sync.js';
 import { authed } from './sync/api.js';
 
@@ -59,7 +60,7 @@ export function dayListsGroup({ row, toggle, notifOn = true }) {
 
 // ---------- the day card ----------
 function check(r, k) {
-  if (r.kind === 'task') return toggleTask(r.id, k);
+  if (r.kind === 'task') return toggleTask(r.id, r.due || k); // a carried task counts for the day it was due
   if (canTick(r.e) && (!r.e.done || canUntick(r.e))) return tap(r.e);
   return null;
 }
@@ -68,7 +69,7 @@ function rowEl(r, k, fmt, timedRow) {
   const label = r.done ? `Mark “${r.title}” as not done` : `Complete “${r.title}”`;
   const can = r.kind === 'task' || (canTick(r.e) && (!r.done || canUntick(r.e)));
   return h(`li.dc-row${r.done ? '.done' : ''}`, { dataset: { id: r.id } },
-    timedRow ? h('span.dc-time', fmtTime(r.time, fmt)) : null,
+    r.due ? h('span.dc-time', fmtDateShort(r.due)) : timedRow ? h('span.dc-time', fmtTime(r.time, fmt)) : null,
     h('span.dc-title', r.title, r.tag ? h('span.dc-tag', ` · ${r.tag}`) : null),
     h(`button.dc-check${r.done ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(r.done), 'aria-label': label, disabled: !can, onclick: () => check(r, k) },
       icon('check', { size: 14 })));
@@ -77,13 +78,15 @@ function rowEl(r, k, fmt, timedRow) {
 function body(k) {
   const st = getState();
   const fmt = st.settings.timeFormat;
-  const d = dayRows(k, st, dayEntries(k).mine);
+  const today = todayKey();
+  const d = dayRows(k, st, dayEntries(k).mine, today, k === today ? carriedEntries(null, today).mine : []);
   if (!d.total) return h('div.dc-body', h('p.dc-sub', 'No tasks for this day.'));
   const done = d.total - d.left;
   const section = (name, rows, timedRow) => rows.length ? [h('h3.dc-head', name), h('ul.dc-list', rows.map((r) => rowEl(r, k, fmt, timedRow)))] : [];
   return h('div.dc-body',
     h('p.dc-sub', `${d.left} left · ${done} done`),
     h('div.dc-bar', { role: 'img', 'aria-label': `${done} of ${d.total} done` }, h('span', { style: { width: `${Math.round((done / d.total) * 100)}%` } })),
+    ...section('From earlier', d.early, false),
     ...section('Schedule', d.timed, true),
     ...section('Anytime', d.open, false),
     d.done.length ? h('p.dc-done', `Done: ${d.done.map((r) => r.title).join(', ')}`) : null);

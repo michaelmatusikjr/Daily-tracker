@@ -154,6 +154,27 @@ test('the list: a times-a-week task leaves once its week (Sunday to Saturday) ha
   assert.deepEqual(titles(openTasks({ me, day, own, items: [...items, { k: 'meta', v: { name: 'Home', weekStart: 1 }, author: me }], done, hh })), ['Mine once so far', 'Everyone twice']);
 });
 
+test('the list: tasks from earlier days come first, with their day, until the next one is due', () => {
+  const me = 'A'.repeat(22), o = 'O'.repeat(22), x = 'X'.repeat(22), day = '2031-03-05'; // a Wednesday
+  const hh = { id: 'h1', members: new Set([me, o, x]), owners: new Set([o]) };
+  const mon = { recur: { type: 'weekly', days: [1] } };
+  const own = [
+    { k: 'p1/task/t1', v: task('t1', 'Old one-off', '2031-03-03', { recur: { type: 'none' } }), author: me },
+    { k: 'p1/task/t2', v: task('t2', 'Monday chore', '2031-03-03', mon), author: me },
+    { k: 'p1/task/t3', v: task('t3', 'Monday done', '2031-03-03', { ...mon, doneDates: { '2031-03-03': true } }), author: me },
+    { k: 'p1/task/t4', v: task('t4', 'Today', day), author: me },
+  ];
+  const items = [
+    { k: 'item/e1', v: { kind: 'task', mode: 'everyone', who: 'all', ...task('e1', 'Household Monday', '2031-03-03', mon) }, author: o },
+    { k: 'item/e2', v: { kind: 'task', mode: 'everyone', who: [x], ...task('e2', 'Not mine', '2031-03-03', mon) }, author: o },
+    { k: 'item/e3', v: { kind: 'task', mode: 'everyone', who: 'all', ...task('e3', 'Household done', '2031-03-03', mon) }, author: o },
+  ];
+  const done = [{ k: `done/e3/2031-03-03/${me}`, v: { n: 1, at: 1, by: me }, author: me }];
+  const rows = openTasks({ me, day, own, items, done, hh });
+  assert.deepEqual(rows.map((r) => [r.title, r.due || null]), [['Old one-off', '2031-03-03'], ['Monday chore', '2031-03-03'], ['Household Monday', '2031-03-03'], ['Today', null]]);
+  assert.equal(listText('am', rows.slice(0, 1)).body, '• Mar 3 Old one-off');
+});
+
 test('the text: counts, a line per task, "+ N more" within 240 characters', () => {
   assert.deepEqual(listText('am', [{ title: 'A', time: '09:30' }, { title: 'B', time: '14:00' }, { title: 'C' }]), { title: 'Today’s tasks: 3', body: '• 9:30 AM A\n• 2 PM B\n• C' });
   const t = listText('pm', Array.from({ length: 40 }, (_, i) => ({ title: `Task number ${i}` })));

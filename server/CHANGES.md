@@ -80,3 +80,7 @@ The morning and afternoon lists now hold every open task of the day, timed and a
 ## The day card link (release 3.9.0 of the server, app 3.42.0)
 
 The daily list notices carry `url: '#open/day/<date>'` inside `enc`, so tapping one opens the day card. No migration. A phone that hasn't opened 3.42.0 yet shows "That reminder’s item was deleted" on tap, so each person opens the new app once.
+
+## From earlier in the daily lists (release 3.10.0 of the server, app 3.44.0)
+
+The lists start with tasks from earlier days, as Today's From earlier card has them: the person's own one-off tasks past their day, and repeating tasks (own and household that were theirs that day) not done on their last day until the next one is due. Each line starts with that day ("• Dec 19 Take out trash"). Check-offs are read back 400 days for this. No migration.

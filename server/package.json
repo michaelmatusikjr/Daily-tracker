@@ -1,6 +1,6 @@
 {
   "name": "daily-tracker-push",
-  "version": "3.9.0",
+  "version": "3.10.0",
   "private": true,
   "type": "module",
   "description": "Web Push reminder and account sync server for Daily Tracker (Cloudflare Worker + D1)",

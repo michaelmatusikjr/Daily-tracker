@@ -1,6 +1,6 @@
-// A person's open tasks on a day, timed and anytime: mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
-import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek } from '../../js/logic.js';
-import { addDays, startOfWeek, fmtTime } from '../../js/dates.js';
+// A person's open tasks on a day (from earlier, timed and anytime): mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
+import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek, overdueTasks, carriedTasks, carryDay } from '../../js/logic.js';
+import { addDays, startOfWeek, fmtTime, fmtDateShort } from '../../js/dates.js';
 import { turnOf } from '../../js/turns.js';
 
 const TASK_RE = /^[A-Za-z0-9_-]{1,40}\/task\/[^/]{1,100}$/;
@@ -29,7 +29,9 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
   // The whole week's check-offs: a times-a-week task leaves the list once its count is met.
   const wsDay = weekStartOf(items, hh), ws = startOfWeek(day, wsDay), we = addDays(ws, 6);
   const doneOf = (id, d) => { let w = weekDone.get(id); if (!w) weekDone.set(id, w = new Map()); let e = w.get(d); if (!e) w.set(d, e = { any: null, per: {}, only: null }); return e; };
-  const inWeek = (d) => d >= ws && d <= we;
+  // A carried task needs its due day's check-off (js/logic.js CARRY_SCAN).
+  const lo = addDays(day, -400);
+  const inWeek = (d) => d >= (lo < ws ? lo : ws) && d <= we;
   for (const { k, v, author } of own) {
     if (!isObj(v)) continue;
     let m;
@@ -67,7 +69,7 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
   const row = (t) => ({ title: t.title.trim(), ...(timed(t) ? { time: t.time } : {}) });
   const ownTimed = mine.filter(timed).map(row);
   const ownAny = sortAnytime(mine.filter((t) => !timed(t)).map((t) => ({ kind: 'task', item: t }))).map((x) => row(x.item));
-  const model = { done: new Map([...weekDone].map(([id, w]) => [id, new Map(w.has(day) ? [[day, w.get(day)]] : [])])) };
+  const model = { done: weekDone };
   // js/family.js anyRec: a tick made in one person's account still counts.
   const isDone = (it, e) => {
     if (!e) return false;
@@ -83,16 +85,24 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
     famOpen.push(it.fields);
   }
   famOpen.sort((a, b) => (a.order || 0) - (b.order || 0) || a.title.localeCompare(b.title));
-  // The Schedule (by time) first, then the Anytime list, as on Today.
+  const early = [...overdueTasks({ tasks }, day).map((t) => ({ t, k: t.date })), ...carriedTasks({ tasks }, day)]
+    .map(({ t, k }) => ({ title: t.title.trim(), due: k }));
+  for (const it of fam.values()) {
+    const d = carryDay(it.fields, day);
+    if (!d || (it.mode === 'rotate' ? turnOf(model, it, d) !== me : !it.who.includes(me)) || isDone(it, weekDone.get(it.id)?.get(d))) continue;
+    early.push({ title: it.fields.title.trim(), due: d });
+  }
+  early.sort((a, b) => a.due.localeCompare(b.due));
+  // From earlier, then the Schedule (by time), then the Anytime list, as on Today.
   const allTimed = [...ownTimed, ...famOpen.filter(timed).map(row)].sort((a, b) => a.time.localeCompare(b.time));
-  return [...allTimed, ...ownAny, ...famOpen.filter((f) => !timed(f)).map(row)];
+  return [...early, ...allTimed, ...ownAny, ...famOpen.filter((f) => !timed(f)).map(row)];
 }
 
 const MAX_BODY = 240, MAX_LINE = 60;
 // The service worker shows at most 240 characters of body.
 export function listText(kind, rows) {
   const title = kind === 'am' ? `Today’s tasks: ${rows.length}` : `Still to do today: ${rows.length}`;
-  const lines = rows.map(({ title: t, time }) => `• ${time ? fmtTime(time) + ' ' : ''}${t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t}`);
+  const lines = rows.map(({ title: t, time, due }) => `• ${due ? fmtDateShort(due) + ' ' : time ? fmtTime(time) + ' ' : ''}${t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t}`);
   let shown = lines.length;
   const text = (n) => [...lines.slice(0, n), ...(n < lines.length ? [`+ ${lines.length - n} more`] : [])].join('\n');
   while (shown > 1 && text(shown).length > MAX_BODY) shown--;

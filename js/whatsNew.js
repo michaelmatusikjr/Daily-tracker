@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.44.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Tasks from earlier days in your day lists', text: 'The morning and afternoon task lists and the day card now start with tasks from earlier days that aren’t done yet, each with the day it was due. Checking one off on the card counts for that day.' }],
+    fixes: [] },
   { version: '3.43.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Sign-in and devices on Account & sync', text: 'Account & sync now shows that you sign in with Google and lists your signed-in devices right on the page, with no extra screens to open.' },
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.37.0', date: '2026-12-21',
     items: [
       { kind: 'feature', title: 'Workout details', text: 'History cards show just the exercise and one line. Tap a card to see its details: warm-up sets and work sets on a timeline, with the reps, weight and time of each set and a rest before each work set. Press and hold a card to edit it.' }],
-    fixes: [] },
-  { version: '3.36.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Simpler workout log and timer', text: 'Logging a workout is one exercise and one line, with no Add another line. The workout screen no longer shows the last rest time after Next.' }],
     fixes: [] },
 ];
 

@@ -36,3 +36,16 @@ test('a household task moved in Today keeps its place', () => {
   const d = dayRows(day, st, [fam('f1', 'Moved up')], day);
   assert.deepEqual(titles(d.open), ['Moved up', 'Mine']);
 });
+
+test('on today, tasks from earlier days come first with the day they were due; other days have none', () => {
+  // 2026-12-21 is a Monday: last Friday's weekly chore carries over until next Friday.
+  const weekly = task('w', 'Weekly chore', { date: '2026-12-14', recur: { type: 'weekly', days: [5], interval: 2 } }); // Fridays
+  const st = { tasks: [task('o', 'Old one-off', { date: '2026-12-18' }), weekly, task('t', 'Today one')], settings: {} };
+  const hhEarly = [fam('f9', 'Mow', { date: '2026-12-20' }, { date: '2026-12-20', mode: 'anyone' }), fam('f8', 'Done already', {}, { date: '2026-12-20', done: true })];
+  const d = dayRows(day, st, [], day, hhEarly);
+  assert.deepEqual(d.early.map((r) => [r.title, r.due, r.tag]), [['Old one-off', '2026-12-18', null], ['Weekly chore', '2026-12-18', null], ['Mow', '2026-12-20', 'Household']]);
+  assert.deepEqual(titles(d.open), ['Today one']);
+  assert.equal(d.total, 4);
+  assert.equal(d.left, 4);
+  assert.deepEqual(dayRows('2026-12-22', st, [], day, hhEarly).early, []);
+});
