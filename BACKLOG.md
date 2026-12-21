@@ -64,6 +64,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 241. Late check-off notices name the day – Done 3.25.0 (2026-12-21; tests t103 F7b–F7e) (user, 2026-12-21)
+- Mick: when a member completes a habit or task from a previous day and an owner follows it, the notification should say the day. Done notices for an earlier day end "for Sat, Dec 20" (household items: their check-off date; a task finished late: its due day). Personal habits checked off for the last 2 days now send a done notice too (server takes event dates up to 3 days old); a late copy of a repeating task is told under the original's ref so item followers hear of it.
 ### 240. Closed-app reminders never show only "Open Daily Tracker to see it" – Done 3.24.1 (2026-12-19; tests t17-sw R1–R5, t17 ENC5a/ENC5/F3b/F4b) (user, 2026-12-19)
 - Mick's iPhone showed two 9:50 PM habit reminders as "Reminder / Open Daily Tracker to see it" (the service worker couldn't decrypt them). Each sync now saves rule id → title/body in Cache Storage (`dailyTracker-reminderText`, cleared on push off and erase); sw.js retries IndexedDB once, then uses that copy, then a generic text naming the kind (habit / task / household task).
 ### 239. Move household tasks in Anytime – Done 3.24.0 (2026-12-18; tests unit logic sortAnytime, t101 C6b–C6f) (user, 2026-12-18)

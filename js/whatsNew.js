@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.25.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Late check-offs name the day', text: 'When someone checks off a task or habit for an earlier day, the notification owners get now says which day it counts for, like “Completed by Max for Sat, Dec 20”. Habits checked off for yesterday or the day before now send that notification too.' },
+    ],
+    fixes: [] },
   { version: '3.24.1', date: '2026-12-19',
     items: [],
     fixes: ['Reminders that arrive with the app closed now show their real text even when the phone can’t unlock it. Before, a reminder could say only “Reminder: Open Daily Tracker to see it”. The app now keeps a copy of your reminder texts on this phone to fall back on.'] },
@@ -43,11 +48,6 @@ export const RELEASES = [
   { version: '3.20.1', date: '2026-12-16',
     items: [
       { kind: 'look', title: 'Workout numbers line up', text: 'While you lift, the set, weight and reps numbers are now the same size and sit level with each other, with their labels lined up above.' },
-    ],
-    fixes: [] },
-  { version: '3.20.0', date: '2026-12-16',
-    items: [
-      { kind: 'feature', title: 'See your tasks, the household’s, or both', text: 'In a household, Today now has three chips under the week: All, Mine and Household. Mine shows your own tasks and habits plus household tasks that are yours today: assigned to you, your turn, or ones anyone can do. Household shows every household task, yours included. Each chip shows how many are still left today, and the app remembers your choice.' },
     ],
     fixes: [] },
 ];
