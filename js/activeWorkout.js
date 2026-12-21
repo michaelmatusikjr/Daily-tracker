@@ -204,8 +204,7 @@ export function openWorkoutScreen() {
   const timer = h('b.aw-timer.aw-clocknum', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');
   const timerLab = h('span.aw-clocklab', 'Workout');
   const splitLab = h('span.aw-clocklab'), splitNum = h('b.aw-clocknum');
-  const restLine = h('span.aw-rest', { 'aria-live': 'polite' });
-  const split = h('div.aw-split', h('div.aw-cliprow', h('span', { 'aria-hidden': 'true' }, splitLab), restLine), h('span', { 'aria-hidden': 'true' }, splitNum));
+  const split = h('div.aw-split', h('div.aw-cliprow', h('span', { 'aria-hidden': 'true' }, splitLab)), h('span', { 'aria-hidden': 'true' }, splitNum));
   const board = h('div.aw-board', { role: 'group', 'aria-label': 'Set', 'aria-live': 'polite' });
   const review = h('div.aw-review', { hidden: true });
   // Dumbbell, kettlebell and machine / cable: work sets only until the person asks for warm-ups.
@@ -301,9 +300,6 @@ export function openWorkoutScreen() {
     split.className = `aw-split${c.warm ? '' : ' work'}`;
     splitLab.textContent = `${c.warm ? 'Warm-up' : 'Set'} ${c.warm ? a.cur + 1 : a.cur - warm.length + 1}`;
     clockText(splitNum, Math.max(0, (now() - a.stepStart) / 1000));
-    const last = [...a.times].reverse().find((t) => !t.skip);
-    const rest = last ? `last rest ${fmtClock(restSec(last))}` : '';
-    if (restLine.textContent !== rest) restLine.textContent = rest; // a live region: only a new rest is announced
   };
   tick();
   const tickId = setInterval(tick, 1000);

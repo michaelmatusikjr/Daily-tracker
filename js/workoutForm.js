@@ -266,8 +266,6 @@ export function openWorkoutForm(workout, opts = {}) {
       h('div.wo-cell.w', { dataset: { f: 'weight' } }, h('span.cell-label', `Weight (${weightLabel(wu)}, steps of ${trimNum(step, 1)})`), weight.el),
       prevLine),
       doneBox,
-      h('button.btn.ghost.small.add-line', { type: 'button', onclick: () => { captureInputs(); allDone = true; lines.push({ weight: '', sets: '', reps: '', orig: null }); renderFields(); fieldsBox.querySelectorAll('.wo-line')[lines.length - 1]?.querySelector('input')?.focus(); } },
-        icon('plus', { size: 16 }), 'Add another line'),
       ...(workout?.time > 0 ? [h('p.field-hint', `Logged time ${timeInputValue(workout.time, 'strength')} is kept.`)] : []));
     timeInput = null; distStep = null;
     update(false);
@@ -300,10 +298,6 @@ export function openWorkoutForm(workout, opts = {}) {
       const keptTime = !body && workout?.time > 0 ? h('p.field-hint', `Logged time ${timeInputValue(workout.time, 'strength')} is kept. For holds like planks, use a Bodyweight exercise.`) : null;
       fieldsBox.replaceChildren(...[
         h(`div.wo-lines${lines.length === 1 ? '.single' : ''}`, rows),
-        h('button.btn.ghost.small.add-line', {
-          type: 'button',
-          onclick: () => { captureInputs(); lines.push({ weight: '', sets: '', reps: '', orig: null }); renderFields(); fieldsBox.querySelectorAll('.wo-line')[lines.length - 1]?.querySelector('input')?.focus(); },
-        }, icon('plus', { size: 16 }), 'Add another line'),
         body ? h('div.field.compact', h('label.field-label', { for: 'wo-time' }, 'Hold time (optional, m:ss)'), timeInput, hint) : keptTime,
         body ? h('p.field-hint', 'Extra weight is optional (e.g. a weight vest).') : null].filter(Boolean));
       if (!body) timeInput = null;

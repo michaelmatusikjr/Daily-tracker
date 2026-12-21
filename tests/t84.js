@@ -221,7 +221,7 @@ await (async () => {
     await p.clock.runFor(70000); await p.click('#aw-next'); await p.waitForTimeout(100);
     await p.clock.runFor(15000);
     assert(await pos(p) === 'Work set 2 of 3' && await split(p) === 'Set 2 · 0:15', 'B10 Set 2: ' + await split(p));
-    assert(await txt(p, '.aw-rest') === 'last rest 0:20' && (await p.getAttribute('.aw-leave', 'aria-label')) === 'Return to app without pausing', 'B10b Next works out the rest (70 s minus 10 s a rep): ' + await txt(p, '.aw-rest'));
+    assert(await p.locator('.aw-rest').count() === 0 && (await p.getAttribute('.aw-leave', 'aria-label')) === 'Return to app without pausing', 'B10b no last-rest line after Next');
     // Pause stops both timers, also while the app is away; Resume carries on where they stood
     await p.click('.aw-pause'); await p.waitForTimeout(100);
     const t0 = await txt(p, '.aw-timer');

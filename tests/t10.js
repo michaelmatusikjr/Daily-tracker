@@ -66,7 +66,6 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
   await p.waitForTimeout(150);
   if (lines) {
     for (let i = 0; i < lines.length; i++) {
-      if (i > 0) { await p.click('.add-line'); }
       const row = p.locator('.wo-line').nth(i);
       const [w, s, r] = lines[i];
       await row.locator('[data-f=weight] input').fill(w === null ? '' : String(w)); await row.locator('[data-f=sets] input').fill(s === null ? '' : String(s)); await row.locator('[data-f=reps] input').fill(r === null ? '' : String(r));
@@ -250,9 +249,14 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.click('#toasts .toast-action'); await p.waitForTimeout(200);
     assert(await p.locator('.pr-badge.current').count() === 1, 'W2 Undo restores the record');
     // Multi-line
-    await logWorkout(p, { name: 'Squats', lines: [[225, 3, 5], [245, 1, 3]], date: '2026-11-11' });
+    // One exercise, one line: the log sheet has no Add another line
+    await go(p, '#workouts'); await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350);
+    await p.click('.ex-chip:has-text("Squats")'); await p.waitForTimeout(150);
+    assert(await p.locator('.sheet .add-line').count() === 0 && await p.locator('.sheet .wo-line').count() === 1, 'W3 the log sheet has one line and no Add another line');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
+    await logWorkout(p, { name: 'Squats', lines: [[225, 3, 5]], date: '2026-11-11' });
     await p.click('.ex-tile:has-text("Squats")'); await p.waitForTimeout(300);
-    const allText = await p.textContent('.view'); assert(allText.includes('225 × 3×5, 245 × 1×3'), 'W3 multi-line summary' + (allText.includes('245') ? '' : ' :: ' + allText.slice(0, 300)));
+    const allText = await p.textContent('.view'); assert(allText.includes('225'), 'W3 the logged line shows in history' + (allText.includes('225') ? '' : ' :: ' + allText.slice(0, 300)));
     // Cardio + time-only strength
     await logWorkout(p, { name: 'Walk', isNew: true, type: 'cardio', time: '30', dist: '2.5' });
     assert((await toastText(p)) === '', 'W4 cardio save: no toast');
@@ -365,7 +369,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const okToday = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-today-${tag}.png` });
     await go(p, '#workouts'); const okW = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-workouts-${tag}.png` });
     await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350); await p.click('.ex-chip >> nth=0'); await p.waitForTimeout(150);
-    await p.click('.add-line'); const okF = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-form-${tag}.png` });
+    const okF = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-form-${tag}.png` });
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await go(p, '#exercise/e'); const okE = await noOverflow(p); await p.screenshot({ path: `${SP}/l13-ex-${tag}.png`, fullPage: true });
     await go(p, '#today'); await p.click('.avatar-btn'); await p.waitForTimeout(250); const okM = await noOverflow(p);

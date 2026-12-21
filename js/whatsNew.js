@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.36.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Simpler workout log and timer', text: 'Logging a workout is one exercise and one line, with no Add another line. The workout screen no longer shows the last rest time after Next.' }],
+    fixes: [] },
   { version: '3.35.2', date: '2026-12-21',
     items: [],
     fixes: ['The set card on the workout screen now says “Work set 2 of 5” instead of “Workout set 2 of 5”.'] },
@@ -47,12 +51,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Repeating tasks are done on their own days', text: 'Repeating tasks no longer show in Future tasks to finish early. “Must be done on this day” is now only offered for one-time tasks, since repeating tasks always work that way.' },
     ],
     fixes: [] },
-  { version: '3.29.1', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Simpler Assign to', text: 'A new task is for just you. Tap Someone else to open a list of everyone in the household and tick who it’s for, one person or several. Under the list are two switches: Everyone gets their own task, and Take turns. Both start off, which means any one of the people ticked can check it off. Only one switch can be on at a time.' },
-      { kind: 'change', title: 'Automatic task pictures', text: 'A new task always gets its picture from its title. The list of suggested emojis is gone. Under Change you can still type your own emoji or add a photo or Genmoji, and go back to the automatic one.' },
-    ],
-    fixes: ['A stray “null” no longer shows under the Household task switch when it’s off.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
