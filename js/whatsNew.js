@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.45.1', date: '2026-12-21',
+    items: [],
+    fixes: ['In the installed desktop app, the title bar now starts with Daily Tracker and the version, like Daily Tracker 3.45.1 · Today.'] },
   { version: '3.45.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'App icon and version on desktop', text: 'On a computer, the sidebar shows the Daily Tracker app icon in your accent color, and the window’s title bar shows the app version after the page name.' }],
@@ -41,9 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'look', title: 'Task pictures in Pitched in', text: 'In Stats, each task under Pitched in shows the task’s own picture. Tap a task to see its times grouped by the person it was done for, with their picture, name and count.' }],
     fixes: [] },
-  { version: '3.37.2', date: '2026-12-21',
-    items: [],
-    fixes: ['Time boxes in Settings, like the morning and afternoon list times, are wider so AM and PM aren’t cut off.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

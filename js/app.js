@@ -21,7 +21,7 @@ import { captureInviteFromUrl, clearPendingInvite } from './invites.js';
 import * as HH from './household.js';
 import { openJoinLink, maybeShowGone } from './householdUi.js';
 import { takeGoogleReturn, finishGoogleReturn } from './householdGoogle.js';
-import { registerSW, onInstallChange, safeReload } from './pwa.js';
+import { registerSW, onInstallChange, safeReload, isStandalone } from './pwa.js';
 import { reschedule } from './notify.js';
 import { initPush, scheduleSync, onPushChange } from './push.js';
 import { renderWorkouts, renderExercise } from './views/workouts.js';
@@ -261,7 +261,8 @@ function render() {
       a.setAttribute('aria-current', 'page');
     } else a.removeAttribute('aria-current');
   });
-  document.title = `${TITLES[name]} · Daily Tracker ${APP_VERSION_STR}`;
+  // An installed window puts the app's short name ("Daily - ") in front of any title that doesn't start with it.
+  document.title = isStandalone() ? `Daily Tracker ${APP_VERSION_STR} · ${TITLES[name]}` : `${TITLES[name]} · Daily Tracker ${APP_VERSION_STR}`;
   fab.hidden = name === 'settings' || name === 'stats';
   if (name !== 'today') { ctx.ui.calOpen = false; resetCalendar(); }
   fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : 'Add');
