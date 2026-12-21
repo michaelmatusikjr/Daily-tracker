@@ -76,3 +76,7 @@ An owner can make the household's weeks start on Monday: the items-space `meta` 
 ## Every task in the daily lists (release 3.8.0 of the server, app 3.39.0)
 
 The morning and afternoon lists now hold every open task of the day, timed and anytime (Mick, Dec 21): timed tasks first by time, each line starting with its time ("• 9:30 AM Dentist"), then the anytime ones. The morning title is "Today’s tasks: N". No migration.
+
+## The day card link (release 3.9.0 of the server, app 3.42.0)
+
+The daily list notices carry `url: '#open/day/<date>'` inside `enc`, so tapping one opens the day card. No migration. A phone that hasn't opened 3.42.0 yet shows "That reminder’s item was deleted" on tap, so each person opens the new app once.

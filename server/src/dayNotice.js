@@ -110,7 +110,8 @@ export async function dayCron(env, now = Date.now(), { fetchImpl } = {}) {
     let rows;
     try { rows = await listFor(env, r.account_id, r.next_date); } catch (e) { console.error('day list failed', e?.message); continue; }
     if (!rows.length) continue;
-    const enc = b64urlEncode(utf8(JSON.stringify(listText(r.next_kind, rows))));
+    // Tapping opens the day card (js/dayLists.js).
+    const enc = b64urlEncode(utf8(JSON.stringify({ ...listText(r.next_kind, rows), url: `#open/day/${r.next_date}` })));
     // One tag per day: the afternoon list replaces the morning one.
     const payload = { hh: { kr: '', e: 0, id: `day:${r.next_kind}:${r.next_date}`, enc, kind: 'day' }, url: './#today', tag: `day:${r.next_date}` };
     for (const d of mine) jobs.push({ dev: d, payload });

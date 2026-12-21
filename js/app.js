@@ -43,7 +43,7 @@ import { initFreshGate } from './freshGate.js';
 import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { initWatch, scheduleSync as scheduleWatchSync } from './watch.js';
 import { initHhRemind } from './hhRemind.js';
-import { initDayLists } from './dayLists.js';
+import { initDayLists, openDayCard } from './dayLists.js';
 import { initThanks, showPending } from './thanks.js';
 import { mergedId } from './combine.js';
 import { flushNotifications } from './notifyLog.js';
@@ -103,6 +103,15 @@ function openDeepLink(hash = location.hash) {
     ctx.ui.date = todayKey();
     render();
     import('./householdTab.js').then((mod) => mod.openHhLink(hash)).then((own) => { if (own) openDeepLink(own); else setTimeout(() => { try { showPending(); } catch { } }, 700); }).catch(() => {});
+    return;
+  }
+  const day = /^#open\/day\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
+  if (day) {
+    try { history.replaceState(null, '', '#today'); } catch { }
+    closeAllSheets();
+    ctx.ui.date = todayKey();
+    render();
+    if (isValidKey(day[1])) openDayCard(day[1], { onToday: () => { ctx.ui.date = day[1]; render(); } });
     return;
   }
   const m = /^#open\/(task|habit|journal)\/([^/]+)\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/.exec(hash);

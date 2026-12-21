@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.42.0', date: '2026-12-21',
+    items: [
+      { kind: 'feature', title: 'Your day on one card', text: 'Tap the morning or afternoon task list notice to see all of your tasks for that day on one card: the Schedule with times, then Anytime, with what’s done listed at the bottom. Tap a circle to check a task off, or Open Today to go to the full list.' }],
+    fixes: [] },
   { version: '3.41.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'A tidier Reminders page', text: 'Household members and household tasks now have a Done switch and a Late switch on every row, so each notification is one tap. Household tasks lists every household task and habit, grouped by Daily, Weekly, Monthly, One-time and Habits; tap a group to fold it, or a name to open it.' }],
@@ -38,11 +42,6 @@ export const RELEASES = [
   { version: '3.35.2', date: '2026-12-21',
     items: [],
     fixes: ['The set card on the workout screen now says “Work set 2 of 5” instead of “Workout set 2 of 5”.'] },
-  { version: '3.35.1', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'Barbell sits higher, behind frosted glass', text: 'The bar now sits just above the timers, each plate’s weight is halfway down the plate, and the plates fade behind a frosted-glass edge under the set card and above the timers.' },
-    ],
-    fixes: ['The plates no longer show behind Pause, Next set and Complete workout.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

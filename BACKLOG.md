@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 257. The day card from the task list notices – Done 3.42.0 / server 3.9.0 (2026-12-21; tests unit dayRows, t125 C1–C6, server day-notices) (user, 2026-12-21)
+- Mick picked mockup A (two-part list): tapping the morning or afternoon notice opens `#open/day/<date>`, a card with Schedule, Anytime and a Done line; rows check off in place.
+
 ### 256. Reminders switch grid – Done 3.41.0 (t109 D3)
 - Mick picked mockup B: Done/Late switches per row for members (owners) and all household tasks/habits, grouped by repeat. 3.37.2: wider time boxes.
 ### 255. Daily task lists show every task – Done 3.39.0 / server 3.8.0 (2026-12-21; tests server day-notices, t125 L2) (user, 2026-12-21)
@@ -86,5 +89,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 - Mick: handing off a repeating task should ask how long, e.g. just today, with other days keeping their person. He picked mockup A (one For how long list, default the day opened). For a one-person repeating household task: a copy for those days for the receiver, the days skipped on the original (docs/sync/households-asks.md).
 ### 245. Repeating tasks carry over until the next one is due – Done 3.30.0, household 3.33.0 (2026-12-21; tests unit carryOver, t59 C0/K1–K3, t37 C4/E1) (user, 2026-12-21)
 - Mick: an unfinished repeating task carries to the next day like a regular task until it's marked complete or the next one is due; then it's missed; same for hand-offs. "Must be done on this day" only for one-time tasks; other repeats are done on their scheduled days. Built: Today's "From earlier" card (was "Missed earlier") lists the open occurrence with its date; check = late completion; missed is computed from the repeat rule's next day (skips, hand-off days and end dates count), never stored. Repeats left Future tasks (no early completion). [stated] "Yes, household too": 3.33.0 carries household repeats (ticked for their own day; tests t101 R1–R5). Server day lists, stats and past-due notices unchanged.
-### 244. Simpler Assign to and automatic task pictures – Done 3.29.1 (2026-12-21; tests t99 A0–A7, t114 A8–A16/P1–P12, t109 B2–B6, t126 E6b) (user, 2026-12-21)
-- Mick (items 8, 11, 12; picked mockup A of three): Assign to is Just me (default) | Someone else; Someone else opens a multi-select list of everyone (nobody ticked; empty = stays with you) with two switches, Everyone gets their own task (mode everyone) and Take turns (rotate, repeating tasks only), both off by default (= anyone), only one on at a time. More options and presets gone. Picture field: no suggested-emoji grid; auto from the title unless own emoji, photo or Genmoji; "Use the automatic emoji" goes back. Fixed "null" text under Household task (replaceChildren with a null child).

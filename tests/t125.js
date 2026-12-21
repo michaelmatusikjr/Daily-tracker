@@ -108,8 +108,26 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const got = pushed.filter((x) => x.who === aid);
   assert(got.length === 1, 'L1 one push at the afternoon time');
   const shown = got.length ? await swPush(p, got[0].payload) : [];
-  assert(shown.length === 1 && shown[0].title === 'Still to do today: 2' && shown[0].body === '• 9 AM Dentist\n• Water plants' && /#today$/.test(shown[0].url) && shown[0].tag === `day:${TODAY}`,
-    'L2 the phone shows "Still to do today: 2": the timed task, then the anytime one (not the done one); tap opens Today: ' + JSON.stringify(shown));
+  assert(shown.length === 1 && shown[0].title === 'Still to do today: 2' && shown[0].body === '• 9 AM Dentist\n• Water plants' && shown[0].url.endsWith(`#open/day/${TODAY}`) && shown[0].tag === `day:${TODAY}`,
+    'L2 the phone shows "Still to do today: 2": the timed task, then the anytime one (not the done one); tap opens the day card: ' + JSON.stringify(shown));
+
+  // ---- the day card the notice opens (Mick picked mockup A, 2026-12-21) ----
+  await go(`#open/day/${TODAY}`);
+  const card = p.locator('.sheet.day-card');
+  assert(await card.count() === 1, 'C1 the notice link opens the day card');
+  const cardText = async () => p.evaluate(() => document.querySelector('.sheet.day-card')?.textContent ?? null);
+  const heads = await p.evaluate(() => [...document.querySelectorAll('.day-card .dc-head')].map((x) => x.textContent));
+  const rows = await p.evaluate(() => [...document.querySelectorAll('.day-card .dc-row')].map((x) => x.textContent.trim()));
+  assert(JSON.stringify(heads) === '["Schedule","Anytime"]' && /(9 AM|09:00)\s*Dentist/.test(rows[0] || '') && /Water plants/.test(rows[1] || '') && rows.length === 2,
+    'C2 Schedule (timed, with its time) then Anytime, one row each: ' + JSON.stringify(rows));
+  assert(/2 left · 1 done/.test(await cardText()) && /Done: Already done/.test(await cardText()), 'C3 counts and the done line');
+  await p.locator('.day-card .dc-row', { hasText: 'Water plants' }).locator('button.dc-check').click();
+  await p.waitForTimeout(300);
+  assert(/1 left · 2 done/.test(await cardText()) && /Done: .*Water plants/.test(await cardText()) && /Done: .*Already done/.test(await cardText()), 'C4 checking a task off in the card updates it: ' + await cardText());
+  assert((await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')).tasks.find((t) => t.id === 'a').done)) === true, 'C5 the check-off is saved');
+  await p.locator('.day-card button.dc-open').click();
+  await p.waitForTimeout(500);
+  assert(!(await p.locator('.sheet.day-card').count()) && /#today$/.test(p.url()), 'C6 Open Today closes the card on Today');
 
   const bad = errs.filter((e) => !/401|403|404|Failed to fetch|Load failed|net::|favicon/.test(e));
   assert(bad.length === 0, 'Z no page errors: ' + bad.slice(0, 3).join(' | '));

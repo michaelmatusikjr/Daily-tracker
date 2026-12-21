@@ -540,3 +540,19 @@ export function sleepSheetStep(open, want) {
   if (!open) return 'open';
   return open.k === want.k && open.ask && !want.ask ? 'replace' : 'keep';
 }
+
+/** The day card's rows (js/dayLists.js) for day k, as on Today: own tasks not marked missed, plus household tasks that are this person's that day. */
+export function dayRows(k, st, fam = [], today = todayKey()) {
+  const own = tasksOn(st, k).filter((t) => !missedOn(t, k, today)).map((t) => ({
+    kind: 'task', item: t, id: t.id, title: t.title, time: t.time || null, done: isTaskDone(t, k), tag: null,
+  }));
+  const hhOrd = st.settings.hhAnyOrder || {};
+  const hh = fam.filter((e) => e.kind === 'task').map((e) => ({
+    kind: 'family', item: e.item, e, id: e.id, title: e.item.title, time: e.item.time || null, done: e.done, pos: hhOrd[e.id],
+    tag: e.mode === 'rotate' ? 'Your turn' : e.mode === 'anyone' ? 'Household' : null,
+  }));
+  const all = [...own, ...hh];
+  const timed = all.filter((r) => r.time).sort((a, b) => a.time.localeCompare(b.time));
+  const anytime = sortAnytime(all.filter((r) => !r.time));
+  return { timed, open: anytime.filter((r) => !r.done), done: anytime.filter((r) => r.done), left: all.filter((r) => !r.done).length, total: all.length };
+}

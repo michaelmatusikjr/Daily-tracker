@@ -125,3 +125,30 @@
 .tv-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 750; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .chip[aria-checked="true"] .tv-n { background: var(--accent); color: var(--on-accent); }
 .cal-open .today-view { display: none; }
+
+/* The day card (js/dayCard.js): a floating card, not a bottom sheet. */
+.sheet-root:has(> .sheet.day-card) { align-items: center; padding: var(--s4) 14px; }
+.sheet.day-card { border-radius: 22px; padding-bottom: 0; }
+.sheet.day-card::after { display: none; }
+.sheet.day-card .sheet-grabber { display: none; }
+.sheet.day-card .sheet-head { padding-top: 14px; }
+.sheet.day-card .sheet-foot { border-top: 0; padding-top: 0; }
+.sheet.day-card .dc-open { flex: 1; }
+.dc-sub { margin: 0 0 var(--s3); color: var(--text-2); font-size: 14px; }
+.dc-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-bottom: var(--s2); }
+.dc-bar > span { display: block; height: 100%; background: var(--accent); }
+.dc-head { margin: var(--s4) 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.dc-list { list-style: none; margin: 0; padding: 0; }
+.dc-row { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--border); }
+.dc-row:last-child { border-bottom: 0; }
+.dc-time { width: 66px; flex: none; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.dc-title { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.dc-tag { font-size: 12px; color: var(--accent); }
+.dc-row.done .dc-time, .dc-row.done .dc-title { color: var(--text-3); text-decoration: line-through; }
+.dc-check { width: 44px; height: 44px; margin-right: -10px; flex: none; display: grid; place-items: center; border: 0; background: none; color: transparent; padding: 0; }
+.dc-check::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--surface-3); box-sizing: border-box; }
+.dc-check > svg { grid-area: 1 / 1; position: relative; }
+.dc-check.on { color: var(--bg); }
+.dc-check.on::before { background: var(--success); border-color: var(--success); width: 22px; height: 22px; }
+.dc-check:disabled { opacity: .45; }
+.dc-done { margin: var(--s3) 0 0; font-size: 13px; color: var(--text-3); }

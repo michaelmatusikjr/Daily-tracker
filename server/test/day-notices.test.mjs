@@ -199,7 +199,7 @@ test('cron: sends each list once at its time, the 4 PM one replaces the morning 
   assert.equal(got.length, 1, 'once');
   assert.equal(got[0].tag, `day:${day}`);
   assert.equal(got[0].hh.kind, 'day');
-  assert.deepEqual(textOf(got[0]), { title: 'Today’s tasks: 3', body: '• 8:30 AM Dentist\n• Water plants\n• Take out trash' });
+  assert.deepEqual(textOf(got[0]), { title: 'Today’s tasks: 3', body: '• 8:30 AM Dentist\n• Water plants\n• Take out trash', url: `#open/day/${day}` });
   // By 4 PM the trash is out.
   await put(doneSp, `done/e1/${day}/${M.id}`, { n: 1, at: 1, by: M.id }, M.id);
   from = pushed.length;
@@ -207,7 +207,7 @@ test('cron: sends each list once at its time, the 4 PM one replaces the morning 
   got = mine(M, from);
   assert.equal(got.length, 1);
   assert.equal(got[0].tag, `day:${day}`, 'same tag: replaces the morning list');
-  assert.deepEqual(textOf(got[0]), { title: 'Still to do today: 2', body: '• 8:30 AM Dentist\n• Water plants' });
+  assert.deepEqual(textOf(got[0]), { title: 'Still to do today: 2', body: '• 8:30 AM Dentist\n• Water plants', url: `#open/day/${day}` });
   // Next morning everything is done (Water plants ticked for Mar 4 too): no notice.
   await put(M.id, 'p1/task/t1', task('t1', 'Water plants', '2031-03-01', { doneDates: { '2031-03-04': true } }));
   await put(doneSp, `done/e1/2031-03-04/${M.id}`, { n: 1, at: 1, by: M.id }, M.id);
