@@ -23,7 +23,7 @@ export function missedSection(st, k, { missedTasks, missedHabits }) {
   }
   for (const t of missedTasks) {
     const btn = h('button.missed-item', { type: 'button', onclick: () => openTaskView(t.id, k) },
-      h('span.missed-dash', { 'aria-hidden': 'true' }, '–'), h('span.missed-name', t.title), h('span.muted.small', 'Marked missed' + (t.time ? ' · ' + fmtTime(t.time, fmt) : '')));
+      h('span.missed-dash', { 'aria-hidden': 'true' }, '–'), h('span.missed-name', t.title), h('span.muted.small', (t.missedDates?.[k] ? 'Marked missed' : 'Missed') + (t.time ? ' · ' + fmtTime(t.time, fmt) : '')));
     const li = h('li.missed-row', { dataset: { id: t.id, kind: 'task' } }, btn);
     attachMenu(li, () => taskMenu(t.id, k), btn);
     list.append(li);

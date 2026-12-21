@@ -3,7 +3,7 @@ import { icon } from '../icons.js';
 import { getState, getActiveProfile, getExternal } from '../store.js';
 import { appHeader } from '../header.js';
 import { ctx } from '../ctx.js';
-import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskMissed, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
+import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, carriedTasks, missedOn, isRecurring, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
 import { fmt as fmtDate, addDays, todayKey, startOfWeek, fromKey, fmtDateLong, fmtDateShort, nowMin, timeToMin, fmtTime, weekdayNarrow, weekdayLabels } from '../dates.js';
 import { taskRow, habitControl, streakBadge, doneText, whenTag } from './widgets.js';
 import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
@@ -300,18 +300,20 @@ export function renderToday() {
   const view = inHH ? savedView(!!ext) : 'all';
   const showOwn = shows(view, 'own');
 
-  // ---- Overdue (rollover) ----
+  // ---- Overdue (rollover): one-offs, and repeating tasks until their next one is due ----
   if (isToday && showOwn) {
     const overdue = overdueTasks(st, today);
-    if (overdue.length) {
+    const carried = carriedTasks(st, today);
+    if (overdue.length || carried.length) {
       const list = h('ul.tasks.compact');
-      for (const t of overdue) {
-        const row = attachRowSwipe(typeBar(taskRow(t, t.date, { showDate: true }), 'Task'), 'task', t.id, t.date);
-        row.querySelector('.check').before(h('button.btn.small.secondary.move-btn', { type: 'button', onclick: () => moveToToday([t.id]), 'aria-label': `Move “${t.title}” to today` }, icon('arrowRight', { size: 16 }), h('span.hide-xs', 'Today')));
+      for (const { t, k: due } of [...overdue.map((t) => ({ t, k: t.date })), ...carried].sort((a, b) => a.k.localeCompare(b.k))) {
+        const row = attachRowSwipe(typeBar(taskRow(t, due, { showDate: due }), 'Task'), 'task', t.id, due);
+        if (!isRecurring(t)) row.querySelector('.check').before(h('button.btn.small.secondary.move-btn', { type: 'button', onclick: () => moveToToday([t.id]), 'aria-label': `Move “${t.title}” to today` }, icon('arrowRight', { size: 16 }), h('span.hide-xs', 'Today')));
         list.append(row);
       }
-      root.append(h('section.card.overdue-card', { 'aria-label': 'Missed earlier' },
-        sectionHead(`Missed earlier · ${overdue.length}`,
+      const n = overdue.length + carried.length;
+      root.append(h('section.card.overdue-card', { 'aria-label': 'From earlier' },
+        sectionHead(`From earlier · ${n}`,
           overdue.length > 1 ? h('button.link-btn', { type: 'button', onclick: () => moveToToday(overdue.map((t) => t.id)) }, 'Move all to today') : null, 'alert'),
         list));
     }
@@ -351,12 +353,12 @@ export function renderToday() {
   const famLi = (e, timed, draggable = false) => typeBar(familyRow(e, { timed, draggable }), isFamily(e) ? 'Family' : e.kind === 'habit' ? 'Habit' : 'Task');
   const allTasks = tasksOn(st, k);
   const dayTasks = showOwn ? allTasks : [];
-  const missedTasks = dayTasks.filter((t) => isTaskMissed(t, k));
+  const missedTasks = dayTasks.filter((t) => missedOn(t, k, today));
   const doneTasks = dayTasks.filter((t) => isTaskDone(t, k));
-  const { timed, anytime } = splitTasks(dayTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)));
+  const { timed, anytime } = splitTasks(dayTasks.filter((t) => !missedOn(t, k, today) && !isTaskDone(t, k)));
   if (inHH) {
     // Counts are what's still left today: open tasks and habits, not missed or done.
-    const ownLeft = allTasks.filter((t) => !isTaskMissed(t, k) && !isTaskDone(t, k)).length + dueAll.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).length;
+    const ownLeft = allTasks.filter((t) => !missedOn(t, k, today) && !isTaskDone(t, k)).length + dueAll.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).length;
     head.querySelector('.ws-row').after(viewChips(view, viewCounts({ own: ownLeft, mine: famAll.mine.filter((e) => !e.done).length, other: groupAll.filter((e) => !e.done).length })));
   }
   if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length && view !== 'all') {

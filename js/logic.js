@@ -87,15 +87,8 @@ export const FUTURE_DAYS = 14;
 export function futureTasks(state, today = todayKey()) {
   const out = [];
   for (const t of state.tasks) {
-    if (t.fixedDay || t.archived || isPerWeek(t)) continue;
-    let date = null;
-    if (!isRecurring(t)) {
-      if (t.date > today) date = t.date;
-    } else {
-      for (let i = 1; i <= 800; i++) { const k = addDays(today, i); if (occursOn(t, k) && !isTaskDone(t, k) && !t.missedDates?.[k]) { date = k; break; } }
-    }
-    if (!date || isTaskDone(t, date) || t.missedDates?.[date]) continue;
-    out.push({ t, date });
+    if (t.fixedDay || t.archived || isRecurring(t) || t.date <= today || t.done || t.missedDates?.[t.date]) continue;
+    out.push({ t, date: t.date });
   }
   out.sort((a, b) => a.date.localeCompare(b.date) || (a.t.time || '99').localeCompare(b.t.time || '99') || (a.t.order || 0) - (b.t.order || 0));
   const edge = addDays(today, FUTURE_DAYS);
@@ -270,6 +263,36 @@ export function overdueTasks(state, today = todayKey()) {
   return state.tasks
     .filter((t) => !t.archived && !isRecurring(t) && !t.done && t.date < today && !t.missedDates?.[t.date])
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Carry-over of repeating tasks (docs/logic-rules.md).
+const CARRY_SCAN = 400;
+const carries = (t) => isRecurring(t) && !isPerWeek(t) && !t.archived;
+const ruleOf = (t) => ({ date: t.date, recur: t.recur });
+export function nextDue(t, k) {
+  const r = ruleOf(t);
+  for (let d = addDays(k, 1), i = 0; i < CARRY_SCAN; d = addDays(d, 1), i++) if (occursOn(r, d)) return d;
+  return null;
+}
+// Computed, never stored: a daily task would otherwise write a missed mark every day.
+export function lapsed(t, k, today = todayKey()) {
+  if (!carries(t) || k >= today || isTaskDone(t, k) || !occursOn(t, k)) return false;
+  const n = nextDue(t, k);
+  return !!n && n <= today;
+}
+export const missedOn = (t, k, today = todayKey()) => isTaskMissed(t, k) || lapsed(t, k, today);
+export function carriedTasks(state, today = todayKey()) {
+  const late = new Set(state.tasks.filter((y) => y.lateOf).map((y) => y.lateOf.id + '|' + y.lateOf.date));
+  const out = [];
+  for (const t of state.tasks) {
+    if (!carries(t)) continue;
+    const r = ruleOf(t);
+    let k = null;
+    for (let d = addDays(today, -1), i = 0; d >= t.date && i < CARRY_SCAN; d = addDays(d, -1), i++) if (occursOn(r, d)) { k = d; break; }
+    if (!k || nextDue(t, k) <= today || !occursOn(t, k) || isTaskDone(t, k) || t.missedDates?.[k] || late.has(t.id + '|' + k)) continue;
+    out.push({ t, k });
+  }
+  return out.sort((a, b) => a.k.localeCompare(b.k) || (a.t.order || 0) - (b.t.order || 0));
 }
 
 export function recurrenceLabel(t, dayNames) {

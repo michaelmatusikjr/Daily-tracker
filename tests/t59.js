@@ -31,12 +31,12 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     assert((await stored(p)).version === 29, 'A0 version-8 data loads and is stored as schema 15');
     assert(await p.locator(mc).count() === 0, 'A1 nothing completed or missed: the section is hidden');
     let h = await headings(p);
-    assert(h[0].startsWith('Missed earlier') && h.indexOf('Anytime') > 0 && h.indexOf('Schedule') > h.indexOf('Anytime'), 'A2 order without the section: Missed earlier, Anytime, Schedule (' + h + ')');
+    assert(h[0].startsWith('From earlier') && h.indexOf('Anytime') > 0 && h.indexOf('Schedule') > h.indexOf('Anytime'), 'A2 order without the section: From earlier, Anytime, Schedule (' + h + ')');
     // complete a task + a habit
     await p.click('.task:has-text("Buy milk") .check'); await p.waitForTimeout(350);
     await p.click('.habit-row[data-id="h1"] .habit-check'); await p.waitForTimeout(350);
     h = await headings(p);
-    assert(h[0].startsWith('Missed earlier') && h[h.length - 1].startsWith('Done') && h.indexOf('Schedule') > 0, 'A3 order: Missed earlier, the lists, then Done at the bottom (' + h + ')');
+    assert(h[0].startsWith('From earlier') && h[h.length - 1].startsWith('Done') && h.indexOf('Schedule') > 0, 'A3 order: From earlier, the lists, then Done at the bottom (' + h + ')');
     assert((await p.textContent('.done-section .section-head')).includes('2'), 'A4 the count (2) sits on the right of the heading');
     assert(await p.locator('.task:has-text("Buy milk")').count() === 1 && await p.locator(`${mc} .task:has-text("Buy milk")`).count() === 1, 'A5 the completed task left Anytime and sits in the section');
     assert(await p.locator(`${mc} .habit-row[data-id="h1"]`).count() === 1 && await p.locator('section:not(.missed-section):not(.done-section) .habit-row[data-id="h1"]').count() === 0, 'A6 the completed habit moved too');
@@ -49,7 +49,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     assert(await p.locator('.missed-section .missed-row:has-text("Gym bag")').count() === 1 && (await p.textContent('.missed-section .missed-row')).includes('Marked missed'), 'A9 a missed task shows dimmed with "Marked missed"');
     assert((await p.textContent('.missed-section .section-head')).includes('1') && (await p.textContent('.done-section .section-head')).includes('2'), 'A10 counts: 1 missed, 2 done');
     h = await headings(p);
-    assert(h[1].startsWith('Missed') && !h[1].startsWith('Missed earlier') && h[h.length - 1].startsWith('Done'), 'A11 the Missed group is at the top, Done at the bottom (' + h + ')');
+    assert(h[1].startsWith('Missed') && !h[1].startsWith('From earlier') && h[h.length - 1].startsWith('Done'), 'A11 the Missed group is at the top, Done at the bottom (' + h + ')');
     // un-complete from the section -> back in the Schedule/Anytime
     await ex(p); await p.click(`${mc} .task:has-text("Buy milk") .check`); await p.waitForTimeout(350);
     assert(await p.locator(`${mc} .task:has-text("Buy milk")`).count() === 0 && await p.locator('section:has(h2:text("Anytime")) .task:has-text("Buy milk")').count() === 1, 'A12 un-completing returns it to Anytime');
@@ -74,7 +74,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     await p.click('.overdue-card .task:has-text("Old errand") .check'); await p.waitForTimeout(450);
     let t = (await stored(p)).tasks.find((x) => x.id === 't3');
     assert(t.done === true && t.doneOn === TODAY && t.date === OLD && t.completedAt > 0, 'B1 completing an overdue task keeps its due date and records the day finished');
-    assert(await p.locator('.overdue-card').count() === 0, 'B2 it leaves "Missed earlier"');
+    assert(await p.locator('.overdue-card').count() === 0, 'B2 it leaves "From earlier"');
     const row = await p.textContent(`${mc} .task:has-text("Old errand")`);
     assert(/Done .*from Nov 15/.test(row), 'B3 today lists it as "Done <time> · from Nov 15" (' + row.trim() + ')');
     const calc = await p.evaluate(async ([today, old]) => {
@@ -91,10 +91,10 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     await p.reload(); await p.waitForTimeout(600);
     t = (await stored(p)).tasks.find((x) => x.id === 't3');
     assert(t.doneOn === TODAY && await p.locator(`${mc} .task:has-text("Old errand")`).count() === 1, 'B8 survives a reload');
-    // un-complete from today: back to Missed earlier, exactly as before
+    // un-complete from today: back to From earlier, exactly as before
     await ex(p); await p.click(`${mc} .task:has-text("Old errand") .check`); await p.waitForTimeout(400);
     t = (await stored(p)).tasks.find((x) => x.id === 't3');
-    assert(!t.done && !('doneOn' in t) && !('completedAt' in t) && await p.locator('.overdue-card .task:has-text("Old errand")').count() === 1, 'B9 un-completing puts it back in Missed earlier with doneOn removed');
+    assert(!t.done && !('doneOn' in t) && !('completedAt' in t) && await p.locator('.overdue-card .task:has-text("Old errand")').count() === 1, 'B9 un-completing puts it back in From earlier with doneOn removed');
     // Undo restores exactly
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setMissed('task', 't3', '2026-11-15', true, { silent: true }); A.setMissed('task', 't3', '2026-11-15', false, { silent: true }); });
     const snap = JSON.stringify((await stored(p)).tasks.find((x) => x.id === 't3'));
@@ -121,7 +121,9 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
   {
     const { ctx, p } = await open(browser, { data: seed() });
     await prevDay(p);
-    await p.click('.task:has-text("Water plants") .check'); await p.waitForTimeout(450);
+    // A daily task left open is missed once the next day is due (3.30.0): it is finished late from its menu.
+    assert(await p.locator('.missed-section .missed-row:has-text("Water plants")').count() === 1 && (await p.textContent('.missed-section .missed-row:has-text("Water plants")')).includes('Missed'), 'C0 yesterday’s open daily task shows as missed');
+    await p.evaluate(async (k) => { const A = await import('./js/actions.js'); A.toggleTask('t4', k); }, YDAY); await p.waitForTimeout(450);
     let st = await stored(p);
     const copy = st.tasks.find((x) => x.lateOf);
     assert(copy && copy.lateOf.id === 't4' && copy.lateOf.date === YDAY && copy.done && copy.date === TODAY && copy.recur.type === 'none', 'C1 a late occurrence of a repeating task is recorded as a done copy dated today');
@@ -139,6 +141,19 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     // reload persistence + Undo of the original action
     await p.reload(); await p.waitForTimeout(600);
     assert((await stored(p)).tasks.some((x) => x.lateOf) && await p.locator(`${mc} .task:has-text("Water plants")`).count() === 1, 'C7 survives a reload');
+    await ctx.close();
+  }
+  // carry-over (3.30.0): Monday's open occurrence of a Mon/Thu task stays on Wednesday's Today
+  {
+    const d = seed();
+    d.tasks.push(task('t6', 'Trash out', { date: '2026-11-16', recur: { type: 'weekly', days: [1, 4], interval: 2 }, order: 6 }));
+    const { ctx, p } = await open(browser, { data: d });
+    const card = '.overdue-card .task:has-text("Trash out")';
+    assert(await p.locator(card).count() === 1 && (await p.textContent(card)).includes('Nov 16') && await p.locator(`${card} .move-btn`).count() === 0, 'K1 the open Monday is carried to today with its date, without a Move button');
+    assert((await p.textContent('.overdue-card .section-title')).includes('From earlier'), 'K2 the card is called From earlier');
+    await p.click(`${card} .check`); await p.waitForTimeout(450);
+    const st = await stored(p);
+    assert(st.tasks.some((x) => x.lateOf?.id === 't6' && x.lateOf.date === '2026-11-16') && await p.locator(card).count() === 0, 'K3 finishing it from the card is a late completion and it leaves the card');
     await ctx.close();
   }
 
@@ -161,7 +176,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     const ng = '.no-goal-section';
     assert(await p.locator(`${ng} .habit-row[data-id="${cf.id}"]`).count() === 1, 'D4 grouped in its own section');
     const hs = await headings(p);
-    assert(hs.indexOf('No goal') > hs.indexOf('Anytime') && hs.indexOf('No goal') === hs.length - 2 && hs[hs.length - 1].startsWith('Future'), 'D5 the no-goal group sits after Anytime, just above Future tasks (' + hs + ')');
+    assert(hs.indexOf('No goal') > hs.indexOf('Anytime') && hs.indexOf('No goal') === hs.length - 1, 'D5 the no-goal group sits after Anytime, last (no Future tasks here) (' + hs + ')');
     assert(await p.locator(`${ng} .habit-check.nogoal svg`).count() === 1 && await p.locator(`${ng} .habit-check.nogoal.done`).count() === 0, 'D6 an empty circle shows a plus');
     const before = await p.evaluate(async () => { const L = await import('./js/logic.js'); const S = await import('./js/store.js'); return L.dayProgress(S.getState(), '2026-11-18'); });
     await p.click(`${ng} .habit-check.nogoal`); await p.waitForTimeout(300);
@@ -269,9 +284,6 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t4', '2026-11-16'); });
     await p.waitForTimeout(300);
     assert((await stored(p)).tasks.some((x) => x.id === 'late-t4-2026-11-16' && x.lateOf), 'G7 the late copy has the deterministic id late-<series>-<date>');
-    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.completeTaskEarly('t4', '2026-11-19'); });
-    await p.waitForTimeout(300);
-    assert((await stored(p)).tasks.some((x) => x.id === 'early-t4-2026-11-19' && x.earlyOf), 'G8 the early copy has the deterministic id early-<series>-<date>');
     // 4. a late one-off records the day it was finished
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t5', '2026-11-18'); const S = await import('./js/store.js'); S.update((s) => { Object.assign(s.tasks.find((x) => x.id === 't5'), { date: '2026-11-14' }); }); });
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.update((s) => { s.tasks.find((x) => x.id === 't5').doneOn = '2026-11-18'; }); });

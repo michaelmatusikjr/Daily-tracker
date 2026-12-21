@@ -2,7 +2,7 @@
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
-import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn, isPerWeek, weekLines } from './logic.js';
+import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn, isPerWeek, weekLines, lapsed, nextDue } from './logic.js';
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { toggleTask, setMissed } from './actions.js';
 import { openTaskForm } from './forms.js';
@@ -98,10 +98,12 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     if (isTaskMissed(t, k)) status = h('p.tv-status.missed', icon('skip', { size: 15 }), 'Marked as missed for this day – it still counts as not done.');
     else if (!rec && t.done && t.doneOn && k !== t.doneOn) status = h('p.tv-status', icon('check', { size: 15 }), `Finished ${fmtDateShort(t.doneOn)}, after its due day. It counts on the day it was finished.`);
     else if (!rec && done && t.doneOn) status = h('p.tv-status', icon('clock', { size: 15 }), `Finished late – it was due ${fmtDateShort(t.date)}.`);
+    else if (lapsed(t, k, today)) status = h('p.tv-status.missed', icon('skip', { size: 15 }), `Missed – the next one was due ${fmtDateShort(nextDue(t, k))}.`);
+    else if (!done && rec && !isPerWeek(t) && k < today && nextDue(t, k)) status = h('p.tv-status.overdue', icon('alert', { size: 15 }), `Still open – it stays on Today until the next one is due ${fmtDateShort(nextDue(t, k))}.`);
     else if (!done && !rec && t.date < today) status = h('p.tv-status.overdue', icon('alert', { size: 15 }), `Overdue – it was due ${relativeLabel(t.date, today).toLowerCase()}.`);
     const doneAt = rec ? t.doneAt?.[k] : t.completedAt;
     const quick = fromNotification ? notifyActions({
-      state: done ? 'done' : isTaskMissed(t, k) ? 'missed' : 'open', at: doneAt, fmt, canMiss: k <= today,
+      state: done ? 'done' : isTaskMissed(t, k) || lapsed(t, k, today) ? 'missed' : 'open', at: doneAt, fmt, canMiss: k <= today,
       onDone: () => toggleTask(id, k),
       onMissed: () => setMissed('task', id, k, true),
       onUndo: () => (done ? toggleTask(id, k) : setMissed('task', id, k, false)),

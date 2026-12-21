@@ -4,6 +4,12 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.30.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Repeating tasks stay until the next one is due', text: 'If you don’t finish a repeating task on its day, it now stays on Today in the From earlier card, with its date, until the next one is due. Checking it off there counts as done late. Once the next one is due, the earlier one counts as missed. This works the same for tasks someone hands to you. Times-a-week tasks keep their own rules.' },
+      { kind: 'change', title: 'Repeating tasks are done on their own days', text: 'Repeating tasks no longer show in Future tasks to finish early. “Must be done on this day” is now only offered for one-time tasks, since repeating tasks always work that way.' },
+    ],
+    fixes: [] },
   { version: '3.29.1', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Simpler Assign to', text: 'A new task is for just you. Tap Someone else to open a list of everyone in the household and tick who it’s for, one person or several. Under the list are two switches: Everyone gets their own task, and Take turns. Both start off, which means any one of the people ticked can check it off. Only one switch can be on at a time.' },
@@ -53,9 +59,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Start the week on Monday', text: 'Owners can now pick Sunday or Monday in Settings › Household › Week starts on. It applies to everyone in the household: Stats, times-a-week counts and their dots, catch-up warnings and reminders, and the daily task lists. Past weeks regroup too, so all your history lines up with the new start day. Nothing you checked off changes; it’s only counted in a different week.' },
     ],
     fixes: [] },
-  { version: '3.22.1', date: '2026-12-18',
-    items: [],
-    fixes: ['Tapping the sleep reminder now opens one “How did you sleep?” sheet. Before, the morning check-in could open too, so two sheets showed one on top of the other.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

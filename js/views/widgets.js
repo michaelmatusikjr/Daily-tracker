@@ -112,7 +112,7 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   const meta = [];
   if (doneLabel && done) meta.push(h('span.meta.done-at', doneText(t.completedAt && !isRecurring(t) ? t.completedAt : t.doneAt?.[k], fmt, lateFrom(t, k))));
   if (dateLabel) meta.unshift(h('span.meta.future-date', icon('calendar', { size: 13 }), dateLabel));
-  if (showDate) meta.push(h('span.meta', icon('calendar', { size: 13 }), fmtDateShort(t.date)));
+  if (showDate) meta.push(h('span.meta', icon('calendar', { size: 13 }), fmtDateShort(typeof showDate === 'string' ? showDate : t.date)));
   if (t.time && !showDate) {
     if (timed && !(late && !done)) meta.push(whenTag(t.time, fmt));
     if (t.duration) meta.push(h('span.meta', timed ? null : icon('clock', { size: 13 }), fmtDuration(t.duration)));

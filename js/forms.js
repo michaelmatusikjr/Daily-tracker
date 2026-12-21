@@ -302,12 +302,12 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     daysRow.hidden = recur.type !== 'weekly';
     intervalRow.hidden = recur.type !== 'interval';
     timesRow.hidden = recur.type !== 'perWeek';
-    fixedRow.hidden = recur.type === 'perWeek'; // a times-a-week task has no set day
+    fixedRow.hidden = recur.type !== 'none'; // a repeating task is always done on its own days (user, 2026-12-21)
     assign?.refresh?.(); // "Take turns" needs a repeating task
   };
   recurSel.addEventListener('change', () => syncRecur(true));
   intervalInput.addEventListener('input', () => syncEnd());
-  const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay && d.recur?.type !== 'perWeek', id: 'task-fixed-day' });
+  const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay && (d.recur?.type || 'none') === 'none', id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' && recur.type !== 'perWeek' });
@@ -353,7 +353,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       recur: { type: recur.type, days: [...recur.days], interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)), ...(recur.type === 'perWeek' ? { times: recur.times } : {}) },
     };
     data.endsOn = recur.type !== 'none' && isValidKey(endsOn.value) ? endsOn.value : null;
-    data.fixedDay = recur.type !== 'perWeek' && fixedDay.checked;
+    data.fixedDay = recur.type === 'none' && fixedDay.checked;
     data.emoji = pic.value();
     data.color = pic.color();
     data.icon = pic.photo();

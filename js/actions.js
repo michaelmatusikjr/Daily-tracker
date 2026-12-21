@@ -167,42 +167,23 @@ export function completeTaskEarly(id, k) {
   const st = getState();
   const t = st.tasks.find((x) => x.id === id);
   const today = todayKey();
-  if (!t || k <= today) return;
+  // A repeating task is done on its own days (user, 2026-12-21); `earlyOf` copies made before stay undoable.
+  if (!t || k <= today || isRecurring(t)) return;
   { const g = refused(); if (g) return g; }
   const before = dayProgress(st, today);
   ctx.anim.add('t-' + id);
-  let undo;
-  if (isRecurring(t)) {
-    const copyId = `early-${id}-${k}`; // deterministic: two devices completing the same occurrence early write one record
-    const copy = JSON.parse(JSON.stringify(t));
-    for (const f of ['doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt']) delete copy[f];
-    Object.assign(copy, { id: copyId, reminder: null, earlyOf: { id, date: k }, date: today, recur: { type: 'none', days: [], interval: 2 }, exceptions: [], doneDates: {}, done: true, completedAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 });
-    update((s) => {
-      const x = s.tasks.find((y) => y.id === id);
-      if (!x) return;
-      if (!x.exceptions.includes(k)) x.exceptions.push(k);
-      x.updatedAt = Date.now();
-      if (!s.tasks.some((y) => y.id === copyId)) s.tasks.push(copy);
-    });
-    undo = () => update((s) => {
-      s.tasks = s.tasks.filter((y) => y.id !== copyId);
-      const x = s.tasks.find((y) => y.id === id);
-      if (x) { x.exceptions = x.exceptions.filter((d) => d !== k); x.updatedAt = Date.now(); }
-    });
-  } else {
-    const prev = { date: t.date, done: t.done, completedAt: t.completedAt };
-    update((s) => {
-      const x = s.tasks.find((y) => y.id === id);
-      if (!x) return;
-      x.date = today; x.done = true; x.completedAt = Date.now(); x.updatedAt = Date.now();
-    });
-    undo = () => update((s) => {
-      const x = s.tasks.find((y) => y.id === id);
-      if (!x) return;
-      x.date = prev.date; x.done = prev.done; x.updatedAt = Date.now();
-      if (prev.completedAt) x.completedAt = prev.completedAt; else delete x.completedAt;
-    });
-  }
+  const prev = { date: t.date, done: t.done, completedAt: t.completedAt };
+  update((s) => {
+    const x = s.tasks.find((y) => y.id === id);
+    if (!x) return;
+    x.date = today; x.done = true; x.completedAt = Date.now(); x.updatedAt = Date.now();
+  });
+  const undo = () => update((s) => {
+    const x = s.tasks.find((y) => y.id === id);
+    if (!x) return;
+    x.date = prev.date; x.done = prev.done; x.updatedAt = Date.now();
+    if (prev.completedAt) x.completedAt = prev.completedAt; else delete x.completedAt;
+  });
   haptic(12);
   if (!celebrateIfDone(today, before, undo)) toast(`Done early: “${t.title}” counts as completed today`, { action: 'Undo', onAction: undo });
 }

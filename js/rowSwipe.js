@@ -5,7 +5,7 @@ import { h, haptic, claimSwipe } from './ui.js';
 import { icon } from './icons.js';
 import { getState } from './store.js';
 import { ctx } from './ctx.js';
-import { isTaskDone, habitDone, isNoGoal } from './logic.js';
+import { isTaskDone, habitDone, isNoGoal, lapsed } from './logic.js';
 import { todayKey } from './dates.js';
 import { toggleTask, toggleHabitDay, setMissed, deleteTask, deleteHabit } from './actions.js';
 import { openTaskForm, openHabitForm } from './forms.js';
@@ -31,7 +31,7 @@ function actionFor(kind, id, k, name) {
   const canAct = kind === 'task' || (k <= today && !item.archived);
   switch (name) {
     case 'details': return { name, label: 'Details', icon: 'list', run: () => (kind === 'task' ? openTaskView(id, k) : ctx.go('habit/' + id)) };
-    case 'missed': return canAct && k <= today && !done && !(kind === 'habit' && isNoGoal(item)) ? { name, label: 'Missed', icon: 'skip', run: () => setMissed(kind, id, k, true) } : null;
+    case 'missed': return canAct && k <= today && !done && !(kind === 'habit' && isNoGoal(item)) && !(kind === 'task' && lapsed(item, k, today)) ? { name, label: 'Missed', icon: 'skip', run: () => setMissed(kind, id, k, true) } : null;
     case 'complete': if (kind === 'habit' && isNoGoal(item)) return canAct ? { name, label: 'Add one', icon: 'plus', run: () => toggleHabitDay(id, k) } : null;
       return canAct ? { name, label: done ? 'Not done' : 'Complete', icon: done ? 'undo' : 'check', run: () => (kind === 'task' ? toggleTask(id, k) : toggleHabitDay(id, k)) } : null;
     case 'edit': return { name, label: 'Edit', icon: 'edit', run: () => (kind === 'task' ? openTaskForm(item) : openHabitForm(item)) };

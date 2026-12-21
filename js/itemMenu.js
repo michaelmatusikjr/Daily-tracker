@@ -3,7 +3,7 @@ import { h, openSheet, closeAllSheets, onItemMenu, confirmDialog } from './ui.js
 import { icon } from './icons.js';
 import { getState } from './store.js';
 import { ctx } from './ctx.js';
-import { isRecurring, isTaskDone, habitVal, habitTarget } from './logic.js';
+import { isRecurring, isTaskDone, habitVal, habitTarget, lapsed } from './logic.js';
 import { todayKey, addDays, fmtDateShort, fmtDateLong } from './dates.js';
 import {
   toggleTask, deleteTask, moveTask, duplicateTask, skipTaskDay,
@@ -93,7 +93,7 @@ export function taskMenu(id, k) {
       !rec && t.date !== tomorrow ? { label: 'Move to tomorrow', icon: 'arrowRight', run: () => moveTask(id, tomorrow) } : null,
       !rec ? { label: 'Move to…', icon: 'calendar', run: () => pickDate(t) } : null,
       // Give up on it for this day: hidden from Today, still counts as not done.
-      k <= todayKey() && !done ? (t.missedDates?.[k]
+      k <= todayKey() && !done && !lapsed(t, k) ? (t.missedDates?.[k]
         ? { label: 'Unmark missed', icon: 'undo', run: () => setMissed('task', id, k, false) }
         : { label: 'Mark as missed', icon: 'skip', run: () => setMissed('task', id, k, true) }) : null,
       { label: 'Duplicate', icon: 'copy', run: () => duplicateTask(id) },

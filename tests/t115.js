@@ -265,6 +265,8 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await closeRow(O.p);
   await shot(O.p, 'household-rows');
   await shot(M.p, 'mine-rows');
+  // Nudge needs the reminder server's watch check, which can still be on its way here.
+  await waitFor(async () => { await syncNow(O.p); await O.p.waitForTimeout(1500); return O.p.evaluate(async () => (await import('./js/watch.js')).available()); }, 15000);
   await swipe(O.p, `${hs} .task-main`, -100);
   const ob = (await O.p.locator(`${hs} .sw-btn`).allInnerTexts()).map((x) => x.trim());
   assert(ob.length === 2 && /Check off/.test(ob[0]) && /Nudge/.test(ob[1]), 'R13 owner swipe left is unchanged: ' + ob.join('|'));

@@ -256,6 +256,8 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await p.keyboard.press('ContextMenu'); await p.waitForTimeout(300);
     assert((await menuItems(p)).includes('Add one'), 'K4 ContextMenu key opens the habit menu');
     await esc(p);
+    // The keyboard-focused row shows its actions bar over the counter: clear focus and hover first.
+    await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await p.waitForTimeout(50);
     await p.click('.habit-row:has-text("Drink water") .habit-count', { button: 'right' }); await p.waitForTimeout(300);
     assert(!(await menuOpen(p)) && (await p.locator('.counter-pad').count()) === 1 && (await stored(p)).logs.h1[TODAY] === 3, 'K5 right-click on a counter opens the − / + pad (v1.18), no decrement');
     await p.locator('.counter-pad .cp-done').click(); await p.waitForTimeout(200);
