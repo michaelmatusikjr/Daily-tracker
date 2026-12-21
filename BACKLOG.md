@@ -63,6 +63,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 260. Desktop: app icon in the sidebar, version in the title – Done 3.45.0 (2026-12-21; mockups B + 2) (user, 2026-12-21)
 Sidebar brand mark = icons/icon.svg ring and check on the light accent shade (gradient, both themes). document.title = `<page> · Daily Tracker <version>`, like Tooz.
+3.45.1: installed windows (display-mode standalone) use `Daily Tracker <version> · <page>`, since Chrome/Edge put the short name ("Daily - ") in front of a title that does not start with it.
 
 ### 254. Swipe away the PR card; nothing scrolls behind it – Done 3.44.1 (2026-12-21; tests t14 U4b–U4d) (user, 2026-12-21)
 - In `takeover()` (all full-screen cards): drag the card past 70 px in any direction to dismiss, shorter drags snap back without dismissing; the overlay blocks touchmove/wheel and `body.takeover-open` hides overflow.
