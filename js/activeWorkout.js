@@ -4,9 +4,10 @@ import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import { getState, getActiveProfile, CAPS, normSetTimes } from './store.js';
-import { createExercise } from './actions.js';
+import { createExercise, saveWorkout } from './actions.js';
+import { todayKey } from './dates.js';
 import { blockedExternal } from './extGuard.js';
-import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon, restSec } from './workouts.js';
+import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon, restSec, repsFromDots } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
 import { getBarPref, setBarPref } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
@@ -337,14 +338,24 @@ export function openWorkoutScreen() {
     rerender();
   }
   const leave = () => { close(); };
-  const complete = async () => {
-    const left = Math.min(a.sets, total() - 1 - a.cur);
-    if (left > 0 && !(await confirmDialog(`End with ${left} ${left === 1 ? 'set' : 'sets'} left?`, 'The sets you finished are logged; the rest are not.', { ok: 'End workout' }))) return;
-    setPaused(false);
-    record(); // the step in progress counts too
-    const done = { exerciseId: a.exerciseId, sets: a.sets, reps: a.reps, weight: a.weight, setTimes: normSetTimes(a.times) };
-    close();
-    openWorkoutForm(null, { exerciseId: done.exerciseId, prefill: { sets: done.sets, reps: done.reps, weight: done.weight }, setTimes: done.setTimes, onSaved: () => clearActive() });
+  const complete = () => {
+    const wasPaused = Number.isFinite(a.pausedAt);
+    setPaused(true); // the clock stops while the question is open; the in-progress set ends at the tap
+    const openSets = Math.max(0, Math.min(a.sets, total() - 1 - a.cur));
+    openFinishSheet({
+      summary: `${ex.name} · ${a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`} · ${timer.textContent}`,
+      sets: a.sets, reps: a.reps, openSets,
+      onCancel: () => { if (!wasPaused) setPaused(false); },
+      onSave: (repsDone) => {
+        record();
+        const setTimes = normSetTimes(a.times);
+        const data = { date: todayKey(), exerciseId: a.exerciseId, weightUnit: unit, lines: [{ weight: a.weight > 0 ? a.weight : null, sets: a.sets, reps: a.reps }], time: null, distance: null, distanceUnit: st.settings.distanceUnit === 'km' ? 'km' : 'mi', note: '' };
+        if (repsDone !== null) data.repsDone = repsDone;
+        if (setTimes.length) data.setTimes = setTimes;
+        close(); clearActive();
+        saveWorkout(data);
+      },
+    });
   };
   const discard = async () => {
     if (!(await confirmDialog('Discard this workout?', 'The timer stops and nothing is logged.', { ok: 'Discard', danger: true }))) return;
@@ -383,6 +394,45 @@ export function openWorkoutScreen() {
   rerender(); // the "Return to active workout" banner goes while the screen is open
   paint(); paintPause();
   requestAnimationFrame(() => nextBtn.focus({ preventScroll: true }));
+}
+
+// Finishing: "Did you finish all reps?"; only on No, one dot per rep to tap the missed ones (user, 2026-12-21).
+/**
+ * sets × reps dots; `openSets` = how many last sets start empty (the workout ended before them).
+ * onSave(repsDone | null) saves; closing the sheet any other way calls onCancel and the workout carries on.
+ */
+function openFinishSheet({ summary, sets, reps, openSets = 0, onSave, onCancel }) {
+  let saved = false;
+  const total = sets * reps;
+  const filled = Array.from({ length: sets }, (_, i) => Array.from({ length: reps }, () => i < sets - openSets));
+  const count = h('div.fin-count', { 'aria-live': 'polite' });
+  const paintCount = () => { const d = filled.reduce((n, r) => n + r.filter(Boolean).length, 0); count.replaceChildren(h('b', String(d)), ` of ${total} reps`); };
+  const dot = (si, ri) => {
+    const b = h('button.fin-dot', { type: 'button' });
+    const paint = () => { b.classList.toggle('missed', !filled[si][ri]); b.setAttribute('aria-pressed', String(filled[si][ri])); b.setAttribute('aria-label', `Set ${si + 1}, rep ${ri + 1}${filled[si][ri] ? '' : ', missed'}`); };
+    b.onclick = () => { filled[si][ri] = !filled[si][ri]; paint(); paintCount(); };
+    paint();
+    return b;
+  };
+  const save = (repsDone) => { saved = true; sheet.close(); onSave(repsDone); };
+  const ask = h('div.fin-ask',
+    h('p.fin-sum', summary),
+    h('p.fin-q', `Did you finish all ${total} reps?`),
+    h('div.fin-yn',
+      h('button.btn.primary.fin-yes', { type: 'button', id: 'fin-yes', onclick: () => save(null) }, icon('check', { size: 22 }), 'Yes'),
+      h('button.btn.secondary.fin-no', { type: 'button', id: 'fin-no', onclick: () => showDots() }, 'No')));
+  function showDots() {
+    paintCount();
+    body.replaceChildren(
+      h('p.fin-sum', summary),
+      h('p.fin-q', 'Tap the reps you missed.'),
+      h('div.fin-grid', filled.map((row, si) => h('div.fin-row', h('span.fin-set', `Set ${si + 1}`), h('div.fin-dots', row.map((_, ri) => dot(si, ri)))))),
+      count,
+      h('button.btn.primary.block.fin-save', { type: 'button', id: 'fin-save', onclick: () => save(repsFromDots(filled)) }, 'Save workout'));
+  }
+  const body = h('div.fin', ask);
+  const sheet = openSheet({ title: 'Finish workout', content: body, onClose: () => { if (!saved) onCancel?.(); } });
+  return sheet;
 }
 
 export function activeBanner() {

@@ -69,7 +69,7 @@ const linked = (s, id) => (s.settings.workoutHabit || []).some((l) => l.habitId 
     await p.click('#start-go'); await p.waitForTimeout(700);
     assert(await p.locator('.aw .aw-complete.early').count() === 1, 'C1 Complete workout starts small');
     await p.click('.aw-complete'); await p.waitForTimeout(300);
-    assert(/End with \d+ sets? left\?/.test(await p.textContent('body')), 'C2 ending early asks "End with N sets left?"');
+    assert((await p.textContent('.sheet-title')) === 'Finish workout' && /Did you finish all \d+ reps\?/.test(await p.textContent('.fin-q')), 'C2 Complete asks only whether all reps were done');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     assert(await p.locator('.aw').count() === 1, 'C3 saying no keeps the workout going');
     for (let i = 0; i < 25 && await p.locator('.aw-complete.early').count(); i++) { await p.click('#aw-next'); await p.waitForTimeout(80); }

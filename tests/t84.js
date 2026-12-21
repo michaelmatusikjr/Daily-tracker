@@ -98,13 +98,13 @@ await (async () => {
     assert(await p.locator('.aw').count() === 1 && /^[01]:\d\d$|^\d+:\d\d$/.test(await txt(p, '.aw-timer')), 'C6 the banner reopens the screen: timer ' + await txt(p, '.aw-timer'));
     assert((await p.getAttribute('.aw-bars button:has-text("35")', 'aria-checked')) === 'true', 'C7 the bar choice is kept');
     // ===== D. complete =====
-    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
-    assert(await p.locator('.aw').count() === 0 && (await p.textContent('.sheet-title')) === 'Log workout', 'D1 Complete opens the log form');
-    assert(await p.inputValue('#wo-sets') === '3' && await p.inputValue('#wo-reps') === '5' && await p.inputValue('#wo-weight') === '235', 'D2 prefilled with sets, reps and weight');
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
+    await p.click('.aw-complete'); await p.waitForTimeout(400);
+    assert((await p.textContent('.sheet-title')) === 'Finish workout' && await txt(p, '.fin-q') === 'Did you finish all 15 reps?' && await p.locator('.sheet input, .sheet .fin-dot').count() === 0, 'D1 Complete asks one question and nothing else');
+    assert(/^Squat · 3×5 at 235 lbs · /.test(await txt(p, '.fin-sum')), 'D2 the sheet names the workout: ' + await txt(p, '.fin-sum'));
+    await p.click('#fin-yes'); await p.waitForTimeout(700);
     const st = await stored(p);
     const saved = st.workouts.find((x) => !hist.some((o) => o.id === x.id));
-    assert(st.workouts.length === hist.length + 1 && await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null && await p.locator('#aw-banner').count() === 0, 'D3 saving logs it and ends the active workout');
+    assert(st.workouts.length === hist.length + 1 && saved.lines[0].weight === 235 && saved.lines[0].sets === 3 && saved.lines[0].reps === 5 && !('repsDone' in saved) && await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null && await p.locator('#aw-banner').count() === 0 && await p.locator('.sheet').count() === 0, 'D3 Yes saves it at once, all reps done, and ends the active workout: ' + JSON.stringify(saved && saved.lines));
     // ===== E. discard, deadlift rules, other types =====
     await go(p, '#exercise/dl'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '315'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(600);
@@ -240,12 +240,16 @@ await (async () => {
     await p.clock.runFor(20000);
     await p.reload(); await p.waitForTimeout(900);
     assert(await pos(p) === 'Workout set 2 of 3' && (await active(p)).times.length === 6, 'B11 after pause + reload: same step, six times kept');
-    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
-    assert((await p.textContent('.sheet-title')) === 'Log workout' && await p.inputValue('#wo-weight') === '225', 'B12 Complete opens the prefilled form');
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
+    await p.click('.aw-complete'); await p.waitForTimeout(400);
+    assert(await p.locator('.fin-dot').count() === 0, 'B12 the dots wait until No');
+    await p.click('#fin-no'); await p.waitForTimeout(150);
+    assert(await p.locator('.fin-row').count() === 3 && await p.locator('.fin-dot').count() === 15 && await p.locator('.fin-dot.missed').count() === 5 && await txt(p, '.fin-count') === '10 of 15 reps', 'B12b No: a dot per rep, the set not started already empty: ' + await txt(p, '.fin-count'));
+    await p.click('.fin-row:nth-child(2) .fin-dot:nth-child(5)'); await p.waitForTimeout(80);
+    assert(await txt(p, '.fin-count') === '9 of 15 reps', 'B12c tapping a dot marks that rep missed');
+    await p.click('#fin-save'); await p.waitForTimeout(700);
     const st = await stored(p);
     const w = st.workouts.find((x) => x.id !== 'a');
-    assert(w && st.version === 29 && Array.isArray(w.setTimes) && w.setTimes.length === 7, 'B13 saved with setTimes (5 warm-ups, 2 sets, the one in progress included): ' + JSON.stringify(w && w.setTimes));
+    assert(w && st.version === 29 && w.repsDone === 9 && Array.isArray(w.setTimes) && w.setTimes.length === 7, 'B13 saved with setTimes (5 warm-ups, 2 sets, the one in progress included): ' + JSON.stringify(w && w.setTimes));
     assert(Math.abs(w.setTimes[0].s - 32) <= 2 && w.setTimes[0].w === true && w.setTimes[0].wt === 45 && w.setTimes[5].w === false && w.setTimes[5].wt === 225 && w.setTimes[5].r === 5 && Math.abs(w.setTimes[5].s - 70) <= 3 && w.setTimes[6].s >= 35 && w.setTimes[6].s < 70, 'B14 times and weights (the paused 40 s not counted): ' + JSON.stringify(w.setTimes));
     assert(await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null, 'B15 the active workout is cleared');
     // history row
@@ -271,8 +275,7 @@ await (async () => {
     await p.click('.aw-bars button:has-text("35")'); await p.waitForTimeout(250);
     a = await active(p);
     assert(await pos(p) === 'Workout set 3 of 3' && a.cur === 7 && a.bar === 35, 'C3 a bar change keeps the same work set: ' + JSON.stringify([a.cur, await pos(p)]));
-    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
+    await p.click('.aw-complete'); await p.waitForTimeout(400); await p.click('#fin-yes'); await p.waitForTimeout(700);
     const w = (await stored(p)).workouts.find((x) => x.id !== 'a');
     assert(w.setTimes.length === 8 && w.setTimes.filter((t) => t.w && Number.isInteger(t.s)).length === 5 && w.setTimes.filter((t) => !t.w && Number.isInteger(t.s)).length === 3, 'C4 all five warm-ups and three sets timed: ' + JSON.stringify(w.setTimes));
     await go(p, '#exercise/sq');

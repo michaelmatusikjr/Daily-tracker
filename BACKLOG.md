@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 247. Finish workout: one question, dots only on No – Done 3.32.0 (2026-12-21; tests unit repsFromDots, t84 D1–D3/B12–B13, t87 D13, t127 C2) (user, 2026-12-21)
+- Mick picked mockup C (tap the missed reps) shown only after No to "Did you finish all reps?". Yes saves at once; No: a dot per rep (unstarted sets empty), Save stores `repsDone`. Closing the sheet resumes the workout.
 ### 246. Hand off a repeating task for a day or a while – Done 3.31.0 (2026-12-21; tests t118 T) (user, 2026-12-21)
 - Mick: handing off a repeating task should ask how long, e.g. just today, with other days keeping their person. He picked mockup A (one For how long list, default the day opened). For a one-person repeating household task: a copy for those days for the receiver, the days skipped on the original (docs/sync/households-asks.md).
 ### 245. Repeating tasks carry over until the next one is due – Done 3.30.0 (2026-12-21; tests unit carryOver, t59 C0/K1–K3, t37 C4/E1) (user, 2026-12-21)
@@ -76,5 +78,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 242. Workout screen: bigger timers, real pause, set header, rest time – Done 3.26.0 (2026-12-21; tests unit workouts, t84 B2–B3b/B10b–B10g/B14/B16) (user, 2026-12-21)
 - Mick: both timers 50% bigger than the old 36px workout timer (now 54px, side by side under the title); Next 50% taller (111px); the barbell picture flexes to fit. Pause stops both timers (`pausedAt`; Resume shifts `startedAt`/`stepStart`), Next/Skip/Complete resume first; "Return to app without pausing" leaves it running. Set header "Workout set # of #" in the accent's triad color (oklch hue +120°, warm-ups +240°), then one line "# reps at [weight]". Rest = step time − 10 s × reps (`restSec`, derived, nothing new stored), shown as "Last rest" under the timers, in the review pill and in history ("Rest …").
-### 241. Late check-off notices name the day – Done 3.25.0 (2026-12-21; tests t103 F7b–F7e) (user, 2026-12-21)
-- Mick: when a member completes a habit or task from a previous day and an owner follows it, the notification should say the day. Done notices for an earlier day end "for Sat, Dec 20" (household items: their check-off date; a task finished late: its due day). Personal habits checked off for the last 2 days now send a done notice too (server takes event dates up to 3 days old); a late copy of a repeating task is told under the original's ref so item followers hear of it.

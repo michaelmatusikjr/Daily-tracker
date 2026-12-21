@@ -187,9 +187,10 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     assert((await p.textContent('.start-body label[for=st-weight]')).includes('optional') && await p.inputValue('#st-weight') === '', 'D11 bodyweight: the weight is optional (added weight)');
     await p.click('#start-go'); await p.waitForTimeout(600);
     assert((await artLabel(p)) === 'Bodyweight exercise' && (await txt(p, '.aw-weight b')) === 'bodyweight' && (await pos(p)) === 'Workout set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 0 && await p.locator('.aw-bars').count() === 0, 'D12 bodyweight: the figure, no weight, no warm-ups: ' + await artLabel(p));
-    await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
-    assert(await p.inputValue('.wo-line [data-f=sets] input') === '3' && await p.inputValue('.wo-line [data-f=reps] input') === '20' && await p.inputValue('.wo-line [data-f=weight] input') === '', 'D13 Complete opens the log form with sets and reps, no weight');
-    await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(600);
+    await p.click('.aw-complete'); await p.waitForTimeout(400);
+    assert(await txt(p, '.fin-q') === 'Did you finish all 60 reps?', 'D13 Complete asks about all 60 reps: ' + await txt(p, '.fin-q'));
+    await p.click('#fin-yes'); await p.waitForTimeout(600);
+    { const nw = (await stored(p)).workouts.find((x) => !h2.some((o) => o.id === x.id)); assert(nw && nw.lines[0].sets === 3 && nw.lines[0].reps === 20 && nw.lines[0].weight == null, 'D13b saved with sets and reps, no weight: ' + JSON.stringify(nw && nw.lines)); }
     assert((await stored(p)).workouts.length === h2.length + 1 && await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null, 'D14 saved and the active workout ends');
     // a bodyweight start with added weight
     await go(p, '#exercise/pu'); await p.click('#start-btn'); await p.waitForTimeout(450);

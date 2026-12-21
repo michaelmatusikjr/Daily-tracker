@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.32.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Finishing a workout is one question', text: 'Complete workout now asks only “Did you finish all 25 reps?” Yes saves the workout right away. No shows one dot for each rep, all filled in; tap the reps you missed, then Save workout. Sets you never started are already empty. The log form no longer opens when you finish.' },
+    ],
+    fixes: [] },
   { version: '3.31.0', date: '2026-12-21',
     items: [
       { kind: 'feature', title: 'Hand off a repeating task for a day or a while', text: 'When a repeating household task belongs to one person, Hand off now asks For how long: just the day you opened it from, for a while, or from now on. The other days stay with that person. Take-turns tasks work as before.' },
@@ -54,11 +59,6 @@ export const RELEASES = [
   { version: '3.24.1', date: '2026-12-19',
     items: [],
     fixes: ['Reminders that arrive with the app closed now show their real text even when the phone can’t unlock it. Before, a reminder could say only “Reminder: Open Daily Tracker to see it”. The app now keeps a copy of your reminder texts on this phone to fall back on.'] },
-  { version: '3.24.0', date: '2026-12-18',
-    items: [
-      { kind: 'change', title: 'Move household tasks in Anytime', text: 'Household tasks in the Anytime list now have a drag handle, so you can put them anywhere among your own anytime tasks and habits, in All, Mine and Household. The order is yours: moving a household task never changes where it sits for anyone else in the household. On someone else’s day, household tasks stay where they are.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
