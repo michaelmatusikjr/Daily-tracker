@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 254. Swipe away the PR card; nothing scrolls behind it – Done 3.43.1 (2026-12-21; tests t14 U4b–U4d) (user, 2026-12-21)
+- In `takeover()` (all full-screen cards): drag the card past 70 px in any direction to dismiss, shorter drags snap back without dismissing; the overlay blocks touchmove/wheel and `body.takeover-open` hides overflow.
 ### 258. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.43.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
 Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.
 
@@ -90,5 +92,3 @@ Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 ran
 - Mick picked mockup C (tap the missed reps) shown only after No to "Did you finish all reps?". Yes saves at once; No: a dot per rep (unstarted sets empty), Save stores `repsDone`. Closing the sheet resumes the workout.
 ### 246. Hand off a repeating task for a day or a while – Done 3.31.0 (2026-12-21; tests t118 T) (user, 2026-12-21)
 - Mick: handing off a repeating task should ask how long, e.g. just today, with other days keeping their person. He picked mockup A (one For how long list, default the day opened). For a one-person repeating household task: a copy for those days for the receiver, the days skipped on the original (docs/sync/households-asks.md).
-### 245. Repeating tasks carry over until the next one is due – Done 3.30.0, household 3.33.0 (2026-12-21; tests unit carryOver, t59 C0/K1–K3, t37 C4/E1) (user, 2026-12-21)
-- Mick: an unfinished repeating task carries to the next day like a regular task until it's marked complete or the next one is due; then it's missed; same for hand-offs. "Must be done on this day" only for one-time tasks; other repeats are done on their scheduled days. Built: Today's "From earlier" card (was "Missed earlier") lists the open occurrence with its date; check = late completion; missed is computed from the repeat rule's next day (skips, hand-off days and end dates count), never stored. Repeats left Future tasks (no early completion). [stated] "Yes, household too": 3.33.0 carries household repeats (ticked for their own day; tests t101 R1–R5). Server day lists, stats and past-due notices unchanged.
