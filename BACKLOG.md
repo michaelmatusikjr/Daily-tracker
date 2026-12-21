@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 254. Pitched in: task pictures, times grouped by person – Done 3.38.0 (2026-12-21; tests t118 J4e/J4f/J7d) (user, 2026-12-21)
+- Mick picked mockup C of three. Each task row in Pitched in leads with the task's own picture (`taskBubble` of the household item or own task, else from its title), not a member's. Opening a task groups its times under each person it was done for (or who did it, on Others did theirs) with picture, name and count; a check-off shared by several people shows under each.
 ### 253. Workout details timeline – Done 3.37.0 (2026-12-21; tests unit detailSteps, t84 B16/C5, t81 C2, t108 E7) (user, 2026-12-21)
 - Mick picked "Details 2: Timeline". History cards show name + summary only; tap opens the details sheet (`openWorkoutDetails` in itemMenu.js): Warm-up sets, Work sets, a Rest row before each work set (rest = step time minus 5 s a rep from 3.37.1, set time = the rest of the step); short workouts fill reps in set order; hand-logged ones list work sets from `lines`. Hold keeps the menu with Edit.
 ### 252. One line per logged workout, no last-rest line – Done 3.36.0 (2026-12-21; tests t10 W3, t84 B10b) (user, 2026-12-21)

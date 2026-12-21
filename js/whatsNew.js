@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.38.0', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'Task pictures in Pitched in', text: 'In Stats, each task under Pitched in shows the task’s own picture. Tap a task to see its times grouped by the person it was done for, with their picture, name and count.' }],
+    fixes: [] },
   { version: '3.37.2', date: '2026-12-21',
     items: [],
     fixes: ['Time boxes in Settings, like the morning and afternoon list times, are wider so AM and PM aren’t cut off.'] },
@@ -43,9 +47,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Household tasks stay until the next one is due', text: 'A repeating household task that isn’t done on its day now stays on Today in the From earlier card, with its date, until the next one is due. Checking it off there counts for the day it was due. Once the next one is due, the earlier one shows as missed on its day. It works the same in All, Mine and Household, and on another person’s day.' },
     ],
     fixes: [] },
-  { version: '3.32.1', date: '2026-12-21',
-    items: [],
-    fixes: ['When an owner hands a household task to someone from now on, that person now gets a notification too. Before, only the person it came from was told.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
