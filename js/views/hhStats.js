@@ -9,7 +9,7 @@ import { hhPic } from '../householdPhoto.js';
 import * as F from '../family.js';
 import * as HH from '../household.js';
 import { normalize } from '../store/normalize.js';
-import { periodMenu, openRangePicker } from './widgets.js';
+import { periodMenu, openRangePicker, taskBubble } from './widgets.js';
 import { HH_PERIODS, hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch, pitchedByTask } from '../pulseLogic.js';
 
 const people = (m) => [...m.people.values()].sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
@@ -142,23 +142,32 @@ export function personState(aid) {
 const pitchUi = new Map(); // aid -> { dir, open: Set of task ids }; kept while the app runs
 const ui = (aid) => pitchUi.get(aid) || pitchUi.set(aid, { dir: null, open: new Set() }).get(aid);
 
-/** P2: tasks with a count right on the page, newest first; tap one to open every time under it. */
+/** The task's own picture; a task no longer on this phone gets one from its title. */
+function taskIconOf(g) {
+  const it = F.itemById(g.id)?.item || getState().tasks.find((t) => t.id === g.id);
+  return h('span.hh-tpic', { 'aria-hidden': 'true' }, taskBubble(it ? { ...it, title: it.title || g.title } : { title: g.title }));
+}
+
+/** Tasks with a count right on the page, newest first; tap one to see its times grouped by the other person. */
 function pitchList(m, rows, aid, dir) {
   const st = ui(aid), groups = pitchedByTask(rows, aid, dir);
   const other = (x) => (dir === 'did' ? x.for : x.doer);
-  const once = (g) => (dir === 'did' ? g.list.filter((x) => !x.dup) : g.list); // a shared task done once lists once
+  const once = (g) => (dir === 'did' ? g.list.filter((x) => !x.dup) : g.list); // a shared task done once counts once
   const who = (a) => (a === m.me ? 'you' : m.people.get(a)?.name || 'someone');
+  const byPerson = (g, ppl) => h('div.hh-grps', ppl.map((a) => {
+    const list = g.list.filter((x) => other(x) === a), p = m.people.get(a); // a check-off shared by several people shows under each
+    return h('div.hh-grp', { dataset: { aid: a } }, h('div.hh-grp-head', p ? face(p, 22) : null, h('span.hh-grp-name', nameOf(m, a)), h('span.muted.small', `${list.length}×`)),
+      h('ul.hh-times', list.map((x) => h('li', h('span', checkedText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null))));
+  }));
   const ul = h('ul.hh-pp-list', { dataset: { dir } });
   const draw = () => ul.replaceChildren(...groups.map((g) => {
     const ppl = [...new Set(g.list.map(other))], open = st.open.has(`${dir}:${g.id}`);
-    const p = m.people.get(ppl[0]);
     return h('li', h('button.hh-task', { type: 'button', dataset: { id: g.id }, 'aria-expanded': String(open),
       onclick: () => { const k = `${dir}:${g.id}`; st.open.has(k) ? st.open.delete(k) : st.open.add(k); draw(); } },
-    p ? face(p, 26) : null,
+    taskIconOf(g),
     h('span.hh-name', g.title || 'A task', h('span.muted.small.hh-sub', `${dir === 'did' ? 'for' : 'by'} ${ppl.map(who).join(', ')}`, g.list.some((x) => x.ho) ? h('span.hh-ho', 'Handed off') : null)),
     h('span.hh-cnt', `${once(g).length}×`), h('span.chev', { 'aria-hidden': 'true' }, open ? '⌃' : '⌄')),
-    open ? [h('ul.hh-times', once(g).map((x) => h('li', h('span', checkedText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null, ppl.length > 1 ? h('span.muted.small', (dir === 'did' && x.grp ? x.grp : [other(x)]).map(who).join(', ')) : null))),
-      openTask(g.id, g.list[0].k)] : null);
+    open ? [byPerson(g, ppl), openTask(g.id, g.list[0].k)] : null);
   }));
   draw();
   return ul;
