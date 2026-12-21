@@ -54,48 +54,48 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0e1016;
-    --surface: #171a23;
-    --surface-2: #1f232e;
-    --surface-3: #2b303d;
-    --border: #262b37;
+    --bg: #1c2028;
+    --surface: #262b35;
+    --surface-2: #30353f;
+    --surface-3: #3d4350;
+    --border: #363c48;
     --card-border: rgba(255, 255, 255, .05);
     --text: #eceef4;
-    --text-2: #aab0c0;
-    --text-3: #7b8294;
+    --text-2: #b6bccb;
+    --text-3: #8f96a8;
     --accent: var(--accent-d);
     --on-accent: #0e1016;
     --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-    --ring-track: #2b303d;
+    --ring-track: #3d4350;
     --danger: #f87171; --success: #4ade80; --warn: #fbbf24;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
     --shadow-md: 0 8px 22px rgba(0, 0, 0, .35);
     --shadow-lg: 0 20px 50px rgba(0, 0, 0, .55);
-    --nav-bg: rgba(20, 23, 31, .86);
+    --nav-bg: rgba(36, 40, 50, .86);
     --toast-bg: #eceef4; --toast-fg: #161926; --toast-accent: var(--accent-l);
     --backdrop: rgba(0, 0, 0, .6);
   }
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1016;
-  --surface: #171a23;
-  --surface-2: #1f232e;
-  --surface-3: #2b303d;
-  --border: #262b37;
+  --bg: #1c2028;
+  --surface: #262b35;
+  --surface-2: #30353f;
+  --surface-3: #3d4350;
+  --border: #363c48;
   --card-border: rgba(255, 255, 255, .05);
   --text: #eceef4;
-  --text-2: #aab0c0;
-  --text-3: #7b8294;
+  --text-2: #b6bccb;
+  --text-3: #8f96a8;
   --accent: var(--accent-d);
   --on-accent: #0e1016;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  --ring-track: #2b303d;
+  --ring-track: #3d4350;
   --danger: #f87171; --success: #4ade80; --warn: #fbbf24;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow-md: 0 8px 22px rgba(0, 0, 0, .35);
   --shadow-lg: 0 20px 50px rgba(0, 0, 0, .55);
-  --nav-bg: rgba(20, 23, 31, .86);
+  --nav-bg: rgba(36, 40, 50, .86);
   --toast-bg: #eceef4; --toast-fg: #161926; --toast-accent: var(--accent-l);
   --backdrop: rgba(0, 0, 0, .6);
 }

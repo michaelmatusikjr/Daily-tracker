@@ -11,7 +11,7 @@ export const ACCENTS = [
   { id: 'graphite', name: 'Graphite', color: '#475569' },
 ];
 
-// ---- Custom accent: light and dark shades that keep text readable (contrast ≥ 4.5 on white, ≥ 7 on #0e1016) ----
+// ---- Custom accent: light and dark shades that keep text readable (contrast ≥ 4.5 on white, ≥ 7 on #1c2028) ----
 const hex2rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const rgb2hex = (r) => '#' + r.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -36,7 +36,7 @@ export function deriveAccent(hex) {
   let l = Math.min(l0, 0.9), light = hsl2hex(hh, s, l);
   for (let i = 0; i < 60 && contrast(light, '#ffffff') < 4.5; i++) { l -= 0.01; light = hsl2hex(hh, s, Math.max(0.05, l)); }
   let ld = Math.max(l0, 0.4), dark = hsl2hex(hh, s, ld);
-  for (let i = 0; i < 60 && contrast(dark, '#0e1016') < 7 && ld < 0.97; i++) { ld += 0.01; dark = hsl2hex(hh, s, ld); }
+  for (let i = 0; i < 60 && contrast(dark, '#1c2028') < 7 && ld < 0.97; i++) { ld += 0.01; dark = hsl2hex(hh, s, ld); }
   return { l: light, d: dark };
 }
 /** Put the custom accent's two shades on <html>, or take them off for the ready-made accents. */

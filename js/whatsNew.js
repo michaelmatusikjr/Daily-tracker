@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.40.0', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'A softer dark theme', text: 'The dark theme is a little lighter: a dim slate gray in place of near-black, with slightly brighter gray text. The light theme is the same.' }],
+    fixes: [] },
   { version: '3.39.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Daily task lists show every task', text: 'The morning and afternoon task lists now include all of your tasks for the day, timed and anytime. Timed tasks come first, in time order, with their time.' }],
@@ -39,11 +43,6 @@ export const RELEASES = [
     items: [
       { kind: 'look', title: 'A close-up of the barbell', text: 'The workout screen now shows one side of the bar up close: the bar sits behind the timers and the plates rise up from it, with each plate’s weight in big numbers.' },
       { kind: 'change', title: 'Bar weight is a setting', text: 'Pick your bar once in Settings › Workouts › Barbell; it applies to every barbell lift. To use another bar for one workout, press and hold the barbell.' },
-    ],
-    fixes: [] },
-  { version: '3.34.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Tap the last rep you finished', text: 'When you finish a workout and tap No, tap the last rep you finished: it and every rep before it stay filled, and every rep after it is marked missed. Tap the last filled rep again to mark it missed too.' },
     ],
     fixes: [] },
 ];
