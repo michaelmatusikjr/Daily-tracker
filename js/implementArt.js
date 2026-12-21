@@ -157,10 +157,10 @@ function machine({ unit }) {
   return { el, set, destroy() {}, plates: () => [] };
 }
 
-export function createImplementArt(implement, { unit = 'lb' } = {}) {
+export function createImplementArt(implement, { unit = 'lb', closeUp = false } = {}) {
   if (implement === 'dumbbell') return dumbbell({ unit });
   if (implement === 'kettlebell') return kettlebell({ unit });
   if (implement === 'bodyweight') return bodyweight({ unit });
   if (implement === 'machine') return machine({ unit });
-  return createBarbell({ unit });
+  return createBarbell({ unit, closeUp });
 }

@@ -4,6 +4,12 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.35.0', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'A close-up of the barbell', text: 'The workout screen now shows one side of the bar up close: the bar sits behind the timers and the plates rise up from it, with each plate’s weight in big numbers.' },
+      { kind: 'change', title: 'Bar weight is a setting', text: 'Pick your bar once in Settings › Workouts › Barbell; it applies to every barbell lift. To use another bar for one workout, press and hold the barbell.' },
+    ],
+    fixes: [] },
   { version: '3.34.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Tap the last rep you finished', text: 'When you finish a workout and tap No, tap the last rep you finished: it and every rep before it stay filled, and every rep after it is marked missed. Tap the last filled rep again to mark it missed too.' },
@@ -49,11 +55,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Hand off from anywhere', text: 'Owners can now hand off any household task from its menu or its details sheet, including from Settings › Household › Habits & Tasks. When the task belongs to several people, you pick whose part first. Members can hand off their household tasks too.' },
       { kind: 'change', title: 'An owner approves members’ hand-offs', text: 'When a member hands off a task or asks someone else to do one, every owner gets a notification and one owner’s Approve is enough. The person it goes to sees it once it’s approved. Up for grabs works as before.' },
       { kind: 'feature', title: 'Set someone else as away', text: 'Owners can set another person as away in Settings › Household › that person: pick the dates, then skip, move or hand off each of their tasks on those days. They get a notification, and they can end it with I’m back.' },
-    ],
-    fixes: [] },
-  { version: '3.27.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Sign in with Google only', text: 'Everyone in your household now has Google linked, so Google is the one way to sign in. The sign-in screen is a single Continue with Google button. Passwords and passkeys (Face ID) no longer sign in, and the password settings are gone. When the app needs to check it’s you, like before deleting the household, you continue with Google. Devices that are already signed in stay signed in.' },
     ],
     fixes: [] },
 ];

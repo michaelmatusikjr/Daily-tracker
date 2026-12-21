@@ -1,7 +1,7 @@
 // The new-record celebration (#116), shown through takeover(); a static card with Reduce Motion.
 import { h, s, reducedMotion } from './ui.js';
 import { takeover } from './takeover.js';
-import { createBarbell, getBarPref } from './barbellArt.js';
+import { createBarbell, barFor } from './barbellArt.js';
 import { recordToast, previousBest, exKind, implementOf } from './workouts.js';
 
 const stamp = (delay) => h('div.pr-stamp', { 'aria-hidden': 'true', style: { '--d': `${delay}ms` } }, h('span', 'PR'));
@@ -46,7 +46,7 @@ export function celebratePR({ ex, labels, before, st, weight = null }) {
   let art;
   if (exKind(ex) === 'cardio') art = cardioArt(labels[0].value, still);
   else if (exKind(ex) === 'bodyweight' || implementOf(ex) !== 'barbell') art = bodyweightArt(prev[0], labels[0].value, still);
-  else art = strengthArt(weight ?? 0, getBarPref(ex.id, set.weightUnit), set.weightUnit === 'kg' ? 'kg' : 'lb', still);
+  else art = strengthArt(weight ?? 0, barFor(set.weightUnit), set.weightUnit === 'kg' ? 'kg' : 'lb', still);
   const detail = h('ul.pr-list-lines', labels.map((l, i) => h('li', h('b', l.title.replace(/^New /, '')),
     h('span', prev[i] ? [h('s', prev[i]), ' → ', h('strong', l.value)] : h('strong', l.value)))));
   return takeover({

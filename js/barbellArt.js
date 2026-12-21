@@ -1,17 +1,10 @@
 // The barbell illustration (#119, #116); plate maths lives in barbell.js.
 import { s, h } from './ui.js';
 import { platesPerSide, PLATE_COLORS, UNITS, barOptions } from './barbell.js';
-import { getActiveProfile } from './store.js';
+import { getState } from './store.js';
 
-// Per exercise on this device (not synced).
-const barKey = () => 'dailyTracker:bar:' + (getActiveProfile()?.id || '');
-export function getBarPref(exerciseId, unit) {
-  const [heavy, light] = barOptions(unit);
-  try { const v = JSON.parse(localStorage.getItem(barKey()) || '{}')[exerciseId]; return v === light ? light : heavy; } catch { return heavy; }
-}
-export function setBarPref(exerciseId, bar) {
-  try { const m = JSON.parse(localStorage.getItem(barKey()) || '{}'); m[exerciseId] = bar; localStorage.setItem(barKey(), JSON.stringify(m)); } catch { /* per-device convenience only */ }
-}
+// One bar for every lift (Settings › Workouts); a workout can change its own.
+export const barFor = (unit) => barOptions(unit)[getState().settings.barLight ? 1 : 0];
 
 // Plate size (index = position in the unit's plate list, heaviest first): face height and thickness in SVG units.
 const HEIGHT = [212, 170, 132, 100, 72];
@@ -20,7 +13,7 @@ const VIEW_X = 20, VIEW_W = 316, VIEW_H = 240, MID = 120, FIRST_X = 62, LAST_X =
 let seq = 0;
 
 /** `set` diffs against what is shown: kept plates stay, new ones slide on (or slam), removed ones slide off. */
-export function createBarbell({ unit = 'lb' } = {}) {
+export function createBarbell({ unit = 'lb', closeUp = false } = {}) {
   const id = 'bb' + ++seq;
   const labelOf = (w) => String(w);
   const steel = `url(#${id}-steel)`;
@@ -50,7 +43,7 @@ export function createBarbell({ unit = 'lb' } = {}) {
       s('pattern', { id: `${id}-knurl`, width: 5, height: 4, patternUnits: 'userSpaceOnUse' }, s('rect', { width: 2, height: 4, fill: '#0f172a', opacity: 0.35 })),
       s('filter', { id: `${id}-shadow`, x: '-20%', y: '-10%', width: '150%', height: '130%' }, s('feDropShadow', { dx: 3, dy: 5, stdDeviation: 4, 'flood-color': '#0f172a', 'flood-opacity': 0.35 }))),
     gShaft, gPlates);
-  const el = h('div.barbell-art', svg);
+  const el = h(`div.barbell-art${closeUp ? '.close' : ''}`, svg);
   let shown = []; // [{ w, n, node }]
   let timers = [];
 
@@ -65,12 +58,16 @@ export function createBarbell({ unit = 'lb' } = {}) {
       s('rect', { x: x + 1.5, y: y + 6, width: Math.max(1.5, thick * 0.16), height: hgt - 12, rx: 1.5, fill: '#fff', opacity: 0.38 }),
       s('rect', { x, y, width: thick, height: hgt, rx: Math.min(7, thick / 2), fill: 'none', stroke: 'rgba(0,0,0,.5)', 'stroke-width': 1 }),
       s('text', {
-        x: 0, y: 0, transform: `translate(${x + thick / 2 + 0.5} ${MID}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
-        class: 'bb-num', fill: dark ? '#0f172a' : '#fff', stroke: dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.55)', 'stroke-width': 2.2, 'paint-order': 'stroke',
-        'font-size': Math.max(11, Math.min(19, thick - 2)),
+        x: 0, y: 0, transform: closeUp ? `translate(${x + thick / 2} ${y + labelSize(w, thick) / 2 + 6})` : `translate(${x + thick / 2 + 0.5} ${MID}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        class: 'bb-num', fill: dark ? '#0f172a' : '#fff', stroke: dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.55)', 'stroke-width': closeUp ? 0.8 : 2.2, 'paint-order': 'stroke',
+        'font-size': closeUp ? labelSize(w, thick) : Math.max(11, Math.min(19, thick - 2)),
       }, labelOf(w)));
     return g;
   }
+
+  // Close-up: the top half of one side, zoomed so the numbers read across each plate.
+  const labelSize = (w, thick) => Math.min(16, thick * 0.62, (thick - 2) / (String(w).length * 0.6));
+  const frame = (end) => { if (closeUp) svg.setAttribute('viewBox', `28 8 ${Math.max(112, end + 12 - 28)} ${MID - 8}`); };
 
   function layout(list) {
     // Shrink the plates when many are loaded so they always fit on the sleeve.
@@ -87,6 +84,7 @@ export function createBarbell({ unit = 'lb' } = {}) {
     while (keep < shown.length && keep < next.length && shown[keep].w === next[keep].w && !slam) keep++;
     const pos = layout(next);
     setEnd(Math.min(VIEW_W, Math.max(FIRST_X + 5 * (THICK[0] + 2) + (THICK[0] + 2) / 2, (next.length ? pos[next.length - 1].at + pos[next.length - 1].thick : FIRST_X) + (THICK[0] + 2) / 2)));
+    frame(next.length ? pos[next.length - 1].at + pos[next.length - 1].thick : FIRST_X);
     for (const old of shown.slice(keep)) { old.node.classList.remove('in', 'slam'); old.node.classList.add('out'); const node = old.node; timers.push(setTimeout(() => node.remove(), 280)); }
     shown = shown.slice(0, keep);
     shown.forEach((p, i) => { p.node.setAttribute('transform', `translate(${pos[i].at - (p.at ?? pos[i].at)} 0)`); });
@@ -101,6 +99,7 @@ export function createBarbell({ unit = 'lb' } = {}) {
     el.dataset.plates = next.map((p) => p.w).join(',');
     return next;
   }
+  frame(FIRST_X);
   const destroy = () => { timers.forEach(clearTimeout); timers = []; };
   return { el, set, destroy, plates: () => shown.map((p) => p.w) };
 }

@@ -70,6 +70,7 @@ export function normWorkoutData(data, out) {
   const s = out.settings;
   if (!['lb', 'kg'].includes(s.weightUnit)) s.weightUnit = 'lb';
   if (!['mi', 'km'].includes(s.distanceUnit)) s.distanceUnit = 'mi';
+  s.barLight = s.barLight === true;
   out.exercises = dedupeIds((Array.isArray(data.exercises) ? data.exercises : []).map(normExercise).filter(Boolean)).slice(0, 500);
   out.workouts = dedupeIds((Array.isArray(data.workouts) ? data.workouts : []).map(normWorkout).filter(Boolean)).slice(-20000);
   for (const e of out.exercises) {

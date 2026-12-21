@@ -159,11 +159,11 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     const start = async (id) => { await go(p, '#exercise/' + id); await p.click('#start-btn'); await p.waitForTimeout(450); await p.click('#start-go'); await p.waitForTimeout(600); };
     const leave = async () => { await p.click('.aw-x'); await p.waitForTimeout(300); await p.click('.sheet .btn.danger'); await p.waitForTimeout(400); };
     await start('sq');
-    assert((await artLabel(p)).includes('bar') && await p.locator('.aw-bars').count() === 1 && await p.locator('.aw-addwarm:not([hidden])').count() === 0, 'D1 barbell: the bar (plates), the bar toggle, warm-up plan, no "Add warm-up sets"');
+    assert((await artLabel(p)).includes('bar') && await p.locator('.aw-stage.closeup').count() === 1 && await p.locator('.aw-addwarm:not([hidden])').count() === 0, 'D1 barbell: the bar (plates) in close-up, warm-up plan, no "Add warm-up sets"');
     assert((await pos(p)) === 'Warm-up set 1 of 5', 'D2 the barbell keeps its five warm-ups');
     await leave();
     await start('db');
-    assert(/^Dumbbell, 50 lb$/.test(await artLabel(p)) && await p.locator('.aw-bars').count() === 0, 'D3 dumbbell: its own illustration, no bar toggle: ' + await artLabel(p));
+    assert(/^Dumbbell, 50 lb$/.test(await artLabel(p)) && await p.locator('.aw-stage.closeup').count() === 0, 'D3 dumbbell: its own illustration, not the barbell close-up: ' + await artLabel(p));
     assert((await pos(p)) === 'Workout set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 1, 'D4 dumbbell: work sets only, with an "Add warm-up sets" button');
     await p.click('#aw-addwarm'); await p.waitForTimeout(300);
     const w = [];

@@ -9,7 +9,7 @@ import { todayKey } from './dates.js';
 import { blockedExternal } from './extGuard.js';
 import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon, restSec, tapLastRep } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
-import { getBarPref, setBarPref } from './barbellArt.js';
+import { barFor } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
 import { openWorkoutForm, stepper, parseNum, categoryPicker } from './workoutForm.js';
 
@@ -163,7 +163,7 @@ export function openStartPicker({ exerciseId = null } = {}) {
 
 export function startWorkout({ exerciseId, sets, reps, weight }) {
   const ex = exerciseById(getState(), exerciseId);
-  const a = { exerciseId, sets, reps, weight: weight > 0 ? roundStep(weight, unitOf()) : 0, bar: getBarPref(exerciseId, unitOf()), startedAt: Date.now(), cur: 0, view: 0, stepStart: Date.now(), times: [] };
+  const a = { exerciseId, sets, reps, weight: weight > 0 ? roundStep(weight, unitOf()) : 0, bar: barFor(unitOf()), startedAt: Date.now(), cur: 0, view: 0, stepStart: Date.now(), times: [] };
   if (implementOf(ex) !== 'barbell') delete a.bar;
   if (!(a.weight > 0)) a.noWeightOk = true; // a weightless (bodyweight) workout stays valid if the exercise's implement is changed meanwhile
   putActive(a);
@@ -190,7 +190,7 @@ export function openWorkoutScreen() {
   const impl = implementOf(ex);
   const unit = unitOf();
   const u = weightLabel(unit);
-  if (impl === 'barbell' && !barOptions(unit).includes(a.bar)) a.bar = getBarPref(a.exerciseId, unit); // implement changed to Barbell mid-workout
+  if (impl === 'barbell' && !barOptions(unit).includes(a.bar)) a.bar = barFor(unit); // implement changed to Barbell mid-workout
   let warm = planFor(a);
   // Every set is one step (#145). `cur` = the step in progress, `view` = the one shown (review never resets `cur`).
   if (!Number.isInteger(a.cur)) a.cur = (Number(a.idx) || 0) < warm.length ? Number(a.idx) || 0 : warm.length + Math.max(1, Number(a.workSet) || 1) - 1; // an older active workout (idx / workSet)
@@ -200,7 +200,7 @@ export function openWorkoutScreen() {
   if (!Number.isFinite(a.stepStart)) { a.stepStart = Date.now(); a.untimed = true; } // an older workout: the step in progress has no known start, so no time is recorded for it
   if (!Array.isArray(a.times)) a.times = [];
   putActive(a);
-  const bb = createImplementArt(impl, { unit });
+  const bb = createImplementArt(impl, { unit, closeUp: true });
   const timer = h('b.aw-timer.aw-clocknum', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');
   const timerLab = h('span.aw-clocklab', 'Workout');
   const splitLab = h('span.aw-clocklab'), splitNum = h('b.aw-clocknum');
@@ -212,7 +212,6 @@ export function openWorkoutScreen() {
   const canAddWarm = impl !== 'barbell' && impl !== 'bodyweight' && extraWarmups(a.weight, unit).length > 0;
   const addWarm = h('button.btn.secondary.aw-addwarm', { type: 'button', id: 'aw-addwarm', onclick: () => { a.warm = true; warm = planFor(a); a.cur = 0; a.view = 0; putActive(a); paint(true); } }, icon('plus', { size: 16 }), 'Add warm-up sets');
   const nextBtn = h('button.btn.primary.aw-next', { type: 'button', id: 'aw-next', onclick: () => next() });
-  const barToggle = h('div.aw-bars', { role: 'radiogroup', 'aria-label': 'Bar' });
 
   const total = () => warm.length + a.sets;
   const planStep = (i) => (i < warm.length ? { warm: true, weight: warm[i].weight, reps: warm[i].reps } : { warm: false, weight: a.weight, reps: a.reps });
@@ -278,19 +277,22 @@ export function openWorkoutScreen() {
     nextBtn.replaceChildren(...(last ? ['Last set'] : [reviewing ? 'Next' : 'Next set', icon('chevronRight', { size: 26 })]));
     if (animate) haptic(8);
   }
-  function paintBars() {
-    if (impl !== 'barbell') return;
-    barToggle.replaceChildren(...barOptions(unit).map((b) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(a.bar === b), onclick: () => {
-      // The plan follows the bar; the work set stays the same one, a warm-up number is clamped, finished steps keep their own weight and reps.
-      const wi = a.cur - warm.length, off0 = a.times.length - a.cur;
-      a.bar = b; setBarPref(a.exerciseId, b); warm = planFor(a);
-      a.cur = wi >= 0 ? warm.length + wi : Math.min(a.cur, warm.length);
-      a.view = a.cur;
-      a.times.forEach((t, k) => { const i = k - off0; if (t.skip && warm[i]) { t.wt = warm[i].weight; t.r = warm[i].reps; } });
-      putActive(a); paintBars(); paint();
-    } }, `${b} ${u} bar`)));
+  /** This workout's bar only (the setting stays): the plan follows the bar; the work set stays the same one, a warm-up number is clamped, finished steps keep their own weight and reps. */
+  function setBar(b) {
+    if (b === a.bar) return;
+    const wi = a.cur - warm.length, off0 = a.times.length - a.cur;
+    a.bar = b; warm = planFor(a);
+    a.cur = wi >= 0 ? warm.length + wi : Math.min(a.cur, warm.length);
+    a.view = a.cur;
+    a.times.forEach((t, k) => { const i = k - off0; if (t.skip && warm[i]) { t.wt = warm[i].weight; t.r = warm[i].reps; } });
+    putActive(a); paint();
   }
-  paintBars();
+  const openBarPicker = () => {
+    if (impl !== 'barbell') return;
+    haptic(10);
+    const sheet = openSheet({ title: 'Bar for this workout', cls: 'dialog', content: h('div.dialog-actions.aw-barpick', barOptions(unit).map((b) =>
+      h(`button.btn.block.${b === a.bar ? 'primary' : 'secondary'}`, { type: 'button', 'aria-pressed': String(b === a.bar), dataset: { bar: String(b) }, onclick: () => { sheet.close(); setBar(b); } }, `${b} ${u} bar`))) });
+  };
 
   const clockText = (el, sec) => { el.textContent = fmtClock(sec); el.classList.toggle('long', el.textContent.length > 5); };
   const tick = () => {
@@ -378,16 +380,25 @@ export function openWorkoutScreen() {
     pauseBtn.setAttribute('aria-label', p ? 'Resume workout' : 'Pause workout');
     leaveBtn.setAttribute('aria-label', p ? 'Return to app' : 'Return to app without pausing');
   }
-  const stage = h('div.aw-stage.no-swipe', review, bb.el);
+  const stage = h(`div.aw-stage.no-swipe${impl === 'barbell' ? '.closeup' : ''}`, review, bb.el);
   const panel = h('div.aw-panel.no-swipe', board, addWarm);
   const root = h('div.aw', { role: 'dialog', 'aria-label': `${ex.name} workout`, 'aria-modal': 'true' },
     h('header.aw-head', iconBtn('x', 'Discard workout', discard, 'aw-x'), h('div.aw-title', h('b', ex.name), h('span', a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`)), leaveBtn),
-    impl === 'barbell' ? barToggle : null, panel, stage,
+    panel, stage,
     h('div.aw-clocks', h('div.aw-clock', timerLab, timer), split),
     h('div.aw-actions', pauseBtn, nextBtn),
     h('footer.aw-foot', completeBtn));
   onSwipe(panel, { left: () => next(), right: () => back(), threshold: 40 });
   onSwipe(stage, { left: () => next(), right: () => back(), threshold: 40 });
+  // Press and hold the barbell to change this workout's bar (no hint on purpose: user, 2026-12-21).
+  if (impl === 'barbell') {
+    let holdId = 0, sx = 0, sy = 0;
+    const stop = () => { clearTimeout(holdId); holdId = 0; };
+    stage.addEventListener('pointerdown', (e) => { stop(); sx = e.clientX; sy = e.clientY; holdId = setTimeout(() => { holdId = 0; openBarPicker(); }, 550); });
+    stage.addEventListener('pointermove', (e) => { if (holdId && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => stage.addEventListener(t, stop));
+    stage.addEventListener('contextmenu', (e) => { e.preventDefault(); stop(); openBarPicker(); });
+  }
   document.body.append(root);
   document.body.classList.add('aw-open');
   screen = { close };

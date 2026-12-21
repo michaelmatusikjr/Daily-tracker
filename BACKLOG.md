@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 250. Barbell close-up and bar weight setting – Done 3.35.0 (2026-12-21; tests t84 B12/C5b–C5d, t87 D1/D3) (user, 2026-12-21)
+- Mick picked mockup "one side close up": barbell art in close-up mode (viewBox crops the top half of one side, labels read across each plate), bar centered behind the timers, plates rise behind the set card. Bar toggle gone; `settings.barLight` (synced, one bar for all lifts, Settings › Workouts › Barbell); press and hold (or right-click) the barbell to pick this workout's bar, no hint. Old per-exercise bar choices on the device are no longer read.
 ### 249. Finish sheet: tap the last rep finished – Done 3.34.0 (2026-12-21; tests unit tapLastRep, t84 B12c–B12d) (user, 2026-12-21)
 - Mick: tapping a rep keeps it and all before it, every rep after it is missed. Tapping the last kept rep again drops it (so 0 is possible).
 ### 248. Push the new person on a from-now-on household hand-off – Done 3.32.1 (2026-12-21) (user, 2026-12-21)

@@ -15,6 +15,7 @@ import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineT
 import { strengthSpecs, MAX_SETS, MAX_REPS, linkable, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
 import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES, getExternal } from '../store.js';
 import { habitText } from '../habitIcon.js';
+import { barOptions } from '../barbell.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { habitsManagePanel } from './habits.js';
 import { pushCoversForNotes, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, pushNeeds, autoEnablePush, enablePush, disablePush, afterDataRemoved } from '../push.js';
@@ -90,7 +91,7 @@ const CATS = [
   { id: 'today', title: 'Today & tasks', sub: 'Defaults, swipes, categories', ic: 'check' },
   { id: 'habits', title: 'Habits', sub: 'Add, order, archive', ic: 'habits' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
-  { id: 'workouts', title: 'Workouts', sub: 'Units, linked habit', ic: 'dumbbell' },
+  { id: 'workouts', title: 'Workouts', sub: 'Units, barbell, linked habit', ic: 'dumbbell' },
   { id: 'sleep', title: 'Sleep', sub: 'Sleep tracking, reminder', ic: 'moon' },
 ];
 // Account & sync (with profiles, #87) opens from the avatar card at the top of the home, so it isn't listed again (v1.24.0).
@@ -333,6 +334,7 @@ function secWorkouts() {
   return [group('Workouts',
     row('Weight', null, segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], set.weightUnit, (v) => setSetting('weightUnit', v), { label: 'Weight unit', small: true })),
     row('Distance', null, segmented([{ value: 'mi', label: 'mi' }, { value: 'km', label: 'km' }], set.distanceUnit, (v) => setSetting('distanceUnit', v), { label: 'Distance unit', small: true })),
+    row('Barbell', null, segmented(barOptions(set.weightUnit).map((b, i) => ({ value: i ? 'light' : 'std', label: `${b} ${set.weightUnit === 'kg' ? 'kg' : 'lbs'}` })), set.barLight ? 'light' : 'std', (v) => setSetting('barLight', v === 'light'), { label: 'Bar weight', small: true })),
     h('p.set-desc.pad', 'Each workout keeps the unit it was logged in; everything is shown converted to these units.')),
   group('Records to track',
     h('div.set-row.col', { id: 'rec-strength' },
