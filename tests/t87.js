@@ -164,11 +164,11 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     await leave();
     await start('db');
     assert(/^Dumbbell, 50 lb$/.test(await artLabel(p)) && await p.locator('.aw-stage.closeup').count() === 0, 'D3 dumbbell: its own illustration, not the barbell close-up: ' + await artLabel(p));
-    assert((await pos(p)) === 'Workout set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 1, 'D4 dumbbell: work sets only, with an "Add warm-up sets" button');
+    assert((await pos(p)) === 'Work set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 1, 'D4 dumbbell: work sets only, with an "Add warm-up sets" button');
     await p.click('#aw-addwarm'); await p.waitForTimeout(300);
     const w = [];
     for (let i = 0; i < 3; i++) { w.push(`${await pos(p)}=${await txt(p, '.aw-weight b')}x${(await txt(p, '.aw-reps')).replace(/\D/g, '')}`); if (await p.locator('#aw-next').isDisabled()) break; await p.click('#aw-next'); await p.waitForTimeout(150); }
-    assert(w.join() === 'Warm-up set 1 of 2=25x5,Warm-up set 2 of 2=35x3,Workout set 1 of 3=50x10', 'D5 added warm-ups: about 50% and 75% rounded down to 5 lb: ' + w.join());
+    assert(w.join() === 'Warm-up set 1 of 2=25x5,Warm-up set 2 of 2=35x3,Work set 1 of 3=50x10', 'D5 added warm-ups: about 50% and 75% rounded down to 5 lb: ' + w.join());
     assert(await p.locator('.aw-addwarm:not([hidden])').count() === 0, 'D6 the button goes once they are added');
     await p.click('.aw-leave'); await p.waitForTimeout(300);
     assert((await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:active:p')))).warm === true, 'D7 the added warm-ups are kept with the active workout');
@@ -186,7 +186,7 @@ const exs = async (p) => (await stored(p)).exercises.map((e) => `${e.id}:${e.typ
     await go(p, '#exercise/pu'); await p.click('#start-btn'); await p.waitForTimeout(450);
     assert((await p.textContent('.start-body label[for=st-weight]')).includes('optional') && await p.inputValue('#st-weight') === '', 'D11 bodyweight: the weight is optional (added weight)');
     await p.click('#start-go'); await p.waitForTimeout(600);
-    assert((await artLabel(p)) === 'Bodyweight exercise' && (await txt(p, '.aw-weight b')) === 'bodyweight' && (await pos(p)) === 'Workout set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 0 && await p.locator('.aw-bars').count() === 0, 'D12 bodyweight: the figure, no weight, no warm-ups: ' + await artLabel(p));
+    assert((await artLabel(p)) === 'Bodyweight exercise' && (await txt(p, '.aw-weight b')) === 'bodyweight' && (await pos(p)) === 'Work set 1 of 3' && await p.locator('.aw-addwarm:not([hidden])').count() === 0 && await p.locator('.aw-bars').count() === 0, 'D12 bodyweight: the figure, no weight, no warm-ups: ' + await artLabel(p));
     await p.click('.aw-complete'); await p.waitForTimeout(400);
     assert(await txt(p, '.fin-q') === 'Did you finish all 60 reps?', 'D13 Complete asks about all 60 reps: ' + await txt(p, '.fin-q'));
     await p.click('#fin-yes'); await p.waitForTimeout(600);

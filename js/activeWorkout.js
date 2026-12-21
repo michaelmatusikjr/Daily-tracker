@@ -257,7 +257,7 @@ export function openWorkoutScreen() {
     const c = stepInfo(a.view);
     const reviewing = a.view < a.cur;
     board.replaceChildren(
-      h(`div.aw-set.${c.warm ? 'warm' : 'work'}`, h('span.aw-lab', c.warm ? 'Warm-up set' : 'Workout set'), ' ', h('b.aw-setnum', String(c.n)), ' ', h('span.aw-of', `of ${nOf(c)}`)),
+      h(`div.aw-set.${c.warm ? 'warm' : 'work'}`, h('span.aw-lab', c.warm ? 'Warm-up set' : 'Work set'), ' ', h('b.aw-setnum', String(c.n)), ' ', h('span.aw-of', `of ${nOf(c)}`)),
       h('div.aw-line', h('span.sr-only', `${c.reps} ${c.reps === 1 ? 'rep' : 'reps'} at ${c.weight > 0 ? `${trimNum(c.weight, 2)} ${u}` : 'bodyweight'}`),
         h('span.aw-reps', { 'aria-hidden': 'true' }, h('b', String(c.reps))), h('span.aw-times', { 'aria-hidden': 'true' }, icon('x', { size: 30 })),
         h('span.aw-weight', { 'aria-hidden': 'true' }, c.weight > 0 ? h('b', trimNum(c.weight, 2)) : h('b.aw-bodyword', 'bodyweight'))));

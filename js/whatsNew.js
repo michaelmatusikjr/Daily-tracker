@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.35.2', date: '2026-12-21',
+    items: [],
+    fixes: ['The set card on the workout screen now says “Work set 2 of 5” instead of “Workout set 2 of 5”.'] },
   { version: '3.35.1', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'Barbell sits higher, behind frosted glass', text: 'The bar now sits just above the timers, each plate’s weight is halfway down the plate, and the plates fade behind a frosted-glass edge under the set card and above the timers.' },
@@ -50,11 +53,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Automatic task pictures', text: 'A new task always gets its picture from its title. The list of suggested emojis is gone. Under Change you can still type your own emoji or add a photo or Genmoji, and go back to the automatic one.' },
     ],
     fixes: ['A stray “null” no longer shows under the Household task switch when it’s off.'] },
-  { version: '3.29.0', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'New workout screen layout', text: 'The set now shows in one colored card, “Workout set 2 of 5”, with the reps and weight as “5 × 225”. The two timers sit side by side in their own tiles, and the set timer shows your last rest. Pause is a big square button right beside Next set, and Return to app is at the top. The Skip to work sets button is gone: tap Next set to move through warm-ups.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
