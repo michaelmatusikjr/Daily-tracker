@@ -267,6 +267,22 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   await O.p.reload(); await O.p.waitForTimeout(1200);
   assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) > 0 && /Owner chore/.test(await text(O.p)) && (await O.p.locator('.hh-switch').count()) === 0), 'L1 an old saved tab is ignored: one list');
 
+  // ===== Carry-over (3.33.0): yesterday's open household repeat stays on Today until the next one is due =====
+  {
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const YK = keyOf(y);
+    await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Carry chore', date: '${YK}', recur: { type: 'weekly', days: [${y.getDay()}], interval: 2 } }, who: ['${mid}'] });`);
+    await syncAll(O.p, M.p, O.p);
+    await go(O.p, '#today'); await go(M.p, '#today');
+    const card = (p) => p.locator('.overdue-card li.family-row', { hasText: 'Carry chore' });
+    assert(await waitFor(async () => (await card(O.p).count()) === 1) && (await card(O.p).getAttribute('data-status')) === 'notdone', 'R1 the owner sees Max’s open chore from yesterday in From earlier, Not done');
+    assert(await waitFor(async () => (await card(M.p).count()) === 1), 'R2 Max has it in From earlier too');
+    assert(/\w{3} \d{1,2}/.test(await card(M.p).textContent()), 'R3 it shows the day it was due');
+    await card(M.p).locator('.check').click(); await M.p.waitForTimeout(600);
+    assert(await waitFor(async () => (await H(M.p, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Carry chore')?.done;`, YK)) === true), 'R4 checking it off counts for yesterday');
+    assert(await waitFor(async () => (await card(M.p).count()) === 0), 'R5 and it leaves From earlier');
+  }
+
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();
   await mf.dispose();
