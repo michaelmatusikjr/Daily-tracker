@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 258. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.43.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
+Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.
+
 ### 257. The day card from the task list notices – Done 3.42.0 / server 3.9.0 (2026-12-21; tests unit dayRows, t125 C1–C6, server day-notices) (user, 2026-12-21)
 - Mick picked mockup A (two-part list): tapping the morning or afternoon notice opens `#open/day/<date>`, a card with Schedule, Anytime and a Done line; rows check off in place.
 

@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.43.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Sign-in and devices on Account & sync', text: 'Account & sync now shows that you sign in with Google and lists your signed-in devices right on the page, with no extra screens to open.' },
+      { kind: 'change', title: 'No more usernames', text: 'Since everyone signs in with Google, usernames are gone from the app. New accounts ask for your name instead, and @handles no longer show under names.' }],
+    fixes: [] },
   { version: '3.42.0', date: '2026-12-21',
     items: [
       { kind: 'feature', title: 'Your day on one card', text: 'Tap the morning or afternoon task list notice to see all of your tasks for that day on one card: the Schedule with times, then Anytime, with what’s done listed at the bottom. Tap a circle to check a task off, or Open Today to go to the full list.' }],
@@ -39,9 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Simpler workout log and timer', text: 'Logging a workout is one exercise and one line, with no Add another line. The workout screen no longer shows the last rest time after Next.' }],
     fixes: [] },
-  { version: '3.35.2', date: '2026-12-21',
-    items: [],
-    fixes: ['The set card on the workout screen now says “Work set 2 of 5” instead of “Workout set 2 of 5”.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
