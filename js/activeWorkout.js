@@ -380,7 +380,7 @@ export function openWorkoutScreen() {
     pauseBtn.setAttribute('aria-label', p ? 'Resume workout' : 'Pause workout');
     leaveBtn.setAttribute('aria-label', p ? 'Return to app' : 'Return to app without pausing');
   }
-  const stage = h(`div.aw-stage.no-swipe${impl === 'barbell' ? '.closeup' : ''}`, review, bb.el);
+  const stage = h(`div.aw-stage.no-swipe${impl === 'barbell' ? '.closeup' : ''}`, review, bb.el, impl === 'barbell' ? [h('div.aw-glass.top'), h('div.aw-glass.bot')] : null);
   const panel = h('div.aw-panel.no-swipe', board, addWarm);
   const root = h('div.aw', { role: 'dialog', 'aria-label': `${ex.name} workout`, 'aria-modal': 'true' },
     h('header.aw-head', iconBtn('x', 'Discard workout', discard, 'aw-x'), h('div.aw-title', h('b', ex.name), h('span', a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`)), leaveBtn),
