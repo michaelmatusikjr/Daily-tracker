@@ -244,8 +244,10 @@ await (async () => {
     assert(await p.locator('.fin-dot').count() === 0, 'B12 the dots wait until No');
     await p.click('#fin-no'); await p.waitForTimeout(150);
     assert(await p.locator('.fin-row').count() === 3 && await p.locator('.fin-dot').count() === 15 && await p.locator('.fin-dot.missed').count() === 5 && await txt(p, '.fin-count') === '10 of 15 reps', 'B12b No: a dot per rep, the set not started already empty: ' + await txt(p, '.fin-count'));
-    await p.click('.fin-row:nth-child(2) .fin-dot:nth-child(5)'); await p.waitForTimeout(80);
-    assert(await txt(p, '.fin-count') === '9 of 15 reps', 'B12c tapping a dot marks that rep missed');
+    await p.click('.fin-row:nth-child(1) .fin-dot:nth-child(3)'); await p.waitForTimeout(80);
+    assert(await txt(p, '.fin-count') === '3 of 15 reps' && await p.locator('.fin-dot.missed').count() === 12, 'B12c tapping a rep keeps it and every rep before it; the rest are missed');
+    await p.click('.fin-row:nth-child(2) .fin-dot:nth-child(4)'); await p.waitForTimeout(80);
+    assert(await txt(p, '.fin-count') === '9 of 15 reps' && await p.locator('.fin-dot.missed').count() === 6, 'B12d tapping a later rep fills up to it again: ' + await txt(p, '.fin-count'));
     await p.click('#fin-save'); await p.waitForTimeout(700);
     const st = await stored(p);
     const w = st.workouts.find((x) => x.id !== 'a');

@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 249. Finish sheet: tap the last rep finished – Done 3.34.0 (2026-12-21; tests unit tapLastRep, t84 B12c–B12d) (user, 2026-12-21)
+- Mick: tapping a rep keeps it and all before it, every rep after it is missed. Tapping the last kept rep again drops it (so 0 is possible).
 ### 248. Push the new person on a from-now-on household hand-off – Done 3.32.1 (2026-12-21) (user, 2026-12-21)
 - Mick said yes to adding it. The receiver's notice moved into `applyHandOff`, so an owner's approval of a member's request sends it once.
 ### 247. Finish workout: one question, dots only on No – Done 3.32.0 (2026-12-21; tests unit repsFromDots, t84 D1–D3/B12–B13, t87 D13, t127 C2) (user, 2026-12-21)
@@ -77,6 +79,3 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 - Mick (items 7 and 13): owners hand off a task to another member from anywhere; a member's hand-off goes to the owners for approval with a push, one owner's approval is enough; owners can set other members as away. Hand off is on every household task's menu and details sheet (owners pick whose part when it isn't plain); members' household hand-offs are `hask/` requests the approving owner's phone carries out; members' personal requests no longer offer the person asked Accept (UI only, so old requests keep their outcome); Up for grabs stays without approval. Owners set someone away in Settings › Household › that person (`away/<owner>/<aid>`, latest row wins). docs/sync/households-asks.md.
 ### 201. Google-only sign-in, part 2: passwords and passkeys removed – Done 3.27.0 / server 3.7.0 (2026-12-21; tests server google-only.test.mjs, t145) (user, 2026-12-12 and 2026-12-14)
 - D1 on Dec 21 showed all 5 accounts with Google. Server `GOOGLE_ONLY=1`: password and passkey routes 410 `GOOGLE_ONLY`, proof = fresh session or own Google, old verifiers and passkeys kept but unused. App: Google button only on the first screen and in Sign in (UI/UX issue 18), Google create (household invites too), no password row, Reset password, passkey offer or passkeys list; password prompts became Continue with Google.
-
-### 242. Workout screen: bigger timers, real pause, set header, rest time – Done 3.26.0 (2026-12-21; tests unit workouts, t84 B2–B3b/B10b–B10g/B14/B16) (user, 2026-12-21)
-- Mick: both timers 50% bigger than the old 36px workout timer (now 54px, side by side under the title); Next 50% taller (111px); the barbell picture flexes to fit. Pause stops both timers (`pausedAt`; Resume shifts `startedAt`/`stepStart`), Next/Skip/Complete resume first; "Return to app without pausing" leaves it running. Set header "Workout set # of #" in the accent's triad color (oklch hue +120°, warm-ups +240°), then one line "# reps at [weight]". Rest = step time − 10 s × reps (`restSec`, derived, nothing new stored), shown as "Last rest" under the timers, in the review pill and in history ("Rest …").

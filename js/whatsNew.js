@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.34.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Tap the last rep you finished', text: 'When you finish a workout and tap No, tap the last rep you finished: it and every rep before it stay filled, and every rep after it is marked missed. Tap the last filled rep again to mark it missed too.' },
+    ],
+    fixes: [] },
   { version: '3.33.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Household tasks stay until the next one is due', text: 'A repeating household task that isn’t done on its day now stays on Today in the From earlier card, with its date, until the next one is due. Checking it off there counts for the day it was due. Once the next one is due, the earlier one shows as missed on its day. It works the same in All, Mine and Household, and on another person’s day.' },
@@ -49,14 +54,6 @@ export const RELEASES = [
   { version: '3.27.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Sign in with Google only', text: 'Everyone in your household now has Google linked, so Google is the one way to sign in. The sign-in screen is a single Continue with Google button. Passwords and passkeys (Face ID) no longer sign in, and the password settings are gone. When the app needs to check it’s you, like before deleting the household, you continue with Google. Devices that are already signed in stay signed in.' },
-    ],
-    fixes: [] },
-  { version: '3.26.0', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'Bigger workout timers and Next button', text: 'The workout timer and the set timer now sit side by side under the exercise name, both 50% bigger, and the Next set button is 50% taller. The barbell picture shrinks to make room.' },
-      { kind: 'change', title: 'Pause stops the timers', text: 'Pause workout now stops both timers until you tap Resume workout. To leave the workout running, tap Return to app without pausing. Closing the app never pauses a workout.' },
-      { kind: 'look', title: 'Set header and one reps line', text: 'Each set now shows a colored header, “Workout set 2 of 5”, in a color from your accent’s color triad, and one line under it, such as “5 reps at 225 lbs”.' },
-      { kind: 'feature', title: 'Rest time worked out for you', text: 'When you tap Next set or Complete workout, the app works out your rest as the set timer minus about 10 seconds a rep. The last rest shows under the timers, and each set’s rest shows in the workout history.' },
     ],
     fixes: [] },
 ];

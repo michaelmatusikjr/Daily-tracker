@@ -1,7 +1,7 @@
 // Node unit tests for js/workouts.js (no browser). Run: node --test tests/unit/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_RECORD_PREFS, workoutSummary, restSec, setTimesText, repsFromDots } from '../../js/workouts.js';
+import { DEFAULT_RECORD_PREFS, workoutSummary, restSec, setTimesText, tapLastRep } from '../../js/workouts.js';
 
 test('record defaults follow the distance unit', () => {
   assert.equal(DEFAULT_RECORD_PREFS('mi').distances.length, 3);
@@ -26,8 +26,9 @@ test('history line: warm-ups, sets, the sets’ rest and the total', () => {
   assert.equal(setTimesText({ setTimes: [] }), null);
 });
 
-test('finish sheet: reps done from the dots, null when none were missed', () => {
-  assert.equal(repsFromDots([[true, true], [true, true]]), null);
-  assert.equal(repsFromDots([[true, true], [true, false]]), 3);
-  assert.equal(repsFromDots([[false, false], [false, false]]), 0);
+test('finish sheet: tapping a rep keeps it and all before it; the last kept one again drops it', () => {
+  assert.equal(tapLastRep(25, 21), 22);
+  assert.equal(tapLastRep(22, 21), 21);
+  assert.equal(tapLastRep(3, 10), 11);
+  assert.equal(tapLastRep(1, 0), 0);
 });

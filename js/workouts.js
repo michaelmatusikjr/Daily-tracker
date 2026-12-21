@@ -107,12 +107,8 @@ export function paceText(w, settings) {
 export const SEC_PER_REP = 10;
 export const restSec = (t) => (Number.isFinite(t?.s) && !t.skip ? Math.max(0, t.s - SEC_PER_REP * (Number(t.r) || 0)) : null);
 
-/** Reps completed from the finish sheet's dot grid: null when every dot is filled (nothing missed). */
-export function repsFromDots(filled) {
-  const total = filled.reduce((n, row) => n + row.length, 0);
-  const done = filled.reduce((n, row) => n + row.filter(Boolean).length, 0);
-  return done >= total ? null : done;
-}
+/** Finish sheet: tapping rep `k` (0-based, across sets) keeps it and every rep before it; tapping the last kept rep drops it too (user, 2026-12-21). */
+export const tapLastRep = (done, k) => (k + 1 === done ? k : k + 1);
 
 /** Set times from `setTimes` (skipped warm-ups left out) with the work sets' rest; null when none. */
 export function setTimesText(w) {
