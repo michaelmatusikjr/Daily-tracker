@@ -84,7 +84,7 @@ const toasts = (p) => (p.__toasts || []).join(' | ');
   for (const sel of gone) if (await O.p.locator(sel).count()) present.push(sel);
   assert(present.length === 0, 'A6 nothing else is on the Account page (' + present.join(',') + ')');
   assert(await O.p.locator('.acct-bottom button:has-text("Sign out")').count() === 1 && await O.p.locator('.acct-bottom button:has-text("Delete account")').count() === 1, 'A7 Sign out and Delete account at the bottom');
-  const order = await O.p.$$eval('.acct-panel > *', (e) => e.map((x) => x.className.includes('acct-syncblock') ? 'sync' : x.className.includes('acct-nameblock') ? 'name' : x.className.includes('acct-navs') ? 'navs' : x.className.includes('acct-bottom') ? 'bottom' : '?'));
+  const order = await O.p.$$eval('.acct-panel .acct-card > *', (e) => e.map((x) => x.className.includes('acct-syncblock') ? 'sync' : x.className.includes('acct-nameblock') ? 'name' : x.className.includes('acct-navs') ? 'navs' : x.className.includes('acct-bottom') ? 'bottom' : '?'));
   assert(order.join() === 'name,navs,bottom', 'A8 order: Name & picture, rows, bottom (' + order.join() + ')');
   assert(await O.p.locator('#acct-sync-now, .acct-status, .acct-syncblock, .small-badge, .acct-nameblock .badge').count() === 0 && !/synced/i.test(await O.p.textContent('.acct-panel')), 'A9 (#159) while sync works nothing about sync shows on the Account page');
 
