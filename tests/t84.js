@@ -255,10 +255,12 @@ await (async () => {
     assert(await p.evaluate(() => localStorage.getItem('dailyTracker:active:p')) === null, 'B15 the active workout is cleared');
     // history row
     await go(p, '#exercise/sq');
-    const line = await p.evaluate(() => [...document.querySelectorAll('.wo-times')].map((e) => e.textContent));
-    assert(line.length === 1 && /^Warm-ups 0:3\d · 0:\d\d · 0:\d\d · 0:\d\d · 0:\d\d · Sets 1:\d\d · 0:\d\d · Rest 0:\d\d · 0:\d\d · Total \d:\d\d$/.test(line[0]), 'B16 the history row shows the times and the total: ' + line.join('|'));
-    // editing keeps setTimes; a hand-logged workout has none
     await p.click('.wo-entry:not([data-id="a"]) .wo-main'); await p.waitForTimeout(500);
+    const det = await p.evaluate(() => ({ heads: [...document.querySelectorAll('.wd-head')].map((e) => e.textContent), warm: document.querySelectorAll('.wd-set.warm').length, work: [...document.querySelectorAll('.wd-tl')].at(-1)?.children.length, rest: document.querySelectorAll('.wd-rest').length, sets: [...document.querySelectorAll('.wd-set.work .wd-what')].map((e) => e.textContent) }));
+    assert(det.heads.join() === 'Warm-up sets,Work sets' && det.warm === 5 && det.rest === 2 && det.work === 4 && /^Set 1 · 5 × 225 lbs$/.test(det.sets[0]) && /^Set 2 · 4 of 5 × 225 lbs$/.test(det.sets[1]), 'B16 tapping the row shows its details: warm-ups, a rest before each work set, short reps: ' + JSON.stringify(det));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    // editing keeps setTimes; a hand-logged workout has none
+    await p.click('.wo-entry:not([data-id="a"]) .wo-main', { button: 'right' }); await p.waitForTimeout(300); await p.click('.sheet.action-menu .menu-item:has-text("Edit")'); await p.waitForTimeout(500);
     await p.fill('#wo-weight', '230'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(600);
     const st2 = await stored(p);
     assert(st2.workouts.find((x) => x.id === w.id).setTimes.length === 7 && st2.workouts.find((x) => x.id === w.id).lines[0].weight === 230 && !('setTimes' in st2.workouts.find((x) => x.id === 'a')), 'B17 editing keeps setTimes; the hand-logged entry has none');
@@ -280,8 +282,10 @@ await (async () => {
     const w = (await stored(p)).workouts.find((x) => x.id !== 'a');
     assert(w.setTimes.length === 8 && w.setTimes.filter((t) => t.w && Number.isInteger(t.s)).length === 5 && w.setTimes.filter((t) => !t.w && Number.isInteger(t.s)).length === 3, 'C4 all five warm-ups and three sets timed: ' + JSON.stringify(w.setTimes));
     await go(p, '#exercise/sq');
-    const line = await p.evaluate(() => [...document.querySelectorAll('.wo-times')].map((e) => e.textContent));
-    assert(line.length === 1 && /^Warm-ups (\d:\d\d · ){5}Sets \d:\d\d · \d:\d\d · \d:\d\d · Rest \d:\d\d · \d:\d\d · \d:\d\d · Total \d:\d\d$/.test(line[0]), 'C5 the history line: warm-ups, sets, rest, total: ' + line.join('|'));
+    await p.click('.wo-entry:not([data-id="a"]) .wo-main'); await p.waitForTimeout(500);
+    const times = await p.$$eval('.wd-sheet .wd-time', (e) => e.map((x) => x.textContent));
+    assert(times.length === 11 && times.every((t) => /^\d:\d\d$/.test(t)) && await p.locator('.wd-sheet .wd-rest').count() === 3, 'C5 details: five warm-ups, three rests and three work sets, all timed: ' + times.join('|'));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     // Settings › Workouts › Barbell: one bar for every lift
     await go(p, '#settings/workouts'); await p.waitForTimeout(300);
     await p.click('[aria-label="Bar weight"] button:has-text("35")'); await p.waitForTimeout(300);

@@ -276,7 +276,7 @@ await (async () => {
     // shown in the latest-workout row
     assert((await p.textContent('.latest-workout')).includes('11 of 15 reps'), 'A16 the entry reads "11 of 15 reps"');
     // edit it: the form shows the switch off with 11; turn it on and save → repsDone removed
-    await p.click('.latest-workout .wo-main'); await p.waitForTimeout(500);
+    await p.click('.latest-workout .wo-main', { button: 'right' }); await p.waitForTimeout(300); await p.click('.sheet.action-menu .menu-item:has-text("Edit")'); await p.waitForTimeout(500);
     assert((await p.getAttribute('#wo-all', 'aria-checked')) === 'false' && await val(p, '#wo-done') === '11', 'A17 editing shows the failed state (11)');
     await p.click('#wo-all'); await p.waitForTimeout(150);
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
@@ -446,7 +446,7 @@ await (async () => {
     // ===== C. PR badges, row tap, menu =====
     assert(await p.locator('.wo-history-list .pr-badge').count() > 0, 'C1 PR badges show as in the exercise history');
     await p.click('.wo-history-list .wo-entry >> nth=0 >> .wo-main'); await p.waitForTimeout(500);
-    assert((await p.textContent('.sheet-title')) === 'Edit workout', 'C2 tapping a row opens it for editing');
+    assert(await p.locator('.sheet.wd-sheet').count() === 1 && await p.locator('.wo-history-list .wo-times, .wo-history-list .wo-note').count() === 0, 'C2 tapping a row opens its details; the row has no details of its own');
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await hold(p, '.wo-history-list .wo-entry:first-child .wo-main'); await p.waitForTimeout(400);
     assert(await p.locator('.sheet').count() >= 1 && /Edit|Delete/.test(await txt(p, '.sheet')), 'C3 long-press opens the workout menu');

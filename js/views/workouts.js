@@ -9,12 +9,13 @@ import { fmt, fmtDateShort, fmtMonthYear, diffDays, todayKey, addDays } from '..
 import {
   computeRecords, strengthSpecs, recordPrefs, exerciseById, workoutSummary, periodStats, exerciseTotals, chartSeries,
   CATEGORIES, IMPLEMENTS, categoryInfo, categoryOf, implementOf, exKind, exIcon,
-  fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor, setTimesText,
+  fmtClock, fmtLong, trimNum, weightLabel, distLabel, paceText, recordText, distKind, timeKind, distanceName, describeTime, stdDistanceFor,
 } from '../workouts.js';
 import { openStartPicker } from '../activeWorkout.js';
 import { openWorkoutForm, categoryPicker, guessType } from '../workoutForm.js';
 import { deleteWorkout, deleteExercise, resyncExerciseDates, setExerciseArchived } from '../actions.js';
 import { attachMenu, workoutMenu, exerciseMenu } from '../itemMenu.js';
+import { openWorkoutDetails } from '../workoutDetails.js';
 import { hoverActions } from '../rowSwipe.js';
 
 export const typeIcon = (ex, size = 18) => icon(exIcon(ex), { size });
@@ -71,13 +72,11 @@ function entryRow(w, st, records, { showName = true, latest = null, dayNum = fal
   const summary = workoutSummary(w, ex, st.settings);
   const pop = ctx.anim.has('w-' + w.id);
   const card = h(`div.wo-entry${pop ? '.pop' : ''}`, { dataset: { id: w.id } },
-    h('button.wo-main', { type: 'button', onclick: () => openWorkoutForm(w), 'aria-label': `Edit ${ex?.name || 'workout'}: ${summary}` },
+    h('button.wo-main', { type: 'button', onclick: () => openWorkoutDetails(w), 'aria-label': `${ex?.name || 'Workout'}: ${summary}. Show details` },
       h('span.wo-icon', { 'aria-hidden': 'true' }, typeIcon(ex)),
       h('span.wo-text',
         h('span.wo-title', showName ? ex?.name || 'Workout' : dayLabel(w.date), prBadge(records.get(w.id), w.id, latest)),
-        h('span.wo-summary', summary),
-        setTimesText(w) ? h('span.wo-times', setTimesText(w)) : null,
-        w.note ? h('span.wo-note', w.note) : null)));
+        h('span.wo-summary', summary))));
   const del = () => deleteWorkout(w.id);
   const li = h('li.wo-hrow', { dataset: { id: w.id } },
     dayNum ? h('span.wo-daynum', { 'aria-hidden': 'true' }, String(Number(w.date.slice(8, 10)))) : null,

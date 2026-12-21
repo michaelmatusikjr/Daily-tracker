@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.37.0', date: '2026-12-21',
+    items: [
+      { kind: 'feature', title: 'Workout details', text: 'History cards show just the exercise and one line. Tap a card to see its details: warm-up sets and work sets on a timeline, with the reps, weight and time of each set and a rest before each work set. Press and hold a card to edit it.' }],
+    fixes: [] },
   { version: '3.36.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Simpler workout log and timer', text: 'Logging a workout is one exercise and one line, with no Add another line. The workout screen no longer shows the last rest time after Next.' }],
@@ -43,12 +47,6 @@ export const RELEASES = [
   { version: '3.31.0', date: '2026-12-21',
     items: [
       { kind: 'feature', title: 'Hand off a repeating task for a day or a while', text: 'When a repeating household task belongs to one person, Hand off now asks For how long: just the day you opened it from, for a while, or from now on. The other days stay with that person. Take-turns tasks work as before.' },
-    ],
-    fixes: [] },
-  { version: '3.30.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Repeating tasks stay until the next one is due', text: 'If you don’t finish a repeating task on its day, it now stays on Today in the From earlier card, with its date, until the next one is due. Checking it off there counts as done late. Once the next one is due, the earlier one counts as missed. This works the same for tasks someone hands to you. Times-a-week tasks keep their own rules.' },
-      { kind: 'change', title: 'Repeating tasks are done on their own days', text: 'Repeating tasks no longer show in Future tasks to finish early. “Must be done on this day” is now only offered for one-time tasks, since repeating tasks always work that way.' },
     ],
     fixes: [] },
 ];

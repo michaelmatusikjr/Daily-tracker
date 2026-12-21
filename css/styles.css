@@ -951,7 +951,18 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .wo-title { font-weight: 650; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .wo-summary { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wo-note { font-size: 13px; color: var(--text-3); font-style: italic; overflow-wrap: anywhere; }
-.wo-times { font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Workout details: a timeline per section, dashed gaps for rests */
+.wd-summary { margin: 0; color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.wd .wo-note { margin: 6px 0 0; }
+.wd-head { margin: 16px 0 4px; font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.wd-tl { list-style: none; margin: 0; padding: 0; }
+.wd-set, .wd-rest { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.wd-set { min-height: 38px; font-size: 15px; }
+.wd-rest { min-height: 30px; font-size: 14px; color: var(--text-2); font-weight: 650; }
+.wd-dot { justify-self: center; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+.wd-set.warm .wd-dot { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.wd-gap { justify-self: center; align-self: stretch; width: 2px; background: repeating-linear-gradient(var(--text-3) 0 4px, transparent 4px 8px); }
+.wd-time { color: var(--text-2); }
 /* #147: Workouts tab History */
 .wo-switch { width: 100%; margin-bottom: var(--s3); }
 .wo-ranges { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s3) 0 var(--s2); }

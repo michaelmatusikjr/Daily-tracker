@@ -85,7 +85,7 @@ const wo = (id, date, lines) => ({ id, date, exerciseId: 'sq', lines, weightUnit
     await p.locator('#toasts .toast-action').click(); await p.waitForTimeout(400);
     assert((await stored(p)).workouts.some((w) => w.id === 'a'), 'E6 Undo restores it');
     await p.click('.wo-history-list .wo-entry[data-id="b"] .wo-main'); await p.waitForTimeout(500);
-    assert(await p.locator('.sheet').count() >= 1, 'E7 tapping a row still opens the editor');
+    assert(await p.locator('.sheet.wd-sheet').count() === 1, 'E7 tapping a row opens its details');
     await ctx.close();
   }
   finish('t108');

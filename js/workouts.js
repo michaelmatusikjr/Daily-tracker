@@ -110,15 +110,15 @@ export const restSec = (t) => (Number.isFinite(t?.s) && !t.skip ? Math.max(0, t.
 /** Finish sheet: tapping rep `k` (0-based, across sets) keeps it and every rep before it; tapping the last kept rep drops it too (user, 2026-12-21). */
 export const tapLastRep = (done, k) => (k + 1 === done ? k : k + 1);
 
-/** Set times from `setTimes` (skipped warm-ups left out) with the work sets' rest; null when none. */
-export function setTimesText(w) {
-  const t = (w.setTimes || []).filter((x) => !x.skip && Number.isFinite(x.s));
-  if (!t.length) return null;
-  const wu = t.filter((x) => x.w), ws = t.filter((x) => !x.w);
-  const parts = [];
-  if (wu.length) parts.push('Warm-ups ' + wu.map((x) => fmtClock(x.s)).join(' · '));
-  if (ws.length) parts.push('Sets ' + ws.map((x) => fmtClock(x.s)).join(' · '), 'Rest ' + ws.map((x) => fmtClock(restSec(x))).join(' · '));
-  return parts.join(' · ') + ` · Total ${fmtClock(t.reduce((n, x) => n + x.s, 0))}`;
+/** Details card rows. Warm-ups keep their step time; a work set's step time is its rest, then ~10 s a rep of lifting, so the rest row goes before it.
+ * Reps finished on a short workout fill the work sets in order. A workout without set times lists its work sets from `lines`. */
+export function detailSteps(w) {
+  const t = w.setTimes || [];
+  const warm = t.filter((x) => x.w).map((x) => ({ r: x.r, wt: x.wt, s: x.skip ? null : x.s }));
+  let work = t.filter((x) => !x.w).map((x) => { const rest = restSec(x); return { r: x.r, wt: x.wt, rest, s: rest === null ? null : x.s - rest }; });
+  if (!work.length) work = (w.lines || []).flatMap((l) => Array.from({ length: l.reps > 0 ? Math.max(1, l.sets || 1) : 0 }, () => ({ r: l.reps, wt: l.weight, unit: l.unit, rest: null, s: null })));
+  if (isFailed(w)) { let left = w.repsDone; for (const x of work) { x.done = Math.max(0, Math.min(x.r, left)); left -= x.done; } }
+  return { warm, work, total: t.reduce((n, x) => n + (Number.isFinite(x.s) && !x.skip ? x.s : 0), 0) };
 }
 
 // ---------- Summaries ----------

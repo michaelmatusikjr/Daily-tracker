@@ -1,7 +1,7 @@
 // Node unit tests for js/workouts.js (no browser). Run: node --test tests/unit/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_RECORD_PREFS, workoutSummary, restSec, setTimesText, tapLastRep } from '../../js/workouts.js';
+import { DEFAULT_RECORD_PREFS, workoutSummary, restSec, detailSteps, tapLastRep } from '../../js/workouts.js';
 
 test('record defaults follow the distance unit', () => {
   assert.equal(DEFAULT_RECORD_PREFS('mi').distances.length, 3);
@@ -20,10 +20,16 @@ test('rest time: the step time minus 10 s a rep, never below zero', () => {
   assert.equal(restSec({ w: false, wt: 0, r: 12, s: 200 }), 80);
 });
 
-test('history line: warm-ups, sets, the sets’ rest and the total', () => {
-  const w = { setTimes: [{ w: true, wt: 45, r: 5, s: 40 }, { w: true, wt: 95, r: 3, skip: true }, { w: false, wt: 225, r: 5, s: 110 }, { w: false, wt: 225, r: 5, s: 45 }] };
-  assert.equal(setTimesText(w), 'Warm-ups 0:40 · Sets 1:50 · 0:45 · Rest 1:00 · 0:00 · Total 3:15');
-  assert.equal(setTimesText({ setTimes: [] }), null);
+test('details: warm-ups timed, each work set after its rest, short reps fill the sets in order', () => {
+  const w = { lines: [{ weight: 225, sets: 2, reps: 5 }], repsDone: 7, setTimes: [{ w: true, wt: 45, r: 5, s: 40 }, { w: true, wt: 95, r: 3, skip: true }, { w: false, wt: 225, r: 5, s: 110 }, { w: false, wt: 225, r: 5, s: 45 }] };
+  const d = detailSteps(w);
+  assert.deepEqual(d.warm, [{ r: 5, wt: 45, s: 40 }, { r: 3, wt: 95, s: null }]);
+  assert.deepEqual(d.work.map((x) => [x.rest, x.s, x.done]), [[60, 50, 5], [0, 45, 2]]);
+  assert.equal(d.total, 195);
+  const hand = detailSteps({ lines: [{ weight: 135, sets: 3, reps: 8 }] });
+  assert.equal(hand.warm.length, 0);
+  assert.deepEqual(hand.work.map((x) => [x.r, x.wt, x.rest, x.s]), [[8, 135, null, null], [8, 135, null, null], [8, 135, null, null]]);
+  assert.equal(detailSteps({ lines: [] }).work.length, 0);
 });
 
 test('finish sheet: tapping a rep keeps it and all before it; the last kept one again drops it', () => {
