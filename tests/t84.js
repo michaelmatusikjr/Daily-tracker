@@ -289,6 +289,8 @@ await (async () => {
     await go(p, '#exercise/sq'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '135'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(700);
     assert((await active(p)).bar === 35 && await p.locator('.aw-bars').count() === 0 && await p.locator('.aw-stage.closeup .barbell-art.close').count() === 1, 'C5c a new workout starts on that bar; no bar buttons on the screen, the barbell close-up instead');
+    for (let i = 0; i < 8 && !(await pos(p)).startsWith('Workout'); i++) { await p.click('#aw-next'); await p.waitForTimeout(80); }
+    await p.waitForTimeout(400);
     const art = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const n = document.querySelector('.bb-plate .bb-num'); return { barMid: Math.round(r('.aw-stage .barbell').bottom), clocks: [Math.round(r('.aw-clocks').top), Math.round(r('.aw-clocks').bottom)], num: n ? Math.round(n.getBoundingClientRect().height) : 0, cardBottom: Math.round(r('.aw-board').bottom), numTop: n ? Math.round(n.getBoundingClientRect().top) : 0 }; });
     assert(art.barMid > art.clocks[0] && art.barMid < art.clocks[1] && art.num >= 28 && art.numTop > art.cardBottom, 'C5d the bar sits behind the timers and the plate numbers are big and below the set card: ' + JSON.stringify(art));
     await p.click('.aw-x'); await p.waitForTimeout(300); await p.click('.sheet .btn.danger'); await p.waitForTimeout(400);
