@@ -351,7 +351,7 @@ async function onPush(event) {
       else if (d.hh.kind === 'assign' && sender) generic = [`${sender} assigned you a task`, 'Tap to see which'];
     }
     let tBody = t ? t.body : '';
-    if (t && d.hh.kind === 'done' && (!tBody || tBody === 'Completed') && sender) tBody = `Completed by ${sender}`;
+    if (t && d.hh.kind === 'done' && (!tBody || /^Completed( for .+)?$/.test(tBody)) && sender) tBody = `Completed by ${sender}${tBody.slice(9)}`;
     const tapTo = t ? (t.url || d.url) : './#open/notifs' + (d.tag ? '/' + encodeURIComponent(String(d.tag)) : '');
     const opts = { body: t ? tBody : generic[1], data: { url: appUrl(tapTo) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);

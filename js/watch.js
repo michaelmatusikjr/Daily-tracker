@@ -7,8 +7,8 @@ import * as C from './syncCrypto.js';
 import * as HH from './household.js';
 import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
-import { todayKey, addDays, fmtTime, isValidKey, startOfWeek, weekStartDay } from './dates.js';
-import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal } from './logic.js';
+import { todayKey, addDays, fmtTime, isValidKey, startOfWeek, weekStartDay, fmt } from './dates.js';
+import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal, lateFrom } from './logic.js';
 import { setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled } from './push.js';
 import { link } from './noticeLink.js';
@@ -56,7 +56,7 @@ export async function openSealed(hh) {
     if (!isObj(o)) return null;
     let title = String(o.title || '').slice(0, 160);
     let body = String(o.body || '').slice(0, 240);
-    if (hh.kind === 'done' && (!body || body === 'Completed') && typeof hh.from === 'string' && F.personOf(hh.from)?.name) body = `Completed by ${F.personOf(hh.from).name}`.slice(0, 240);
+    if (hh.kind === 'done' && (!body || /^Completed( for .+)?$/.test(body)) && typeof hh.from === 'string' && F.personOf(hh.from)?.name) body = `Completed by ${F.personOf(hh.from).name}${body.slice(9)}`.slice(0, 240);
     const url = typeof o.url === 'string' && /^#open\/[A-Za-z0-9._~%!*'()\/-]{1,400}$/.test(o.url) && !o.url.includes('..') ? o.url : '';
     if (hh.kind === 'thanks' || hh.kind === 'dofor') {
       const who = (typeof hh.from === 'string' && F.personOf(hh.from)?.name) || 'Someone';
@@ -523,19 +523,33 @@ export function linkOfSrc(src, date) {
   return src.t === 'f' ? familyItemLink(src.itemId, date) : personalItemLink(src.aid, src.pid, src.kind, src.itemId, date);
 }
 
-export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, name, title, url, by, date = todayKey(), stored = false }) {
+/** Days back whose check-offs are told: the server takes event dates up to 3 days old. */
+const DONE_BACK = 2;
+const dayWords = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
+/** forDay: the day the check-off counts for; an earlier day is named in the notice (Mick, 2026-12-21). */
+export function itemDone({ keyring, ref, person, kind = 'task', also, alsoRef, name, title, url, by, date = todayKey(), forDay = date, stored = false }) {
   if (!available()) return;
-  const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: by && name ? `${by} checked off ${title || 'it'} for ${name}`.slice(0, 240) : name ? `Completed by ${name}` : 'Completed' };
+  const late = isValidKey(forDay) && forDay < todayKey() ? dayWords(forDay) : '';
+  const body = by && name ? `${by} checked off ${title || 'it'} for ${name}${late ? ` (for ${late})` : ''}` : `Completed${name ? ` by ${name}` : ''}${late ? ` for ${late}` : ''}`;
+  const text = { title: `✓ ${title || 'An item'}`.slice(0, 160), body: body.slice(0, 240) };
   if (url) text.url = url;
   queueDone({ keyring, ref, person: !!person, pkind: person || also ? (kind === 'habit' ? 'habit' : 'task') : null, also: also || null, alsoRef: alsoRef || null, date, text }, stored);
 }
 
 let prevDone = null;
+// A task finished late counts today but names its due day; a late copy of a repeating task is told under the original's
+// ref so its followers hear of it. Habits can be checked off on earlier days, so those days are compared too.
 function doneRefs(st, pid) {
-  const k = todayKey();
+  const k = todayKey(), oldest = addDays(k, -DONE_BACK);
   const out = new Map();
-  for (const t of tasksOn(st, k)) if (!t.archived && isTaskDone(t, k)) out.set(`${pid}/task/${t.id}`, { kind: 'task', id: t.id, title: t.title });
-  for (const hb of activeHabits(st)) if (!isNoGoal(hb) && habitDone(st, hb, k)) out.set(`${pid}/habit/${hb.id}`, { kind: 'habit', id: hb.id, title: hb.name });
+  for (const t of tasksOn(st, k)) {
+    if (t.archived || !isTaskDone(t, k)) continue;
+    const day = lateFrom(t, k) || k;
+    const of = t.lateOf && day >= oldest ? t.lateOf.id : t.id;
+    out.set(`${pid}/task/${t.id}`, { kind: 'task', id: t.id, ref: `${pid}/task/${of}`, title: t.title, day, date: day >= oldest ? day : k, linkDay: k });
+  }
+  const habits = activeHabits(st).filter((hb) => !isNoGoal(hb));
+  for (let d = k; d >= oldest; d = addDays(d, -1)) for (const hb of habits) if (habitDone(st, hb, d)) out.set(`${pid}/habit/${hb.id}/${d}`, { kind: 'habit', id: hb.id, ref: `${pid}/habit/${hb.id}`, title: hb.name, day: d, date: d, linkDay: d });
   return out;
 }
 function onStore(st, info = {}) {
@@ -550,7 +564,7 @@ function onStore(st, info = {}) {
   if (!was || was.key !== key || Object.keys(info).length) return;
   if (!aid || !available()) return;
   const person = F.personOf(aid)?.name || '';
-  for (const [ref, x] of cur) if (!was.refs.has(ref)) itemDone({ keyring: aid, ref, person: true, kind: x.kind, name: person, title: x.title, url: personalItemLink(aid, pid, x.kind, x.id, todayKey()) });
+  for (const [key, x] of cur) if (!was.refs.has(key)) itemDone({ keyring: aid, ref: x.ref, person: true, kind: x.kind, name: person, title: x.title, url: personalItemLink(aid, pid, x.kind, x.id, x.linkDay), date: x.date, forDay: x.day });
 }
 F.onFamilyDone((e, forAid, { asThem = false } = {}) => {
   const m = F.model();

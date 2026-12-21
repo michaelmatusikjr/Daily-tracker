@@ -24,6 +24,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad = (n) => String(n).padStart(2, '0');
 const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const TODAY = keyOf(new Date());
+const YESTERDAY = keyOf(new Date(Date.now() - 86400000));
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const vapid = webpush.generateVAPIDKeys();
 const task = (id, title, extra = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: TODAY, order: 1, ...extra });
@@ -135,7 +136,7 @@ let MID = null;
 
   // ===== Setup: O owns a household with members M and P =====
   const O = await openApp(browser, { profiles: [['po', 'Olive', data({ tasks: [task('o1', 'Owner chore')] })]] });
-  const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Late task', { time: '00:01' }), task('m2', 'Evening task', { time: '23:59' }), task('m3', 'Sweep'), task('m5', 'Water plants')] })]] });
+  const M = await openApp(browser, { profiles: [['pm', 'Max', data({ tasks: [task('m1', 'Late task', { time: '00:01' }), task('m2', 'Evening task', { time: '23:59' }), task('m3', 'Sweep'), task('m5', 'Water plants'), task('m6', 'Take out trash', { date: YESTERDAY })], habits: [{ id: 'mh', name: 'Stretch', color: '#6366f1', icon: '', goal: { type: 'check' }, schedule: { type: 'daily' }, createdAt: '2026-01-01', order: 1, archived: false }] })]] });
   const P = await openApp(browser, { profiles: [['pp', 'Pat', data({ tasks: [task('p1', 'Pat chore')] })]] });
   for (const [X, u, pid] of [[O, 'hhowner', 'po'], [M, 'hhmember', 'pm'], [P, 'hhpartner', 'pp']]) {
     await H(X.p, `await S.createAccount({ username: '${u}', password: '${PW}', registerKey: '${RKEY}' }); await S.syncProfiles(['${pid}']); await S.syncNow(); await S.syncNow();`);
@@ -253,6 +254,18 @@ let MID = null;
   assert(await waitFor(async () => to(oid, b4).length >= 1, 15000), 'F6 the person watch also covers the timed item');
   await sleep(800);
   assert(to(oid, b4).length === 1, 'F7 a completion notifies a watcher once even when two watches match');
+  // A check-off for an earlier day names that day (Mick, 2026-12-21): a habit logged for yesterday, a task finished late.
+  const yWords = await M.p.evaluate((k) => new Date(k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }), YESTERDAY);
+  const b5 = pushed.length;
+  await H(M.p, `const A = await import('./js/actions.js'); A.setHabitValue('mh', '${YESTERDAY}', 1);`);
+  assert(await waitFor(async () => to(oid, b5).length === 1, 15000), 'F7b a habit checked off for yesterday notifies the person watcher');
+  sh = await swPush(O.p, to(oid, b5)[0].payload);
+  assert(sh[0].title === '✓ Stretch' && sh[0].body === 'Completed by Max for ' + yWords && new RegExp('/habit/mh/' + YESTERDAY + '$').test(sh[0].url), 'F7c the notice names the day it counts for: ' + JSON.stringify(sh[0]));
+  const b6 = pushed.length;
+  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m6', '${YESTERDAY}');`);
+  assert(await waitFor(async () => to(oid, b6).length === 1, 15000), 'F7d a task finished late notifies the person watcher');
+  sh = await swPush(O.p, to(oid, b6)[0].payload);
+  assert(sh[0].title === '✓ Take out trash' && sh[0].body === 'Completed by Max for ' + yWords, 'F7e a task finished late names its due day: ' + JSON.stringify(sh[0]));
   // The owner checking an item off for M: the owner is the sender (not notified); the item watcher on the member's own account would be.
   await H(O.p, `return await W.toggleItem(a);`, prow('m3', 'Sweep'));
   assert(await waitFor(async () => (await H(O.p, `return S.getHhPrefs().watches.length;`)) === 2), 'F8 Stop watching removes it from the list');
