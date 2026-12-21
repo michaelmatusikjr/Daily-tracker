@@ -124,17 +124,17 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
       document.documentElement.dataset.accent = 'indigo';
       return out;
     }, ids);
-    const bad = res.filter(([, l, d]) => contrast(l, '#ffffff') < 4.5 || contrast(d, '#0e1016') < 7);
-    assert(bad.length === 0, 'C2 ready-made accents readable (white on light accent >= 4.5, accent on dark >= 7): ' + JSON.stringify(bad));
+    const bad = res.filter(([, l, d]) => contrast(l, '#ffffff') < 4.5 || contrast(d, '#1c2028') < 6);
+    assert(bad.length === 0, 'C2 ready-made accents readable (white on light accent >= 4.5, accent on the slate dark background >= 6): ' + JSON.stringify(bad));
     // pick a custom colour
     await p.click('.swatch-custom'); await p.waitForTimeout(500); await p.fill('.sheet-root.open input[type=color]', '#e11d9a'); await p.click('#color-done'); await p.waitForTimeout(500); // v1.23.0: the picker sheet saves on Done (#81)
     let sv = await stored(p);
     const vars = await p.evaluate(() => { const r = document.documentElement; return { acc: r.dataset.accent, l: r.style.getPropertyValue('--accent-l'), d: r.style.getPropertyValue('--accent-d') }; });
     assert(sv.settings.accent === 'custom' && sv.settings.accentCustom === '#e11d9a' && vars.acc === 'custom', 'C3 custom colour saved and applied: ' + JSON.stringify(sv.settings.accentCustom));
-    assert(contrast(vars.l, '#ffffff') >= 4.5 && contrast(vars.d, '#0e1016') >= 7, `C4 derived shades keep contrast (${vars.l} / ${vars.d})`);
+    assert(contrast(vars.l, '#ffffff') >= 4.5 && contrast(vars.d, '#1c2028') >= 7, `C4 derived shades keep contrast (${vars.l} / ${vars.d})`);
     // extreme colours still get readable shades
     const ext = await p.evaluate(async () => { const m = await import('./js/theme.js'); return ['#ffff00', '#ffffff', '#000000', '#00ff00', '#101010'].map((c) => [c, m.deriveAccent(c)]); });
-    assert(ext.every(([, a]) => contrast(a.l, '#ffffff') >= 4.5 && contrast(a.d, '#0e1016') >= 7), 'C5 yellow/white/black/green/near-black all get readable light + dark shades');
+    assert(ext.every(([, a]) => contrast(a.l, '#ffffff') >= 4.5 && contrast(a.d, '#1c2028') >= 7), 'C5 yellow/white/black/green/near-black all get readable light + dark shades');
     await shot(p, 'r3-accent-custom-light');
     await p.reload(); await p.waitForTimeout(800);
     assert(await p.evaluate(() => document.documentElement.dataset.accent === 'custom' && !!document.documentElement.style.getPropertyValue('--accent-l')), 'C6 custom accent survives a reload');

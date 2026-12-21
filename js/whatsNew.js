@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.39.0', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'A softer dark theme', text: 'The dark theme is a little lighter: a dim slate gray in place of near-black, with slightly brighter gray text. The light theme is the same.' }],
+    fixes: [] },
   { version: '3.38.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'Task pictures in Pitched in', text: 'In Stats, each task under Pitched in shows the task’s own picture. Tap a task to see its times grouped by the person it was done for, with their picture, name and count.' }],
@@ -40,11 +44,6 @@ export const RELEASES = [
   { version: '3.34.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Tap the last rep you finished', text: 'When you finish a workout and tap No, tap the last rep you finished: it and every rep before it stay filled, and every rep after it is marked missed. Tap the last filled rep again to mark it missed too.' },
-    ],
-    fixes: [] },
-  { version: '3.33.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Household tasks stay until the next one is due', text: 'A repeating household task that isn’t done on its day now stays on Today in the From earlier card, with its date, until the next one is due. Checking it off there counts for the day it was due. Once the next one is due, the earlier one shows as missed on its day. It works the same in All, Mine and Household, and on another person’s day.' },
     ],
     fixes: [] },
 ];
