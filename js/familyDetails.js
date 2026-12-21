@@ -118,12 +118,11 @@ export function openFamilyDetails(e) {
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
     doneSection(e, fmt),
     removedSection(e),
+    canFamHandOff(e) ? h('button.btn.secondary.block.fd-handoff', { type: 'button', id: 'fd-handoff', onclick: () => { sheet.close(); openFamilyHandOff(e); } }, icon('user', { size: 16 }), F.isOwner() ? 'Hand off' : 'Ask to hand off') : null,
     h('button.btn.secondary.block.fd-stats', { type: 'button', id: 'fd-stats', onclick: () => import('./views/hhStats.js').then((m) => m.openTaskStats(e.id, name)) }, icon('stats', { size: 16 }), 'Who did it, by week, month or year'),
     follow ? h('section.tv-section', { 'aria-label': 'Follow' }, follow.el) : null,
   ].filter(Boolean));
-  const hand = canFamHandOff(e) ? h('button.btn.secondary', { type: 'button', id: 'fd-handoff', onclick: () => { sheet.close(); openFamilyHandOff(e); } }, icon('user', { size: 18 }), 'Hand off') : null;
-  const footer = F.isOwner() ? h('div.sheet-actions', h('button.btn.danger-ghost', { type: 'button', id: 'fd-delete', onclick: async () => { const { deleteFamily } = await import('./repeatDelete.js'); if (await deleteFamily(e)) sheet.close(); } }, icon('trash', { size: 18 }), 'Delete'), hand, h('button.btn.primary', { type: 'button', onclick: () => { sheet.close(); editEntry(e); } }, 'Edit')) : hand ? h('div.sheet-actions', hand) : null;
-  const sheet = openSheet({ title: name, content, cls: 'task-view-sheet', footer });
+  const sheet = openSheet({ title: name, content, cls: 'task-view-sheet', footer: F.isOwner() ? h('div.sheet-actions', h('button.btn.danger-ghost', { type: 'button', id: 'fd-delete', onclick: async () => { const { deleteFamily } = await import('./repeatDelete.js'); if (await deleteFamily(e)) sheet.close(); } }, icon('trash', { size: 18 }), 'Delete'), h('button.btn.primary', { type: 'button', onclick: () => { sheet.close(); editEntry(e); } }, 'Edit')) : null });
   return sheet;
 }
 
