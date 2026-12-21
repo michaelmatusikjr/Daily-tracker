@@ -7,9 +7,9 @@ import { getActiveProfile, getProfiles, readProfileForSync } from '../store.js';
 import { h, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { infoBtn } from '../info.js';
-import { googleOnly, mountGoogle } from '../google.js';
+import { googleOnly, handlesShown, mountGoogle } from '../google.js';
 import * as S from '../sync.js';
-import { openUsername, syncOne } from './pages.js';
+import { devicesBlock, openUsername, syncOne } from './pages.js';
 import { openCreate, openSignIn } from './flows.js';
 import { openChangePassword, openDeleteAccount, openSignOut } from './manage.js';
 
@@ -17,8 +17,9 @@ import { openChangePassword, openDeleteAccount, openSignOut } from './manage.js'
 /** Settings › Account. null when no server is set up (the app stays fully local). */
 export function accountSection({ deletable = false } = {}) {
   if (!S.accountsAvailable()) return null;
-  return h('section.set-group.acct-group', { id: 'set-account' }, h('h2.set-title', 'Account'), h('div.card.set-card.acct-card', accountPanel({ deletable })));
+  return h('div', { id: 'set-account' }, accountPanel({ deletable }));
 }
+const grp = (title, ...kids) => h('section.set-group.acct-group', title ? h('h2.set-title', title) : null, h('div.card.set-card.acct-card', ...kids));
 
 export function openAccountSheet() {
   const sheet = openSheet({ title: 'Account', content: h('div.acct-sheet', accountPanel({ onNavigate: () => sheet.close() })), cls: 'acct' });
@@ -30,7 +31,7 @@ function accountPanel({ onNavigate = null, deletable = false } = {}) {
   // Full render only when what's shown changes shape; otherwise just the status line.
   const sig = () => { const s = S.syncState(); const st = S.syncStatus(); return JSON.stringify([S.hasAccount(), s.username, s.displayName || null, st?.kind === 'busy' ? 'ok' : st?.kind, s.synced, !!s.pulled, S.cantSyncNote(), getProfiles().map((p) => [p.id, p.name])]); };
   let last = null;
-  const render = () => { last = sig(); root.replaceChildren(...(S.hasAccount() ? signedInView(render, deletable) : signedOutView(deletable))); };
+  const render = () => { last = sig(); const v = S.hasAccount() ? signedInView(render, deletable) : signedOutView(deletable); root.replaceChildren(...(v.groups || [grp('Account', ...v)])); };
   render();
   const off = S.onSyncChange(() => {
     if (!root.isConnected) { off(); return; }
@@ -91,17 +92,30 @@ function signedInView(rerender, deletable = false) {
       h('button.btn.ghost.small', { type: 'button', onclick: () => openSignOut() }, 'Sign out')));
     return out;
   }
-  out.push(nameAndPicture(rerender));
-  out.push(navRows(rerender));
   const sb = syncBlock();
-  if (sb) out.push(sb);
-  out.push(h('div.set-actions.pad.acct-bottom',
+  const bottom = h('div.set-actions.pad.acct-bottom',
     h('button.btn.secondary.small', { type: 'button', onclick: () => openSignOut() }, icon('logOut', { size: 16 }), 'Sign out'),
-    h('button.btn.danger-ghost.small', { type: 'button', onclick: () => openDeleteAccount() }, 'Delete account')));
-  return out;
+    h('button.btn.danger-ghost.small', { type: 'button', onclick: () => openDeleteAccount() }, 'Delete account'));
+  // Google-only: sign-in and devices are short, so they sit on this page instead of their own screens.
+  if (googleOnly()) return { groups: [grp('Account', nameAndPicture(rerender), sb), ...inlineGroups(rerender), grp(null, bottom)] };
+  return [nameAndPicture(rerender), navRows(rerender), sb, bottom].filter(Boolean);
+}
+
+function inlineGroups(rerender) {
+  const gdesc = h('span.set-desc', { id: 'acct-google-desc' }, 'Continue with Google to sign in');
+  const dbox = h('div.acct-details', { id: 'acct-devices' }, h('p.set-desc.pad', 'Loading devices…'));
+  loadInfo(rerender, (info) => {
+    gdesc.textContent = info.google ? 'Connected. It’s how you sign in on a new device.' : 'Not connected yet. An owner of your household can link it.';
+    dbox.replaceChildren(devicesBlock(info, rerender, false));
+  }, (e) => dbox.replaceChildren(h('p.set-desc.pad', `Couldn’t load your devices: ${e.message}`)));
+  return [
+    grp('Sign in', h('div.set-row.acct-method', { id: 'acct-google-row', 'data-method': 'google' }, icon('google', { size: 22 }), h('div.set-text', h('span.set-label', 'Google'), gdesc))),
+    grp('Signed-in devices', dbox),
+  ];
 }
 
 export function credentialsRow(rerender) {
+  if (googleOnly()) return null;
   const s = S.syncState();
   const info = cachedInfo();
   const noPw = info?.hasPassword === false;
@@ -127,7 +141,8 @@ function nameAndPicture(rerender, { signedIn = true } = {}) {
   return h('div.set-row.col.acct-block.acct-nameblock',
     h('div.acct-cred-line',
       avatarEl(p, 40),
-      h('div.set-text', h('span.set-label', 'Name & picture'), h('span.set-desc', { id: 'acct-name' }, shown), signedIn && s.username ? h('span.set-desc.acct-handle', { id: 'acct-handle' }, `@${s.username}`) : null),
+      signedIn && !handlesShown() ? h('div.set-text', h('span.set-label', { id: 'acct-name' }, shown), h('span.set-desc', 'Your name and picture'))
+        : h('div.set-text', h('span.set-label', 'Name & picture'), h('span.set-desc', { id: 'acct-name' }, shown), signedIn && s.username ? h('span.set-desc.acct-handle', { id: 'acct-handle' }, `@${s.username}`) : null),
       h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openProfileEditor(p, { onDone: () => rerender() }) }, 'Change')),
     avail && signedIn && !synced ? h('div.acct-prof-local', h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only'), canSync ? h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account') : null) : null,
     waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s data to it.') : null,

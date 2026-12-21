@@ -33,9 +33,9 @@ export async function loadProfilesList() {
   profilesCache = m;
   return m;
 }
-/** Names aren't unique: identity and trust sentences show the @handle too. */
+/** Names aren't unique: identity and trust sentences show the @handle too (not on a Google-only server). */
 const nameOf = (p) => (p && (p.displayName || p.inviteName)) || '';
-export const withHandle = (p) => (nameOf(p) && nameOf(p) !== p.username ? `${nameOf(p)} (@${p.username})` : (p && p.username) || '');
+export const withHandle = (p) => (S.googleOnlyKnown() === true ? shownName(p) : nameOf(p) && nameOf(p) !== p.username ? `${nameOf(p)} (@${p.username})` : (p && p.username) || '');
 export const shownName = (p) => (p && (nameOf(p) || p.username)) || '';
 export function status() {
   const st = I().readState();

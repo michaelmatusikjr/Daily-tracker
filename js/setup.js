@@ -217,7 +217,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     const g = googleOffered() ? ' (or continue with Google)' : '';
     return {
       art: '🔐', title: 'Create your account',
-      text: googleOnly() ? (hhInvite ? `Continue with Google and choose a username to join ${hhInviter ? hhInviter + '’s' : 'the'} household.` : codeOk ? 'Continue with Google and choose a username.' : 'Continue with Google and choose a username. Without an invite code you’ll also need the server’s register key.')
+      text: googleOnly() ? (hhInvite ? `Continue with Google and type your name to join ${hhInviter ? hhInviter + '’s' : 'the'} household.` : codeOk ? 'Continue with Google and type your name.' : 'Continue with Google and type your name. Without an invite code you’ll also need the server’s register key.')
         : hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household.` : codeOk ? `Choose a username and a password${g}.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
       content: [err],
       actions: [create, secondary('I already have an account', () => {

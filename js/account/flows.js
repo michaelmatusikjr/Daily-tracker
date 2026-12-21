@@ -4,7 +4,8 @@ import { acceptNow } from '../householdUi.js';
 import { biometric } from '../platform.js';
 import { choose, h, openSheet, toast } from '../ui.js';
 import { ctx } from '../ctx.js';
-import { getProfiles, isFreshInstall, readProfileForSync } from '../store.js';
+import { getActiveProfile, getProfiles, isFreshInstall, readProfileForSync } from '../store.js';
+import { hiddenUsername } from '../syncCrypto.js';
 import { icon } from '../icons.js';
 import { googleOffered, googleOnly, mountGoogle } from '../google.js';
 import { pushConfig } from '../push.js';
@@ -15,9 +16,9 @@ import { afterSignIn, openPicker } from './afterSignIn.js';
 
 /** `ticket`: an unlinked Google sign-in's sign-up ticket. */
 export function openCreate({ inviteCode = '', householdInvite = null, onCancel = null, ticket = null, note = null } = {}) {
-  const user = userInput('');
+  const gOnly = googleOnly(); // Google-only server: the account is made with Google, no password, and a name in place of a username
+  const user = gOnly ? h('input.input', { type: 'text', autocomplete: 'name', maxlength: 40, 'aria-label': 'Your name', value: isFreshInstall() ? '' : getActiveProfile()?.name || '' }) : userInput('');
   user.setAttribute('autofocus', '');
-  const gOnly = googleOnly(); // Google-only server: the account is made with Google, no password
   const pw = pwInput('Password', 'new-password'), pw2 = pwInput('Confirm password', 'new-password');
   // With an invite code the server's register key is not needed (and never shared).
   const reg = inviteCode || householdInvite ? null : h('input.input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'Register key', value: pushConfig().registerKey || '' });
@@ -32,9 +33,9 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
   const gslot = h('div.acct-google-slot', { id: 'google-slot-create', hidden: true, 'data-google-slot': 'create' });
   const gDone = h('p.set-desc.acct-google-done', { hidden: !google }, gOnly ? 'Google is attached: you’ll continue with Google to sign in.' : 'Google is attached: you can continue with Google to sign in. Choose a password too, as a second way in.');
   let unmountG = () => {};
-  const useGoogle = (t) => { google = t; unmountG(); gslot.hidden = true; gDone.hidden = false; err.textContent = ''; (gOnly ? btn : pw).focus(); };
+  const useGoogle = (t) => { google = t; if (gOnly && !user.value.trim()) user.value = googleName(t); unmountG(); gslot.hidden = true; gDone.hidden = false; err.textContent = ''; (gOnly ? btn : pw).focus(); };
   const submit = async () => {
-    if (!user.value.trim()) { err.textContent = 'Choose a username.'; return; }
+    if (!user.value.trim()) { err.textContent = gOnly ? 'Type your name.' : 'Choose a username.'; return; }
     if (gOnly && !google) { err.textContent = 'Continue with Google first: it’s how you’ll sign in.'; return; }
     if (!gOnly && pw.value.length < 10) { err.textContent = 'The password needs at least 10 characters.'; return; }
     if (!gOnly && pw.value !== pw2.value) { err.textContent = 'The passwords don’t match.'; return; }
@@ -54,8 +55,10 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     if (hhInv && google && !gOnly) { err.textContent = 'A household invite can’t be used with Google sign-up yet. Cancel, then create the account with a username and password.'; return; }
     const code = inviteCode || (hhInv ? '' : typed);
     if (!code && !hhInv && reg && !reg.value.trim()) { err.textContent = inv ? 'Enter the server’s register key or an invite code.' : 'Enter the server’s register key.'; return; }
-    const args = { username: user.value, password: gOnly ? null : pw.value, registerKey: reg && !hhInv ? reg.value : '', inviteCode: code, ...(hhInv ? { householdInvite: hhInv } : {}) };
-    const r = await busy(btn, 'Creating…', err, () => (google ? S.createAccountWithGoogle({ ...google, ...args }) : S.createAccount(args)));
+    const args = { username: gOnly ? hiddenUsername(user.value) : user.value, password: gOnly ? null : pw.value, registerKey: reg && !hhInv ? reg.value : '', inviteCode: code, ...(hhInv ? { householdInvite: hhInv } : {}) };
+    const make = (a) => (google ? S.createAccountWithGoogle({ ...google, ...a }) : S.createAccount(a));
+    // A hidden username that happens to be taken is the app's problem, not the person's: try another once.
+    const r = await busy(btn, 'Creating…', err, () => make(args).catch((e) => { if (gOnly && /taken/i.test(e?.message)) return make({ ...args, username: hiddenUsername(user.value) }); throw e; }));
     if (!r) {
       // The Google answer can be used once: a failed attempt needs Google again.
       if (google && !ticket && /Google|took too long/.test(err.textContent)) { const m = err.textContent; google = null; gDone.hidden = true; unmountG = mountGoogle(gslot, { divider: !gOnly, text: 'signup_with', onToken: useGoogle }); err.textContent = m; }
@@ -63,6 +66,7 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     }
     created = true;
     sheet.close();
+    if (gOnly) S.setDisplayName(user.value.trim()).catch((e) => toast(`Your account is ready, but that name wasn’t saved: ${e.message} Change it in Settings › Account & sync.`, { force: true, duration: 8000 }));
     // Made with a pasted household link: ask to join now (the owner then confirms).
     pendingJoin = joinAfter;
     afterSignIn({ created: true });
@@ -74,7 +78,7 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
       note ? h('p.set-desc.acct-create-note', note) : null,
       h('p.set-desc', 'Your data is kept in your account on the server, so every device you sign in on shows the same data.'),
       gslot, gDone,
-      field('Username', user, '3–40 letters, digits, dots, dashes or underscores.'),
+      gOnly ? field('Your name', user, 'Your household sees this name. You can change it later.') : field('Username', user, '3–40 letters, digits, dots, dashes or underscores.'),
       gOnly ? null : field('Password', pw, 'At least 10 characters. It never leaves this device.'), gOnly ? null : field('Confirm password', pw2),
       regField, invField, useInvite,
       err, h('button', { type: 'submit', hidden: true })),
@@ -82,6 +86,15 @@ export function openCreate({ inviteCode = '', householdInvite = null, onCancel =
     onClose: () => { if (!created) onCancel?.(); },
   });
   if (!google && (!householdInvite || gOnly)) S.checkServer().then((v2) => { if (v2 && sheet && !created) unmountG = mountGoogle(gslot, { divider: !gOnly, text: 'signup_with', onToken: useGoogle }); });
+}
+
+/** The first name Google put in its sign-in answer, to fill in the name field; '' when there's none. */
+function googleName(t) {
+  try {
+    const b = atob(String(t?.idToken || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
+    const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))));
+    return String(p.given_name || p.name || '').slice(0, 40);
+  } catch { return ''; }
 }
 
 export let createdHook = null;

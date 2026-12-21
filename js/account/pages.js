@@ -62,9 +62,9 @@ function methodsBlock(info, rerender) {
   return h('div.set-row.col.acct-block.acct-methods', h('ul.acct-list.acct-method-list', { role: 'list' }, rows));
 }
 
-function devicesBlock(info, rerender) {
+export function devicesBlock(info, rerender, label = true) {
   return h('div.set-row.col.acct-block',
-    h('span.set-label', 'Signed-in devices'),
+    label ? h('span.set-label', 'Signed-in devices') : null,
     h('ul.acct-list.acct-devices', { role: 'list' }, info.sessions.map((d) => h('li',
       h('div.set-text', h('span', d.deviceName), h('span.set-desc', d.current ? 'This device' : `Last used ${dateOf(d.lastSeen)}`)),
       d.current ? null : h('button.btn.ghost.small', { type: 'button', 'aria-label': `Sign out ${d.deviceName}`, onclick: async () => {

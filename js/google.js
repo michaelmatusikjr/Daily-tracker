@@ -119,6 +119,7 @@ export function mountGoogle(slot, { onToken, text = 'continue_with', divider = f
 
 // Before the first health check: true on the app's own site (its server is Google-only).
 export const googleOnly = () => S.googleOnlyKnown() ?? (googleConfigured() && GOOGLE_ORIGINS.includes(location.origin));
+export const handlesShown = () => !googleOnly();
 
 export function askGoogle(text, title = 'Confirm it’s you') {
   return new Promise((resolve) => {

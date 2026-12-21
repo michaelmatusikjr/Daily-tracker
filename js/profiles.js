@@ -7,6 +7,7 @@ import { ctx } from './ctx.js';
 import { hasAccount, syncState, syncTrouble, setDisplayName, displayNamePending, accountsAvailable } from './sync.js';
 import { profileMenuSection, ownRowAction, openPerson } from './householdUi.js';
 import * as HH from './household.js';
+import { handlesShown } from './google.js';
 import { openNotifications } from './notifyLog.js';
 
 export function initials(name) {
@@ -82,7 +83,7 @@ export function openProfileMenu() {
   const who = signedIn ? openPerson() : null;
   const head = h(own ? 'button.acct-menu-head.hh-prof-me.profile-item' : 'div.acct-menu-head', own ? { type: 'button', onclick: own.onclick, 'data-aid': own.aid, 'aria-current': own.current ? 'true' : null, 'aria-label': own.current ? 'My day' : 'Back to my day' } : {}, avatarEl(active, 44),
     h('span.profile-text', h('span.profile-name', { id: 'menu-name' }, shown),
-      signedIn && s.username && s.displayName && s.displayName !== s.username ? h('span.device-only-label', `@${s.username}`) : null,
+      signedIn && handlesShown() && s.username && s.displayName && s.displayName !== s.username ? h('span.device-only-label', `@${s.username}`) : null,
       signedIn ? (st ? h('span.device-only-label', st.text) : null) : h('span.device-only-label', icon('phone', { size: 13 }), h('span.device-only-text', 'On this device only'))),
     own && own.current ? icon('check', { size: 20, cls: 'profile-check' }) : null);
   // Review 19: the avatar's phone badge opens this sheet, so the sheet says what it means and how to fix it.
@@ -140,7 +141,7 @@ export function openProfileEditor(profile, { intro = false, onDone = null } = {}
     intro ? h('p.set-desc', 'What should we call you?') : null,
     h('div.profile-edit-top', preview, h('div.field', h('label.field-label', 'Name'), name)),
     pic.field,
-    signed ? h('p.field-hint', `Household members see this name${syncState().username ? `, with @${syncState().username} under it` : ''}. You still sign in with your username. Leave it empty to show your username.`) : null,
+    signed ? h('p.field-hint', handlesShown() ? 'Household members see this name.' : `Household members see this name${syncState().username ? `, with @${syncState().username} under it` : ''}. You still sign in with your username. Leave it empty to show your username.`) : null,
     err);
   const footer = [
     intro ? h('button.btn.ghost', { type: 'button', onclick: () => { updateProfile(profile.id, { name: profile.name || 'Me' }); sheet.close(); onDone?.(); } }, 'Skip') : h('span'),
