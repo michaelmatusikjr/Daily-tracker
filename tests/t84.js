@@ -3,7 +3,7 @@
 // ================= from t84.js =================
 { try {
 // v1.31.0 #119: Start vs Log, the start target (Previous / Best), the full-screen workout (timer, wake lock, barbell + plates, bar toggle,
-// warm-up walk-through with ONE Next button (#145), review by swipe, skip), the Pause banner, persistence across a reload, Complete → prefilled log form. Phone size.
+// warm-up walk-through with ONE Next button (#145), review by swipe), the Pause banner, persistence across a reload, Complete → prefilled log form. Phone size.
 const { chromium, assert, base, open, stored, go, swipe, finish } = require('./h118.js');
 const wo = (id, date, exerciseId, lines, extra = {}) => ({ id, date, exerciseId, lines, weightUnit: 'lb', time: null, distance: null, distanceUnit: 'mi', note: '', createdAt: Date.parse(date), ...extra });
 const ex = [{ id: 'sq', name: 'Squat', type: 'strength' }, { id: 'dl', name: 'Deadlift', type: 'strength' }, { id: 'run', name: 'Run', type: 'cardio' }, { id: 'pu', name: 'Push-ups', type: 'bodyweight' }];
@@ -62,7 +62,7 @@ await (async () => {
     const w = await weights(p, 6);
     assert(w.join() === 'Warm-up set 1 of 5=45x5,Warm-up set 2 of 5=45x5,Warm-up set 3 of 5=95x5,Warm-up set 4 of 5=135x4,Warm-up set 5 of 5=185x2,Workout set 1 of 3=235x5', 'B5 (#145) one Next button walks the warm-ups to the first work set (squat 235): ' + w.join());
     assert(await p.locator('.aw-arrow, .aw-pips, .aw-counter').count() === 0 && await txt(p, '#aw-next') === 'Next set', 'B5b no arrow pair, pips or −/+ counter: one Next button');
-    assert(await p.locator('.aw-skip').isHidden(), 'B5c Skip to work sets only shows on a warm-up');
+    assert(await p.locator('.aw-skip').count() === 0, 'B5c there is no Skip to work sets button (user, 2026-12-21)');
     await swipe(p, '.aw-panel', 120); await p.waitForTimeout(100);
     assert(await pos(p) === 'Warm-up set 5 of 5' && await txt(p, '.aw-weight b') === '185' && /^Warm-up 5 took 0:01, rest 0:00\s*Back to current$/.test(await txt(p, '.aw-review')) && await txt(p, '#aw-next') === 'Next', 'B6 swipe right reviews the previous step with its time: ' + await txt(p, '.aw-review'));
     await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
@@ -113,15 +113,6 @@ await (async () => {
     await p.click('.aw-x'); await p.waitForTimeout(400);
     await p.click('.sheet .btn.danger'); await p.waitForTimeout(500);
     assert(await p.locator('.aw').count() === 0 && await p.locator('#aw-banner').count() === 0 && st.workouts.length === hist.length + 1, 'E2 discarding ends it without logging');
-    // Skip to work sets (#145/#146): the warm-ups are recorded as skipped
-    await go(p, '#exercise/dl'); await p.click('#start-btn'); await p.waitForTimeout(450);
-    await p.fill('#st-weight', '315'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(600);
-    await p.click('.aw-skip'); await p.waitForTimeout(300);
-    const sk = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:active:p')));
-    assert(await pos(p) === 'Workout set 1 of 1' && await p.locator('.aw-skip').isHidden() && sk.times.length === 5 && sk.times.every((t) => t.skip === true && t.w === true && !('s' in t)) && sk.cur === 5, 'E2b Skip to work sets lands on the first work set and records five skipped warm-ups');
-    await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
-    assert(await txt(p, '.aw-review-text') === 'Warm-up 5 skipped' && await txt(p, '.aw-weight b') === '275', 'E2c reviewing a skipped warm-up says so: ' + await txt(p, '.aw-review-text'));
-    await p.click('.aw-x'); await p.waitForTimeout(400); await p.click('.sheet .btn.danger'); await p.waitForTimeout(500);
     // work 50 on a 45 bar → only two bar sets
     await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('dailyTracker:bar:')).forEach((k) => localStorage.removeItem(k)));
     await go(p, '#exercise/sq'); await p.click('#start-btn'); await p.waitForTimeout(450);
@@ -208,9 +199,9 @@ await (async () => {
     await go(p, '#exercise/sq'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '225'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(700);
     assert(await pos(p) === 'Warm-up set 1 of 5' && await split(p) === 'Warm-up 1 · 0:00', 'B1 starts on warm-up 1 with the split line: ' + await split(p));
-    assert(await txt(p, '.aw-board .aw-set') === 'Warm-up set 1 of 5' && await txt(p, '.aw-line') === '5 reps at 45 lbs' && await p.locator('.aw-cell').count() === 0 && (await p.getAttribute('.aw-board', 'aria-live')) === 'polite', 'B2 a set header and one "reps at weight" line, announced politely: ' + await txt(p, '.aw-line'));
-    const cols = await p.evaluate(() => { const n = document.getElementById('aw-next'); const fs = (q) => getComputedStyle(document.querySelector(q)).fontSize; const head = document.querySelector('.aw-set'); return { t: fs('.aw-timer'), s: fs('.aw-split .aw-clocknum'), nh: Math.round(n.getBoundingClientRect().height), bg: getComputedStyle(head).backgroundColor, acc: getComputedStyle(document.querySelector('.aw-split.work .aw-clocknum, #aw-next')).backgroundColor }; });
-    assert(cols.t === '54px' && cols.s === '54px' && cols.nh === 111 && cols.bg !== 'rgba(0, 0, 0, 0)' && cols.bg !== cols.acc, 'B3 both timers 54px (50% over the old 36px), Next 111px tall, the set header has its own (triad) color: ' + JSON.stringify(cols));
+    assert(await txt(p, '.aw-board .aw-set') === 'Warm-up set 1 of 5' && await txt(p, '.aw-line .sr-only') === '5 reps at 45 lbs' && await txt(p, '.aw-reps b') === '5' && await txt(p, '.aw-weight b') === '45' && await p.locator('.aw-line .aw-times svg').count() === 1 && await p.locator('.aw-cell').count() === 0 && (await p.getAttribute('.aw-board', 'aria-live')) === 'polite', 'B2 the set card: a header and "5 × 45", read out as "5 reps at 45 lbs", announced politely');
+    const cols = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const mid = (q) => { const b = r(q); return b.top + b.height / 2; }; const fs = (q) => getComputedStyle(document.querySelector(q)).fontSize; return { t: fs('.aw-timer'), s: fs('.aw-split .aw-clocknum'), nh: Math.round(r('#aw-next').height), ph: Math.round(r('.aw-pause').height), pw: Math.round(r('.aw-pause').width), side: Math.abs(r('.aw-pause').top - r('#aw-next').top) < 2 && r('.aw-pause').right <= r('#aw-next').left, x: Math.abs(mid('.aw-times svg') - mid('.aw-reps b')), x2: Math.abs(mid('.aw-times svg') - mid('.aw-weight b')), bg: getComputedStyle(document.querySelector('.aw-board')).backgroundColor, acc: getComputedStyle(document.getElementById('aw-next')).backgroundColor }; });
+    assert(cols.t === '54px' && cols.s === '54px' && cols.nh === 111 && cols.ph === 111 && cols.pw === 111 && cols.side && cols.x <= 2 && cols.x2 <= 2 && cols.bg !== 'rgba(0, 0, 0, 0)' && cols.bg !== cols.acc, 'B3 both timers 54px, Next 111px tall with a 111px Pause beside it, the × centered on the numbers, the set card in its own (triad) color: ' + JSON.stringify(cols));
     await p.setViewportSize({ width: 390, height: 763 }); await p.waitForTimeout(100); // an iPhone 13 screen less its notch and home bar
     const fit = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { foot: Math.round(r('.aw-foot').bottom), art: Math.round(r('.aw-stage .barbell').height), h: innerHeight }; });
     assert(fit.foot <= fit.h && fit.art >= 60, 'B3b everything fits a phone screen; the barbell picture shrinks to make room: ' + JSON.stringify(fit));
@@ -231,11 +222,11 @@ await (async () => {
     await p.clock.runFor(70000); await p.click('#aw-next'); await p.waitForTimeout(100);
     await p.clock.runFor(15000);
     assert(await pos(p) === 'Workout set 2 of 3' && await split(p) === 'Set 2 · 0:15', 'B10 Set 2: ' + await split(p));
-    assert(await txt(p, '.aw-rest') === 'Last rest 0:20' && await txt(p, '.aw-leave') === 'Return to app without pausing', 'B10b Next works out the rest (70 s minus 10 s a rep): ' + await txt(p, '.aw-rest'));
+    assert(await txt(p, '.aw-rest') === 'last rest 0:20' && (await p.getAttribute('.aw-leave', 'aria-label')) === 'Return to app without pausing', 'B10b Next works out the rest (70 s minus 10 s a rep): ' + await txt(p, '.aw-rest'));
     // Pause stops both timers, also while the app is away; Resume carries on where they stood
     await p.click('.aw-pause'); await p.waitForTimeout(100);
     const t0 = await txt(p, '.aw-timer');
-    assert(await p.locator('.aw.paused').count() === 1 && await txt(p, '.aw-pause') === 'Resume workout' && await txt(p, '.aw-leave') === 'Return to app' && Number.isFinite((await active(p)).pausedAt), 'B10c Pause: the screen shows paused, Resume, plain Return to app');
+    assert(await p.locator('.aw.paused').count() === 1 && await txt(p, '.aw-pause') === 'Resume' && (await p.getAttribute('.aw-pause', 'aria-label')) === 'Resume workout' && (await p.getAttribute('.aw-leave', 'aria-label')) === 'Return to app' && Number.isFinite((await active(p)).pausedAt), 'B10c Pause: the screen shows paused, Resume, plain Return to app');
     await p.clock.runFor(30000);
     assert(await txt(p, '.aw-timer') === t0 && await split(p) === 'Set 2 · 0:15', 'B10d paused timers stand still: ' + await txt(p, '.aw-timer') + ' ' + await split(p));
     await p.click('.aw-leave'); await p.waitForTimeout(300);
@@ -269,25 +260,24 @@ await (async () => {
     await ctx.close();
   }
   {
-    // ===== C. complete at once, skip, bar change, add warm-ups =====
+    // ===== C. warm-ups walked with Next, bar change, add warm-ups =====
     const dex = [{ id: 'sq', name: 'Squat', type: 'strength', implement: 'barbell', archived: false, createdAt: 1 }, { id: 'db', name: 'Curl', type: 'strength', implement: 'dumbbell', archived: false, createdAt: 1 }];
     const { ctx, p } = await open(browser, { data: base({ version: 17, exercises: dex, workouts: hist }) });
     await go(p, '#exercise/sq'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '235'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(700);
     await p.clock.runFor(5000);
-    await p.click('.aw-skip'); await p.waitForTimeout(200);
+    for (let i = 0; i < 7; i++) { await p.clock.runFor(1000); await p.click('#aw-next'); await p.waitForTimeout(60); }
     let a = await active(p);
-    await p.click('#aw-next'); await p.click('#aw-next'); await p.waitForTimeout(100);
     await p.click('.aw-bars button:has-text("35")'); await p.waitForTimeout(250);
     a = await active(p);
     assert(await pos(p) === 'Workout set 3 of 3' && a.cur === 7 && a.bar === 35, 'C3 a bar change keeps the same work set: ' + JSON.stringify([a.cur, await pos(p)]));
     await p.click('.aw-complete'); await p.waitForTimeout(300); if (await p.locator('.dialog-actions button:has-text("End workout")').count()) { await p.click('.dialog-actions button:has-text("End workout")'); } await p.waitForTimeout(500);
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(700);
     const w = (await stored(p)).workouts.find((x) => x.id !== 'a');
-    assert(w.setTimes.length === 8 && w.setTimes.filter((t) => t.skip).length === 5 && w.setTimes.filter((t) => !t.w && Number.isInteger(t.s)).length === 3, 'C4 skipped warm-ups are kept as skipped, all three sets timed: ' + JSON.stringify(w.setTimes));
+    assert(w.setTimes.length === 8 && w.setTimes.filter((t) => t.w && Number.isInteger(t.s)).length === 5 && w.setTimes.filter((t) => !t.w && Number.isInteger(t.s)).length === 3, 'C4 all five warm-ups and three sets timed: ' + JSON.stringify(w.setTimes));
     await go(p, '#exercise/sq');
     const line = await p.evaluate(() => [...document.querySelectorAll('.wo-times')].map((e) => e.textContent));
-    assert(line.length === 1 && /^Sets \d:\d\d · \d:\d\d · \d:\d\d · Rest \d:\d\d · \d:\d\d · \d:\d\d · Total \d:\d\d$/.test(line[0]) && !/Warm-ups/.test(line[0]), 'C5 skipped warm-ups are not shown in the history line: ' + line.join('|'));
+    assert(line.length === 1 && /^Warm-ups (\d:\d\d · ){5}Sets \d:\d\d · \d:\d\d · \d:\d\d · Rest \d:\d\d · \d:\d\d · \d:\d\d · Total \d:\d\d$/.test(line[0]), 'C5 the history line: warm-ups, sets, rest, total: ' + line.join('|'));
     // dumbbell: Add warm-up sets while no set is done
     await go(p, '#exercise/db'); await p.click('#start-btn'); await p.waitForTimeout(450);
     await p.fill('#st-weight', '50'); await p.press('#st-weight', 'Tab'); await p.click('#start-go'); await p.waitForTimeout(700);

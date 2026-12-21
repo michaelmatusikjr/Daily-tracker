@@ -1981,34 +1981,42 @@ body.aw-open { overflow: hidden; }
   position: fixed; inset: 0; z-index: 45; background: var(--bg); color: var(--text); display: flex; flex-direction: column;
   padding: calc(var(--safe-t) + 8px) calc(var(--s4) + var(--safe-r)) 0 calc(var(--s4) + var(--safe-l)); max-width: 720px; margin: 0 auto;
 }
-.aw-head { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--s2); min-height: 52px; }
+.aw { row-gap: 10px; }
+.aw-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--s2); min-height: 52px; }
 .aw-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .aw-title b { font-size: 18px; font-weight: 740; overflow-wrap: anywhere; }
 .aw-title span { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-/* Both timers 50% bigger than the old 36px workout timer (user, 2026-12-21). */
-.aw-clocks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); margin-top: 2px; }
-.aw-clock, .aw-split { display: flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1; }
-.aw-clocklab { font-size: 12.5px; font-weight: 750; color: var(--text-2); letter-spacing: .02em; margin-bottom: 4px; }
-.aw-clocknum { font-size: 54px; font-weight: 780; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
-.aw-clocknum.long { font-size: 40px; line-height: 54px; }
-.aw-split.work :is(.aw-clocklab, .aw-clocknum) { color: var(--accent); }
-.aw.paused .aw-clocknum { opacity: .45; }
-.aw.paused .aw-clock .aw-clocklab { color: var(--warn, var(--text)); }
-.aw-rest { min-height: 18px; text-align: center; font-size: 13px; font-weight: 650; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.aw-panel { touch-action: pan-y; }
-/* Set header in the accent's triad colors: work sets +120°, warm-ups +240° (user, 2026-12-21); plain accent where the browser can't turn hues. */
+.aw-leave { min-height: 44px; padding: 0 4px; font-size: 14px; font-weight: 650; white-space: nowrap; }
+/* Set card in the accent's triad colors: work sets +120°, warm-ups +240° (user, 2026-12-21); plain accent where the browser can't turn hues. */
 .aw { --aw-tri1: var(--accent); --aw-tri2: color-mix(in srgb, var(--accent) 55%, var(--text-2)); }
 @supports (color: oklch(from red l c h)) { .aw { --aw-tri1: oklch(from var(--accent) l c calc(h + 120)); --aw-tri2: oklch(from var(--accent) l c calc(h + 240)); } }
-.aw-board { border-top: 1px solid var(--border); padding: 14px 0 4px; display: grid; gap: 10px; }
-.aw-set { border-radius: 14px; padding: 9px 12px; text-align: center; font-size: 18px; font-weight: 760; background: var(--aw-tri1); color: var(--on-accent); font-variant-numeric: tabular-nums; }
-.aw-set.warm { background: var(--aw-tri2); }
+.aw-panel { touch-action: pan-y; }
+.aw-board { border-radius: 22px; padding: 12px 14px 16px; text-align: center; background: var(--aw-tri1); color: var(--on-accent); }
+.aw-board.warm { background: var(--aw-tri2); }
+.aw-set { font-size: 17px; font-weight: 760; font-variant-numeric: tabular-nums; }
 .aw-set b { font-weight: 820; }
-.aw-line { text-align: center; font-size: 20px; font-weight: 650; color: var(--text-2); line-height: 1.1; overflow-wrap: anywhere; }
-.aw-line b { font-size: 46px; font-weight: 820; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
-.aw-board.long .aw-line b { font-size: 38px; }
-.aw-line .aw-bodyword { font-size: 26px; letter-spacing: 0; }
+/* Reps × weight: the × is a drawn icon centered on the digits, which are trimmed to their own height where the browser can. */
+.aw-line { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; min-height: 58px; }
+.aw-line b { font-size: 58px; line-height: 1; font-weight: 820; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-box: trim-both cap alphabetic; }
+.aw-board.long .aw-line b { font-size: 46px; }
+.aw-times { display: flex; opacity: .85; }
+.aw-line .aw-bodyword { font-size: 30px; letter-spacing: 0; }
 .aw-weight { white-space: nowrap; }
-.aw-next { height: 111px; width: 100%; margin-top: 12px; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 22px; font-weight: 780; }
+/* Both timers 50% bigger than the old 36px workout timer (user, 2026-12-21). */
+.aw-clocks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.aw-clock, .aw-split { display: flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 10px 6px; }
+.aw-cliprow { display: flex; justify-content: center; flex-wrap: wrap; min-width: 0; }
+.aw-clocklab, .aw-rest { font-size: 12.5px; font-weight: 750; color: var(--text-2); letter-spacing: .02em; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.aw-rest:not(:empty)::before { content: '\00a0· '; }
+.aw-clocknum { font-size: 54px; font-weight: 780; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
+.aw-clocknum.long { font-size: 40px; line-height: 54px; }
+.aw-split.work :is(.aw-clocklab, .aw-rest, .aw-clocknum) { color: var(--accent); }
+.aw.paused .aw-clocknum { opacity: .45; }
+.aw.paused .aw-clock .aw-clocklab { color: var(--warn, var(--text)); }
+/* Pause sits beside Next, where the thumb already is (user picked design B, 2026-12-21). */
+.aw-actions { display: grid; grid-template-columns: 111px minmax(0, 1fr); gap: 10px; }
+.aw-pause { height: 111px; border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 720; padding: 0; }
+.aw-next { height: 111px; width: 100%; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 22px; font-weight: 780; }
 .aw-next:disabled { opacity: .45; }
 .aw-review { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: var(--s3); max-width: 100%; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .aw-review-back { min-height: 32px; padding: 0 10px; font-size: 13px; }
@@ -2021,8 +2029,7 @@ body.aw-open { overflow: hidden; }
 .aw-stage { position: relative; flex: 1 1 0; min-height: 80px; display: grid; grid-template-rows: minmax(0, 1fr); align-items: center; padding: var(--s2) 0; touch-action: pan-y; }
 .aw-stage .barbell-art { width: 100%; max-width: 560px; height: 100%; min-height: 0; margin: 0 auto; }
 .aw-stage .barbell { height: 100%; }
-.aw-skip { display: flex; margin: var(--s2) auto 0; min-height: 40px; }
-.aw-skip[hidden], .aw-addwarm[hidden], .aw-review[hidden] { display: none; }
+.aw-addwarm[hidden], .aw-review[hidden] { display: none; }
 .aw-addwarm { display: flex; margin: var(--s2) auto 0; min-height: 40px; }
 /* #135: implement picker chips (new exercise, exercise editor) */
 .cat-picks { display: grid; gap: var(--s3); margin-top: var(--s2); }
@@ -2032,10 +2039,9 @@ body.aw-open { overflow: hidden; }
 :is(.cat-pick, .type-pick, .cat-chips .chip, .assign-presets .chip)[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 :is(.cat-pick, .type-pick)[aria-pressed="true"] svg { color: var(--on-accent); }
 .ex-impl { font-weight: 560; color: var(--text-2); }
-.aw-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2) var(--s3); padding: var(--s3) 0 calc(var(--safe-b) + var(--s2)); }
+.aw-foot { display: grid; padding: 0 0 calc(var(--safe-b) + var(--s2)); }
 .aw-foot .btn { min-height: 54px; white-space: nowrap; padding: 0 10px; font-size: 15px; font-weight: 740; border-radius: 16px; }
-.aw-foot .aw-complete.early { background: transparent; border-color: var(--border); color: var(--text-2); font-size: 14px; font-weight: 650; min-height: 44px; align-self: center; }
-.aw-foot .aw-leave { grid-column: 1 / -1; min-height: 44px; background: transparent; border-color: transparent; color: var(--text-2); font-size: 14px; font-weight: 650; }
+.aw-foot .aw-complete.early { background: transparent; border-color: var(--border); color: var(--text-2); font-size: 14px; font-weight: 650; min-height: 48px; }
 .aw-banner {
   position: sticky; top: var(--head-h, 72px); z-index: 19; width: 100%; display: flex; align-items: center; gap: var(--s2);
   min-height: 48px; padding: 0 var(--s3); margin: 0 0 var(--s3); border: 0; border-radius: 14px; text-align: left;
