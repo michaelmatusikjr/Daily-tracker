@@ -177,3 +177,45 @@ test('away rows: the writer’s own, up to 3 months, and an owner-only up for gr
   assert.ok(!answerAllowed({ ...head, author: N }, M, M, 'accept', new Set([X])), 'a member can’t take it');
   assert.ok(answerAllowed({ ...head, author: N }, X, X, 'accept', new Set([X])), 'an owner can');
 });
+
+test('away set by an owner: only an owner’s own row for someone else, and the latest row counts', async () => {
+  const { awayKey, buildAway, isAskKey, askPlanted } = await import('../../js/askRules.js');
+  const byO = awayKey(N, O);
+  assert.equal(byO, `away/${O}/${N}`);
+  assert.equal(awayKey(N, N), awayKey(N), 'a person’s own row');
+  assert.ok(isAskKey(byO) && !askPlanted(byO, O) && askPlanted(byO, N), 'only the owner in the key writes it');
+  const row = (start, end, at, fam = []) => ({ start, end, at, fam });
+  const own = { k: awayKey(N), v: row('2027-05-03', '2027-05-09', 10, ['bins']), author: N };
+  const set = { k: byO, v: row('2027-05-05', '2027-05-20', 20, ['x']), author: O };
+  let a = buildAway([own, set], members, owners).get(N);
+  assert.deepEqual(a, { ...set.v, fam: [], by: O }, 'the owner’s later row wins, asking nobody to cover');
+  a = buildAway([own, { ...set, v: row('2027-05-05', '2027-05-20', 5) }], members, owners).get(N);
+  assert.equal(a.by, null, 'the person’s own later row wins');
+  assert.equal(buildAway([{ k: awayKey(N, M), v: row('2027-05-05', '2027-05-20', 50), author: M }], members, owners).size, 0, 'a member can’t set someone else away');
+  assert.equal(buildAway([{ k: awayKey(O, O), v: row('2027-05-05', '2027-05-20', 50), author: O }, { k: `away/${O}/${X}`, v: row('2027-05-05', '2027-05-20', 50), author: O }], members, owners).get(X), undefined, 'not for an outsider');
+});
+
+test('household hand-off requests: members ask, the first owner answer decides', async () => {
+  const { faskKey, FASK_RE, FANS_RE, normFask, normFans, buildFasks, isAskKey, askPlanted } = await import('../../js/askRules.js');
+  const k = faskKey.ask(M, id('a')), ak = faskKey.ans(M, id('a'), O);
+  assert.ok(FASK_RE.test(k) && FANS_RE.test(ak) && isAskKey(k) && isAskKey(ak));
+  assert.ok(!askPlanted(k, M) && askPlanted(k, O) && !askPlanted(ak, O) && askPlanted(ak, M), 'each row is only its writer’s');
+  const v = { item: 'bins', to: N, how: 'one', start: '2027-05-04', exp: '2027-05-04', at: 5, title: 'Bins' };
+  assert.deepEqual(normFask(v), v);
+  assert.equal(normFask({ ...v, how: 'while' }), null, 'a while needs an end');
+  assert.equal(normFask({ ...v, how: 'while', end: '2027-09-04' }), null, 'up to 3 months');
+  assert.equal(normFask({ ...v, how: 'ever' }), null);
+  assert.equal(normFans({ a: 'accept', at: 1, h: 1 }), null, 'members don’t accept these');
+  const rows = (answers) => [{ k, v, t: 100, author: M }, ...answers.map(([aid, a, t, h = 100]) => ({ k: faskKey.ans(M, id('a'), aid), v: { a, at: t, h }, t, author: aid }))];
+  const two = new Set([O, X]), ppl = new Set([O, M, N, X]);
+  const get = (answers, today = '2027-05-03') => buildFasks(rows(answers), ppl, two, today, 200).fasks.get(id('a'));
+  assert.equal(get([]).state, 'open');
+  assert.equal(get([], '2027-05-05').state, 'expired');
+  assert.equal(get([[N, 'approve', 110]]).state, 'open', 'the person asked can’t approve');
+  assert.deepEqual([get([[X, 'approve', 110], [O, 'decline', 120]]).state, get([[X, 'approve', 110], [O, 'decline', 120]]).by], ['approved', X], 'one owner is enough, the first answer decides');
+  assert.equal(get([[O, 'approve', 110, 99]]).state, 'open', 'an answer to an older version doesn’t count');
+  assert.equal(get([[M, 'cancel', 105], [O, 'approve', 110]]).state, 'cancelled');
+  assert.equal(buildFasks([{ k: faskKey.ask(O, id('b')), v, t: 1, author: O }], ppl, two).fasks.size, 0, 'owners hand off directly');
+  assert.equal(buildFasks([{ k, v: { ...v, to: M }, t: 1, author: M }], ppl, two).fasks.size, 0, 'not to themselves');
+  assert.equal(buildFasks([{ k: ak, v: { a: 'approve', at: 1, h: 1 }, t: 1, author: O }], ppl, two).orphans.length, 1);
+});

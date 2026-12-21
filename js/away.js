@@ -1,4 +1,4 @@
-// I'm away (Settings › Household): dates, then a choice per task.
+// I'm away (Settings › Household): dates, then a choice per task. Owners can also set someone else as away.
 import { h, openSheet, toast } from './ui.js';
 import { getState, update, getExternal } from './store.js';
 import * as HH from './household.js';
@@ -26,20 +26,39 @@ export function awayNote(aid) {
 }
 export const awayOn = () => !getExternal() && (F.model()?.people.size || 0) >= 2;
 
-function label(o, row) {
+function label(o, row, self) {
   if (o === 'skip') return row.fam ? (row.rot ? 'Skip (next person’s turn)' : 'Skip those days') : 'Skip those days';
-  if (o === 'move') return 'Move to when I’m back';
+  if (o === 'move') return self ? 'Move to when I’m back' : 'Move to when they’re back';
   if (o === 'grab') return 'Up for grabs';
   if (o === 'ask') return 'Ask an owner';
   if (o === 'leave') return 'Leave as is';
   return `Give to ${nameOf(o.slice(5))}`;
 }
 
+/** Someone else's tasks on an owner's device, and the profile they live in. */
+async function theirs(aid) {
+  if (getExternal()?.aid === aid) return { tasks: getState().tasks, pid: getExternal().pid };
+  const p = (await HH.tabProfiles().catch(() => [])).find((x) => x.aid === aid);
+  return p ? { tasks: p.data.tasks || [], pid: p.pid } : { tasks: [], pid: null };
+}
+/** Edits a task list: this person's own, the open day's, or (owners) another person's stored profile. */
+async function editTasks(aid, pid, fn) {
+  if (aid === F.model()?.me && !getExternal() || getExternal()?.aid === aid) { update(fn); return; }
+  if (!pid) throw new Error('not loaded');
+  await HH.editProfileData(aid, pid, fn);
+}
+const ended = (at = Date.now()) => ({ start: addDays(todayKey(), -1), end: addDays(todayKey(), -1), at, fam: [] });
+
 // ---------- sheet ----------
-export function openAway() {
+/** aid: an owner setting someone else as away; omitted, the signed-in person. */
+export async function openAway(aid = null) {
   const m = F.model();
   if (!awayOn() || !m) return;
-  const me = m.me, owner = m.role === 'owner', today = todayKey();
+  const owner = m.role === 'owner', today = todayKey();
+  const me = aid || m.me, self = me === m.me;
+  if (!self && !owner) return;
+  const name = nameOf(me);
+  const { tasks, pid } = self ? { tasks: getState().tasks, pid: null } : await theirs(me);
   const cur = awayOf(me);
   const others = F.assignees().filter((p) => p.aid !== me);
   const from = h('input.input', { type: 'date', id: 'away-from', value: cur ? (cur.start < today ? today : cur.start) : today, min: today, 'aria-label': 'From' });
@@ -52,11 +71,11 @@ export function openAway() {
   const build = () => {
     status.textContent = '';
     const a = from.value, b = to.value;
-    if (!a || !b || b < a) { rows = []; list.replaceChildren(h('p.field-hint', 'Pick when you leave and when you’re back.')); return; }
-    rows = awayRows({ tasks: getState().tasks, m, me, owner, start: a < today ? today : a, end: b, others, canHand: canHandOff, turnOf: F.turnOf });
-    if (!rows.length) { list.replaceChildren(h('p.field-hint', 'None of your tasks happen on those days.')); return; }
+    if (!a || !b || b < a) { rows = []; list.replaceChildren(h('p.field-hint', self ? 'Pick when you leave and when you’re back.' : 'Pick when they leave and when they’re back.')); return; }
+    rows = awayRows({ tasks, m, me, owner, start: a < today ? today : a, end: b, others, canHand: (t) => canHandOff(t, me), turnOf: F.turnOf });
+    if (!rows.length) { list.replaceChildren(h('p.field-hint', self ? 'None of your tasks happen on those days.' : `None of ${name}’s tasks happen on those days.`)); return; }
     list.replaceChildren(...rows.map((r) => {
-      r.sel = h('select.input.away-pick', { 'aria-label': `What happens to ${r.title}`, dataset: { id: r.id } }, r.opts.map((o) => h('option', { value: o }, label(o, r))));
+      r.sel = h('select.input.away-pick', { 'aria-label': `What happens to ${r.title}`, dataset: { id: r.id } }, r.opts.map((o) => h('option', { value: o }, label(o, r, self))));
       r.sel.value = pickFor(r, all.value);
       const when = r.days.length === 1 ? fmtDateShort(r.days[0]) : `${r.days.length} days`;
       return h('li.task.away-row', { dataset: { id: r.id } }, h('div.task-main', h('span.task-title', r.title), h('span.meta', r.fam ? `${when} · Household` : when)), r.sel);
@@ -68,33 +87,38 @@ export function openAway() {
   const save = h('button.btn.primary', { type: 'button', id: 'away-save' }, 'Save');
   save.onclick = async () => {
     const a = from.value < today ? today : from.value, b = to.value;
-    if (!a || !b || b < a) { status.textContent = 'Pick when you leave and when you’re back.'; return; }
-    if (addDays(a, COVER_MAX_DAYS - 1) < b) { status.textContent = 'You can be away up to 3 months.'; return; }
+    if (!a || !b || b < a) { status.textContent = 'Pick the day away starts and the day it ends.'; return; }
+    if (addDays(a, COVER_MAX_DAYS - 1) < b) { status.textContent = 'Away can be up to 3 months.'; return; }
     save.disabled = true;
     try {
-      const failed = await apply(rows.map((r) => ({ ...r, pick: r.sel.value })), { me, owner, a, b });
+      const failed = await apply(rows.map((r) => ({ ...r, pick: r.sel.value })), { me, owner, a, b, self, pid });
       sheet.close();
-      toast(failed.length ? `Saved. These didn’t work: ${failed.join(', ')}` : `You’re away ${spanText(a, b)}`, { force: !!failed.length });
+      toast(failed.length ? `Saved. These didn’t work: ${failed.join(', ')}` : self ? `You’re away ${spanText(a, b)}` : `${name} is away ${spanText(a, b)}`, { force: !!failed.length });
       ctx.rerender();
     } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; } finally { save.disabled = false; }
   };
-  const back = cur ? h('button.btn.ghost', { type: 'button', id: 'away-back', onclick: async () => { await write(awayKey(me), null); sheet.close(); toast('Welcome back'); ctx.rerender(); } }, 'I’m back') : null;
+  // An ended row, never a delete: another row for this person (theirs or an owner's) may still say away.
+  const back = cur ? h('button.btn.ghost', { type: 'button', id: 'away-back', onclick: async () => {
+    await write(awayKey(me, m.me), ended());
+    if (!self) W.sendNotice(me, name, 'ask', { title: 'marked you as back', body: '', url: '#open/notifs' }).catch(() => {});
+    sheet.close(); toast(self ? 'Welcome back' : `${name} is back`); ctx.rerender();
+  } }, self ? 'I’m back' : `${name} is back`) : null;
   build();
   const sheet = openSheet({
-    title: 'I’m away',
+    title: self ? 'I’m away' : `${name} is away`,
     content: h('div.away',
-      cur ? h('p.field-hint', `You’re away ${spanText(cur.start, cur.end)}. Saving again changes the dates.`) : null,
+      cur ? h('p.field-hint', `${self ? 'You’re' : name + ' is'} away ${spanText(cur.start, cur.end)}${cur.by && cur.by !== m.me ? ` (set by ${nameOf(cur.by)})` : ''}. Saving again changes the dates.`) : null,
       h('div.handoff-dates', h('label.field-label', { for: 'away-from' }, 'From'), from, h('label.field-label', { for: 'away-to' }, 'Until'), to),
       h('div.field', h('label.field-label', { for: 'away-all' }, 'For all tasks'), all),
       list,
-      h('p.field-hint', 'Habits stay with you. Household tasks others can do aren’t listed.'),
+      h('p.field-hint', `Habits stay with ${self ? 'you' : 'them'}. Household tasks others can do aren’t listed.`),
       status),
     footer: [back, save].filter(Boolean),
   });
 }
 
 /** Does each pick; returns the titles that failed. The away row is written last, with the household tasks to ask about. */
-async function apply(rows, { me, owner, a, b }) {
+async function apply(rows, { me, owner, a, b, self = true, pid = null }) {
   const failed = [], fam = [];
   for (const r of rows) {
     try {
@@ -113,19 +137,19 @@ async function apply(rows, { me, owner, a, b }) {
         }
         continue;
       }
-      const t = getState().tasks.find((x) => x.id === r.id);
-      if (!t) throw new Error('gone');
+      const t = r.task;
       const rep = t.recur && t.recur.type !== 'none';
-      if (r.pick === 'skip') update((s) => { const y = s.tasks.find((x) => x.id === r.id); if (y) { y.exceptions = [...new Set([...(y.exceptions || []), ...r.days])].sort(); y.updatedAt = Date.now(); } });
-      else if (r.pick === 'move') update((s) => { const y = s.tasks.find((x) => x.id === r.id); if (y) { y.date = addDays(b, 1); y.updatedAt = Date.now(); } });
+      if (r.pick === 'skip') await editTasks(me, pid, (s) => { const y = s.tasks.find((x) => x.id === r.id); if (y) { y.exceptions = [...new Set([...(y.exceptions || []), ...r.days])].sort(); y.updatedAt = Date.now(); } });
+      else if (r.pick === 'move') await editTasks(me, pid, (s) => { const y = s.tasks.find((x) => x.id === r.id); if (y) { y.date = addDays(b, 1); y.updatedAt = Date.now(); } });
       else {
         const to = r.pick === 'grab' || r.pick === 'ask' ? '*' : r.pick.slice(5);
-        await sendRequest({ to, task: t, src: t.id, cover: rep ? { start: r.days[0], end: r.days[r.days.length - 1] } : null, own: r.pick === 'ask' });
+        await sendRequest({ to, task: t, src: t.id, from: self ? null : me, cover: rep ? { start: r.days[0], end: r.days[r.days.length - 1] } : null, own: r.pick === 'ask' });
       }
     } catch { failed.push(r.title); }
   }
-  await write(awayKey(me), { start: a, end: b, at: Date.now(), fam });
-  if (fam.length && !owner) {
+  await write(awayKey(me, self ? null : F.model().me), { start: a, end: b, at: Date.now(), fam: self ? fam : [] });
+  if (!self) W.sendNotice(me, nameOf(me), 'ask', { title: 'set you as away', body: spanText(a, b), url: '#open/notifs' }).catch(() => {});
+  if (self && fam.length && !owner) {
     const m = F.model();
     for (const o of m.owners) if (o !== me) W.sendNotice(o, nameOf(o), 'ask', { title: `${nameOf(me)} is away and asks you to cover household tasks`, body: spanText(a, b), url: '#open/notifs' }).catch(() => {});
   }

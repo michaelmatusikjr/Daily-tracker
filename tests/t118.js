@@ -1,6 +1,6 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // 2.6 task requests (docs/sync/households-asks.md). Real Worker in Miniflare (port 8853). Owner O, members M (Max), N (Nina).
-// A: a member asks from the new-task form; the Requests card for the receiver, the asker and an owner. B: accept adds the task on the
+// A: a member asks from the new-task form; it waits for an owner (the receiver sees nothing yet). B: an owner's approve adds the task on the
 // receiver's phone once (not again after a delete). C: Hand off a repeating task, an owner approves, the giver's copy retires.
 // D: decline. E: an owner passes a member's task straight on. F: forged and planted rows, a member's approve; cancel. G: habits, notice.
 // P: I'm away.
@@ -141,14 +141,14 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const r1 = await findAsk(N.p, 'Take out bins');
   assert(r1 && r1.state === 'open' && r1.to === nid && r1.from === mid && r1.author === mid, 'A7 Nina’s phone sees the open request: ' + JSON.stringify(r1));
   await go(N.p, '#today'); await go(M.p, '#today'); await go(O.p, '#today');
-  assert(await waitFor(async () => /Max asked you to do/.test(await card(N.p)) && /Take out bins/.test(await card(N.p))), 'A8 Nina’s Requests card: ' + await card(N.p));
-  assert(await askRow(N.p, r1.id).locator('button:text-is("Accept")').count() === 1 && await askRow(N.p, r1.id).locator('button:text-is("Decline")').count() === 1, 'A9 Accept and Decline');
-  assert(await waitFor(async () => /Waiting for Nina/.test(await card(M.p)) && (await askRow(M.p, r1.id).locator('button:text-is("Cancel")').count()) === 1), 'A10 Max sees it waiting, with Cancel, once the form closes: ' + await card(M.p));
+  assert(await waitFor(async () => /Waiting for an owner to approve it for Nina/.test(await card(M.p)) && (await askRow(M.p, r1.id).locator('button:text-is("Cancel")').count()) === 1), 'A10 Max sees it waiting for an owner, with Cancel, once the form closes: ' + await card(M.p));
+  assert(await askRow(N.p, r1.id).count() === 0, 'A8 Nina sees nothing until an owner approves: ' + await card(N.p));
   assert(await waitFor(async () => /Max asked Nina to do/.test(await card(O.p))) && await askRow(O.p, r1.id).locator('button:text-is("Approve")').count() === 1, 'A11 an owner can approve: ' + await card(O.p));
 
-  // ===== B. Accept =====
-  await askRow(N.p, r1.id).locator('button:text-is("Accept")').click();
-  assert(await waitFor(async () => (await tasksOf(N.p)).some((t) => t.id === r1.id)), 'B1 accepting puts it on Nina’s list');
+  // ===== B. An owner approves =====
+  await askRow(O.p, r1.id).locator('button:text-is("Approve")').click();
+  await syncAll(O.p, N.p);
+  assert(await waitFor(async () => { await syncNow(N.p); return (await tasksOf(N.p)).some((t) => t.id === r1.id); }, 15000), 'B1 the owner’s approve puts it on Nina’s list');
   const got = (await tasksOf(N.p)).find((t) => t.id === r1.id);
   assert(got.title === 'Take out bins' && got.category === null && !got.archived && got.forWho === mid, 'B2 the copy: ' + JSON.stringify(got));
   await runAsks(N.p); await runAsks(N.p);
@@ -156,7 +156,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await syncAll(...ALL);
   assert((await findAsk(O.p, 'Take out bins')).made === true, 'B4 the made marker reached everyone');
   await go(M.p, '#today'); await go(O.p, '#today');
-  assert(await waitFor(async () => /Nina accepted/.test(await card(M.p))), 'B5 Max is told: ' + await card(M.p));
+  assert(await waitFor(async () => has('OWNER approved it for Nina')(await card(M.p))), 'B5 Max is told: ' + await card(M.p));
   assert(await O.p.locator('.asks-card').count() === 0, 'B6 nothing left for the owner');
   await askRow(M.p, r1.id).locator('button:text-is("OK")').click();
   assert(await waitFor(async () => (await M.p.locator('.asks-card').count()) === 0), 'B7 OK clears it');
@@ -172,9 +172,9 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await waitDlg(M.p, /Hand off/);
   const people = await sel(M.p, '.handoff-person .assign-name').allInnerTexts();
   assert(people.map((x) => x.trim()).sort().join(',') === ['Nina', oName].sort().join(','), 'C2 the others, not me: ' + people.join(','));
-  assert(/accept it, or an owner can approve/.test(await dlg(M.p)), 'C3 a member is told it needs a yes');
+  assert(/An owner approves it first/.test(await dlg(M.p)), 'C3 a member is told an owner approves it');
   await M.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
-  assert(await waitFor(async () => /Sent to Nina/.test(await toastText(M.p))), 'C4 toast');
+  assert(await waitFor(async () => /Sent to an owner to approve/.test(await toastText(M.p))), 'C4 toast');
   assert(!(await tasksOf(M.p)).find((t) => t.id === 'catM').archived, 'C5 still Max’s until it’s answered');
   await syncAll(...ALL);
   const r2 = await findAsk(O.p, 'Feed the cat');
@@ -204,13 +204,13 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
 
   // ===== D. Decline =====
   const idD = await A(M.p, `return X.sendRequest({ to: a, task: { title: 'Wash the car', date: '${TOMORROW}', recur: { type: 'none' } } });`, nid);
-  await syncAll(M.p, N.p);
-  await go(N.p, '#today');
-  await waitFor(async () => (await askRow(N.p, idD).count()) === 1);
-  await askRow(N.p, idD).locator('button:text-is("Decline")').click();
-  await syncAll(N.p, M.p);
+  await syncAll(M.p, O.p);
+  await go(O.p, '#today');
+  await waitFor(async () => (await askRow(O.p, idD).count()) === 1);
+  await askRow(O.p, idD).locator('button:text-is("Decline")').click();
+  await syncAll(O.p, M.p, N.p);
   await go(M.p, '#today');
-  assert(await waitFor(async () => /Nina declined/.test(await card(M.p))), 'D1 Max is told it was declined: ' + await card(M.p));
+  assert(await waitFor(async () => has('OWNER declined it')(await card(M.p))), 'D1 Max is told it was declined: ' + await card(M.p));
   await runAsks(N.p);
   assert(!(await tasksOf(N.p)).some((t) => t.id === idD), 'D2 nothing was added');
 
@@ -320,13 +320,13 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await sel(M.p, '#handoff-how').selectOption('while');
   await sel(M.p, 'input[aria-label="Until"]').fill(D2);
   await M.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
-  assert(await waitFor(async () => /Sent to Nina/.test(await toastText(M.p))), 'K1 a cover is sent');
-  await syncAll(M.p, N.p);
-  const k1 = await waitFor(async () => (await asksOf(N.p)).find((x) => x.title === 'Water plants'));
-  await go(N.p, '#today');
-  assert(await waitFor(async () => /Max asked you to cover/.test(await card(N.p))) && /\d to \w/.test(await card(N.p)), 'K2 Nina is asked to cover, with the dates: ' + await card(N.p));
-  await askRow(N.p, k1.id).locator('button:text-is("Accept")').click();
-  await syncAll(N.p, M.p, N.p, M.p);
+  assert(await waitFor(async () => /Sent to an owner/.test(await toastText(M.p))), 'K1 a cover is sent');
+  await syncAll(M.p, N.p, O.p);
+  const k1 = await waitFor(async () => (await asksOf(O.p)).find((x) => x.title === 'Water plants'));
+  await go(O.p, '#today');
+  assert(await waitFor(async () => /Max asked Nina to do/.test(await card(O.p))) && /\d to \w/.test(await card(O.p)), 'K2 an owner is asked about the cover, with the dates: ' + await card(O.p));
+  await askRow(O.p, k1.id).locator('button:text-is("Approve")').click();
+  await syncAll(O.p, N.p, M.p, N.p, M.p);
   const nPlant = await waitFor(async () => tOf(N.p, k1.id));
   assert(nPlant && nPlant.endsOn === D2 && nPlant.cb === TODAY && !nPlant.archived, 'K3 Nina’s copy runs today until the end: ' + JSON.stringify(nPlant));
   const mPlant = await waitFor(async () => { await syncAll(N.p, M.p); const t = await tOf(M.p, 'plantM'); return t && t.ex.includes(D2) && t; }, 20000);
@@ -463,8 +463,68 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await go(M.p, '#settings/household'); await M.p.click('#hh-away'); await waitDlg(M.p, /I’m away/);
   await M.p.click('#away-back');
   await syncAll(M.p, O.p);
-  assert(await waitFor(async () => !(await A(O.p, `return !!F.model().away?.get(a);`, mid))), 'P11 I’m back ends it');
+  const awayNow = (p, aid) => p.evaluate(async (a) => { const x = (await import('./js/away.js')).awayOf(a); return x ? { end: x.end, by: x.by } : null; }, aid);
+  assert(await waitFor(async () => !(await awayNow(O.p, mid))), 'P11 I’m back ends it');
   await go(O.p, '#today'); await go(M.p, '#today');
+
+  // ===== Q. An owner sets someone else as away (3.25.0) =====
+  await addTask(N.p, { ...task('stretchN', 'Stretch'), date: AGO, recur: { type: 'daily', days: [], interval: 2 } });
+  await syncAll(N.p, O.p, N.p, O.p);
+  await go(O.p, '#settings/household/' + nid);
+  await O.p.click('#hh-set-away'); await waitDlg(O.p, /Nina is away/);
+  await sel(O.p, '#away-to').fill(D2); await sel(O.p, '#away-to').dispatchEvent('change'); await O.p.waitForTimeout(300);
+  const qPicks = await O.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sheet-root.open .away-pick')].map((x) => [x.dataset.id, x.value])));
+  assert(qPicks.stretchN === 'skip' && (qPicks[rotId] === undefined || qPicks[rotId] === 'skip') && !Object.values(qPicks).includes('ask'), 'Q1 the owner sees Nina’s tasks with their choices: ' + JSON.stringify(qPicks));
+  await O.p.click('#away-save');
+  assert(await waitFor(async () => /Nina is away/.test(await toastText(O.p))), 'Q2 saved: ' + await toastText(O.p));
+  const q3 = await awayNow(O.p, nid);
+  assert(q3 && q3.end === D2 && q3.by === oid, 'Q3 Nina is away until the end, set by the owner: ' + JSON.stringify(q3));
+  const nStretch = await waitFor(async () => { await syncAll(O.p, N.p); const t = await tOf(N.p, 'stretchN'); return t && t.ex.includes(D2) && t; }, 20000);
+  assert(nStretch && [TODAY, TOMORROW, D2].every((d) => nStretch.ex.includes(d)), 'Q4 Nina’s own task is skipped on those days, on her phone: ' + JSON.stringify(nStretch));
+  assert((await awayNow(N.p, nid))?.by === oid, 'Q5 Nina’s phone knows she’s away');
+  await go(N.p, '#settings/household'); await N.p.click('#hh-away'); await waitDlg(N.p, /I’m away/);
+  assert(new RegExp('set by ' + oName).test(await dlg(N.p)), 'Q6 Nina sees who set it: ' + await dlg(N.p));
+  await N.p.click('#away-back');
+  await syncAll(N.p, O.p);
+  assert(await waitFor(async () => !(await awayNow(O.p, nid))), 'Q7 Nina’s I’m back ends it, though the owner set it');
+  await go(O.p, '#today'); await go(N.p, '#today');
+
+  // ===== R. A member asks to hand off a household task; one owner approves (3.25.0) =====
+  const famR = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Water garden', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid], mode: 'only' });`, { d: TODAY, mid });
+  await syncAll(O.p, M.p);
+  const menuR = await waitFor(async () => A(M.p, `const R = await import('./js/views/familyRows.js'); const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); return e ? R.familyMenu(e).items.map((x) => x.label) : null;`, { d: TODAY, id: famR }), 15000);
+  assert(menuR && menuR.includes('Hand off…'), 'R1 a member’s own household task has Hand off: ' + JSON.stringify(menuR));
+  await A(M.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: TODAY, id: famR });
+  await waitDlg(M.p, /An owner approves it first/);
+  await M.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Sent to an owner/.test(await toastText(M.p))), 'R2 sent to the owners');
+  assert((await A(M.p, `return F.itemById(a).who;`, famR)).join() === mid, 'R3 still Max’s until an owner approves');
+  await syncAll(M.p, O.p);
+  const fq = await waitFor(async () => A(O.p, `return [...(F.model().fasks?.values() || [])].find((x) => x.item === a && x.state === 'open') || null;`, famR));
+  assert(fq && fq.to === nid && fq.author === mid, 'R4 the owner’s phone sees the request: ' + JSON.stringify(fq));
+  await go(O.p, '#today'); await go(M.p, '#today');
+  assert(await waitFor(async () => /Max asks to hand this to Nina/.test(await card(O.p))), 'R5 the owner is asked: ' + await card(O.p));
+  assert(await waitFor(async () => /Waiting for an owner to approve it for Nina/.test(await card(M.p))), 'R6 Max sees it waiting: ' + await card(M.p));
+  await askRow(O.p, fq.id).locator('button:text-is("Approve")').click();
+  assert(await waitFor(async () => (await A(O.p, `return F.itemById(a).who;`, famR)).join() === nid), 'R7 approving hands it to Nina');
+  await syncAll(O.p, M.p, N.p);
+  assert(await waitFor(async () => A(N.p, `return !!F.dayEntries(a.d).mine.find((x) => x.id === a.id);`, { d: TODAY, id: famR })), 'R8 it’s on Nina’s day');
+  await go(M.p, '#today');
+  assert(await waitFor(async () => has('OWNER approved it for Nina')(await card(M.p))), 'R9 Max is told: ' + await card(M.p));
+  const fForged = await A(N.p, `await HH.famWrite([{ space: 'done', k: 'hask/' + a.mid + '/' + 'H'.repeat(22), v: { item: a.id, to: a.nid, how: 'all', start: a.d, exp: a.d, at: Date.now(), title: 'x' } }]); return true;`, { mid, nid, id: famR, d: TODAY });
+  await syncAll(N.p, O.p);
+  assert(fForged && !(await A(O.p, `return F.model().fasks.has('${'H'.repeat(22)}');`)), 'R10 a request planted under someone else’s key is ignored');
+
+  // ===== S. An owner hands off one person’s part from the details sheet (3.25.0) =====
+  const famS = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Set table', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid, a.nid], mode: 'everyone' });`, { d: TODAY, mid, nid });
+  await A(O.p, `const D = await import('./js/familyDetails.js'); D.openFamilyDetails({ ...F.itemById(a.id), done: false, n: 0, target: 1, doneBy: [], date: a.d });`, { id: famS, d: TODAY });
+  await O.p.locator('.task-view-sheet #fd-handoff').click();
+  await waitDlg(O.p, /Whose part/);
+  await O.p.click(`.sheet-root.open .handoff-whose[data-aid="${mid}"]`);
+  await waitDlg(O.p, /Max’s part/);
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${oid}"]`);
+  assert(await waitFor(async () => (await A(O.p, `return F.itemById(a).who.slice().sort().join();`, famS)) === [oid, nid].sort().join()), 'S1 Max’s part went to the owner, Nina keeps hers');
+  await go(O.p, '#today');
 
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);

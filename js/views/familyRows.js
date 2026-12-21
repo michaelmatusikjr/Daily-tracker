@@ -12,7 +12,7 @@ import * as F from '../family.js';
 import * as W from '../watch.js';
 import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
-import { famHandOffFrom, openFamilyHandOff } from '../asks.js';
+import { canFamHandOff, openFamilyHandOff } from '../famHandOff.js';
 import { deleteFamily } from '../repeatDelete.js';
 import { taskPic, taskBubble, whenTag, weekMeta } from './widgets.js';
 import { hhMark, hhHabitMark, hhTaskMark } from '../householdPhoto.js';
@@ -31,6 +31,7 @@ export function familyMenu(e) {
   items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
   const thx = thankMenuItem(e);
   if (thx) items.push(thx);
+  if (canFamHandOff(e)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(e) });
   if (F.isOwner()) {
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
     // What owners had on these rows in the old Household tab (js/householdTab.js does the work).
@@ -38,7 +39,6 @@ export function familyMenu(e) {
     const hhRow = async () => { const T = await import('../householdTab.js'); return [T, T.rowOf(e, day)]; };
     if (others && e.mode === 'everyone' && day <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: async () => { const [T, r] = await hhRow(); T.openCheckForPicker(r); } });
     if (others && !e.done && W.available()) items.push({ label: 'Nudge…', icon: 'bell', run: async () => { const [T, r] = await hhRow(); T.openNudgePicker(r); } });
-    if (famHandOffFrom(e)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(e) });
     items.push({ label: e.kind === 'task' && isRecurring(e.item) ? 'Delete…' : 'Delete', icon: 'trash', danger: true, run: () => deleteFamily(e) });
   }
   return items.length ? { title: nameOf(e), items } : null;

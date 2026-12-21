@@ -137,6 +137,7 @@ const SHELL = [
   './js/assignUi.js',
   './js/asks.js',
   './js/famHandOff.js',
+  './js/famAsks.js',
   './js/askRules.js',
   './js/combine.js',
   './js/views/familyRows.js',

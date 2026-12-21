@@ -160,7 +160,7 @@ function inHousehold(st) {
   out.push(section(null, hhHead(hh.name || 'Your household', `You are ${article(hh.role)}`, owner), hhWeekRow(owner)));
   if (awayOn()) {
     const a = awayOf(F.model().me);
-    out.push(section(null, h('button.set-row.acct-nav', { type: 'button', id: 'hh-away', onclick: openAway }, icon('calendar', { size: 20 }), h('span.set-text', h('span.set-label', 'I’m away…'), h('span.set-desc', a ? 'You’re away. Tap to change or end it.' : 'Skip, move or hand off your tasks while you’re away')), icon('chevronRight', { size: 18 }))));
+    out.push(section(null, h('button.set-row.acct-nav', { type: 'button', id: 'hh-away', onclick: () => openAway() }, icon('calendar', { size: 20 }), h('span.set-text', h('span.set-label', 'I’m away…'), h('span.set-desc', a ? 'You’re away. Tap to change or end it.' : 'Skip, move or hand off your tasks while you’re away')), icon('chevronRight', { size: 18 }))));
   }
   out.push(h('section.set-group', h('h2.set-title', 'People'), peopleCard, canDrag ? h('p.set-desc.pad.hh-order-note', 'Drag to put people in the order you like. It’s your own order, on your devices.') : null));
   if (!owner) {
@@ -292,6 +292,11 @@ function personPage(st, aid) {
   if (owner && !p.me) {
     const fol = followSection(aid, name);
     if (fol) out.push(fol);
+    if (awayOn()) {
+      const a = awayOf(aid);
+      out.push(section('Away', h('button.set-row.acct-nav', { type: 'button', id: 'hh-set-away', onclick: () => openAway(aid) }, icon('calendar', { size: 20 }),
+        h('span.set-text', h('span.set-label', `Set ${name} as away…`), a ? awayNote(aid) : h('span.set-desc', 'Skip, move or hand off their tasks while they’re away')), icon('chevronRight', { size: 18 }))));
+    }
     out.push(section('Notifications', h('div.set-row', h('span.set-text', h('span.set-label', 'Notifications'), h('span.set-desc', `What ${name} got on their devices, last 7 days`)),
       h('button.btn.secondary.small', { type: 'button', id: 'hh-person-notifs', onclick: () => openNotifications({ aid, name }) }, 'View'))));
     const toOwner = p.role !== 'owner';

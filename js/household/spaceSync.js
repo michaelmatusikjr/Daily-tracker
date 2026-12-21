@@ -80,7 +80,7 @@ function writable(sp, k) {
     return !!p && !!sp.recs[`${p.pid}/meta`]?.v && !sp.recs[`${p.pid}/meta`].v.merged;
   }
   if (sp.kind === 'items') return k === 'meta' || /^item\//.test(k);
-  if (sp.kind === 'done') return /^(done|person|ask|did|away)\//.test(k);
+  if (sp.kind === 'done') return /^(done|person|ask|hask|did|away)\//.test(k);
   return false;
 }
 export async function pushSpace(c, desc) {

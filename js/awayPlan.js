@@ -34,7 +34,7 @@ export function awayRows({ tasks, m, me, owner, start, end, others, canHand, tur
     if (!days.length) continue;
     const hand = others.length && canHand(t) ? ['grab', ...give, ...(owner ? [] : ['ask'])] : [];
     const first = once(t) ? 'move' : 'skip';
-    rows.push({ id: t.id, fam: false, title: t.title, days, opts: [first, ...hand, 'leave'], def: first });
+    rows.push({ id: t.id, fam: false, title: t.title, days, opts: [first, ...hand, 'leave'], def: first, task: t });
   }
   for (const it of m?.items?.values() || []) {
     const days = famDays(m, it, me, start, end, turnOf);

@@ -100,24 +100,69 @@ export function buildDid(rows, members) {
   }
   return out;
 }
-// I'm away: one row per person, their own; fam lists household tasks they ask an owner to cover.
+// I'm away: a person's own row or an owner's for them; the latest `at` counts, so coming back writes an ended row.
 export const AWAY_RE = /^away\/([A-Za-z0-9_-]{22})$/;
-export const awayKey = (aid) => `away/${aid}`;
+export const AWAY_BY_RE = /^away\/([A-Za-z0-9_-]{22})\/([A-Za-z0-9_-]{22})$/;
+export const awayKey = (aid, by = null) => (by && by !== aid ? `away/${by}/${aid}` : `away/${aid}`);
 export function normAway(v) {
   if (!isObj(v) || !DATE_RE.test(v.start) || !DATE_RE.test(v.end) || v.end < v.start || diffDays(v.start, v.end) >= COVER_MAX_DAYS || !okAt(v.at)) return null;
   const fam = Array.isArray(v.fam) ? [...new Set(v.fam.filter((x) => typeof x === 'string' && SRC_RE.test(x)))].slice(0, 40) : [];
   return { start: v.start, end: v.end, at: Math.round(v.at), fam };
 }
-export function buildAway(rows, members) {
+export function buildAway(rows, members, owners = new Set()) {
   const out = new Map();
-  for (const { k, v, author } of rows) { const m = v && AWAY_RE.exec(k); if (m && author === m[1] && members.has(m[1])) out.set(m[1], v); }
+  const take = (aid, v, by) => { const cur = out.get(aid); if (!cur || v.at > cur.at || (v.at === cur.at && !by)) out.set(aid, { ...v, by }); };
+  for (const { k, v, author } of rows) {
+    if (!v) continue;
+    let m;
+    if ((m = AWAY_RE.exec(k))) { if (author === m[1] && members.has(m[1])) take(m[1], v, null); }
+    else if ((m = AWAY_BY_RE.exec(k))) { if (author === m[1] && owners.has(m[1]) && members.has(m[2]) && m[1] !== m[2]) take(m[2], { ...v, fam: [] }, m[1]); }
+  }
   return out;
 }
-export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k) || DID_RE.test(k) || AWAY_RE.test(k);
+export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k) || DID_RE.test(k) || AWAY_RE.test(k) || AWAY_BY_RE.test(k) || FASK_RE.test(k) || FANS_RE.test(k);
 export function askPlanted(k, w) {
-  const m = ASK_RE.exec(k) || ANS_RE.exec(k) || MADE_RE.exec(k);
-  if (!m) { const d = DID_RE.exec(k) || AWAY_RE.exec(k); return !!d && w !== d[1]; }
+  const m = ASK_RE.exec(k) || ANS_RE.exec(k) || MADE_RE.exec(k) || FANS_RE.exec(k);
+  if (!m) { const d = DID_RE.exec(k) || AWAY_RE.exec(k) || AWAY_BY_RE.exec(k) || FASK_RE.exec(k); return !!d && w !== d[1]; }
   return w !== (m[3] || m[1]);
+}
+
+// ---------- household hand-off requests ----------
+// Members can't change items: the first owner answer decides, and that owner's phone makes the change.
+export const FASK_RE = new RegExp(`^hask/${ID}/${ID}$`);
+export const FANS_RE = new RegExp(`^hask/${ID}/${ID}/a/${ID}$`);
+export const faskKey = { ask: (w, id) => `hask/${w}/${id}`, ans: (w, id, aid) => `hask/${w}/${id}/a/${aid}` };
+export const FASK_HOW = ['one', 'while', 'all'];
+export function normFask(v) {
+  if (!isObj(v) || typeof v.item !== 'string' || !SRC_RE.test(v.item) || !ID_RE.test(v.to) || !FASK_HOW.includes(v.how)) return null;
+  if (!DATE_RE.test(v.start) || !DATE_RE.test(v.exp) || !okAt(v.at)) return null;
+  const end = v.how === 'while' ? (DATE_RE.test(v.end) && v.end >= v.start && diffDays(v.start, v.end) < COVER_MAX_DAYS ? v.end : null) : null;
+  if (v.how === 'while' && !end) return null;
+  return { item: v.item, to: v.to, how: v.how, start: v.start, ...(end ? { end } : {}), exp: v.exp, at: Math.round(v.at), title: typeof v.title === 'string' ? v.title.slice(0, 160) : '' };
+}
+export function normFans(v) {
+  if (!isObj(v) || !['approve', 'decline', 'cancel'].includes(v.a) || !okAt(v.at) || !okAt(v.h)) return null;
+  return { a: v.a, at: Math.round(v.at), h: v.h };
+}
+export const faskAllowed = (head, author, members, owners) => members.has(author) && !owners.has(author) && members.has(head.to) && head.to !== author;
+const fansAllowed = (head, aid, a, owners) => (a === 'cancel' ? aid === head.author : owners.has(aid));
+export function buildFasks(rows, members, owners, today = todayKey(), now = Date.now()) {
+  const heads = new Map(), answers = new Map(), out = new Map(), orphans = [];
+  for (const { k, v, t, author } of rows) {
+    if (v === null || v === undefined) continue;
+    let m;
+    if ((m = FASK_RE.exec(k))) { if (author === m[1]) heads.set(`${m[1]}/${m[2]}`, { ...v, id: m[2], author, t: Number(t) || 0 }); }
+    else if ((m = FANS_RE.exec(k))) { if (author === m[3]) { const hk = `${m[1]}/${m[2]}`; (answers.get(hk) || answers.set(hk, []).get(hk)).push({ ...v, aid: m[3], t: Number(t) || 0 }); } }
+  }
+  for (const [hk, head] of heads) {
+    if (!faskAllowed(head, head.author, members, owners)) continue;
+    const ok = (answers.get(hk) || []).filter((x) => x.h === head.t && fansAllowed(head, x.aid, x.a, owners)).sort((x, y) => (x.t - y.t) || (x.aid < y.aid ? -1 : x.aid > y.aid ? 1 : 0));
+    const w = ok[0];
+    const state = w ? { approve: 'approved', decline: 'declined', cancel: 'cancelled' }[w.a] : today > head.exp ? 'expired' : 'open';
+    out.set(head.id, { ...head, state, by: w ? w.aid : null, old: now - head.t > KEEP_MS });
+  }
+  for (const [hk, list] of answers) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t });
+  return { fasks: out, orphans };
 }
 
 export function buildAsks(rows, members, owners, today = todayKey(), now = Date.now()) {

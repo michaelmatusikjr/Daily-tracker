@@ -11,6 +11,7 @@ import { ctx } from './ctx.js';
 import { askKey, expOf, isYes, receivedTask, giverStop, coverDays, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS, COVER_MAX_DAYS } from './askRules.js';
 import { occursOn } from './logic.js';
 import { icon } from './icons.js';
+import { famAskRows, tidyFamAsks } from './famAsks.js';
 
 const SEEN_KEY = 'dailyTracker:askSeen';
 const SHOW_MS = 14 * 86400000; // an answered request shows on the card this long, until dismissed
@@ -67,7 +68,11 @@ export async function sendRequest({ to, task, src = null, from = null, cover = n
   } else if (owner) {
     notice(to, cv ? 'asked you to cover a task' : 'gave you a task', t.title + span);
     if (giver !== me) notice(giver, `passed your task to ${nameOf(to)}${cv ? ' for a while' : ''}`, t.title + span);
-  } else notice(to, cv ? 'asked you to cover a task' : src ? 'asked you to take over a task' : 'asked you to do a task', t.title + span);
+  } else {
+    // A member's request waits for an owner; the person asked hears once an owner approves it.
+    for (const o of m.owners) if (o !== me && o !== to) notice(o, `asks to give ${nameOf(to)} a task`, t.title + span);
+    if (m.owners.has(to)) notice(to, cv ? 'asked you to cover a task' : src ? 'asked you to take over a task' : 'asked you to do a task', t.title + span);
+  }
   return id;
 }
 
@@ -177,6 +182,7 @@ async function processOnce() {
   const did = didRows(m);
   Object.assign(rows, did);
   if (Object.keys(rows).length) await write(rows);
+  await tidyFamAsks();
   // The person who asked hears once, after the row is shared: new rows only, checked off in the last hour.
   const had = new Set((m.did || []).map((x) => didKey(x.by, x.task, x.day)));
   for (const [k, v] of Object.entries(did)) {
@@ -207,7 +213,7 @@ export function cardItems() {
     if (x.end && isYes(x.state) && x.made && todayKey() > x.end && !s[`${x.id}:end`] && (x.from === me || x.to === me)) { out.push({ x, kind: x.from === me ? 'backToMe' : 'coverDone', key: `${x.id}:end` }); continue; }
     if (x.state === 'open') {
       if (x.grab) { if (x.author === me || x.from === me) out.push({ x, kind: 'sent' }); else if (!x.own || owner) out.push({ x, kind: 'grab' }); continue; }
-      if (x.to === me) out.push({ x, kind: 'toMe' });
+      if (x.to === me) { if (owner) out.push({ x, kind: 'toMe' }); } // a member's copy waits for an owner's approval
       else if (x.author === me || x.from === me) out.push({ x, kind: 'sent' });
       else if (owner) out.push({ x, kind: 'approve' });
     } else if (!s[x.id] && Date.now() - x.at < SHOW_MS && x.state !== 'cancelled') {
@@ -226,7 +232,7 @@ function lineOf({ x, kind }) {
     case 'toMe': if (x.end) return x.from !== x.author ? `${by} asked you to cover for ${nameOf(x.from)}` : `${by} asked you to cover`;
       return x.src && x.from !== x.author ? `${by} asked you to take over ${nameOf(x.from)}’s task` : x.src ? `${by} asked you to take over` : `${by} asked you to do`;
     case 'approve': return `${by} asked ${to} to do`;
-    case 'sent': return x.own ? 'Waiting for an owner to find someone' : x.grab ? 'Up for grabs, waiting for someone' : `Waiting for ${to}`;
+    case 'sent': return x.own ? 'Waiting for an owner to find someone' : x.grab ? 'Up for grabs, waiting for someone' : F.model()?.owners.has(x.to) ? `Waiting for ${to}` : `Waiting for an owner to approve it for ${to}`;
     case 'grab': return x.own ? `${nameOf(x.from)} is away and asks you to find someone` : x.from !== x.author ? `${by} put ${nameOf(x.from)}’s task up for grabs` : x.end ? `${by} needs someone to cover` : `${by} put this up for grabs`;
     case 'given': return `${nameOf(x.by)} gave you`;
     case 'passed': return `${by} passed your task to ${to}`;
@@ -243,7 +249,8 @@ function button(label, cls, fn) { const b = h(`button.btn.small${cls}`, { type: 
 export function requestsCard() {
   if (getExternal()) return null;
   const items = cardItems();
-  if (!items.length) return null;
+  const fam = famAskRows(button, () => ctx.rerender());
+  if (!items.length && !fam.length) return null;
   const rows = items.map((it) => {
     const { x, kind } = it;
     const person = F.personOf(kind === 'sent' || kind === 'approve' || kind === 'outcome' || kind === 'backToMe' ? x.to : kind === 'coverDone' ? x.from : x.author);
@@ -258,15 +265,16 @@ export function requestsCard() {
       h('div.ask-text', h('span.meta.ask-line', lineOf(it)), h('span.ask-title', x.task.title), h('span.meta.ask-when', whenText(x))),
       h('div.ask-btns', btns));
   });
-  return h('section.card.asks-card', { 'aria-label': 'Requests' }, h('h2.section-title', 'Requests'), h('ul.ask-list', rows));
+  return h('section.card.asks-card', { 'aria-label': 'Requests' }, h('h2.section-title', 'Requests'), h('ul.ask-list', [...rows, ...fam]));
 }
 
-export function canHandOff(t) {
+/** giver: whose task it is (the open day's person by default); only owners hand off someone else's. */
+export function canHandOff(t, giver = null) {
   const m = F.model();
   if (!asksOn() || !t || !SRC_RE.test(t.id) || t.archived || t.earlyOf || t.lateOf || (once(t) && t.done)) return false;
-  const giver = getExternal()?.aid || m.me;
-  if (asks().some((x) => x.src === t.id && x.from === giver && (x.state === 'open' || (isYes(x.state) && !x.made)))) return false; // already being handed off
-  return !getExternal() || m.role === 'owner';
+  const g = giver || getExternal()?.aid || m.me;
+  if (asks().some((x) => x.src === t.id && x.from === g && (x.state === 'open' || (isYes(x.state) && !x.made)))) return false; // already being handed off
+  return g === m.me && !getExternal() ? true : m.role === 'owner';
 }
 const GRAB = { aid: '*', name: 'Up for grabs' };
 export function openHandOff(taskId, k = todayKey()) {
@@ -311,7 +319,7 @@ export function openHandOff(taskId, k = todayKey()) {
       await sendRequest({ to: p.aid, task: t, src: t.id, from: giver, cover: cv });
       sheet.close();
       const span = cv ? ` for ${spanText(cv.start, cv.end)}` : '';
-      toast(p === GRAB ? `Up for grabs${span}. It stays on your list until someone takes it.` : owner ? `Handed off to ${p.name}${span}` : `Sent to ${p.name}. It stays on your list until they accept.`);
+      toast(p === GRAB ? `Up for grabs${span}. It stays on your list until someone takes it.` : owner || m.owners.has(p.aid) ? `${owner ? 'Handed off' : 'Sent'} to ${p.name}${span}` : 'Sent to an owner to approve. It stays on your list until then.');
     } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; }
   };
   const sheet = openSheet({
@@ -320,7 +328,7 @@ export function openHandOff(taskId, k = todayKey()) {
       h('p', h('strong', t.title)),
       how ? h('div.field', h('label.field-label', { for: 'handoff-how' }, 'For how long'), how, dates) : null,
       hint,
-      h('p.field-hint', owner ? 'It goes straight onto their list.' : 'They need to accept it, or an owner can approve it.'),
+      h('p.field-hint', owner ? 'It goes straight onto their list.' : 'An owner approves it first. Up for grabs needs no approval.'),
       h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 36), h('span.assign-name', p.name))),
         people.length > 1 ? h('button.task.assign-row.handoff-grab', { type: 'button', onclick: pick(GRAB) }, h('span.grab-icon', icon('share', { size: 22 })), h('span.assign-name', 'Up for grabs'), h('span.meta', 'Anyone can take it')) : null),
       status),
@@ -353,7 +361,7 @@ export function askField() {
   if (!asksOn() || m.role === 'owner' || getExternal()) return null;
   const sel = h('select.input', { id: 'task-who' }, h('option', { value: '' }, 'Me'), ...F.assignees().filter((p) => !p.me).map((p) => h('option', { value: p.aid }, p.name)), h('option', { value: '*' }, 'Up for grabs'));
   const hint = h('p.field-hint');
-  const sync = () => { hint.hidden = !sel.value; hint.textContent = sel.value === '*' ? 'Anyone else in the household can take it. Nobody has it until then.' : 'They get it once they accept, or an owner approves. Photos and the category stay with you.'; };
+  const sync = () => { hint.hidden = !sel.value; hint.textContent = sel.value === '*' ? 'Anyone else in the household can take it. Nobody has it until then.' : 'They get it once an owner approves it. Photos and the category stay with you.'; };
   sel.onchange = sync; sync();
   return { el: h('div.field.ask-field', h('label.field-label', { for: 'task-who' }, 'Who does it'), sel, hint), value: () => sel.value || null };
 }
