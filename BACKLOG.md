@@ -56,13 +56,13 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 182. Household requests, part 2 (user, 2026-12-11)
 - Temporary hand-offs of a repeating task ("just this one" or "for a while", then it comes back), with a dimmed "<name>'s covering" line on the giver's Today and a notice when it ends. Up for grabs: offer a task to anyone. "I'm away": asks how long, then who takes each task. Day swaps on a rotation ("I'll take today if you take tomorrow"), accepted or owner-approved, then turns go back to normal. Mick (Dec 11): an owner's answer beats a member's; between owners the later wins (done in 2.6.0).
 
-### 201. Google-only sign-in, part 2: remove passwords and passkeys (user, 2026-12-12)
-- Once a D1 check shows all 5 accounts have Google: sign-in, create and invites become Google only; change password, owner password reset and passkeys go; old server routes answer 410 `UPDATE_APP`; owner proof becomes a fresh Google sign-in. Restore point and Mick's OK before the server update.
-
 ### 202. t17 P1 fails in the evening in America/New_York (found 2026-12-14)
 - `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
 
 ## Done
+
+### 201. Google-only sign-in, part 2: passwords and passkeys removed – Done 3.27.0 / server 3.7.0 (2026-12-21; tests server google-only.test.mjs, t145) (user, 2026-12-12 and 2026-12-14)
+- D1 on Dec 21 showed all 5 accounts with Google. Server `GOOGLE_ONLY=1`: password and passkey routes 410 `GOOGLE_ONLY`, proof = fresh session or own Google, old verifiers and passkeys kept but unused. App: Google button only on the first screen and in Sign in (UI/UX issue 18), Google create (household invites too), no password row, Reset password, passkey offer or passkeys list; password prompts became Continue with Google.
 
 ### 242. Workout screen: bigger timers, real pause, set header, rest time – Done 3.26.0 (2026-12-21; tests unit workouts, t84 B2–B3b/B10b–B10g/B14/B16) (user, 2026-12-21)
 - Mick: both timers 50% bigger than the old 36px workout timer (now 54px, side by side under the title); Next 50% taller (111px); the barbell picture flexes to fit. Pause stops both timers (`pausedAt`; Resume shifts `startedAt`/`stepStart`), Next/Skip/Complete resume first; "Return to app without pausing" leaves it running. Set header "Workout set # of #" in the accent's triad color (oklch hue +120°, warm-ups +240°), then one line "# reps at [weight]". Rest = step time − 10 s × reps (`restSec`, derived, nothing new stored), shown as "Last rest" under the timers, in the review pill and in history ("Rest …").

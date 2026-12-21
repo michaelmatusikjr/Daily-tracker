@@ -20,6 +20,8 @@ VAPID_PUBLIC_KEY = "BLUUImAraYEnOXAgkaumD_1sm9xEfv9e0vqsmUdwx3T47-iXf9wk3UdU8829
 VAPID_SUBJECT = "https://michaelmatusikjr.github.io/daily-tracker/"
 # The app's origin(s), comma-separated, no trailing slash, e.g. "https://yourname.github.io"
 ALLOWED_ORIGINS = "https://michaelmatusikjr.github.io"
+# "1": Google is the only way to sign in (passwords and passkeys off; their stored data is kept but unused).
+GOOGLE_ONLY = "1"
 # Most devices that may register (stops strangers filling your free quota). Default 20.
 MAX_DEVICES = "60"
 # Most sync accounts that may be created (each needs the register key or an invite code). Default 10.

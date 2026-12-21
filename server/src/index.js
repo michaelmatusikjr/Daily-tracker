@@ -286,7 +286,7 @@ export async function health(env, now = Date.now()) {
     ok: vapidPublic && vapidPrivate && !!env.REGISTER_KEY && db && cronOk,
     time: now, vapidPublic, vapidPublicKey: vapidPublic ? env.VAPID_PUBLIC_KEY : null, vapidPrivate,
     registerKey: !!env.REGISTER_KEY, db, lastCronAt, lastCronError: meta.lastCronError || null,
-    appApi: 3, dayLists: 1,
+    appApi: 3, dayLists: 1, googleOnly: String(env.GOOGLE_ONLY || '').trim() === '1',
   };
 }
 

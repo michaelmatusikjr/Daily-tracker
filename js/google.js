@@ -1,6 +1,6 @@
 // "Continue with Google" (docs/sync/google.md): Google Identity Services loads lazily when a button is shown online;
 // if it can't load, the button stays hidden and the other ways to sign in remain.
-import { h } from './ui.js';
+import { h, openSheet } from './ui.js';
 import * as S from './sync.js';
 import { GOOGLE_CLIENT_ID, GOOGLE_ORIGINS } from './pushConfig.js';
 
@@ -115,4 +115,21 @@ export function mountGoogle(slot, { onToken, text = 'continue_with', divider = f
   ensureTimer();
   prepare().then(() => render(m)).catch(() => { slot.hidden = true; });
   return () => { const i = mounts.indexOf(m); if (i >= 0) mounts.splice(i, 1); slot.hidden = true; };
+}
+
+// Before the first health check: true on the app's own site (its server is Google-only).
+export const googleOnly = () => S.googleOnlyKnown() ?? (googleConfigured() && GOOGLE_ORIGINS.includes(location.origin));
+
+export function askGoogle(text, title = 'Confirm it’s you') {
+  return new Promise((resolve) => {
+    let done = null;
+    const slot = h('div.acct-google-slot', { id: 'google-slot-proof', hidden: true, 'data-google-slot': 'proof' });
+    const sheet = openSheet({
+      title, cls: 'acct',
+      content: [h('p.set-desc', text), slot, navigator.onLine === false ? h('p.set-desc', 'You’re offline. This needs a connection.') : null],
+      footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel')],
+      onClose: () => resolve(done),
+    });
+    mountGoogle(slot, { onToken: (t) => { done = t; sheet.close(); } });
+  });
 }

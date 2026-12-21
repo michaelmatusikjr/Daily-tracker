@@ -25,10 +25,10 @@ export async function resetMemberPassword(accountId, { next, password = null }) 
     throw new Error(plainError(e));
   }
 }
-export async function linkMemberGoogle(accountId, { google, password = null }) {
-  const proof = password ? { authKey: await authKeyOf(password) } : {};
+export async function linkMemberGoogle(accountId, { google, password = null, owner = null }) {
+  const proof = password ? { authKey: await authKeyOf(password) } : owner ? { proof: { challengeId: owner.challengeId, idToken: owner.idToken } } : {};
   try { await authed('POST', '/api/household/members/' + encodeURIComponent(accountId) + '/google', { google: { challengeId: google.challengeId, idToken: google.idToken }, ...proof }); } catch (e) {
-    if (e.status === 403 && /password|confirm/i.test(e.message)) throw new SyncError(403, password ? 'Wrong password' : 'Enter your password first.', 'NEED_PROOF');
+    if (e.status === 403 && /password|confirm|linked to this account/i.test(e.message)) throw new SyncError(403, password ? 'Wrong password' : owner ? 'That Google account isn’t linked to your account.' : 'Enter your password first.', 'NEED_PROOF');
     if (e.status === 400 && /challenge/i.test(e.message)) throw new Error('Google sign-in took too long – try again.');
     if (e.status === 429) throw new Error('Too many changes today. Try again tomorrow.');
     throw new Error(plainError(e));
@@ -74,11 +74,13 @@ export async function retryPendingDisplayName() {
   }
 }
 export function shownAccountName(s = readState()) { return s.displayName || s.username || ''; }
-export async function changeUsername({ username, password }) {
+export async function changeUsername({ username, password = null, google = null }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
+  const proof = password !== null ? { authKey: await authKeyOf(password) } : google ? { google: { challengeId: google.challengeId, idToken: google.idToken } } : {};
   let r;
-  try { r = await authed('POST', '/api/account/username', { username: uname, authKey: await authKeyOf(password) }); } catch (e) {
+  try { r = await authed('POST', '/api/account/username', { username: uname, ...proof }); } catch (e) {
+    if (e.status === 403 && password === null) throw new SyncError(403, google ? 'That Google account isn’t linked to this account.' : 'Confirm it’s you first.', 'NEED_PROOF');
     if (e.status === 403) throw new Error('Wrong password');
     if (e.status === 409) throw new Error('Username is taken');
     if (e.status === 429) throw new Error('Too many username changes today. Try again tomorrow.');

@@ -10,6 +10,7 @@ import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker,
 import { ctx } from './ctx.js';
 import { openSetupWizard, showInstallFirst, needsInstallFirst } from './setup.js';
 import { inviteFragment } from './syncCrypto.js';
+import { googleOffered, googleOnly } from './google.js';
 
 /** A brand-new install first asks whether to sign in; everything else goes straight to the welcome screen. */
 export function startFirstRun() {
@@ -27,14 +28,15 @@ export function startFirstRun() {
   const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
   const close = () => { behind.forEach((el) => el.removeAttribute('inert')); root.remove(); };
   const toInvite = () => { cancelFirstSignIn(); close(); startInviteFlow({}); };
-  const faceId = passkeysSupported() ? h('button.btn.primary.ob-choice.ob-faceid', { type: 'button', id: 'ob-faceid', onclick: (e) => {
+  const gOnly = googleOnly();
+  const faceId = passkeysSupported() && !gOnly ? h('button.btn.primary.ob-choice.ob-faceid', { type: 'button', id: 'ob-faceid', onclick: (e) => {
     const onDone = ({ offerPicker }) => { close(); finish({ offerPicker }); };
     if (hasAccount()) resumeFirstSignIn({ onDone }); else firstPasskeySignIn(e.currentTarget, { onDone });
   } }, icon('key', { size: 18 }), biometric().signIn) : null;
-  const signIn = h(`button.btn.${faceId ? 'secondary' : 'primary'}.ob-choice`, { type: 'button', id: 'ob-signin', onclick: () => {
+  const signIn = gOnly && googleOffered() ? null : h(`button.btn.${faceId ? 'secondary' : 'primary'}.ob-choice`, { type: 'button', id: 'ob-signin', onclick: () => {
     const onDone = ({ offerPicker }) => { close(); finish({ offerPicker }); };
     if (hasAccount()) resumeFirstSignIn({ onDone }); else openFirstSignIn({ onDone, onInvite: toInvite });
-  } }, 'Sign in with password');
+  } }, gOnly ? 'Sign in' : 'Sign in with password');
   const invite = h('button.btn.secondary.ob-choice', { type: 'button', id: 'ob-invite', onclick: toInvite }, 'I have an invite');
   // Staying on this device only is fine, but it comes after a warning: the data lives only here and closed-app reminders are off.
   const start = h('button.btn.ghost.ob-choice.ob-small', { type: 'button', id: 'ob-device-only', onclick: async () => {
@@ -61,7 +63,7 @@ export function startFirstRun() {
   behind.forEach((el) => el.setAttribute('inert', ''));
   document.body.append(root);
   mountFirstGoogle(gslot, { onDone: ({ offerPicker }) => { close(); finish({ offerPicker }); } });
-  requestAnimationFrame(() => { root.classList.add('show'); (faceId || signIn).focus(); });
+  requestAnimationFrame(() => { root.classList.add('show'); (faceId || signIn || invite).focus(); });
 }
 
 /** An invite: on an iPhone/iPad browser tab the "Install first" screen comes before the wizard. */

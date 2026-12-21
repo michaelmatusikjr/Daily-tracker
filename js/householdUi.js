@@ -23,6 +23,7 @@ import { noticeDevices, noDeviceNote } from './noticeLink.js';
 import { openAway, awayNote, awayOn, awayOf } from './away.js';
 import { openResetPassword } from './householdReset.js';
 import { googleSection, googleSummary } from './householdGoogle.js';
+import { askGoogle, googleOnly } from './google.js';
 import { hhHead, hhWeekRow } from './householdPhoto.js';
 
 // ---------- small helpers ----------
@@ -245,9 +246,15 @@ async function deleteFlow(st) {
   let r = S.freshSession() ? await act(() => HH.deleteHousehold({})) : undefined;
   if (!r) {
     setError('');
-    const password = await askPassword('Enter your password to delete the household.');
-    if (!password) { ctx.rerender?.(); return; }
-    r = await act(() => HH.deleteHousehold({ password }));
+    if (googleOnly()) {
+      const google = await askGoogle('Continue with Google to delete the household.');
+      if (!google) { ctx.rerender?.(); return; }
+      r = await act(() => HH.deleteHousehold({ google }));
+    } else {
+      const password = await askPassword('Enter your password to delete the household.');
+      if (!password) { ctx.rerender?.(); return; }
+      r = await act(() => HH.deleteHousehold({ password }));
+    }
   }
   if (r) { toast('Household deleted', { force: true }); ctx.go('settings'); }
 }
@@ -305,7 +312,7 @@ function personPage(st, aid) {
     };
     out.push(h('div.set-actions.pad.hh-person-actions',
       h('button.btn.secondary', { type: 'button', id: 'hh-role', onclick: change }, toOwner ? 'Make owner' : 'Make member'),
-      toOwner ? h('button.btn.secondary', { type: 'button', id: 'hh-reset-pw', onclick: () => openResetPassword(aid, name) }, 'Reset password') : null,
+      toOwner && !googleOnly() ? h('button.btn.secondary', { type: 'button', id: 'hh-reset-pw', onclick: () => openResetPassword(aid, name) }, 'Reset password') : null,
       h('button.btn.danger-ghost', { type: 'button', id: 'hh-remove', onclick: remove }, 'Remove from household')));
   }
   out.push(errLine());

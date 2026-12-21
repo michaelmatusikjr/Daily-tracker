@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.27.0', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Sign in with Google only', text: 'Everyone in your household now has Google linked, so Google is the one way to sign in. The sign-in screen is a single Continue with Google button. Passwords and passkeys (Face ID) no longer sign in, and the password settings are gone. When the app needs to check it’s you, like before deleting the household, you continue with Google. Devices that are already signed in stay signed in.' },
+    ],
+    fixes: [] },
   { version: '3.26.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'Bigger workout timers and Next button', text: 'The workout timer and the set timer now sit side by side under the exercise name, both 50% bigger, and the Next set button is 50% taller. The barbell picture shrinks to make room.' },
@@ -46,11 +51,6 @@ export const RELEASES = [
   { version: '3.20.3', date: '2026-12-16',
     items: [
       { kind: 'change', title: 'Quiet updates', text: 'The app now updates in the background without showing a What’s new message. You can still read about each update in Settings › What’s new.' },
-    ],
-    fixes: [] },
-  { version: '3.20.2', date: '2026-12-16',
-    items: [
-      { kind: 'look', title: 'More room for workout numbers', text: 'The set, weight and reps row has more space above, below and between its columns, and the weight column is a little wider. Weights like 142.5 keep “lbs” on the same line; when the weight is that long, all three numbers get a bit smaller together so they still match.' },
     ],
     fixes: [] },
 ];

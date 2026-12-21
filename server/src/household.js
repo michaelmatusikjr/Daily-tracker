@@ -3,7 +3,7 @@
 // `abortUnless` fails the batch, so nothing of it is written, and the request is diagnosed again for a precise 409.
 import { b64urlDecode, b64urlEncode } from './b64.js';
 import { HttpError, json, readObject, rateLimit, randomId, timingSafeEqual } from './util.js';
-import { authSession, strongConfirm, b64Exact, passwordCols, key32, googleIdentity } from './account.js';
+import { authSession, strongConfirm, b64Exact, passwordCols, key32, googleIdentity, googleOnly } from './account.js';
 import { watchRoute } from './watch.js';
 import { noticesRoute } from './notices.js';
 
@@ -433,6 +433,7 @@ export async function householdRoute(request, env, now, path, ip) {
   // An owner sets a member's forgotten password; the member is signed out everywhere.
   const pw = /^\/api\/household\/members\/([A-Za-z0-9_-]{22})\/password$/.exec(path);
   if (pw && M === 'POST') {
+    if (googleOnly(env)) throw coded(410, 'Passwords are off: link their Google instead', 'GOOGLE_ONLY');
     await manage();
     const target = pw[1];
     const b = await readObject(request, H.smallBody);
@@ -468,8 +469,8 @@ export async function householdRoute(request, env, now, path, ip) {
     if (target === aid) throw bad('Link your own Google in Settings');
     const t = await env.DB.prepare('SELECT role FROM household_members WHERE account_id = ?1 AND household_id = ?2').bind(target, m.household_id).first();
     if (!t) throw coded(404, 'Not in this household', 'NOT_FOUND');
-    // Co-owners too (Mick, Dec 12): either owner can link the other's Google.
-    await strongConfirm(env, account, b, ip, now);
+    // Co-owners too (Mick, Dec 12): either owner can link the other's Google. The owner's own Google proof is b.proof.
+    await strongConfirm(env, account, { authKey: b.authKey, google: b.proof }, ip, now);
     await rateLimit(env, 'd:hreset:' + m.household_id, H.rate.resetPerDay, now);
     const subHash = await googleIdentity(env, b.google || {}, now);
     if (!subHash) throw coded(403, 'Google sign-in didn’t work – try again', 'GOOGLE_FAILED');

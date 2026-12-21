@@ -247,8 +247,8 @@ export async function leave() {
 }
 
 /** People's own data is never touched. */
-export async function deleteHousehold({ password = null } = {}) {
-  const body = password ? { authKey: await I().authKeyOf(password) } : {};
+export async function deleteHousehold({ password = null, google = null } = {}) {
+  const body = password ? { authKey: await I().authKeyOf(password) } : google ? { google: { challengeId: google.challengeId, idToken: google.idToken } } : {};
   await withLock(async () => { try { await I().authed('DELETE', '/api/household', body); } catch (e) { throw serverError(e); } });
   await wipeLocal();
   S.scheduleSync(0);

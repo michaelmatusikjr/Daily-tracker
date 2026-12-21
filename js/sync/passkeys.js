@@ -2,13 +2,14 @@
 import * as C from '../syncCrypto.js';
 import { readState } from './state.js';
 import { SyncError, api, authed, deviceName, plainError } from './api.js';
-import { lookupSalt } from './keys.js';
+import { googleOnlyKnown, lookupSalt } from './keys.js';
 import { freshSession, rememberDevicePasskey, resetForAccount, startSession } from './session.js';
 import { firstSync } from './signIn.js';
 import { proofFor } from './google.js';
 
 // ---------- passkeys ----------
-export const passkeysSupported = () => !!(window.PublicKeyCredential && navigator.credentials?.create && navigator.credentials?.get);
+// Off when the server is Google-only (passkeys no longer sign in there).
+export const passkeysSupported = () => !!(window.PublicKeyCredential && navigator.credentials?.create && navigator.credentials?.get) && googleOnlyKnown() !== true;
 
 /** base64url fields only. */
 function credJSON(cred) {

@@ -2,7 +2,7 @@
 import { askPassword, busy, field, passkeyHint, passkeyInfo, pwInput, userInput } from '../acctUi.js';
 import { confirmDialog, h, openSheet, toast } from '../ui.js';
 import { ctx } from '../ctx.js';
-import { googleConfigured, mountGoogle } from '../google.js';
+import { askGoogle, googleConfigured, googleOnly, mountGoogle } from '../google.js';
 import { icon } from '../icons.js';
 import * as S from '../sync.js';
 import { dateOf } from './shared.js';
@@ -35,6 +35,12 @@ function subPageGate() {
 }
 
 function methodsBlock(info, rerender) {
+  // Google-only: Google is the one way in, so there's nothing to add or remove here.
+  if (info.googleOnly || googleOnly()) {
+    return h('div.set-row.col.acct-block.acct-methods', h('ul.acct-list.acct-method-list', { role: 'list' },
+      h('li.acct-method', { 'data-method': 'google' }, h('div.set-text', h('span', 'Google'),
+        h('span.set-desc', info.google ? 'Connected: continue with Google to sign in' : 'Not connected yet. An owner of your household can link it.')))));
+  }
   const rows = [];
   // Google.
   if (info.google || googleConfigured()) {
@@ -110,16 +116,27 @@ export function openUsername(rerender) {
   const user = userInput('');
   user.setAttribute('autofocus', '');
   user.setAttribute('aria-label', 'New username');
-  const pw = pwInput('Current password');
+  const gOnly = googleOnly();
+  const pw = gOnly ? null : pwInput('Current password');
   const err = h('p.form-error', { role: 'alert' });
   const btn = h('button.btn.primary', { type: 'button' }, 'Change username');
   const submit = async () => {
     if (!user.value.trim()) { err.textContent = 'Enter the new username.'; return; }
-    if (!pw.value) { err.textContent = 'Enter your password.'; return; }
-    const name = await busy(btn, 'Changing…', err, () => S.changeUsername({ username: user.value, password: pw.value }));
+    if (pw && !pw.value) { err.textContent = 'Enter your password.'; return; }
+    let name = await busy(btn, 'Changing…', err, () => S.changeUsername({ username: user.value, password: pw ? pw.value : null }).catch((e) => {
+      if (!pw && e?.code === 'NEED_PROOF') return 'proof';
+      throw e;
+    }));
+    if (name === 'proof') {
+      // A while after signing in, a Google-only account confirms with Google.
+      err.textContent = '';
+      const google = await askGoogle('Continue with Google to change your username.');
+      if (!google) return;
+      name = await busy(btn, 'Changing…', err, () => S.changeUsername({ username: user.value, google }));
+    }
     if (!name) return;
     sheet.close();
-    toast(`Your username is now ${name}. Use it to sign in.`, { force: true, duration: 6000 });
+    toast(gOnly ? `Your username is now ${name}.` : `Your username is now ${name}. Use it to sign in.`, { force: true, duration: 6000 });
     rerender();
   };
   btn.onclick = submit;
@@ -127,7 +144,7 @@ export function openUsername(rerender) {
     title: 'Change username', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
       h('p.set-desc', `Now: ${S.syncState().username}. Your other devices stay signed in and show the new name.`),
-      field('New username', user, '3–40 letters, digits, dots, dashes or underscores.'), field('Current password', pw), err,
+      field('New username', user, '3–40 letters, digits, dots, dashes or underscores.'), pw ? field('Current password', pw) : null, err,
       h('button', { type: 'submit', hidden: true })),
     footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), btn],
   });

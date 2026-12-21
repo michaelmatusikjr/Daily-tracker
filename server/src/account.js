@@ -40,8 +40,14 @@ const WRONG_LOGIN = 'Wrong username or password';
 // A valid token with no account linked gets GOOGLE_NOT_LINKED + a sign-up ticket: only that Google account's holder learns it.
 const GOOGLE_FAIL = 'Couldn’t sign in with that Google account';
 const GOOGLE_RETRY = 'Google sign-in didn’t work – try again';
+/** GOOGLE_ONLY=1 (production since Dec 2026, Mick: "Just Google sign ins"): passwords and passkeys are switched off. Stored
+ *  verifiers and passkeys stay untouched but count for nothing, so Google is the only way in and the only proof. */
+export const googleOnly = (env) => String(env?.GOOGLE_ONLY || '').trim() === '1';
+let pwOn = true; // set from env at each route entry (env is the same for every request of a deployment)
+export const setSignInMode = (env) => { pwOn = !googleOnly(env); };
 /** A Google-created account has no password until one is added (empty verifier: no authKey can match). */
-const hasPassword = (row) => !!(row && row.auth_hash);
+const hasPassword = (row) => pwOn && !!(row && row.auth_hash);
+const GOOGLE_ONLY_ERR = () => new HttpError(410, 'Sign in with Google', { code: 'GOOGLE_ONLY' });
 
 // ---------- Validation ----------
 const bad = (m) => new HttpError(400, m);
@@ -110,8 +116,17 @@ const STRONG_VIA = ['password', 'create', 'reset', 'passkey', 'prf'];
 function strongFresh(account, now) {
   return Number.isFinite(account.session_created) && now - account.session_created < L.freshMs && (!hasPassword(account) || STRONG_VIA.includes(account.session_via));
 }
-/** Proof for a destructive household change: the password's authKey, or a strong fresh session. */
+/** Proof for a destructive household change: the password's authKey (or, Google-only, the person's own Google), or a strong fresh session. */
 export async function strongConfirm(env, account, b, ip, now) {
+  setSignInMode(env);
+  if (!pwOn) {
+    if (strongFresh(account, now)) return;
+    if (!given(b.google)) throw new HttpError(403, 'Confirm with Google');
+    await failGuard(env, account.username, ip, now);
+    const subHash = await googleIdentity(env, b.google, now);
+    if (!subHash || !account.google_sub || !timingSafeEqual(subHash, account.google_sub)) { await failCount(env, account.username, ip, now); throw new HttpError(403, 'That Google account isn’t linked to this account'); }
+    return;
+  }
   if (given(b.authKey)) {
     if (!hasPassword(account)) throw new HttpError(403, 'This account has no password yet');
     const authKey = key32(b.authKey, 'authKey');
@@ -209,12 +224,16 @@ export async function googleIdentity(env, b, now) {
     throw new HttpError(503, 'Can’t reach Google right now – try again');
   }
 }
+// Password and passkey ways in, refused when Google-only (old apps then show the server's "Sign in with Google").
+const PW_ROUTES = new Set(['/api/account/create', '/api/account/salt', '/api/account/login', '/api/account/password']);
 const GOOGLE_PATH = (path) => path === '/api/google' || path.startsWith('/api/google/');
 
 // ---------- Routes ----------
 export async function accountRoute(request, env, now, path, ip) {
   const M = request.method;
   const ok = (data, status = 200) => json({ ...data, now }, status);
+  setSignInMode(env);
+  if (!pwOn && (PW_ROUTES.has(path) || (path.startsWith('/api/passkey/') && M === 'POST'))) throw GOOGLE_ONLY_ERR();
 
   const authorizeCreate = async () => {
     if (!env.REGISTER_KEY) throw new HttpError(503, 'Server not set up: REGISTER_KEY is missing');
@@ -332,14 +351,14 @@ export async function accountRoute(request, env, now, path, ip) {
     const inviteHash = await authorizeCreate();
     const b = await readObject(request, L.smallBody);
     const username = normUsername(b.username);
-    const authKey = key32(b.authKey, 'authKey'), pwSalt = key32(b.pwSalt, 'pwSalt');
+    const pwCols = pwOn ? await passwordCols(key32(b.authKey, 'authKey'), key32(b.pwSalt, 'pwSalt')) : { auth_salt: '', auth_hash: '' };
     const deviceName = label(b.deviceName, 'deviceName');
     if (given(b.signupTicket) && !String(env.GOOGLE_CLIENT_ID || '').trim()) throw new HttpError(404, 'Google sign-in isn’t set up on this server');
     await accountCap(username); // "username taken" / "account limit" must not burn the one-time Google challenge or ticket
     const subHash = given(b.signupTicket) ? await takeChallenge(env, b.signupTicket, 'gsignup', null, now) : await googleIdentity(env, b, now);
     if (!subHash) throw bad(GOOGLE_RETRY);
     if (await env.DB.prepare('SELECT 1 FROM accounts WHERE google_sub = ?1').bind(subHash).first()) throw new HttpError(409, 'This Google account is already linked to an account');
-    const r = await insertAccount({ username, ...(await passwordCols(authKey, pwSalt)), google_sub: subHash }, inviteHash, deviceName);
+    const r = await insertAccount({ username, ...pwCols, google_sub: subHash }, inviteHash, deviceName);
     return ok(r, 201);
   }
 
@@ -532,7 +551,8 @@ export async function accountRoute(request, env, now, path, ip) {
       accountId: aid, username: account.username, displayName: account.display_name || null, invited: !!account.invited, google: !!account.google_sub, hasPassword: hasPassword(account),
       records: account.records, bytes: account.bytes,
       pwSalt: account.pw_kdf_salt || null, hasData: !!data.results[0]?.d,
-      passkeys: pks.results.map((p) => ({ id: p.id, name: p.name, createdAt: p.created_at, lastUsed: p.last_used ?? null })),
+      googleOnly: !pwOn,
+      passkeys: (pwOn ? pks.results : []).map((p) => ({ id: p.id, name: p.name, createdAt: p.created_at, lastUsed: p.last_used ?? null })),
       sessions: sess.results.map((s) => ({ id: s.id, deviceName: s.device_name, createdAt: s.created_at, lastSeen: s.last_seen, current: s.id === sessionId })),
     });
   }
@@ -572,7 +592,7 @@ export async function accountRoute(request, env, now, path, ip) {
   if (path === '/api/account/username' && M === 'POST') {
     const b = await readObject(request, L.smallBody);
     const username = normUsername(b.username);
-    await confirm({ authKey: b.authKey === undefined ? null : b.authKey });
+    await confirm(pwOn ? { authKey: b.authKey === undefined ? null : b.authKey } : b, { fresh: !pwOn });
     if (username === account.username) return ok({ ok: true, username });
     await rateLimit(env, 'd:rena:' + aid, L.rate.renameTriesPerDay, now); // every attempt counts ("taken" too)
     await rateCheck(env, 'd:ren:' + aid, L.rate.renamePerDay, now);
@@ -606,7 +626,7 @@ export async function accountRoute(request, env, now, path, ip) {
   }
 
   if (path === '/api/account' && M === 'DELETE') {
-    await confirm(await readObject(request, L.smallBody));
+    await confirm(await readObject(request, L.smallBody), { fresh: !pwOn });
     // A last owner with others in the household gets 409 LAST_OWNER; otherwise its membership goes in the same batch.
     await runAccountDelete(env, aid, deleteAccountStatements(env, aid));
     return ok({ ok: true });

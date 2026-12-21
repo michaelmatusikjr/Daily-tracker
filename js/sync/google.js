@@ -4,6 +4,7 @@ import * as C from '../syncCrypto.js';
 import { SyncError, api, authed, deviceName, plainError } from './api.js';
 import { resetForAccount, startSession } from './session.js';
 import { createError, createHeaders, firstSync, passwordProof } from './signIn.js';
+import * as HH from '../household.js';
 import { authKeyOf } from './passkeys.js';
 
 // Google proves who the person is; an account with a password also needs the password to change its ways in.
@@ -30,20 +31,22 @@ export async function googleSignIn({ challengeId, idToken }) {
   return firstSync();
 }
 
-/** Google is proven by a fresh token or an unlinked sign-in's ticket; the account also gets a password. */
-export async function createAccountWithGoogle({ challengeId = null, idToken = null, signupTicket = null, username, password, registerKey = '', inviteCode = '' }) {
+/** Google is proven by a fresh token or an unlinked sign-in's ticket. `password` only where the server still takes one. */
+export async function createAccountWithGoogle({ challengeId = null, idToken = null, signupTicket = null, username, password = null, registerKey = '', inviteCode = '', householdInvite = null }) {
   const uname = C.normUsername(username);
   if (!uname) throw new Error('Username: 3–40 letters, digits, dots, dashes or underscores.');
-  if (String(password).length < 10) throw new Error('The password needs at least 10 characters.');
-  const pw = await passwordProof(password);
+  if (password !== null && String(password).length < 10) throw new Error('The password needs at least 10 characters.');
+  const pw = password !== null ? await passwordProof(password) : null;
+  const hhHeader = householdInvite ? await HH.signupHeader(householdInvite) : null;
+  if (hhHeader) { registerKey = ''; inviteCode = ''; }
   const g = signupTicket ? { signupTicket } : { challengeId, idToken };
   let r;
-  try { r = await api('POST', '/api/google/create', { ...g, username: uname, authKey: pw.authKey, pwSalt: pw.pwSalt, deviceName: deviceName() }, { headers: createHeaders(registerKey, inviteCode) }); } catch (e) {
-    throw new Error(createError(e, inviteCode));
+  try { r = await api('POST', '/api/google/create', { ...g, username: uname, ...(pw ? { authKey: pw.authKey, pwSalt: pw.pwSalt } : {}), deviceName: deviceName() }, { headers: createHeaders(registerKey, inviteCode, hhHeader) }); } catch (e) {
+    throw new Error(createError(e, inviteCode, !!hhHeader));
   }
   await resetForAccount(r.accountId);
   startSession(r, uname, { created: true, via: 'google' });
-  if (!inviteCode && registerKey && !registerKeyMeta().key) setRegisterKey(registerKey);
+  if (!inviteCode && !hhHeader && registerKey && !registerKeyMeta().key) setRegisterKey(registerKey);
   return { ok: true };
 }
 

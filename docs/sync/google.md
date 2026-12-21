@@ -2,6 +2,9 @@
 
 Part of the sync contract; index: [SYNC.md](../../SYNC.md).
 
+## Google only (server 3.7.0, app 3.27.0, Dec 2026)
+**Current.** With `GOOGLE_ONLY = "1"` on the server, Google is the only way in and the only proof; the sections below describe how it grew. Password and passkey routes answer 410 `GOOGLE_ONLY`; `/api/health` and `GET /api/account` say `googleOnly: true`, and accounts report `hasPassword: false` even where an old verifier is stored. Proof is a session under 15 minutes old or the person's own fresh Google answer (`google`; an owner linking someone else's Google sends their own as `proof`). The app keeps the health flag in `localStorage` (`dailyTracker:googleOnly`, `js/sync/keys.js`); `googleOnly()` in `js/google.js` reads it (before the first check: true on the app's own site only). Then the sign-in sheet and the first screen are the Google button, Create account asks Google + a username (household invite links work too), Ways to sign in lists Google only, there's no password row, Reset password or passkey offer, and every password prompt becomes `askGoogle()`. Server changes: `server/CHANGES.md`; tests `server/test/google-only.test.mjs`, `tests/t145.js`.
+
 ## Google sign-in (1.23.1, backlog #68)
 (**Being replaced:** the passphrase goes away and every account gets a password; see "Password for all + username change".) An **optional** way in, next to username + password and passkeys. Google only proves who the person is; the data stays end-to-end encrypted. A **passphrase** the person chooses unlocks the data key on a new device; the recovery key still works. The server never holds the email, the raw Google `sub`, or anything that can decrypt. Files: client `js/google.js` (GIS loader and buttons), `js/sync.js` (flows), `js/account.js` (UI); server `server/src/google.js` (token verification) and the `/api/google/*` routes in `server/src/account.js`.
 

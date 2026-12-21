@@ -10,7 +10,7 @@ import './sync/combineMarkers.js';
 import './sync/apply.js';
 export { cantSyncNote } from './sync/push.js';
 export { forgetKept, profileDeleted, profileReset, syncProfiles, syncProgress, syncStatus, syncTrouble } from './sync/status.js';
-export { checkServer, displayNameApi, householdApi, householdRemindApi, householdThanksApi, householdWatchApi } from './sync/keys.js';
+export { checkServer, displayNameApi, googleOnlyKnown, householdApi, householdRemindApi, householdThanksApi, householdWatchApi } from './sync/keys.js';
 export { devicePasskeys, freshSession, isInvitedAccount, platformAuthenticator } from './sync/session.js';
 export { createAccount, retryFirstSync, signIn } from './sync/signIn.js';
 export { addPasskey, passkeySignIn, passkeysSupported, removePasskey } from './sync/passkeys.js';

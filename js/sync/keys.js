@@ -11,8 +11,12 @@ export async function serverGen() {
   if (apiGen && apiGen.url === url) return apiGen.v;
   const r = await api('GET', '/api/health', undefined, { url });
   apiGen = { url, v: r && r.appApi === 3 ? 3 : 0 };
+  try { localStorage.setItem(GO_KEY, r && r.googleOnly ? '1' : '0'); } catch { /* private mode */ }
   return apiGen.v;
 }
+// The server's Google-only switch (passwords and passkeys off), kept from the last health check. null: never asked.
+const GO_KEY = 'dailyTracker:googleOnly';
+export function googleOnlyKnown() { try { const v = localStorage.getItem(GO_KEY); return v === '1' ? true : v === '0' ? false : null; } catch { return null; } }
 const isCurrent = async () => (await serverGen()) === 3;
 /** Server feature checks: false offline or on an older server. */
 export async function householdApi() { try { return await isCurrent(); } catch { return false; } }

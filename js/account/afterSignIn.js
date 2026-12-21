@@ -6,6 +6,7 @@ import { choose, h, openSheet, toast } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { icon } from '../icons.js';
 import * as S from '../sync.js';
+import { googleOnly } from '../google.js';
 import { offerPasskey, shouldOfferPasskey } from './shared.js';
 import { createdHook, firstFlow, joinPending, set_createdHook, set_firstFlow, set_stopFirstWait, stopFirstWait } from './flows.js';
 
@@ -18,9 +19,9 @@ export function afterSignIn({ created, error = null }) {
   set_createdHook(null);
   const removed = first ? removePlaceholderProfile() : false;
   const before = async () => {
-    if (created && S.passkeysSupported()) await offerPasskey();
+    if (created && S.passkeysSupported() && !googleOnly()) await offerPasskey();
   };
-  const after = async () => { if (!created && (await shouldOfferPasskey())) await offerPasskey(); };
+  const after = async () => { if (!created && !googleOnly() && (await shouldOfferPasskey())) await offerPasskey(); };
   before().catch(() => {}).then(() => joinPending().catch(() => {})).then(() => {
     if (first && !removed && getProfiles().length <= 1) { after().catch(() => {}).finally(() => { first.onDone({ offerPicker: true }); }); return; } // empty account: tour first
     let advanced = false;

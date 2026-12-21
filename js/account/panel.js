@@ -7,7 +7,7 @@ import { getActiveProfile, getProfiles, readProfileForSync } from '../store.js';
 import { h, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { infoBtn } from '../info.js';
-import { mountGoogle } from '../google.js';
+import { googleOnly, mountGoogle } from '../google.js';
 import * as S from '../sync.js';
 import { openUsername, syncOne } from './pages.js';
 import { openCreate, openSignIn } from './flows.js';
@@ -53,7 +53,7 @@ function signedOutView(deletable = false) {
     h('div.set-row.col',
       h('div.set-text',
         h('span.set-label', 'Sync across your devices', infoBtn('How sync works', ['An account keeps your data on a server so every device you sign in on shows the same data, and a lost phone loses nothing.', 'Creating an account on this server needs an invite from its owner. You can also use your own free server (Settings › Advanced).'])),
-        h('span.set-desc', 'One account for your household holds your data and keeps it the same on every device. Your password keeps other people out.')),
+        h('span.set-desc', googleOnly() ? 'One account for your household holds your data and keeps it the same on every device. You sign in with Google.' : 'One account for your household holds your data and keeps it the same on every device. Your password keeps other people out.')),
       h('div.set-actions.acct-actions',
         h('button.btn.primary', { type: 'button', id: 'acct-signin', onclick: () => openSignIn() }, 'Sign in'),
         h('button.btn.secondary', { type: 'button', id: 'acct-create', onclick: () => openCreate() }, 'Create account')),
@@ -109,7 +109,7 @@ export function credentialsRow(rerender) {
     h('div.acct-cred-line',
       h('div.set-text', h('span.set-label', 'Username'), h('span.set-desc', { id: 'acct-username' }, s.username || '')),
       h('button.btn.ghost.small', { type: 'button', id: 'acct-username-btn', onclick: () => openUsername(rerender) }, 'Change')),
-    h('div.acct-cred-line',
+    info?.googleOnly || googleOnly() ? null : h('div.acct-cred-line',
       h('div.set-text', h('span.set-label', 'Password'), h('span.set-desc', noPw ? 'Not set yet' : 'Signs you in on new devices')),
       noPw ? null : h('button.btn.ghost.small', { type: 'button', id: 'acct-pw-btn', onclick: () => openChangePassword() }, 'Change password')));
 }
@@ -185,6 +185,7 @@ export function loadInfo(rerender, fill, onError) {
 }
 
 function signInSummary(info) {
+  if (info?.googleOnly || googleOnly()) return 'Google';
   if (!info) return 'Password, passkeys, Google';
   const parts = [info.hasPassword === false ? null : 'Password', (info.passkeys || []).length ? biometric().name === 'passkey' ? 'Passkey' : biometric().name : null, info.google ? 'Google' : null].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Choose a password';

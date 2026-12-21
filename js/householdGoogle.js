@@ -2,7 +2,7 @@
 // on a phone only offers the owner's own account.
 import { h, openSheet, toast } from './ui.js';
 import { askPassword } from './acctUi.js';
-import { googleOffered } from './google.js';
+import { askGoogle, googleOffered, googleOnly } from './google.js';
 import { GOOGLE_CLIENT_ID } from './pushConfig.js';
 import * as S from './sync.js';
 import * as HH from './household.js';
@@ -57,10 +57,16 @@ export async function finishGoogleReturn(r) {
   if (!r) return;
   if (r.error) { toast(r.error, { force: true, duration: 6000 }); return; }
   const google = { challengeId: r.challengeId, idToken: r.idToken };
-  let password = null;
+  let password = null, owner = null;
   for (let i = 0; i < 4; i++) {
-    try { await S.linkMemberGoogle(r.aid, { google, password }); break; } catch (e) {
+    try { await S.linkMemberGoogle(r.aid, { google, password, owner }); break; } catch (e) {
       if (e?.code !== 'NEED_PROOF' || i === 3) { toast(e?.message || 'Google sign-in didn’t work – try again.', { force: true, duration: 6000 }); return; }
+      if (googleOnly()) {
+        // The owner's own Google this time (Google-only: no passwords).
+        owner = await askGoogle(`${owner ? 'That isn’t your Google account. ' : ''}Continue with your own Google to link ${r.name}’s.`);
+        if (!owner) return;
+        continue;
+      }
       password = await askPassword(`${password ? 'Wrong password. ' : ''}Enter your own password to link ${r.name}’s Google.`);
       if (!password) return;
     }

@@ -4,7 +4,7 @@ import { choose, confirmDialog, h, openSheet, toast } from '../ui.js';
 import { confirmSignOutLoss } from '../householdUi.js';
 import { ctx } from '../ctx.js';
 import { getProfiles } from '../store.js';
-import { mountGoogle } from '../google.js';
+import { googleOnly, mountGoogle } from '../google.js';
 import * as S from '../sync.js';
 import { cachedInfo, noPassword, withProof } from './panel.js';
 import { openForgot } from './flows.js';
@@ -83,7 +83,7 @@ export async function openSignOut() {
 
 export async function openDeleteAccount() {
   if (!(await confirmDialog('Delete your account?', 'All synced data is deleted from the server, and every device is signed out. The copies on your devices stay on your devices only.', { ok: 'Continue', danger: true }))) return;
-  if (noPassword()) {
+  if (noPassword() || googleOnly()) {
     // No password to confirm with: confirm with Google instead.
     const gslot = h('div.acct-google-slot', { id: 'google-slot-delete', hidden: true, 'data-google-slot': 'delete' });
     const sheet = openSheet({

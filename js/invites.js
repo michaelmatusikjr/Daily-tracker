@@ -178,7 +178,7 @@ export function openInviteSheet() {
   openSheet({
     title: 'Invite someone', cls: 'acct',
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); make.click(); }, novalidate: true },
-      h('p.set-desc', 'Each friend gets their own code, so your register key stays private. After they join they sign in with their own username and password.'),
+      h('p.set-desc', 'Each friend gets their own code, so your register key stays private. After they join they sign in on their own.'),
       h('label.field.acct-field', h('span.field-label', 'Name'), name),
       err, result,
       h('span.set-label', 'Your invites'), listNote, list,

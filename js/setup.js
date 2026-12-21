@@ -9,7 +9,7 @@ import * as S from './sync.js';
 import { pushConfigured, pushEnabled, enablePush, registerKeyMeta } from './push.js';
 import { showNotification } from './notify.js';
 import { openCreateWithInvite, openSignInSheet, openFirstSignIn } from './account.js';
-import { googleOffered } from './google.js';
+import { googleOffered, googleOnly } from './google.js';
 import { isFreshInstall } from './store.js';
 import { normalizeCode, formatCode, extractCode, checkInvite, clearPendingInvite, copyText, inviteLink } from './invites.js';
 import * as HH from './household.js';
@@ -84,7 +84,7 @@ export function showInstallFirst({ code = '', householdLink = '', onContinue = n
       h('div.ob-first-actions',
         h('button.btn.ghost.ob-choice', { type: 'button', id: 'setup-continue-browser', onclick: async () => {
           // iPhone/iPad Safari: this tab's storage isn't the Home Screen app's, so a code spent here is gone there.
-          if (kind === 'ios-safari' && code && !(await confirmDialog('Use the invite here?', 'The invite code is used up as soon as you create your account here, and the Home Screen app doesn’t share this browser’s data. Later, in the Home Screen app, choose “Sign in” (not “I have an invite”) and use the username and password you pick now.', { ok: 'Continue here' }))) return;
+          if (kind === 'ios-safari' && code && !(await confirmDialog('Use the invite here?', `The invite code is used up as soon as you create your account here, and the Home Screen app doesn’t share this browser’s data. Later, in the Home Screen app, choose “Sign in” (not “I have an invite”) and ${googleOnly() ? 'continue with the same Google account' : 'use the username and password you pick now'}.`, { ok: 'Continue here' }))) return;
           unmount(); onContinue?.();
         } }, kind === 'inapp' ? 'Continue here anyway' : 'Continue in this browser anyway'))));
   unmount = mount(root, code ? '#setup-copy' : kind === 'ios-safari' ? '#setup-continue-browser' : '#setup-copy-link');
@@ -217,7 +217,8 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     const g = googleOffered() ? ' (or continue with Google)' : '';
     return {
       art: '🔐', title: 'Create your account',
-      text: hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household.` : codeOk ? `Choose a username and a password${g}.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
+      text: googleOnly() ? (hhInvite ? `Continue with Google and choose a username to join ${hhInviter ? hhInviter + '’s' : 'the'} household.` : codeOk ? 'Continue with Google and choose a username.' : 'Continue with Google and choose a username. Without an invite code you’ll also need the server’s register key.')
+        : hhInvite ? `Choose a username and a password to join ${hhInviter ? hhInviter + '’s' : 'the'} household.` : codeOk ? `Choose a username and a password${g}.` : `Choose a username and a password${g}. Without an invite code you’ll also need the server’s register key.`,
       content: [err],
       actions: [create, secondary('I already have an account', () => {
         // A brand-new install replaces its untouched placeholder profile, like the first screen's sign-in.
@@ -285,7 +286,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     const line = (ok, label, text) => h('li.setup-sum', h('span.setup-sum-icon' + (ok ? '.ok' : ''), { 'aria-hidden': 'true' }, icon(ok ? 'check' : 'x', { size: 16 })), h('span', h('strong', label), ' ', text));
     const acct = S.hasAccount();
     // iPhone/iPad browser tab: the Home Screen app keeps its own data, and an invite code works only once.
-    const tabNote = acct && pc.needsInstallForPush ? h('p.setup-note', { id: 'setup-tab-note' }, 'This account lives in this browser tab. In the Home Screen app, choose “Sign in” (not “I have an invite”: the code is used up) with your username and password.') : null;
+    const tabNote = acct && pc.needsInstallForPush ? h('p.setup-note', { id: 'setup-tab-note' }, `This account lives in this browser tab. In the Home Screen app, choose “Sign in” (not “I have an invite”: the code is used up) ${googleOnly() ? 'and continue with Google' : 'with your username and password'}.`) : null;
     return {
       art: '🎉', title: 'You’re all set',
       text: '',
