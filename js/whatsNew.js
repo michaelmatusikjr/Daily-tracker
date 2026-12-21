@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.35.1', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'Barbell sits higher, behind frosted glass', text: 'The bar now sits just above the timers, each plate’s weight is halfway down the plate, and the plates fade behind a frosted-glass edge under the set card and above the timers.' },
+    ],
+    fixes: ['The plates no longer show behind Pause, Next set and Complete workout.'] },
   { version: '3.35.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'A close-up of the barbell', text: 'The workout screen now shows one side of the bar up close: the bar sits behind the timers and the plates rise up from it, with each plate’s weight in big numbers.' },
@@ -48,13 +53,6 @@ export const RELEASES = [
   { version: '3.29.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'New workout screen layout', text: 'The set now shows in one colored card, “Workout set 2 of 5”, with the reps and weight as “5 × 225”. The two timers sit side by side in their own tiles, and the set timer shows your last rest. Pause is a big square button right beside Next set, and Return to app is at the top. The Skip to work sets button is gone: tap Next set to move through warm-ups.' },
-    ],
-    fixes: [] },
-  { version: '3.28.0', date: '2026-12-21',
-    items: [
-      { kind: 'feature', title: 'Hand off from anywhere', text: 'Owners can now hand off any household task from its menu or its details sheet, including from Settings › Household › Habits & Tasks. When the task belongs to several people, you pick whose part first. Members can hand off their household tasks too.' },
-      { kind: 'change', title: 'An owner approves members’ hand-offs', text: 'When a member hands off a task or asks someone else to do one, every owner gets a notification and one owner’s Approve is enough. The person it goes to sees it once it’s approved. Up for grabs works as before.' },
-      { kind: 'feature', title: 'Set someone else as away', text: 'Owners can set another person as away in Settings › Household › that person: pick the dates, then skip, move or hand off each of their tasks on those days. They get a notification, and they can end it with I’m back.' },
     ],
     fixes: [] },
 ];

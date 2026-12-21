@@ -58,16 +58,16 @@ export function createBarbell({ unit = 'lb', closeUp = false } = {}) {
       s('rect', { x: x + 1.5, y: y + 6, width: Math.max(1.5, thick * 0.16), height: hgt - 12, rx: 1.5, fill: '#fff', opacity: 0.38 }),
       s('rect', { x, y, width: thick, height: hgt, rx: Math.min(7, thick / 2), fill: 'none', stroke: 'rgba(0,0,0,.5)', 'stroke-width': 1 }),
       s('text', {
-        x: 0, y: 0, transform: closeUp ? `translate(${x + thick / 2} ${y + labelSize(w, thick) / 2 + 6})` : `translate(${x + thick / 2 + 0.5} ${MID}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        x: 0, y: 0, transform: closeUp ? `translate(${x + thick / 2} ${(y + MID - 10) / 2})` : `translate(${x + thick / 2 + 0.5} ${MID}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
         class: 'bb-num', fill: dark ? '#0f172a' : '#fff', stroke: dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.55)', 'stroke-width': closeUp ? 0.8 : 2.2, 'paint-order': 'stroke',
         'font-size': closeUp ? labelSize(w, thick) : Math.max(11, Math.min(19, thick - 2)),
       }, labelOf(w)));
     return g;
   }
 
-  // Close-up: the top half of one side, zoomed so the numbers read across each plate.
+  // Close-up: one side, cut just above the bar's bottom edge; numbers sit halfway down each plate.
   const labelSize = (w, thick) => Math.min(16, thick * 0.62, (thick - 2) / (String(w).length * 0.6));
-  const frame = (end) => { if (closeUp) svg.setAttribute('viewBox', `28 8 ${Math.max(112, end + 12 - 28)} ${MID - 8}`); };
+  const frame = (end) => { if (closeUp) svg.setAttribute('viewBox', `28 8 ${Math.max(112, end + 12 - 28)} ${MID - 0.5}`); };
 
   function layout(list) {
     // Shrink the plates when many are loaded so they always fit on the sleeve.
