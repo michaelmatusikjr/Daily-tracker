@@ -358,6 +358,8 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const menuL = await A(O.p, `const R = await import('./js/views/familyRows.js'); const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); return e ? R.familyMenu(e).items.map((x) => x.label) : [];`, { d: TODAY, mid, id: famId });
   assert(menuL.includes('Hand off…'), 'L1 an owner’s menu on Max’s household task has Hand off: ' + menuL.join(','));
   await A(O.p, `const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: TODAY, mid, id: famId });
+  await waitDlg(O.p, /For how long/);
+  await sel(O.p, '#handoff-how').selectOption('all');
   await waitDlg(O.p, /From Max/);
   await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
   assert(await waitFor(async () => /Handed off to Nina/.test(await toastText(O.p))), 'L2 handed off');
@@ -495,6 +497,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(menuR && menuR.includes('Hand off…'), 'R1 a member’s own household task has Hand off: ' + JSON.stringify(menuR));
   await A(M.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: TODAY, id: famR });
   await waitDlg(M.p, /An owner approves it first/);
+  await sel(M.p, '#handoff-how').selectOption('all');
   await M.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
   assert(await waitFor(async () => /Sent to an owner/.test(await toastText(M.p))), 'R2 sent to the owners');
   assert((await A(M.p, `return F.itemById(a).who;`, famR)).join() === mid, 'R3 still Max’s until an owner approves');
@@ -513,6 +516,21 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const fForged = await A(N.p, `await HH.famWrite([{ space: 'done', k: 'hask/' + a.mid + '/' + 'H'.repeat(22), v: { item: a.id, to: a.nid, how: 'all', start: a.d, exp: a.d, at: Date.now(), title: 'x' } }]); return true;`, { mid, nid, id: famR, d: TODAY });
   await syncAll(N.p, O.p);
   assert(fForged && !(await A(O.p, `return F.model().fasks.has('${'H'.repeat(22)}');`)), 'R10 a request planted under someone else’s key is ignored');
+
+  // ===== T. A repeating task that is one person’s: hand off just one day (3.29.0) =====
+  const famT = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Feed fish', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid], mode: 'only' });`, { d: AGO, mid });
+  await syncAll(O.p, M.p);
+  await A(O.p, `const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: TODAY, mid, id: famT });
+  await waitDlg(O.p, /For how long/);
+  assert(await sel(O.p, '#handoff-how').inputValue() === 'one' && /Every other day stays with Max/.test(await dlg(O.p)), 'T1 it starts on just that day: ' + await dlg(O.p));
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Handed off to Nina for/.test(await toastText(O.p))), 'T2 handed off for one day: ' + await toastText(O.p));
+  const tDay = (d, aid) => A(O.p, `return F.dayEntries(a.d, a.aid).mine.filter((x) => x.item.title === 'Feed fish').map((x) => x.id === a.id ? 'orig' : 'copy');`, { d, aid, id: famT });
+  assert(await waitFor(async () => (await tDay(TODAY, nid)).join() === 'copy'), 'T3 Nina has it today: ' + JSON.stringify(await tDay(TODAY, nid)));
+  assert((await tDay(TODAY, mid)).length === 0, 'T4 not on Max’s day today');
+  assert((await tDay(TOMORROW, mid)).join() === 'orig' && (await tDay(TOMORROW, nid)).length === 0, 'T5 tomorrow is still Max’s');
+  await syncAll(O.p, N.p, M.p);
+  assert(await waitFor(async () => A(N.p, `return F.dayEntries(a).mine.some((x) => x.item.title === 'Feed fish');`, TODAY)), 'T6 on Nina’s own phone');
 
   // ===== S. An owner hands off one person’s part from the details sheet (3.25.0) =====
   const famS = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Set table', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid, a.nid], mode: 'everyone' });`, { d: TODAY, mid, nid });

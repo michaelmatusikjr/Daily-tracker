@@ -59,7 +59,7 @@ A received task keeps `handedOff: true` beside `forWho`; its `did/` rows carry `
 
 `hask/<writer>/<id>`: a member asks to hand their part of a household task on: `{ item, to, how: one | while | all, start, end (while), exp, at, title }`; `hask/<writer>/<id>/a/<aid>`: `{ a: approve | decline | cancel, at, h }`. Approve and decline are owners', cancel the writer's; the first approve to this version decides, else the earliest answer (one owner is enough; an approve has already made its change). Owners' own rows and requests to oneself are ignored. The approving owner's phone makes the change first (js/famHandOff.js `applyHandOff`: swaps for a turn or a while, the person replaced in `who` from now on), then writes the answer. `exp`: the turn's day, the end of a while, or 3 days on. The writer deletes a finished request after 30 days; answers left without one go 30 days after they were made. Every owner gets a notice when one is sent. Older apps skip these keys.
 
-Owners have Hand off on every household task's menu and details sheet; when it isn't plain whose part, they pick the person first.
+Owners have Hand off on every household task's menu and details sheet; when it isn't plain whose part, they pick the person first. A repeating task that is one person's alone (not times a week) can also go for Just one day or For a while (3.29.0): the receiver gets a copy for those days (a one-time task, or the task with `endsOn`), saved first, then the days go into the original's `exceptions`; a member's `hask` with one or while does the same on approval.
 
 ## What people see
 

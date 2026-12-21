@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.31.0', date: '2026-12-21',
+    items: [
+      { kind: 'feature', title: 'Hand off a repeating task for a day or a while', text: 'When a repeating household task belongs to one person, Hand off now asks For how long: just the day you opened it from, for a while, or from now on. The other days stay with that person. Take-turns tasks work as before.' },
+    ],
+    fixes: [] },
   { version: '3.30.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Repeating tasks stay until the next one is due', text: 'If you don’t finish a repeating task on its day, it now stays on Today in the From earlier card, with its date, until the next one is due. Checking it off there counts as done late. Once the next one is due, the earlier one counts as missed. This works the same for tasks someone hands to you. Times-a-week tasks keep their own rules.' },
@@ -52,11 +57,6 @@ export const RELEASES = [
   { version: '3.24.0', date: '2026-12-18',
     items: [
       { kind: 'change', title: 'Move household tasks in Anytime', text: 'Household tasks in the Anytime list now have a drag handle, so you can put them anywhere among your own anytime tasks and habits, in All, Mine and Household. The order is yours: moving a household task never changes where it sits for anyone else in the household. On someone else’s day, household tasks stay where they are.' },
-    ],
-    fixes: [] },
-  { version: '3.23.0', date: '2026-12-18',
-    items: [
-      { kind: 'feature', title: 'Start the week on Monday', text: 'Owners can now pick Sunday or Monday in Settings › Household › Week starts on. It applies to everyone in the household: Stats, times-a-week counts and their dots, catch-up warnings and reminders, and the daily task lists. Past weeks regroup too, so all your history lines up with the new start day. Nothing you checked off changes; it’s only counted in a different week.' },
     ],
     fixes: [] },
 ];

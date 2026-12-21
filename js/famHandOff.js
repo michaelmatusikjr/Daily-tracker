@@ -7,7 +7,7 @@ import * as F from './family.js';
 import { personAvatar } from './assignUi.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { COVER_MAX_DAYS, faskKey, WAIT_DAYS, KEEP_MS } from './askRules.js';
-import { occursOn } from './logic.js';
+import { occursOn, isRecurring, isPerWeek } from './logic.js';
 import { notice } from './asks.js';
 
 const nameOf = (aid) => F.personOf(aid)?.name || 'Someone';
@@ -35,6 +35,15 @@ function turnsOf(full, aid, k, to, n = 999) {
   for (let d = k, i = 0; i < 400 && d <= to && out.length < n; d = addDays(d, 1), i++) if (occursOn(full.item, d) && F.turnOf(m, it, d) === aid) out.push(d);
   return out;
 }
+/** A repeating task that is one person's alone can be handed off for some days: a copy for those days, skipped on theirs. */
+const lone = (full, from) => full.mode !== 'rotate' && full.who.length === 1 && full.who[0] === from && isRecurring(full.item) && !isPerWeek(full.item);
+/** `from`'s days in a..b: their turns, or (a task theirs alone) the days it happens and isn't done yet. */
+function daysOf(full, from, a, b, n = 999) {
+  if (full.mode === 'rotate') return turnsOf(full, from, a, b, n);
+  const m = F.model(), out = [];
+  for (let d = a, i = 0; i < 400 && d <= b && out.length < n; d = addDays(d, 1), i++) if (occursOn(full.item, d) && !m.done.get(full.id)?.get(d)) out.push(d);
+  return out;
+}
 /** Owners hand off anyone's part of a household task; a member in it asks to hand off their own (an owner approves). */
 export function canFamHandOff(e) {
   const m = F.model();
@@ -50,7 +59,8 @@ export async function applyHandOff(full, from, p, how, { first = null, from: a =
   const today = todayKey();
   if (!full.who.includes(from)) throw new Error(`${nameOf(from)} doesn’t have this task any more.`);
   let id, msg = `Handed off to ${p.name}`, note = `passed your task to ${p.name}`;
-  if (how === 'all' || !rot) {
+  if (how !== 'all' && !rot) return lendDays(full, from, p, how, { first, from: a, until: b });
+  if (how === 'all') {
     if (full.who.includes(p.aid)) throw new Error(`${p.name} already has it.`);
     const who = (rot ? full.order || full.who : full.who).map((x) => (x === from ? p.aid : x));
     id = await F.saveItem({ entry: full, kind: 'task', data: full.item, who, mode: full.mode, also: full.also, followers: full.followers || undefined });
@@ -76,6 +86,28 @@ export async function applyHandOff(full, from, p, how, { first = null, from: a =
   if (id) notice(p.aid, how === 'trade' ? `traded turns with you: you do ${fmtDateShort(first)}` : `gave you ${nameOf(from)}’s turn`, full.item.title);
   return id ? { id, msg, note } : null;
 }
+// The copy goes up first, so a failure between the two saves leaves the task twice, never on nobody's list.
+async function lendDays(full, from, p, how, { first, from: a, until: b }) {
+  if (!lone(full, from)) throw new Error('This task now has more than one person. Pick From now on, or ask again.');
+  if (full.who.includes(p.aid)) throw new Error(`${p.name} already has it.`);
+  const today = todayKey();
+  const days = how === 'while' ? (a && b && b >= a && b <= addDays(a, COVER_MAX_DAYS - 1) ? daysOf(full, from, a < today ? today : a, b) : null) : first && first >= today ? daysOf(full, from, first, first) : [];
+  if (!days) throw new Error('Pick dates from today on, up to 3 months.');
+  if (!days.length) throw new Error(how === 'while' ? 'It doesn’t happen on those days, or they’re done.' : `It doesn’t happen on ${first ? fmtDateShort(first) : 'that day'}, or it’s done.`);
+  const first0 = days[0], last = days[days.length - 1];
+  const f = full.item;
+  const data = days.length === 1 && how === 'one'
+    ? { ...f, date: first0, recur: { type: 'none', days: [], interval: 2 }, endsOn: undefined }
+    : { ...f, date: first0, endsOn: last, skipDays: (f.exceptions || []).filter((d) => d >= first0 && d <= last) };
+  delete data.exceptions; delete data.id;
+  if (data.endsOn === undefined) delete data.endsOn;
+  const id = await F.saveItem({ kind: 'task', data, who: [p.aid], mode: full.mode, also: full.also, hh: full.hhSet, followers: full.followers || undefined });
+  if (!id) return null;
+  if (!(await F.saveItem({ entry: full, kind: 'task', data: { ...f, skipDays: days }, who: full.who, mode: full.mode, also: full.also, followers: full.followers || undefined }))) return null;
+  const span = days.length === 1 ? fmtDateShort(first0) : spanText(first0, last);
+  notice(p.aid, `gave you ${nameOf(from)}’s task for ${span}`, f.title);
+  return { id, msg: `Handed off to ${p.name} for ${days.length === 1 ? span : `${days.length} days`}`, note: `passed your task to ${p.name} for ${span}` };
+}
 // ---------- ui ----------
 /** Owners, when it isn't plain whose part: pick the person first. */
 function pickWhose(e) {
@@ -98,8 +130,9 @@ export function openFamilyHandOff(e) {
   const today = todayKey();
   const status = h('p.form-error', { role: 'alert' });
   // Take turns: this turn, a trade, or a while, to anyone; from now on only to someone not taking turns yet.
-  const first = rot ? turnsOf(full, from, e.date > today ? e.date : today, addDays(today, 366), 1)[0] : null;
-  const how = rot && first ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'one' }, 'Just this turn'), owner ? h('option', { value: 'trade' }, 'Trade turns') : null, h('option', { value: 'while' }, 'For a while'), h('option', { value: 'all' }, 'From now on')) : null;
+  const span = rot || lone(full, from);
+  const first = span ? daysOf(full, from, e.date > today ? e.date : today, addDays(today, 366), 1)[0] : null;
+  const how = span && first ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'one' }, rot ? 'Just this turn' : `Just ${fmtDateShort(first)}`), owner && rot ? h('option', { value: 'trade' }, 'Trade turns') : null, h('option', { value: 'while' }, 'For a while'), h('option', { value: 'all' }, 'From now on')) : null;
   const fromIn = h('input.input', { type: 'date', value: first || today, min: today, 'aria-label': 'From' });
   const toIn = h('input.input', { type: 'date', value: addDays(first || today, 13), min: today, 'aria-label': 'Until' });
   const dates = h('div.handoff-dates', h('label.field-label', 'From'), fromIn, h('label.field-label', 'Until'), toIn);
@@ -110,16 +143,16 @@ export function openFamilyHandOff(e) {
     status.textContent = '';
     try {
       const mode = v();
-      const span = { first, from: fromIn.value, until: toIn.value };
+      const sp = { first, from: fromIn.value, until: toIn.value };
       if (!owner) {
-        if (mode === 'while' && !(span.from && span.until >= span.from && span.until <= addDays(span.from, COVER_MAX_DAYS - 1))) throw new Error('Pick dates from today on, up to 3 months.');
-        if (mode === 'while' && !turnsOf(full, from, span.from < today ? today : span.from, span.until).length) throw new Error('You have no turns on those days.');
-        await sendFamAsk({ item: full.id, title: full.item.title, to: p.aid, how: mode, start: mode === 'one' ? first : mode === 'while' ? (span.from < today ? today : span.from) : today, end: mode === 'while' ? span.until : null });
+        if (mode === 'while' && !(sp.from && sp.until >= sp.from && sp.until <= addDays(sp.from, COVER_MAX_DAYS - 1))) throw new Error('Pick dates from today on, up to 3 months.');
+        if (mode === 'while' && !daysOf(full, from, sp.from < today ? today : sp.from, sp.until).length) throw new Error(rot ? 'You have no turns on those days.' : 'It doesn’t happen on those days.');
+        await sendFamAsk({ item: full.id, title: full.item.title, to: p.aid, how: mode, start: mode === 'one' ? first : mode === 'while' ? (sp.from < today ? today : sp.from) : today, end: mode === 'while' ? sp.until : null });
         sheet.close();
         toast(`Sent to an owner to approve. It stays yours until then.`);
         return;
       }
-      const r = await applyHandOff(full, from, p, mode, span);
+      const r = await applyHandOff(full, from, p, mode, sp);
       if (!r) return;
       sheet.close();
       notice(from, r.note, full.item.title);
@@ -130,8 +163,10 @@ export function openFamilyHandOff(e) {
     const mode = v();
     dates.hidden = mode !== 'while';
     const people = F.assignees().filter((p) => p.aid !== from && (mode === 'all' || !rot ? !full.who.includes(p.aid) : full.who.includes(p.aid)));
-    const tw = turnWord(from);
-    hint.textContent = (mode === 'one' ? `${fmtDateShort(first)} is ${tw} turn. They do it, and the turns carry on as before.`
+    const tw = turnWord(from), stays = `Every other day stays with ${from === m.me ? 'you' : nameOf(from)}.`;
+    hint.textContent = (!rot && mode === 'one' ? `They do it on ${fmtDateShort(first)}. ${stays}`
+      : !rot && mode === 'while' ? `They do it on those days. ${stays}`
+      : mode === 'one' ? `${fmtDateShort(first)} is ${tw} turn. They do it, and the turns carry on as before.`
       : mode === 'trade' ? `They do ${tw} turn on ${fmtDateShort(first)}, and ${nameOf(from)} does their next turn.`
       : mode === 'while' ? `They do ${tw} turns on those days. The turns carry on as before.`
       : owner ? `From ${nameOf(from)}. ${rot ? 'They take that person’s turns from today on.' : 'It moves to their list from today on.'}`
@@ -177,7 +212,6 @@ export async function answerFamAsk(id, a) {
   if (a === 'approve') {
     const full = F.itemById(x.item);
     if (!full) throw new Error('This task is gone.');
-    if (x.how !== 'all' && full.mode !== 'rotate') throw new Error('This task no longer takes turns. Ask for it again.');
     const p = F.personOf(x.to);
     if (!p) throw new Error(`${nameOf(x.to)} isn’t in the household any more.`);
     const today = todayKey();
