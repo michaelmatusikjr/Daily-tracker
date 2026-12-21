@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.37.2', date: '2026-12-21',
+    items: [],
+    fixes: ['Time boxes in Settings, like the morning and afternoon list times, are wider so AM and PM aren’t cut off.'] },
   { version: '3.37.1', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Rest time counts 5 seconds a rep', text: 'A set’s rest is now its time minus 5 seconds a rep (it was 10), for warm-ups and work sets.' }],
@@ -43,11 +46,6 @@ export const RELEASES = [
   { version: '3.32.1', date: '2026-12-21',
     items: [],
     fixes: ['When an owner hands a household task to someone from now on, that person now gets a notification too. Before, only the person it came from was told.'] },
-  { version: '3.32.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Finishing a workout is one question', text: 'Complete workout now asks only “Did you finish all 25 reps?” Yes saves the workout right away. No shows one dot for each rep, all filled in; tap the reps you missed, then Save workout. Sets you never started are already empty. The log form no longer opens when you finish.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

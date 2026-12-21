@@ -722,7 +722,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .set-row .segmented { flex: none; }
 .set-row > .input { flex: 0 0 auto; width: auto; min-width: 0; max-width: 45%; }
 .set-row > select.input { min-width: 96px; }
-.set-row > input[type="time"].input { width: 112px; max-width: none; min-width: 112px; }
+.set-row > input[type="time"].input { width: 136px; max-width: none; min-width: 136px; padding: 10px 12px; }
 .set-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .set-label { font-weight: 640; }
 .set-desc { font-size: 13px; color: var(--text-2); }
