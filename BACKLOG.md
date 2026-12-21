@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 256. Reminders switch grid – Done 3.41.0 (t109 D3)
+- Mick picked mockup B: Done/Late switches per row for members (owners) and all household tasks/habits, grouped by repeat. 3.37.2: wider time boxes.
 ### 255. Daily task lists show every task – Done 3.39.0 / server 3.8.0 (2026-12-21; tests server day-notices, t125 L2) (user, 2026-12-21)
 - Mick: "it should include all tasks for that day whether they are anytime tasks or not." Habits still left out. Tapping the notice to open a one-card list of the day: mockups first.
 
@@ -71,13 +73,13 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 252. One line per logged workout, no last-rest line – Done 3.36.0 (2026-12-21; tests t10 W3, t84 B10b) (user, 2026-12-21)
 - Mick logs one exercise at a time: the log sheet's Add another line is gone (older multi-line entries still open and edit). The workout screen no longer shows "last rest" after Next; rests are still saved with each set.
 ### 251. Barbell close-up tweaks from Mick's screenshot – Done 3.35.1 (2026-12-21; tests t84 C5d)
-- Bar's bottom eighth behind the timers (viewBox cut at MID+7.5, svg bottom at the timers' top, overflow hidden: plates had drawn below the timers on the iPhone), numbers halfway between plate top and bar, two frosted-glass bands (under the set card, above the timers).
+- Bar's bottom eighth behind the timers (svg clipped at their top; plates had drawn below them on iPhone), numbers halfway down the plate, two frosted-glass bands.
 ### 250. Barbell close-up and bar weight setting – Done 3.35.0 (2026-12-21; tests t84 B12/C5b–C5d, t87 D1/D3) (user, 2026-12-21)
 - Mick picked mockup "one side close up": barbell art in close-up mode (viewBox crops the top half of one side, labels read across each plate), bar centered behind the timers, plates rise behind the set card. Bar toggle gone; `settings.barLight` (synced, one bar for all lifts, Settings › Workouts › Barbell); press and hold (or right-click) the barbell to pick this workout's bar, no hint. Old per-exercise bar choices on the device are no longer read.
 ### 249. Finish sheet: tap the last rep finished – Done 3.34.0 (2026-12-21; tests unit tapLastRep, t84 B12c–B12d) (user, 2026-12-21)
-- Mick: tapping a rep keeps it and all before it, every rep after it is missed. Tapping the last kept rep again drops it (so 0 is possible).
+- Mick: a tapped rep and those before it are kept, later ones missed; tapping the last kept rep again drops it.
 ### 248. Push the new person on a from-now-on household hand-off – Done 3.32.1 (2026-12-21) (user, 2026-12-21)
-- Mick said yes to adding it. The receiver's notice moved into `applyHandOff`, so an owner's approval of a member's request sends it once.
+- Mick said yes. The notice lives in `applyHandOff`, so an approved member request sends it once.
 ### 247. Finish workout: one question, dots only on No – Done 3.32.0 (2026-12-21; tests unit repsFromDots, t84 D1–D3/B12–B13, t87 D13, t127 C2) (user, 2026-12-21)
 - Mick picked mockup C (tap the missed reps) shown only after No to "Did you finish all reps?". Yes saves at once; No: a dot per rep (unstarted sets empty), Save stores `repsDone`. Closing the sheet resumes the workout.
 ### 246. Hand off a repeating task for a day or a while – Done 3.31.0 (2026-12-21; tests t118 T) (user, 2026-12-21)

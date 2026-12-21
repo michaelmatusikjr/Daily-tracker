@@ -190,28 +190,30 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   let pw = await H(O.p, `return W.personWatch('${mid}');`);
   assert(pw && JSON.stringify(pw.by) === JSON.stringify({ habit: ['done'], task: null }), 'D2 Follow habits with Done only: ' + JSON.stringify(pw && pw.by));
   assert(/Done/.test(await text(O.p, '.hh-follow-row[data-what="habit"]')) && /Off/.test(await text(O.p, '.hh-follow-row[data-what="task"]')), 'D3 the rows say what they follow (Done / Off)');
-  // Settings › Reminders (2.4.0, option C): Household Member Notifications and Household Tasks & Habits, changed in place.
+  // Settings › Reminders (3.41.0, switch grid): a Done and a Late switch per row for household members and household tasks.
   await go(O.p, '#settings/reminders'); await O.p.waitForSelector(`#set-hh-members [data-aid="${mid}"]`);
-  assert(/Habits: done/.test(await text(O.p, `#set-hh-members [data-aid="${mid}"] .rem-sum`)) && !/Tasks/.test(await text(O.p, `#set-hh-members [data-aid="${mid}"] .rem-sum`)), 'D3a Household Member Notifications: M\'s row says "Habits: done"');
+  const swOf = (what, kind) => `#set-hh-members [data-aid="${mid}"] .rem-line[data-what="${what}"] .rem-sw[aria-label$="${kind}"]`;
+  const isOn = (p, sel) => p.getAttribute(sel, 'aria-checked').then((v) => v === 'true');
+  assert(await isOn(O.p, swOf('habit', 'done')) && !(await isOn(O.p, swOf('habit', 'late'))) && !(await isOn(O.p, swOf('task', 'done'))) && !(await isOn(O.p, swOf('task', 'late'))), 'D3a Household members: M\'s Habits Done switch is on, the rest off');
   assert(await O.p.locator('#set-my-reminders .set-title').innerText().then((t) => /my reminders/i.test(t)), 'D3a2 the My Reminders section');
-  await O.p.click(`#set-hh-members [data-aid="${mid}"] .rem-x-head`); await O.p.waitForSelector(`#set-hh-members [data-aid="${mid}"] .rem-x-body`);
-  const segOf = (what) => `#set-hh-members [data-aid="${mid}"] .segmented[aria-label$="${what}"]`;
-  assert((await O.p.locator(`${segOf('habits')} button[aria-checked="true"]`).innerText()) === 'Done', 'D3b expanded: Habits shows Done');
-  await O.p.locator(`${segOf('tasks')} button`, { hasText: 'Both' }).click(); await O.p.waitForTimeout(600);
-  assert(JSON.stringify(await H(O.p, `return W.personBy(W.personWatch('${mid}'));`)) === JSON.stringify({ habit: ['done'], task: ['done', 'pastdue'] }), 'D3c Tasks: Both is stored right from the Reminders page');
-  // A task of M's followed one by one: turning Tasks off asks whether it goes too.
+  await O.p.click(swOf('task', 'done')); await O.p.waitForTimeout(600);
+  await O.p.click(swOf('task', 'late')); await O.p.waitForTimeout(600);
+  assert(JSON.stringify(await H(O.p, `return W.personBy(W.personWatch('${mid}'));`)) === JSON.stringify({ habit: ['done'], task: ['done', 'pastdue'] }), 'D3c Tasks Done and Late switched on are stored right from the Reminders page');
+  // A task of M's followed one by one: turning Tasks' Done off asks whether it goes too.
   await H(O.p, `await W.toggleItem({ kind: 'task', aid: '${mid}', pid: 'pm', id: 'm3', title: 'Single one', personName: 'Max' }, ['done']);`);
-  await O.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await O.p.waitForSelector(`${segOf('tasks')}`);
-  assert(/1 followed one by one/.test(await text(O.p, `#set-hh-members [data-aid="${mid}"] .rem-sum`)) && await O.p.locator(`#set-hh-members [data-aid="${mid}"] .rem-single`).count() === 1, 'D3d the single follow is shown under M');
-  await O.p.locator(`${segOf('tasks')} button`, { hasText: 'Off' }).click();
+  await O.p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await O.p.waitForSelector(`#set-hh-members [data-aid="${mid}"] .rem-single`);
+  assert(await O.p.locator(`#set-hh-members [data-aid="${mid}"] .rem-single`).count() === 1, 'D3d the single follow is shown under M');
+  await O.p.click(swOf('task', 'done'));
   await O.p.waitForSelector('.sheet-root.open button:has-text("Remove them too")');
   await O.p.click('.sheet-root.open button:has-text("Remove them too")'); await O.p.waitForTimeout(600);
+  await O.p.click(swOf('task', 'late')); await O.p.waitForTimeout(600);
   assert((await H(O.p, `return W.personBy(W.personWatch('${mid}')).task;`)) === null && (await H(O.p, `return W.watchList().filter((w) => w.scope === 'item' && w.src?.t === 'p').length;`)) === 0, 'D3e Tasks off, and the task followed one by one removed too (asked first)');
-  assert(await O.p.locator(`#set-hh-items [data-item="${dogs.id}"]`).count() === 1 && /Done/.test(await text(O.p, `#set-hh-items [data-item="${dogs.id}"] .rem-sum`)), 'D3f Household Tasks & Habits lists Walk dogs (Done)');
-  await go(P.p, '#settings/reminders'); await P.p.waitForSelector('#set-hh-items');
-  assert(await P.p.locator(`#set-hh-items [data-item="${dogs.id}"]`).count() === 0, 'D3g P unfollowed it: not listed');
-  await O.p.click(`#set-hh-items [data-item="${dogs.id}"] .rem-x-head`); await O.p.waitForSelector(`#set-hh-items [data-item="${dogs.id}"] .rem-open`);
-  await O.p.click(`#set-hh-items [data-item="${dogs.id}"] .rem-open`); await O.p.waitForSelector('#fd-follow-switch');
+  const itemSw = (p, kind) => `#set-hh-items [data-item="${dogs.id}"] .rem-sw[aria-label$="${kind}"]`;
+  assert(await O.p.locator(`#set-hh-items [data-item="${dogs.id}"]`).count() === 1 && await isOn(O.p, itemSw(O.p, 'done')), 'D3f Household tasks lists Walk dogs with Done on');
+  assert(/^(Daily|Weekly|Monthly|Every few days|One-time) · \d+$/.test(await O.p.locator(`#set-hh-items .rem-group:has([data-item="${dogs.id}"]) .rem-group-head`).textContent().then((t) => t.trim()).catch(() => '')), 'D3f2 it sits under a group heading with a count');
+  await go(P.p, '#settings/reminders'); await P.p.waitForSelector(`#set-hh-items [data-item="${dogs.id}"]`);
+  assert(!(await isOn(P.p, itemSw(P.p, 'done'))), 'D3g P unfollowed it: listed with Done off');
+  await O.p.click(`#set-hh-items [data-item="${dogs.id}"] .rem-item-text`); await O.p.waitForSelector('#fd-follow-switch');
   assert((await O.p.getAttribute('#fd-follow-switch', 'aria-checked')) === 'true', 'D3h "Open task" opens its details');
   await closeSheets(O.p);
   assert(await waitFor(async () => (await db.prepare('SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND scope = \'person\'').bind(oid).first()).n === 1, 15000), 'D4 a person entry for the habits reached the server (opaque tag)');

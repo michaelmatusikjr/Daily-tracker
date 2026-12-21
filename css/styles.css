@@ -2327,18 +2327,23 @@ html[data-updating] .app-head::after {
 .rem-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; color: var(--text-3); margin-top: 2px; }
 .rem-when { appearance: none; -webkit-appearance: none; border: none; border-radius: 9px; background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 650; padding: 5px 10px; min-height: 32px; }
 .rem-time { width: auto; min-height: 32px; padding: 4px 8px; font-size: 13px; }
-.rem-x { border-bottom: 1px solid var(--border); }
-.rem-x:last-child { border-bottom: none; }
-.rem-x-head { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: 12px 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.rem-x-head .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.rem-x-head > svg { color: var(--text-3); flex: none; }
-.rem-x-body { padding: 0 0 var(--s3); display: flex; flex-direction: column; gap: 6px; }
-.rem-x-body .segmented button { flex: 1; min-height: 40px; }
+.rem-cols { display: flex; justify-content: flex-end; gap: var(--s3); padding-top: var(--s3); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+.rem-cols span { width: 44px; text-align: center; }
+.switch.rem-sw { width: 44px; height: 28px; }
+.switch.rem-sw .knob { width: 22px; height: 22px; }
+.switch.rem-sw[aria-checked="true"] .knob { transform: translateX(16px); }
+.rem-person { padding: 10px 0 6px; border-bottom: 1px solid var(--border); }
+.rem-person:last-child, .rem-group:last-child .rem-item:last-child { border-bottom: none; }
+.rem-person-head { display: flex; align-items: center; gap: var(--s3); }
+.rem-line { display: flex; align-items: center; gap: var(--s3); min-height: 40px; }
+.rem-line-label { flex: 1; padding-left: 46px; font-size: 14px; color: var(--text-2); }
+.rem-group-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 10px 0 2px; border: none; background: none; color: var(--text-3); font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.rem-item { display: flex; align-items: center; gap: var(--s3); padding: 10px 0; border-bottom: 1px solid var(--border); }
+.rem-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rem-foot { margin: var(--s2) 4px 0; }
 .rem-seg-label { font-size: 13px; font-weight: 700; color: var(--text-2); margin-top: 6px; }
-.rem-singles { display: flex; flex-direction: column; gap: 4px; }
+.rem-singles { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 4px 46px; }
 .rem-single { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); font-size: 13px; color: var(--text-2); }
-.rem-note { margin: 0; }
-.rem-open { align-self: flex-start; }
 .habit-order-note { margin: var(--s2) var(--s1) 0; }
 /* Finish workout sheet: one question, then one dot per rep only after No (user, 2026-12-21). */
 .fin { display: grid; gap: 12px; }

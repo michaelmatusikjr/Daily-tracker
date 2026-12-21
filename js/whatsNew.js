@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.41.0', date: '2026-12-21',
+    items: [
+      { kind: 'look', title: 'A tidier Reminders page', text: 'Household members and household tasks now have a Done switch and a Late switch on every row, so each notification is one tap. Household tasks lists every household task and habit, grouped by Daily, Weekly, Monthly, One-time and Habits; tap a group to fold it, or a name to open it.' }],
+    fixes: [] },
   { version: '3.40.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'A softer dark theme', text: 'The dark theme is a little lighter: a dim slate gray in place of near-black, with slightly brighter gray text. The light theme is the same.' }],
@@ -39,12 +43,6 @@ export const RELEASES = [
       { kind: 'look', title: 'Barbell sits higher, behind frosted glass', text: 'The bar now sits just above the timers, each plate’s weight is halfway down the plate, and the plates fade behind a frosted-glass edge under the set card and above the timers.' },
     ],
     fixes: ['The plates no longer show behind Pause, Next set and Complete workout.'] },
-  { version: '3.35.0', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'A close-up of the barbell', text: 'The workout screen now shows one side of the bar up close: the bar sits behind the timers and the plates rise up from it, with each plate’s weight in big numbers.' },
-      { kind: 'change', title: 'Bar weight is a setting', text: 'Pick your bar once in Settings › Workouts › Barbell; it applies to every barbell lift. To use another bar for one workout, press and hold the barbell.' },
-    ],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

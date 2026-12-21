@@ -1,6 +1,6 @@
 // Settings › Reminders › My Reminders: each habit or task that can remind, with an on/off switch and its timing in the row;
 // and the household notice groups below it.
-import { h, toast, choose, segmented } from './ui.js';
+import { h, toast, choose } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import * as S from './sync.js';
@@ -11,7 +11,7 @@ import { avatarEl } from './profiles.js';
 import { sortPeople } from './householdOrder.js';
 import { avatarOf } from './householdUi.js';
 import { getState, update, PROFILE_COLORS } from './store.js';
-import { activeHabits, isNoGoal, isRecurring, recurrenceLabel, habitWarnMinutes } from './logic.js';
+import { activeHabits, isNoGoal, isRecurring, recurrenceLabel, scheduleLabel, habitWarnMinutes } from './logic.js';
 import { todayKey, fmtTime, fmtDateShort, weekdayLabels, timeToMin } from './dates.js';
 import { ensureReminderPermission } from './reminders.js';
 
@@ -81,22 +81,15 @@ export function myRemindersRows(st = getState()) {
   return items.map((it) => row(it, st));
 }
 
+// Household notices as a switch grid (user, 2026-12-21): a Done and a Late switch on every row.
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const shown = HH.shownName;
-const KIND_OPTS = [{ value: 'off', label: 'Off' }, { value: 'done', label: 'Done' }, { value: 'pastdue', label: 'Late' }, { value: 'both', label: 'Both' }];
-const toChoice = (k) => (!k ? 'off' : W.normKinds(k).length === 2 ? 'both' : W.normKinds(k)[0]);
-const fromChoice = (c) => (c === 'off' ? null : c === 'both' ? ['done', 'pastdue'] : [c]);
-const kindWords = (k) => (!k ? 'off' : W.normKinds(k).length === 2 ? 'done and late' : W.normKinds(k)[0] === 'done' ? 'done' : 'late');
-const openSet = () => (ctx.ui.remOpen = ctx.ui.remOpen || new Set());
 const rerender = () => ctx.rerender?.();
-
-function expandRow({ key, head, sub, body, attrs = {} }) {
-  const open = openSet().has(key);
-  return h(`div.rem-x${open ? '.open' : ''}`, { dataset: { remx: key }, ...attrs },
-    h('button.rem-x-head', { type: 'button', 'aria-expanded': String(open), onclick: () => { const o = openSet(); if (o.has(key)) o.delete(key); else o.add(key); rerender(); } },
-      head, h('span.set-text', ...sub), icon(open ? 'chevronDown' : 'chevronRight', { size: 18 })),
-    open ? h('div.rem-x-body', body()) : null);
-}
+const has = (k, x) => !!k && k.includes(x);
+/** One switch flipped: the other kind stays as it was; null = off. */
+const flip = (k, x, on) => { const s = new Set(k || []); if (on) s.add(x); else s.delete(x); const a = ['done', 'pastdue'].filter((y) => s.has(y)); return a.length ? a : null; };
+const cellSw = (on, label, onChange, disabled = false) => h('button.switch.rem-sw', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': label, disabled, onclick: () => onChange(!on) }, h('span.knob'));
+const cols = () => h('div.rem-cols', { 'aria-hidden': 'true' }, h('span', 'Done'), h('span', 'Late'));
 
 /** null when there is nobody to follow. */
 export function memberNotifGroup() {
@@ -109,25 +102,22 @@ export function memberNotifGroup() {
     const name = shown(p), aid = p.accountId;
     const by = W.personBy(W.personWatch(aid));
     const single = W.watchList().filter((w) => w.scope === 'item' && w.src?.t === 'p' && w.src.aid === aid);
-    const summary = !by.habit && !by.task ? 'Off' : [by.habit ? `Habits: ${kindWords(by.habit)}` : null, by.task ? `Tasks: ${kindWords(by.task)}` : null].filter(Boolean).join(' · ');
-    return expandRow({
-      key: 'p:' + aid, attrs: { 'data-aid': aid },
-      head: avatarEl({ name: p.username, avatar: avatarOf(p) || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, 34),
-      sub: [h('span.set-label', name), h('span.set-desc.rem-sum', summary + (single.length ? ` · ${single.length} followed one by one` : ''))],
-      body: () => [
-        h('span.rem-seg-label', 'Habits'), segmented(KIND_OPTS, toChoice(by.habit), (c) => setMember(aid, name, 'habit', by.habit, fromChoice(c)), { label: `${name}’s habits` }),
-        h('span.rem-seg-label', 'Tasks'), segmented(KIND_OPTS, toChoice(by.task), (c) => setMember(aid, name, 'task', by.task, fromChoice(c)), { label: `${name}’s tasks` }),
-        single.length ? h('div.rem-singles', h('span.rem-seg-label', 'Followed one by one'), ...single.map((w) => h('div.rem-single', h('span', `${w.title || 'Untitled'} · ${w.src.kind === 'habit' ? 'habit' : 'task'} · ${kindWords(w.kinds)}`),
-          h('button.link-btn', { type: 'button', onclick: () => { W.unwatchItem(w.ref); toast(`No longer following ${w.title || 'it'}.`, { force: true }); rerender(); } }, 'Stop')))) : null,
-      ],
-    });
+    const line = (what, label) => h('div.rem-line', { dataset: { what } }, h('span.rem-line-label', label),
+      cellSw(has(by[what], 'done'), `${name}’s ${label.toLowerCase()}: done`, (on) => setMember(aid, name, what, by[what], flip(by[what], 'done', on))),
+      cellSw(has(by[what], 'pastdue'), `${name}’s ${label.toLowerCase()}: late`, (on) => setMember(aid, name, what, by[what], flip(by[what], 'pastdue', on))));
+    return h('div.rem-person', { dataset: { aid } },
+      h('div.rem-person-head', avatarEl({ name: p.username, avatar: avatarOf(p) || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, 34), h('span.set-label', name)),
+      line('habit', 'Habits'), line('task', 'Tasks'),
+      single.length ? h('div.rem-singles', h('span.rem-seg-label', 'Followed one by one'), ...single.map((w) => h('div.rem-single', h('span', `${w.title || 'Untitled'} · ${w.src.kind === 'habit' ? 'habit' : 'task'} · ${kindWords(w.kinds)}`),
+        h('button.link-btn', { type: 'button', onclick: () => { W.unwatchItem(w.ref); toast(`No longer following ${w.title || 'it'}.`, { force: true }); rerender(); } }, 'Stop')))) : null);
   });
-  return h('section.set-group', { id: 'set-hh-members' }, h('h2.set-title', 'Household Member Notifications'), h('div.card.set-card', rows));
+  return h('section.set-group', { id: 'set-hh-members' }, h('h2.set-title', 'Household members'), h('div.card.set-card', cols(), rows));
 }
+const kindWords = (k) => (W.normKinds(k).length === 2 ? 'done and late' : W.normKinds(k)[0] === 'done' ? 'done' : 'late');
 
 /** Kinds turned off may also come off that person's items followed one by one. */
 async function setMember(aid, name, what, before, after) {
-  const gone = W.normKinds(before || []).filter((k) => before && !(after || []).includes(k));
+  const gone = (before || []).filter((k) => !(after || []).includes(k));
   const singles = gone.length ? W.watchList().filter((w) => w.scope === 'item' && w.src?.t === 'p' && w.src.aid === aid && w.src.kind === what && W.normKinds(w.kinds).some((k) => gone.includes(k))) : [];
   try { await W.setPersonFollow(aid, name, what, after); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); rerender(); return; }
   if (singles.length) {
@@ -145,33 +135,55 @@ async function setMember(aid, name, what, before, after) {
   rerender();
 }
 
-/** Every household item you follow (or turned off on this page during this visit). */
+const GROUPS = [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['every', 'Every few days'], ['once', 'One-time'], ['habit', 'Habits']];
+function groupOf(e) {
+  if (e.kind === 'habit') return 'habit';
+  const t = e.item.recur?.type;
+  return t === 'daily' || t === 'weekdays' ? 'daily' : t === 'weekly' || t === 'perWeek' ? 'weekly' : t === 'monthly' ? 'monthly' : t === 'interval' ? 'every' : 'once';
+}
+function whenText(e) {
+  const f = e.item, fmt = getState().settings.timeFormat, days = weekdayLabels('short');
+  const time = e.kind === 'task' ? f.time : f.target;
+  const at = typeof time === 'string' && time ? (e.kind === 'task' ? fmtTime(time, fmt) : `by ${fmtTime(time, fmt)}`) : 'anytime';
+  const when = e.kind === 'habit' ? scheduleLabel(f, days) : isRecurring(f) ? recurrenceLabel(f, days) : f.date ? fmtDateShort(f.date) : '';
+  return [when, at].filter(Boolean).join(' · ');
+}
+
+/** Every household task and habit you can see, by how often it comes up; one you follow is always listed. */
 export function householdItemsGroup() {
   if (!S.hasAccount() || !W.available()) return null;
   const m = F.model();
   if (!m) return null;
-  const seen = (ctx.ui.remItemsSeen = ctx.ui.remItemsSeen || new Set());
-  const rows = [];
-  for (const id of m.items.keys()) {
+  const closed = (ctx.ui.remClosed = ctx.ui.remClosed || new Set());
+  const by = new Map(GROUPS.map(([g]) => [g, []]));
+  for (const [id, it] of m.items) {
     const e = F.itemById(id);
-    if (!e) continue;
+    if (!e || e.item?.archived) continue;
     const on = F.following(e, m);
-    if (!on && !seen.has(id)) continue;
+    if (!on && !(m.role === 'owner' || it.who?.includes(m.me) || F.helps(it, m.me) || e.hh)) continue;
     if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue;
-    seen.add(id);
-    const kinds = on ? W.normKinds(F.followPref(id)?.kinds) : null;
-    const canPast = !!W.ruleFor(e.kind, e.item, undefined, { done: [] });
-    const title = (e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled';
-    const opts = canPast ? KIND_OPTS : KIND_OPTS.filter((o) => o.value === 'off' || o.value === 'done');
-    rows.push(expandRow({
-      key: 'i:' + id, attrs: { 'data-item': id },
-      head: null,
-      sub: [h('span.set-label', title), h('span.set-desc.rem-sum', `${e.kind === 'habit' ? 'Habit' : 'Task'} · ${on ? kindWords(kinds).replace(/^./, (c) => c.toUpperCase()) : 'Off'}`)],
-      body: () => [segmented(opts, on ? toChoice(kinds) : 'off', (c) => { const k = fromChoice(c); W.followItem(id, !!k, k); rerender(); }, { label: `Notifications for ${title}` }),
-        canPast ? null : h('p.set-desc.rem-note', 'No time set, so it can’t be late.'),
-        h('button.link-btn.rem-open', { type: 'button', onclick: () => ctx.openDeepLink?.(W.familyItemLink(id, 'today')) }, `Open ${e.kind === 'habit' ? 'habit' : 'task'}`)],
-    }));
+    by.get(groupOf(e)).push({ e, on, title: (e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled' });
   }
-  const body = rows.length ? rows : [h('p.set-desc.pad.hh-follows-empty', 'You don’t follow any household task or habit. Follow one from its details.')];
-  return h('section.set-group', { id: 'set-hh-items' }, h('h2.set-title', 'Household Tasks & Habits'), h('div.card.set-card', body));
+  const itemRow = ({ e, on, title }) => {
+    const kinds = on ? W.normKinds(F.followPref(e.id)?.kinds) : null;
+    const set = (x, v) => { const k = flip(kinds, x, v); W.followItem(e.id, !!k, k); rerender(); };
+    const canPast = !!W.ruleFor(e.kind, e.item, undefined, { done: [] });
+    return h('div.rem-item', { dataset: { item: e.id } },
+      h('button.rem-item-text', { type: 'button', 'aria-label': `Open ${title}`, onclick: () => ctx.openDeepLink?.(W.familyItemLink(e.id, 'today')) }, h('span.set-label', title), h('span.set-desc', whenText(e))),
+      cellSw(has(kinds, 'done'), `${title}: done`, (v) => set('done', v)),
+      canPast ? cellSw(has(kinds, 'pastdue'), `${title}: late`, (v) => set('pastdue', v)) : cellSw(false, `${title}: no time, so it can’t be late`, () => {}, true));
+  };
+  const body = [];
+  for (const [g, label] of GROUPS) {
+    const list = by.get(g).sort((a, b) => a.title.localeCompare(b.title));
+    if (!list.length) continue;
+    const open = !closed.has(g);
+    body.push(h('div.rem-group', { dataset: { group: g } },
+      h('button.rem-group-head', { type: 'button', 'aria-expanded': String(open), onclick: () => { if (open) closed.add(g); else closed.delete(g); rerender(); } },
+        h('span', `${label} · ${list.length}`), icon(open ? 'chevronDown' : 'chevronRight', { size: 18 })),
+      open ? list.map(itemRow) : null));
+  }
+  if (!body.length) return h('section.set-group', { id: 'set-hh-items' }, h('h2.set-title', 'Household tasks'), h('div.card.set-card', h('p.set-desc.pad.hh-follows-empty', 'No household tasks or habits yet.')));
+  return h('section.set-group', { id: 'set-hh-items' }, h('h2.set-title', 'Household tasks'), h('div.card.set-card', cols(), body),
+    h('p.set-desc.rem-foot', 'Done tells you when it’s checked off. Late tells you when it’s past its time; one with no time can’t be late. Tap a name to open it.'));
 }
