@@ -62,7 +62,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ## Done
 
 ### 253. Workout details timeline – Done 3.37.0 (2026-12-21; tests unit detailSteps, t84 B16/C5, t81 C2, t108 E7) (user, 2026-12-21)
-- Mick picked "Details 2: Timeline". History cards show name + summary only; tap opens the details sheet (`openWorkoutDetails` in itemMenu.js): Warm-up sets, Work sets, a Rest row before each work set (rest = step time minus 10 s a rep, set time = the rest of the step); short workouts fill reps in set order; hand-logged ones list work sets from `lines`. Hold keeps the menu with Edit.
+- Mick picked "Details 2: Timeline". History cards show name + summary only; tap opens the details sheet (`openWorkoutDetails` in itemMenu.js): Warm-up sets, Work sets, a Rest row before each work set (rest = step time minus 5 s a rep from 3.37.1, set time = the rest of the step); short workouts fill reps in set order; hand-logged ones list work sets from `lines`. Hold keeps the menu with Edit.
 ### 252. One line per logged workout, no last-rest line – Done 3.36.0 (2026-12-21; tests t10 W3, t84 B10b) (user, 2026-12-21)
 - Mick logs one exercise at a time: the log sheet's Add another line is gone (older multi-line entries still open and edit). The workout screen no longer shows "last rest" after Next; rests are still saved with each set.
 ### 251. Barbell close-up tweaks from Mick's screenshot – Done 3.35.1 (2026-12-21; tests t84 C5d)

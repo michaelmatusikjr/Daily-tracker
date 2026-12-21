@@ -103,14 +103,14 @@ export function paceText(w, settings) {
   return `${fmtClock(w.time / d)}/${distLabel(settings.distanceUnit)}`;
 }
 
-// A step's time runs from one Next tap to the next: the rest before the set plus the set itself, about 10 s a rep (user, 2026-12-21).
-export const SEC_PER_REP = 10;
-export const restSec = (t) => (Number.isFinite(t?.s) && !t.skip ? Math.max(0, t.s - SEC_PER_REP * (Number(t.r) || 0)) : null);
+// A step's time runs from one Next tap to the next: the rest before the set plus the set itself, about 5 s a rep for a work set, 10 s for a warm-up (user, 2026-12-21).
+export const SEC_PER_REP = 5, WARM_SEC_PER_REP = 10;
+export const restSec = (t) => (Number.isFinite(t?.s) && !t.skip ? Math.max(0, t.s - (t.w ? WARM_SEC_PER_REP : SEC_PER_REP) * (Number(t.r) || 0)) : null);
 
 /** Finish sheet: tapping rep `k` (0-based, across sets) keeps it and every rep before it; tapping the last kept rep drops it too (user, 2026-12-21). */
 export const tapLastRep = (done, k) => (k + 1 === done ? k : k + 1);
 
-/** Details card rows. Warm-ups keep their step time; a work set's step time is its rest, then ~10 s a rep of lifting, so the rest row goes before it.
+/** Details card rows. Warm-ups keep their step time; a work set's step time is its rest, then ~5 s a rep of lifting, so the rest row goes before it.
  * Reps finished on a short workout fill the work sets in order. A workout without set times lists its work sets from `lines`. */
 export function detailSteps(w) {
   const t = w.setTimes || [];

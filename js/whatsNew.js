@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.37.1', date: '2026-12-21',
+    items: [
+      { kind: 'change', title: 'Rest time counts 5 seconds a rep', text: 'A work set’s rest is now its time minus 5 seconds a rep (it was 10). Warm-ups are unchanged.' }],
+    fixes: [] },
   { version: '3.37.0', date: '2026-12-21',
     items: [
       { kind: 'feature', title: 'Workout details', text: 'History cards show just the exercise and one line. Tap a card to see its details: warm-up sets and work sets on a timeline, with the reps, weight and time of each set and a rest before each work set. Press and hold a card to edit it.' }],
@@ -42,11 +46,6 @@ export const RELEASES = [
   { version: '3.32.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Finishing a workout is one question', text: 'Complete workout now asks only “Did you finish all 25 reps?” Yes saves the workout right away. No shows one dot for each rep, all filled in; tap the reps you missed, then Save workout. Sets you never started are already empty. The log form no longer opens when you finish.' },
-    ],
-    fixes: [] },
-  { version: '3.31.0', date: '2026-12-21',
-    items: [
-      { kind: 'feature', title: 'Hand off a repeating task for a day or a while', text: 'When a repeating household task belongs to one person, Hand off now asks For how long: just the day you opened it from, for a while, or from now on. The other days stay with that person. Take-turns tasks work as before.' },
     ],
     fixes: [] },
 ];

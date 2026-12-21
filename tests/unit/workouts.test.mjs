@@ -13,18 +13,19 @@ test('a bodyweight entry shows sets × reps and the hold time', () => {
   assert.match(s, /1:15/);
 });
 
-test('rest time: the step time minus 10 s a rep, never below zero', () => {
-  assert.equal(restSec({ w: false, wt: 225, r: 5, s: 120 }), 70);
-  assert.equal(restSec({ w: false, wt: 225, r: 5, s: 30 }), 0);
+test('rest time: the step time minus 5 s a rep on a work set (10 s on a warm-up), never below zero', () => {
+  assert.equal(restSec({ w: false, wt: 225, r: 5, s: 120 }), 95);
+  assert.equal(restSec({ w: false, wt: 225, r: 5, s: 20 }), 0);
+  assert.equal(restSec({ w: true, wt: 45, r: 5, s: 120 }), 70);
   assert.equal(restSec({ w: true, wt: 45, r: 5, skip: true }), null);
-  assert.equal(restSec({ w: false, wt: 0, r: 12, s: 200 }), 80);
+  assert.equal(restSec({ w: false, wt: 0, r: 12, s: 200 }), 140);
 });
 
 test('details: warm-ups timed, each work set after its rest, short reps fill the sets in order', () => {
   const w = { lines: [{ weight: 225, sets: 2, reps: 5 }], repsDone: 7, setTimes: [{ w: true, wt: 45, r: 5, s: 40 }, { w: true, wt: 95, r: 3, skip: true }, { w: false, wt: 225, r: 5, s: 110 }, { w: false, wt: 225, r: 5, s: 45 }] };
   const d = detailSteps(w);
   assert.deepEqual(d.warm, [{ r: 5, wt: 45, s: 40 }, { r: 3, wt: 95, s: null }]);
-  assert.deepEqual(d.work.map((x) => [x.rest, x.s, x.done]), [[60, 50, 5], [0, 45, 2]]);
+  assert.deepEqual(d.work.map((x) => [x.rest, x.s, x.done]), [[85, 25, 5], [20, 25, 2]]);
   assert.equal(d.total, 195);
   const hand = detailSteps({ lines: [{ weight: 135, sets: 3, reps: 8 }] });
   assert.equal(hand.warm.length, 0);
