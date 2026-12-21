@@ -211,7 +211,7 @@ await (async () => {
     assert(await pos(p) === 'Warm-up set 2 of 5' && await split(p) === 'Warm-up 2 · 0:00' && (await active(p)).times.length === 1 && Math.abs((await active(p)).times[0].s - 32) <= 2, 'B5 Next records ~32 s for warm-up 1 and restarts the step clock: ' + JSON.stringify((await active(p)).times));
     await p.clock.runFor(10000);
     await swipe(p, '.aw-board', 120); await p.waitForTimeout(100);
-    assert(await pos(p) === 'Warm-up set 1 of 5' && /^Warm-up 1 took 0:3[2-4], rest 0:00\s*Back to current$/.test(await txt(p, '.aw-review')), 'B6 swipe right on the readout reviews warm-up 1: ' + await txt(p, '.aw-review'));
+    assert(await pos(p) === 'Warm-up set 1 of 5' && /^Warm-up 1 took 0:3[2-4], rest 0:\d\d\s*Back to current$/.test(await txt(p, '.aw-review')), 'B6 swipe right on the readout reviews warm-up 1: ' + await txt(p, '.aw-review'));
     await p.clock.runFor(5000);
     assert(await split(p) === 'Warm-up 2 · 0:15' && (await active(p)).cur === 1, 'B7 the split line is always the current step (also while reviewing)');
     await swipe(p, '.aw-stage', -120); await p.waitForTimeout(100);

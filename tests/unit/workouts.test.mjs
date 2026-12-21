@@ -13,10 +13,10 @@ test('a bodyweight entry shows sets × reps and the hold time', () => {
   assert.match(s, /1:15/);
 });
 
-test('rest time: the step time minus 5 s a rep on a work set (10 s on a warm-up), never below zero', () => {
+test('rest time: the step time minus 5 s a rep, never below zero', () => {
   assert.equal(restSec({ w: false, wt: 225, r: 5, s: 120 }), 95);
   assert.equal(restSec({ w: false, wt: 225, r: 5, s: 20 }), 0);
-  assert.equal(restSec({ w: true, wt: 45, r: 5, s: 120 }), 70);
+  assert.equal(restSec({ w: true, wt: 45, r: 5, s: 120 }), 95);
   assert.equal(restSec({ w: true, wt: 45, r: 5, skip: true }), null);
   assert.equal(restSec({ w: false, wt: 0, r: 12, s: 200 }), 140);
 });

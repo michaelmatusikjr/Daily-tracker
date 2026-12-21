@@ -6,7 +6,7 @@ import { fmtDateShort } from './dates.js';
 export const RELEASES = [
   { version: '3.37.1', date: '2026-12-21',
     items: [
-      { kind: 'change', title: 'Rest time counts 5 seconds a rep', text: 'A work set’s rest is now its time minus 5 seconds a rep (it was 10). Warm-ups are unchanged.' }],
+      { kind: 'change', title: 'Rest time counts 5 seconds a rep', text: 'A set’s rest is now its time minus 5 seconds a rep (it was 10), for warm-ups and work sets.' }],
     fixes: [] },
   { version: '3.37.0', date: '2026-12-21',
     items: [
