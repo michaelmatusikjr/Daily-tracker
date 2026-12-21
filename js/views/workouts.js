@@ -14,8 +14,7 @@ import {
 import { openStartPicker } from '../activeWorkout.js';
 import { openWorkoutForm, categoryPicker, guessType } from '../workoutForm.js';
 import { deleteWorkout, deleteExercise, resyncExerciseDates, setExerciseArchived } from '../actions.js';
-import { attachMenu, workoutMenu, exerciseMenu } from '../itemMenu.js';
-import { openWorkoutDetails } from '../workoutDetails.js';
+import { attachMenu, workoutMenu, exerciseMenu, openWorkoutDetails } from '../itemMenu.js';
 import { hoverActions } from '../rowSwipe.js';
 
 export const typeIcon = (ex, size = 18) => icon(exIcon(ex), { size });

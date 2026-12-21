@@ -74,7 +74,6 @@ const SHELL = [
   './js/views/widgets.js',
   './js/views/workouts.js',
   './js/workoutForm.js',
-  './js/workoutDetails.js',
   './js/activeWorkout.js',
   './js/barbell.js',
   './js/barbellArt.js',
