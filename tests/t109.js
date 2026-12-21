@@ -151,6 +151,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await O.p.locator(`.sheet-root.open .assign-row[data-aid="${mid}"]`).click();
   await O.p.locator(`.sheet-root.open .assign-row[data-aid="${oid}"]`).focus(); await O.p.keyboard.press('Space');
   assert((await O.p.getAttribute(`.sheet-root.open .assign-row[data-aid="${oid}"]`, 'aria-checked')) === 'true', 'B6 the keyboard (Space) toggles a row too');
+  await O.p.click('.sheet-root.open #assign-each'); // everyone gets their own
 
   // ===== #3 Followed by (the task form) =====
   const fol = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .followers-field input[type=checkbox]')].map((i) => ({ aid: i.dataset.aid, on: i.checked })));

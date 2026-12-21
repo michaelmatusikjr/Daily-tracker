@@ -136,7 +136,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await sel(O.p, 'input[placeholder^="What do you need"]').fill('Water the plants');
-  assert(await sel(O.p, '.assign-list').isHidden() && /Just you/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A1 just me: no Who completes it, "Just you" hint');
+  assert(await sel(O.p, '.assign-field > .assign-list').isHidden() && /Just you/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A1 just me: no Who completes it, "Just you" hint');
   assert(await sel(O.p, '#assign-help').isVisible() && (await sel(O.p, '#assign-help').getAttribute('aria-checked')) === 'false', 'A2 "Household task" is offered (off) for one person');
   await setWho(O.p, [mid], oid);
   assert(/Only .+? \(and the owners\) will see it/.test(await text(O.p, '.sheet-root.open .assign-field')), 'A3 one other person: the Only hint');
@@ -193,7 +193,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   const summ = () => text(O.p, '.sheet-root.open .assign-summary');
   const checkedRows = () => O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row[aria-checked="true"]')].map((r) => r.dataset.aid));
   assert(JSON.stringify(await presets()) === '["Just me*","Someone else"]', 'P1 two choices, Just me picked: ' + JSON.stringify(await presets()));
-  assert(await sel(O.p, '.assign-list').isHidden() && await sel(O.p, '.assign-switches').isHidden() && await O.p.locator('.sheet-root.open .assign-more-btn').count() === 0, 'P2 the people list and switches wait for Someone else');
+  assert(await sel(O.p, '.assign-field > .assign-list').isHidden() && await sel(O.p, '.assign-switches').isHidden() && await O.p.locator('.sheet-root.open .assign-more-btn').count() === 0, 'P2 the people list and switches wait for Someone else');
   assert(/^Just you/.test(await summ()), 'P3 the summary line: ' + await summ());
   await sel(O.p, '.assign-presets .chip:has-text("Someone else")').click();
   const vis = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((r) => !r.hidden && r.offsetParent).map((r) => r.dataset.aid));
@@ -211,7 +211,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert((await sel(O.p, '#assign-turns').getAttribute('aria-checked')) === 'false' && /each get their own task to check off\./.test(await summ()) && await sel(O.p, '.assign-order-card').count() === 0, 'P9 Everyone gets their own turns Take turns off: ' + await summ());
   assert(!/null/.test(await text(O.p, '.sheet-root.open .assign-field')), 'P10 no stray "null" text');
   await sel(O.p, '.assign-presets .chip:has-text("Just me")').click();
-  assert(JSON.stringify(await checkedRows()) === JSON.stringify([oid]) && /^Just you/.test(await summ()) && await sel(O.p, '.assign-list').isHidden(), 'P11 back to Just me');
+  assert(JSON.stringify(await checkedRows()) === JSON.stringify([oid]) && /^Just you/.test(await summ()) && await sel(O.p, '.assign-field > .assign-list').isHidden(), 'P11 back to Just me');
   assert(!/null/.test(await text(O.p, '.sheet-root.open .assign-field')), 'P12 no "null" under Household task while it is off');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 

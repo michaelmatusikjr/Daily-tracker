@@ -114,12 +114,12 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await go(O.p, '#today');
   await O.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await O.p.waitForSelector('.sheet-root.open .assign-field');
-  assert(await O.p.getAttribute('.sheet-root.open [data-preset="me"]', 'aria-pressed') === 'true' && await O.p.locator('.sheet-root.open .assign-list').isHidden(), 'A0 a new task is Just me, the list closed');
+  assert(await O.p.getAttribute('.sheet-root.open [data-preset="me"]', 'aria-pressed') === 'true' && await O.p.locator('.sheet-root.open .assign-field > .assign-list').isHidden(), 'A0 a new task is Just me, the list closed');
   await O.p.click('.sheet-root.open [data-preset="other"]');
   let rows = await O.p.locator('.sheet-root.open .assign-row').count();
   const firstChecked = await O.p.evaluate(() => { const r = document.querySelector('.sheet-root.open .assign-row'); return { aid: r.dataset.aid, checked: r.getAttribute('aria-checked') === 'true' }; });
   assert(rows === 3 && firstChecked.aid === oid && !firstChecked.checked && await O.p.locator('.sheet-root.open .assign-row[aria-checked="true"]').count() === 0, 'A1 Someone else: a list of everyone, the current user first, nobody ticked yet');
-  assert(/hhowner \(you\)/.test(await text(O.p, '.sheet-root.open .assign-list')), 'A2 the current user is marked "(you)"');
+  assert(/hhowner \(you\)/.test(await text(O.p, '.sheet-root.open .assign-field > .assign-list')), 'A2 the current user is marked "(you)"');
   assert(/Tap who it’s for/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A2b nobody ticked: the hint asks who it is for');
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   const sws = () => O.p.evaluate(() => ['assign-each', 'assign-turns'].map((id) => { const b = document.getElementById(id); return b && `${b.getAttribute('aria-checked')}${b.disabled ? '-off' : ''}`; }));
@@ -137,7 +137,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
   assert(/Tap who it’s for/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A5 everyone can be unticked; the hint says it stays with you');
   await O.p.click('.sheet-root.open [data-preset="me"]');
-  assert(await O.p.locator('.sheet-root.open .assign-list').isHidden() && /^Just you/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A5b back to Just me');
+  assert(await O.p.locator('.sheet-root.open .assign-field > .assign-list').isHidden() && /^Just you/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A5b back to Just me');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await M.p.evaluate(async () => { (await import('./js/forms.js')).openTaskForm(null); });
   await M.p.waitForSelector('.sheet-root.open .form');
