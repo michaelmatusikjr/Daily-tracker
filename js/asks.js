@@ -11,7 +11,7 @@ import { ctx } from './ctx.js';
 import { askKey, expOf, isYes, receivedTask, giverStop, coverDays, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS, COVER_MAX_DAYS } from './askRules.js';
 import { occursOn } from './logic.js';
 import { icon } from './icons.js';
-import { famAskRows, tidyFamAsks } from './famAsks.js';
+import { famAskRows, tidyFamAsks } from './famHandOff.js';
 
 const SEEN_KEY = 'dailyTracker:askSeen';
 const SHOW_MS = 14 * 86400000; // an answered request shows on the card this long, until dismissed

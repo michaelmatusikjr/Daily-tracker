@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 243. Hand off from anywhere; members' hand-offs need an owner; owners set others away – Done 3.28.0 (2026-12-21; tests unit askRules, t118 A–D, K, Q–S, t99 B6) (user, 2026-12-21)
+- Mick (items 7 and 13): owners hand off a task to another member from anywhere; a member's hand-off goes to the owners for approval with a push, one owner's approval is enough; owners can set other members as away. Hand off is on every household task's menu and details sheet (owners pick whose part when it isn't plain); members' household hand-offs are `hask/` requests the approving owner's phone carries out; members' personal requests no longer offer the person asked Accept (UI only, so old requests keep their outcome); Up for grabs stays without approval. Owners set someone away in Settings › Household › that person (`away/<owner>/<aid>`, latest row wins). docs/sync/households-asks.md.
 ### 201. Google-only sign-in, part 2: passwords and passkeys removed – Done 3.27.0 / server 3.7.0 (2026-12-21; tests server google-only.test.mjs, t145) (user, 2026-12-12 and 2026-12-14)
 - D1 on Dec 21 showed all 5 accounts with Google. Server `GOOGLE_ONLY=1`: password and passkey routes 410 `GOOGLE_ONLY`, proof = fresh session or own Google, old verifiers and passkeys kept but unused. App: Google button only on the first screen and in Sign in (UI/UX issue 18), Google create (household invites too), no password row, Reset password, passkey offer or passkeys list; password prompts became Continue with Google.
 

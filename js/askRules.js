@@ -128,7 +128,6 @@ export function askPlanted(k, w) {
   return w !== (m[3] || m[1]);
 }
 
-// ---------- household hand-off requests ----------
 // Members can't change items: the first owner answer decides, and that owner's phone makes the change.
 export const FASK_RE = new RegExp(`^hask/${ID}/${ID}$`);
 export const FANS_RE = new RegExp(`^hask/${ID}/${ID}/a/${ID}$`);

@@ -4,6 +4,13 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.28.0', date: '2026-12-21',
+    items: [
+      { kind: 'feature', title: 'Hand off from anywhere', text: 'Owners can now hand off any household task from its menu or its details sheet, including from Settings › Household › Habits & Tasks. When the task belongs to several people, you pick whose part first. Members can hand off their household tasks too.' },
+      { kind: 'change', title: 'An owner approves members’ hand-offs', text: 'When a member hands off a task or asks someone else to do one, every owner gets a notification and one owner’s Approve is enough. The person it goes to sees it once it’s approved. Up for grabs works as before.' },
+      { kind: 'feature', title: 'Set someone else as away', text: 'Owners can set another person as away in Settings › Household › that person: pick the dates, then skip, move or hand off each of their tasks on those days. They get a notification, and they can end it with I’m back.' },
+    ],
+    fixes: [] },
   { version: '3.27.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Sign in with Google only', text: 'Everyone in your household now has Google linked, so Google is the one way to sign in. The sign-in screen is a single Continue with Google button. Passwords and passkeys (Face ID) no longer sign in, and the password settings are gone. When the app needs to check it’s you, like before deleting the household, you continue with Google. Devices that are already signed in stay signed in.' },
@@ -46,11 +53,6 @@ export const RELEASES = [
   { version: '3.21.0', date: '2026-12-17',
     items: [
       { kind: 'feature', title: 'All, Mine and Household on someone else’s day', text: 'When an owner opens another person’s day, the All, Mine and Household chips are there too, counted from that person’s side: Mine is their own tasks and the household tasks that are theirs today. Another owner’s day now lists every household task, the way it looks on their own phone. The chip you pick there is remembered on its own, so it never changes the one on your own Today.' },
-    ],
-    fixes: [] },
-  { version: '3.20.3', date: '2026-12-16',
-    items: [
-      { kind: 'change', title: 'Quiet updates', text: 'The app now updates in the background without showing a What’s new message. You can still read about each update in Settings › What’s new.' },
     ],
     fixes: [] },
 ];
