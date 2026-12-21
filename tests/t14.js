@@ -99,8 +99,8 @@ await (async () => {
     // Old strength entry with a time: still shown, kept on save
     assert((await q.textContent('.view')).includes('Plank (old)1:30'), 'K old strength entry’s time is still displayed');
     await q.evaluate(async () => { const S = await import('./js/store.js'); const F = await import('./js/workoutForm.js'); F.openWorkoutForm(S.getState().workouts.find((w) => w.id === 'w1')); });
-    await q.waitForTimeout(200);
-    assert((await q.textContent('.sheet')).includes('Logged time 1:30 is kept'), 'K form explains the kept time');
+    const kept = await q.waitForFunction(() => [...document.querySelectorAll('.sheet')].some((e) => e.textContent.includes('Logged time 1:30 is kept')), null, { timeout: 3000 }).then(() => true, () => false);
+    assert(kept, 'K form explains the kept time');
     await q.click('.sheet-foot .btn.primary'); await q.waitForTimeout(250);
     assert((await stored(q)).workouts.find((w) => w.id === 'w1').time === 90, 'K stored time kept on save');
     await q.click('[aria-label="Manage exercises"]'); await q.waitForTimeout(250);
