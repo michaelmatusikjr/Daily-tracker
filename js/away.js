@@ -4,6 +4,7 @@ import { getState, update, getExternal } from './store.js';
 import * as HH from './household.js';
 import * as F from './family.js';
 import * as W from './watch.js';
+import * as S from './sync.js';
 import { personAvatar } from './assignUi.js';
 import { todayKey, addDays, fmtDateShort } from './dates.js';
 import { ctx } from './ctx.js';
@@ -38,6 +39,7 @@ function label(o, row, self) {
 /** Someone else's tasks on an owner's device, and the profile they live in. */
 async function theirs(aid) {
   if (getExternal()?.aid === aid) return { tasks: getState().tasks, pid: getExternal().pid };
+  await S.syncNow().catch(() => false); // the stored copy is written back whole, so it must be fresh
   const p = (await HH.tabProfiles().catch(() => [])).find((x) => x.aid === aid);
   return p ? { tasks: p.data.tasks || [], pid: p.pid } : { tasks: [], pid: null };
 }
@@ -45,7 +47,9 @@ async function theirs(aid) {
 async function editTasks(aid, pid, fn) {
   if (aid === F.model()?.me && !getExternal() || getExternal()?.aid === aid) { update(fn); return; }
   if (!pid) throw new Error('not loaded');
-  await HH.editProfileData(aid, pid, fn);
+  let found = false;
+  await HH.editProfileData(aid, pid, (s) => { found = true; fn(s); });
+  if (!found) throw new Error('not saved');
 }
 const ended = (at = Date.now()) => ({ start: addDays(todayKey(), -1), end: addDays(todayKey(), -1), at, fam: [] });
 

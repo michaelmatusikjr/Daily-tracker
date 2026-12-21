@@ -191,6 +191,8 @@ test('away set by an owner: only an owner’s own row for someone else, and the 
   assert.deepEqual(a, { ...set.v, fam: [], by: O }, 'the owner’s later row wins, asking nobody to cover');
   a = buildAway([own, { ...set, v: row('2027-05-05', '2027-05-20', 5) }], members, owners).get(N);
   assert.equal(a.by, null, 'the person’s own later row wins');
+  a = buildAway([own, set, { k: awayKey(N), v: null, t: 30, author: N }], members, owners).get(N);
+  assert.ok(a.end === '1970-01-01' && a.by === null, 'an older app’s I’m back (a delete) ends it');
   assert.equal(buildAway([{ k: awayKey(N, M), v: row('2027-05-05', '2027-05-20', 50), author: M }], members, owners).size, 0, 'a member can’t set someone else away');
   assert.equal(buildAway([{ k: awayKey(O, O), v: row('2027-05-05', '2027-05-20', 50), author: O }, { k: `away/${O}/${X}`, v: row('2027-05-05', '2027-05-20', 50), author: O }], members, owners).get(X), undefined, 'not for an outsider');
 });
@@ -214,7 +216,9 @@ test('household hand-off requests: members ask, the first owner answer decides',
   assert.equal(get([[N, 'approve', 110]]).state, 'open', 'the person asked can’t approve');
   assert.deepEqual([get([[X, 'approve', 110], [O, 'decline', 120]]).state, get([[X, 'approve', 110], [O, 'decline', 120]]).by], ['approved', X], 'one owner is enough, the first answer decides');
   assert.equal(get([[O, 'approve', 110, 99]]).state, 'open', 'an answer to an older version doesn’t count');
-  assert.equal(get([[M, 'cancel', 105], [O, 'approve', 110]]).state, 'cancelled');
+  assert.equal(get([[M, 'cancel', 105], [O, 'decline', 110]]).state, 'cancelled');
+  assert.equal(get([[O, 'decline', 105], [X, 'approve', 110]]).state, 'approved', 'an approve already made its change, so it wins over a decline that crossed it');
+  assert.equal(normFask({ ...v, exp: '2027-09-04' }), null, 'a request can’t stay open for months');
   assert.equal(buildFasks([{ k: faskKey.ask(O, id('b')), v, t: 1, author: O }], ppl, two).fasks.size, 0, 'owners hand off directly');
   assert.equal(buildFasks([{ k, v: { ...v, to: M }, t: 1, author: M }], ppl, two).fasks.size, 0, 'not to themselves');
   assert.equal(buildFasks([{ k: ak, v: { a: 'approve', at: 1, h: 1 }, t: 1, author: O }], ppl, two).orphans.length, 1);

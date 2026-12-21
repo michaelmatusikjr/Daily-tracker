@@ -112,9 +112,10 @@ export function normAway(v) {
 export function buildAway(rows, members, owners = new Set()) {
   const out = new Map();
   const take = (aid, v, by) => { const cur = out.get(aid); if (!cur || v.at > cur.at || (v.at === cur.at && !by)) out.set(aid, { ...v, by }); };
-  for (const { k, v, author } of rows) {
-    if (!v) continue;
+  for (const { k, v, t, author } of rows) {
     let m;
+    // An older app's I'm back deletes its own row: that counts as ended at the delete.
+    if (!v) { if ((m = AWAY_RE.exec(k)) && author === m[1] && members.has(m[1]) && Number(t) > 0) take(m[1], { start: '1970-01-01', end: '1970-01-01', at: Number(t), fam: [] }, null); continue; }
     if ((m = AWAY_RE.exec(k))) { if (author === m[1] && members.has(m[1])) take(m[1], v, null); }
     else if ((m = AWAY_BY_RE.exec(k))) { if (author === m[1] && owners.has(m[1]) && members.has(m[2]) && m[1] !== m[2]) take(m[2], { ...v, fam: [] }, m[1]); }
   }
@@ -135,7 +136,7 @@ export const faskKey = { ask: (w, id) => `hask/${w}/${id}`, ans: (w, id, aid) =>
 export const FASK_HOW = ['one', 'while', 'all'];
 export function normFask(v) {
   if (!isObj(v) || typeof v.item !== 'string' || !SRC_RE.test(v.item) || !ID_RE.test(v.to) || !FASK_HOW.includes(v.how)) return null;
-  if (!DATE_RE.test(v.start) || !DATE_RE.test(v.exp) || !okAt(v.at)) return null;
+  if (!DATE_RE.test(v.start) || !DATE_RE.test(v.exp) || !okAt(v.at) || v.exp < v.start || diffDays(v.start, v.exp) >= COVER_MAX_DAYS) return null;
   const end = v.how === 'while' ? (DATE_RE.test(v.end) && v.end >= v.start && diffDays(v.start, v.end) < COVER_MAX_DAYS ? v.end : null) : null;
   if (v.how === 'while' && !end) return null;
   return { item: v.item, to: v.to, how: v.how, start: v.start, ...(end ? { end } : {}), exp: v.exp, at: Math.round(v.at), title: typeof v.title === 'string' ? v.title.slice(0, 160) : '' };
@@ -157,7 +158,8 @@ export function buildFasks(rows, members, owners, today = todayKey(), now = Date
   for (const [hk, head] of heads) {
     if (!faskAllowed(head, head.author, members, owners)) continue;
     const ok = (answers.get(hk) || []).filter((x) => x.h === head.t && fansAllowed(head, x.aid, x.a, owners)).sort((x, y) => (x.t - y.t) || (x.aid < y.aid ? -1 : x.aid > y.aid ? 1 : 0));
-    const w = ok[0];
+    // An approve's change is made before it is written, so the first approve wins over a decline or cancel that landed meanwhile.
+    const w = ok.find((x) => x.a === 'approve') || ok[0];
     const state = w ? { approve: 'approved', decline: 'declined', cancel: 'cancelled' }[w.a] : today > head.exp ? 'expired' : 'open';
     out.set(head.id, { ...head, state, by: w ? w.aid : null, old: now - head.t > KEEP_MS });
   }

@@ -38,6 +38,7 @@ export async function answerFamAsk(id, a) {
   if (a === 'approve') {
     const full = F.itemById(x.item);
     if (!full) throw new Error('This task is gone.');
+    if (x.how !== 'all' && full.mode !== 'rotate') throw new Error('This task no longer takes turns. Ask for it again.');
     const p = F.personOf(x.to);
     if (!p) throw new Error(`${nameOf(x.to)} isn’t in the household any more.`);
     const today = todayKey();
@@ -79,7 +80,7 @@ export function famAskRows(button, rerender) {
     else continue;
     const p = F.personOf(who);
     out.push(h('li.ask-row.fask-row', { dataset: { id: x.id, kind: 'fask' } }, p ? personAvatar(p, 36) : null,
-      h('div.ask-text', h('span.meta.ask-line', line), h('span.ask-title', x.title), h('span.meta.ask-when', whenOf(x))),
+      h('div.ask-text', h('span.meta.ask-line', line), h('span.ask-title', F.itemById(x.item)?.item?.title || x.title), h('span.meta.ask-when', whenOf(x))),
       h('div.ask-btns', btns)));
   }
   return out;
