@@ -7,7 +7,6 @@ import { ACCENTS, setCustomAccentVars } from '../theme.js';
 import { todayKey } from '../dates.js';
 import { notifySupported, requestPermission, showNotification, reschedule } from '../notify.js';
 import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
-import { resetHints } from '../todayTips.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
@@ -205,8 +204,7 @@ function secGeneral() {
     group('What’s new',
       h('p.set-desc.pad', 'What changed in each version of Daily Tracker.'),
       h('div.set-actions',
-        h('button.btn.secondary', { id: 'whatsnew-open', type: 'button', onclick: () => openReleaseNotes() }, icon('sparkles', { size: 18 }), 'What’s new'),
-        h('button.btn.ghost', { type: 'button', id: 'tips-again', onclick: () => { resetHints(); toast('Tips will show on Today again'); } }, icon('sparkles', { size: 18 }), 'Show tips again'))),
+        h('button.btn.secondary', { id: 'whatsnew-open', type: 'button', onclick: () => openReleaseNotes() }, icon('sparkles', { size: 18 }), 'What’s new'))),
   ];
 }
 

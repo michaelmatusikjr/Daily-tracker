@@ -20,7 +20,6 @@ async function openApp(browser, pid, name) {
     if (localStorage.getItem('dailyTracker:pushConfig')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: pid, profiles: [{ id: pid, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:' + pid, JSON.stringify(d));
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, publicKey: 'BTestPublicKeyForNoticeLink', registerKey: rkey }));
   }, [API, RKEY, pid, name, data()]);
   const p = await ctx.newPage();

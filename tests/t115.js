@@ -32,7 +32,6 @@ async function openPlain(browser, d, { width = 390, height = 844, hash = '' } = 
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', dd);
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
   }, JSON.stringify(d));
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
@@ -49,7 +48,6 @@ async function openApp(browser, { profiles = null } = {}) {
       localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
       for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
     }
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
   }, [profiles, API, RKEY]);
   const p = await ctx.newPage();

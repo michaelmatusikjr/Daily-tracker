@@ -348,7 +348,6 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
       if (localStorage.getItem('dailyTracker:profiles')) return;
       localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
       localStorage.setItem('dailyTracker:data:p', dd);
-      localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
       // This device was set up before the fix: it has pushed once and holds the same schedule hash, with no re-upload marker.
       localStorage.setItem('dailyTracker:push', JSON.stringify({ on: true, deviceId: 'dev0123456789abcdef', token: 'a'.repeat(43), endpoint: 'https://fcm.googleapis.com/x', serverUrl: srv, lastOk: Date.now(), pending: false, error: null, health: { reachable: true, at: Date.now(), db: true, vapidPublic: true, vapidPrivate: true, registerKey: true, lastCronAt: Date.now() } }));
     }, [JSON.stringify(d), SERVER]);

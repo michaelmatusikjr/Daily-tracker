@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.46.2', date: '2026-12-22',
+    items: [
+      { kind: 'change', title: 'No more tips on Today', text: 'The four short tips at the top of Today are gone, and so is Show tips again in Settings. Everything they described still works the same way.' }],
+    fixes: ['The app could fail to open without a connection right after an update.'] },
   { version: '3.46.1', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'No more “Settings moved here” banner', text: 'The old note about Settings moving to your picture is gone from Today, including on a new phone or computer.' }],
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.41.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'A tidier Reminders page', text: 'Household members and household tasks now have a Done switch and a Late switch on every row, so each notification is one tap. Household tasks lists every household task and habit, grouped by Daily, Weekly, Monthly, One-time and Habits; tap a group to fold it, or a name to open it.' }],
-    fixes: [] },
-  { version: '3.40.0', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'A softer dark theme', text: 'The dark theme is a little lighter: a dim slate gray in place of near-black, with slightly brighter gray text. The light theme is the same.' }],
     fixes: [] },
 ];
 

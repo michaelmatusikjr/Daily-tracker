@@ -17,7 +17,6 @@ async function open(browser, { data = base(), hash = '', width = 390, height = 8
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
   }, JSON.stringify(data));
   // v1.23.0 (#80): "Missed and completed" starts collapsed; suites that use its rows pass expandMc: true.
   if (expandMc) await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }).observe(document, { childList: true, subtree: true }); });

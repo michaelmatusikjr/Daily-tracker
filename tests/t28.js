@@ -18,7 +18,6 @@ async function open(browser, { data = base(), clock = true } = {}) {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
   }, JSON.stringify(data));
   const p = await ctx.newPage();
   if (clock) await p.clock.install({ time: NOW });
@@ -197,7 +196,6 @@ async function open(browser, data, { width = 390 } = {}) {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
   }, JSON.stringify(data));
   const p = await ctx.newPage();
   await p.clock.install({ time: NOW });

@@ -15,7 +15,6 @@ await (async () => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', JSON.stringify({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, accent: 'indigo' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [] }));
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
   });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
@@ -58,7 +57,6 @@ await (async () => {
       const tasks = Array.from({ length: 40 }, (_, i) => ({ id: 't' + i, title: 'Task ' + i, date: k, order: i }));
       localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
       localStorage.setItem('dailyTracker:data:p', JSON.stringify({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, accent: 'indigo' }, tasks, habits: [], logs: {}, journal: {}, exercises: [], workouts: [] }));
-      localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
       window.__k = k;
     });
     const a = await c2.newPage();
@@ -160,7 +158,6 @@ async function open(browser, { data = mkData(), hash = '', scheme = 'light', syn
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     if (sy) localStorage.setItem('dailyTracker:sync', JSON.stringify({ accountId: 'acc1', synced: ['p'] }));
   }, [JSON.stringify(data), synced]);
   await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());

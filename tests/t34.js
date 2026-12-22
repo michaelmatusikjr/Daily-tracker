@@ -19,7 +19,6 @@ async function open(browser, data, { reduced = false } = {}) {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
   }, JSON.stringify(data));
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
@@ -149,7 +148,6 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
       if (localStorage.getItem('dailyTracker:profiles')) return;
       localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
       localStorage.setItem('dailyTracker:data:p', '{not json');
-      localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));

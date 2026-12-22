@@ -4,7 +4,6 @@ import { infoBtn } from './info.js';
 import { icon } from './icons.js';
 import { update, getState, getActiveProfile, updateProfile, isFreshInstall } from './store.js';
 import { seedExamples } from './actions.js';
-import { resetHints } from './todayTips.js';
 import { accountsAvailable, hasAccount, passkeysSupported } from './sync.js';
 import { biometric } from './platform.js';
 import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker, mountFirstGoogle, firstPasskeySignIn } from './account.js';
@@ -97,7 +96,7 @@ export function showOnboarding({ onFinish = null } = {}) {
       h('section.ob-slide',
         h('div.ob-art', { 'aria-hidden': 'true' }, '🌱'),
         h('h2.ob-title', 'Welcome to Daily Tracker'),
-        h('p.ob-text', 'Habits, tasks and workouts in one place. A few tips will show on Today as you go.'),
+        h('p.ob-text', 'Habits, tasks and workouts in one place.'),
         nameInput ? h('label.ob-name-label', h('span', 'What should we call you?'), nameInput) : null,
         h('label.ob-check',
           h('input', { type: 'checkbox', checked: seed, onchange: (e) => { seed = e.target.checked; } }),
@@ -125,7 +124,6 @@ export function showOnboarding({ onFinish = null } = {}) {
     setTimeout(() => root.remove(), 250);
     const name = nameInput?.value.trim();
     if (name) updateProfile(getActiveProfile().id, { name });
-    if (firstRun) resetHints();
     update((s) => { s.settings.onboarded = true; });
     if (completed && seed) seedExamples();
     if (prevFocus && document.contains(prevFocus)) prevFocus.focus?.();

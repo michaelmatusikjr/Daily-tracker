@@ -8,15 +8,14 @@ const TODAY = key(new Date());
 const task = (id, title, o = {}) => ({ id, title, notes: '', date: TODAY, time: null, duration: null, priority: 0, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: 1, order: 1, ...o });
 const base = (o = {}, s = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, timeFormat: '12', ...s }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
 
-async function open(browser, data, { tips = '{"itemMenu":true,"addArc":true,"addHold":true,"monthPull":true}', tipsTest = false, viewport = null } = {}) {
+async function open(browser, data, { noticeTest = false, viewport = null } = {}) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], ...(viewport ? { viewport } : {}), serviceWorkers: 'block' });
-  await ctx.addInitScript(([d, tips, tt]) => {
+  await ctx.addInitScript(([d, nt]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', tips);
-    if (tt) localStorage.setItem('dailyTracker:tipsTest', '1');
-  }, [JSON.stringify(data), tips, tipsTest]);
+    if (nt) localStorage.setItem('dailyTracker:noticeTest', '1');
+  }, [JSON.stringify(data), noticeTest]);
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -112,23 +111,15 @@ async function arcRoomy(p, name) {
     await ctx.close();
   }
 
-  // ===== C: small hints and the reminders notice on Today (issues 2, 3, 9) =====
+  // ===== C: the reminders notice on Today, and no tips (issues 2, 3, 9) =====
   {
-    const { ctx, p } = await open(browser, base(), { tips: '{}', tipsTest: true });
-    const hint = async () => (await p.locator('.today-notice.hint').count()) ? p.getAttribute('.today-notice.hint', 'data-hint') : null;
-    assert(await hint() === 'addArc', 'C1 the first hint explains +');
-    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
-    assert(await hint() === 'addHold', 'C2 then the press-and-hold hint');
-    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
-    assert(await hint() === 'monthPull' && (await p.textContent('.today-notice.hint')).includes('Pull down on the week for the month'), 'C3 then the month hint');
-    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
-    await p.click('.today-notice.hint .link-btn'); await p.waitForTimeout(250);
-    assert(await hint() === null, 'C4 each hint shows once');
+    const { ctx, p } = await open(browser, base(), { noticeTest: true });
+    assert(await p.locator('.today-notice').count() === 0, 'C1 no tips on Today');
     await ctx.close();
   }
   {
     const data = base({ tasks: [task('r', 'Pills', { time: '23:59', reminder: 0 })] }, { notifications: true });
-    const { ctx, p } = await open(browser, data, { tips: '{}', tipsTest: true });
+    const { ctx, p } = await open(browser, data, { noticeTest: true });
     const n = p.locator('.today-notice.rem-notice');
     assert(await n.count() === 1 && (await n.textContent()).includes('won’t appear'), 'C5 reminders that can’t show get one notice at the top');
     assert(await p.locator('li.task .warn-badge, li.task .bell-off').count() === 0, 'C6 no bells on the rows');

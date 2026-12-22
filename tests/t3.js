@@ -269,9 +269,9 @@ await (async () => {
   // 25/26 no journal tab
   assert(await p.locator('a[data-tab="journal"]').count() === 0, '25 there is no Journal tab');
 
-  // 31 + 7 welcome screen shown again (3.7.0: Settings offers "Show tips again" instead)
+  // 31 + 7 welcome screen shown again
   await p.evaluate(() => { location.hash = '#settings/all'; }); await p.waitForTimeout(300);
-  assert(await p.locator('#tips-again').count() === 1 && await p.locator('text=Show welcome tour').count() === 0, '31 Settings offers Show tips again');
+  assert(await p.locator('#whatsnew-open').count() === 1 && await p.locator('#tips-again, :text("Show welcome tour")').count() === 0, '31 Settings has What’s new, no tour or tips button');
   await p.evaluate(async () => (await import('./js/onboarding.js')).showOnboarding()); await p.waitForTimeout(400);
   assert(await p.evaluate(() => document.querySelector('.app').hasAttribute('inert')), '7 background inert during onboarding');
   for (let i = 0; i < 6; i++) await p.keyboard.press('Tab');

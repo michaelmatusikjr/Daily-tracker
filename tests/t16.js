@@ -19,7 +19,7 @@ function seed(extra = {}) {
     ...extra,
   };
 }
-async function open(browser, { width = 390, dark = false, touch = true, tips = { itemMenu: true }, data = seed(), second = null } = {}) {
+async function open(browser, { width = 390, dark = false, touch = true, data = seed(), second = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light', hasTouch: touch });
   data.settings.theme = dark ? 'dark' : 'light';
   await ctx.addInitScript(([d, t, q]) => {
@@ -28,8 +28,7 @@ async function open(browser, { width = 390, dark = false, touch = true, tips = {
     if (q) { profiles.push({ id: 'q', name: 'Sam', avatar: { type: 'emoji', emoji: '', color: '#10b981' } }); localStorage.setItem('dailyTracker:data:q', q); }
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', t);
-  }, [JSON.stringify(data), JSON.stringify(tips), second && JSON.stringify(second)]);
+  }, [JSON.stringify(data), second && JSON.stringify(second)]);
   // v1.23.0 (#80): "Missed and completed" starts collapsed; keep it open in this older suite.
   await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
   const p = await ctx.newPage();
@@ -291,14 +290,6 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert((await stored(p, 'q')).tasks.length === 0 && (await stored(p, 'p')).tasks.length === 4, 'M1 menus act on the active profile only');
     await undo(p);
     assert((await stored(p, 'q')).tasks.length === 1, 'M1 Undo in the other profile');
-    await ctx.close();
-  }
-
-  // ===== Hint toast: replaced by Today's hint card (t126 C) =====
-  {
-    const { ctx, p } = await open(browser, { tips: {} });
-    await p.waitForTimeout(900);
-    assert(!(await p.textContent('#toasts')).includes('Tip:'), 'N1 no hint toast any more');
     await ctx.close();
   }
 

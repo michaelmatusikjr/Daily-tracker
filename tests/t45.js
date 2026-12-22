@@ -28,7 +28,6 @@ async function openApp(browser, { profiles, active = null, rkey = RKEY } = {}) {
       localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: act || profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
       for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
     }
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify(key ? { serverUrl: api, registerKey: key } : { serverUrl: api }));
   }, [profiles, active, API, rkey]);
   const p = await ctx.newPage();

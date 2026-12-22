@@ -20,7 +20,7 @@ import { rowOf, householdRow, carriedEntries } from '../householdTab.js';
 import { requestsCard, coveredSection } from '../asks.js';
 import { awayCard } from '../away.js';
 import { missedSection, doneSection } from './todayDone.js';
-import { todayTips } from '../todayTips.js';
+import { remindersNotice } from '../remindersNotice.js';
 import { savedView, shows, viewCounts } from '../todayView.js';
 import { viewChips } from './todayChips.js';
 
@@ -274,8 +274,8 @@ export function renderToday() {
   applyCal();
   if (ctx.ui.stripIn) { const dir = ctx.ui.stripIn; ctx.ui.stripIn = 0; requestAnimationFrame(() => slideIn(strip, dir)); }
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
-  const tip = isToday ? todayTips() : null;
-  if (tip) root.append(tip);
+  const notice = isToday ? remindersNotice() : null;
+  if (notice) root.append(notice);
   const asks = isToday ? requestsCard() : null;
   if (asks) root.append(asks);
   const away = isToday ? awayCard() : null;

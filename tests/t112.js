@@ -26,7 +26,6 @@ async function openApp(browser, { perm = 'default', registerKey = true, ua = nul
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', JSON.stringify(prof));
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     if (rk) localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ registerKey: 'a-register-key-123' }));
   }, [perm, registerKey, profile]);
   const p = await ctx.newPage();

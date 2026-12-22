@@ -27,7 +27,6 @@ async function open(browser, { width = 390, dark = false, data = seed(), second 
     if (q) { profiles.push({ id: 'q', name: 'Sam', avatar: { type: 'emoji', emoji: '', color: '#10b981' } }); localStorage.setItem('dailyTracker:data:q', q); }
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     // Headless reports notifications as denied: allow them so reminder planning runs.
     if (window.Notification) { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' }); }
   }, [JSON.stringify(data), second && JSON.stringify(second)]);

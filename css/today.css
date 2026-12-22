@@ -52,9 +52,8 @@
 .today-notice {
   display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
   margin: 6px 0 var(--s3); padding: 10px 8px 10px 12px; border-radius: 14px; font-size: 14px;
-  background: var(--accent-soft); color: var(--text);
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface)); color: var(--text);
 }
-.today-notice.rem-notice { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
 .today-notice > svg { flex: none; }
 .today-notice .tn-text { flex: 1 1 12em; min-width: 0; }
 .today-notice .tn-actions { display: flex; align-items: center; gap: var(--s2); }

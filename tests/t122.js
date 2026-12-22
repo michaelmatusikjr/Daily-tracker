@@ -37,7 +37,6 @@ const data = { version: 6, settings: { onboarded: true, theme: 'light', weekStar
     if (localStorage.getItem('dailyTracker:pushConfig')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', JSON.stringify(d));
-    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, publicKey: 'BTestPublicKey', registerKey: rkey }));
   }, [API, RKEY, data]);
   const p = await ctx.newPage();
