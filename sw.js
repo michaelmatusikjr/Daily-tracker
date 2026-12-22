@@ -142,6 +142,7 @@ const SHELL = [
   './js/views/familyRows.js',
   './js/repeatDelete.js',
   './js/householdTab.js',
+  './js/hhNudge.js',
   './js/householdHistory.js',
   './js/archivedTasks.js',
   './js/watch.js',
