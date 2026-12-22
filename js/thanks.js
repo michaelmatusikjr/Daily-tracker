@@ -1,5 +1,4 @@
-// Thank you (docs/sync/households-2x.md › 2.0): the doer's device tells the people a household task was done for; the Thank-you card
-// asks this person to thank completions of their own assigned tasks by someone else (last 7 days), each shown automatically once.
+// Thank you (docs/sync/households-2x.md › 2.0): "did it for you" notices, and the card that asks to thank whoever did your task.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import * as F from './family.js';
@@ -13,7 +12,7 @@ import { personAvatar } from './assignUi.js';
 import { REPLY_ART } from './thanksArt.js';
 
 export const REPLIES = ['Thank you!', 'You’re the best', 'Lifesaver!'];
-const KEEP_MS = 7 * 86400000;     // pending thanks older than this are dropped
+const KEEP_MS = 7 * 86400000;
 const ANSWERED_MS = 14 * 86400000;
 const MAX_CARD = 8;
 const keyOf = (id, k, aid) => `${id}|${k}|${aid}`;
@@ -21,13 +20,12 @@ const uc = encodeURIComponent;
 
 export const notifLink = (tag) => `#open/notifs/${uc(tag)}`;
 
+// Whose job it really was; nobody's when several people could do it (Mick, 2026-12-22).
+export const ownerOfIt = (e, turn) => (e.mode === 'rotate' ? turn || null : e.mode !== 'everyone' && e.who.length === 1 ? e.who[0] : null);
 function forMe(m, entry, row) {
   if (!entry) return false;
-  if (entry.mode === 'only') return entry.who[0] === m.me;
-  if (entry.mode === 'rotate') return (row.turn || F.turnOf(m, m.items.get(entry.id), row.k)) === m.me;
-  if (entry.mode === 'anyone') return entry.who.includes(m.me); // helpers (`also`) aren't in `who`
   if (entry.mode === 'everyone') return row.aid === m.me;
-  return false;
+  return ownerOfIt(entry, row.turn || F.turnOf(m, m.items.get(entry.id), row.k)) === m.me;
 }
 export function pending(now = Date.now(), { prompted = true } = {}) {
   const m = F.model();
@@ -155,11 +153,9 @@ export function thankMenuItem(e) {
 export function recipientsOf(m, e, forAid = null, { asThem = false } = {}) {
   // Checked off from that person's own Today: as if they did it.
   if (asThem && forAid) return recipientsOf({ ...m, me: forAid }, e).filter((a) => a !== m.me);
-  if (e.mode === 'everyone') return forAid && forAid !== m.me ? [forAid] : [];
-  if (forAid && forAid !== m.me) return [forAid];
-  if (e.mode === 'only') return e.who[0] && e.who[0] !== m.me ? [e.who[0]] : [];
-  if (e.mode === 'rotate') return e.turn && e.turn !== m.me ? [e.turn] : [];
-  return e.who.filter((a) => a !== m.me);
+  if (forAid && forAid !== m.me) return [forAid]; // their share of an Everyone item
+  const a = ownerOfIt(e, e.turn);
+  return a && a !== m.me ? [a] : [];
 }
 const DOFOR_KEY = 'dailyTracker:dofor';
 /** Once per (item, date, recipient) on this device: re-checking doesn't notify again. */

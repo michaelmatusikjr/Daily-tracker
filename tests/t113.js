@@ -158,7 +158,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(await waitFor(async () => (await cnt()) === 0), 'S3 deleting the item clears its server rows: ' + (await cnt()));
 
   // ===== #10 Thank you =====
-  const aid = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Feed the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}', '${pid_}'], mode: 'anyone' });`);
+  const aid = await H(O.p, `return F.saveItem({ kind: 'task', data: { title: 'Feed the dog', date: '${TODAY}', recur: { type: 'none' } }, who: ['${mid}'], mode: 'anyone', also: ['${pid_}'] });`);
   await syncAll(O.p, M.p, P.p, O.p);
   await H(P.p, `const d = F.dayEntries('${TODAY}'); const e = d.mine.concat(d.group).find((x) => x.id === a); return F.setCount(e, 1);`, aid);
   await syncAll(P.p, M.p, O.p);
@@ -231,6 +231,32 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(asPend === 0, 'T21 Max is not prompted to thank anyone for them: ' + asPend);
   const asMenu = await M.p.evaluate(async ([a, today]) => { const F = await import('./js/family.js'); const T = await import('./js/thanks.js'); const d = F.dayEntries(today); return T.thanksFor(d.mine.concat(d.group).find((x) => x.id === a)).length; }, [asOnly, TODAY]);
   assert(asMenu === 0, 'T22 no Send a thank you for it either: ' + asMenu);
+
+  // 3.51.0: "did it for you" and its card only when the job was really that person's: their turn, or theirs alone.
+  const sent = [];
+  for (const [w, x] of [['O', O], ['M', M], ['P', P]]) x.p.on('request', (q) => { if (q.method() === 'POST' && /\/api\/household\/thanks$/.test(q.url())) { const b = JSON.parse(q.postData() || '{}'); if (b.kind === 'dofor') sent.push(`${w}>${b.to === mid ? 'M' : b.to === pid_ ? 'P' : b.to === oid ? 'O' : '?'}`); } });
+  const YDAY = await O.p.evaluate(async (k) => (await import('./js/dates.js')).addDays(k, -1), TODAY);
+  for (const x of [O, M, P]) assert(await waitFor(() => x.p.evaluate(async () => (await import('./js/watch.js')).available()), 10000), 'U0 notices are available');
+  const mk = (title, who, mode, date = TODAY, recur = { type: 'none' }) => H(O.p, `return F.saveItem(a);`, { kind: 'task', data: { title, date, recur }, who, mode });
+  const uAny = await mk('Sweep', [mid, pid_, oid], 'anyone'), uRot = await mk('Dishes', [mid, pid_], 'rotate', YDAY, { type: 'daily' }), uSwap = await mk('Trash', [mid, pid_], 'rotate', YDAY, { type: 'daily' }),
+    uOnly = await mk('Rake', [mid], 'only'), uEvery = await mk('Floss', [mid, pid_], 'everyone');
+  // Yesterday was Max's turn and today is Pat's; for Trash today's turn is handed to Max.
+  const sw = await H(O.p, `const X = await import('./js/famHandOff.js'); await X.swapTurns(F.itemById(a), { '${TODAY}': '${mid}' }); return F.turnOf(F.model(), F.model().items.get(a), '${TODAY}') === '${mid}';`, uSwap);
+  assert(sw === true, 'U1 today\'s turn on Trash is handed to Max: ' + JSON.stringify(sw));
+  await syncAll(O.p, M.p, P.p, O.p, M.p, P.p);
+  const uDo = async (x, id, day = TODAY) => { sent.length = 0; const ok = await H(x.p, `const e = F.entryById(a, '${day}'); return e ? F.setCount(e, 1) : 'missing';`, id); await sleep(1500); return JSON.stringify([ok, ...sent]); };
+  const u = { any: await uDo(P, uAny), late: await uDo(P, uRot, YDAY), turn: await uDo(M, uRot), swap: await uDo(P, uSwap), only: await uDo(O, uOnly), own: await uDo(P, uEvery) };
+  sent.length = 0; await H(O.p, `return F.setCountFor(F.entryById(a, '${TODAY}'), '${mid}', 1);`, uEvery); await sleep(1500); u.share = JSON.stringify(sent);
+  assert(u.any === '[true]', 'U2 anyone could do it: nobody is told it was done for them: ' + u.any);
+  assert(u.late === '[true,"P>M"]', 'U3 a late check-off goes to the person whose turn that day was: ' + u.late);
+  assert(u.turn === '[true,"M>P"]', 'U4 someone else does today\'s turn: the turn person is told: ' + u.turn);
+  assert(u.swap === '[true,"P>M"]', 'U5 a handed-off turn belongs to the person who took it: ' + u.swap);
+  assert(u.only === '[true,"O>M"]', 'U6 a chore that is theirs alone: they are told: ' + u.only);
+  assert(u.own === '[true]' && u.share === '["O>M"]', 'U7 Everyone: your own check-off tells nobody, an owner doing your share tells you: ' + JSON.stringify([u.own, u.share]));
+  await syncAll(O.p, M.p, P.p, O.p, M.p, P.p);
+  const uPend = async (x) => (await x.p.evaluate(async (ids) => (await import('./js/thanks.js')).pending().map((q) => ids[q.id] && ids[q.id] + '|' + q.k).filter(Boolean).sort(), { [uAny]: 'any', [uRot]: 'rot', [uSwap]: 'swap', [uOnly]: 'only', [uEvery]: 'every' })).join();
+  const pm = await uPend(M), pp = await uPend(P), po = await uPend(O);
+  assert(pm === [`every|${TODAY}`, `only|${TODAY}`, `rot|${YDAY}`, `swap|${TODAY}`].join() && pp === `rot|${TODAY}` && po === '', 'U8 the thank-you card follows the same rule: ' + JSON.stringify([pm, pp, po]));
 
   // 2.2.0: long-press "Send a thank you" on any household task someone else completed (the owner here only follows it).
   assert(await waitFor(() => O.p.evaluate(async () => (await import('./js/watch.js')).available()), 10000), 'T10a notices are available on the owner device');

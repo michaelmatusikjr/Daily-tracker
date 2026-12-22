@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.51.0', date: '2026-12-22',
+    items: [
+      { kind: 'change', title: '“Did it for you” only when it was yours', text: 'You’re told someone did a household item for you only when it was your turn, or yours alone. When several people could have done it, nobody is told. The thank-you card follows the same rule, and Done and Late notices are unchanged.' }],
+    fixes: [] },
   { version: '3.50.0', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'A tap on a household item opens its details', text: 'Tapping any household task or habit on Today now opens its details card, whoever it belongs to, for members too. Owners find Edit, Hand off and Nudge there. Your own tasks and habits open as before, and so do swipes and press-and-hold.' }],
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.45.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'App icon and version on desktop', text: 'On a computer, the sidebar shows the Daily Tracker app icon in your accent color, and the window’s title bar shows the app version after the page name.' }],
-    fixes: [] },
-  { version: '3.44.1', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Swipe the PR card away', text: 'The personal record card after a workout can be swiped away in any direction, and nothing behind it scrolls while it is showing.' }],
     fixes: [] },
 ];
 

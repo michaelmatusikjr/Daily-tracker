@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 267. "Did it for you" only when it was really yours – Done 3.51.0 (2026-12-22; tests t113 U1–U8) (user, 2026-12-22)
+- Mick: "It should only trigger when someone else does a chore that you were on when it's really your turn." `ownerOfIt` in js/thanks.js: the turn person (hand-offs and late check-offs use that day's turn), or the one person assigned; nobody when several could do it. An owner doing your share of an Everyone item still tells you. He kept Done, Late and "Followed by" as they are.
+
 ### 266. A tap on a household item opens its details card – Done 3.50.0 (2026-12-22; tests t99 B5/F0/I4) (user, 2026-12-22)
 - Mick: "Yeah. That's worth it." It used to depend on whose item it was: edit form (yours), menu (someone else's), nothing (members). Now `openFamilyDetails` for household tasks and habits, owners and members. Own tasks and habits keep their own screens on purpose ("they are different"); swipe, hold menus and check circles unchanged. The card also names a habit's schedule.
 ### 265. Half-typed items kept – Done 3.49.0 (2026-12-22; tests t147, t101 U1–U3) (user, 2026-12-22)
@@ -97,6 +100,3 @@ Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 ran
 - Mick picked mockup B: Done/Late switches per row for members (owners) and all household tasks/habits, grouped by repeat. 3.37.2: wider time boxes.
 ### 255. Daily task lists show every task – Done 3.39.0 / server 3.8.0 (2026-12-21; tests server day-notices, t125 L2) (user, 2026-12-21)
 - Mick: "it should include all tasks for that day whether they are anytime tasks or not." Habits still left out. Tapping the notice to open a one-card list of the day: mockups first.
-
-### 254. Pitched in: task pictures, times grouped by person – Done 3.38.0 (2026-12-21; tests t118 J4e/J4f/J7d) (user, 2026-12-21)
-- Mick picked mockup C of three. Each task row in Pitched in leads with the task's own picture (`taskBubble` of the household item or own task, else from its title), not a member's. Opening a task groups its times under each person it was done for (or who did it, on Others did theirs) with picture, name and count; a check-off shared by several people shows under each.
