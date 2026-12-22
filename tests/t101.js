@@ -138,7 +138,7 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert(await solo.p.locator('.hh-switch, li.hh-row').count() === 0, 'A5 nothing household-only without a household');
   await solo.ctx.close();
 
-  // ===== Counts and late labels are the same for everyone (3.47.0) =====
+  // ===== Counts and late labels are the same for everyone (3.48.0) =====
   assert(await waitFor(async () => /^Late · (00:01|12:01)/.test(await ownRow(M.p, 'Late chore').locator('.late-label').textContent({ timeout: 500 }))), 'A6 the person whose chore it is sees it is late too');
   const nums = (p) => p.evaluate(() => ({ any: document.querySelector('.any-list')?.previousElementSibling?.querySelector('.muted.small')?.textContent, rows: document.querySelectorAll('.any-list > li').length, day: document.querySelector('.ws-day.is-today')?.getAttribute('aria-label').match(/(\d+) of (\d+) done/)?.slice(1).join('/') }));
   const nO = await nums(O.p), nM = await nums(M.p);

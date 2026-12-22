@@ -3,6 +3,7 @@ import { getExternal } from '../store.js';
 import * as S from '../sync.js';
 import { HouseholdError, I, changed, hall, serial, set_lastError, tx, wipeLocal } from './core.js';
 import { fetchView } from './records.js';
+import { askTogether, othersOf, takeView } from './ahead.js';
 import { adoptOrphanItems, ensurePersonCard, rebuildFam, setFam } from './family.js';
 import { closeProfile, openCtx } from './external.js';
 import { spaceNote, syncSpace } from './spaceSync.js';
@@ -15,6 +16,11 @@ function involved() {
   return !!(st.hh?.id || st.hh?.joining || st.hhView || !checkedThisLoad);
 }
 
+export function askAhead() {
+  if (!involved()) return null;
+  S.householdApi();
+  try { return askTogether(I().readState()); } catch { return null; } // a bad saved household never stops the own account
+}
 export async function afterOwn(c) {
   apiOk = await S.householdApi();
   if (!c.keys || !involved() || !apiOk) return;
@@ -29,7 +35,7 @@ export async function afterOwn(c) {
 async function householdCycle(c) {
   const keys = c.keys;
   const st0 = I().readState();
-  const h = await fetchView();
+  const h = await fetchView(takeView(c));
   c.alive();
   if (!h) { await notInHousehold(st0); setFam(null, ''); return; }
   if (st0.hhGone) I().patchState({ hhGone: null });
@@ -75,7 +81,7 @@ export function ackGone() { I().patchState({ hhGone: null }); changed(); }
 // ---------- other accounts' spaces (owners) ----------
 async function syncOtherAccounts(c, h) {
   const me = c.keys.accountId;
-  const members = (h.members || []).filter((m) => m.accountId !== me);
+  const members = othersOf(h, me);
   const keep = new Set(members.map((m) => m.accountId));
   const all = await hall('spaces').catch(() => []);
   for (const [id, sp] of all) if (sp?.kind === 'acct' && !keep.has(sp.aid)) await dropAccount(sp.aid);

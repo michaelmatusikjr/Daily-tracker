@@ -8,6 +8,7 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Counts include your household items', text: 'The bars under the days, the month calendar and “Everything done” now count household items that are yours, so earlier days can look different. The number next to Anytime counts every row in that list.' },
       { kind: 'look', title: '“Late” means the same everywhere', text: 'Anything past its time reads Late in red, with the time it was due, for the person who has to do it and for everyone who sees it. Notices say Late too, instead of Past due.' }],
+      { kind: 'change', title: 'A shorter wait when you open the app', text: 'Opening the app or coming back to it still loads everyone’s updates before you can tap anything, but it now asks for all of them at the same time, so the wait is much shorter.' }],
     fixes: [] },
   { version: '3.46.2', date: '2026-12-22',
     items: [

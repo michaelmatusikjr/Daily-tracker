@@ -1,4 +1,4 @@
-// Month and year calendar.
+// Month calendar (pull down Today's week strip) and year (pinch out).
 import { h, iconBtn, onSwipe } from './ui.js';
 import { icon } from './icons.js';
 import { hasWorkoutOn } from './workouts.js';

@@ -61,8 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 263. Counts include household items; "Late" everywhere – Done 3.47.0 (2026-12-22; tests t101 A6–A9, R1, S1–S3, unit dayCount) (user, 2026-12-22)
+### 264. Counts include household items; "Late" everywhere – Done 3.48.0 (2026-12-22; tests t101 A6–A9, R1, S1–S3, unit dayCount) (user, 2026-12-22)
 - From the "faster, simpler" review: the day bars, month calendar, "Everything done" and the Anytime number left out household items, and a member saw no late sign on their own chore. User picked "Red words" from three looks: "Late · 8 AM" in red, counts as done/total. "Past due" and "Not done" are gone from rows and notices.
+
+### 263. Shorter opening wait – Done 3.47.0 (2026-12-22; tests t146) (user, 2026-12-22)
+Mick keeps the wait on purpose (everyone's updates load before he taps); only shorter. Checks are asked together, own data once, one round on return (docs/sync/asking-together.md). Not approved: unlocking own items early, dropping the wait, packing the code files.
 
 ### 262. "Settings moved here" banner and the four Today tips removed – Done 3.46.1, 3.46.2 (2026-12-22; tests t126 C1) (user, 2026-12-22)
 Mick: "Remove the tips too." Their "Got it" lived only in that device's localStorage, so a reinstall brought them back. Only the reminders notice (`js/remindersNotice.js`) still uses that spot.

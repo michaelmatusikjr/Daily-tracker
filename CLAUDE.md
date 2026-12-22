@@ -34,7 +34,7 @@ Agents pay for every byte they read, so these hold for all new and changed code.
 ## Households and server notes
 - Households (BACKLOG #149) are built (through 1.43.0 / 2.0.0). The binding contract is in the `docs/sync/households-*.md` files (see `SYNC.md`); read only the one you touch. Every household membership/key call must send `keyAuth` (`docs/sync/households-stage1.md` item 14).
 - Migrations: 0009 = stage 4b, 0010 = household reminders (both live). Never edit a live migration.
-- Miniflare test ports are unique per suite (88xx, `grep -rn "port:" tests/`); next free: 8858.
+- Miniflare test ports are unique per suite (88xx, `grep -rn "port:" tests/`); next free: 8861.
 - **Live deploy order for server changes:** back up D1 first (`npx wrangler d1 export daily-tracker-push --remote --output=<scratchpad>/d1-backup.sql`), then the migration (`wrangler d1 execute daily-tracker-push --remote --file=migrations/000N_….sql`), then `npx wrangler deploy`, then push the app to `main`, then check `SELECT * FROM meta` (`lastCronAt` within ~1 min). Set `WRANGLER_SEND_METRICS=false`. No rollback to the 1.8 Worker once households exist (server/README.md).
 
 ## Rules that must hold
