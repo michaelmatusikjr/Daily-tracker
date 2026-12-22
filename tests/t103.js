@@ -275,9 +275,11 @@ let MID = null;
   // The details sheet a past-due notice opens has Nudge at the bottom right; it opens the same picker.
   const details = async (X, title) => { await X.p.evaluate(async ([t, d]) => { const F = await import('./js/family.js'), W = await import('./js/watch.js'), T = await import('./js/householdTab.js'); const x = F.dayEntries(d); await T.openHhLink(W.familyItemLink([...x.mine, ...x.group].find((e) => e.item.title === t).id, 'today')); }, [title, TODAY]); await X.p.waitForSelector('.family-details'); await X.p.waitForTimeout(500); };
   await details(O, 'Fam sweep');
+  await O.p.setViewportSize({ width: 393, height: 852 }); await O.p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await O.p.waitForTimeout(300); await O.p.screenshot({ path: process.env.SHOT + '/sheet.png' });
   const foot = await O.p.evaluate(() => { const bs = [...document.querySelectorAll('.fd-foot .btn')], f = document.querySelector('.sheet-foot').getBoundingClientRect(), n = bs.at(-1).getBoundingClientRect(); return { names: bs.map((b) => b.textContent.trim()).join('|'), primary: bs.filter((b) => b.classList.contains('primary')).map((b) => b.id).join(), gap: Math.round(f.right - n.right), over: document.querySelector('.fd-foot').scrollWidth - document.querySelector('.fd-foot').clientWidth }; });
   assert(foot.names === 'Delete|Edit|Nudge' && foot.primary === 'fd-nudge' && foot.gap <= 24 && foot.over <= 0, 'N1 an open item for someone else: Nudge is the main button, at the bottom right: ' + JSON.stringify(foot));
   await O.p.locator('#fd-nudge').click(); await O.p.waitForTimeout(500);
+  await O.p.screenshot({ path: process.env.SHOT + '/picker.png' });
   assert(await O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`).isChecked() && await O.p.locator('.family-details').count() === 0, 'N2 it opens the who-to-nudge list, that person ticked');
   await closeSheets(O.p);
   await details(M, 'Fam sweep');
