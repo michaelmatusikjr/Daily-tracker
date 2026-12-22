@@ -1,14 +1,21 @@
 // The account server's generation and the password salt lookup.
 import * as C from '../syncCrypto.js';
-import { readState, serverUrl } from './state.js';
+import { FETCH_TIMEOUT, readState, serverUrl } from './state.js';
 import { api } from './api.js';
 
 // ---------- the account server's generation (docs/sync/password.md) ----------
 // This app speaks the server's API 3 (no encryption keys). An older server answers without appApi 3: nothing is offered.
 let apiGen = null;
+let asking = null; // callers at the same moment share one request
 export async function serverGen() {
   const url = readState().serverUrl || serverUrl();
   if (apiGen && apiGen.url === url) return apiGen.v;
+  if (asking?.url !== url || Date.now() - asking.at > FETCH_TIMEOUT) {
+    const mine = asking = { url, at: Date.now(), p: askGen(url).finally(() => { if (asking === mine) asking = null; }) };
+  }
+  return asking.p;
+}
+async function askGen(url) {
   const r = await api('GET', '/api/health', undefined, { url });
   apiGen = { url, v: r && r.appApi === 3 ? 3 : 0 };
   try { localStorage.setItem(GO_KEY, r && r.googleOnly ? '1' : '0'); } catch { /* private mode */ }

@@ -6,8 +6,9 @@ import { I, hput, isObj, serial, set_view } from './core.js';
 import { famNorm } from './family.js';
 
 // ---------- household view ----------
-export async function fetchView() {
-  const r = await I().authed('GET', '/api/household');
+export const askView = (opts) => I().authed('GET', '/api/household', undefined, opts);
+export async function fetchView(answer = askView()) {
+  const r = await answer;
   const h = isObj(r.household) ? r.household : null;
   set_view(h);
   I().patchState((x) => ({ hhView: h, hh: h ? { ...(x.hh || {}), id: h.id, role: h.role, spaces: h.spaces } : x.hh }));
@@ -62,11 +63,11 @@ export async function readRows(rows, kind, aid = null) {
   }
   return { recs: out, skipped, maxSv };
 }
-export async function pullSpace(spaceId, since) {
+export async function pullSpace(spaceId, since, opts) {
   const all = [];
   let seq = since;
   for (let page = 0; page < 10000; page++) {
-    const r = await I().authed('GET', `/api/sync/pull?space=${encodeURIComponent(spaceId)}&since=${seq}&limit=1000`);
+    const r = await I().authed('GET', `/api/sync/pull?space=${encodeURIComponent(spaceId)}&since=${seq}&limit=1000`, undefined, opts);
     if (Array.isArray(r.records)) all.push(...r.records);
     if (!Number.isSafeInteger(r.seq) || r.seq < seq) throw new Error('Bad answer from the server');
     seq = r.seq;

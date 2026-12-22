@@ -117,6 +117,7 @@ const SHELL = [
   './js/sync/wiring.js',
   './js/syncCrypto.js',
   './js/household.js',
+  './js/household/ahead.js',
   './js/household/asks.js',
   './js/household/core.js',
   './js/household/errors.js',

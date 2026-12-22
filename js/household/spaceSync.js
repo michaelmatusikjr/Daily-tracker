@@ -3,7 +3,8 @@ import { SCHEMA_VERSION } from '../store.js';
 import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
 import { BLOB_MAX, I, PUSH_MAX, editSpace, hget, readView } from './core.js';
-import { newSpace, newerRec, ownersNow, pullSpace, readRows } from './records.js';
+import { newSpace, newerRec, ownersNow, readRows } from './records.js';
+import { sinceOf, takeRows } from './ahead.js';
 import { donePassed } from './family.js';
 import { mergedMarker, openCtx, pidsOf, rebuild, redirectOwnerPending, refreshOpen } from './external.js';
 
@@ -13,8 +14,8 @@ export async function syncSpace(c, desc) {
   const me = c.keys.accountId;
   let sp = await hget('spaces', desc.id).catch(() => null);
   if (!sp) { sp = newSpace(desc); await editSpace(desc.id, (x) => x || sp); }
-  const full = sp.full || !(sp.cursor > 0);
-  const pulled = await pullSpace(desc.id, full ? 0 : sp.cursor);
+  const since = sinceOf(sp), full = !since;
+  const pulled = await takeRows(c, desc, since);
   c.alive();
   const dec = await readRows(pulled.rows, desc.kind, desc.aid || null);
   c.alive();

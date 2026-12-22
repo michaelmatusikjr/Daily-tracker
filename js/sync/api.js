@@ -8,13 +8,11 @@ export const APP_API = '3';
 export class SyncError extends Error { constructor(status, message, code = null) { super(message); this.status = status; this.code = code; } }
 export let clockOffset = Number(readState().offset) || 0;
 export const serverNow = () => Date.now() + clockOffset;
-function noteNow(now) {
-  if (!Number.isFinite(now)) return;
-  const o = now - Date.now();
+export function noteOffset(o) {
   clockOffset = Math.abs(o - clockOffset) > 300000 ? o : Math.round(clockOffset * 0.7 + o * 0.3);
 }
 
-export async function api(method, path, body, { token = null, headers = {}, url = null, raw, timeout = FETCH_TIMEOUT, signal = null } = {}) {
+export async function api(method, path, body, { token = null, headers = {}, url = null, raw, timeout = FETCH_TIMEOUT, signal = null, onOffset = noteOffset } = {}) {
   const base = url || readState().serverUrl || serverUrl();
   if (!base) throw new SyncError(0, 'No server is set up');
   const h = { ...headers, 'X-App-Api': APP_API };
@@ -33,7 +31,7 @@ export async function api(method, path, body, { token = null, headers = {}, url 
   } finally { clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); }
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
-  if (data && Number.isFinite(data.now)) noteNow(data.now);
+  if (data && Number.isFinite(data.now)) onOffset(data.now - Date.now());
   if (!res.ok) { const err = new SyncError(res.status, data?.error || `HTTP ${res.status}`, typeof data?.code === 'string' ? data.code : null); err.data = data; throw err; }
   return data || {};
 }

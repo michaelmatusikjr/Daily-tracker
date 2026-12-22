@@ -73,7 +73,8 @@ export async function syncNow() {
   running = (async () => {
     let ok = false;
     try {
-      do { again = false; ok = await withLock(() => cycle()); } while (again && isSignedIn());
+      // Asked for again before the cycle starts: this one covers it.
+      do { ok = await withLock(() => { again = false; return cycle(); }); } while (again && isSignedIn());
     } finally { running = null; }
     return ok;
   })();
@@ -107,7 +108,7 @@ async function cycle() {
     const result = await runCycle(my, token, keys, dev);
     checkAlive(my, token);
     // Other spaces (households, other accounts' profiles), each isolated: none fails or blocks the own cycle.
-    try { await HH.afterOwn({ my, token, keys, dev, alive: () => checkAlive(my, token) }); } catch (e) {
+    try { await HH.afterOwn({ my, token, keys, dev, own: result.own, ahead: result.ahead, alive: () => checkAlive(my, token) }); } catch (e) {
       if (e instanceof Aborted) return false;
       console.warn('Household sync:', e?.message || e);
     }
@@ -170,10 +171,14 @@ async function runCycle(my, token, keys, dev) {
   for (const pid of touched) await saveShadow(pid, shadows.get(pid));
   checkAlive(my, token);
   // ---- pull (all pages), then apply; a partial pull that finds new profiles is followed by a full one ----
+  const ahead = HH.askAhead(); // asked now, merged only in afterOwn
+  let own = null;
   for (let round = 0; round < 3; round++) {
     s = readState();
     const full = !!s.full || !(s.cursor > 0);
-    const { records, seq } = await pullAll(my, token, full ? 0 : s.cursor);
+    const since = full ? 0 : s.cursor;
+    const { records, seq } = await pullAll(my, token, since);
+    own = { since, records, seq, at: Date.now() };
     checkAlive(my, token);
     const incoming = await decryptAll(my, token, keys, records, full);
     checkAlive(my, token);
@@ -206,7 +211,7 @@ async function runCycle(my, token, keys, dev) {
     if (!res.needFull || !res.cursorOk) break;
   }
   await pushPending(my, token, keys, dev, shadows);
-  return { appliedOther: appliedOther.v };
+  return { appliedOther: appliedOther.v, own, ahead };
 }
 
 /**
