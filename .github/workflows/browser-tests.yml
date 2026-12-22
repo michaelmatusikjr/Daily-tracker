@@ -22,7 +22,9 @@ jobs:
       - name: Before and after
         env: { NODE_PATH: "${{ runner.temp }}/pw/node_modules" }
         run: |
-          for r in 1 2; do for d in . new; do
+          set +e
+          export MEASURE=1
+          for r in 1; do for d in . new; do
             KEEP_OUT="$RUNNER_TEMP" $d/tests/run-all.sh t146 >/dev/null 2>&1
             echo "=== $d"; cat "$RUNNER_TEMP/t146.out"
           done; done

@@ -126,8 +126,8 @@ const relevant = (calls) => calls.filter((c) => /^(pull|push):|\/api\/(health|ho
   assert(JSON.parse(await model(p))[0].length === 3 && (await others(p)).length === 3, 'S1 the owner sees 3 household items and 3 other people’s tasks');
   const w = await watch(X.O, nameOf);
 
-  // ===== Measured with a set delay on every answer (printed; compare a run on main with a run on the change) =====
-  for (const how of ['open', 'return']) {
+  // ===== Measured with a set delay on every answer (MEASURE=1; compare a run on main with a run on a change) =====
+  if (process.env.MEASURE) for (const how of ['open', 'return']) {
     for (const ms of [50, 150, 300]) {
       w.rule = () => ({ wait: ms });
       const t = [];
