@@ -22,7 +22,7 @@ function seed(extra = {}) {
 async function open(browser, { width = 390, dark = false, touch = true, data = seed(), second = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light', hasTouch: touch });
   data.settings.theme = dark ? 'dark' : 'light';
-  await ctx.addInitScript(([d, t, q]) => {
+  await ctx.addInitScript(([d, q]) => {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     const profiles = [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }];
     if (q) { profiles.push({ id: 'q', name: 'Sam', avatar: { type: 'emoji', emoji: '', color: '#10b981' } }); localStorage.setItem('dailyTracker:data:q', q); }
