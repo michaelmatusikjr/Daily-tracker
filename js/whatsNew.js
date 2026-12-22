@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.46.0', date: '2026-12-22',
+    items: [
+      { kind: 'feature', title: 'Nudge from a task’s details', text: 'Owners get a Nudge button at the bottom right of a household item’s details, like the one that opens when you tap a past-due notice. It opens the list of who to nudge, and shows while someone else still has it to do.' }],
+    fixes: [] },
   { version: '3.45.1', date: '2026-12-21',
     items: [],
     fixes: ['In the installed desktop app, the title bar now starts with Daily Tracker and the version, like Daily Tracker 3.45.1 · Today.'] },
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.39.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Daily task lists show every task', text: 'The morning and afternoon task lists now include all of your tasks for the day, timed and anytime. Timed tasks come first, in time order, with their time.' }],
-    fixes: [] },
-  { version: '3.38.0', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'Task pictures in Pitched in', text: 'In Stats, each task under Pitched in shows the task’s own picture. Tap a task to see its times grouped by the person it was done for, with their picture, name and count.' }],
     fixes: [] },
 ];
 

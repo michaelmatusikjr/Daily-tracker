@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 261. Nudge on a household item's details – Done 3.46.0 (2026-12-22; tests t103 N1–N4) (user, 2026-12-22)
+Mick: purple Nudge at the bottom right (Edit turns gray), opening the who-to-nudge list, not sending at once. Shown to owners while someone else still has it to do (`canNudge`, js/hhNudge.js).
+
 ### 260. Desktop: app icon in the sidebar, version in the title – Done 3.45.0 (2026-12-21; mockups B + 2) (user, 2026-12-21)
 Sidebar brand mark = icons/icon.svg ring and check on the light accent shade (gradient, both themes). document.title = `<page> · Daily Tracker <version>`, like Tooz.
 3.45.1: installed windows (display-mode standalone) use `Daily Tracker <version> · <page>`, since Chrome/Edge put the short name ("Daily - ") in front of a title that does not start with it.
@@ -91,11 +94,3 @@ Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 ran
 - Bar's bottom eighth behind the timers (svg clipped at their top; plates had drawn below them on iPhone), numbers halfway down the plate, two frosted-glass bands.
 ### 250. Barbell close-up and bar weight setting – Done 3.35.0 (2026-12-21; tests t84 B12/C5b–C5d, t87 D1/D3) (user, 2026-12-21)
 - Mick picked mockup "one side close up": barbell art in close-up mode (viewBox crops the top half of one side, labels read across each plate), bar centered behind the timers, plates rise behind the set card. Bar toggle gone; `settings.barLight` (synced, one bar for all lifts, Settings › Workouts › Barbell); press and hold (or right-click) the barbell to pick this workout's bar, no hint. Old per-exercise bar choices on the device are no longer read.
-### 249. Finish sheet: tap the last rep finished – Done 3.34.0 (2026-12-21; tests unit tapLastRep, t84 B12c–B12d) (user, 2026-12-21)
-- Mick: a tapped rep and those before it are kept, later ones missed; tapping the last kept rep again drops it.
-### 248. Push the new person on a from-now-on household hand-off – Done 3.32.1 (2026-12-21) (user, 2026-12-21)
-- Mick said yes. The notice lives in `applyHandOff`, so an approved member request sends it once.
-### 247. Finish workout: one question, dots only on No – Done 3.32.0 (2026-12-21; tests unit repsFromDots, t84 D1–D3/B12–B13, t87 D13, t127 C2) (user, 2026-12-21)
-- Mick picked mockup C (tap the missed reps) shown only after No to "Did you finish all reps?". Yes saves at once; No: a dot per rep (unstarted sets empty), Save stores `repsDone`. Closing the sheet resumes the workout.
-### 246. Hand off a repeating task for a day or a while – Done 3.31.0 (2026-12-21; tests t118 T) (user, 2026-12-21)
-- Mick: handing off a repeating task should ask how long, e.g. just today, with other days keeping their person. He picked mockup A (one For how long list, default the day opened). For a one-person repeating household task: a copy for those days for the receiver, the days skipped on the original (docs/sync/households-asks.md).

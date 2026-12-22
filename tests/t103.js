@@ -272,6 +272,19 @@ let MID = null;
   assert(await waitFor(async () => (await db.prepare("SELECT COUNT(*) n FROM watches WHERE watcher = ?1 AND tag = ?2").bind(oid, wrow.tag).first()).n === 0, 15000), 'F9 and from the server');
 
   // ===== Nudge =====
+  // The details sheet a past-due notice opens has Nudge at the bottom right; it opens the same picker.
+  const details = async (X, title) => { await X.p.evaluate(async ([t, d]) => { const F = await import('./js/family.js'), W = await import('./js/watch.js'), T = await import('./js/householdTab.js'); const x = F.dayEntries(d); await T.openHhLink(W.familyItemLink([...x.mine, ...x.group].find((e) => e.item.title === t).id, 'today')); }, [title, TODAY]); await X.p.waitForSelector('.family-details'); await X.p.waitForTimeout(500); };
+  await details(O, 'Fam sweep');
+  const foot = await O.p.evaluate(() => { const bs = [...document.querySelectorAll('.fd-foot .btn')], f = document.querySelector('.sheet-foot').getBoundingClientRect(), n = bs.at(-1).getBoundingClientRect(); return { names: bs.map((b) => b.textContent.trim()).join('|'), primary: bs.filter((b) => b.classList.contains('primary')).map((b) => b.id).join(), gap: Math.round(f.right - n.right), over: document.querySelector('.fd-foot').scrollWidth - document.querySelector('.fd-foot').clientWidth }; });
+  assert(foot.names === 'Delete|Edit|Nudge' && foot.primary === 'fd-nudge' && foot.gap <= 24 && foot.over <= 0, 'N1 an open item for someone else: Nudge is the main button, at the bottom right: ' + JSON.stringify(foot));
+  await O.p.locator('#fd-nudge').click(); await O.p.waitForTimeout(500);
+  assert(await O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`).isChecked() && await O.p.locator('.family-details').count() === 0, 'N2 it opens the who-to-nudge list, that person ticked');
+  await closeSheets(O.p);
+  await details(M, 'Fam sweep');
+  assert(await M.p.locator('#fd-nudge').count() === 0, 'N3 a member has no Nudge');
+  await closeSheets(M.p);
+  const can = await O.p.evaluate(async ([d, me]) => { const F = await import('./js/family.js'), N = await import('./js/hhNudge.js'); const x = F.dayEntries(d); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Fam sweep'); const mine = x.mine.find((y) => y.who.length === 1 && y.who[0] === me); const next = new Date(d + 'T12:00'); next.setDate(next.getDate() + 1); return [N.canNudge(e), N.canNudge({ ...e, date: next.toLocaleDateString('en-CA') }), mine ? N.canNudge(mine) : false]; }, [TODAY, oid]);
+  assert(can.join() === 'true,false,false', 'N4 not for a later day or my own item: ' + can.join());
   const nudge = async (title) => { // #162: "Nudge…" opens the picker (the assignee is pre-ticked); send
     const b = pushed.length; await nudgeSwipe(O.p, title); const cb = O.p.locator(`.hh-nudge-row[data-aid="${mid}"] input`); if (!(await cb.isChecked())) await cb.check(); await O.p.locator('#hh-nudge-send').click(); await O.p.waitForTimeout(600); return b; };
   let nb = await nudge('Fam sweep');

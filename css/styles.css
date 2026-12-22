@@ -2251,6 +2251,8 @@ button.acct-menu-head:hover { background: var(--surface-2); }
 .follower-row { gap: var(--s3); min-height: 44px; }
 .fd-follow-wrap .set-row { padding: 6px 0; border-bottom: none; }
 .fd-follow-wrap .set-actions { margin: 0; }
+.fd-foot { display: flex; align-items: center; gap: var(--s2); width: 100%; }
+.fd-foot .btn.secondary, .fd-foot .btn.primary { flex: 1 1 0; min-width: min-content; padding: 0 var(--s3); }
 .hh-follow-row .hh-follow-change { margin-left: auto; }
 .meta.done-by-text { color: var(--muted); }
 /* Household history (1.47.0) */

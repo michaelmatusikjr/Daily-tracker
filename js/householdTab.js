@@ -1,5 +1,4 @@
-// Household rows on Today (docs/sync/households-stage4.md, households-today.md): other people's household items, mixed into
-// the one Today list with the person's photo. Owners see every household item. User text goes in as text nodes.
+// Household rows on Today.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState } from './store.js';
