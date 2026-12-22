@@ -24,7 +24,7 @@ jobs:
         run: |
           set +e
           export MEASURE=1
-          for r in 1; do for d in . new; do
+          for r in 1; do for d in new new; do
             KEEP_OUT="$RUNNER_TEMP" $d/tests/run-all.sh t146 >/dev/null 2>&1
             echo "=== $d"; cat "$RUNNER_TEMP/t146.out"
           done; done

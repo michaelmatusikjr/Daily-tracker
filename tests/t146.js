@@ -232,11 +232,17 @@ const relevant = (calls) => calls.filter((c) => /^(pull|push):|\/api\/(health|ho
   await syncNow(p); await syncAll(...pages);
   assert((await own(X.M.p)).includes('From Max, later') && (await others(p)).includes('Max:From Max, later'), 'C1 the member’s later edit wins over the owner’s waiting one');
   w.rule = () => ({ abort: true });
-  await H(X.M.p, `T.update((s) => { s.tasks.find((t) => t.id === 'm1').title = 'From Max'; }); await S.syncNow();`); await sleep(50);
+  await H(X.M.p, `T.update((s) => { s.tasks.find((t) => t.id === 'm1').title = 'From Max'; }); await S.syncNow();`); await sleep(400);
   await editOf(X.O, 'pm', 'm1', 'From Olive, later');
   w.rule = (c) => ({ wait: c.name === 'pull:M' ? 300 : 20 });
   await syncNow(p); await syncNow(p); await syncAll(...pages);
   assert((await own(X.M.p)).includes('From Olive, later') && (await others(p)).includes('Max:From Olive, later'), 'C2 and the owner’s when it is the later one');
+  // The server clock is learned in the order answers are used: a slow one doesn't count last and push edit times back.
+  w.rule = () => ({}); await syncNow(p); await syncNow(p);
+  w.rule = (c) => ({ wait: c.name === 'pull:items' ? 900 : 0 });
+  await syncNow(p);
+  const off = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:sync')).offset);
+  assert(off > -150, 'C2b one slow answer barely moves the server clock: ' + off);
   // An own edit made while the answers are out is kept and goes up.
   w.rule = () => ({ wait: 500 });
   const flying = syncNow(p); await sleep(250);
