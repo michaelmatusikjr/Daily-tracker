@@ -140,7 +140,7 @@ export function householdRow(r, { timed = false, draggable = false, carried = fa
     h('span.task-meta', meta.filter(Boolean)));
   const label = r.done ? `Mark “${r.title}” as not done` : `Complete “${r.title}”`;
   const check = h(`button.habit-check.check${r.done ? '.done' : ''}`, { type: 'button', style: { '--c': habit ? r.family.item.color : 'var(--accent)' }, 'aria-pressed': String(r.done), disabled: !r.can, 'aria-label': label, onclick: () => setRowDone(r, !r.done) }, icon('check', { size: 22 }));
-  const li = h(`li.task.family-row.has-bar.hh-row${r.family.mine ? '' : '.hh-other'}${timed ? '.timed' : ''}${r.done ? '.done' : ''}.${r.status}`, { dataset: { id: r.id, kind: r.kind, status: r.status, ref: r.ref, title: r.title } },
+  const li = h(`li.task.family-row.has-bar.hh-row${r.family.mine ? '' : '.hh-other'}${timed ? '.timed' : ''}${r.done ? '.done' : ''}${carried ? '' : '.' + r.status}`, { dataset: { id: r.id, kind: r.kind, status: r.status, ref: r.ref, title: r.title } },
     F.isFamily(r.family) ? h('span.type-bar.bar-family', h('span', 'Family')) : h(`span.type-bar.${habit ? 'bar-habit' : 'bar-task'}`, h('span', habit ? 'Habit' : 'Task')),
     leadPic(r.famKind, r.family.item, F.isFamily(r.family)), main, check,
     draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + r.id, 'aria-label': `Reorder “${r.title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);
