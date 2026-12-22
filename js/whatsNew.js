@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.47.0', date: '2026-12-22',
+    items: [
+      { kind: 'change', title: 'A shorter wait when you open the app', text: 'Opening the app or coming back to it still loads everyone’s updates before you can tap anything, but it now asks for all of them at the same time, so the wait is much shorter.' }],
+    fixes: [] },
   { version: '3.46.2', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'No more tips on Today', text: 'The four short tips at the top of Today are gone, and so is Show tips again in Settings. Everything they described still works the same way.' }],
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.42.0', date: '2026-12-21',
     items: [
       { kind: 'feature', title: 'Your day on one card', text: 'Tap the morning or afternoon task list notice to see all of your tasks for that day on one card: the Schedule with times, then Anytime, with what’s done listed at the bottom. Tap a circle to check a task off, or Open Today to go to the full list.' }],
-    fixes: [] },
-  { version: '3.41.0', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'A tidier Reminders page', text: 'Household members and household tasks now have a Done switch and a Late switch on every row, so each notification is one tap. Household tasks lists every household task and habit, grouped by Daily, Weekly, Monthly, One-time and Habits; tap a group to fold it, or a name to open it.' }],
     fixes: [] },
 ];
 

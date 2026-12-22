@@ -241,7 +241,7 @@ const relevant = (calls) => calls.filter((c) => /^(pull|push):|\/api\/(health|ho
   w.rule = () => ({}); await syncNow(p); await syncNow(p);
   w.rule = (c) => ({ wait: c.name === 'pull:items' ? 900 : 0 });
   await syncNow(p);
-  const off = await H(p, `return S.syncState().offset;`);
+  const off = await p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:sync')).offset);
   assert(off > -150, 'C2b one slow answer barely moves the server clock: ' + off);
   // An own edit made while the answers are out is kept and goes up.
   w.rule = () => ({ wait: 500 });
