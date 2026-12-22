@@ -167,7 +167,10 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   assert(await waitFor(async () => /Take out trash/.test(await text(M.p))), 'B3 M sees it on Today');
   const mRow = M.p.locator('li.family-row', { hasText: 'Take out trash' });
   assert(/^Task/.test(((await mRow.textContent()) || '').trim()) && await mRow.locator('.type-bar.bar-task').count() === 1 && await mRow.locator('.family-tag').count() === 0, 'B4 an Only item looks like an ordinary task (Task bar, no Family tag; 2.1 #172 item 9)');
-  assert(await M.p.locator('li.family-row .task-main[aria-disabled="true"]').count() === 1, 'B5 M can\'t open it for editing');
+  await mRow.locator('button.task-main').click(); await M.p.waitForSelector('.sheet-root.open .family-details');
+  assert(/Take out trash/.test(await dlg(M.p)) && await M.p.locator('.sheet-root.open #fd-handoff', { hasText: 'Ask to hand off' }).count() === 1, 'B5 a tap opens the details card for the member it is assigned to');
+  assert(await M.p.locator('.sheet-root.open :is(#fd-edit, #fd-delete, #fd-nudge, .assign-field)').count() === 0 && !/null/.test(await dlg(M.p)), 'B5b with no Edit, Delete or Nudge for a member, and no stray text: ' + await dlg(M.p));
+  await M.p.keyboard.press('Escape'); await sleep(400);
   const mMenu = await M.p.evaluate(async () => { const F = await import('./js/family.js'); const k = (await import('./js/dates.js')).todayKey(); const R = await import('./js/views/familyRows.js'); return R.familyMenu(F.dayEntries(k).mine[0]).items.map((i) => i.label); });
   assert(JSON.stringify(mMenu) === JSON.stringify(['Mark done', 'View details', 'Hand off…']), 'B6 M\'s menu offers checking it off and asking to hand it off: ' + JSON.stringify(mMenu));
   const denied = await H(M.p, `try { await H.famWrite([{ space: 'items', k: 'item/zzz', v: {} }]); return 'wrote'; } catch (e) { return e.code; }`);
@@ -262,7 +265,9 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await go(O.p, '#today');
   await tabTo(O.p, 'household'); await openDone(O.p);
   await O.p.locator('li.hh-row[data-kind="family"]', { hasText: 'Take out trash' }).locator('button.task-main').click();
-  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Edit' }).click();
+  await O.p.waitForSelector('.sheet-root.open .family-details');
+  assert(await O.p.locator('.sheet-root.open .menu-item').count() === 0 && await O.p.locator('.sheet-root.open :is(#fd-edit, #fd-delete, #fd-handoff)').count() === 3, 'F0 a tap on someone else\'s chore opens its details card, with the owner buttons');
+  await O.p.click('.sheet-root.open #fd-edit');
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   const ed = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.dataset.aid));
   assert(ed.length === 1 && ed[0] === mid, 'F1 editing shows the current assignment (M only)');
@@ -305,6 +310,9 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   // ===== Conversion: family → personal, Undo =====
   await go(O.p, '#today'); await openDone(O.p);
   await O.p.locator('li.family-row', { hasText: 'Brush teeth' }).locator('button.task-main').click();
+  await O.p.waitForSelector('.sheet-root.open .family-details');
+  assert(await O.p.locator('.sheet-root.open .assign-field').count() === 0, 'F0b a tap on your own household item opens its details card, not the edit form');
+  await O.p.click('.sheet-root.open #fd-edit');
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
   await clickDlg(O.p, 'Save');
@@ -335,6 +343,13 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await M.p.locator('li.family-row', { hasText: 'Drink water' }).locator('button.habit-check').click();
   await syncAll(M.p, O.p);
   assert(await M.p.locator('li.family-row.done', { hasText: 'Drink water' }).count() === 1, 'I3 M checks the habit off');
+  await tabTo(O.p, 'mine').catch(() => {});
+  for (const [who, x] of [['a member', M], ['an owner', O]]) {
+    await go(x.p, '#today'); await openDone(x.p);
+    await x.p.locator('li.family-row', { hasText: 'Drink water' }).first().locator('button.task-main').click(); await x.p.waitForSelector('.sheet-root.open .family-details');
+    assert(/Every day/.test(await dlg(x.p)) && /Who’s done it/.test(await dlg(x.p)) && !/null/.test(await dlg(x.p)), `I4 a tap on a household habit opens its details card for ${who}: ` + await dlg(x.p));
+    await x.p.keyboard.press('Escape'); await sleep(400);
+  }
 
 
   // ===== M3: the person card's avatar comes from synced profiles only, stable =====
@@ -360,6 +375,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   // L5: O edits the Only item assigned to O without touching Assign to → stays a family item, no "Move to your own list?".
   await go(O.p, '#today');
   await O.p.locator('li.family-row', { hasText: 'For Olive' }).locator('button.task-main').click();
+  await O.p.click('.sheet-root.open #fd-edit');
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   await clickDlg(O.p, 'Save');
   await sleep(500);

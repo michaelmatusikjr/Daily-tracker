@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.50.0', date: '2026-12-22',
+    items: [
+      { kind: 'change', title: 'A tap on a household item opens its details', text: 'Tapping any household task or habit on Today now opens its details card, whoever it belongs to, for members too. Owners find Edit, Hand off and Nudge there. Your own tasks and habits open as before, and so do swipes and press-and-hold.' }],
+    fixes: ['A household item’s details could show the word “null” when you weren’t following it.'] },
   { version: '3.49.0', date: '2026-12-22',
     items: [
       { kind: 'feature', title: 'Half-typed items wait for you', text: 'If a new task, habit or workout log closes before you add it, what you typed is there the next time you open that form, even after the app was closed. Tap Start fresh to clear it.' }],
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.44.1', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Swipe the PR card away', text: 'The personal record card after a workout can be swiped away in any direction, and nothing behind it scrolls while it is showing.' }],
-    fixes: [] },
-  { version: '3.44.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Tasks from earlier days in your day lists', text: 'The morning and afternoon task lists and the day card now start with tasks from earlier days that aren’t done yet, each with the day it was due. Checking one off on the card counts for that day.' }],
     fixes: [] },
 ];
 

@@ -25,10 +25,11 @@ export function editEntry(e) {
   const full = { ...e, ...live };
   if (e.kind === 'task') openTaskForm(full.item, {}, { family: full }); else openHabitForm(full.item, { family: full });
 }
+const openDetails = async (e) => (await import('../familyDetails.js')).openFamilyDetails(e);
 export function familyMenu(e) {
   const items = [];
   if (F.canTick(e) && (!e.done || F.canUntick(e))) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
-  items.push({ label: 'View details', icon: 'eye', run: async () => (await import('../familyDetails.js')).openFamilyDetails(e) }); // #169: owners follow a task here
+  items.push({ label: 'View details', icon: 'eye', run: () => openDetails(e) }); // #169: owners follow a task here
   const thx = thankMenuItem(e);
   if (thx) items.push(thx);
   if (canFamHandOff(e)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(e) });
@@ -87,8 +88,7 @@ export function familyRow(e, { timed = false, draggable = false, carried = false
     if (f.target && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), `by ${fmtTime(f.target, fmt)}`));
   }
   const title = nameOf(e);
-  const open = F.isOwner() ? () => editEntry(e) : null;
-  const main = h('button.task-main', { type: 'button', onclick: open, 'aria-label': open ? `Edit “${title}”` : `${title}, a family item`, 'aria-disabled': open ? null : 'true' },
+  const main = h('button.task-main', { type: 'button', onclick: () => openDetails(e), 'aria-label': `Open “${title}”` },
     h('span.task-title-row', h('span.task-title', title)),
     h('span.task-meta', meta.filter(Boolean)));
   const label = e.done ? `Mark “${title}” as not done` : `Complete “${title}”`;

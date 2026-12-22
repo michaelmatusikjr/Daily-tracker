@@ -7,7 +7,7 @@ import * as F from './family.js';
 import * as W from './watch.js';
 import { fmtTime, weekdayLabels, fmtDateShort, weekdayShort, todayKey, toKey, pad } from './dates.js';
 import { personAvatar } from './assignUi.js';
-import { isRecurring, recurrenceLabel, removedDays, isPerWeek, weekLines, weekText, taskWeek } from './logic.js';
+import { isRecurring, recurrenceLabel, removedDays, isPerWeek, scheduleLabel, weekLines, weekText, taskWeek } from './logic.js';
 import { editEntry } from './views/familyRows.js';
 import { canFamHandOff, openFamilyHandOff } from './famHandOff.js';
 import { canNudge, nudgeFor } from './hhNudge.js';
@@ -45,9 +45,9 @@ function followRow(e) {
     const kinds = W.normKinds(F.followPref(e.id)?.kinds);
     const sw = h('button.switch', { type: 'button', role: 'switch', id: 'fd-follow-switch', 'aria-checked': String(on), 'aria-label': `Follow this ${what}`,
       onclick: () => { if (on) set(false); else pick(null, (k) => set(true, k)); } }, h('span.knob'));
-    wrap.replaceChildren(
+    wrap.replaceChildren(...[
       h('div.set-row.fd-follow', h('span.set-text', h('span.set-label', `Follow this ${what}`), h('span.set-desc', on ? `You’re told when it’s ${kindWord(kinds)}.` : 'Be told when it’s done or late.')), sw),
-      on ? h('div.set-actions', h('button.link-btn.fd-follow-change', { type: 'button', onclick: () => pick(kinds, (k) => set(true, k)) }, 'Change…')) : null);
+      on ? h('div.set-actions', h('button.link-btn.fd-follow-change', { type: 'button', onclick: () => pick(kinds, (k) => set(true, k)) }, 'Change…')) : null].filter(Boolean));
   }
   draw();
   return { el: wrap };
@@ -114,7 +114,7 @@ export function openFamilyDetails(e) {
       e.hh ? line('eye', 'Household item: everyone in the household can see it') : null,
       e.also ? line('check', e.also === 'all' ? 'Everyone in the household can check it off' : `Also checked off by: ${e.also.map((a) => F.personOf(a)?.name).filter(Boolean).join(', ') || 'no one'}`) : null,
       time ? line('clock', e.kind === 'task' ? fmtTime(time, fmt) : `Complete by ${fmtTime(time, fmt)}`) : null,
-      e.kind === 'task' && isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
+      e.kind === 'habit' ? line('repeat', scheduleLabel(f, weekdayLabels('short'))) : isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && isPerWeek(f) ? line('stats', weekLine(e, people)) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
     doneSection(e, fmt),

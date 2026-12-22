@@ -10,7 +10,7 @@ import { sortPeople } from './householdOrder.js';
 import { doneAvatars, doneByText, personAvatar } from './assignUi.js';
 import { makeSwipeable } from './rowSwipe.js';
 import { openNudgePicker } from './hhNudge.js';
-import { attachMenu, showMenu } from './itemMenu.js';
+import { attachMenu } from './itemMenu.js';
 import { thankMenuItem } from './thanks.js';
 import { todayKey, fmtTime } from './dates.js';
 import { carryDay, lateState } from './logic.js';
@@ -135,7 +135,7 @@ export function householdRow(r, { timed = false, draggable = false, carried = fa
   const wt = W.available() ? W.targetOfRow(r) : null;
   if (wt && (W.itemWatch(wt.ref) || (wt.personal && wt.aid && W.personWatch(wt.aid)) || F.following(r.family))) meta.push(h('span.meta.hh-watch-tag', { 'aria-label': 'Watching' }, icon('bell', { size: 13 }), 'Watching'));
   const habit = r.famKind === 'habit';
-  const main = h('button.task-main', { type: 'button', 'aria-label': `${r.title}, ${name}, ${STATUS_TEXT[r.status]}. Actions`, onclick: () => { const m = rowMenu(r); showMenu(m.title, m.items, { mode: 'touch' }); } },
+  const main = h('button.task-main', { type: 'button', 'aria-label': `${r.title}, ${name}, ${STATUS_TEXT[r.status]}. Open`, onclick: () => openFamilyDetails(r.family) },
     h('span.task-title-row', h('span.task-title', r.title)),
     h('span.task-meta', meta.filter(Boolean)));
   const label = r.done ? `Mark “${r.title}” as not done` : `Complete “${r.title}”`;
