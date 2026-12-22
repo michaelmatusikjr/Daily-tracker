@@ -1,4 +1,4 @@
-// Thank you (docs/sync/households-2x.md › 2.0): "did it for you" notices, and the card that asks to thank whoever did your task.
+// Thank you (docs/sync/households-2x.md › 2.0): "did it for you" notices and the thank-you card.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import * as F from './family.js';
@@ -21,7 +21,7 @@ const uc = encodeURIComponent;
 export const notifLink = (tag) => `#open/notifs/${uc(tag)}`;
 
 // Whose job it really was; nobody's when several people could do it (Mick, 2026-12-22).
-export const ownerOfIt = (e, turn) => (e.mode === 'rotate' ? turn || null : e.mode !== 'everyone' && e.who.length === 1 ? e.who[0] : null);
+const ownerOfIt = (e, turn) => (e.mode === 'rotate' ? turn || null : e.mode !== 'everyone' && e.who.length === 1 ? e.who[0] : null);
 function forMe(m, entry, row) {
   if (!entry) return false;
   if (entry.mode === 'everyone') return row.aid === m.me;
@@ -81,7 +81,7 @@ export async function sendThanks(list, message) {
 }
 
 let cardOpen = false;
-const shown = new Set(); // already put on a card in this launch
+const shown = new Set();
 export function showPending({ auto = false } = {}) {
   if (cardOpen) return null;
   const list = pending(Date.now(), { prompted: false });
@@ -183,10 +183,7 @@ async function didForYou(e, forAid, opts = {}) {
 F.onFamilyDone((e, forAid, opts) => { didForYou(e, forAid, opts).catch(() => {}); });
 
 let started = false, armed = true;
-/**
- * On app open: the card for completions already on this device, once no other sheet is open;
- * ones learned later wait for the next open.
- */
+// On app open, once no other sheet is open; completions learned later wait for the next open.
 export function initThanks() {
   if (started) return;
   started = true;
