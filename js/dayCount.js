@@ -1,4 +1,4 @@
-// A person's day in numbers, their household items included.
+// Day count with household items.
 import { getExternal } from './store.js';
 import { dayProgress, addEntries } from './logic.js';
 import { dayEntries } from './family.js';

@@ -1,4 +1,4 @@
-// The month calendar, opened by pulling down Today's week strip; pinch out (or tap Year) for the whole year.
+// Month calendar (pull down Today's week strip) and year (pinch out).
 import { h, iconBtn, onSwipe } from './ui.js';
 import { icon } from './icons.js';
 import { hasWorkoutOn } from './workouts.js';

@@ -536,13 +536,13 @@ export function dayProgress(state, k) {
   };
 }
 
-/** dayProgress plus the household items that are yours that day (F.dayEntries `mine`), by the same rules. */
+/** dayProgress plus household items of yours. */
 export function addEntries(own, mine) {
   const on = mine.filter((e) => (e.week ? e.done : e.kind !== 'habit' || !(isWeekly(e.item) || isNoGoal(e.item))));
   const total = own.total + on.length, done = own.done + on.filter((e) => e.done).length;
   return { ...own, total, done, pct: total ? done / total : 0 };
 }
-/** 'late': open and past its time, still possible. 'missed': its next one is due. Else null. `now` in minutes. */
+/** docs/logic-rules.md › Late and counts */
 export function lateState({ kind, item, done = false, week = null }, time, k, today = todayKey(), now = nowMin()) {
   if (done || week || k > today) return null;
   if (k < today) return kind !== 'task' ? null : lapsed(item, k, today) ? 'missed' : 'late';
