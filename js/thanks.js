@@ -1,4 +1,4 @@
-// Thank you (docs/sync/households-2x.md › 2.0): "did it for you" notices and the thank-you card.
+// "Did it for you" notices and the thank-you card (docs/sync/households-2x.md › 2.0).
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import * as F from './family.js';
@@ -149,7 +149,7 @@ export function thankMenuItem(e) {
   return { label: 'Send a thank you', icon: 'sparkles', run: () => { const list = thanksFor(e); if (list.length && !cardOpen) openCard(list, list.length, false); } };
 }
 
-// ---------- "<doer> did <task> for you" ----------
+// ---------- did it for you ----------
 export function recipientsOf(m, e, forAid = null, { asThem = false } = {}) {
   // Checked off from that person's own Today: as if they did it.
   if (asThem && forAid) return recipientsOf({ ...m, me: forAid }, e).filter((a) => a !== m.me);
