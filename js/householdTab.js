@@ -1,4 +1,4 @@
-// Household rows on Today.
+// Today's household rows.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState } from './store.js';
