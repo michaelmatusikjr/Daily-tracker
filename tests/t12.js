@@ -15,12 +15,12 @@ const dk = (id) => 'dailyTracker:data:' + id;
 const base = (extra = {}) => ({ version: 4, settings: { onboarded: true, theme: 'light' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...extra });
 const meta = (id, name) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } });
 
-/** Seed localStorage once per context (keys → strings), with the "settings moved" tip already seen. */
+/** Seed localStorage once per context (keys → strings). */
 function seedScript(entries) {
   // Only on app pages: a helper tab on the same origin (e.g. icon.svg in test 2) must not seed again –
   // its write of the legacy key raced with the old-tab write (the cause of the "storage event" flake).
   return `(() => { if (sessionStorage.getItem('seeded') || !(location.pathname.endsWith('/') || location.pathname.endsWith('index.html'))) return; ${Object.entries(entries).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('')}
-    if (!localStorage.getItem('dailyTracker:tips')) localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true}'); sessionStorage.setItem('seeded', '1'); })();`;
+    sessionStorage.setItem('seeded', '1'); })();`;
 }
 async function context(browser, { seed = {}, width = 390, init = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 }, serviceWorkers: 'block', acceptDownloads: true });
@@ -238,7 +238,7 @@ await (async () => {
     await ctx.close();
   }
 
-  // ===== 9. Polish: desktop Settings nav, avatar affordance, one-time tip, caps =====
+  // ===== 9. Polish: desktop Settings nav, avatar affordance, caps =====
   {
     const seed = { [IDX]: JSON.stringify({ version: 1, activeId: 'p', profiles: [meta('p', 'Me')] }), [dk('p')]: JSON.stringify(base({ exercises: [{ id: 's', name: 'Squat', type: 'strength' }] })) };
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block' });
@@ -246,9 +246,6 @@ await (async () => {
     const p = await page(ctx);
     assert(await p.locator('.nav-item[data-tab="settings"]').isVisible(), '9 desktop side nav has Settings');
     assert(await p.locator('.avatar-btn[aria-label^="Account and settings"]').count() === 1 && await p.locator('.avatar-chevron').count() === 0, '9 avatar has no chevron (v1.14) and an "Account and settings" label');
-    assert(await p.locator('.coach-tip').isVisible() && (await p.textContent('.coach-tip')).includes('Settings moved here'), '9 one-time “Settings moved here” tip');
-    await p.click('.coach-tip .link-btn'); await p.reload(); await p.waitForTimeout(400);
-    assert(await p.locator('.coach-tip').count() === 0, '9 tip not shown again');
     await p.setViewportSize({ width: 390, height: 820 }); await p.waitForTimeout(100);
     assert(!(await p.locator('.nav-item[data-tab="settings"]').isVisible()), '9 no Settings tab on mobile');
     // Caps + thousands separator
@@ -289,7 +286,7 @@ const T = (id, title) => ({ id, title, date: '2026-11-12' });
 const v3 = (tasks, extra = {}) => JSON.stringify({ version: 3, settings: { onboarded: true }, categories: [], tasks, habits: [{ id: 'h', name: 'Read', createdAt: '2026-11-01' }], logs: { h: { '2026-11-10': 1, '2026-11-09': 1 } }, journal: { '2026-11-08': { mood: 3, note: 'base' } }, ...extra });
 async function ctxWith(browser, seed, init) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 820 }, serviceWorkers: 'block' });
-  await ctx.addInitScript(([d]) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', 1); if (!localStorage.getItem('dailyTracker:profiles') && d) localStorage.setItem('dailyTracker:data', d); localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true}'); } }, [seed]);
+  await ctx.addInitScript(([d]) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', 1); if (!localStorage.getItem('dailyTracker:profiles') && d) localStorage.setItem('dailyTracker:data', d); } }, [seed]);
   if (init) await ctx.addInitScript(init);
   return ctx;
 }
@@ -364,7 +361,7 @@ await (async () => {
   {
     const idx = JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 820 } });
-    await ctx.addInitScript(([i]) => { if (!localStorage.getItem('dailyTracker:profiles')) { localStorage.setItem('dailyTracker:profiles', i); localStorage.setItem('dailyTracker:data:p', JSON.stringify({ version: 4, settings: { onboarded: true }, tasks: [], habits: [] })); localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true}'); } }, [idx]);
+    await ctx.addInitScript(([i]) => { if (!localStorage.getItem('dailyTracker:profiles')) { localStorage.setItem('dailyTracker:profiles', i); localStorage.setItem('dailyTracker:data:p', JSON.stringify({ version: 4, settings: { onboarded: true }, tasks: [], habits: [] })); } }, [idx]);
     const p = await open(ctx, URL, null);
     const fire = (v) => p.evaluate((ver) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'APP_UPDATED', version: ver } })), v);
     await p.evaluate(() => { window.__mark = 1; });
@@ -389,7 +386,7 @@ await (async () => {
     const idx = JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 820 }, serviceWorkers: 'block' });
     await ctx.addInitScript(notif);
-    await ctx.addInitScript(([i]) => { if (!localStorage.getItem('dailyTracker:profiles')) { localStorage.setItem('dailyTracker:profiles', i); localStorage.setItem('dailyTracker:data:p', JSON.stringify({ version: 4, settings: { onboarded: true, notifications: true }, tasks: [{ id: 't', title: 'Call', date: '2026-11-12', time: '10:05', reminder: 0 }], habits: [] })); localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true}'); } }, [idx]);
+    await ctx.addInitScript(([i]) => { if (!localStorage.getItem('dailyTracker:profiles')) { localStorage.setItem('dailyTracker:profiles', i); localStorage.setItem('dailyTracker:data:p', JSON.stringify({ version: 4, settings: { onboarded: true, notifications: true }, tasks: [{ id: 't', title: 'Call', date: '2026-11-12', time: '10:05', reminder: 0 }], habits: [] })); } }, [idx]);
     const p = await open(ctx);
     await p.evaluate(() => window.__grant());
     await p.clock.runFor(61000); await p.waitForTimeout(100);

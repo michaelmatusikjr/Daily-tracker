@@ -4,6 +4,7 @@ import { infoBtn } from './info.js';
 import { icon } from './icons.js';
 import { update, getState, getActiveProfile, updateProfile, isFreshInstall } from './store.js';
 import { seedExamples } from './actions.js';
+import { resetHints } from './todayTips.js';
 import { accountsAvailable, hasAccount, passkeysSupported } from './sync.js';
 import { biometric } from './platform.js';
 import { openFirstSignIn, cancelFirstSignIn, resumeFirstSignIn, offerSyncPicker, mountFirstGoogle, firstPasskeySignIn } from './account.js';
@@ -124,7 +125,7 @@ export function showOnboarding({ onFinish = null } = {}) {
     setTimeout(() => root.remove(), 250);
     const name = nameInput?.value.trim();
     if (name) updateProfile(getActiveProfile().id, { name });
-    if (firstRun) { try { localStorage.setItem('dailyTracker:tips', JSON.stringify({ settingsMoved: true })); } catch { /* ignore */ } }
+    if (firstRun) resetHints();
     update((s) => { s.settings.onboarded = true; });
     if (completed && seed) seedExamples();
     if (prevFocus && document.contains(prevFocus)) prevFocus.focus?.();

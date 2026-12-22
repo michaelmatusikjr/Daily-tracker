@@ -52,7 +52,7 @@ async function openApp(browser, { profiles = [['p', 'Me', data()]], config = { s
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: profs[0][0], profiles: profs.map(([id, name]) => ({ id, name, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } })) }));
     for (const [id, , d] of profs) localStorage.setItem('dailyTracker:data:' + id, JSON.stringify(d));
-    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     if (cfg) localStorage.setItem('dailyTracker:pushConfig', JSON.stringify(cfg));
   }, [profiles, config, SUB]);
   const p = await ctx.newPage();

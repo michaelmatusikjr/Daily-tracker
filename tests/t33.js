@@ -13,7 +13,7 @@ async function open(browser, { data = base(), width = 390, init = null } = {}) {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     if (x) for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v);
   }, [JSON.stringify(data), init]);
   const p = await ctx.newPage();

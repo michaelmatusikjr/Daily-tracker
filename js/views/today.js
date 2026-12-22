@@ -116,12 +116,6 @@ function typeBar(li, label) {
   return li;
 }
 
-const TIPS_KEY = 'dailyTracker:tips';
-function tipsSeen() { try { return JSON.parse(localStorage.getItem(TIPS_KEY) || '{}'); } catch { return {}; } }
-export function markTipSeen() {
-  try { localStorage.setItem(TIPS_KEY, JSON.stringify({ ...tipsSeen(), settingsMoved: true })); } catch { /* ignore */ }
-  document.querySelector('.coach-tip')?.remove();
-}
 /** While the month calendar is open, scrolling closes it. One watch at a time; null stops watching. */
 let stopWatch = null;
 const CAL_MS = 310;
@@ -177,13 +171,6 @@ function watchCal(close) {
   };
 }
 export function resetCalendar() { stopWatch?.(); stopWatch = null; }
-
-function settingsTip() {
-  if (tipsSeen().settingsMoved || !getState().settings.onboarded) return null;
-  return h('div.coach-tip', { role: 'note' },
-    h('span', '⚙️ ', h('b', 'Settings moved here.'), ' Tap your picture for settings.'),
-    h('button.link-btn', { type: 'button', onclick: () => markTipSeen() }, 'Got it'));
-}
 
 const attachLi = (li, build) => { attachMenu(li, build, li.querySelector('button')); return li; };
 
@@ -272,7 +259,7 @@ export function renderToday() {
   calBtn.setAttribute('aria-hidden', 'true'); calBtn.tabIndex = -1; // keyboards and screen readers use the grab button
   pull(calPanel, (down) => { if (!down) setCal(false); });
   const head = appHeader({
-    cls: 'today-head', onAvatar: () => markTipSeen(),
+    cls: 'today-head',
     title: [h('span.title-long', fmtDateLong(k)), !isToday ? h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' })) : null],
     actions: [
       !isToday ? h('button.chip-btn', { type: 'button', onclick: () => closeAndGo(today) }, 'Today') : null,
@@ -287,7 +274,7 @@ export function renderToday() {
   applyCal();
   if (ctx.ui.stripIn) { const dir = ctx.ui.stripIn; ctx.ui.stripIn = 0; requestAnimationFrame(() => slideIn(strip, dir)); }
   if (ctx.ui.calAnimFrom) { const from = ctx.ui.calAnimFrom; ctx.ui.calAnimFrom = 0; requestAnimationFrame(() => animateHead(head, from)); }
-  const tip = settingsTip() || (isToday ? todayTips() : null);
+  const tip = isToday ? todayTips() : null;
   if (tip) root.append(tip);
   const asks = isToday ? requestsCard() : null;
   if (asks) root.append(asks);

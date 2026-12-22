@@ -1056,16 +1056,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 }
 @media (min-width: 900px) { .save-banner { margin-left: var(--nav-w); } }
 .avatar-btn { position: relative; }
-.coach-tip {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap;
-  margin: 6px 0 4px; padding: 8px 6px 8px 12px; border-radius: 12px; font-size: 13.5px;
-  background: var(--accent-soft); color: var(--text); position: relative;
-}
-.coach-tip::before {
-  content: ""; position: absolute; top: -6px; left: 14px; width: 12px; height: 12px; transform: rotate(45deg);
-  background: var(--accent-soft);
-}
-.coach-tip .link-btn { min-height: 36px; }
 .time-hint {
   display: block; width: 100%; text-align: left; border: none; background: none; padding: 4px 2px; min-height: 28px;
   font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums;
@@ -1436,8 +1426,6 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 .app-head .week-strip { margin-bottom: 0; padding-bottom: var(--s2); }
 .app-head .ws-day { padding-top: 4px; padding-bottom: 6px; }
 .app-head .seg-tabs { margin: 0 0 var(--s2); }
-.coach-tip { margin: 0 0 var(--s3); }
-.coach-tip::before { display: none; }
 .detail-sub { margin: -4px 0 var(--s3); color: var(--c, var(--text-2)); font-size: 14px; font-weight: 650; }
 html { scroll-padding-top: var(--head-h, 72px); }
 .view > section, .view > .section { scroll-margin-top: var(--head-h, 72px); }

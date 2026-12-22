@@ -18,7 +18,7 @@ async function open(browser, data) {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
   }, JSON.stringify(data));
   const p = await ctx.newPage();
   await p.clock.install({ time: NOW });
@@ -180,7 +180,7 @@ async function open(browser, push) {
     if (localStorage.getItem('dailyTracker:profiles')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', d);
-    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     if (push) localStorage.setItem('dailyTracker:push', JSON.stringify({ on: true, deviceId: 'd'.repeat(22), token: 't'.repeat(43), lastOk: Date.now() }));
   }, [JSON.stringify(data), push]);
   const p = await ctx.newPage();

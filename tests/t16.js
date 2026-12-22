@@ -19,7 +19,7 @@ function seed(extra = {}) {
     ...extra,
   };
 }
-async function open(browser, { width = 390, dark = false, touch = true, tips = { settingsMoved: true, itemMenu: true }, data = seed(), second = null } = {}) {
+async function open(browser, { width = 390, dark = false, touch = true, tips = { itemMenu: true }, data = seed(), second = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light', hasTouch: touch });
   data.settings.theme = dark ? 'dark' : 'light';
   await ctx.addInitScript(([d, t, q]) => {
@@ -296,7 +296,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
 
   // ===== Hint toast: replaced by Today's hint card (t126 C) =====
   {
-    const { ctx, p } = await open(browser, { tips: { settingsMoved: true } });
+    const { ctx, p } = await open(browser, { tips: {} });
     await p.waitForTimeout(900);
     assert(!(await p.textContent('#toasts')).includes('Tip:'), 'N1 no hint toast any more');
     await ctx.close();

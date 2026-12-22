@@ -30,7 +30,7 @@ async function openApp(browser, { rkey = null, name = 'Me', grant = false } = {}
     if (localStorage.getItem('dailyTracker:pushConfig')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p1', profiles: [{ id: 'p1', name: nm, avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p1', d);
-    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, publicKey: vpub, ...(key ? { registerKey: key } : {}) }));
   }, [name, API, rkey, vapid.publicKey, JSON.stringify(data())]);
   const p = await ctx.newPage();

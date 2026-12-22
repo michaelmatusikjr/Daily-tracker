@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.46.1', date: '2026-12-22',
+    items: [
+      { kind: 'change', title: 'No more “Settings moved here” banner', text: 'The old note about Settings moving to your picture is gone from Today, including on a new phone or computer.' }],
+    fixes: [] },
   { version: '3.46.0', date: '2026-12-22',
     items: [
       { kind: 'feature', title: 'Nudge from a task’s details', text: 'Owners get a Nudge button at the bottom right of a household item’s details, like the one that opens when you tap a past-due notice. It opens the list of who to nudge, and shows while someone else still has it to do.' }],
@@ -39,10 +43,6 @@ export const RELEASES = [
   { version: '3.40.0', date: '2026-12-21',
     items: [
       { kind: 'look', title: 'A softer dark theme', text: 'The dark theme is a little lighter: a dim slate gray in place of near-black, with slightly brighter gray text. The light theme is the same.' }],
-    fixes: [] },
-  { version: '3.39.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Daily task lists show every task', text: 'The morning and afternoon task lists now include all of your tasks for the day, timed and anytime. Timed tasks come first, in time order, with their time.' }],
     fixes: [] },
 ];
 

@@ -61,7 +61,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
     if (localStorage.getItem('dailyTracker:pushConfig')) return;
     localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Me', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
     localStorage.setItem('dailyTracker:data:p', JSON.stringify(d));
-    localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}');
+    localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}');
     localStorage.setItem('dailyTracker:pushConfig', JSON.stringify({ serverUrl: api, registerKey: rkey }));
   }, [data([task('a', 'Water plants'), task('b', 'Dentist', { time: '09:00' }), task('c', 'Already done', { done: true, doneOn: TODAY }), task('d', 'Old one', { date: YESTERDAY })]), API, RKEY]);
   const p = await ctx.newPage();

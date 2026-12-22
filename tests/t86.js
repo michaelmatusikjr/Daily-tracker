@@ -117,7 +117,7 @@ const URL = 'http://127.0.0.1:8080/';
     await ctx.addInitScript((d) => {
       if (window.name === 'seeded' || !location.protocol.startsWith('http')) return;
       localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'Mick', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
-      localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:tips', '{"settingsMoved":true,"itemMenu":true}'); window.name = 'seeded';
+      localStorage.setItem('dailyTracker:data:p', d); localStorage.setItem('dailyTracker:tips', '{"itemMenu":true}'); window.name = 'seeded';
     }, JSON.stringify(base({ tasks: [task('t1', 'Keep me')] })));
     const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
     await p.goto(URL + '#settings/advanced'); await p.waitForTimeout(800);

@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 262. "Settings moved here" banner removed – Done 3.46.1 (2026-12-22) (user, 2026-12-22)
+Its "Got it" lived only in that device's localStorage, so a reinstall brought it back. The Today hints (`js/todayTips.js`) are stored the same way and still show on a new install.
+
 ### 261. Nudge on a household item's details – Done 3.46.0 (2026-12-22; tests t103 N1–N4) (user, 2026-12-22)
 Mick: purple Nudge at the bottom right (Edit turns gray), opening the who-to-nudge list, not sending at once. Shown to owners while someone else still has it to do (`canNudge`, js/hhNudge.js).
 
@@ -90,7 +93,3 @@ Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 ran
 - Mick picked "Details 2: Timeline". History cards show name + summary only; tap opens the details sheet (`openWorkoutDetails` in itemMenu.js): Warm-up sets, Work sets, a Rest row before each work set (rest = step time minus 5 s a rep from 3.37.1, set time = the rest of the step); short workouts fill reps in set order; hand-logged ones list work sets from `lines`. Hold keeps the menu with Edit.
 ### 252. One line per logged workout, no last-rest line – Done 3.36.0 (2026-12-21; tests t10 W3, t84 B10b) (user, 2026-12-21)
 - Mick logs one exercise at a time: the log sheet's Add another line is gone (older multi-line entries still open and edit). The workout screen no longer shows "last rest" after Next; rests are still saved with each set.
-### 251. Barbell close-up tweaks from Mick's screenshot – Done 3.35.1 (2026-12-21; tests t84 C5d)
-- Bar's bottom eighth behind the timers (svg clipped at their top; plates had drawn below them on iPhone), numbers halfway down the plate, two frosted-glass bands.
-### 250. Barbell close-up and bar weight setting – Done 3.35.0 (2026-12-21; tests t84 B12/C5b–C5d, t87 D1/D3) (user, 2026-12-21)
-- Mick picked mockup "one side close up": barbell art in close-up mode (viewBox crops the top half of one side, labels read across each plate), bar centered behind the timers, plates rise behind the set card. Bar toggle gone; `settings.barLight` (synced, one bar for all lifts, Settings › Workouts › Barbell); press and hold (or right-click) the barbell to pick this workout's bar, no hint. Old per-exercise bar choices on the device are no longer read.
