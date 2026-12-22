@@ -3,10 +3,11 @@ import { h, iconBtn, onSwipe } from './ui.js';
 import { icon } from './icons.js';
 import { hasWorkoutOn } from './workouts.js';
 import { attachMenu, dayMenu } from './itemMenu.js';
-import { dayProgress, tasksOn } from './logic.js';
+import { tasksOn } from './logic.js';
+import { dayCount } from './dayCount.js';
 import { todayKey, addDays, addMonths, startOfWeek, monthStart, daysInMonth, dow, fmt, fmtMonthYear, fmtDateLong, weekdayLabels, weekStartDay } from './dates.js';
 
-const done = (st, k, today) => { if (k > today) return 0; const p = dayProgress(st, k); return p.total ? p.pct : 0; };
+const done = (st, k, today) => { if (k > today) return 0; const p = dayCount(st, k); return p.total ? p.pct : 0; };
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
 /** One month as a card. `m` = 'YYYY-MM-01'. The line under each day fills with how much of it got done. */
@@ -22,7 +23,7 @@ export function monthGrid(st, m, { selected, onPick, onMonth }) {
   for (let i = 0; i < 7; i++) grid.append(h('span.cal-head', { 'aria-hidden': 'true' }, names[(ws + i) % 7].slice(0, 2)));
   for (let k = first; k <= last; k = addDays(k, 1)) {
     const inMonth = k.slice(0, 7) === m.slice(0, 7);
-    const p = dayProgress(st, k);
+    const p = dayCount(st, k);
     const tasks = tasksOn(st, k);
     const worked = hasWorkoutOn(st, k);
     const pct = k <= today && p.total ? p.pct : 0;

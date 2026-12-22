@@ -3,9 +3,10 @@ import { icon } from '../icons.js';
 import { getState, getActiveProfile, getExternal } from '../store.js';
 import { appHeader } from '../header.js';
 import { ctx } from '../ctx.js';
-import { dayProgress, tasksOn, splitTasks, sortAnytime, overdueTasks, carriedTasks, missedOn, isRecurring, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged } from '../logic.js';
+import { tasksOn, splitTasks, sortAnytime, overdueTasks, carriedTasks, missedOn, isRecurring, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged, ownWeek, lateState } from '../logic.js';
 import { fmt as fmtDate, addDays, todayKey, startOfWeek, fromKey, fmtDateLong, fmtDateShort, nowMin, timeToMin, fmtTime, weekdayNarrow, weekdayLabels } from '../dates.js';
-import { taskRow, habitControl, streakBadge, doneText, whenTag } from './widgets.js';
+import { taskRow, habitControl, streakBadge, doneText, whenTag, lateLabel } from './widgets.js';
+import { dayCount } from '../dayCount.js';
 import { moveToToday, reorderToday, completeTaskEarly } from '../actions.js';
 import { openTaskForm } from '../forms.js';
 import { attachMenu, habitMenu } from '../itemMenu.js';
@@ -106,9 +107,6 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   return attachRowSwipe(typeBar(attachLi(li, () => habitMenu(hb.id, k)), 'Habit'), 'habit', hb.id, k);
 }
 
-/** Past its time today and not done: still tappable, marked in red. */
-export const lateLabel = (time, fmt) => h('span.late-label', `Missed · ${fmtTime(time, fmt)}`);
-
 /** Visually hidden now (the row's icon shows its kind); its text still gives screen readers the row's type. */
 function typeBar(li, label) {
   li.classList.add('has-bar');
@@ -188,7 +186,7 @@ export function renderToday() {
   const longNames = weekdayLabels('long');
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i);
-    const p = dayProgress(st, d);
+    const p = dayCount(st, d);
     strip.append(h(`button.ws-day${d === k ? '.selected' : ''}${d === today ? '.is-today' : ''}`, {
       type: 'button', 'aria-current': d === k ? 'date' : null,
       'aria-label': `${longNames[fromKey(d).getDay()]} ${fmtDateShort(d)}${p.total ? `, ${p.done} of ${p.total} done` : ''}`,
@@ -298,7 +296,7 @@ export function renderToday() {
     if (rows.length) {
       const list = h('ul.tasks.compact');
       for (const x of rows) {
-        if (x.kind === 'hh') { list.append(dueOn(x.e.mine ? typeBar(familyRow(x.e), isFamily(x.e) ? 'Family' : 'Task') : householdRow(rowOf(x.e, x.k)), x.k)); continue; }
+        if (x.kind === 'hh') { list.append(dueOn(x.e.mine ? typeBar(familyRow(x.e, { carried: true }), isFamily(x.e) ? 'Family' : 'Task') : householdRow(rowOf(x.e, x.k), { carried: true }), x.k)); continue; }
         const { t, k: due } = x;
         const row = attachRowSwipe(typeBar(taskRow(t, due, { showDate: due }), 'Task'), 'task', t.id, due);
         if (!isRecurring(t)) row.querySelector('.check').before(h('button.btn.small.secondary.move-btn', { type: 'button', onclick: () => moveToToday([t.id]), 'aria-label': `Move “${t.title}” to today` }, icon('arrowRight', { size: 16 }), h('span.hide-xs', 'Today')));
@@ -363,6 +361,8 @@ export function renderToday() {
   const missed = missedSection(st, k, { missedTasks, missedHabits });
   if (missed) root.append(missed);
 
+  // An earlier day's open task can still be done late.
+  const lateBefore = (t) => k < today && !!lateState({ kind: 'task', item: t, week: ownWeek(t, k) }, t.time, k, today);
   const ownAny = [
     ...anytime.map((t) => ({ kind: 'task', item: t })),
     ...habits.filter((hb) => !hb.target).map((hb) => ({ kind: 'habit', item: hb })),
@@ -377,18 +377,18 @@ export function renderToday() {
   ]);
   anyItems.sort((a, b) => (a.kind === 'habit' && weekMet(a.item) ? 1 : 0) - (b.kind === 'habit' && weekMet(b.item) ? 1 : 0));
   if (anyItems.length) {
-    const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length;
+    const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length + doneFamily.filter((e) => !famTime(e)).length;
     const list = h('ul.tasks.any-list');
     const drag = anyItems.length > 1;
     const hhDrag = drag && !ext;
     for (const x of anyItems) {
       if (x.kind === 'family') list.append(famLi(x.item, false, hhDrag));
       else if (x.kind === 'other') list.append(householdRow(rowOf(x.item, k), { draggable: hhDrag }));
-      else list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
+      else list.append(x.kind === 'task' ? attachRowSwipe(typeBar(taskRow(x.item, k, { draggable: drag, late: lateBefore(x.item) }), 'Task'), 'task', x.item.id, k) : habitRow(st, x.item, k, today, { draggable: drag }));
     }
     const hhIds = ext ? null : [...(famModel()?.items.keys() || [])];
     makeSortable(list, { onReorder: (ids) => reorderToday(ids, hhIds) });
-    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + ownAny.length}`), 'list'), list));
+    root.append(h('section.section', sectionHead('Anytime', h('span.muted.small', `${doneAny}/${doneAny + anyItems.length}`), 'list'), list));
   }
 
   const entries = [
@@ -409,7 +409,7 @@ export function renderToday() {
       if (e.kind === 'family') { list.append(famLi(e.e, true)); continue; }
       if (e.kind === 'other') { list.append(householdRow(rowOf(e.e, k), { timed: true })); continue; }
       const t = e.t;
-      const late = isToday && now >= timeToMin(t.time) + (t.duration || 30);
+      const late = isToday ? now >= timeToMin(t.time) + (t.duration || 30) : lateBefore(t);
       const row = attachRowSwipe(typeBar(taskRow(t, k, { nowMin: now, late, timed: true }), 'Task'), 'task', t.id, k);
       row.classList.add('timed');
       list.append(row);

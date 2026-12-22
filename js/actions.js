@@ -6,14 +6,16 @@ import { ctx } from './ctx.js';
 import { toast, haptic, confirmDialog } from './ui.js';
 import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
-import { isRecurring, isTaskDone, habitTarget, habitVal, dayProgress, isNoGoal, stopFrom, endFields } from './logic.js';
+import { isRecurring, isTaskDone, habitTarget, habitVal, isNoGoal, stopFrom, endFields } from './logic.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPLEMENT_IDS } from './workouts.js';
 import { celebratePR } from './prCelebration.js';
+import { dayCount } from './dayCount.js';
+import { onFamilyDone, model as famModel } from './family.js';
 import { refused } from './freshGate.js'; // view only while the app updates after an open / resume
 
 function celebrateIfDone(k, before, undo = null) {
-  const after = dayProgress(getState(), k);
+  const after = dayCount(getState(), k);
   if (before.pct < 1 && after.pct === 1 && after.total > 0) {
     const message = k === todayKey() ? 'Everything done for today. Nice work!' : 'Everything done for that day';
     // The takeover replaces any toast, so its Undo moves onto it.
@@ -23,6 +25,11 @@ function celebrateIfDone(k, before, undo = null) {
   }
   return false;
 }
+// A household item can be the day's last one too.
+onFamilyDone((e, forAid) => {
+  const me = famModel()?.me, whose = getExternal()?.aid || me;
+  if (e.mine && e.date === todayKey() && (forAid || me) === whose) celebrateIfDone(e.date, { pct: 0 });
+});
 
 export function setTaskDone(id, k, value) {
   const g = refused(); if (g) return g;
@@ -86,7 +93,7 @@ export function toggleTask(id, k) {
     if (mark) { removedOnTime.delete(id + '|' + k); restoreCompletion(id, k, mark); haptic(12); return; }
     completeTaskLate(t, k); return;
   }
-  const before = dayProgress(st, k);
+  const before = dayCount(st, k);
   if (!was) ctx.anim.add('t-' + id); else ctx.anim.add('u-' + id);
   setTaskDone(id, k, !was);
   haptic(was ? 5 : 12);
@@ -125,7 +132,7 @@ function uncheckPastDay(t, k) {
 /** Finish a task from an earlier day (#73): completed today, keeping its due date (docs/logic-rules.md). */
 function completeTaskLate(t, k) {
   const today = todayKey();
-  const before = dayProgress(getState(), today);
+  const before = dayCount(getState(), today);
   ctx.anim.add('t-' + t.id);
   let undo;
   if (isRecurring(t)) {
@@ -170,7 +177,7 @@ export function completeTaskEarly(id, k) {
   // A repeating task is done on its own days (user, 2026-12-21); `earlyOf` copies made before stay undoable.
   if (!t || k <= today || isRecurring(t)) return;
   { const g = refused(); if (g) return g; }
-  const before = dayProgress(st, today);
+  const before = dayCount(st, today);
   ctx.anim.add('t-' + id);
   const prev = { date: t.date, done: t.done, completedAt: t.completedAt };
   update((s) => {
@@ -412,7 +419,7 @@ function futureHabitToast() { haptic(); toast('Habits can only be completed toda
 export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   if (k > todayKey()) { futureHabitToast(); return; }
   const st = getState();
-  const before = dayProgress(st, k);
+  const before = dayCount(st, k);
   const h = st.habits.find((x) => x.id === id);
   if (!h) return;
   { const g = refused(); if (g) return g; }
@@ -688,7 +695,7 @@ export function toggleBibleReading(hid, n, idx, k) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
   if (!hb?.bible) return;
-  const before = dayProgress(st, k);
+  const before = dayCount(st, k);
   { const g = refused(); if (g) return g; }
   const wasDone = habitVal(st, hb, k) >= 1;
   const prog = st.bible[hid] || {};

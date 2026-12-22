@@ -74,7 +74,7 @@ export const normKinds = (k) => {
   const a = Array.isArray(k) ? ['done', 'pastdue'].filter((x) => k.includes(x)) : [];
   return a.length ? a : ['done', 'pastdue'];
 };
-export const kindsLabel = (k) => { const n = normKinds(k); return n.length === 2 ? 'Done and past due' : n[0] === 'done' ? 'Done' : 'Past due'; };
+export const kindsLabel = (k) => { const n = normKinds(k); return n.length === 2 ? 'Done and late' : n[0] === 'done' ? 'Done' : 'Late'; };
 export const watchList = () => S.getHhPrefs().watches || [];
 export const itemWatch = (ref) => watchList().find((w) => w.scope === 'item' && w.ref === ref) || null;
 export const personWatch = (aid) => watchList().find((w) => w.scope === 'person' && w.aid === aid) || null;
@@ -233,7 +233,7 @@ async function itemOf(w) {
   const item = st && (kind === 'task' ? (st.tasks || []).find((t) => t.id === itemId) : (st.habits || []).find((x) => x.id === itemId));
   return item ? { kind, item, person: w.person || '', fmt: st.settings?.timeFormat } : null;
 }
-const pastDueText = (title, person, time, fmt, url = null) => ({ title: `⏰ ${title}`.slice(0, 160), body: `Past due · ${person ? person + ' · ' : ''}was due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240), ...(url ? { url } : {}) });
+const pastDueText = (title, person, time, fmt, url = null) => ({ title: `⏰ ${title}`.slice(0, 160), body: `Late · ${person ? person + ' · ' : ''}was due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240), ...(url ? { url } : {}) });
 
 async function build() {
   const out = [];

@@ -1,5 +1,5 @@
 // Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '3.46.2';
+const VERSION = '3.47.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -74,6 +74,7 @@ const SHELL = [
   './js/remindersNotice.js',
   './js/views/todayChips.js',
   './js/todayView.js',
+  './js/dayCount.js',
   './js/views/widgets.js',
   './js/views/workouts.js',
   './js/workoutForm.js',
@@ -286,7 +287,7 @@ function genericText(id) {
 /** Never a text with nothing to tap: it opens Notification history. */
 const HH_UNREADABLE = {
   done: ['A task you follow was completed', 'Open Daily Tracker to see which'],
-  pastdue: ['A task you follow is past due', 'Open Daily Tracker to see which'],
+  pastdue: ['A task you follow is late', 'Open Daily Tracker to see which'],
   nudge: ['Someone nudged you', 'Open Daily Tracker to see more'],
   assign: ['You were assigned a task', 'Open Daily Tracker to see it'],
   reminder: ['A household reminder', 'Open Daily Tracker to see it'],
@@ -351,7 +352,7 @@ async function onPush(event) {
     const sender = nameOf(d.hh.from), owner = /^(hk|ok):/.test(String(d.hh.kr || '')) ? null : nameOf(d.hh.kr);
     if (!t) {
       if (d.hh.kind === 'done' && sender) generic = ['A task you follow was completed', `Checked off by ${sender}. Tap to see which.`];
-      else if (d.hh.kind === 'pastdue' && owner) generic = [`${owner}’s task is past due`, 'Tap to see which'];
+      else if (d.hh.kind === 'pastdue' && owner) generic = [`${owner}’s task is late`, 'Tap to see which'];
       else if (d.hh.kind === 'nudge' && sender) generic = [`${sender} nudged you`, 'Tap to see which task'];
       else if (d.hh.kind === 'assign' && sender) generic = [`${sender} assigned you a task`, 'Tap to see which'];
     }

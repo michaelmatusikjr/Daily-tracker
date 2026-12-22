@@ -241,6 +241,6 @@ export function followersField({ initial = null, mine = false } = {}) {
     list.append(h('label.check-row.follower-row', box, personAvatar(p, 24), h('span.assign-name', p.me ? `${p.name} (you)` : p.name)));
   }
   const el = h('div.field.followers-field', { role: 'group', 'aria-label': 'Followed by' }, h('span.field-label', 'Followed by'), list,
-    h('p.field-hint', 'Followers are told when it’s done or past due. Each owner can change this in its details.'));
+    h('p.field-hint', 'Followers are told when it’s done or late. Each owner can change this in its details.'));
   return { el, value: () => (legacy && !touched ? undefined : owners.map((p) => p.aid).filter((a) => chosen.has(a))) };
 }

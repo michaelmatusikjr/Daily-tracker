@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.47.0', date: '2026-12-22',
+    items: [
+      { kind: 'change', title: 'Counts include your household items', text: 'The bars under the days, the month calendar and “Everything done” now count household items that are yours, so earlier days can look different. The number next to Anytime counts every row in that list.' },
+      { kind: 'look', title: '“Late” means the same everywhere', text: 'Anything past its time reads Late in red, with the time it was due, for the person who has to do it and for everyone who sees it. Notices say Late too, instead of Past due.' }],
+    fixes: [] },
   { version: '3.46.2', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'No more tips on Today', text: 'The four short tips at the top of Today are gone, and so is Show tips again in Settings. Everything they described still works the same way.' }],
@@ -39,10 +44,6 @@ export const RELEASES = [
   { version: '3.42.0', date: '2026-12-21',
     items: [
       { kind: 'feature', title: 'Your day on one card', text: 'Tap the morning or afternoon task list notice to see all of your tasks for that day on one card: the Schedule with times, then Anytime, with what’s done listed at the bottom. Tap a circle to check a task off, or Open Today to go to the full list.' }],
-    fixes: [] },
-  { version: '3.41.0', date: '2026-12-21',
-    items: [
-      { kind: 'look', title: 'A tidier Reminders page', text: 'Household members and household tasks now have a Done switch and a Late switch on every row, so each notification is one tap. Household tasks lists every household task and habit, grouped by Daily, Weekly, Monthly, One-time and Habits; tap a group to fold it, or a name to open it.' }],
     fixes: [] },
 ];
 

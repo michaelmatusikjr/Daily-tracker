@@ -2208,11 +2208,7 @@ span.hh-who > * + * { margin-left: -6px; }
 .hh-name { font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
 .hh-watch-tag { display: inline-flex; align-items: center; gap: 3px; }
 .hh-watchers .hh-watcher { padding-block: 8px; }
-.hh-status { flex: none; font-size: 12px; font-weight: 650; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: var(--surface-2); color: var(--text-3); }
-.hh-status.done { background: color-mix(in srgb, var(--success, #16a34a) 16%, transparent); color: color-mix(in srgb, var(--success, #16a34a) 75%, var(--text)); }
-.hh-status.pastdue { background: color-mix(in srgb, var(--warn, #d97706) 18%, transparent); color: color-mix(in srgb, var(--warn, #d97706) 80%, var(--text)); }
 .hh-missed-list .hh-row { opacity: .72; }
-.hh-status.missed { background: var(--surface-2); color: var(--text-3); }
 .hh-choose { display: flex; flex-direction: column; gap: var(--s2); }
 .hh-choose-row { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }
 .hh-choose-row input { width: 22px; height: 22px; flex: none; }

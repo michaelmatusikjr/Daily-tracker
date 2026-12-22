@@ -12,8 +12,8 @@ import { editEntry } from './views/familyRows.js';
 import { canFamHandOff, openFamilyHandOff } from './famHandOff.js';
 import { canNudge, nudgeFor } from './hhNudge.js';
 
-const KIND_CHOICES = [['both', 'Both', 'Done and past due', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Past due', 'Tell me only when it’s past due', ['pastdue']]];
-const KIND_NOTE = { both: 'done or past due', done: 'done', pastdue: 'past due' };
+const KIND_CHOICES = [['both', 'Both', 'Done and late', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Late', 'Tell me only when it’s late', ['pastdue']]];
+const KIND_NOTE = { both: 'done or late', done: 'done', pastdue: 'late' };
 /** Both is the default. */
 export function openWatchKindsSheet({ title, current = null, onPick, canPastDue = true, okLabel = null, intro = 'What should this watch tell you? You can change it later from the same menu.' }) {
   let sel = current ? (W.normKinds(current).length === 2 ? 'both' : W.normKinds(current)[0]) : 'both';
@@ -23,7 +23,7 @@ export function openWatchKindsSheet({ title, current = null, onPick, canPastDue 
     h('span.hh-choose-name', h('strong', label), h('span.muted.small', ' · ' + sub))));
   const sheet = openSheet({
     title,
-    content: h('div.hh-choose', h('p.muted.small', intro), rows, canPastDue ? null : h('p.muted.small.hh-kind-note', 'No time set, so it can’t be past due.')),
+    content: h('div.hh-choose', h('p.muted.small', intro), rows, canPastDue ? null : h('p.muted.small.hh-kind-note', 'No time set, so it can’t be late.')),
     footer: h('div.sheet-actions', h('button.btn.primary', { type: 'button', id: 'hh-watch-save', onclick: () => { const k = KIND_CHOICES.find((c) => c[0] === sel)[3]; sheet.close(); onPick(k); } }, okLabel || (current ? 'Save' : 'Watch'))),
   });
   return sheet;
@@ -46,7 +46,7 @@ function followRow(e) {
     const sw = h('button.switch', { type: 'button', role: 'switch', id: 'fd-follow-switch', 'aria-checked': String(on), 'aria-label': `Follow this ${what}`,
       onclick: () => { if (on) set(false); else pick(null, (k) => set(true, k)); } }, h('span.knob'));
     wrap.replaceChildren(
-      h('div.set-row.fd-follow', h('span.set-text', h('span.set-label', `Follow this ${what}`), h('span.set-desc', on ? `You’re told when it’s ${kindWord(kinds)}.` : 'Be told when it’s done or past due.')), sw),
+      h('div.set-row.fd-follow', h('span.set-text', h('span.set-label', `Follow this ${what}`), h('span.set-desc', on ? `You’re told when it’s ${kindWord(kinds)}.` : 'Be told when it’s done or late.')), sw),
       on ? h('div.set-actions', h('button.link-btn.fd-follow-change', { type: 'button', onclick: () => pick(kinds, (k) => set(true, k)) }, 'Change…')) : null);
   }
   draw();

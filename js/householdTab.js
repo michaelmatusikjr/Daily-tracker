@@ -12,10 +12,10 @@ import { makeSwipeable } from './rowSwipe.js';
 import { openNudgePicker } from './hhNudge.js';
 import { attachMenu, showMenu } from './itemMenu.js';
 import { thankMenuItem } from './thanks.js';
-import { todayKey, nowMin, timeToMin, fmtTime } from './dates.js';
-import { lapsed, carryDay } from './logic.js';
+import { todayKey, fmtTime } from './dates.js';
+import { carryDay, lateState } from './logic.js';
 import { editEntry, turnText, leadPic } from './views/familyRows.js';
-import { whenTag, weekMeta } from './views/widgets.js';
+import { whenTag, weekMeta, lateLabel } from './views/widgets.js';
 import { openFamilyDetails, openWatchKindsSheet } from './familyDetails.js';
 
 export { openWatchKindsSheet, openNudgePicker };
@@ -23,14 +23,9 @@ export { openWatchKindsSheet, openNudgePicker };
 
 // ---------- rows ----------
 const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target) || null;
-/** done / pending / pastdue (time passed today) / notdone (an earlier day, still open) / missed (its next one is due) */
-function statusOf(done, time, k, e = null) {
-  if (done) return 'done';
-  if (k < todayKey()) return e?.kind === 'task' && lapsed(e.item, k) ? 'missed' : 'notdone';
-  if (k === todayKey() && time && timeToMin(time) < nowMin()) return 'pastdue';
-  return 'pending';
-}
-export const STATUS_TEXT = { done: 'Done', pending: 'Not yet', pastdue: 'Past due', notdone: 'Not done', missed: 'Missed' };
+/** done / late / missed (logic.js lateState) / pending */
+const statusOf = (e, time, k) => (e.done ? 'done' : lateState(e, time, k) || 'pending');
+export const STATUS_TEXT = { done: 'Done', pending: 'Not yet', late: 'Late', missed: 'Missed' };
 
 const refOf = (r) => (r.family.loc === 'items' ? `item/${r.id}` : `fam/${F.model().hid}/item/${r.id}`);
 export function dayRows(k) {
@@ -59,7 +54,7 @@ export function rowOf(e, k) {
   const people0 = (e.mode === 'rotate' ? [e.turn] : e.who).map((a) => F.personOf(a)).filter(Boolean); // Take turns: the person whose turn it is that day
   const names = e.mode === 'rotate' ? people0 : sortPeople(people0); // else this person's own order (#171.3)
   const all = names.length >= m.people.size;
-  const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: e.week ? (e.done ? 'done' : 'pending') : statusOf(e.done, time, k, e), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
+  const r = { kind: 'family', id: e.id, k, title: e.kind === 'task' ? e.item.title : e.item.name, time, done: e.done, status: statusOf(e, time, k), family: e, famKind: e.kind, people: names, personName: all ? 'Everyone' : names.map((p) => p.name).join(', '), can: F.canTick(e) && k <= todayKey() && (!e.done || F.canUntick(e)) };
   r.ref = refOf(r);
   return r;
 }
@@ -120,11 +115,10 @@ function rowActions(r, side) {
 
 // ---------- view ----------
 // A row looks and feels like a Mine row (js/rowSwipe.js makeSwipeable); the swipe actions stay Household's.
-const STATUS_CHIP = { pastdue: 'Past due', notdone: 'Not done', missed: 'Missed' };
 function whoStack(people, size = 24) {
   return h('span.hh-who', { 'aria-hidden': 'true' }, people.slice(0, 3).map((p) => personAvatar(p, size)));
 }
-export function householdRow(r, { timed = false, draggable = false } = {}) {
+export function householdRow(r, { timed = false, draggable = false, carried = false } = {}) {
   const fmt = getState().settings.timeFormat;
   const meta = [];
   const name = r.personName;
@@ -136,8 +130,8 @@ export function householdRow(r, { timed = false, draggable = false } = {}) {
   if (r.family.canDo) meta.push(h('span.meta.hh-help', 'you can help'));
   weekMeta(meta, r.family.week);
   if (r.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(r.time, fmt)));
-  if (r.time && timed) meta.unshift(whenTag(r.time, fmt, r.famKind === 'habit'));
-  if (STATUS_CHIP[r.status]) meta.push(h(`span.meta.hh-status.${r.status}`, { 'data-status': r.status }, STATUS_CHIP[r.status]));
+  if (!carried && (r.status === 'late' || r.status === 'missed')) meta.unshift(lateLabel(timed ? r.time : null, fmt, STATUS_TEXT[r.status]));
+  else if (r.time && timed) meta.unshift(whenTag(r.time, fmt, r.famKind === 'habit'));
   const wt = W.available() ? W.targetOfRow(r) : null;
   if (wt && (W.itemWatch(wt.ref) || (wt.personal && wt.aid && W.personWatch(wt.aid)) || F.following(r.family))) meta.push(h('span.meta.hh-watch-tag', { 'aria-label': 'Watching' }, icon('bell', { size: 13 }), 'Watching'));
   const habit = r.famKind === 'habit';

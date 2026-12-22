@@ -233,7 +233,7 @@ let MID = null;
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 20000), cron: '* * * * *' });
   assert(await waitFor(async () => to(oid, b1).length === 1, 10000), 'E4 the cron sent the past-due push to O');
   sh = await swPush(O.p, to(oid, b1)[0].payload);
-  assert(sh[0].title === '⏰ Evening task' && /^Past due · Max · was due 23:59$/.test(sh[0].body) && /#open\/hh\/.+\/task\/m2\/today$/.test(sh[0].url), 'E5 the service worker shows "<item> is past due": ' + JSON.stringify(sh[0]));
+  assert(sh[0].title === '⏰ Evening task' && /^Late · Max · was due 23:59$/.test(sh[0].body) && /#open\/hh\/.+\/task\/m2\/today$/.test(sh[0].url), 'E5 the service worker shows the late notice: ' + JSON.stringify(sh[0]));
   const b2 = pushed.length;
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 80000), cron: '* * * * *' });
   assert(to(oid, b2).length === 0, 'E6 never twice');
@@ -348,7 +348,7 @@ let MID = null;
   assert(sh.length === 1 && sh[0].title === 'Household update' && /Open Daily Tracker/.test(sh[0].body), 'I1 a household push this device holds no key for shows a generic notification');
   const good = to(oid, b1)[0].payload;
   sh = await swPush(O.p, { ...good, hh: { ...good.hh, enc: good.hh.enc.slice(0, -4) + 'AAAA' } });
-  assert(sh.length === 1 && /^(A task you follow|.+’s task) is past due$/.test(sh[0].title), 'I2 a push that fails to decrypt shows the generic notification (naming whose task when known, #172 item 18), never an error: ' + sh[0].title);
+  assert(sh.length === 1 && /^(A task you follow|.+’s task) is late$/.test(sh[0].title), 'I2 a push that fails to decrypt shows the generic notification (naming whose task when known, #172 item 18), never an error: ' + sh[0].title);
   sh = await swPush(O.p, { hh: null, url: './#today' });
   assert(sh.length === 1, 'I3 a malformed push still shows a notification');
 

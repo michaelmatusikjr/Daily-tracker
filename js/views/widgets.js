@@ -102,6 +102,9 @@ export function weekMeta(meta, w) {
   if (warn) meta.unshift(h(`span.late-label.catch-up.${warn.level}`, warn.text));
 }
 
+/** Past its time and not done: still tappable. */
+export const lateLabel = (time, fmt, text = 'Late') => h('span.late-label', time ? `${text} · ${fmtTime(time, fmt)}` : text);
+
 /** Task row with one-tap completion. `timed`: a Schedule row, its time first under the title. */
 export function taskRow(t, k, { draggable = false, showDate = false, nowMin = null, dateLabel = null, onCheck = null, doneLabel = false, late = false, timed = false } = {}) {
   const st = getState();
@@ -123,7 +126,7 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   if (isRecurring(t) && !wk) meta.push(h('span.meta', { title: 'Repeats' }, icon('repeat', { size: 13 }), recurrenceLabel(t, weekdayLabels('short'))));
   weekMeta(meta, wk);
   if (((t.reminder !== null && t.time) || (!t.time && t.reminderAt)) && canFire()) meta.push(h('span.meta', { title: 'Reminder set' }, icon('bell', { size: 13 }), h('span.sr-only', 'Reminder set')));
-  if (late && !done) meta.unshift(h('span.late-label', `Missed · ${fmtTime(t.time, fmt)}`));
+  if (late && !done) meta.unshift(lateLabel(t.time, fmt));
   if (t.notes) meta.push(h('span.meta', { title: 'Has notes' }, icon('note', { size: 13 }), h('span.sr-only', 'Has notes')));
 
   let isNow = false;

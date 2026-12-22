@@ -6,7 +6,7 @@ import { habitIcon } from '../habitIcon.js';
 import { attachMenu } from '../itemMenu.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
 import { fmtTime, fmtDuration, todayKey } from '../dates.js';
-import { recurrenceLabel, isRecurring, lapsed } from '../logic.js';
+import { recurrenceLabel, isRecurring, lateState } from '../logic.js';
 import { weekdayLabels } from '../dates.js';
 import * as F from '../family.js';
 import * as W from '../watch.js';
@@ -14,7 +14,7 @@ import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { canFamHandOff, openFamilyHandOff } from '../famHandOff.js';
 import { deleteFamily } from '../repeatDelete.js';
-import { taskPic, taskBubble, whenTag, weekMeta } from './widgets.js';
+import { taskPic, taskBubble, whenTag, weekMeta, lateLabel } from './widgets.js';
 import { hhMark, hhHabitMark, hhTaskMark } from '../householdPhoto.js';
 
 const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
@@ -63,7 +63,7 @@ export function leadPic(kind, item, household) {
   return kind === 'habit' ? h('span.task-icon', { 'aria-hidden': 'true' }, h('span.emoji-bubble', habitIcon(item))) : taskPic(item);
 }
 /** One family row. `timed`: a Schedule row, its time first under the title. */
-export function familyRow(e, { timed = false, draggable = false } = {}) {
+export function familyRow(e, { timed = false, draggable = false, carried = false } = {}) {
   const st = getState();
   const fmt = st.settings.timeFormat;
   const f = e.item;
@@ -73,13 +73,15 @@ export function familyRow(e, { timed = false, draggable = false } = {}) {
   else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.also ? doneByText(e) : doneAvatars(e.doneBy));
   else if (e.mode === 'rotate') meta.push(turnText(e));
   if (!e.mine && e.mode !== 'rotate') meta.push(whoAvatars(e));
-  if (timed) meta.unshift(whenTag(e.kind === 'task' ? f.time : f.target, fmt, e.kind === 'habit'));
+  const time = e.kind === 'task' ? f.time : f.goal?.type === 'none' ? null : f.target;
+  const late = carried ? null : lateState(e, time, e.date);
+  if (late) meta.unshift(lateLabel(timed ? time : null, fmt, late === 'late' ? 'Late' : 'Missed'));
+  else if (timed) meta.unshift(whenTag(e.kind === 'task' ? f.time : f.target, fmt, e.kind === 'habit'));
   if (e.kind === 'task') {
     if (f.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(f.time, fmt)));
     if (f.duration) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtDuration(f.duration)));
     if (isRecurring(f) && !e.week) meta.push(h('span.meta', icon('repeat', { size: 13 }), recurrenceLabel(f, weekdayLabels('short'))));
     weekMeta(meta, e.week);
-    if (!e.done && lapsed(f, e.date)) meta.unshift(h('span.late-label', 'Missed'));
   } else {
     if (f.goal?.type === 'count') meta.push(h('span.meta', `${e.n}/${e.target}${f.goal.unit ? ' ' + f.goal.unit : ''}`));
     if (f.target && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), `by ${fmtTime(f.target, fmt)}`));
@@ -98,7 +100,7 @@ export function familyRow(e, { timed = false, draggable = false } = {}) {
   } else {
     control = h(`button.habit-check.check${e.done ? '.done' : ''}`, { type: 'button', style: { '--c': e.kind === 'habit' ? f.color : 'var(--accent)' }, 'aria-pressed': String(e.done), disabled: !canTick, 'aria-label': label, onclick: () => F.tap(e) }, icon('check', { size: 22 }));
   }
-  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control,
+  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}${late ? '.late' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control,
     draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + e.id, 'aria-label': `Reorder “${title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   if (e.kind === 'habit') row.style.setProperty('--c', f.color);
   attachMenu(row, () => familyMenu(e), main);

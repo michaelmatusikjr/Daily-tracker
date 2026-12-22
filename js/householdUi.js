@@ -259,7 +259,7 @@ async function deleteFlow(st) {
 }
 
 // ---------- the person page ----------
-/** Follow habits / Follow tasks: per person, Done / Past due / Both. Owners, with the 1.11.0 server. */
+/** Follow habits / Follow tasks: per person, Done / Late / Both. Owners, with the 1.11.0 server. */
 function followSection(aid, name) {
   if (!W.available()) return null;
   const by = W.personBy(W.personWatch(aid));

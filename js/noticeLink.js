@@ -54,7 +54,7 @@ export function linkWarningRow(rerender) {
     h('span.set-label', 'This phone isn’t getting household notices'),
     h('span.set-desc', full
       ? 'Your account already has the most devices set up for notices. Turn notifications off on one you don’t use any more, then try again.'
-      : 'Notices like “done” and “past due” for tasks you follow can’t reach this phone right now.'),
+      : 'Notices like “done” and “late” for tasks you follow can’t reach this phone right now.'),
     h('div.set-actions', h('button.btn.primary.small', { type: 'button', id: 'notice-link-fix', onclick: fix }, icon('bell', { size: 16 }), full ? 'Try again' : 'Fix it')));
 }
 

@@ -96,7 +96,7 @@ async function arcRoomy(p, name) {
     assert(await p.locator('.type-bar').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().height <= 1)), 'B1 no Habit/Task labels on rows');
     assert(await p.locator('li.task[data-id="open"] .task-icon .task-pic').count() === 1, 'B2 tasks get a picture');
     const late = p.locator('li.task.late[data-id="late"] .late-label');
-    assert(await late.count() === 1 && /^Missed · 12(:00)?\s?AM$/.test((await late.textContent()).trim()), 'B3 a late task reads "Missed · 12 AM"');
+    assert(await late.count() === 1 && /^Late · 12(:00)?\s?AM$/.test((await late.textContent()).trim()), 'B3 a late task reads "Late · 12 AM"');
     const before = await p.evaluate(() => { const m = document.querySelector('.missed-section'), d = document.querySelector('.done-section'); return !!(m && d && (m.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)); });
     assert(before, 'B4 Missed group comes before the Done group');
     assert((await p.textContent('.missed-section')).includes('Skipped thing'), 'B5 a missed task sits in Missed');

@@ -138,6 +138,14 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert(await solo.p.locator('.hh-switch, li.hh-row').count() === 0, 'A5 nothing household-only without a household');
   await solo.ctx.close();
 
+  // ===== Counts and late labels are the same for everyone (3.47.0) =====
+  assert(await waitFor(async () => /^Late · (00:01|12:01)/.test(await ownRow(M.p, 'Late chore').locator('.late-label').textContent({ timeout: 500 }))), 'A6 the person whose chore it is sees it is late too');
+  const nums = (p) => p.evaluate(() => ({ any: document.querySelector('.any-list')?.previousElementSibling?.querySelector('.muted.small')?.textContent, rows: document.querySelectorAll('.any-list > li').length, day: document.querySelector('.ws-day.is-today')?.getAttribute('aria-label').match(/(\d+) of (\d+) done/)?.slice(1).join('/') }));
+  const nO = await nums(O.p), nM = await nums(M.p);
+  assert(nO.any === `0/${nO.rows}` && nO.rows === 4, 'A7 the Anytime count covers every row in the list: ' + JSON.stringify(nO));
+  assert(nO.day === '0/3', 'A8 the day bar counts your household items, not other people’s: ' + nO.day);
+  assert(nM.day === '1/10', 'A9 the member’s day bar too: ' + nM.day);
+
   // ===== The owner's combined schedule (household items only, #169) =====
   await showTab(O.p, 'Household');
   assert(await waitFor(async () => (await O.p.locator('li.hh-row').count()) >= 3), 'B1 other people\'s household items are listed');
@@ -146,7 +154,7 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert(titles.length === 3 && !titles.some((t) => ['Owner chore', 'Owner run', 'Late task', 'Evening task', 'Sweep', 'Done early', 'Max read', 'Pat chore'].includes(t)), 'B2b household items only, no personal items: ' + titles.join('|'));
   assert(await O.p.locator('li.hh-row .hh-who .avatar, li.hh-row .hh-who > *').count() >= 3, 'B3 every row has an avatar');
   assert(/Max/.test(await row(O.p, 'Late chore').first().textContent()) && /Max/.test(await row(O.p, 'Feed the dog').first().textContent()), 'B4 rows show who it is for');
-  assert((await statusOf(O.p, 'Late chore')) === 'pastdue' && /Past due/.test(await row(O.p, 'Late chore').first().textContent()), 'C1 a timed item whose time has passed today is "Past due"');
+  assert((await statusOf(O.p, 'Late chore')) === 'late' && /Late · (00:01|12:01)/.test(await row(O.p, 'Late chore').first().textContent()), 'C1 a timed item whose time has passed today is "Late"');
   assert((await statusOf(O.p, 'Take out trash')) === 'pending', 'C2 a later timed item is pending (2.1.0: no status pill, an unchecked round button)');
   const order = await O.p.locator('ol.timeline li.hh-row .task-title').allInnerTexts();
   assert(order.indexOf('Late chore') >= 0 && order.indexOf('Late chore') < order.indexOf('Take out trash'), 'C4 the Schedule is in time order: ' + order.join(' > '));
@@ -197,7 +205,7 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   assert(await waitFor(async () => (await H(M.p, `return F.dayEntries('${TODAY}').mine.find((e) => e.item.title === 'Late chore')?.done;`)) === true), 'F4 the owner\'s check-off reaches the member');
   await openDone(O.p); // a checked-off item sits in Done
   await swipe(O.p, rowSel('Late chore'), -300); // full swipe = the outer action again: un-check
-  assert(await waitFor(async () => (await statusOf(O.p, 'Late chore')) === 'pastdue'), 'F6 a full swipe un-checks it (back to Past due)');
+  assert(await waitFor(async () => (await statusOf(O.p, 'Late chore')) === 'late'), 'F6 a full swipe un-checks it (back to Late)');
   // Family items: Only (by an owner), Everyone (own part only), Anyone.
   // The list can redraw (a sync) between the swipe and the tap: swipe again until the tap lands.
   let tapped = false;
@@ -274,12 +282,24 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
     await syncAll(O.p, M.p, O.p);
     await go(O.p, '#today'); await go(M.p, '#today');
     const card = (p) => p.locator('.overdue-card li.family-row', { hasText: 'Carry chore' });
-    assert(await waitFor(async () => (await card(O.p).count()) === 1) && (await card(O.p).getAttribute('data-status')) === 'notdone', 'R1 the owner sees Max’s open chore from yesterday in From earlier, Not done');
+    assert(await waitFor(async () => (await card(O.p).count()) === 1) && (await card(O.p).getAttribute('data-status')) === 'late' && (await card(O.p).locator('.late-label').count()) === 0, 'R1 the owner sees Max’s open chore from yesterday in From earlier, with no second label');
     assert(await waitFor(async () => (await card(M.p).count()) === 1), 'R2 Max has it in From earlier too');
     assert(/\w{3} \d{1,2}/.test(await card(M.p).textContent()), 'R3 it shows the day it was due');
     await card(M.p).locator('.check').click(); await M.p.waitForTimeout(600);
     assert(await waitFor(async () => (await H(M.p, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Carry chore')?.done;`, YK)) === true), 'R4 checking it off counts for yesterday');
     assert(await waitFor(async () => (await card(M.p).count()) === 0), 'R5 and it leaves From earlier');
+  }
+
+  // ===== "Everything done" waits for your household items, and one of them can set it off =====
+  {
+    await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Last chore', date: '${TODAY}', recur: { type: 'none' } }, who: ['${pid_}'] });`);
+    await syncAll(O.p, P.p); await go(P.p, '#today');
+    assert(await waitFor(async () => (await ownRow(P.p, 'Last chore').count()) === 1), 'S1 (setup) Pat has one chore and one task left');
+    const party = () => P.p.locator('.takeover').count();
+    await P.p.locator('li.task[data-id="p1"] .check').click(); await P.p.waitForTimeout(600);
+    assert((await party()) === 0, 'S2 finishing your own list is not "Everything done" while a chore of yours is open');
+    await ownRow(P.p, 'Last chore').locator('.check').click();
+    assert(await waitFor(async () => (await party()) === 1 && /Everything done/.test(await P.p.locator('.takeover').textContent()), 4000), 'S3 checking off that last chore is');
   }
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));

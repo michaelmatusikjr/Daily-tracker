@@ -592,7 +592,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   shown = await swPush(O.p, donePush(d2));
   assert(shown.length === 1 && shown[0].title === 'A task you follow was completed' && /Checked off by Max/.test(shown[0].body), 'J5 unreadable: who did it: ' + JSON.stringify(shown));
   shown = await swPush(O.p, { hh: { kr: mid, e: 0, id: 'pd' + d2.id.slice(2), enc: d2.enc, kind: 'pastdue' }, url: './#today', tag: 'hh:pd:x' });
-  assert(shown[0].title === 'Max’s task is past due', 'J6 an unreadable past due of a person’s task names the person: ' + shown[0].title);
+  assert(shown[0].title === 'Max’s task is late', 'J6 an unreadable past due of a person’s task names the person: ' + shown[0].title);
   shown = await swPush(O.p, { hh: { kr: mid, e: 0, id: 'nu' + d2.id.slice(2), enc: d2.enc, kind: 'nudge', from: oid }, url: './#today', tag: 'nudge:x' });
   const oName = await H(O.p, `return F.personOf(a).name;`, oid);
   assert(shown[0].title === `${oName} nudged you`, 'J7 an unreadable nudge names the sender: ' + shown[0].title);

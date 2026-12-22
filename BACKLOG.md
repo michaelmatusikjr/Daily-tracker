@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 263. Counts include household items; "Late" everywhere – Done 3.47.0 (2026-12-22; tests t101 A6–A9, R1, S1–S3, unit dayCount) (user, 2026-12-22)
+- From the "faster, simpler" review: the day bars, month calendar, "Everything done" and the Anytime number left out household items, and a member saw no late sign on their own chore. User picked "Red words" from three looks: "Late · 8 AM" in red, counts as done/total. "Past due" and "Not done" are gone from rows and notices.
+
 ### 262. "Settings moved here" banner and the four Today tips removed – Done 3.46.1, 3.46.2 (2026-12-22; tests t126 C1) (user, 2026-12-22)
 Mick: "Remove the tips too." Their "Got it" lived only in that device's localStorage, so a reinstall brought them back. Only the reminders notice (`js/remindersNotice.js`) still uses that spot.
 
