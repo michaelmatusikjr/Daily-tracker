@@ -1,5 +1,6 @@
 // Workout log form (bottom sheet): pick or create an exercise, enter values, save.
 import { h, openSheet, iconBtn } from './ui.js';
+import { loadDraft, keepDraft, draftBar } from './drafts.js';
 import { icon } from './icons.js';
 import { getState, CAPS } from './store.js';
 import { todayKey, isValidKey, fmtDateShort } from './dates.js';
@@ -84,20 +85,26 @@ export function openWorkoutForm(workout, opts = {}) {
   const today = todayKey();
   const tpl = opts.template && exerciseById(st, opts.template.exerciseId) ? opts.template : null;
   let exId = workout?.exerciseId || tpl?.exerciseId || (opts.exerciseId && exerciseById(st, opts.exerciseId) ? opts.exerciseId : null);
-  let newEx = null; // { name, cat } for an exercise created while logging (cat = an implement or 'cardio'; null until picked)
-  let showNote = !!workout?.note;
+  // A log left unsaved comes back, unless this form was opened for another exercise or to repeat a workout.
+  const saved = isNew && !tpl && !opts.prefill ? loadDraft('workout') : null;
+  const draft = saved && saved.units === wu + du && (saved.newEx ? !exId : exerciseById(st, saved.exId) && (!exId || exId === saved.exId)) ? saved : null;
+  if (draft) exId = draft.newEx ? null : draft.exId;
+  let newEx = draft?.newEx || null; // { name, cat } for an exercise created while logging (cat = an implement or 'cardio'; null until picked)
+  let showNote = !!(workout?.note || draft?.note);
   // #118: "Completed all reps" (on unless the entry being edited failed) and, when off, how many reps were completed.
   let allDone = !(workout && isFailed(workout));
   let repsDoneVal = workout && isFailed(workout) ? workout.repsDone : null;
   let weightTouched = !!workout || !!opts.prefill; // an edited/prefilled weight is never replaced by the "last successful" one
 
   const date = h('input.input', { type: 'date', value: workout?.date || (opts.date && opts.date <= today ? opts.date : today), max: today, required: true, 'aria-label': 'Date' });
+  const day0 = date.value;
+  if (draft?.dateSet && draft.date <= today) date.value = draft.date;
   const exBox = h('div.ex-picker');
   const fieldsBox = h('div.wo-fields');
   const lastLine = h('p.last-time', { 'aria-live': 'polite' });
   const err = h('p.form-error', { role: 'alert' });
   const noteBox = h('div');
-  const note = h('textarea.input', { rows: 2, maxlength: 300, placeholder: 'How did it go?', 'aria-label': 'Note' }, workout?.note || '');
+  const note = h('textarea.input', { rows: 2, maxlength: 300, placeholder: 'How did it go?', 'aria-label': 'Note' }, workout?.note || draft?.note || '');
 
   const exType = () => (newEx ? (newEx.cat === 'cardio' ? 'cardio' : newEx.cat === 'bodyweight' ? 'bodyweight' : 'strength') : exKind(exerciseById(getState(), exId)));
   let query = '';
@@ -107,6 +114,8 @@ export function openWorkoutForm(workout, opts = {}) {
   let flip = false; // user tapped the hint to swap an ambiguous a:bb reading
   let dist = null; // { shown, orig: { value, unit } | null }
   let timeInput = null, distStep = null;
+  let base = ''; // the values as loaded, to tell what was typed
+  const values = () => { captureInputs(); return { lines, timeText, dist, allDone, repsDoneVal: allDone ? null : repsDoneVal }; };
 
   // ---- exercise picker ----
   function renderPicker() {
@@ -333,6 +342,7 @@ export function openWorkoutForm(workout, opts = {}) {
     }
     renderPicker();
     renderFields();
+    if (resetValues) base = JSON.stringify(values());
   }
 
   function save() {
@@ -404,6 +414,7 @@ export function openWorkoutForm(workout, opts = {}) {
     // #146: the set times of a full-screen workout (kept when an entry is edited; none for a hand-logged one).
     if (workout?.setTimes && type !== 'cardio' && exId === workout.exerciseId) data.setTimes = workout.setTimes;
     else if (!workout && opts.setTimes?.length && type !== 'cardio' && exId === opts.exerciseId) data.setTimes = opts.setTimes;
+    keep?.done();
     sheet.close();
     const id = saveWorkout(data, { newExercise: newEx && { name: newEx.name, type: newEx.cat === 'cardio' ? 'cardio' : 'strength', ...(newEx.cat === 'cardio' ? {} : { implement: newEx.cat }) } });
     opts.onSaved?.(id);
@@ -411,17 +422,30 @@ export function openWorkoutForm(workout, opts = {}) {
   }
 
   const form = h('form.form.wo-form', { onsubmit: (e) => { e.preventDefault(); save(); }, novalidate: true },
+    draft ? draftBar(() => keep.fresh(() => sheet.close(), () => openWorkoutForm(null, opts))) : null,
     h('div.field', h('span.field-label', 'Exercise'), exBox, lastLine),
     fieldsBox,
     h('div.field', h('label.field-label', 'Date'), date),
     noteBox,
     err);
   renderAll(true);
+  if (draft) {
+    fieldsBox.replaceChildren(); timeInput = null; distStep = null;
+    ({ lines, timeText, dist, allDone, repsDoneVal } = draft.values);
+    weightTouched = !!draft.weightTouched; flip = !!draft.flip;
+    renderFields();
+  }
   renderNote();
   const footer = [
     !isNew ? h('button.btn.danger-ghost', { type: 'button', onclick: () => { sheet.close(); deleteWorkout(workout.id); } }, icon('trash', { size: 18 }), 'Delete') : h('span'),
     h('button.btn.primary', { type: 'button', onclick: save }, isNew ? 'Save workout' : 'Save'),
   ];
-  const sheet = openSheet({ title: isNew ? 'Log workout' : 'Edit workout', content: form, footer });
-  if (exId) requestAnimationFrame(() => fieldsBox.querySelector('input')?.focus());
+  const sheet = openSheet({ title: isNew ? 'Log workout' : 'Edit workout', content: form, footer, onClose: () => keep?.closed() });
+  const keep = isNew ? keepDraft('workout', sheet.panel, () => {
+    if (!exId && !newEx) return null;
+    const v = values(), text = showNote ? note.value.trim() : '';
+    if (!newEx && !text && JSON.stringify(v) === base) return null;
+    return { exId, newEx, values: v, note: text, weightTouched, flip, units: wu + du, date: date.value, dateSet: !!draft?.dateSet || date.value !== day0 };
+  }, { restored: !!draft }) : null;
+  if (exId && !draft) requestAnimationFrame(() => fieldsBox.querySelector('input')?.focus());
 }

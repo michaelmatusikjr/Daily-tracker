@@ -302,6 +302,21 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
     assert(await waitFor(async () => (await party()) === 1 && /Everything done/.test(await P.p.locator('.takeover').textContent()), 4000), 'S3 checking off that last chore is');
   }
 
+  // ===== A half-typed household task keeps who it is for (js/drafts.js) =====
+  {
+    const openNew = async () => { await O.p.evaluate(async (d) => { (await import('./js/forms.js')).openTaskForm(null, { date: d }); }, TODAY); await O.p.waitForTimeout(400); };
+    await openNew();
+    await O.p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill('Half chore');
+    await require('./assignPick.js').setWho(O.p, [mid], oid);
+    await O.p.waitForTimeout(200);
+    await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); await O.p.waitForTimeout(400);
+    await openNew();
+    assert(await O.p.locator('.sheet-root.open .draft-bar').count() === 1 && /Only Max/.test(await O.p.locator('.sheet-root.open .assign-summary').textContent()), 'U1 it comes back assigned to Max');
+    await O.p.locator('.sheet-root.open .sheet-foot .btn.primary').click();
+    assert(await waitFor(async () => (await H(O.p, `return F.dayEntries('${TODAY}').group.some((e) => e.item.title === 'Half chore' && e.who.length === 1 && e.who[0] === '${mid}');`)) === true), 'U2 and is added for Max');
+    assert(await waitFor(async () => (await O.p.evaluate(() => localStorage.getItem('dailyTracker:drafts'))) === null), 'U3 its draft is gone');
+  }
+
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();
   await mf.dispose();

@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 265. Half-typed items kept – Done 3.49.0 (2026-12-22; tests t147, t101 U1–U3) (user, 2026-12-22)
+User picked "Waiting for you" over a message or a question on close. New tasks, habits and workout logs only (`js/drafts.js`, this device); edits to existing items are not kept. He declined Today layout changes the same day ("Leave Today as it is").
+
 ### 264. Counts include household items; "Late" everywhere – Done 3.48.0 (2026-12-22; tests t101 A6–A9, R1, S1–S3, unit dayCount) (user, 2026-12-22)
 - From the "faster, simpler" review: the day bars, month calendar, "Everything done" and the Anytime number left out household items, and a member saw no late sign on their own chore. User picked "Red words" from three looks: "Late · 8 AM" in red, counts as done/total. "Past due" and "Not done" are gone from rows and notices.
 

@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.49.0', date: '2026-12-22',
+    items: [
+      { kind: 'feature', title: 'Half-typed items wait for you', text: 'If a new task, habit or workout log closes before you add it, what you typed is there the next time you open that form, even after the app was closed. Tap Start fresh to clear it.' }],
+    fixes: [] },
   { version: '3.48.0', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'Counts include your household items', text: 'The bars under the days, the month calendar and “Everything done” now count household items that are yours, so earlier days can look different. The number next to Anytime counts every row in that list.' },
@@ -39,11 +43,6 @@ export const RELEASES = [
   { version: '3.44.0', date: '2026-12-21',
     items: [
       { kind: 'change', title: 'Tasks from earlier days in your day lists', text: 'The morning and afternoon task lists and the day card now start with tasks from earlier days that aren’t done yet, each with the day it was due. Checking one off on the card counts for that day.' }],
-    fixes: [] },
-  { version: '3.43.0', date: '2026-12-21',
-    items: [
-      { kind: 'change', title: 'Sign-in and devices on Account & sync', text: 'Account & sync now shows that you sign in with Google and lists your signed-in devices right on the page, with no extra screens to open.' },
-      { kind: 'change', title: 'No more usernames', text: 'Since everyone signs in with Google, usernames are gone from the app. New accounts ask for your name instead, and @handles no longer show under names.' }],
     fixes: [] },
 ];
 

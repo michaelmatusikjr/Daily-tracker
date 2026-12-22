@@ -151,3 +151,5 @@
 .dc-check.on::before { background: var(--success); border-color: var(--success); width: 22px; height: 22px; }
 .dc-check:disabled { opacity: .45; }
 .dc-done { margin: var(--s3) 0 0; font-size: 13px; color: var(--text-3); }
+.draft-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 14.5px; }
+.draft-bar .link-btn { min-height: 40px; padding: 0 10px; font-weight: 700; flex: none; }

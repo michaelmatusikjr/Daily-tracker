@@ -76,3 +76,4 @@ js/dayLists.js: t125
 js/addArc.js js/remindersNotice.js js/views/todayDone.js css/today.css: t133 t129 t126 t1 t3 t59 t62 t37
 js/todayView.js: unit t133
 js/dayCount.js: unit t101 t115 t126 t133
+js/drafts.js: t147

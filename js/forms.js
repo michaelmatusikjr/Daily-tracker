@@ -12,6 +12,7 @@ import { taskDefaultReminder, perWeekEnd, lastOccurrence } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets } from './ui.js';
+import { loadDraft, keepDraft, draftBar } from './drafts.js';
 import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime, fmt, fmtDateShort, addDays, weekStartDay } from './dates.js';
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
@@ -173,8 +174,16 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     title: '', notes: '', date: ctx.ui.date, time: null, duration: null, category: null,
     reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, ...defaults,
   };
+  const day0 = d.date;
+  const draft = isNew && !defaults.title ? loadDraft('task') : null;
+  if (draft) {
+    // A date or repeat day that was never chosen follows the day this form was opened for.
+    Object.assign(d, draft.data, draft.dateSet ? null : { date: day0 });
+    if (!draft.daysSet) d.recur.days = [];
+    if (d.category && d.category !== '__new' && !st.categories.some((c) => c.id === d.category)) d.category = null;
+  }
   // A new task starts with the profile's default reminder (unless the caller chose one).
-  if (isNew && !('reminder' in defaults) && !('reminderAt' in defaults)) Object.assign(d, taskDefaultReminder(st, d.time));
+  if (isNew && !draft?.remindSet && !('reminder' in defaults) && !('reminderAt' in defaults)) Object.assign(d, taskDefaultReminder(st, d.time));
   if (!d.recur) d.recur = { type: 'none', days: [], interval: 2 };
   // A #tag typed in quick add becomes a category only if the task is actually saved.
   const pendingCat = d.newCategory ? d.newCategory.charAt(0).toUpperCase() + d.newCategory.slice(1, 40) : null;
@@ -203,7 +212,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const hasReminder = () => (time.value ? reminder.value !== '' : !!reminderAt.value);
   const taskNotice = reminderNotice(hasReminder);
   // Once the user touches a reminder control, picking a time no longer swaps in the default.
-  let touched = false;
+  let touched = !!draft?.remindSet;
   // Choosing a reminder is a user gesture: ask for permission / switch notifications on right away.
   const onRemind = () => {
     touched = true;
@@ -264,7 +273,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
 
   // Recurrence
   const recur = { ...d.recur, days: d.recur.days?.length ? [...d.recur.days] : [dow(d.date)] };
-  let daysTouched = !isNew;
+  let daysTouched = !isNew || !!draft?.daysSet;
   const makeDayChips = () => dayChips(recur.days, (v) => { recur.days = v; daysTouched = true; syncEnd(); });
   date.addEventListener('change', () => {
     if (daysTouched || !isValidKey(date.value)) return;
@@ -310,9 +319,9 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay && (d.recur?.type || 'none') === 'none', id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' && recur.type !== 'perWeek' });
-  const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null; // #169
-  const ask = !assign && isNew ? askField() : null; // a member asks someone else (docs/sync/households-asks.md)
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : draft?.assign || null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' && recur.type !== 'perWeek' });
+  const follow = assign ? followersField({ initial: opts.family?.followers || draft?.followers || null, mine: !!opts.family }) : null; // #169
+  const ask = !assign && isNew ? askField(draft?.ask) : null; // a member asks someone else (docs/sync/households-asks.md)
   function syncAssign() {
     const shared = !!assign && !assign.value().personal;
     if (follow) follow.el.hidden = !shared;
@@ -322,6 +331,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const form = h('form.form', {
     onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true,
   },
+    draft ? draftBar(() => keep.fresh(() => sheet.close(), () => openTaskForm(null, defaults, opts))) : null,
     field('Title', title),
     pic.el,
     field('Notes', notes),
@@ -382,14 +392,14 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
-        if (ok) sheet.close();
+        if (ok) { keep?.done(); sheet.close(); }
       })();
       return;
     }
     const askTo = ask?.value();
     if (askTo) {
       famBusy = true;
-      sendRequest({ to: askTo, task: data }).then(() => { sheet.close(); toast(askTo === '*' ? 'Up for grabs. It goes on the list of whoever takes it.' : 'Request sent. It goes on their list once they accept.'); },
+      sendRequest({ to: askTo, task: data }).then(() => { keep?.done(); sheet.close(); toast(askTo === '*' ? 'Up for grabs. It goes on the list of whoever takes it.' : 'Request sent. It goes on their list once they accept.'); },
         (e) => { err.textContent = e.message || 'That couldn’t be sent.'; }).finally(() => { famBusy = false; });
       return;
     }
@@ -401,6 +411,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     }
     if ((data.reminder !== null || data.reminderAt) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
     saveTask(data);
+    keep?.done();
     sheet.close();
     if (isNew && data.date !== ctx.ui.date) {
       toast(`Added to ${relativeLabel(data.date)}${data.time ? ' at ' + fmtTime(data.time, getState().settings.timeFormat) : ''}`,
@@ -418,9 +429,18 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const sheet = openSheet({
     title: isNew ? 'New task' : 'Edit task', content: form, footer,
     onClose: (r) => {
+      keep?.closed();
       opts.onClose?.(r);
     },
   });
+  const keep = isNew ? keepDraft('task', sheet.panel, () => {
+    if (!title.value.trim() && !notes.value.trim()) return null;
+    const a = assign?.value();
+    return {
+      data: { ...collect(true), newCategory: category === '__new' ? pendingCat : undefined }, dateSet: !!draft?.dateSet || date.value !== day0, daysSet: daysTouched, remindSet: touched,
+      ...(a && !a.personal ? { assign: a, followers: follow?.value() } : {}), ask: ask?.value() || undefined,
+    };
+  }, { restored: !!draft }) : null;
 }
 
 // ---------------- Habit form ----------------
@@ -471,9 +491,11 @@ export function openHabitForm(habit, opts = {}) {
     schedule: { type: 'daily', days: [1, 2, 3, 4, 5], times: 3 },
     goal: { type: 'check', target: 8, unit: '' }, target: null, reminder: null,
   };
+  const draft = isNew ? loadDraft('habit') : null;
+  if (draft) Object.assign(d, draft.data);
   if (d.goal.type !== 'count') d.goal.target = d.goal.target > 1 ? d.goal.target : 8;
 
-  const name = h('input.input', { type: 'text', value: d.name, placeholder: 'e.g. Drink water, Read, Meditate', maxlength: 100, autofocus: isNew, autocomplete: 'off' });
+  const name = h('input.input', { type: 'text', value: d.name, placeholder: 'e.g. Drink water, Read, Meditate', maxlength: 100, autofocus: isNew && !draft, autocomplete: 'off' });
 
   if (!validIcon(d.icon)) delete d.icon;
   const preview = h('span.emoji-preview', { style: { '--c': d.color }, 'aria-hidden': 'true' });
@@ -649,11 +671,12 @@ export function openHabitForm(habit, opts = {}) {
   const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : null, kind: 'habit', onChange: () => syncFollow() });
-  const follow = assign ? followersField({ initial: opts.family?.followers || null, mine: !!opts.family }) : null;
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : draft?.assign || null, kind: 'habit', onChange: () => syncFollow() });
+  const follow = assign ? followersField({ initial: opts.family?.followers || draft?.followers || null, mine: !!opts.family }) : null;
   function syncFollow() { if (follow) follow.el.hidden = !assign || assign.value().personal; }
   const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category
   const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
+    draft ? draftBar(() => keep.fresh(() => sheet.close(), () => openHabitForm(null, opts))) : null,
     h('div.habit-name-row', preview, field('Name', name)),
     bibleField,
     groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), h('div.icon-adjust-row', adjustBtn, imageToggle), imgRow, imagePanel)),
@@ -713,7 +736,7 @@ export function openHabitForm(habit, opts = {}) {
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
-        if (ok) sheet.close();
+        if (ok) { keep?.done(); sheet.close(); }
       })();
       return;
     }
@@ -727,11 +750,17 @@ export function openHabitForm(habit, opts = {}) {
     if (!isNew && !keepBible && curBible) endBiblePlan(habit.id);
     const savedId = saveHabit(data);
     if (!isNew && keepBible && pendingPlan && !curBible) beginBiblePlan(habit.id, pendingPlan);
+    keep?.done();
     sheet.close();
   }
 
   const footer = [h('span'), (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Create habit' : 'Save'))];
-  const sheet = openSheet({ title: isNew ? 'New habit' : 'Edit habit', content: form, footer });
+  const sheet = openSheet({ title: isNew ? 'New habit' : 'Edit habit', content: form, footer, onClose: () => keep?.closed() });
+  const keep = isNew ? keepDraft('habit', sheet.panel, () => {
+    if (!name.value.trim()) return null;
+    const a = assign?.value();
+    return { data: { ...collect(), schedule: { ...d.schedule } }, ...(a && !a.personal ? { assign: a, followers: follow?.value() } : {}) };
+  }, { restored: !!draft }) : null;
 }
 
 export { todayKey };

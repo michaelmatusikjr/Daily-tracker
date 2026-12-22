@@ -356,12 +356,13 @@ export function coveredSection(k) {
     h('ul.tasks.covered-list', list.map(({ t, who }) => h('li.task.covered-row', h('div.task-main', h('span.task-title', t.title), h('span.meta', `${who}’s covering`))))));
 }
 /** "Who does it" in a member's new-task form (owners have Assign to). value(): another person's id, or null for me. */
-export function askField() {
+export function askField(initial = '') {
   const m = F.model();
   if (!asksOn() || m.role === 'owner' || getExternal()) return null;
   const sel = h('select.input', { id: 'task-who' }, h('option', { value: '' }, 'Me'), ...F.assignees().filter((p) => !p.me).map((p) => h('option', { value: p.aid }, p.name)), h('option', { value: '*' }, 'Up for grabs'));
   const hint = h('p.field-hint');
   const sync = () => { hint.hidden = !sel.value; hint.textContent = sel.value === '*' ? 'Anyone else in the household can take it. Nobody has it until then.' : 'They get it once an owner approves it. Photos and the category stay with you.'; };
+  if ([...sel.options].some((o) => o.value === initial)) sel.value = initial;
   sel.onchange = sync; sync();
   return { el: h('div.field.ask-field', h('label.field-label', { for: 'task-who' }, 'Who does it'), sel, hint), value: () => sel.value || null };
 }
