@@ -227,6 +227,9 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await p.fill('.sheet input[type=date]:not(#task-ends-on)', '2026-11-13'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(150);
     assert((await p.textContent('.sheet .form-error')).includes('future'), 'W5 future date rejected');
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    await p.click('.fab'); await p.waitForTimeout(250); await p.click('#choose-log'); await p.waitForTimeout(350);
+    assert(/Odd lift/.test(await p.textContent('.ex-selected')), 'W5 the unsaved log waits (js/drafts.js)');
+    await p.click('#draft-fresh'); await p.waitForTimeout(350); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await logWorkout(p, { name: 'Squats', isNew: true, lines: [[225, 3, 5]], date: '2026-11-10' });
     assert(!(await toastText(p)).includes('Logged'), 'W1 log new exercise; no toast');
     // Repeat: pick → prefilled → Save
