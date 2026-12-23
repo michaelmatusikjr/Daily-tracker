@@ -92,6 +92,33 @@ const text = (p, sel) => p.textContent(sel).then((t) => (t || '').replace(/\s+/g
     await ctx.close();
   }
 
+  // ===== 4.4.0: signing up at every open, unless switched off on purpose =====
+  {
+    const off = data(); off.settings.notifications = false;
+    const tried = (p) => p.evaluate(() => sessionStorage.getItem('__subscribed'));
+    const { ctx, p } = await openApp(browser, { perm: 'granted', profile: off });
+    assert(await tried(p) === null, 'S1 in use with notifications off when the update arrives: left off');
+    await p.evaluate(() => localStorage.setItem('dailyTracker:notifChoice', 'auto'));
+    await p.reload(); await p.waitForFunction(() => sessionStorage.getItem('__subscribed') === '1', null, { timeout: 5000 }).catch(() => {});
+    assert(await tried(p) === '1', 'S2 never switched off: the next open signs it up, though the setting was never on');
+    await p.evaluate(async () => { (await import('./js/store.js')).update((s) => { s.settings.notifications = true; }); await (await import('./js/notifSwitch.js')).switchNotifications(false); sessionStorage.removeItem('__subscribed'); });
+    await p.reload(); await p.waitForTimeout(1000);
+    assert(await tried(p) === null, 'S3 switched off in the app: the next open leaves it off');
+    await p.evaluate(async () => { await (await import('./js/notifSwitch.js')).switchNotifications(true); });
+    await p.waitForFunction(() => sessionStorage.getItem('__subscribed') === '1', null, { timeout: 5000 }).catch(() => {});
+    assert(await tried(p) === '1', 'S4 switched back on: signed up right away');
+    await ctx.close();
+  }
+  {
+    const { ctx, p } = await openApp(browser, { perm: 'default', profile: (() => { const d = data(); d.settings.notifications = false; return d; })() });
+    await p.evaluate(() => localStorage.setItem('dailyTracker:noticeTest', '1'));
+    await p.reload(); await p.waitForTimeout(700);
+    assert(/Notifications aren’t set up on this phone/.test(await text(p, '.rem-notice')), 'S5 never asked: Today offers it even with no reminders');
+    await p.click('#rem-turn-on'); await p.waitForFunction(() => sessionStorage.getItem('__subscribed') === '1', null, { timeout: 5000 }).catch(() => {});
+    assert(await p.evaluate(() => sessionStorage.getItem('__perm') + sessionStorage.getItem('__subscribed')) === 'granted1' && await p.locator('.rem-notice').count() === 0, 'S6 one tap asks, signs up and closes the notice');
+    await ctx.close();
+  }
+
   // ===== #7 (2.4.0): no "N reminders set" banner / upcoming list; My Reminders lists your own reminders instead =====
   {
     const prof = data({ tasks: [task('t1', 'Dentist', day(1), '10:00'), task('t2', 'Soon one', day(2), '09:30'), task('t3', 'Far away', day(12), '09:00'), task('t4', 'Done one', day(1), '08:00')] });

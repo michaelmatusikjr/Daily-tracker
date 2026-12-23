@@ -88,3 +88,10 @@ The lists start with tasks from earlier days, as Today's From earlier card has t
 ## New app name (release 3.10.1 of the server, app 4.1.0)
 
 The name sent with passkey sign-up is ToozDaily. The passkey id (the hostname) is unchanged, so existing passkeys keep working. No migration.
+
+## Quiet devices (release 3.11.0 of the server, app 4.4.0)
+
+A device that hasn't opened the app for 60 days loses its sign-up, after one last alert on day 56 (Mick, Dec 23). Rules: `docs/sync/server-api.md` › Quiet devices.
+
+- **Upgrading an existing database:** run the Deploy server workflow with `migration: 0015_quiet_devices.sql` (or back up D1 and run `npm run db:migrate:0015` once **before deploying**). It only adds `devices.warned_at`.
+- Tests: `test/worker.test.mjs`.

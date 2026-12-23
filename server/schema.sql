@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS devices (
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL,
   last_seen   INTEGER NOT NULL,
-  account_id  TEXT                   -- NULL: registered with the register key (the owner); else the signed-in account that added it
+  account_id  TEXT,                  -- NULL: registered with the register key (the owner); else the signed-in account that added it
+  warned_at   INTEGER                -- when the last alert about not opening the app went out (migration 0015)
 );
 -- One row per reminder rule (a task's or habit's reminder, with its recurrence).
 CREATE TABLE IF NOT EXISTS rules (

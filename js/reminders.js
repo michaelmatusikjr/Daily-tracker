@@ -32,6 +32,18 @@ export function reminderProblem(status = reminderStatus()) {
   }
 }
 
+// `settings.notifications` is also false on a device never set up, so switching off is kept apart.
+const CHOICE_KEY = 'dailyTracker:notifChoice';
+const readChoice = () => { try { return localStorage.getItem(CHOICE_KEY); } catch { return 'off'; } };
+export const switchedOff = () => readChoice() === 'off';
+export function setSwitchedOff(off) { try { localStorage.setItem(CHOICE_KEY, off ? 'off' : 'auto'); } catch { } }
+// First run: in use with notifications off counts as switched off (nothing tells which it was).
+export function initNotifChoice() {
+  if (readChoice() !== null) return;
+  const { onboarded, notifications } = getState().settings;
+  setSwitchedOff(!!onboarded && !notifications && 'Notification' in window && Notification.permission !== 'default');
+}
+
 const setNotifications = (on) => update((s) => { s.settings.notifications = on; });
 
 /** Call from the user gesture that sets a reminder. */
@@ -39,8 +51,7 @@ export async function ensureReminderPermission() {
   const status = reminderStatus();
   if (status === 'ok' || status === 'denied' || status === 'unsupported' || status === 'needs-install') return status;
   if (status === 'off') {
-    setNotifications(true);
-    // Closed-app reminders sign this device up now too (2.0 QA M5).
+    setNotifications(true); setSwitchedOff(false);
     import('./push.js').then((m) => m.autoEnablePush()).catch(() => {});
     toast('Notifications turned on so your reminder can appear');
     return 'ok';
@@ -48,7 +59,7 @@ export async function ensureReminderPermission() {
   let result = 'default';
   try { result = await Notification.requestPermission(); } catch { result = Notification.permission; }
   if (result === 'granted') {
-    setNotifications(true);
+    setNotifications(true); setSwitchedOff(false);
     import('./push.js').then((m) => m.autoEnablePush()).catch(() => {});
     return 'ok';
   }

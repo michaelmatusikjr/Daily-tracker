@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.4.0', date: '2026-12-23',
+    items: [
+      { kind: 'feature', title: 'Devices sign up for notifications by themselves', text: 'Opening the app signs the device up for notifications, as long as the device allows them and you haven’t switched them off in the app. A signed-in device that was never asked shows a Turn on notifications button on Today.' },
+      { kind: 'change', title: 'Unused devices stop getting notifications', text: 'A device that hasn’t opened the app for 60 days is removed from notifications. A few days before, it gets one last alert. Opening the app keeps them on, and a removed device signs up again when you open the app there.' }],
+    fixes: [] },
   { version: '4.3.1', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'Guide: forms match the look', text: 'Forms, details and messages that open over the Guide now have the look you chose. The same ones opened from the full app keep the full app’s theme and color.' }],
@@ -40,12 +45,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: check your progress', text: 'A new “I want to check progress” card shows habits, tasks, workouts, sleep, the house and who pitched in, one number per card, for this week, month or year. Tap a card for its chart, tap a bar to zoom in to a month, a week or a day, and tap a record to open it. The tabs on top take you back out.' }],
     fixes: [] },
-  { version: '3.57.0', date: '2026-12-23',
-    items: [
-      { kind: 'feature', title: 'Guide: someone’s away', text: 'Owners get a Someone’s away card under House. It asks who, until when, which tasks they can still do while away, and what happens to the rest. Your own days away are under “I can’t do something”, with the same questions.' },
-      { kind: 'change', title: 'Tasks you can still do while away', text: 'The away form in Settings now has “I can still do it” for each task. A member’s tasks can go to someone or to an owner to sort out, so an owner always decides. Up for grabs is only for owners there.' },
-      { kind: 'change', title: 'More notifications open in the Guide', text: 'With the Guide on, these now open there too: the morning and afternoon task lists, finished items, other people’s own tasks, and the sleep check-in.' }],
-    fixes: ['Tasks already done that day are no longer listed when you set someone as away.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

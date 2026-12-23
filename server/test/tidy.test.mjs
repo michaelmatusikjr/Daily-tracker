@@ -46,7 +46,8 @@ test('0013 on a 0012 database: drops the leftovers, keeps everything else, match
     assert.deepEqual({ ...(await d.prepare('SELECT * FROM households').first()) }, { id: 'h1', created_by: 'a1', created_at: 1, updated_at: 2, items_space: 'sp1', done_space: 'sp2', owners_space: 'sp3' });
     assert.deepEqual({ ...(await d.prepare('SELECT * FROM hh_spaces').first()) }, { id: 'sp1', household_id: 'h1', kind: 'items', keyring: 'hk:h1', seq: 1, records: 1, bytes: 2, updated_at: 3 });
 
-    await run(d, sql('../migrations/0014_day_notices.sql')); // later migrations, so the shape compares with today's schema.sql
+    await run(d, sql('../migrations/0014_day_notices.sql'));
+    await run(d, sql('../migrations/0015_quiet_devices.sql')); // later migrations, so the shape compares with today's schema.sql
     const fresh = await f.getD1Database('DB');
     await run(fresh, sql('../schema.sql'));
     assert.deepEqual(await shape(d), await shape(fresh), 'the migrated database has exactly the tables and columns of schema.sql');

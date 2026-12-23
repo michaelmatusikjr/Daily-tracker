@@ -1,6 +1,6 @@
 {
   "name": "daily-tracker-push",
-  "version": "3.10.1",
+  "version": "3.11.0",
   "private": true,
   "type": "module",
   "description": "Web Push reminder and account sync server for ToozDaily (Cloudflare Worker + D1)",
@@ -21,6 +21,7 @@
     "db:migrate:0012": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0012_plain_switch.sql",
     "db:migrate:0013": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0013_tidy.sql",
     "db:migrate:0014": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0014_day_notices.sql",
+    "db:migrate:0015": "wrangler d1 execute daily-tracker-push --remote --file=migrations/0015_quiet_devices.sql",
     "db:init:local": "wrangler d1 execute daily-tracker-push --local --file=schema.sql",
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",

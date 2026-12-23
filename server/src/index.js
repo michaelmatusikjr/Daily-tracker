@@ -8,6 +8,7 @@ import { invitesRoute } from './invites.js';
 import { householdRoute, purgeHousehold } from './household.js';
 import { watchCron, purgeWatches, remindCron } from './watch.js';
 import { dayCron, dayNoticesRoute, purgeDayNotices } from './dayNotice.js';
+import { purgeQuiet, quietCron } from './quiet.js';
 import { importVapidKeys, sendPush } from './webpush.js';
 import { nextFire, isDateKey, isValidTimeZone, localToUTC, addDays } from './recur.js';
 
@@ -363,6 +364,7 @@ async function cronRun(env, now, { fetchImpl = fetch } = {}) {
   try { const w = await watchCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('watch cron failed', e?.message); }
   try { const w = await remindCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('household reminder cron failed', e?.message); }
   try { const w = await dayCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('day list cron failed', e?.message); }
+  try { const w = await quietCron(env, now, { fetchImpl }); stats.sent += w.sent; stats.failed += w.failed; } catch (e) { console.error('quiet device cron failed', e?.message); }
   const d = new Date(now);
   if (d.getUTCHours() === 3 && d.getUTCMinutes() === 0) { await purge(env, now); stats.purged = true; }
   return stats;
@@ -379,6 +381,7 @@ export async function purge(env, now = Date.now()) {
     env.DB.prepare("DELETE FROM rate WHERE win < ?1 AND key NOT LIKE 'd:%'").bind(Math.floor(now / 3600000) - 2),
     env.DB.prepare("DELETE FROM rate WHERE win < ?1 AND key LIKE 'd:%'").bind(Math.floor(now / 86400000) - 2),
   ]);
+  try { await purgeQuiet(env, now); } catch (e) { console.error('quiet device purge failed', e?.message); }
   // Its own try/catch: an older database without the invites table must not fail the whole purge.
   try { await env.DB.prepare('DELETE FROM invites WHERE used_at IS NULL AND (revoked = 1 OR expires_at < ?1)').bind(now - 90 * 86400000).run(); } catch (e) { console.error('invites purge failed', e?.message); }
   await purgeAccounts(env, now);

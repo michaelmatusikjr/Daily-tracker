@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { Miniflare } from 'miniflare';
-import { b64urlEncode } from '../src/b64.js';
+import { b64urlDecode, b64urlEncode } from '../src/b64.js';
 
 const require = createRequire(import.meta.url);
 const webpush = require('web-push');
@@ -278,8 +278,59 @@ test('daily purge removes old send records and devices unseen for 180 days', asy
   await cron(at3.getTime() + (at3.getTime() < now ? 86400000 : 0));
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM rules WHERE device_id = ?').bind(d.deviceId).first()).n, 0);
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM devices WHERE id = ?').bind(d.deviceId).first()).n, 0);
-  assert.equal((await db.prepare('SELECT COUNT(*) n FROM devices WHERE id = ?').bind(keep.deviceId).first()).n, 1, 'inactive 100 days: kept (no expiry from inactivity)');
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM devices WHERE id = ?').bind(keep.deviceId).first()).n, 1, '100 days but never alerted: kept');
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM fired WHERE device_id = ?').bind(keep.deviceId).first()).n, 0);
+});
+
+test('quiet devices: one alert by day after 56 days, removed after 60, opening the app keeps the sign-up', async () => {
+  const db = await mf.getD1Database('DB');
+  await db.prepare('DELETE FROM devices').run(); await db.prepare('DELETE FROM rules').run();
+  const DAY = 86400000;
+  const day0 = Math.ceil(Date.now() / DAY) * DAY; // a UTC midnight
+  const noon = (n) => day0 + n * DAY + 12 * 3600000, night = (n) => day0 + n * DAY + 3 * 3600000;
+  const q = await register('quiet', '7.7.7.1'), back = await register('back', '7.7.7.2'), fail = await register('fail', '7.7.7.3');
+  const seen = (d, t) => db.prepare('UPDATE devices SET last_seen = ?, tz = ? WHERE id = ?').bind(t, TZ, d.deviceId).run();
+  const has = async (d) => (await db.prepare('SELECT COUNT(*) n FROM devices WHERE id = ?').bind(d.deviceId).first()).n;
+  await call('PUT', '/api/schedule', { body: { tz: TZ, rules: [] }, token: q.token, device: q.deviceId });
+  await db.prepare("INSERT INTO household_devices (device_id, account_id, created_at) VALUES (?, 'acct', 1)").bind(q.deviceId).run();
+  for (const d of [q, back]) await seen(d, day0);
+  await seen(fail, day0 + 300 * DAY);
+  pushed.length = 0;
+  await cron(noon(55)); await cron(night(56)); await cron(noon(56) + 60000);
+  assert.equal(pushed.length, 0, 'not before 56 days, not at night, only on the hour');
+  await cron(noon(56)); await cron(noon(56)); await cron(noon(57)); await cron(night(58));
+  assert.equal(pushed.length, 2, 'one alert each, never repeated');
+  assert.equal(pushed[0].headers.ttl, String(3 * 86400), 'a phone that is off for a day still gets it');
+  const { hh } = pushed[0].payload;
+  const text = JSON.parse(new TextDecoder().decode(b64urlDecode(hh.enc)));
+  const end = new Date(day0 + 60 * DAY);
+  assert.equal(text.title, 'Open ToozDaily to keep notifications');
+  assert.ok(text.body.includes(`stop on ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} unless`), text.body);
+  assert.equal(await has(q), 1, 'still signed up after the alert');
+  await seen(back, noon(58)); // opened the app
+  await cron(night(61));
+  assert.deepEqual([await has(q), await has(back)], [0, 1], 'the quiet one goes, the opened one stays');
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM household_devices WHERE device_id = ?').bind(q.deviceId).first()).n, 0);
+  assert.equal((await call('PUT', '/api/schedule', { body: { tz: TZ, rules: [] }, token: q.token, device: q.deviceId })).status, 401, 'the app signs up again on this answer');
+  // Opened after its alert, then quiet again: a new alert comes first.
+  pushed.length = 0;
+  await cron(night(58 + 61));
+  assert.equal(await has(back), 1, 'an alert from before the last open does not count');
+  await cron(noon(58 + 61));
+  assert.equal(pushed.length, 1);
+  await cron(night(58 + 63));
+  assert.equal(await has(back), 1, 'at least 3 days between the alert and the removal');
+  await cron(night(58 + 65));
+  assert.equal(await has(back), 0);
+  // An alert that could not be delivered is tried again and removes nothing.
+  pushed.length = 0; pushStatus = 500;
+  try { await seen(fail, day0); await cron(noon(62)); await cron(night(66)); } finally { pushStatus = 201; }
+  assert.equal(await has(fail), 1);
+  await cron(noon(66));
+  assert.equal(pushed.length, 2, 'tried again');
+  pushStatus = 410;
+  try { await db.prepare('UPDATE devices SET warned_at = NULL').run(); await cron(noon(67)); } finally { pushStatus = 201; }
+  assert.equal(await has(fail), 0, 'a dead subscription goes at once');
 });
 
 test('register needs the register key, and only push-service endpoints are accepted', async () => {

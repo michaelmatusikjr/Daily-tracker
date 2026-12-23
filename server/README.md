@@ -17,7 +17,7 @@ You don't need this to use ToozDaily. Without it, reminders still work while the
 
 | Data | Kept until |
 |---|---|
-| Device id, token **hash**, push subscription (endpoint and keys), time zone | You turn the feature off, reset the app's data, or the push service reports the subscription is gone (404/410). Devices not seen for **180 days** are deleted. |
+| Device id, token **hash**, push subscription (endpoint and keys), time zone | You turn the feature off, reset the app's data, or the push service reports the subscription is gone (404/410). A device that hasn't opened the app for **60 days** is deleted, at least 3 days after one last alert (sent after 56 days); without a delivered alert, after 180 days. |
 | Reminder rules: title, body, link, time, repeat pattern, skip dates | Replaced on every sync; deleted with the device. With **Hide reminder text** on, titles and bodies are generic and contain no task or habit names. |
 | Sent markers (rule id + date), so nothing is sent twice | 3 days |
 | Rate-limit counters (per IP or device, per hour) | About 2 hours |

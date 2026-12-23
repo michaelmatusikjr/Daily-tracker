@@ -674,7 +674,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   .sheet.dialog { max-width: 420px; }
 }
 
-/* ---------- Toasts: a pill that drops in from the top ---------- */
+/* ---------- Toasts ---------- */
 .toasts {
   position: fixed; z-index: 60; left: 50%; transform: translateX(-50%);
   top: calc(env(safe-area-inset-top, 0px) + 8px);
@@ -1136,7 +1136,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .sheet-root.pop .sheet-body { padding: 4px 12px 8px; }
 .sheet-root.pop .menu-item { min-height: 40px; font-size: 15px; }
 
-/* ---------- closed-app reminders (push) ---------- */
+/* ---------- push ---------- */
 .push-status { margin: 0; padding: 4px 0 12px; }
 .push-status.on { color: var(--success); }
 .push-status.error { color: var(--danger); }
@@ -1260,7 +1260,7 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 .cropper-zoom-icon { color: var(--text-2); font-size: 18px; width: 14px; text-align: center; }
 .cropper-controls .btn { margin-left: var(--s2); }
 
-/* ---------- habit photo icons fill the whole icon ---------- */
+/* ---------- habit photo icons ---------- */
 .habit-img.photo { object-fit: cover; border-radius: 24%; }
 .emoji-bubble .habit-img.photo, .emoji-preview .habit-img.photo { width: 100%; height: 100%; border-radius: inherit; }
 
@@ -1499,7 +1499,7 @@ html { scroll-padding-top: var(--head-h, 72px); }
 .device-only-label svg { flex: none; }
 .device-only-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- Storage and clearing completed tasks ---------- */
+/* ---------- Storage ---------- */
 .clear-preview { background: var(--surface-2, var(--card)); border: 1px solid var(--border); border-radius: 12px; padding: var(--s3) var(--s4); min-height: 88px; }
 .clear-preview p { margin: 2px 0; }
 .clear-line { font-size: 15px; }

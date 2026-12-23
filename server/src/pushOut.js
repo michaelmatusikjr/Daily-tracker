@@ -13,7 +13,7 @@ export const goneDelete = (env, id) => [
   env.DB.prepare('DELETE FROM devices WHERE id = ?1').bind(id),
 ];
 /** A failed send is not retried (a notification is time-bound); a gone device (404 / 410) is deleted by the caller. */
-export async function sendAll(env, jobs, { fetchImpl = fetch } = {}) {
+export async function sendAll(env, jobs, { fetchImpl = fetch, ttl } = {}) {
   const out = { ok: 0, failed: 0, gone: new Set() };
   if (!jobs.length) return out;
   const v = await vapidOf(env);
@@ -25,7 +25,7 @@ export async function sendAll(env, jobs, { fetchImpl = fetch } = {}) {
       const j = jobs[next++];
       if (out.gone.has(j.dev.id)) continue;
       try {
-        const res = await sendPush({ endpoint: j.dev.endpoint, p256dh: j.dev.p256dh, auth: j.dev.auth }, j.payload, { vapid: v.vapid, subject: v.subject, authCache, fetchImpl });
+        const res = await sendPush({ endpoint: j.dev.endpoint, p256dh: j.dev.p256dh, auth: j.dev.auth }, j.payload, { vapid: v.vapid, subject: v.subject, authCache, fetchImpl, ttl });
         if (res.gone) out.gone.add(j.dev.id); else if (res.ok) out.ok++; else out.failed++;
       } catch (e) { out.failed++; console.error('household push failed', e?.message); }
     }

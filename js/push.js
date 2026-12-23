@@ -6,7 +6,7 @@ import { reschedule } from './notify.js';
 import { todayKey, toKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
 import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal, tasksOn, isTaskDone, isTaskMissed, isPerWeek, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
 import { isIOS, isStandalone } from './pwa.js';
-import { blockedHelp } from './reminders.js';
+import { blockedHelp, initNotifChoice, setSwitchedOff, switchedOff } from './reminders.js';
 import { habitText } from './habitIcon.js';
 import { ensureKey, cachedKey, takeDecryptFailure, encryptJson, saveReminderTexts, dropReminderTexts } from './pushKey.js';
 
@@ -58,7 +58,7 @@ export function pushConfig() {
 }
 export const pushConfigured = () => { const c = pushConfig(); return !!(c.serverUrl && c.publicKey); };
 
-// ---------- the register key travels with the account (docs/sync/photos.md › Register key) ----------
+// ---------- register key sync (docs/sync/photos.md › Register key) ----------
 // Its edit time and device are kept next to it, so syncing compares real edit times; a key that wasn't just typed never
 // gets a new time. A key stored before this existed has t = 0.
 let stamper = (prevT) => ({ t: Math.max(Date.now(), (prevT || 0) + 1), dev: '' });
@@ -191,7 +191,7 @@ export function pushStatus() {
   return { kind: 'on', text: `On – reminders are sent from your server (last synced ${new Date(s.lastOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).` };
 }
 
-// ---------- automatic closed-app reminders (#171.6) ----------
+// ---------- automatic sign-up ----------
 /** What this device needs for closed-app reminders: 'none' | 'on' | 'install' | 'signin' | 'unsupported' | 'denied' | 'allow' | 'auto'. */
 export function pushNeeds() {
   if (!pushConfigured()) return 'none';
@@ -203,11 +203,11 @@ export function pushNeeds() {
   return p === 'denied' ? 'denied' : p === 'default' ? 'allow' : 'auto';
 }
 let autoBusy = false, autoAt = 0, autoOff = false; // autoOff: turned off on purpose this session; not turned on again until the next app open
-/** Never asks for permission without a tap. Quiet on failure (tried again on the next open, at most once a minute). */
+/** Runs at every open. Never asks for permission without a tap, never undoes switching notifications off. Quiet on failure (tried again on the next open, at most once a minute). */
 export async function autoEnablePush() {
   if (autoBusy || autoOff || getExternal() || Date.now() - autoAt < 60000) return false;
   if (pushNeeds() !== 'auto') return false;
-  if (!getState().settings.notifications) return false;
+  if (!getState().settings.notifications && switchedOff()) return false;
   autoBusy = true; autoAt = Date.now();
   try { const r = await enablePush(); return !!r.ok; } catch { return false; } finally { autoBusy = false; }
 }
@@ -236,7 +236,7 @@ const nearDates = (keys, from, to) => [...new Set(keys)].filter((k) => k >= from
 /** js/familyRemind.js registers itself here (importing it would make a cycle). */
 export const familyProvider = { rules: () => [], occurrences: () => [] };
 
-// ---------- the noon check-in (2.4.0) ----------
+// ---------- noon check-in ----------
 const NOON = '12:00', NOON_DAYS = 13, OPEN_KEY = 'dailyTracker:openedAm';
 export const noonCount = (st, k) => tasksOn(st, k).filter((t) => !t.archived && !isTaskDone(t, k) && !isTaskMissed(t, k)).length;
 export const noonText = (n, profile = '') => ({ title: `${profile ? profile + ': ' : ''}Today’s tasks`, body: `You have ${n} task${n === 1 ? '' : 's'} scheduled for today.` });
@@ -425,6 +425,7 @@ async function doEnablePush() {
     return { ok: false, message: `Couldn’t turn it on: ${plainError(e)}.` };
   }
   autoOff = false;
+  setSwitchedOff(false);
   if (!getState().settings.notifications) update((s) => { s.settings.notifications = true; });
   changed();
   await Promise.all([syncNow(), checkHealth()]);
@@ -603,20 +604,25 @@ export async function pushOnOpen() {
   await Promise.all([syncNow({ force: true }), checkHealth()]);
 }
 
+/** An upload also tells the server that the app was opened: it drops devices that stay quiet (server/src/quiet.js). */
+function syncIfOld() {
+  const s = loadState();
+  if (!s.lastOk || Date.now() - s.lastOk > RESYNC_AFTER) syncNow({ force: true });
+}
+
 export function initPush() {
+  initNotifChoice();
   window.addEventListener('online', () => { if (loadState().pending) syncNow(); flushPendingDelete(); checkHealth(); });
   markOpened();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') markOpened();
     if (!pushEnabled()) { if (document.visibilityState === 'visible') autoEnablePush(); return; }
     if (document.visibilityState === 'hidden') syncNow({ keepalive: true });
-    else checkHealth();
+    else { checkHealth(); syncIfOld(); }
   });
   setInterval(() => {
     if (!pushEnabled()) return;
-    checkHealth();
-    const s = loadState();
-    if (!s.lastOk || Date.now() - s.lastOk > RESYNC_AFTER) syncNow({ force: true });
+    checkHealth(); syncIfOld();
   }, HEALTH_EVERY);
   pushOnOpen();
 }

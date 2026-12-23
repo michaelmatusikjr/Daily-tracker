@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 281. Automatic notification sign-up, and removal after 60 quiet days – Done 4.4.0 (2026-12-23; tests t112 S1–S6, server worker) (user, 2026-12-23)
+Mick: "Yes, 60 days. Also do the same for the daily app and make sure the daily app automatically registers devices for notifications when it’s opened as well", with one last alert a few days before. A device already in use with notifications off when 4.4.0 arrives counts as switched off. Rules: `docs/sync/server-api.md` › Quiet devices.
+
 ### 280. Guide: five looks – Done 4.3.0, 4.3.1 (2026-12-23; tests t148 L1–L6, t148 and t151 in every look, unit guideLooks) (user, 2026-12-23)
 Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Forms over the Guide: "match them too" (4.3.1). Replaces the Folder corners (#279, 4.2.1); its "a bit more contrast than the background" for section rows still holds. Rules: docs/guide.md.
 
@@ -81,18 +84,3 @@ Mick picked the "Someone's away" card of three mockups. The list leaves the pers
 
 ### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
 - User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.
-
-### 268. Hand off wherever an owner sees a task – Done 3.52.0 (2026-12-22; tests t101 F1, t118 U1–V10, t17 K6–K9) (user, 2026-12-22)
-- Mick: "I thought we made it to where owners can handoff tasks from anywhere in the app." Was missing from the hold menu on other people's rows, and only under More on your own task's card. Not once that day (or that person’s part) is done; the details card follows the household while open. A tapped notice is kept until its card shows (js/tapLink.js). Not in: edit form, swipes, the notice's day card (options first).
-
-### 267. "Did it for you" only when it was really yours – Done 3.51.0 (2026-12-22; tests t113 U1–U8) (user, 2026-12-22)
-- Mick: "It should only trigger when someone else does a chore that you were on when it's really your turn." `ownerOfIt` in js/thanks.js: the turn person (hand-offs and late check-offs use that day's turn), or the one person assigned; nobody when several could do it. An owner doing your share of an Everyone item still tells you. He kept Done, Late and "Followed by" as they are.
-
-### 266. A tap on a household item opens its details card – Done 3.50.0 (2026-12-22; tests t99 B5/F0/I4) (user, 2026-12-22)
-- Mick: "Yeah. That's worth it." It used to depend on whose item it was: edit form (yours), menu (someone else's), nothing (members). Now `openFamilyDetails` for household tasks and habits, owners and members. Own tasks and habits keep their own screens on purpose ("they are different"); swipe, hold menus and check circles unchanged. The card also names a habit's schedule.
-### 265. Half-typed items kept – Done 3.49.0 (2026-12-22; tests t147, t101 U1–U3) (user, 2026-12-22)
-User picked "Waiting for you" over a message or a question on close. New tasks, habits and workout logs only (`js/drafts.js`, this device); edits to existing items are not kept. He declined Today layout changes the same day ("Leave Today as it is").
-
-### 263. Shorter opening wait – Done 3.47.0 (2026-12-22; tests t146) (user, 2026-12-22)
-Mick keeps the wait on purpose (everyone's updates load before he taps); only shorter. Checks are asked together, own data once, one round on return (docs/sync/asking-together.md). Not approved: unlocking own items early, dropping the wait, packing the code files.
-
