@@ -545,6 +545,33 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await waitFor(async () => (await A(O.p, `return F.itemById(a).who.slice().sort().join();`, famS)) === [oid, nid].sort().join()), 'S1 Max’s part went to the owner, Nina keeps hers');
   await go(O.p, '#today');
 
+  // ===== U. Your own task's card has Hand off as a button (3.52.0) =====
+  const btnU = (p) => p.locator('.sheet-root.open .task-view-sheet .tv-handoff');
+  const cardU = (p, id) => p.evaluate(async ([i, k]) => { (await import('./js/taskView.js')).openTaskView(i, k); }, [id, TODAY]);
+  await addTask(O.p, task('ownU', 'Call the vet'));
+  await cardU(O.p, 'ownU');
+  assert(await waitFor(async () => (await btnU(O.p).count()) === 1) && await btnU(O.p).isVisible(), 'U1 an owner’s own task card shows Hand off');
+  const wU = await O.p.evaluate(() => { const r = (s) => document.querySelector('.sheet-root.open ' + s).getBoundingClientRect(); const a = r('.tv-done'), b = r('.tv-handoff'), c = r('.tv-actions'); return [a.width - b.width, b.top - a.bottom, c.top - b.bottom, b.height]; });
+  assert(Math.abs(wU[0]) < 1 && wU[1] >= 4 && wU[2] >= 4 && wU[3] >= 40, 'U2 full width, clear of the buttons above and below: ' + JSON.stringify(wU));
+  await O.p.locator('.sheet-root.open button[aria-label="More actions"]').click();
+  await O.p.waitForSelector('.sheet-root.open .action-menu .menu-item');
+  const moreU = await O.p.locator('.sheet-root.open .action-menu .menu-item').allInnerTexts();
+  assert(moreU.length > 2 && !moreU.some((x) => /Hand off/.test(x)), 'U3 not listed again under More: ' + moreU.join(','));
+  await O.p.keyboard.press('Escape'); await O.p.waitForTimeout(300);
+  await btnU(O.p).click();
+  await waitDlg(O.p, /straight onto their list/);
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Handed off to Nina/.test(await toastText(O.p))), 'U4 it hands the task off: ' + await toastText(O.p));
+  await syncAll(O.p, N.p);
+  assert(await waitFor(async () => { await syncNow(N.p); return (await tasksOf(N.p)).some((t) => t.title === 'Call the vet'); }, 15000), 'U5 Nina has it');
+  await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+  await addTask(M.p, task('ownV', 'Wash bike'));
+  await cardU(M.p, 'ownV');
+  assert(await waitFor(async () => (await btnU(M.p).count()) === 1), 'U6 a member’s own card has it too');
+  await A(M.p, `await X.sendRequest({ to: a.nid, task: T.getState().tasks.find((t) => t.id === 'ownV'), src: 'ownV', from: a.mid, cover: null });`, { nid, mid });
+  assert(await waitFor(async () => (await btnU(M.p).count()) === 0), 'U7 the open card drops it once the task is waiting for an owner');
+  await M.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

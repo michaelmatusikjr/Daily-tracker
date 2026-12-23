@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 268. Hand off wherever an owner sees a task – Done 3.52.0 (2026-12-22; tests t101 F1, t118 U1–U7) (user, 2026-12-22)
+- Mick: "I thought we made it to where owners can handoff tasks from anywhere in the app." Was missing from the hold menu on other people's rows, and only under More on your own task's card. Not in: edit form, swipes, the notice's day card (options first).
+
 ### 267. "Did it for you" only when it was really yours – Done 3.51.0 (2026-12-22; tests t113 U1–U8) (user, 2026-12-22)
 - Mick: "It should only trigger when someone else does a chore that you were on when it's really your turn." `ownerOfIt` in js/thanks.js: the turn person (hand-offs and late check-offs use that day's turn), or the one person assigned; nobody when several could do it. An owner doing your share of an Everyone item still tells you. He kept Done, Late and "Followed by" as they are.
 

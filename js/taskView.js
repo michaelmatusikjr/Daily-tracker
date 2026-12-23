@@ -9,6 +9,8 @@ import { openTaskForm } from './forms.js';
 import { taskMenu, showMenu } from './itemMenu.js';
 import { timeRange, reminderWarnBadge } from './views/widgets.js';
 import { canFire } from './reminders.js';
+import { canHandOff, openHandOff } from './asks.js';
+import { onFamilyChange } from './household/family.js';
 
 /** Notes → text nodes and safe links (http/https only, opened in a new tab). Never innerHTML. */
 export function linkify(text) {
@@ -70,6 +72,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   const body = h('div.task-view');
   const rowOrder = [...document.querySelectorAll('.task[data-id]')].map((e) => e.dataset.id);
   let deletingHere = false;
+  let handOff = false;
   const render = () => {
     const st = getState();
     t = st.tasks.find((x) => x.id === id);
@@ -108,6 +111,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       onMissed: () => setMissed('task', id, k, true),
       onUndo: () => (done ? toggleTask(id, k) : setMissed('task', id, k, false)),
     }) : null;
+    handOff = canHandOff(t);
     body.replaceChildren(...[
       quick,
       h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : 'Not done', rec ? ` · ${fmtDateShort(k)}` : ''),
@@ -118,6 +122,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       h(`button.btn.block.tv-done${done ? '.secondary' : '.primary'}`, {
         type: 'button', onclick: () => toggleTask(id, k),
       }, icon(done ? 'undo' : 'check', { size: 18 }), done ? 'Mark not done' : 'Mark done'),
+      handOff ? h('button.btn.secondary.block.tv-handoff', { type: 'button', onclick: () => openHandOff(id, k) }, icon('user', { size: 16 }), 'Hand off') : null,
       h('div.tv-actions',
         h('button.btn.secondary.tv-edit', {
           type: 'button',
@@ -129,8 +134,8 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
           onclick: (e) => {
             const m = taskMenu(id, k);
             if (!m) return;
-            // Edit and Mark done are already buttons here (review 22); Delete shows its own Undo toast, so don't add a second.
-            const items = m.items.filter((it) => it && !['Edit', 'Mark done', 'Mark not done'].includes(it.label)).map((it) => (it.danger ? { ...it, run: () => { deletingHere = true; it.run(); } } : it));
+            // Edit, Mark done and Hand off are already buttons here; Delete shows its own Undo toast, so don't add a second.
+            const items = m.items.filter((it) => it && !['Edit', 'Mark done', 'Mark not done', 'Hand off…'].includes(it.label)).map((it) => (it.danger ? { ...it, run: () => { deletingHere = true; it.run(); } } : it));
             showMenu(m.title, items, { mode: 'touch', anchor: e.currentTarget, keepOthers: true });
           },
         }, icon('list', { size: 16 }), 'More')),
@@ -143,6 +148,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     title: t.title, content: body, cls: 'task-view-sheet',
     onClose: () => {
       unsub();
+      offFamily();
       // The row that opened the view may have been re-rendered (e.g. after an edit): focus its replacement.
       const a = document.activeElement;
       if (a && a !== document.body && !sheet.panel.contains(a)) return;
@@ -169,6 +175,8 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     // Removed in another tab: say so. A delete made here already showed its own Undo toast.
     if (gone && !deletingHere && info.external) toast('That task was deleted.', { force: true });
   });
+  // Opened from a notice, the card can be up before the household has loaded.
+  const offFamily = onFamilyChange(() => { if (t && canHandOff(t) !== handOff) render(); });
   setTimeout(() => titleEl.focus({ preventScroll: true }), 60); // after openSheet's own focus
   return sheet;
 }

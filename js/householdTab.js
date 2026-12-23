@@ -12,6 +12,7 @@ import { makeSwipeable } from './rowSwipe.js';
 import { openNudgePicker } from './hhNudge.js';
 import { attachMenu } from './itemMenu.js';
 import { thankMenuItem } from './thanks.js';
+import { canFamHandOff, openFamilyHandOff } from './famHandOff.js';
 import { todayKey, fmtTime } from './dates.js';
 import { carryDay, lateState } from './logic.js';
 import { editEntry, turnText, leadPic } from './views/familyRows.js';
@@ -97,6 +98,7 @@ function rowMenu(r) {
   items.push({ label: 'View details', icon: 'eye', run: () => viewDetails(r) });
   const thx = thankMenuItem(r.family);
   if (thx) items.push(thx);
+  if (canFamHandOff(r.family)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(r.family) });
   if (isOwner() && r.family.mode === 'everyone' && r.family.who.some((a) => a !== F.model().me) && r.k <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: () => openCheckForPicker(r) });
   if (isOwner()) items.push({ label: 'Edit', icon: 'edit', run: () => editRow(r) });
   return { title: r.title, items };

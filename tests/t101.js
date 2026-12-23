@@ -192,7 +192,9 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
   // ===== Swipe and press-and-hold (owner) =====
   await hold(O.p, rowSel('Late chore'));
   const oi = await menuItems(O.p);
-  assert(oi.join('|') === ['Check off', 'View details', 'Edit'].join('|'), 'F1 press-and-hold on a family item for another person: ' + oi.join('|'));
+  assert(oi.join('|') === ['Check off', 'View details', 'Hand off…', 'Edit'].join('|'), 'F1 press-and-hold on a family item for another person: ' + oi.join('|'));
+  await O.p.locator('.sheet-root.open .menu-item', { hasText: 'Hand off…' }).click();
+  assert(await waitFor(async () => /Max’s part/.test(await O.p.evaluate(() => document.querySelector('.sheet-root.open .handoff')?.textContent || ''))), 'F1b Hand off there opens the sheet for that person’s part');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
   await swipe(O.p, rowSel('Late chore'), -100);
   const under = await O.p.locator('li.hh-row[data-title="Late chore"] .swipe-under.side-left .sw-btn').allInnerTexts();
