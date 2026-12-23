@@ -24,7 +24,7 @@ function itemCard(x, { go, aside }) {
   const s = subOf(x), mine = x.own || x.e.mine;
   const nudge = !mine && canNudge(x.e);
   return {
-    pic: pic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.late,
+    pic: pic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
     btns: [
       nudge ? btn('Nudge', () => { aside(); nudgeFor(x.e); }, 'primary') : null,
       mine || F.canTick(x.e) ? btn(doneLabel(x), () => markDone(x), nudge ? 'secondary' : 'primary') : null,

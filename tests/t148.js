@@ -68,6 +68,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'What’s next'); await says(p, 'Which one did you do?');
   const l0 = await picks(p);
   assert(l0[0] === 'Trash <b>out</b> | Late · 12 AM' && /Call the dentist \| From /.test(l0[1]) && l0.some((x) => x === 'Water | 0 of 3 cups'), 'B1 late, earlier, then the rest; text is escaped: ' + l0.join(' / '));
+  assert((await p.locator('.gd-pick small.warn').allInnerTexts()).length === 2, 'B1b an item left from an earlier day has a tag like a late one');
   await shot(p, 'mine');
   await pick(p, 'Buy stamps');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').done;`)) && /Done: Buy stamps/.test(await toast(p)), 'B2 one tap checks it off, with Undo');

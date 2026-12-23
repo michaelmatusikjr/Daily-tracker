@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 272. Guide: a tag on items left from an earlier day – Done 3.55.1 (2026-12-23; tests t148 B1b) (user, 2026-12-23)
+Mick: a task from a previous day "should get a tag as well". Same red tag as Late, reading "From <day>".
+
 ### 271. The workout screen flips to the next set – Done 3.55.0 (2026-12-23; tests t149) (user, 2026-12-23)
 Mick: with the weight unchanged it was "hard to really tell that something happened". Picked the whole-screen flip ("Yeah I like the flip") over a card slide, a green "Set 1 done" check and the bar knocking the old set off.
 

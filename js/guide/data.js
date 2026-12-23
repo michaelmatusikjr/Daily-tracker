@@ -68,12 +68,12 @@ export function household() {
 }
 export const counters = () => activeHabits(getState()).filter((hb) => isNoGoal(hb));
 
-/** The line under an item: what matters most first. → { text, late } */
+/** The line under an item: what matters most first. → { text, warn }: warn puts it in the red tag. */
 export function subOf(x) {
-  if (x.late) return { text: `Late · ${clock(x.time)}`, late: true };
-  if (x.from) return { text: `From ${dayName(x.k)}`, late: false };
+  if (x.late) return { text: `Late · ${clock(x.time)}`, warn: true };
+  if (x.from) return { text: `From ${dayName(x.k)}`, warn: true };
   const at = x.time && x.time !== '23:59' ? (x.by ? 'by ' : '') + clock(x.time) : '';
-  return { text: [at, x.note].filter(Boolean).join(' · '), late: false };
+  return { text: [at, x.note].filter(Boolean).join(' · '), warn: false };
 }
 /** Who an item belongs to, for a card's top line. */
 export function whoseOf(x) {

@@ -18,7 +18,7 @@ import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.j
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
-const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, small: s.text, warn: s.late, menu: menuOf(x), ...act }; };
+const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, small: s.text, warn: s.warn, menu: menuOf(x), ...act }; };
 const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || null; };
 const lateIn = (l) => l.filter((x) => x.late).length;
 const leftText = (l) => (lateIn(l) ? { small: `${lateIn(l)} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
@@ -82,7 +82,7 @@ export const SCREENS = {
     if (!x || !p || !household().find((y) => y.aid === aid)?.items.some((y) => y.key === key)) return null;
     const s = subOf(x);
     return {
-      tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.late,
+      tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
       picks: [
         canNudge(x.e) && { label: `Nudge ${p.name}`, run: () => nudgeFor(x.e) },
         F.isOwner() && { label: `${p.name} did it`, run: () => didIt(x, aid) },
