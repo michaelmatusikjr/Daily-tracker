@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 280. Guide: five looks – Done 4.3.0 (2026-12-23; tests t148 L1–L5, t148 and t151 in every look, unit guideLooks) (user, 2026-12-23)
+Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Replaces the Folder corners of #279. Rules: docs/guide.md.
+
 ### 279. Guide corners: Folder – Done 4.2.1 (2026-12-23; tests t148 B1c, C1b, G3b) (user, 2026-12-23)
 Mick picked Folder of three mockups made in ToozBudgeting, with date and section rows in "a bit more contrast than the background". Rules: docs/guide.md.
 

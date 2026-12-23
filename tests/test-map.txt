@@ -26,7 +26,7 @@ js/portrait.js css/portrait.css: unit t150
 js/keepAwake.js: unit t84
 # Guide tab
 js/guide/progress*: unit t148 t151
-js/guide/* css/guide.css: unit t148 t151
+js/guide/* css/guide*.css: unit t148 t151
 # Bible plans
 js/bibleLogic.js js/biblePlan.js js/biblePlans.js: unit biblePlans bibleLogic t65 t69
 # Workouts

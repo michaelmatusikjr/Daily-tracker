@@ -28,6 +28,7 @@ import { openReleaseNotes } from '../whatsNew.js';
 import { isStandalone } from '../pwa.js';
 import { canSetAway, myAwayPick } from './away.js';
 import { setGuide } from './index.js';
+import { LOOKS, guideLook, setGuideLook } from './looks.js';
 
 const now = () => getState().settings;
 const set = (key, value) => update((s) => { s.settings[key] = value; });
@@ -62,7 +63,7 @@ const clock = (label, value, first, save, off = true) => ({ label, small: value 
 const THEMES = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 const nameIn = (options, v) => options.find(([x]) => x === v)?.[1] || '';
 const colorName = () => ACCENTS.find((a) => a.id === now().accent)?.name || 'Your own';
-function pickColor() { const sheet = openSheet({ title: 'Color', content: accentPicker(() => sheet.close()) }); }
+function pickColor() { const sheet = openSheet({ title: 'Full app color', content: accentPicker(() => sheet.close()) }); }
 function openToToday() {
   const turn = (on) => { setGuide(on); ctx.rebuildNav(); ctx.go(on ? 'guide' : 'today'); };
   turn(false);
@@ -108,16 +109,16 @@ function bringIn() {
 }
 
 const TOPICS = {
-  setLook: { tab: 'Look', line: () => ({ small: `${nameIn(THEMES, now().theme)}, ${lower(colorName())}` }) },
-  setRemind: { tab: 'Reminders', line: () => {
+  setLook: { tab: 'Look', icon: 'sparkles', line: () => ({ small: guideLook().name }) },
+  setRemind: { tab: 'Reminders', icon: 'bell', line: () => {
     if (reminderStatus() !== 'ok') return { small: 'Off' };
     const { am } = S.hasAccount() ? dayTimes() : {};
     return { small: am ? `On, list at ${time(am)}` : 'On' };
   } },
-  setDay: { tab: 'My day', line: () => ({ small: `Swipe right: ${lower(SWIPE_LABELS[now().swipe.right.outer])}` }) },
-  setWork: { tab: 'Workouts', line: () => ({ small: `${now().weightUnit === 'kg' ? 'kg' : 'lbs'}, ${now().distanceUnit === 'km' ? 'km' : 'miles'}` }) },
-  setHouse: { tab: 'Household', line: () => houseLine(home()), when: () => hasHousehold(home()) },
-  setAccount: { tab: 'Account and data', line: () => (S.syncTrouble() ? { small: 'Needs a look', warn: true } : { small: S.hasAccount() ? 'Signed in' : 'On this device only' }) },
+  setDay: { tab: 'My day', icon: 'sun', line: () => ({ small: `Swipe right: ${lower(SWIPE_LABELS[now().swipe.right.outer])}` }) },
+  setWork: { tab: 'Workouts', icon: 'dumbbell', line: () => ({ small: `${now().weightUnit === 'kg' ? 'kg' : 'lbs'}, ${now().distanceUnit === 'km' ? 'km' : 'miles'}` }) },
+  setHouse: { tab: 'Household', icon: 'home', line: () => houseLine(home()), when: () => hasHousehold(home()) },
+  setAccount: { tab: 'Account and data', icon: 'user', line: () => (S.syncTrouble() ? { small: 'Needs a look', warn: true } : { small: S.hasAccount() ? 'Signed in' : 'On this device only' }) },
 };
 const swipe = (side, pos) => oneOf(pos === 'outer' ? 'All the way' : 'Partway', now().swipe[side][pos], Object.entries(SWIPE_LABELS),
   (v) => update((s) => { s.settings.swipe = { ...s.settings.swipe, [side]: { ...s.settings.swipe[side], [pos]: v } }; }));
@@ -127,19 +128,24 @@ export const SETTINGS_SCREENS = {
     tab: 'Settings', title: 'What do you want to change?',
     picks: Object.entries(TOPICS).filter(([, t]) => !t.when || t.when()).map(([id, t]) => {
       // Without a household there is one thing to do there: start or join one.
-      if (id === 'setHouse' && !home().household) return { ...page(t.tab, null, 'settings/household'), ...t.line() };
-      return { label: t.tab, ...t.line(), to: { id } };
+      if (id === 'setHouse' && !home().household) return { ...page(t.tab, null, 'settings/household'), icon: t.icon, ...t.line() };
+      return { label: t.tab, icon: t.icon, ...t.line(), to: { id } };
     }),
     next: { label: 'About ToozDaily', to: { id: 'setAbout' } },
   }),
   setLook: () => ({
     tab: 'Look', title: 'How should it look?',
     picks: [
-      oneOf('Light or dark', now().theme, THEMES, (v) => set('theme', v)),
-      { label: 'Color', small: colorName(), run: pickColor },
+      { label: 'Guide look', small: guideLook().name, to: { id: 'setGuideLook' } },
+      oneOf('Full app theme', now().theme, THEMES, (v) => set('theme', v)),
+      { label: 'Full app color', small: colorName(), run: pickColor },
       flip('Clock', now().timeFormat === '24', '24-hour', '12-hour', (on) => set('timeFormat', on ? '24' : '12')),
       oneOf('Opens to', 'guide', [['guide', 'Guide'], ['today', 'Today (turns the Guide off)']], openToToday),
     ],
+  }),
+  setGuideLook: () => ({
+    tab: 'Guide look', title: 'Which look do you want?',
+    picks: LOOKS.map((l) => ({ label: l.name, small: l.about, on: l === guideLook(), run: ({ repaint }) => { setGuideLook(l.id); repaint(); } })),
   }),
   setRemind() {
     const status = reminderStatus(), on = status === 'ok', td = now().taskDefaults || { on: true, anytimeReminderTime: '06:00' }, lists = dayTimes();

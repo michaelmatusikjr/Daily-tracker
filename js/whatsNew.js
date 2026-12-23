@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.3.0', date: '2026-12-23',
+    items: [
+      { kind: 'look', title: 'Guide: five new looks', text: 'The Guide has a new design, and you can choose it: Color fields, Bento, Editorial, Conversation or Orbit. In the Guide, open Settings, then Look, then Guide look. A tap changes it at once, on this device only. Color fields is on to start with and replaces the earlier look. Each look has its own colors; the full app keeps the theme and color you chose.' }],
+    fixes: [] },
   { version: '4.2.1', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'Guide: cards join their tabs', text: 'In the Guide, tabs now sit directly on the card, like a folder. The card stays in place and what’s on it scrolls inside, so its top is never cut off. Section names are full-width bands.' }],
@@ -42,9 +46,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Phones stay upright', text: 'The app is for portrait only on a phone. An iPhone doesn’t let a web app stop the screen from turning, so if you turn it sideways, the app asks you to turn it back; what you had open is still there. Tablets and computers work in landscape as before.' }],
     fixes: [] },
-  { version: '3.55.1', date: '2026-12-23',
-    items: [],
-    fixes: ['In the Guide, something left from an earlier day now has a red tag with its day, like the Late tag.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

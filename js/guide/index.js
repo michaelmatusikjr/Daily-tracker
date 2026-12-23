@@ -12,13 +12,15 @@ import { pending } from '../thanks.js';
 import { theirStep } from './news.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
-import { arrive, fitTabs } from './motion.js';
+import { arrive, leave, fitTabs } from './motion.js';
+import { guideLook, ringSpot } from './looks.js';
+import { icon } from '../icons.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
 const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];
-let how = 'rise', from = null, scrollTop = 0, hiddenAt = 0;
+let how = 'rise', flood = null, scrollTop = 0, hiddenAt = 0;
 
 export const guideOn = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
 export function setGuide(on) {
@@ -75,38 +77,47 @@ export async function openGuideNotice() {
 }
 
 export function renderGuide() {
-  const redraw = (next, box = null) => { how = next; from = box; scrollTop = 0; ctx.rerender(); };
-  const go = (step, box = null) => { stack.push({ ...step }); redraw('open', box); };
+  const look = guideLook().id;
+  const redraw = (next, color = null) => { how = next; flood = color; scrollTop = 0; ctx.rerender(); };
+  const go = (step, color = null) => { stack.push({ ...step }); redraw('open', color); };
   const home = () => { stack = [{ id: 'home' }]; redraw('back'); };
   const jump = (step) => { stack = step ? [{ id: 'home' }, step] : [{ id: 'home' }]; redraw('rise'); };
-  const act = (p) => (e) => { if (p.to) go(p.to, e.currentTarget.getBoundingClientRect()); else p.run({ go: (step) => go(step), jump }); };
+  const act = (p) => (e) => {
+    if (!p.to) { p.run({ go: (step) => go(step), jump, repaint: () => redraw('rise') }); return; }
+    const here = stack.at(-1);
+    leave(root, look, e.currentTarget).then((color) => { if (stack.at(-1) === here) go(p.to, color); }); // a second tap meanwhile does nothing
+  };
 
   const needs = cards().length;
-  const draw = (step) => (step.id === 'review' ? { tab: 'Needs you' } : SCREENS[step.id](step, needs, go));
+  const draw = (step) => (step.id === 'review' ? { tab: 'Needs you' } : SCREENS[step.id](step, needs, (to) => go(to)));
   let view = draw(stack.at(-1));
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
   const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
-  const card = (p) => {
-    const b = h('button.gd-pick', { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p) }, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+  const ring = look === 'orbit' && stack.length === 1;
+  const card = (p, i, all) => {
+    const at = ring ? ringSpot(i, all.length) : null;
+    const b = h('button.gd-pick', { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), style: at ? { '--x': at.x, '--y': at.y } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
-  const scene = h(`div.gd-scene${stack.at(-1).id === 'review' ? '' : '.gd-folder'}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
+  // A chart or a list shares one panel with its title and scrolls inside it; otherwise the title stays and the cards scroll.
+  const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
+  const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
     h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, view.kicker ? h('p.gd-kicker', view.kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
-    picks.length ? h('div.gd-picks', picks.map(card)) : null,
+    h('div.gd-rest', picks.length ? h(`div.gd-picks${ring ? '.gd-ring' : ''}`, picks.map(card)) : null,
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
     view.list || null,
     view.next ? h('button.btn.gd-next', { type: 'button', onclick: act(view.next) }, view.next.label) : null,
-    links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null,
+    links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null),
   ]);
   const tabs = stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
     type: 'button', 'aria-current': i === stack.length - 1 ? 'page' : null, onclick: () => { if (i < stack.length - 1) { stack = stack.slice(0, i + 1); redraw('back'); } },
   }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene);
-  if (tabs) requestAnimationFrame(() => fitTabs(tabs, stage));
-  const root = h('div.gd.no-swipe',
+  if (tabs) requestAnimationFrame(() => fitTabs(tabs));
+  const root = h(`div.gd.no-swipe.gd-${look}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s` } }, // endless motion goes on where it was
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
@@ -114,9 +125,9 @@ export function renderGuide() {
       pill('Settings', () => jump({ id: 'settings' }))));
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
-  const motion = how, box = from;
-  how = null; from = null;
-  scene.addEventListener('scroll', () => { if (scene.isConnected) scrollTop = scene.scrollTop; }, { passive: true });
-  requestAnimationFrame(() => { if (!scene.isConnected) return; if (motion) arrive(stage, scene, motion, box); else scene.scrollTop = scrollTop; });
+  const motion = how, color = flood;
+  how = null; flood = null;
+  scene.addEventListener('scroll', (e) => { if (scene.isConnected && e.target.matches('.gd-scene, .gd-rest')) scrollTop = e.target.scrollTop; }, { passive: true, capture: true });
+  requestAnimationFrame(() => { if (!scene.isConnected) return; if (motion) arrive(root, scene, look, motion, color); else for (const el of [scene, scene.querySelector('.gd-rest')]) if (el) el.scrollTop = scrollTop; });
   return root;
 }

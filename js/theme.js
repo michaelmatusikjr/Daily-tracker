@@ -59,7 +59,8 @@ export function applyTheme(settings) {
 }
 
 export function syncThemeColor() {
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f6f7fb';
+  const bg = getComputedStyle(document.querySelector('.gd') || document.documentElement). // the Guide has its own colors
+    getPropertyValue('--bg').trim() || '#f6f7fb';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m, i) => {
     if (i === 0) { m.setAttribute('content', bg); m.removeAttribute('media'); } else m.remove();
   });

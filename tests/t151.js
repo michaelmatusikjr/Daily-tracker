@@ -1,6 +1,7 @@
 // The Guide's progress cards (js/guide/progress.js): needs real taps through the cards, bars, rows and the app's own sheets.
-// The numbers themselves are in tests/unit/guideProgress.test.mjs. SHOTS=dir saves pictures; DARK=1 for dark ones.
+// The numbers themselves are in tests/unit/guideProgress.test.mjs. SHOTS=dir saves pictures.
 const { chromium } = require('playwright');
+const { everyLook } = require('./guideLooks.js');
 const APP = 'http://localhost:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -12,7 +13,7 @@ const on = (list) => Object.fromEntries(list.map((n) => [plus(n), 1]));
 const habit = (id, name, o = {}) => ({ id, name, emoji: '📖', color: '#16a34a', schedule: { type: 'daily' }, goal: { type: 'check' }, target: null, reminder: null, order: 1, createdAt: plus(-300), archived: false, ...o });
 const daily = (id, title, done) => ({ id, title, notes: '', date: plus(-60), time: null, duration: null, category: null, reminder: null, recur: { type: 'daily', days: [], interval: 2 }, done: false, doneDates: on(done), doneAt: Object.fromEntries(done.map((n) => [plus(n), +NOW + n * 864e5 - 36e5])), exceptions: [], order: 1, createdAt: 1 });
 const full = () => ({
-  version: 6, settings: { onboarded: true, theme: process.env.DARK ? 'dark' : 'light', notifications: false, timeFormat: '12' }, journal: {},
+  version: 6, settings: { onboarded: true, theme: 'light', notifications: false, timeFormat: '12' }, journal: {},
   habits: [habit('h1', 'Read <b>20</b> minutes'), habit('h2', 'Walk the dog'), habit('h3', 'Water', { goal: { type: 'count', target: 3, unit: 'cups' } }), habit('h4', 'Coffee', { goal: { type: 'none' } })],
   logs: { h1: on(days(-290, 0).filter((n) => n % 7 && n !== -8)), h2: on(days(-300, -1).filter((n) => n % 3)), h3: Object.fromEntries(days(-200, 0).map((n) => [plus(n), n % 2 ? 3 : 1])), h4: on([-1, -2]) },
   tasks: [daily('t1', 'Make the bed', days(-60, -1).filter((n) => n !== -2))],
@@ -43,10 +44,10 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const h1 = () => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
   const texts = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.replace(/\n+/g, ' | ')), s);
   const kicker = () => p.evaluate(() => document.querySelector('.gd-kicker')?.textContent ?? '');
-  const pick = (t) => p.locator('.gd-pick', { hasText: t }).first().click();
+  const pick = async (t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
   const tab = (t) => p.locator('.gd-tab', { hasText: t }).first().click();
   const at = (t) => waitFor(async () => (await kicker()).includes(t));
-  const shot = async (n) => { if (process.env.SHOTS) { await sleep(700); await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); } };
+  const looks = [], shot = async (n) => { looks.push(...await everyLook(p, n)); }; // what the five looks get wrong on each screen
   const fits = () => p.evaluate(() => { const s = document.querySelector('.gd-scene'); return s.scrollWidth <= s.clientWidth; });
   const closeSheet = async () => { await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0); };
 
@@ -96,6 +97,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const q = await open({ version: 6, settings: { onboarded: true, theme: 'light' }, journal: {}, habits: [], logs: {}, tasks: [], exercises: [], workouts: [] });
   await q.locator('.gd-pick', { hasText: 'check progress' }).click();
   assert(await waitFor(async () => await q.locator('.gd-pick').count() === 1 && /0/.test(await q.locator('.gd-pick').innerText())), 'F1 a new account: one card, no error');
+  assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close();
 })().catch((e) => { console.log('FAIL: crashed: ' + e.stack); process.exitCode = 1; }).finally(() => process.exit());

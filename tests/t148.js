@@ -4,6 +4,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // notifications. E: add. F: a household: nudge, did it, hand-off question, requests, thanks. G: away. SHOTS=dir saves pictures.
 const { chromium } = require('playwright');
 const fs = require('fs');
+const { everyLook } = require('./guideLooks.js');
 const SERVER_DIR = __ROOT + '/server';
 const APP = 'http://localhost:8080/', API = 'http://127.0.0.1:8861';
 const RKEY = 'reg-key-for-sync-tests-1', PW = 'correct horse battery';
@@ -33,10 +34,11 @@ async function openApp(browser, pid, name, d, { api = false, dark = false } = {}
   await p.goto(APP); await p.waitForSelector('.view-today');
   return p;
 }
-const shot = async (p, n) => { if (process.env.SHOTS) { await sleep(700); await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); } };
+const looks = []; // what the five looks get wrong on the screens below
+const shot = async (p, n) => { looks.push(...await everyLook(p, n)); };
 const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
-const pick = (p, t) => p.locator('.gd-pick', { hasText: t }).first().click();
+const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
 const pill = (p, t) => p.locator('.gd-pill', { hasText: t }).click();
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
 const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
@@ -45,11 +47,11 @@ const cardBtn = (p, t) => p.locator('.gd-card button', { hasText: t }).first().c
 const toast = (p) => p.evaluate(() => document.querySelector('#toasts')?.textContent ?? '');
 const st = (p, src, arg) => p.evaluate(async ([s, a]) => { const T = await import('./js/store.js'), F = await import('./js/family.js'), S = await import('./js/sync.js'), H = await import('./js/household.js'), X = await import('./js/asks.js'); return new Function('T', 'F', 'S', 'H', 'X', 'a', `return (async () => {${s}})()`)(T, F, S, H, X, a); }, [src, arg]);
 const link = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash);
-// The card meets the tabs with no gap, square under the first one, and stays put while what's on it scrolls.
-const folder = (p) => p.evaluate(() => {
-  const c = document.querySelector('.gd-folder, .gd-card'), t = document.querySelector('.gd-tabs'), css = getComputedStyle(c), a = c.getBoundingClientRect(), b = t.getBoundingClientRect(), last = t.lastChild.getBoundingClientRect();
-  c.scrollTop = 80; const still = c.getBoundingClientRect().top === a.top; c.scrollTop = 0;
-  return still && Math.abs(a.top - b.bottom) < 1 && Math.abs(a.left - b.left) < 1 && css.borderTopLeftRadius === '0px' && (last.right > a.right - 20) <= (css.borderTopRightRadius === '0px') && css.borderBottomRightRadius !== '0px' && a.bottom <= innerHeight;
+// What's on a card scrolls while the card itself stays put, inside the screen and clear of the tabs.
+const stays = (p) => p.evaluate(() => {
+  const c = document.querySelector('.split > .gd-lead, .gd-scene.one, .gd-card'), s = document.querySelector('.split > .gd-rest') || c, a = c.getBoundingClientRect();
+  s.scrollTop = 80; const still = c.getBoundingClientRect().top === a.top; s.scrollTop = 0;
+  return still && a.top >= document.querySelector('.gd-tabs').getBoundingClientRect().bottom && s.getBoundingClientRect().bottom <= document.querySelector('.gd-pills').getBoundingClientRect().top + 1;
 });
 const turnOn = async (p) => { await link(p, '#settings/general'); await p.locator('.switch[aria-label="Guide tab"]').click(); await p.waitForSelector('.gd'); };
 
@@ -75,7 +77,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await pills(p) === 'Full app,Settings', 'A7 only two buttons at the bottom: ' + await pills(p));
   // Settings: six topics (five without a household), each a small screen; changes land in the app's own settings.
   await pill(p, 'Settings');
-  assert(await says(p, 'What do you want to change?') && (await picks(p)).join() === 'Look | Light, indigo,Reminders | Off,My day | Swipe right: mark missed,Workouts | lbs, miles,Account and data | On this device only', 'S1 the topics with what is set now: ' + (await picks(p)).join(' / '));
+  assert(await says(p, 'What do you want to change?') && (await picks(p)).join() === 'Look | Color fields,Reminders | Off,My day | Swipe right: mark missed,Workouts | lbs, miles,Account and data | On this device only', 'S1 the topics with what is set now: ' + (await picks(p)).join(' / '));
   const set = (src) => st(p, `return T.getState().settings${src};`);
   const small = (p, t) => p.evaluate((x) => [...document.querySelectorAll('.gd-pick')].find((b) => b.querySelector('span').textContent === x)?.querySelector('small')?.textContent ?? null, t);
   const answer = async (p, t) => { await p.locator('.sheet-root.open button', { hasText: t }).first().click(); await waitFor(async () => await p.locator('.sheet-root').count() === 0); };
@@ -83,10 +85,10 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Look'); await says(p, 'How should it look?');
   await pick(p, 'Clock');
   assert(await set('.timeFormat') === '24' && await small(p, 'Clock') === '24-hour', 'S2 a two-way card flips in place'); await pick(p, 'Clock');
-  await pick(p, 'Light or dark'); await answer(p, 'Dark');
-  assert(await set('.theme') === 'dark' && await small(p, 'Light or dark') === 'Dark', 'S3 more choices come up in a sheet'); await st(p, `T.update((s) => { s.settings.theme = 'light'; });`);
-  await pick(p, 'Color'); await shot(p, 'settings-color'); await p.locator('.sheet-root.open .swatch[aria-label="Teal"]').click();
-  assert(await waitFor(async () => await small(p, 'Color') === 'Teal' && await p.locator('.sheet-root').count() === 0) && await set('.accent') === 'teal', 'S4 a color is one tap in its sheet'); await st(p, `T.update((s) => { s.settings.accent = 'indigo'; });`);
+  await pick(p, 'Full app theme'); await answer(p, 'Dark');
+  assert(await set('.theme') === 'dark' && await small(p, 'Full app theme') === 'Dark', 'S3 more choices come up in a sheet'); await st(p, `T.update((s) => { s.settings.theme = 'light'; });`);
+  await pick(p, 'Full app color'); await shot(p, 'settings-color'); await p.locator('.sheet-root.open .swatch[aria-label="Teal"]').click();
+  assert(await waitFor(async () => await small(p, 'Full app color') === 'Teal' && await p.locator('.sheet-root').count() === 0) && await set('.accent') === 'teal', 'S4 a color is one tap in its sheet'); await st(p, `T.update((s) => { s.settings.accent = 'indigo'; });`);
   await p.locator('.gd-tab', { hasText: 'Settings' }).click(); await pick(p, 'My day'); await pick(p, 'Swipe right'); await says(p, 'What should a swipe right do?');
   const inner = await set('.swipe.right.inner'), left = JSON.stringify(await set('.swipe.left'));
   await pick(p, 'All the way'); await answer(p, 'Edit');
@@ -111,6 +113,18 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Opens to'); await answer(p, 'Today'); await p.waitForSelector('.view-today');
   assert(await p.locator('.nav-item[data-tab="guide"]').count() === 0, 'S16 Opens to Today turns the Guide off'); await p.locator('.toast-action').click();
   assert(await waitFor(() => p.locator('.gd').count()) && await says(p, 'What do you need?'), 'S17 Undo brings it back');
+  // The look: five, chosen only here, kept on this device, and never in the synced settings.
+  const look = () => p.evaluate(() => [...document.querySelector('.gd').classList].filter((c) => /^gd-/.test(c)).join());
+  assert(await look() === 'gd-fields', 'L1 Color fields is the default');
+  await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Guide look');
+  assert((await picks(p)).join() === 'Color fields | Bold bands,Bento | Rounded tiles,Editorial | A magazine page,Conversation | It asks, you reply,Orbit | Choices in a circle' && await p.locator('.gd-pick[aria-pressed="true"]').innerText().then((x) => /^Color fields/.test(x)), 'L2 the five looks, the current one marked'); await shot(p, 'look-choice');
+  await pick(p, 'Orbit'); assert(await waitFor(async () => await look() === 'gd-orbit') && await says(p, 'Which look do you want?') && await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#071a1c', 'L3 a tap changes it at once, the status bar with it');
+  await p.goto(APP + '?launch'); await p.waitForSelector('.gd'); assert(await look() === 'gd-orbit' && !/orbit/i.test(await st(p, 'return JSON.stringify(T.getState().settings);')), 'L4 kept on this device, not in the synced settings');
+  await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Guide look'); await pick(p, 'Conversation'); await waitFor(async () => await look() === 'gd-talk'); await sleep(900);
+  await p.locator('.gd-home').click(); await p.waitForSelector('.gd-dots', { state: 'detached' }); await pick(p, 'Add something');
+  const skipped = await p.evaluate(async () => { await new Promise((r) => setTimeout(r, 60)); const was = !!document.querySelector('.gd-dots'); document.querySelector('.gd-pick').click(); return was && !document.querySelector('.gd-dots') && !document.querySelector('.sheet-root'); });
+  assert(skipped && await h1(p) === 'What are you adding?', 'L5 a tap during the typing dots only skips them');
+  await st(p, "(await import('./js/guide/looks.js')).setGuideLook('fields');"); await p.locator('.gd-home').click(); await says(p, 'What do you need?');
   await link(p, '#today'); await p.waitForSelector('.view-today');
   await p.locator('.nav-item[data-tab="guide"]').click(); await p.waitForSelector('.gd');
 
@@ -118,7 +132,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   const l0 = await picks(p);
   assert(l0[0] === 'Trash <b>out</b> | Late · 12 AM' && /Call the dentist \| From /.test(l0[1]) && l0.some((x) => x === 'Water | 0 of 3 cups'), 'B1 late, earlier, then the rest; text is escaped: ' + l0.join(' / '));
   assert((await p.locator('.gd-pick small.warn').allInnerTexts()).length === 2, 'B1b an item left from an earlier day has a tag like a late one');
-  await shot(p, 'mine'); assert(await waitFor(() => folder(p), 3000), 'B1c the card joins its tabs and stays put');
+  await shot(p, 'mine'); assert(await waitFor(() => stays(p), 3000), 'B1c the card stays put while its items scroll');
   await pick(p, 'Buy stamps');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').done;`)) && /Done: Buy stamps/.test(await toast(p)), 'B2 one tap checks it off, with Undo');
   await p.locator('.toast-action').click();
@@ -138,7 +152,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
 
   await fromStart(p, 'Something needs me'); await p.waitForSelector('.gd-card');
   assert(await h1(p) === 'Trash <b>out</b>' && /1 more after this/.test(await p.locator('.gd-count').innerText()), 'C1 the late task comes first, one card at a time');
-  await shot(p, 'review'); assert(await waitFor(() => folder(p), 3000), 'C1b so does a review card');
+  await shot(p, 'review'); assert(await waitFor(() => stays(p), 3000), 'C1b so does a review card');
   const box = await p.locator('.gd-card h1').boundingBox();
   const drag = async (dx) => { await p.mouse.move(box.x + 220, box.y + 10); await p.mouse.down(); await p.mouse.move(box.x + 220 + dx, box.y + 14, { steps: 6 }); await p.mouse.up(); await sleep(400); };
   await drag(-50);
@@ -300,7 +314,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await waitFor(async () => (await picks(O)).some((x) => x === 'Pay rent online | Can still do it')), 'G3 a tap marks one Max can still do');
   await shot(O, 'away-still');
   await O.locator('.gd-next').click(); await O.waitForFunction(() => /^What about the other/.test(document.querySelector('.gd h1')?.textContent));
-  await shot(O, 'away-rest'); assert(await waitFor(() => folder(O), 3000), 'G3b with more tabs than fit, too');
+  await shot(O, 'away-rest'); assert(await waitFor(() => stays(O), 3000), 'G3b with more tabs than fit, too');
   await pick(O, 'I’ll do them');
   assert(await waitFor(async () => /doesn’t work for every/.test(await O.locator('.gd-kicker').innerText())), 'G4 a household task that can’t be given is asked about again');
   assert(!(await st(O, `return F.model().away?.has(a) || false;`, mid)), 'G5 nothing is saved before the last answer');
@@ -334,6 +348,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll();
   assert(await st(O, `return [...F.model().asks.values()].some((x) => x.task.title === 'Mail the box' && x.state === 'open');`), 'G14 the hand-off waits for the owner');
 
+  assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();
 })().catch((e) => { console.log('FAIL: crashed: ' + e.stack); process.exitCode = 1; }).finally(() => process.exit());

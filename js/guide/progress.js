@@ -61,7 +61,7 @@ function bars(d, area, r, it, go) {
   const axis = (p) => (p.k === 'month' ? fmt(p.from, { month: 'narrow' }) : p.k === 'week' ? `${Number(p.from.slice(8))}${p.from === p.to ? '' : `–${Number(p.to.slice(8))}`}` : weekdayShort(p.from));
   return h('div.gd-bars', list.map(({ p, x }, i) => {
     const t = words(d, area, x).text;
-    return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x, 'aria-label': `${nameOf(p)}: ${x ? t : 'nothing'}`, title: `${nameOf(p)}: ${x ? t : 'nothing'}`, onclick: (e) => go({ id: 'stat', area, r: p, it: p.k === 'day' && area === 'habits' ? null : it, tab: nameOf(p), zoom: true }, e.currentTarget.getBoundingClientRect()) },
+    return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x, 'aria-label': `${nameOf(p)}: ${x ? t : 'nothing'}`, title: `${nameOf(p)}: ${x ? t : 'nothing'}`, onclick: () => go({ id: 'stat', area, r: p, it: p.k === 'day' && area === 'habits' ? null : it, tab: nameOf(p) }) },
       h('i', { style: { height: `${x?.v ? Math.max(2, Math.round((x.v / full) * 100)) : 0}%` } }, x && (i === now || i === peak) ? h('em', list.length > 7 && area === 'sleep' ? t.split(' ')[0] : t) : null), h('span', axis(p)));
   }));
 }

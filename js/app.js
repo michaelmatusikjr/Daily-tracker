@@ -5,7 +5,7 @@ import { ctx } from './ctx.js';
 import { h, closeAllSheets, isSheetOpen, confirmDialog, toast, choose } from './ui.js';
 import { takeover } from './takeover.js';
 import { icon, appMark } from './icons.js';
-import { applyTheme } from './theme.js';
+import { applyTheme, syncThemeColor } from './theme.js';
 import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
 import { guideOn, guideShows, guideTakes, guideTakesEntry, guideWaits, hasRequests, openGuideNotice, openMine, openOwnNews, openReview, openTheirNews, renderGuide } from './guide/index.js';
 import { renderToday, resetCalendar } from './views/today.js';
@@ -257,7 +257,7 @@ function render() {
     case 'guide': view = guideShows() ? renderGuide() : renderToday(); break;
     default: view = renderToday();
   }
-  const inGuide = view.classList.contains('gd');
+  const inGuide = view.classList.contains('gd'), wasGuide = document.body.classList.contains('guide-on');
   document.body.classList.toggle('guide-on', inGuide);
   const tabIdx = tabIdxOf(name);
   let dir = null;
@@ -272,6 +272,7 @@ function render() {
   const failure = getLoadFailure();
   if (failure) view.prepend(loadFailureCard(failure));
   main.replaceChildren(view);
+  if (inGuide || wasGuide) syncThemeColor();
   trackHeaderHeight(view.querySelector('.app-head'));
   ctx.anim.clear();
   const activeTab = name === 'habit' ? 'stats' : name === 'exercise' ? 'workouts' : name;
