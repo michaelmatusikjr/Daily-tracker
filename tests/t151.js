@@ -68,7 +68,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await p.locator('.gd-bars button').nth(2).click(); assert(await at('Tue, Dec 22'), 'B6 then a day');
   const rows = await texts('.gd-row');
   assert(rows.includes('Read <b>20</b> minutes | Done') && rows.includes('Water | 3 of 3'), 'B7 the records of that day, text escaped: ' + rows.join(' / ')); await shot('habits-day');
-  assert(await fits() && await p.evaluate(() => { const r = document.querySelector('.gd-tab[aria-current]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'B8 nothing runs off the side, and the open tab stays in view');
+  await shot('b8'); assert(await fits() && await waitFor(() => p.evaluate(() => { const r = document.querySelector('.gd-tab[aria-current]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), 'B8 nothing runs off the side, and the open tab stays in view');
   await tab('Dec'); assert(await at('Habits · Dec'), 'B9 a tab zooms back out');
   await pick('Walk the dog'); assert(await at('Walk the dog · Dec') && /in a row now|done/.test(await p.locator('.gd-say').innerText()), 'B10 one habit on its own'); await shot('habit');
   assert(await p.locator('.gd-more').count() === 1, 'B11 a long list starts short'); await p.locator('.gd-more').click();

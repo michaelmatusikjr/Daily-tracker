@@ -93,17 +93,9 @@ Mick: with the weight unchanged it was "hard to really tell that something happe
 ### 265. Half-typed items kept – Done 3.49.0 (2026-12-22; tests t147, t101 U1–U3) (user, 2026-12-22)
 User picked "Waiting for you" over a message or a question on close. New tasks, habits and workout logs only (`js/drafts.js`, this device); edits to existing items are not kept. He declined Today layout changes the same day ("Leave Today as it is").
 
-### 264. Counts include household items; "Late" everywhere – Done 3.48.0 (2026-12-22; tests t101 A6–A9, R1, S1–S3, unit dayCount) (user, 2026-12-22)
-- From the "faster, simpler" review: the day bars, month calendar, "Everything done" and the Anytime number left out household items, and a member saw no late sign on their own chore. User picked "Red words" from three looks: "Late · 8 AM" in red, counts as done/total. "Past due" and "Not done" are gone from rows and notices.
-
 ### 263. Shorter opening wait – Done 3.47.0 (2026-12-22; tests t146) (user, 2026-12-22)
 Mick keeps the wait on purpose (everyone's updates load before he taps); only shorter. Checks are asked together, own data once, one round on return (docs/sync/asking-together.md). Not approved: unlocking own items early, dropping the wait, packing the code files.
 
 ### 262. "Settings moved here" banner and the four Today tips removed – Done 3.46.1, 3.46.2 (2026-12-22; tests t126 C1) (user, 2026-12-22)
 Mick: "Remove the tips too." Their "Got it" lived only in that device's localStorage, so a reinstall brought them back. Only the reminders notice (`js/remindersNotice.js`) still uses that spot.
 
-### 261. Nudge on a household item's details – Done 3.46.0 (2026-12-22; tests t103 N1–N4) (user, 2026-12-22)
-Mick: purple Nudge at the bottom right (Edit turns gray), opening the who-to-nudge list, not sending at once. Shown to owners while someone else still has it to do (`canNudge`, js/hhNudge.js).
-
-### 258. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.43.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
-Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.
