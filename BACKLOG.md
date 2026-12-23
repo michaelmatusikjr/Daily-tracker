@@ -61,6 +61,12 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 275. Guide: check progress – Done 3.58.0 (2026-12-23; tests t151, t148 P1–P4, unit guideProgress) (user, 2026-12-23)
+Mick: "I want to check progress. It should present an interactive dashboard that uses all the same data that is currently tracked but presents it all in a cleaner way. Dashboards can all drill down to the base data (within reason) and zoom back out as necessary", and "I want to be able to see pitched in stats somewhere in there, too". Picked "1, Number cards" of three mockups (the others: one chart, year map). Stats stays in the full app.
+
+### 274. Guide: someone's away; every notification opens in the Guide – Done 3.57.0 (2026-12-23; tests t148 D–G, unit hhStats) (user, 2026-12-23)
+Mick picked the "Someone's away" card of three mockups. The list leaves the person themselves out (their own is under "I can't do something"); only owners set others; what members hand off goes to an owner for approval, so members have no Up for grabs in away; any task due then can be "still do it". Notifications: "All of those that don't open in the guide yet should open there", with cards of their own where needed.
+
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
 

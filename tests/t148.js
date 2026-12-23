@@ -1,7 +1,7 @@
 const __ROOT = require('path').resolve(__dirname, '..');
 // The Guide tab (js/guide/): needs real taps, swipes, sheets and a household. Real Worker in Miniflare (port 8861).
 // A: off by default, Settings, launch, Full app. B: check off, undo, Not today. C: the review and its swipe. D: tapped
-// notifications. E: add. F: a household: nudge, did it, hand-off question, requests, thanks. SHOTS=dir saves pictures.
+// notifications. E: add. F: a household: nudge, did it, hand-off question, requests, thanks. G: away. SHOTS=dir saves pictures.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SERVER_DIR = __ROOT + '/server';
@@ -111,10 +111,19 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'Read') && await p.locator('.sheet-root.open').count() === 0, 'D1 a tapped reminder is the first card');
   await cardBtn(p, 'Done'); await waitFor(() => st(p, `return !!T.getState().logs.h2?.[a];`, TODAY));
   await link(p, `#open/task/p1/t3/${plus(1)}`);
-  assert(await waitFor(() => p.locator('.sheet-root.open').count()) && await p.locator('.gd').count() === 1, 'D2 an item that isn’t due opens its own sheet, over the Guide');
+  assert(await says(p, 'Buy stamps') && /^Due /.test(await p.locator('.gd-say').innerText()), 'D2 an item for a later day has its own card: ' + await p.locator('.gd-say').innerText());
+  await link(p, `#open/habit/p1/h2/${TODAY}`);
+  assert(await says(p, 'Read') && await p.locator('.gd-say').innerText() === 'Done', 'D2b a finished one too');
+  await pick(p, 'It’s not done yet');
+  assert(await waitFor(() => st(p, `return !T.getState().logs.h2?.[a];`, TODAY)), 'D2c and it can be put back');
+  await link(p, `#open/day/${TODAY}`); assert(await says(p, 'Which one did you do?') && await p.locator('.day-card').count() === 0, 'D3 the day’s list notice opens your list');
+  await link(p, `#open/day/${plus(1)}`); await p.waitForSelector('.day-card'); await p.locator('.dc-open').click();
+  assert(await waitFor(() => p.locator('.view-today').count()), 'D4 a later day has no place there: its card, and Open Today leaves for Today');
+  await st(p, `T.update((s) => { s.settings.sleep = { ...s.settings.sleep, on: true }; });`);
+  await link(p, `#open/journal/p1/sr/${TODAY}`);
+  assert(await waitFor(() => p.locator('.sheet-root.open').count()) && await p.locator('.gd').count() === 1, 'D5 the sleep check-in opens over the Guide');
   await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0);
-  await link(p, `#open/day/${TODAY}`); await p.waitForSelector('.day-card'); await p.locator('.dc-open').click();
-  assert(await waitFor(() => p.locator('.view-today').count()), 'D3 the day card’s Open Today leaves for Today');
+  await st(p, `T.update((s) => { s.settings.sleep.on = false; });`);
 
   await link(p, '#guide'); await p.waitForSelector('.gd'); await pill(p, 'Add'); await says(p, 'What are you adding?');
   await pick(p, 'A task'); await p.waitForSelector('.sheet-root.open input[placeholder^="What do you need"]');
@@ -168,6 +177,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await cardBtn(O, 'Accept'); 
   assert(await waitFor(() => st(O, `return [...F.model().asks.values()].every((x) => x.state !== 'open');`)), 'F8 Accept answers it');
   await syncAll();
+  await link(M, '#guide'); await M.waitForSelector('.gd'); await link(M, '#open/notifs');
+  assert(await waitFor(async () => /accepted/.test(await M.locator('.gd-kicker, .gd-card').first().innerText())), 'F8a the answer to a request is a card');
+  await cardBtn(M, 'OK'); await waitFor(() => st(M, `return !(await import('./js/guide/index.js')).hasRequests();`)); await link(M, '#open/notifs');
+  assert(await waitFor(() => M.locator('.sheet-root.open #notif-list').count()) && await M.locator('.gd').count() === 1, 'F8b news with no request to answer: the notification list, over the Guide');
+  await M.keyboard.press('Escape'); await waitFor(async () => await M.locator('.sheet-root').count() === 0);
   // Max hears that Olive fed the dogs, and says thanks
   await link(M, '#guide'); await M.waitForSelector('.gd');
   const dogs = await st(M, `return [...F.model().items.values()].find((it) => it.fields.title === 'Feed the dogs').id;`);
@@ -176,6 +190,16 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await cardBtn(M, 'No need');
   assert(await waitFor(async () => await h1(M) !== 'Feed the dogs'), 'F10 No need clears it');
   assert(!(await M.locator('.gd-pick', { hasText: 'did it' }).count()), 'F11 a member can’t check off as someone else');
+  // Finished items and other people's own items have cards of their own
+  await link(O, `#open/hhf/${encodeURIComponent(dogs)}/${TODAY}`);
+  assert(await says(O, 'Feed the dogs') && /^You did it/.test(await O.locator('.gd-say').innerText()), 'F14 a finished household item: ' + await O.locator('.gd-say').innerText());
+  await shot(O, 'news-done');
+  await link(O, `#open/hh/${mid}/pm/task/walk/${TODAY}`);
+  assert(await waitFor(async () => (await h1(O)) === 'Walk the dog') && await O.locator('.gd-kicker').innerText() === 'Max’s own task', 'F15 someone else’s own task: ' + await h1(O));
+  await shot(O, 'news-theirs');
+  assert((await picks(O)).some((x) => /^Open Max’s day/.test(x)), 'F16 with a way to their day: ' + (await picks(O)).join(' / '));
+  await link(O, `#open/hh/${oid}/po/task/own1/${TODAY}`);
+  assert(await says(O, 'Pay the bill') && await O.locator('.gd').count() === 1, 'F17 a household link to one’s own item stays in the Guide');
   // Adding for someone
   await pill(O, 'Add'); await pick(O, 'A task'); await says(O, 'Who is it for?');
   await shot(O, 'who');
@@ -188,12 +212,59 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   // Progress, with a household
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
   await O.locator('.gd-home').click(); await pick(O, 'check progress');
-  assert(await waitFor(async () => { const l = await picks(O); return l.some((x) => x === '2 | House | ▲ 2' || /^2 \| House/.test(x)) && l.includes('1 | Pitched in | 1 by you'); }), 'G1 progress has House and Pitched in: ' + (await picks(O)).join(' / '));
+  assert(await waitFor(async () => { const l = await picks(O); return l.some((x) => x === '2 | House | ▲ 2' || /^2 \| House/.test(x)) && l.includes('1 | Pitched in | 1 by you'); }), 'P1 progress has House and Pitched in: ' + (await picks(O)).join(' / '));
   await shot(O, 'progress-household');
-  await pick(O, 'Pitched in'); assert(await waitFor(async () => (await picks(O)).join() === 'You for Max | 1 task'), 'G2 who did it for whom'); await shot(O, 'pitched');
+  await pick(O, 'Pitched in'); assert(await waitFor(async () => (await picks(O)).join() === 'You for Max | 1 task'), 'P2 who did it for whom'); await shot(O, 'pitched');
   await pick(O, 'You for Max'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
-  assert(/Feed the dogs/.test(await O.locator('.gd-row').innerText()), 'G3 and which task'); await shot(O, 'pitched-pair');
-  await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'G4 the task opens');
+  assert(/Feed the dogs/.test(await O.locator('.gd-row').innerText()), 'P3 and which task'); await shot(O, 'pitched-pair');
+  await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens');
+  // Someone's away: who, until when, what they can still do, then the rest
+  await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
+  await st(M, `T.update((s) => { s.tasks.push(...a); });`, [task('online', 'Pay rent online', { date: plus(1) }), task('yoga', 'Yoga', { recur: { type: 'daily', days: [], interval: 2 } }), task('book', 'Return the book', { date: plus(1) })]);
+  await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Vacuum'), recur: { type: 'daily', days: [], interval: 2 } }, mid]);
+  await syncAll();
+  await pill(O, 'House'); await pick(O, 'Someone’s away'); await says(O, 'Who’s away?');
+  assert((await picks(O)).join() === 'Max', 'G1 only the others are listed: ' + (await picks(O)).join());
+  await pick(O, 'Max'); await says(O, 'Away until when?'); await shot(O, 'away-until');
+  await pick(O, 'Through tomorrow');
+  assert(await says(O, 'Which can Max still do?') && await waitFor(async () => (await picks(O)).length === 4) && !(await picks(O)).some((x) => /Dishes|Feed/.test(x)), 'G2 Max’s tasks on those days: ' + (await picks(O)).join(' / '));
+  await pick(O, 'Pay rent online');
+  assert(await waitFor(async () => (await picks(O)).some((x) => x === 'Pay rent online | Can still do it')), 'G3 a tap marks one Max can still do');
+  await shot(O, 'away-still');
+  await O.locator('.gd-next').click(); await O.waitForFunction(() => /^What about the other/.test(document.querySelector('.gd h1')?.textContent));
+  await shot(O, 'away-rest');
+  await pick(O, 'I’ll do them');
+  assert(await waitFor(async () => /doesn’t work for every/.test(await O.locator('.gd-kicker').innerText())), 'G4 a household task that can’t be given is asked about again');
+  assert(!(await st(O, `return F.model().away?.has(a) || false;`, mid)), 'G5 nothing is saved before the last answer');
+  await pick(O, 'Skip');
+  assert(await waitFor(() => st(O, `const x = F.model().away?.get(a[0]); return x?.end === a[1] && x.by === a[2];`, [mid, plus(1), oid])) && await says(O, 'Who are you checking on?'), 'G6 saved, back at House');
+  assert((await picks(O)).some((x) => /^Max \| Away/.test(x)), 'G7 House shows Max is away: ' + (await picks(O)).join(' / '));
+  await syncAll();
+  const mine = await st(M, `return Object.fromEntries(T.getState().tasks.map((t) => [t.id, { date: t.date, ex: t.exceptions }]));`);
+  assert(mine.online?.date === plus(1), 'G8 the task Max can still do stays put');
+  const given = await st(O, `return [...F.model().asks.values()].filter((x) => x.from === a[0] && x.to === a[1]).map((x) => x.task.title);`, [mid, oid]);
+  assert(given.includes('Return the book') && given.includes('Yoga') && !given.includes('Pay rent online'), 'G9 the others went to the owner: ' + given.join());
+  await pick(O, 'Someone’s away'); await pick(O, 'Max'); await says(O, 'Is Max back?'); await pick(O, 'Max is back');
+  assert(await waitFor(async () => (await says(O, 'Who’s away?')) && (await picks(O)).join() === 'Max'), 'G10 back again');
+  await syncAll();
+
+  // A member's own days: hand-offs wait for an owner
+  await st(M, `T.update((s) => { s.tasks.push(a); });`, task('mail', 'Mail the box', { date: plus(1) }));
+  await M.locator('.gd-home').click(); await says(M, 'What do you need?');
+  await pick(M, 'How’s the house'); await says(M, 'Who are you checking on?');
+  assert(!(await picks(M)).some((x) => /away/i.test(x)), 'G11 members can’t set others as away');
+  await M.locator('.gd-home').click(); await pick(M, 'I can’t do'); await pick(M, 'I’ll be away'); await says(M, 'Away until when?');
+  await pick(M, 'Other days'); await M.waitForSelector('#gd-to'); await M.fill('#gd-to', plus(3)); await M.locator('.sheet-root.open .btn.primary').click();
+  await says(M, 'Which can you still do?'); await waitFor(async () => (await picks(M)).some((x) => /Mail the box/.test(x)));
+  for (const t of (await picks(M)).map((x) => x.split(' | ')[0]).filter((x) => x !== 'Mail the box')) await pick(M, t);
+  await M.locator('.gd-next').click(); await says(M, 'What about Mail the box?');
+  const mo = await picks(M);
+  assert(mo.length === 3 && !mo.some((x) => /grabs|Anyone/.test(x)) && mo.includes('Ask an owner'), 'G12 a member’s choices: ' + mo.join(' / '));
+  await shot(M, 'away-member');
+  await pick(M, 'Give to');
+  assert(await waitFor(() => st(M, `return F.model().away?.get(a)?.by === null;`, mid)) && await says(M, 'What do you need?'), 'G13 saved, back at the start');
+  await syncAll();
+  assert(await st(O, `return [...F.model().asks.values()].some((x) => x.task.title === 'Mail the box' && x.state === 'open');`), 'G14 the hand-off waits for the owner');
 
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

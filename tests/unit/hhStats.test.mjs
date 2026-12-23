@@ -79,12 +79,20 @@ test('I’m away: one-time tasks move, repeating ones skip, take-turns days for 
   const base = { tasks, m, me: 'a', start: '2026-11-16', end: '2026-11-19', others: [{ aid: 'b' }], canHand: () => true, turnOf };
   const mem = awayRows({ ...base, owner: false });
   assert.deepEqual(mem.map((r) => [r.id, r.def, r.days.length]), [['book', 'move', 1], ['walk', 'skip', 4], ['bins', 'ask', 2]]);
-  assert.deepEqual(mem[1].opts, ['skip', 'grab', 'give:b', 'ask', 'leave']);
+  assert.deepEqual(mem[1].opts, ['skip', 'give:b', 'ask', 'leave']);
   const own = awayRows({ ...base, owner: true });
   assert.deepEqual(own[2].opts, ['skip', 'give:b', 'leave']);
-  assert.equal(pickFor(mem[0], 'grab'), 'grab');
+  assert.equal(pickFor(own[0], 'grab'), 'grab');
   assert.equal(pickFor(mem[2], 'grab'), 'ask', 'a choice the row doesn’t have keeps its default');
   assert.equal(nextTurn(rot, 'b'), 'a');
+  const { restChoices, takeChoice } = await import('../../js/awayPlan.js');
+  assert.ok(!mem.some((r) => r.opts.includes('grab')), 'a member’s hand-offs always go through an owner');
+  assert.ok([...mem, ...own].every((r) => r.opts.includes('leave')), 'every task can stay with the person');
+  assert.deepEqual(restChoices(own), ['grab', 'give:b', 'skip']);
+  assert.deepEqual(restChoices(mem), ['give:b', 'ask', 'skip']);
+  const g = takeChoice(own, 'grab');
+  assert.deepEqual([g.done.map((r) => r.id), g.left.map((r) => r.id)], [['book', 'walk'], ['bins']], 'a task that can’t take the answer is asked about again');
+  assert.deepEqual(takeChoice(own, 'skip').done.map((r) => r.pick), ['move', 'skip', 'skip']);
 });
 
 test('a helper doing one person’s task counts as pitching in for them', () => {

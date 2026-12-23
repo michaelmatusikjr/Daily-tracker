@@ -6,7 +6,9 @@ import { openTaskForm, openHabitForm } from '../forms.js';
 import { openStartOrLog, openWorkoutScreen, getActive } from '../activeWorkout.js';
 import { openHandOff, canHandOff } from '../asks.js';
 import { openFamilyHandOff, canFamHandOff } from '../famHandOff.js';
-import { openAway, awayOn } from '../away.js';
+import { awayText } from '../away.js';
+import { NEWS_SCREENS } from './news.js';
+import { AWAY_SCREENS, canSetAway, myAwayPick } from './away.js';
 import { nudgeFor, canNudge } from '../hhNudge.js';
 import { openFamilyDetails } from '../familyDetails.js';
 import { taskMenu, habitMenu, pickDate } from '../itemMenu.js';
@@ -32,6 +34,8 @@ function openNew(kind, assign) {
 
 export const SCREENS = {
   ...PROGRESS,
+  ...AWAY_SCREENS,
+  ...NEWS_SCREENS,
   home(p, needs) {
     const { mine } = dayItems(), home = household();
     const left = home.flatMap((x) => x.items);
@@ -67,7 +71,10 @@ export const SCREENS = {
   }),
   house() {
     const people = household();
-    return people.length ? { tab: 'House', title: 'Who are you checking on?', picks: people.map((p) => ({ label: p.name, ...leftText(p.items), to: { id: 'person', aid: p.aid } })) } : null;
+    return people.length ? { tab: 'House', title: 'Who are you checking on?', picks: [
+      ...people.map((p) => ({ label: p.name, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items)), to: { id: 'person', aid: p.aid } })),
+      canSetAway() && { label: 'Someone’s away', small: 'Set or change the days', to: { id: 'whoAway' } },
+    ] } : null;
   },
   person({ aid }) {
     const p = household().find((x) => x.aid === aid);
@@ -75,7 +82,7 @@ export const SCREENS = {
     return {
       tab: p.name,
       kicker: 'Household items today',
-      title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`,
+      title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`, say: awayText(aid),
       picks: p.items.map((x) => pickOf(x, { to: { id: 'item', key: x.key, aid } })),
       links: [{ label: `More about ${p.name}`, run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
     };
@@ -100,7 +107,7 @@ export const SCREENS = {
     return {
       tab: 'Can’t do',
       title: mine.length ? 'Which one can’t you do?' : 'Nothing to move today',
-      picks: [...mine.map((x) => pickOf(x, { to: { id: 'move', key: x.key } })), awayOn() && { label: 'I’ll be away', small: 'For a few days', run: () => openAway() }],
+      picks: [...mine.map((x) => pickOf(x, { to: { id: 'move', key: x.key } })), myAwayPick()],
     };
   },
   move({ key }) {

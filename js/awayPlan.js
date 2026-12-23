@@ -5,14 +5,12 @@ import { coverDays } from './askRules.js';
 
 const once = (t) => !t.recur || t.recur.type === 'none';
 
-/** Take turns: the next person in the order after `aid` who still takes turns. */
 export function nextTurn(it, aid) {
   const order = (it.order || it.who).filter((a) => it.who.includes(a));
   const at = order.indexOf(aid);
   return at < 0 || order.length < 2 ? null : order[(at + 1) % order.length];
 }
 
-/** A household task's days between a and b that are `aid`'s (their turn, or theirs alone). */
 export function famDays(m, it, aid, a, b, turnOf) {
   const out = [];
   if (it.kind !== 'task' || !it.who.includes(aid) || (it.mode !== 'rotate' && it.who.length !== 1)) return out;
@@ -20,11 +18,7 @@ export function famDays(m, it, aid, a, b, turnOf) {
   return out;
 }
 
-/**
- * Rows: { id, fam, title, days, opts, def }. opts: skip | move | grab | give:<aid> | ask | leave.
- * Personal: a one-time task moves, a repeating one skips; it can go up for grabs or to someone (canHand).
- * Household (take turns, or theirs alone): owners skip or give a turn (to someone who takes turns); members ask an owner.
- */
+/** opts: skip | move | grab | give:<aid> | ask | leave (they still do it). Nobody approves a grab, so members ask an owner instead. */
 export function awayRows({ tasks, m, me, owner, start, end, others, canHand, turnOf }) {
   const rows = [];
   const give = others.map((p) => `give:${p.aid}`);
@@ -32,7 +26,7 @@ export function awayRows({ tasks, m, me, owner, start, end, others, canHand, tur
     if (t.archived || t.earlyOf || t.lateOf) continue;
     const days = once(t) ? (!t.done && t.date >= start && t.date <= end ? [t.date] : []) : coverDays(t, start, end);
     if (!days.length) continue;
-    const hand = others.length && canHand(t) ? ['grab', ...give, ...(owner ? [] : ['ask'])] : [];
+    const hand = others.length && canHand(t) ? [...(owner ? ['grab'] : []), ...give, ...(owner ? [] : ['ask'])] : [];
     const first = once(t) ? 'move' : 'skip';
     rows.push({ id: t.id, fam: false, title: t.title, days, opts: [first, ...hand, 'leave'], def: first, task: t });
   }
@@ -46,8 +40,21 @@ export function awayRows({ tasks, m, me, owner, start, end, others, canHand, tur
   return rows;
 }
 
-/** The "For all" choice applied to one row: that option where the row has it, else the row's default. */
 export function pickFor(row, all) {
   if (all === 'skip') return row.def;
   return row.opts.includes(all) ? all : row.def;
+}
+
+export function restChoices(rows) {
+  const has = (o) => rows.some((r) => r.opts.includes(o) || (o === 'skip' && r.opts.includes('move')));
+  return [...new Set(['grab', ...rows.flatMap((r) => r.opts.filter((o) => o.startsWith('give:'))), 'ask', 'skip'])].filter(has);
+}
+/** left: rows that can't take the answer, to be asked about again. */
+export function takeChoice(rows, choice) {
+  const done = [], left = [];
+  for (const r of rows) {
+    const pick = choice === 'skip' && r.opts.includes('move') ? 'move' : choice;
+    if (r.opts.includes(pick)) done.push({ ...r, pick }); else left.push(r);
+  }
+  return { done, left };
 }

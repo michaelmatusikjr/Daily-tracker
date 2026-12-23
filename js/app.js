@@ -7,7 +7,7 @@ import { takeover } from './takeover.js';
 import { icon, appMark } from './icons.js';
 import { applyTheme } from './theme.js';
 import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
-import { guideOn, guideShows, guideTakes, guideTakesEntry, guideWaits, openReview, renderGuide } from './guide/index.js';
+import { guideOn, guideShows, guideTakes, guideTakesEntry, guideWaits, hasRequests, openGuideNotice, openMine, openOwnNews, openReview, openTheirNews, renderGuide } from './guide/index.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
 import { renderStats } from './views/stats.js';
@@ -99,18 +99,18 @@ function openDeepLink(hash = location.hash) {
   if (hash === '#today') { if (guideShows()) { land(); closeAllSheets(); openReview(); } return; }
   if (/^#open\/notifs(\/|$)/.test(hash)) {
     land();
-    if (hash === '#open/notifs' && guideShows()) { closeAllSheets(); openReview(); return; } // a request: the review has it on top
     closeAllSheets();
+    if (hash === '#open/notifs' && guideShows()) { openGuideNotice(); return; }
     ctx.ui.date = todayKey();
     render();
     let focus = '';
     try { focus = decodeURIComponent(hash.slice('#open/notifs/'.length)); } catch { }
-    import('./notifyLog.js').then(async (mod) => { const to = await mod.itemLinkOf(focus).catch(() => null); if (to) openDeepLink(to); else mod.openNotifications({ focus }); }).catch(() => {});
+    import('./notifyLog.js').then(async (mod) => { const to = await mod.itemLinkOf(focus).catch(() => null); if (to) openDeepLink(to); else if (guideShows() && hasRequests()) openReview(); else mod.openNotifications({ focus }); }).catch(() => {});
     return;
   }
   if (/^#open\/hhf?\//.test(hash)) {
-    // Another person's own item opens their day, which the full app shows.
     const guide = guideShows() && hash.startsWith('#open/hhf/');
+    if (!guide && guideShows()) { land(); closeAllSheets(); if (openTheirNews(hash)) return; }
     if (guide) land(); else try { history.replaceState(null, '', '#today'); } catch { }
     closeAllSheets();
     ctx.ui.date = todayKey();
@@ -125,6 +125,7 @@ function openDeepLink(hash = location.hash) {
     land();
     closeAllSheets();
     ctx.ui.date = todayKey();
+    if (guideShows() && day[1] <= todayKey()) { openMine(); return; } // what's left from an earlier day is on that list too
     render();
     if (isValidKey(day[1])) openDayCard(day[1], { onToday: () => { ctx.ui.date = day[1]; ctx.go('today'); } });
     return;
@@ -162,13 +163,16 @@ function openDeepLink(hash = location.hash) {
   }
   // Daily reminder links keep the 'journal' kind; only the sleep one ('sr') is still sent.
   if (kind === 'journal') {
-    if (id === 'sr') ctx.ui.statsFocus = 'sleep';
-    try { history.replaceState(null, '', id === 'sr' ? '#stats' : '#today'); } catch { }
+    // The sleep check-in is a sheet, so it opens over the Guide.
+    const stats = id === 'sr' && !(guideShows() && getState().settings.sleep.on);
+    if (stats) ctx.ui.statsFocus = 'sleep';
+    if (stats) try { history.replaceState(null, '', '#stats'); } catch { }
     render();
     if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
     return;
   }
-  ctx.ui.date = guideShows() ? todayKey() : date;
+  if (guideShows()) { ctx.ui.date = todayKey(); openOwnNews(kind, id, date); return; }
+  ctx.ui.date = date;
   render();
   cancelRestore();
   const sel = kind === 'task' ? `.task[data-id="${CSS.escape(id)}"]` : `.habit-row[data-id="${CSS.escape(id)}"]`;
