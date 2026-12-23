@@ -1,4 +1,4 @@
-// What's new: newest release on top, keep 10. { version, date, items: [{ kind: 'feature'|'change'|'look', title, text }], fixes: ['Hand off no longer shows on a task that’s already done that day.', 'Tapping a notice could open the app without the task’s details, or show the task as not done.'] }
+// What's new: newest release on top, keep 10. { version, date, items: [{ kind: 'feature'|'change'|'look', title, text }], fixes: [] }
 // Shown only from Settings; updates apply quietly with no banner (user, 2026-12-16).
 import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
@@ -7,7 +7,7 @@ export const RELEASES = [
   { version: '3.52.0', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'Hand off is easier to find', text: 'Owners now get Hand off when they press and hold someone else’s household task on Today. The card for one of your own tasks shows Hand off as a button instead of under More.' }],
-    fixes: [] },
+    fixes: ['Hand off no longer shows on a task that’s already done that day.', 'Tapping a notice could open the app without the task’s details, or show the task as not done.'] },
   { version: '3.51.0', date: '2026-12-22',
     items: [
       { kind: 'change', title: '“Did it for you” only when it was yours', text: 'You’re told someone did a household item for you only when it was your turn, or yours alone. When several people could have done it, nobody is told. The thank-you card follows the same rule, and Done and Late notices are unchanged.' }],
