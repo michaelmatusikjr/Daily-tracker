@@ -1,4 +1,5 @@
-// View only while the first sync after an open runs, so no edit acts on a stale copy (docs/sync/households-2x.md › 2.1 item 8).
+// View only during the first sync.
+// So no edit after an open acts on a stale copy (docs/sync/households-2x.md › 2.1 item 8).
 import { recordGateTime } from './gateTimes.js';
 
 export const FRESH_MS = 30000;

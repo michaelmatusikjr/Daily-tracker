@@ -1,4 +1,4 @@
-// Read-only "View task" sheet (a tap on a task or a task reminder). Updates live while open.
+// Read-only task card (a tap on a task or its reminder). Live while open.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
