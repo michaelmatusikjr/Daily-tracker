@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.3.1', date: '2026-12-23',
+    items: [
+      { kind: 'look', title: 'Guide: forms match the look', text: 'Forms, details and messages that open over the Guide now have the look you chose. The same ones opened from the full app keep the full app’s theme and color.' }],
+    fixes: [] },
   { version: '4.3.0', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'Guide: five new looks', text: 'The Guide has a new design, and you can choose it: Color fields, Bento, Editorial, Conversation or Orbit. In the Guide, open Settings, then Look, then Guide look. A tap changes it at once, on this device only. Color fields is on to start with and replaces the earlier look. Each look has its own colors; the full app keeps the theme and color you chose.' }],
@@ -42,10 +46,6 @@ export const RELEASES = [
       { kind: 'change', title: 'Tasks you can still do while away', text: 'The away form in Settings now has “I can still do it” for each task. A member’s tasks can go to someone or to an owner to sort out, so an owner always decides. Up for grabs is only for owners there.' },
       { kind: 'change', title: 'More notifications open in the Guide', text: 'With the Guide on, these now open there too: the morning and afternoon task lists, finished items, other people’s own tasks, and the sleep check-in.' }],
     fixes: ['Tasks already done that day are no longer listed when you set someone as away.'] },
-  { version: '3.56.0', date: '2026-12-23',
-    items: [
-      { kind: 'change', title: 'Phones stay upright', text: 'The app is for portrait only on a phone. An iPhone doesn’t let a web app stop the screen from turning, so if you turn it sideways, the app asks you to turn it back; what you had open is still there. Tablets and computers work in landscape as before.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

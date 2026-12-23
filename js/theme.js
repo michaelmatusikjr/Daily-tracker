@@ -49,18 +49,28 @@ export function setCustomAccentVars(hex) {
 
 const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
 
+let look = null, theme = 'system';
+function setMode() {
+  const root = document.documentElement, mode = look ? (look.dark ? 'dark' : 'light') : theme;
+  if (mode === 'system') root.removeAttribute('data-theme'); else root.dataset.theme = mode;
+  if (look) root.dataset.look = look.id; else root.removeAttribute('data-look');
+}
+/** The Guide's look covers everything on screen while the Guide shows; null gives the full app its own theme back. */
+export function showLook(next) {
+  if (next === look) return;
+  look = next; setMode(); syncThemeColor();
+}
+
 export function applyTheme(settings) {
   const root = document.documentElement;
-  if (settings.theme === 'system') root.removeAttribute('data-theme');
-  else root.dataset.theme = settings.theme;
+  theme = settings.theme; setMode();
   root.dataset.accent = settings.accent;
   setCustomAccentVars(settings.accent === 'custom' ? settings.accentCustom : null);
   syncThemeColor();
 }
 
 export function syncThemeColor() {
-  const bg = getComputedStyle(document.querySelector('.gd') || document.documentElement). // the Guide has its own colors
-    getPropertyValue('--bg').trim() || '#f6f7fb';
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f6f7fb';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m, i) => {
     if (i === 0) { m.setAttribute('content', bg); m.removeAttribute('media'); } else m.remove();
   });

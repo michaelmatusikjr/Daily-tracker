@@ -1,4 +1,4 @@
-// The Guide's five looks. Each is a class on .gd: its colors and shapes are in css/guide-looks.css, its motion in motion.js.
+// The Guide's five looks. Colors and shapes: css/guide-looks.css. Motion: motion.js. `dark` picks the dark theme's details under it.
 const KEY = 'dailyTracker:guideLook'; // this device only
 
 export const LOOKS = [
@@ -6,7 +6,7 @@ export const LOOKS = [
   { id: 'bento', name: 'Bento', about: 'Rounded tiles' },
   { id: 'editorial', name: 'Editorial', about: 'A magazine page' },
   { id: 'talk', name: 'Conversation', about: 'It asks, you reply' },
-  { id: 'orbit', name: 'Orbit', about: 'Choices in a circle' },
+  { id: 'orbit', name: 'Orbit', about: 'Choices in a circle', dark: true },
 ];
 /** The first look is the default, also for a saved one that no longer exists. */
 export const pickLook = (id) => LOOKS.find((l) => l.id === id) || LOOKS[0];

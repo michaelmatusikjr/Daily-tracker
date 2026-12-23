@@ -1,4 +1,4 @@
-// Shared by t148 and t151: puts the Guide screen that is open through all five looks and returns what is wrong with it.
+// Shared by t148 and t151: puts the Guide screen that is open, with any form over it, through all five looks and returns what is wrong with it.
 // Needs a browser: it measures text, overlaps and contrast. SHOTS=dir saves a picture of each look.
 const LOOKS = ['bento', 'editorial', 'talk', 'orbit', 'fields']; // the default last, so the suite goes on in it
 
@@ -25,21 +25,27 @@ const problems = () => {
     rects.forEach((a, m) => rects.slice(m + 1).flat().forEach((r) => a.forEach((o) => { if (o.left < r.right - 1 && o.right > r.left + 1 && o.top < r.bottom - 4 && o.bottom > r.top + 4) out.push(`${name(p)} texts overlap`); })));
     if (round) picks.slice(i + 1).forEach((o) => { const c = o.getBoundingClientRect(); if (Math.hypot(c.left - b.left, c.top - b.top) < b.width) out.push(`${name(p)} touches ${name(o)}`); });
   });
-  for (const el of gd.querySelectorAll('*')) {
+  const over = q('.sheet-root.open, .toast');
+  for (const el of [gd, ...over].flatMap((x) => [...x.querySelectorAll('*')])) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || el.closest('svg, .emoji-bubble, .avatar, [aria-hidden], :disabled') || !el.offsetWidth) continue;
     const css = getComputedStyle(el), a = lum(rgba(css.color)), b = lum(under(el.closest('.gd-bars i')?.parentElement || el)), c = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     if (c < (parseFloat(css.fontSize) >= 24 ? 3 : 4.5)) out.push(`${name(el)} contrast ${c.toFixed(1)}`);
+  }
+  for (const el of over.flatMap((x) => [...x.querySelectorAll('.input, textarea, select')])) if (el.offsetWidth) {
+    const css = getComputedStyle(el), a = lum(rgba(css.color)), b = lum(under(el)), c = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (c < 4.5) out.push(`a field's text, contrast ${c.toFixed(1)}`);
   }
   return [...new Set(out)];
 };
 
 exports.everyLook = async (p, name) => {
   if (!(await p.locator('.gd').count())) return [];
-  const bad = [];
+  const bad = [], calm = await p.addStyleTag({ content: '* { transition: none !important; }' }); // colors are measured at once
   for (const look of LOOKS) {
     await p.evaluate(async (id) => { const L = await import('./js/guide/looks.js'), { ctx } = await import('./js/ctx.js'); L.setGuideLook(id); ctx.rerender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, look);
     bad.push(...(await p.evaluate(problems)).map((x) => `${name}, ${look}: ${x}`));
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name.replace(/ /g, '-')}.${look}.png` });
   }
+  await calm.evaluate((el) => el.remove());
   return bad;
 };

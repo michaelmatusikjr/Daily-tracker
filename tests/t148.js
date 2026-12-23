@@ -85,7 +85,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Look'); await says(p, 'How should it look?');
   await pick(p, 'Clock');
   assert(await set('.timeFormat') === '24' && await small(p, 'Clock') === '24-hour', 'S2 a two-way card flips in place'); await pick(p, 'Clock');
-  await pick(p, 'Full app theme'); await answer(p, 'Dark');
+  await pick(p, 'Full app theme'); await shot(p, 'form-choices'); await answer(p, 'Dark');
   assert(await set('.theme') === 'dark' && await small(p, 'Full app theme') === 'Dark', 'S3 more choices come up in a sheet'); await st(p, `T.update((s) => { s.settings.theme = 'light'; });`);
   await pick(p, 'Full app color'); await shot(p, 'settings-color'); await p.locator('.sheet-root.open .swatch[aria-label="Teal"]').click();
   assert(await waitFor(async () => await small(p, 'Full app color') === 'Teal' && await p.locator('.sheet-root').count() === 0) && await set('.accent') === 'teal', 'S4 a color is one tap in its sheet'); await st(p, `T.update((s) => { s.settings.accent = 'indigo'; });`);
@@ -95,7 +95,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await set('.swipe.right.outer') === 'edit' && await set('.swipe.right.inner') === inner && JSON.stringify(await set('.swipe.left')) === left, 'S5 a swipe changes only its own action'); await st(p, `T.update((s) => { s.settings.swipe.right.outer = 'missed'; });`);
   await p.locator('.gd-tab', { hasText: 'My day' }).click(); await pick(p, 'Sleep check-in'); await says(p, 'Ask how you slept?');
   assert((await picks(p)).length === 1, 'S6 sleep off: only its switch'); await pick(p, 'Morning check-in'); await waitFor(async () => (await picks(p)).length === 3);
-  await pick(p, 'Ask after'); await p.fill('.sheet-root.open input[type="time"]', '07:30'); await answer(p, 'Save');
+  await pick(p, 'Ask after'); await shot(p, 'form-time'); await p.fill('.sheet-root.open input[type="time"]', '07:30'); await answer(p, 'Save');
   assert(await set('.sleep.askTime') === '07:30' && await small(p, 'Ask after') === '7:30 AM', 'S7 a time is set in its sheet'); await pick(p, 'Morning check-in');
   await p.locator('.gd-tab', { hasText: 'My day' }).click(); await pick(p, 'Categories'); await p.waitForSelector('.view-settings #set-categories');
   await p.locator('.head-back').click();
@@ -166,7 +166,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'Trash <b>out</b>'), 'C6 set-aside cards return at the next review');
   await cardBtn(p, 'Done');
   assert(await says(p, 'Call the dentist'), 'C7 Done brings up the next one');
-  await cardBtn(p, 'Look closer'); await p.waitForSelector('.sheet-root.open');
+  await cardBtn(p, 'Look closer'); await p.waitForSelector('.sheet-root.open'); await shot(p, 'form-task-view');
   await p.locator('.sheet-root.open .sheet-head .icon-btn').click();
   assert(await waitFor(async () => await p.locator('.sheet-root').count() === 0) && await h1(p) === 'Call the dentist', 'C8 one tap on X closes it, back on the same card');
 
@@ -184,14 +184,21 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await waitFor(() => p.locator('.view-today').count()), 'D4 a later day has no place there: its card, and Open Today leaves for Today');
   await st(p, `T.update((s) => { s.settings.sleep = { ...s.settings.sleep, on: true }; });`);
   await link(p, `#open/journal/p1/sr/${TODAY}`);
-  assert(await waitFor(() => p.locator('.sheet-root.open').count()) && await p.locator('.gd').count() === 1, 'D5 the sleep check-in opens over the Guide');
+  assert(await waitFor(() => p.locator('.sheet-root.open').count()) && await p.locator('.gd').count() === 1, 'D5 the sleep check-in opens over the Guide'); await shot(p, 'form-sleep');
   await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0);
   await st(p, `T.update((s) => { s.settings.sleep.on = false; });`);
 
   await link(p, '#guide'); await p.waitForSelector('.gd'); await fromStart(p, 'Add something'); await says(p, 'What are you adding?');
-  await pick(p, 'A task'); await p.waitForSelector('.sheet-root.open input[placeholder^="What do you need"]');
+  await pick(p, 'A task'); await p.waitForSelector('.sheet-root.open input[placeholder^="What do you need"]'); await shot(p, 'form-task');
   await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'New one'); await p.keyboard.press('Enter');
+  await waitFor(async () => await p.locator('.sheet-root').count() === 0);
+  for (const [t, n] of [['A habit', 'habit'], ['A workout', 'workout']]) { await pick(p, t); await p.waitForSelector('.sheet-root.open'); await shot(p, 'form-' + n); await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0); }
   assert(await waitFor(() => st(p, `return T.getState().tasks.some((t) => t.title === 'New one' && t.date === a);`, TODAY)), 'E1 without a household, Add opens the form at once');
+  // Forms take the look only over the Guide.
+  const colors = () => p.evaluate(() => { const c = getComputedStyle(document.querySelector('.sheet')); return [c.backgroundColor, c.colorScheme, document.documentElement.dataset.look || ''].join(); });
+  const open = async () => { await p.evaluate(async () => (await import('./js/forms.js')).openTaskForm()); await p.waitForSelector('.sheet-root.open'); const c = await colors(); await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0); return c; };
+  const overGuide = await open(); await pill(p, 'Full app'); await p.waitForSelector('.view-today'); const overApp = await open();
+  assert(overGuide === 'rgb(246, 239, 228),light,fields' && overApp === 'rgb(255, 255, 255),light,', 'L6 a form has the look over the Guide and the theme over the full app: ' + overGuide + ' / ' + overApp);
   await turnOff(p);
   assert(await p.locator('.nav-item[data-tab="guide"]').count() === 0, 'E2 turned off: the tab is gone');
   await link(p, `#open/task/p1/t1/${plus(-1)}`);
@@ -257,7 +264,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await link(M, '#guide'); await M.waitForSelector('.gd'); await link(M, '#open/notifs');
   assert(await waitFor(async () => /accepted/.test(await M.locator('.gd-kicker, .gd-card').first().innerText())), 'F8a the answer to a request is a card');
   await cardBtn(M, 'OK'); await waitFor(() => st(M, `return !(await import('./js/guide/index.js')).hasRequests();`)); await link(M, '#open/notifs');
-  assert(await waitFor(() => M.locator('.sheet-root.open #notif-list').count()) && await M.locator('.gd').count() === 1, 'F8b news with no request to answer: the notification list, over the Guide');
+  assert(await waitFor(() => M.locator('.sheet-root.open #notif-list').count()) && await M.locator('.gd').count() === 1, 'F8b news with no request to answer: the notification list, over the Guide'); await shot(M, 'form-notifications');
   await M.keyboard.press('Escape'); await waitFor(async () => await M.locator('.sheet-root').count() === 0);
   // Max hears that Olive fed the dogs, and says thanks
   await link(M, '#guide'); await M.waitForSelector('.gd');
@@ -280,7 +287,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   // Adding for someone
   await fromStart(O, 'Add something'); await pick(O, 'A task'); await says(O, 'Who is it for?');
   await shot(O, 'who');
-  await pick(O, 'Max'); await O.waitForSelector('.sheet-root.open .assign-field');
+  await pick(O, 'Max'); await O.waitForSelector('.sheet-root.open .assign-field'); await shot(O, 'form-task-household');
   assert(await O.locator(`.sheet-root.open .assign-row[data-aid="${mid}"]`).getAttribute('aria-checked') === 'true' && await O.locator(`.sheet-root.open .assign-row[data-aid="${oid}"]`).getAttribute('aria-checked') === 'false', 'F12 the form opens with Max already picked');
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
   await pick(O, 'The household'); await O.waitForSelector('.sheet-root.open .assign-field');
@@ -299,7 +306,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'You'); assert(await waitFor(async () => (await groups(O)) === 'You pitched in for: Max | 1 task'), 'P2c your card: who you pitched in for: ' + await groups(O));
   await pick(O, 'Max'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
   assert(/Feed the dogs/.test(await O.locator('.gd-row').innerText()), 'P3 and which task'); await shot(O, 'pitched-pair');
-  await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens');
+  await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens'); await shot(O, 'form-details');
   // Someone's away: who, until when, what they can still do, then the rest
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
   await st(M, `T.update((s) => { s.tasks.push(...a); });`, [task('online', 'Pay rent online', { date: plus(1) }), task('yoga', 'Yoga', { recur: { type: 'daily', days: [], interval: 2 } }), task('book', 'Return the book', { date: plus(1) })]);
@@ -336,7 +343,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(M, 'How’s the house'); await says(M, 'Who are you checking on?');
   assert(!(await picks(M)).some((x) => /away/i.test(x)), 'G11 members can’t set others as away');
   await M.locator('.gd-home').click(); await pick(M, 'I can’t do'); await pick(M, 'I’ll be away'); await says(M, 'Away until when?');
-  await pick(M, 'Other days'); await M.waitForSelector('#gd-to'); await M.fill('#gd-to', plus(3)); await M.locator('.sheet-root.open .btn.primary').click();
+  await pick(M, 'Other days'); await M.waitForSelector('#gd-to'); await shot(M, 'form-dates'); await M.fill('#gd-to', plus(3)); await M.locator('.sheet-root.open .btn.primary').click();
   await says(M, 'Which can you still do?'); await waitFor(async () => (await picks(M)).some((x) => /Mail the box/.test(x)));
   for (const t of (await picks(M)).map((x) => x.split(' | ')[0]).filter((x) => x !== 'Mail the box')) await pick(M, t);
   await M.locator('.gd-next').click(); await says(M, 'What about Mail the box?');
