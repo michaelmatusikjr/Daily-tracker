@@ -70,9 +70,6 @@ Mick: "I want to be able to tap settings there in order to reach a settings guid
 ### 277. Guide: one Pitched in card per person – Done 4.1.1 (2026-12-23; tests t148 P2–P2c) (user, 2026-12-23)
 Mick: "There should be one card per household member with a number for pitch in for other members and a number for others pitching in for them. Then tapping the card can drill down by who they pitched in for a who pitched in for them." Not a card per pair.
 
-### 276. Renamed to ToozDaily – Done 4.1.0 (2026-12-23) (user, 2026-12-23)
-- Mick: "I want to rename my Daily App to ToozDaily". Internal ids and the repository keep the old name: CLAUDE.md › What it is.
-
 ### 275. Guide: check progress – Done 3.58.0 (2026-12-23; tests t151, t148 P1–P4, unit guideProgress) (user, 2026-12-23)
 Mick: "I want to check progress. It should present an interactive dashboard that uses all the same data that is currently tracked but presents it all in a cleaner way. Dashboards can all drill down to the base data (within reason) and zoom back out as necessary", and "I want to be able to see pitched in stats somewhere in there, too". Picked "1, Number cards" of three mockups (the others: one chart, year map). Stats stays in the full app.
 
