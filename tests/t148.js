@@ -45,6 +45,12 @@ const cardBtn = (p, t) => p.locator('.gd-card button', { hasText: t }).first().c
 const toast = (p) => p.evaluate(() => document.querySelector('#toasts')?.textContent ?? '');
 const st = (p, src, arg) => p.evaluate(async ([s, a]) => { const T = await import('./js/store.js'), F = await import('./js/family.js'), S = await import('./js/sync.js'), H = await import('./js/household.js'), X = await import('./js/asks.js'); return new Function('T', 'F', 'S', 'H', 'X', 'a', `return (async () => {${s}})()`)(T, F, S, H, X, a); }, [src, arg]);
 const link = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash);
+// The card meets the tabs with no gap, square under the first one, and stays put while what's on it scrolls.
+const folder = (p) => p.evaluate(() => {
+  const c = document.querySelector('.gd-folder, .gd-card'), t = document.querySelector('.gd-tabs'), css = getComputedStyle(c), a = c.getBoundingClientRect(), b = t.getBoundingClientRect(), last = t.lastChild.getBoundingClientRect();
+  c.scrollTop = 80; const still = c.getBoundingClientRect().top === a.top; c.scrollTop = 0;
+  return still && Math.abs(a.top - b.bottom) < 1 && Math.abs(a.left - b.left) < 1 && css.borderTopLeftRadius === '0px' && (last.right > a.right - 20) <= (css.borderTopRightRadius === '0px') && css.borderBottomRightRadius !== '0px' && a.bottom <= innerHeight;
+});
 const turnOn = async (p) => { await link(p, '#settings/general'); await p.locator('.switch[aria-label="Guide tab"]').click(); await p.waitForSelector('.gd'); };
 
 (async () => {
@@ -112,7 +118,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   const l0 = await picks(p);
   assert(l0[0] === 'Trash <b>out</b> | Late · 12 AM' && /Call the dentist \| From /.test(l0[1]) && l0.some((x) => x === 'Water | 0 of 3 cups'), 'B1 late, earlier, then the rest; text is escaped: ' + l0.join(' / '));
   assert((await p.locator('.gd-pick small.warn').allInnerTexts()).length === 2, 'B1b an item left from an earlier day has a tag like a late one');
-  await shot(p, 'mine');
+  await shot(p, 'mine'); assert(await waitFor(() => folder(p), 3000), 'B1c the card joins its tabs and stays put');
   await pick(p, 'Buy stamps');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').done;`)) && /Done: Buy stamps/.test(await toast(p)), 'B2 one tap checks it off, with Undo');
   await p.locator('.toast-action').click();
@@ -132,7 +138,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
 
   await fromStart(p, 'Something needs me'); await p.waitForSelector('.gd-card');
   assert(await h1(p) === 'Trash <b>out</b>' && /1 more after this/.test(await p.locator('.gd-count').innerText()), 'C1 the late task comes first, one card at a time');
-  await shot(p, 'review');
+  await shot(p, 'review'); assert(await waitFor(() => folder(p), 3000), 'C1b so does a review card');
   const box = await p.locator('.gd-card h1').boundingBox();
   const drag = async (dx) => { await p.mouse.move(box.x + 220, box.y + 10); await p.mouse.down(); await p.mouse.move(box.x + 220 + dx, box.y + 14, { steps: 6 }); await p.mouse.up(); await sleep(400); };
   await drag(-50);
@@ -294,7 +300,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await waitFor(async () => (await picks(O)).some((x) => x === 'Pay rent online | Can still do it')), 'G3 a tap marks one Max can still do');
   await shot(O, 'away-still');
   await O.locator('.gd-next').click(); await O.waitForFunction(() => /^What about the other/.test(document.querySelector('.gd h1')?.textContent));
-  await shot(O, 'away-rest');
+  await shot(O, 'away-rest'); assert(await waitFor(() => folder(O), 3000), 'G3b with more tabs than fit, too');
   await pick(O, 'I’ll do them');
   assert(await waitFor(async () => /doesn’t work for every/.test(await O.locator('.gd-kicker').innerText())), 'G4 a household task that can’t be given is asked about again');
   assert(!(await st(O, `return F.model().away?.has(a) || false;`, mid)), 'G5 nothing is saved before the last answer');

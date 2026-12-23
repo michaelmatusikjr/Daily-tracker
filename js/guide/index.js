@@ -12,7 +12,7 @@ import { pending } from '../thanks.js';
 import { theirStep } from './news.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
-import { arrive } from './motion.js';
+import { arrive, fitTabs } from './motion.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
 const ERRAND_MS = 10 * 60000; // away this long: start over
@@ -92,7 +92,7 @@ export function renderGuide() {
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
-  const scene = h('div.gd-scene', stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
+  const scene = h(`div.gd-scene${stack.at(-1).id === 'review' ? '' : '.gd-folder'}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
     h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, view.kicker ? h('p.gd-kicker', view.kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
     picks.length ? h('div.gd-picks', picks.map(card)) : null,
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
@@ -103,9 +103,9 @@ export function renderGuide() {
   const tabs = stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
     type: 'button', 'aria-current': i === stack.length - 1 ? 'page' : null, onclick: () => { if (i < stack.length - 1) { stack = stack.slice(0, i + 1); redraw('back'); } },
   }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
-  if (tabs) requestAnimationFrame(() => { tabs.scrollLeft = tabs.scrollWidth; });
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene);
+  if (tabs) requestAnimationFrame(() => fitTabs(tabs, stage));
   const root = h('div.gd.no-swipe',
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
     tabs, stage,

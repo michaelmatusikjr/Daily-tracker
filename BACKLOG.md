@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 279. Guide corners: Folder – Done 4.2.1 (2026-12-23; tests t148 B1c, C1b, G3b) (user, 2026-12-23)
+Mick picked Folder of three mockups made in ToozBudgeting, with date and section rows in "a bit more contrast than the background". Rules: docs/guide.md.
+
 ### 278. Guide: two bottom buttons and a settings guide – Done 4.1.2, 4.2.0 (2026-12-23; tests t148 A7, S1–S17, H1–H6) (user, 2026-12-23)
 Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings"; at the bottom only "full app and settings". The first mockups were turned down: "All settings brings up a too big, unorganized list." Picked "Six topics" over one topic at a time and a sample day. Rules: `docs/guide.md`.
 

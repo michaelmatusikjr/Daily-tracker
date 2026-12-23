@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.2.1', date: '2026-12-23',
+    items: [
+      { kind: 'look', title: 'Guide: cards join their tabs', text: 'In the Guide, tabs now sit directly on the card, like a folder. The card stays in place and what’s on it scrolls inside, so its top is never cut off. Section names are full-width bands.' }],
+    fixes: [] },
   { version: '4.2.0', date: '2026-12-23',
     items: [
       { kind: 'feature', title: 'Guide: a settings guide', text: 'Settings at the bottom of the Guide opens six topics: Look, Reminders, My day, Workouts, Household, and Account and data. Each card shows what is set now, and a tap changes it. No screen has more than six cards. Reminders, habits, categories and household tasks open their usual pages, and the back arrow there returns to the Guide.' }],
@@ -41,10 +45,6 @@ export const RELEASES = [
   { version: '3.55.1', date: '2026-12-23',
     items: [],
     fixes: ['In the Guide, something left from an earlier day now has a red tag with its day, like the Late tag.'] },
-  { version: '3.55.0', date: '2026-12-23',
-    items: [
-      { kind: 'look', title: 'The workout screen flips to the next set', text: 'When you move to another set, the whole screen lifts, turns over and lands with that set on the other side. Going back turns it the other way. With Reduce Motion on, it fades instead.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
