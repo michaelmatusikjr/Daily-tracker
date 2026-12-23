@@ -5,10 +5,10 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-top, .gd-tabs, .gd-pills, .gd-scene { padding-inline: max(calc(16px + var(--safe-l)), calc((100% - 600px) / 2)); }
 .gd-top { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 58px; color: var(--text-2); font-size: 15px; }
 .gd .gd-home { background: none; color: var(--text); font-weight: 750; font-size: 20px; min-height: 44px; padding: 0 12px 0 4px; }
-.gd-tabs { display: flex; gap: 4px; }
+.gd-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
 .gd .gd-tab { flex: 0 1 auto; min-width: 0; min-height: 44px; padding: 0 13px; border-radius: 12px 12px 0 0; background: var(--surface-3); color: var(--text-2); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gd .gd-tab:not([aria-current]) { flex-shrink: 0; max-width: 40%; }
-.gd .gd-tab[aria-current] { background: var(--surface); color: var(--text); }
+.gd .gd-tab[aria-current] { flex-shrink: 0; max-width: 100%; background: var(--surface); color: var(--text); }
 .gd-stage { flex: 1; min-height: 0; position: relative; }
 .gd-scene { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding-block: 6px 20px; display: flex; flex-direction: column; }
 .gd-tabs + .gd-stage .gd-scene { padding-top: 0; }
@@ -23,6 +23,9 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-pick > span { max-width: 100%; }
 .gd-pick small { margin-top: 4px; font-size: 14px; font-weight: 500; }
 .gd-pick small.warn { padding: 1px 9px; border-radius: 99px; background: var(--surface); color: var(--danger); font-weight: 650; }
+.gd-pick[aria-pressed=true] small { padding: 1px 9px; border-radius: 99px; background: var(--surface); color: var(--text); font-weight: 650; }
+.gd-pick[aria-pressed=true] small::before { content: "✓ "; }
+.gd .gd-next { margin: 14px 8px 0; min-height: 54px; border-radius: 18px; background: var(--surface); color: var(--text); font-weight: 680; box-shadow: var(--shadow-md); }
 .gd-pick:last-child:nth-child(odd) { grid-column: span 2; }
 .gd .gd-pick:active, .gd .gd-pill:active { transform: scale(.97); }
 .gd-links { display: flex; flex-direction: column; align-items: center; margin-top: 14px; }

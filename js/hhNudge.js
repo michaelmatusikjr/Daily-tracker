@@ -36,6 +36,17 @@ export function canNudge(e) {
 }
 /** The picker from an entry (the details sheet) instead of a row. */
 export const nudgeFor = (e) => openNudgePicker({ id: e.id, k: e.date, title: e.kind === 'task' ? e.item.title : e.item.name, family: F.entryById(e.id, e.date) || e });
+export async function sendNudges(people, item) {
+  let res = await W.nudgeMany(people.map((p) => ({ aid: p.aid, name: p.name })), item);
+  const recent = res.filter((x) => x.status === 'recent');
+  if (recent.length) {
+    const again = await choose('Nudge again?', recent.map((x) => `${nudgerName(x.by)} just nudged ${x.name} to “${item.title}” less than 2 minutes ago.`).join('\n'),
+      [{ value: true, label: 'Nudge anyway', style: 'primary' }, { value: false, label: 'Dismiss', style: 'ghost' }]);
+    res = res.filter((x) => x.status !== 'recent');
+    if (again) res = res.concat(await W.nudgeMany(recent.map((x) => ({ aid: x.aid, name: x.name })), item, { force: true }));
+  }
+  if (res.length) toast(nudgeSummary(res), { force: true });
+}
 export function openNudgePicker(r) {
   const m = F.model();
   if (!m) return null;
@@ -52,15 +63,7 @@ export function openNudgePicker(r) {
     send.disabled = true;
     sheet.close();
     const item = { id: r.id, title: r.title, url: (aid) => nudgeLink(r, aid) };
-    let res = await W.nudgeMany(picked.map((p) => ({ aid: p.aid, name: p.name })), item);
-    const recent = res.filter((x) => x.status === 'recent');
-    if (recent.length) {
-      const again = await choose('Nudge again?', recent.map((x) => `${nudgerName(x.by)} just nudged ${x.name} to “${r.title}” less than 2 minutes ago.`).join('\n'),
-        [{ value: true, label: 'Nudge anyway', style: 'primary' }, { value: false, label: 'Dismiss', style: 'ghost' }]);
-      res = res.filter((x) => x.status !== 'recent');
-      if (again) res = res.concat(await W.nudgeMany(recent.map((x) => ({ aid: x.aid, name: x.name })), item, { force: true }));
-    }
-    if (res.length) toast(nudgeSummary(res), { force: true });
+    await sendNudges(picked, item);
   } }, 'Send nudge');
   const sync = () => { const n = people.filter((p) => checked.get(p.aid)).length; send.disabled = !n; send.textContent = n > 1 ? `Send ${n} nudges` : 'Send nudge'; };
   const sheet = openSheet({

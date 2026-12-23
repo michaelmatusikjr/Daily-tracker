@@ -8,6 +8,7 @@ import * as S from './sync.js';
 import { personAvatar } from './assignUi.js';
 import { todayKey, addDays, fmtDateShort } from './dates.js';
 import { ctx } from './ctx.js';
+import { isTaskDone } from './logic.js';
 import { askKey, awayKey, COVER_MAX_DAYS } from './askRules.js';
 import { sendRequest, canHandOff, swapTurns, openFamilyHandOff } from './asks.js';
 import { awayRows, pickFor, nextTurn, famDays } from './awayPlan.js';
@@ -21,18 +22,19 @@ export function awayOf(aid) {
   const a = F.model()?.away?.get(aid);
   return a && a.end >= todayKey() ? a : null;
 }
+export const awayText = (aid) => { const a = awayOf(aid); return a ? `Away ${spanText(a.start, a.end)}` : ''; };
 export function awayNote(aid) {
-  const a = awayOf(aid);
-  return a ? h('span.set-desc.hh-away', `Away ${spanText(a.start, a.end)}`) : null;
+  const t = awayText(aid);
+  return t ? h('span.set-desc.hh-away', t) : null;
 }
 export const awayOn = () => !getExternal() && (F.model()?.people.size || 0) >= 2;
 
-function label(o, row, self) {
+export function optionLabel(o, row, self) {
   if (o === 'skip') return row.fam ? (row.rot ? 'Skip (next person’s turn)' : 'Skip those days') : 'Skip those days';
   if (o === 'move') return self ? 'Move to when I’m back' : 'Move to when they’re back';
   if (o === 'grab') return 'Up for grabs';
   if (o === 'ask') return 'Ask an owner';
-  if (o === 'leave') return 'Leave as is';
+  if (o === 'leave') return self ? 'I can still do it' : 'They can still do it';
   return `Give to ${nameOf(o.slice(5))}`;
 }
 
@@ -53,21 +55,51 @@ async function editTasks(aid, pid, fn) {
 }
 const ended = (at = Date.now()) => ({ start: addDays(todayKey(), -1), end: addDays(todayKey(), -1), at, fam: [] });
 
-// ---------- sheet ----------
-/** aid: an owner setting someone else as away; omitted, the signed-in person. */
-export async function openAway(aid = null) {
+// ---------- setting it ----------
+/** Everything needed to set someone as away, or null when not allowed. aid: someone else (owners only). */
+export async function loadAway(aid = null) {
   const m = F.model();
-  if (!awayOn() || !m) return;
-  const owner = m.role === 'owner', today = todayKey();
-  const me = aid || m.me, self = me === m.me;
-  if (!self && !owner) return;
-  const name = nameOf(me);
+  if (!awayOn() || !m) return null;
+  const owner = m.role === 'owner', me = aid || m.me, self = me === m.me;
+  if (!self && !owner) return null;
   const { tasks, pid } = self ? { tasks: getState().tasks, pid: null } : await theirs(me);
+  return { m, me, self, owner, name: nameOf(me), tasks, pid, others: F.assignees().filter((p) => p.aid !== me) };
+}
+export function rowsFor({ tasks, m, me, owner, others }, start, end) {
+  const today = todayKey();
+  // A day that's already done has nothing left to skip or hand off.
+  const open = (r) => { const done = r.fam ? new Set(F.doneDays(r.id)) : null; return { ...r, days: r.days.filter((d) => (done ? !done.has(d) : !isTaskDone(r.task, d))) }; };
+  return awayRows({ tasks, m, me, owner, start: start < today ? today : start, end, others, canHand: (t) => canHandOff(t, me), turnOf: F.turnOf }).map(open).filter((r) => r.days.length);
+}
+/** Why these days can't be used, or null. */
+export function daysError(a, b) {
+  if (!a || !b || b < a) return 'Pick the day away starts and the day it ends.';
+  return addDays(a, COVER_MAX_DAYS - 1) < b ? 'Away can be up to 3 months.' : null;
+}
+/** rows: rowsFor's, each with its pick. */
+export async function saveAway({ me, self, owner, name, pid }, rows, a, b) {
+  const failed = await apply(rows, { me, owner, a, b, self, pid });
+  toast(failed.length ? `Saved. These didn’t work: ${failed.join(', ')}` : self ? `You’re away ${spanText(a, b)}` : `${name} is away ${spanText(a, b)}`, { force: !!failed.length });
+  ctx.rerender();
+}
+/** An ended row, never a delete: another row for this person (theirs or an owner's) may still say away. */
+export async function endAway(aid) {
+  const m = F.model(), self = aid === m.me, name = nameOf(aid);
+  await write(awayKey(aid, m.me), ended());
+  if (!self) W.sendNotice(aid, name, 'ask', { title: 'marked you as back', body: '', url: '#open/notifs' }).catch(() => {});
+  toast(self ? 'Welcome back' : `${name} is back`); ctx.rerender();
+}
+
+// ---------- sheet ----------
+/** aid: an owner setting someone else as away; omitted, the signed-in person. days: { start, end } to begin with. */
+export async function openAway(aid = null, days = null) {
+  const plan = await loadAway(aid);
+  if (!plan) return;
+  const { m, me, self, owner, name, others } = plan, today = todayKey();
   const cur = awayOf(me);
-  const others = F.assignees().filter((p) => p.aid !== me);
-  const from = h('input.input', { type: 'date', id: 'away-from', value: cur ? (cur.start < today ? today : cur.start) : today, min: today, 'aria-label': 'From' });
-  const to = h('input.input', { type: 'date', id: 'away-to', value: cur ? cur.end : addDays(today, 6), min: today, 'aria-label': 'Until' });
-  const allOpts = [['skip', 'Skip, or move one-time tasks'], ['grab', 'Up for grabs'], ...others.map((p) => [`give:${p.aid}`, `Give to ${p.name}`]), ...(owner ? [] : [['ask', 'Ask an owner']]), ['leave', 'Leave as is']];
+  const from = h('input.input', { type: 'date', id: 'away-from', value: days?.start || (cur && cur.start > today ? cur.start : today), min: today, 'aria-label': 'From' });
+  const to = h('input.input', { type: 'date', id: 'away-to', value: days?.end || cur?.end || addDays(today, 6), min: today, 'aria-label': 'Until' });
+  const allOpts = [['skip', 'Skip, or move one-time tasks'], ...(owner ? [['grab', 'Up for grabs']] : []), ...others.map((p) => [`give:${p.aid}`, `Give to ${p.name}`]), ...(owner ? [] : [['ask', 'Ask an owner']]), ['leave', self ? 'I can still do them' : 'They can still do them']];
   const all = h('select.input', { id: 'away-all', 'aria-label': 'For all tasks' }, allOpts.map(([v, t]) => h('option', { value: v }, t)));
   const list = h('ul.tasks.away-list');
   const status = h('p.form-error', { role: 'alert' });
@@ -76,10 +108,10 @@ export async function openAway(aid = null) {
     status.textContent = '';
     const a = from.value, b = to.value;
     if (!a || !b || b < a) { rows = []; list.replaceChildren(h('p.field-hint', self ? 'Pick when you leave and when you’re back.' : 'Pick when they leave and when they’re back.')); return; }
-    rows = awayRows({ tasks, m, me, owner, start: a < today ? today : a, end: b, others, canHand: (t) => canHandOff(t, me), turnOf: F.turnOf });
+    rows = rowsFor(plan, a, b);
     if (!rows.length) { list.replaceChildren(h('p.field-hint', self ? 'None of your tasks happen on those days.' : `None of ${name}’s tasks happen on those days.`)); return; }
     list.replaceChildren(...rows.map((r) => {
-      r.sel = h('select.input.away-pick', { 'aria-label': `What happens to ${r.title}`, dataset: { id: r.id } }, r.opts.map((o) => h('option', { value: o }, label(o, r, self))));
+      r.sel = h('select.input.away-pick', { 'aria-label': `What happens to ${r.title}`, dataset: { id: r.id } }, r.opts.map((o) => h('option', { value: o }, optionLabel(o, r, self))));
       r.sel.value = pickFor(r, all.value);
       const when = r.days.length === 1 ? fmtDateShort(r.days[0]) : `${r.days.length} days`;
       return h('li.task.away-row', { dataset: { id: r.id } }, h('div.task-main', h('span.task-title', r.title), h('span.meta', r.fam ? `${when} · Household` : when)), r.sel);
@@ -91,22 +123,15 @@ export async function openAway(aid = null) {
   const save = h('button.btn.primary', { type: 'button', id: 'away-save' }, 'Save');
   save.onclick = async () => {
     const a = from.value < today ? today : from.value, b = to.value;
-    if (!a || !b || b < a) { status.textContent = 'Pick the day away starts and the day it ends.'; return; }
-    if (addDays(a, COVER_MAX_DAYS - 1) < b) { status.textContent = 'Away can be up to 3 months.'; return; }
+    status.textContent = daysError(a, b) || '';
+    if (status.textContent) return;
     save.disabled = true;
     try {
-      const failed = await apply(rows.map((r) => ({ ...r, pick: r.sel.value })), { me, owner, a, b, self, pid });
+      await saveAway(plan, rows.map((r) => ({ ...r, pick: r.sel.value })), a, b);
       sheet.close();
-      toast(failed.length ? `Saved. These didn’t work: ${failed.join(', ')}` : self ? `You’re away ${spanText(a, b)}` : `${name} is away ${spanText(a, b)}`, { force: !!failed.length });
-      ctx.rerender();
     } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; } finally { save.disabled = false; }
   };
-  // An ended row, never a delete: another row for this person (theirs or an owner's) may still say away.
-  const back = cur ? h('button.btn.ghost', { type: 'button', id: 'away-back', onclick: async () => {
-    await write(awayKey(me, m.me), ended());
-    if (!self) W.sendNotice(me, name, 'ask', { title: 'marked you as back', body: '', url: '#open/notifs' }).catch(() => {});
-    sheet.close(); toast(self ? 'Welcome back' : `${name} is back`); ctx.rerender();
-  } }, self ? 'I’m back' : `${name} is back`) : null;
+  const back = cur ? h('button.btn.ghost', { type: 'button', id: 'away-back', onclick: async () => { await endAway(me); sheet.close(); } }, self ? 'I’m back' : `${name} is back`) : null;
   build();
   const sheet = openSheet({
     title: self ? 'I’m away' : `${name} is away`,

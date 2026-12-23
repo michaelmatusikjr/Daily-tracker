@@ -9,7 +9,9 @@ import { SCREENS } from './screens.js';
 import { reviewDeck } from './review.js';
 import { cards, dayItems, household } from './data.js';
 import { pending } from '../thanks.js';
+import { theirStep } from './news.js';
 import { linkItem } from './rules.js';
+import { syncNow } from '../sync.js';
 import { arrive } from './motion.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
@@ -48,16 +50,36 @@ export function guideTakes(hash) {
   return true;
 }
 /** A household item can still be on its way when its notification is tapped. */
-export function guideWaits() { const step = startReview({ loading: true }); ctx.rerender(); return () => { step.loading = false; if (stack[1] === step) { stack = [{ id: 'home' }]; ctx.rerender(); } }; }
-export const guideTakesEntry = (e) => !!entryById(e.id, e.date) && guideTakes(`#open/hhf/${encodeURIComponent(e.id)}/${e.date}`);
+export function guideWaits() {
+  const step = startReview({ loading: true });
+  ctx.rerender();
+  // False once they moved on, so nothing pops up over that.
+  return () => { step.loading = false; if (stack[1] !== step) return false; stack = [{ id: 'home' }]; ctx.rerender(); return true; };
+}
+const openNews = (step) => { stack = [{ id: 'home' }, step]; how = 'rise'; ctx.rerender(); };
+export function guideTakesEntry(e) {
+  if (!entryById(e.id, e.date) || !guideTakes(`#open/hhf/${encodeURIComponent(e.id)}/${e.date}`)) openNews({ id: 'news', about: 'family', itemId: e.id, k: e.date });
+  return true;
+}
+export const openOwnNews = (kind, id, k) => openNews({ id: 'news', about: 'own', kind, itemId: id, k });
+export function openTheirNews(hash) { const step = theirStep(hash); if (step) openNews(step); return !!step; }
 export function openReview() { startReview(); ctx.rerender(); }
+export function openMine() { stack = [{ id: 'home' }, { id: 'mine' }]; how = 'rise'; ctx.rerender(); }
+export const hasRequests = () => cards().some((c) => c.ask);
+export async function openGuideNotice() {
+  if (hasRequests()) { openReview(); return; }
+  const here = guideWaits();
+  await Promise.race([syncNow().catch(() => false), new Promise((r) => setTimeout(r, 6000))]); // the notice can arrive before the request
+  if (!here()) return;
+  if (hasRequests()) openReview(); else import('../notifyLog.js').then((mod) => mod.openNotifications()).catch(() => {});
+}
 
 export function renderGuide() {
   const redraw = (next, box = null) => { how = next; from = box; scrollTop = 0; ctx.rerender(); };
   const go = (step, box = null) => { stack.push({ ...step }); redraw('open', box); };
   const home = () => { stack = [{ id: 'home' }]; redraw('back'); };
-  const jump = (step) => { stack = [{ id: 'home' }, step]; redraw('rise'); };
-  const act = (p) => (e) => { if (p.to) go(p.to, e.currentTarget.getBoundingClientRect()); else p.run(); };
+  const jump = (step) => { stack = step ? [{ id: 'home' }, step] : [{ id: 'home' }]; redraw('rise'); };
+  const act = (p) => (e) => { if (p.to) go(p.to, e.currentTarget.getBoundingClientRect()); else p.run({ go: (step) => go(step), jump }); };
 
   const needs = cards().length;
   const draw = (step) => (step.id === 'review' ? { tab: 'Needs you' } : SCREENS[step.id](step, needs));
@@ -68,15 +90,17 @@ export function renderGuide() {
   const scene = h('div.gd-scene', stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
     h('section.gd-lead', view.kicker ? h('p.gd-kicker', view.kicker) : null, h('h1', view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null),
     picks.length ? h('div.gd-picks', picks.map((p) => {
-      const b = h('button.gd-pick', { type: 'button', onclick: act(p) }, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+      const b = h('button.gd-pick', { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p) }, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
       if (p.menu) attachMenu(b, p.menu);
       return b;
     })) : null,
+    view.next ? h('button.btn.gd-next', { type: 'button', onclick: act(view.next) }, view.next.label) : null,
     links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null,
   ]);
   const tabs = stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
     type: 'button', 'aria-current': i === stack.length - 1 ? 'page' : null, onclick: () => { if (i < stack.length - 1) { stack = stack.slice(0, i + 1); redraw('back'); } },
   }, draw(s)?.tab || 'Back'))) : null;
+  if (tabs) requestAnimationFrame(() => { tabs.scrollLeft = tabs.scrollWidth; });
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene);
   const root = h('div.gd.no-swipe',

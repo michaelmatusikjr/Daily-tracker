@@ -5,7 +5,8 @@ Mick (2026-12-23) asked for the Tooz app's Guide idea here: a few big cards that
 - One white card to read, accent cards to choose, tabs for the cards behind, pills along the bottom. Colors are the theme's own.
 - Items come from the same rules as Today (`js/guide/data.js`) and every change goes through the app's own actions and sheets, so there is no second copy of any logic. Pressing and holding an item card opens its usual menu.
 - Needs you (`review.js`) deals out: requests to answer, your late and left-over items, other people's late household items you can act on, and "did it for you" thanks. A swipe or Later only hides a card until the next review; nothing is saved.
-- Tapped notifications: an open item comes first in the review, a request opens the review, and anything else opens its usual sheet over the Guide. Another person's own item, someone else's day and unreadable data stay with the full app.
+- Tapped notifications (all open here): an open item comes first in the review; requests and their answers open the review, other household news the notification list; the day's task lists open your list; finished items, items that aren't due and other people's own items get a card (`news.js`); the sleep check-in opens over the Guide. Someone else's day and unreadable data stay with the full app.
+- Away (`away.js`): owners from House, never listing themselves; your own from "I can't do something". Who, until when, which tasks they can still do, then one answer for the rest. A task that can't take that answer is asked about again, and nothing is saved before the last answer. It uses the Settings form's own functions (`js/away.js`).
 - Members see only what Today shows them. "Max did it" and Nudge are for owners.
 - After 10 minutes away it starts over.
 

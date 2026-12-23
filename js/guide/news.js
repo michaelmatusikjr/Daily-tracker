@@ -1,0 +1,103 @@
+// Guide: a card for a tapped notification that isn't about something still open: finished, not due, or someone else's own item.
+import { toast } from '../ui.js';
+import { ctx } from '../ctx.js';
+import { getState } from '../store.js';
+import * as F from '../family.js';
+import * as HH from '../household.js';
+import * as W from '../watch.js';
+import { syncNow } from '../sync.js';
+import { toggleTask, bumpHabit } from '../actions.js';
+import { isTaskDone, habitDone, habitVal, habitTarget, lateState, occursOn, isRecurring } from '../logic.js';
+import { openTaskView } from '../taskView.js';
+import { openHabitView } from '../habitSheet.js';
+import { openFamilyDetails } from '../familyDetails.js';
+import { nudgeFor, canNudge, sendNudges } from '../hhNudge.js';
+import { thankMenuItem } from '../thanks.js';
+import { fmtDateShort, fmtTime, todayKey } from '../dates.js';
+import { famItem, subOf, whoseOf } from './data.js';
+import { markDone, doneLabel } from './act.js';
+
+const clock = (at) => { const d = new Date(at); return fmtTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, getState().settings.timeFormat); };
+const dayTag = (k) => (k === todayKey() ? '' : ` · ${fmtDateShort(k)}`);
+const and = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+
+/** What a personal item's card says about day k. st: the data it lives in. */
+function stateOf(st, kind, item, k) {
+  const task = kind === 'task', time = (task ? item.time : item.target) || null;
+  const done = task ? isTaskDone(item, k) : habitDone(st, item, k);
+  const due = !task || (isRecurring(item) ? occursOn(item, k) : item.date === k);
+  if (done) return { done, say: `Done${dayTag(k)}` };
+  if (!due) return { done, off: true, say: !task || isRecurring(item) ? `Not due${dayTag(k)}` : `Due ${fmtDateShort(item.date)}` };
+  if (k > todayKey()) return { done, off: true, say: `Due ${fmtDateShort(k)}` };
+  const late = lateState({ kind, item }, time, k) === 'late';
+  return { done, warn: late, say: late ? `Late${time ? ` · ${fmtTime(time, getState().settings.timeFormat)}` : dayTag(k)}` : `Still to do${dayTag(k)}` };
+}
+
+function family({ itemId: id, k }) {
+  const live = F.entryById(id, k), it = live || F.itemById(id);
+  if (!it) return null;
+  if (!live) {
+    const e = { ...it, done: false, n: 0, target: 1, doneBy: [], mine: false, date: k };
+    return { tab: 'News', kicker: whoseOf(famItem(e)), title: famItem(e).title, say: `Not due${dayTag(k)}`, picks: [{ label: 'Look closer', run: () => openFamilyDetails(e) }] };
+  }
+  const x = famItem(live), who = F.doersOf(live), s = subOf(x), me = F.model().me, thanks = thankMenuItem(live);
+  const at = Math.max(0, ...who.map((d) => d.at));
+  const did = who.length ? `${and(who.map((d) => (d.by === me ? 'You' : F.personOf(d.by)?.name || 'Someone')))} did it${at ? ` · ${clock(at)}` : ''}${dayTag(k)}` : `Done${dayTag(k)}`;
+  return {
+    tab: 'News', kicker: whoseOf(x), title: x.title, say: live.done ? did : s.text || `Still to do${dayTag(k)}`, warn: !live.done && s.warn,
+    picks: [
+      thanks && { label: 'Say thank you', run: thanks.run },
+      !live.done && F.canTick(live) && { label: doneLabel(x), run: () => markDone(x) },
+      canNudge(live) && { label: 'Nudge…', run: () => nudgeFor(live) },
+      live.done && who.length === 1 && who[0].aid === me && { label: 'It’s not done yet', run: () => F.setCount(live, 0) },
+      { label: 'Look closer', run: () => openFamilyDetails(live) },
+    ],
+  };
+}
+function own({ kind, itemId: id, k }) {
+  const st = getState(), task = kind === 'task', item = (task ? st.tasks : st.habits).find((x) => x.id === id);
+  if (!item) return null;
+  const s = stateOf(st, kind, item, k), counted = !task && habitTarget(item) > 1;
+  return {
+    tab: 'News', kicker: task ? 'Task' : 'Habit', title: task ? item.title : item.name, say: s.say, warn: s.warn,
+    picks: [
+      s.done && !counted && { label: 'It’s not done yet', run: () => (task ? toggleTask(id, k) : bumpHabit(id, k, -habitVal(getState(), item, k))) },
+      !s.done && !s.off && k <= todayKey() && task && { label: 'Done', run: () => toggleTask(id, k) },
+      { label: 'Look closer', run: () => (task ? openTaskView : openHabitView)(id, k, { fromNotification: true }) },
+    ],
+  };
+}
+function theirs({ aid, pid, kind, itemId: id, k, hash, load }) {
+  const p = F.personOf(aid), name = p?.name || 'Someone', task = kind === 'task';
+  const base = { tab: p?.name || 'News' };
+  if (!load.data && !load.over) return { ...base, title: p ? `Getting ${name}’s ${kind}…` : 'Getting it…' };
+  const item = (task ? load.data?.tasks : load.data?.habits)?.find((x) => x.id === id);
+  if (!p || !item) return { ...base, title: `That ${kind} isn’t here`, say: 'It may have been deleted, or it hasn’t reached this device yet.' };
+  const title = task ? item.title : item.name, s = stateOf(load.data, kind, item, k);
+  return {
+    ...base, kicker: `${name}’s own ${kind}`, title, say: s.say, warn: s.warn,
+    picks: [
+      !s.done && !s.off && F.isOwner() && W.available() && { label: `Nudge ${name}`, run: () => sendNudges([p], { id, title, url: W.ownItemLink(kind, pid, id, k) }) },
+      { label: `Open ${name}’s day`, small: 'In the full app', run: () => { ctx.go('today'); import('../householdTab.js').then((m) => m.openHhLink(hash)).catch(() => {}); } },
+    ],
+  };
+}
+export const NEWS_SCREENS = { news: (step) => (step.about === 'family' ? family(step) : step.about === 'own' ? own(step) : theirs(step)) };
+
+/** Another person's own item, from this device's copy. Synced first: the notification can arrive before what it's about. */
+export function theirStep(hash) {
+  let p;
+  try { p = String(hash).split('/').map((x) => decodeURIComponent(x)); } catch { return null; }
+  const k = p[6] === 'today' ? todayKey() : p[6];
+  if (p.length !== 7 || !['task', 'habit'].includes(p[4]) || !/^\d{4}-\d{2}-\d{2}$/.test(k || '')) return null;
+  const load = { data: null, over: false };
+  (async () => {
+    await null; // the card goes up first, so an own item can replace it
+    for (let i = 0; !F.model() && i < 24; i++) await new Promise((r) => setTimeout(r, 250)); // a cold launch
+    if (p[2] === F.model()?.me) { ctx.openDeepLink(W.ownItemLink(p[4], p[3], p[5], k)); return; }
+    await Promise.race([syncNow().catch(() => false), new Promise((r) => setTimeout(r, 6000))]);
+    const got = (await HH.tabProfiles().catch(() => [])).find((x) => x.aid === p[2] && x.pid === p[3]);
+    if (got) load.data = { ...got.data, logs: got.data.logs || {}, bible: got.data.bible || {} };
+  })().catch(() => toast('That didn’t load. Try again.', { force: true })).finally(() => { load.over = true; ctx.rerender(); });
+  return { id: 'news', about: 'theirs', aid: p[2], pid: p[3], kind: p[4], itemId: p[5], k, hash, load };
+}
