@@ -7,7 +7,7 @@ import { attachMenu } from '../itemMenu.js';
 import { entryById } from '../family.js';
 import { SCREENS } from './screens.js';
 import { reviewDeck } from './review.js';
-import { cards, dayItems, household } from './data.js';
+import { cards, dayItems } from './data.js';
 import { pending } from '../thanks.js';
 import { theirStep } from './news.js';
 import { linkItem } from './rules.js';
@@ -110,10 +110,8 @@ export function renderGuide() {
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
-      pill('Add', () => jump({ id: 'add' })),
-      needs && stack.at(-1).id !== 'review' ? pill(`Needs you ${needs}`, () => jump({ id: 'review' })) : null,
-      household().length ? pill('House', () => jump({ id: 'house' })) : null,
-      pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); })));
+      pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); }),
+      pill('Settings', () => ctx.go('settings'))));
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
   const motion = how, box = from;

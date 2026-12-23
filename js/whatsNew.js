@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.1.2', date: '2026-12-23',
+    items: [
+      { kind: 'change', title: 'Guide: two buttons at the bottom', text: 'The bottom of the Guide now has only Full app and Settings. Adding, what needs you and the house are cards on the first screen; tap ToozDaily at the top to get there from anywhere.' }],
+    fixes: [] },
   { version: '4.1.1', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'Guide: one Pitched in card per person', text: 'Under progress, each person at home has one card: how many tasks they did for others, and how many others did for them. Tap it to see who they pitched in for and who pitched in for them.' }],
@@ -41,9 +45,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide tab', text: 'A new way to use the app: it asks “What do you need?” and a few big cards take you there. What needs you comes one card at a time: act on it, or swipe it away for later. It’s off until you turn it on in Settings › General. When it’s on, the app opens to it on that device, and tapped notifications open there too. Full app takes you to Today, which hasn’t changed.' }],
     fixes: [] },
-  { version: '3.53.1', date: '2026-12-23',
-    items: [],
-    fixes: ['The screen could turn off during a workout after you went to the Home Screen and came back.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

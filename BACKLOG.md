@@ -59,6 +59,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 202. t17 P1 fails in the evening in America/New_York (found 2026-12-14)
 - `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
 
+### 278. Guide: a settings guide (user, 2026-12-23)
+Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings." Asked for Tooz, then "Send the same thing to ToozDaily as far as the bottom options: full app and settings." The two buttons are in (4.1.2; tests t148 A7, A8, F1b); Settings opens the regular settings until Mick picks a design from the mockups.
+
 ## Done
 
 ### 277. Guide: one Pitched in card per person – Done 4.1.1 (2026-12-23; tests t148 P2–P2c) (user, 2026-12-23)
@@ -75,12 +78,6 @@ Mick picked the "Someone's away" card of three mockups. The list leaves the pers
 
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
-
-### 271. The workout screen flips to the next set – Done 3.55.0 (2026-12-23; tests t149) (user, 2026-12-23)
-Mick: with the weight unchanged it was "hard to really tell that something happened". Picked the whole-screen flip ("Yeah I like the flip") over a card slide, a green "Set 1 done" check and the bar knocking the old set off.
-
-### 270. Guide tab, like Tooz's – Done 3.54.0 (2026-12-23; tests t148, unit guideRules) (user, 2026-12-23)
-- Mick: "use that same idea to create a guide tab for that app as well"; he picked "A question" ("What do you need?" with six cards) of three mockups. A setting per device, off by default. Rules, code and how to remove it: `docs/guide.md`. Today stays as it is.
 
 ### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
 - User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.

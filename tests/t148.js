@@ -38,6 +38,8 @@ const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
 const pick = (p, t) => p.locator('.gd-pick', { hasText: t }).first().click();
 const pill = (p, t) => p.locator('.gd-pill', { hasText: t }).click();
+const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
+const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
 const picks = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pick')].map((b) => b.innerText.replace(/\n/g, ' | ')));
 const cardBtn = (p, t) => p.locator('.gd-card button', { hasText: t }).first().click();
 const toast = (p) => p.evaluate(() => document.querySelector('#toasts')?.textContent ?? '');
@@ -64,6 +66,10 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pill(p, 'Full app'); await p.waitForSelector('.view-today');
   assert(await p.locator('.nav-item[data-tab="guide"]').isVisible() && await p.locator('.fab').isVisible(), 'A6 Full app shows Today, with a Guide tab to come back');
   await p.locator('.nav-item[data-tab="guide"]').click(); await p.waitForSelector('.gd');
+  assert(await pills(p) === 'Full app,Settings', 'A7 only two buttons at the bottom: ' + await pills(p));
+  await pill(p, 'Settings'); await p.waitForSelector('.view-settings');
+  assert(await p.locator('.nav-item[data-tab="guide"]').isVisible(), 'A8 Settings opens the settings, with the Guide tab to come back');
+  await p.locator('.nav-item[data-tab="guide"]').click(); await p.waitForSelector('.gd');
 
   await pick(p, 'What’s next'); await says(p, 'Which one did you do?');
   const l0 = await picks(p);
@@ -87,7 +93,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await p.locator('.gd-tab', { hasText: 'Start' }).click();
   assert(await says(p, 'What do you need?'), 'B8 a tab steps back');
 
-  await pill(p, 'Needs you 2'); await p.waitForSelector('.gd-card');
+  await fromStart(p, 'Something needs me'); await p.waitForSelector('.gd-card');
   assert(await h1(p) === 'Trash <b>out</b>' && /1 more after this/.test(await p.locator('.gd-count').innerText()), 'C1 the late task comes first, one card at a time');
   await shot(p, 'review');
   const box = await p.locator('.gd-card h1').boundingBox();
@@ -99,7 +105,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await cardBtn(p, 'Later');
   assert(await waitFor(async () => /reviewed everything/.test(await p.locator('.gd-done').innerText())), 'C4 then: all reviewed, on the canvas');
   assert(!(await st(p, `return T.getState().tasks.find((t) => t.id === 't2').done;`)), 'C5 setting aside changes nothing');
-  await p.locator('.gd-done button').click(); await pill(p, 'Needs you 2');
+  await p.locator('.gd-done button').click(); await fromStart(p, 'Something needs me');
   assert(await says(p, 'Trash <b>out</b>'), 'C6 set-aside cards return at the next review');
   await cardBtn(p, 'Done');
   assert(await says(p, 'Call the dentist'), 'C7 Done brings up the next one');
@@ -125,7 +131,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0);
   await st(p, `T.update((s) => { s.settings.sleep.on = false; });`);
 
-  await link(p, '#guide'); await p.waitForSelector('.gd'); await pill(p, 'Add'); await says(p, 'What are you adding?');
+  await link(p, '#guide'); await p.waitForSelector('.gd'); await fromStart(p, 'Add something'); await says(p, 'What are you adding?');
   await pick(p, 'A task'); await p.waitForSelector('.sheet-root.open input[placeholder^="What do you need"]');
   await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'New one'); await p.keyboard.press('Enter');
   assert(await waitFor(() => st(p, `return T.getState().tasks.some((t) => t.title === 'New one' && t.date === a);`, TODAY)), 'E1 without a household, Add opens the form at once');
@@ -157,6 +163,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   const m1 = await picks(O);
   assert(m1.length === 7 && m1.some((x) => x === 'How’s the house doing? | 1 late'), 'F1 with a household: seven cards: ' + m1.join(' / '));
   await shot(O, 'home-household');
+  assert(await pills(O) === 'Full app,Settings', 'F1b the same two with a household: ' + await pills(O));
   await pick(O, 'How’s the house'); await says(O, 'Who are you checking on?'); await pick(O, 'Max');
   assert(await says(O, 'Max has 2 left'), 'F2 what Max still has');
   await shot(O, 'person');
@@ -164,13 +171,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert((await picks(O)).some((x) => x === 'Max did it') && (await picks(O)).some((x) => x === 'I did it'), 'F3 an owner’s choices: ' + (await picks(O)).join(' / '));
   await pick(O, 'Max did it');
   assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 1 left'), 'F4 checked off as Max');
-  await pill(O, 'Needs you'); await says(O, 'Feed the dogs');
+  await fromStart(O, 'Something needs me'); await says(O, 'Feed the dogs');
   assert(/Max/.test(await O.locator('.gd-kicker').innerText()), 'F5 someone else’s late chore comes to an owner, with whose it is');
   await shot(O, 'review-household');
   await cardBtn(O, 'I did it'); await waitFor(async () => /reviewed everything/.test(await O.locator('.gd-done').innerText()));
   // A member's request, answered from the Guide
   await st(M, `await X.sendRequest({ to: a, task: T.getState().tasks.find((t) => t.id === 'walk'), src: 'walk' });`, oid); await syncAll();
-  assert(!(await M.locator('.gd-pill', { hasText: 'Needs you' }).count()) || !/Walk the dog/.test((await st(M, `return (await import('./js/guide/data.js')).cards().map((c) => c.ask?.li.textContent || '').join();`))), 'F6 the asker isn’t shown their own waiting request');
+  assert(!/Walk the dog/.test((await st(M, `return (await import('./js/guide/data.js')).cards().map((c) => c.ask?.li.textContent || '').join();`))), 'F6 the asker isn’t shown their own waiting request');
   await link(O, '#open/notifs');
   assert(await says(O, 'Walk the dog'), 'F7 a tapped request notice opens it in the Guide');
   await shot(O, 'request');
@@ -201,7 +208,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await link(O, `#open/hh/${oid}/po/task/own1/${TODAY}`);
   assert(await says(O, 'Pay the bill') && await O.locator('.gd').count() === 1, 'F17 a household link to one’s own item stays in the Guide');
   // Adding for someone
-  await pill(O, 'Add'); await pick(O, 'A task'); await says(O, 'Who is it for?');
+  await fromStart(O, 'Add something'); await pick(O, 'A task'); await says(O, 'Who is it for?');
   await shot(O, 'who');
   await pick(O, 'Max'); await O.waitForSelector('.sheet-root.open .assign-field');
   assert(await O.locator(`.sheet-root.open .assign-row[data-aid="${mid}"]`).getAttribute('aria-checked') === 'true' && await O.locator(`.sheet-root.open .assign-row[data-aid="${oid}"]`).getAttribute('aria-checked') === 'false', 'F12 the form opens with Max already picked');
@@ -228,7 +235,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await st(M, `T.update((s) => { s.tasks.push(...a); });`, [task('online', 'Pay rent online', { date: plus(1) }), task('yoga', 'Yoga', { recur: { type: 'daily', days: [], interval: 2 } }), task('book', 'Return the book', { date: plus(1) })]);
   await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Vacuum'), recur: { type: 'daily', days: [], interval: 2 } }, mid]);
   await syncAll();
-  await pill(O, 'House'); await pick(O, 'Someone’s away'); await says(O, 'Who’s away?');
+  await fromStart(O, 'How’s the house'); await pick(O, 'Someone’s away'); await says(O, 'Who’s away?');
   assert((await picks(O)).join() === 'Max', 'G1 only the others are listed: ' + (await picks(O)).join());
   await pick(O, 'Max'); await says(O, 'Away until when?'); await shot(O, 'away-until');
   await pick(O, 'Through tomorrow');
