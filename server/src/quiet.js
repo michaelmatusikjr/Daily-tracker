@@ -12,10 +12,10 @@ function lastAlert(lastSeen, now, tz) {
   return { title: 'Open ToozDaily to keep notifications', body: `It hasn’t been opened on this device for ${Math.floor((now - lastSeen) / DAY)} days. Notifications here stop on ${MONTHS[m - 1]} ${d} unless you open it.` };
 }
 
-// A sign-up whose answer got lost leaves a second row for a phone in use.
+// A sign-up whose answer got lost leaves a second row.
 const DUPLICATE = 'EXISTS (SELECT 1 FROM devices n WHERE n.endpoint = devices.endpoint AND n.last_seen > devices.last_seen)';
 
-/** warned_at: when the alert was delivered; negative = a try that wasn't. Counts only while later than last_seen. */
+/** warned_at: when the alert was delivered (counts while later than last_seen); negative = a failed try. */
 export async function quietCron(env, now = Date.now(), { fetchImpl } = {}) {
   const out = { sent: 0, failed: 0 };
   if (new Date(now).getUTCMinutes() !== 0) return out;
