@@ -1,4 +1,4 @@
-// The Guide tab: a few big cards over the same data as the rest of the app. Off unless turned on in Settings (docs/guide.md).
+// The Guide tab: a few big cards over the app's own data (docs/guide.md).
 import { h, isSheetOpen } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getExternal, getLoadFailure, getActiveProfile } from '../store.js';
@@ -13,14 +13,14 @@ import { linkItem } from './rules.js';
 import { arrive } from './motion.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
-const ERRAND_MS = 10 * 60000; // back after this long: a new errand, so start over
+const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];
 let how = 'rise', from = null, scrollTop = 0, hiddenAt = 0;
 
 export const guideOn = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
 export function setGuide(on) {
-  try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch { /* private mode: off again at the next start */ }
+  try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch { /* private mode */ }
   stack = [{ id: 'home' }]; how = 'rise';
 }
 /** Someone else's day, and data that couldn't be read, stay with the full app. */
@@ -41,7 +41,7 @@ export function guideTakes(hash) {
   const to = guideShows() ? linkItem(hash, todayKey()) : null;
   if (!to || (to.pid && to.pid !== getActiveProfile()?.id)) return false;
   const { mine, others } = dayItems();
-  const thank = pending().find((p) => `fam:${p.id}:${p.k}` === to.key); // "did it for you"
+  const thank = pending().find((p) => `fam:${p.id}:${p.k}` === to.key);
   if (!thank && ![...mine, ...others].some((x) => x.key === to.key)) return false;
   startReview({ focus: thank ? `thx:${thank.key}` : to.key });
   ctx.rerender();
