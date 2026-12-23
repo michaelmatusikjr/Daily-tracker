@@ -84,3 +84,7 @@ The daily list notices carry `url: '#open/day/<date>'` inside `enc`, so tapping 
 ## From earlier in the daily lists (release 3.10.0 of the server, app 3.44.0)
 
 The lists start with tasks from earlier days, as Today's From earlier card has them: the person's own one-off tasks past their day, and repeating tasks (own and household that were theirs that day) not done on their last day until the next one is due. Each line starts with that day ("• Dec 19 Take out trash"). Check-offs are read back 400 days for this. No migration.
+
+## New app name (release 3.10.1 of the server, app 4.1.0)
+
+The name sent with passkey sign-up is ToozDaily. The passkey id (the hostname) is unchanged, so existing passkeys keep working. No migration.

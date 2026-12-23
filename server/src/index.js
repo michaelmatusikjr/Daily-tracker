@@ -1,4 +1,4 @@
-// Daily Tracker push server (Cloudflare Worker + D1; docs/sync/server-api.md). The app sends each device's reminder
+// ToozDaily push server (Cloudflare Worker + D1; docs/sync/server-api.md). The app sends each device's reminder
 // RULES; a cron sends due reminders as Web Push, so they keep coming even if the app isn't opened for weeks.
 import { b64urlDecode } from './b64.js';
 import { HttpError, json, err, readJson, sha256Hex, timingSafeEqual, randomId, isStr, rateLimit } from './util.js';

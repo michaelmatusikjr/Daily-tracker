@@ -105,7 +105,7 @@ export function renderGuide() {
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene);
   const root = h('div.gd.no-swipe',
-    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'Daily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
+    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
       pill('Add', () => jump({ id: 'add' })),

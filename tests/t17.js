@@ -248,7 +248,7 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
       await cdp2.send('ServiceWorker.deliverPushMessage', { origin: APP.slice(0, -1), registrationId: regId2, data: JSON.stringify({ enc: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', id: dentistId || 'p:t:t1', url: './#today', tag: 'gen-1' }) });
       await new Promise((r) => setTimeout(r, 800));
       const notes = await p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ t: n.title, b: n.body })));
-      if (notes.length) assert(notes.some((n) => n.t === saved[dentistId].title && n.b.startsWith('Dentist – ')), 'ENC5 no key: the notification still shows the real text, not "Open Daily Tracker to see it"');
+      if (notes.length) assert(notes.some((n) => n.t === saved[dentistId].title && n.b.startsWith('Dentist – ')), 'ENC5 no key: the notification still shows the real text, not "Open ToozDaily to see it"');
       const flagged = await p.evaluate(() => import('./js/pushKey.js').then((m) => m.decryptFailed()));
       assert(flagged, 'ENC6 the service worker left a flag for the app');
       await p.evaluate(async () => (await import('./js/push.js')).syncNow({ force: true })); await p.waitForTimeout(800);

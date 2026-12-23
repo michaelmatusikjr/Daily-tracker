@@ -1,4 +1,4 @@
-# Daily Tracker push server. See README.md for the step-by-step deploy guide.
+# ToozDaily push server. See README.md for the step-by-step deploy guide.
 name = "daily-tracker-push"
 main = "src/index.js"
 compatibility_date = "2026-07-01"

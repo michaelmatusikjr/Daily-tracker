@@ -578,7 +578,7 @@ F.onFamilyDone((e, forAid, { asThem = false } = {}) => {
 export async function nudge(aid, name, item = null, { force = false } = {}) {
   if (!available() || !isOwner()) throw new WatchError('NOT_OWNER', 'Only owners can nudge.');
   const me = F.personOf(myAid())?.name || 'Someone';
-  const text = { title: `${me} nudged you`.slice(0, 160), body: item && item.title ? String(item.title).slice(0, 240) : 'Open Daily Tracker' };
+  const text = { title: `${me} nudged you`.slice(0, 160), body: item && item.title ? String(item.title).slice(0, 240) : 'Open ToozDaily' };
   if (item && item.url) text.url = item.url;
   // The server sees only a hash of the item, enough to ask before a second nudge about it within 2 minutes.
   const hid = F.model()?.hid;

@@ -1,4 +1,4 @@
--- Daily Tracker push server schema (Cloudflare D1 / SQLite).
+-- ToozDaily push server schema (Cloudflare D1 / SQLite).
 CREATE TABLE IF NOT EXISTS devices (
   id          TEXT PRIMARY KEY,      -- random 128-bit id (base64url)
   token_hash  TEXT NOT NULL,         -- SHA-256 of the device token (the token itself is never stored)

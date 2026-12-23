@@ -1,4 +1,4 @@
-# Daily Tracker
+# ToozDaily
 
 A calm, offline-first **daily planner + habit tracker** that runs entirely in your browser as an installable Progressive Web App (PWA). There is no account, no backend and no build step. Your data stays on your device.
 
@@ -192,7 +192,7 @@ If you deploy the small free server in [`server/`](server/README.md) (a Cloudfla
 
 **Privacy**
 - The server stores your device's push subscription, a hash of its token, your time zone and the reminder rules: titles, bodies, times, repeat patterns, and skipped dates for the next 60 days.
-- With **Hide reminder text** on, notifications just say "Daily Tracker – You have a reminder – tap to open". No task or habit names (or profile names) are sent to the server or shown on the lock screen.
+- With **Hide reminder text** on, notifications just say "ToozDaily – You have a reminder – tap to open". No task or habit names (or profile names) are sent to the server or shown on the lock screen.
 - Links only contain random ids and a date.
 - Turning the feature off, or resetting the data when no profile needs reminders any more, deletes the device and its rules from the server. Devices the push service reports as gone are deleted too, and so are devices not seen for 180 days.
 - Exports never include the device token.

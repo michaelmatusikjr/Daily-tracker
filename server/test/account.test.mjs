@@ -450,7 +450,7 @@ for (const [label, alg] of [['ES256', -7], ['RS256', -257]]) {
     const { o, r } = await registerPasskey(a, auth);
     const opt = o.body.options;
     assert.equal(typeof o.body.now, 'number');
-    assert.deepEqual(opt.rp, { id: RP_ID, name: 'Daily Tracker' });
+    assert.deepEqual(opt.rp, { id: RP_ID, name: 'ToozDaily' });
     assert.equal(opt.user.id, a.accountId);
     assert.equal(opt.user.name, a.username);
     assert.deepEqual(opt.pubKeyCredParams.map((p) => p.alg), [-7, -257]);

@@ -395,7 +395,7 @@ const refresh = (p) => H(p, `return H.refresh();`);
   await clickDlg(O.p, 'Delete household');
   await O.p.locator('.sheet-root.open input[type=password]').fill(PW);
   await clickDlg(O.p, 'Continue');
-  await hasText(O.p, /Daily Tracker|Account/, '.set-home').catch(() => {});
+  await hasText(O.p, /ToozDaily|Account/, '.set-home').catch(() => {});
   await waitFor(async () => /Household deleted/.test(await text(O.p, '#toasts')) || (await db.prepare('SELECT COUNT(*) AS n FROM households').first()).n === 0);
   await waitFor(async () => O.p.evaluate(() => location.hash === '#settings'));
   await go(O.p, '#settings/household');

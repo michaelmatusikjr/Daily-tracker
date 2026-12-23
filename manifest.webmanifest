@@ -1,6 +1,6 @@
 {
-  "name": "Daily Tracker",
-  "short_name": "Daily",
+  "name": "ToozDaily",
+  "short_name": "ToozDaily",
   "description": "A calm daily planner and habit tracker that works offline.",
   "id": "./",
   "start_url": "./",

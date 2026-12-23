@@ -11,7 +11,7 @@ export const plain = {
   HOUSEHOLD_FULL: 'A household has at most 12 people.',
   INVITE_STATE: 'This invite isn’t waiting for a confirmation any more.',
   INVITE_SIGNUP_NOT_ALLOWED: 'This household can only add people who already have an account.',
-  UPDATE_APP: 'Update Daily Tracker on this device first.',
+  UPDATE_APP: 'Update ToozDaily on this device first.',
 };
 export function serverError(e) {
   if (e instanceof HouseholdError) return e;

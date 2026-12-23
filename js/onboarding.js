@@ -45,9 +45,9 @@ export function startFirstRun() {
     cancelFirstSignIn(); close(); showOnboarding();
   } }, 'Use without an account');
   const gslot = h('div.ob-google-slot', { id: 'google-slot-first', hidden: true, 'data-google-slot': 'first' });
-  const root = h('div.onboarding.ob-first', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to Daily Tracker' },
+  const root = h('div.onboarding.ob-first', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to ToozDaily' },
     h('div.ob-panel',
-      h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'Daily Tracker')),
+      h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'ToozDaily')),
       h('div.ob-first-body',
         h('div.ob-art', { 'aria-hidden': 'true' }, '👋'),
         h('h2.ob-title', 'Welcome'),
@@ -55,7 +55,7 @@ export function startFirstRun() {
           infoBtn('How sign-in and sync work', [
             'An account stores your tasks, habits and workouts on a server so your devices stay the same and a lost phone doesn’t lose anything.',
             'Closed-app reminders also need an account on a server.',
-            'You can also use Daily Tracker with no account at all: it then lives only on this phone.',
+            'You can also use ToozDaily with no account at all: it then lives only on this phone.',
           ]))),
       h('div.ob-first-actions',
         faceId, faceId ? h('p.ob-passkey-hint', { id: 'ob-faceid-hint' }, biometric().hint) : null, gslot,
@@ -90,12 +90,12 @@ export function showOnboarding({ onFinish = null } = {}) {
   const nameInput = firstRun ? h('input.input.ob-name', { type: 'text', maxlength: 40, placeholder: 'Your name (optional)', autocomplete: 'given-name', 'aria-label': 'Your name' }) : null;
   const next = h('button.btn.primary.ob-next', { type: 'button', onclick: () => finish(true) }, 'Get started');
   const skip = h('button.btn.ghost.ob-skip', { type: 'button', onclick: () => finish(false) }, 'Skip');
-  const root = h('div.onboarding.ob-welcome', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to Daily Tracker' },
+  const root = h('div.onboarding.ob-welcome', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Welcome to ToozDaily' },
     h('div.ob-panel',
-      h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'Daily Tracker'), skip),
+      h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'ToozDaily'), skip),
       h('section.ob-slide',
         h('div.ob-art', { 'aria-hidden': 'true' }, '🌱'),
-        h('h2.ob-title', 'Welcome to Daily Tracker'),
+        h('h2.ob-title', 'Welcome to ToozDaily'),
         h('p.ob-text', 'Habits, tasks and workouts in one place.'),
         nameInput ? h('label.ob-name-label', h('span', 'What should we call you?'), nameInput) : null,
         h('label.ob-check',

@@ -168,7 +168,7 @@ function settingsHome() {
     h('div.card.set-cat-list', CATS.filter((c) => !c.when || c.when(getState())).map(cat)),
     h('div.card.set-cat-list', CATS_2.map(cat)),
     h('div.card.set-cat-list', cat(CAT_ADV)),
-    h('p.set-version', `Daily Tracker ${APP_VERSION}`, !isStandalone() ? [' · ', h('button.link-btn', { type: 'button', onclick: () => ctx.go('settings/general') }, 'Install the app')] : null));
+    h('p.set-version', `ToozDaily ${APP_VERSION}`, !isStandalone() ? [' · ', h('button.link-btn', { type: 'button', onclick: () => ctx.go('settings/general') }, 'Install the app')] : null));
 }
 
 function secGeneral() {
@@ -182,7 +182,7 @@ function secGeneral() {
   // Install
   let installCtl;
   if (isStandalone()) installCtl = row('Install app', 'Installed. You are using the app version.', h('span.badge.ok', icon('check', { size: 14 }), 'Installed'));
-  else if (canInstall()) installCtl = row('Install app', 'Add Daily Tracker to your home screen. Works offline.', h('button.btn.primary.small', { type: 'button', onclick: async () => { await promptInstall(); ctx.rerender(); } }, icon('download', { size: 16 }), 'Install'));
+  else if (canInstall()) installCtl = row('Install app', 'Add ToozDaily to your home screen. Works offline.', h('button.btn.primary.small', { type: 'button', onclick: async () => { await promptInstall(); ctx.rerender(); } }, icon('download', { size: 16 }), 'Install'));
   else if (isIOS()) {
     installCtl = h('div.set-row.col',
       h('div.set-text', h('span.set-label', 'Install on iPhone / iPad'),
@@ -205,7 +205,7 @@ function secGeneral() {
       row('Guide tab', 'A few big cards that take you to what you need. When it’s on, the app opens to it on this device.', toggle(guideOn(), 'Guide tab', (on) => { setGuide(on); ctx.rebuildNav(); if (on) ctx.go('guide'); else ctx.rerender(); }))),
     group('App', installCtl),
     group('What’s new',
-      h('p.set-desc.pad', 'What changed in each version of Daily Tracker.'),
+      h('p.set-desc.pad', 'What changed in each version of ToozDaily.'),
       h('div.set-actions',
         h('button.btn.secondary', { id: 'whatsnew-open', type: 'button', onclick: () => openReleaseNotes() }, icon('sparkles', { size: 18 }), 'What’s new'))),
   ];
@@ -428,7 +428,7 @@ function secReminders() {
       else { setSetting('notifications', false); toast(p === 'denied' ? 'Notifications are blocked – see the help text' : 'Permission was not granted'); }
     })),
     notifOn ? h('div.set-actions', h('button.btn.secondary.small', {
-      type: 'button', onclick: async () => { const ok = await showNotification('Daily Tracker', 'Notifications are working 👍', 'test'); if (!ok) toast('Could not show a notification'); },
+      type: 'button', onclick: async () => { const ok = await showNotification('ToozDaily', 'Notifications are working 👍', 'test'); if (!ok) toast('Could not show a notification'); },
     }, icon('bell', { size: 16 }), 'Send test')) : null,
     ...pushRows(),
     reminderHowItWorks()));
@@ -448,7 +448,7 @@ function getSetUpRow() {
 function reminderHowItWorks() {
   return h('div.set-row', h('div.set-text', h('span.set-label', 'How reminders work', infoBtn('How reminders work', [
     'While the app is open or was used recently, reminders come from your phone itself. Phones can’t promise that when the app is fully closed.',
-    'To get reminders even with the app closed, a small server sends them as push notifications. It turns on by itself once you’re signed in and notifications are allowed (on an iPhone or iPad, add Daily Tracker to your Home Screen first).',
+    'To get reminders even with the app closed, a small server sends them as push notifications. It turns on by itself once you’re signed in and notifications are allowed (on an iPhone or iPad, add ToozDaily to your Home Screen first).',
     'The server can’t read your reminder text: it is encrypted on your phone first.',
   ]))));
 }
@@ -488,7 +488,7 @@ function secAdvanced() {
     friendsGroup(),
     group('Use your own server',
       h('div.set-row', h('div.set-text', h('span.set-label', 'Use your own server', infoBtn('Your own server', [
-        'Daily Tracker syncs and sends closed-app reminders through a small server. You can run your own free one on Cloudflare instead of using the default server.',
+        'ToozDaily syncs and sends closed-app reminders through a small server. You can run your own free one on Cloudflare instead of using the default server.',
         'It works by backing up your data, creating an account on your server and importing the backup there. The walkthrough has a prompt you can paste into an AI assistant to guide you.',
       ])), h('span.set-desc', 'Run your own free server for sync and closed-app reminders. Your data moves over with a backup.')),
       h('button.btn.secondary.small', { type: 'button', id: 'own-server-open', onclick: () => ctx.go('settings/ownserver') }, 'Open'))),
@@ -524,7 +524,7 @@ function pushRows() {
         ctx.rerender();
       } }, icon('bell', { size: 16 }), 'Allow notifications'))));
   } else if (need === 'denied') rows.push(note('blocked', `Notifications are blocked, so reminders won’t arrive when the app is closed. ${blockedHelp()}`));
-  else if (need === 'install') rows.push(note('ios', 'To get reminders when the app is closed, add Daily Tracker to your Home Screen: tap Share, then Add to Home Screen (iOS 16.4 or later), and open it from there.'));
+  else if (need === 'install') rows.push(note('ios', 'To get reminders when the app is closed, add ToozDaily to your Home Screen: tap Share, then Add to Home Screen (iOS 16.4 or later), and open it from there.'));
   else if (need === 'signin') rows.push(h('div.set-row.col.push-status.signin', h('span.set-desc', 'Sign in to get reminders when the app is closed.'),
     h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'push-signin', onclick: () => ctx.go('settings/account/signin') }, icon('user', { size: 16 }), 'Sign in'))));
   else if (need === 'unsupported') rows.push(note('unsupported', 'This browser can’t receive push notifications.'));
@@ -579,7 +579,7 @@ export async function exportData() {
     const payload = exportPayload();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: `daily-tracker-backup-${todayKey()}.json` });
+    const a = h('a', { href: url, download: `toozdaily-backup-${todayKey()}.json` });
     document.body.append(a);
     a.click();
     a.remove();

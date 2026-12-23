@@ -354,7 +354,7 @@ function openInviteSheet() {
       h('p.set-desc', `Send this link to ${who || 'them'}. It works once, for 7 days, and only the person you send it to can use it. They add the app to their Home Screen, open it, tap “I have an invite” and paste the link. You confirm before they’re added.`),
       link,
       h('div.set-actions',
-        canShare ? h('button.btn.primary', { type: 'button', id: 'hh-share', onclick: () => { navigator.share({ title: 'Join my household on Daily Tracker', text: 'Join my household on Daily Tracker. Add the app to your Home Screen first (Share › Add to Home Screen), open it, tap “I have an invite” and paste this link:', url: r.link }).catch(() => {}); } }, icon('share', { size: 16 }), 'Share') : null,
+        canShare ? h('button.btn.primary', { type: 'button', id: 'hh-share', onclick: () => { navigator.share({ title: 'Join my household on ToozDaily', text: 'Join my household on ToozDaily. Add the app to your Home Screen first (Share › Add to Home Screen), open it, tap “I have an invite” and paste this link:', url: r.link }).catch(() => {}); } }, icon('share', { size: 16 }), 'Share') : null,
         h('button.btn.secondary', { type: 'button', id: 'hh-copy', onclick: () => copyText(r.link, 'Link copied') }, icon('copy', { size: 16 }), 'Copy link')));
     go.hidden = true; cancel.textContent = 'Done'; cancel.className = 'btn primary';
   };

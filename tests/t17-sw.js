@@ -87,10 +87,10 @@ const clickEvent = (url) => { const n = { closed: false, data: { url }, close() 
     const key = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     const { fire, log, kv } = load();
     await fire('push', pushEvent({ enc: await seal(key, 'a', { title: 'T', body: 'B' }), id: 'a', url: './' }));
-    assert(log.shown[0].title === 'Reminder' && log.shown[0].opts.body === 'Open Daily Tracker to see it' && kv.has('decryptFailed'), 'missing key → generic notification, the app is told to make a new key');
+    assert(log.shown[0].title === 'Reminder' && log.shown[0].opts.body === 'Open ToozDaily to see it' && kv.has('decryptFailed'), 'missing key → generic notification, the app is told to make a new key');
   }
   {
-    // Dec 18: two habit reminders on an iPhone showed only "Reminder / Open Daily Tracker to see it". Whatever stops the
+    // Dec 18: two habit reminders on an iPhone showed only "Reminder / Open ToozDaily to see it". Whatever stops the
     // decrypt (no key, a replaced key, IndexedDB failing), the app's local copy of the texts is shown instead.
     const key = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     const id = 'pmx:hw:h1';

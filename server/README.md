@@ -1,8 +1,8 @@
-# Daily Tracker push server
+# ToozDaily push server
 
-An optional, free server that sends Daily Tracker reminders as **Web Push notifications**, so they arrive even when the app is closed. It runs on **Cloudflare Workers** (free plan) with a **D1** database (free plan).
+An optional, free server that sends ToozDaily reminders as **Web Push notifications**, so they arrive even when the app is closed. It runs on **Cloudflare Workers** (free plan) with a **D1** database (free plan).
 
-You don't need this to use Daily Tracker. Without it, reminders still work while the app is open or was recently used.
+You don't need this to use ToozDaily. Without it, reminders still work while the app is open or was recently used.
 
 ## How it works
 
@@ -80,7 +80,7 @@ You need a computer with a terminal. These steps also work from a phone with a c
 
    You can also put the URL and public key (not the register key) into `js/pushConfig.js` before publishing the app.
 
-**iPhone and iPad:** web push needs iOS/iPadOS **16.4 or later**, and Daily Tracker must be added to the Home Screen (Share › Add to Home Screen). Open it from there.
+**iPhone and iPad:** web push needs iOS/iPadOS **16.4 or later**, and ToozDaily must be added to the Home Screen (Share › Add to Home Screen). Open it from there.
 
 ### What the register key protects
 

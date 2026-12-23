@@ -145,7 +145,7 @@ async function joinAs(p, username, code) {
   const dl = G.p.waitForEvent('download');
   await G.p.click('#own-backup');
   const d = await dl;
-  assert(/^daily-tracker-backup-/.test(d.suggestedFilename()), 'E3 step 1 downloads the existing backup export');
+  assert(/^toozdaily-backup-/.test(d.suggestedFilename()), 'E3 step 1 downloads the existing backup export');
   await G.p.waitForTimeout(500);
   assert(/Backup saved/.test(await G.p.textContent('.own-steps > li:first-child')), 'E4 the step shows when the backup was saved');
   await G.p.click('#own-copy'); await G.p.waitForTimeout(400);

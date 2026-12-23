@@ -141,7 +141,7 @@ function openGoogleSignIn({ first = false, onInvite = null } = {}) {
   const sheet = openSheet({
     title: 'Sign in', cls: 'acct',
     content: [
-      h('p.set-desc', 'Continue with the Google account linked to your Daily Tracker account.'), gslot,
+      h('p.set-desc', 'Continue with the Google account linked to your ToozDaily account.'), gslot,
       googleOffered() ? null : h('p.set-desc', { id: 'signin-google-off' }, navigator.onLine === false ? 'You’re offline. Signing in needs a connection.' : 'Google sign-in isn’t available here.'),
       ctx.startInviteFlow ? h('button.link-btn', { type: 'button', id: 'signin-invite', onclick: () => { sheet.close(); if (first) { firstFlow = null; onInvite ? onInvite() : ctx.startInviteFlow({}); } else ctx.startInviteFlow({}); } }, 'I have an invite') : null,
     ],

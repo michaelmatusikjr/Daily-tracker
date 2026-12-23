@@ -461,7 +461,7 @@ export async function accountRoute(request, env, now, path, ip) {
       challengeId: c.id,
       options: {
         challenge: c.challenge,
-        rp: { id: rpId, name: 'Daily Tracker' },
+        rp: { id: rpId, name: 'ToozDaily' },
         user: { id: aid, name: account.username, displayName: account.username },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         timeout: L.challengeTtlMs,

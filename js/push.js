@@ -176,7 +176,7 @@ export const reminderReach = () => (pushCoversForNotes() ? null : OPEN_APP_ONLY)
 
 export function pushStatus() {
   const s = loadState();
-  if (isIOS() && !isStandalone()) return { kind: 'ios', text: 'On iPhone and iPad this needs Daily Tracker added to your Home Screen (Share › Add to Home Screen) and iOS 16.4 or later.' };
+  if (isIOS() && !isStandalone()) return { kind: 'ios', text: 'On iPhone and iPad this needs ToozDaily added to your Home Screen (Share › Add to Home Screen) and iOS 16.4 or later.' };
   if (!pushSupported()) return { kind: 'unsupported', text: 'This browser can’t receive push notifications.' };
   if (!s.on) return { kind: 'off', text: 'Turning on closed-app reminders…' };
   if (Notification.permission === 'denied') return { kind: 'blocked', text: `Notifications are blocked – closed-app reminders can’t appear. ${blockedHelp()}` };
@@ -412,7 +412,7 @@ async function doEnablePush() {
   const cfg = pushConfig();
   if (!cfg.serverUrl || !cfg.publicKey) return { ok: false, message: 'Set your push server in Advanced first.' };
   if (!cfg.registerKey && !accountToken()) return { ok: false, message: 'Enter your server’s register key in Advanced first, or sign in to your account.' };
-  if (isIOS() && !isStandalone()) return { ok: false, message: 'Add Daily Tracker to your Home Screen first (iOS 16.4 or later).' };
+  if (isIOS() && !isStandalone()) return { ok: false, message: 'Add ToozDaily to your Home Screen first (iOS 16.4 or later).' };
   if (!pushSupported()) return { ok: false, message: 'This browser can’t receive push notifications.' };
   let perm = Notification.permission;
   if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch { perm = Notification.permission; } }
@@ -502,7 +502,7 @@ export async function syncNow({ keepalive = false, force = false } = {}) {
   // A failure before the upload is recorded, warned about and retried like a failed upload (#67).
   const guarded = (async () => {
     try { return await syncCore({ keepalive, force }); } catch (e) {
-      console.warn('Daily Tracker: reminder sync failed:', e);
+      console.warn('ToozDaily: reminder sync failed:', e);
       saveState({ pending: true, error: 'Couldn’t prepare the reminders (' + String(e?.message || e).slice(0, 80) + ')' });
       changed(); reschedule();
       clearTimeout(retryTimer);
@@ -513,7 +513,7 @@ export async function syncNow({ keepalive = false, force = false } = {}) {
   let guardTimer = null, settled = false;
   const guard = new Promise((r) => { guardTimer = setTimeout(() => {
     if (settled) return; // a late timeout never overwrites a newer result
-    console.warn('Daily Tracker: reminder sync is taking too long; trying again');
+    console.warn('ToozDaily: reminder sync is taking too long; trying again');
     saveState({ pending: true, error: 'Reminder sync timed out' }); changed(); reschedule();
     clearTimeout(retryTimer); retryTimer = setTimeout(() => syncNow({ force: true }), BACKOFF[Math.min(attempt++, BACKOFF.length - 1)]);
     r(false);
@@ -570,7 +570,7 @@ async function syncCore({ keepalive, force }) {
       return true;
     } catch (e) {
       const offline = e.status === 0 && !navigator.onLine;
-      if (!offline) console.warn('Daily Tracker: reminder upload failed:', e?.status, e?.message);
+      if (!offline) console.warn('ToozDaily: reminder upload failed:', e?.status, e?.message);
       saveState({ pending: true, error: offline ? null : plainError(e) });
       changed(); reschedule();
       clearTimeout(retryTimer);

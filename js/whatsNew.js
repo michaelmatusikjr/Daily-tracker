@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.1.0', date: '2026-12-23',
+    items: [
+      { kind: 'change', title: 'The app is now called ToozDaily', text: 'Daily Tracker has a new name everywhere in the app. Your data, account and web address stay the same. An icon already on an iPhone or iPad can keep its old name, Daily; the app works the same under it.' }],
+    fixes: [] },
   { version: '4.0.0', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'Version 4: the Guide', text: 'The Guide tab changes how you can use the app, so the version moves to 4. It asks “What do you need?” and takes you there, brings up what needs you one card at a time, sets days away, shows your progress, and opens tapped notifications. Nothing else changes in this release. The Guide is off until you turn it on in Settings › General.' }],
@@ -40,10 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'See who handed a task off', text: 'A task’s details now show who handed it off, who approved it if someone did, and when. Hand-offs made from this version on are remembered; some from the last month show too.' }],
     fixes: [] },
-  { version: '3.52.0', date: '2026-12-22',
-    items: [
-      { kind: 'change', title: 'Hand off is easier to find', text: 'Owners now get Hand off when they press and hold someone else’s household task on Today. The card for one of your own tasks shows Hand off as a button instead of under More.' }],
-    fixes: ['Hand off no longer shows on a task that’s already done that day.', 'Tapping a notice could open the app without the task’s details, or show the task as not done.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

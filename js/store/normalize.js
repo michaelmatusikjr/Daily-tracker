@@ -381,7 +381,7 @@ export function validateImport(obj) {
   }
   const data = isObj(obj.data) && obj.app === 'daily-tracker' ? obj.data : obj;
   if (!Array.isArray(data.tasks) || !Array.isArray(data.habits)) {
-    throw new Error('The file does not look like a Daily Tracker backup (missing tasks/habits).');
+    throw new Error('The file does not look like a ToozDaily backup (missing tasks/habits).');
   }
   return { kind: 'single', data: migrate(data) };
 }

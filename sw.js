@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '4.0.0';
+const VERSION = '4.1.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -298,19 +298,19 @@ function genericText(id) {
   if (/:hw:/.test(s)) return ['Habit reminder', 'Tap to see which habit'];
   if (/^fam/.test(s)) return ['Household task reminder', 'Tap to see which task'];
   if (/:(t|cu):/.test(s)) return ['Task reminder', 'Tap to see which task'];
-  return ['Reminder', 'Open Daily Tracker to see it'];
+  return ['Reminder', 'Open ToozDaily to see it'];
 }
 
 /** Never a text with nothing to tap: it opens Notification history. */
 const HH_UNREADABLE = {
-  done: ['A task you follow was completed', 'Open Daily Tracker to see which'],
-  pastdue: ['A task you follow is late', 'Open Daily Tracker to see which'],
-  nudge: ['Someone nudged you', 'Open Daily Tracker to see more'],
-  assign: ['You were assigned a task', 'Open Daily Tracker to see it'],
-  reminder: ['A household reminder', 'Open Daily Tracker to see it'],
-  thanks: ['Someone said thank you', 'Open Daily Tracker to read it'],
-  dofor: ['Someone did a task for you', 'Open Daily Tracker to say thanks'],
-  ask: ['You have a task request', 'Open Daily Tracker to see it'],
+  done: ['A task you follow was completed', 'Open ToozDaily to see which'],
+  pastdue: ['A task you follow is late', 'Open ToozDaily to see which'],
+  nudge: ['Someone nudged you', 'Open ToozDaily to see more'],
+  assign: ['You were assigned a task', 'Open ToozDaily to see it'],
+  reminder: ['A household reminder', 'Open ToozDaily to see it'],
+  thanks: ['Someone said thank you', 'Open ToozDaily to read it'],
+  dofor: ['Someone did a task for you', 'Open ToozDaily to say thanks'],
+  ask: ['You have a task request', 'Open ToozDaily to see it'],
 };
 /** Household push: docs/sync/households-stage4.md. The text is base64url JSON since 3.0. */
 async function readHousehold(hh) {
@@ -362,7 +362,7 @@ async function onPush(event) {
     // Never an error and never a missing notification: iOS needs every push to show one.
     const t = await readHousehold(d.hh);
     // Unreadable (a notice sent before 3.0): the tap opens Notification history.
-    let generic = HH_UNREADABLE[d.hh.kind] || ['Household update', 'Open Daily Tracker to see it'];
+    let generic = HH_UNREADABLE[d.hh.kind] || ['Household update', 'Open ToozDaily to see it'];
     let names = {};
     try { names = (await pushKv('readonly', (s) => s.get('hhNames'))) || {}; } catch { /* unknown: generic */ }
     const nameOf = (aid) => (typeof aid === 'string' && typeof names[aid] === 'string' && names[aid]) || null;

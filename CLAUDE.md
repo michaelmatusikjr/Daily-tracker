@@ -1,9 +1,10 @@
-# Daily Tracker – project guide for Claude sessions
+# ToozDaily – project guide for Claude sessions
 
 Read this first. Open `BACKLOG.md` only when you need an item's details or the user's recorded decisions for it. Keep sessions lean: don't re-derive what's written here.
 
 ## What it is
 An offline-first **PWA** (plain HTML/CSS/vanilla JS ES modules, no build step) for daily tasks, habits and workouts. **One profile per account: the account is the profile** (user, 2026-12-08; #151): no profile switcher, no "profile" in user-facing text; the internal `<pid>` layer stays in storage and record keys. Live at **https://michaelmatusikjr.github.io/Daily-tracker/** (GitHub Pages serves the `main` branch; repo `michaelmatusikjr/Daily-tracker`). The user installs it to the iPhone Home Screen and tests there.
+**The name is ToozDaily** (user, 2026-12-23; it was Daily Tracker). Ids nobody sees keep the old name, because changing one loses data, sign-ins or reminders: `dailyTracker:` storage keys and `dailyTracker-` databases, `daily-tracker/…` crypto and hash labels, `app: 'daily-tracker'` in backups, the `daily-tracker-push` Worker and D1, and the repository and its web address.
 
 ## New features: three options first (user, 2026-12-02)
 Before building anything new (a feature, a new screen, a change to how the app fundamentally behaves), propose **3 options** and ask the user to choose (AskUserQuestion, one clear question):

@@ -21,7 +21,7 @@ const count = (p, sel) => p.locator(sel).count();
     const cats = await p.$$eval('.set-home .set-cat', (e) => e.map((x) => x.dataset.cat));
     assert(cats.join() === 'general,today,habits,reminders,workouts,sleep,data,advanced', 'A1 Settings home lists the categories (Account & sync only behind the avatar card): ' + cats.join());
     assert(await count(p, '#set-home-account') === 1 && /Mick/.test(await p.textContent('#set-home-account')), 'A2 account card at the top shows the profile');
-    assert(await count(p, '.set-home .set-group') === 0 && new RegExp('Daily Tracker ' + APP_V.replace(/\./g, '\\.')).test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
+    assert(await count(p, '.set-home .set-group') === 0 && new RegExp('ToozDaily ' + APP_V.replace(/\./g, '\\.')).test(await p.textContent('.set-version')), 'A3 no settings on the home, version line at the bottom');
     assert((await p.textContent('.page-title')) === 'Settings' && /Back to Today/.test(await p.getAttribute('.head-back', 'aria-label')), 'A4 home title and back to Today');
     await shot(p, 'r4-settings-home');
     await p.click('#set-home-account'); await p.waitForTimeout(500);

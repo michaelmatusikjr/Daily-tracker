@@ -74,7 +74,7 @@ const text = (p, sel) => p.textContent(sel).then((t) => (t || '').replace(/\s+/g
     assert((await needs(p)) === 'install', 'I1 iPhone browser tab: "install"');
     await go(p, '#settings/reminders');
     const t = await text(p, '.push-status');
-    assert(/add Daily Tracker to your Home Screen/i.test(t) && await p.locator('#push-allow').count() === 0, 'I2 only Add to Home Screen steps, no Allow button: ' + t.slice(0, 120));
+    assert(/add ToozDaily to your Home Screen/i.test(t) && await p.locator('#push-allow').count() === 0, 'I2 only Add to Home Screen steps, no Allow button: ' + t.slice(0, 120));
     await ctx.close();
   }
   {

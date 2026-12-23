@@ -121,7 +121,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     const { ctx, p } = await open(browser, base());
     const r = await p.evaluate(async (link) => {
       const HH = await import('./js/household.js');
-      const ok = HH.inviteFromText('Join my household on Daily Tracker. Add the app first, then paste this link: ' + link + ' thanks');
+      const ok = HH.inviteFromText('Join my household on ToozDaily. Add the app first, then paste this link: ' + link + ' thanks');
       return { ok: !!ok && ok.role === 'member', bad: HH.inviteFromText('ABCD-EFGH'), none: HH.inviteFromText('') };
     }, LINK);
     assert(r.ok && r.bad === null && r.none === null, 'I1 a household link is found inside a pasted message; codes are not links');

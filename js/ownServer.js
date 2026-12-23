@@ -20,7 +20,7 @@ const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else
 export function aiSetupPrompt(origin = location.origin) {
   const appUrl = `${origin}${location.pathname.replace(/[^/]*$/, '')}`;
   return [
-    'You are helping a non-technical person set up their own free server for the "Daily Tracker" web app. The server sends reminders when the app is closed and syncs their data between devices. Everything is free: Cloudflare\'s free plan is enough. Go one step at a time, use plain words, explain what each button or command does, and wait for me to say "done" (or paste what I see) before the next step. If something fails, ask me for the exact error message and help me fix it. Never ask me to paste a secret into this chat: the private key and the register key are only typed into my own terminal or the app.',
+    'You are helping a non-technical person set up their own free server for the "ToozDaily" web app. The server sends reminders when the app is closed and syncs their data between devices. Everything is free: Cloudflare\'s free plan is enough. Go one step at a time, use plain words, explain what each button or command does, and wait for me to say "done" (or paste what I see) before the next step. If something fails, ask me for the exact error message and help me fix it. Never ask me to paste a secret into this chat: the private key and the register key are only typed into my own terminal or the app.',
     '',
     `The app runs at ${appUrl} (its web address, without the path, is ${origin}). The server code is open source: https://github.com/michaelmatusikjr/Daily-tracker, in the "server" folder. Its step-by-step guide is server/README.md in that repository. Follow it, with these notes:`,
     '',

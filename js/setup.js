@@ -42,7 +42,7 @@ export function showInstallFirst({ code = '', householdLink = '', onContinue = n
     kind = 'inapp';
     const target = c.os === 'ios' ? 'Safari' : 'your browser (Chrome or your default browser)';
     title = 'Open in your browser';
-    text = `Apps like Instagram, Facebook or Mail open links in a small built-in browser that can’t install Daily Tracker or send reminders. Open it in ${target} instead.`;
+    text = `Apps like Instagram, Facebook or Mail open links in a small built-in browser that can’t install ToozDaily or send reminders. Open it in ${target} instead.`;
     steps = [
       step(1, '📋', 'Copy the link', 'Tap Copy link below (or the ⋯ menu of this page).'),
       step(2, '🌐', `Open ${c.os === 'ios' ? 'Safari' : 'your browser'}`, 'Paste the link in its address bar.'),
@@ -50,7 +50,7 @@ export function showInstallFirst({ code = '', householdLink = '', onContinue = n
   } else if (c.browser !== 'safari') {
     kind = 'ios-other';
     title = 'Open this link in Safari';
-    text = 'On iPhone and iPad, Daily Tracker installs from Safari. Open this link there first.';
+    text = 'On iPhone and iPad, ToozDaily installs from Safari. Open this link there first.';
     steps = [
       step(1, '📋', 'Copy the link', 'Tap Copy link below.'),
       step(2, '🧭', 'Open Safari', 'Paste the link in Safari’s address bar, then follow the install steps shown there.'),
@@ -62,7 +62,7 @@ export function showInstallFirst({ code = '', householdLink = '', onContinue = n
     steps = [
       step(1, icon('share', { size: 24 }), 'Tap Share', 'The square with an arrow, at the bottom (or top) of Safari.'),
       step(2, '➕', 'Add to Home Screen', 'Scroll down in the list, then tap Add.'),
-      step(3, '📲', 'Open it from the icon', householdLink ? 'Tap “I have an invite” and paste the household invite link.' : code ? 'Tap “I have an invite” and paste your code.' : 'Open Daily Tracker from the new icon on your Home Screen.'),
+      step(3, '📲', 'Open it from the icon', householdLink ? 'Tap “I have an invite” and paste the household invite link.' : code ? 'Tap “I have an invite” and paste your code.' : 'Open ToozDaily from the new icon on your Home Screen.'),
     ];
   }
   const codeBox = code ? h('div.setup-code-box',
@@ -73,7 +73,7 @@ export function showInstallFirst({ code = '', householdLink = '', onContinue = n
   let unmount = () => {};
   const root = h(`div.onboarding.ob-setup.ob-install.gate-${kind}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
     h('div.ob-panel',
-      h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'Daily Tracker')),
+      h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'ToozDaily')),
       h('div.setup-body',
         h('h2.ob-title', title),
         h('p.ob-text', text),
@@ -118,7 +118,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
   const dots = h('div.ob-dots', { role: 'list', 'aria-label': 'Setup steps' });
   const skipAll = h('button.btn.ghost.ob-skip', { type: 'button', id: 'setup-skip-all', onclick: () => finish() }, 'Close');
   const root = h('div.onboarding.ob-setup.ob-wizard', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Get set up' },
-    h('div.ob-panel', h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'Daily Tracker'), skipAll), body, h('div.setup-dots', dots), foot));
+    h('div.ob-panel', h('div.ob-top', h('span.ob-brand', icon('check', { size: 16 }), 'ToozDaily'), skipAll), body, h('div.setup-dots', dots), foot));
   let unmount = () => {};
   let closed = false;
 
@@ -229,7 +229,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
   }
 
   const REALLOW = {
-    ios: 'To allow them again: iPhone Settings › Notifications › Daily Tracker.',
+    ios: 'To allow them again: iPhone Settings › Notifications › ToozDaily (or “Daily”, its old name).',
     android: 'To allow them again: open the site settings in your browser (the ⋮ menu › Settings › Site settings › Notifications).',
     default: 'To allow them again: click the lock icon in the address bar and set Notifications to Allow.',
   };
@@ -238,8 +238,8 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     const hasRoute = S.hasAccount() || !!registerKeyMeta().key;
     const desktop = !['ios', 'android'].includes(pc.os);
     const test = h('button.btn.secondary.ob-choice', { type: 'button', id: 'setup-test', onclick: async (e) => {
-      const ok = await busyBtn(e.currentTarget, 'Sending…', () => showNotification('Daily Tracker', 'Notifications are working. Your reminders will show up like this.', 'setup-test'));
-      note.text = ok ? 'Sent – look for it at the top of your screen.' : 'Couldn’t show a notification. Check that notifications are allowed for Daily Tracker.';
+      const ok = await busyBtn(e.currentTarget, 'Sending…', () => showNotification('ToozDaily', 'Notifications are working. Your reminders will show up like this.', 'setup-test'));
+      note.text = ok ? 'Sent – look for it at the top of your screen.' : 'Couldn’t show a notification. Check that notifications are allowed for ToozDaily.';
       note.kind = ok ? 'ok' : 'bad';
       render();
     } }, 'Send a test notification');
@@ -251,8 +251,8 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     if (pc.oldIos) return plain('This iPhone or iPad can’t get reminders while the app is closed. They show only while the app is open. Update iOS to 16.4 or later to get them with the app closed.');
     if (!pushConfigured()) return plain('Closed-app reminders aren’t available here: no reminder server is set up. Reminders show only while the app is open.');
     if (!pc.canPush) return plain('This browser can’t receive reminders while it’s closed. They show only while the app is open or was recently used.');
-    if (pc.needsInstallForPush) return plain('Add Daily Tracker to your Home Screen first (Share › Add to Home Screen), then open the app from there to turn on reminders.');
-    if (pc.permission === 'denied') return { ...plain(`Notifications are blocked for Daily Tracker, so reminders can’t appear. ${REALLOW[pc.os] || REALLOW.default}`), content: [deskNote] };
+    if (pc.needsInstallForPush) return plain('Add ToozDaily to your Home Screen first (Share › Add to Home Screen), then open the app from there to turn on reminders.');
+    if (pc.permission === 'denied') return { ...plain(`Notifications are blocked for ToozDaily, so reminders can’t appear. ${REALLOW[pc.os] || REALLOW.default}`), content: [deskNote] };
     if (!hasRoute) return { art: '🔔', title: 'Notifications', text: 'Notifications are set up through your account, so create it first.', content: [], actions: [primary('Back to the account step', () => go('account'), 'setup-back-account'), cont('Skip for now')] };
     const turnOn = primary('Turn on notifications', async (e) => {
       note.text = '';
@@ -270,10 +270,10 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
 
   function installStep() {
     const can = platformContext().canInstallPrompt;
-    const how = pc.os === 'android' ? 'Open your browser’s menu (⋮) and tap Install app or Add to Home screen.' : 'Use the install icon in the address bar, or the browser menu › Install Daily Tracker.';
+    const how = pc.os === 'android' ? 'Open your browser’s menu (⋮) and tap Install app or Add to Home screen.' : 'Use the install icon in the address bar, or the browser menu › Install ToozDaily.';
     const next = skip('Continue', DONE, 'setup-install-next');
     if (can) {
-      return { art: '📲', title: 'Add to your home screen', text: 'Optional: one tap puts Daily Tracker on your home screen like an app.', content: [noteInstall()], actions: [primary('Install', async () => {
+      return { art: '📲', title: 'Add to your home screen', text: 'Optional: one tap puts ToozDaily on your home screen like an app.', content: [noteInstall()], actions: [primary('Install', async () => {
         const r = await promptInstall();
         if (r === 'accepted') go(DONE); else { note.text = 'Not installed. You can do it any time from the browser menu.'; note.kind = ''; render(); }
       }, 'setup-install'), skip('Skip this step', DONE, 'setup-skip-install')], focus: '#setup-install' };
@@ -294,7 +294,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
         line(acct, 'Account', acct ? `Signed in as ${S.shownAccountName()}.` : 'Not set up. You can do it later in Settings › Account.'),
         joinText ? line(!/^Couldn/.test(joinText), 'Household', joinText) : null,
         line(notifOn, 'Notifications', notifOn ? 'On – reminders arrive even when the app is closed.' : 'Off. Reminders only fire while the app is open or was recently used. Turn them on in Settings › Account.'))],
-      actions: [primary('Start using Daily Tracker', () => finish(), 'setup-finish')], focus: '#setup-finish',
+      actions: [primary('Start using ToozDaily', () => finish(), 'setup-finish')], focus: '#setup-finish',
     };
   }
 

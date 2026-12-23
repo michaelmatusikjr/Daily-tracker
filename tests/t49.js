@@ -216,7 +216,7 @@ let passkeyOffers = 0;
   assert(dev === 1, 'L16 the device signed up for reminders through the account session (no register key): ' + dev);
   await L.p.click('#setup-test');
   await waitFor(async () => (await L.p.evaluate(() => window.__notifs.length)) === 1);
-  assert((await L.p.evaluate(() => window.__notifs[0].title)) === 'Daily Tracker' && /Sent/.test(await L.p.locator('.setup-note.ok').textContent()), 'L17 Send a test notification shows one');
+  assert((await L.p.evaluate(() => window.__notifs[0].title)) === 'ToozDaily' && /Sent/.test(await L.p.locator('.setup-note.ok').textContent()), 'L17 Send a test notification shows one');
   await L.p.click('#setup-notify-next');
   assert(await wizTitle(L.p) === 'You’re all set' && (await L.p.locator('.setup-sums').textContent()).includes('sam') && (await L.p.locator('.setup-sums').textContent()).includes('On'), 'L18 done screen summarises account + notifications');
   await L.p.click('#setup-finish');
@@ -348,7 +348,7 @@ let passkeyOffers = 0;
     assert(await wizard(b.p) === 1 && await count(b.p, '.ob-install') === 0, 'P3 iOS installed app: the wizard, no gate');
     await toNotify(b.p);
     const tb = await text(b.p);
-    assert(await count(b.p, '#setup-notify-on') === 1 && !OTHER_ONLY.test(tb) && !/Add Daily Tracker to your Home Screen/.test(tb), 'P4 iOS installed: notifications button, no desktop/Android text, no install nag');
+    assert(await count(b.p, '#setup-notify-on') === 1 && !OTHER_ONLY.test(tb) && !/Add ToozDaily to your Home Screen/.test(tb), 'P4 iOS installed: notifications button, no desktop/Android text, no install nag');
     await b.ctx.close();
     // iOS third-party browser
     const c = await openApp(browser, { ua: UA_IOS_CHROME, hash: '#invite=' + code9 });
@@ -419,7 +419,7 @@ let passkeyOffers = 0;
     assert(await count(l2.p, '#setup-notify-on') === 0 && /only while the app is open/.test(tl) && !/iPhone|Android|Safari/.test(tl), 'P21 no push support: no permission button, reminders only while the app is open');
     await l2.ctx.close();
     // Denied: only the user's own re-allow hint
-    for (const [name, o, re, no] of [['iOS', { ua: IPHONE, standalone: true }, /Settings › Notifications › Daily Tracker/, /site settings|lock icon/], ['Android', { ua: UA_ANDROID }, /site settings/, /iPhone|lock icon/], ['desktop', {}, /lock icon/, /iPhone|site settings/]]) {
+    for (const [name, o, re, no] of [['iOS', { ua: IPHONE, standalone: true }, /Settings › Notifications › ToozDaily/, /site settings|lock icon/], ['Android', { ua: UA_ANDROID }, /site settings/, /iPhone|lock icon/], ['desktop', {}, /lock icon/, /iPhone|site settings/]]) {
       const m = await openApp(browser, { ...o, override: { permission: 'denied' }, hash: '#invite=' + code9 });
       await toNotify(m.p);
       const tm = await text(m.p);

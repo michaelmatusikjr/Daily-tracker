@@ -19,7 +19,7 @@ Session auth: `Authorization: Bearer <session token>` (32 random bytes b64url; s
 | `GET /api/sync/pull?since=<seq>&limit=<n≤1000>` (auth) | → `{ records: [{ rid, seq, t, dev, blob }], seq, more }` ordered by seq |
 | `POST /api/sync/convert` | removed in 3.0 (the 2.9.0 switch is done); API 3 rules: `docs/sync/plain.md` |
 | `POST /api/sync/push` (auth) | `{ records: [{ rid, t, dev, blob }] }` (≤ 500, blob ≤ 256 KB b64, body ≤ 4 MB) → `{ seq, accepted: n, stale: [rid…] }`. Server upserts each record only if `(t, dev)` is greater than the stored one; every accepted write gets the account's next `seq`. |
-| `POST /api/passkey/register/options` (auth) | → `{ challengeId, options }` (PublicKeyCredentialCreationOptions JSON: rp `{ id: <origin hostname>, name: "Daily Tracker" }`, user id = account id bytes, `residentKey: required`, `userVerification: required`, alg -7 and -257, `attestation: none`, excludeCredentials) |
+| `POST /api/passkey/register/options` (auth) | → `{ challengeId, options }` (PublicKeyCredentialCreationOptions JSON: rp `{ id: <origin hostname>, name: "ToozDaily" }`, user id = account id bytes, `residentKey: required`, `userVerification: required`, alg -7 and -257, `attestation: none`, excludeCredentials) |
 | `POST /api/passkey/register` (auth) | `{ challengeId, credential (JSON-serialised, b64url fields), name, wrappedPrf? }` → `{ ok, id }` |
 | `POST /api/passkey/login/options` | → `{ challengeId, options }` (empty allowCredentials, `userVerification: required`) |
 | `POST /api/passkey/login` | `{ challengeId, credential, deviceName }` → `{ accountId, username, token, wrappedPrf? }` |

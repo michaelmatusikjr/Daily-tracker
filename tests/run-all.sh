@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Daily Tracker browser test suites (Playwright + Chromium), several at a time.
+# Runs the ToozDaily browser test suites (Playwright + Chromium), several at a time.
 # Usage:  tests/run-all.sh            # every suite
 #         tests/run-all.sh t21 t25    # only the named suites
 #         JOBS=2 tests/run-all.sh     # change how many run at once (default 4)

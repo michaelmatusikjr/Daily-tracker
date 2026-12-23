@@ -345,7 +345,7 @@ let MID = null;
 
   // ===== The generic fallback =====
   sh = await swPush(O.p, { hh: { kr: 'z'.repeat(22), e: 0, id: 'abc', enc: 'AAAA' }, url: './#today', tag: 'x' });
-  assert(sh.length === 1 && sh[0].title === 'Household update' && /Open Daily Tracker/.test(sh[0].body), 'I1 a household push this device holds no key for shows a generic notification');
+  assert(sh.length === 1 && sh[0].title === 'Household update' && /Open ToozDaily/.test(sh[0].body), 'I1 a household push this device holds no key for shows a generic notification');
   const good = to(oid, b1)[0].payload;
   sh = await swPush(O.p, { ...good, hh: { ...good.hh, enc: good.hh.enc.slice(0, -4) + 'AAAA' } });
   assert(sh.length === 1 && /^(A task you follow|.+’s task) is late$/.test(sh[0].title), 'I2 a push that fails to decrypt shows the generic notification (naming whose task when known, #172 item 18), never an error: ' + sh[0].title);

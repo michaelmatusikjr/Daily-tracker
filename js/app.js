@@ -79,7 +79,7 @@ function parseRoute() {
 
 function buildNav() {
   nav.replaceChildren(
-    h('div.nav-brand', h('span.brand-mark', { 'aria-hidden': 'true' }, appMark()), h('span', 'Daily Tracker')),
+    h('div.nav-brand', h('span.brand-mark', { 'aria-hidden': 'true' }, appMark()), h('span', 'ToozDaily')),
     ...(guideOn() ? [GUIDE_TAB, ...TABS] : TABS).map((t) => h(`a.nav-item${t.desktopOnly ? '.desktop-only' : ''}`, {
       href: '#' + t.id, dataset: { tab: t.id },
       onclick: t.id === 'today' ? () => { ctx.ui.date = todayKey(); if (parseRoute().name === 'today') render(); } : null,
@@ -284,8 +284,8 @@ function render() {
       a.setAttribute('aria-current', 'page');
     } else a.removeAttribute('aria-current');
   });
-  // An installed window puts the app's short name ("Daily - ") in front of any title that doesn't start with it.
-  document.title = isStandalone() ? `Daily Tracker ${APP_VERSION_STR} · ${TITLES[name]}` : `${TITLES[name]} · Daily Tracker ${APP_VERSION_STR}`;
+  // An installed window puts the app's short name ("ToozDaily - ") in front of any title that doesn't start with it.
+  document.title = isStandalone() ? `ToozDaily ${APP_VERSION_STR} · ${TITLES[name]}` : `${TITLES[name]} · ToozDaily ${APP_VERSION_STR}`;
   fab.hidden = name === 'settings' || name === 'stats';
   if (name !== 'today') { ctx.ui.calOpen = false; resetCalendar(); }
   fab.setAttribute('aria-label', name === 'habit' ? 'New habit' : name === 'workouts' ? 'Start or log workout' : name === 'exercise' ? 'Log workout' : 'Add');

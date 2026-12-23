@@ -16,7 +16,7 @@ export function reminderStatus() {
 }
 
 export function blockedHelp() {
-  if (isIOS()) return 'On iPhone/iPad: Settings › Notifications › Daily Tracker › Allow Notifications.';
+  if (isIOS()) return 'On iPhone/iPad: Settings › Notifications › ToozDaily (or “Daily”, its old name) › Allow Notifications.';
   if (isAndroid()) return 'On Android: tap the lock icon next to the address (or long-press the app icon › App info) › Notifications › Allow.';
   return 'Click the lock/site icon in the address bar › Notifications › Allow, then reload.';
 }
@@ -24,7 +24,7 @@ export function blockedHelp() {
 export function reminderProblem(status = reminderStatus()) {
   switch (status) {
     case 'denied': return `Notifications are blocked for this app – reminders won't appear. ${blockedHelp()}`;
-    case 'needs-install': return 'On iPhone, reminders need Daily Tracker added to your Home Screen first.';
+    case 'needs-install': return 'On iPhone, reminders need ToozDaily added to your Home Screen first.';
     case 'unsupported': return "This browser can't show notifications, so reminders won't appear.";
     case 'default': return 'Reminders need notification permission. You will be asked when you set one.';
     case 'off': return 'Notifications are off in Settings, so reminders won’t appear.';

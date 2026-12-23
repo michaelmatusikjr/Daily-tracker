@@ -154,7 +154,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
     window.Notification = class { constructor() {} }; // the in-app timers fall back to this without a service worker
     const n = await import('./js/notify.js');
     await n.showNotification('Reminder <b>x</b>', '<img src=x onerror=window.__xss=1> body', 'tag-local', './#open/task/pm/m3/' + new Date().toISOString().slice(0, 10));
-    await n.showNotification('Daily Tracker', 'Notifications are working', 'test');
+    await n.showNotification('ToozDaily', 'Notifications are working', 'test');
   });
   await sleep(300);
   const ev0 = await hist(M.p);

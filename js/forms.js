@@ -56,7 +56,7 @@ function reminderNotice(hasReminder) {
       el.className = 'reminder-note ok';
       // Only say something when reminders WON'T arrive while the app is closed.
       if (pushCoversForNotes()) { el.replaceChildren(); el.hidden = true; return; }
-      el.replaceChildren(icon('bell', { size: 15 }), h('span', 'You’ll get a notification while Daily Tracker is open or was recently used.'));
+      el.replaceChildren(icon('bell', { size: 15 }), h('span', 'You’ll get a notification while ToozDaily is open or was recently used.'));
       return;
     }
     el.className = 'reminder-note warn';

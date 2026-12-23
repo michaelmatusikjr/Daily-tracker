@@ -126,7 +126,7 @@ export function openInviteSheet() {
         h('button.btn.secondary.small', { type: 'button', onclick: () => copyText(formatCode(inv.code), 'Code copied') }, icon('copy', { size: 16 }), 'Copy code'),
         h('button.btn.secondary.small', { type: 'button', onclick: () => copyText(link, 'Link copied') }, icon('copy', { size: 16 }), 'Copy link'),
         typeof navigator.share === 'function' ? h('button.btn.primary.small', { type: 'button', onclick: async () => {
-          try { await navigator.share({ title: 'Daily Tracker invite', text: `Join me on Daily Tracker. Your invite code: ${formatCode(inv.code)}`, url: link }); } catch { /* cancelled */ }
+          try { await navigator.share({ title: 'ToozDaily invite', text: `Join me on ToozDaily. Your invite code: ${formatCode(inv.code)}`, url: link }); } catch { /* cancelled */ }
         } }, icon('share', { size: 16 }), 'Share') : null),
     ];
     result.replaceChildren(...kids);
