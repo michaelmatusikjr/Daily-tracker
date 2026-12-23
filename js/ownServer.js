@@ -51,7 +51,7 @@ async function leaveAccountFirst() {
   return true;
 }
 
-/** Settings › Advanced › Use your own server. exportData / importFile come from Settings (the existing backup and import). */
+/** Settings › Advanced › Use your own server. exportData / importFile are the ones in js/backup.js. */
 export function ownServerPage({ exportData, importFile }) {
   const cfg = pushConfig();
   const backupAt = Number(lsGet(LS_BACKUP)) || 0;

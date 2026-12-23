@@ -37,6 +37,7 @@ const SHELL = [
   './js/bibleLogic.js',
   './js/biblePlan.js',
   './js/sleep.js',
+  './js/backup.js',
   './js/eraseDevice.js',
   './js/views/sleepStats.js',
   './js/invites.js',
