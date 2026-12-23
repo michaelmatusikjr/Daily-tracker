@@ -63,7 +63,7 @@ Owners have Hand off on every household task's menu and details sheet; when it i
 
 ## Who handed it off (3.53.0)
 
-`hoff/<writer>/<item>/<id>` in the done space: `{ from, to, start, end?, at, ask?: { by, at }, turn?, took?, grab? }`, written by whoever made the hand-off happen: the owner who did it or approved it (`ask`: the member who asked), or the person who took it from up for grabs. `<item>` is the task the new person has (a request's id, the household item, or its copy for some days), `<id>` the request's id when there was one. `buildHoffs` takes only owners' rows and a taker's own, uses the request's own outcome while it is still there (so hand-offs from the month before 3.53.0 show too), and gives `model.hoffs`. `shownHoffs` picks what a day's card shows. The writer deletes its rows after 400 days. Older apps skip these keys.
+`hoff/<writer>/<item>/<id>` in the done space: `{ from, to, start, end?, at, ask?: { by, at }, turn?, took?, grab? }`, written by whoever made the hand-off happen: the owner who did it or approved it (`ask`: the member who asked), or the person who took it from up for grabs. `<item>` is the task the new person has (a request's id, the household item, or its copy for some days), `<id>` the request's id when there was one. `buildHoffs` takes only owners' rows and a taker's own, uses the request's own outcome while it is still there (so hand-offs from the month before 3.53.0 show too), and gives `model.hoffs`. `shownHoffs` picks what a day's card shows. The writer deletes its rows after 400 days. Older apps skip these keys; `DONE_GEN` (js/household/ahead.js) makes a phone read the done space in full once after it updates, so it gets the rows it passed over.
 
 ## What people see
 

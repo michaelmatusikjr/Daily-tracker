@@ -43,7 +43,7 @@ export async function readRows(rows, kind, aid = null) {
       const f = famNorm(rec.k, v0, rec.sv);
       if (!f.ok) { skipped++; continue; }
       v = f.v;
-    } else if ((kind === 'items' && rec.k.startsWith('item/')) || (kind === 'done' && /^(done|person|ask|hask|did|away)\//.test(rec.k))) {
+    } else if ((kind === 'items' && rec.k.startsWith('item/')) || (kind === 'done' && /^(done|person|ask|hask|hoff|did|away)\//.test(rec.k))) {
       const f = famNorm(rec.k, v0, rec.sv);
       if (!f.ok) { skipped++; continue; }
       v = f.v;

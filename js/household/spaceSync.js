@@ -4,7 +4,7 @@ import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
 import { BLOB_MAX, I, PUSH_MAX, editSpace, hget, readView } from './core.js';
 import { newSpace, newerRec, ownersNow, readRows } from './records.js';
-import { sinceOf, takeRows } from './ahead.js';
+import { DONE_GEN, sinceOf, takeRows } from './ahead.js';
 import { donePassed } from './family.js';
 import { mergedMarker, openCtx, pidsOf, rebuild, redirectOwnerPending, refreshOpen } from './external.js';
 
@@ -52,7 +52,7 @@ export async function syncSpace(c, desc) {
       if (o && o.w === me && o.v !== null) { x.recs[r.k] = o; x.pending[r.k] = { v: o.v, t: I().editTime(Math.max(r.t, o.t)), dev: I().deviceId() }; }
     }
     x.cursor = pulled.seq;
-    if (full) { x.full = false; x.pulled = true; }
+    if (full) { x.full = false; x.pulled = true; if (x.kind === 'done') x.gen = DONE_GEN; }
     if (x.kind === 'acct' && x.pulled) {
       const pids = new Set();
       if (full) for (const p of pidsOf(x)) pids.add(p);
@@ -81,7 +81,7 @@ function writable(sp, k) {
     return !!p && !!sp.recs[`${p.pid}/meta`]?.v && !sp.recs[`${p.pid}/meta`].v.merged;
   }
   if (sp.kind === 'items') return k === 'meta' || /^item\//.test(k);
-  if (sp.kind === 'done') return /^(done|person|ask|hask|did|away)\//.test(k);
+  if (sp.kind === 'done') return /^(done|person|ask|hask|hoff|did|away)\//.test(k);
   return false;
 }
 export async function pushSpace(c, desc) {

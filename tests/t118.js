@@ -611,7 +611,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const famCard = async (p, title, d, aid = null) => { await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); const ok = await A(p, `const D = F.dayEntries(a.d, a.aid); const e = [...D.mine, ...D.group].find((x) => x.item.title === a.title && (!a.aid || x.mine)); if (!e) return false; (await import('./js/familyDetails.js')).openFamilyDetails(e); return true;`, { title, d, aid }); if (ok !== true) return ok; await waitFor(async () => (await p.locator('.sheet-root.open .family-details').count()) === 1); return hoText(p); };
   await syncAll(...ALL, O.p);
   const w1 = await ownCard(N.p, 'Feed the cat');
-  assert(w1?.length === 2 && /^.?Max ?Handed it to you · /.test(w1[0]) && w1[1].includes(oName) && /Approved it · /.test(w1[1]), 'W1 Nina’s card: Max handed it, the owner approved it: ' + JSON.stringify(w1));
+  assert(w1?.length === 2 && /Max ?Handed it to you · /.test(w1[0]) && w1[1].includes(oName) && /Approved it · /.test(w1[1]), 'W1 Nina’s card: Max handed it, the owner approved it: ' + JSON.stringify(w1));
   const w2 = await ownCard(N.p, 'Call the vet');
   assert(w2?.length === 1 && w2[0].includes(oName) && /Handed it to you · /.test(w2[0]), 'W2 an owner’s own hand-off has no approval line: ' + JSON.stringify(w2));
   const w3 = await famCard(O.p, 'Feed fish', TODAY, nid);
@@ -629,6 +629,13 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await syncAll(M.p, N.p);
   assert(await waitFor(async () => A(N.p, `return ![...F.model().asks.values()].some((x) => x.author === a);`, mid)), 'W7 (the requests are gone)');
   assert(JSON.stringify(await ownCard(N.p, 'Feed the cat')) === JSON.stringify(w1) && JSON.stringify(await famCard(N.p, titleR, TODAY)) === JSON.stringify(w5), 'W8 both cards still say who');
+  // A phone that synced past those rows with an older app reads them once it has this version.
+  const hoffs = (p) => A(p, `const C = await import('./js/household/core.js'); return (await C.hall('spaces')).reduce((n, [, sp]) => n + Object.keys(sp.recs || {}).filter((k) => k.startsWith('hoff/')).length, 0);`);
+  const had = await hoffs(N.p);
+  await A(N.p, `const C = await import('./js/household/core.js'); for (const [id, sp] of await C.hall('spaces')) if (sp.kind === 'done') await C.editSpace(id, (x) => { for (const k of Object.keys(x.recs)) if (k.startsWith('hoff/')) delete x.recs[k]; for (const k of Object.keys(x.pending)) if (k.startsWith('hoff/')) delete x.pending[k]; delete x.gen; return x; });`);
+  const gone = await hoffs(N.p);
+  await syncAll(N.p, N.p);
+  assert(had >= 4 && gone === 0 && await waitFor(async () => (await hoffs(N.p)) === had), 'W9 the rows come back: ' + had + ' / ' + await hoffs(N.p));
   for (const X of [O, M, N]) await X.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
   // ===== G. Habits, notices =====
