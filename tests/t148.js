@@ -18,7 +18,7 @@ const start = async (p) => {
   const browser = await chromium.launch();
   const data = () => base({ version: 15, exercises: [{ id: 'sq', name: 'Squat', type: 'strength' }], workouts: [wo] });
   {
-    const { ctx, p } = await open(browser, { data: data() });
+    const { ctx, p } = await open(browser, { data: data(), flips: true });
     await start(p);
     for (let i = 0; i < 9 && !(await set(p)).startsWith('Work set'); i++) { await p.click('#aw-next'); await settled(p); }
     assert(await set(p) === 'Work set 1 of 5', 'A1 at the first work set: ' + await set(p));
@@ -57,7 +57,7 @@ const start = async (p) => {
     await ctx.close();
   }
   {
-    const { ctx, p } = await open(browser, { data: data() });
+    const { ctx, p } = await open(browser, { data: data(), flips: true });
     await p.emulateMedia({ reducedMotion: 'reduce' });
     await start(p);
     await hold(p, '#aw-next', 100);

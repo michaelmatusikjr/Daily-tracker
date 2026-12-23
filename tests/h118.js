@@ -9,7 +9,7 @@ const task = (id, title, o = {}) => ({ id, title, notes: '', date: TODAY, time: 
 const habit = (id, name, o = {}) => ({ id, name, emoji: '💧', color: '#0ea5e9', goal: { type: 'check', target: 1, unit: '' }, schedule: { type: 'daily', days: [] }, reminder: null, target: null, archived: false, order: 1, createdAt: '2026-01-01', ...o });
 const base = (o = {}) => ({ version: 7, settings: { onboarded: true, theme: 'light', accent: 'indigo', weekStart: 1, timeFormat: '12', notifications: false }, categories: [], tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
 
-async function open(browser, { data = base(), hash = '', width = 390, height = 844, touch = true, clock = true, expandMc = false } = {}) {
+async function open(browser, { data = base(), hash = '', width = 390, height = 844, touch = true, clock = true, expandMc = false, flips = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', colorScheme: 'light', deviceScaleFactor: 1, hasTouch: touch, isMobile: touch });
   await ctx.addInitScript((d) => {
     window.__n = [];
@@ -20,6 +20,8 @@ async function open(browser, { data = base(), hash = '', width = 390, height = 8
   }, JSON.stringify(data));
   // v1.23.0 (#80): "Missed and completed" starts collapsed; suites that use its rows pass expandMc: true.
   if (expandMc) await ctx.addInitScript(() => { new MutationObserver(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }).observe(document, { childList: true, subtree: true }); });
+  // The workout screen's flip lands at once, so suites read one screen and the fake clock isn't held up; t148 passes flips: true.
+  if (!flips) await ctx.addInitScript(() => { const run = Element.prototype.animate; Element.prototype.animate = function (...a) { const r = run.apply(this, a); if (this.classList.contains('aw')) r.finish(); return r; }; });
   const p = await ctx.newPage();
   if (clock) await p.clock.install({ time: NOW });
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
