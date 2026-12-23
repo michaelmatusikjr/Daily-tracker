@@ -60,7 +60,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 - `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
 
 ### 278. Guide: a settings guide (user, 2026-12-23)
-Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings." Asked for Tooz, then "Send the same thing to ToozDaily as far as the bottom options: full app and settings." The two buttons are in (4.1.2; tests t148 A7, A8, F1b); Settings opens the regular settings until Mick picks a design from the mockups.
+Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings." Asked for Tooz, then "Send the same thing to ToozDaily as far as the bottom options: full app and settings." The two buttons are in (4.1.2; tests t148 A7, A8, F1b); Settings opens the regular settings until Mick picks a design from the mockups. First mockups turned down (relayed by Mick's agent): "All settings brings up a too big, unorganized list." So no long list anywhere, six cards a screen at most.
 
 ## Done
 
