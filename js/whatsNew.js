@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.54.0', date: '2026-12-23',
+    items: [
+      { kind: 'feature', title: 'Guide tab', text: 'A new way to use the app: it asks “What do you need?” and a few big cards take you there. What needs you comes one card at a time: act on it, or swipe it away for later. It’s off until you turn it on in Settings › General. When it’s on, the app opens to it on that device, and tapped notifications open there too. Full app takes you to Today, which hasn’t changed.' }],
+    fixes: [] },
   { version: '3.53.1', date: '2026-12-23',
     items: [],
     fixes: ['The screen could turn off during a workout after you went to the Home Screen and came back.'] },
@@ -40,10 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'No more tips on Today', text: 'The four short tips at the top of Today are gone, and so is Show tips again in Settings. Everything they described still works the same way.' }],
     fixes: ['The app could fail to open without a connection right after an update.'] },
-  { version: '3.46.1', date: '2026-12-22',
-    items: [
-      { kind: 'change', title: 'No more “Settings moved here” banner', text: 'The old note about Settings moving to your picture is gone from Today, including on a new phone or computer.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

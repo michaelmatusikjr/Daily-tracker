@@ -250,11 +250,11 @@ function act(btn, fn) {
   };
 }
 function button(label, cls, fn) { const b = h(`button.btn.small${cls}`, { type: 'button' }, label); b.onclick = act(b, fn); return b; }
-export function requestsCard() {
-  if (getExternal()) return null;
+/** The Requests card's rows, each with its own buttons (the Guide shows them one at a time). */
+export function requestRows() {
+  if (getExternal()) return [];
   const items = cardItems();
   const fam = famAskRows(button, () => ctx.rerender());
-  if (!items.length && !fam.length) return null;
   const rows = items.map((it) => {
     const { x, kind } = it;
     const person = F.personOf(kind === 'sent' || kind === 'approve' || kind === 'outcome' || kind === 'backToMe' ? x.to : kind === 'coverDone' ? x.from : x.author);
@@ -269,7 +269,11 @@ export function requestsCard() {
       h('div.ask-text', h('span.meta.ask-line', lineOf(it)), h('span.ask-title', x.task.title), h('span.meta.ask-when', whenText(x))),
       h('div.ask-btns', btns));
   });
-  return h('section.card.asks-card', { 'aria-label': 'Requests' }, h('h2.section-title', 'Requests'), h('ul.ask-list', [...rows, ...fam]));
+  return [...rows, ...fam];
+}
+export function requestsCard() {
+  const rows = requestRows();
+  return rows.length ? h('section.card.asks-card', { 'aria-label': 'Requests' }, h('h2.section-title', 'Requests'), h('ul.ask-list', rows)) : null;
 }
 
 /** giver: whose task it is (the open day's person by default); only owners hand off someone else's. k: the day looked at (not once it's done). */

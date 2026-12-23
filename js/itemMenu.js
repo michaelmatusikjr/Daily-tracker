@@ -68,7 +68,7 @@ export function attachMenu(el, build, focusEl = null) {
 
 // ---------- Menus ----------
 /** "Move to…" date picker. */
-function pickDate(t) {
+export function pickDate(t) {
   const input = h('input.input', { type: 'date', value: t.date, 'aria-label': 'New date', autofocus: true });
   const go = () => { if (input.value) { sheet.close(); moveTask(t.id, input.value); } };
   const sheet = openSheet({

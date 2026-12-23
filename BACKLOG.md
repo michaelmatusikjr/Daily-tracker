@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 270. Guide tab, like Tooz's – Done 3.54.0 (2026-12-23; tests t148, unit guideRules) (user, 2026-12-23)
+- Mick: "use that same idea to create a guide tab for that app as well"; he picked "A question" ("What do you need?" with six cards) of three mockups. A setting per device, off by default. Rules, code and how to remove it: `docs/guide.md`. Today stays as it is.
+
 ### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
 - User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.
 

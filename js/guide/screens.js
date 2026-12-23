@@ -1,0 +1,138 @@
+// Guide tab screens: each returns the card to read and the cards to choose from. Null when what it was about is gone.
+import { ctx } from '../ctx.js';
+import * as F from '../family.js';
+import { moveTask, skipTaskDay, setMissed } from '../actions.js';
+import { openTaskForm, openHabitForm } from '../forms.js';
+import { openStartOrLog, openWorkoutScreen, getActive } from '../activeWorkout.js';
+import { openHandOff, canHandOff } from '../asks.js';
+import { openFamilyHandOff, canFamHandOff } from '../famHandOff.js';
+import { openAway, awayOn } from '../away.js';
+import { nudgeFor, canNudge } from '../hhNudge.js';
+import { openFamilyDetails } from '../familyDetails.js';
+import { taskMenu, habitMenu, pickDate } from '../itemMenu.js';
+import { familyMenu } from '../views/familyRows.js';
+import { habitVal, isRecurring } from '../logic.js';
+import { getState } from '../store.js';
+import { addDays, todayKey } from '../dates.js';
+import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.js';
+import { markDone, didIt, logOne, doneLabel } from './act.js';
+
+const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
+const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, small: s.text, warn: s.late, menu: menuOf(x), ...act }; };
+const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || null; };
+const lateIn = (l) => l.filter((x) => x.late).length;
+const leftText = (l) => (lateIn(l) ? { small: `${lateIn(l)} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
+
+function workout() { if (getActive()) openWorkoutScreen(); else openStartOrLog(); }
+function openNew(kind, assign) {
+  ctx.ui.date = todayKey();
+  if (kind === 'task') openTaskForm(null, {}, assign ? { assign } : {}); else openHabitForm(null, assign ? { assign } : {});
+}
+
+export const SCREENS = {
+  home(p, needs) {
+    const { mine } = dayItems(), home = household();
+    const left = home.flatMap((x) => x.items);
+    return {
+      tab: 'Start',
+      title: 'What do you need?',
+      picks: [
+        { label: 'What’s next for me?', ...leftText(mine), to: { id: 'mine' } },
+        { label: 'Something needs me', small: needs ? `${needs} thing${needs === 1 ? '' : 's'}` : 'All clear', to: { id: 'review' } },
+        home.length && { label: 'How’s the house doing?', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
+        { label: 'Add something', to: { id: 'add' } },
+        { label: 'I can’t do something', to: { id: 'cant' } },
+        { label: getActive() ? 'Back to my workout' : 'Start a workout', run: workout },
+      ],
+    };
+  },
+  mine() {
+    const { mine } = dayItems();
+    return {
+      tab: 'Mine',
+      title: mine.length ? 'Which one did you do?' : 'Nothing left today',
+      say: mine.length ? 'One tap checks it off.' : null,
+      picks: mine.map((x) => pickOf(x, { run: () => markDone(x) })),
+      links: [counters().length && { label: 'Count something', to: { id: 'count' } }],
+    };
+  },
+  count: () => ({
+    tab: 'Count',
+    title: 'What are you counting?',
+    say: 'One tap adds one.',
+    picks: counters().map((hb) => ({ label: hb.name, small: `${habitVal(getState(), hb, todayKey())} today`, menu: () => habitMenu(hb.id), run: () => logOne(hb) })),
+  }),
+  house() {
+    const people = household();
+    return people.length ? { tab: 'House', title: 'Who are you checking on?', picks: people.map((p) => ({ label: p.name, ...leftText(p.items), to: { id: 'person', aid: p.aid } })) } : null;
+  },
+  person({ aid }) {
+    const p = household().find((x) => x.aid === aid);
+    if (!p) return null;
+    return {
+      tab: p.name,
+      kicker: 'Household items today',
+      title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`,
+      picks: p.items.map((x) => pickOf(x, { to: { id: 'item', key: x.key, aid } })),
+      links: [{ label: `More about ${p.name}`, run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
+    };
+  },
+  item({ key, aid }) {
+    const x = findItem(key), p = F.personOf(aid);
+    if (!x || !p || !household().find((y) => y.aid === aid)?.items.some((y) => y.key === key)) return null;
+    const s = subOf(x);
+    return {
+      tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.late,
+      picks: [
+        canNudge(x.e) && { label: `Nudge ${p.name}`, run: () => nudgeFor(x.e) },
+        F.isOwner() && { label: `${p.name} did it`, run: () => didIt(x, aid) },
+        F.canTick(x.e) && { label: doneLabel(x) === 'Done' ? 'I did it' : doneLabel(x), run: () => markDone(x) },
+        canFamHandOff(x.e) && { label: 'Give it to someone else', run: () => openFamilyHandOff(x.e) },
+        { label: 'Look closer', run: () => openFamilyDetails(x.e) },
+      ],
+    };
+  },
+  cant() {
+    const mine = dayItems().mine.filter(canMove);
+    return {
+      tab: 'Can’t do',
+      title: mine.length ? 'Which one can’t you do?' : 'Nothing to move today',
+      picks: [...mine.map((x) => pickOf(x, { to: { id: 'move', key: x.key } })), awayOn() && { label: 'I’ll be away', small: 'For a few days', run: () => openAway() }],
+    };
+  },
+  move({ key }) {
+    const x = dayItems().mine.find((y) => y.key === key);
+    if (!x) return null;
+    const rec = x.kind === 'task' && isRecurring(x.item), oneOff = x.own && x.kind === 'task' && !rec;
+    return {
+      tab: 'Not today', kicker: x.title, title: 'What should happen to it?',
+      picks: [
+        !x.own && { label: 'Someone else does it', run: () => openFamilyHandOff(x.e) },
+        x.own && x.kind === 'task' && canHandOff(x.item, null, x.k) && { label: 'Someone else does it', run: () => openHandOff(x.id, x.k) },
+        oneOff && { label: 'Move to tomorrow', run: () => moveTask(x.id, addDays(todayKey(), 1)) },
+        oneOff && { label: 'Pick another day', run: () => pickDate(x.item) },
+        x.own && rec && { label: 'Skip it this time', small: 'It comes back as usual', run: () => skipTaskDay(x.id, x.k) },
+        x.own && { label: 'Mark as missed', small: 'Counts as not done', run: () => setMissed(x.kind, x.id, x.k, true) },
+      ],
+    };
+  },
+  add: () => ({
+    tab: 'Add',
+    title: 'What are you adding?',
+    picks: [
+      ...[['task', 'A task', 'Once or repeating'], ['habit', 'A habit', 'Something to keep up']].map(([kind, label, small]) => ({ label, small, ...(F.canAssign() ? { to: { id: 'who', kind } } : { run: () => openNew(kind) }) })),
+      { label: 'A workout', small: 'Start or log one', run: workout },
+    ],
+  }),
+  who({ kind }) {
+    if (!F.canAssign()) return null;
+    const people = F.assignees(), all = people.map((p) => p.aid);
+    return {
+      tab: 'Who', kicker: `New ${kind}`, title: 'Who is it for?',
+      picks: [
+        ...people.map((p) => ({ label: p.me ? 'Me' : p.name, run: () => openNew(kind, { who: [p.aid], mode: 'only' }) })),
+        { label: 'The household', small: 'Anyone can do it', run: () => openNew(kind, { who: all, mode: 'anyone', hh: true }) },
+      ],
+    };
+  },
+};

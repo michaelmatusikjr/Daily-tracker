@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '3.53.1';
+const VERSION = '3.54.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -10,9 +10,17 @@ const SHELL = [
   './css/stats.css',
   './css/asks.css',
   './css/today.css',
+  './css/guide.css',
   './js/app.js',
   './js/actions.js',
   './js/ctx.js',
+  './js/guide/index.js',
+  './js/guide/screens.js',
+  './js/guide/review.js',
+  './js/guide/data.js',
+  './js/guide/act.js',
+  './js/guide/rules.js',
+  './js/guide/motion.js',
   './js/dates.js',
   './js/forms.js',
   './js/icons.js',
@@ -401,7 +409,7 @@ async function onNotificationClick(event) {
   const url = appUrl(event.notification.data && event.notification.data.url);
   const at = Date.now();
   // iOS can wake or reload the app without delivering the message below: the app also reads the tap from here (js/tapLink.js).
-  const kept = url.includes('#open/') ? pushKv('readwrite', (s) => s.put({ url, at }, 'tap')).catch(() => {}) : null;
+  const kept = /#(open\/|today$)/.test(url) ? pushKv('readwrite', (s) => s.put({ url, at }, 'tap')).catch(() => {}) : null;
   const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const client = all.find((c) => c.url.startsWith(self.registration.scope)) || all[0];
   if (client && 'focus' in client) {

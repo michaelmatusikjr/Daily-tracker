@@ -3,6 +3,7 @@ import { h, segmented, toast, confirmDialog, iconBtn, choose, openSheet } from '
 import { icon } from '../icons.js';
 import { getState, update, replaceState, exportPayload, validateImport, defaultState, APP_VERSION, isStorageOk, getActiveProfile, finalTarget } from '../store.js';
 import { ctx } from '../ctx.js';
+import { guideOn, setGuide } from '../guide/index.js';
 import { ACCENTS, setCustomAccentVars } from '../theme.js';
 import { todayKey } from '../dates.js';
 import { notifySupported, requestPermission, showNotification, reschedule } from '../notify.js';
@@ -200,6 +201,8 @@ function secGeneral() {
       set.accent === 'custom' ? h('p.set-desc.pad', 'Your color is lightened or darkened automatically in light and dark mode so text on it stays readable.') : null),
     group('Preferences',
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
+    externalOpen() ? null : group('Guide',
+      row('Guide tab', 'A few big cards that take you to what you need. When it’s on, the app opens to it on this device.', toggle(guideOn(), 'Guide tab', (on) => { setGuide(on); ctx.rebuildNav(); if (on) ctx.go('guide'); else ctx.rerender(); }))),
     group('App', installCtl),
     group('What’s new',
       h('p.set-desc.pad', 'What changed in each version of Daily Tracker.'),

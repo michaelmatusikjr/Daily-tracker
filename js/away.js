@@ -186,9 +186,9 @@ export function findSomeone(x) {
 }
 
 /** Owners, on Today: household tasks an away member asked an owner to cover, while some days are still theirs. */
-export function awayCard() {
+export function awayAsks() {
   const m = F.model();
-  if (!m || m.role !== 'owner' || getExternal() || !m.away) return null;
+  if (!m || m.role !== 'owner' || getExternal() || !m.away) return [];
   const today = todayKey(), rows = [];
   for (const [aid, a] of m.away) {
     if (aid === m.me || a.end < today || !a.fam.length) continue;
@@ -205,5 +205,9 @@ export function awayCard() {
         h('div.ask-btns', btns)));
     }
   }
+  return rows;
+}
+export function awayCard() {
+  const rows = awayAsks();
   return rows.length ? h('section.card.asks-card.away-card', { 'aria-label': 'Away' }, h('h2.section-title', 'Away'), h('ul.ask-list', rows)) : null;
 }

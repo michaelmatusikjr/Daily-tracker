@@ -45,7 +45,7 @@ export function pending(now = Date.now(), { prompted = true } = {}) {
   }
   return out;
 }
-function markDone(keys) {
+export function dismissThanks(keys) {
   if (!keys.length) return;
   const now = Date.now();
   const cur = (HH.tabPrefs().thanked || []).filter((x) => x.at > now - ANSWERED_MS && !keys.includes(x.k));
@@ -76,14 +76,14 @@ export async function sendThanks(list, message) {
       if (e?.code === 'NOT_IN_HOUSEHOLD' || e?.code === 'FAILED') marked.push(p.key);
     }
   }
-  markDone(marked);
+  dismissThanks(marked);
   return { sent, failed };
 }
 
 let cardOpen = false;
 const shown = new Set();
 export function showPending({ auto = false } = {}) {
-  if (cardOpen) return null;
+  if (cardOpen || (auto && document.body.classList.contains('guide-on'))) return null; // the Guide has a card for each
   const list = pending(Date.now(), { prompted: false });
   if (!list.length) return null;
   if (auto && (document.body.classList.contains('sheet-open') || list.every((p) => shown.has(p.key)))) return null;
@@ -121,7 +121,7 @@ function openCard(card, total = card.length, skip = true) {
     title,
     cls: 'thanks-sheet',
     content: h('div.thanks-card', head, one ? null : h('p.muted.small.thanks-each', 'Each of them gets your thanks.'), tiles, addMsg, custRow),
-    footer: h('div.sheet-actions', h('button.btn.ghost.thanks-skip', { type: 'button', onclick: () => { sheet.close(); if (skip) markDone(card.map((p) => p.key)); } }, 'Not now')),
+    footer: h('div.sheet-actions', h('button.btn.ghost.thanks-skip', { type: 'button', onclick: () => { sheet.close(); if (skip) dismissThanks(card.map((p) => p.key)); } }, 'Not now')),
     onClose: () => { cardOpen = false; },
   });
   return sheet;

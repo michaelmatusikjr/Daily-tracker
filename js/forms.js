@@ -165,7 +165,7 @@ export function ensureCategory(name) {
 }
 
 // ---------------- Task form ----------------
-/** opts.onClose(result): called after the form closes. opts.family: the family entry being edited (`task` is its fields). */
+/** opts.onClose(result): called after the form closes. opts.family: the family entry being edited (`task` is its fields). opts.assign: who a new one starts with. */
 export function openTaskForm(task, defaults = {}, opts = {}) {
   if (refused()) return;
   const st = getState();
@@ -319,7 +319,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay && (d.recur?.type || 'none') === 'none', id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : draft?.assign || null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' && recur.type !== 'perWeek' });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : opts.assign || draft?.assign || null, onChange: () => syncAssign(), rotation: () => recur.type !== 'none' && recur.type !== 'perWeek' });
   const follow = assign ? followersField({ initial: opts.family?.followers || draft?.followers || null, mine: !!opts.family }) : null; // #169
   const ask = !assign && isNew ? askField(draft?.ask) : null; // a member asks someone else (docs/sync/households-asks.md)
   function syncAssign() {
@@ -671,7 +671,7 @@ export function openHabitForm(habit, opts = {}) {
   const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
-  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : draft?.assign || null, kind: 'habit', onChange: () => syncFollow() });
+  const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : opts.assign || draft?.assign || null, kind: 'habit', onChange: () => syncFollow() });
   const follow = assign ? followersField({ initial: opts.family?.followers || draft?.followers || null, mine: !!opts.family }) : null;
   function syncFollow() { if (follow) follow.el.hidden = !assign || assign.value().personal; }
   const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category

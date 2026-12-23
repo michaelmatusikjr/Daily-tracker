@@ -30,7 +30,7 @@ export async function checkTap() {
   let hash = '';
   try { const u = new URL(tap.url, location.href); if (u.origin === location.origin) hash = u.hash; } catch { /* no target */ }
   const already = opened.some((x) => x.hash === hash && x.when >= tap.at - 1000);
-  if (takeTap(tap.at) && hash.startsWith('#open/') && !already) open(hash);
+  if (takeTap(tap.at) && (hash.startsWith('#open/') || hash === '#today') && !already) open(hash);
 }
 export function initTapLink(openLink) {
   open = openLink;
