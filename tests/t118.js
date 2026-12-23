@@ -604,6 +604,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await waitFor(async () => (await O.p.locator('.sheet-root.open .tv-done').count()) === 1) && await btnU(O.p).count() === 0, 'V10 nor on its card');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
+  const shot = async (p, n) => { await p.waitForTimeout(500); const b = (await p.screenshot({ type: 'jpeg', quality: 55 })).toString('base64'); for (let i = 0; i < b.length; i += 4000) console.log('SHOT ' + n + ' ' + b.slice(i, i + 4000)); };
   // ===== W. The card says who handed it off and who approved it (3.53.0) =====
   const hoText = (p) => p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .ho-by .ho-row')].map((r) => r.textContent.replace(/\s+/g, ' ')));
   const ownCard = async (p, title) => { await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); const t = (await tasksOf(p)).find((x) => x.title === title && !x.archived); if (!t) return null; await cardU(p, t.id); await waitFor(async () => (await p.locator('.sheet-root.open .tv-done').count()) === 1); return hoText(p); };
@@ -611,10 +612,12 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await syncAll(...ALL, O.p);
   const w1 = await ownCard(N.p, 'Feed the cat');
   assert(w1?.length === 2 && /^.?Max ?Handed it to you · /.test(w1[0]) && w1[1].includes(oName) && /Approved it · /.test(w1[1]), 'W1 Nina’s card: Max handed it, the owner approved it: ' + JSON.stringify(w1));
+  await shot(N.p, 'cat');
   const w2 = await ownCard(N.p, 'Call the vet');
   assert(w2?.length === 1 && w2[0].includes(oName) && /Handed it to you · /.test(w2[0]), 'W2 an owner’s own hand-off has no approval line: ' + JSON.stringify(w2));
   const w3 = await famCard(O.p, 'Feed fish', TODAY, nid);
   assert(w3?.length === 1 && /You ?Gave Max’s task to Nina · /.test(w3[0]), 'W3 a household task an owner gave for one day: ' + JSON.stringify(w3));
+  await O.p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await shot(O.p, 'fish');
   const head3 = await O.p.locator('.sheet-root.open .ho-by .tv-head').innerText();
   assert(/Handed off · \w+ \d+$/i.test(head3.trim()), 'W3b with its day: ' + head3);
   const w4 = await ownCard(N.p, 'Feed fish');
@@ -622,6 +625,9 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const titleR = await A(O.p, `return F.itemById(a).item.title;`, famR);
   const w5 = await famCard(N.p, titleR, TODAY);
   assert(w5?.length === 2 && /Max ?Handed it to you · /.test(w5[0]) && /Approved it · /.test(w5[1]), 'W5 a household task Max asked to hand off: ' + JSON.stringify(w5));
+  await shot(N.p, 'garden');
+  await cardU(O.p, 'ownW'); await O.p.evaluate(async (k) => { (await import('./js/ui.js')).closeAllSheets(); (await import('./js/taskView.js')).openTaskView('ownW', k); }, TOMORROW); await shot(O.p, 'own');
+  assert(false, 'shots');
   assert(JSON.stringify(await famCard(O.p, 'Wash car', TODAY)) === '[]', 'W6 a task never handed off has no such section');
   // The request itself goes after a month; the card still knows.
   await A(M.p, `const rows = []; for (const x of F.model().asks.values()) if (x.author === a) rows.push({ space: 'done', k: 'ask/' + a + '/' + x.id, v: null }); for (const x of F.model().fasks.values()) if (x.author === a) rows.push({ space: 'done', k: 'hask/' + a + '/' + x.id, v: null }); await HH.famWrite(rows);`, mid);
