@@ -12,10 +12,10 @@ function lastAlert(lastSeen, now, tz) {
   return { title: 'Open ToozDaily to keep notifications', body: `It hasn’t been opened on this device for ${Math.floor((now - lastSeen) / DAY)} days. Notifications here stop on ${MONTHS[m - 1]} ${d} unless you open it.` };
 }
 
-// A sign-up whose answer got lost leaves a second row for a phone in use: no alert for it, it just goes.
+// A sign-up whose answer got lost leaves a second row for a phone in use.
 const DUPLICATE = 'EXISTS (SELECT 1 FROM devices n WHERE n.endpoint = devices.endpoint AND n.last_seen > devices.last_seen)';
 
-/** warned_at: when the alert was delivered (counts only while later than last_seen); negative = a try at that time, not delivered. */
+/** warned_at: when the alert was delivered; negative = a try that wasn't. Counts only while later than last_seen. */
 export async function quietCron(env, now = Date.now(), { fetchImpl } = {}) {
   const out = { sent: 0, failed: 0 };
   if (new Date(now).getUTCMinutes() !== 0) return out;
@@ -25,10 +25,9 @@ export async function quietCron(env, now = Date.now(), { fetchImpl } = {}) {
     const tz = isValidTimeZone(dev.tz) ? dev.tz : 'UTC';
     const hour = Number(wallTime(now, tz).hm.slice(0, 2));
     if (hour < QUIET.fromHour || hour >= QUIET.toHour || dev.warned_at === -now) continue;
-    // Claimed first: a second cron run can't send it twice.
     const claim = await env.DB.prepare('UPDATE devices SET warned_at = ?2 WHERE id = ?1 AND last_seen = ?3 AND warned_at IS ?4').bind(dev.id, -now, dev.last_seen, dev.warned_at).run();
     if (!claim.meta?.changes) continue;
-    // Household form: a service worker from before this alert existed shows its text too.
+    // Household form: older service workers show its text too.
     const enc = b64urlEncode(utf8(JSON.stringify(lastAlert(dev.last_seen, now, tz))));
     const payload = { hh: { kr: '', e: 0, id: 'quiet', enc, kind: 'quiet' }, url: './#today', tag: 'quiet' };
     const res = await sendAll(env, [{ dev, payload }], { fetchImpl, ttl: QUIET.noticeMs / 1000 });
