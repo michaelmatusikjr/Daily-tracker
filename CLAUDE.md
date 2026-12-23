@@ -42,6 +42,7 @@ Agents pay for every byte they read, so these hold for all new and changed code.
 - Use local date keys (`YYYY-MM-DD`), never `toISOString().slice`. Escape all user text (build DOM with `h()`/text nodes; no innerHTML with user data).
 - Never lose user data: schema changes need a migration; imports are validated; destructive actions get Undo; profiles stay isolated.
 - When releasing: bump **both** `VERSION` in `sw.js` and `APP_VERSION` in `js/store.js` to the same number.
+- **Which number to raise (user, 2026-12-23):** the first for a big change in how the app works or feels (the Guide tab made it 4.0.0), the middle for a new feature, the last for a fix. The numbers after the raised one go back to 0. The server keeps its own version.
 - Never commit secrets. `js/pushConfig.js` holds only the server URL + public VAPID key. The register key is a secret (user enters it in Settings › Advanced; the user has it).
 - User preferences: short month names everywhere; notes about reminders appear only when reminders *won't* arrive with the app closed; ask before adding anything to a calendar or sending email.
 

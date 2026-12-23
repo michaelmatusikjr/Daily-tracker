@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.0.0', date: '2026-12-23',
+    items: [
+      { kind: 'change', title: 'Version 4: the Guide', text: 'The Guide tab changes how you can use the app, so the version moves to 4. It asks “What do you need?” and takes you there, brings up what needs you one card at a time, sets days away, shows your progress, and opens tapped notifications. Nothing else changes in this release. The Guide is off until you turn it on in Settings › General.' }],
+    fixes: [] },
   { version: '3.58.0', date: '2026-12-23',
     items: [
       { kind: 'feature', title: 'Guide: check your progress', text: 'A new “I want to check progress” card shows habits, tasks, workouts, sleep, the house and who pitched in, one number per card, for this week, month or year. Tap a card for its chart, tap a bar to zoom in to a month, a week or a day, and tap a record to open it. The tabs on top take you back out.' }],
@@ -40,10 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Hand off is easier to find', text: 'Owners now get Hand off when they press and hold someone else’s household task on Today. The card for one of your own tasks shows Hand off as a button instead of under More.' }],
     fixes: ['Hand off no longer shows on a task that’s already done that day.', 'Tapping a notice could open the app without the task’s details, or show the task as not done.'] },
-  { version: '3.51.0', date: '2026-12-22',
-    items: [
-      { kind: 'change', title: '“Did it for you” only when it was yours', text: 'You’re told someone did a household item for you only when it was your turn, or yours alone. When several people could have done it, nobody is told. The thank-you card follows the same rule, and Done and Late notices are unchanged.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
