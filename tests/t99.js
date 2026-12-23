@@ -266,7 +266,8 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await tabTo(O.p, 'household'); await openDone(O.p);
   await O.p.locator('li.hh-row[data-kind="family"]', { hasText: 'Take out trash' }).locator('button.task-main').click();
   await O.p.waitForSelector('.sheet-root.open .family-details');
-  assert(await O.p.locator('.sheet-root.open .menu-item').count() === 0 && await O.p.locator('.sheet-root.open :is(#fd-edit, #fd-delete, #fd-handoff)').count() === 3, 'F0 a tap on someone else\'s chore opens its details card, with the owner buttons');
+  assert(await O.p.locator('.sheet-root.open .menu-item').count() === 0 && await O.p.locator('.sheet-root.open :is(#fd-edit, #fd-delete)').count() === 2, 'F0 a tap on someone else\'s chore opens its details card, with the owner buttons');
+  assert(await O.p.locator('.sheet-root.open #fd-handoff').count() === 0, 'F0b no Hand off, since it is done');
   await O.p.click('.sheet-root.open #fd-edit');
   await O.p.waitForSelector('.sheet-root.open .assign-field');
   const ed = await O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .assign-row')].filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.dataset.aid));
