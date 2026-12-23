@@ -38,6 +38,7 @@ for (const f of files) {
   const secs = [], exps = [];
   lines.forEach((l, i) => {
     const s = l.match(SECTION);
+    if (s && /^\d+(\.\d+)+$/.test(s[1].trim())) return; // a bare version number helps nobody find anything
     if (s) { secs.push('§' + s[1].replace(/ \(.*$/, '').slice(0, 28) + ':' + (i + 1)); return; }
     const e = l.match(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z0-9_$]+)/);
     if (e && !e[1].startsWith('set_')) exps.push(e[1]); // set_X: generated setters for a split module's shared state
