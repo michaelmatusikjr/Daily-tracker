@@ -1,5 +1,5 @@
-// Daily Tracker service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '3.53.0';
+// Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
+const VERSION = '3.53.1';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -59,6 +59,7 @@ const SHELL = [
   './js/monthGrid.js',
   './js/rowSwipe.js',
   './js/counterPad.js',
+  './js/keepAwake.js',
   './js/keyboard.js',
   './js/pinBars.js',
   './js/pushKey.js',

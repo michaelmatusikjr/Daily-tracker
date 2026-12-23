@@ -1,4 +1,4 @@
-// Start vs Log, the start-target picker, the full-screen workout and its banner (#119).
+// The active workout: start, screen, finish.
 // The active workout lives per profile in localStorage (this device only, not synced). Only the barbell has the warm-up plan.
 import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic } from './ui.js';
 import { icon } from './icons.js';
@@ -6,6 +6,7 @@ import { ctx } from './ctx.js';
 import { getState, getActiveProfile, CAPS, normSetTimes } from './store.js';
 import { createExercise, saveWorkout } from './actions.js';
 import { todayKey } from './dates.js';
+import { keepAwake } from './keepAwake.js';
 import { blockedExternal } from './extGuard.js';
 import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon, restSec, tapLastRep } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
@@ -13,7 +14,7 @@ import { barFor } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
 import { openWorkoutForm, stepper, parseNum, categoryPicker } from './workoutForm.js';
 
-// ---------- The stored active workout ----------
+// ---------- Stored workout ----------
 const key = () => 'dailyTracker:active:' + (getActiveProfile()?.id || '');
 export function getActive() {
   try {
@@ -170,7 +171,7 @@ export function startWorkout({ exerciseId, sets, reps, weight }) {
   openWorkoutScreen();
 }
 
-// ---------- The full-screen workout ----------
+// ---------- Screen ----------
 let screen = null; // { close }
 
 function planFor(a) {
@@ -304,31 +305,12 @@ export function openWorkoutScreen() {
   tick();
   const tickId = setInterval(tick, 1000);
 
-  // Keep the screen on while the workout is open (re-acquired when the app comes back to the front).
-  let lock = null, closed = false, requesting = false;
-  const wake = async () => {
-    if (closed || requesting || lock) return;
-    requesting = true;
-    try {
-      if (document.visibilityState === 'visible' && navigator.wakeLock) {
-        const got = await navigator.wakeLock.request('screen');
-        if (closed) { try { got.release(); } catch { /* ignore */ } } // the screen closed while the request was pending
-        else { lock = got; got.addEventListener('release', () => { if (lock === got) lock = null; }); }
-      }
-    } catch { lock = null; }
-    requesting = false;
-  };
-  const onVis = () => { if (document.visibilityState === 'visible') wake(); };
-  document.addEventListener('visibilitychange', onVis);
-  wake();
+  const letSleep = keepAwake();
 
   function close() {
-    closed = true;
     clearInterval(tickId);
-    document.removeEventListener('visibilitychange', onVis);
+    letSleep();
     document.removeEventListener('keydown', onKey, true);
-    try { lock?.release(); } catch { /* ignore */ }
-    lock = null;
     bb.destroy();
     root.remove();
     document.body.classList.remove('aw-open');

@@ -57,6 +57,8 @@ await (async () => {
     assert(await p.evaluate(() => window.__wl.n) === 1, 'B2 the screen is kept on (wake lock requested)');
     await p.evaluate(() => { window.__wl.cbs.forEach((f) => f()); document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(200);
     assert(await p.evaluate(() => window.__wl.n) === 2, 'B3 the lock is re-acquired when the app comes back');
+    await p.evaluate(() => { const old = window.__wl.cbs.at(-1); document.dispatchEvent(new Event('visibilitychange')); old(); }); await p.waitForTimeout(200);
+    assert(await p.evaluate(() => window.__wl.n) === 3, 'B3b also when the old lock says it was released only after the app is back');
     await p.clock.runFor(4000);
     assert(await txt(p, '.aw-timer') === '0:04', 'B4 the timer counts up from 0:00: ' + await txt(p, '.aw-timer'));
     const w = await weights(p, 6);

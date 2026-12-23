@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.53.1', date: '2026-12-23',
+    items: [],
+    fixes: ['The screen could turn off during a workout after you went to the Home Screen and came back.'] },
   { version: '3.53.0', date: '2026-12-22',
     items: [
       { kind: 'feature', title: 'See who handed a task off', text: 'A task’s details now show who handed it off, who approved it if someone did, and when. Hand-offs made from this version on are remembered; some from the last month show too.' }],
@@ -40,10 +43,6 @@ export const RELEASES = [
   { version: '3.46.1', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'No more “Settings moved here” banner', text: 'The old note about Settings moving to your picture is gone from Today, including on a new phone or computer.' }],
-    fixes: [] },
-  { version: '3.46.0', date: '2026-12-22',
-    items: [
-      { kind: 'feature', title: 'Nudge from a task’s details', text: 'Owners get a Nudge button at the bottom right of a household item’s details, like the one that opens when you tap a past-due notice. It opens the list of who to nudge, and shows while someone else still has it to do.' }],
     fixes: [] },
 ];
 
