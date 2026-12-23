@@ -85,7 +85,7 @@ export function renderGuide() {
   const act = (p) => (e) => {
     if (!p.to) { p.run({ go: (step) => go(step), jump, repaint: () => redraw('rise') }); return; }
     const here = stack.at(-1);
-    leave(root, look, e.currentTarget).then((color) => { if (stack.at(-1) === here) go(p.to, color); }); // a second tap meanwhile does nothing
+    leave(root, look, e.currentTarget).then((color) => { if (stack.at(-1) === here) go(p.to, color); });
   };
 
   const needs = cards().length;
@@ -101,7 +101,6 @@ export function renderGuide() {
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
-  // A chart or a list shares one panel with its title and scrolls inside it; otherwise the title stays and the cards scroll.
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
     h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, view.kicker ? h('p.gd-kicker', view.kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
@@ -117,7 +116,7 @@ export function renderGuide() {
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene);
   if (tabs) requestAnimationFrame(() => fitTabs(tabs));
-  const root = h(`div.gd.no-swipe.gd-${look}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s` } }, // endless motion goes on where it was
+  const root = h(`div.gd.no-swipe.gd-${look}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s` } },
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
