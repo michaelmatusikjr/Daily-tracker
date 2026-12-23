@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.56.0', date: '2026-12-23',
+    items: [
+      { kind: 'change', title: 'Phones stay upright', text: 'The app is for portrait only on a phone. An iPhone doesn’t let a web app stop the screen from turning, so if you turn it sideways, the app asks you to turn it back; what you had open is still there. Tablets and computers work in landscape as before.' }],
+    fixes: [] },
   { version: '3.55.1', date: '2026-12-23',
     items: [],
     fixes: ['In the Guide, something left from an earlier day now has a red tag with its day, like the Late tag.'] },
@@ -37,11 +41,6 @@ export const RELEASES = [
   { version: '3.49.0', date: '2026-12-22',
     items: [
       { kind: 'feature', title: 'Half-typed items wait for you', text: 'If a new task, habit or workout log closes before you add it, what you typed is there the next time you open that form, even after the app was closed. Tap Start fresh to clear it.' }],
-    fixes: [] },
-  { version: '3.48.0', date: '2026-12-22',
-    items: [
-      { kind: 'change', title: 'Counts include your household items', text: 'The bars under the days, the month calendar and “Everything done” now count household items that are yours, so earlier days can look different. The number next to Anytime counts every row in that list.' },
-      { kind: 'look', title: '“Late” means the same everywhere', text: 'Anything past its time reads Late in red, with the time it was due, for the person who has to do it and for everyone who sees it. Notices say Late too, instead of Past due.' }],
     fixes: [] },
 ];
 

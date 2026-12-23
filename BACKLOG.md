@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
+- Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
+
 ### 272. Guide: a tag on items left from an earlier day – Done 3.55.1 (2026-12-23; tests t148 B1b) (user, 2026-12-23)
 Mick: a task from a previous day "should get a tag as well". Same red tag as Late, reading "From <day>".
 
@@ -95,10 +98,6 @@ Mick: "Remove the tips too." Their "Got it" lived only in that device's localSto
 
 ### 261. Nudge on a household item's details – Done 3.46.0 (2026-12-22; tests t103 N1–N4) (user, 2026-12-22)
 Mick: purple Nudge at the bottom right (Edit turns gray), opening the who-to-nudge list, not sending at once. Shown to owners while someone else still has it to do (`canNudge`, js/hhNudge.js).
-
-### 260. Desktop: app icon in the sidebar, version in the title – Done 3.45.0 (2026-12-21; mockups B + 2) (user, 2026-12-21)
-Sidebar brand mark = icons/icon.svg ring and check on the light accent shade (gradient, both themes). document.title = `<page> · Daily Tracker <version>`, like Tooz.
-3.45.1: installed windows (display-mode standalone) use `Daily Tracker <version> · <page>`, since Chrome/Edge put the short name ("Daily - ") in front of a title that does not start with it.
 
 ### 258. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.43.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
 Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.
