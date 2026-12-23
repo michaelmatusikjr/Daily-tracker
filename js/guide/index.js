@@ -111,7 +111,7 @@ export function renderGuide() {
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
       pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); }),
-      pill('Settings', () => ctx.go('settings'))));
+      pill('Settings', () => jump({ id: 'settings' }))));
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
   const motion = how, box = from;

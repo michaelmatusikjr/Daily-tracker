@@ -5,12 +5,12 @@ import { getState, update, APP_VERSION, isStorageOk, getActiveProfile } from '..
 import { ctx } from '../ctx.js';
 import { exportData, importFile, resetAll } from '../backup.js';
 import { guideOn, setGuide } from '../guide/index.js';
-import { ACCENTS, setCustomAccentVars } from '../theme.js';
-import { notifySupported, requestPermission, showNotification, reschedule } from '../notify.js';
+import { accentPicker } from '../accentPicker.js';
+import { showNotification, reschedule } from '../notify.js';
 import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
-import { reminderStatus, reminderProblem, activeReminders, blockedHelp, ensureReminderPermission } from '../reminders.js';
+import { reminderStatus, reminderProblem, blockedHelp, ensureReminderPermission } from '../reminders.js';
 import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineTypes } from '../actions.js';
 import { strengthSpecs, MAX_SETS, MAX_REPS, linkable, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
 import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES, getExternal } from '../store.js';
@@ -23,12 +23,11 @@ import { accountSection, profilesSection, accountSignInPage, accountDevicesPage 
 import { friendsBlock } from '../friends.js';
 import { inviteRow } from '../invites.js';
 import { infoBtn } from '../info.js';
-import { colorSwatch } from '../colorPick.js';
 import { avatarEl } from '../profiles.js';
 import { householdPage, householdCat } from '../householdUi.js';
 import { myRemindersRows, memberNotifGroup, householdItemsGroup } from '../myReminders.js';
 import { dayListsGroup } from '../dayLists.js';
-import { upcomingReminders } from '../upcomingReminders.js';
+import { countText, reminderCount, switchNotifications } from '../notifSwitch.js';
 import { externalOpen } from '../extGuard.js';
 import { linkWarningRow } from '../noticeLink.js';
 import { ownServerPage } from '../ownServer.js';
@@ -36,17 +35,6 @@ import { openEraseDevice } from '../eraseDevice.js';
 import { gateTimesNote } from '../gateTimes.js';
 import { storageSection, goToStorage } from '../clearCompleted.js';
 import { hasAccount, syncState, syncTrouble, accountsAvailable } from '../sync.js';
-
-/** The free colour picker next to the ready-made swatches: previews live, saves only on Done (#81), Cancel restores. */
-function customAccent(set) {
-  const on = set.accent === 'custom';
-  return colorSwatch({
-    value: set.accentCustom, checked: on, label: 'Custom accent color',
-    onPreview: (c) => setCustomAccentVars(c),
-    onCommit: (c) => update((s) => { s.settings.accent = 'custom'; s.settings.accentCustom = c; }),
-    onRestore: () => { const cur = getState().settings; setCustomAccentVars(cur.accent === 'custom' ? cur.accentCustom : null); },
-  });
-}
 
 /**
  * The swipe-actions mockup: a sample row with its four buttons. Each button holds a real <select> laid over it
@@ -115,7 +103,10 @@ export function renderSettings(arg = null) {
     : sub === 'ownserver' ? { label: 'Back to Advanced', onclick: () => ctx.go('settings/advanced') }
       : ACCT_SUBS[sub] ? { label: 'Back to Account', onclick: () => ctx.go('settings/account') }
       : { label: 'Back to Settings', onclick: () => ctx.go('settings') };
-  root.append(appHeader({ cls: 'detail', back, title }));
+  // A page opened from the Guide's settings goes back there; a person's page still goes back to Household.
+  if (ctx.ui.guideBack !== arg?.split('/')[0]) ctx.ui.guideBack = null;
+  const toGuide = ctx.ui.guideBack && back.label !== 'Back to Household' ? { label: 'Back to the Guide', onclick: () => ctx.go('guide') } : null;
+  root.append(appHeader({ cls: 'detail', back: toGuide || back, title }));
 
   if (!isStorageOk() && (!sub || sub === 'all' || sub === 'data')) {
     root.append(h('div.card.warn-card', icon('alert', { size: 18 }), 'Your browser is blocking storage, so changes may not be saved. Try leaving private browsing mode.'));
@@ -173,12 +164,6 @@ function settingsHome() {
 
 function secGeneral() {
   const set = getState().settings;
-  const accents = h('div.swatches', { role: 'radiogroup', 'aria-label': 'Accent color' },
-    ACCENTS.map((a) => h('button.swatch', {
-      type: 'button', role: 'radio', 'aria-checked': String(set.accent === a.id), 'aria-label': a.name, title: a.name,
-      style: { '--c': a.color }, onclick: () => setSetting('accent', a.id),
-    })),
-    customAccent(set));
   // Install
   let installCtl;
   if (isStandalone()) installCtl = row('Install app', 'Installed. You are using the app version.', h('span.badge.ok', icon('check', { size: 14 }), 'Installed'));
@@ -197,7 +182,7 @@ function secGeneral() {
       row('Theme', null, segmented([
         { value: 'system', label: 'Auto', icon: 'monitor' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' },
       ], set.theme, (v) => setSetting('theme', v), { label: 'Theme', small: true })),
-      row('Accent color', null, accents, '.col'),
+      row('Accent color', null, accentPicker(), '.col'),
       set.accent === 'custom' ? h('p.set-desc.pad', 'Your color is lightened or darkened automatically in light and dark mode so text on it stays readable.') : null),
     group('Preferences',
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
@@ -234,7 +219,7 @@ function secToday() {
       infoRow('Habit warning', infoBtn('Habit warning', ['For a habit with a “complete by” time, you get a heads-up this long before the time if it isn’t done yet, for example “10 minutes left”.', 'Each habit can change or turn off its own warning.']),
         'For habits with a “complete by” time: “N minutes left” if it isn’t done yet. Each habit can change or turn off its own.', warnSel)),
     group('Categories',
-      h('ul.cat-list', st.categories.map((c) => h('li.cat-item',
+      h('ul.cat-list', { id: 'set-categories' }, st.categories.map((c) => h('li.cat-item',
         h('span.dot', { style: { background: c.color } }), h('span.cat-name', c.name),
         iconBtn('trash', `Delete category ${c.name}`, async () => {
           if (!(await confirmDialog('Delete category?', `Tasks and habits in “${c.name}” will keep existing without a category.`, { ok: 'Delete', danger: true }))) return;
@@ -399,14 +384,11 @@ function secSleep() {
 
 function secReminders() {
   const rStatus = reminderStatus();
-  const active = activeReminders();
   const notifOn = rStatus === 'ok';
-  const hhRem = new Set(upcomingReminders().filter((r) => r.household).map((r) => r.key.split(':')[1])).size; // #171.7: household items assigned to you that remind
-  const count = active.total + hhRem;
-  const countText = `${count} reminder${count === 1 ? '' : 's'}`;
+  const count = reminderCount();
   // Only a problem is worth a banner now (2.4.0: My Reminders lists what is set; no upcoming list).
   const banner = count && !notifOn ? h('div.reminder-banner.warn', { role: 'status' }, icon('bellOff', { size: 18 }),
-    h('span', h('b', `${countText} won’t appear. `), reminderProblem(rStatus) || ''),
+    h('span', h('b', `${countText(count)} won’t appear. `), reminderProblem(rStatus) || ''),
     rStatus === 'needs-install' ? h('button.link-btn.inline', { type: 'button', onclick: () => { ctx.ui.scrollTo = 'set-install'; ctx.go('settings/general'); } }, 'How to add it')
       : rStatus === 'off' || rStatus === 'default' ? h('button.btn.primary.small', { type: 'button', id: 'rem-banner-on', onclick: async () => { await ensureReminderPermission(); ctx.rerender(); } }, icon('bell', { size: 16 }), 'Turn on reminders') : null) : null;
   let notifDesc = pushCoversForNotes() ? null : 'Reminders fire while the app is open or was recently used. Browsers cannot guarantee reminders when the app is fully closed.';
@@ -417,16 +399,7 @@ function secReminders() {
   const top = h('section.set-group.rem-top', h('div.card.set-card',
     banner,
     getSetUpRow(),
-    row('Notifications', notifDesc, toggle(notifOn, 'Notifications', async (on) => {
-      if (!on) {
-        if (count && !(await confirmDialog('Turn off notifications?', `${countText} won’t fire while notifications are off.`, { ok: 'Turn off', danger: true }))) return;
-        setSetting('notifications', false); reschedule(); return;
-      }
-      if (!notifySupported()) { toast(rStatus === 'needs-install' ? 'Add the app to your Home Screen first' : 'Notifications are not supported here'); return; }
-      const p = await requestPermission();
-      if (p === 'granted') { setSetting('notifications', true); reschedule(); }
-      else { setSetting('notifications', false); toast(p === 'denied' ? 'Notifications are blocked – see the help text' : 'Permission was not granted'); }
-    })),
+    row('Notifications', notifDesc, toggle(notifOn, 'Notifications', switchNotifications)),
     notifOn ? h('div.set-actions', h('button.btn.secondary.small', {
       type: 'button', onclick: async () => { const ok = await showNotification('ToozDaily', 'Notifications are working 👍', 'test'); if (!ok) toast('Could not show a notification'); },
     }, icon('bell', { size: 16 }), 'Send test')) : null,
@@ -479,7 +452,10 @@ function secData() {
 function friendsGroup() {
   const fr = friendsBlock(() => ctx.rerender());
   const inv = inviteRow();
-  return fr || inv ? group('Friends and invites', fr, inv) : null;
+  if (!fr && !inv) return null;
+  const el = group('Friends and invites', fr, inv);
+  el.id = 'set-friends';
+  return el;
 }
 
 function secAdvanced() {

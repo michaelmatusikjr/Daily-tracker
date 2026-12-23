@@ -36,7 +36,7 @@ export function sendDayLists({ force = false, now = Date.now() } = {}) {
 }
 export function initDayLists() { onSyncCycle(() => { sendDayLists(); }); }
 
-function setTimes(patch) {
+export function setDayTimes(patch) {
   update((s) => { s.settings.dayLists = { ...dayTimes(), ...patch }; });
   sendDayLists({ force: true });
 }
@@ -45,10 +45,10 @@ export function dayListsGroup({ row, toggle, notifOn = true }) {
   const t = dayTimes();
   const timeInput = (id, label, value, key) => h('input.input', {
     type: 'time', id, value, 'aria-label': label,
-    onchange: (e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) setTimes({ [key]: e.target.value }); else e.target.value = value; },
+    onchange: (e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) setDayTimes({ [key]: e.target.value }); else e.target.value = value; },
   });
   const one = (key, label, desc, def) => [
-    row(label, desc, toggle(!!t[key], label, (on) => setTimes({ [key]: on ? def : null }))),
+    row(label, desc, toggle(!!t[key], label, (on) => setDayTimes({ [key]: on ? def : null }))),
     t[key] ? row('Time', null, timeInput(`set-day-${key}`, `${label} time`, t[key], key)) : null,
   ];
   const off = !notifOn && (t.am || t.pm) ? h('div.reminder-banner.warn', { role: 'status', id: 'day-lists-off' },

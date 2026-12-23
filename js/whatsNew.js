@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.2.0', date: '2026-12-23',
+    items: [
+      { kind: 'feature', title: 'Guide: a settings guide', text: 'Settings at the bottom of the Guide opens six topics: Look, Reminders, My day, Workouts, Household, and Account and data. Each card shows what is set now, and a tap changes it. No screen has more than six cards. Reminders, habits, categories and household tasks open their usual pages, and the back arrow there returns to the Guide.' }],
+    fixes: [] },
   { version: '4.1.2', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'Guide: two buttons at the bottom', text: 'The bottom of the Guide now has only Full app and Settings. Adding, what needs you and the house are cards on the first screen; tap ToozDaily at the top to get there from anywhere.' }],
@@ -40,10 +44,6 @@ export const RELEASES = [
   { version: '3.55.0', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'The workout screen flips to the next set', text: 'When you move to another set, the whole screen lifts, turns over and lands with that set on the other side. Going back turns it the other way. With Reduce Motion on, it fades instead.' }],
-    fixes: [] },
-  { version: '3.54.0', date: '2026-12-23',
-    items: [
-      { kind: 'feature', title: 'Guide tab', text: 'A new way to use the app: it asks “What do you need?” and a few big cards take you there. What needs you comes one card at a time: act on it, or swipe it away for later. It’s off until you turn it on in Settings › General. When it’s on, the app opens to it on that device, and tapped notifications open there too. Full app takes you to Today, which hasn’t changed.' }],
     fixes: [] },
 ];
 

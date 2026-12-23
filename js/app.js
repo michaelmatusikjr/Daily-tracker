@@ -236,6 +236,7 @@ function render() {
     arg = null;
   }
   const routeKey = name + '/' + (arg || '');
+  if (name !== 'settings') ctx.ui.guideBack = null;
   const changedRoute = routeKey !== lastRoute;
   if (changedRoute) ctx.ui.doneOpen = false;
   const fk = document.activeElement?.closest?.('[data-fk]')?.dataset.fk;

@@ -8,6 +8,7 @@ import { openHandOff, canHandOff } from '../asks.js';
 import { openFamilyHandOff, canFamHandOff } from '../famHandOff.js';
 import { awayText } from '../away.js';
 import { NEWS_SCREENS } from './news.js';
+import { SETTINGS_SCREENS } from './settings.js';
 import { AWAY_SCREENS, canSetAway, myAwayPick } from './away.js';
 import { nudgeFor, canNudge } from '../hhNudge.js';
 import { openFamilyDetails } from '../familyDetails.js';
@@ -36,6 +37,7 @@ export const SCREENS = {
   ...PROGRESS,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
+  ...SETTINGS_SCREENS,
   home(p, needs) {
     const { mine } = dayItems(), home = household();
     const left = home.flatMap((x) => x.items);

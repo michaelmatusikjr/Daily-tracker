@@ -59,10 +59,10 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 202. t17 P1 fails in the evening in America/New_York (found 2026-12-14)
 - `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
 
-### 278. Guide: a settings guide (user, 2026-12-23)
-Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings." Asked for Tooz, then "Send the same thing to ToozDaily as far as the bottom options: full app and settings." The two buttons are in (4.1.2; tests t148 A7, A8, F1b); Settings opens the regular settings until Mick picks a design from the mockups. First mockups turned down (relayed by Mick's agent): "All settings brings up a too big, unorganized list." So no long list anywhere, six cards a screen at most.
-
 ## Done
+
+### 278. Guide: two bottom buttons and a settings guide – Done 4.1.2, 4.2.0 (2026-12-23; tests t148 A7, S1–S17, H1–H6) (user, 2026-12-23)
+Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings"; at the bottom only "full app and settings". The first mockups were turned down: "All settings brings up a too big, unorganized list." Picked "Six topics" over one topic at a time and a sample day. Rules: `docs/guide.md`.
 
 ### 277. Guide: one Pitched in card per person – Done 4.1.1 (2026-12-23; tests t148 P2–P2c) (user, 2026-12-23)
 Mick: "There should be one card per household member with a number for pitch in for other members and a number for others pitching in for them. Then tapping the card can drill down by who they pitched in for a who pitched in for them." Not a card per pair.

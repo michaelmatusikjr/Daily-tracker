@@ -25,8 +25,7 @@ export async function exportData() {
   }
 }
 
-/** A single-profile backup that names its profile (profileId / profile.id) and is this profile's own (or of one combined
- * into it): that id, so "Add" finds its items again instead of adding copies (#151 L4). Else null. */
+/** The id of a backup made from this profile, or from one combined into it, so "Add" finds its items instead of copying them. */
 function ownSingle(raw, T) {
   const id = typeof raw?.profileId === 'string' ? raw.profileId : typeof raw?.profile?.id === 'string' ? raw.profile.id : null;
   return id && /^[A-Za-z0-9_-]{1,40}$/.test(id) && (id === T || finalTarget(id) === T) ? id : null;
@@ -42,8 +41,7 @@ export async function importFile(input) {
     const parsed = validateImport(raw);
     if (parsed.kind === 'multi' && parsed.profiles.length > 1) { toast('This backup holds more than one profile and can’t be imported.', { force: true, duration: 6000 }); return; }
     const counts = (d) => `${d.tasks.length} tasks, ${d.habits.length} habits and ${d.workouts.length} workouts`;
-    // #151 one profile per account: an import never creates a profile. It is added to the current profile (combined like
-    // profiles are: matched by id, so the same backup twice adds nothing) or replaces its data.
+    // An import never creates a profile. Items are matched by id, so adding the same backup twice adds nothing.
     const profile = getActiveProfile();
     const T = profile.id;
     const list = parsed.kind === 'multi'
@@ -65,8 +63,6 @@ export async function importFile(input) {
     const stripped = (d) => ({ ...d, settings: { ...d.settings, onboarded: true } });
     let next;
     if (choice === 'add') {
-      // Backup profiles in the order of the file; T's own pid (or one combined into T) matches T's items by id.
-      // (planCombine maps a profile retired into T exactly as the combine did, so its items are found again.)
       next = planCombine({ target: { pid: T, meta: { name: profile.name, avatar: profile.avatar }, data: cur }, sources: list, settingsFrom: T, notifications: !!cur.settings.notifications, id: 'import', at: 0, targetCategory: false }).data;
     } else {
       const [first, ...rest] = list;
@@ -74,12 +70,12 @@ export async function importFile(input) {
       next.settings.notifications = !!cur.settings.notifications;
     }
     next.settings.onboarded = true;
-    const snapshot = choice === 'replace' ? JSON.parse(JSON.stringify(cur)) : null; // for Undo
+    const snapshot = choice === 'replace' ? JSON.parse(JSON.stringify(cur)) : null;
     if (!replaceState(next)) { toast('Go back to your own day to import a backup.', { force: true }); return; }
     forgetKept([T]).catch(() => {});
     if (snapshot) {
       toast('Backup imported. Your earlier data was replaced.', { force: true, duration: 12000, action: 'Undo', onAction: () => {
-        if (getActiveProfile().id !== T || !replaceState(snapshot)) { toast('Go back to your own day to undo.', { force: true }); return; } // saving syncs the restore when signed in
+        if (getActiveProfile().id !== T || !replaceState(snapshot)) { toast('Go back to your own day to undo.', { force: true }); return; }
         toast('Your earlier data is back', { force: true });
       } });
     } else toast('Backup added');
@@ -89,7 +85,7 @@ export async function importFile(input) {
 }
 
 export async function resetAll() {
-  if (externalOpen()) { toast('Go back to your own day to reset your data.', { force: true }); return; } // another person's profile is open
+  if (externalOpen()) { toast('Go back to your own day to reset your data.', { force: true }); return; }
   const where = isSynced(getActiveProfile().id) ? 'on this device and in your account (every signed-in device)' : 'on this device';
   if (!(await confirmDialog('Reset your data?', `This deletes your tasks, habits, workouts and sleep log ${where}.`, { ok: 'Yes, continue', danger: true }))) return;
   if (!(await confirmDialog('Are you absolutely sure?', 'This cannot be undone. Consider exporting a backup first.', { ok: 'Delete everything', danger: true }))) return;
@@ -99,7 +95,7 @@ export async function resetAll() {
   // A copy kept from an account (signed out): the reset is local only, so it must never be resumed
   // against its preserved shadow (that would tombstone everything in the account).
   if (!isSynced(pid)) await forgetKept([pid]).catch(() => {});
-  if (!replaceState(fresh)) { toast('Go back to your own day to reset your data.', { force: true }); return; } // another person's profile is open
+  if (!replaceState(fresh)) { toast('Go back to your own day to reset your data.', { force: true }); return; }
   ctx.setDate(todayKey());
   toast('Your data was reset');
   afterDataRemoved(); // turns closed-app reminders off when nothing needs them any more
