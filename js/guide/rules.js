@@ -1,0 +1,40 @@
+// Guide tab rules, pure: the order of the day's items and what counts as needing this person.
+
+/** Late first, then left over from earlier days, then by time, then any time. */
+export function orderItems(items) {
+  const rank = (x) => (x.late ? 0 : x.from ? 1 : x.time ? 2 : 3);
+  return items.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x)
+    || (a.x.from && b.x.from ? a.x.k.localeCompare(b.x.k) : 0)
+    || (a.x.time || '').localeCompare(b.x.time || '') || a.i - b.i).map(({ x }) => x);
+}
+
+/**
+ * The review's cards: requests, my late and left-over items, late items of others that I can act on, thanks.
+ * `focus` is the item a tapped notification was about: it comes first, even when nothing else would bring it up.
+ */
+export function reviewCards({ asks = [], mine = [], others = [], thanks = [], focus = null }) {
+  const out = [
+    ...asks.map((ask) => ({ key: `ask:${ask.id}`, ask })),
+    ...mine.filter((x) => x.late || x.from).map((item) => ({ key: item.key, item })),
+    ...others.filter((x) => x.late && x.act).map((item) => ({ key: item.key, item })),
+    ...thanks.map((thank) => ({ key: `thx:${thank.key}`, thank })),
+  ];
+  if (!focus) return out;
+  const at = out.findIndex((c) => c.key === focus);
+  if (at >= 0) return [out[at], ...out.filter((_, i) => i !== at)];
+  const item = [...mine, ...others].find((x) => x.key === focus);
+  return item ? [{ key: focus, item }, ...out] : out;
+}
+
+/** Whether person `aid` still has to do entry `e` that day. */
+export const stillOn = (e, aid) => (e.mode === 'rotate' ? e.turn === aid && !e.done
+  : e.who.includes(aid) && (e.mode === 'everyone' ? !e.doneBy.includes(aid) : !e.done));
+
+/** A tapped reminder's link → the item it is about, or null. Links: docs/sync/households-stage4.md. */
+export function linkItem(hash, today) {
+  const p = String(hash).split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
+  const day = (d) => (d === 'today' ? today : /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : null);
+  if ((p[1] === 'task' || p[1] === 'habit') && p.length === 5 && day(p[4])) return { pid: p[2], key: `${p[1]}:${p[3]}:${day(p[4])}` };
+  if (p[1] === 'hhf' && p.length === 4 && day(p[3])) return { key: `fam:${p[2]}:${day(p[3])}` };
+  return null;
+}

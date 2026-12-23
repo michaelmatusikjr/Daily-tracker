@@ -1,0 +1,94 @@
+// What the Guide tab shows: today's open items, read with the same rules as Today.
+import { getState } from '../store.js';
+import * as F from '../family.js';
+import { tasksOn, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, lateState, streaks, splitTasks } from '../logic.js';
+import { todayKey, nowMin, timeToMin, fmtTime, fmt, fmtDateShort, diffDays } from '../dates.js';
+import { carriedEntries } from '../householdTab.js';
+import { sortPeople } from '../householdOrder.js';
+import { canFamHandOff } from '../famHandOff.js';
+import { canNudge } from '../hhNudge.js';
+import { requestRows } from '../asks.js';
+import { awayAsks } from '../away.js';
+import { pending } from '../thanks.js';
+import { orderItems, reviewCards, stillOn } from './rules.js';
+
+const clock = (t) => fmtTime(t, getState().settings.timeFormat);
+const dayName = (k) => (diffDays(k, todayKey()) < 7 ? fmt(k, { weekday: 'long' }) : fmtDateShort(k));
+const countText = (n, target, unit) => `${n} of ${target}${unit ? ' ' + unit : ''}`;
+
+function ownItems(st, today) {
+  const now = nowMin();
+  const task = (t, k, from) => ({ key: `task:${t.id}:${k}`, own: true, kind: 'task', id: t.id, k, item: t, title: t.title, time: t.time || null, from,
+    late: !from && !!t.time && now >= timeToMin(t.time) + (t.duration || 30), note: ownWeek(t, k) ? weekText(ownWeek(t, k)) : '' });
+  const { timed, anytime } = splitTasks(tasksOn(st, today).filter((t) => !missedOn(t, today, today) && !isTaskDone(t, today)));
+  const habits = activeHabits(st).filter((hb) => !isNoGoal(hb) && (habitStart(st, hb) <= today || today >= hb.createdAt) && (isWeekly(hb) || isDueOn(st, hb, today)) && !isHabitMissed(st, hb, today) && !habitDone(st, hb, today)
+    && !(isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, today), today).met));
+  return [
+    ...overdueTasks(st, today).map((t) => task(t, t.date, true)),
+    ...carriedTasks(st, today).map(({ t, k }) => task(t, k, true)),
+    ...timed.map((t) => task(t, today, false)), ...anytime.map((t) => task(t, today, false)),
+    ...habits.map((hb) => {
+      const n = habitVal(st, hb, today), target = habitTarget(hb);
+      const time = hb.target ? habitShownTime(hb, n, now) : null;
+      const ws = isWeekly(hb) ? weekStatus(st, hb, habitWeekStart(st, today), today) : null;
+      const s = ws ? null : streaks(st, hb, today);
+      return { key: `habit:${hb.id}:${today}`, own: true, kind: 'habit', id: hb.id, k: today, item: hb, title: hb.name, time, by: true, from: false, n, target,
+        late: !!time && timeToMin(time) < now,
+        note: target > 1 ? countText(n, target, hb.goal.unit) : ws ? `${ws.left} left this week` : s.current > 1 ? `${s.current} ${s.unit}s in a row` : '' };
+    }),
+  ];
+}
+export function famItem(e, today = todayKey()) {
+  const task = e.kind === 'task';
+  const time = task ? e.item.time || null : e.item.goal?.type === 'none' ? null : e.item.target || null;
+  const from = e.date < today;
+  return { key: `fam:${e.id}:${e.date}`, own: false, kind: e.kind, id: e.id, k: e.date, e, item: e.item, title: task ? e.item.title : e.item.name, time, by: !task, from,
+    late: !from && lateState(e, time, e.date) === 'late', n: e.n, target: e.target,
+    note: !task && e.target > 1 && e.mine ? countText(e.n, e.target, e.item.goal?.unit) : e.week ? weekText(e.week) : '' };
+}
+const noGoal = (e) => e.kind === 'habit' && isNoGoal(e.item);
+
+/** { mine, others }: what is still open today. `act`: this person can do something about someone else's item. */
+export function dayItems() {
+  const today = todayKey();
+  const day = F.dayEntries(today), old = carriedEntries(null, today);
+  const open = (l) => l.filter((e) => !e.done && !noGoal(e)).map((e) => famItem(e, today));
+  return {
+    mine: orderItems([...ownItems(getState(), today), ...open([...old.mine, ...day.mine])]),
+    others: orderItems(open([...old.group, ...day.group]).map((x) => ({ ...x, act: F.canTick(x.e) || canNudge(x.e) }))),
+  };
+}
+/** The other people at home, each with what they still have to do that this person can see. */
+export function household() {
+  const m = F.model();
+  if (!m || m.people.size < 2) return [];
+  const today = todayKey(), day = F.dayEntries(today), old = carriedEntries(null, today);
+  const all = [...old.mine, ...old.group, ...day.mine, ...day.group].filter((e) => !noGoal(e));
+  return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems(all.filter((e) => stillOn(e, p.aid)).map((e) => famItem(e, today))) }));
+}
+export const counters = () => activeHabits(getState()).filter((hb) => isNoGoal(hb));
+
+/** The line under an item: what matters most first. → { text, late } */
+export function subOf(x) {
+  if (x.late) return { text: `Late · ${clock(x.time)}`, late: true };
+  if (x.from) return { text: `From ${dayName(x.k)}`, late: false };
+  const at = x.time && x.time !== '23:59' ? (x.by ? 'by ' : '') + clock(x.time) : '';
+  return { text: [at, x.note].filter(Boolean).join(' · '), late: false };
+}
+/** Who an item belongs to, for a card's top line. */
+export function whoseOf(x) {
+  const kind = x.kind === 'habit' ? 'Habit' : 'Task';
+  if (x.own) return kind;
+  const e = x.e, hh = F.isFamily(e) ? `Household ${kind.toLowerCase()}` : kind;
+  if (e.mode === 'rotate') { const p = F.personOf(e.turn); return `${hh} · ${p?.me ? 'your' : `${p?.name || 'someone'}’s`} turn`; }
+  const names = e.who.map((a) => F.personOf(a)).filter((p) => p && !p.me).map((p) => p.name);
+  if (e.mine && e.who.length === 1) return hh;
+  return `${hh} · ${[e.mine ? 'you' : null, ...names].filter(Boolean).join(', ')}`;
+}
+/** Whether "Not today" has anything to offer. */
+export const canMove = (x) => x.own || canFamHandOff(x.e);
+
+export function cards(focus = null) {
+  const { mine, others } = dayItems();
+  return reviewCards({ mine, others, asks: [...requestRows(), ...awayAsks()].filter((li) => li.dataset.kind !== 'sent').map((li) => ({ id: `${li.dataset.kind || 'away'}:${li.dataset.id}:${li.dataset.aid || ''}`, li })), thanks: pending(), focus });
+}

@@ -1,0 +1,31 @@
+// Guide tab rules (js/guide/rules.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { orderItems, reviewCards, stillOn, linkItem } from '../../js/guide/rules.js';
+
+const it = (key, o = {}) => ({ key, k: '2026-12-23', time: null, late: false, from: false, ...o });
+const keys = (l) => l.map((x) => x.key);
+
+test('order: late, earlier days (oldest first), by time, any time in its own order', () => {
+  assert.deepEqual(keys(orderItems([it('any1'), it('t9', { time: '09:00' }), it('mon', { from: true, k: '2026-12-21', time: '08:00' }), it('any2'), it('late', { late: true, time: '10:00' }), it('sun', { from: true, k: '2026-12-20' }), it('t7', { time: '07:00' })])),
+    ['late', 'sun', 'mon', 't7', 't9', 'any1', 'any2']);
+});
+test('review: requests, my late and earlier items, others late only when I can act, thanks last', () => {
+  const p = { asks: [{ id: 'a' }], mine: [it('m1', { late: true }), it('m2'), it('m3', { from: true })], others: [it('o1', { late: true, act: true }), it('o2', { late: true, act: false }), it('o3', { act: true })], thanks: [{ key: 'z' }] };
+  assert.deepEqual(keys(reviewCards(p)), ['ask:a', 'm1', 'm3', 'o1', 'thx:z']);
+  assert.deepEqual(keys(reviewCards({ ...p, focus: 'o1' })), ['o1', 'ask:a', 'm1', 'm3', 'thx:z']);
+  assert.deepEqual(keys(reviewCards({ ...p, focus: 'm2' }))[0], 'm2'); // not due yet, but its notification was tapped
+  assert.equal(reviewCards({ ...p, focus: 'gone' }).length, 5);
+});
+test('who still has it to do', () => {
+  assert.equal(stillOn({ mode: 'rotate', turn: 'a', who: ['a', 'b'], doneBy: [], done: false }, 'b'), false);
+  assert.equal(stillOn({ mode: 'everyone', who: ['a', 'b'], doneBy: ['a'], done: true }, 'b'), true);
+  assert.equal(stillOn({ mode: 'everyone', who: ['a', 'b'], doneBy: ['a'], done: true }, 'a'), false);
+  assert.equal(stillOn({ mode: 'anyone', who: ['a', 'b'], doneBy: ['a'], done: true }, 'b'), false);
+});
+test('notification links', () => {
+  const T = '2026-12-23';
+  assert.deepEqual(linkItem('#open/task/p1/t1/2026-12-22', T), { pid: 'p1', key: 'task:t1:2026-12-22' });
+  assert.deepEqual(linkItem('#open/hhf/x%20y/today', T), { key: 'fam:x y:2026-12-23' });
+  for (const bad of ['#open/journal/p1/sr/2026-12-22', '#open/hh/a/p/task/t/2026-12-22', '#open/task/p1/t1/soon', '#open/day/2026-12-22', '#today']) assert.equal(linkItem(bad, T), null);
+});

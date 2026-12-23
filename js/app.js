@@ -7,6 +7,7 @@ import { takeover } from './takeover.js';
 import { icon, appMark } from './icons.js';
 import { applyTheme } from './theme.js';
 import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
+import { guideOn, guideShows, guideTakes, guideTakesEntry, guideWaits, openReview, renderGuide } from './guide/index.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
 import { renderStats } from './views/stats.js';
@@ -50,16 +51,18 @@ import { initTapLink, linkOpened, takeTap } from './tapLink.js';
 import { flushNotifications } from './notifyLog.js';
 import { finalTarget, getRetired } from './store.js';
 
+const GUIDE_TAB = { id: 'guide', label: 'Guide', icon: 'compass' };
 const TABS = [
   { id: 'today', label: 'Today', icon: 'today' },
   { id: 'workouts', label: 'Workouts', icon: 'dumbbell' },
   { id: 'stats', label: 'Stats', icon: 'stats' },
   { id: 'settings', label: 'Settings', icon: 'settings', desktopOnly: true },
 ];
-const TITLES = { today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', settings: 'Settings' };
+const TITLES = { guide: 'Guide', today: 'Today', habit: 'Habit', workouts: 'Workouts', exercise: 'Exercise', stats: 'Stats', settings: 'Settings' };
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
+const onDay = () => ['today', 'guide'].includes(parseRoute().name);
 let lastRoute = null;
 let lastTabIdx = -1;
 const tabIdxOf = (name) => TABS.findIndex((t) => t.id === (name === 'habit' ? 'stats' : name === 'exercise' ? 'workouts' : name));
@@ -76,12 +79,15 @@ function parseRoute() {
 function buildNav() {
   nav.replaceChildren(
     h('div.nav-brand', h('span.brand-mark', { 'aria-hidden': 'true' }, appMark()), h('span', 'Daily Tracker')),
-    ...TABS.map((t) => h(`a.nav-item${t.desktopOnly ? '.desktop-only' : ''}`, {
+    ...(guideOn() ? [GUIDE_TAB, ...TABS] : TABS).map((t) => h(`a.nav-item${t.desktopOnly ? '.desktop-only' : ''}`, {
       href: '#' + t.id, dataset: { tab: t.id },
       onclick: t.id === 'today' ? () => { ctx.ui.date = todayKey(); if (parseRoute().name === 'today') render(); } : null,
     },
       h('span.nav-icon', icon(t.icon, { size: 22 })), h('span.nav-label', t.label))));
 }
+
+/** Where a tapped notification lands under its sheet. */
+const land = () => { try { history.replaceState(null, '', guideShows() ? '#guide' : '#today'); } catch { } };
 
 /**
  * "#open/task|habit/<profileId>/<id>/<date>" (a tapped reminder). The hash is replaced with "#today" first, so back /
@@ -89,8 +95,10 @@ function buildNav() {
  */
 function openDeepLink(hash = location.hash) {
   linkOpened(hash);
+  if (hash === '#today') { if (guideShows()) { land(); closeAllSheets(); openReview(); } return; }
   if (/^#open\/notifs(\/|$)/.test(hash)) {
-    try { history.replaceState(null, '', '#today'); } catch { }
+    land();
+    if (hash === '#open/notifs' && guideShows()) { closeAllSheets(); openReview(); return; } // a request: the review has it on top
     closeAllSheets();
     ctx.ui.date = todayKey();
     render();
@@ -100,24 +108,29 @@ function openDeepLink(hash = location.hash) {
     return;
   }
   if (/^#open\/hhf?\//.test(hash)) {
-    try { history.replaceState(null, '', '#today'); } catch { }
+    // Another person's own item opens their day, which the full app shows.
+    const guide = guideShows() && hash.startsWith('#open/hhf/');
+    if (guide) land(); else try { history.replaceState(null, '', '#today'); } catch { }
     closeAllSheets();
     ctx.ui.date = todayKey();
+    const waited = guide && !guideTakes(hash) ? guideWaits() : null;
+    if (guide && !waited) return;
     render();
-    import('./householdTab.js').then((mod) => mod.openHhLink(hash)).then((own) => { if (own) openDeepLink(own); else setTimeout(() => { try { showPending(); } catch { } }, 700); }).catch(() => {});
+    import('./householdTab.js').then((mod) => mod.openHhLink(hash, { takes: (e) => !!waited && guideTakesEntry(e) })).then((own) => { waited?.(); if (own) openDeepLink(own); else if (!guide) setTimeout(() => { try { showPending(); } catch { } }, 700); }).catch(() => {});
     return;
   }
   const day = /^#open\/day\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
   if (day) {
-    try { history.replaceState(null, '', '#today'); } catch { }
+    land();
     closeAllSheets();
     ctx.ui.date = todayKey();
     render();
-    if (isValidKey(day[1])) openDayCard(day[1], { onToday: () => { ctx.ui.date = day[1]; render(); } });
+    if (isValidKey(day[1])) openDayCard(day[1], { onToday: () => { ctx.ui.date = day[1]; ctx.go('today'); } });
     return;
   }
+  if (guideShows()) { land(); if (guideTakes(hash)) { closeAllSheets(); return; } }
   const m = /^#open\/(task|habit|journal)\/([^/]+)\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/.exec(hash);
-  try { history.replaceState(null, '', '#today'); } catch { }
+  land();
   closeAllSheets();
   let kind, pid, id, date;
   try { [, kind, pid, id, date] = m.map((x) => decodeURIComponent(x)); } catch { m && (m.length = 0); }
@@ -154,7 +167,7 @@ function openDeepLink(hash = location.hash) {
     if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
     return;
   }
-  ctx.ui.date = date;
+  ctx.ui.date = guideShows() ? todayKey() : date;
   render();
   cancelRestore();
   const sel = kind === 'task' ? `.task[data-id="${CSS.escape(id)}"]` : `.habit-row[data-id="${CSS.escape(id)}"]`;
@@ -235,17 +248,20 @@ function render() {
     case 'settings': view = renderSettings(arg); break;
     case 'workouts': view = renderWorkouts(); break;
     case 'exercise': view = renderExercise(arg); break;
+    case 'guide': view = guideShows() ? renderGuide() : renderToday(); break;
     default: view = renderToday();
   }
+  const inGuide = view.classList.contains('gd');
+  document.body.classList.toggle('guide-on', inGuide);
   const tabIdx = tabIdxOf(name);
   let dir = null;
   if (changedRoute && lastRoute !== null && tabIdx >= 0 && lastTabIdx >= 0 && tabIdx !== lastTabIdx) dir = tabIdx > lastTabIdx ? 'r' : 'l';
   else if (!changedRoute && ctx.slide) dir = ctx.slide;
   ctx.slide = null;
-  const banner = activeBanner();
+  const banner = inGuide ? null : activeBanner();
   if (banner) { const head = view.querySelector('.app-head'); if (head) head.after(banner); else view.prepend(banner); }
   if (dir) view.classList.add('slide-' + dir);
-  else if (changedRoute) view.classList.add('enter');
+  else if (changedRoute && !inGuide) view.classList.add('enter');
   lastTabIdx = tabIdx;
   const failure = getLoadFailure();
   if (failure) view.prepend(loadFailureCard(failure));
@@ -366,6 +382,7 @@ const arc = addArc(fab, {
 });
 
 ctx.rerender = render;
+ctx.rebuildNav = buildNav;
 ctx.openDeepLink = (hash) => openDeepLink(hash);
 ctx.setDate = (k) => { ctx.ui.date = k; if (parseRoute().name === 'today') render(); };
 ctx.go = (route) => {
@@ -385,6 +402,7 @@ function init() {
   load();
   HH.loadWeekStart();
   applyTheme(getState().settings);
+  if (guideOn() && !location.hash) land();
   buildNav();
   document.body.append(fab);
   render();
@@ -425,7 +443,7 @@ function init() {
     const perm = 'Notification' in window ? Notification.permission : 'unsupported';
     if (perm !== lastPerm) { lastPerm = perm; reschedule(); }
     if (rollover()) reschedule();
-    if (parseRoute().name === 'today' && !document.body.classList.contains('sheet-open') && !document.activeElement?.matches?.('textarea, input')) render();
+    if (onDay() && !document.body.classList.contains('sheet-open') && !document.activeElement?.matches?.('textarea, input')) render();
   }, 60000);
   /** After a resume: undo stale viewport / keyboard / scroll-lock state so the header and tab bar stay pinned. */
   function resumeSafety() {
@@ -509,7 +527,7 @@ function init() {
       try { const u = new URL(e.data.url, location.href); if (u.origin === location.origin && u.hash) {
         closeAllSheets();
         // a hashchange can be missed when the hash is unchanged
-        if (u.hash.startsWith('#open/')) { try { history.replaceState(null, '', u.hash); } catch { } openDeepLink(u.hash); } else location.hash = u.hash;
+        if (u.hash.startsWith('#open/') || (u.hash === '#today' && guideShows())) { try { history.replaceState(null, '', u.hash); } catch { } openDeepLink(u.hash); } else location.hash = u.hash;
       } } catch { }
     }
   });
@@ -555,8 +573,8 @@ function init() {
   });
   // A household change while a sheet was open (e.g. a request just sent from it) shows once the sheet closes.
   let famMissed = false;
-  HH.onFamilyChange(() => { if (parseRoute().name !== 'today') return; if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render(); else famMissed = true; });
-  document.addEventListener('sheets-closed', () => { if (famMissed && parseRoute().name === 'today') { famMissed = false; setTimeout(() => { if (!isSheetOpen()) render(); }, 0); } });
+  HH.onFamilyChange(() => { if (!onDay()) return; if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render(); else famMissed = true; });
+  document.addEventListener('sheets-closed', () => { if (famMissed && onDay()) { famMissed = false; setTimeout(() => { if (!isSheetOpen()) render(); }, 0); } });
   if (hhInvite) setTimeout(() => openJoinLink(hhInvite), 300);
   else if ((invite.present || invite.code) && accountsAvailable() && !hasAccount()) startInviteFlow({ code: invite.code });
   else if (invite.present || invite.code) { clearPendingInvite(); if (!getState().settings.onboarded) startFirstRun(); }

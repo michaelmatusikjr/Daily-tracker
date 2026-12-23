@@ -156,9 +156,9 @@ export function householdRow(r, { timed = false, draggable = false, carried = fa
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * A household notification's link (#open/hh/… or #open/hhf/…). → the plain own-item link when the item is the signed-in
- * person's own (the caller opens it like a reminder), else null.
+ * person's own (the caller opens it like a reminder), else null. `takes(entry)`: true when something else shows the item.
  */
-export async function openHhLink(hash) {
+export async function openHhLink(hash, { takes = () => false } = {}) {
   let parts;
   try { parts = String(hash).split('/').map((x) => decodeURIComponent(x)); } catch { parts = []; }
   const fam = parts[1] === 'hhf';
@@ -185,7 +185,7 @@ export async function openHhLink(hash) {
       e = find();
     }
     if (!e) { toast('Couldn’t load that item yet. Sync once and try again.', { force: true }); return null; }
-    openFamilyDetails(e);
+    if (!takes(e)) openFamilyDetails(e);
     return null;
   }
   const [, , aid, pid, kind, id] = parts;

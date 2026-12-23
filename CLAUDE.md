@@ -18,6 +18,7 @@ Small things (implementation details, naming, refactors, minor polish, bug fixes
 - `js/store.js` – state, schema (`SCHEMA_VERSION`, migrations), `APP_VERSION`, storage keys (`dailyTracker:profiles`, `dailyTracker:data:<id>`), import/export validation.
 - Sync, accounts and households follow the contract in **`SYNC.md`**, an index of topic files in `docs/sync/`. Open only the topic you touch. The rules behind the logic modules (barbell, Bible plan, task order, workout records) are in `docs/logic-rules.md`.
 - `server/` – Cloudflare Worker + D1 (rules-based recurrence in `src/recur.js` mirrors `js/logic.js`). Setup and API in `server/README.md`, release history in `server/CHANGES.md`, `npm test`.
+- `js/guide/` – the Guide tab (off by default): `docs/guide.md`, with how to remove it.
 - `tests/` – Playwright suites, `tests/unit/` Node tests, `run-all.sh`. `BACKLOG.md` – roadmap and decisions. `tools/` – code map and size check.
 
 ## Keep the code small (user, 2026-12-11)
@@ -34,7 +35,7 @@ Agents pay for every byte they read, so these hold for all new and changed code.
 ## Households and server notes
 - Households (BACKLOG #149) are built (through 1.43.0 / 2.0.0). The binding contract is in the `docs/sync/households-*.md` files (see `SYNC.md`); read only the one you touch. Every household membership/key call must send `keyAuth` (`docs/sync/households-stage1.md` item 14).
 - Migrations: 0009 = stage 4b, 0010 = household reminders (both live). Never edit a live migration.
-- Miniflare test ports are unique per suite (88xx, `grep -rn "port:" tests/`); next free: 8861.
+- Miniflare test ports are unique per suite (88xx, `grep -rn "port:" tests/`); next free: 8862.
 - **Live deploy order for server changes:** back up D1 first (`npx wrangler d1 export daily-tracker-push --remote --output=<scratchpad>/d1-backup.sql`), then the migration (`wrangler d1 execute daily-tracker-push --remote --file=migrations/000N_….sql`), then `npx wrangler deploy`, then push the app to `main`, then check `SELECT * FROM meta` (`lastCronAt` within ~1 min). Set `WRANGLER_SEND_METRICS=false`. No rollback to the 1.8 Worker once households exist (server/README.md).
 
 ## Rules that must hold

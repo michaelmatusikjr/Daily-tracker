@@ -61,8 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 270. The workout screen flips to the next set – Done 3.54.0 (2026-12-23; tests t148) (user, 2026-12-23)
+### 271. The workout screen flips to the next set – Done 3.55.0 (2026-12-23; tests t149) (user, 2026-12-23)
 Mick: with the weight unchanged it was "hard to really tell that something happened". Picked the whole-screen flip ("Yeah I like the flip") over a card slide, a green "Set 1 done" check and the bar knocking the old set off.
+
+### 270. Guide tab, like Tooz's – Done 3.54.0 (2026-12-23; tests t148, unit guideRules) (user, 2026-12-23)
+- Mick: "use that same idea to create a guide tab for that app as well"; he picked "A question" ("What do you need?" with six cards) of three mockups. A setting per device, off by default. Rules, code and how to remove it: `docs/guide.md`. Today stays as it is.
 
 ### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
 - User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.
@@ -93,11 +96,6 @@ Mick: purple Nudge at the bottom right (Edit turns gray), opening the who-to-nud
 ### 260. Desktop: app icon in the sidebar, version in the title – Done 3.45.0 (2026-12-21; mockups B + 2) (user, 2026-12-21)
 Sidebar brand mark = icons/icon.svg ring and check on the light accent shade (gradient, both themes). document.title = `<page> · Daily Tracker <version>`, like Tooz.
 3.45.1: installed windows (display-mode standalone) use `Daily Tracker <version> · <page>`, since Chrome/Edge put the short name ("Daily - ") in front of a title that does not start with it.
-
-### 254. Swipe away the PR card; nothing scrolls behind it – Done 3.44.1 (2026-12-21; tests t14 U4b–U4d) (user, 2026-12-21)
-- In `takeover()` (all full-screen cards): drag the card past 70 px in any direction to dismiss, shorter drags snap back without dismissing; the overlay blocks touchmove/wheel and `body.takeover-open` hides overflow.
-### 259. From earlier in the day lists and card – Done 3.44.0 / server 3.10.0 (2026-12-21; tests unit dayRows, server day-notices, t125 L2/C2) (user, 2026-12-21)
-- Mick: "Yes, add it" (carried-over tasks): notices and the day card start with From earlier, each with its day.
 
 ### 258. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.43.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
 Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.

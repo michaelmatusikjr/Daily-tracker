@@ -25,4 +25,5 @@ export const ctx = {
   go: (route) => { location.hash = '#' + route; },
   setDate: () => {},
   rerender: () => {},
+  rebuildNav: () => {},
 };
