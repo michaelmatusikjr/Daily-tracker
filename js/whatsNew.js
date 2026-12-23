@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.54.0', date: '2026-12-23',
+    items: [
+      { kind: 'look', title: 'The workout screen flips to the next set', text: 'When you move to another set, the whole screen lifts, turns over and lands with that set on the other side. Going back turns it the other way. With Reduce Motion on, it fades instead.' }],
+    fixes: [] },
   { version: '3.53.1', date: '2026-12-23',
     items: [],
     fixes: ['The screen could turn off during a workout after you went to the Home Screen and came back.'] },
@@ -40,10 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'No more tips on Today', text: 'The four short tips at the top of Today are gone, and so is Show tips again in Settings. Everything they described still works the same way.' }],
     fixes: ['The app could fail to open without a connection right after an update.'] },
-  { version: '3.46.1', date: '2026-12-22',
-    items: [
-      { kind: 'change', title: 'No more “Settings moved here” banner', text: 'The old note about Settings moving to your picture is gone from Today, including on a new phone or computer.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

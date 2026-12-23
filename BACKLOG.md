@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 270. The workout screen flips to the next set – Done 3.54.0 (2026-12-23; tests t148) (user, 2026-12-23)
+Mick: with the weight unchanged it was "hard to really tell that something happened". Picked the whole-screen flip ("Yeah I like the flip") over a card slide, a green "Set 1 done" check and the bar knocking the old set off.
+
 ### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
 - User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.
 
@@ -98,6 +101,3 @@ Sidebar brand mark = icons/icon.svg ring and check on the light accent shade (gr
 
 ### 258. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.43.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
 Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.
-
-### 257. The day card from the task list notices – Done 3.42.0 / server 3.9.0 (2026-12-21; tests unit dayRows, t125 C1–C6, server day-notices) (user, 2026-12-21)
-- Mick picked mockup A (two-part list): tapping the morning or afternoon notice opens `#open/day/<date>`, a card with Schedule, Anytime and a Done line; rows check off in place.

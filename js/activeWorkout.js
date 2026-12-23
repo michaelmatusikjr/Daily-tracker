@@ -12,6 +12,7 @@ import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, se
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
 import { barFor } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
+import { flipTo, endFlip } from './setFlip.js';
 import { openWorkoutForm, stepper, parseNum, categoryPicker } from './workoutForm.js';
 
 // ---------- Stored workout ----------
@@ -241,17 +242,19 @@ export function openWorkoutScreen() {
     putActive(a); paintPause(); tick();
   }
   function next() {
-    if (a.view < a.cur) { a.view++; putActive(a); paint(true); return; }
+    if (a.view < a.cur) { a.view++; showSet(); return; }
     if (a.cur >= total() - 1) return;
     setPaused(false);
     record();
     a.cur++; a.view = a.cur; a.stepStart = Date.now();
-    putActive(a); paint(true); tick();
+    showSet();
   }
   function back() {
     if (a.view <= 0) return;
-    a.view--; putActive(a); paint(true);
+    a.view--; showSet(true);
   }
+
+  const showSet = (back = false) => { putActive(a); flipTo(root, () => { paint(true); tick(); }, { back }); };
 
   function paint(animate = false) {
     const c = stepInfo(a.view);
@@ -269,7 +272,7 @@ export function openWorkoutScreen() {
     if (reviewing) {
       review.replaceChildren(
         h('span.aw-review-text', `${stepName(c)} ${c.rec ? (c.rec.skip ? 'skipped' : `took ${fmtClock(c.rec.s)}, rest ${fmtClock(restSec(c.rec))}`) : ''}`.trim()),
-        h('button.link-btn.aw-review-back', { type: 'button', onclick: () => { a.view = a.cur; putActive(a); paint(true); } }, 'Back to current'));
+        h('button.link-btn.aw-review-back', { type: 'button', onclick: () => { a.view = a.cur; showSet(); } }, 'Back to current'));
     }
     const last = !reviewing && a.cur >= total() - 1;
     nextBtn.disabled = last;
@@ -311,6 +314,7 @@ export function openWorkoutScreen() {
     clearInterval(tickId);
     letSleep();
     document.removeEventListener('keydown', onKey, true);
+    endFlip();
     bb.destroy();
     root.remove();
     document.body.classList.remove('aw-open');

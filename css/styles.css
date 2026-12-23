@@ -1104,7 +1104,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 
-/* ---------- 1.5.0: item action menus ---------- */
+/* ---------- item action menus ---------- */
 /* Items with a press-and-hold menu: no native callout or text selection on the row itself. */
 .has-menu { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .menu-list { display: flex; flex-direction: column; gap: 2px; margin: 0 calc(-1 * var(--s2)); }
@@ -1136,7 +1136,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .sheet-root.pop .sheet-body { padding: 4px 12px 8px; }
 .sheet-root.pop .menu-item { min-height: 40px; font-size: 15px; }
 
-/* ---------- 1.6.0: closed-app reminders (push) ---------- */
+/* ---------- closed-app reminders (push) ---------- */
 .push-status { margin: 0; padding: 4px 0 12px; }
 .push-status.on { color: var(--success); }
 .push-status.error { color: var(--danger); }
@@ -1154,7 +1154,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .task.pulse, .habit-row.pulse { animation: pulse-ring 1.2s ease-in-out 2; border-radius: 14px; }
 @media (prefers-reduced-motion: reduce) { .task.pulse, .habit-row.pulse { animation: none; box-shadow: 0 0 0 3px var(--accent); } }
 
-/* ---------- 1.6.2: image habit icons (Genmoji) ---------- */
+/* ---------- image habit icons (Genmoji) ---------- */
 .habit-img { width: 72%; height: 72%; object-fit: contain; display: block; pointer-events: none; -webkit-user-drag: none; }
 .title-emoji .habit-img { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -0.12em; }
 .habit-title { display: inline-flex; align-items: center; gap: 0; min-width: 0; }
@@ -1174,7 +1174,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .wrap-seg .segmented { flex-wrap: wrap; }
 .wrap-seg .segmented button { flex: 1 0 auto; }
 
-/* ---------- 1.7.0: Mark as missed ---------- */
+/* ---------- Mark as missed ---------- */
 .missed-section { margin-top: var(--s2); }
 .missed-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .missed-item {
@@ -1185,7 +1185,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .missed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-3) 60%, transparent); }
 .missed-dash { width: 34px; text-align: center; color: var(--text-3); font-weight: 700; flex: none; }
 
-/* ---------- 1.7.2: View task sheet ---------- */
+/* ---------- View task sheet ---------- */
 .task-view-sheet .sheet-title { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; outline: none; }
 .task-view { display: grid; gap: var(--s3); }
 .tv-state { justify-self: start; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 650; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
@@ -1204,7 +1204,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .tv-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 .habit-row.week-done { opacity: .72; }
 
-/* ---------- 1.8.0: strength progress table ---------- */
+/* ---------- strength progress table ---------- */
 .progress-table-card { padding: var(--s3) var(--s4); }
 .progress-head { width: 100%; }
 .pt-sort { margin: var(--s2) 0; }
@@ -1235,7 +1235,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 
 .set-check { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; }
 
-/* ---------- 1.9.0: check rows ---------- */
+/* ---------- check rows ---------- */
 .check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
 .check-row input { width: 20px; height: 20px; accent-color: var(--accent); }
 
@@ -1247,7 +1247,7 @@ html { touch-action: manipulation; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 
-/* ---------- 1.10.0: photo cropper ---------- */
+/* ---------- photo cropper ---------- */
 .cropper { display: grid; gap: var(--s3); justify-items: center; }
 .cropper-stage { position: relative; width: min(100%, 320px); aspect-ratio: 1; overflow: hidden; border-radius: 16px; background: #fff; touch-action: none; cursor: grab; }
 .cropper-stage:active { cursor: grabbing; }
@@ -1260,11 +1260,11 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
 .cropper-zoom-icon { color: var(--text-2); font-size: 18px; width: 14px; text-align: center; }
 .cropper-controls .btn { margin-left: var(--s2); }
 
-/* ---------- 1.10.0: habit photo icons fill the whole icon ---------- */
+/* ---------- habit photo icons fill the whole icon ---------- */
 .habit-img.photo { object-fit: cover; border-radius: 24%; }
 .emoji-bubble .habit-img.photo, .emoji-preview .habit-img.photo { width: 100%; height: 100%; border-radius: inherit; }
 
-/* ---------- 1.12.0: segmented tabs ---------- */
+/* ---------- segmented tabs ---------- */
 .seg-tabs { margin: 0 0 var(--s4); }
 .seg-tabs button[role="tab"] { flex: 1; }
 .seg-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
@@ -1337,7 +1337,7 @@ input, textarea, [contenteditable], [contenteditable] * { -webkit-user-select: t
   .sheet { transition-timing-function: ease-out !important; }
 }
 
-/* ---------- 1.13.3: tap-and-hold feedback (onItemMenu) ---------- */
+/* ---------- tap-and-hold feedback (onItemMenu) ---------- */
 /* While the finger is down the item sinks a little and a soft accent glow spreads from the finger;
    when the menu opens the item pops back. Uses `scale` so it composes with any transform/animation. */
 .lp-hold { scale: .965; transition: scale var(--lp-ms, 380ms) cubic-bezier(.3, 0, .2, 1), box-shadow var(--lp-ms, 380ms) ease-out;
@@ -1499,21 +1499,21 @@ html { scroll-padding-top: var(--head-h, 72px); }
 .device-only-label svg { flex: none; }
 .device-only-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- 1.16.0: Storage and clearing completed tasks ---------- */
+/* ---------- Storage and clearing completed tasks ---------- */
 .clear-preview { background: var(--surface-2, var(--card)); border: 1px solid var(--border); border-radius: 12px; padding: var(--s3) var(--s4); min-height: 88px; }
 .clear-preview p { margin: 2px 0; }
 .clear-line { font-size: 15px; }
 .save-banner .link-btn { color: #fff; min-height: 0; font-weight: 700; }
 .clear-sheet .sheet-foot .btn.danger { min-width: 120px; }
 
-/* ---------- 1.18.0: keyboard-aware overlays (js/keyboard.js) ---------- */
+/* ---------- keyboard-aware overlays (js/keyboard.js) ---------- */
 /* While the on-screen keyboard is up, fixed overlays use only the visible area above it. */
 html.kb-open .sheet-root, html.kb-open .onboarding { inset: auto; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); }
 html.kb-open .sheet { max-height: calc(var(--vv-h, 100dvh) - 12px); padding-bottom: 0; }
 html.kb-open .sheet::after { display: none; }
 html.kb-open .ob-panel { max-height: var(--vv-h, 100dvh); min-height: 0; }
 
-/* ---------- 1.18.0: count badge, counter pad, swipe actions, pull-down calendar ---------- */
+/* ---------- count badge, counter pad, swipe actions, pull-down calendar ---------- */
 .over-badge {
   position: absolute; top: -4px; right: -6px; z-index: 1; min-width: 20px; padding: 1px 5px; border-radius: 999px;
   background: var(--text); color: var(--bg); font-size: 11px; font-weight: 800; line-height: 15px; text-align: center;
@@ -1593,7 +1593,7 @@ html, body { overscroll-behavior-y: none; }
 .wn-rel-list { margin: var(--s1) 0 0; padding-left: 1.2em; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
 .wn-rel-sub { margin: var(--s3) 0 0; font-weight: 700; font-size: 13px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
 
-/* ---------- 1.21.0: Missed and completed, no-goal habits, late-finished tasks ---------- */
+/* ---------- Missed and completed, no-goal habits, late-finished tasks ---------- */
 .mc-list { display: grid; gap: 6px; }
 .mc-list .missed-row { list-style: none; opacity: .72; }
 .meta.done-at { color: var(--success); font-weight: 650; }
@@ -1609,7 +1609,7 @@ html, body { overscroll-behavior-y: none; }
 .hist-row:last-child { border-bottom: 0; }
 .mc-day { position: relative; }
 
-/* ---------- 1.22.0: dropdowns, custom accent, swipe mockup, icon editor ---------- */
+/* ---------- dropdowns, custom accent, swipe mockup, icon editor ---------- */
 /* #49 Dropdowns: the app's input look with an accent caret; on touch screens a tap opens the in-app list (js/picker.js). */
 select.input {
   background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%), linear-gradient(135deg, var(--accent) 50%, transparent 50%);
@@ -1681,7 +1681,7 @@ select.input option { background: var(--surface); color: var(--text); }
 
  
 
-/* ---- 1.23.0: Settings categories, info buttons, friends ---- */
+/* ---- Settings categories, info buttons, friends ---- */
 .info-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; padding: 0; border-radius: 50%; border: 1.5px solid var(--text-3); background: transparent; color: var(--text-3); font: italic 700 12px/1 Georgia, serif; vertical-align: 1px; cursor: pointer; position: relative; }
 .info-btn::after { content: ''; position: absolute; inset: -12px; } /* 44px tap area */
 .info-btn:hover { color: var(--accent); border-color: var(--accent); }
@@ -1848,7 +1848,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; heig
 .wh-add { margin-top: var(--s2); align-self: flex-start; }
 @media (max-width: 400px) { .wh-line-body { grid-template-columns: 1fr; } }
 
-/* ---------- 1.30.0: Stats tab (#103) ---------- */
+/* ---------- Stats tab (#103) ---------- */
 .stat-grid.tiles-3 { grid-template-columns: repeat(3, 1fr); }
 .stat-grid.tiles-2 { grid-template-columns: repeat(2, 1fr); }
 .stat-grid.tiles-3 > :last-child, .stat-grid.tiles-2 > :last-child { grid-column: auto; }
@@ -1983,6 +1983,12 @@ body.aw-open { overflow: hidden; }
   padding: calc(var(--safe-t) + 8px) calc(var(--s4) + var(--safe-r)) 0 calc(var(--s4) + var(--safe-l)); max-width: 720px; margin: 0 auto;
 }
 .aw { row-gap: 10px; }
+.aw.turning { overflow: hidden; border-radius: 34px; -webkit-backface-visibility: hidden; backface-visibility: hidden; box-shadow: 0 24px 60px rgba(10, 12, 24, .35); }
+.aw.turning .aw-glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.aw-side { pointer-events: none; }
+.aw-side * { animation: none !important; }
+.aw-side .bb-plate.out { display: none; }
+.aw-floor { position: fixed; inset: 0; z-index: 45; max-width: 720px; margin: 0 auto; background: var(--surface-3); }
 .aw-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--s2); min-height: 52px; }
 .aw-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .aw-title b { font-size: 18px; font-weight: 740; overflow-wrap: anywhere; }
@@ -2276,7 +2282,7 @@ html[data-updating] .app-head::after {
 @keyframes gate-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { html[data-updating] .app-head::after { background-size: 100% 100%; animation: gate-in .2s .25s forwards; } .gate-shake { animation: none; } }
 
-/* ---------- 2.2.1: the thank-you card (one-tap replies with drawings; js/thanks.js, js/thanksArt.js) ---------- */
+/* ---------- the thank-you card (one-tap replies with drawings; js/thanks.js, js/thanksArt.js) ---------- */
 .thanks-head { display: flex; align-items: center; gap: var(--s3); margin: 0 0 var(--s3); }
 .thanks-what { display: flex; flex-direction: column; min-width: 0; }
 .thanks-task { font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
