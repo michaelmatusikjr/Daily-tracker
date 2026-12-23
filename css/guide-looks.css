@@ -1,8 +1,8 @@
-/* The Guide's looks (js/guide/looks.js). While the Guide shows, data-look on <html> sets the app's color names, so whatever opens over
+/* The Guide's looks. While the Guide shows, data-look on <html> sets the app's color names, so whatever opens over
    the Guide matches it; then come the Guide's own shapes. Three-part selectors win over the light and dark themes. */
 :root[data-look] { --serif: ui-serif, "New York", Georgia, serif; --chip: #fff; --chip-ink: #17120e; --late: #b3261e; }
 
-/* ---------- What opens over the Guide ---------- */
+/* ---------- Forms ---------- */
 [data-look="fields"] .sheet-title { font-weight: 900; letter-spacing: -.04em; }
 [data-look="editorial"] .sheet-title { font-family: var(--serif); font-weight: 700; }
 [data-look="editorial"] :is(.input, select, textarea) { border-radius: 0; }

@@ -1,4 +1,4 @@
-// The Guide's five looks. Colors and shapes: css/guide-looks.css. Motion: motion.js. `dark` picks the dark theme's details under it.
+// The Guide's looks. Colors and shapes: css/guide-looks.css. Motion: motion.js. `dark` picks the dark theme's details under it.
 const KEY = 'dailyTracker:guideLook'; // this device only
 
 export const LOOKS = [
