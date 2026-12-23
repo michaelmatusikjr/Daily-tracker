@@ -1,4 +1,4 @@
-// What's new: newest release on top, keep 10. { version, date, items: [{ kind: 'feature'|'change'|'look', title, text }], fixes: [] }
+// What's new: newest release on top, keep 10. { version, date, items: [{ kind: 'feature'|'change'|'look', title, text }], fixes: ['Hand off no longer shows on a task that’s already done that day.', 'Tapping a notice could open the app without the task’s details, or show the task as not done.'] }
 // Shown only from Settings; updates apply quietly with no banner (user, 2026-12-16).
 import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';

@@ -361,6 +361,25 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
     await q.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'OPEN_URL', url: location.origin + '/#open/task/sam/s1/2026-12-03' } })));
     await q.waitForTimeout(900);
     assert(await q.locator('.task-view-sheet').count() === 1 && await q.evaluate(() => location.hash) === '#today', 'K5 OPEN_URL message from the SW opens the item in this window');
+    // The tap the worker kept: opened even when its message never came, once, and not when it's old.
+    const putTap = (ago) => q.evaluate(async (ms) => { const { idb } = await import('./js/pushKey.js'); const at = Date.now() - ms; await idb('readwrite', (s) => s.put({ url: location.origin + '/#open/task/sam/s1/2026-12-03', at }, 'tap')); return at; }, ago);
+    const tapLeft = () => q.evaluate(async () => { const { idb } = await import('./js/pushKey.js'); return !!(await idb('readonly', (s) => s.get('tap'))); });
+    const until = async (fn) => { for (let i = 0; i < 40; i++) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 200)); } return false; };
+    await q.keyboard.press('Escape'); await q.waitForTimeout(400);
+    await putTap(2000);
+    await q.reload();
+    assert(await until(async () => await q.locator('.task-view-sheet').count() === 1), 'K6 a kept tap opens its item when the app starts without the message');
+    assert(await until(async () => !(await tapLeft())), 'K7 and is forgotten once the card is up');
+    await q.keyboard.press('Escape'); await q.waitForTimeout(400);
+    const at = await putTap(0);
+    await q.evaluate((a) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'OPEN_URL', url: location.origin + '/#open/task/sam/s1/2026-12-03', at: a } })), at);
+    await until(async () => await q.locator('.task-view-sheet').count() === 1);
+    await q.keyboard.press('Escape'); await q.waitForTimeout(400);
+    await q.evaluate(async () => (await import('./js/tapLink.js')).checkTap()); await new Promise((r) => setTimeout(r, 600));
+    assert(await q.locator('.task-view-sheet').count() === 0, 'K8 the message and the kept tap open it once, not twice');
+    await putTap(5 * 60000);
+    await q.reload(); await new Promise((r) => setTimeout(r, 3500));
+    assert(await q.locator('.task-view-sheet').count() === 0 && !(await tapLeft()), 'K9 an old tap is dropped, not opened');
     await c3.close();
   }
 

@@ -129,9 +129,10 @@ const clickEvent = (url) => { const n = { closed: false, data: { url }, close() 
     }
   }
   {
-    const { fire, log } = load({ windows: [SCOPE + '#today'] });
+    const { fire, log, kv } = load({ windows: [SCOPE + '#today'] });
     const ev = clickEvent(SCOPE + '#open/habit/sam/h1/2026-11-20');
     await fire('notificationclick', ev);
+    assert(kv.get('tap')?.url === SCOPE + '#open/habit/sam/h1/2026-11-20' && kv.get('tap').at === log.posted[0].m.at, 'the tap is kept for the app too, in case the message is lost');
     assert(ev.notification.closed && log.focused.length === 1 && log.posted[0].m.type === 'OPEN_URL' && log.posted[0].m.url === SCOPE + '#open/habit/sam/h1/2026-11-20' && !log.opened.length, 'existing window: focused and told to open the deep link');
   }
   {

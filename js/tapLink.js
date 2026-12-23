@@ -1,0 +1,40 @@
+// A tapped notice, kept until its card shows.
+// iOS can drop the service worker's message, and an update can reload the app before the card is up.
+import { idb } from './pushKey.js';
+import { isSheetOpen } from './ui.js';
+
+const FRESH_MS = 60000, SETTLE_MS = 12000;
+let open = () => {};
+let opened = [];      // links this page opened lately: { hash, when }
+let handled = 0;      // the newest tap this page has dealt with
+
+/** Every opened link reports here, so a tap that already arrived another way isn't opened twice. */
+export const linkOpened = (hash) => { opened = [...opened.slice(-5), { hash, when: Date.now() }]; };
+/** The worker's message: true when this page still has to open it. */
+export function takeTap(at) {
+  if (!at) return true;
+  if (handled >= at) return false;
+  handled = at;
+  settle(at);
+  return true;
+}
+const drop = (at) => idb('readwrite', (s) => { const r = s.get('tap'); r.onsuccess = () => { if (r.result?.at === at) s.delete('tap'); }; return r; }).catch(() => {});
+function settle(at) {
+  const end = Date.now() + SETTLE_MS;
+  const t = setInterval(() => { if (isSheetOpen() || Date.now() > end) { clearInterval(t); drop(at); } }, 250);
+}
+export async function checkTap() {
+  const tap = await idb('readonly', (s) => s.get('tap')).catch(() => null);
+  if (!tap || !(tap.at > handled)) return;
+  if (Date.now() - tap.at > FRESH_MS) { drop(tap.at); return; }
+  let hash = '';
+  try { const u = new URL(tap.url, location.href); if (u.origin === location.origin) hash = u.hash; } catch { /* no target */ }
+  const already = opened.some((x) => x.hash === hash && x.when >= tap.at - 1000);
+  if (takeTap(tap.at) && hash.startsWith('#open/') && !already) open(hash);
+}
+export function initTapLink(openLink) {
+  open = openLink;
+  const look = () => { for (const ms of [0, 700, 2500]) setTimeout(checkTap, ms); }; // the tap can be written just after the app shows
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
+  look();
+}

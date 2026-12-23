@@ -14,11 +14,19 @@ const nameOf = (aid) => F.personOf(aid)?.name || 'Someone';
 const spanText = (a, b) => (a === b ? fmtDateShort(a) : `${fmtDateShort(a)} to ${fmtDateShort(b)}`);
 const turnWord = (from) => (from === F.model()?.me ? 'your' : `${nameOf(from)}’s`);
 
+/** Whose parts are still to do on the day being looked at (no day: everyone's); a finished part can't be handed off. */
+function openParts(e) {
+  const m = F.model(), it = m?.items.get(e.id);
+  if (!it || !e.date) return e.who;
+  const done = new Set([e.date, ...(isRecurring(it.fields) ? [] : [it.fields.date])].flatMap((d) => F.doneBy(m, it, d)));
+  return it.mode === 'everyone' ? e.who.filter((a) => !done.has(a)) : done.size ? [] : e.who;
+}
 /** Owners: the person whose part is handed off when it's plain (the open day's, the item's only person, the day's turn). */
 export function famHandOffFrom(e) {
   const m = F.model();
   if (!m || m.role !== 'owner' || e.kind !== 'task' || m.people.size < 2) return null;
-  const from = e.as || (e.who.length === 1 ? e.who[0] : e.mode === 'rotate' ? e.turn : null);
+  const open = openParts(e);
+  const from = e.as || (open.length === 1 ? open[0] : e.mode === 'rotate' ? e.turn : null);
   return from && e.who.includes(from) ? from : null;
 }
 /** Take turns: give days' turns to other people ({ day: aid }); a day's own turn person clears it. */
@@ -32,7 +40,7 @@ export async function swapTurns(entry, map) {
 /** A rotation's next `aid` turns from `k` on, up to `to` (or the first `n`). */
 function turnsOf(full, aid, k, to, n = 999) {
   const m = F.model(), it = m.items.get(full.id), out = [];
-  for (let d = k, i = 0; i < 400 && d <= to && out.length < n; d = addDays(d, 1), i++) if (occursOn(full.item, d) && F.turnOf(m, it, d) === aid) out.push(d);
+  for (let d = k, i = 0; i < 400 && d <= to && out.length < n; d = addDays(d, 1), i++) if (occursOn(full.item, d) && F.turnOf(m, it, d) === aid && !F.doneBy(m, it, d).length) out.push(d);
   return out;
 }
 /** A repeating task that is one person's alone can be handed off for some days: a copy for those days, skipped on theirs. */
@@ -45,10 +53,17 @@ function daysOf(full, from, a, b, n = 999) {
   return out;
 }
 /** Owners hand off anyone's part of a household task; a member in it asks to hand off their own (an owner approves). */
-export function canFamHandOff(e) {
+function mayHandOff(e) {
   const m = F.model();
   if (!m || e?.kind !== 'task' || m.people.size < 2 || !e.who?.length) return false;
   return m.role === 'owner' || e.who.includes(m.me);
+}
+/** Whether a day's menu or card offers it. */
+export function canFamHandOff(e) {
+  if (!mayHandOff(e)) return false;
+  const m = F.model(), open = openParts(e);
+  const whose = m.role !== 'owner' ? m.me : e.who.includes(e.as) ? e.as : null;
+  return whose ? open.includes(whose) : open.length > 0;
 }
 /**
  * Makes the change: how = one (the turn on `first`), trade, while (from..until), all (from now on).
@@ -71,7 +86,7 @@ export async function applyHandOff(full, from, p, how, { first = null, from: a =
   const map = {};
   const days = how === 'while' ? (a && b && b >= a && b <= addDays(a, COVER_MAX_DAYS - 1) ? turnsOf(full, from, a < today ? today : a, b) : null) : first && first >= today ? turnsOf(full, from, first, first) : [];
   if (!days) throw new Error('Pick dates from today on, up to 3 months.');
-  if (!days.length) throw new Error(how === 'while' ? `${nameOf(from)} has no turns on those days.` : `${first ? fmtDateShort(first) : 'That day'} isn’t ${nameOf(from)}’s turn any more.`);
+  if (!days.length) throw new Error(how === 'while' ? `${nameOf(from)} has no turns on those days.` : `${first ? fmtDateShort(first) : 'That day'} isn’t ${nameOf(from)}’s turn any more, or it’s done.`);
   for (const d of days) map[d] = p.aid;
   if (how === 'trade') {
     const back = turnsOf(full, p.aid, addDays(first, 1), addDays(first, 366), 1)[0];
@@ -112,7 +127,7 @@ async function lendDays(full, from, p, how, { first, from: a, until: b }) {
 // ---------- ui ----------
 /** Owners, when it isn't plain whose part: pick the person first. */
 function pickWhose(e) {
-  const people = e.who.map((a) => F.personOf(a)).filter(Boolean);
+  const people = openParts(e).map((a) => F.personOf(a)).filter(Boolean);
   const pick = (p) => () => { sheet.close(); openFamilyHandOff({ ...e, as: p.aid }); };
   const sheet = openSheet({
     title: 'Hand off',
@@ -122,7 +137,7 @@ function pickWhose(e) {
 }
 export function openFamilyHandOff(e) {
   const m = F.model();
-  if (!canFamHandOff(e)) return;
+  if (!mayHandOff(e)) return;
   const owner = m.role === 'owner';
   const from = owner ? famHandOffFrom(e) : m.me;
   if (!from) { pickWhose(e); return; }

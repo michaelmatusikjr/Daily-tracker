@@ -46,6 +46,7 @@ import { initHhRemind } from './hhRemind.js';
 import { initDayLists, openDayCard } from './dayLists.js';
 import { initThanks, showPending } from './thanks.js';
 import { mergedId } from './combine.js';
+import { initTapLink, linkOpened, takeTap } from './tapLink.js';
 import { flushNotifications } from './notifyLog.js';
 import { finalTarget, getRetired } from './store.js';
 
@@ -87,6 +88,7 @@ function buildNav() {
  * reload don't trigger it again.
  */
 function openDeepLink(hash = location.hash) {
+  linkOpened(hash);
   if (/^#open\/notifs(\/|$)/.test(hash)) {
     try { history.replaceState(null, '', '#today'); } catch { }
     closeAllSheets();
@@ -503,7 +505,7 @@ function init() {
   navigator.serviceWorker?.addEventListener?.('message', (e) => {
     if (e.data?.type === 'NOTIF_LOGGED') flushNotifications();
     if (e.data?.type === 'APP_UPDATED' && e.data.version && e.data.version !== APP_VERSION_STR) safeReload(e.data.version);
-    if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string') {
+    if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string' && takeTap(e.data.at)) {
       try { const u = new URL(e.data.url, location.href); if (u.origin === location.origin && u.hash) {
         closeAllSheets();
         // a hashchange can be missed when the hash is unchanged
@@ -575,6 +577,7 @@ function init() {
   initHhRemind();
   initDayLists();
   initThanks();
+  initTapLink(openDeepLink);
   setTimeout(dropPhotoStore, 3000);
 }
 

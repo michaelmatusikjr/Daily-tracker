@@ -1,4 +1,5 @@
-// Guards for another person's profile (households): only tasks, habits and logs can be edited there
+// Guards for another person's profile.
+// Only tasks, habits and logs can be edited there
 // (js/household.js `editableKinds`); everything else is read-only. Small and dependency-light so any view can use it.
 import { getExternal } from './store.js';
 import { toast } from './ui.js';

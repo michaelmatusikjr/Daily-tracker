@@ -11,6 +11,7 @@ import { isRecurring, recurrenceLabel, removedDays, isPerWeek, scheduleLabel, we
 import { editEntry } from './views/familyRows.js';
 import { canFamHandOff, openFamilyHandOff } from './famHandOff.js';
 import { canNudge, nudgeFor } from './hhNudge.js';
+import { onFamilyChange } from './household/family.js';
 
 const KIND_CHOICES = [['both', 'Both', 'Done and late', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Late', 'Tell me only when it’s late', ['pastdue']]];
 const KIND_NOTE = { both: 'done or late', done: 'done', pastdue: 'late' };
@@ -95,7 +96,38 @@ function weekLine(e, people) {
   if (e.mine) { const s = days(e.as || F.model()?.me); return weekLines(e.item, k, (d) => s.has(d)).join('. '); }
   return people.map((p) => { const s = days(p.aid); return `${p.name}: ${weekText(taskWeek(e.item, k, (d) => s.has(d)))}`; }).join('. ');
 }
-export function openFamilyDetails(e) {
+/** The item as it is now on the card's day, also on a day it isn't due (a done notice about a day since moved). */
+function liveEntry(e) {
+  const day = e.date && F.dayEntries(e.date, e.as || null);
+  const on = day && [...day.mine, ...day.group].find((x) => x.id === e.id);
+  if (on) return on;
+  const m = F.model(), it = m?.items.get(e.id);
+  if (!it) return null;
+  const doneBy = e.date ? F.doneBy(m, it, e.date) : [];
+  return { ...e, ...F.itemById(e.id), doneBy, done: it.mode === 'everyone' ? doneBy.length === it.who.length : doneBy.length > 0 };
+}
+const sigOf = (e) => JSON.stringify([e.done, e.n, F.doersOf(e), e.who, e.mode, e.turn || null, e.also, e.item]);
+/** Opened from a notice, the check-off itself may still be on its way: the card follows the household while it's open. */
+export function openFamilyDetails(e0) {
+  let e = liveEntry(e0) || e0, sig = sigOf(e);
+  const parts = () => detailParts(e, () => sheet.close());
+  const name = (x) => (x.kind === 'task' ? x.item.title : x.item.name);
+  let cur = parts();
+  const off = onFamilyChange(() => {
+    const now = liveEntry(e);
+    if (!now || sigOf(now) === sig) return;
+    e = now; sig = sigOf(now);
+    const next = parts(), had = sheet.panel.contains(document.activeElement);
+    cur.content.replaceWith(next.content);
+    if (cur.footer && next.footer) cur.footer.replaceWith(next.footer);
+    cur = next;
+    sheet.panel.querySelector('.sheet-title').textContent = name(e);
+    if (had && !sheet.panel.contains(document.activeElement)) sheet.panel.focus({ preventScroll: true });
+  });
+  const sheet = openSheet({ title: name(e), content: cur.content, cls: 'task-view-sheet', footer: cur.footer, onClose: () => off() });
+  return sheet;
+}
+function detailParts(e, close) {
   const st = getState();
   const f = e.item;
   const name = e.kind === 'task' ? f.title : f.name;
@@ -119,16 +151,15 @@ export function openFamilyDetails(e) {
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
     doneSection(e, fmt),
     removedSection(e),
-    canFamHandOff(e) ? h('button.btn.secondary.block.fd-handoff', { type: 'button', id: 'fd-handoff', onclick: () => { sheet.close(); openFamilyHandOff(e); } }, icon('user', { size: 16 }), F.isOwner() ? 'Hand off' : 'Ask to hand off') : null,
+    canFamHandOff(e) ? h('button.btn.secondary.block.fd-handoff', { type: 'button', id: 'fd-handoff', onclick: () => { close(); openFamilyHandOff(e); } }, icon('user', { size: 16 }), F.isOwner() ? 'Hand off' : 'Ask to hand off') : null,
     h('button.btn.secondary.block.fd-stats', { type: 'button', id: 'fd-stats', onclick: () => import('./views/hhStats.js').then((m) => m.openTaskStats(e.id, name)) }, icon('stats', { size: 16 }), 'Who did it, by week, month or year'),
     follow ? h('section.tv-section', { 'aria-label': 'Follow' }, follow.el) : null,
   ].filter(Boolean));
   const nudge = canNudge(e);
   const footer = F.isOwner() ? h('div.sheet-actions.fd-foot',
-    h('button.btn.danger-ghost', { type: 'button', id: 'fd-delete', onclick: async () => { const { deleteFamily } = await import('./repeatDelete.js'); if (await deleteFamily(e)) sheet.close(); } }, icon('trash', { size: 18 }), 'Delete'),
-    h(`button.btn.${nudge ? 'secondary' : 'primary'}`, { type: 'button', id: 'fd-edit', onclick: () => { sheet.close(); editEntry(e); } }, 'Edit'),
-    nudge ? h('button.btn.primary', { type: 'button', id: 'fd-nudge', onclick: () => { sheet.close(); nudgeFor(e); } }, icon('bell', { size: 18 }), 'Nudge') : null) : null;
-  const sheet = openSheet({ title: name, content, cls: 'task-view-sheet', footer });
-  return sheet;
+    h('button.btn.danger-ghost', { type: 'button', id: 'fd-delete', onclick: async () => { const { deleteFamily } = await import('./repeatDelete.js'); if (await deleteFamily(e)) close(); } }, icon('trash', { size: 18 }), 'Delete'),
+    h(`button.btn.${nudge ? 'secondary' : 'primary'}`, { type: 'button', id: 'fd-edit', onclick: () => { close(); editEntry(e); } }, 'Edit'),
+    nudge ? h('button.btn.primary', { type: 'button', id: 'fd-nudge', onclick: () => { close(); nudgeFor(e); } }, icon('bell', { size: 18 }), 'Nudge') : null) : null;
+  return { content, footer };
 }
 

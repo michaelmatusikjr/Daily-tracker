@@ -61,8 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 268. Hand off wherever an owner sees a task – Done 3.52.0 (2026-12-22; tests t101 F1, t118 U1–U7) (user, 2026-12-22)
-- Mick: "I thought we made it to where owners can handoff tasks from anywhere in the app." Was missing from the hold menu on other people's rows, and only under More on your own task's card. Not in: edit form, swipes, the notice's day card (options first).
+### 268. Hand off wherever an owner sees a task – Done 3.52.0 (2026-12-22; tests t101 F1, t118 U1–V10, t17 K6–K9) (user, 2026-12-22)
+- Mick: "I thought we made it to where owners can handoff tasks from anywhere in the app." Was missing from the hold menu on other people's rows, and only under More on your own task's card. Not once that day (or that person’s part) is done; the details card follows the household while open. A tapped notice is kept until its card shows (js/tapLink.js). Not in: edit form, swipes, the notice's day card (options first).
 
 ### 267. "Did it for you" only when it was really yours – Done 3.51.0 (2026-12-22; tests t113 U1–U8) (user, 2026-12-22)
 - Mick: "It should only trigger when someone else does a chore that you were on when it's really your turn." `ownerOfIt` in js/thanks.js: the turn person (hand-offs and late check-offs use that day's turn), or the one person assigned; nobody when several could do it. An owner doing your share of an Everyone item still tells you. He kept Done, Late and "Followed by" as they are.
@@ -101,5 +101,3 @@ Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 ran
 
 ### 256. Reminders switch grid – Done 3.41.0 (t109 D3)
 - Mick picked mockup B: Done/Late switches per row for members (owners) and all household tasks/habits, grouped by repeat. 3.37.2: wider time boxes.
-### 255. Daily task lists show every task – Done 3.39.0 / server 3.8.0 (2026-12-21; tests server day-notices, t125 L2) (user, 2026-12-21)
-- Mick: "it should include all tasks for that day whether they are anytime tasks or not." Habits still left out. Tapping the notice to open a one-card list of the day: mockups first.

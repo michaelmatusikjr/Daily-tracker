@@ -1,4 +1,5 @@
-// Swipe actions on task and habit rows ("lift-out"): a partial swipe holds two actions open; a full swipe runs the outer one.
+// Swipe actions on rows.
+// A partial swipe holds two actions open; a full swipe runs the outer one.
 // With a mouse the same actions show as buttons on the row under the pointer (hoverActions).
 // Which actions each side has is settings.swipe.
 import { h, haptic, claimSwipe } from './ui.js';

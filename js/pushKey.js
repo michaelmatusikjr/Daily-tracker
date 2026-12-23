@@ -10,7 +10,7 @@ function openDb() {
     req.onerror = () => reject(req.error);
   });
 }
-async function idb(mode, fn) {
+export async function idb(mode, fn) {
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {

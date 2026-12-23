@@ -32,7 +32,7 @@ const targetOf = (it) => (it.kind === 'habit' ? (it.fields.goal?.type === 'none'
 /** An open item keeps a tick made in the person's account during a move (L1). */
 const anyRec = (it, e) => e.any || (it.also || (it.mode === 'anyone' && it.who.length === 1) ? e.only : null) || null;
 export const isFamily = (e) => !!e && (e.mode === 'anyone' || e.mode === 'rotate');
-/** Household item: everyone sees it; older let-others-check-off items count. */
+/** Household item: everyone sees it; older let-others-check-off too. */
 export const isHousehold = (it) => !!it && (it.mode === 'anyone' || it.mode === 'rotate') && (it.hh === true || !!it.also);
 export function helps(it, aid) {
   if (!it || !aid || !(it.mode === 'anyone' || it.mode === 'rotate') || it.who.includes(aid)) return false;
@@ -46,7 +46,7 @@ function countFor(m, it, date, as = m.me) {
   if (single(it)) return anyRec(it, e)?.n || 0;
   return e.per[as]?.n || 0;
 }
-function doneBy(m, it, date) {
+export function doneBy(m, it, date) {
   const e = m.done.get(it.id)?.get(date);
   if (!e) return [];
   const target = targetOf(it);

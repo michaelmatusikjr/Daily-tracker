@@ -1,4 +1,4 @@
-// Long-press / right-click / keyboard action menus for tasks, habits, workouts, exercises and calendar days.
+// Press-and-hold and right-click menus.
 import { h, openSheet, closeAllSheets, onItemMenu, confirmDialog } from './ui.js';
 import { icon } from './icons.js';
 import { getState } from './store.js';
@@ -97,7 +97,7 @@ export function taskMenu(id, k) {
         ? { label: 'Unmark missed', icon: 'undo', run: () => setMissed('task', id, k, false) }
         : { label: 'Mark as missed', icon: 'skip', run: () => setMissed('task', id, k, true) }) : null,
       { label: 'Duplicate', icon: 'copy', run: () => duplicateTask(id) },
-      canHandOff(t) ? { label: 'Hand off…', icon: 'user', run: () => openHandOff(id, k) } : null,
+      canHandOff(t, null, k) ? { label: 'Hand off…', icon: 'user', run: () => openHandOff(id, k) } : null,
       { label: rec ? 'Delete…' : 'Delete', icon: 'trash', danger: true, run: () => deleteTask(id, k) },
     ],
   };

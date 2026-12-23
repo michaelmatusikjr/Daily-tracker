@@ -111,7 +111,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       onMissed: () => setMissed('task', id, k, true),
       onUndo: () => (done ? toggleTask(id, k) : setMissed('task', id, k, false)),
     }) : null;
-    handOff = canHandOff(t);
+    handOff = canHandOff(t, null, k);
     body.replaceChildren(...[
       quick,
       h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : 'Not done', rec ? ` · ${fmtDateShort(k)}` : ''),
@@ -176,7 +176,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     if (gone && !deletingHere && info.external) toast('That task was deleted.', { force: true });
   });
   // Opened from a notice, the card can be up before the household has loaded.
-  const offFamily = onFamilyChange(() => { if (t && canHandOff(t) !== handOff) render(); });
+  const offFamily = onFamilyChange(() => { if (t && canHandOff(t, null, k) !== handOff) render(); });
   setTimeout(() => titleEl.focus({ preventScroll: true }), 60); // after openSheet's own focus
   return sheet;
 }

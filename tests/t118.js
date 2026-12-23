@@ -572,6 +572,36 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await waitFor(async () => (await btnU(M.p).count()) === 0), 'U7 the open card drops it once the task is waiting for an owner');
   await M.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
+  // ===== V. No Hand off once it's done, and the open card follows (3.52.0) =====
+  const famMenu = (p, k, id, aid = null) => A(p, `const R = await import('./js/views/familyRows.js'), D = F.dayEntries(a.k, a.aid); const e = [...D.mine, ...D.group].find((x) => x.id === a.id); return e ? R.familyMenu(e).items.map((x) => x.label) : null;`, { k, id, aid });
+  const famV = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Wash car', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid], mode: 'only' });`, { d: TODAY, mid });
+  await syncAll(O.p, M.p);
+  assert((await famMenu(O.p, TODAY, famV)).includes('Hand off…'), 'V1 still to do: Hand off is in the menu');
+  await A(O.p, `const H = await import('./js/householdTab.js'); await H.openHhLink('#open/hhf/' + a.id + '/' + a.d);`, { id: famV, d: TODAY });
+  const fdV = () => O.p.evaluate(() => { const s = document.querySelector('.sheet-root.open .family-details'); return s ? { state: s.querySelector('.tv-state').textContent, hand: !!s.querySelector('#fd-handoff'), nudge: !!document.querySelector('.sheet-root.open #fd-nudge') } : null; });
+  assert(await waitFor(async () => { const x = await fdV(); return x && x.state === 'Not done' && x.hand; }), 'V2 its card, before the check-off arrives: ' + JSON.stringify(await fdV()));
+  assert(await waitFor(async () => A(M.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); return e ? (await F.setCount(e, 1), true) : false;`, { d: TODAY, id: famV }), 15000), 'V3 Max checks it off');
+  await syncAll(M.p, O.p);
+  assert(await waitFor(async () => { const x = await fdV(); return x && x.state === 'Done' && !x.hand && !x.nudge; }), 'V4 the open card turns to Done and drops Hand off and Nudge: ' + JSON.stringify(await fdV()));
+  await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+  assert(!(await famMenu(O.p, TODAY, famV)).includes('Hand off…') && !(await famMenu(O.p, TODAY, famV, mid)).includes('Hand off…') && !(await famMenu(M.p, TODAY, famV)).includes('Hand off…'), 'V5 no Hand off in the menus of the finished day, for owners or Max');
+  assert((await famMenu(O.p, TOMORROW, famV)).includes('Hand off…'), 'V6 tomorrow, still to do, has it');
+  const famW = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Make bed', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid, a.nid], mode: 'everyone' });`, { d: TODAY, mid, nid });
+  await syncAll(O.p, M.p, N.p);
+  await waitFor(async () => A(M.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); return e ? (await F.setCount(e, 1), true) : false;`, { d: TODAY, id: famW }), 15000);
+  await syncAll(M.p, O.p);
+  await waitFor(async () => A(O.p, `return F.entryById(a).doneBy.length === 1;`, famW));
+  await A(O.p, `const e = F.entryById(a); X.openFamilyHandOff(e);`, famW);
+  assert(await waitFor(async () => /Nina’s part/.test(await dlg(O.p))), 'V7 Everyone does it: only the part still to do can go: ' + await dlg(O.p));
+  await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+  assert(!(await famMenu(O.p, TODAY, famW, mid)).includes('Hand off…') && (await famMenu(O.p, TODAY, famW, nid)).includes('Hand off…'), 'V8 not on Max’s day, still on Nina’s');
+  await addTask(O.p, { ...task('ownW', 'Make coffee'), date: AGO, recur: { type: 'daily', days: [], interval: 2 }, doneDates: { [TODAY]: true } });
+  const ownMenu = (k) => A(O.p, `return IM.taskMenu('ownW', a).items.filter(Boolean).map((x) => x.label);`, k);
+  assert(!(await ownMenu(TODAY)).includes('Hand off…') && (await ownMenu(TOMORROW)).includes('Hand off…'), 'V9 your own repeating task: not on the finished day, still on the next');
+  await cardU(O.p, 'ownW');
+  assert(await waitFor(async () => (await O.p.locator('.sheet-root.open .tv-done').count()) === 1) && await btnU(O.p).count() === 0, 'V10 nor on its card');
+  await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);
   const hm = await A(M.p, `const m = IM.habitMenu('hb1'); return m ? m.items.filter(Boolean).map((x) => x.label) : [];`);

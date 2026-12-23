@@ -9,7 +9,7 @@ import { personAvatar } from './assignUi.js';
 import { todayKey, fmtDateShort, fmtTime, addDays, fromKey } from './dates.js';
 import { ctx } from './ctx.js';
 import { askKey, expOf, isYes, receivedTask, giverStop, coverDays, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS, COVER_MAX_DAYS } from './askRules.js';
-import { occursOn } from './logic.js';
+import { occursOn, isTaskDone } from './logic.js';
 import { icon } from './icons.js';
 import { famAskRows, tidyFamAsks } from './famHandOff.js';
 
@@ -268,10 +268,10 @@ export function requestsCard() {
   return h('section.card.asks-card', { 'aria-label': 'Requests' }, h('h2.section-title', 'Requests'), h('ul.ask-list', [...rows, ...fam]));
 }
 
-/** giver: whose task it is (the open day's person by default); only owners hand off someone else's. */
-export function canHandOff(t, giver = null) {
+/** giver: whose task it is (the open day's person by default); only owners hand off someone else's. k: the day looked at (not once it's done). */
+export function canHandOff(t, giver = null, k = null) {
   const m = F.model();
-  if (!asksOn() || !t || !SRC_RE.test(t.id) || t.archived || t.earlyOf || t.lateOf || (once(t) && t.done)) return false;
+  if (!asksOn() || !t || !SRC_RE.test(t.id) || t.archived || t.earlyOf || t.lateOf || (once(t) ? t.done : k && isTaskDone(t, k))) return false;
   const g = giver || getExternal()?.aid || m.me;
   if (asks().some((x) => x.src === t.id && x.from === g && (x.state === 'open' || (isYes(x.state) && !x.made)))) return false; // already being handed off
   return g === m.me && !getExternal() ? true : m.role === 'owner';
@@ -288,7 +288,7 @@ export function openHandOff(taskId, k = todayKey()) {
   const today = todayKey();
   // A repeating task can be covered for a day or a while; the next day it happens is the default.
   let next = k < today ? today : k;
-  for (let i = 0; i < 366 && !occursOn(t, next); i++) next = addDays(next, 1);
+  for (let i = 0; i < 366 && (!occursOn(t, next) || (!once(t) && isTaskDone(t, next))); i++) next = addDays(next, 1);
   const how = once(t) ? null : h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'all' }, 'From now on'), h('option', { value: 'one' }, 'Just one day'), h('option', { value: 'while' }, 'For a while'));
   const from = h('input.input', { type: 'date', value: next, min: today, 'aria-label': 'From' });
   const to = h('input.input', { type: 'date', value: addDays(next, 6), min: today, 'aria-label': 'Until' });

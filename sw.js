@@ -67,6 +67,7 @@ const SHELL = [
   './js/views/settings.js',
   './js/views/habitStats.js',
   './js/takeover.js',
+  './js/tapLink.js',
   './js/motion.js',
   './js/views/today.js',
   './js/views/todayDone.js',
@@ -397,12 +398,15 @@ self.addEventListener('push', (event) => { event.waitUntil(onPush(event)); });
 async function onNotificationClick(event) {
   event.notification.close();
   const url = appUrl(event.notification.data && event.notification.data.url);
+  const at = Date.now();
+  // iOS can wake or reload the app without delivering the message below: the app also reads the tap from here (js/tapLink.js).
+  const kept = url.includes('#open/') ? pushKv('readwrite', (s) => s.put({ url, at }, 'tap')).catch(() => {}) : null;
   const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const client = all.find((c) => c.url.startsWith(self.registration.scope)) || all[0];
   if (client && 'focus' in client) {
-    client.postMessage({ type: 'OPEN_URL', url });
-    return client.focus();
-  }
-  return self.clients.openWindow(url);
+    client.postMessage({ type: 'OPEN_URL', url, at });
+    await client.focus();
+  } else await self.clients.openWindow(url);
+  await kept;
 }
 self.addEventListener('notificationclick', (event) => { event.waitUntil(onNotificationClick(event)); });
