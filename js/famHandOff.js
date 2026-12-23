@@ -311,7 +311,7 @@ export function handOffsOf(id, { day, who, recurring, done, mode = null }) {
 }
 function whenAt(at) {
   const d = new Date(at);
-  return `${fmtDateShort(toKey(d))}, ${fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat)}`;
+  return `${fmtDateShort(toKey(d))}, ${fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat)}`.replace(/ /g, '\u00a0');
 }
 export function handOffSection(list, recurring) {
   if (!list.length) return null;
@@ -320,6 +320,6 @@ export function handOffSection(list, recurring) {
   const gave = (x, aid) => (aid === x.from ? `Handed it to ${to(x)}` : `Gave ${x.from === me ? 'your' : `${nameOf(x.from)}’s`} ${x.turn ? 'turn' : 'task'} to ${to(x)}`);
   const row = (aid, text, at) => { const p = F.personOf(aid); return h('li.fd-done-row.ho-row', { dataset: { aid } }, p ? personAvatar(p, 28) : null, h('div', h('span.fd-done-name', p?.me ? 'You' : p?.name || 'Someone'), h('span.meta', `${text} · ${whenAt(at)}`))); };
   return h('section.tv-section.ho-by', { 'aria-label': 'Handed off' }, list.map((x) => [
-    h('h3.tv-head', `Handed off${!recurring ? '' : x.end ? ` · ${spanText(x.start, x.end)}` : ` · from ${fmtDateShort(x.start)}`}`),
+    h('h3.tv-head', `Handed off${x.end ? ` · ${spanText(x.start, x.end)}` : recurring ? ` · from ${fmtDateShort(x.start)}` : ''}`),
     h('ul.fd-done-list', x.ask ? [row(x.ask.by, x.grab ? 'Put it up for grabs' : gave(x, x.ask.by), x.ask.at), row(x.by, x.took ? 'Took it' : 'Approved it', x.at)] : row(x.by, gave(x, x.by), x.at))]));
 }

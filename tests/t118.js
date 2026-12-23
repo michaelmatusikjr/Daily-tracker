@@ -549,7 +549,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
 
   // ===== U. Your own task's card has Hand off as a button (3.52.0) =====
   const btnU = (p) => p.locator('.sheet-root.open .task-view-sheet .tv-handoff');
-  const cardU = (p, id) => p.evaluate(async ([i, k]) => { (await import('./js/taskView.js')).openTaskView(i, k); }, [id, TODAY]);
+  const cardU = (p, id, k = TODAY) => p.evaluate(async ([i, k]) => { (await import('./js/taskView.js')).openTaskView(i, k); }, [id, k]);
   await addTask(O.p, task('ownU', 'Call the vet'));
   await cardU(O.p, 'ownU');
   assert(await waitFor(async () => (await btnU(O.p).count()) === 1) && await btnU(O.p).isVisible(), 'U1 an owner’s own task card shows Hand off');
@@ -606,7 +606,8 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
 
   // ===== W. The card says who handed it off and who approved it (3.53.0) =====
   const hoText = (p) => p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .ho-by .ho-row')].map((r) => r.textContent.replace(/\s+/g, ' ')));
-  const ownCard = async (p, title) => { await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); const t = (await tasksOf(p)).find((x) => x.title === title && !x.archived); if (!t) return null; await cardU(p, t.id); await waitFor(async () => (await p.locator('.sheet-root.open .tv-done').count()) === 1); return hoText(p); };
+  // Nina was away (part Q), so her tasks skip the next days: look four days on.
+  const ownCard = async (p, title) => { await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); const t = (await tasksOf(p)).find((x) => x.title === title && !x.archived); if (!t) return null; await cardU(p, t.id, DAYS[4]); await waitFor(async () => (await p.locator('.sheet-root.open .tv-done').count()) === 1); return hoText(p); };
   const famCard = async (p, title, d, aid = null) => { await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); const ok = await A(p, `const D = F.dayEntries(a.d, a.aid); const e = [...D.mine, ...D.group].find((x) => x.item.title === a.title && (!a.aid || x.mine)); if (!e) return false; (await import('./js/familyDetails.js')).openFamilyDetails(e); return true;`, { title, d, aid }); if (ok !== true) return ok; await waitFor(async () => (await p.locator('.sheet-root.open .family-details').count()) === 1); return hoText(p); };
   await syncAll(...ALL, O.p);
   const w1 = await ownCard(N.p, 'Feed the cat');
