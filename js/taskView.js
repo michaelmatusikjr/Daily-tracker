@@ -1,7 +1,7 @@
 // Read-only task card (a tap on a task or its reminder). Live while open.
 import { h, openSheet, toast } from './ui.js';
 import { icon } from './icons.js';
-import { getState, subscribe } from './store.js';
+import { getExternal, getState, subscribe } from './store.js';
 import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn, isPerWeek, weekLines, lapsed, nextDue } from './logic.js';
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { toggleTask, setMissed } from './actions.js';
@@ -11,6 +11,8 @@ import { timeRange, reminderWarnBadge } from './views/widgets.js';
 import { canFire } from './reminders.js';
 import { canHandOff, openHandOff } from './asks.js';
 import { onFamilyChange } from './household/family.js';
+import { handOffsOf, handOffSection } from './famHandOff.js';
+import { model } from './family.js';
 
 /** Notes → text nodes and safe links (http/https only, opened in a new tab). Never innerHTML. */
 export function linkify(text) {
@@ -72,7 +74,8 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   const body = h('div.task-view');
   const rowOrder = [...document.querySelectorAll('.task[data-id]')].map((e) => e.dataset.id);
   let deletingHere = false;
-  let handOff = false;
+  let handOff = false, given = '[]';
+  const handOffs = () => { const aid = getExternal()?.aid || model()?.me; return aid ? handOffsOf(id, { day: k, who: [aid], recurring: isRecurring(t), done: isTaskDone(t, k) }) : []; };
   const render = () => {
     const st = getState();
     t = st.tasks.find((x) => x.id === id);
@@ -112,6 +115,8 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       onUndo: () => (done ? toggleTask(id, k) : setMissed('task', id, k, false)),
     }) : null;
     handOff = canHandOff(t, null, k);
+    const ho = handOffs();
+    given = JSON.stringify(ho);
     body.replaceChildren(...[
       quick,
       h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : 'Not done', rec ? ` · ${fmtDateShort(k)}` : ''),
@@ -119,6 +124,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'), ...when),
       details.length ? h('section.tv-section', { 'aria-label': 'Details' }, h('h3.tv-head', 'Details'), ...details) : null,
       t.notes ? h('section.tv-section', { 'aria-label': 'Notes' }, h('h3.tv-head', 'Notes'), h('p.tv-notes', linkify(t.notes))) : null,
+      handOffSection(ho, rec),
       h(`button.btn.block.tv-done${done ? '.secondary' : '.primary'}`, {
         type: 'button', onclick: () => toggleTask(id, k),
       }, icon(done ? 'undo' : 'check', { size: 18 }), done ? 'Mark not done' : 'Mark done'),
@@ -176,7 +182,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     if (gone && !deletingHere && info.external) toast('That task was deleted.', { force: true });
   });
   // Opened from a notice, the card can be up before the household has loaded.
-  const offFamily = onFamilyChange(() => { if (t && canHandOff(t, null, k) !== handOff) render(); });
+  const offFamily = onFamilyChange(() => { if (t && (canHandOff(t, null, k) !== handOff || JSON.stringify(handOffs()) !== given)) render(); });
   setTimeout(() => titleEl.focus({ preventScroll: true }), 60); // after openSheet's own focus
   return sheet;
 }

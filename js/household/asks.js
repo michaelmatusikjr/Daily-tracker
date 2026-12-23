@@ -1,7 +1,7 @@
 // Request rows.
 import * as S from '../sync.js';
-import { ASK_RE, ANS_RE, MADE_RE, DID_RE, AWAY_RE, AWAY_BY_RE, FASK_RE, FANS_RE, normHead, normAnswer, normMade, normDid, normAway, normFask, normFans } from '../askRules.js';
-export { askPlanted, buildAsks, buildDid, buildAway, buildFasks, isAskKey } from '../askRules.js';
+import { ASK_RE, ANS_RE, MADE_RE, DID_RE, AWAY_RE, AWAY_BY_RE, FASK_RE, FANS_RE, HOFF_RE, normHead, normAnswer, normMade, normDid, normAway, normFask, normFans, normHoff } from '../askRules.js';
+export { askPlanted, buildAsks, buildDid, buildAway, buildFasks, buildHoffs, isAskKey } from '../askRules.js';
 
 /** { ok, v } like famNorm. The task is checked with the import normalizers, under the request's id. */
 export function askNorm(k, v, sv) {
@@ -19,6 +19,7 @@ export function askNorm(k, v, sv) {
   if (DID_RE.test(k)) { const a = normDid(v); return a ? { ok: true, v: a } : { ok: false }; }
   if (AWAY_RE.test(k) || AWAY_BY_RE.test(k)) { const a = normAway(v); return a ? { ok: true, v: a } : { ok: false }; }
   if (FASK_RE.test(k)) { const a = normFask(v); return a ? { ok: true, v: a } : { ok: false }; }
+  if (HOFF_RE.test(k)) { const a = normHoff(v); return a ? { ok: true, v: a } : { ok: false }; }
   if (FANS_RE.test(k)) { const a = normFans(v); return a ? { ok: true, v: a } : { ok: false }; }
   return { ok: false };
 }

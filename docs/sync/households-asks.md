@@ -61,6 +61,10 @@ A received task keeps `handedOff: true` beside `forWho`; its `did/` rows carry `
 
 Owners have Hand off on every household task's menu and details sheet; when it isn't plain whose part, they pick the person first. A repeating task that is one person's alone (not times a week) can also go for Just one day or For a while (3.29.0): the receiver gets a copy for those days (a one-time task, or the task with `endsOn`), saved first, then the days go into the original's `exceptions`; a member's `hask` with one or while does the same on approval.
 
+## Who handed it off (3.53.0)
+
+`hoff/<writer>/<item>/<id>` in the done space: `{ from, to, start, end?, at, ask?: { by, at }, turn?, took?, grab? }`, written by whoever made the hand-off happen: the owner who did it or approved it (`ask`: the member who asked), or the person who took it from up for grabs. `<item>` is the task the new person has (a request's id, the household item, or its copy for some days), `<id>` the request's id when there was one. `buildHoffs` takes only owners' rows and a taker's own, uses the request's own outcome while it is still there (so hand-offs from the month before 3.53.0 show too), and gives `model.hoffs`. `shownHoffs` picks what a day's card shows. The writer deletes its rows after 400 days. Older apps skip these keys.
+
 ## What people see
 
 - Members' new-task form has "Who does it" (Me or another person); owners keep Assign to. Picking someone sends a request instead of saving the task.

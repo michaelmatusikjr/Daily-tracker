@@ -8,7 +8,7 @@ import * as W from './watch.js';
 import { personAvatar } from './assignUi.js';
 import { todayKey, fmtDateShort, fmtTime, addDays, fromKey } from './dates.js';
 import { ctx } from './ctx.js';
-import { askKey, expOf, isYes, receivedTask, giverStop, coverDays, KEEP_MS, SRC_RE, didKey, DID_KEEP_DAYS, COVER_MAX_DAYS } from './askRules.js';
+import { askKey, expOf, isYes, receivedTask, giverStop, coverDays, KEEP_MS, SRC_RE, hoffKey, startOf, didKey, DID_KEEP_DAYS, COVER_MAX_DAYS } from './askRules.js';
 import { occursOn, isTaskDone } from './logic.js';
 import { icon } from './icons.js';
 import { famAskRows, tidyFamAsks } from './famHandOff.js';
@@ -61,7 +61,9 @@ export async function sendRequest({ to, task, src = null, from = null, cover = n
   const cv = src && cover && !once(t) ? cover : null;
   const start = cv ? cv.start : once(t) || t.date > today ? t.date : today;
   const owner = m.role === 'owner';
-  await write({ [askKey.ask(me, id)]: { ...(grab ? { grab, ...(own ? { own } : {}) } : { to }), from: giver, ...(src ? { src } : {}), start, ...(cv ? { end: cv.end } : {}), exp: expOf(t, today, cv?.end), at: Date.now(), task: t } });
+  // An owner's hand-off is done at once; a member's is noted by whoever answers it.
+  const hoff = owner && src && !grab ? { [hoffKey(me, id, id)]: { from: giver, to, start, ...(cv ? { end: cv.end } : {}), at: Date.now() } } : {};
+  await write({ ...hoff, [askKey.ask(me, id)]: { ...(grab ? { grab, ...(own ? { own } : {}) } : { to }), from: giver, ...(src ? { src } : {}), start, ...(cv ? { end: cv.end } : {}), exp: expOf(t, today, cv?.end), at: Date.now(), task: t } });
   const span = cv ? ` (${spanText(cv.start, cv.end)})` : '';
   if (grab) {
     for (const p of F.assignees()) if (p.aid !== giver && (!own || m.owners.has(p.aid))) notice(p.aid, own ? 'is away and asks you to find someone' : cv ? 'needs someone to cover a task' : 'put a task up for grabs', t.title + span);
@@ -82,7 +84,9 @@ export async function answer(id, a) {
   const m = F.model();
   const x = m?.asks?.get(id);
   if (!x || x.state !== 'open') { toast(x ? 'This request was already answered.' : 'This request is gone.', { force: true }); return false; }
-  await write({ [askKey.ans(x.author, id, m.me)]: { a, day: todayKey(), at: Date.now(), h: x.t } });
+  const yes = x.src && (a === 'approve' || (a === 'accept' && x.grab));
+  const hoff = yes ? { [hoffKey(m.me, id, id)]: { from: x.from, to: x.grab ? m.me : x.to, start: startOf(x, { day: todayKey() }), ...(x.end ? { end: x.end } : {}), at: Date.now(), ask: { by: x.author, at: x.at }, ...(x.grab ? { grab: true, took: true } : {}) } } : {};
+  await write({ [askKey.ans(x.author, id, m.me)]: { a, day: todayKey(), at: Date.now(), h: x.t }, ...hoff });
   const title = x.task.title;
   if (a === 'accept') {
     notice(x.author, x.grab ? 'took the task you put up for grabs' : 'accepted your request', title);

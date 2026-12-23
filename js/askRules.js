@@ -121,10 +121,10 @@ export function buildAway(rows, members, owners = new Set()) {
   }
   return out;
 }
-export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k) || DID_RE.test(k) || AWAY_RE.test(k) || AWAY_BY_RE.test(k) || FASK_RE.test(k) || FANS_RE.test(k);
+export const isAskKey = (k) => ASK_RE.test(k) || ANS_RE.test(k) || MADE_RE.test(k) || DID_RE.test(k) || AWAY_RE.test(k) || AWAY_BY_RE.test(k) || FASK_RE.test(k) || FANS_RE.test(k) || HOFF_RE.test(k);
 export function askPlanted(k, w) {
   const m = ASK_RE.exec(k) || ANS_RE.exec(k) || MADE_RE.exec(k) || FANS_RE.exec(k);
-  if (!m) { const d = DID_RE.exec(k) || AWAY_RE.exec(k) || AWAY_BY_RE.exec(k) || FASK_RE.exec(k); return !!d && w !== d[1]; }
+  if (!m) { const d = DID_RE.exec(k) || AWAY_RE.exec(k) || AWAY_BY_RE.exec(k) || FASK_RE.exec(k) || HOFF_RE.exec(k); return !!d && w !== d[1]; }
   return w !== (m[3] || m[1]);
 }
 
@@ -160,7 +160,7 @@ export function buildFasks(rows, members, owners, today = todayKey(), now = Date
     // An approve's change is made before it is written, so the first approve wins over a decline or cancel that landed meanwhile.
     const w = ok.find((x) => x.a === 'approve') || ok[0];
     const state = w ? { approve: 'approved', decline: 'declined', cancel: 'cancelled' }[w.a] : today > head.exp ? 'expired' : 'open';
-    out.set(head.id, { ...head, state, by: w ? w.aid : null, old: now - head.t > KEEP_MS });
+    out.set(head.id, { ...head, state, by: w ? w.aid : null, okAt: w ? w.at : null, old: now - head.t > KEEP_MS });
   }
   for (const [hk, list] of answers) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t });
   return { fasks: out, orphans };
@@ -199,4 +199,48 @@ export function buildAsks(rows, members, owners, today = todayKey(), now = Date.
   for (const [hk, list] of answers) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t });
   for (const [hk, list] of made) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t, made: true });
   return { asks: out, orphans };
+}
+
+// Who made a hand-off, kept after its request is gone (docs/sync/households-asks.md).
+export const HOFF_RE = new RegExp(`^hoff/${ID}/([A-Za-z0-9_-]{1,40})/${ID}$`);
+export const hoffKey = (w, item, id) => `hoff/${w}/${item}/${id}`;
+export const HOFF_KEEP_MS = 400 * 86400000;
+export function normHoff(v) {
+  if (!isObj(v) || !ID_RE.test(v.from) || !ID_RE.test(v.to) || v.from === v.to || !DATE_RE.test(v.start) || !okAt(v.at)) return null;
+  const end = DATE_RE.test(v.end) && v.end >= v.start ? v.end : null;
+  const ask = isObj(v.ask) && ID_RE.test(v.ask.by) && okAt(v.ask.at) ? { by: v.ask.by, at: Math.round(v.ask.at) } : null;
+  return { from: v.from, to: v.to, start: v.start, ...(end ? { end } : {}), at: Math.round(v.at), ...(ask ? { ask } : {}), ...Object.fromEntries(['turn', 'took', 'grab'].filter((f) => v[f] === true).map((f) => [f, true])) };
+}
+/** Item id → its hand-offs, oldest first. */
+export function buildHoffs(rows, asks, fasks, members, owners, now = Date.now()) {
+  const byId = new Map(), stale = [];
+  for (const { k, v, author } of rows) {
+    const m = v && HOFF_RE.exec(k);
+    if (!m || author !== m[1] || !members.has(author) || !(owners.has(author) || (v.took && v.to === author))) continue;
+    if (now - v.at > HOFF_KEEP_MS) { stale.push({ k, aid: author }); continue; }
+    const had = byId.get(m[3]);
+    if (!asks.has(m[3]) && (!had || v.at < had.at)) byId.set(m[3], { ...v, item: m[2], by: author }); // a request still here speaks for itself
+  }
+  for (const x of asks.values()) {
+    if (!x.src || !x.to || !isYes(x.state)) continue;
+    const direct = x.by === x.author && !x.grab, a = x.answers.find((y) => y.aid === x.by);
+    byId.set(x.id, { item: x.id, from: x.from, to: x.to, start: x.start, ...(x.end ? { end: x.end } : {}), by: x.by, at: direct || !a ? x.at : a.at, ...(direct ? {} : { ask: { by: x.author, at: x.at } }), ...(x.state === 'accepted' ? { took: true } : {}), ...(x.grab ? { grab: true } : {}) });
+  }
+  for (const x of fasks.values()) {
+    if (byId.has(x.id) || x.state !== 'approved') continue;
+    byId.set(x.id, { item: x.item, from: x.author, to: x.to, start: x.start, ...(x.how === 'all' ? {} : { end: x.end || x.start, turn: true }), by: x.by, at: x.okAt, ask: { by: x.author, at: x.at } });
+  }
+  const out = new Map();
+  for (const x of [...byId.values()].sort((a, b) => a.at - b.at)) (out.get(x.item) || out.set(x.item, []).get(x.item)).push(x);
+  return { hoffs: out, stale };
+}
+/** The latest per person who has the task on `day`. turn: whose turn it is; cover: whose turn was given away. */
+export function shownHoffs(list, { day, who, recurring, done = false, turn = null, cover = null }) {
+  const out = new Map();
+  for (const x of list || []) {
+    if (turn && turn !== x.to) continue;
+    if (x.turn ? !cover || day < x.start || day > (x.end || x.start) : !who.includes(x.to) || (recurring && ((day < x.start && done) || (x.end && day > x.end)))) continue;
+    out.set(x.to, x);
+  }
+  return [...out.values()];
 }

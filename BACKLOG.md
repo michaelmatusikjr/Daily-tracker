@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
+- User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.
+
 ### 268. Hand off wherever an owner sees a task – Done 3.52.0 (2026-12-22; tests t101 F1, t118 U1–V10, t17 K6–K9) (user, 2026-12-22)
 - Mick: "I thought we made it to where owners can handoff tasks from anywhere in the app." Was missing from the hold menu on other people's rows, and only under More on your own task's card. Not once that day (or that person’s part) is done; the details card follows the household while open. A tapped notice is kept until its card shows (js/tapLink.js). Not in: edit form, swipes, the notice's day card (options first).
 
@@ -98,6 +101,3 @@ Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 ran
 
 ### 257. The day card from the task list notices – Done 3.42.0 / server 3.9.0 (2026-12-21; tests unit dayRows, t125 C1–C6, server day-notices) (user, 2026-12-21)
 - Mick picked mockup A (two-part list): tapping the morning or afternoon notice opens `#open/day/<date>`, a card with Schedule, Anytime and a Done line; rows check off in place.
-
-### 256. Reminders switch grid – Done 3.41.0 (t109 D3)
-- Mick picked mockup B: Done/Late switches per row for members (owners) and all household tasks/habits, grouped by repeat. 3.37.2: wider time boxes.

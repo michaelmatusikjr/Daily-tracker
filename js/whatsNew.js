@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '3.53.0', date: '2026-12-22',
+    items: [
+      { kind: 'feature', title: 'See who handed a task off', text: 'A task’s details now show who handed it off, who approved it if someone did, and when. Hand-offs made from this version on are remembered; some from the last month show too.' }],
+    fixes: [] },
   { version: '3.52.0', date: '2026-12-22',
     items: [
       { kind: 'change', title: 'Hand off is easier to find', text: 'Owners now get Hand off when they press and hold someone else’s household task on Today. The card for one of your own tasks shows Hand off as a button instead of under More.' }],
@@ -41,9 +45,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Nudge from a task’s details', text: 'Owners get a Nudge button at the bottom right of a household item’s details, like the one that opens when you tap a past-due notice. It opens the list of who to nudge, and shows while someone else still has it to do.' }],
     fixes: [] },
-  { version: '3.45.1', date: '2026-12-21',
-    items: [],
-    fixes: ['In the installed desktop app, the title bar now starts with Daily Tracker and the version, like Daily Tracker 3.45.1 · Today.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

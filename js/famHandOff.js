@@ -1,12 +1,12 @@
 // Household task hand-offs.
 import { h, openSheet, toast } from './ui.js';
-import { getExternal } from './store.js';
+import { getExternal, getState } from './store.js';
 import * as HH from './household.js';
 import * as S from './sync.js';
 import * as F from './family.js';
 import { personAvatar } from './assignUi.js';
-import { todayKey, fmtDateShort, addDays } from './dates.js';
-import { COVER_MAX_DAYS, faskKey, WAIT_DAYS, KEEP_MS } from './askRules.js';
+import { todayKey, fmtDateShort, fmtTime, addDays, toKey, pad } from './dates.js';
+import { COVER_MAX_DAYS, faskKey, WAIT_DAYS, KEEP_MS, hoffKey, shownHoffs } from './askRules.js';
 import { occursOn, isRecurring, isPerWeek } from './logic.js';
 import { notice } from './asks.js';
 
@@ -29,13 +29,27 @@ export function famHandOffFrom(e) {
   const from = e.as || (open.length === 1 ? open[0] : e.mode === 'rotate' ? e.turn : null);
   return from && e.who.includes(from) ? from : null;
 }
+/** asked: { by, at, id } when a member asked. The hand-off has already gone through, so this never fails it. */
+async function noteHoff(item, { from, to, start, end = null, turn = false }, asked = null) {
+  const v = { from, to, start, ...(end ? { end } : {}), at: Date.now(), ...(asked ? { ask: { by: asked.by, at: asked.at } } : {}), ...(turn ? { turn } : {}) };
+  try { await write({ [hoffKey(F.model().me, item, asked?.id || rnd22())]: v }); } catch { }
+}
 /** Take turns: give days' turns to other people ({ day: aid }); a day's own turn person clears it. */
-export async function swapTurns(entry, map) {
+export async function swapTurns(entry, map, asked = null) {
+  const m = F.model(), it = m.items.get(entry.id), given = new Map();
+  for (const d of Object.keys(map).sort()) {
+    const from = it && F.turnOf(m, it, d), to = map[d];
+    if (!from || from === to) continue;
+    const g = given.get(from + to);
+    if (g) g.end = d; else given.set(from + to, { from, to, start: d, end: d, turn: true });
+  }
   const swaps = { ...(entry.rot?.swaps || {}) };
   const keepFrom = addDays(todayKey(), -60);
   for (const d of Object.keys(swaps)) if (d < keepFrom) delete swaps[d];
   Object.assign(swaps, map);
-  return F.saveItem({ entry: { ...entry, rot: { ...entry.rot, swaps } }, kind: entry.kind, data: entry.item, who: entry.who, mode: 'rotate', also: entry.also, followers: entry.followers || undefined });
+  const id = await F.saveItem({ entry: { ...entry, rot: { ...entry.rot, swaps } }, kind: entry.kind, data: entry.item, who: entry.who, mode: 'rotate', also: entry.also, followers: entry.followers || undefined });
+  if (id) for (const g of given.values()) { await noteHoff(id, g, asked); asked = asked && { ...asked, id: null }; }
+  return id;
 }
 /** A rotation's next `aid` turns from `k` on, up to `to` (or the first `n`). */
 function turnsOf(full, aid, k, to, n = 999) {
@@ -67,18 +81,20 @@ export function canFamHandOff(e) {
 }
 /**
  * Makes the change: how = one (the turn on `first`), trade, while (from..until), all (from now on).
+ * asked: { by, at, id } of the member's request being approved.
  * Throws with a message the person can read. → { id, msg, note } (note: for the person it came from).
  */
-export async function applyHandOff(full, from, p, how, { first = null, from: a = null, until: b = null } = {}) {
+export async function applyHandOff(full, from, p, how, { first = null, from: a = null, until: b = null, asked = null } = {}) {
   const rot = full.mode === 'rotate';
   const today = todayKey();
   if (!full.who.includes(from)) throw new Error(`${nameOf(from)} doesn’t have this task any more.`);
   let id, msg = `Handed off to ${p.name}`, note = `passed your task to ${p.name}`;
-  if (how !== 'all' && !rot) return lendDays(full, from, p, how, { first, from: a, until: b });
+  if (how !== 'all' && !rot) return lendDays(full, from, p, how, { first, from: a, until: b, asked });
   if (how === 'all') {
     if (full.who.includes(p.aid)) throw new Error(`${p.name} already has it.`);
     const who = (rot ? full.order || full.who : full.who).map((x) => (x === from ? p.aid : x));
     id = await F.saveItem({ entry: full, kind: 'task', data: full.item, who, mode: full.mode, also: full.also, followers: full.followers || undefined });
+    if (id) await noteHoff(id, { from, to: p.aid, start: today }, asked);
     if (id) notice(p.aid, rot ? `gave you ${nameOf(from)}’s turns` : `gave you ${nameOf(from)}’s task`, full.item.title);
     return id ? { id, msg, note } : null;
   }
@@ -98,12 +114,12 @@ export async function applyHandOff(full, from, p, how, { first = null, from: a =
     msg += days.length === 1 ? ` for ${fmtDateShort(days[0])}` : ` for ${days.length} turns`;
     note += days.length === 1 ? ` for ${fmtDateShort(days[0])}` : ` for ${spanText(days[0], days[days.length - 1])}`;
   }
-  id = await swapTurns(full, map);
+  id = await swapTurns(full, map, asked);
   if (id) notice(p.aid, how === 'trade' ? `traded turns with you: you do ${fmtDateShort(first)}` : `gave you ${nameOf(from)}’s turn`, full.item.title);
   return id ? { id, msg, note } : null;
 }
 // The copy goes up first, so a failure between the two saves leaves the task twice, never on nobody's list.
-async function lendDays(full, from, p, how, { first, from: a, until: b }) {
+async function lendDays(full, from, p, how, { first, from: a, until: b, asked }) {
   if (!lone(full, from)) throw new Error('This task now has more than one person. Pick From now on, or ask again.');
   if (full.who.includes(p.aid)) throw new Error(`${p.name} already has it.`);
   const today = todayKey();
@@ -120,6 +136,7 @@ async function lendDays(full, from, p, how, { first, from: a, until: b }) {
   const id = await F.saveItem({ kind: 'task', data, who: [p.aid], mode: full.mode, also: full.also, hh: full.hhSet, followers: full.followers || undefined });
   if (!id) return null;
   if (!(await F.saveItem({ entry: full, kind: 'task', data: { ...f, skipDays: days }, who: full.who, mode: full.mode, also: full.also, followers: full.followers || undefined }))) return null;
+  await noteHoff(id, { from, to: p.aid, start: first0, end: last }, asked);
   const span = days.length === 1 ? fmtDateShort(first0) : spanText(first0, last);
   notice(p.aid, `gave you ${nameOf(from)}’s task for ${span}`, f.title);
   return { id, msg: `Handed off to ${p.name} for ${days.length === 1 ? span : `${days.length} days`}`, note: `passed your task to ${p.name} for ${span}` };
@@ -231,7 +248,7 @@ export async function answerFamAsk(id, a) {
     const p = F.personOf(x.to);
     if (!p) throw new Error(`${nameOf(x.to)} isn’t in the household any more.`);
     const today = todayKey();
-    const r = await applyHandOff(full, x.author, p, x.how, { first: x.start, from: x.start < today ? today : x.start, until: x.end || null });
+    const r = await applyHandOff(full, x.author, p, x.how, { first: x.start, from: x.start < today ? today : x.start, until: x.end || null, asked: { by: x.author, at: x.at, id: x.id } });
     if (!r) return false;
   }
   await write({ [faskKey.ans(x.author, id, m.me)]: { a, at: Date.now(), h: x.t } });
@@ -281,5 +298,28 @@ export async function tidyFamAsks() {
   const rows = {};
   for (const x of m.fasks.values()) if (x.author === m.me && x.old && x.state !== 'open') rows[faskKey.ask(m.me, x.id)] = null;
   for (const o of m.faskOrphans || []) if (o.aid === m.me && Date.now() - o.t > KEEP_MS) { const [w, id] = o.hk.split('/'); rows[faskKey.ans(w, id, m.me)] = null; }
+  for (const x of m.hoffStale || []) if (x.aid === m.me) rows[x.k] = null;
   if (Object.keys(rows).length) await write(rows);
+}
+
+// ---------- who handed it off ----------
+export function handOffsOf(id, { day, who, recurring, done, mode = null }) {
+  const m = F.model(), list = m?.hoffs?.get(id);
+  if (!list) return [];
+  const it = m.items.get(id), rot = mode === 'rotate' && it;
+  return shownHoffs(list, { day, who, recurring, done, turn: rot ? F.turnOf(m, it, day) : null, cover: rot ? F.coverOf(m, it, day) : null });
+}
+function whenAt(at) {
+  const d = new Date(at);
+  return `${fmtDateShort(toKey(d))}, ${fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat)}`;
+}
+export function handOffSection(list, recurring) {
+  if (!list.length) return null;
+  const me = F.model().me;
+  const to = (x) => (x.to === me ? 'you' : nameOf(x.to));
+  const gave = (x, aid) => (aid === x.from ? `Handed it to ${to(x)}` : `Gave ${x.from === me ? 'your' : `${nameOf(x.from)}’s`} ${x.turn ? 'turn' : 'task'} to ${to(x)}`);
+  const row = (aid, text, at) => { const p = F.personOf(aid); return h('li.fd-done-row.ho-row', { dataset: { aid } }, p ? personAvatar(p, 28) : null, h('div', h('span.fd-done-name', p?.me ? 'You' : p?.name || 'Someone'), h('span.meta', `${text} · ${whenAt(at)}`))); };
+  return h('section.tv-section.ho-by', { 'aria-label': 'Handed off' }, list.map((x) => [
+    h('h3.tv-head', `Handed off${!recurring ? '' : x.end ? ` · ${spanText(x.start, x.end)}` : ` · from ${fmtDateShort(x.start)}`}`),
+    h('ul.fd-done-list', x.ask ? [row(x.ask.by, x.grab ? 'Put it up for grabs' : gave(x, x.ask.by), x.ask.at), row(x.by, x.took ? 'Took it' : 'Approved it', x.at)] : row(x.by, gave(x, x.by), x.at))]));
 }

@@ -9,7 +9,7 @@ import { fmtTime, weekdayLabels, fmtDateShort, weekdayShort, todayKey, toKey, pa
 import { personAvatar } from './assignUi.js';
 import { isRecurring, recurrenceLabel, removedDays, isPerWeek, scheduleLabel, weekLines, weekText, taskWeek } from './logic.js';
 import { editEntry } from './views/familyRows.js';
-import { canFamHandOff, openFamilyHandOff } from './famHandOff.js';
+import { canFamHandOff, handOffsOf, handOffSection, openFamilyHandOff } from './famHandOff.js';
 import { canNudge, nudgeFor } from './hhNudge.js';
 import { onFamilyChange } from './household/family.js';
 
@@ -106,7 +106,8 @@ function liveEntry(e) {
   const doneBy = e.date ? F.doneBy(m, it, e.date) : [];
   return { ...e, ...F.itemById(e.id), doneBy, done: it.mode === 'everyone' ? doneBy.length === it.who.length : doneBy.length > 0 };
 }
-const sigOf = (e) => JSON.stringify([e.done, e.n, F.doersOf(e), e.who, e.mode, e.turn || null, e.also, e.item]);
+const handOffs = (e) => (e.kind === 'task' ? handOffsOf(e.id, { day: e.date || todayKey(), who: e.who, recurring: isRecurring(e.item), done: e.done, mode: e.mode }) : []);
+const sigOf = (e) => JSON.stringify([handOffs(e), e.done, e.n, F.doersOf(e), e.who, e.mode, e.turn || null, e.also, e.item]);
 /** Opened from a notice, the check-off itself may still be on its way: the card follows the household while it's open. */
 export function openFamilyDetails(e0) {
   let e = liveEntry(e0) || e0, sig = sigOf(e);
@@ -149,6 +150,7 @@ function detailParts(e, close) {
       e.kind === 'habit' ? line('repeat', scheduleLabel(f, weekdayLabels('short'))) : isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && isPerWeek(f) ? line('stats', weekLine(e, people)) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
+    handOffSection(handOffs(e), isRecurring(e.item)),
     doneSection(e, fmt),
     removedSection(e),
     canFamHandOff(e) ? h('button.btn.secondary.block.fd-handoff', { type: 'button', id: 'fd-handoff', onclick: () => { close(); openFamilyHandOff(e); } }, icon('user', { size: 16 }), F.isOwner() ? 'Hand off' : 'Ask to hand off') : null,

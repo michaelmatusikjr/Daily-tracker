@@ -421,6 +421,8 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const t1 = await waitFor(async () => { const t = await turns(N.p); return t[t0.indexOf(mid)] === nid && t; });
   assert(t1 && t1.every((a, i) => i === t0.indexOf(mid) || a === t0[i]), 'N3 Nina does Max’s turn, the rest stay the same: ' + JSON.stringify([t0, t1]));
   assert(await waitFor(async () => A(N.p, `return !!F.dayEntries(a.d).mine.find((x) => x.id === a.id);`, { d: maxDay, id: rotId })), 'N4 it’s on Nina’s day');
+  const hoTurn = (d) => A(O.p, `const X2 = await import('./js/famHandOff.js'); const l = X2.handOffsOf(a.id, { day: a.d, who: a.who, recurring: true, done: false, mode: 'rotate' }); return (X2.handOffSection(l, true)?.textContent || '').replace(/\\s+/g, ' ');`, { id: rotId, d, who: [mid, nid] });
+  assert(/You ?Gave Max’s turn to Nina · /.test(await hoTurn(maxDay)) && (await hoTurn(DAYS[t1.indexOf(mid)])) === '', 'N4b that day says who gave the turn away, other days don’t: ' + await hoTurn(maxDay));
   // Trade: Nina does Max's next turn, Max does Nina's next one after it.
   const mNext = t1.indexOf(mid);
   await A(O.p, `const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); X.openFamilyHandOff(e);`, { d: DAYS[mNext], mid, id: rotId });
@@ -601,6 +603,32 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await cardU(O.p, 'ownW');
   assert(await waitFor(async () => (await O.p.locator('.sheet-root.open .tv-done').count()) === 1) && await btnU(O.p).count() === 0, 'V10 nor on its card');
   await O.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
+
+  // ===== W. The card says who handed it off and who approved it (3.53.0) =====
+  const hoText = (p) => p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .ho-by .ho-row')].map((r) => r.textContent.replace(/\s+/g, ' ')));
+  const ownCard = async (p, title) => { await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); const t = (await tasksOf(p)).find((x) => x.title === title && !x.archived); if (!t) return null; await cardU(p, t.id); await waitFor(async () => (await p.locator('.sheet-root.open .tv-done').count()) === 1); return hoText(p); };
+  const famCard = async (p, title, d, aid = null) => { await p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets()); const ok = await A(p, `const D = F.dayEntries(a.d, a.aid); const e = [...D.mine, ...D.group].find((x) => x.item.title === a.title && (!a.aid || x.mine)); if (!e) return false; (await import('./js/familyDetails.js')).openFamilyDetails(e); return true;`, { title, d, aid }); if (ok !== true) return ok; await waitFor(async () => (await p.locator('.sheet-root.open .family-details').count()) === 1); return hoText(p); };
+  await syncAll(...ALL, O.p);
+  const w1 = await ownCard(N.p, 'Feed the cat');
+  assert(w1?.length === 2 && /^.?Max ?Handed it to you · /.test(w1[0]) && w1[1].includes(oName) && /Approved it · /.test(w1[1]), 'W1 Nina’s card: Max handed it, the owner approved it: ' + JSON.stringify(w1));
+  const w2 = await ownCard(N.p, 'Call the vet');
+  assert(w2?.length === 1 && w2[0].includes(oName) && /Handed it to you · /.test(w2[0]), 'W2 an owner’s own hand-off has no approval line: ' + JSON.stringify(w2));
+  const w3 = await famCard(O.p, 'Feed fish', TODAY, nid);
+  assert(w3?.length === 1 && /You ?Gave Max’s task to Nina · /.test(w3[0]), 'W3 a household task an owner gave for one day: ' + JSON.stringify(w3));
+  const head3 = await O.p.locator('.sheet-root.open .ho-by .tv-head').innerText();
+  assert(/Handed off · \w+ \d+$/i.test(head3.trim()), 'W3b with its day: ' + head3);
+  const w4 = await ownCard(N.p, 'Feed fish');
+  assert(w4?.length === 2 && /Max ?Put it up for grabs · /.test(w4[0]) && /You ?Took it · /.test(w4[1]), 'W4 up for grabs: who put it up and who took it: ' + JSON.stringify(w4));
+  const titleR = await A(O.p, `return F.itemById(a).item.title;`, famR);
+  const w5 = await famCard(N.p, titleR, TODAY);
+  assert(w5?.length === 2 && /Max ?Handed it to you · /.test(w5[0]) && /Approved it · /.test(w5[1]), 'W5 a household task Max asked to hand off: ' + JSON.stringify(w5));
+  assert(JSON.stringify(await famCard(O.p, 'Wash car', TODAY)) === '[]', 'W6 a task never handed off has no such section');
+  // The request itself goes after a month; the card still knows.
+  await A(M.p, `const rows = []; for (const x of F.model().asks.values()) if (x.author === a) rows.push({ space: 'done', k: 'ask/' + a + '/' + x.id, v: null }); for (const x of F.model().fasks.values()) if (x.author === a) rows.push({ space: 'done', k: 'hask/' + a + '/' + x.id, v: null }); await HH.famWrite(rows);`, mid);
+  await syncAll(M.p, N.p);
+  assert(await waitFor(async () => A(N.p, `return ![...F.model().asks.values()].some((x) => x.author === a);`, mid)), 'W7 (the requests are gone)');
+  assert(JSON.stringify(await ownCard(N.p, 'Feed the cat')) === JSON.stringify(w1) && JSON.stringify(await famCard(N.p, titleR, TODAY)) === JSON.stringify(w5), 'W8 both cards still say who');
+  for (const X of [O, M, N]) await X.p.evaluate(async () => (await import('./js/ui.js')).closeAllSheets());
 
   // ===== G. Habits, notices =====
   await A(M.p, `T.update((s) => { s.habits.push({ id: 'hb1', name: 'Read', emoji: '📖', color: '#6366f1', goal: { type: 'check' }, schedule: { type: 'daily', days: [] }, createdAt: 1, order: 1 }); });`);

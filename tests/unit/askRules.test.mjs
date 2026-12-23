@@ -223,3 +223,37 @@ test('household hand-off requests: members ask, the first owner answer decides',
   assert.equal(buildFasks([{ k, v: { ...v, to: M }, t: 1, author: M }], ppl, two).fasks.size, 0, 'not to themselves');
   assert.equal(buildFasks([{ k: ak, v: { a: 'approve', at: 1, h: 1 }, t: 1, author: O }], ppl, two).orphans.length, 1);
 });
+
+test('who handed it off: rows, requests that came before them, and which ones a day shows', async () => {
+  const { hoffKey, HOFF_RE, normHoff, buildHoffs, shownHoffs, HOFF_KEEP_MS, buildFasks, faskKey } = await import('../../js/askRules.js');
+  const A = id('a'), k = hoffKey(O, 'item1', A), v = { from: M, to: N, start: '2027-05-03', at: 1000 };
+  assert.ok(HOFF_RE.test(k) && isAskKey(k) && !askPlanted(k, O) && askPlanted(k, M), 'only its writer’s');
+  assert.deepEqual(normHoff({ ...v, end: '2027-05-01', turn: 'x', ask: { by: 'bad', at: 1 } }), v, 'bad extras are dropped');
+  assert.equal(normHoff({ ...v, to: M }), null);
+  const none = new Map(), build = (rows, asks = none, fasks = none, now = 2000) => buildHoffs(rows, asks, fasks, members, owners, now);
+  assert.deepEqual(build([{ k, v, author: O }]).hoffs.get('item1'), [{ ...v, item: 'item1', by: O }]);
+  assert.equal(build([{ k: hoffKey(M, 'item1', A), v, author: M }]).hoffs.size, 0, 'a member can’t say they handed it off');
+  assert.equal(build([{ k: hoffKey(N, 'item1', A), v: { ...v, took: true }, author: N }]).hoffs.size, 1, 'but can say they took it');
+  assert.equal(build([{ k, v, author: O }], none, none, 1000 + HOFF_KEEP_MS + 1).stale.length, 1);
+  // From requests.
+  const task = { title: 'T', date: '2027-05-03' };
+  const askRow = (author, x) => ({ k: askKey.ask(author, A), v: { to: N, from: M, src: 's1', start: '2027-05-03', exp: '2027-05-06', at: 5, task, ...x }, t: 5, author });
+  const asked = buildAsks([askRow(M), { k: askKey.ans(M, A, O), v: { a: 'approve', day: '2027-05-03', at: 9, h: 5 }, t: 9, author: O }], members, owners, '2027-05-03', 10).asks;
+  assert.deepEqual(build([], asked).hoffs.get(A), [{ item: A, from: M, to: N, start: '2027-05-03', by: O, at: 9, ask: { by: M, at: 5 } }]);
+  const direct = buildAsks([askRow(O)], members, owners, '2027-05-03', 10).asks;
+  assert.deepEqual(build([], direct).hoffs.get(A), [{ item: A, from: M, to: N, start: '2027-05-03', by: O, at: 5 }], 'an owner’s own needs no approval');
+  assert.equal(build([], buildAsks([askRow(M)], members, owners, '2027-05-03', 10).asks).hoffs.size, 0, 'nothing while it waits');
+  const f = buildFasks([{ k: faskKey.ask(M, A), v: { item: 'item2', to: N, how: 'all', start: '2027-05-03', exp: '2027-05-06', at: 5, title: 'T' }, t: 5, author: M }, { k: faskKey.ans(M, A, O), v: { a: 'approve', at: 9, h: 5 }, t: 9, author: O }], members, owners, '2027-05-03', 10).fasks;
+  assert.deepEqual(build([], none, f).hoffs.get('item2'), [{ item: 'item2', from: M, to: N, start: '2027-05-03', by: O, at: 9, ask: { by: M, at: 5 } }]);
+  // Which show.
+  const on = (list, day, x = {}) => shownHoffs(list, { day, who: [N], recurring: true, ...x }).map((y) => y.at);
+  assert.deepEqual(on([v, { ...v, at: 2000 }], '2027-05-04'), [2000], 'the latest for that person');
+  assert.deepEqual(on([v], '2027-05-02', { done: true }), [], 'not on a day finished before it');
+  assert.deepEqual(on([v], '2027-05-02'), [1000], 'a day still open went along');
+  assert.deepEqual(on([{ ...v, end: '2027-05-05' }], '2027-05-06'), []);
+  assert.deepEqual(on([v], '2027-05-04', { who: [X] }), [], 'someone else has it now');
+  const turn = { ...v, turn: true, end: '2027-05-05' };
+  assert.deepEqual(on([turn], '2027-05-04', { who: [M, N], turn: N, cover: M }), [1000]);
+  assert.deepEqual(on([turn], '2027-05-04', { who: [M, N], turn: N, cover: null }), [], 'their own turn in between');
+  assert.deepEqual(on([turn], '2027-05-04', { who: [M, N], turn: M, cover: null }), []);
+});
