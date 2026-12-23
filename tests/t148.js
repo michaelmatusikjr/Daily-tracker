@@ -214,8 +214,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await O.locator('.gd-home').click(); await pick(O, 'check progress');
   assert(await waitFor(async () => { const l = await picks(O); return l.some((x) => x === '2 | House | ▲ 2' || /^2 \| House/.test(x)) && l.includes('1 | Pitched in | 1 by you'); }), 'P1 progress has House and Pitched in: ' + (await picks(O)).join(' / '));
   await shot(O, 'progress-household');
-  await pick(O, 'Pitched in'); assert(await waitFor(async () => (await picks(O)).join() === 'You for Max | 1 task'), 'P2 who did it for whom'); await shot(O, 'pitched');
-  await pick(O, 'You for Max'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
+  await pick(O, 'Pitched in');
+  assert(await waitFor(async () => (await picks(O)).join() === 'You | Did 1 for others | Others did 0,Max | Did 0 for others | Others did 1'), 'P2 one card per person, with both numbers: ' + (await picks(O)).join(' / ')); await shot(O, 'pitched');
+  const groups = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-group')].map((g) => `${g.textContent}: ${g.nextElementSibling.innerText.replace(/\n+/g, ' | ')}`).join());
+  await pick(O, 'Max'); assert(await waitFor(async () => (await groups(O)) === 'Pitched in for Max: You | 1 task'), 'P2b Max’s card: who pitched in for Max: ' + await groups(O)); await shot(O, 'pitched-max');
+  await O.locator('.gd-tab', { hasText: 'Pitched in' }).click(); await waitFor(async () => (await picks(O)).length === 2);
+  await pick(O, 'You'); assert(await waitFor(async () => (await groups(O)) === 'You pitched in for: Max | 1 task'), 'P2c your card: who you pitched in for: ' + await groups(O));
+  await pick(O, 'Max'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
   assert(/Feed the dogs/.test(await O.locator('.gd-row').innerText()), 'P3 and which task'); await shot(O, 'pitched-pair');
   await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens');
   // Someone's away: who, until when, what they can still do, then the rest

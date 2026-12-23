@@ -45,6 +45,9 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-bars em { position: absolute; bottom: calc(100% + 1px); left: 50%; transform: translateX(-50%); font-style: normal; color: var(--text); white-space: nowrap; }
 .gd-bars span { align-self: stretch; width: 100%; padding-top: 5px; border-top: 1px solid var(--border); text-align: center; white-space: nowrap; }
 .gd-bars .now span { color: var(--text); font-weight: 720; }
+.gd-group { margin: 22px 12px 10px; font-size: 17px; line-height: 1.25; }
+.gd-group + .gd-picks { margin-top: 0; }
+.gd-lead:has(+ .gd-group) { padding-bottom: 24px; }
 .gd-line { margin-top: 12px; }
 .gd-lead:has(+ .gd-list), .gd-lead:has(+ .gd-none) { padding-bottom: 20px; }
 .gd-list { margin-top: 12px; padding: 4px 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-md); }

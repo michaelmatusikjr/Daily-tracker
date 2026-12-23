@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 277. Guide: one Pitched in card per person – Done 4.1.1 (2026-12-23; tests t148 P2–P2c) (user, 2026-12-23)
+Mick: "There should be one card per household member with a number for pitch in for other members and a number for others pitching in for them. Then tapping the card can drill down by who they pitched in for a who pitched in for them." Not a card per pair.
+
 ### 276. Renamed to ToozDaily – Done 4.1.0 (2026-12-23) (user, 2026-12-23)
 - Mick: "I want to rename my Daily App to ToozDaily". Internal ids and the repository keep the old name: CLAUDE.md › What it is.
 
@@ -72,9 +75,6 @@ Mick picked the "Someone's away" card of three mockups. The list leaves the pers
 
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
-
-### 272. Guide: a tag on items left from an earlier day – Done 3.55.1 (2026-12-23; tests t148 B1b) (user, 2026-12-23)
-Mick: a task from a previous day "should get a tag as well". Same red tag as Late, reading "From <day>".
 
 ### 271. The workout screen flips to the next set – Done 3.55.0 (2026-12-23; tests t149) (user, 2026-12-23)
 Mick: with the weight unchanged it was "hard to really tell that something happened". Picked the whole-screen flip ("Yeah I like the flip") over a card slide, a green "Set 1 done" check and the bar knocking the old set off.

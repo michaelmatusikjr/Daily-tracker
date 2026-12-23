@@ -87,13 +87,15 @@ export function renderGuide() {
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
   const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
+  const card = (p) => {
+    const b = h('button.gd-pick', { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p) }, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+    if (p.menu) attachMenu(b, p.menu);
+    return b;
+  };
   const scene = h('div.gd-scene', stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
     h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, view.kicker ? h('p.gd-kicker', view.kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
-    picks.length ? h('div.gd-picks', picks.map((p) => {
-      const b = h('button.gd-pick', { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p) }, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
-      if (p.menu) attachMenu(b, p.menu);
-      return b;
-    })) : null,
+    picks.length ? h('div.gd-picks', picks.map(card)) : null,
+    (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
     view.list || null,
     view.next ? h('button.btn.gd-next', { type: 'button', onclick: act(view.next) }, view.next.label) : null,
     links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null,

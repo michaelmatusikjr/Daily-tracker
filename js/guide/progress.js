@@ -6,6 +6,7 @@ import * as F from '../family.js';
 import { activeHabits, isNoGoal, isWeekly, streaks, habitTarget } from '../logic.js';
 import { todayKey, fmt, fmtDateShort, fmtTime, pad, weekdayShort, rangeLabel } from '../dates.js';
 import { goalHabits } from '../statsLogic.js';
+import { inRange, personPitch } from '../pulseLogic.js';
 import { exerciseById, chartSeries, workoutSummary } from '../workouts.js';
 import { orderedExercises, lineChart } from '../views/workouts.js';
 import { data as houseData, openHousehold } from '../views/hhStats.js';
@@ -94,7 +95,7 @@ function rowsFor(d, area, r, it, list) {
   });
 }
 
-/** The cards under a chart: each narrows it to one habit, exercise, person or pair. */
+/** The cards under a chart: each narrows it to one habit, exercise or person. */
 function narrower(d, area, r) {
   const to = (it, tab, more = {}) => ({ id: 'stat', area, r, it, tab, ...more });
   if (area === 'habits') {
@@ -106,7 +107,7 @@ function narrower(d, area, r) {
   }
   if (area === 'work') return orderedExercises(d.st, d.st.exercises).map((ex) => ({ ex, x: measure(d, area, r, ex.id) })).filter((e) => e.x?.v).map(({ ex, x }) => ({ label: ex.name, small: plural(x.v, 'day'), to: { id: 'lift', ex: ex.id, tab: ex.name } }));
   if (area === 'house') return d.people.map((p) => ({ label: who(p.aid), small: plural(measure(d, area, r, p.aid)?.v || 0, 'task'), to: to(p.aid, who(p.aid)) }));
-  if (area === 'pitch') return [...new Set(records(d, area, r).map(pairKey))].sort((a, b) => (JSON.parse(b)[0] === d.me) - (JSON.parse(a)[0] === d.me)).map((key) => ({ label: itemName(d, area, key), small: plural(measure(d, area, r, key).v, 'task'), to: to(key, itemName(d, area, key)) }));
+  if (area === 'pitch') return d.people.map((p) => { const n = personPitch(inRange(d.rows, r), p.aid); return { label: who(p.aid), small: [`Did ${n.did} for others`, h('br'), `Others did ${n.got}`], to: { id: 'pitched', aid: p.aid, r, tab: who(p.aid) } }; });
   return [];
 }
 
@@ -137,6 +138,20 @@ export const PROGRESS = {
       body: h('div', changeLine(r.k === 'day' ? null : change(d, area, r, it)), r.k === 'day' ? null : bars(d, area, r, it, go)),
       picks,
       list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l)) : rowsFor(d, area, r, it)),
+    };
+  },
+  /** One person: who they pitched in for, and who pitched in for them. */
+  pitched({ aid, r, tab }) {
+    const d = gather();
+    if (!d.people.some((p) => p.aid === aid)) return null;
+    const rows = inRange(d.rows, r), n = personPitch(rows, aid), them = lower(aid);
+    const group = (title, mine, other) => {
+      const people = [...new Set(rows.filter((x) => x[mine] === aid).map((x) => x[other]))].map((a) => ({ a, key: pairKey({ [mine]: aid, [other]: a }) })).map((x) => ({ ...x, n: measure(d, 'pitch', r, x.key).v }));
+      return people.length ? { title, picks: people.sort((x, y) => y.n - x.n).map((x) => ({ label: who(x.a), small: plural(x.n, 'task'), to: { id: 'stat', area: 'pitch', r, it: x.key, tab: itemName(d, 'pitch', x.key) } })) } : null;
+    };
+    return {
+      tab, kicker: `Pitched in · ${nameOf(r)}`, title: tab, say: `Did ${n.did} for others. Others did ${n.got} for ${them}.`,
+      groups: [group(`${who(aid)} pitched in for`, 'doer', 'for'), group(`Pitched in for ${them}`, 'for', 'doer')].filter(Boolean),
     };
   },
   records(step) {

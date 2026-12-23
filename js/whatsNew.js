@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.1.1', date: '2026-12-23',
+    items: [
+      { kind: 'change', title: 'Guide: one Pitched in card per person', text: 'Under progress, each person at home has one card: how many tasks they did for others, and how many others did for them. Tap it to see who they pitched in for and who pitched in for them.' }],
+    fixes: [] },
   { version: '4.1.0', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'The app is now called ToozDaily', text: 'Daily Tracker has a new name everywhere in the app. Your data, account and web address stay the same. An icon already on an iPhone or iPad can keep its old name, Daily; the app works the same under it.' }],
@@ -40,10 +44,6 @@ export const RELEASES = [
   { version: '3.53.1', date: '2026-12-23',
     items: [],
     fixes: ['The screen could turn off during a workout after you went to the Home Screen and came back.'] },
-  { version: '3.53.0', date: '2026-12-22',
-    items: [
-      { kind: 'feature', title: 'See who handed a task off', text: 'A task’s details now show who handed it off, who approved it if someone did, and when. Hand-offs made from this version on are remembered; some from the last month show too.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
