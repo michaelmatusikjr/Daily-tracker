@@ -444,7 +444,7 @@ export function renderExercise(id) {
 }
 
 /** Simple single-series line chart (inline SVG) with a point tooltip per day. */
-function lineChart(points, fmtV, markLabel = '') {
+export function lineChart(points, fmtV, markLabel = '') {
   const mainW = document.getElementById('main')?.clientWidth || 360;
   const W = Math.round(Math.max(280, Math.min(680, mainW - 66))), H = 170, padL = 46, padR = 10, padT = 10, padB = 24;
   const iw = W - padL - padR, ih = H - padT - padB;

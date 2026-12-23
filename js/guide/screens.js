@@ -15,6 +15,7 @@ import { habitVal, isRecurring } from '../logic.js';
 import { getState } from '../store.js';
 import { addDays, todayKey } from '../dates.js';
 import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.js';
+import { PROGRESS } from './progress.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
@@ -30,6 +31,7 @@ function openNew(kind, assign) {
 }
 
 export const SCREENS = {
+  ...PROGRESS,
   home(p, needs) {
     const { mine } = dayItems(), home = household();
     const left = home.flatMap((x) => x.items);
@@ -43,6 +45,7 @@ export const SCREENS = {
         { label: 'Add something', to: { id: 'add' } },
         { label: 'I can’t do something', to: { id: 'cant' } },
         { label: getActive() ? 'Back to my workout' : 'Start a workout', run: workout },
+        { label: 'I want to check progress', to: { id: 'progress', per: 'week', tab: 'Progress' } },
       ],
     };
   },

@@ -17,7 +17,7 @@ const nameOf = (m, aid) => (aid === m.me ? 'You' : m.people.get(aid)?.name || 'S
 const face = (p, size) => avatarEl({ name: p.name || p.username || '?', avatar: p.avatar }, size);
 
 /** What this phone may count: owners see every check-off; members only the ones they are part of. */
-function data(m) {
+export function data(m) {
   const hist = F.history() || [];
   let did = m.did || [];
   if (m.role !== 'owner') did = did.filter((d) => d.by === m.me || d.for === m.me);

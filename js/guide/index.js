@@ -60,23 +60,24 @@ export function renderGuide() {
   const act = (p) => (e) => { if (p.to) go(p.to, e.currentTarget.getBoundingClientRect()); else p.run(); };
 
   const needs = cards().length;
-  const draw = (step) => (step.id === 'review' ? { tab: 'Needs you' } : SCREENS[step.id](step, needs));
+  const draw = (step) => (step.id === 'review' ? { tab: 'Needs you' } : SCREENS[step.id](step, needs, go));
   let view = draw(stack.at(-1));
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
   const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
   const scene = h('div.gd-scene', stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
-    h('section.gd-lead', view.kicker ? h('p.gd-kicker', view.kicker) : null, h('h1', view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null),
+    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, view.kicker ? h('p.gd-kicker', view.kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
     picks.length ? h('div.gd-picks', picks.map((p) => {
-      const b = h('button.gd-pick', { type: 'button', onclick: act(p) }, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+      const b = h('button.gd-pick', { type: 'button', onclick: act(p) }, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
       if (p.menu) attachMenu(b, p.menu);
       return b;
     })) : null,
+    view.list || null,
     links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null,
   ]);
   const tabs = stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
     type: 'button', 'aria-current': i === stack.length - 1 ? 'page' : null, onclick: () => { if (i < stack.length - 1) { stack = stack.slice(0, i + 1); redraw('back'); } },
-  }, draw(s)?.tab || 'Back'))) : null;
+  }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene);
   const root = h('div.gd.no-swipe',
@@ -92,6 +93,6 @@ export function renderGuide() {
   const motion = how, box = from;
   how = null; from = null;
   scene.addEventListener('scroll', () => { if (scene.isConnected) scrollTop = scene.scrollTop; }, { passive: true });
-  requestAnimationFrame(() => { if (!scene.isConnected) return; if (motion) arrive(stage, scene, motion, box); else scene.scrollTop = scrollTop; });
+  requestAnimationFrame(() => { if (!scene.isConnected) return; if (tabs) tabs.scrollLeft = tabs.scrollWidth; if (motion) arrive(stage, scene, motion, box); else scene.scrollTop = scrollTop; });
   return root;
 }

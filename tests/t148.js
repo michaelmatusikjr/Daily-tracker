@@ -57,7 +57,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'What do you need?'), 'A2 turning it on opens it');
   assert(!(await p.locator('.nav').isVisible()) && !(await p.locator('.fab').isVisible()), 'A3 the Guide has the whole screen');
   const m0 = await picks(p);
-  assert(m0.length === 5 && !m0.some((x) => /house/i.test(x)) && /What’s next for me\? \| 1 late/.test(m0[0]) && /2 things/.test(m0[1]), 'A4 no household: five cards: ' + m0.join(' / '));
+  assert(m0.length === 6 && !m0.some((x) => /house/i.test(x)) && /What’s next for me\? \| 1 late/.test(m0[0]) && /2 things/.test(m0[1]), 'A4 no household: six cards: ' + m0.join(' / '));
   await shot(p, 'home-alone');
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd');
   assert(await h1(p) === 'What do you need?', 'A5 a plain launch opens the Guide');
@@ -146,7 +146,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll();
   await turnOn(O); await turnOn(M);
   const m1 = await picks(O);
-  assert(m1.length === 6 && m1.some((x) => x === 'How’s the house doing? | 1 late'), 'F1 with a household: six cards: ' + m1.join(' / '));
+  assert(m1.length === 7 && m1.some((x) => x === 'How’s the house doing? | 1 late'), 'F1 with a household: seven cards: ' + m1.join(' / '));
   await shot(O, 'home-household');
   await pick(O, 'How’s the house'); await says(O, 'Who are you checking on?'); await pick(O, 'Max');
   assert(await says(O, 'Max has 2 left'), 'F2 what Max still has');
@@ -184,6 +184,16 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
   await pick(O, 'The household'); await O.waitForSelector('.sheet-root.open .assign-field');
   assert(await O.locator('.sheet-root.open #assign-help').getAttribute('aria-checked') === 'true', 'F13 The household starts as a household task');
+
+  // Progress, with a household
+  await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
+  await O.locator('.gd-home').click(); await pick(O, 'check progress');
+  assert(await waitFor(async () => { const l = await picks(O); return l.some((x) => x === '2 | House | ▲ 2' || /^2 \| House/.test(x)) && l.includes('1 | Pitched in | 1 by you'); }), 'G1 progress has House and Pitched in: ' + (await picks(O)).join(' / '));
+  await shot(O, 'progress-household');
+  await pick(O, 'Pitched in'); assert(await waitFor(async () => (await picks(O)).join() === 'You for Max | 1 task'), 'G2 who did it for whom'); await shot(O, 'pitched');
+  await pick(O, 'You for Max'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
+  assert(/Feed the dogs/.test(await O.locator('.gd-row').innerText()), 'G3 and which task'); await shot(O, 'pitched-pair');
+  await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'G4 the task opens');
 
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

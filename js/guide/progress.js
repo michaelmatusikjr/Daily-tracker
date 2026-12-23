@@ -1,0 +1,159 @@
+// Guide › progress screens: number cards, a chart per area that zooms from a year to a day, and the records behind it.
+import { h } from '../ui.js';
+import { ctx } from '../ctx.js';
+import { getState } from '../store.js';
+import * as F from '../family.js';
+import { activeHabits, isNoGoal, isWeekly, streaks, habitTarget } from '../logic.js';
+import { todayKey, fmt, fmtDateShort, fmtTime, pad, weekdayShort, rangeLabel } from '../dates.js';
+import { goalHabits } from '../statsLogic.js';
+import { exerciseById, chartSeries, workoutSummary } from '../workouts.js';
+import { orderedExercises, lineChart } from '../views/workouts.js';
+import { data as houseData, openHousehold } from '../views/hhStats.js';
+import { fmtHM, openSleepCheckin } from '../sleep.js';
+import { openTaskView } from '../taskView.js';
+import { openWorkoutDetails } from '../itemMenu.js';
+import { rangeOf, partsOf, measure, change, headline, records, pairKey, sleepByTime, hasSleep } from './progressLogic.js';
+
+const LABEL = { habits: 'Habits', tasks: 'Tasks', work: 'Workouts', sleep: 'Sleep', house: 'House', pitch: 'Pitched in' };
+const PERIODS = [['week', 'This week'], ['month', 'This month'], ['year', 'This year']];
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const dayName = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
+const nameOf = (r) => (r.k === 'year' ? r.from.slice(0, 4) : r.k === 'month' ? fmt(r.from, { month: 'short' }) : r.k === 'day' ? dayName(r.from) : r.from.slice(0, 7) === r.to.slice(0, 7) && r.from !== r.to ? `${fmtDateShort(r.from)}–${Number(r.to.slice(8))}` : rangeLabel(r.from, r.to));
+const clock = (at) => { if (!(at > 1e12)) return ''; const d = new Date(at); return fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat); };
+const who = (aid) => (F.personOf(aid)?.me ? 'You' : F.personOf(aid)?.name || 'Someone');
+const lower = (aid) => (F.personOf(aid)?.me ? 'you' : who(aid));
+
+function gather() {
+  const st = getState(), m = F.model(), home = m && m.people.size > 1 ? houseData(m) : { hist: [], rows: [] };
+  const areas = [activeHabits(st).length && 'habits', 'tasks', st.workouts.length && 'work', (st.settings.sleep?.on || hasSleep(st)) && 'sleep', ...(m && m.people.size > 1 ? ['house', 'pitch'] : [])].filter(Boolean);
+  return { st, today: todayKey(), hist: home.hist, rows: home.rows, me: m?.me, people: m ? [...m.people.values()].sort((a, b) => b.me - a.me || a.name.localeCompare(b.name)) : [], areas };
+}
+
+/** The number as people read it, and the words after it. */
+function words(d, area, x) {
+  if (!x) return { text: '–', say: 'Nothing recorded yet' };
+  if (area === 'habits') return x.logged ? { text: String(x.v), say: 'logged' } : { text: `${Math.round(x.v * 100)}%`, say: `${x.done} of ${x.total} done` };
+  if (area === 'tasks') return { text: String(x.v), say: x.missed ? `done, ${x.missed} missed` : 'done' };
+  if (area === 'work') return { text: String(x.v), say: x.v === 1 ? 'workout day' : 'workout days' };
+  if (area === 'sleep') return sleepByTime(d.st) ? { text: fmtHM(x.v), say: `a night${x.rating ? `, rated ${x.rating.toFixed(1)} of 5` : ''}` } : { text: x.v.toFixed(1), say: 'of 5, average rating' };
+  if (area === 'pitch') return { text: String(x.v), say: x.v === 1 ? 'task done for someone else' : 'tasks done for someone else' };
+  return { text: String(x.v), say: x.v === 1 ? 'household task done' : 'household tasks done' };
+}
+const amount = (c) => { const n = Math.abs(c.by); return c.unit === 'point' ? plural(n, 'point') : c.unit === 'min' ? `${n} min` : String(n); };
+const arrow = (c) => (c.by > 0 ? '▲' : '▼');
+const said = (c) => `${c.by > 0 ? 'Up' : 'Down'} ${amount(c)}`;
+
+function itemName(d, area, it) {
+  if (area === 'habits') return activeHabits(d.st).find((x) => x.id === it)?.name;
+  if (area === 'house') return d.people.some((p) => p.aid === it) ? who(it) : null;
+  const [a, b] = JSON.parse(it);
+  return `${who(a)} for ${lower(b)}`;
+}
+
+/** One bar per part; a tap zooms into it. Only the highest and the current bar carry their number. */
+function bars(d, area, r, it, go) {
+  const list = partsOf(r).map((p) => ({ p, x: measure(d, area, p, it) }));
+  const full = area === 'habits' && !list.some((b) => b.x?.logged) ? 1 : Math.max(area === 'sleep' ? (sleepByTime(d.st) ? 480 : 5) : 1, ...list.map((b) => b.x?.v || 0));
+  const now = list.findIndex((b) => b.p.from <= d.today && b.p.to >= d.today), top = Math.max(...list.map((b) => b.x?.v || 0));
+  let peak = top ? list.findIndex((b) => b.x?.v === top) : -1;
+  if (list.length > 7 && Math.abs(peak - now) === 1) peak = -1; // the two numbers would touch
+  const axis = (p) => (p.k === 'month' ? fmt(p.from, { month: 'narrow' }) : p.k === 'week' ? `${Number(p.from.slice(8))}${p.from === p.to ? '' : `–${Number(p.to.slice(8))}`}` : weekdayShort(p.from));
+  return h('div.gd-bars', list.map(({ p, x }, i) => {
+    const t = words(d, area, x).text;
+    return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x, 'aria-label': `${nameOf(p)}: ${x ? t : 'nothing'}`, title: `${nameOf(p)}: ${x ? t : 'nothing'}`, onclick: (e) => go({ id: 'stat', area, r: p, it: p.k === 'day' && area === 'habits' ? null : it, tab: nameOf(p), zoom: true }, e.currentTarget.getBoundingClientRect()) },
+      h('i', { style: { height: `${x?.v ? Math.max(2, Math.round((x.v / full) * 100)) : 0}%` } }, x && (i === now || i === peak) ? h('em', list.length > 7 && area === 'sleep' ? t.split(' ')[0] : t) : null), h('span', axis(p)));
+  }));
+}
+
+function changeLine(c) {
+  if (!c) return null;
+  return h('p.gd-chg', c.by ? [h(`b.${c.by > 0 ? 'up' : 'dn'}`, { 'aria-label': said(c) }, `${arrow(c)} ${amount(c)}`), ` vs ${c.vs}`] : `Same as ${c.vs}`);
+}
+
+/** Records, a few at a time. A row with something to open opens the app's own sheet. */
+function recordList(step, rows) {
+  if (!rows.length) return h('p.gd-none', 'Nothing here.');
+  const shown = step.shown || 8, left = rows.length - shown;
+  return h('div.gd-list', rows.slice(0, shown).map((x) => h(x.run ? 'button.gd-row' : 'div.gd-row', x.run ? { type: 'button', onclick: x.run } : {},
+    h('span', x.label, x.small ? h('small', x.small) : null), h(`b${x.warn ? '.warn' : ''}`, x.value || ''))),
+  left > 0 ? h('button.gd-row.gd-more', { type: 'button', onclick: () => { step.shown = shown + 30; ctx.rerender(); } }, `Show more (${left} left)`) : null);
+}
+
+function rowsFor(d, area, r, it, list) {
+  const one = r.k === 'day', on = (k) => (one ? null : dayName(k));
+  return records(d, area, r, it, list).map((x) => {
+    if (area === 'habits') {
+      const target = habitTarget(x.hb), n = isNoGoal(x.hb) || target > 1;
+      return { label: it === null ? x.hb.name : dayName(x.k), small: it === null ? on(x.k) : null, value: isNoGoal(x.hb) ? String(x.n) : n && !isWeekly(x.hb) ? `${x.n} of ${target}` : x.done ? 'Done' : x.open ? 'Not yet' : 'Missed', warn: !x.done && !x.open };
+    }
+    if (area === 'tasks') return { label: x.title || 'A task', small: [x.hh ? 'Household' : null, on(x.k)].filter(Boolean).join(' · '), value: list === 'done' ? clock(x.at) : list === 'missed' ? 'Missed' : 'Not yet', warn: list === 'missed', run: () => (x.hh ? openHousehold(x.id, x.k) : openTaskView(x.id, x.k)) };
+    if (area === 'work') { const ex = exerciseById(d.st, x.w.exerciseId); return { label: it === null ? ex?.name || 'Workout' : dayName(x.k), small: [it === null ? on(x.k) : null, workoutSummary(x.w, ex, d.st.settings)].filter(Boolean).join(' · '), value: '', run: () => openWorkoutDetails(x.w) }; }
+    if (area === 'sleep') return { label: dayName(x.k), small: x.time !== null && x.rating ? `Rated ${x.rating} of 5` : null, value: x.time !== null ? fmtHM(x.time) : x.rating ? `${x.rating} of 5` : '–', run: () => openSleepCheckin(x.k) };
+    const by = area === 'pitch' ? `${who(x.doer)} for ${lower(x.for)}` : who(x.doer);
+    return { label: x.title || 'A task', small: [it === null ? by : null, on(x.k)].filter(Boolean).join(' · '), value: clock(x.at), run: F.entryById(x.id, x.k) || F.entryById(x.id) ? () => openHousehold(x.id, x.k) : null };
+  });
+}
+
+/** The cards under a chart: each narrows it to one habit, exercise, person or pair. */
+function narrower(d, area, r) {
+  const to = (it, tab, more = {}) => ({ id: 'stat', area, r, it, tab, ...more });
+  if (area === 'habits') {
+    return [...goalHabits(d.st), ...activeHabits(d.st).filter(isNoGoal)].map((hb) => { const x = measure(d, area, r, hb.id), w = words(d, area, x); return { label: hb.name, small: !x ? 'Not due yet' : x.logged ? `${w.text} logged` : w.text, to: to(hb.id, hb.name) }; });
+  }
+  if (area === 'tasks') {
+    const x = measure(d, area, r), c = (list, label, n) => n && { label, small: plural(n, 'task'), to: { id: 'records', r, list, tab: label } };
+    return [c('done', 'Done', x.v), c('missed', 'Missed', x.missed), c('open', 'Still to do today', x.open)];
+  }
+  if (area === 'work') return orderedExercises(d.st, d.st.exercises).map((ex) => ({ ex, x: measure(d, area, r, ex.id) })).filter((e) => e.x?.v).map(({ ex, x }) => ({ label: ex.name, small: plural(x.v, 'day'), to: { id: 'lift', ex: ex.id, tab: ex.name } }));
+  if (area === 'house') return d.people.map((p) => ({ label: who(p.aid), small: plural(measure(d, area, r, p.aid)?.v || 0, 'task'), to: to(p.aid, who(p.aid)) }));
+  if (area === 'pitch') return [...new Set(records(d, area, r).map(pairKey))].sort((a, b) => (JSON.parse(b)[0] === d.me) - (JSON.parse(a)[0] === d.me)).map((key) => ({ label: itemName(d, area, key), small: plural(measure(d, area, r, key).v, 'task'), to: to(key, itemName(d, area, key)) }));
+  return [];
+}
+
+export const PROGRESS = {
+  progress(step) {
+    const d = gather(), r = rangeOf(step.per, d.today);
+    return {
+      tab: 'Progress', title: headline(d, r, d.areas),
+      body: h('div.gd-seg', { role: 'group', 'aria-label': 'Period' }, PERIODS.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(id === step.per), onclick: () => { step.per = id; ctx.rerender(); } }, label))),
+      picks: d.areas.map((area) => {
+        const x = measure(d, area, r), w = words(d, area, x), c = area === 'pitch' ? null : change(d, area, r);
+        const small = area === 'pitch' ? `${x.mine} by you` : !x ? 'Nothing yet' : c ? (c.by ? `${arrow(c)} ${amount(c)}` : 'No change') : area === 'sleep' ? 'a night' : area === 'habits' ? w.say : null;
+        return { big: w.text, label: LABEL[area], small, to: { id: 'stat', area, r, it: null, tab: LABEL[area] } };
+      }),
+      links: [{ label: 'More in Stats', run: () => ctx.go('stats') }],
+    };
+  },
+  stat(step, _needs, go) {
+    const { area, r, it } = step, d = gather();
+    if (!d.areas.includes(area)) return null;
+    const name = it === null ? LABEL[area] : itemName(d, area, it);
+    if (!name) return null;
+    const x = measure(d, area, r, it), w = words(d, area, x);
+    const hb = area === 'habits' && it !== null && goalHabits(d.st).find((y) => y.id === it), s = hb ? streaks(d.st, hb, d.today) : null;
+    const picks = it === null && r.k !== 'day' ? narrower(d, area, r).filter(Boolean) : [];
+    return {
+      tab: step.tab, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
+      body: h('div', changeLine(r.k === 'day' ? null : change(d, area, r, it)), r.k === 'day' ? null : bars(d, area, r, it, go)),
+      picks,
+      list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l)) : rowsFor(d, area, r, it)),
+    };
+  },
+  records(step) {
+    const d = gather();
+    return { tab: step.tab, kicker: `Tasks · ${nameOf(step.r)}`, title: step.tab, list: recordList(step, rowsFor(d, 'tasks', step.r, null, step.list)) };
+  },
+  /** One exercise over time: the same chart as Stats, then every session. */
+  lift(step) {
+    const d = gather(), ex = exerciseById(d.st, step.ex);
+    if (!ex || !d.st.workouts.some((w) => w.exerciseId === ex.id)) return null;
+    const all = chartSeries(d.st, ex.id), c = [all.primary, all.pace, all.time].find((x) => x?.points.length);
+    const best = c && c !== all.pace ? c.points.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+    return {
+      tab: ex.name, kicker: ex.name, title: best ? `Best: ${c.fmt(best.v)}` : 'Every session', big: !!best, say: best ? `${c.label}, ${fmtDateShort(best.date)}` : null,
+      body: c ? h('div.gd-line', lineChart(c.points, c.fmt, c.markLabel)) : h('div'),
+      list: recordList(step, rowsFor(d, 'work', { k: 'all', from: '0000-01-01', to: d.today }, ex.id)),
+      links: [{ label: 'Records and more', run: () => ctx.go('exercise/' + encodeURIComponent(ex.id)) }],
+    };
+  },
+};

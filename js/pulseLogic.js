@@ -85,7 +85,7 @@ export function completions(st) {
 const newest = (a, b) => (b.day || b.k).localeCompare(a.day || a.k) || (b.at || 0) - (a.at || 0) || String(a.title).localeCompare(String(b.title));
 
 /** `lists`: the tasks behind each number, newest first. */
-function taskCounts(st, from, to, today, lists = false) {
+export function taskCounts(st, from, to, today, lists = false) {
   let done = 0, due = 0, missed = 0, open = 0;
   const onDay = [], miss = [], left = [];
   for (let k = from; k <= to && k <= today; k = addDays(k, 1)) {
@@ -107,7 +107,7 @@ function taskCounts(st, from, to, today, lists = false) {
   return out;
 }
 
-const workoutDays = (st, from, to) => new Set((st.workouts || []).filter((w) => w.date >= from && w.date <= to).map((w) => w.date)).size;
+export const workoutDays = (st, from, to) => new Set((st.workouts || []).filter((w) => w.date >= from && w.date <= to).map((w) => w.date)).size;
 const rate = (c) => (c.total ? c.done / c.total : null);
 const add = (a, c) => ({ done: a.done + c.done, total: a.total + c.total });
 
