@@ -207,6 +207,7 @@ let autoBusy = false, autoAt = 0, autoOff = false; // autoOff: turned off on pur
 export async function autoEnablePush() {
   if (autoBusy || autoOff || getExternal() || Date.now() - autoAt < 60000) return false;
   if (pushNeeds() !== 'auto') return false;
+  initNotifChoice(); // Settings can call this before initPush
   if (!getState().settings.notifications && switchedOff()) return false;
   autoBusy = true; autoAt = Date.now();
   try { const r = await enablePush(); return !!r.ok; } catch { return false; } finally { autoBusy = false; }
@@ -397,7 +398,7 @@ async function currentSubscription(cfg, { create = true } = {}) {
   return sub;
 }
 
-// ---------- turning it on / off ----------
+// ---------- on / off ----------
 let enabling = null;
 /** Call from a tap: the permission prompt needs the user gesture. */
 export function enablePush() {

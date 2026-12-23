@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { promptInstall } from './pwa.js';
 import { platformContext, needsGate, offersInstall } from './platform.js';
 import * as S from './sync.js';
+import { setSwitchedOff } from './reminders.js';
 import { pushConfigured, pushEnabled, enablePush, registerKeyMeta } from './push.js';
 import { showNotification } from './notify.js';
 import { openCreateWithInvite, openSignInSheet, openFirstSignIn } from './account.js';
@@ -264,7 +265,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
     }, 'setup-notify-on');
     return {
       art: '🔔', title: 'Get reminders', text: 'One tap: your device asks to allow notifications, then it’s signed up for reminders that arrive even when the app is closed.',
-      content: [deskNote, noteEl], actions: [turnOn, cont('Skip for now')], focus: '#setup-notify-on',
+      content: [deskNote, noteEl], actions: [turnOn, primary('Skip for now', () => { setSwitchedOff(true); afterNotify(); }, 'setup-notify-next')], focus: '#setup-notify-on',
     };
   }
 

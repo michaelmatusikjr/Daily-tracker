@@ -54,7 +54,7 @@ Server-side rules:
 
 ### Quiet devices (server 3.11.0, `server/src/quiet.js`)
 - `devices.last_seen` is when the app was last opened on the device: only the open app calls `PUT /api/schedule` and `POST /api/subscription` (every start, and on coming back after 12 hours). Pushes never touch it.
-- 56 days without an open: one alert ("Open ToozDaily to keep notifications"), sent on the hour between 10 AM and 8 PM device time, kept by the push service for 3 days. `warned_at` counts only while it is later than `last_seen`. A failed send clears it and is tried again the next hour.
-- 60 days, and at least 3 days after the alert: the daily purge (03:00 UTC) deletes the device with its rules, sent marks and household tie. Without a delivered alert only the 180-day purge applies.
+- 56 days without an open: one alert ("Open ToozDaily to keep notifications"), sent on the hour between 10 AM and 8 PM device time, kept by the push service for 3 days. `warned_at` counts only while it is later than `last_seen`. It is set only once delivered (negative = a try that wasn't); a failed send is tried again the next hour.
+- 60 days, and at least 3 days after the alert: the daily purge (03:00 UTC) deletes the device with its rules, sent marks and household tie. Without a delivered alert only the 180-day purge applies. An older row with the same endpoint as a newer one gets no alert and goes after 60 days.
 - The removed device's next open gets 401 on its schedule and registers again (`js/push.js reRegister`).
 - Automatic sign-up (`autoEnablePush`, every open): permission granted, an account or register key, and not switched off in the app (`dailyTracker:notifChoice`, `js/reminders.js`).

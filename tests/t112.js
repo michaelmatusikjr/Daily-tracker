@@ -13,7 +13,7 @@ const task = (id, title, date, time) => ({ id, title, notes: '', date, time, dur
 const data = (o = {}) => ({ version: 6, settings: { onboarded: true, theme: 'light', weekStart: 1, notifications: true, timeFormat: '24' }, tasks: [], habits: [], logs: {}, journal: {}, exercises: [], workouts: [], ...o });
 const UA_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 
-async function openApp(browser, { perm = 'default', registerKey = true, ua = null, profile = data() } = {}) {
+async function openApp(browser, { hash = '', perm = 'default', registerKey = true, ua = null, profile = data() } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', colorScheme: 'light', ...(ua ? { userAgent: ua } : {}) });
   const calls = [];
   await ctx.route('**/api/**', (r) => { calls.push(r.request().method() + ' ' + new URL(r.request().url()).pathname); r.abort(); });
@@ -31,7 +31,7 @@ async function openApp(browser, { perm = 'default', registerKey = true, ua = nul
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
-  await p.goto(APP); await p.waitForTimeout(700);
+  await p.goto(APP + hash); await p.waitForTimeout(700);
   return { ctx, p, calls };
 }
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(500));
@@ -96,7 +96,7 @@ const text = (p, sel) => p.textContent(sel).then((t) => (t || '').replace(/\s+/g
   {
     const off = data(); off.settings.notifications = false;
     const tried = (p) => p.evaluate(() => sessionStorage.getItem('__subscribed'));
-    const { ctx, p } = await openApp(browser, { perm: 'granted', profile: off });
+    const { ctx, p } = await openApp(browser, { perm: 'granted', profile: off, hash: '#settings/reminders' });
     assert(await tried(p) === null, 'S1 in use with notifications off when the update arrives: left off');
     await p.evaluate(() => localStorage.setItem('dailyTracker:notifChoice', 'auto'));
     await p.reload(); await p.waitForFunction(() => sessionStorage.getItem('__subscribed') === '1', null, { timeout: 5000 }).catch(() => {});

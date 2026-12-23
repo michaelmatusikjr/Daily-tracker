@@ -322,6 +322,13 @@ test('quiet devices: one alert by day after 56 days, removed after 60, opening t
   assert.equal(await has(back), 1, 'at least 3 days between the alert and the removal');
   await cron(night(58 + 65));
   assert.equal(await has(back), 0);
+  // A lost sign-up answer leaves a second row for a phone in use: no alert, just removed.
+  const twin = await register('twin', '7.7.7.4'), live = await register('twin', '7.7.7.5');
+  await seen(twin, day0 + 200 * DAY); await seen(live, day0 + 259 * DAY);
+  pushed.length = 0;
+  await cron(noon(257)); await cron(night(261));
+  assert.deepEqual([pushed.length, await has(twin), await has(live)], [0, 0, 1]);
+  await db.prepare('DELETE FROM devices WHERE id = ?').bind(live.deviceId).run();
   // An alert that could not be delivered is tried again and removes nothing.
   pushed.length = 0; pushStatus = 500;
   try { await seen(fail, day0); await cron(noon(62)); await cron(night(66)); } finally { pushStatus = 201; }

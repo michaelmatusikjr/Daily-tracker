@@ -1204,7 +1204,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .tv-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 .habit-row.week-done { opacity: .72; }
 
-/* ---------- strength progress table ---------- */
+/* ---------- progress table ---------- */
 .progress-table-card { padding: var(--s3) var(--s4); }
 .progress-head { width: 100%; }
 .pt-sort { margin: var(--s2) 0; }

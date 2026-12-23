@@ -200,6 +200,7 @@ test('cron: sends each list once at its time, the 4 PM one replaces the morning 
   assert.equal((await call('POST', '/api/household', { token: O.token, body: { id: rnd(16) } })).status, 201);
   await join(O, M);
   await device(M);
+  await db.prepare('UPDATE devices SET last_seen = ?1').bind(Date.UTC(2031, 2, 2)).run(); // else the 60-day alert comes too
   const { household_id: hid } = await db.prepare('SELECT household_id FROM household_members WHERE account_id = ?1').bind(M.id).first();
   const items = (await db.prepare("SELECT id FROM hh_spaces WHERE household_id = ?1 AND kind = 'items'").bind(hid).first()).id;
   const doneSp = (await db.prepare("SELECT id FROM hh_spaces WHERE household_id = ?1 AND kind = 'done'").bind(hid).first()).id;
