@@ -22,6 +22,7 @@ js/itemMenu.js js/rowSwipe.js: t16 t51 t53 t118 t129
 js/taskView.js js/habitSheet.js js/clearCompleted.js js/dropPhotos.js: t118 t21 t25 t26 t27 t39 t40 t41 t45 t44 t47 t59 t128 t131
 js/keyboard.js js/noZoom.js: t27 t54
 js/pinBars.js: unit t121
+js/portrait.js css/portrait.css: unit t150
 js/keepAwake.js: unit t84
 # Guide tab
 js/guide/* css/guide.css: unit t148

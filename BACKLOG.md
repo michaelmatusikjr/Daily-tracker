@@ -61,8 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 273. Guide: someone's away; every notification opens in the Guide – Done 3.56.0 (2026-12-23; tests t148 D–G, unit hhStats) (user, 2026-12-23)
+### 274. Guide: someone's away; every notification opens in the Guide – Done 3.57.0 (2026-12-23; tests t148 D–G, unit hhStats) (user, 2026-12-23)
 Mick picked the "Someone's away" card of three mockups. The list leaves the person themselves out (their own is under "I can't do something"); only owners set others; what members hand off goes to an owner for approval, so members have no Up for grabs in away; any task due then can be "still do it". Notifications: "All of those that don't open in the guide yet should open there", with cards of their own where needed.
+
+### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
+- Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
 
 ### 272. Guide: a tag on items left from an earlier day – Done 3.55.1 (2026-12-23; tests t148 B1b) (user, 2026-12-23)
 Mick: a task from a previous day "should get a tag as well". Same red tag as Late, reading "From <day>".
@@ -92,12 +95,6 @@ User picked "Waiting for you" over a message or a question on close. New tasks, 
 
 ### 263. Shorter opening wait – Done 3.47.0 (2026-12-22; tests t146) (user, 2026-12-22)
 Mick keeps the wait on purpose (everyone's updates load before he taps); only shorter. Checks are asked together, own data once, one round on return (docs/sync/asking-together.md). Not approved: unlocking own items early, dropping the wait, packing the code files.
-
-### 262. "Settings moved here" banner and the four Today tips removed – Done 3.46.1, 3.46.2 (2026-12-22; tests t126 C1) (user, 2026-12-22)
-Mick: "Remove the tips too." Their "Got it" lived only in that device's localStorage, so a reinstall brought them back. Only the reminders notice (`js/remindersNotice.js`) still uses that spot.
-
-### 261. Nudge on a household item's details – Done 3.46.0 (2026-12-22; tests t103 N1–N4) (user, 2026-12-22)
-Mick: purple Nudge at the bottom right (Edit turns gray), opening the who-to-nudge list, not sending at once. Shown to owners while someone else still has it to do (`canNudge`, js/hhNudge.js).
 
 ### 258. Google-only: no usernames; sign-in and devices on Account & sync – Done 3.43.0 (2026-12-21; tests t145 C/E, t92 A8, unit hiddenUsername) (user, 2026-12-21)
 Option 2 of the mockups. Sign-up asks for a name (hidden username = name + 6 random digits; server unchanged, so passwords can come back). Password mode keeps the old screens and @handles.

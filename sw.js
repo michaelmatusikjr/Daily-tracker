@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '3.56.0';
+const VERSION = '3.57.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -11,6 +11,7 @@ const SHELL = [
   './css/asks.css',
   './css/today.css',
   './css/guide.css',
+  './css/portrait.css',
   './js/app.js',
   './js/actions.js',
   './js/ctx.js',
@@ -70,6 +71,7 @@ const SHELL = [
   './js/keepAwake.js',
   './js/keyboard.js',
   './js/pinBars.js',
+  './js/portrait.js',
   './js/pushKey.js',
   './js/views/habitDetail.js',
   './js/views/habits.js',

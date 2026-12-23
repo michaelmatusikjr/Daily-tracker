@@ -37,6 +37,7 @@ import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
 import { initPinBars } from './pinBars.js';
+import { initPortrait } from './portrait.js';
 import { reconcileDeviceProfiles, reconcileFailed } from './account.js';
 import { takeDisplayNameRefusal } from './sync.js';
 import { initSync, onSyncChange, profileReset, syncState, forgetKept, hasAccount, accountsAvailable, isSynced, isSignedIn, syncNow } from './sync.js';
@@ -397,6 +398,7 @@ function init() {
   initNoZoom();
   initKeyboard();
   initPinBars();
+  initPortrait();
   initSelectPickers();
   // iOS keeps a native <select> picker open across a re-render: blur it first.
   document.addEventListener('change', (e) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); }, true);

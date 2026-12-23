@@ -4,12 +4,16 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
-  { version: '3.56.0', date: '2026-12-23',
+  { version: '3.57.0', date: '2026-12-23',
     items: [
       { kind: 'feature', title: 'Guide: someone’s away', text: 'Owners get a Someone’s away card under House. It asks who, until when, which tasks they can still do while away, and what happens to the rest. Your own days away are under “I can’t do something”, with the same questions.' },
       { kind: 'change', title: 'Tasks you can still do while away', text: 'The away form in Settings now has “I can still do it” for each task. A member’s tasks can go to someone or to an owner to sort out, so an owner always decides. Up for grabs is only for owners there.' },
       { kind: 'change', title: 'More notifications open in the Guide', text: 'With the Guide on, these now open there too: the morning and afternoon task lists, finished items, other people’s own tasks, and the sleep check-in.' }],
     fixes: ['Tasks already done that day are no longer listed when you set someone as away.'] },
+  { version: '3.56.0', date: '2026-12-23',
+    items: [
+      { kind: 'change', title: 'Phones stay upright', text: 'The app is for portrait only on a phone. An iPhone doesn’t let a web app stop the screen from turning, so if you turn it sideways, the app asks you to turn it back; what you had open is still there. Tablets and computers work in landscape as before.' }],
+    fixes: [] },
   { version: '3.55.1', date: '2026-12-23',
     items: [],
     fixes: ['In the Guide, something left from an earlier day now has a red tag with its day, like the Late tag.'] },
@@ -40,10 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'A tap on a household item opens its details', text: 'Tapping any household task or habit on Today now opens its details card, whoever it belongs to, for members too. Owners find Edit, Hand off and Nudge there. Your own tasks and habits open as before, and so do swipes and press-and-hold.' }],
     fixes: ['A household item’s details could show the word “null” when you weren’t following it.'] },
-  { version: '3.49.0', date: '2026-12-22',
-    items: [
-      { kind: 'feature', title: 'Half-typed items wait for you', text: 'If a new task, habit or workout log closes before you add it, what you typed is there the next time you open that form, even after the app was closed. Tap Start fresh to clear it.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
