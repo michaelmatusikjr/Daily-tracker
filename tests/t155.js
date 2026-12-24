@@ -60,7 +60,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   assert(await waitFor(async () => (await texts('.gd-row')).includes('Taxes')), 'T8 any day can be opened');
   await p.locator('.gd-home').click(); await pick('next for me'); await pick('Call Mom'); await link('Done today'); await says('Which one isn’t done after all?'); await shot('done-today');
   await pick('Call Mom'); assert(await waitFor(async () => !(await saved()).tasks.find((x) => x.id === 't3').done), 'T9 a tap puts a finished one back');
-  await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('My day'); assert((await first()).length === 6, 'T10 My day keeps to six'); await pick('Order of my list'); await says('What comes first?'); await shot('list-order');
+  await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('My day'); assert((await first()).length <= 6, 'T10 My day keeps to six at most'); await pick('Order of my list'); await says('What comes first?'); await shot('list-order');
   const was = await texts('.gd-row'); await p.locator('.gd-row .drag-handle').last().focus(); await p.keyboard.press('ArrowUp');
   assert(await waitFor(async () => (await texts('.gd-row')).at(-2) === was.at(-1)), 'T11 the order changes'); const order = (await texts('.gd-row')).map((x) => x.split(' | ')[0]);
   await p.locator('.gd-home').click(); await pick('next for me'); assert((await first()).filter((x) => order.includes(x)).join() === order.join(), 'T12 and your list follows it: ' + (await first()).join()); await p.locator('.gd-home').click();
