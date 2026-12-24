@@ -1,5 +1,6 @@
 // Guide › Settings: six topics, each a small screen of cards (six at most). Every change uses the full Settings' own code;
-// what can hold any number of items opens its page there, and that page's back button returns here.
+// what can hold any number of items opens its page there, and that page's back button returns here. What changes only the full
+// app (its theme, color and swipes) stays out.
 import { h, choose, openSheet, toast } from '../ui.js';
 import { ctx } from '../ctx.js';
 import * as F from '../family.js';
@@ -7,14 +8,11 @@ import * as S from '../sync.js';
 import * as HH from '../household.js';
 import * as W from '../watch.js';
 import { getState, update, APP_VERSION } from '../store.js';
-import { ACCENTS } from '../theme.js';
-import { accentPicker } from '../accentPicker.js';
 import { fmtTime } from '../dates.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from '../reminders.js';
 import { reschedule } from '../notify.js';
 import { switchNotifications } from '../notifSwitch.js';
 import { dayTimes, setDayTimes } from '../dayLists.js';
-import { SWIPE_LABELS } from '../rowSwipe.js';
 import { barOptions } from '../barbell.js';
 import { recordPrefs, strengthSpecs, distanceName, describeTime } from '../workouts.js';
 import { openReleaseNotes } from '../whatsNew.js';
@@ -27,7 +25,6 @@ import { LOOKS, guideLook, setGuideLook } from './looks.js';
 const now = () => getState().settings;
 const set = (key, value) => update((s) => { s.settings[key] = value; });
 const time = (t) => fmtTime(t, now().timeFormat);
-const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const listOr = (l, none) => (l.length ? l.join(', ') : none);
 
 // ---------- kinds of cards ----------
@@ -54,10 +51,6 @@ const clock = (label, value, first, save, off = true) => ({ label, small: value 
 } });
 
 // ---------- look ----------
-const THEMES = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
-const nameIn = (options, v) => options.find(([x]) => x === v)?.[1] || '';
-const colorName = () => ACCENTS.find((a) => a.id === now().accent)?.name || 'Your own';
-function pickColor() { const sheet = openSheet({ title: 'Full app color', cancel: true, content: accentPicker(() => sheet.close()) }); }
 function openToToday() {
   const turn = (on) => { setGuide(on); ctx.rebuildNav(); ctx.go(on ? 'guide' : 'today'); };
   turn(false);
@@ -101,13 +94,11 @@ const TOPICS = {
     const { am } = S.hasAccount() ? dayTimes() : {};
     return { small: am ? `On, list at ${time(am)}` : 'On' };
   } },
-  setDay: { tab: 'My day', icon: 'sun', line: () => ({ small: `Swipe right: ${lower(SWIPE_LABELS[now().swipe.right.outer])}` }) },
+  setDay: { tab: 'My day', icon: 'sun', line: () => ({ small: now().sleep.on ? `Sleep check-in after ${time(now().sleep.askTime)}` : 'Sleep, habits, categories' }) },
   setWork: { tab: 'Workouts', icon: 'dumbbell', line: () => ({ small: `${now().weightUnit === 'kg' ? 'kg' : 'lbs'}, ${now().distanceUnit === 'km' ? 'km' : 'miles'}` }) },
   setHouse: { tab: 'Household', icon: 'home', line: () => houseLine(home()), when: () => hasHousehold(home()) },
   setAccount: { tab: 'Account and data', icon: 'user', line: () => (S.syncTrouble() ? { small: 'Needs a look', warn: true } : { small: S.hasAccount() ? 'Signed in' : 'On this device only' }) },
 };
-const swipe = (side, pos) => oneOf(pos === 'outer' ? 'All the way' : 'Partway', now().swipe[side][pos], Object.entries(SWIPE_LABELS),
-  (v) => update((s) => { s.settings.swipe = { ...s.settings.swipe, [side]: { ...s.settings.swipe[side], [pos]: v } }; }));
 
 export const SETTINGS_SCREENS = {
   settings: () => ({
@@ -123,8 +114,6 @@ export const SETTINGS_SCREENS = {
     tab: 'Look', title: 'How should it look?',
     picks: [
       { label: 'Guide look', small: guideLook().name, to: { id: 'setGuideLook' } },
-      oneOf('Full app theme', now().theme, THEMES, (v) => set('theme', v)),
-      { label: 'Full app color', small: colorName(), run: pickColor },
       flip('Clock', now().timeFormat === '24', '24-hour', '12-hour', (on) => set('timeFormat', on ? '24' : '12')),
       oneOf('Opens to', 'guide', [['guide', 'Guide'], ['today', 'Today (turns the Guide off)']], openToToday),
     ],
@@ -150,15 +139,12 @@ export const SETTINGS_SCREENS = {
   setDay: () => ({
     tab: 'My day', title: 'How should your day work?',
     picks: [
-      { label: 'Swipe right', small: SWIPE_LABELS[now().swipe.right.outer], to: { id: 'setSwipe', side: 'right' } },
-      { label: 'Swipe left', small: SWIPE_LABELS[now().swipe.left.outer], to: { id: 'setSwipe', side: 'left' } },
       { label: 'Sleep check-in', small: now().sleep.on ? `After ${time(now().sleep.askTime)}` : 'Off', to: { id: 'setSleep' } },
       { label: 'Order of my list', small: 'What has no time', to: { id: 'listOrder' } },
       { label: 'Habits', small: 'Add, order, archive', to: { id: 'habits' } },
       page('Categories', 'Add or remove', 'settings/today', 'set-categories'),
     ],
   }),
-  setSwipe: ({ side }) => ({ tab: `Swipe ${side}`, title: `What should a swipe ${side} do?`, picks: [swipe(side, 'outer'), swipe(side, 'inner')] }),
   setSleep() {
     const sl = now().sleep, patch = (p) => set('sleep', { ...now().sleep, ...p }), r = sl.sleepReminder;
     return {
