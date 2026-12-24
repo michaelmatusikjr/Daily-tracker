@@ -6,7 +6,8 @@ import { fmtDateShort } from './dates.js';
 export const RELEASES = [
   { version: '4.10.0', date: '2026-12-24',
     items: [
-      { kind: 'feature', title: 'Guide: someone else’s day', text: 'Owners can now open another person’s day in the Guide. Tap How’s the house doing?, pick the person, then Open their day. Check something off for them, move it, hand it off, add a task or habit, fill in earlier days on a habit, or see their progress. Every card says whose day it is, and Start over or Settings takes you back to your own.' }],
+      { kind: 'feature', title: 'Guide: someone else’s day', text: 'Owners can now open another person’s day in the Guide. Tap How’s the house doing?, pick the person, then Open their day. Check something off for them, move it, hand it off, add a task or habit, fill in earlier days on a habit, or see their progress. Every card says whose day it is, and Start over or Settings takes you back to your own.' },
+      { kind: 'change', title: 'Guide: a shortcut to your habits', text: 'What’s next for me? now has Habits at the bottom, which opens the full list of your habits. It is still under Settings, My day too.' }],
     fixes: [] },
   { version: '4.9.0', date: '2026-12-24',
     items: [

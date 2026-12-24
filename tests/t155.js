@@ -45,6 +45,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const first = async () => (await texts('.gd-pick')).map((x) => x.split(' | ')[0]);
   const EX = 'Bench <b>press</b>', S = 'Stretch <i>daily</i>';
 
+  await pick('next for me'); await shot('mine-links'); await link('Habits'); assert(await says('Which habit?'), 'T0 Habits is one tap from what’s next'); await p.locator('.gd-home').click();
   await pick('next for me'); await link('Coming up'); await says('Which day?');
   assert((await texts('.gd-pick')).join(' / ') === 'Tomorrow | Dec 24 · 4 to do / Friday | Dec 25 · 5 to do / Saturday | Dec 26 · 4 to do / Sunday | Dec 27 · 4 to do / Monday | Dec 28 · 4 to do / Another day | Pick the date', 'T1 the days ahead: ' + (await texts('.gd-pick')).join(' / ')); await shot('coming');
   await pick('Friday'); await says('Friday, Dec 25'); assert((await texts('.gd-row')).join() === `Dentist | 9 AM,Trash,${S},Water,Read Bible`, 'T2 a day’s tasks and habits: ' + (await texts('.gd-row')).join()); await shot('day');
