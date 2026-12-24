@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.19.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: everyone’s late items in one go', text: 'How’s the house doing? now has a Needs attention shortcut that takes you through the late items of the whole household, one card at a time. Someone’s away is a shortcut there too, so the cards are only people.' }],
+    fixes: [] },
   { version: '4.18.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: see what you follow on each person’s screen', text: 'When an owner taps How’s the house doing? and then a person, the screen now also lists that person’s own tasks and habits you follow, next to their household ones. Tap one to open it in their day.' },
@@ -40,11 +44,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: reminders and lists', text: 'In the Guide, Settings now has your reminders one by one: turn each on or off and choose how early it comes. Reminders also has a test notification and the notifications of the last 7 days. Categories are under My day. Under Workouts you choose which records to track and which habits a workout checks off. In a household, members choose there which household tasks they hear about.' },
       { kind: 'change', title: 'Full app: Undo for a deleted category', text: 'Deleting a category, in the full app or the Guide, can now be undone.' }],
-    fixes: [] },
-  { version: '4.12.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: someone else’s day', text: 'Owners can now open another person’s day in the Guide. Tap How’s the house doing?, pick the person, then Open their day. Check something off for them, move it, hand it off, add a task or habit, fill in earlier days on a habit, or see their progress. Every card says whose day it is, and Start over or Settings takes you back to your own.' },
-      { kind: 'change', title: 'Guide: a shortcut to your habits', text: 'What’s next for me? now has Habits at the bottom, which opens the full list of your habits. It is still under Settings, My day too.' }],
     fixes: [] },
 ];
 

@@ -263,7 +263,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await topicsOf(O); await pick(O, 'Reminders'); await pick(O, 'Morning list'); await answer(O, 'Save');
   assert(await st(O, `return T.getState().settings.dayLists.am;`) === '06:00' && (await picks(O)).some((x) => x === 'Morning list | 6 AM'), 'H6 the morning list has its time'); await pick(O, 'Morning list'); await answer(O, 'Turn off');
   await O.locator('.gd-home').click(); await M.locator('.gd-home').click(); await says(O, 'What do you need?');
-  await pick(O, 'How’s the house'); await says(O, 'Who are you checking on?'); await pick(O, 'Max');
+  await pick(O, 'How’s the house'); await says(O, 'Who are you checking on?');
+  assert((await picks(O)).join() === 'Max | 1 late' && (await O.locator('.gd-tool').allInnerTexts()).map((x) => x.split('\n')[0]).join() === 'Needs attention,Someone’s away', 'F1b only people are cards; the rest are shortcuts: ' + (await picks(O)).join()); await shot(O, 'house');
+  await O.locator('.gd-tool', { hasText: 'Needs attention' }).click(); assert(await says(O, 'Feed the dogs') && /Max/.test(await O.locator('.gd-kicker').innerText()), 'F1c everyone’s late cards, with whose each is');
+  await cardBtn(O, 'Later'); await O.locator('.gd-done button', { hasText: 'Back to House' }).click(); assert(await says(O, 'Who are you checking on?'), 'F1d and back to House');
+  await pick(O, 'Max');
   assert(await says(O, 'Max has 2 left'), 'F2 what Max still has');
   await shot(O, 'person');
   await pick(O, 'Dishes'); await says(O, 'Dishes');
@@ -378,7 +382,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await st(M, `T.update((s) => { s.tasks.push(...a); });`, [task('online', 'Pay rent online', { date: plus(1) }), task('yoga', 'Yoga', { recur: { type: 'daily', days: [], interval: 2 } }), task('book', 'Return the book', { date: plus(1) })]);
   await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Vacuum'), recur: { type: 'daily', days: [], interval: 2 } }, mid]);
   await syncAll();
-  await fromStart(O, 'How’s the house'); await pick(O, 'Someone’s away'); await says(O, 'Who’s away?');
+  await fromStart(O, 'How’s the house'); await O.locator('.gd-tool', { hasText: 'Someone’s away' }).click(); await says(O, 'Who’s away?');
   assert((await picks(O)).join() === 'Max', 'G1 only the others are listed: ' + (await picks(O)).join());
   await pick(O, 'Max'); await says(O, 'Away until when?'); await shot(O, 'away-until');
   await pick(O, 'Through tomorrow');
@@ -399,7 +403,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(mine.online?.date === plus(1), 'G8 the task Max can still do stays put');
   const given = await st(O, `return [...F.model().asks.values()].filter((x) => x.from === a[0] && x.to === a[1]).map((x) => x.task.title);`, [mid, oid]);
   assert(given.includes('Return the book') && given.includes('Yoga') && !given.includes('Pay rent online'), 'G9 the others went to the owner: ' + given.join());
-  await pick(O, 'Someone’s away'); await pick(O, 'Max'); await says(O, 'Is Max back?'); await pick(O, 'Max is back');
+  await O.locator('.gd-tool', { hasText: 'Someone’s away' }).click(); await says(O, 'Who’s away?'); await pick(O, 'Max'); await says(O, 'Is Max back?'); await pick(O, 'Max is back');
   assert(await waitFor(async () => (await says(O, 'Who’s away?')) && (await picks(O)).join() === 'Max'), 'G10 back again');
   await syncAll();
 

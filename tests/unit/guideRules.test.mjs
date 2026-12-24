@@ -15,6 +15,7 @@ test('review: requests, my late and earlier items, thanks last; someone else’s
   const p = { asks: [{ id: 'a' }], mine: [it('m1', { late: true }), it('m2'), it('m3', { from: true })], others: [it('o1', { late: true, act: true }), it('o2', { late: true, act: false }), it('o3', { act: true })], thanks: [{ key: 'z' }] };
   assert.deepEqual(keys(reviewCards(p)), ['ask:a', 'm1', 'm3', 'thx:z']);
   assert.deepEqual(keys(theirCards(p.others)), ['o1']); // late, and only when I can act
+  assert.deepEqual(keys(theirCards([...p.others, ...p.others])), ['o1']); // shared by two people: once
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'o1' })), ['o1', 'ask:a', 'm1', 'm3', 'thx:z']);
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'm2' }))[0], 'm2'); // not due yet, but its notification was tapped
   assert.equal(reviewCards({ ...p, focus: 'gone' }).length, 4);

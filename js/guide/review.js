@@ -102,7 +102,7 @@ export function reviewDeck(step, nav) {
   const list = step.loading ? [] : (step.aid ? cardsOf(step.aid) : cards(step.focus)).filter((c) => !skipped.has(c.key));
   if (!list.length) {
     step.top = null;
-    return h('div.gd-deck', h('div.gd-done', { role: 'status' }, h('p', step.loading ? 'Getting it…' : 'You’ve reviewed everything.'), step.loading ? null : h('button.btn.primary', { type: 'button', onclick: step.aid ? nav.back : nav.home }, step.aid ? `Back to ${F.personOf(step.aid)?.name || 'them'}` : 'Back to start')));
+    return h('div.gd-deck', h('div.gd-done', { role: 'status' }, h('p', step.loading ? 'Getting it…' : 'You’ve reviewed everything.'), step.loading ? null : h('button.btn.primary', { type: 'button', onclick: step.aid ? nav.back : nav.home }, step.aid ? `Back to ${F.personOf(step.aid)?.name || 'House'}` : 'Back to start')));
   }
   // A sync can bring a new card: the one being read stays on top, so no button changes under a finger.
   const c = list.find((x) => x.key === step.top) || list[0];

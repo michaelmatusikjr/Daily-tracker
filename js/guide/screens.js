@@ -93,11 +93,12 @@ export const SCREENS = {
     picks: counters().map((hb) => ({ label: hb.name, small: `${habitVal(getState(), hb, todayKey())} today`, menu: () => habitMenu(hb.id), run: () => logOne(hb) })),
   }),
   house() {
-    const people = household();
-    return people.length ? { tab: 'House', title: 'Who are you checking on?', picks: [
-      ...people.map((p) => ({ label: p.name, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items)), to: { id: 'person', aid: p.aid } })),
-      canSetAway() && { label: 'Someone’s away', small: 'Set or change the days', to: { id: 'whoAway' } },
-    ] } : null;
+    const people = household(), late = cardsOf('*').length;
+    return people.length ? { tab: 'House', title: 'Who are you checking on?',
+      picks: people.map((p) => ({ label: p.name, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items)), to: { id: 'person', aid: p.aid } })),
+      links: [late && { label: 'Needs attention', small: `${late} late in the household`, icon: 'bell', to: { id: 'review', aid: '*' } },
+        canSetAway() && { label: 'Someone’s away', small: 'Set or change the days', icon: 'calendar', to: { id: 'whoAway' } }],
+    } : null;
   },
   person({ aid }) {
     const p = household().find((x) => x.aid === aid), late = p && cardsOf(aid).length;

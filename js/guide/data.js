@@ -110,7 +110,8 @@ export function unreadNotes() {
   const read = (HH.tabPrefs().thanked || []).filter((x) => x.k.startsWith('got:')).map((x) => x.k.slice(4));
   return thankNotes(getState().nlog, [...m.people.values()].filter((p) => !p.me), read, Date.now() - 7 * 86400000);
 }
-export const cardsOf = (aid) => theirCards(household().find((p) => p.aid === aid)?.items || []);
+/** aid '*': everyone at home. */
+export const cardsOf = (aid) => theirCards(orderItems(household().filter((p) => aid === '*' || p.aid === aid).flatMap((p) => p.items)));
 export function cards(focus = null) {
   const { mine, others } = dayItems();
   return reviewCards({ mine, others, asks: [...requestRows(), ...awayAsks()].filter((li) => li.dataset.kind !== 'sent').map((li) => ({ id: `${li.dataset.kind || 'away'}:${li.dataset.id}:${li.dataset.aid || ''}`, li })), thanks: pending(), notes: unreadNotes(), focus });

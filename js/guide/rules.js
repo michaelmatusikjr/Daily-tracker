@@ -23,7 +23,7 @@ export function reviewCards({ asks = [], mine = [], others = [], thanks = [], no
   return item ? [{ key: focus, item }, ...out] : out;
 }
 
-export const theirCards = (items) => items.filter((x) => x.late && x.act).map((item) => ({ key: item.key, item }));
+export const theirCards = (items) => items.filter((x, i) => x.late && x.act && items.findIndex((y) => y.key === x.key) === i).map((item) => ({ key: item.key, item }));
 
 /**
  * Thank-you notes in the notification history, newest first; titles are "<name>: <message>". A tag is the same on all of

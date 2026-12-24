@@ -62,7 +62,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ## Done
 
 ### 292. Guide: what you follow and what is late, on that person's card – Done 4.18.0 (2026-12-24; tests t148 F5, t159 V, unit guideRules) (user, 2026-12-24)
-Mick: "I should be able to see all their tasks that I follow, too, not just household tasks", and members' cards belong behind a tile on that person's screen, not in Something needs me. Requests, thank-yous and Mick's own late items stay there. The bottom tiles are called shortcuts.
+Mick: "I should be able to see all their tasks that I follow, too, not just household tasks", and members' cards belong behind a tile on that person's screen, not in Something needs me. Requests, thank-yous and Mick's own late items stay there. The bottom tiles are called shortcuts. 4.19.0: House has Needs attention for everyone at once, and Someone's away as a shortcut (Mick, 2026-12-24).
 
 ### 291. New sets announced full screen; stay-on ends with the workout – Done 4.17.0 (2026-12-24; tests t149, unit keepAwake) (user, 2026-12-24)
 Mick: "I often forget to look at the number of reps during warm up sets." The flip stays for sets already seen.
