@@ -11,7 +11,7 @@ import { getState, update, APP_VERSION } from '../store.js';
 import { fmtTime } from '../dates.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from '../reminders.js';
 import { reschedule } from '../notify.js';
-import { switchNotifications } from '../notifSwitch.js';
+import { sendTest, switchNotifications } from '../notifSwitch.js';
 import { dayTimes, setDayTimes } from '../dayLists.js';
 import { barOptions } from '../barbell.js';
 import { recordPrefs, strengthSpecs, distanceName, describeTime } from '../workouts.js';
@@ -34,14 +34,14 @@ const page = (label, small, route, at = null) => ({ label, small, run: () => {
   ctx.go(route);
 } });
 const flip = (label, on, a, b, save) => ({ label, small: on ? a : b, run: () => save(!on) });
-const onOff = (label, on, save) => flip(label, on, 'On', 'Off', save);
+export const onOff = (label, on, save) => flip(label, on, 'On', 'Off', save);
 /** One of a few: [[value, name]]. */
-const oneOf = (label, value, options, save) => ({ label, small: options.find(([v]) => v === value)?.[1], run: async () => {
+export const oneOf = (label, value, options, save) => ({ label, small: options.find(([v]) => v === value)?.[1], run: async () => {
   const v = await choose(label, null, options.map(([x, name]) => ({ value: { x }, label: name, style: x === value ? 'primary' : 'secondary' })).concat({ value: null, label: 'Cancel', style: 'ghost' }));
   if (v && v.x !== value) save(v.x);
 } });
 /** A time; `off` adds an Off button that saves null. */
-const clock = (label, value, first, save, off = true) => ({ label, small: value ? time(value) : 'Off', run: () => {
+export const clock = (label, value, first, save, off = true) => ({ label, small: value ? time(value) : 'Off', run: () => {
   const input = h('input.input', { type: 'time', value: value || first, 'aria-label': label });
   const done = (v) => { sheet.close(); if (v !== value) save(v); };
   const sheet = openSheet({ title: label, content: input, cancel: true, footer: [
@@ -132,8 +132,9 @@ export const SETTINGS_SCREENS = {
         S.hasAccount() && clock('Afternoon list', lists.pm, '16:00', (pm) => setDayTimes({ pm })),
         onOff('Remind me of new tasks', td.on, (v) => set('taskDefaults', { ...td, on: v })),
         oneOf('Habit warning', now().habitWarnDefault, warnOptions(now().habitWarnDefault), (v) => set('habitWarnDefault', v)),
-        page('My reminders', 'See or change each one', 'settings/reminders', 'set-my-reminders'),
+        { label: 'My reminders', small: 'See or change each one', to: { id: 'reminders' } },
       ],
+      links: [on && { label: 'Send a test notification', run: sendTest }, { label: 'Past notifications', to: { id: 'notices' } }],
     };
   },
   setDay: () => ({
@@ -142,7 +143,7 @@ export const SETTINGS_SCREENS = {
       { label: 'Sleep check-in', small: now().sleep.on ? `After ${time(now().sleep.askTime)}` : 'Off', to: { id: 'setSleep' } },
       { label: 'Order of my list', small: 'What has no time', to: { id: 'listOrder' } },
       { label: 'Habits', small: 'Add, order, archive', to: { id: 'habits' } },
-      page('Categories', 'Add or remove', 'settings/today', 'set-categories'),
+      { label: 'Categories', small: 'Add or delete', to: { id: 'categories' } },
     ],
   }),
   setSleep() {
@@ -171,7 +172,7 @@ export const SETTINGS_SCREENS = {
         flip('Barbell', !!now().barLight, bars[1], bars[0], (on) => set('barLight', on)),
         { label: 'Exercises', small: 'Add, rename, archive', to: { id: 'exercises' } },
         { label: 'Records', small: 'What to track', to: { id: 'setRecords' } },
-        page('Checks off a habit', listOr(names, 'None yet'), 'settings/workouts', 'wh-block'),
+        { label: 'Checks off a habit', small: listOr(names, 'None yet'), to: { id: 'workoutHabits' } },
       ],
     };
   },
@@ -181,9 +182,9 @@ export const SETTINGS_SCREENS = {
       tab: 'Records', title: 'Which records count?',
       picks: [
         onOff('1-rep max', max, (on) => set('workoutRecords', { ...p, strength: on ? [...p.strength, '1rm'] : p.strength.filter((x) => x !== '1rm') })),
-        page('Sets and reps', listOr(strengthSpecs(p.strength).filter((b) => b.id !== '1rm').map((b) => `${b.sets}×${b.reps}`), 'None yet'), 'settings/workouts', 'rec-strength'),
-        page('Time for a distance', listOr(p.distances.map((km) => distanceName(km, now().distanceUnit)), 'None yet'), 'settings/workouts', 'rec-dist-block'),
-        page('Distance for a time', listOr(p.times.map(describeTime), 'None yet'), 'settings/workouts', 'rec-time-block'),
+        { label: 'Sets and reps', small: listOr(strengthSpecs(p.strength).filter((b) => b.id !== '1rm').map((b) => `${b.sets}×${b.reps}`), 'None yet'), to: { id: 'track', what: 'strength' } },
+        { label: 'Time for a distance', small: listOr(p.distances.map((km) => distanceName(km, now().distanceUnit)), 'None yet'), to: { id: 'track', what: 'distances' } },
+        { label: 'Distance for a time', small: listOr(p.times.map(describeTime), 'None yet'), to: { id: 'track', what: 'times' } },
       ],
     };
   },
@@ -196,7 +197,7 @@ export const SETTINGS_SCREENS = {
       picks: [
         { ...page('People', others.length ? `You, ${others.map((p) => p.name).join(', ')}` : 'Just you', 'settings/household'), ...(st.waiting?.length ? houseLine(st) : {}) },
         canSetAway() ? { label: 'Someone’s away', small: 'Set or change the days', to: { id: 'whoAway' } } : away,
-        W.available() && page('What I hear about', 'Done and late tasks', 'settings/reminders', owner && others.length ? 'set-hh-members' : 'set-hh-items'),
+        W.available() && (owner && others.length ? page('What I hear about', 'Done and late tasks', 'settings/reminders', 'set-hh-members') : { label: 'What I hear about', small: 'Done and late tasks', to: { id: 'hear' } }),
         owner && W.available() && nudgeCard(),
         page('Household tasks', 'Habits too', 'settings/household/items'),
         page('History', 'Who changed what', 'settings/household/history'),

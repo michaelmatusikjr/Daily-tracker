@@ -20,7 +20,7 @@ import { guideLook, ringSpot, TONES, PLAIN, cardTone } from './looks.js';
 import { icon } from '../icons.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
-const FLOW = new Set(['until', 'still', 'rest', 'who', 'move']); // steps that ask for something and save nothing yet
+const FLOW = new Set(['until', 'still', 'rest', 'who', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
 const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];
