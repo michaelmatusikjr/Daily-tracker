@@ -4,6 +4,22 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.8.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: account and data', text: 'In the Guide, open Settings, then Account and data. Ways to sign in, your devices, storage, archived tasks, the server, friends and invites are now cards there instead of pages of the full app. Everything that asked first still does. This is a change to the Guide only; the full app stays as it was.' }],
+    fixes: [] },
+  { version: '4.7.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: the days ahead', text: 'In the Guide, What’s next for me? now has Coming up: a card for each day ahead with its tasks and habits, where you can add a task, move one, skip one or finish it early. Done today lists what you finished or marked missed, and one tap puts it back. The order of items without a time is under Settings, then My day.' }],
+    fixes: [] },
+  { version: '4.6.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: your habits', text: 'In the Guide you can now see every habit, put them in order, bring back an archived one, fill in earlier days on a calendar, link a habit to workouts, add a reading plan, archive or delete. Open Settings, then My day, then Habits, or tap a habit under progress.' }],
+    fixes: [] },
+  { version: '4.5.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: exercises and past workouts', text: 'In the Guide you can now change, repeat or delete a past workout, and add, rename, archive or delete an exercise. Open Settings, then Workouts, then Exercises, or Workouts under progress. Each exercise has one card to start it, log it, see its records or change it.' }],
+    fixes: [] },
   { version: '4.4.2', date: '2026-12-24',
     items: [
       { kind: 'change', title: 'Guide: Pitched in by task', text: 'In the Guide’s progress screens, a person’s Pitched in page now lists tasks, most often done first. Tap a task to see who did it for whom, how often, and each time.' },
@@ -29,22 +45,6 @@ export const RELEASES = [
   { version: '4.2.1', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'Guide: cards join their tabs', text: 'In the Guide, tabs now sit directly on the card, like a folder. The card stays in place and what’s on it scrolls inside, so its top is never cut off. Section names are full-width bands.' }],
-    fixes: [] },
-  { version: '4.2.0', date: '2026-12-23',
-    items: [
-      { kind: 'feature', title: 'Guide: a settings guide', text: 'Settings at the bottom of the Guide opens six topics: Look, Reminders, My day, Workouts, Household, and Account and data. Each card shows what is set now, and a tap changes it. No screen has more than six cards. Reminders, habits, categories and household tasks open their usual pages, and the back arrow there returns to the Guide.' }],
-    fixes: [] },
-  { version: '4.1.2', date: '2026-12-23',
-    items: [
-      { kind: 'change', title: 'Guide: two buttons at the bottom', text: 'The bottom of the Guide now has only Full app and Settings. Adding, what needs you and the house are cards on the first screen; tap ToozDaily at the top to get there from anywhere.' }],
-    fixes: [] },
-  { version: '4.1.1', date: '2026-12-23',
-    items: [
-      { kind: 'change', title: 'Guide: one Pitched in card per person', text: 'Under progress, each person at home has one card: how many tasks they did for others, and how many others did for them. Tap it to see who they pitched in for and who pitched in for them.' }],
-    fixes: [] },
-  { version: '4.1.0', date: '2026-12-23',
-    items: [
-      { kind: 'change', title: 'The app is now called ToozDaily', text: 'Daily Tracker has a new name everywhere in the app. Your data, account and web address stay the same. An icon already on an iPhone or iPad can keep its old name, Daily; the app works the same under it.' }],
     fixes: [] },
 ];
 

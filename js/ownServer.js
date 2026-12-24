@@ -132,7 +132,7 @@ export function ownServerPage({ exportData, importFile }) {
 /** The hint under a failed sign-in: the same for an unknown user and a wrong password (never says which). */
 export function signInHint(onNavigate = null) {
   return h('p.field-hint.signin-hint', 'No account here? You need an invite from this server’s owner, or ',
-    h('button.link-btn.inline', { type: 'button', id: 'signin-own-server', onclick: () => { onNavigate?.(); if (document.body.classList.contains('guide-on')) ctx.ui.guideBack = 'ownserver'; ctx.go('settings/ownserver'); } }, 'connect your own free server'), '.');
+    h('button.link-btn.inline', { type: 'button', id: 'signin-own-server', onclick: () => { onNavigate?.(); ctx.go('settings/ownserver'); } }, 'connect your own free server'), '.');
 }
 
 // ---------- the owner removed this account ----------

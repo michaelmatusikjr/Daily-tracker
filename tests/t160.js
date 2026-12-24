@@ -58,6 +58,8 @@ const data = () => ({ version: 6, settings: { onboarded: true, theme: 'light', n
   const L = await open('Lou'); await account(L);
   assert((await picks(L)).map((x) => x.split(' | ')[0]).join() === 'Name and picture,Sign in,Create an account,Backup,Server and invites,Reset or erase', 'A1 the cards without an account: ' + (await picks(L)).join(' / ')); await shot(L, 'signed-out');
   await pick(L, 'Create an account'); assert(await sheetHas(L, /Register key/), 'A2 Create an account opens the app’s own form'); await L.keyboard.press('Escape'); await shut(L);
+  await pick(L, 'Sign in'); await L.fill('.sheet-root.open [aria-label="Username"]', 'nobody'); await L.fill('.sheet-root.open [aria-label="Password"]', PW); await L.locator('.sheet-root.open .sheet-foot button', { hasText: 'Sign in' }).click(); await L.locator('#signin-own-server').click({ timeout: 8000 });
+  assert(await says(L, 'Which step are you on?') && await shut(L), 'A2b a failed sign-in’s way to your own server stays in the Guide'); await account(L);
   await link(L, 'I have an invite code'); assert(await waitFor(() => L.locator('.onboarding').count()), 'A3 an invite code has its way in');
 
   // ===== B: ways to sign in =====
