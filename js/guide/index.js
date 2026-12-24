@@ -18,6 +18,7 @@ import { syncNow } from '../sync.js';
 import { arrive, leave, fitTabs, pressable } from './motion.js';
 import { guideLook, ringSpot, TONES, PLAIN, cardTone } from './looks.js';
 import { icon } from '../icons.js';
+import { face } from './face.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
 const FLOW = new Set(['until', 'still', 'rest', 'who', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
@@ -157,7 +158,7 @@ export function renderGuide() {
   const card = (p, i, all) => {
     const mid = all.findIndex((x) => x.mid), at = !ring ? null : p.mid ? { x: 0, y: 0 } : mid < 0 ? ringSpot(i, all.length) : ringSpot(i - (i > mid), all.length - 1);
     const tone = fields ? cardTone(page, i) : null;
-    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null, face(p.who));
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
@@ -168,7 +169,7 @@ export function renderGuide() {
   };
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, back: () => { stack.pop(); redraw('back'); }, repaint: () => redraw('rise') }) : [
-    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
+    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, face(view.who || (whose && getExternal().aid)), kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
     h('div.gd-rest', picks.length ? h(`div.gd-picks${ring ? '.gd-ring' : ''}`, picks.map(card)) : null,
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
     view.list || null,

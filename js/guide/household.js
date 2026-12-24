@@ -127,7 +127,7 @@ export const HOUSE_SCREENS = {
     const name = st.household.name || 'Your household', owner = isOwner(st), see = st.canSeeMineNames, watch = W.available();
     const facts = `You’re a member. ${see.length ? `${list(see)} can see your synced data.` : 'No one else can see your synced data right now.'} Weeks start on ${DAY_NAMES[weekStartDay()]}. To leave, ask an owner to remove you.`;
     return {
-      tab: 'This household', title: name, say: wait(owner ? 'You’re an owner' : facts),
+      tab: 'This household', who: 'hh', title: name, say: wait(owner ? 'You’re an owner' : facts),
       picks: [
         owner && { label: 'Picture', small: HH.householdAvatar() ? 'Change it' : 'Marks shared tasks', run: () => openPictureEditor(name) },
         owner && oneOf('Week starts on', weekStartDay(), DAY_NAMES.map((d, i) => [i, d]), (v) => run(() => HH.setHouseholdWeekStart(v))),
@@ -152,11 +152,11 @@ export const HOUSE_SCREENS = {
     const st = home();
     if (!st.household) return null;
     const owner = isOwner(st), ppl = others(st), order = ppl.length > 1 && { label: 'Change the order', small: 'Who comes first', icon: 'reorder', to: { id: 'hhOrder' } };
-    if (!owner) return { tab: 'People', title: 'Who’s in the household', list: recordList(step, sortPeople(st.people).map((p) => ({ label: p.me ? 'You' : HH.shownName(p), small: awayText(p.accountId), value: A.roleName(p.role) }))), links: [order] };
+    if (!owner) return { tab: 'People', title: 'Who’s in the household', list: recordList(step, sortPeople(st.people).map((p) => ({ label: p.me ? 'You' : HH.shownName(p), who: p.accountId, small: awayText(p.accountId), value: A.roleName(p.role) }))), links: [order] };
     const known = st.people.filter((p) => typeof p.google === 'boolean'), linked = known.filter((p) => p.google).length, devices = noticeDevices(() => ctx.rerender());
     const picks = few(step, [
-      ...st.waiting.map((w) => ({ label: w.name || HH.shownName(w), small: 'Waiting to join', warn: true, to: { id: 'hhJoin', invite: w.id } })),
-      ...ppl.map((p) => ({ label: HH.shownName(p), small: awayText(p.accountId) || (devices?.get(p.accountId) === 0 ? 'No phone set up yet' : A.roleName(p.role)), to: { id: 'hhPerson', aid: p.accountId } })),
+      ...st.waiting.map((w) => ({ label: w.name || HH.shownName(w), who: { name: w.name || HH.shownName(w) }, small: 'Waiting to join', warn: true, to: { id: 'hhJoin', invite: w.id } })),
+      ...ppl.map((p) => ({ label: HH.shownName(p), who: p.accountId, small: awayText(p.accountId) || (devices?.get(p.accountId) === 0 ? 'No phone set up yet' : A.roleName(p.role)), to: { id: 'hhPerson', aid: p.accountId } })),
       ...(st.invites.length ? [{ label: 'Open invites', small: `${st.invites.length} not used yet`, to: { id: 'hhInvites' } }] : []),
     ]);
     return picks && {
@@ -169,12 +169,12 @@ export const HOUSE_SCREENS = {
   },
   hhOrder() {
     const st = home();
-    return st.household ? { tab: 'Order', title: 'Who comes first?', say: 'Drag by the handle. It’s your own order, on your devices.', list: sortList(sortPeople(st.people).map((p) => ({ id: p.accountId, label: p.me ? 'You' : HH.shownName(p) })), (ids) => { saveOrder(ids); ctx.rerender(); }) } : null;
+    return st.household ? { tab: 'Order', title: 'Who comes first?', say: 'Drag by the handle. It’s your own order, on your devices.', list: sortList(sortPeople(st.people).map((p) => ({ id: p.accountId, who: p.accountId, label: p.me ? 'You' : HH.shownName(p) })), (ids) => { saveOrder(ids); ctx.rerender(); }) } : null;
   },
   hhJoin({ invite }) {
     const w = home().waiting.find((x) => x.id === invite);
     return w ? {
-      tab: 'Join', title: `Add ${HH.shownName(w)}?`, say: wait(`${HH.withHandle(w)} accepted the invite${w.name ? ` for ${w.name}` : ''} as ${w.role}.`),
+      tab: 'Join', who: { name: w.name || HH.shownName(w) }, title: `Add ${HH.shownName(w)}?`, say: wait(`${HH.withHandle(w)} accepted the invite${w.name ? ` for ${w.name}` : ''} as ${w.role}.`),
       picks: [{ label: 'Add them', run: () => A.addWaiting(w, run) }, { label: 'Not them', small: 'They don’t join', run: () => A.refuseWaiting(w, run) }],
     } : null;
   },
@@ -185,7 +185,7 @@ export const HOUSE_SCREENS = {
   hhPerson({ aid }) {
     const o = other(aid);
     if (!o) return null;
-    const { st, p, name } = o, base = { tab: name, title: name, kicker: A.roleName(p.role) };
+    const { st, p, name } = o, base = { tab: name, who: aid, title: name, kicker: A.roleName(p.role) };
     if (!isOwner(st)) return base;
     const google = googleCard(p, name), password = passwordCard(p, name), by = W.personBy(W.personWatch(aid)), hear = [by.habit && 'habits', by.task && 'tasks'].filter(Boolean);
     return {
@@ -202,11 +202,11 @@ export const HOUSE_SCREENS = {
   },
   hhFollow({ aid }) {
     const o = other(aid);
-    return o && isOwner(o.st) && W.available() ? { tab: 'Follow', title: `What do you want to hear about ${o.name}?`, picks: [followCard(o.p, o.name, 'habit'), followCard(o.p, o.name, 'task')] } : null;
+    return o && isOwner(o.st) && W.available() ? { tab: 'Follow', who: aid, title: `What do you want to hear about ${o.name}?`, picks: [followCard(o.p, o.name, 'habit'), followCard(o.p, o.name, 'task')] } : null;
   },
   hhSignin({ aid }) {
     const o = other(aid);
-    return o && isOwner(o.st) ? { tab: 'Sign-in', title: `How does ${o.name} sign in?`, picks: [googleCard(o.p, o.name), passwordCard(o.p, o.name)] } : null;
+    return o && isOwner(o.st) ? { tab: 'Sign-in', who: aid, title: `How does ${o.name} sign in?`, picks: [googleCard(o.p, o.name), passwordCard(o.p, o.name)] } : null;
   },
 
   // ---------- shared tasks and habits, history ----------
@@ -229,7 +229,7 @@ export const HOUSE_SCREENS = {
     const m = F.model(), all = F.history();
     if (!m || !all) return { tab: 'History', title: 'Getting the history…' };
     const from = addDays(todayKey(), -6), week = (l) => `${l.filter((e) => dayOf(e) >= from).length} in 7 days`, by = (aid) => all.filter((e) => e.aid === aid);
-    const picks = few(step, all.length ? [{ label: 'Everyone', small: week(all), to: { id: 'hhDone', aid: null } }, ...(m.people.size > 1 ? sortPeople([...m.people.values()]).map((p) => ({ label: p.me ? 'You' : p.name, small: week(by(p.aid)), to: { id: 'hhDone', aid: p.aid } })) : [])] : []);
+    const picks = few(step, all.length ? [{ label: 'Everyone', who: 'hh', small: week(all), to: { id: 'hhDone', aid: null } }, ...(m.people.size > 1 ? sortPeople([...m.people.values()]).map((p) => ({ label: p.me ? 'You' : p.name, who: p.aid, small: week(by(p.aid)), to: { id: 'hhDone', aid: p.aid } })) : [])] : []);
     return picks && { tab: 'History', title: all.length ? 'Whose history?' : 'Nothing done yet', say: all.length ? null : 'Household tasks and habits show up here once they’re checked off.', picks };
   },
   hhDone(step) {
@@ -237,8 +237,8 @@ export const HOUSE_SCREENS = {
     if (!m || (step.aid && !p) || !home().household) return null;
     const name = !p ? 'Everyone' : p.me ? 'You' : p.name, today = todayKey(), fmt = getState().settings.timeFormat;
     return {
-      tab: name, kicker: 'History', title: name,
-      list: recordList(step, F.history().filter((e) => !p || e.aid === p.aid).map((e) => ({ label: e.deleted ? 'Deleted item' : e.title || 'Untitled', small: `${doneText(e)} · ${dayLabel(dayOf(e), today)}`, value: e.at ? clock(e.at, fmt) : '', run: e.deleted ? null : () => openDone(e) }))),
+      tab: name, who: p ? p.aid : 'hh', kicker: 'History', title: name,
+      list: recordList(step, F.history().filter((e) => !p || e.aid === p.aid).map((e) => ({ label: e.deleted ? 'Deleted item' : e.title || 'Untitled', who: p ? null : e.aid, small: `${doneText(e)} · ${dayLabel(dayOf(e), today)}`, value: e.at ? clock(e.at, fmt) : '', run: e.deleted ? null : () => openDone(e) }))),
     };
   },
 };

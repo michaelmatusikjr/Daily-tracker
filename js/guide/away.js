@@ -54,15 +54,15 @@ function choiceLabel(o, rows, self) {
   if (o === 'grab') return { label: 'Anyone can take them' };
   if (o === 'ask') return { label: 'Ask an owner' };
   if (o === 'skip') return { label: 'Skip them', small: rows.some((r) => r.opts.includes('move')) ? `One-time tasks move to when ${self ? 'you’re' : 'they’re'} back` : null };
-  return { label: o.slice(5) === F.model().me ? 'I’ll do them' : `Give them to ${nameOf(o.slice(5))}` };
+  return { who: o.slice(5), label: o.slice(5) === F.model().me ? 'I’ll do them' : `Give them to ${nameOf(o.slice(5))}` };
 }
 
 export const AWAY_SCREENS = {
-  whoAway: () => (canSetAway() ? { tab: 'Away', title: 'Who’s away?', picks: others().map((p) => ({ label: p.name, small: awayText(p.aid), to: awayStep(p.aid) })) } : null),
+  whoAway: () => (canSetAway() ? { tab: 'Away', title: 'Who’s away?', picks: others().map((p) => ({ label: p.name, who: p.aid, small: awayText(p.aid), to: awayStep(p.aid) })) } : null),
   awayNow({ aid }) {
     if (!allowed(aid) || !awayOf(aid)) return null;
     return {
-      tab: nameOf(aid), kicker: awayText(aid), title: isMe(aid) ? 'Are you back?' : `Is ${nameOf(aid)} back?`,
+      tab: nameOf(aid), who: aid, kicker: awayText(aid), title: isMe(aid) ? 'Are you back?' : `Is ${nameOf(aid)} back?`,
       picks: [
         { label: isMe(aid) ? 'I’m back' : `${nameOf(aid)} is back`, run: () => endAway(aid).catch(() => toast('That didn’t work. Try again.', { force: true })) },
         { label: 'Change the days', to: { id: 'until', aid } },
@@ -74,7 +74,7 @@ export const AWAY_SCREENS = {
     const today = todayKey(), toSun = (7 - new Date(`${today}T12:00`).getDay()) % 7;
     const day = (label, n) => ({ label, small: fmt(addDays(today, n), { weekday: 'short', month: 'short', day: 'numeric' }), run: ({ go }) => startTasks(go, aid, today, addDays(today, n)) });
     return {
-      tab: isMe(aid) ? 'Away' : nameOf(aid), kicker: isMe(aid) ? 'You' : nameOf(aid), title: 'Away until when?',
+      tab: isMe(aid) ? 'Away' : nameOf(aid), who: aid, kicker: isMe(aid) ? 'You' : nameOf(aid), title: 'Away until when?',
       picks: [day('Just today', 0), day('Through tomorrow', 1), toSun > 1 && day('Through Sunday', toSun),
         { label: 'Other days', small: 'Pick the dates', run: ({ go }) => pickDays(aid, (a, b) => startTasks(go, aid, a, b)) }],
     };
@@ -82,7 +82,7 @@ export const AWAY_SCREENS = {
   still({ plan }) {
     const { aid, rows, still } = plan, self = isMe(aid), name = nameOf(aid);
     if (!allowed(aid)) return null;
-    const base = { tab: 'Tasks', kicker: kickerOf(plan) };
+    const base = { tab: 'Tasks', who: aid, kicker: kickerOf(plan) };
     if (plan.failed) return { ...base, title: 'The tasks couldn’t be loaded', say: 'Go back and try again.' };
     if (!rows) return { ...base, title: self ? 'Getting your tasks…' : `Getting ${name}’s tasks…` };
     const missing = !self && !plan.who?.pid ? `${name}’s own tasks couldn’t be loaded, so only household tasks are here.` : null;
@@ -108,7 +108,7 @@ export const AWAY_SCREENS = {
       return ask ? go({ id: 'rest', plan, open: ask, queue: r.left.length ? queue : queue.slice(1), done: all, again: r.left.length > 0 }) : save(plan, all, jump);
     };
     return {
-      tab: one ? open[0].title : 'The rest', kicker: again ? 'That doesn’t work for every task' : kickerOf(plan),
+      tab: one ? open[0].title : 'The rest', who: plan.aid, kicker: again ? 'That doesn’t work for every task' : kickerOf(plan),
       title: one ? `What about ${open[0].title}?` : `What about ${done.length ? 'the other' : 'these'} ${open.length}?`, say: one ? null : titles(open),
       picks: restChoices(open).map((o) => ({ ...choiceLabel(o, open, self), run: choose(o) })),
       links: [!one && { label: 'Choose one at a time', small: 'An answer for each task', icon: 'list', run: ({ go }) => go({ id: 'rest', plan, open: [open[0]], queue: [...open.slice(1).map((r) => [r]), ...queue], done }) }],

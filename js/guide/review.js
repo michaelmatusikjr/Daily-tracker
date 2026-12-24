@@ -17,8 +17,14 @@ import { ctx } from '../ctx.js';
 import { linkItem } from './rules.js';
 import { todayKey } from '../dates.js';
 import { nudgeTheirs, openTheirs } from './their.js';
+import { face } from './face.js';
 import { markDone, doneLabel, thank, noThanks, putAway } from './act.js';
 
+/** The item's picture, with the face of the one other person it belongs to on its corner. */
+function pairPic(x) {
+  const them = x.their ? [x.their.aid] : x.own || x.e.mine ? [] : x.e.mode === 'rotate' ? [x.e.turn] : x.e.who, f = them.length === 1 ? face(them[0]) : null;
+  return f ? h('span.gd-duo', pic(x), f) : pic(x);
+}
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const SWIPE = 90; // px sideways that sets a card aside
 const btn = (label, onclick, cls = 'secondary') => h(`button.btn.block.${cls}`, { type: 'button', onclick }, label);
@@ -31,12 +37,12 @@ function itemCard(x, { go, aside }) {
   const s = subOf(x), mine = x.own || x.e.mine;
   if (x.their) {
     const name = F.personOf(x.their.aid)?.name || 'Someone';
-    return { pic: pic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, btns: [
+    return { pic: pairPic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, btns: [
       W.available() ? btn('Nudge', () => { aside(); nudgeTheirs(x); }, 'primary') : null, btn(`Open it in ${name}’s day`, () => openTheirs(x, go))] };
   }
   const nudge = !mine && canNudge(x.e);
   return {
-    pic: pic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
+    pic: pairPic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
     btns: [
       nudge ? btn('Nudge', () => { aside(); nudgeFor(x.e); }, 'primary') : null,
       mine || F.canTick(x.e) ? btn(doneLabel(x), () => markDone(x), nudge ? 'secondary' : 'primary') : null,

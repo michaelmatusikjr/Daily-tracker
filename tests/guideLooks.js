@@ -16,7 +16,7 @@ const problems = () => {
   picks.forEach((p, i) => {
     const b = p.getBoundingClientRect(), round = getComputedStyle(p).position === 'absolute', next = picks[i + 1]?.getBoundingClientRect();
     if (b.height < 44) out.push(`${name(p)} is too small to tap`);
-    const parts = [...p.querySelectorAll('b, span, small')], rects = parts.map((x) => boxes(x));
+    const parts = [...p.querySelectorAll('b, span, small')].filter((x) => !x.closest('.gd-face')), rects = parts.map((x) => boxes(x));
     rects.flat().forEach((r) => {
       if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1) out.push(`${name(p)} text leaves its card`);
       if (next && !round && next.top < b.bottom - 1 && next.top > b.top + 8 && next.left < r.right && next.right > r.left && r.bottom > next.top + 1) out.push(`${name(p)} is covered by the next card`);
@@ -25,6 +25,14 @@ const problems = () => {
     rects.forEach((a, m) => rects.slice(m + 1).flat().forEach((r) => a.forEach((o) => { if (o.left < r.right - 1 && o.right > r.left + 1 && o.top < r.bottom - 4 && o.bottom > r.top + 4) out.push(`${name(p)} texts overlap`); })));
     if (round) picks.slice(i + 1).forEach((o) => { const c = o.getBoundingClientRect(); if (Math.hypot(c.left - b.left, c.top - b.top) < b.width) out.push(`${name(p)} touches ${name(o)}`); });
   });
+  for (const f of q('.gd-pick > .gd-face, .gd-lead > .gd-face, .gd-row > .gd-face')) {
+    const card = f.parentElement, a = f.getBoundingClientRect(), b = card.getBoundingClientRect();
+    if (Math.abs(a.width - a.height) > 1 || a.width < 30) out.push(`${name(card)} picture is ${a.width} by ${a.height}`);
+    if (a.left < b.left - 1 || a.right > b.right + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1) out.push(`${name(card)} picture leaves its card`);
+    if ([...card.children].filter((x) => x !== f).flatMap(boxes).some((r) => a.left < r.right - 1 && a.right > r.left + 1 && a.top < r.bottom - 3 && a.bottom > r.top + 3)) out.push(`${name(card)} picture covers text`);
+    const next = f.closest('.gd-pick') && picks[picks.indexOf(card) + 1]?.getBoundingClientRect();
+    if (next && next.left < a.right && next.right > a.left && next.top > b.top + 8 && a.bottom > next.top + 1) out.push(`${name(card)} picture is covered by the next card`);
+  }
   for (const t of q('.gd-tool')) {
     const b = t.getBoundingClientRect(), i = t.querySelector('.icon'), css = getComputedStyle(i), a = lum(rgba(css.color)), g = lum(under(i)), c = (Math.max(a, g) + 0.05) / (Math.min(a, g) + 0.05);
     if (b.height < 44) out.push(`${name(t)} is too small to tap`);

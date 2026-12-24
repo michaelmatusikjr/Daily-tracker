@@ -95,7 +95,7 @@ export const SCREENS = {
   house() {
     const people = household(), late = cardsOf('*').length;
     return people.length ? { tab: 'House', title: 'Who are you checking on?',
-      picks: people.map((p) => ({ label: p.name, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items)), to: { id: 'person', aid: p.aid } })),
+      picks: people.map((p) => ({ label: p.name, who: p.aid, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items)), to: { id: 'person', aid: p.aid } })),
       links: [late && { label: 'Needs attention', small: `${late} late in the household`, icon: 'bell', to: { id: 'review', aid: '*' } },
         canSetAway() && { label: 'Someone’s away', small: 'Set or change the days', icon: 'calendar', to: { id: 'whoAway' } }],
     } : null;
@@ -104,7 +104,7 @@ export const SCREENS = {
     const p = household().find((x) => x.aid === aid), late = p && cardsOf(aid).length;
     if (!p) return null;
     return {
-      tab: p.name,
+      tab: p.name, who: aid,
       kicker: p.items.some((x) => x.their) ? 'Household items and what you follow' : 'Household items today',
       title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`, say: awayText(aid),
       picks: p.items.map((x) => (x.their ? { ...pickOf(x, { run: ({ go }) => openTheirs(x, go) }), menu: null } : pickOf(x, { to: { id: 'item', key: x.key, aid } }))),
@@ -116,7 +116,7 @@ export const SCREENS = {
     if (!x || !p || !household().find((y) => y.aid === aid)?.items.some((y) => y.key === key)) return null;
     const s = subOf(x);
     return {
-      tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
+      tab: x.title, who: aid, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
       picks: [
         canNudge(x.e) && { label: `Nudge ${p.name}`, run: () => nudgeFor(x.e) },
         F.isOwner() && { label: `${p.name} did it`, run: () => didIt(x, aid) },
@@ -165,8 +165,8 @@ export const SCREENS = {
     return {
       tab: 'Who', kicker: `New ${kind}`, title: 'Who is it for?',
       picks: [
-        ...people.map((p) => ({ label: p.me ? 'Me' : p.name, run: ({ quit }) => openNew(kind, { who: [p.aid], mode: 'only' }, quit) })),
-        { label: 'The household', small: 'Anyone can do it', run: ({ quit }) => openNew(kind, { who: all, mode: 'anyone', hh: true }, quit) },
+        ...people.map((p) => ({ label: p.me ? 'Me' : p.name, who: p.aid, run: ({ quit }) => openNew(kind, { who: [p.aid], mode: 'only' }, quit) })),
+        { label: 'The household', who: 'hh', small: 'Anyone can do it', run: ({ quit }) => openNew(kind, { who: all, mode: 'anyone', hh: true }, quit) },
       ],
     };
   },

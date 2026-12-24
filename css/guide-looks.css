@@ -50,6 +50,11 @@
 .gd-fields .gd-card { background: var(--first); border-color: var(--first); border-radius: 28px; --surface-2: #17120e1c; --surface-3: #17120e2b; --text-2: #2e2018; --danger: #5c0a04; --accent: #17120e; --on-accent: #fff; }
 .gd-fields .gd-card h1 { font-size: 32px; }
 .gd-fields .gd-pill { background: var(--text); color: var(--bg); }
+/* Pictures: cut out of the color with a thick ink edge. */
+.gd-fields .gd-face > * { box-shadow: 0 0 0 3px #17120e; }
+.gd-fields .gd-pick > .gd-face { --face: 48px; margin: 0; }
+.gd-fields .gd-lead > .gd-face { --face: 80px; margin: 3px 3px 8px 14px; }
+.gd-fields .gd-card { --card: #17120e; }
 
 /* ---------- Bento ---------- */
 :root[data-look="bento"][data-look] {
@@ -61,23 +66,29 @@
 .gd-bento h1 { font-size: 30px; letter-spacing: -.02em; }
 .gd-bento .split > .gd-rest { margin-top: -28px; padding-top: 38px; }
 .gd-bento .gd-pick { min-height: 104px; border-radius: 24px; }
-.gd-bento .gd-pick .icon { display: block; box-sizing: border-box; width: 36px; height: 36px; margin-bottom: auto; padding: 8px; border-radius: 12px; background: #0000000d; }
-.gd-bento .gd-pick .icon + span { margin-top: 6px; }
+.gd-bento .gd-pick > .icon { display: block; box-sizing: border-box; width: 36px; height: 36px; margin-bottom: auto; padding: 8px; border-radius: 12px; background: #0000000d; }
+.gd-bento .gd-pick > .icon + span { margin-top: 6px; }
 .gd-bento .gd-pick:nth-child(2n+3) { --chip: #fbe3df; }
 .gd-bento .gd-pick:nth-child(4n+2) { background: #d8f36a; }
 .gd-bento .gd-pick:nth-child(4n+4) { background: #ffd9c9; }
 .gd-bento .gd-pick:first-child { background: #4b5cff; color: #fff; }
-.gd-bento .gd-pick:first-child .icon { background: #ffffff2e; }
+.gd-bento .gd-pick:first-child > .icon { background: #ffffff2e; }
 /* The first of four or more is the big one; the last fills the row that leaves uneven. */
 .gd-bento .gd-pick:first-child:nth-last-child(n+4) { grid-row: span 2; min-height: 218px; font-size: 21px; }
 .gd-bento .gd-pick:first-child:nth-last-child(n+4) ~ .gd-pick:last-child { grid-column: auto; }
 .gd-bento .gd-pick:first-child:nth-last-child(2n+4) ~ .gd-pick:last-child { grid-column: span 2; min-height: 84px; }
-.gd-bento .gd-pick:first-child:nth-last-child(2n+4) ~ .gd-pick:last-child .icon { display: none; }
+.gd-bento .gd-pick:first-child:nth-last-child(2n+4) ~ .gd-pick:last-child > .icon { display: none; }
 .gd-bento .one .gd-pick:nth-child(4n+3) { background: var(--surface-2); }
 .gd-bento { --tool: #dcdffb; --disc: #14161c; --disc-ink: #fff; }
 .gd-bento .gd-tool { border-radius: 20px; }
 .gd-bento .gd-tool .icon { border-radius: 11px; }
 .gd-bento .gd-pill { background: #14161c; color: #fff; border-radius: 16px; }
+/* Pictures: small tiles, as large as the tile they are in allows. */
+.gd-bento { --cut: 30%; }
+.gd-bento .gd-face > * { box-shadow: 0 0 0 2.5px #fff; }
+.gd-bento .gd-pick > .gd-face { --face: 44px; margin-bottom: 10px; }
+.gd-bento .gd-pick:first-child:nth-last-child(n+4) > .gd-face { --face: 104px; margin-bottom: auto; }
+.gd-bento .gd-lead > .gd-face { --face: 72px; }
 
 /* ---------- Editorial ---------- */
 :root[data-look="editorial"][data-look] {
@@ -115,6 +126,12 @@
 .gd-editorial .gd-tool.danger { --disc: none; --disc-ink: var(--danger); }
 .gd-editorial .gd-pills { justify-content: space-between; margin-inline: var(--gut); padding-inline: 0; border-top: 3px solid #111; }
 .gd-editorial .gd-pill { padding: 0; background: none; font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+/* Pictures: square and in black and white, like the portraits in a newspaper. */
+.gd-editorial, .gd-cheer-editorial { --cut: 0; }
+.gd-editorial .gd-face, .gd-cheer-editorial .gd-face { filter: grayscale(1) contrast(1.1); }
+.gd-editorial .gd-pick::before { order: -2; }
+.gd-editorial .gd-pick > .gd-face { --face: 46px; margin: 0; }
+.gd-editorial .gd-lead > .gd-face { --face: 92px; }
 
 /* ---------- Conversation ---------- */
 :root[data-look="talk"][data-look] {
@@ -141,6 +158,14 @@
 .gd-talk .gd-pill { background: none; color: var(--text-2); text-decoration: underline; text-underline-offset: 4px; }
 .gd-dots { position: absolute; z-index: 2; display: flex; gap: 5px; padding: 15px 18px; border-radius: 20px; background: #fff; box-shadow: var(--shadow-md); }
 .gd-dots b { width: 8px; height: 8px; border-radius: 50%; background: #b9b1a5; }
+/* Pictures: in front of what is said, as in a chat. */
+.gd-talk .gd-pick:has(> .gd-face) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 11px; align-content: center; padding-left: 9px; }
+.gd-talk .gd-pick > .gd-face { --face: 38px; grid-area: 1 / 1 / span 2; align-self: center; margin: 0; }
+.gd-talk .gd-pick:has(> .gd-face) > :not(.gd-face) { grid-column: 2; justify-self: start; }
+.gd-talk .gd-pick:has(> .gd-face):not(:has(> small)) > span { grid-row: 1 / span 2; align-self: center; }
+.gd-talk .gd-lead > .gd-face { --face: 52px; float: left; margin: 0 14px 6px 0; }
+.gd-talk .split > .gd-lead:not(.gd-stat):has(> .gd-face) { min-height: 88px; padding-left: 84px; }
+.gd-talk .split > .gd-lead:not(.gd-stat) > .gd-face { position: absolute; left: 18px; top: 18px; margin: 0; }
 
 /* ---------- Orbit ---------- */
 :root[data-look="orbit"][data-look] {
@@ -156,6 +181,14 @@
 .gd-orbit { --tool: transparent; --disc: var(--accent); --disc-ink: var(--on-accent); }
 .gd-orbit .gd-tool { border-radius: 99px; box-shadow: inset 0 0 0 1.5px #7cf0d6a6; }
 .gd-orbit .gd-pick small.warn { --chip: #ffc9c3; --late: #7a1710; }
+/* Pictures: planets, with their own light; the one a card is about has a ring and a moon. */
+.gd-orbit .gd-face > * { box-shadow: 0 0 0 2px #7cf0d6a6, 0 0 18px #2fe0bd77; }
+.gd-orbit .gd-pick:has(> .gd-face) { align-items: center; text-align: center; }
+.gd-orbit .gd-pick > .gd-face { --face: 58px; margin-block: 6px 10px; }
+.gd-orbit .gd-lead > .gd-face { position: relative; }
+.gd-orbit .split > .gd-lead > .gd-face { --face: 76px; float: none; margin: 14px auto 22px; }
+.gd-orbit .gd-lead > .gd-face::before { content: ""; position: absolute; inset: -12px; border: 1px dashed #7cf0d688; border-radius: 50%; }
+.gd-orbit .gd-lead > .gd-face::after { content: ""; position: absolute; right: -6px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); }
 /* The first screen's choices circle the core where there is room; otherwise they stay a grid. */
 @media (min-height: 660px) and (min-width: 350px) {
   .gd-orbit .gd-ring { --node: min(104px, 27vw); --r: calc((min(100vw, 400px) - 32px - var(--node)) / 2); display: block; height: calc(2 * var(--r) + var(--node) + 24px); width: calc(2 * var(--r) + var(--node)); margin: 6px auto 0; }

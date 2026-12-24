@@ -6,6 +6,7 @@ import * as F from '../family.js';
 import { getOpenProfile } from '../household.js';
 import { habitVal, habitTarget, isNoGoal } from '../logic.js';
 import { guideLook, ringSpot } from './looks.js';
+import { face } from './face.js';
 import { arrive, still, EASE, SPRING } from './motion.js';
 
 const IN = 260, OUT = 340, HOLD = 1000; // grows, leaves, and when it starts to leave
@@ -132,7 +133,7 @@ const daysDone = (id) => { const st = getState(), hb = st.habits.find((x) => x.i
 /** A form that is open (a reading plan) is finished first. */
 function whenClosed(fn, ok) { if (!isSheetOpen()) { if (ok()) fn(); } else setTimeout(() => whenClosed(fn, ok), 150); }
 
-const whoDid = (aid) => { const p = aid && F.personOf(aid); return p && !p.me ? `${p.name} did it` : 'Done'; };
+const whoDid = (aid) => { const p = aid && F.personOf(aid); return p && !p.me ? [face(aid), `${p.name} did it`] : 'Done'; };
 /** Something is checked off. `aid`: by someone else than this person. */
 export function cheer(title, aid = getExternal()?.aid) { if (inGuide()) show(title, whoDid(aid)); }
 

@@ -45,7 +45,7 @@ function family({ itemId: id, k }) {
   const at = Math.max(0, ...who.map((d) => d.at));
   const did = who.length ? `${and(who.map((d) => (d.by === me ? 'You' : F.personOf(d.by)?.name || 'Someone')))} did it${at ? ` · ${clock(at)}` : ''}${dayTag(k)}` : `Done${dayTag(k)}`;
   return {
-    tab: 'News', kicker: whoseOf(x), title: x.title, say: live.done ? did : s.text || `Still to do${dayTag(k)}`, warn: !live.done && s.warn,
+    tab: 'News', who: who.find((d) => d.by !== me)?.by, kicker: whoseOf(x), title: x.title, say: live.done ? did : s.text || `Still to do${dayTag(k)}`, warn: !live.done && s.warn,
     picks: [
       thanks && { label: 'Say thank you', run: thanks.run },
       !live.done && F.canTick(live) && { label: doneLabel(x), run: () => markDone(x) },
@@ -70,7 +70,7 @@ function own({ kind, itemId: id, k }) {
 }
 function theirs({ aid, pid, kind, itemId: id, k, load }) {
   const p = F.personOf(aid), name = p?.name || 'Someone', task = kind === 'task';
-  const base = { tab: p?.name || 'News' };
+  const base = { tab: p?.name || 'News', who: aid };
   if (!load.data && !load.over) return { ...base, title: p ? `Getting ${name}’s ${kind}…` : 'Getting it…' };
   const item = (task ? load.data?.tasks : load.data?.habits)?.find((x) => x.id === id);
   if (!p || !item) return { ...base, title: `That ${kind} isn’t here`, say: 'It may have been deleted, or it hasn’t reached this device yet.' };

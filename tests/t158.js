@@ -34,7 +34,7 @@ const shot = async (p, n) => { looks.push(...await everyLook(p, n)); };
 const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
 const say = (p) => p.evaluate(() => document.querySelector('.gd-say')?.textContent ?? '');
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 6000);
-const texts = (p, s = '.gd-pick') => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.replace(/\n+/g, ' | ')), s);
+const texts = (p, s = '.gd-pick') => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.slice(0, -(b.querySelector('.gd-face')?.innerText.length || 0) || undefined).trim().replace(/\n+/g, ' | ')), s);
 const has = (p, t) => waitFor(async () => (await texts(p)).includes(t));
 const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
 const tab = (p, t) => p.locator('.gd-tab', { hasText: t }).first().click();

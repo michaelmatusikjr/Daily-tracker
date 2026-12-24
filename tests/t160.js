@@ -35,7 +35,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(APP + '#guide'); await p.waitForSelector('.gd');
   const text = (s) => p.evaluate((q) => document.querySelector(q)?.textContent ?? '', s);
-  const texts = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.replace(/\n+/g, ' | ')), s);
+  const texts = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.slice(0, -(b.querySelector('.gd-face')?.innerText.length || 0) || undefined).trim().replace(/\n+/g, ' | ')), s);
   const says = (t) => waitFor(async () => (await text('.gd h1')) === t), at = (t) => waitFor(async () => (await text('.gd-kicker')).includes(t));
   const pick = async (t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
   const link = async (t) => { await p.locator('.gd-tool', { hasText: t }).click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };

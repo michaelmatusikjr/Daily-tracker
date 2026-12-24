@@ -160,8 +160,8 @@ export const STATS_SCREENS = {
     const own = (aid) => (who(aid) === 'You' ? 'Your turns' : `${who(aid)}’s turns`);
     return {
       tab: step.tab, kicker: `${LABEL.house} · ${nameOf(step.r)}`, title: step.title, say: people.length ? null : 'Nobody did it in this period.',
-      list: h('div', people.length ? group('Who did it', step, people.map((p) => ({ label: who(p.aid), value: times(d.by[p.aid] || 0) }))) : null,
-        d.covered.map((c) => group(own(c.for), step, c.doers.map(([a, n]) => ({ label: `Done by ${lower(a)}`, value: times(n) }))))),
+      list: h('div', people.length ? group('Who did it', step, people.map((p) => ({ label: who(p.aid), who: p.aid, value: times(d.by[p.aid] || 0) }))) : null,
+        d.covered.map((c) => group(own(c.for), step, c.doers.map(([a, n]) => ({ label: `Done by ${lower(a)}`, who: a, value: times(n) }))))),
       links: [F.entryById(step.task) && { label: 'Open the task', small: 'Its details', icon: 'eye', run: () => openHousehold(step.task, todayKey()) }],
     };
   },
@@ -179,7 +179,7 @@ export const STATS_SCREENS = {
   theirs(step) {
     const m = home(), p = m?.role === 'owner' && step.aid !== m.me && m.people.get(step.aid);
     if (!p) return null;
-    const st = personState(step.aid, () => !!document.querySelector('.gd')), base = { tab: step.tab, kicker: `${p.name} · ${nameOf(step.r)}` };
+    const st = personState(step.aid, () => !!document.querySelector('.gd')), base = { tab: step.tab, who: step.aid, kicker: `${p.name} · ${nameOf(step.r)}` };
     if (!st) return { ...base, title: st === undefined ? 'Loading…' : 'Not on this phone yet', say: st === undefined ? null : 'Try again once it has synced.' };
     const today = todayKey(), r = upTo(step.r, today), prev = before(step.r, today, firstDay(st, today)), P = pulse(st, { ...r, prev }, today), H = P.habits;
     const moved = (x) => { const n = x.prev === null || x.prev === undefined || x.rate === null ? 0 : Math.round((x.rate - x.prev) * 100); return n ? `${n > 0 ? '▲' : '▼'} ${plural(Math.abs(n), 'point')} vs ${prev.vs}` : null; };

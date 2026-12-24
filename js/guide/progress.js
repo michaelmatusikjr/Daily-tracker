@@ -98,8 +98,8 @@ function narrower(d, area, r) {
     return [c('done', 'Done', x.v), c('missed', 'Missed', x.missed), c('open', 'Still to do today', x.open)];
   }
   if (area === 'work') return orderedExercises(d.st, d.st.exercises).map((ex) => ({ ex, x: measure(d, area, r, ex.id) })).filter((e) => e.x?.v).map(({ ex, x }) => ({ label: ex.name, small: plural(x.v, 'day'), to: { id: 'lift', ex: ex.id, tab: ex.name } }));
-  if (area === 'house') return d.people.map((p) => ({ label: who(p.aid), small: plural(measure(d, area, r, p.aid)?.v || 0, 'task'), to: to(p.aid, who(p.aid)) }));
-  if (area === 'pitch') return d.people.map((p) => { const n = personPitch(inRange(d.rows, r), p.aid); return { label: who(p.aid), small: [`Did ${n.did} for others`, h('br'), `Others did ${n.got}`], to: { id: 'pitched', aid: p.aid, r, tab: who(p.aid) } }; });
+  if (area === 'house') return d.people.map((p) => ({ label: who(p.aid), who: p.aid, small: plural(measure(d, area, r, p.aid)?.v || 0, 'task'), to: to(p.aid, who(p.aid)) }));
+  if (area === 'pitch') return d.people.map((p) => { const n = personPitch(inRange(d.rows, r), p.aid); return { label: who(p.aid), who: p.aid, small: [`Did ${n.did} for others`, h('br'), `Others did ${n.got}`], to: { id: 'pitched', aid: p.aid, r, tab: who(p.aid) } }; });
   return [];
 }
 
@@ -134,7 +134,7 @@ export const PROGRESS = {
       pitch: [{ label: 'Who covered for whom', small: 'Every pair', icon: 'layers', to: { id: 'covers', r } }],
     }[area] || [];
     return {
-      tab: step.tab, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
+      tab: step.tab, who: ['house', 'pitch'].includes(area) ? it : null, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
       body: h('div', changeLine(r.k === 'day' ? null : change(d, area, r, it)), r.k === 'day' ? null : bars(d, area, r, it, go)),
       picks, links: links.filter(Boolean),
       list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l, go)) : rowsFor(d, area, r, it, null, go)),
@@ -146,7 +146,7 @@ export const PROGRESS = {
     if (!d.people.some((p) => p.aid === aid)) return null;
     const rows = inRange(d.rows, r), n = personPitch(rows, aid);
     return {
-      tab, kicker: `Pitched in · ${nameOf(r)}`, title: tab, say: `Did ${n.did} for others. Others did ${n.got} for ${lower(aid)}.`,
+      tab, who: aid, kicker: `Pitched in · ${nameOf(r)}`, title: tab, say: `Did ${n.did} for others. Others did ${n.got} for ${lower(aid)}.`,
       picks: pitchTasks(rows, aid).map((t) => ({
         label: t.title || 'A task',
         small: [t.did ? `${who(aid)} did it ${times(t.did)}` : null, t.did && t.got ? h('br') : null, t.got ? `Others did it ${times(t.got)}` : null],
@@ -160,7 +160,7 @@ export const PROGRESS = {
     if (!t) return null;
     const opens = (x) => F.entryById(x.id, x.k) || F.entryById(x.id);
     return {
-      tab, kicker: `Pitched in · ${who(aid)} · ${nameOf(r)}`, title: tab, say: `Done ${times(t.did + t.got)}`,
+      tab, who: aid, kicker: `Pitched in · ${who(aid)} · ${nameOf(r)}`, title: tab, say: `Done ${times(t.did + t.got)}`,
       list: h('div', t.pairs.map((list) => [h('h2.gd-group', `${pairName(list[0])}: ${times(list.length)}`),
         recordList(step, list.map((x) => ({ label: dayName(x.k), small: x.ho ? 'Handed off' : null, value: clock(x.at), run: opens(x) ? () => openHousehold(x.id, x.k) : null })))])),
     };

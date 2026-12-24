@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.20.0', date: '2026-12-24',
+    items: [
+      { kind: 'look', title: 'Guide: people’s pictures', text: 'Where the Guide is about a person, it now shows their picture: on the cards to pick someone, next to the title of their screens, in lists of who did what, and when someone else finished something. Each look has its own way: Color fields cuts them out in ink, Bento makes them tiles, Editorial prints black and white portraits, Conversation puts them in front of the message, and Orbit turns them into planets.' }],
+    fixes: [] },
   { version: '4.19.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: everyone’s late items in one go', text: 'How’s the house doing? now has a Needs attention shortcut that takes you through the late items of the whole household, one card at a time. Someone’s away is a shortcut there too, so the cards are only people.' }],
@@ -39,11 +43,6 @@ export const RELEASES = [
   { version: '4.13.1', date: '2026-12-24',
     items: [
       { kind: 'look', title: 'Guide: the color you tap stays', text: 'In the Color fields look, the color of the card you tap fills the screen and stays as the background of the next one. The cards there use the other colors. Going back brings the earlier colors back.' }],
-    fixes: [] },
-  { version: '4.13.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: reminders and lists', text: 'In the Guide, Settings now has your reminders one by one: turn each on or off and choose how early it comes. Reminders also has a test notification and the notifications of the last 7 days. Categories are under My day. Under Workouts you choose which records to track and which habits a workout checks off. In a household, members choose there which household tasks they hear about.' },
-      { kind: 'change', title: 'Full app: Undo for a deleted category', text: 'Deleting a category, in the full app or the Guide, can now be undone.' }],
     fixes: [] },
 ];
 

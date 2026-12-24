@@ -41,6 +41,18 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-tool small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; }
 .gd-tool .icon { box-sizing: border-box; flex: none; width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--disc); color: var(--disc-ink); }
 .gd-tool.danger { --disc: var(--danger); }
+/* A person's picture. Last in the card's markup, so its text still comes first; --face is its size, --cut its corners. */
+.gd-face { --face: 40px; flex: none; order: -1; display: block; width: var(--face); height: var(--face); font-style: normal; }
+.gd-face > * { width: 100%; height: 100%; border-radius: var(--cut, 50%); font-size: calc(var(--face) * .42); }
+.gd-face > .hh-house { background: var(--surface); color: var(--text); }
+.gd .gd-face .hh-house .icon { display: block; width: 58%; height: 58%; margin: 0; padding: 0; background: none; }
+.gd-pick > .gd-face { margin-bottom: auto; }
+.gd-pick > .gd-face + * { margin-top: 0; }
+.gd-lead > .gd-face { --face: 68px; float: right; margin: 0 0 8px 14px; }
+.gd-lead > .gd-face ~ :not(h1, p) { clear: both; }
+.gd-row > .gd-face { --face: 34px; }
+.gd-duo { position: relative; display: inline-block; }
+.gd-duo > .gd-face { --face: 32px; position: absolute; right: -16px; bottom: -8px; border-radius: var(--cut, 50%); box-shadow: 0 0 0 3px var(--card, var(--surface)); }
 .gd-pick b { font-size: 27px; line-height: 1.1; letter-spacing: -.02em; font-weight: 740; }
 .gd-seg { display: flex; gap: 2px; margin-top: 16px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
 .gd .gd-seg button { flex: 1; min-height: 44px; padding: 0 4px; border-radius: 9px; background: none; color: var(--text-2); font-size: 14px; font-weight: 620; }
