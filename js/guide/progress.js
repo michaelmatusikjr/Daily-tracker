@@ -13,7 +13,7 @@ import { data as houseData, openHousehold } from '../views/hhStats.js';
 import { fmtHM, openSleepCheckin } from '../sleep.js';
 import { openTaskView } from '../taskView.js';
 import { openWorkoutDetails } from '../itemMenu.js';
-import { rangeOf, partsOf, measure, change, headline, records, pairKey, sleepByTime, hasSleep } from './progressLogic.js';
+import { rangeOf, partsOf, measure, change, headline, records, pitchTasks, sleepByTime, hasSleep } from './progressLogic.js';
 
 const LABEL = { habits: 'Habits', tasks: 'Tasks', work: 'Workouts', sleep: 'Sleep', house: 'House', pitch: 'Pitched in' };
 const PERIODS = [['week', 'This week'], ['month', 'This month'], ['year', 'This year']];
@@ -23,6 +23,8 @@ const nameOf = (r) => (r.k === 'year' ? r.from.slice(0, 4) : r.k === 'month' ? f
 const clock = (at) => { if (!(at > 1e12)) return ''; const d = new Date(at); return fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat); };
 const who = (aid) => (F.personOf(aid)?.me ? 'You' : F.personOf(aid)?.name || 'Someone');
 const lower = (aid) => (F.personOf(aid)?.me ? 'you' : who(aid));
+const pairName = (x) => `${who(x.doer)} for ${lower(x.for)}`;
+const times = (n) => (n === 1 ? 'once' : plural(n, 'time'));
 
 function gather() {
   const st = getState(), m = F.model(), home = m && m.people.size > 1 ? houseData(m) : { hist: [], rows: [] };
@@ -46,9 +48,7 @@ const said = (c) => `${c.by > 0 ? 'Up' : 'Down'} ${amount(c)}`;
 
 function itemName(d, area, it) {
   if (area === 'habits') return activeHabits(d.st).find((x) => x.id === it)?.name;
-  if (area === 'house') return d.people.some((p) => p.aid === it) ? who(it) : null;
-  const [a, b] = JSON.parse(it);
-  return `${who(a)} for ${lower(b)}`;
+  return d.people.some((p) => p.aid === it) ? who(it) : null;
 }
 
 /** One bar per part; a tap zooms into it. Only the highest and the current bar carry their number. */
@@ -90,7 +90,7 @@ function rowsFor(d, area, r, it, list) {
     if (area === 'tasks') return { label: x.title || 'A task', small: [x.hh ? 'Household' : null, on(x.k)].filter(Boolean).join(' · '), value: list === 'done' ? clock(x.at) : list === 'missed' ? 'Missed' : 'Not yet', warn: list === 'missed', run: () => (x.hh ? openHousehold(x.id, x.k) : openTaskView(x.id, x.k)) };
     if (area === 'work') { const ex = exerciseById(d.st, x.w.exerciseId); return { label: it === null ? ex?.name || 'Workout' : dayName(x.k), small: [it === null ? on(x.k) : null, workoutSummary(x.w, ex, d.st.settings)].filter(Boolean).join(' · '), value: '', run: () => openWorkoutDetails(x.w) }; }
     if (area === 'sleep') return { label: dayName(x.k), small: x.time !== null && x.rating ? `Rated ${x.rating} of 5` : null, value: x.time !== null ? fmtHM(x.time) : x.rating ? `${x.rating} of 5` : '–', run: () => openSleepCheckin(x.k) };
-    const by = area === 'pitch' ? `${who(x.doer)} for ${lower(x.for)}` : who(x.doer);
+    const by = area === 'pitch' ? pairName(x) : who(x.doer);
     return { label: x.title || 'A task', small: [it === null ? by : null, on(x.k)].filter(Boolean).join(' · '), value: clock(x.at), run: F.entryById(x.id, x.k) || F.entryById(x.id) ? () => openHousehold(x.id, x.k) : null };
   });
 }
@@ -140,18 +140,29 @@ export const PROGRESS = {
       list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l)) : rowsFor(d, area, r, it)),
     };
   },
-  /** One person: who they pitched in for, and who pitched in for them. */
+  /** One person: every task they did for someone else, or someone else did for them. */
   pitched({ aid, r, tab }) {
     const d = gather();
     if (!d.people.some((p) => p.aid === aid)) return null;
-    const rows = inRange(d.rows, r), n = personPitch(rows, aid), them = lower(aid);
-    const group = (title, mine, other) => {
-      const people = [...new Set(rows.filter((x) => x[mine] === aid).map((x) => x[other]))].map((a) => ({ a, key: pairKey({ [mine]: aid, [other]: a }) })).map((x) => ({ ...x, n: measure(d, 'pitch', r, x.key).v }));
-      return people.length ? { title, picks: people.sort((x, y) => y.n - x.n).map((x) => ({ label: who(x.a), small: plural(x.n, 'task'), to: { id: 'stat', area: 'pitch', r, it: x.key, tab: itemName(d, 'pitch', x.key) } })) } : null;
-    };
+    const rows = inRange(d.rows, r), n = personPitch(rows, aid);
     return {
-      tab, kicker: `Pitched in · ${nameOf(r)}`, title: tab, say: `Did ${n.did} for others. Others did ${n.got} for ${them}.`,
-      groups: [group(`${who(aid)} pitched in for`, 'doer', 'for'), group(`Pitched in for ${them}`, 'for', 'doer')].filter(Boolean),
+      tab, kicker: `Pitched in · ${nameOf(r)}`, title: tab, say: `Did ${n.did} for others. Others did ${n.got} for ${lower(aid)}.`,
+      picks: pitchTasks(rows, aid).map((t) => ({
+        label: t.title || 'A task',
+        small: [t.did ? `${who(aid)} did it ${times(t.did)}` : null, t.did && t.got ? h('br') : null, t.got ? `Others did it ${times(t.got)}` : null],
+        to: { id: 'pitchedTask', aid, r, task: t.id, tab: t.title || 'A task' },
+      })),
+    };
+  },
+  /** One task on that person's page: who did it for whom, how often, and each time. */
+  pitchedTask(step) {
+    const { aid, r, task, tab } = step, t = pitchTasks(inRange(gather().rows, r), aid).find((x) => x.id === task);
+    if (!t) return null;
+    const opens = (x) => F.entryById(x.id, x.k) || F.entryById(x.id);
+    return {
+      tab, kicker: `Pitched in · ${who(aid)} · ${nameOf(r)}`, title: tab, say: `Done ${times(t.did + t.got)}`,
+      list: h('div', t.pairs.map((list) => [h('h2.gd-group', `${pairName(list[0])}: ${times(list.length)}`),
+        recordList(step, list.map((x) => ({ label: dayName(x.k), small: x.ho ? 'Handed off' : null, value: clock(x.at), run: opens(x) ? () => openHousehold(x.id, x.k) : null })))])),
     };
   },
   records(step) {

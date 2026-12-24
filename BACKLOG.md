@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 283. Guide: Pitched in by task – Done 4.4.2 (2026-12-24; tests t148 P2b–P4, unit guideProgress) (user, 2026-12-24)
+Mick: inside a person "the stats should be by task, not by who did it for whom"; who did it for whom and how often sit inside each task. The full app's Stats already did this.
+
 ### 282. Guide: Cancel at the bottom, no Settings button in the settings – Done 4.4.1 (2026-12-24; tests t148 K) (user, 2026-12-24)
 Mick: the Settings button "should only be there when I'm not in the settings", and "there should be a cancel button there when I'm in the middle of some kind of edit or workflow where it makes sense to dismiss the workflow and return to whatever the previous screen was." Guide only; the full app's forms keep the X.
 

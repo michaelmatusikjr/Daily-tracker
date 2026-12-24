@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.4.2', date: '2026-12-24',
+    items: [
+      { kind: 'change', title: 'Guide: Pitched in by task', text: 'In the Guide’s progress screens, a person’s Pitched in page now lists tasks, most often done first. Tap a task to see who did it for whom, how often, and each time.' },
+    ],
+    fixes: [] },
   { version: '4.4.1', date: '2026-12-24',
     items: [
       { kind: 'change', title: 'Guide: Cancel at the bottom', text: 'In the middle of something in the Guide, like setting days away or choosing who a new task is for, the bottom button is now Cancel. It drops what you started and goes back to the card before it. Forms that open over the Guide have Cancel too. In the Guide’s settings, the Settings button is gone from the bottom.' }],
@@ -40,10 +45,6 @@ export const RELEASES = [
   { version: '4.1.0', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'The app is now called ToozDaily', text: 'Daily Tracker has a new name everywhere in the app. Your data, account and web address stay the same. An icon already on an iPhone or iPad can keep its old name, Daily; the app works the same under it.' }],
-    fixes: [] },
-  { version: '4.0.0', date: '2026-12-23',
-    items: [
-      { kind: 'change', title: 'Version 4: the Guide', text: 'The Guide tab changes how you can use the app, so the version moves to 4. It asks “What do you need?” and takes you there, brings up what needs you one card at a time, sets days away, shows your progress, and opens tapped notifications. Nothing else changes in this release. The Guide is off until you turn it on in Settings › General.' }],
     fixes: [] },
 ];
 

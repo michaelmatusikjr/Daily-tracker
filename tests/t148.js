@@ -313,12 +313,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await shot(O, 'progress-household');
   await pick(O, 'Pitched in');
   assert(await waitFor(async () => (await picks(O)).join() === 'You | Did 1 for others | Others did 0,Max | Did 0 for others | Others did 1'), 'P2 one card per person, with both numbers: ' + (await picks(O)).join(' / ')); await shot(O, 'pitched');
-  const groups = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-group')].map((g) => `${g.textContent}: ${g.nextElementSibling.innerText.replace(/\n+/g, ' | ')}`).join());
-  await pick(O, 'Max'); assert(await waitFor(async () => (await groups(O)) === 'Pitched in for Max: You | 1 task'), 'P2b Max’s card: who pitched in for Max: ' + await groups(O)); await shot(O, 'pitched-max');
+  await pick(O, 'Max'); assert(await waitFor(async () => (await picks(O)).join() === 'Feed the dogs | Others did it once'), 'P2b Max’s card lists tasks: ' + (await picks(O)).join(' / ')); await shot(O, 'pitched-max');
   await O.locator('.gd-tab', { hasText: 'Pitched in' }).click(); await waitFor(async () => (await picks(O)).length === 2);
-  await pick(O, 'You'); assert(await waitFor(async () => (await groups(O)) === 'You pitched in for: Max | 1 task'), 'P2c your card: who you pitched in for: ' + await groups(O));
-  await pick(O, 'Max'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
-  assert(/Feed the dogs/.test(await O.locator('.gd-row').innerText()), 'P3 and which task'); await shot(O, 'pitched-pair');
+  await pick(O, 'You'); assert(await waitFor(async () => (await picks(O)).join() === 'Feed the dogs | You did it once'), 'P2c your card lists tasks: ' + (await picks(O)).join(' / '));
+  await pick(O, 'Feed the dogs'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
+  assert(await O.locator('.gd-group').innerText({ timeout: 500 }) === 'You for Max: once', 'P3 the task shows who did it for whom, and how often'); await shot(O, 'pitched-task');
   await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens'); await shot(O, 'form-details');
   // Someone's away: who, until when, what they can still do, then the rest
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);

@@ -45,13 +45,24 @@ const avg = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
 /** Hours when most nights have both times, else the rating, so the chart never mixes the two. */
 export const sleepByTime = (st) => { const l = Object.values(st.sleep || {}).filter(sleepHas); return l.filter((e) => mins(e) !== null).length * 2 > l.length; };
 export const hasSleep = (st) => Object.values(st.sleep || {}).some(sleepHas);
-export const pairKey = (x) => JSON.stringify([x.doer, x.for]);
+
+/** One person's pitched-in tasks, most often done first; `pairs` holds each doer-and-owner pair's rows, newest first. */
+export function pitchTasks(rows, aid) {
+  const m = new Map();
+  for (const x of rows.filter((y) => y.doer === aid || y.for === aid).sort(newest)) {
+    const t = m.get(x.id) || m.set(x.id, { id: x.id, title: null, did: 0, got: 0, by: new Map() }).get(x.id), key = `${x.doer} ${x.for}`;
+    t.title ||= x.title;
+    if (x.for === aid) t.got++; else if (!x.dup) t.did++;
+    t.by.set(key, [...(t.by.get(key) || []), x]);
+  }
+  return [...m.values()].map(({ by, ...t }) => ({ ...t, pairs: [...by.values()].sort((a, b) => b.length - a.length) })).sort((a, b) => b.did + b.got - a.did - a.got);
+}
 
 /** The habits that count on one day. A weekly habit has no fixed day: it counts on the days it was logged. */
 const dueHabits = (st, k, it) => goalHabits(st).filter((hb) => (it === null || hb.id === it) && habitStart(st, hb) <= k && (isWeekly(hb) ? habitVal(st, hb, k) > 0 : isScheduled(hb, k)));
 
 /**
- * The number for one area and range; `it` narrows it to one habit, exercise, person or pair. Null: nothing to count.
+ * The number for one area and range; `it` narrows it to one habit, exercise or person. Null: nothing to count.
  * d: { st, today, hist, rows, me }.
  */
 export function measure(d, area, r, it = null) {
@@ -79,9 +90,7 @@ export function measure(d, area, r, it = null) {
     return v === null ? null : { v, rating, time };
   }
   if (area === 'house') return { v: it === null ? d.hist.filter((x) => !x.deleted && x.k >= r.from && x.k <= to).length : hhDoneBy(d.hist, it, r.from, to).length };
-  const l = inRange(d.rows, { from: r.from, to });
-  if (it !== null) return { v: l.filter((x) => pairKey(x) === it).length };
-  const once = l.filter((x) => !x.dup);
+  const once = inRange(d.rows, { from: r.from, to }).filter((x) => !x.dup);
   return { v: once.length, mine: once.filter((x) => x.doer === d.me).length };
 }
 
@@ -123,5 +132,5 @@ export function records(d, area, r, it = null, list = 'done') {
     const doer = (x) => (x.by && x.by !== x.aid ? x.by : x.aid);
     return d.hist.filter((x) => !x.deleted && x.k >= r.from && x.k <= to && (it === null || doer(x) === it)).map((x) => ({ id: x.id, title: x.title, k: x.k, at: x.at, doer: doer(x) })).sort(newest);
   }
-  return inRange(d.rows, { from: r.from, to }).filter((x) => it === null || pairKey(x) === it).sort(newest);
+  return inRange(d.rows, { from: r.from, to }).sort(newest);
 }

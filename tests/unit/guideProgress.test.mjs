@@ -1,7 +1,7 @@
 // Guide › progress numbers (js/guide/progressLogic.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rangeOf, monthOf, partsOf, before, measure, change, headline, records, pairKey, sleepByTime } from '../../js/guide/progressLogic.js';
+import { rangeOf, monthOf, partsOf, before, measure, change, headline, records, pitchTasks, sleepByTime } from '../../js/guide/progressLogic.js';
 import { setWeekStartDay, addDays } from '../../js/dates.js';
 
 setWeekStartDay(0);
@@ -59,8 +59,17 @@ test('pitched in: a task shared by several counts once in the total and once per
   const rows = [{ doer: 'a', for: 'b', id: '1', k: '2026-12-21', at: 2 }, { doer: 'a', for: 'c', id: '1', k: '2026-12-21', at: 2, dup: true }, { doer: 'b', for: 'a', id: '2', k: '2026-12-22', at: 1 }, { doer: 'b', for: 'a', id: '2', k: '2026-12-01', at: 1 }];
   const d = D(state(), { rows });
   assert.deepEqual(measure(d, 'pitch', wk), { v: 2, mine: 1 });
-  assert.equal(measure(d, 'pitch', wk, pairKey(rows[1])).v, 1);
-  assert.equal(records(d, 'pitch', wk, pairKey(rows[2])).length, 1);
+  const t = pitchTasks(rows, 'a');
+  assert.deepEqual(t.map((x) => [x.id, x.did, x.got]), [['2', 0, 2], ['1', 1, 0]]);
+  assert.deepEqual(t[1].pairs.map((l) => l.map((x) => x.for)), [['b'], ['c']]);
+  assert.deepEqual(pitchTasks(rows, 'c').map((x) => [x.id, x.did, x.got]), [['1', 0, 1]]);
+});
+test('pitched in by task: one entry per task with both directions, most often first, times newest first', () => {
+  const row = (doer, f, id, k) => ({ doer, for: f, id, title: id, k, at: 1 });
+  const rows = [row('a', 'b', 'dogs', '2026-12-20'), row('b', 'a', 'dogs', '2026-12-21'), row('a', 'b', 'dogs', '2026-12-22'), row('b', 'c', 'dogs', '2026-12-22'), row('c', 'a', 'trash', '2026-12-22')];
+  const t = pitchTasks(rows, 'a');
+  assert.deepEqual(t.map((x) => [x.title, x.did, x.got]), [['dogs', 2, 1], ['trash', 0, 1]]);
+  assert.deepEqual(t[0].pairs.map((l) => [l[0].doer, l[0].for, l.map((x) => x.k)]), [['a', 'b', ['2026-12-22', '2026-12-20']], ['b', 'a', ['2026-12-21']]]);
 });
 test('sleep: hours when most nights have them, else the rating; empty nights are left out', () => {
   const st = state({ sleep: { '2026-12-20': { rating: 4, asleep: '23:00', woke: '06:30', wakeups: null }, '2026-12-21': { rating: 2, asleep: '00:30', woke: '06:30', wakeups: 1 }, '2026-12-22': { rating: null, asleep: null, woke: null, wakeups: null, skipped: true } } });
