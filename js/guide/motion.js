@@ -13,14 +13,14 @@ const flood = (color, cls = '') => {
 
 /** Before the next card opens. Color fields: the tapped band floods the screen; resolves with its color. */
 export function leave(root, look, button) {
-  if (look !== 'fields' || still() || !button.classList.contains('gd-pick')) return Promise.resolve(null);
+  if (look !== 'fields' || still() || !button.isConnected || !button.classList.contains('gd-pick')) return Promise.resolve();
   const color = getComputedStyle(button).backgroundColor, b = root.getBoundingClientRect(), r = button.getBoundingClientRect(), el = flood(color);
   root.append(el);
   el.animate([{ clipPath: `inset(${r.top - b.top}px ${b.right - r.right}px ${b.bottom - r.bottom}px ${r.left - b.left}px round 24px)` }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: FLOOD_MS, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'both' });
   return new Promise((done) => setTimeout(() => done(color), FLOOD_MS));
 }
 
-/** how: "open", "back" or "rise". `color` is the flood that leave() ended with. */
+/** how: "open", "back" or "rise". `color` covers the screen and fades. */
 export function arrive(root, scene, look, how, color) {
   if (still()) return;
   const back = how === 'back';
@@ -59,7 +59,7 @@ export function arrive(root, scene, look, how, color) {
   }
 }
 
-/** Three typing dots before a question. A tap meanwhile only skips them, so nothing unseen is pressed. Returns their time. */
+/** Three typing dots before a question. A tap only skips them, so nothing unseen is pressed. Returns their time. */
 function dots(scene, lead) {
   if (!lead || !scene.querySelector('.gd-lead')) return 0;
   const ms = 380, el = Object.assign(document.createElement('div'), { className: 'gd-dots' }), a = scene.getBoundingClientRect(), b = lead.getBoundingClientRect();
