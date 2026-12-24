@@ -61,7 +61,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 294. Guide: shortcuts on the first screen, I need help, I did something for someone else – Done 4.21.0 (2026-12-24; tests t148 N, t159 X) (user, 2026-12-24)
+### 294. Guide: shortcuts on the first screen, I need help, I did something for someone else – Done 4.21.0, 4.21.1 (2026-12-24; tests t148 N, t159 X) (user, 2026-12-24)
 Mick: "should all be shortcuts instead of tiles", the new one to "Mark tasks complete that they're allowed to mark off"; "rename the I can't do something shortcut to I need help", with a tile for one task and one for being away. The third tile (another day, skip, missed) is Claude's suggestion, not answered yet.
 
 ### 293. Guide: people's pictures in each look – Done 4.20.0 (2026-12-24; t148 F2, every look) (user, 2026-12-24)
