@@ -268,7 +268,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await shot(O, 'person');
   await pick(O, 'Dishes'); await says(O, 'Dishes');
   assert((await picks(O)).some((x) => x === 'Max did it') && (await picks(O)).some((x) => x === 'I did it'), 'F3 an owner’s choices: ' + (await picks(O)).join(' / '));
-  await pick(O, 'Max did it');
+  await pick(O, 'Max did it'); assert(await waitFor(async () => /Max did it/i.test(await O.evaluate(() => document.querySelector('.gd-cheer')?.textContent ?? '')), 3000), 'F3b the big moment says who did it');
   assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 1 left'), 'F4 checked off as Max');
   await fromStart(O, 'Something needs me'); await says(O, 'Feed the dogs');
   assert(/Max/.test(await O.locator('.gd-kicker').innerText()), 'F5 someone else’s late chore comes to an owner, with whose it is');

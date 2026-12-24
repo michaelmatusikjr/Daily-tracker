@@ -1,0 +1,41 @@
+/* Guide: the full-screen moment when something is checked off (js/guide/cheer.js), one per look. Under the Undo toast. */
+.gd-cheer { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; overflow: hidden; padding: calc(24px + var(--safe-t)) 24px calc(130px + var(--safe-b)); color: var(--text); text-align: center; }
+.gd-cheer b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+.gd-tick { display: block; width: 72px; height: 72px; }
+.gd-tick path { fill: none; stroke: currentColor; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.gd-words b { font-size: 34px; line-height: 1.08; }
+.gd-words span { display: block; margin-top: 10px; font-size: 20px; font-weight: 600; }
+
+.gd-cheer-fields { align-items: flex-start; text-align: left; }
+.gd-cheer-fields .gd-tick { width: min(100%, 46vh); height: auto; }
+.gd-cheer-fields .gd-tick path { stroke-width: 13; stroke-linecap: butt; stroke-linejoin: miter; }
+.gd-cheer-fields .gd-words b { font-size: 46px; font-weight: 900; letter-spacing: -.05em; line-height: .98; }
+.gd-cheer-fields .gd-words span { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+
+.gd-cheer-bento { display: grid; place-items: stretch; justify-content: stretch; grid-template: 1fr 2.6fr 1fr / repeat(3, 1fr); gap: 12px; padding-inline: 14px; background: var(--bg); }
+.gd-bit { border-radius: 26px; background: #d8f36a; }
+.gd-bit:nth-of-type(3n+2) { background: #ffd9c9; }
+.gd-bit:nth-of-type(3n) { background: #14161c; }
+.gd-hero { grid-column: span 3; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; min-width: 0; padding: 24px; border-radius: 36px; background: #4b5cff; color: #fff; text-align: left; }
+.gd-hero i { display: grid; place-items: center; width: 116px; height: 116px; margin-bottom: auto; border-radius: 34px; background: #d8f36a; color: #14161c; }
+.gd-hero b { font-size: 34px; line-height: 1.1; letter-spacing: -.02em; }
+.gd-hero span { margin-top: 8px; font-size: 19px; font-weight: 650; }
+
+.gd-cheer-editorial { padding: 0; }
+.gd-page { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 44px; padding: 24px 24px 120px; border-top: 12px solid #111; background: var(--bg); text-align: left; transform-origin: left center; backface-visibility: hidden; }
+.gd-page b { font: 700 52px/1.08 var(--serif); letter-spacing: -.025em; }
+.gd-page b span { background: linear-gradient(var(--accent), var(--accent)) 0 58% / 100% 5px no-repeat; -webkit-box-decoration-break: slice; box-decoration-break: slice; }
+.gd-stamp { align-self: flex-end; padding: 8px 20px; border: 5px solid var(--accent); color: var(--accent); font-size: 32px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+
+.gd-cheer-talk { align-items: stretch; background: var(--bg); }
+.gd-said { align-self: flex-end; max-width: 88%; padding: 18px 24px; border-radius: 32px 32px 8px 32px; background: #201d1a; color: #fff; font-size: 25px; font-weight: 680; line-height: 1.2; text-align: left; overflow-wrap: anywhere; }
+.gd-heard { align-self: flex-start; display: flex; align-items: center; gap: 20px; max-width: 88%; padding: 22px 30px 22px 22px; border-radius: 34px 34px 34px 8px; background: #fff; box-shadow: var(--shadow-md); font: 500 32px/1.15 var(--serif); text-align: left; transform-origin: left bottom; }
+.gd-heard i { flex: none; display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%; background: #1b6b3a; color: #fff; }
+
+.gd-cheer-orbit { gap: 96px; background: radial-gradient(70% 45% at 50% 42%, #14585a, #071a1c); }
+.gd-sky { position: relative; display: grid; place-items: center; width: 190px; height: 190px; }
+.gd-sky > * { grid-area: 1 / 1; }
+.gd-sun { display: grid; place-items: center; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d6fff6, #4fd8b8 50%, #1a8a79); box-shadow: 0 0 90px #2fe0bd99; color: #05211f; }
+.gd-sun .gd-tick { width: 104px; height: 104px; }
+.gd-wave { width: 190px; height: 190px; border: 2px solid #7cf0d6; border-radius: 50%; }
+.gd-moon { width: 16px; height: 16px; border-radius: 50%; background: #7cf0d6; box-shadow: 0 0 18px #7cf0d6; }

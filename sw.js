@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '4.15.0';
+const VERSION = '4.16.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -10,7 +10,7 @@ const SHELL = [
   './css/stats.css',
   './css/asks.css',
   './css/today.css',
-  './css/guide.css', './css/guide-looks.css',
+  './css/guide.css', './css/guide-looks.css', './css/guide-cheer.css',
   './css/portrait.css',
   './js/app.js',
   './js/actions.js',
@@ -28,7 +28,7 @@ const SHELL = [
   './js/guide/act.js', './js/guide/away.js', './js/guide/news.js', './js/guide/settings.js',
   './js/guide/list.js', './js/guide/work.js', './js/guide/habits.js', './js/guide/household.js', './js/guide/tasks.js', './js/guide/their.js', './js/guide/ahead.js', './js/guide/aheadLogic.js', './js/guide/remind.js', './js/guide/lists.js', './js/trackPrefs.js',
   './js/guide/rules.js',
-  './js/guide/motion.js', './js/guide/looks.js',
+  './js/guide/motion.js', './js/guide/cheer.js', './js/guide/looks.js',
   './js/dates.js',
   './js/forms.js',
   './js/icons.js',

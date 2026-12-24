@@ -19,7 +19,7 @@ function celebrateIfDone(k, before, undo = null) {
   if (before.pct < 1 && after.pct === 1 && after.total > 0) {
     const message = k === todayKey() ? 'Everything done for today. Nice work!' : 'Everything done for that day';
     // The takeover replaces any toast, so its Undo moves onto it.
-    setTimeout(() => takeover({ emoji: '🎉', message, confetti: true, ...(undo ? { action: 'Undo', onAction: undo } : {}) }), 50);
+    ctx.afterCheer(() => takeover({ emoji: '🎉', message, confetti: true, ...(undo ? { action: 'Undo', onAction: undo } : {}) }));
     haptic([20, 40, 20]);
     return true;
   }

@@ -9,6 +9,7 @@ import { familyMenu } from '../views/familyRows.js';
 import { planOn } from '../bibleLogic.js';
 import { isNoGoal, isWeekly } from '../logic.js';
 import { addDays, todayKey, fmt } from '../dates.js';
+import { cheer } from './cheer.js';
 import { ownPast, missedCount, dayLabel } from './pastLogic.js';
 
 const DAYS = 7;
@@ -27,8 +28,9 @@ function tick(x, seen) {
   const was = seen.get(x.key);
   if (!x.done) seen.set(x.key, x);
   haptic(x.done ? 5 : 12);
-  if (!x.own) { F.setCount(x.e, x.done ? was?.n || 0 : x.target); return; }
+  if (!x.own) { F.setCount(x.e, x.done ? was?.n || 0 : x.target).then((ok) => { if (ok === true && !x.done) cheer(x.title); }); return; }
   // Not toggleTask: that would finish a task from an earlier day today.
+  if (x.kind === 'task' && !x.done) ctx.anim.add(`t-${x.id}`);
   if (x.kind === 'task') setTaskDone(x.id, x.k, !x.done); else setHabitValue(x.id, x.k, x.done ? was?.n || 0 : x.target, { silentUndo: true });
   if (x.done && was?.marked) setMissed(x.kind, x.id, x.k, true, { silent: true });
 }

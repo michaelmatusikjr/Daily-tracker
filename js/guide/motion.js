@@ -1,7 +1,7 @@
 // Guide motion and tab fit. Cards are in place before anything moves, so a skipped animation loses nothing.
-const EASE = 'cubic-bezier(.2,.8,.2,1)', SPRING = 'cubic-bezier(.3,1.5,.5,1)';
+export const EASE = 'cubic-bezier(.2,.8,.2,1)', SPRING = 'cubic-bezier(.3,1.5,.5,1)';
 const FLOOD_MS = 220;
-const still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return true; } };
+export const still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return true; } };
 const play = (el, frames, o) => { if (el?.animate && !still()) el.animate(frames, { easing: EASE, fill: 'backwards', ...o }); };
 const from = (el, transform, o) => play(el, [{ opacity: 0, transform }, { opacity: 1, transform: 'none' }], o);
 const flood = (color, cls = '') => {

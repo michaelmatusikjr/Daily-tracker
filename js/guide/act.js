@@ -8,6 +8,7 @@ import { isTaskDone, habitVal, habitTarget } from '../logic.js';
 import { planOn } from '../bibleLogic.js';
 import { todayKey } from '../dates.js';
 import { sendThanks, dismissThanks } from '../thanks.js';
+import { nudgeTile } from './cheer.js';
 
 const undoToast = (msg, undo) => toast(msg, { action: 'Undo', onAction: undo });
 
@@ -30,11 +31,13 @@ export async function markDone(x) {
   const was = habitVal(st, x.item, x.k);
   bumpHabit(x.id, x.k, 1);
   const n = habitVal(getState(), x.item, x.k);
+  if (n > was && n < habitTarget(x.item)) nudgeTile(x.title);
   if (n > was) undoToast(n >= habitTarget(x.item) ? `Done: ${x.title}` : `${x.title}: ${n} of ${habitTarget(x.item)}`, () => bumpHabit(x.id, x.k, -1));
 }
 async function famDone(e, n, title) {
   const was = e.n;
   if (!(await F.setCount(e, n))) return;
+  if (n < e.target) nudgeTile(title);
   undoToast(n >= e.target ? `Done: ${title}` : `${title}: ${n} of ${e.target}`, () => {
     const live = e.as ? [...Object.values(F.dayEntries(e.date, e.as)).flat()].find((y) => y.id === e.id) : F.entryById(e.id, e.date);
     if (live) F.setCount(live, was);
@@ -49,6 +52,7 @@ export async function logOne(hb) {
   const k = todayKey(), was = habitVal(getState(), hb, k);
   bumpHabit(hb.id, k, 1);
   const n = habitVal(getState(), hb, k);
+  if (n > was) nudgeTile(hb.name);
   if (n > was) undoToast(`${hb.name}: ${n} today`, () => bumpHabit(hb.id, k, -1));
 }
 export async function thank(p, message) {

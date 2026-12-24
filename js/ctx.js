@@ -23,6 +23,7 @@ export const ctx = {
   /** one-shot slide direction ('l' | 'r') for the next render (sub-tab switches) */
   slide: null,
   go: (route) => { location.hash = '#' + route; },
+  afterCheer: (fn) => setTimeout(fn, 50),
   setDate: () => {},
   rerender: () => {},
   rebuildNav: () => {},

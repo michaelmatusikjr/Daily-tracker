@@ -85,7 +85,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Walk the dog'); await says(O, 'Walk the dog'); await shot(O, 'their-item');
   assert((await picks(O)).join() === 'Max did it,Nudge Max,Max can’t do it,Edit it,Look closer', 'O4 what can be done with a task: ' + (await picks(O)).join());
   assert(/^Max’s day · /.test(await kicker()), 'O5 every card says whose day it is');
-  await pick(O, 'Max did it'); assert(await says(O, 'Max has 3 left') && await open() === mid, 'O6 done, back on Max’s day');
+  await pick(O, 'Max did it'); assert(await waitFor(async () => /Max did it/i.test(await O.evaluate(() => document.querySelector('.gd-cheer')?.textContent ?? '')), 3000), 'O6a the big moment says who did it'); assert(await says(O, 'Max has 3 left') && await open() === mid, 'O6 done, back on Max’s day');
   assert(await maxData(`return T.getState().tasks.find((t) => t.id === 'walk').done;`), 'O7 and checked off on Max’s phone');
   assert(await st(O, `return !T.readProfileState('po').tasks.some((t) => t.id === 'walk');`), 'O8 nothing of Max’s got into your own data');
   await pick(O, 'Water'); await says(O, 'Water'); await pick(O, 'Add one'); assert(await waitFor(() => has('Add one (1 of 2)')), 'O9 a counted habit goes up by one');
