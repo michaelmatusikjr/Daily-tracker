@@ -40,7 +40,7 @@ export const HABIT_SCREENS = {
     return {
       tab: archived ? 'Archived' : 'Habits', title: archived ? 'Archived habits' : list.length ? 'Which habit?' : 'No habits yet', say: archived ? 'Open one to bring it back.' : null,
       picks: [...list.map(pick), !archived && { label: 'New habit', small: 'Add one', run: () => openHabitForm(null) }, !archived && !st.habits.length && { label: 'Add examples', small: 'Five to start with', run: () => seedExamples() }],
-      links: [!archived && list.length > 1 && { label: 'Change the order', to: { id: 'habitOrder' } }, !archived && gone.length && { label: `Archived (${gone.length})`, to: { id: 'habits', archived: true } }],
+      links: [!archived && list.length > 1 && { label: 'Change the order', small: 'Move habits up or down', icon: 'reorder', to: { id: 'habitOrder' } }, !archived && gone.length && { label: `Archived (${gone.length})`, small: 'Bring one back', icon: 'archive', to: { id: 'habits', archived: true } }],
     };
   },
   habitOrder: () => ({
@@ -61,7 +61,7 @@ export const HABIT_SCREENS = {
         planPick(hb),
         { label: hb.archived ? 'Bring it back' : 'Archive it', small: hb.archived ? null : 'Hides it, keeps its history', run: () => setArchived(id, !hb.archived) },
       ],
-      links: [{ label: 'Delete it', run: () => remove(hb) }],
+      links: [{ label: 'Delete it', small: 'Asks first', icon: 'trash', danger: true, run: () => remove(hb) }],
     };
   },
   habitDays({ hb: id }) {

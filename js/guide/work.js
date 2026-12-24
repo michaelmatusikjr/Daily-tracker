@@ -49,7 +49,7 @@ export const WORK_SCREENS = {
     return {
       tab: archived ? 'Archived' : 'Exercises', title: archived ? 'Archived exercises' : 'Which exercise?', say: archived ? 'Their history is kept.' : null,
       picks: [...list.map(exercisePick(st)), !archived && { label: 'New exercise', small: 'Add one', run: () => openExerciseEditor(null) }],
-      links: [!archived && st.workouts.length && { label: 'Past workouts', to: { id: 'workouts' } }, !archived && gone && { label: `Archived (${gone})`, to: { id: 'exercises', archived: true } }],
+      links: [!archived && st.workouts.length && { label: 'Past workouts', small: 'See or change one', icon: 'clock', to: { id: 'workouts' } }, !archived && gone && { label: `Archived (${gone})`, small: 'Bring one back', icon: 'archive', to: { id: 'exercises', archived: true } }],
     };
   },
   exercise({ ex: id }) {
@@ -73,7 +73,7 @@ export const WORK_SCREENS = {
     if (!ex) return null;
     const rows = recordRows(st, ex);
     return { tab: 'Records', kicker: ex.name, title: 'Records', say: rows.length ? null : 'No records are being tracked for it.', list: rows.length ? recordList(step, rows) : null,
-      links: [!getExternal() && { label: 'Choose what to track', to: { id: 'setRecords' } }] };
+      links: [!getExternal() && { label: 'Choose what to track', small: 'Which records count', icon: 'trophy', to: { id: 'setRecords' } }] };
   },
   workouts(step, _needs, go) {
     const st = getState(), list = sessions(st);

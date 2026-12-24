@@ -47,7 +47,7 @@ function finished() {
     ...habits.filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
   ];
 }
-export const finishedCount = () => finished().length;
+export const doneLink = () => { const n = finished().length; return n && { label: `Done today (${n})`, small: 'Put one back', icon: 'check', to: { id: 'finished' } }; };
 
 export const TASK_SCREENS = {
   coming() {
@@ -58,7 +58,7 @@ export const TASK_SCREENS = {
         const k = addDays(today, i), d = ahead(k), left = d.tasks.length + d.habits.length + d.mine.length;
         return { label: i === 1 ? 'Tomorrow' : fmt(k, { weekday: 'long' }), small: `${fmt(k, { month: 'short', day: 'numeric' })} · ${left || 'nothing'}${left ? ' to do' : ''}`, to: { id: 'day', k, tab: dayName(k) } };
       }).concat({ label: 'Another day', small: 'Pick the date', run: ({ go }) => askDay((k) => go({ id: 'day', k, tab: dayName(k) })) }),
-      links: [n && { label: `One-time tasks ahead (${n})`, to: { id: 'aheadAll' } }],
+      links: [n && { label: `One-time tasks ahead (${n})`, small: 'All in one list', icon: 'flag', to: { id: 'aheadAll' } }],
     };
   },
   aheadAll(step, _needs, go) {

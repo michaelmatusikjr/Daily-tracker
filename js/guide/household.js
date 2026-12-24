@@ -118,7 +118,7 @@ export const HOUSE_SCREENS = {
         { label: 'History', small: 'Who did what', to: { id: 'hhHistory' } },
         { label: 'This household', small: owner ? 'Picture, week, leave' : 'Who sees your data', to: { id: 'hhMore' } },
       ],
-      links: [note && { label: 'Got it', run: () => { HH.ackNotice(note.id); ctx.rerender(); } }],
+      links: [note && { label: 'Got it', small: 'Hides this message', icon: 'check', run: () => { HH.ackNotice(note.id); ctx.rerender(); } }],
     };
   },
   hhMore() {
@@ -135,8 +135,8 @@ export const HOUSE_SCREENS = {
         watch && followersCard(),
       ],
       links: [
-        owner && { label: 'Leave the household', run: () => A.leaveHousehold(st, run) },
-        owner && { label: 'Delete the household', run: () => A.deleteHousehold(st, run) },
+        owner && { label: 'Leave the household', small: 'Asks first', icon: 'logOut', danger: true, run: () => A.leaveHousehold(st, run) },
+        owner && { label: 'Delete the household', small: 'Asks first', icon: 'trash', danger: true, run: () => A.deleteHousehold(st, run) },
       ],
     };
   },
@@ -151,7 +151,7 @@ export const HOUSE_SCREENS = {
   hhPeople(step) {
     const st = home();
     if (!st.household) return null;
-    const owner = isOwner(st), ppl = others(st), order = ppl.length > 1 && { label: 'Change the order', to: { id: 'hhOrder' } };
+    const owner = isOwner(st), ppl = others(st), order = ppl.length > 1 && { label: 'Change the order', small: 'Who comes first', icon: 'reorder', to: { id: 'hhOrder' } };
     if (!owner) return { tab: 'People', title: 'Who’s in the household', list: recordList(step, sortPeople(st.people).map((p) => ({ label: p.me ? 'You' : HH.shownName(p), small: awayText(p.accountId), value: A.roleName(p.role) }))), links: [order] };
     const known = st.people.filter((p) => typeof p.google === 'boolean'), linked = known.filter((p) => p.google).length, devices = noticeDevices(() => ctx.rerender());
     const picks = few(step, [
@@ -197,7 +197,7 @@ export const HOUSE_SCREENS = {
         google && password ? { label: 'Sign-in', small: p.google ? 'Password, Google' : 'Google not linked yet', to: { id: 'hhSignin', aid } } : google || password,
         { label: p.role === 'owner' ? 'Make member' : 'Make owner', small: p.role === 'owner' ? 'Won’t see others’ data' : 'Sees everyone’s data', run: () => A.changeRole(p, run) },
       ],
-      links: [{ label: 'Remove from household', run: () => A.removePerson(p, run) }],
+      links: [{ label: 'Remove from household', small: 'Asks first', icon: 'trash', danger: true, run: () => A.removePerson(p, run) }],
     };
   },
   hhFollow({ aid }) {
@@ -217,7 +217,7 @@ export const HOUSE_SCREENS = {
     const picks = Object.entries(LISTS).filter(([id]) => all[id].length).map(([id, label]) => ({ label, small: String(all[id].length), to: { id: 'hhItemList', list: id } }));
     return {
       tab: 'Household tasks', title: picks.length ? 'Which ones?' : 'No household tasks yet', picks,
-      links: F.canAssign() ? [{ label: 'Add a task', to: { id: 'who', kind: 'task' } }, { label: 'Add a habit', to: { id: 'who', kind: 'habit' } }] : [],
+      links: F.canAssign() ? [{ label: 'Add a task', small: 'For anyone here', icon: 'plus', to: { id: 'who', kind: 'task' } }, { label: 'Add a habit', small: 'For anyone here', icon: 'plus', to: { id: 'who', kind: 'habit' } }] : [],
     };
   },
   hhItemList(step) {

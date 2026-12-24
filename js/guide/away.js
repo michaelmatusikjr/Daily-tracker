@@ -111,7 +111,7 @@ export const AWAY_SCREENS = {
       tab: one ? open[0].title : 'The rest', kicker: again ? 'That doesn’t work for every task' : kickerOf(plan),
       title: one ? `What about ${open[0].title}?` : `What about ${done.length ? 'the other' : 'these'} ${open.length}?`, say: one ? null : titles(open),
       picks: restChoices(open).map((o) => ({ ...choiceLabel(o, open, self), run: choose(o) })),
-      links: [!one && { label: 'Choose one at a time', run: ({ go }) => go({ id: 'rest', plan, open: [open[0]], queue: [...open.slice(1).map((r) => [r]), ...queue], done }) }],
+      links: [!one && { label: 'Choose one at a time', small: 'An answer for each task', icon: 'list', run: ({ go }) => go({ id: 'rest', plan, open: [open[0]], queue: [...open.slice(1).map((r) => [r]), ...queue], done }) }],
     };
   },
 };

@@ -25,6 +25,12 @@ const problems = () => {
     rects.forEach((a, m) => rects.slice(m + 1).flat().forEach((r) => a.forEach((o) => { if (o.left < r.right - 1 && o.right > r.left + 1 && o.top < r.bottom - 4 && o.bottom > r.top + 4) out.push(`${name(p)} texts overlap`); })));
     if (round) picks.slice(i + 1).forEach((o) => { const c = o.getBoundingClientRect(); if (Math.hypot(c.left - b.left, c.top - b.top) < b.width) out.push(`${name(p)} touches ${name(o)}`); });
   });
+  for (const t of q('.gd-tool')) {
+    const b = t.getBoundingClientRect(), i = t.querySelector('.icon'), css = getComputedStyle(i), a = lum(rgba(css.color)), g = lum(under(i)), c = (Math.max(a, g) + 0.05) / (Math.min(a, g) + 0.05);
+    if (b.height < 44) out.push(`${name(t)} is too small to tap`);
+    if (c < 3) out.push(`${name(t)} icon contrast ${c.toFixed(1)}`);
+    if (boxes(t.querySelector('span')).some((r) => r.left < b.left + 2 || r.right > b.right - 2 || r.top < b.top + 2 || r.bottom > b.bottom - 2)) out.push(`${name(t)} text leaves its tile`);
+  }
   const over = q('.sheet-root.open, .toast');
   for (const el of [gd, ...over].flatMap((x) => [...x.querySelectorAll('*')])) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || el.closest('svg, .emoji-bubble, .avatar, [aria-hidden], :disabled') || !el.offsetWidth) continue;
@@ -50,6 +56,7 @@ exports.everyLook = async (p, name) => {
           const { TONES, PLAIN, cardTone } = await import('./js/guide/looks.js'), gd = document.querySelector('.gd');
           gd.classList.toggle('toned', t !== PLAIN); gd.style.setProperty('--bg', TONES[t]); gd.style.setProperty('--first', TONES[cardTone(t, 0)]);
           document.querySelectorAll('.gd-picks').forEach((g) => [...g.children].forEach((b, i) => b.style.setProperty('--pick', TONES[cardTone(t, i)])));
+          document.querySelectorAll('.gd-tool').forEach((b, i) => b.style.setProperty('--tool', TONES[cardTone(t, document.querySelectorAll('.gd-scene .gd-pick').length + i)]));
         }, tone);
         bad.push(...(await p.evaluate(problems)).map((x) => `${name}, fields on color ${tone}: ${x}`));
         if (process.env.SHOTS && tone === 0) await p.screenshot({ path: `${process.env.SHOTS}/${name.replace(/ /g, '-')}.orange.png` });

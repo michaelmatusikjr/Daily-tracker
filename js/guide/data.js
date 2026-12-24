@@ -75,6 +75,10 @@ export function household() {
   return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems(all.filter((e) => stillOn(e, p.aid)).map((e) => famItem(e, today))) }));
 }
 export const counters = () => activeHabits(getState()).filter((hb) => isNoGoal(hb));
+export function countLink() {
+  const names = counters().map((hb) => hb.name);
+  return names.length > 0 && { label: 'Add one to a count', small: names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(', '), icon: 'plus', to: { id: 'count' } };
+}
 
 /** The line under an item: what matters most first. → { text, warn }: warn puts it in the red tag. */
 export function subOf(x) {

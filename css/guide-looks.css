@@ -40,7 +40,12 @@
 .gd-fields .gd-group { margin: 0; padding-inline: max(20px, var(--gut)); border-radius: 0; }
 .gd-fields .gd-next { min-height: 62px; margin: 0; border-radius: 0; background: var(--text); color: var(--bg); font-size: 19px; font-weight: 800; box-shadow: none; }
 .gd-fields .one .gd-next { border-radius: 16px; }
-.gd-fields .gd-links { padding-bottom: 8px; margin-top: 8px; }
+.gd-fields .gd-tool { --disc: #17120e; --disc-ink: var(--tool); }
+.gd-fields .gd-tools { margin: 0; padding-block: 16px 8px; }
+.gd-fields .split .gd-tools { padding-inline: var(--gut); }
+.gd-fields .gd-tool { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 108px; padding: 12px 14px; border-radius: 22px; color: #17120e; font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+.gd-fields .gd-tool small { letter-spacing: 0; }
+.gd-fields .gd-tool:last-child:nth-child(odd) { flex-direction: row; align-items: center; justify-content: flex-start; min-height: 64px; }
 .gd-fields .gd-card { background: var(--first); border-color: var(--first); border-radius: 28px; --surface-2: #17120e1c; --surface-3: #17120e2b; --text-2: #2e2018; --danger: #5c0a04; --accent: #17120e; --on-accent: #fff; }
 .gd-fields .gd-card h1 { font-size: 32px; }
 .gd-fields .gd-pill { background: var(--text); color: var(--bg); }
@@ -68,6 +73,9 @@
 .gd-bento .gd-pick:first-child:nth-last-child(2n+4) ~ .gd-pick:last-child { grid-column: span 2; min-height: 84px; }
 .gd-bento .gd-pick:first-child:nth-last-child(2n+4) ~ .gd-pick:last-child .icon { display: none; }
 .gd-bento .one .gd-pick:nth-child(4n+3) { background: var(--surface-2); }
+.gd-bento { --tool: #dcdffb; --disc: #14161c; --disc-ink: #fff; }
+.gd-bento .gd-tool { border-radius: 20px; }
+.gd-bento .gd-tool .icon { border-radius: 11px; }
 .gd-bento .gd-pill { background: #14161c; color: #fff; border-radius: 16px; }
 
 /* ---------- Editorial ---------- */
@@ -98,6 +106,12 @@
 .gd-editorial .gd-next { border-radius: 0; background: #111; color: #fff; box-shadow: none; }
 .gd-editorial .gd-card { padding-inline: 0; border-width: 12px 0; font-family: var(--serif); }
 .gd-editorial .gd-card .btn { border-radius: 0; font-family: var(--font); }
+.gd-editorial { --tool: #f3eee5; --disc: none; --disc-ink: #bd3515; }
+.gd-editorial .gd-tools { padding-top: 18px; margin-top: 0; border-top: 1px solid #111; }
+.gd-editorial .gd-tool { flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border-top: 4px solid #111; border-radius: 0; font: 700 17px/1.15 var(--serif); }
+.gd-editorial .gd-tool .icon { width: 22px; height: 22px; padding: 0; }
+.gd-editorial .gd-tool small { font: 500 13px/1.3 var(--font); }
+.gd-editorial .gd-tool.danger { --disc: none; --disc-ink: var(--danger); }
 .gd-editorial .gd-pills { justify-content: space-between; margin-inline: var(--gut); padding-inline: 0; border-top: 3px solid #111; }
 .gd-editorial .gd-pill { padding: 0; background: none; font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 
@@ -117,6 +131,9 @@
 .gd-talk .gd-pick { justify-content: center; max-width: 88%; min-height: 52px; padding: 9px 18px; border-radius: 26px 26px 6px 26px; box-shadow: 0 6px 16px #0000001f; }
 .gd-talk .gd-pick small { margin-top: 2px; }
 .gd-talk .gd-pick b { font-size: 22px; }
+.gd-talk { --tool: transparent; --disc: #e4ded4; --disc-ink: #201d1a; }
+.gd-talk .gd-tool { border-radius: 18px; box-shadow: inset 0 0 0 1.5px #201d1a59; }
+.gd-talk .gd-tool.danger { --disc-ink: #fff; }
 .gd-talk .one { inset: auto var(--gut) 8px; }
 .gd-talk .gd-deck { justify-content: flex-end; }
 .gd-talk .gd-card { flex-grow: 0; border-radius: 24px 24px 24px 6px; }
@@ -135,6 +152,8 @@
 .gd-orbit .split > .gd-rest { padding-top: 2px; }
 .gd-orbit .split:has(.gd-ring) > .gd-rest { margin-block: auto; }
 .gd-orbit .gd-pick { border-radius: 22px; }
+.gd-orbit { --tool: transparent; --disc: var(--accent); --disc-ink: var(--on-accent); }
+.gd-orbit .gd-tool { border-radius: 99px; box-shadow: inset 0 0 0 1.5px #7cf0d6a6; }
 .gd-orbit .gd-pick small.warn { --chip: #ffc9c3; --late: #7a1710; }
 /* The first screen's choices circle the core where there is room; otherwise they stay a grid. */
 @media (min-height: 660px) and (min-width: 350px) {

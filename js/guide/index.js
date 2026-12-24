@@ -161,6 +161,11 @@ export function renderGuide() {
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
+  /** A way to somewhere else, not one of the things the card asks about. */
+  const tool = (l, i) => {
+    const tone = fields ? cardTone(page, picks.length + i) : null;
+    return h(`button.gd-tool${l.danger ? '.danger' : ''}`, { type: 'button', onclick: act(l), dataset: fields ? { tone } : {}, style: fields ? { '--tool': TONES[tone] } : null }, icon(l.icon || 'arrowRight'), h('span', l.label, l.small ? h('small', l.small) : null));
+  };
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
     h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
@@ -168,7 +173,7 @@ export function renderGuide() {
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
     view.list || null,
     view.next ? h('button.btn.gd-next', { type: 'button', onclick: act(view.next) }, view.next.label) : null,
-    links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null),
+    links.length ? h('div.gd-tools', links.map(tool)) : null),
   ]);
   const on = stack.at(-1).k && view.bar ? stack.at(-1).k : todayKey();
   const tabs = view.bar ? h('div.gd-past', h('b', view.bar), h('button', { type: 'button', onclick: today }, 'Back to today')) : stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {

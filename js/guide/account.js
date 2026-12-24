@@ -84,8 +84,8 @@ export const ACCOUNT_SCREENS = {
       ],
       links: [
         fix(trouble),
-        out?.canSync && { label: 'Sync it to my account', run: () => syncOne(me, {}, () => ctx.rerender()) },
-        !has && S.accountsAvailable() && { label: 'I have an invite code', run: () => ctx.startInviteFlow?.({}) },
+        out?.canSync && { label: 'Sync it to my account', small: 'Same data on every device', icon: 'cloud', run: () => syncOne(me, {}, () => ctx.rerender()) },
+        !has && S.accountsAvailable() && { label: 'I have an invite code', small: 'Join with it', icon: 'key', run: () => ctx.startInviteFlow?.({}) },
       ],
     };
   },
@@ -162,7 +162,7 @@ export const ACCOUNT_SCREENS = {
       { label: '5. Bring in the backup', small: 'The file from step 1', run: bringIn },
       pushConfig().overridden && { label: 'Go back to the default server', run: useDefaultServer },
     ],
-    links: [{ label: 'Show the prompt', run: showPrompt }],
+    links: [{ label: 'Show the prompt', small: 'Read it before you copy', icon: 'note', run: showPrompt }],
   }),
   setFriends() {
     if (!ownsServer()) return null;

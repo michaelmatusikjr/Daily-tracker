@@ -36,7 +36,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const texts = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.replace(/\n+/g, ' | ')), s);
   const settled = () => p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)'));
   const pick = async (t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await settled(); };
-  const link = async (t) => { await p.locator('.gd-links button', { hasText: t }).click(); await settled(); };
+  const link = async (t) => { await p.locator('.gd-tool', { hasText: t }).click(); await settled(); };
   const tab = (t) => p.locator('.gd-tab', { hasText: t }).first().click();
   const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p1')));
   const sheet = () => waitFor(() => p.locator('.sheet-root.open').count());
@@ -45,8 +45,8 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const first = async () => (await texts('.gd-pick')).map((x) => x.split(' | ')[0]);
   const EX = 'Bench <b>press</b>', S = 'Stretch <i>daily</i>';
 
-  await pick('next for me'); await shot('mine-links'); await link('Habits'); assert(await says('Which habit?'), 'T0 Habits is one tap from what’s next'); await p.locator('.gd-home').click();
-  await pick('next for me'); await link('Coming up'); await says('Which day?');
+  await pick('on the schedule'); await shot('mine-links'); await link('Habits'); assert(await says('Which habit?'), 'T0 Habits is one tap from what’s next'); await p.locator('.gd-home').click();
+  await pick('on the schedule'); await link('Coming up'); await says('Which day?');
   assert((await texts('.gd-pick')).join(' / ') === 'Tomorrow | Dec 24 · 4 to do / Friday | Dec 25 · 5 to do / Saturday | Dec 26 · 4 to do / Sunday | Dec 27 · 4 to do / Monday | Dec 28 · 4 to do / Another day | Pick the date', 'T1 the days ahead: ' + (await texts('.gd-pick')).join(' / ')); await shot('coming');
   await pick('Friday'); await says('Friday, Dec 25'); assert((await texts('.gd-row')).join() === `Dentist | 9 AM,Trash,${S},Water,Read Bible`, 'T2 a day’s tasks and habits: ' + (await texts('.gd-row')).join()); await shot('day');
   await p.locator('.gd-next').click(); await sheet(); await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'Wrap gifts'); await p.locator('.sheet-root.open .btn.primary').last().click(); await noSheet();
@@ -58,12 +58,12 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await tab('Coming up'); await link('One-time tasks ahead (2)'); assert((await texts('.gd-row')).some((x) => /^Taxes \| .*Feb 1/.test(x)), 'T6 tasks far ahead: ' + (await texts('.gd-row')).join()); await shot('ahead-all');
   await tab('Coming up'); await pick('Another day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', plus(0)); await p.locator('.sheet-root.open .btn.primary').click(); assert(/later/.test(await p.locator('.sheet-root.open .form-error').innerText()), 'T7 only days ahead'); await p.fill('.sheet-root.open input[type="date"]', plus(40)); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
   assert(await waitFor(async () => (await texts('.gd-row')).includes('Taxes')), 'T8 any day can be opened');
-  await p.locator('.gd-home').click(); await pick('next for me'); await pick('Call Mom'); await link('Done today'); await says('Which one isn’t done after all?'); await shot('done-today');
+  await p.locator('.gd-home').click(); await pick('on the schedule'); await pick('Call Mom'); await link('Done today'); await says('Which one isn’t done after all?'); await shot('done-today');
   await pick('Call Mom'); assert(await waitFor(async () => !(await saved()).tasks.find((x) => x.id === 't3').done), 'T9 a tap puts a finished one back');
   await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('My day'); assert((await first()).length <= 6, 'T10 My day keeps to six at most'); await pick('Order of my list'); await says('What comes first?'); await shot('list-order');
   const was = await texts('.gd-row'); await p.locator('.gd-row .drag-handle').last().focus(); await p.keyboard.press('ArrowUp');
   assert(await waitFor(async () => (await texts('.gd-row')).at(-2) === was.at(-1)), 'T11 the order changes'); const order = (await texts('.gd-row')).map((x) => x.split(' | ')[0]);
-  await p.locator('.gd-home').click(); await pick('next for me'); assert((await first()).filter((x) => order.includes(x)).join() === order.join(), 'T12 and your list follows it: ' + (await first()).join()); await p.locator('.gd-home').click();
+  await p.locator('.gd-home').click(); await pick('on the schedule'); assert((await first()).filter((x) => order.includes(x)).join() === order.join(), 'T12 and your list follows it: ' + (await first()).join()); await p.locator('.gd-home').click();
 
 
   await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('Workouts');

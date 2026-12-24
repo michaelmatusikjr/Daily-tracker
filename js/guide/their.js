@@ -12,9 +12,9 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { canNudge, nudgeFor, sendNudges } from '../hhNudge.js';
 import { activeHabits } from '../logic.js';
 import { addDays, todayKey } from '../dates.js';
-import { canMove, counters, dayItems, subOf, whoseOf } from './data.js';
+import { canMove, countLink, dayItems, subOf, whoseOf } from './data.js';
 import { doneLabel, markDone } from './act.js';
-import { finishedCount } from './tasks.js';
+import { doneLink } from './tasks.js';
 import { missedYesterday } from './past.js';
 
 /** Whose day is open, or null for your own. */
@@ -49,7 +49,7 @@ export const THEIR_SCREENS = {
     return {
       tab: `${name}’s day`, title: mine.length ? `${name} has ${mine.length} left` : `${name} is all done`,
       picks: mine.map((x) => { const s = subOf(x); return { label: x.title, small: s.text, warn: s.warn, to: { id: 'theirItem', key: x.key, tab: x.title } }; }),
-      links: [finishedCount() && { label: `Done today (${finishedCount()})`, to: { id: 'finished' } }, { label: `More for ${name}`, to: { id: 'theirMore' } }],
+      links: [doneLink(), { label: `More for ${name}`, small: 'Add, change or look back', icon: 'plus', to: { id: 'theirMore' } }],
     };
   },
   theirMore() {
@@ -62,7 +62,7 @@ export const THEIR_SCREENS = {
         { label: 'Coming up', small: 'The days ahead', to: { id: 'coming' } },
         missed && { label: 'Missed yesterday', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         activeHabits(getState()).length && { label: 'Habits', small: 'Change them or fill in days', to: { id: 'habits' } },
-        counters().length && { label: 'Count something', to: { id: 'count' } },
+        countLink(),
         { label: 'Progress', small: 'Habits, tasks and workouts', to: { id: 'progress', per: 'week', tab: 'Progress' } },
       ],
     } : null;

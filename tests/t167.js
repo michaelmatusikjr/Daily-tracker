@@ -45,7 +45,7 @@ const data = () => ({ version: 6, settings: { onboarded: true, theme: 'light', n
   const has = (p, t) => waitFor(async () => (await picks(p)).some((x) => x.includes(t)));
   const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click({ timeout: 5000 }); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
   const tab = (p, t) => p.locator('.gd-tab', { hasText: t }).first().click({ timeout: 5000 });
-  const link = (p, t) => p.locator('.gd-links button', { hasText: t }).click({ timeout: 5000 });
+  const link = (p, t) => p.locator('.gd-tool', { hasText: t }).click({ timeout: 5000 });
   const sheet = (p) => p.evaluate(() => [...document.querySelectorAll('.sheet-root.open')].at(-1)?.innerText ?? '');
   const sheetHas = (p, re) => waitFor(async () => re.test(await sheet(p)));
   const answer = (p, t) => p.locator('.sheet-root.open').last().locator('button', { hasText: t }).last().click({ timeout: 5000 });
@@ -66,8 +66,8 @@ const data = () => ({ version: 6, settings: { onboarded: true, theme: 'light', n
   const O = await open('Olive');
   await sync(O, `await S.createAccount({ username: 'olive', password: a[0], registerKey: a[1] });`, [PW, RKEY]);
   await account(O);
-  assert(await O.locator('.gd-links button', { hasText: 'Sync it to my account' }).count() === 1, 'B1 data that isn’t in the account yet can be synced to it'); await link(O, 'Sync it to my account');
-  assert(await waitFor(async () => await O.locator('.gd-links button').count() === 0 && await sync(O, `return S.isSynced('p-Olive');`)), 'B2 and then the offer is gone'); await sync(O, 'await S.syncNow();');
+  assert(await O.locator('.gd-tool', { hasText: 'Sync it to my account' }).count() === 1, 'B1 data that isn’t in the account yet can be synced to it'); await link(O, 'Sync it to my account');
+  assert(await waitFor(async () => await O.locator('.gd-tool').count() === 0 && await sync(O, `return S.isSynced('p-Olive');`)), 'B2 and then the offer is gone'); await sync(O, 'await S.syncNow();');
   assert((await picks(O)).length === 6, 'B3 six cards: ' + (await picks(O)).join(' / ')); await shot(O, 'signed-in');
   await pick(O, 'Ways to sign in'); assert(await says(O, 'How do you sign in?') && await has(O, 'Username | olive') && await has(O, 'Passkeys | None yet'), 'B4 the ways: ' + (await picks(O)).join(' / ')); await shot(O, 'ways');
   await pick(O, 'Username'); await O.fill('[aria-label="New username"]', 'olive2'); await O.fill('.sheet-root.open [aria-label="Current password"]', PW); await answer(O, 'Change username');

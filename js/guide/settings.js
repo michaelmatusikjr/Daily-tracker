@@ -104,7 +104,7 @@ export const SETTINGS_SCREENS = {
         oneOf('Habit warning', now().habitWarnDefault, warnOptions(now().habitWarnDefault), (v) => set('habitWarnDefault', v)),
         { label: 'My reminders', small: 'See or change each one', to: { id: 'reminders' } },
       ],
-      links: [on && { label: 'Send a test notification', run: sendTest }, { label: 'Past notifications', to: { id: 'notices' } }],
+      links: [on && { label: 'Send a test notification', small: 'To this device', icon: 'bell', run: sendTest }, { label: 'Past notifications', small: 'What was sent', icon: 'clock', to: { id: 'notices' } }],
     };
   },
   setDay: () => ({
