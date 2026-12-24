@@ -33,7 +33,7 @@ export function openChangePassword() {
   };
   btn.onclick = submit;
   const sheet = openSheet({
-    title: 'Change password', cls: 'acct',
+    title: 'Change password', cls: 'acct', cancel: true,
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
       field('Current password', cur, fresh ? 'Not needed: you signed in a few minutes ago.' : null), field('New password', next, 'At least 10 characters.'), field('Confirm new password', next2), err,
       h('button.link-btn', { type: 'button', id: 'chpw-forgot', onclick: () => { sheet.close(); openForgot(); } }, 'Forgot password?'),

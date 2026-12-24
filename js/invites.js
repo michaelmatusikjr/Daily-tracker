@@ -100,7 +100,7 @@ export function inviteRow() {
     h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'acct-invite', onclick: () => openInviteSheet() }, icon('share', { size: 16 }), 'Invite someone')));
 }
 
-function describe(inv) {
+export function describeInvite(inv) {
   const who = `${inv.displayName || inv.username || 'a friend'}${inv.accountDeleted ? ' (account deleted)' : ''}`;
   if (inv.status === 'used') return `Used by ${who}${inv.usedAt ? ` on ${dateOf(inv.usedAt)}` : ''}`;
   if (inv.status === 'revoked') return inv.usedAt ? `Revoked · used by ${who}${inv.usedAt ? ` on ${dateOf(inv.usedAt)}` : ''}` : 'Revoked';
@@ -108,7 +108,27 @@ function describe(inv) {
   return `Unused · expires ${dateOf(inv.expiresAt)}`;
 }
 
-export function openInviteSheet() {
+export const shownInvites = async () => (await listInvites()).filter((inv) => !hidden.has(inv.id));
+/** Asks first. True once revoked. */
+export async function askRevoke(inv) {
+  if (!(await confirmDialog('Revoke this invite?', inv.status === 'used' ? 'This only marks the invite as revoked in your list. The friend’s account stays as it is.' : 'The code stops working. Anyone who hasn’t used it yet can’t create an account with it.', { ok: 'Revoke', danger: true }))) return false;
+  try { await revokeInvite(inv.id); toast('Invite revoked', { force: true }); return true; } catch (x) { toast(ownerError(x), { force: true }); return false; }
+}
+/** The delete waits for the Undo toast (only hashes are stored, so a deleted invite can't be re-created). */
+export function deleteInvite(inv, refresh) {
+  hidden.add(inv.id);
+  const timer = setTimeout(async () => {
+    try { await purgeInvite(inv.id); hidden.delete(inv.id); } catch (x) {
+      hidden.delete(inv.id);
+      if (x?.status !== 404) toast(`Couldn’t delete the invite: ${ownerError(x)}`, { force: true }); // 404: already gone (the daily clean-up may have deleted it)
+    }
+    refresh();
+  }, 6500);
+  toast('Invite deleted', { force: true, duration: 6000, action: 'Undo', onAction: () => { clearTimeout(timer); hidden.delete(inv.id); refresh(); } });
+}
+
+/** `past`: with the list of earlier invites under the form. */
+export function openInviteSheet({ past = true, onClose } = {}) {
   const name = h('input.input', { type: 'text', maxlength: 40, autocomplete: 'off', placeholder: 'Their name (optional)', 'aria-label': 'Friend’s name', autofocus: true });
   const err = h('p.form-error', { role: 'alert' });
   const result = h('div.invite-result', { 'aria-live': 'polite' });
@@ -132,35 +152,25 @@ export function openInviteSheet() {
     result.replaceChildren(...kids);
   };
 
-  // The delete waits for the Undo toast (only hashes are stored, so a deleted invite can't be re-created).
   const rowFor = (li, inv) => {
     if (inv.status !== 'revoked') return li;
     return makeSwipeable(li, (side) => (side === 'left' ? [{ name: 'delete', label: 'Delete', icon: 'trash', run: () => {
-      hidden.add(inv.id);
       li.remove();
       if (!list.children.length) listNote.textContent = 'No invites yet.';
-      const timer = setTimeout(async () => {
-        try { await purgeInvite(inv.id); hidden.delete(inv.id); } catch (x) {
-          hidden.delete(inv.id);
-          if (x?.status !== 404) toast(`Couldn’t delete the invite: ${ownerError(x)}`, { force: true }); // 404: already gone (the daily clean-up may have deleted it)
-        }
-        refresh();
-      }, 6500);
-      toast('Invite deleted', { force: true, duration: 6000, action: 'Undo', onAction: () => { clearTimeout(timer); hidden.delete(inv.id); refresh(); } });
+      deleteInvite(inv, refresh);
     } }] : []));
   };
   const refresh = async () => {
+    if (!past) return;
     try {
       const invs = await listInvites();
       listNote.textContent = invs.length ? '' : 'No invites yet.';
       list.replaceChildren(...invs.filter((inv) => !hidden.has(inv.id)).map((inv) => rowFor(h('li',
-        h('div.set-text', h('span', inv.name || 'Invite'), h('span.set-desc', describe(inv))),
+        h('div.set-text', h('span', inv.name || 'Invite'), h('span.set-desc', describeInvite(inv))),
         inv.status !== 'revoked' ? h('button.btn.ghost.small', { type: 'button', 'aria-label': `Revoke invite${inv.name ? ' for ' + inv.name : ''}`, onclick: async (e) => {
           const btn = e.currentTarget;
-          if (!(await confirmDialog('Revoke this invite?', inv.status === 'used' ? 'This only marks the invite as revoked in your list. The friend’s account stays as it is.' : 'The code stops working. Anyone who hasn’t used it yet can’t create an account with it.', { ok: 'Revoke', danger: true }))) return;
           btn.disabled = true;
-          try { await revokeInvite(inv.id); toast('Invite revoked', { force: true }); } catch (x) { toast(ownerError(x), { force: true }); }
-          refresh();
+          if (await askRevoke(inv)) refresh(); else btn.disabled = false;
         } }, 'Revoke') : null), inv)));
     } catch (e) { listNote.textContent = `Couldn’t load your invites: ${ownerError(e)}`; }
   };
@@ -176,12 +186,12 @@ export function openInviteSheet() {
     } catch (e) { err.textContent = ownerError(e); } finally { make.disabled = false; make.textContent = 'Create invite'; }
   };
   openSheet({
-    title: 'Invite someone', cls: 'acct',
+    title: 'Invite someone', cls: 'acct', onClose,
     content: h('form.form', { onsubmit: (e) => { e.preventDefault(); make.click(); }, novalidate: true },
       h('p.set-desc', 'Each friend gets their own code, so your register key stays private. After they join they sign in on their own.'),
       h('label.field.acct-field', h('span.field-label', 'Name'), name),
       err, result,
-      h('span.set-label', 'Your invites'), listNote, list,
+      past ? [h('span.set-label', 'Your invites'), listNote, list] : null,
       h('button', { type: 'submit', hidden: true })),
     footer: [h('span'), make],
   });

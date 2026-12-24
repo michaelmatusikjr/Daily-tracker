@@ -6,7 +6,7 @@ import * as F from '../family.js';
 import * as S from '../sync.js';
 import * as HH from '../household.js';
 import * as W from '../watch.js';
-import { getState, update, getActiveProfile, APP_VERSION } from '../store.js';
+import { getState, update, APP_VERSION } from '../store.js';
 import { ACCENTS } from '../theme.js';
 import { accentPicker } from '../accentPicker.js';
 import { fmtTime } from '../dates.js';
@@ -17,16 +17,10 @@ import { dayTimes, setDayTimes } from '../dayLists.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { barOptions } from '../barbell.js';
 import { recordPrefs, strengthSpecs, distanceName, describeTime } from '../workouts.js';
-import { openProfileEditor } from '../profiles.js';
-import { openSignInSheet } from '../account.js';
-import { openSignOut, openDeleteAccount } from '../account/manage.js';
-import { openEraseDevice } from '../eraseDevice.js';
-import { exportData, importFile, resetAll } from '../backup.js';
-import { googleOnly } from '../google.js';
-import { isOwner as ownsServer } from '../invites.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { isStandalone } from '../pwa.js';
 import { canSetAway, myAwayPick } from './away.js';
+import { ACCOUNT_SCREENS } from './account.js';
 import { setGuide } from './index.js';
 import { LOOKS, guideLook, setGuideLook } from './looks.js';
 
@@ -98,14 +92,6 @@ function nudgeCard() {
     const mine = nudge;
     try { mine.on = !(await W.setMuteNudges(!on)); mine.at = Date.now(); ctx.rerender(); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
   });
-}
-
-// ---------- account and data ----------
-function bringIn() {
-  const input = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, id: 'gd-import', onchange: () => { importFile(input); input.remove(); } });
-  document.getElementById('gd-import')?.remove(); // left over from a file picker that was closed
-  document.body.append(input);
-  input.click();
 }
 
 const TOPICS = {
@@ -229,39 +215,7 @@ export const SETTINGS_SCREENS = {
       ],
     };
   },
-  setAccount() {
-    const signedIn = S.hasAccount(), trouble = S.syncTrouble();
-    return {
-      tab: 'Account and data', title: 'What about your account?', say: trouble?.text, warn: !!trouble,
-      picks: [
-        { label: 'Name and picture', small: signedIn ? S.syncState().displayName || getActiveProfile().name : getActiveProfile().name, run: () => openProfileEditor(getActiveProfile(), { onDone: () => ctx.rerender() }) },
-        signedIn && page('Ways to sign in', googleOnly() ? 'Google' : 'Password, passkeys, Google', 'settings/account/signin'),
-        signedIn && page('My devices', 'Where you’re signed in', 'settings/account/devices'),
-        !signedIn && S.accountsAvailable() && { label: 'Sign in', small: 'Same data on every device', run: () => openSignInSheet() },
-        { label: 'Backup', small: 'Save or bring in', to: { id: 'setBackup' } },
-        { label: 'Server and invites', small: 'For advanced use', to: { id: 'setServer' } },
-        { label: signedIn ? 'Sign out or erase' : 'Reset or erase', to: { id: 'setErase' } },
-      ],
-      links: [trouble && page('See what to do', null, 'settings/account')],
-    };
-  },
-  setBackup: () => ({ tab: 'Backup', title: 'Save or bring in?', picks: [
-    { label: 'Save a backup', small: 'One file', run: () => exportData() },
-    { label: 'Bring in a backup', small: 'Add to or replace yours', run: bringIn },
-    page('Storage', 'What takes up space', 'settings/data', 'set-storage'),
-  ] }),
-  setServer: () => ({ tab: 'Server', title: 'What about the server?', picks: [
-    page('Reminder server', 'Address and keys', 'settings/advanced'),
-    page('Use my own server', 'Step by step', 'settings/ownserver'),
-    ownsServer() && page('Friends and invites', null, 'settings/advanced', 'set-friends'),
-    page('Opening check', 'How long it takes', 'settings/advanced', 'gate-times'),
-  ] }),
-  setErase: () => ({ tab: 'Erase', title: 'What should go?', picks: [
-    S.hasAccount() && { label: 'Sign out', small: 'On this device', run: () => openSignOut() },
-    { label: 'Reset my data', small: 'Asks twice first', run: resetAll },
-    { label: 'Erase this device', small: 'Offers a backup first', run: () => openEraseDevice({ exportData }) },
-    S.hasAccount() && { label: 'Delete my account', small: 'Asks first', run: () => openDeleteAccount() },
-  ] }),
+  ...ACCOUNT_SCREENS,
   setAbout: () => ({ tab: 'About', title: `ToozDaily ${APP_VERSION}`, picks: [
     { label: 'What’s new', small: 'Last 10 versions', run: () => openReleaseNotes() },
     page('Install the app', isStandalone() ? 'Installed' : 'Add it to your Home Screen', 'settings/general', 'set-install'),

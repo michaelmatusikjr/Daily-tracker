@@ -67,14 +67,16 @@ export function devicesBlock(info, rerender, label = true) {
     label ? h('span.set-label', 'Signed-in devices') : null,
     h('ul.acct-list.acct-devices', { role: 'list' }, info.sessions.map((d) => h('li',
       h('div.set-text', h('span', d.deviceName), h('span.set-desc', d.current ? 'This device' : `Last used ${dateOf(d.lastSeen)}`)),
-      d.current ? null : h('button.btn.ghost.small', { type: 'button', 'aria-label': `Sign out ${d.deviceName}`, onclick: async () => {
-        if (!(await confirmDialog(`Sign out ${d.deviceName}?`, 'That device stops syncing until someone signs in there again. Its data stays on it.', { ok: 'Sign out', danger: true }))) return;
-        try { await S.signOutDevice(d.id); toast('Signed out that device', { force: true }); } catch (x) { toast(x.message, { force: true }); }
-        rerender();
-      } }, 'Sign out')))));
+      d.current ? null : h('button.btn.ghost.small', { type: 'button', 'aria-label': `Sign out ${d.deviceName}`, onclick: () => signOutDevice(d, rerender) }, 'Sign out')))));
 }
 
-async function removePasskeyFlow(b, k, info, rerender) {
+export async function signOutDevice(d, rerender) {
+  if (!(await confirmDialog(`Sign out ${d.deviceName}?`, 'That device stops syncing until someone signs in there again. Its data stays on it.', { ok: 'Sign out', danger: true }))) return;
+  try { await S.signOutDevice(d.id); toast('Signed out that device', { force: true }); } catch (x) { toast(x.message, { force: true }); }
+  rerender();
+}
+
+export async function removePasskeyFlow(b, k, info, rerender) {
   if (!(await confirmDialog('Remove this passkey?', `“${k.name}” won’t sign in to your account any more.`, { ok: 'Remove', danger: true }))) return;
   const ok = await withProof(b, info, 'Removing…', 'Enter your password to remove this passkey.', 'Continue with Google to remove this passkey.', async (proof) => { await S.removePasskey(k.id, proof); return true; });
   if (ok) toast('Passkey removed', { force: true });
@@ -82,7 +84,7 @@ async function removePasskeyFlow(b, k, info, rerender) {
 }
 
 /** Connect Google as another way to sign in. */
-async function connectGoogle(rerender) {
+export async function connectGoogle(rerender) {
   // Long after signing in the server wants the password first (asked before Google, so its one-time answer isn't wasted).
   const needPw = !S.freshSession();
   const password = needPw ? await askPassword('Enter your password to connect Google.') : null;
@@ -102,7 +104,7 @@ async function connectGoogle(rerender) {
   } });
 }
 
-async function disconnectGoogle(b, info, rerender) {
+export async function disconnectGoogle(b, info, rerender) {
   if (info.hasPassword === false) { toast('Choose a password first: without Google, it’s how you sign in.', { force: true, duration: 6000 }); return; }
   if (!(await confirmDialog('Disconnect Google?', 'You’ll sign in with your username and password (or a passkey). Your data isn’t changed.', { ok: 'Disconnect', danger: true }))) return;
   const ok = await withProof(b, info, 'Removing…', 'Enter your password to disconnect Google.', '', async (proof) => { await S.unlinkGoogle(proof); return true; });

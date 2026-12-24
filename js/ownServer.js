@@ -51,22 +51,22 @@ async function leaveAccountFirst() {
   return true;
 }
 
-/** Settings › Advanced › Use your own server. exportData / importFile are the ones in js/backup.js. */
-export function ownServerPage({ exportData, importFile }) {
+// ---------- the steps ----------
+export const backupText = () => { const at = Number(lsGet(LS_BACKUP)) || 0; return at ? `Backup saved ${stamp(at)}` : ''; };
+export async function backUpFirst(exportData) { if (await exportData()) { lsSet(LS_BACKUP, Date.now()); ctx.rerender?.(); } }
+export async function copyPrompt() {
+  try { await navigator.clipboard.writeText(aiSetupPrompt()); toast('Prompt copied. Paste it into an AI assistant.', { force: true }); } catch { toast('Couldn’t copy – open “Show the prompt” and copy it from there', { force: true }); }
+}
+const promptText = () => h('pre.mono.own-pre', { style: { whiteSpace: 'pre-wrap', fontSize: '12px', overflowWrap: 'anywhere' } }, aiSetupPrompt());
+export const showPrompt = () => openSheet({ title: 'Setup prompt', content: promptText(), footer: [h('button.btn.primary', { type: 'button', onclick: copyPrompt }, 'Copy')] });
+
+/** The address and key fields, and `connect`. `done` runs once connected. */
+function connectForm(done = () => {}) {
   const cfg = pushConfig();
-  const backupAt = Number(lsGet(LS_BACKUP)) || 0;
-  const backupLine = h('span.set-desc', backupAt ? `Backup saved ${stamp(backupAt)}` : 'Not saved yet');
   const url = h('input.input', { type: 'url', value: cfg.overridden ? cfg.serverUrl : '', placeholder: 'https://daily-tracker-push.you.workers.dev', 'aria-label': 'Server address', autocomplete: 'off', spellcheck: false, id: 'own-url' });
   const key = h('input.input', { type: 'text', value: cfg.overridden ? cfg.publicKey : '', placeholder: 'Public key', 'aria-label': 'Public key', autocomplete: 'off', spellcheck: false, id: 'own-key' });
   const err = h('p.form-error', { role: 'alert' });
-  const prompt = aiSetupPrompt();
-  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: () => importFile(fileInput) });
-  const li = (done, ...kids) => h(`li${done ? '.done' : ''}`, ...kids);
-  const backBtn = h('button.btn.secondary.small', { type: 'button', id: 'own-backup', onclick: async (e) => {
-    const b = e.currentTarget; b.disabled = true;
-    try { if (await exportData()) { lsSet(LS_BACKUP, Date.now()); ctx.rerender?.(); } } finally { b.disabled = false; }
-  } }, icon('download', { size: 16 }), backupAt ? 'Back up again' : 'Back up now');
-  const connect = h('button.btn.primary.small', { type: 'button', id: 'own-connect', onclick: async () => {
+  const connect = async () => {
     err.textContent = '';
     if (!url.value.trim() || !key.value.trim()) { err.textContent = 'Enter both the server address and the public key.'; return; }
     try {
@@ -76,31 +76,50 @@ export function ownServerPage({ exportData, importFile }) {
       const was = pushEnabled();
       setPushServer(next);
       if (was) await disablePush();
+      done();
       toast('Connected. Next: create your account on your server (step 4).', { force: true, duration: 6000 });
       ctx.rerender?.();
     } catch (e) { err.textContent = e.message; }
-  } }, 'Connect');
-  const back = cfg.overridden ? h('div.set-actions.pad', h('button.btn.ghost', { type: 'button', id: 'own-default', onclick: async () => {
-    if (!(await confirmDialog('Go back to the default server?', 'This device stops using your own server and uses the app’s default server again. If you are signed in to an account on your own server, you are signed out first (your data stays on this device). The register key entered on this device is removed.', { ok: 'Go back', danger: true }))) return;
-    if (!(await leaveAccountFirst())) return;
-    const was = pushEnabled();
-    setPushServer({});
-    if (was) await disablePush();
-    toast('Using the default server again', { force: true });
-    ctx.rerender?.();
-  } }, 'Go back to the default server')) : null;
+  };
+  return { fields: [h('label.field-label', 'Server address'), url, h('label.field-label', 'Public key'), key, err], connect };
+}
+export function openConnect() {
+  const { fields, connect } = connectForm(() => sheet.close());
+  const sheet = openSheet({ title: 'Connect this app', cancel: true, content: h('div.form', fields), footer: [h('button.btn.primary', { type: 'button', id: 'own-connect', onclick: connect }, 'Connect')] });
+}
+export async function useDefaultServer() {
+  if (!(await confirmDialog('Go back to the default server?', 'This device stops using your own server and uses the app’s default server again. If you are signed in to an account on your own server, you are signed out first (your data stays on this device). The register key entered on this device is removed.', { ok: 'Go back', danger: true }))) return;
+  if (!(await leaveAccountFirst())) return;
+  const was = pushEnabled();
+  setPushServer({});
+  if (was) await disablePush();
+  toast('Using the default server again', { force: true });
+  ctx.rerender?.();
+}
+
+/** Settings › Advanced › Use your own server. exportData / importFile are the ones in js/backup.js. */
+export function ownServerPage({ exportData, importFile }) {
+  const cfg = pushConfig();
+  const saved = backupText();
+  const { fields, connect: run } = connectForm();
+  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: () => importFile(fileInput) });
+  const li = (done, ...kids) => h(`li${done ? '.done' : ''}`, ...kids);
+  const backBtn = h('button.btn.secondary.small', { type: 'button', id: 'own-backup', onclick: async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try { await backUpFirst(exportData); } finally { b.disabled = false; }
+  } }, icon('download', { size: 16 }), saved ? 'Back up again' : 'Back up now');
+  const connect = h('button.btn.primary.small', { type: 'button', id: 'own-connect', onclick: run }, 'Connect');
+  const back = cfg.overridden ? h('div.set-actions.pad', h('button.btn.ghost', { type: 'button', id: 'own-default', onclick: useDefaultServer }, 'Go back to the default server')) : null;
   return h('section.set-group', h('div.card.set-card',
     h('p.set-desc.pad', 'Run your own free server for sync and closed-app reminders. Your data moves over with a backup: nothing is changed on your current server.'),
     h('ol.own-steps',
-      li(!!backupAt, h('span.set-label', 'Back up your data'), backupLine, h('div.set-actions', backBtn)),
+      li(!!saved, h('span.set-label', 'Back up your data'), h('span.set-desc', saved || 'Not saved yet'), h('div.set-actions', backBtn)),
       li(false, h('span.set-label', 'Create your free server'),
         h('span.set-desc', 'Paste this prompt into an AI assistant (Claude, ChatGPT…). It walks you through a free Cloudflare account step by step, about 20 minutes. Keep the private key and register key it creates safe; never paste them into the chat.'),
-        h('div.set-actions', h('button.btn.primary.small', { type: 'button', id: 'own-copy', onclick: async () => {
-          try { await navigator.clipboard.writeText(prompt); toast('Prompt copied. Paste it into an AI assistant.', { force: true }); } catch { toast('Couldn’t copy – open “Show the prompt” and copy it from there', { force: true }); }
-        } }, icon('copy', { size: 16 }), 'Copy AI setup prompt')),
-        h('details.own-prompt', h('summary', 'Show the prompt'), h('pre.mono.own-pre', { style: { whiteSpace: 'pre-wrap', fontSize: '12px', overflowWrap: 'anywhere' } }, prompt))),
+        h('div.set-actions', h('button.btn.primary.small', { type: 'button', id: 'own-copy', onclick: copyPrompt }, icon('copy', { size: 16 }), 'Copy AI setup prompt')),
+        h('details.own-prompt', h('summary', 'Show the prompt'), promptText())),
       li(cfg.overridden, h('span.set-label', 'Connect this app'),
-        h('label.field-label', 'Server address'), url, h('label.field-label', 'Public key'), key, err,
+        fields,
         h('div.set-actions', connect)),
       li(false, h('span.set-label', 'Create your account, then import'),
         h('span.set-desc', 'Sign up on your server (it asks for the register key you made), then import the backup from step 1.'),
@@ -113,7 +132,7 @@ export function ownServerPage({ exportData, importFile }) {
 /** The hint under a failed sign-in: the same for an unknown user and a wrong password (never says which). */
 export function signInHint(onNavigate = null) {
   return h('p.field-hint.signin-hint', 'No account here? You need an invite from this server’s owner, or ',
-    h('button.link-btn.inline', { type: 'button', id: 'signin-own-server', onclick: () => { onNavigate?.(); ctx.go('settings/ownserver'); } }, 'connect your own free server'), '.');
+    h('button.link-btn.inline', { type: 'button', id: 'signin-own-server', onclick: () => { onNavigate?.(); if (document.body.classList.contains('guide-on')) ctx.ui.guideBack = 'ownserver'; ctx.go('settings/ownserver'); } }, 'connect your own free server'), '.');
 }
 
 // ---------- the owner removed this account ----------

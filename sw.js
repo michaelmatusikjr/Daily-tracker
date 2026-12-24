@@ -21,6 +21,7 @@ const SHELL = [
   './js/guide/progress.js',
   './js/guide/progressLogic.js',
   './js/guide/data.js',
+  './js/pushServer.js', './js/guide/account.js',
   './js/guide/act.js', './js/guide/away.js', './js/guide/news.js', './js/guide/settings.js',
   './js/guide/rules.js',
   './js/guide/motion.js', './js/guide/looks.js',

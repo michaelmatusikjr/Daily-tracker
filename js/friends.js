@@ -20,6 +20,13 @@ export function agoText(at, now) {
   return `${Math.floor(d / 86400000)} day${Math.floor(d / 86400000) === 1 ? '' : 's'} ago`;
 }
 
+export async function readFriends() {
+  if (!cache || Date.now() - cacheAt >= FRESH_MS) { cache = await listFriends(); cacheAt = Date.now(); }
+  return cache;
+}
+export const friendName = (f) => f.displayName || f.username;
+export const friendLine = (f, now) => `Synced ${agoText(f.lastSync, now)} · ${fmtBytes(f.bytes || 0)}`;
+
 /** The friend list card row (owners only; null for everyone else). */
 export function friendsBlock(rerender = () => {}) {
   if (!signedIn() || !isOwner()) return null;
@@ -38,12 +45,12 @@ export function friendsBlock(rerender = () => {}) {
       h('span.friend-ic', { 'aria-hidden': 'true' }, ((f.displayName || f.username)[0] || '?').toUpperCase()),
       h('div.set-text', h('span.set-label', f.displayName || f.username, f.inactive ? h('span.badge-inactive', 'Inactive') : null),
         f.displayName && handlesShown() ? h('span.set-desc.friend-handle', `@${f.username}`) : null,
-        h('span.set-desc', `Synced ${agoText(f.lastSync, r.now)} · ${fmtBytes(f.bytes || 0)}`)),
+        h('span.set-desc', friendLine(f, r.now))),
       h('button.btn.danger-ghost.small', { type: 'button', 'aria-label': `Delete ${f.displayName || f.username}’s account`, onclick: (e) => confirmDelete(f, r.now, e.currentTarget, rerender) }, 'Delete account'))));
   };
   if (cache) fill(cache); else note.textContent = 'Loading…';
   if (cache && Date.now() - cacheAt < FRESH_MS) return box;
-  listFriends().then((r) => { cache = r; cacheAt = Date.now(); fill(r); }).catch((e) => { if (!cache) note.textContent = `Couldn’t load your friends: ${ownerError(e)}`; });
+  readFriends().then(fill).catch((e) => { if (!cache) note.textContent = `Couldn’t load your friends: ${ownerError(e)}`; });
   return box;
 }
 
@@ -54,7 +61,7 @@ export function removalLines(d) {
   return lines;
 }
 
-async function confirmDelete(f, now, btn, rerender) {
+export async function confirmDelete(f, now, btn, rerender) {
   btn.disabled = true;
   let d;
   try { d = (await friendDetail(f.id)).friend; } catch (e) { toast(`Couldn’t load ${f.displayName || f.username}’s account: ${ownerError(e)}`, { force: true }); btn.disabled = false; return; }

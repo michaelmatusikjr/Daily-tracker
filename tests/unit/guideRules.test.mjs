@@ -1,7 +1,7 @@
 // Guide tab rules (js/guide/rules.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderItems, reviewCards, stillOn, linkItem } from '../../js/guide/rules.js';
+import { orderItems, reviewCards, stillOn, linkItem, few } from '../../js/guide/rules.js';
 
 const it = (key, o = {}) => ({ key, k: '2026-12-23', time: null, late: false, from: false, ...o });
 const keys = (l) => l.map((x) => x.key);
@@ -28,4 +28,14 @@ test('notification links', () => {
   assert.deepEqual(linkItem('#open/task/p1/t1/2026-12-22', T), { pid: 'p1', key: 'task:t1:2026-12-22' });
   assert.deepEqual(linkItem('#open/hhf/x%20y/today', T), { key: 'fam:x y:2026-12-23' });
   for (const bad of ['#open/journal/p1/sr/2026-12-22', '#open/hh/a/p/task/t/2026-12-22', '#open/task/p1/t1/soon', '#open/day/2026-12-22', '#today']) assert.equal(linkItem(bad, T), null);
+});
+test('few: six cards at most, the rest behind More, null once that part is gone', () => {
+  const n = (k) => Array.from({ length: k }, (_, i) => ({ label: String(i) }));
+  assert.equal(few({ id: 's' }, n(6)).length, 6);
+  const first = few({ id: 's' }, n(12));
+  assert.equal(first.length, 6);
+  assert.deepEqual(first[5], { label: 'More', small: '7 left', to: { id: 's', from: 5 } });
+  assert.deepEqual(few({ id: 's', from: 10 }, n(12)).map((x) => x.label), ['10', '11']);
+  assert.equal(few({ id: 's', from: 5 }, n(5)), null);
+  assert.deepEqual(few({ id: 's' }, []), []);
 });
