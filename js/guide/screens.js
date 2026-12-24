@@ -19,10 +19,12 @@ import { getState } from '../store.js';
 import { addDays, todayKey } from '../dates.js';
 import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.js';
 import { PROGRESS } from './progress.js';
+import { PAST, missedYesterday } from './past.js';
 import { STATS_SCREENS } from './stats.js';
 import { WORK_SCREENS } from './work.js';
 import { HABIT_SCREENS } from './habits.js';
 import { TASK_SCREENS, finishedCount } from './tasks.js';
+import { THEIR_SCREENS, canOpenDay, openDay } from './their.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
@@ -39,21 +41,24 @@ function openNew(kind, assign, onSaved) {
 
 export const SCREENS = {
   ...PROGRESS,
+  ...PAST,
   ...STATS_SCREENS,
   ...WORK_SCREENS,
   ...HABIT_SCREENS,
   ...TASK_SCREENS,
+  ...THEIR_SCREENS,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
   home(p, needs) {
-    const { mine } = dayItems(), home = household();
+    const { mine } = dayItems(), home = household(), missed = missedYesterday();
     const left = home.flatMap((x) => x.items);
     return {
       tab: 'Start',
       title: 'What do you need?',
       picks: [
         { label: 'What’s next for me?', icon: 'checklist', ...leftText(mine), to: { id: 'mine' } },
+        missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         { label: 'Something needs me', icon: 'bell', small: needs ? `${needs} thing${needs === 1 ? '' : 's'}` : 'All clear', to: { id: 'review' } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: 'Add something', icon: 'plus', to: { id: 'add' } },
@@ -70,7 +75,7 @@ export const SCREENS = {
       title: mine.length ? 'Which one did you do?' : 'Nothing left today',
       say: mine.length ? 'One tap checks it off.' : null,
       picks: mine.map((x) => pickOf(x, { run: () => markDone(x) })),
-      links: [counters().length && { label: 'Count something', to: { id: 'count' } }, { label: 'Coming up', to: { id: 'coming' } }, finishedCount() && { label: `Done today (${finishedCount()})`, to: { id: 'finished' } }],
+      links: [counters().length && { label: 'Count something', to: { id: 'count' } }, { label: 'Habits', to: { id: 'habits' } }, { label: 'Coming up', to: { id: 'coming' } }, finishedCount() && { label: `Done today (${finishedCount()})`, to: { id: 'finished' } }],
     };
   },
   count: () => ({
@@ -94,7 +99,7 @@ export const SCREENS = {
       kicker: 'Household items today',
       title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`, say: awayText(aid),
       picks: p.items.map((x) => pickOf(x, { to: { id: 'item', key: x.key, aid } })),
-      links: [{ label: `More about ${p.name}`, run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
+      links: [canOpenDay(aid) && { label: `Open ${p.name}’s day`, run: () => openDay(aid) }, { label: `More about ${p.name}`, run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
     };
   },
   item({ key, aid }) {

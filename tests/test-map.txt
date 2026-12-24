@@ -25,9 +25,11 @@ js/pinBars.js: unit t121
 js/portrait.js css/portrait.css: unit t150
 js/keepAwake.js: unit t84
 # Guide tab
-js/guide/progress*: unit t148 t151 t155
+js/guide/past*: unit t148 t153
+js/guide/progress*: unit t148 t151 t155 t159
 js/guide/stats.js: unit t148 t160
-js/guide/* css/guide*.css: unit t148 t151 t155 t160
+js/guide/* css/guide*.css: unit t148 t151 t153 t155 t159 t160 t167
+js/pushServer.js: t17 t18 t20 t54 t167
 # Bible plans
 js/bibleLogic.js js/biblePlan.js js/biblePlans.js: unit biblePlans bibleLogic t65 t69
 # Workouts
@@ -41,7 +43,7 @@ js/views/today.js js/header.js js/views/todayChips.js: t133 t129 t1 t3 t20 t28 t
 js/views/habits.js js/views/habitDetail.js: t3 t16 t28 t37 t51 t53 t54 t59 t65 t66 t69 t115 t86 t127
 js/views/settings.js js/info.js: t18 t33 t39 t43 t44 t48 t49 t51 t58 t61 t62 t63 t67 t77 t92 t17 t112
 # Accounts, profiles, onboarding, invites
-js/account.js js/account/* js/acctUi.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t95 t98 t102 t115 t128 t145
+js/account.js js/account/* js/acctUi.js js/profiles.js js/friends.js js/invites.js js/ownServer.js js/google.js js/setup.js js/platform.js: t39 t40 t41 t43 t45 t47 t48 t49 t54 t61 t62 t63 t64 t68 t60 t88 t92 t95 t98 t102 t115 t128 t145 t167
 js/onboarding.js js/nudge.js: t1 t3 t9 t12 t43 t54 t62 t67 t10 t86 t145
 js/eraseDevice.js: t86
 js/accentPicker.js js/notifSwitch.js: t148 t9 t37 t43 t49 t61

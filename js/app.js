@@ -97,6 +97,7 @@ const land = () => { try { history.replaceState(null, '', guideShows() ? '#guide
  */
 function openDeepLink(hash = location.hash) {
   linkOpened(hash);
+  if (guideShows() && getExternal()) HH.closeProfile(); // the Guide's cards for a notification are about your own day
   if (hash === '#today') { if (guideShows()) { land(); closeAllSheets(); openReview(); } return; }
   if (/^#open\/notifs(\/|$)/.test(hash)) {
     land();

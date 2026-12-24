@@ -68,7 +68,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'What do you need?'), 'A2 turning it on opens it');
   assert(!(await p.locator('.nav').isVisible()) && !(await p.locator('.fab').isVisible()), 'A3 the Guide has the whole screen');
   const m0 = await picks(p);
-  assert(m0.length === 6 && !m0.some((x) => /house/i.test(x)) && /What’s next for me\? \| 1 late/.test(m0[0]) && /2 things/.test(m0[1]), 'A4 no household: six cards: ' + m0.join(' / '));
+  assert(m0.length === 7 && !m0.some((x) => /house/i.test(x)) && /What’s next for me\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && /2 things/.test(m0[2]), 'A4 no household: six cards and what was missed: ' + m0.join(' / '));
   await shot(p, 'home-alone');
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd');
   assert(await h1(p) === 'What do you need?', 'A5 a plain launch opens the Guide');
@@ -78,7 +78,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await pills(p) === 'Full app,Settings', 'A7 only two buttons at the bottom: ' + await pills(p));
   // Settings: six topics (five without a household), each a small screen; changes land in the app's own settings.
   await pill(p, 'Settings');
-  assert(await says(p, 'What do you want to change?') && (await picks(p)).join() === 'Look | Color fields,Reminders | Off,My day | Swipe right: mark missed,Workouts | lbs, miles,Account and data | On this device only', 'S1 the topics with what is set now: ' + (await picks(p)).join(' / '));
+  assert(await says(p, 'What do you want to change?') && (await picks(p)).join() === 'Look | Color fields,Reminders | Off,My day | Sleep, habits, categories,Workouts | lbs, miles,Account and data | On this device only', 'S1 the topics with what is set now: ' + (await picks(p)).join(' / '));
   const set = (src) => st(p, `return T.getState().settings${src};`);
   const small = (p, t) => p.evaluate((x) => [...document.querySelectorAll('.gd-pick')].find((b) => b.querySelector('span').textContent === x)?.querySelector('small')?.textContent ?? null, t);
   const answer = async (p, t) => { await p.locator('.sheet-root.open button', { hasText: t }).first().click(); await waitFor(async () => await p.locator('.sheet-root').count() === 0); };
@@ -87,28 +87,33 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Clock');
   assert(await set('.timeFormat') === '24' && await small(p, 'Clock') === '24-hour', 'S2 a two-way card flips in place'); await pick(p, 'Clock');
   assert(await pills(p) === 'Full app', 'K3 no Settings button in the settings: ' + await pills(p));
-  await pick(p, 'Full app theme'); await answer(p, 'Cancel'); assert(await set('.theme') === 'light', 'K4 Cancel in a list of choices keeps the setting');
-  await pick(p, 'Full app theme'); await shot(p, 'form-choices'); await answer(p, 'Dark');
-  assert(await set('.theme') === 'dark' && await small(p, 'Full app theme') === 'Dark', 'S3 more choices come up in a sheet'); await st(p, `T.update((s) => { s.settings.theme = 'light'; });`);
-  await pick(p, 'Full app color'); await shot(p, 'settings-color'); await p.locator('.sheet-root.open .swatch[aria-label="Teal"]').click();
-  assert(await waitFor(async () => await small(p, 'Full app color') === 'Teal' && await p.locator('.sheet-root').count() === 0) && await set('.accent') === 'teal', 'S4 a color is one tap in its sheet'); await st(p, `T.update((s) => { s.settings.accent = 'indigo'; });`);
-  await p.locator('.gd-tab', { hasText: 'Settings' }).click(); await pick(p, 'My day'); await pick(p, 'Swipe right'); await says(p, 'What should a swipe right do?');
-  const inner = await set('.swipe.right.inner'), left = JSON.stringify(await set('.swipe.left'));
-  await pick(p, 'All the way'); await answer(p, 'Edit');
-  assert(await set('.swipe.right.outer') === 'edit' && await set('.swipe.right.inner') === inner && JSON.stringify(await set('.swipe.left')) === left, 'S5 a swipe changes only its own action'); await st(p, `T.update((s) => { s.settings.swipe.right.outer = 'missed'; });`);
+  assert((await picks(p)).map((x) => x.split(' | ')[0]).join() === 'Guide look,Clock,Opens to', 'S4 nothing under Look that only changes the full app: ' + (await picks(p)).join(' / '));
+  await topicsOf(p); await pick(p, 'Reminders'); const warn = await set('.habitWarnDefault');
+  await pick(p, 'Habit warning'); await answer(p, 'Cancel'); assert(await set('.habitWarnDefault') === warn, 'K4 Cancel in a list of choices keeps the setting');
+  await pick(p, 'Habit warning'); await shot(p, 'form-choices'); await answer(p, '30 min before');
+  assert(await set('.habitWarnDefault') === 30 && await small(p, 'Habit warning') === '30 min before', 'S3 more choices come up in a sheet'); await st(p, `T.update((s) => { s.settings.habitWarnDefault = a; });`, warn);
+  await topicsOf(p); await pick(p, 'My day'); await says(p, 'How should your day work?');
+  assert(!(await picks(p)).some((x) => /swipe/i.test(x)), 'S5 nor the swipes, which only Today has');
   await p.locator('.gd-tab', { hasText: 'My day' }).click(); await pick(p, 'Sleep check-in'); await says(p, 'Ask how you slept?');
   assert((await picks(p)).length === 1, 'S6 sleep off: only its switch'); await pick(p, 'Morning check-in'); await waitFor(async () => (await picks(p)).length === 3);
   await pick(p, 'Ask after'); await shot(p, 'form-time'); await p.fill('.sheet-root.open input[type="time"]', '07:30'); await answer(p, 'Save');
   assert(await set('.sleep.askTime') === '07:30' && await small(p, 'Ask after') === '7:30 AM', 'S7 a time is set in its sheet'); await pick(p, 'Morning check-in');
   await p.locator('.gd-tab', { hasText: 'My day' }).click(); await pick(p, 'Categories'); await p.waitForSelector('.view-settings #set-categories');
+  assert(await p.locator('.swipe-mock').count() === 0, 'S7b a page opened from here leaves them out too');
   await p.locator('.head-back').click();
   assert(await says(p, 'How should your day work?'), 'S8 a page of the full settings goes back to the same card'); 
   await link(p, '#settings/today'); await p.waitForSelector('.view-settings'); assert(await p.locator('.head-back').getAttribute('aria-label') === 'Back to Settings', 'S9 but not when opened the usual way');
+  assert(await p.locator('.swipe-mock').count() === 1, 'S9b and there the page has everything');
   await link(p, '#guide'); await p.waitForSelector('.gd'); await topicsOf(p); await pick(p, 'Workouts'); await pick(p, 'Weight');
   assert(await set('.weightUnit') === 'kg' && /kg/.test(await small(p, 'Barbell')), 'S10 units flip, the bar with them'); await pick(p, 'Weight');
   await pick(p, 'Records'); await pick(p, '1-rep max'); assert(!(await st(p, `const W = await import('./js/workouts.js'); return W.recordPrefs(T.getState()).strength.includes('1rm');`)), 'S11 a record type turns off'); await pick(p, '1-rep max');
   await topicsOf(p); await pick(p, 'Reminders'); assert((await picks(p)).length === 4 && await p.locator('.gd-say').count() === 1, 'S12 no account: no daily lists, and why reminders are off: ' + (await picks(p)).join(' / ')); await shot(p, 'settings-reminders');
   await topicsOf(p); await p.locator('.gd-next').click(); assert(/^ToozDaily \d/.test(await h1(p)), 'S13 About has the version');
+  const guideWords = () => p.evaluate(() => document.querySelector('.view-settings').innerText.match(/.*\bguide\b.*/gi) || []);
+  await pick(p, 'Install the app'); await p.waitForSelector('#set-install'); assert(!(await guideWords()).length && await p.locator('.swatches').count() === 0, 'S13b its page has no full-app look and no Guide switch: ' + await guideWords());
+  await p.locator('.head-back').click(); await p.waitForSelector('.gd');
+  for (const c of ['', '/general', '/today', '/reminders', '/workouts', '/sleep', '/account', '/data', '/advanced']) { await link(p, '#settings' + c); await sleep(150); const w = await guideWords(); assert(c === '/general' ? w.length === 2 : !w.length, `S13c the full Settings${c} mention the Guide only in its switch: ${w.join(' / ')}`); }
+  await link(p, '#guide'); await p.waitForSelector('.gd');
   await topicsOf(p); await pick(p, 'Account and data'); await pick(p, 'Backup');
   const [dl] = await Promise.all([p.waitForEvent('download'), pick(p, 'Save a backup')]); assert(/^toozdaily-backup-/.test(dl.suggestedFilename()), 'S14 a backup saves');
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), pick(p, 'Bring in a backup')]); await fc.setFiles(await dl.path()); await p.waitForSelector('.sheet-root.open .dialog-actions'); await answer(p, 'Add to my data');
@@ -417,6 +422,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll();
   assert(await st(O, `return [...F.model().asks.values()].some((x) => x.task.title === 'Mail the box' && x.state === 'open');`), 'G14 the hand-off waits for the owner');
 
+  // A household item missed yesterday is checked off for that day.
+  await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Fold laundry'), date: plus(-1) }, oid]);
+  await O.locator('.gd-home').click(); await says(O, 'What do you need?'); await pick(O, 'Missed yesterday'); await waitFor(async () => (await picks(O)).some((x) => /^Fold laundry/.test(x))); await pick(O, 'Fold laundry');
+  assert(await waitFor(() => st(O, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Fold laundry')?.done;`, plus(-1))), 'Y1 a household item counts for yesterday'); await waitFor(async () => (await picks(O)).some((x) => /^Fold laundry \| Done/.test(x))); await pick(O, 'Fold laundry');
+  assert(await waitFor(() => st(O, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Fold laundry')?.done === false;`, plus(-1))), 'Y2 and a second tap takes it back');
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

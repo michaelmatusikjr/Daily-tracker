@@ -4,9 +4,27 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
-  { version: '4.9.1', date: '2026-12-24',
+  { version: '4.12.1', date: '2026-12-24',
     items: [
       { kind: 'look', title: 'Guide: the color you tap stays', text: 'In the Color fields look, the color of the card you tap fills the screen and stays as the background of the next one. The cards there use the other colors. Going back brings the earlier colors back.' }],
+    fixes: [] },
+  { version: '4.12.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: someone else’s day', text: 'Owners can now open another person’s day in the Guide. Tap How’s the house doing?, pick the person, then Open their day. Check something off for them, move it, hand it off, add a task or habit, fill in earlier days on a habit, or see their progress. Every card says whose day it is, and Start over or Settings takes you back to your own.' },
+      { kind: 'change', title: 'Guide: a shortcut to your habits', text: 'What’s next for me? now has Habits at the bottom, which opens the full list of your habits. It is still under Settings, My day too.' }],
+    fixes: [] },
+  { version: '4.11.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: Missed yesterday', text: 'When habits or tasks from yesterday are still open, the Guide’s first screen has a Missed yesterday card. Tap what you did and it counts for yesterday, streaks included. A second tap takes it back.' },
+      { kind: 'feature', title: 'Guide: go back up to seven days', text: 'Tap the date at the top of the Guide to choose one of the last seven days and check off what you did then. A bar shows which day you’re on, with Back to today.' }],
+    fixes: [] },
+  { version: '4.10.1', date: '2026-12-24',
+    items: [
+      { kind: 'change', title: 'Settings: only what matters where you are', text: 'The Guide’s settings no longer have what changes only the full app: its theme, its color and the swipes on Today. Those are in the full app’s Settings, which now mention the Guide only in the switch that turns it on.' }],
+    fixes: [] },
+  { version: '4.10.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: account and data', text: 'In the Guide, open Settings, then Account and data. Ways to sign in, your devices, storage, archived tasks, the server, friends and invites are now cards there instead of pages of the full app. Everything that asked first still does. This is a change to the Guide only; the full app stays as it was.' }],
     fixes: [] },
   { version: '4.9.0', date: '2026-12-24',
     items: [
@@ -28,24 +46,6 @@ export const RELEASES = [
   { version: '4.5.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: exercises and past workouts', text: 'In the Guide you can now change, repeat or delete a past workout, and add, rename, archive or delete an exercise. Open Settings, then Workouts, then Exercises, or Workouts under progress. Each exercise has one card to start it, log it, see its records or change it.' }],
-    fixes: [] },
-  { version: '4.4.2', date: '2026-12-24',
-    items: [
-      { kind: 'change', title: 'Guide: Pitched in by task', text: 'In the Guide’s progress screens, a person’s Pitched in page now lists tasks, most often done first. Tap a task to see who did it for whom, how often, and each time.' },
-    ],
-    fixes: [] },
-  { version: '4.4.1', date: '2026-12-24',
-    items: [
-      { kind: 'change', title: 'Guide: Cancel at the bottom', text: 'In the middle of something in the Guide, like setting days away or choosing who a new task is for, the bottom button is now Cancel. It drops what you started and goes back to the card before it. Forms that open over the Guide have Cancel too. In the Guide’s settings, the Settings button is gone from the bottom.' }],
-    fixes: [] },
-  { version: '4.4.0', date: '2026-12-23',
-    items: [
-      { kind: 'feature', title: 'Devices sign up for notifications by themselves', text: 'Opening the app signs the device up for notifications, as long as the device allows them and you haven’t switched them off in the app. A signed-in device that was never asked shows a Turn on notifications button on Today.' },
-      { kind: 'change', title: 'Unused devices stop getting notifications', text: 'A device that hasn’t opened the app for 60 days is removed from notifications. A few days before, it gets one last alert. Opening the app keeps them on, and a removed device signs up again when you open the app there.' }],
-    fixes: [] },
-  { version: '4.3.1', date: '2026-12-23',
-    items: [
-      { kind: 'look', title: 'Guide: forms match the look', text: 'Forms, details and messages that open over the Guide now have the look you chose. The same ones opened from the full app keep the full app’s theme and color.' }],
     fixes: [] },
 ];
 

@@ -61,11 +61,17 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 287. Guide: Missed yesterday and the last seven days – Done 4.11.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
+Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.
+
+### 286. Settings: the Guide's and the full app's kept apart – Done 4.10.1 (2026-12-24; tests t148 S4–S13c) (user, 2026-12-24)
+Mick: in the Guide's settings "only settings that are relevant to the guide app should be available"; the full app's settings keep only the switch that turns the Guide on. Left as is: What's new, which lists Guide releases too.
+
 ### 285. Guide: hand-offs and thank-yous as cards – Done 4.8.0 (2026-12-24; tests t148 F7–F10, unit guideRules) (user, 2026-12-24)
 Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
 
 ### 284. Guide: every workflow, in groups – Open (user, 2026-12-24)
-Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records; household; someone else's day; account and server; deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
+Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records; household; someone else's day (done 4.12.0, t159); account and data (done 4.10.0, t167); deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
 
 ### 283. Guide: Pitched in by task – Done 4.4.2 (2026-12-24; tests t148 P2b–P4, unit guideProgress) (user, 2026-12-24)
 Mick: inside a person "the stats should be by task, not by who did it for whom"; who did it for whom and how often sit inside each task. The full app's Stats already did this.
@@ -77,19 +83,13 @@ Mick: the Settings button "should only be there when I'm not in the settings", a
 Mick: "Yes, 60 days. Also do the same for the daily app and make sure the daily app automatically registers devices for notifications when it’s opened as well", with one last alert a few days before. A device already in use with notifications off when 4.4.0 arrives counts as switched off. Rules: `docs/sync/server-api.md` › Quiet devices.
 
 ### 280. Guide: five looks – Done 4.3.0, 4.3.1 (2026-12-23; tests t148 L1–L6, t148 and t151 in every look, unit guideLooks) (user, 2026-12-23)
-Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Forms over the Guide: "match them too" (4.3.1). Replaces the Folder corners (#279, 4.2.1); its "a bit more contrast than the background" for section rows still holds. Rules: docs/guide.md. 4.9.1 (tests t148 C10–C11): the tapped color "fills the screen and becomes the new background color. That color should not be used for any tile on the next screen" (Mick, 2026-12-24).
+Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Forms over the Guide: "match them too" (4.3.1). Replaces the Folder corners (#279, 4.2.1); its "a bit more contrast than the background" for section rows still holds. Rules: docs/guide.md. 4.12.1 (tests t148 C10–C11): the tapped color "fills the screen and becomes the new background color. That color should not be used for any tile on the next screen" (Mick, 2026-12-24).
 
 ### 278. Guide: two bottom buttons and a settings guide – Done 4.1.2, 4.2.0 (2026-12-23; tests t148 A7, S1–S17, H1–H6) (user, 2026-12-23)
 Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings"; at the bottom only "full app and settings". The first mockups were turned down: "All settings brings up a too big, unorganized list." Picked "Six topics" over one topic at a time and a sample day. Rules: `docs/guide.md`.
 
-### 277. Guide: one Pitched in card per person – Done 4.1.1 (2026-12-23; tests t148 P2–P2c) (user, 2026-12-23)
-Mick: "There should be one card per household member with a number for pitch in for other members and a number for others pitching in for them. Then tapping the card can drill down by who they pitched in for a who pitched in for them." Not a card per pair.
-
 ### 275. Guide: check progress – Done 3.58.0 (2026-12-23; tests t151, t148 P1–P4, unit guideProgress) (user, 2026-12-23)
 Mick: "I want to check progress. It should present an interactive dashboard that uses all the same data that is currently tracked but presents it all in a cleaner way. Dashboards can all drill down to the base data (within reason) and zoom back out as necessary", and "I want to be able to see pitched in stats somewhere in there, too". Picked "1, Number cards" of three mockups (the others: one chart, year map). Stats stays in the full app.
-
-### 274. Guide: someone's away; every notification opens in the Guide – Done 3.57.0 (2026-12-23; tests t148 D–G, unit hhStats) (user, 2026-12-23)
-Mick picked the "Someone's away" card of three mockups. The list leaves the person themselves out (their own is under "I can't do something"); only owners set others; what members hand off goes to an owner for approval, so members have no Up for grabs in away; any task due then can be "still do it". Notifications: "All of those that don't open in the guide yet should open there", with cards of their own where needed.
 
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.

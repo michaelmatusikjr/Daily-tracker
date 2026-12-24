@@ -10,7 +10,7 @@ import { linkify } from './taskView.js';
 /** The archived tasks, newest archive day first. */
 export const archivedTasks = () => getState().tasks.filter((t) => t.archived).sort((a, b) => (b.archivedOn || '').localeCompare(a.archivedOn || '') || a.title.localeCompare(b.title));
 
-const when = (t) => `${t.passedTo ? 'Handed off' : 'Moved to the family'}${t.archivedOn ? ` ${fmtDateShort(t.archivedOn)}` : ''}`;
+export const archivedWhen = (t) => `${t.passedTo ? 'Handed off' : 'Moved to the family'}${t.archivedOn ? ` ${fmtDateShort(t.archivedOn)}` : ''}`;
 
 /** The read-only card of an archived task, with Delete. */
 export function openArchivedTask(id) {
@@ -25,7 +25,7 @@ export function openArchivedTask(id) {
     const line = (ic, text) => h('div.tv-line', icon(ic, { size: 16 }), h('span', text));
     const rec = isRecurring(t);
     body.replaceChildren(...[
-      h('p.tv-status', icon('archive', { size: 15 }), `${when(t)}. It no longer shows in your lists. Its past check-offs stay in your history until you delete it.`),
+      h('p.tv-status', icon('archive', { size: 15 }), `${archivedWhen(t)}. It no longer shows in your lists. Its past check-offs stay in your history until you delete it.`),
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'),
         line('calendar', fmtDateLong(t.date)),
         t.time ? line('clock', fmtTime(t.time, fmt)) : t.duration ? line('clock', `About ${t.duration} min`) : null,
@@ -47,7 +47,7 @@ export function openArchivedList() {
     const items = archivedTasks();
     if (!items.length) return false;
     list.replaceChildren(...items.map((t) => h('div.set-row.archived-row', { dataset: { id: t.id } },
-      h('button.set-text.archived-open', { type: 'button', style: { textAlign: 'left', flex: '1', minWidth: 0 }, onclick: () => openArchivedTask(t.id) }, h('span.set-label', t.title), h('span.set-desc', when(t))),
+      h('button.set-text.archived-open', { type: 'button', style: { textAlign: 'left', flex: '1', minWidth: 0 }, onclick: () => openArchivedTask(t.id) }, h('span.set-label', t.title), h('span.set-desc', archivedWhen(t))),
       h('button.btn.ghost.small.archived-del', { type: 'button', 'aria-label': `Delete ${t.title}`, onclick: () => deleteArchivedTask(t.id) }, icon('trash', { size: 16 })))));
     return true;
   };

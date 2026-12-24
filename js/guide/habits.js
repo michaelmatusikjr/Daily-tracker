@@ -1,6 +1,6 @@
 // Guide: your habits, one habit, its days and their order. Forms, plans and deleting are the app's own.
 import { h, confirmDialog } from '../ui.js';
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
 import { activeHabits, completionRate, habitVal, habitTarget, isNoGoal, scheduleLabel, streaks } from '../logic.js';
 import { todayKey, weekdayLabels, fmtTime } from '../dates.js';
 import { linkable } from '../workouts.js';
@@ -25,7 +25,7 @@ function status(st, hb) {
   return [n >= target ? 'Done today' : target > 1 ? `${n} of ${target} today` : null, s.current > 1 ? `${s.current} ${s.unit}s in a row` : null, rate === null ? null : `${Math.round(rate * 100)}% in 30 days`].filter(Boolean).join(' · ') || when(hb);
 }
 function planPick(hb) {
-  if (hb.archived) return null;
+  if (hb.archived || getExternal()) return null; // plans and workout links are kept in the person's own settings
   if (hb.bible && !finishedOn(getState().bible[hb.id] || {}, hb.bible.plan)) return { label: 'Reading plan', small: 'See or change it', run: () => openBiblePlan(hb.id) };
   return hb.bible || hb.bibleHistory?.length || looksLikeBibleReading(hb.name) ? { label: hb.bible ? 'New reading plan' : 'Add a reading plan', run: () => openNewPlan(hb.id) } : null;
 }
@@ -57,7 +57,7 @@ export const HABIT_SCREENS = {
         { label: 'Fill in days', small: 'Any day, on a calendar', to: { id: 'habitDays', hb: id } },
         !hb.archived && { label: 'How it’s going', small: 'Chart and history', to: { id: 'stat', area: 'habits', r: rangeOf('month', todayKey()), it: id, tab: 'Chart' } },
         { label: 'Edit it', small: 'Name, days, goal, reminder', run: () => openHabitForm(find(id)) },
-        (linked || linkable(hb)) && { label: 'Linked to workouts', small: linked ? 'On' : 'Off', run: () => linkHabitToWorkouts(id, !linked) },
+        (linked || linkable(hb)) && !getExternal() && { label: 'Linked to workouts', small: linked ? 'On' : 'Off', run: () => linkHabitToWorkouts(id, !linked) },
         planPick(hb),
         { label: hb.archived ? 'Bring it back' : 'Archive it', small: hb.archived ? null : 'Hides it, keeps its history', run: () => setArchived(id, !hb.archived) },
       ],

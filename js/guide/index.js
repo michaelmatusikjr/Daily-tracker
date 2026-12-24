@@ -11,6 +11,8 @@ import { cards, dayItems, unreadNotes } from './data.js';
 import { pending } from '../thanks.js';
 import { flushNotifications } from '../notifyLog.js';
 import { theirStep } from './news.js';
+import { theirName } from './their.js';
+import { closeProfile } from '../household.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
 import { arrive, leave, fitTabs } from './motion.js';
@@ -29,12 +31,23 @@ export function setGuide(on) {
   try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch { /* private mode */ }
   stack = [{ id: 'home' }]; how = 'rise';
 }
-/** Someone else's day, and data that couldn't be read, stay with the full app. */
-export const guideShows = () => guideOn() && !getExternal() && !getLoadFailure();
+/** Data that couldn't be read stays with the full app. */
+export const guideShows = () => guideOn() && !getLoadFailure();
+
+const isTheirs = (s) => s.id === 'their';
+/** The tabs and the day that is open have to agree: a card above "their" must never act on your own data. */
+function matchDay() {
+  const ex = getExternal(), at = stack.findIndex(isTheirs);
+  if (at >= 0 && stack[at].aid !== ex?.aid) stack = stack.slice(0, at);
+  if (!ex || stack.some(isTheirs)) return;
+  if (!['person', 'news'].includes(stack.at(-1).id)) stack = [{ id: 'home' }];
+  stack.push({ id: 'their', aid: ex.aid, tone: stack.at(-1).tone }); how = 'open';
+}
+function goBackToMine() { if (getExternal() && !stack.some(isTheirs)) closeProfile(); }
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-  if (hiddenAt && Date.now() - hiddenAt > ERRAND_MS && !isSheetOpen()) { stack = [{ id: 'home' }]; how = 'rise'; }
+  if (hiddenAt && Date.now() - hiddenAt > ERRAND_MS && !isSheetOpen()) { stack = [{ id: 'home' }]; how = 'rise'; if (document.body.classList.contains('guide-on')) goBackToMine(); }
 });
 
 function startReview(step = {}) { stack = [{ id: 'home' }, { id: 'review', ...step }]; how = 'rise'; return stack[1]; }
@@ -81,11 +94,12 @@ function open(step, tone = stack.at(-1).tone) {
 // Full-app pages that have a card here, for links in shared forms and menus.
 const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
   [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
+  [/^settings\/account$/, () => ({ id: 'setAccount' })], [/^settings\/data$/, () => ({ id: 'setStorage' })], [/^settings\/ownserver$/, () => ({ id: 'setOwnServer' })],
   [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)]];
 export function guideGo(route) {
   for (const [re, step] of HERE) {
     const m = re.exec(route), to = m && step(m[1]);
-    if (!to) continue;
+    if (!to || (getExternal() && /^(exercise|workouts)/.test(route))) continue;
     closeAllSheets(); open(to); how = 'open'; scrollTop = 0; ctx.rerender();
     return true;
   }
@@ -104,11 +118,15 @@ export async function openGuideNotice() {
 }
 
 export function renderGuide() {
+  matchDay();
   const look = guideLook().id;
   const fields = look === 'fields';
-  const redraw = (next, color = fields ? TONES[page] : null) => { how = next; flood = color; scrollTop = 0; ctx.rerender(); };
+  const redraw = (next, color = fields ? TONES[page] : null) => { goBackToMine(); how = next; flood = color; scrollTop = 0; ctx.rerender(); };
   const go = (step, tone, color) => { open(step, tone); redraw('open', color || null); };
   const home = () => { stack = [{ id: 'home' }]; redraw('back'); };
+  /** The start of the day that is open: yours, or someone else's. */
+  const start = () => { const at = stack.findIndex(isTheirs); return at < 0 ? [{ id: 'home' }] : stack.slice(0, at + 1); };
+  const today = () => { stack = start(); redraw('back'); };
   const jump = (step) => { stack = step ? [{ id: 'home' }, step] : [{ id: 'home' }]; redraw('rise'); };
   /** Drops the questions under way and goes back to the card they started from. */
   const quit = () => {
@@ -117,9 +135,9 @@ export function renderGuide() {
     redraw('back');
   };
   const act = (p) => (e) => {
-    const here = stack.at(-1), button = e.currentTarget, tone = button.dataset.tone ? Number(button.dataset.tone) : undefined;
-    const next = (step) => leave(root, look, button).then((color) => { if (stack.at(-1) === here) go(step, tone, color); });
-    if (p.to) next(p.to); else p.run({ go: next, jump, quit, repaint: () => redraw('rise') });
+    const button = e.currentTarget, tone = button.dataset.tone ? Number(button.dataset.tone) : undefined;
+    const next = (step) => { const here = stack.at(-1); leave(root, look, button).then((color) => { if (stack.at(-1) === here) go(step, tone, color); }); };
+    if (p.to) next(p.to); else p.run({ go: next, jump, today, quit, repaint: () => redraw('rise') });
   };
 
   const needs = cards().length;
@@ -127,32 +145,36 @@ export function renderGuide() {
   let view = draw(stack.at(-1));
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
+  const whose = theirName(), kicker = [whose && `${whose}’s day`, view.kicker].filter(Boolean).join(' · ');
   const page = stack.at(-1).tone ?? PLAIN;
   const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
   const ring = look === 'orbit' && stack.length === 1;
   const card = (p, i, all) => {
-    const at = ring ? ringSpot(i, all.length) : null, tone = fields ? cardTone(page, i) : null;
-    const b = h('button.gd-pick', { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+    const mid = all.findIndex((x) => x.mid), at = !ring ? null : p.mid ? { x: 0, y: 0 } : mid < 0 ? ringSpot(i, all.length) : ringSpot(i - (i > mid), all.length - 1);
+    const tone = fields ? cardTone(page, i) : null;
+    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
-    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, view.kicker ? h('p.gd-kicker', view.kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
+    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
     h('div.gd-rest', picks.length ? h(`div.gd-picks${ring ? '.gd-ring' : ''}`, picks.map(card)) : null,
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
     view.list || null,
     view.next ? h('button.btn.gd-next', { type: 'button', onclick: act(view.next) }, view.next.label) : null,
     links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null),
   ]);
-  const tabs = stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
+  const on = stack.at(-1).k && view.bar ? stack.at(-1).k : todayKey();
+  const tabs = view.bar ? h('div.gd-past', h('b', view.bar), h('button', { type: 'button', onclick: today }, 'Back to today')) : stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
     type: 'button', 'aria-current': i === stack.length - 1 ? 'page' : null, onclick: () => { if (i < stack.length - 1) { stack = stack.slice(0, i + 1); redraw('back'); } },
   }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
-  const stage = h('div.gd-stage', scene);
-  if (tabs) requestAnimationFrame(() => fitTabs(tabs));
+  const stage = h('div.gd-stage', scene), dated = fmt(on, { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'pastDays') { stack = start(); open({ id: 'pastDays' }); redraw('rise'); } } }, h('span', dated), icon('chevronDown'));
+  if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
   const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
-    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
+    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), dateBtn),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
       FLOW.has(stack.at(-1).id) ? pill('Cancel', quit) : [

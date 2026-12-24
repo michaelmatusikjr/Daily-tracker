@@ -1,7 +1,7 @@
 // Guide › what goes deeper than the progress cards: other periods, what stands out, the record table, workout kinds, sleep averages, household tasks and people.
 import { h } from '../ui.js';
 import { ctx } from '../ctx.js';
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { activeHabits, completionRate, habitVal, isNoGoal, isWeekly, streaks, totalCompletions, weeklyRate, yearStart, daysThisYear } from '../logic.js';
 import { addDays, diffDays, fmtDateShort, todayKey } from '../dates.js';
@@ -99,8 +99,8 @@ export const STATS_SCREENS = {
       picks: [
         categories(st).length && { label: 'Records', small: 'Side by side', to: { id: 'recordBook' } },
         { label: 'Kinds of workouts', small: 'And cardio totals', to: { id: 'workKinds', r } },
-        { label: 'All past workouts', to: { id: 'workouts' } },
-        { label: 'Exercises', to: { id: 'exercises' } },
+        !getExternal() && { label: 'All past workouts', to: { id: 'workouts' } },
+        !getExternal() && { label: 'Exercises', to: { id: 'exercises' } },
       ],
     };
   },
@@ -115,7 +115,7 @@ export const STATS_SCREENS = {
       tab: name, kicker: `${name} records`, title: on ? on.say : 'None are being tracked',
       body: kinds.length > 1 ? choose('Record', kinds, on, (k) => { step.kind = k.id; }) : null,
       list: on ? recordList(step, list.map((ex) => { const b = on.of(computeRecords(st, ex.id).summary); return { label: ex.name, small: b?.date ? fmtDateShort(b.date) : null, value: b ? b.text : '–', run: () => go({ id: 'exRecords', ex: ex.id }) }; })) : null,
-      links: [list.length > 1 && { label: 'Change the order', to: { id: 'exerciseOrder', cat } }],
+      links: [list.length > 1 && !getExternal() && { label: 'Change the order', to: { id: 'exerciseOrder', cat } }],
     };
   },
   exerciseOrder({ cat }) {

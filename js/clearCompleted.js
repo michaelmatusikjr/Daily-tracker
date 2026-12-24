@@ -159,10 +159,16 @@ const lsBytes = () => {
   return n;
 };
 
+export const appDataText = () => `${fmtBytes(lsBytes())} on this device`;
+export async function deviceText() {
+  const e = await navigator.storage?.estimate?.();
+  return e?.usage != null ? `The app uses about ${big(e.usage)} here${e.quota ? `; the browser allows up to ${big(e.quota)}` : ''}` : '';
+}
+
 export function storageSection(wrapGroup) {
-  const dataEl = h('span.set-desc', `${fmtBytes(lsBytes())} on this device`);
+  const dataEl = h('span.set-desc', appDataText());
   const deviceEl = h('span.set-desc', '');
-  if (navigator.storage?.estimate) navigator.storage.estimate().then((e) => { if (e?.usage != null) deviceEl.textContent = `The app uses about ${big(e.usage)} here${e.quota ? `; the browser allows up to ${big(e.quota)}` : ''}`; }).catch(() => {});
+  deviceText().then((t) => { deviceEl.textContent = t; }).catch(() => {});
   const line = (label, el) => h('div.set-row.col', h('div.set-text', h('span.set-label', label), el));
   const sec = wrapGroup('Storage',
     line('App data', dataEl),
