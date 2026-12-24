@@ -8,10 +8,7 @@ export function orderItems(items) {
     || (a.x.time || '').localeCompare(b.x.time || '') || a.i - b.i).map(({ x }) => x);
 }
 
-/**
- * The review's cards: requests, my late and left-over items, thanks to send, thanks received. Other people's are on their own card (theirCards).
- * `focus` is the item a tapped notification was about: it comes first, even when nothing else would bring it up.
- */
+/** Other people's items are only on their own card (theirCards). `focus`: what a tapped notification was about, first even when nothing else would bring it up. */
 export function reviewCards({ asks = [], mine = [], others = [], thanks = [], notes = [], focus = null }) {
   const out = [
     ...asks.map((ask) => ({ key: `ask:${ask.id}`, ask })),
@@ -26,7 +23,6 @@ export function reviewCards({ asks = [], mine = [], others = [], thanks = [], no
   return item ? [{ key: focus, item }, ...out] : out;
 }
 
-/** Late items of someone else that I can act on. */
 export const theirCards = (items) => items.filter((x) => x.late && x.act).map((item) => ({ key: item.key, item }));
 
 /**

@@ -70,7 +70,7 @@ export function dayItems() {
 /** Someone's own open items that you follow. `their`: whose data they are in, and their key once that day is open. */
 const followedOf = (aid, today) => theirDays().filter((p) => p.aid === aid).flatMap((p) => ownItems(p.st, today).filter((x) => followsTheir(aid, p.pid, x.kind, x.item))
   .map((x) => ({ ...x, key: `their:${p.pid}:${x.key}`, act: true, their: { aid, pid: p.pid, key: x.key } })));
-/** The other people at home, each with what they still have to do that this person can see: household items, and their own that you follow. */
+/** The other people at home, each with their open household items this person can see, and their own ones you follow. */
 export function household() {
   const m = F.model();
   if (!m || m.people.size < 2) return [];
@@ -91,7 +91,6 @@ export function subOf(x) {
   const at = x.time && x.time !== '23:59' ? (x.by ? 'by ' : '') + clock(x.time) : '';
   return { text: [at, x.note].filter(Boolean).join(' · '), warn: false };
 }
-/** Who an item belongs to, for a card's top line. */
 export function whoseOf(x) {
   const kind = x.kind === 'habit' ? 'Habit' : 'Task';
   if (x.their) return `${F.personOf(x.their.aid)?.name || 'Someone'}’s own ${kind.toLowerCase()}`;
@@ -102,7 +101,6 @@ export function whoseOf(x) {
   if (e.mine && e.who.length === 1) return hh;
   return `${hh} · ${[e.mine ? 'you' : null, ...names].filter(Boolean).join(', ')}`;
 }
-/** Whether "Not today" has anything to offer. */
 export const canMove = (x) => x.own || canFamHandOff(x.e);
 
 /** Thank-you notes not put away yet. That is kept in the synced `thanked` list, so one device's OK counts on all. */
@@ -112,7 +110,6 @@ export function unreadNotes() {
   const read = (HH.tabPrefs().thanked || []).filter((x) => x.k.startsWith('got:')).map((x) => x.k.slice(4));
   return thankNotes(getState().nlog, [...m.people.values()].filter((p) => !p.me), read, Date.now() - 7 * 86400000);
 }
-/** What is late for one person and you can do something about, for the review opened from that person's card. */
 export const cardsOf = (aid) => theirCards(household().find((p) => p.aid === aid)?.items || []);
 export function cards(focus = null) {
   const { mine, others } = dayItems();

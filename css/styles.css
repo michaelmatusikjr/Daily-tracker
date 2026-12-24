@@ -1988,6 +1988,19 @@ body.aw-open { overflow: hidden; }
 .aw-side { pointer-events: none; }
 .aw-side * { animation: none !important; }
 .aw-side .bb-plate.out { display: none; }
+/* The set announcement: as tall as the screen, in the set card's own color. */
+.aw-hero {
+  position: fixed; inset: 0; z-index: 45; max-width: 720px; margin: 0 auto; overflow: hidden; cursor: pointer; touch-action: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: calc(var(--safe-t) + 20px) 16px calc(var(--safe-b) + 20px); background: var(--aw-tri1); color: var(--on-accent); font-variant-numeric: tabular-nums;
+}
+.aw-hero.warm { background: var(--aw-tri2); }
+.aw-hero p { margin: 0; line-height: 1; font-weight: 820; letter-spacing: -.02em; }
+.aw-hero .hero-set { font-size: min(34px, 8.6vw); }
+.aw-hero .hero-num { font-size: min(68vw, 40vh, 340px); line-height: .95; letter-spacing: -.05em; margin: 18px 0 0; }
+.aw-hero .hero-num.long { font-size: min(44vw, 40vh, 260px); }
+.aw-hero .hero-reps { font-size: 60px; }
+.aw-hero .hero-weight { font-size: 34px; margin-top: 34px; }
 .aw-floor { position: fixed; inset: 0; z-index: 45; max-width: 720px; margin: 0 auto; background: var(--surface-3); }
 .aw-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--s2); min-height: 52px; }
 .aw-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
@@ -1995,8 +2008,8 @@ body.aw-open { overflow: hidden; }
 .aw-title span { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .aw-leave { min-height: 44px; padding: 0 4px; font-size: 14px; font-weight: 650; white-space: nowrap; }
 /* Set card in the accent's triad colors: work sets +120°, warm-ups +240° (user, 2026-12-21); plain accent where the browser can't turn hues. */
-.aw, .fin { --aw-tri1: var(--accent); --aw-tri2: color-mix(in srgb, var(--accent) 55%, var(--text-2)); }
-@supports (color: oklch(from red l c h)) { .aw, .fin { --aw-tri1: oklch(from var(--accent) l c calc(h + 120)); --aw-tri2: oklch(from var(--accent) l c calc(h + 240)); } }
+.aw, .aw-hero, .fin { --aw-tri1: var(--accent); --aw-tri2: color-mix(in srgb, var(--accent) 55%, var(--text-2)); }
+@supports (color: oklch(from red l c h)) { .aw, .aw-hero, .fin { --aw-tri1: oklch(from var(--accent) l c calc(h + 120)); --aw-tri2: oklch(from var(--accent) l c calc(h + 240)); } }
 .aw-panel { touch-action: pan-y; }
 .aw-board { border-radius: 22px; padding: 12px 14px 16px; text-align: center; background: var(--aw-tri1); color: var(--on-accent); }
 .aw-board.warm { background: var(--aw-tri2); }

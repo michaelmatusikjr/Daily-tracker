@@ -93,12 +93,29 @@ run('taken again once the app is fully back, and at the first tap after it', asy
   assert.equal(f.asked, n + 1); assert.equal(f.held(), 1);
 });
 
-run('released when the workout closes, and never asked for again', async () => {
+run('released when the workout closes, and never held again', async () => {
   const f = phone(); await f.open(); await f.away(); await f.return(); f.stop(); await settle();
-  const n = f.asked;
   assert.equal(f.held(), 0);
+  await f.wait(1000); assert.equal(f.held(), 1, 'one last lock, so iOS checks again');
+  await f.wait(1000); assert.equal(f.held(), 0, 'and it goes too');
+  const n = f.asked;
   await f.wait(10000); await f.tap(); await f.away(); await f.return(); f.win.dispatchEvent(new Event('pageshow')); await settle();
   assert.equal(f.asked, n); assert.equal(f.held(), 0);
+});
+
+run('closed by the first tap after a return: a lock granted late goes too', async () => {
+  const f = phone(); await f.open(); await f.away(); await f.return();
+  f.doc.dispatchEvent(new Event('touchend')); f.stop(); await settle(); // asks and stops in the same tap
+  assert.equal(f.held(), 0);
+  await f.wait(1000); await f.wait(1000);
+  assert.equal(f.held(), 0);
+});
+
+run('closed while the phone refuses, or while the app is away: nothing is left held', async () => {
+  const f = phone(); await f.open(); f.stop(); f.mode = 'refuse'; await f.wait(3000);
+  assert.equal(f.held(), 0);
+  const g = phone(); await g.open(); g.stop(); await g.away(); const n = g.asked; await g.wait(3000);
+  assert.equal(g.asked, n); assert.equal(g.held(), 0);
 });
 
 run('no wake lock on this phone: nothing breaks', async () => {

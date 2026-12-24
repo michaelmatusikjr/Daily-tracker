@@ -61,11 +61,14 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 291. Guide: what you follow and what is late, on that person's card – Done 4.17.0 (2026-12-24; tests t148 F5, t159 V, unit guideRules) (user, 2026-12-24)
+### 292. Guide: what you follow and what is late, on that person's card – Done 4.18.0 (2026-12-24; tests t148 F5, t159 V, unit guideRules) (user, 2026-12-24)
 Mick: "I should be able to see all their tasks that I follow, too, not just household tasks", and members' cards belong behind a tile on that person's screen, not in Something needs me. Requests, thank-yous and Mick's own late items stay there. The bottom tiles are called shortcuts.
 
+### 291. New sets announced full screen; stay-on ends with the workout – Done 4.17.0 (2026-12-24; tests t149, unit keepAwake) (user, 2026-12-24)
+Mick: "I often forget to look at the number of reps during warm up sets." The flip stays for sets already seen.
+
 ### 290. Guide: a big moment for every check-off – Done 4.16.0 (2026-12-24; tests t168) (user, 2026-12-24)
-Mick: "When I tap a tile to complete a habit or a task or whatever, there should be some type of transition or animation that is pretty big and matches the look", with the tile's color filling the screen as the example for Color fields. Rules: docs/guide.md.
+Mick: "When I tap a tile to complete a habit or a task or whatever, there should be some type of transition or animation that is pretty big and matches the look". Rules: docs/guide.md.
 
 ### 289. Guide: Coming up asks whose tasks – Done 4.15.0 (2026-12-24; tests t155 T1–T8, t159 U, unit guideAhead) (user, 2026-12-24)
 Mick: "should show three options, my upcoming tasks, my households upcoming tasks, and mine and my households upcoming tasks. Then, Any one time tasks ahead should be displayed along with the next instance of any repeating tasks for the relevant party."
@@ -84,9 +87,6 @@ Mick: "Hand off approvals and thank you notes should be cards for review similar
 
 ### 284. Guide: every workflow, in groups – Done 4.5.0 to 4.15.0 (user, 2026-12-24)
 Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records (done 4.13.0, tests guideLists); household (done 4.14.0, t158); someone else's day (done 4.12.0, t159); account and data (done 4.10.0, t167); deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
-
-### 282. Guide: Cancel at the bottom, no Settings button in the settings – Done 4.4.1 (2026-12-24; tests t148 K) (user, 2026-12-24)
-Mick: the Settings button "should only be there when I'm not in the settings", and "there should be a cancel button there when I'm in the middle of some kind of edit or workflow where it makes sense to dismiss the workflow and return to whatever the previous screen was." Guide only; the full app's forms keep the X.
 
 ### 281. Automatic notification sign-up, and removal after 60 quiet days – Done 4.4.0 (2026-12-23; tests t112 S1–S6, server worker) (user, 2026-12-23)
 Mick: "Yes, 60 days. Also do the same for the daily app and make sure the daily app automatically registers devices for notifications when it’s opened as well", with one last alert a few days before. A device already in use with notifications off when 4.4.0 arrives counts as switched off. Rules: `docs/sync/server-api.md` › Quiet devices.

@@ -4,6 +4,7 @@
 const CHECK_MS = 3000; // asks again while nothing is held
 const SETTLE_MS = 1500; // a second, fresh lock once the app is fully back
 const HUNG_MS = 5000;
+const CLEAR_MS = 1000;
 const TAPS = ['touchend', 'click', 'keydown'];
 
 /** Holds a screen wake lock while the app is in front, until the returned function is called. */
@@ -24,6 +25,14 @@ export function keepAwake({ doc = document, win = window, nav = navigator } = {}
     lock = got;
     got?.addEventListener('release', () => { if (lock === got) lock = null; });
   };
+  /**
+   * An iPhone can keep the screen on after the last lock is released, when locks were let go and taken again in quick
+   * succession (as on the tap that ends a workout). One more lock, taken and released calmly, makes it look again.
+   */
+  const clearIdle = () => setTimeout(async () => {
+    if (doc.visibilityState !== 'visible' || !nav.wakeLock) return;
+    try { const l = await nav.wakeLock.request('screen'); setTimeout(() => release(l), CLEAR_MS); } catch { /* refused: nothing to clear with */ }
+  }, CLEAR_MS);
   const renew = () => { letGo(); ask(); };
   const back = () => {
     clearTimeout(settleId);
@@ -47,5 +56,6 @@ export function keepAwake({ doc = document, win = window, nav = navigator } = {}
     win.removeEventListener('pageshow', back);
     TAPS.forEach((t) => doc.removeEventListener(t, onTap, true));
     letGo();
+    clearIdle();
   };
 }
