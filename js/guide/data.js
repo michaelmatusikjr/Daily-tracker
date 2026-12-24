@@ -1,7 +1,7 @@
 // What the Guide tab shows: today's open items, read with the same rules as Today.
 import { getState } from '../store.js';
 import * as F from '../family.js';
-import { tasksOn, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, lateState, streaks, splitTasks } from '../logic.js';
+import { tasksOn, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, lateState, streaks, splitTasks, sortAnytime } from '../logic.js';
 import { todayKey, nowMin, timeToMin, fmtTime, fmt, fmtDateShort, diffDays } from '../dates.js';
 import { carriedEntries } from '../householdTab.js';
 import { sortPeople } from '../householdOrder.js';
@@ -48,13 +48,20 @@ export function famItem(e, today = todayKey()) {
 }
 const noGoal = (e) => e.kind === 'habit' && isNoGoal(e.item);
 
+const anytime = (x) => !x.late && !x.from && !x.time;
+/** Items without a time follow the order this person gave them on Today or here. */
+function inOwnOrder(list) {
+  const ord = getState().settings.hhAnyOrder || {};
+  return [...list.filter((x) => !anytime(x)), ...sortAnytime(list.filter(anytime).map((x) => ({ kind: x.own ? x.kind : 'family', item: x.item, pos: ord[x.id], x }))).map((y) => y.x)];
+}
+export const anytimeItems = () => dayItems().mine.filter(anytime);
 /** { mine, others }: what is still open today. `act`: this person can do something about someone else's item. */
 export function dayItems() {
   const today = todayKey();
   const day = F.dayEntries(today), old = carriedEntries(null, today);
   const open = (l) => l.filter((e) => !e.done && !noGoal(e)).map((e) => famItem(e, today));
   return {
-    mine: orderItems([...ownItems(getState(), today), ...open([...old.mine, ...day.mine])]),
+    mine: inOwnOrder(orderItems([...ownItems(getState(), today), ...open([...old.mine, ...day.mine])])),
     others: orderItems(open([...old.group, ...day.group]).map((x) => ({ ...x, act: F.canTick(x.e) || canNudge(x.e) }))),
   };
 }

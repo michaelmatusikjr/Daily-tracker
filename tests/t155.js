@@ -1,4 +1,4 @@
-// The Guide's own screens for workouts: needs real taps through cards, rows and the app's forms.
+// The Guide's own screens for the days ahead, workouts and habits: needs real taps through cards, rows and the app's forms.
 const { chromium } = require('playwright');
 const { everyLook } = require('./guideLooks.js');
 const APP = 'http://localhost:8080/';
@@ -8,8 +8,11 @@ const pad = (n) => String(n).padStart(2, '0');
 const NOW = new Date(2026, 11, 23, 14, 30); // a Wednesday
 const plus = (n) => { const d = new Date(NOW); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const lift = (id, exerciseId, n, weight) => ({ id, exerciseId, date: plus(n), createdAt: 1000 + n, lines: [{ sets: 3, reps: 5, weight }], weightUnit: 'lb', distanceUnit: 'mi', time: null, distance: null, note: '' });
+const habit = (id, name, order, o = {}) => ({ id, name, emoji: '📖', color: '#16a34a', schedule: { type: 'daily' }, goal: { type: 'check' }, target: null, reminder: null, order, createdAt: plus(-60), archived: false, ...o });
+const task = (id, title, n, o = {}) => ({ id, title, notes: '', date: plus(n), time: null, duration: null, category: null, reminder: null, recur: null, done: false, doneDates: {}, exceptions: [], order: 1, createdAt: 1, ...o });
 const data = () => ({
-  version: 6, settings: { onboarded: true, theme: 'light', notifications: false, timeFormat: '12' }, journal: {}, habits: [], logs: {}, tasks: [],
+  version: 6, settings: { onboarded: true, theme: 'light', notifications: false, timeFormat: '12' }, journal: {}, tasks: [task('t1', 'Dentist', 2, { time: '09:00' }), task('t2', 'Trash', -5, { recur: { type: 'daily', days: [], interval: 2 } }), task('t3', 'Call Mom', 0), task('t4', 'Taxes', 40)], logs: { h1: { [plus(-1)]: 1, [plus(-2)]: 1 }, h2: { [plus(0)]: 2 } },
+  habits: [habit('h1', 'Stretch <i>daily</i>', 0), habit('h2', 'Water', 1, { goal: { type: 'count', target: 3, unit: 'cups' } }), habit('h3', 'Read Bible', 2), habit('h4', 'Old one', 3, { archived: true })],
   exercises: [{ id: 'e1', name: 'Bench <b>press</b>', type: 'strength', implement: 'barbell', createdAt: 1 }, { id: 'e2', name: 'Run', type: 'cardio', createdAt: 1 }, { id: 'e3', name: 'Rows', type: 'strength', implement: 'dumbbell', archived: true, createdAt: 1 }],
   workouts: [lift('w1', 'e1', -1, 185), lift('w2', 'e1', -8, 180), { ...lift('r1', 'e2', -3, 0), lines: [], time: 1800, distance: 3 }],
 });
@@ -39,7 +42,28 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const sheet = () => waitFor(() => p.locator('.sheet-root.open').count());
   const noSheet = () => waitFor(async () => await p.locator('.sheet-root').count() === 0);
   const looks = [], shot = async (n) => { looks.push(...await everyLook(p, n)); };
-  const EX = 'Bench <b>press</b>';
+  const first = async () => (await texts('.gd-pick')).map((x) => x.split(' | ')[0]);
+  const EX = 'Bench <b>press</b>', S = 'Stretch <i>daily</i>';
+
+  await pick('next for me'); await link('Coming up'); await says('Which day?');
+  assert((await texts('.gd-pick')).join(' / ') === 'Tomorrow | Dec 24 · 4 to do / Friday | Dec 25 · 5 to do / Saturday | Dec 26 · 4 to do / Sunday | Dec 27 · 4 to do / Monday | Dec 28 · 4 to do / Another day | Pick the date', 'T1 the days ahead: ' + (await texts('.gd-pick')).join(' / ')); await shot('coming');
+  await pick('Friday'); await says('Friday, Dec 25'); assert((await texts('.gd-row')).join() === `Dentist | 9 AM,Trash,${S},Water,Read Bible`, 'T2 a day’s tasks and habits: ' + (await texts('.gd-row')).join()); await shot('day');
+  await p.locator('.gd-next').click(); await sheet(); await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'Wrap gifts'); await p.locator('.sheet-root.open .btn.primary').last().click(); await noSheet();
+  assert(await waitFor(async () => (await saved()).tasks.find((t) => t.title === 'Wrap gifts')?.date === plus(2)) && await says('Friday, Dec 25'), 'T3 a new task lands on that day, and the card stays');
+  await tab('Coming up'); await p.locator('.toast button', { hasText: 'View' }).click(); assert(await says('Friday, Dec 25'), 'T3b its View opens the day here');
+  await p.locator('.gd-row', { hasText: 'Trash' }).click(); await says('Trash'); await shot('ahead-repeating'); await pick('Skip it that day'); assert(await says('Friday, Dec 25') && !(await texts('.gd-row')).includes('Trash'), 'T4 a repeating task can be skipped that day');
+  await p.locator('.gd-row', { hasText: 'Dentist' }).click(); await says('Dentist'); await shot('ahead'); await pick('already done');
+  assert(await waitFor(async () => { const t = (await saved()).tasks.find((x) => x.id === 't1'); return t.done && t.date === plus(0); }), 'T5 a one-time task can be finished early');
+  await tab('Coming up'); await link('One-time tasks ahead (2)'); assert((await texts('.gd-row')).some((x) => /^Taxes \| .*Feb 1/.test(x)), 'T6 tasks far ahead: ' + (await texts('.gd-row')).join()); await shot('ahead-all');
+  await tab('Coming up'); await pick('Another day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', plus(0)); await p.locator('.sheet-root.open .btn.primary').click(); assert(/later/.test(await p.locator('.sheet-root.open .form-error').innerText()), 'T7 only days ahead'); await p.fill('.sheet-root.open input[type="date"]', plus(40)); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
+  assert(await waitFor(async () => (await texts('.gd-row')).includes('Taxes')), 'T8 any day can be opened');
+  await p.locator('.gd-home').click(); await pick('next for me'); await pick('Call Mom'); await link('Done today'); await says('Which one isn’t done after all?'); await shot('done-today');
+  await pick('Call Mom'); assert(await waitFor(async () => !(await saved()).tasks.find((x) => x.id === 't3').done), 'T9 a tap puts a finished one back');
+  await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('My day'); assert((await first()).length === 6, 'T10 My day keeps to six'); await pick('Order of my list'); await says('What comes first?'); await shot('list-order');
+  const was = await texts('.gd-row'); await p.locator('.gd-row .drag-handle').last().focus(); await p.keyboard.press('ArrowUp');
+  assert(await waitFor(async () => (await texts('.gd-row')).at(-2) === was.at(-1)), 'T11 the order changes'); const order = (await texts('.gd-row')).map((x) => x.split(' | ')[0]);
+  await p.locator('.gd-home').click(); await pick('next for me'); assert((await first()).filter((x) => order.includes(x)).join() === order.join(), 'T12 and your list follows it: ' + (await first()).join()); await p.locator('.gd-home').click();
+
 
   await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('Workouts');
   assert((await texts('.gd-pick')).length === 6, 'A1 Settings › Workouts keeps to six cards'); await shot('settings-workouts');
@@ -73,6 +97,29 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await p.locator('.gd-pick', { hasText: 'Look closer' }).click({ button: 'right' }); await sheet();
   await p.locator('.menu-item', { hasText: 'View exercise' }).click();
   assert(await says('Bench') && await p.locator('.gd').count() === 1, 'C6 a menu’s View exercise stays in the Guide');
+
+  await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('My day'); await pick('Habits');
+  assert(await says('Which habit?') && (await first()).join() === `${S},Water,Read Bible,New habit`, 'H1 every habit, in your order: ' + (await first()).join()); await shot('habits');
+  await link('Change the order'); await says('What comes first?'); await shot('habit-order');
+  const grip = p.locator('.gd-row .drag-handle').nth(1), box = await grip.boundingBox();
+  await p.mouse.move(box.x + 20, box.y + 20); await p.mouse.down(); await p.mouse.move(box.x + 20, box.y - 50, { steps: 5 }); await p.mouse.up();
+  assert(await waitFor(async () => (await texts('.gd-row'))[0] === 'Water'), 'H2 dragging changes the order');
+  await grip.focus(); await p.keyboard.press('ArrowUp'); assert(await waitFor(async () => (await texts('.gd-row'))[0] === S), 'H3 so do the arrow keys');
+  await tab('Habits'); await link('Archived (1)'); await pick('Old one'); await says('Old one'); await pick('Bring it back');
+  assert(await waitFor(async () => !(await saved()).habits.find((x) => x.id === 'h4').archived), 'H4 an archived habit comes back');
+  await tab('Habits'); await pick(S); await says(S); await shot('habit-card');
+  assert((await first()).join() === 'Fill in days,How it’s going,Edit it,Linked to workouts,Archive it', 'H5 what a habit offers: ' + (await first()).join());
+  await pick('Linked to workouts'); assert(await waitFor(async () => (await texts('.gd-pick')).includes('Linked to workouts | On')), 'H6 the workout link turns on in place');
+  await pick('Fill in days'); await says('Which days did you do it?'); await shot('habit-days');
+  await p.locator('.mc-day[aria-label="Dec 18: not done"]').click(); assert(await waitFor(async () => (await saved()).logs.h1[plus(-5)] === 1), 'H7 a tap on an earlier day fills it in');
+  await p.locator('.gd-cal .icon-btn').first().click(); assert(await waitFor(async () => /^Nov/.test(await p.locator('.gd-cal .section-title').innerText())), 'H8 and earlier months are there');
+  await tab(S); await pick('How it’s going'); assert(await waitFor(() => p.locator('.gd-bars').count()), 'H9 its chart'); await link('About'); await says(S);
+  await tab('Habits'); await pick('Read Bible'); await says('Read Bible'); await pick('Add a reading plan'); assert(await sheet(), 'H10 a reading plan can be added'); await p.keyboard.press('Escape'); await noSheet();
+  await link('Delete it'); await sheet(); await p.locator('.sheet-root.open .btn.danger').click(); await noSheet();
+  assert(await says('Which habit?') && !(await first()).includes('Read Bible'), 'H11 deleting asks first, then goes back to the list');
+  await p.locator('.toast button', { hasText: 'Undo' }).click(); assert(await waitFor(async () => (await first()).includes('Read Bible')), 'H12 and can be undone');
+  await p.locator('.gd-pick', { hasText: 'Water' }).click({ button: 'right' }); await sheet(); await p.locator('.menu-item', { hasText: 'View details' }).click();
+  assert(await says('Water') && await p.locator('.gd').count() === 1, 'H13 a menu’s View details stays in the Guide');
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close();

@@ -128,7 +128,7 @@ export const PROGRESS = {
     return {
       tab: step.tab, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
       body: h('div', changeLine(r.k === 'day' ? null : change(d, area, r, it)), r.k === 'day' ? null : bars(d, area, r, it, go)),
-      picks, links: [area === 'work' && it === null && { label: 'All past workouts', to: { id: 'workouts' } }, area === 'work' && it === null && { label: 'Exercises', to: { id: 'exercises' } }],
+      picks, links: [area === 'habits' && it !== null && { label: `About ${name}`, to: { id: 'habit', hb: it, tab: name } }, area === 'work' && it === null && { label: 'All past workouts', to: { id: 'workouts' } }, area === 'work' && it === null && { label: 'Exercises', to: { id: 'exercises' } }],
       list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l, go)) : rowsFor(d, area, r, it, null, go)),
     };
   },

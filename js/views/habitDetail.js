@@ -142,7 +142,7 @@ function heatmap(hb) {
     h('div.heatmap-legend', { 'aria-hidden': 'true' }, 'Less', [0, 1, 2, 3, 4].map((l) => h(`span.hm.l${l}`, { style: { '--c': hb.color } })), 'More'));
 }
 
-function monthCalendar(hb) {
+export function monthCalendar(hb) {
   const st = getState();
   const today = todayKey();
   if (!ctx.ui.detailMonth || ctx.ui.detailHabit !== hb.id) { ctx.ui.detailMonth = monthStart(today); ctx.ui.detailHabit = hb.id; }

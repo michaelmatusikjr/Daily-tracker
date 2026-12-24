@@ -66,18 +66,20 @@ export function guideTakesEntry(e) {
 }
 export const openOwnNews = (kind, id, k) => openNews({ id: 'news', about: 'own', kind, itemId: id, k });
 export function openTheirNews(hash) { const step = theirStep(hash); if (step) openNews(step); return !!step; }
-/** An exercise already among the tabs is gone back to. */
+/** An exercise or habit already among the tabs is gone back to. */
 function open(step) {
-  const at = step.ex ? stack.findIndex((s) => s.id === step.id && s.ex === step.ex) : -1;
+  const about = step.ex || step.hb, at = about ? stack.findIndex((s) => s.id === step.id && (s.ex || s.hb) === about) : -1;
   if (at >= 0) stack = stack.slice(0, at + 1); else stack.push({ ...step });
 }
 // Full-app pages that have a card here, for links in shared forms and menus.
-const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })]];
+const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
+  [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
+  [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)]];
 export function guideGo(route) {
   for (const [re, step] of HERE) {
-    const m = re.exec(route);
-    if (!m) continue;
-    closeAllSheets(); open(step(m[1])); how = 'open'; scrollTop = 0; ctx.rerender();
+    const m = re.exec(route), to = m && step(m[1]);
+    if (!to) continue;
+    closeAllSheets(); open(to); how = 'open'; scrollTop = 0; ctx.rerender();
     return true;
   }
   return false;

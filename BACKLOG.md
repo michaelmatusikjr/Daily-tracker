@@ -61,11 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 285. Guide: Missed yesterday and the last seven days – Done 4.6.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
+### 285. Guide: Missed yesterday and the last seven days – Done 4.8.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
 Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.
 
 ### 284. Guide: every workflow, in groups – Open (user, 2026-12-24)
-Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits; your tasks on other days; reminders, categories and records; household; someone else's day; account and server; deeper stats. Catching up on yesterday and review cards are separate items.
+Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records; household; someone else's day; account and server; deeper stats. Catching up on yesterday and review cards are separate items.
 
 ### 283. Guide: Pitched in by task – Done 4.4.2 (2026-12-24; tests t148 P2b–P4, unit guideProgress) (user, 2026-12-24)
 Mick: inside a person "the stats should be by task, not by who did it for whom"; who did it for whom and how often sit inside each task. The full app's Stats already did this.

@@ -21,6 +21,8 @@ import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.j
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
 import { WORK_SCREENS } from './work.js';
+import { HABIT_SCREENS } from './habits.js';
+import { TASK_SCREENS, finishedCount } from './tasks.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
@@ -39,6 +41,8 @@ export const SCREENS = {
   ...PROGRESS,
   ...PAST,
   ...WORK_SCREENS,
+  ...HABIT_SCREENS,
+  ...TASK_SCREENS,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
@@ -67,7 +71,7 @@ export const SCREENS = {
       title: mine.length ? 'Which one did you do?' : 'Nothing left today',
       say: mine.length ? 'One tap checks it off.' : null,
       picks: mine.map((x) => pickOf(x, { run: () => markDone(x) })),
-      links: [counters().length && { label: 'Count something', to: { id: 'count' } }],
+      links: [counters().length && { label: 'Count something', to: { id: 'count' } }, { label: 'Coming up', to: { id: 'coming' } }, finishedCount() && { label: `Done today (${finishedCount()})`, to: { id: 'finished' } }],
     };
   },
   count: () => ({
@@ -126,6 +130,7 @@ export const SCREENS = {
       picks: [
         !x.own && { label: 'Someone else does it', run: () => openFamilyHandOff(x.e) },
         x.own && x.kind === 'task' && canHandOff(x.item, null, x.k) && { label: 'Someone else does it', run: () => openHandOff(x.id, x.k) },
+        oneOff && x.from && { label: 'Move to today', run: () => moveTask(x.id, todayKey()) },
         oneOff && { label: 'Move to tomorrow', run: () => moveTask(x.id, addDays(todayKey(), 1)) },
         oneOff && { label: 'Pick another day', run: () => pickDate(x.item) },
         x.own && rec && { label: 'Skip it this time', small: 'It comes back as usual', run: () => skipTaskDay(x.id, x.k) },

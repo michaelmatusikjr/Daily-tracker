@@ -1,6 +1,6 @@
 // Guide: the last seven days. What was missed on one, checked off for that day and not for today.
 import { ctx } from '../ctx.js';
-import { getState } from '../store.js';
+import { getState, getExternal } from '../store.js';
 import { haptic } from '../ui.js';
 import * as F from '../family.js';
 import { setTaskDone, setHabitValue, setMissed } from '../actions.js';
@@ -14,7 +14,7 @@ import { ownPast, missedCount, dayLabel } from './pastLogic.js';
 const DAYS = 7;
 const short = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
 
-const famPast = (k) => F.dayEntries(k).mine.filter((e) => !(e.kind === 'habit' && isNoGoal(e.item))).map((e) => {
+const famPast = (k) => F.dayEntries(k, getExternal()?.aid).mine.filter((e) => !(e.kind === 'habit' && isNoGoal(e.item))).map((e) => {
   const weekly = !!e.week || (e.kind === 'habit' && isWeekly(e.item));
   return { key: `fam:${e.id}:${k}`, own: false, kind: e.kind, id: e.id, k, e, item: e.item, title: e.kind === 'task' ? e.item.title : e.item.name, done: e.done, marked: false, weekly, week: e.week || null, n: e.n, target: e.target, counts: !e.done && !weekly };
 });
