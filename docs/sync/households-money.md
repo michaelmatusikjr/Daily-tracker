@@ -1,4 +1,4 @@
-# Money for helping (rules built, not wired in yet)
+# Money for helping (on hold; rules built, not wired in)
 
 Code: `js/moneyRules.js` (pure rules, `tests/unit/moneyRules.test.mjs`). To build on top of the hand-off approvals: the shared records, values and counteroffers, the money screens in the full app and the Guide.
 

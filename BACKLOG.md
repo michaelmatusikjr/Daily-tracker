@@ -59,7 +59,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 202. t17 P1 fails in the evening in America/New_York (found 2026-12-14)
 - `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
 
-### 296. Money for helping in the household (user, 2026-12-24)
+### 296. Money for helping in the household (on hold, user 2026-12-24)
 Rules, Mick's decisions and what is still to build: `docs/sync/households-money.md`. Builds on the new hand-off approvals.
 
 ## Done
