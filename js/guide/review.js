@@ -11,8 +11,13 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { openTaskView } from '../taskView.js';
 import { openHabitView } from '../habitSheet.js';
 import { cards, subOf, whoseOf, canMove } from './data.js';
-import { markDone, doneLabel, thank, noThanks } from './act.js';
+import { REPLIES, whenText, writeThanks } from '../thanks.js';
+import { ctx } from '../ctx.js';
+import { linkItem } from './rules.js';
+import { todayKey } from '../dates.js';
+import { markDone, doneLabel, thank, noThanks, putAway } from './act.js';
 
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const SWIPE = 90; // px sideways that sets a card aside
 const btn = (label, onclick, cls = 'secondary') => h(`button.btn.block.${cls}`, { type: 'button', onclick }, label);
 
@@ -37,10 +42,27 @@ function itemCard(x, { go, aside }) {
 /** A request keeps its own buttons, so answering works exactly as on Today. */
 function askCard({ li }) {
   const text = (sel) => li.querySelector(sel)?.textContent || '';
-  return { pic: li.querySelector('.ask-text')?.previousElementSibling, kicker: text('.ask-line'), title: text('.ask-title'), say: text('.ask-when'),
+  const m = F.model(), { id } = li.dataset, notes = (m?.asks?.get(id)?.task || F.itemById(m?.fasks?.get(id)?.item || id)?.item)?.notes;
+  return { pic: li.querySelector('.ask-text')?.previousElementSibling, more: notes, kicker: text('.ask-line'), title: text('.ask-title'), say: text('.ask-when'),
     btns: [...li.querySelectorAll('.ask-btns .btn')].map((b) => { b.classList.remove('small'); b.classList.add('block'); return b; }) };
 }
-const thankCard = (p) => ({ pic: personAvatar(F.personOf(p.aid) || { name: p.name }, 56), kicker: `${p.name} did it for you`, title: p.title, btns: [btn('Say thank you', () => thank(p), 'primary'), btn('No need', () => noThanks(p))] });
+/** One tap sends a reply; the app's own thank-you form has room for their own words. */
+function thankCard(p) {
+  const send = (message) => (e) => { e.currentTarget.closest('.gd-btns').querySelectorAll('button').forEach((b) => { b.disabled = true; }); thank(p, message); };
+  return { pic: personAvatar(F.personOf(p.aid) || { name: p.name }, 56), kicker: `${p.name} did it for you`, title: p.title, say: cap(whenText(p.at)), btns: [
+    btn(REPLIES[0], send(REPLIES[0]), 'primary'),
+    h('div.gd-replies', REPLIES.slice(1).map((r) => btn(r, send(r)))),
+    btn('Write a message', () => writeThanks(p, () => ctx.rerender())),
+    btn('No need', () => noThanks(p)),
+  ] };
+}
+function noteCard(n) {
+  const [, id, k] = linkItem(n.url, todayKey())?.key.match(/^fam:(.+):([\d-]+)$/) || [], e = id && F.entryById(id, k);
+  return { pic: n.from ? personAvatar(n.from, 56) : null, kicker: n.from ? `${n.from.name} thanked you` : 'A thank-you note', title: n.text, say: [n.what, whenText(n.at)].filter(Boolean).join(' · '), btns: [
+    btn('OK', () => putAway(n), 'primary'),
+    e ? h('button.gd-txt', { type: 'button', onclick: () => openFamilyDetails(e) }, 'Look closer') : null,
+  ] };
+}
 
 function draggable(card, away) {
   let start = null, dx = 0, dragged = false;
@@ -72,9 +94,12 @@ export function reviewDeck(step, nav) {
   const skipped = (step.skipped ||= new Set());
   const list = step.loading ? [] : cards(step.focus).filter((c) => !skipped.has(c.key));
   if (!list.length) {
+    step.top = null;
     return h('div.gd-deck', h('div.gd-done', { role: 'status' }, h('p', step.loading ? 'Getting it…' : 'You’ve reviewed everything.'), step.loading ? null : h('button.btn.primary', { type: 'button', onclick: nav.home }, 'Back to start')));
   }
-  const c = list[0];
+  // A sync can bring a new card: the one being read stays on top, so no button changes under a finger.
+  const c = list.find((x) => x.key === step.top) || list[0];
+  step.top = c.key;
   let leaving = false;
   const away = (dir) => {
     if (leaving) return;
@@ -82,10 +107,10 @@ export function reviewDeck(step, nav) {
     card.style.transform = `translateX(${dir * 120}%) rotate(${dir * 8}deg)`; card.style.opacity = '0';
     setTimeout(nav.repaint, 200);
   };
-  const v = c.item ? itemCard(c.item, { go: nav.go, aside: () => skipped.add(c.key) }) : c.ask ? askCard(c.ask) : thankCard(c.thank);
+  const v = c.item ? itemCard(c.item, { go: nav.go, aside: () => skipped.add(c.key) }) : c.ask ? askCard(c.ask) : c.note ? noteCard(c.note) : thankCard(c.thank);
   const card = h('article.gd-card', { dataset: { key: c.key } },
     v.pic ? h('div.gd-pic', { 'aria-hidden': 'true' }, v.pic) : null,
-    h('p.gd-kicker', v.kicker), h('h1', v.title), v.say ? h(`p.gd-say${v.warn ? '.warn' : ''}`, v.say) : null,
+    h('p.gd-kicker', v.kicker), h('h1', v.title), v.say ? h(`p.gd-say${v.warn ? '.warn' : ''}`, v.say) : null, v.more ? h('p.gd-say.gd-more-text', v.more) : null,
     h('div.gd-btns', v.btns, h('button.gd-txt', { type: 'button', onclick: () => away(-1) }, 'Later')));
   draggable(card, away);
   return h('div.gd-deck', card, h('p.gd-count', list.length > 1 ? `${list.length - 1} more after this. Swipe to set one aside.` : 'Last one.'));

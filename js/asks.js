@@ -245,8 +245,9 @@ function lineOf({ x, kind }) {
 }
 function act(btn, fn) {
   return async () => {
-    btn.disabled = true;
-    try { await fn(); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); } finally { btn.disabled = false; }
+    const all = [...(btn.parentElement?.querySelectorAll('.btn') || [btn])]; // one answer at a time: Decline can't follow an Approve under way
+    all.forEach((b) => { b.disabled = true; });
+    try { await fn(); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); } finally { all.forEach((b) => { b.disabled = false; }); }
   };
 }
 function button(label, cls, fn) { const b = h(`button.btn.small${cls}`, { type: 'button' }, label); b.onclick = act(b, fn); return b; }
