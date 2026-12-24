@@ -1,0 +1,79 @@
+// The Guide's own screens for workouts: needs real taps through cards, rows and the app's forms.
+const { chromium } = require('playwright');
+const { everyLook } = require('./guideLooks.js');
+const APP = 'http://localhost:8080/';
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad = (n) => String(n).padStart(2, '0');
+const NOW = new Date(2026, 11, 23, 14, 30); // a Wednesday
+const plus = (n) => { const d = new Date(NOW); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const lift = (id, exerciseId, n, weight) => ({ id, exerciseId, date: plus(n), createdAt: 1000 + n, lines: [{ sets: 3, reps: 5, weight }], weightUnit: 'lb', distanceUnit: 'mi', time: null, distance: null, note: '' });
+const data = () => ({
+  version: 6, settings: { onboarded: true, theme: 'light', notifications: false, timeFormat: '12' }, journal: {}, habits: [], logs: {}, tasks: [],
+  exercises: [{ id: 'e1', name: 'Bench <b>press</b>', type: 'strength', implement: 'barbell', createdAt: 1 }, { id: 'e2', name: 'Run', type: 'cardio', createdAt: 1 }, { id: 'e3', name: 'Rows', type: 'strength', implement: 'dumbbell', archived: true, createdAt: 1 }],
+  workouts: [lift('w1', 'e1', -1, 185), lift('w2', 'e1', -8, 180), { ...lift('r1', 'e2', -3, 0), lines: [], time: 1800, distance: 3 }],
+});
+const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => false); if (v) return v; await sleep(80); } return v; };
+
+(async () => {
+  const browser = await chromium.launch(), errs = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', hasTouch: true, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
+  await ctx.route('**/daily-tracker-push.michael-matusik-jr.workers.dev/**', (r) => r.abort());
+  await ctx.addInitScript((d) => {
+    if (localStorage.getItem('dailyTracker:profiles')) return;
+    localStorage.setItem('dailyTracker:profiles', JSON.stringify({ version: 1, activeId: 'p1', profiles: [{ id: 'p1', name: 'Sam', avatar: { type: 'emoji', emoji: '', color: '#6366f1' } }] }));
+    localStorage.setItem('dailyTracker:data:p1', JSON.stringify(d)); localStorage.setItem('dailyTracker:guide', '1');
+  }, data());
+  const p = await ctx.newPage();
+  await p.clock.setFixedTime(NOW);
+  p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(APP + '#guide'); await p.waitForSelector('.gd');
+  const h1 = () => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
+  const says = (t) => waitFor(async () => (await h1()) === t);
+  const texts = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.replace(/\n+/g, ' | ')), s);
+  const settled = () => p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)'));
+  const pick = async (t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await settled(); };
+  const link = async (t) => { await p.locator('.gd-links button', { hasText: t }).click(); await settled(); };
+  const tab = (t) => p.locator('.gd-tab', { hasText: t }).first().click();
+  const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p1')));
+  const sheet = () => waitFor(() => p.locator('.sheet-root.open').count());
+  const noSheet = () => waitFor(async () => await p.locator('.sheet-root').count() === 0);
+  const looks = [], shot = async (n) => { looks.push(...await everyLook(p, n)); };
+  const EX = 'Bench <b>press</b>';
+
+  await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('Workouts');
+  assert((await texts('.gd-pick')).length === 6, 'A1 Settings › Workouts keeps to six cards'); await shot('settings-workouts');
+  await pick('Exercises'); await says('Which exercise?');
+  assert((await texts('.gd-pick')).join(' / ') === `${EX} | Yesterday / Run | 3 days ago / New exercise | Add one`, 'A2 every exercise, latest first, without the archived one: ' + (await texts('.gd-pick')).join(' / ')); await shot('exercises');
+  await link('Archived (1)'); await says('Archived exercises'); await pick('Rows');
+  assert(await says('Rows') && !(await texts('.gd-pick')).some((x) => /Start|Log/.test(x)), 'A3 an archived exercise can only be changed');
+  await tab('Exercises'); await pick('New exercise'); await sheet();
+  await p.fill('.sheet-root.open input[aria-label="Exercise name"]', 'Bike'); await p.locator('.sheet-root.open button', { hasText: 'Cardio' }).click(); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
+  assert(await waitFor(async () => (await texts('.gd-pick')).some((x) => x.startsWith('Bike'))), 'A4 a new exercise joins the cards');
+
+  await pick(EX); await says(EX);
+  assert((await texts('.gd-pick')).map((x) => x.split(' | ')[0]).join() === 'Start it,Log it,Records,Chart and sessions,Change it', 'B1 what an exercise offers'); await shot('exercise');
+  await pick('Start it'); await sheet(); assert(await p.locator('#st-weight').count() === 1, 'B2 Start asks for the weight, exercise already chosen'); await p.keyboard.press('Escape'); await noSheet();
+  await pick('Records'); await says('Records'); assert((await texts('.gd-row')).some((x) => /185 lb/.test(x)), 'B3 its records: ' + (await texts('.gd-row')).join(' / ')); await shot('records');
+  await tab(EX); await pick('Chart and sessions'); assert(await waitFor(() => p.locator('.line-chart').count()), 'B4 the chart and the sessions'); await shot('sessions');
+  const tabs = (await texts('.gd-tab')).length;
+  await link('start or log'); assert(await says(EX) && (await texts('.gd-tab')).length < tabs, 'B5 going back to the exercise adds no second tab for it');
+  await pick('Change it'); await sheet(); await p.fill('.sheet-root.open input[aria-label="Exercise name"]', 'Bench'); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
+  assert(await says('Bench'), 'B6 renaming shows at once');
+
+  await tab('Exercises'); await link('Past workouts'); await says('Past workouts');
+  assert((await texts('.gd-row')).length === 3, 'C1 every workout'); await shot('past-workouts');
+  await p.locator('.gd-row').nth(1).click(); await says('Run'); await shot('workout');
+  await pick('Delete it'); assert(await says('Past workouts') && (await saved()).workouts.length === 2, 'C2 deleting goes back to the list');
+  await p.locator('.toast button', { hasText: 'Undo' }).click(); assert(await waitFor(async () => (await saved()).workouts.length === 3), 'C3 and can be undone');
+  await p.locator('.gd-row').first().click(); await says('Bench'); await pick('Edit it'); await sheet();
+  assert(await p.locator('.gd').count() === 1, 'C4 editing opens over the Guide'); await p.keyboard.press('Escape'); await noSheet();
+  await pick('Log it again'); await sheet(); await p.locator('.sheet-root.open .btn.primary').last().click(); await noSheet();
+  assert(await waitFor(async () => (await saved()).workouts.filter((w) => w.date === plus(0)).length === 1), 'C5 logging it again saves one for today');
+  await p.locator('.gd-pick', { hasText: 'Look closer' }).click({ button: 'right' }); await sheet();
+  await p.locator('.menu-item', { hasText: 'View exercise' }).click();
+  assert(await says('Bench') && await p.locator('.gd').count() === 1, 'C6 a menu’s View exercise stays in the Guide');
+  assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
+  assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
+  await browser.close();
+})().catch((e) => { console.log('FAIL: crashed: ' + e.stack); process.exitCode = 1; }).finally(() => process.exit());

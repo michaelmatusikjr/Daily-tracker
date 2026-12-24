@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.5.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: exercises and past workouts', text: 'In the Guide you can now change, repeat or delete a past workout, and add, rename, archive or delete an exercise. Open Settings, then Workouts, then Exercises, or Workouts under progress. Each exercise has one card to start it, log it, see its records or change it.' }],
+    fixes: [] },
   { version: '4.4.2', date: '2026-12-24',
     items: [
       { kind: 'change', title: 'Guide: Pitched in by task', text: 'In the Guide’s progress screens, a person’s Pitched in page now lists tasks, most often done first. Tap a task to see who did it for whom, how often, and each time.' },
@@ -41,10 +45,6 @@ export const RELEASES = [
   { version: '4.1.1', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'Guide: one Pitched in card per person', text: 'Under progress, each person at home has one card: how many tasks they did for others, and how many others did for them. Tap it to see who they pitched in for and who pitched in for them.' }],
-    fixes: [] },
-  { version: '4.1.0', date: '2026-12-23',
-    items: [
-      { kind: 'change', title: 'The app is now called ToozDaily', text: 'Daily Tracker has a new name everywhere in the app. Your data, account and web address stay the same. An icon already on an iPhone or iPad can keep its old name, Daily; the app works the same under it.' }],
     fixes: [] },
 ];
 

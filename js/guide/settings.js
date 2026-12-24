@@ -196,6 +196,7 @@ export const SETTINGS_SCREENS = {
         flip('Weight', kg, 'Kilograms', 'Pounds', (on) => set('weightUnit', on ? 'kg' : 'lb')),
         flip('Distance', now().distanceUnit === 'km', 'Kilometers', 'Miles', (on) => set('distanceUnit', on ? 'km' : 'mi')),
         flip('Barbell', !!now().barLight, bars[1], bars[0], (on) => set('barLight', on)),
+        { label: 'Exercises', small: 'Add, rename, archive', to: { id: 'exercises' } },
         { label: 'Records', small: 'What to track', to: { id: 'setRecords' } },
         page('Checks off a habit', listOr(names, 'None yet'), 'settings/workouts', 'wh-block'),
       ],
