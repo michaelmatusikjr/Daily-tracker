@@ -65,7 +65,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
 
 ### 284. Guide: every workflow, in groups – Open (user, 2026-12-24)
-Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records; household; someone else's day; account and data (done 4.9.0, t160); deeper stats. Catching up on yesterday and review cards are separate items.
+Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records; household; someone else's day; account and data (done 4.10.0, t167); deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
 
 ### 283. Guide: Pitched in by task – Done 4.4.2 (2026-12-24; tests t148 P2b–P4, unit guideProgress) (user, 2026-12-24)
 Mick: inside a person "the stats should be by task, not by who did it for whom"; who did it for whom and how often sit inside each task. The full app's Stats already did this.

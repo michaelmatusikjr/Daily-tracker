@@ -477,28 +477,24 @@ export function exerciseTotals(state, exerciseId) {
   return { ...t, sessions: t.sessions.size };
 }
 
-export function periodStats(state, today = todayKey()) {
-  const s = state.settings;
-  const weekStart = startOfWeek(today);
-  const monthStart = today.slice(0, 8) + '01';
-  const weekDays = new Set(), monthDays = new Set();
-  let strength = 0, bodyweight = 0, cardio = 0, cardioTime = 0, cardioDist = 0;
-  const byCat = {};
+/** Entries per category, and cardio time and distance (in the chosen unit), between two days. */
+export function workoutTotals(state, from, to) {
+  const byCat = {}, days = new Set();
+  let cardioTime = 0, cardioDist = 0;
   for (const w of state.workouts) {
-    if (w.date > today) continue;
-    if (w.date >= weekStart) weekDays.add(w.date);
-    if (w.date < monthStart) continue;
-    monthDays.add(w.date);
+    if (w.date < from || w.date > to) continue;
     const ex = exerciseById(state, w.exerciseId);
+    days.add(w.date);
     byCat[categoryOf(ex)] = (byCat[categoryOf(ex)] || 0) + 1;
-    if (exKind(ex) === 'cardio') {
-      cardio++;
-      cardioTime += w.time || 0;
-      if (w.distance > 0) cardioDist += fromKm(toKm(w.distance, w.distanceUnit), s.distanceUnit);
-    } else if (exKind(ex) === 'bodyweight') bodyweight++;
-    else strength++;
+    if (exKind(ex) !== 'cardio') continue;
+    cardioTime += w.time || 0;
+    if (w.distance > 0) cardioDist += fromKm(toKm(w.distance, w.distanceUnit), state.settings.distanceUnit);
   }
-  return { week: weekDays.size, month: monthDays.size, strength, bodyweight, cardio, cardioTime, cardioDist, byCat };
+  return { days: days.size, byCat, cardioTime, cardioDist };
+}
+export function periodStats(state, today = todayKey()) {
+  const { days, ...month } = workoutTotals(state, today.slice(0, 8) + '01', today);
+  return { week: workoutTotals(state, startOfWeek(today), today).days, month: days, ...month };
 }
 
 export const workoutsOn = (state, date) => state.workouts.filter((w) => w.date === date);

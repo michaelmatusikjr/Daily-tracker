@@ -91,8 +91,6 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
 
   await tab('Progress'); await pick('Sleep'); assert(await at('Sleep') && /a night, rated/.test(await p.locator('.gd-say').innerText()), 'E1 sleep: ' + await h1()); await shot('sleep');
   await p.locator('.gd-row').first().click(); assert(await waitFor(() => p.locator('.sheet-root.open .sleep-rates').count()), 'E2 a night opens its check-in'); await closeSheet();
-  await tab('Progress'); await p.locator('.gd-links button', { hasText: 'More in Stats' }).click();
-  assert(await waitFor(() => p.locator('.view-stats').count()), 'E3 More in Stats leaves for the full page');
 
   const q = await open({ version: 6, settings: { onboarded: true, theme: 'light' }, journal: {}, habits: [], logs: {}, tasks: [], exercises: [], workouts: [] });
   await q.locator('.gd-pick', { hasText: 'check progress' }).click();

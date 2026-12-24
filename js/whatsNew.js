@@ -4,9 +4,13 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
-  { version: '4.9.0', date: '2026-12-24',
+  { version: '4.10.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: account and data', text: 'In the Guide, open Settings, then Account and data. Ways to sign in, your devices, storage, archived tasks, the server, friends and invites are now cards there instead of pages of the full app. Everything that asked first still does. This is a change to the Guide only; the full app stays as it was.' }],
+    fixes: [] },
+  { version: '4.9.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: deeper stats', text: 'The Guide’s progress cards now go as deep as the Stats page. You can look at last week, last month, last year or any dates, read what stands out in your habits one at a time, compare records across exercises, see sleep averages, and see who did each household task. Owners can also see another person’s habits and tasks. This changes the Guide only; the full app is the same.' }],
     fixes: [] },
   { version: '4.8.0', date: '2026-12-24',
     items: [
@@ -42,10 +46,6 @@ export const RELEASES = [
   { version: '4.3.1', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'Guide: forms match the look', text: 'Forms, details and messages that open over the Guide now have the look you chose. The same ones opened from the full app keep the full app’s theme and color.' }],
-    fixes: [] },
-  { version: '4.3.0', date: '2026-12-23',
-    items: [
-      { kind: 'look', title: 'Guide: five new looks', text: 'The Guide has a new design, and you can choose it: Color fields, Bento, Editorial, Conversation or Orbit. In the Guide, open Settings, then Look, then Guide look. A tap changes it at once, on this device only. Color fields is on to start with and replaces the earlier look. Each look has its own colors; the full app keeps the theme and color you chose.' }],
     fixes: [] },
 ];
 

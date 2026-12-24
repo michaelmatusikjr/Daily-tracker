@@ -14,8 +14,35 @@ export const rangeOf = (id, today) => {
   return { k: 'week', from, to: addDays(from, 6) };
 };
 
+export const customOf = (from, to) => (from === to ? day(from) : { k: 'custom', from, to });
+/** `first`: the earliest day with anything in it. */
+export function pastRange(id, today, first) {
+  if (id === 'lweek') { const from = addDays(startOfWeek(today), -7); return { k: 'week', from, to: addDays(from, 6) }; }
+  if (id === 'lmonth') return monthOf(addDays(monthStart(today), -1));
+  if (id === 'lyear') { const y = Number(today.slice(0, 4)) - 1; return { k: 'year', from: `${y}-01-01`, to: `${y}-12-31` }; }
+  return customOf(id === 'd30' ? addDays(today, -29) : first, today);
+}
+
+/** Whichever unit gives a handful of bars. A part cut by the range's ends stays a custom one. */
+function customParts(r) {
+  const n = diffDays(r.from, r.to) + 1, unit = n <= 10 ? 'day' : n <= 42 ? 'week' : n <= 370 ? 'month' : 'year', out = [];
+  const whole = (k) => {
+    if (unit === 'month') return monthOf(k);
+    if (unit === 'year') return { k: 'year', from: k.slice(0, 4) + '-01-01', to: k.slice(0, 4) + '-12-31' };
+    if (unit === 'week') { const from = startOfWeek(k); return { k: 'week', from, to: addDays(from, 6) }; }
+    return day(k);
+  };
+  for (let k = r.from; k <= r.to;) {
+    const w = whole(k), from = max(w.from, r.from), to = min(w.to, r.to);
+    out.push({ ...(from === w.from && to === w.to ? w : customOf(from, to)), unit });
+    k = addDays(to, 1);
+  }
+  return out;
+}
+
 /** One step in: a year's months, a month's weeks (cut at the month's ends, so they add up to it), a week's days. */
 export function partsOf(r) {
+  if (r.k === 'custom') return customParts(r);
   const out = [];
   for (let k = r.from; k <= r.to;) {
     const p = r.k === 'year' ? monthOf(k) : r.k === 'month' ? { k: 'week', from: k, to: min(addDays(startOfWeek(k), 6), r.to) } : day(k);
@@ -33,9 +60,9 @@ export function before(r, today, first) {
     const last = addDays(r.from, -1);
     from = addMonths(r.from, r.k === 'year' ? -12 : -1);
     to = running ? min(addDays(from, n), last) : last;
-  } else { const d = r.k === 'week' ? 7 : 1; from = addDays(r.from, -d); to = addDays(from, n); }
+  } else if (r.k === 'custom') { to = addDays(r.from, -1); from = addDays(to, -n); } else { const d = r.k === 'week' ? 7 : 1; from = addDays(r.from, -d); to = addDays(from, n); }
   if (to < first) return null;
-  return { from, to, vs: r.k === 'day' ? 'the day before' : running ? `last ${r.k}` : `the ${r.k} before` };
+  return { from, to, vs: r.k === 'custom' ? `the ${n + 1} days before` : r.k === 'day' ? 'the day before' : running ? `last ${r.k}` : `the ${r.k} before` };
 }
 
 const nights = (st, r) => Object.keys(st.sleep || {}).filter((k) => k >= r.from && k <= r.to && sleepHas(st.sleep[k])).sort();
@@ -108,7 +135,7 @@ export function headline(d, r, areas) {
   const word = (x, dir) => `${x.a} ${x.a === 'sleep' ? 'is' : 'are'} ${dir}`;
   const up = c.find((x) => x.by > 0), down = c.find((x) => x.by < 0);
   const s = [up && word(up, 'up'), down && word(down, 'down')].filter(Boolean).join(', ');
-  return s ? s[0].toUpperCase() + s.slice(1) : r.k === 'year' ? 'Your year so far' : `Your ${r.k} so far`;
+  return s ? s[0].toUpperCase() + s.slice(1) : r.k === 'custom' || r.k === 'day' || r.to < d.today ? 'How it went' : r.k === 'year' ? 'Your year so far' : `Your ${r.k} so far`;
 }
 
 const newest = (a, b) => b.k.localeCompare(a.k) || (b.at || 0) - (a.at || 0);

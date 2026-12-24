@@ -332,8 +332,21 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Feed the dogs'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
   assert(await O.locator('.gd-group').innerText({ timeout: 500 }) === 'You for Max: once', 'P3 the task shows who did it for whom, and how often'); await shot(O, 'pitched-task');
   await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens'); await shot(O, 'form-details');
-  // Someone's away: who, until when, what they can still do, then the rest
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
+  const more = (t) => O.locator('.gd-links button', { hasText: t }).click(), rows = () => O.evaluate(() => [...document.querySelectorAll('.gd-row')].map((b) => b.innerText.replace(/\n+/g, ' | ')));
+  await O.locator('.gd-tab', { hasText: 'Pitched in' }).click(); await more('Who covered'); await says(O, 'Who covered for whom');
+  assert((await rows()).join() === 'You for Max | once', 'P5 who covered for whom: ' + (await rows()).join(' / ')); await shot(O, 'covers');
+  await O.locator('.gd-tab', { hasText: 'Progress' }).click(); await pick(O, 'House'); await more('Task by task'); await says(O, 'Who did each task');
+  assert((await rows()).some((x) => x === 'Feed the dogs | You 1 | 1'), 'P6 every household task with who did it: ' + (await rows()).join(' / ')); await shot(O, 'house-tasks');
+  await O.locator('.gd-row', { hasText: 'Feed the dogs' }).click(); await says(O, 'Feed the dogs');
+  assert((await rows()).includes('You | once') && (await rows()).includes('Done by you | once') && (await O.locator('.gd-group').allInnerTexts()).join() === 'Who did it,Max’s turns', 'P7 one task: who did it and whose turns: ' + (await rows()).join(' / ')); await shot(O, 'house-task');
+  await more('Open the task'); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P8 and it opens');
+  await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
+  await st(M, `T.update((s) => { s.habits.push(a); s.logs[a.id] = { [a.createdAt]: 1 }; });`, habit('hx', 'Piano', { type: 'check' })); await syncAll();
+  await O.locator('.gd-tab', { hasText: 'House' }).click(); await pick(O, 'Max'); await more('Max’s own habits');
+  assert(await waitFor(async () => (await rows()).some((x) => /^Piano \|/.test(x)) && (await rows()).some((x) => /^Missed/.test(x))), 'P9 an owner sees another person’s habits and tasks: ' + await h1(O) + ' / ' + (await rows()).join(' / ')); await shot(O, 'theirs');
+  await st(M, `T.update((s) => { s.habits = s.habits.filter((x) => x.id !== 'hx'); delete s.logs.hx; });`);
+  await O.locator('.gd-home').click();
   // One tap sends a reply; a tapped thank-you opens its card, also when the history gets it a moment later.
   await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [fields('Sweep'), mid]);
   const sweep = await st(O, `const e = [...F.dayEntries(a).mine, ...F.dayEntries(a).group].find((x) => x.item.title === 'Sweep'); await F.setCount(e, 1); return e.id;`, TODAY); await syncAll();
@@ -344,6 +357,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await link(O, sweepLink); assert(await says(O, 'You’re the best'), 'F10d a tapped thank-you opens its card: ' + await h1(O));
   await cardBtn(O, 'Look closer'); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'F10e Look closer opens the task'); await O.keyboard.press('Escape'); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
   await cardBtn(O, 'OK');
+  // Someone's away: who, until when, what they can still do, then the rest
   await st(M, `T.update((s) => { s.tasks.push(...a); });`, [task('online', 'Pay rent online', { date: plus(1) }), task('yoga', 'Yoga', { recur: { type: 'daily', days: [], interval: 2 } }), task('book', 'Return the book', { date: plus(1) })]);
   await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Vacuum'), recur: { type: 'daily', days: [], interval: 2 } }, mid]);
   await syncAll();

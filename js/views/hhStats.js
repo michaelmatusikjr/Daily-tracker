@@ -127,16 +127,17 @@ export function householdBody(redraw) {
 
 // ---------- person ----------
 const cache = new Map();
-async function loadPerson(aid) {
+async function loadPerson(aid, shown) {
   const p = (await HH.tabProfiles().catch(() => [])).find((x) => x.aid === aid);
   let st = null;
   try { st = p ? normalize(JSON.parse(JSON.stringify(p.data))) : null; } catch { st = null; }
   cache.set(aid, { st, at: Date.now() });
-  if (statsWho() === aid) ctx.rerender();
+  if (shown()) ctx.rerender();
 }
-export function personState(aid) {
+/** `shown`: whether their page is still open when the data arrives. */
+export function personState(aid, shown = () => statsWho() === aid) {
   const c = cache.get(aid);
-  if (!c || Date.now() - c.at > 60000) loadPerson(aid);
+  if (!c || Date.now() - c.at > 60000) loadPerson(aid, shown);
   return c ? c.st : undefined;
 }
 const pitchUi = new Map(); // aid -> { dir, open: Set of task ids }; kept while the app runs
