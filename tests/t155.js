@@ -46,17 +46,20 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const EX = 'Bench <b>press</b>', S = 'Stretch <i>daily</i>';
 
   await pick('next for me'); await shot('mine-links'); await link('Habits'); assert(await says('Which habit?'), 'T0 Habits is one tap from what’s next'); await p.locator('.gd-home').click();
-  await pick('next for me'); await link('Coming up'); await says('Which day?');
-  assert((await texts('.gd-pick')).join(' / ') === 'Tomorrow | Dec 24 · 4 to do / Friday | Dec 25 · 5 to do / Saturday | Dec 26 · 4 to do / Sunday | Dec 27 · 4 to do / Monday | Dec 28 · 4 to do / Another day | Pick the date', 'T1 the days ahead: ' + (await texts('.gd-pick')).join(' / ')); await shot('coming');
-  await pick('Friday'); await says('Friday, Dec 25'); assert((await texts('.gd-row')).join() === `Dentist | 9 AM,Trash,${S},Water,Read Bible`, 'T2 a day’s tasks and habits: ' + (await texts('.gd-row')).join()); await shot('day');
+  const oneDay = async (k) => { await tab('Coming up'); await link('Look at one day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', k); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet(); };
+  await pick('next for me'); await link('Coming up'); assert(await says('My upcoming tasks'), 'T1 nobody else at home: straight to your own tasks');
+  const up = await texts('.gd-row'); console.log('   ' + up.join(' / ')); await shot('coming');
+  assert(up.filter((x) => /^Trash/.test(x)).length === 1 && up.some((x) => /^Dentist \| 9 AM \| Fri, Dec 25/.test(x)) && up.some((x) => /^Taxes .*Feb 1/.test(x)) && !up.some((x) => /Water|Stretch/.test(x)), 'T1b every one-time task, a repeating one once, no habits');
+  await oneDay(plus(2)); await says('Friday, Dec 25'); assert((await texts('.gd-row')).join() === `Dentist | 9 AM,Trash,${S},Water,Read Bible`, 'T2 a day’s tasks and habits: ' + (await texts('.gd-row')).join()); await shot('day');
   await p.locator('.gd-next').click(); await sheet(); await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'Wrap gifts'); await p.locator('.sheet-root.open .btn.primary').last().click(); await noSheet();
   assert(await waitFor(async () => (await saved()).tasks.find((t) => t.title === 'Wrap gifts')?.date === plus(2)) && await says('Friday, Dec 25'), 'T3 a new task lands on that day, and the card stays');
   await tab('Coming up'); await p.locator('.toast button', { hasText: 'View' }).click(); assert(await says('Friday, Dec 25'), 'T3b its View opens the day here');
   await p.locator('.gd-row', { hasText: 'Trash' }).click(); await says('Trash'); await shot('ahead-repeating'); await pick('Skip it that day'); assert(await says('Friday, Dec 25') && !(await texts('.gd-row')).includes('Trash'), 'T4 a repeating task can be skipped that day');
   await p.locator('.gd-row', { hasText: 'Dentist' }).click(); await says('Dentist'); await shot('ahead'); await pick('already done');
   assert(await waitFor(async () => { const t = (await saved()).tasks.find((x) => x.id === 't1'); return t.done && t.date === plus(0); }), 'T5 a one-time task can be finished early');
-  await tab('Coming up'); await link('One-time tasks ahead (2)'); assert((await texts('.gd-row')).some((x) => /^Taxes \| .*Feb 1/.test(x)), 'T6 tasks far ahead: ' + (await texts('.gd-row')).join()); await shot('ahead-all');
-  await tab('Coming up'); await pick('Another day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', plus(0)); await p.locator('.sheet-root.open .btn.primary').click(); assert(/later/.test(await p.locator('.sheet-root.open .form-error').innerText()), 'T7 only days ahead'); await p.fill('.sheet-root.open input[type="date"]', plus(40)); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
+  await tab('Coming up'); assert(!(await texts('.gd-row')).some((x) => /^Dentist/.test(x)) && (await texts('.gd-row')).some((x) => /^Trash .*Dec/.test(x)), 'T6 what was finished early is off the list');
+  await p.locator('.gd-row', { hasText: 'Taxes' }).click(); assert(await says('Taxes'), 'T6b a row opens its task');
+  await tab('Coming up'); await link('Look at one day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', plus(0)); await p.locator('.sheet-root.open .btn.primary').click(); assert(/later/.test(await p.locator('.sheet-root.open .form-error').innerText()), 'T7 only days ahead'); await p.fill('.sheet-root.open input[type="date"]', plus(40)); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
   assert(await waitFor(async () => (await texts('.gd-row')).includes('Taxes')), 'T8 any day can be opened');
   await p.locator('.gd-home').click(); await pick('next for me'); await pick('Call Mom'); await link('Done today'); await says('Which one isn’t done after all?'); await shot('done-today');
   await pick('Call Mom'); assert(await waitFor(async () => !(await saved()).tasks.find((x) => x.id === 't3').done), 'T9 a tap puts a finished one back');

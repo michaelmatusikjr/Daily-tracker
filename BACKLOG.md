@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 288. Guide: Coming up asks whose tasks – Done 4.14.0 (2026-12-24; tests t155 T1–T8, t159 U, unit guideAhead) (user, 2026-12-24)
+Mick: "should show three options, my upcoming tasks, my households upcoming tasks, and mine and my households upcoming tasks. Then, Any one time tasks ahead should be displayed along with the next instance of any repeating tasks for the relevant party."
+
 ### 287. Guide: Missed yesterday and the last seven days – Done 4.11.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
 Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.
 
@@ -87,9 +90,6 @@ Of ten designs Mick wanted all, "in the guide settings only under "look." The cu
 
 ### 278. Guide: two bottom buttons and a settings guide – Done 4.1.2, 4.2.0 (2026-12-23; tests t148 A7, S1–S17, H1–H6) (user, 2026-12-23)
 Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings"; at the bottom only "full app and settings". The first mockups were turned down: "All settings brings up a too big, unorganized list." Picked "Six topics" over one topic at a time and a sample day. Rules: `docs/guide.md`.
-
-### 275. Guide: check progress – Done 3.58.0 (2026-12-23; tests t151, t148 P1–P4, unit guideProgress) (user, 2026-12-23)
-Mick: "I want to check progress. It should present an interactive dashboard that uses all the same data that is currently tracked but presents it all in a cleaner way. Dashboards can all drill down to the base data (within reason) and zoom back out as necessary", and "I want to be able to see pitched in stats somewhere in there, too". Picked "1, Number cards" of three mockups (the others: one chart, year map). Stats stays in the full app.
 
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.

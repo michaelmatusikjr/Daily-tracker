@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.14.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: Coming up shows tasks, not dates', text: 'In the Guide, Coming up now asks whose upcoming tasks you want: yours, your household’s, or both together. Each list has every one-time task ahead and the next time of each repeating task, in order. Tap one to finish it early, move it or skip it. Look at one day still opens a single day.' },
+      { kind: 'change', title: 'Guide: how to install the app', text: 'Install the app, under About in the Guide’s settings, now shows the steps in the Guide instead of opening the full app.' }],
+    fixes: ['The notice about tomorrow’s list, and reading ahead in a Bible plan, no longer leave the Guide.'] },
   { version: '4.13.1', date: '2026-12-24',
     items: [
       { kind: 'look', title: 'Guide: the color you tap stays', text: 'In the Color fields look, the color of the card you tap fills the screen and stays as the background of the next one. The cards there use the other colors. Going back brings the earlier colors back.' }],
@@ -43,10 +48,6 @@ export const RELEASES = [
   { version: '4.7.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: the days ahead', text: 'In the Guide, What’s next for me? now has Coming up: a card for each day ahead with its tasks and habits, where you can add a task, move one, skip one or finish it early. Done today lists what you finished or marked missed, and one tap puts it back. The order of items without a time is under Settings, then My day.' }],
-    fixes: [] },
-  { version: '4.6.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: your habits', text: 'In the Guide you can now see every habit, put them in order, bring back an archived one, fill in earlier days on a calendar, link a habit to workouts, add a reading plan, archive or delete. Open Settings, then My day, then Habits, or tap a habit under progress.' }],
     fixes: [] },
 ];
 

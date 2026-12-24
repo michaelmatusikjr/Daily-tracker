@@ -59,7 +59,7 @@ export const THEIR_SCREENS = {
       picks: [
         { label: 'Add a task', run: () => add('task') },
         { label: 'Add a habit', run: () => add('habit') },
-        { label: 'Coming up', small: 'The days ahead', to: { id: 'coming' } },
+        { label: 'Coming up', small: 'Tasks ahead', to: { id: 'coming' } },
         missed && { label: 'Missed yesterday', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         activeHabits(getState()).length && { label: 'Habits', small: 'Change them or fill in days', to: { id: 'habits' } },
         counters().length && { label: 'Count something', to: { id: 'count' } },

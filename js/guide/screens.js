@@ -26,6 +26,7 @@ import { HABIT_SCREENS } from './habits.js';
 import { REMIND_SCREENS } from './remind.js';
 import { LIST_SCREENS } from './lists.js';
 import { TASK_SCREENS, finishedCount } from './tasks.js';
+import { AHEAD_SCREENS } from './ahead.js';
 import { THEIR_SCREENS, canOpenDay, openDay } from './their.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
@@ -48,6 +49,7 @@ export const SCREENS = {
   ...WORK_SCREENS,
   ...HABIT_SCREENS,
   ...TASK_SCREENS,
+  ...AHEAD_SCREENS,
   ...REMIND_SCREENS,
   ...LIST_SCREENS,
   ...THEIR_SCREENS,

@@ -1,8 +1,8 @@
-// Guide: your list beyond "what's next": the days ahead, what you finished today, and the order of the list.
+// Guide: your list beyond "what's next": a day ahead, what you finished today, and the order of the list.
 import { h, openSheet } from '../ui.js';
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { activeHabits, futureTasks, habitDone, habitStart, habitTarget, isDueOn, isHabitMissed, isNoGoal, isRecurring, isTaskDone, isWeekly, missedOn, occursOn, recurrenceLabel, tasksOn } from '../logic.js';
+import { activeHabits, habitDone, habitStart, habitTarget, isDueOn, isHabitMissed, isNoGoal, isRecurring, isTaskDone, isWeekly, missedOn, occursOn, recurrenceLabel, tasksOn } from '../logic.js';
 import { addDays, fmt, fmtTime, todayKey, weekdayLabels } from '../dates.js';
 import { completeTaskEarly, moveToToday, reorderToday, resetHabitDay, setMissed, skipTaskDay, toggleTask } from '../actions.js';
 import { openTaskForm } from '../forms.js';
@@ -24,10 +24,10 @@ function ahead(k) {
   const habits = activeHabits(st).filter((hb) => !isNoGoal(hb) && !isWeekly(hb) && isDueOn(st, hb, k) && (habitStart(st, hb) <= k || k >= hb.createdAt));
   return { tasks, habits, mine: fam.mine.filter((e) => !e.done), others: getExternal() ? [] : fam.group.filter((e) => !e.done) };
 }
-const taskRow = (go, dated) => ({ t, date }) => ({ label: t.title, small: [dated && dayName(date), at(t.time)].filter(Boolean).join(' · '), run: () => go({ id: 'ahead', task: t.id, k: date, tab: t.title }) });
+const taskRow = (go) => ({ t, date }) => ({ label: t.title, small: at(t.time), run: () => go({ id: 'ahead', task: t.id, k: date, tab: t.title }) });
 const famRow = (e) => ({ label: famItem(e).title, small: [whoseOf(famItem(e)), at(famItem(e).time)].filter(Boolean).join(' · '), run: () => openFamilyDetails(e) });
 
-function askDay(then) {
+export function askDay(then) {
   const first = addDays(todayKey(), 1), input = h('input.input', { type: 'date', value: first, min: first, 'aria-label': 'Day' }), err = h('p.form-error', { role: 'alert' });
   const sheet = openSheet({ title: 'Which day?', content: h('div', input, err), cancel: true, footer: [h('button.btn.primary', { type: 'button', onclick: () => {
     if (!input.value || input.value < first) { err.textContent = 'Pick tomorrow or later.'; return; }
@@ -50,21 +50,6 @@ function finished() {
 export const finishedCount = () => finished().length;
 
 export const TASK_SCREENS = {
-  coming() {
-    const today = todayKey(), later = futureTasks(getState(), today), n = later.soon.length + later.later.length;
-    return {
-      tab: 'Coming up', title: 'Which day?',
-      picks: [1, 2, 3, 4, 5].map((i) => {
-        const k = addDays(today, i), d = ahead(k), left = d.tasks.length + d.habits.length + d.mine.length;
-        return { label: i === 1 ? 'Tomorrow' : fmt(k, { weekday: 'long' }), small: `${fmt(k, { month: 'short', day: 'numeric' })} · ${left || 'nothing'}${left ? ' to do' : ''}`, to: { id: 'day', k, tab: dayName(k) } };
-      }).concat({ label: 'Another day', small: 'Pick the date', run: ({ go }) => askDay((k) => go({ id: 'day', k, tab: dayName(k) })) }),
-      links: [n && { label: `One-time tasks ahead (${n})`, to: { id: 'aheadAll' } }],
-    };
-  },
-  aheadAll(step, _needs, go) {
-    const { soon, later } = futureTasks(getState(), todayKey());
-    return { tab: 'One-time', title: 'One-time tasks ahead', list: recordList(step, [...soon, ...later].map(taskRow(go, true))) };
-  },
   day(step, _needs, go) {
     const { k } = step, d = ahead(k);
     if (k <= todayKey()) return null; // the day has come: it is on your list

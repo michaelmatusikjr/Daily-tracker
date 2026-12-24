@@ -99,7 +99,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await go('More for Max'); await says(O, 'What do you need for Max?'); await shot(O, 'their-more');
   await pick(O, 'Add a task'); await O.waitForSelector('.sheet-root.open'); await O.locator('.sheet-root.open input').first().fill('Call Grandma'); await O.locator('.sheet-root.open .btn.primary').click(); await noSheet();
   assert(await maxData(`return T.getState().tasks.some((t) => t.title === 'Call Grandma');`) && !(await st(O, `return T.readProfileState('po').tasks.some((t) => t.title === 'Call Grandma');`)), 'O16 a new task lands with Max, not with you');
-  await pick(O, 'Coming up'); await pick(O, 'Tomorrow'); await waitFor(() => O.locator('.gd-row').count());
+  await pick(O, 'Coming up'); assert(await says(O, 'Max’s upcoming tasks'), 'O16b in Max’s day, Coming up is Max’s'); await go('Look at one day'); await O.waitForSelector('.sheet-root.open'); await O.locator('.sheet-root.open .btn.primary').click(); await noSheet(); await waitFor(async () => (await O.locator('.gd-group').count()) > 0);
   const rows = await O.locator('.gd-group, .gd-row').allInnerTexts(); assert(rows.includes('Max’s tasks') && rows.some((x) => /Pack gym bag/.test(x)) && rows.some((x) => /Mail the box/.test(x)) && !rows.includes('Everyone else'), 'O17 the days ahead are Max’s: ' + rows.join(' / ')); await shot(O, 'their-tomorrow');
   await tab('More'); await O.locator('.gd-date').click(); await says(O, 'Which day?'); await pick(O, 'Yesterday'); await waitFor(() => has('Water'));
   assert(await open() === mid && !(await has('Stretch')), 'O17b the date at the top goes back through Max’s days'); await pick(O, 'Water');
@@ -127,6 +127,23 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(O, 'Pay the bill') && await open() === null, 'O29 a notification about your own task goes back to yours');
   await link(O, `#open/hh/${mid}/pm/task/walk/${TODAY}`); await says(O, 'Walk the dog'); await pick(O, 'Open Max');
   assert(await waitFor(async () => (await picks(O)).includes('Max did it')) && await h1(O) === 'Walk the dog' && await open() === mid, 'O30 news about Max’s task opens it in Max’s day');
+  // Coming up with a household: mine, the household's, or both
+  await O.locator('.gd-home').click(); await waitFor(async () => await open() === null);
+  await st(O, `T.update((s) => { s.tasks.push(...a); });`, [task('oa', 'Renew passport', { date: plus(40) }), task('or', 'Backup laptop', { recur: { type: 'daily', days: [], interval: 2 } })]);
+  await st(O, `for (const [d, who, mode] of a) await F.saveItem({ kind: 'task', data: d, who, mode, hh: true, also: null });`, [[task('x', 'Clean gutters', { date: plus(5) }), [mid], 'anyone'], [task('x', 'Mop floor', { date: plus(3), recur: { type: 'weekly', days: [], interval: 2 } }), [mid, await st(O, 'return F.model().me;')], 'anyone']]);
+  await st(M, `T.update((s) => { s.tasks.push(a); });`, task('walk2', 'Vet visit', { date: plus(6) })); await syncAll();
+  const rowsOf = async (q, t) => { await fromStart(q, 'What’s next'); await q.locator('.gd-links button', { hasText: 'Coming up' }).click(); await says(q, 'Whose upcoming tasks?'); if (t) { await pick(q, t); await waitFor(async () => !/Getting/.test(await q.evaluate(() => document.querySelector('.gd-say')?.textContent ?? ''))); const m = q.locator('.gd-more'); if (await m.count()) await m.click(); } return (await q.locator('.gd-row').allInnerTexts()).map((x) => x.replace(/\n/g, ' | ')); };
+  const names = (l) => l.map((x) => x.split(' | ')[0]);
+  await rowsOf(O); assert((await picks(O)).map((x) => x.split(' | ')[0]).join() === 'My upcoming tasks,My household’s upcoming tasks,Mine and my household’s', 'U1 three options: ' + (await picks(O)).join(' / ')); await shot(O, 'coming-who');
+  const mine = await rowsOf(O, 'My upcoming tasks'); await shot(O, 'coming-mine');
+  assert(['Backup laptop', 'Mop floor', 'Renew passport'].every((t) => names(mine).filter((x) => x === t).length === 1) && !names(mine).some((x) => /gutters|Vet|Gym/i.test(x)), 'U2 mine: ' + mine.join(' / '));
+  const theirs = await rowsOf(O, 'My household’s'); await shot(O, 'coming-household');
+  assert(['Clean gutters', 'Mop floor', 'Vet visit', 'Pack gym bag'].every((t) => names(theirs).includes(t)) && !names(theirs).some((x) => /laptop|passport/.test(x)) && theirs.some((x) => /^Vet visit \| Max \|/.test(x)), 'U3 the household’s, with whose it is: ' + theirs.join(' / '));
+  const both = await rowsOf(O, 'Mine and my'); await shot(O, 'coming-both');
+  assert(['Backup laptop', 'Clean gutters', 'Mop floor', 'Renew passport', 'Vet visit'].every((t) => names(both).filter((x) => x === t).length === 1), 'U4 both together, each once: ' + both.join(' / '));
+  await O.locator('.gd-row', { hasText: 'Vet visit' }).click(); assert(await says(O, 'Vet visit') && await waitFor(async () => await open() === mid), 'U5 someone’s own task opens in their day'); await pick(O, 'Move it to today');
+  await O.locator('.gd-tab', { hasText: 'Everyone' }).click(); assert(await waitFor(async () => await open() === null && await O.locator('.gd-row').count() > 0 && !(await O.locator('.gd-row').allInnerTexts()).some((x) => /Vet visit/.test(x))), 'U6 and what changed there is off the list on return');
+  const mm = await rowsOf(M, 'My household’s'); assert(names(mm).includes('Mop floor') && !names(mm).some((x) => /passport|laptop|Vet/.test(x)), 'U7 a member doesn’t see others’ own tasks: ' + mm.join(' / '));
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();
