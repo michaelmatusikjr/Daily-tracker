@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.13.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: reminders and lists', text: 'In the Guide, Settings now has your reminders one by one: turn each on or off and choose how early it comes. Reminders also has a test notification and the notifications of the last 7 days. Categories are under My day. Under Workouts you choose which records to track and which habits a workout checks off. In a household, members choose there which household tasks they hear about.' },
+      { kind: 'change', title: 'Full app: Undo for a deleted category', text: 'Deleting a category, in the full app or the Guide, can now be undone.' }],
+    fixes: [] },
   { version: '4.12.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: someone else’s day', text: 'Owners can now open another person’s day in the Guide. Tap How’s the house doing?, pick the person, then Open their day. Check something off for them, move it, hand it off, add a task or habit, fill in earlier days on a habit, or see their progress. Every card says whose day it is, and Start over or Settings takes you back to your own.' },
@@ -42,11 +47,6 @@ export const RELEASES = [
   { version: '4.5.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: exercises and past workouts', text: 'In the Guide you can now change, repeat or delete a past workout, and add, rename, archive or delete an exercise. Open Settings, then Workouts, then Exercises, or Workouts under progress. Each exercise has one card to start it, log it, see its records or change it.' }],
-    fixes: [] },
-  { version: '4.4.2', date: '2026-12-24',
-    items: [
-      { kind: 'change', title: 'Guide: Pitched in by task', text: 'In the Guide’s progress screens, a person’s Pitched in page now lists tasks, most often done first. Tap a task to see who did it for whom, how often, and each time.' },
-    ],
     fixes: [] },
 ];
 
