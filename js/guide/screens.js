@@ -54,7 +54,7 @@ export const SCREENS = {
       title: 'What do you need?',
       picks: [
         { label: 'What’s next for me?', icon: 'checklist', ...leftText(mine), to: { id: 'mine' } },
-        missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'day', k: addDays(todayKey(), -1) } },
+        missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         { label: 'Something needs me', icon: 'bell', small: needs ? `${needs} thing${needs === 1 ? '' : 's'}` : 'All clear', to: { id: 'review' } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: 'Add something', icon: 'plus', to: { id: 'add' } },

@@ -141,7 +141,7 @@ export function renderGuide() {
   }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene), dated = fmt(on, { weekday: 'short', month: 'short', day: 'numeric' });
-  const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'days') jump({ id: 'days' }); } }, h('span', dated), icon('chevronDown'));
+  const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'pastDays') jump({ id: 'pastDays' }); } }, h('span', dated), icon('chevronDown'));
   if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
   const root = h(`div.gd.no-swipe.gd-${look}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s` } },
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), dateBtn),

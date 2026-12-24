@@ -47,15 +47,15 @@ function smallOf(x) {
 }
 
 export const PAST = {
-  days: () => ({
+  pastDays: () => ({
     tab: 'Days', title: 'Which day?',
     picks: [
       { label: 'Today', small: short(todayKey()), run: ({ jump }) => jump() },
-      ...Array.from({ length: DAYS }, (_, i) => addDays(todayKey(), -1 - i)).map((k, i) => ({ label: i ? short(k) : 'Yesterday', small: dayLabel(itemsOn(k)), to: { id: 'day', k, dated: true } })),
+      ...Array.from({ length: DAYS }, (_, i) => addDays(todayKey(), -1 - i)).map((k, i) => ({ label: i ? short(k) : 'Yesterday', small: dayLabel(itemsOn(k)), to: { id: 'pastDay', k, dated: true } })),
     ],
   }),
   /** `dated`: chosen from the date, so a bar says that this isn't today. */
-  day(step) {
+  pastDay(step) {
     const { k } = step, seen = (step.seen ||= new Map()), all = itemsOn(k), list = all.filter((x) => !x.done || seen.has(x.key));
     const yesterday = k === addDays(todayKey(), -1), name = yesterday ? 'Yesterday' : fmt(k, { weekday: 'long' }), left = missedCount(all);
     const card = (x) => ({ label: x.title, small: smallOf(x), on: x.done, menu: () => menuFor(x, seen), run: () => tick(x, seen) });
