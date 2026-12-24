@@ -12,7 +12,7 @@ import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, se
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
 import { barFor } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
-import { flipTo, endFlip } from './setFlip.js';
+import { flipTo, announceSet, endFlip } from './setFlip.js';
 import { openWorkoutForm, stepper, parseNum, categoryPicker } from './workoutForm.js';
 
 // ---------- Stored workout ----------
@@ -169,7 +169,7 @@ export function startWorkout({ exerciseId, sets, reps, weight }) {
   if (implementOf(ex) !== 'barbell') delete a.bar;
   if (!(a.weight > 0)) a.noWeightOk = true; // a weightless (bodyweight) workout stays valid if the exercise's implement is changed meanwhile
   putActive(a);
-  openWorkoutScreen();
+  openWorkoutScreen({ fresh: true });
 }
 
 // ---------- Screen ----------
@@ -183,7 +183,8 @@ function planFor(a) {
   return extraWarmups(a.weight, unitOf());
 }
 
-export function openWorkoutScreen() {
+/** `fresh`: the workout just started, so its first set is announced. */
+export function openWorkoutScreen({ fresh = false } = {}) {
   if (screen) return;
   const a = getActive();
   if (!a) return;
@@ -211,7 +212,7 @@ export function openWorkoutScreen() {
   const review = h('div.aw-review', { hidden: true });
   // Dumbbell, kettlebell and machine / cable: work sets only until the person asks for warm-ups.
   const canAddWarm = impl !== 'barbell' && impl !== 'bodyweight' && extraWarmups(a.weight, unit).length > 0;
-  const addWarm = h('button.btn.secondary.aw-addwarm', { type: 'button', id: 'aw-addwarm', onclick: () => { a.warm = true; warm = planFor(a); a.cur = 0; a.view = 0; putActive(a); paint(true); } }, icon('plus', { size: 16 }), 'Add warm-up sets');
+  const addWarm = h('button.btn.secondary.aw-addwarm', { type: 'button', id: 'aw-addwarm', onclick: () => { a.warm = true; warm = planFor(a); a.cur = 0; a.view = 0; announce(); } }, icon('plus', { size: 16 }), 'Add warm-up sets');
   const nextBtn = h('button.btn.primary.aw-next', { type: 'button', id: 'aw-next', onclick: () => next() });
 
   const total = () => warm.length + a.sets;
@@ -247,7 +248,7 @@ export function openWorkoutScreen() {
     setPaused(false);
     record();
     a.cur++; a.view = a.cur; a.stepStart = Date.now();
-    showSet();
+    announce();
   }
   function back() {
     if (a.view <= 0) return;
@@ -255,6 +256,13 @@ export function openWorkoutScreen() {
   }
 
   const showSet = (back = false) => { putActive(a); flipTo(root, () => { paint(true); tick(); }, { back }); };
+
+  /** The first time a set is seen: `cur` only moves forward, so each set gets this once. */
+  function announce(first = false) {
+    putActive(a);
+    const c = stepInfo(a.cur);
+    announceSet(root, () => { paint(!first); tick(); }, { first, warm: c.warm, reps: c.reps, title: `${c.warm ? 'Warm-up set' : 'Work set'} ${c.n} of ${nOf(c)}`, weight: c.weight > 0 ? `${trimNum(c.weight, 2)} ${u}` : 'Bodyweight' });
+  }
 
   function paint(animate = false) {
     const c = stepInfo(a.view);
@@ -385,7 +393,8 @@ export function openWorkoutScreen() {
   document.body.classList.add('aw-open');
   screen = { close };
   rerender(); // the "Return to active workout" banner goes while the screen is open
-  paint(); paintPause();
+  if (fresh) announce(true); else paint();
+  paintPause();
   requestAnimationFrame(() => nextBtn.focus({ preventScroll: true }));
 }
 

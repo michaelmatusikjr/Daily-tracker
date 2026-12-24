@@ -61,8 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 291. New sets announced full screen; stay-on ends with the workout – Done 4.17.0 (2026-12-24; tests t149, unit keepAwake) (user, 2026-12-24)
+Mick: "I often forget to look at the number of reps during warm up sets." The flip stays for sets already seen.
+
 ### 290. Guide: a big moment for every check-off – Done 4.16.0 (2026-12-24; tests t168) (user, 2026-12-24)
-Mick: "When I tap a tile to complete a habit or a task or whatever, there should be some type of transition or animation that is pretty big and matches the look", with the tile's color filling the screen as the example for Color fields. Rules: docs/guide.md.
+Mick: "When I tap a tile to complete a habit or a task or whatever, there should be some type of transition or animation that is pretty big and matches the look". Rules: docs/guide.md.
 
 ### 289. Guide: Coming up asks whose tasks – Done 4.15.0 (2026-12-24; tests t155 T1–T8, t159 U, unit guideAhead) (user, 2026-12-24)
 Mick: "should show three options, my upcoming tasks, my households upcoming tasks, and mine and my households upcoming tasks. Then, Any one time tasks ahead should be displayed along with the next instance of any repeating tasks for the relevant party."
