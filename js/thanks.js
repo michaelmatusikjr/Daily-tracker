@@ -92,7 +92,9 @@ export function showPending({ auto = false } = {}) {
   markPrompted(card.map((p) => p.key)); // asked once: closing it without answering doesn't bring it back
   return openCard(card, list.length, true);
 }
-function openCard(card, total = card.length, skip = true) {
+/** The card with the message field open. `then` runs once it was sent. */
+export const writeThanks = (p, then) => { if (!cardOpen) openCard([p], 1, false, then); };
+function openCard(card, total = card.length, skip = true, then = null) {
   cardOpen = true;
   let custom = '';
   const one = card.length === 1 && total <= 1;
@@ -108,6 +110,7 @@ function openCard(card, total = card.length, skip = true) {
     sheet.close();
     const r = await sendThanks(card, msg);
     toast(r.failed && !r.sent ? 'Couldn’t send your thanks. Try again later.' : r.failed ? `Thanks sent (${r.failed} didn’t go through).` : one ? `Thanks sent to ${p0.name}.` : 'Thanks sent.', { force: true });
+    then?.();
   };
   const send = h('button.btn.primary.thanks-send', { type: 'button', disabled: true, onclick: () => done(custom) }, 'Send');
   const custRow = h('div.thanks-custom', { hidden: true }, input, send);
@@ -124,9 +127,10 @@ function openCard(card, total = card.length, skip = true) {
     footer: h('div.sheet-actions', h('button.btn.ghost.thanks-skip', { type: 'button', onclick: () => { sheet.close(); if (skip) dismissThanks(card.map((p) => p.key)); } }, 'Not now')),
     onClose: () => { cardOpen = false; },
   });
+  if (then) { tiles.hidden = true; addMsg.click(); }
   return sheet;
 }
-function whenText(at) {
+export function whenText(at) {
   if (!Number.isFinite(at) || at <= 0) return '';
   const d = new Date(at);
   const k = toKey(d), today = todayKey();

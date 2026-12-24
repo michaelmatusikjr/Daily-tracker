@@ -219,7 +219,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   const db = await mf.getD1Database('DB');
   for (const s of fs.readFileSync(SERVER_DIR + '/schema.sql', 'utf8').replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
   const O = await openApp(browser, 'po', 'Olive', data({ tasks: [task('own1', 'Pay the bill')] }), { api: true, dark: true });
-  const M = await openApp(browser, 'pm', 'Max', data({ tasks: [task('walk', 'Walk the dog')] }), { api: true });
+  const M = await openApp(browser, 'pm', 'Max', data({ tasks: [task('walk', 'Walk the dog', { notes: 'Bring the leash' })] }), { api: true });
   const syncAll = async () => { for (let i = 0; i < 4; i++) for (const q of [O, M]) await st(q, 'await S.syncNow();'); };
   for (const [q, u, pid] of [[O, 'gdowner', 'po'], [M, 'gdmax', 'pm']]) await st(q, `await S.createAccount({ username: a[0], password: a[1], registerKey: a[2] }); await S.syncProfiles([a[3]]); await S.syncNow();`, [u, PW, RKEY, pid]);
   await st(O, `await H.createHousehold({ name: 'Smiths' }); await S.syncNow();`);
@@ -265,8 +265,17 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await link(O, '#open/notifs');
   assert(await says(O, 'Walk the dog'), 'F7 a tapped request notice opens it in the Guide');
   await shot(O, 'request');
+  assert(/Bring the leash/.test(await O.locator('.gd-card').innerText()), 'F7b with the task’s own notes');
+  // What a sync brings in meanwhile waits its turn.
+  await st(O, `const N = await import('./js/notifyLog.js'); await N.recordNotification({ title: 'Max: Lifesaver!', body: 'Thanks for Water plants', tag: 'thanks:' + 'n'.repeat(22) }); await N.flushNotifications();`);
+  await waitFor(async () => /1 more/.test(await O.locator('.gd-count').innerText()));
+  assert(await h1(O) === 'Walk the dog', 'F7c the card being read stays on top');
   await cardBtn(O, 'Accept'); 
   assert(await waitFor(() => st(O, `return [...F.model().asks.values()].every((x) => x.state !== 'open');`)), 'F8 Accept answers it');
+  assert(await says(O, 'Lifesaver!') && await O.locator('.gd-kicker').innerText() === 'Max thanked you' && /^Thanks for Water plants · today/.test(await O.locator('.gd-say').innerText()), 'F8c the next card: a thank-you note, with who and what for');
+  await shot(O, 'note');
+  await cardBtn(O, 'OK'); assert(await waitFor(async () => /reviewed everything/.test(await O.locator('.gd-done').innerText())), 'F8d OK puts it away, and that was all');
+  assert(await st(O, `return (await import('./js/guide/data.js')).unreadNotes().length;`) === 0, 'F8e it stays away');
   await syncAll();
   await link(M, '#guide'); await M.waitForSelector('.gd'); await link(M, '#open/notifs');
   assert(await waitFor(async () => /accepted/.test(await M.locator('.gd-kicker, .gd-card').first().innerText())), 'F8a the answer to a request is a card');
@@ -278,6 +287,10 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   const dogs = await st(M, `return [...F.model().items.values()].find((it) => it.fields.title === 'Feed the dogs').id;`);
   await link(M, `#open/hhf/${encodeURIComponent(dogs)}/${TODAY}`);
   assert(await says(M, 'Feed the dogs') && /did it for you/.test(await M.locator('.gd-kicker').innerText()), 'F9 “did it for you” is a card');
+  await shot(M, 'thanks');
+  await cardBtn(M, 'Write a message'); await M.waitForSelector('.sheet-root.open .thanks-input'); await shot(M, 'form-thanks');
+  await M.locator('.thanks-skip').click(); await waitFor(async () => await M.locator('.sheet-root').count() === 0);
+  assert(await h1(M) === 'Feed the dogs', 'F9b Not now in the message form keeps the card');
   await cardBtn(M, 'No need');
   assert(await waitFor(async () => await h1(M) !== 'Feed the dogs'), 'F10 No need clears it');
   assert(!(await M.locator('.gd-pick', { hasText: 'did it' }).count()), 'F11 a member can’t check off as someone else');
@@ -334,6 +347,16 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await waitFor(async () => (await rows()).some((x) => /^Piano \|/.test(x)) && (await rows()).some((x) => /^Missed/.test(x))), 'P9 an owner sees another person’s habits and tasks: ' + await h1(O) + ' / ' + (await rows()).join(' / ')); await shot(O, 'theirs');
   await st(M, `T.update((s) => { s.habits = s.habits.filter((x) => x.id !== 'hx'); delete s.logs.hx; });`);
   await O.locator('.gd-home').click();
+  // One tap sends a reply; a tapped thank-you opens its card, also when the history gets it a moment later.
+  await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [fields('Sweep'), mid]);
+  const sweep = await st(O, `const e = [...F.dayEntries(a).mine, ...F.dayEntries(a).group].find((x) => x.item.title === 'Sweep'); await F.setCount(e, 1); return e.id;`, TODAY); await syncAll();
+  await fromStart(M, 'Something needs me'); assert(await says(M, 'Sweep'), 'F10b the next “did it for you”');
+  await cardBtn(M, 'You’re the best'); assert(await waitFor(async () => /^Thanks sent to /.test(await toast(M))) && await h1(M) !== 'Sweep', 'F10c one tap sends that reply: ' + await toast(M));
+  const sweepLink = `#open/hhf/${encodeURIComponent(sweep)}/${TODAY}`;
+  await st(O, `const N = await import('./js/notifyLog.js'); await N.recordNotification({ title: 'Max: You’re the best', body: 'Thanks for Sweep', url: a, tag: 'thanks:' + 's'.repeat(22) });`, sweepLink);
+  await link(O, sweepLink); assert(await says(O, 'You’re the best'), 'F10d a tapped thank-you opens its card: ' + await h1(O));
+  await cardBtn(O, 'Look closer'); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'F10e Look closer opens the task'); await O.keyboard.press('Escape'); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
+  await cardBtn(O, 'OK');
   // Someone's away: who, until when, what they can still do, then the rest
   await st(M, `T.update((s) => { s.tasks.push(...a); });`, [task('online', 'Pay rent online', { date: plus(1) }), task('yoga', 'Yoga', { recur: { type: 'daily', days: [], interval: 2 } }), task('book', 'Return the book', { date: plus(1) })]);
   await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Vacuum'), recur: { type: 'daily', days: [], interval: 2 } }, mid]);

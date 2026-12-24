@@ -9,8 +9,9 @@ import { canFamHandOff } from '../famHandOff.js';
 import { canNudge } from '../hhNudge.js';
 import { requestRows } from '../asks.js';
 import { awayAsks } from '../away.js';
+import * as HH from '../household.js';
 import { pending } from '../thanks.js';
-import { orderItems, reviewCards, stillOn } from './rules.js';
+import { orderItems, reviewCards, stillOn, thankNotes } from './rules.js';
 
 const clock = (t) => fmtTime(t, getState().settings.timeFormat);
 const dayName = (k) => (diffDays(k, todayKey()) < 7 ? fmt(k, { weekday: 'long' }) : fmtDateShort(k));
@@ -95,7 +96,14 @@ export function whoseOf(x) {
 /** Whether "Not today" has anything to offer. */
 export const canMove = (x) => x.own || canFamHandOff(x.e);
 
+/** Thank-you notes not put away yet. That is kept in the synced `thanked` list, so one device's OK counts on all. */
+export function unreadNotes() {
+  const m = F.model();
+  if (!m) return [];
+  const read = (HH.tabPrefs().thanked || []).filter((x) => x.k.startsWith('got:')).map((x) => x.k.slice(4));
+  return thankNotes(getState().nlog, [...m.people.values()].filter((p) => !p.me), read, Date.now() - 7 * 86400000);
+}
 export function cards(focus = null) {
   const { mine, others } = dayItems();
-  return reviewCards({ mine, others, asks: [...requestRows(), ...awayAsks()].filter((li) => li.dataset.kind !== 'sent').map((li) => ({ id: `${li.dataset.kind || 'away'}:${li.dataset.id}:${li.dataset.aid || ''}`, li })), thanks: pending(), focus });
+  return reviewCards({ mine, others, asks: [...requestRows(), ...awayAsks()].filter((li) => li.dataset.kind !== 'sent').map((li) => ({ id: `${li.dataset.kind || 'away'}:${li.dataset.id}:${li.dataset.aid || ''}`, li })), thanks: pending(), notes: unreadNotes(), focus });
 }

@@ -7,7 +7,7 @@ import { toggleTask, bumpHabit } from '../actions.js';
 import { isTaskDone, habitVal, habitTarget } from '../logic.js';
 import { planOn } from '../bibleLogic.js';
 import { todayKey } from '../dates.js';
-import { sendThanks, dismissThanks, REPLIES } from '../thanks.js';
+import { sendThanks, dismissThanks } from '../thanks.js';
 
 const undoToast = (msg, undo) => toast(msg, { action: 'Undo', onAction: undo });
 
@@ -51,9 +51,10 @@ export async function logOne(hb) {
   const n = habitVal(getState(), hb, k);
   if (n > was) undoToast(`${hb.name}: ${n} today`, () => bumpHabit(hb.id, k, -1));
 }
-export async function thank(p) {
-  const r = await sendThanks([p], REPLIES[0]);
+export async function thank(p, message) {
+  const r = await sendThanks([p], message);
   toast(r.sent ? `Thanks sent to ${p.name}.` : 'Couldn’t send your thanks. Try again later.', { force: true });
   ctx.rerender();
 }
 export function noThanks(p) { dismissThanks([p.key]); ctx.rerender(); }
+export function putAway(n) { dismissThanks([`got:${n.tag}`]); ctx.rerender(); }

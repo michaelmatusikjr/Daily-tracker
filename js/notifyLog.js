@@ -130,6 +130,7 @@ async function personEntries(aid) {
   return tidy(Object.entries(p?.data?.nlog || {}).map(([id, e]) => ({ id, ...e })), now);
 }
 export async function itemLinkOf(tag) {
+  if (/^thanks:/.test(tag)) await flushNotifications(); // the Guide has a card for it
   if (!tag || /^thanks:/.test(tag)) return null;
   const e = (await listNotifications()).find((x) => x.tag === tag);
   return e && typeof e.url === 'string' && /^#open\/(?!notifs)/.test(e.url) ? e.url : null;
