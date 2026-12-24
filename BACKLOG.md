@@ -59,6 +59,12 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 202. t17 P1 fails in the evening in America/New_York (found 2026-12-14)
 - `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
 
+### 296. Money for helping in the household (user, 2026-12-24)
+Rules in `js/moneyRules.js` (tests unit moneyRules). Not wired in yet: it builds on the new hand-off approvals.
+- Mick: owners set a task's value; helpers are paid for what the assigned person missed, split when more than one helped; a request with no value can be answered with a price, which the asker accepts or counters.
+- Picked on cards: "Agreed hand-offs always pay" (even when the target is met) and "Pay it or work it off" (debts clear with cash or by doing the other person's task).
+- Suggested, open to change: weekly targets settle when the week ends; a valued task counts each person's own check-offs and stays listed until the assigned person meets the target; no value on tasks for several people at once; an agreed price is locked; a permanent hand-off owes nothing.
+
 ## Done
 
 ### 293. Guide: people's pictures in each look – Done 4.20.0 (2026-12-24; t148 F2, every look) (user, 2026-12-24)
@@ -90,12 +96,6 @@ Mick: "Hand off approvals and thank you notes should be cards for review similar
 
 ### 284. Guide: every workflow, in groups – Done 4.5.0 to 4.15.0 (user, 2026-12-24)
 Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records (done 4.13.0, tests guideLists); household (done 4.14.0, t158); someone else's day (done 4.12.0, t159); account and data (done 4.10.0, t167); deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
-
-### 281. Automatic notification sign-up, and removal after 60 quiet days – Done 4.4.0 (2026-12-23; tests t112 S1–S6, server worker) (user, 2026-12-23)
-Mick: "Yes, 60 days. Also do the same for the daily app and make sure the daily app automatically registers devices for notifications when it’s opened as well", with one last alert a few days before. A device already in use with notifications off when 4.4.0 arrives counts as switched off. Rules: `docs/sync/server-api.md` › Quiet devices.
-
-### 280. Guide: five looks – Done 4.3.0, 4.3.1 (2026-12-23; tests t148 L1–L6, t148 and t151 in every look, unit guideLooks) (user, 2026-12-23)
-Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Forms over the Guide: "match them too" (4.3.1). Replaces the Folder corners (#279, 4.2.1); its "a bit more contrast than the background" for section rows still holds. Rules: docs/guide.md. 4.13.1 (tests t148 C10–C11): the tapped color "fills the screen and becomes the new background color. That color should not be used for any tile on the next screen" (Mick, 2026-12-24).
 
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
