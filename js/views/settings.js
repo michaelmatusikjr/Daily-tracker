@@ -1,19 +1,20 @@
 import { appHeader } from '../header.js';
-import { h, segmented, toast, confirmDialog, iconBtn, openSheet } from '../ui.js';
+import { h, segmented, toast, iconBtn, openSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState, update, APP_VERSION, isStorageOk, getActiveProfile } from '../store.js';
 import { ctx } from '../ctx.js';
 import { exportData, importFile, resetAll } from '../backup.js';
 import { guideOn, setGuide } from '../guide/index.js';
 import { accentPicker } from '../accentPicker.js';
-import { showNotification, reschedule } from '../notify.js';
+import { reschedule } from '../notify.js';
 import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, blockedHelp, ensureReminderPermission } from '../reminders.js';
 import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineTypes } from '../actions.js';
-import { strengthSpecs, MAX_SETS, MAX_REPS, linkable, recordPrefs, MAX_TRACKED, distanceName, distLabel, toKm, readTime, describeTime } from '../workouts.js';
-import { CAPS, WORKOUT_TYPES, MAX_WORKOUT_LINES, getExternal } from '../store.js';
+import { strengthSpecs, linkable, recordPrefs, distanceName, distLabel, describeTime } from '../workouts.js';
+import { WORKOUT_TYPES, MAX_WORKOUT_LINES, getExternal } from '../store.js';
+import { WORKOUT_KINDS, addDistance, addSetsReps, addTime, kindsText, removeCategory } from '../trackPrefs.js';
 import { habitText } from '../habitIcon.js';
 import { barOptions } from '../barbell.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
@@ -28,7 +29,7 @@ import { avatarEl } from '../profiles.js';
 import { householdPage, householdCat } from '../householdUi.js';
 import { myRemindersRows, memberNotifGroup, householdItemsGroup } from '../myReminders.js';
 import { dayListsGroup } from '../dayLists.js';
-import { countText, reminderCount, switchNotifications } from '../notifSwitch.js';
+import { countText, reminderCount, sendTest, switchNotifications } from '../notifSwitch.js';
 import { externalOpen } from '../extGuard.js';
 import { linkWarningRow } from '../noticeLink.js';
 import { ownServerPage } from '../ownServer.js';
@@ -224,10 +225,7 @@ function secToday() {
     group('Categories',
       h('ul.cat-list', { id: 'set-categories' }, st.categories.map((c) => h('li.cat-item',
         h('span.dot', { style: { background: c.color } }), h('span.cat-name', c.name),
-        iconBtn('trash', `Delete category ${c.name}`, async () => {
-          if (!(await confirmDialog('Delete category?', `Tasks and habits in “${c.name}” will keep existing without a category.`, { ok: 'Delete', danger: true }))) return;
-          update((s) => { s.categories = s.categories.filter((x) => x.id !== c.id); s.tasks.forEach((t) => { if (t.category === c.id) t.category = null; }); s.habits.forEach((x) => { if (x.category === c.id) delete x.category; }); });
-        })))),
+        iconBtn('trash', `Delete category ${c.name}`, () => removeCategory(c))))),
       h('form.inline-form', {
         onsubmit: (e) => {
           e.preventDefault();
@@ -259,46 +257,20 @@ function secWorkouts() {
   const timeIn = h('input.input', { type: 'text', id: 'rec-time', placeholder: 'e.g. 30 (minutes) or 1h', 'aria-label': 'Time to track' });
   const distErr = h('p.form-error', { role: 'alert' });
   const timeErr = h('p.form-error', { role: 'alert' });
-  const addDist = () => {
-    const v = parseFloat(String(distIn.value).replace(',', '.'));
-    if (!(v > 0) || v > CAPS.distance) { distErr.textContent = 'Enter a distance greater than 0.'; return; }
-    const km = Math.round(toKm(v, unit) * 1000) / 1000;
-    if (prefs.distances.some((d) => Math.abs(d - km) / km <= 0.01)) { distErr.textContent = 'That distance is already tracked.'; return; }
-    if (prefs.distances.length >= MAX_TRACKED) { distErr.textContent = `You can track up to ${MAX_TRACKED} distances.`; return; }
-    rec({ distances: [...prefs.distances, km] });
-  };
-  const addTime = () => {
-    const r = readTime(timeIn.value, 'cardio');
-    if (r.error || !(r.sec > 0)) { timeErr.textContent = r.error || 'Enter a time, like 30 or 1h15m.'; return; }
-    if (prefs.times.some((t) => Math.abs(t - r.sec) / r.sec <= 0.01)) { timeErr.textContent = 'That time is already tracked.'; return; }
-    if (prefs.times.length >= MAX_TRACKED) { timeErr.textContent = `You can track up to ${MAX_TRACKED} times.`; return; }
-    rec({ times: [...prefs.times, r.sec] });
-  };
+  const adding = (err, add) => () => { err.textContent = add() || ''; };
   const chip = (text, label, onRemove, attrs) => h('li.rec-chip', attrs, h('span', text), h('button.icon-btn', { type: 'button', 'aria-label': label, onclick: onRemove }, icon('x', { size: 14 })));
   const checkHabits = st.habits.filter(linkable);
-  const typeLabels = { strength: ['Strength', 'Barbell, dumbbell, kettlebell and machine lifts'], bodyweight: ['Bodyweight', 'Exercises with the Bodyweight implement: push-ups, pull-ups and the like'], cardio: ['Cardio', 'Runs, rides and other timed or distance work'] };
   // --- strength: the 1-rep max switch and the person's own sets × reps bests (#105) ---
   const setsIn = h('input.input', { type: 'text', inputmode: 'numeric', id: 'rec-sets', placeholder: 'Sets', maxlength: 2, 'aria-label': 'Sets' });
   const repsIn = h('input.input', { type: 'text', inputmode: 'numeric', id: 'rec-reps', placeholder: 'Reps', maxlength: 2, 'aria-label': 'Reps' });
   const strErr = h('p.form-error', { role: 'alert' });
-  const addStrength = () => {
-    const n = (el) => (/^\d{1,2}$/.test(el.value.trim()) ? Number(el.value.trim()) : NaN);
-    const sets = n(setsIn), reps = n(repsIn);
-    if (!(sets >= 1 && sets <= MAX_SETS && reps >= 1 && reps <= MAX_REPS)) { strErr.textContent = `Enter sets (1 to ${MAX_SETS}) and reps (1 to ${MAX_REPS}).`; return; }
-    if (sets === 1 && reps === 1) { strErr.textContent = 'One set of one rep is the 1-rep max: use the switch above.'; return; }
-    const id = `${sets}x${reps}`;
-    if (prefs.strength.includes(id)) { strErr.textContent = 'That one is already tracked.'; return; }
-    if (prefs.strength.length >= MAX_TRACKED) { strErr.textContent = `You can track up to ${MAX_TRACKED} strength records.`; return; }
-    rec({ strength: [...prefs.strength, id] });
-  };
   const customSets = strengthSpecs(prefs.strength).filter((b) => b.id !== '1rm');
   // --- workout → habit lines (#106) ---
-  const typesText = (types) => (types.length === WORKOUT_TYPES.length ? 'All workouts' : WORKOUT_TYPES.filter((t) => types.includes(t)).map((t) => typeLabels[t][0]).join(', '));
   /** The workouts dropdown of a line: a multi-select sheet that stays open for several ticks until Done (at least one type stays ticked). */
   const openTypes = (i) => {
     const list = h('div.set-checks');
     const cur = () => { const l = (getState().settings.workoutHabit || [])[i]; return l ? l.types : [...WORKOUT_TYPES]; };
-    const draw = () => list.replaceChildren(...WORKOUT_TYPES.map((t) => checkRow(typeLabels[t][0], typeLabels[t][1], cur().includes(t), (on) => {
+    const draw = () => list.replaceChildren(...WORKOUT_TYPES.map((t) => checkRow(WORKOUT_KINDS[t][0], WORKOUT_KINDS[t][1], cur().includes(t), (on) => {
       const next = WORKOUT_TYPES.filter((x) => (x === t ? on : cur().includes(x)));
       if (next.length) { setWorkoutLineTypes(i, next); draw(); }
     }, { dataset: { type: t } })));
@@ -317,8 +289,8 @@ function secWorkouts() {
       h('div.wh-line-body',
         h('label.wh-field', h('span.set-desc', 'Habit'), sel),
         h('div.wh-field', h('span.set-desc', 'Workouts'),
-          h('button.input.wh-types', { type: 'button', id: `wh-types-${i}`, 'aria-haspopup': 'dialog', 'aria-label': `Workouts for line ${i + 1}: ${typesText(l.types)}`, onclick: () => openTypes(i) },
-            h('span', typesText(l.types)), icon('chevronDown', { size: 16 })))));
+          h('button.input.wh-types', { type: 'button', id: `wh-types-${i}`, 'aria-haspopup': 'dialog', 'aria-label': `Workouts for line ${i + 1}: ${kindsText(l.types)}`, onclick: () => openTypes(i) },
+            h('span', kindsText(l.types)), icon('chevronDown', { size: 16 })))));
   };
   return [group('Workouts',
     row('Weight', null, segmented([{ value: 'lb', label: 'lbs' }, { value: 'kg', label: 'kg' }], set.weightUnit, (v) => setSetting('weightUnit', v), { label: 'Weight unit', small: true })),
@@ -332,18 +304,18 @@ function secWorkouts() {
       h('div.set-checks', checkRow('1-rep max', 'Heaviest weight for one rep', prefs.strength.includes('1rm'),
         (on) => rec({ strength: on ? [...prefs.strength, '1rm'] : prefs.strength.filter((id) => id !== '1rm') }), { dataset: { best: '1rm' } })),
       h('ul.rec-chips', customSets.map((b) => chip(`${b.sets}×${b.reps}`, `Stop tracking ${b.sets}×${b.reps}`, () => rec({ strength: prefs.strength.filter((id) => id !== b.id) }), { dataset: { best: b.id } }))),
-      h('div.inline-form', setsIn, h('span.rec-x', { 'aria-hidden': 'true' }, '×'), repsIn, h('button.btn.secondary', { type: 'button', id: 'rec-sets-add', onclick: addStrength }, icon('plus', { size: 16 }), 'Add')), strErr,
+      h('div.inline-form', setsIn, h('span.rec-x', { 'aria-hidden': 'true' }, '×'), repsIn, h('button.btn.secondary', { type: 'button', id: 'rec-sets-add', onclick: adding(strErr, () => addSetsReps(setsIn.value, repsIn.value)) }, icon('plus', { size: 16 }), 'Add')), strErr,
       h('span.set-desc', 'Add your own sets × reps, like 3 × 5 or 5 × 5: the heaviest weight for that many sets of at least that many reps.')),
     h('div.set-row.col', { id: 'rec-dist-block' },
       h('div.set-text', h('span.set-label', 'Cardio: best time for a distance', infoBtn('Distances', ['Your best time at each distance you track. A workout counts when its distance is within 2% of the distance (for example 3.1 mi counts as a 5K).'])),
         h('span.set-desc', 'Add any distances you like.')),
       h('ul.rec-chips', prefs.distances.map((km) => chip(distanceName(km, unit), `Stop tracking ${distanceName(km, unit)}`, () => rec({ distances: prefs.distances.filter((x) => x !== km) }), { dataset: { km: String(km) } }))),
-      h('div.inline-form', distIn, h('button.btn.secondary', { type: 'button', id: 'rec-dist-add', onclick: addDist }, icon('plus', { size: 16 }), 'Add')), distErr),
+      h('div.inline-form', distIn, h('button.btn.secondary', { type: 'button', id: 'rec-dist-add', onclick: adding(distErr, () => addDistance(distIn.value)) }, icon('plus', { size: 16 }), 'Add')), distErr),
     h('div.set-row.col', { id: 'rec-time-block' },
       h('div.set-text', h('span.set-label', 'Cardio: best distance for a time', infoBtn('Times', ['Your farthest distance in each time you track, like 30 minutes. A workout counts when its time is within 2% of the time.'])),
         h('span.set-desc', 'Add any times you like (none by default).')),
       h('ul.rec-chips', prefs.times.map((sec) => chip(describeTime(sec), `Stop tracking ${describeTime(sec)}`, () => rec({ times: prefs.times.filter((x) => x !== sec) }), { dataset: { sec: String(sec) } }))),
-      h('div.inline-form', timeIn, h('button.btn.secondary', { type: 'button', id: 'rec-time-add', onclick: addTime }, icon('plus', { size: 16 }), 'Add')), timeErr)),
+      h('div.inline-form', timeIn, h('button.btn.secondary', { type: 'button', id: 'rec-time-add', onclick: adding(timeErr, () => addTime(timeIn.value)) }, icon('plus', { size: 16 }), 'Add')), timeErr)),
   group('Check off a habit',
     h('div.set-row.col', { id: 'wh-block' },
       h('div.set-text', h('span.set-label', 'Habits that workouts check off', infoBtn('Check off a habit', ['Each line links one of your check-off habits (for example “Exercise” or “Move”) to the kinds of workout that check it. When you log a matching workout, every linked habit is checked for the day.', 'If you remove the workout, the check is removed too, unless you checked the habit yourself. Removing a line or changing its habit removes only the checks a workout made.'])),
@@ -404,7 +376,7 @@ function secReminders() {
     getSetUpRow(),
     row('Notifications', notifDesc, toggle(notifOn, 'Notifications', switchNotifications)),
     notifOn ? h('div.set-actions', h('button.btn.secondary.small', {
-      type: 'button', onclick: async () => { const ok = await showNotification('ToozDaily', 'Notifications are working 👍', 'test'); if (!ok) toast('Could not show a notification'); },
+      type: 'button', onclick: sendTest,
     }, icon('bell', { size: 16 }), 'Send test')) : null,
     ...pushRows(),
     reminderHowItWorks()));

@@ -1,7 +1,7 @@
 // Turning notifications on or off for this device. Used by Settings and the Guide.
 import { confirmDialog, toast } from './ui.js';
 import { update } from './store.js';
-import { notifySupported, requestPermission, reschedule } from './notify.js';
+import { notifySupported, requestPermission, reschedule, showNotification } from './notify.js';
 import { activeReminders, reminderStatus, setSwitchedOff } from './reminders.js';
 import { autoEnablePush } from './push.js';
 import { upcomingReminders } from './upcomingReminders.js';
@@ -24,4 +24,7 @@ export async function switchNotifications(on) {
   if (!notifySupported()) { toast(reminderStatus() === 'needs-install' ? 'Add the app to your Home Screen first' : 'Notifications are not supported here'); return; }
   const p = await requestPermission();
   if (p === 'granted') { set(true); setSwitchedOff(false); reschedule(); autoEnablePush(); } else { set(false); toast(p === 'denied' ? 'Notifications are blocked – see the help text' : 'Permission was not granted'); }
+}
+export async function sendTest() {
+  if (!(await showNotification('ToozDaily', 'Notifications are working 👍', 'test'))) toast('Could not show a notification');
 }

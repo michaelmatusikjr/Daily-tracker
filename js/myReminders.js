@@ -15,8 +15,8 @@ import { activeHabits, isNoGoal, isRecurring, recurrenceLabel, scheduleLabel, ha
 import { todayKey, fmtTime, fmtDateShort, weekdayLabels, timeToMin } from './dates.js';
 import { ensureReminderPermission } from './reminders.js';
 
-const TASK_LEADS = [[0, 'At the time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before'], [120, '2 hours before']];
-const HABIT_LEADS = [[5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before'], [120, '2 hours before']];
+export const TASK_LEADS = [[0, 'At the time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before'], [120, '2 hours before']];
+export const HABIT_LEADS = [[5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before'], [120, '2 hours before']];
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 /** The rows' data: { kind: 'habit'|'task'|'anytime', item, sort }. */
@@ -45,9 +45,14 @@ const leadSelect = (choices, value, label, onChange) => {
 };
 const sw = (on, label, onChange) => h('button.switch', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': label, onclick: () => onChange(!on) }, h('span.knob'));
 
-function setTask(id, fields) { update((s) => { const t = s.tasks.find((x) => x.id === id); if (t) Object.assign(t, fields, { updatedAt: Date.now() }); }); }
-function setHabit(id, warn) { update((s) => { const x = s.habits.find((y) => y.id === id); if (x) Object.assign(x, { warn, updatedAt: Date.now() }); }); }
+export function setTask(id, fields) { update((s) => { const t = s.tasks.find((x) => x.id === id); if (t) Object.assign(t, fields, { updatedAt: Date.now() }); }); }
+export function setHabit(id, warn) { update((s) => { const x = s.habits.find((y) => y.id === id); if (x) Object.assign(x, { warn, updatedAt: Date.now() }); }); }
 const turnedOn = () => { ensureReminderPermission().catch(() => {}); };
+/** A habit's or timed task's reminder on (at its usual time before) or off. */
+export function switchReminder({ kind, item }, on) {
+  if (kind === 'habit') { const usual = getState().settings.habitWarnDefault; setHabit(item.id, on ? (usual > 0 ? usual : 30) : 0); } else setTask(item.id, { reminder: on ? 0 : null });
+  if (on) turnedOn(); else toast(`No reminder for ${item.name || item.title}`);
+}
 
 function row(it, st) {
   const fmt = st.settings.timeFormat;
@@ -57,7 +62,7 @@ function row(it, st) {
     const when = on ? leadSelect(HABIT_LEADS, lead, `When ${hb.name} reminds you`, (m) => setHabit(hb.id, m)) : null;
     return h('div.set-row.rem-row', { dataset: { rem: `habit:${hb.id}` } },
       h('span.set-text', h('span.rem-kind', 'Habit'), h('span.set-label', hb.name), h('span.rem-sub', on ? [when, ` ${fmtTime(hb.target, fmt)}`] : `Off · complete by ${fmtTime(hb.target, fmt)}`)),
-      sw(on, `Reminder for ${hb.name}`, (v) => { setHabit(hb.id, v ? (st.settings.habitWarnDefault > 0 ? st.settings.habitWarnDefault : 30) : 0); if (v) turnedOn(); else toast(`No reminder for ${hb.name}`); }));
+      sw(on, `Reminder for ${hb.name}`, (v) => switchReminder(it, v)));
   }
   const t = it.item, rec = isRecurring(t);
   const kind = rec ? `Repeating task · ${recurrenceLabel(t, days)}` : `Task · ${fmtDateShort(t.date)}`;
@@ -71,7 +76,7 @@ function row(it, st) {
   const when = on ? leadSelect(TASK_LEADS, t.reminder, `When ${t.title} reminds you`, (m) => setTask(t.id, { reminder: m })) : null;
   return h('div.set-row.rem-row', { dataset: { rem: `task:${t.id}` } },
     h('span.set-text', h('span.rem-kind', kind), h('span.set-label', t.title), h('span.rem-sub', on ? [when, t.reminder ? ` ${fmtTime(t.time, fmt)}` : ` (${fmtTime(t.time, fmt)})`] : `Off · ${fmtTime(t.time, fmt)}`)),
-    sw(on, `Reminder for ${t.title}`, (v) => { setTask(t.id, { reminder: v ? 0 : null }); if (v) turnedOn(); else toast(`No reminder for ${t.title}`); }));
+    sw(on, `Reminder for ${t.title}`, (v) => switchReminder(it, v)));
 }
 
 /** The My Reminders card's rows. */
@@ -149,12 +154,11 @@ function whenText(e) {
   return [when, at].filter(Boolean).join(' · ');
 }
 
-/** Every household task and habit you can see, by how often it comes up; one you follow is always listed. */
-export function householdItemsGroup() {
+/** Every household task and habit you can see, by how often it comes up; one you follow is always listed. Null without a household. */
+export function householdFollows() {
   if (!S.hasAccount() || !W.available()) return null;
   const m = F.model();
   if (!m) return null;
-  const closed = (ctx.ui.remClosed = ctx.ui.remClosed || new Set());
   const by = new Map(GROUPS.map(([g]) => [g, []]));
   for (const [id, it] of m.items) {
     const e = F.itemById(id);
@@ -162,21 +166,26 @@ export function householdItemsGroup() {
     const on = F.following(e, m);
     if (!on && !(m.role === 'owner' || it.who?.includes(m.me) || F.helps(it, m.me) || e.hh)) continue;
     if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue;
-    by.get(groupOf(e)).push({ e, on, title: (e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled' });
+    by.get(groupOf(e)).push({ e, title: (e.kind === 'task' ? e.item.title : e.item.name) || 'Untitled', when: whenText(e), kinds: on ? W.normKinds(F.followPref(id)?.kinds) : [], canLate: !!W.ruleFor(e.kind, e.item, undefined, { done: [] }) });
   }
-  const itemRow = ({ e, on, title }) => {
-    const kinds = on ? W.normKinds(F.followPref(e.id)?.kinds) : null;
-    const set = (x, v) => { const k = flip(kinds, x, v); W.followItem(e.id, !!k, k); rerender(); };
-    const canPast = !!W.ruleFor(e.kind, e.item, undefined, { done: [] });
+  return GROUPS.map(([id, label]) => ({ id, label, list: by.get(id).sort((a, b) => a.title.localeCompare(b.title)) })).filter((g) => g.list.length);
+}
+/** kind: 'done' or 'pastdue'. */
+export function followHousehold({ e, kinds }, kind, on) { const k = flip(kinds, kind, on); W.followItem(e.id, !!k, k); rerender(); }
+
+export function householdItemsGroup() {
+  const groups = householdFollows();
+  if (!groups) return null;
+  const closed = (ctx.ui.remClosed = ctx.ui.remClosed || new Set());
+  const itemRow = (it) => {
+    const { e, title, kinds, canLate } = it;
     return h('div.rem-item', { dataset: { item: e.id } },
-      h('button.rem-item-text', { type: 'button', 'aria-label': `Open ${title}`, onclick: () => ctx.openDeepLink?.(W.familyItemLink(e.id, 'today')) }, h('span.set-label', title), h('span.set-desc', whenText(e))),
-      cellSw(has(kinds, 'done'), `${title}: done`, (v) => set('done', v)),
-      canPast ? cellSw(has(kinds, 'pastdue'), `${title}: late`, (v) => set('pastdue', v)) : cellSw(false, `${title}: no time, so it can’t be late`, () => {}, true));
+      h('button.rem-item-text', { type: 'button', 'aria-label': `Open ${title}`, onclick: () => ctx.openDeepLink?.(W.familyItemLink(e.id, 'today')) }, h('span.set-label', title), h('span.set-desc', it.when)),
+      cellSw(has(kinds, 'done'), `${title}: done`, (v) => followHousehold(it, 'done', v)),
+      canLate ? cellSw(has(kinds, 'pastdue'), `${title}: late`, (v) => followHousehold(it, 'pastdue', v)) : cellSw(false, `${title}: no time, so it can’t be late`, () => {}, true));
   };
   const body = [];
-  for (const [g, label] of GROUPS) {
-    const list = by.get(g).sort((a, b) => a.title.localeCompare(b.title));
-    if (!list.length) continue;
+  for (const { id: g, label, list } of groups) {
     const open = !closed.has(g);
     body.push(h('div.rem-group', { dataset: { group: g } },
       h('button.rem-group-head', { type: 'button', 'aria-expanded': String(open), onclick: () => { if (open) closed.add(g); else closed.delete(g); rerender(); } },

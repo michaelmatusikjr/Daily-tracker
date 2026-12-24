@@ -98,11 +98,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert((await picks(p)).length === 1, 'S6 sleep off: only its switch'); await pick(p, 'Morning check-in'); await waitFor(async () => (await picks(p)).length === 3);
   await pick(p, 'Ask after'); await shot(p, 'form-time'); await p.fill('.sheet-root.open input[type="time"]', '07:30'); await answer(p, 'Save');
   assert(await set('.sleep.askTime') === '07:30' && await small(p, 'Ask after') === '7:30 AM', 'S7 a time is set in its sheet'); await pick(p, 'Morning check-in');
-  await p.locator('.gd-tab', { hasText: 'My day' }).click(); await pick(p, 'Categories'); await p.waitForSelector('.view-settings #set-categories');
-  assert(await p.locator('.swipe-mock').count() === 0, 'S7b a page opened from here leaves them out too');
-  await p.locator('.head-back').click();
-  assert(await says(p, 'How should your day work?'), 'S8 a page of the full settings goes back to the same card'); 
-  await link(p, '#settings/today'); await p.waitForSelector('.view-settings'); assert(await p.locator('.head-back').getAttribute('aria-label') === 'Back to Settings', 'S9 but not when opened the usual way');
+  await link(p, '#settings/today'); await p.waitForSelector('.view-settings'); assert(await p.locator('.head-back').getAttribute('aria-label') === 'Back to Settings', 'S9 a settings page opened the usual way goes back to Settings (from the Guide: H5)');
   assert(await p.locator('.swipe-mock').count() === 1, 'S9b and there the page has everything');
   await link(p, '#guide'); await p.waitForSelector('.gd'); await topicsOf(p); await pick(p, 'Workouts'); await pick(p, 'Weight');
   assert(await set('.weightUnit') === 'kg' && /kg/.test(await small(p, 'Barbell')), 'S10 units flip, the bar with them'); await pick(p, 'Weight');
@@ -252,6 +248,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await waitFor(() => st(O, `const W = await import('./js/watch.js'); return (await W.whoWatches()).muteNudges;`)) && await waitFor(async () => (await picks(O)).some((x) => x === 'Owners can nudge me | Off')), 'H4 the nudge switch reaches the server'); await pick(O, 'Owners can nudge me'); await waitFor(async () => (await picks(O)).some((x) => x === 'Owners can nudge me | On'));
   await pick(O, 'People'); await O.waitForSelector('.hh-people'); await O.locator('.hh-person.acct-nav').first().click(); await O.waitForSelector('#hh-role'); await O.locator('.head-back').click(); await O.waitForSelector('.hh-people'); await O.locator('.head-back').click();
   assert(await says(O, 'What about the household?'), 'H5 a person’s page goes back to People, and People to the Guide');
+  await topicsOf(M); await pick(M, 'Household'); await pick(M, 'What I hear about'); await says(M, 'Which ones do you want to hear about?'); await shot(M, 'hear');
+  const kinds = async () => (await picks(M)).join(' / '); assert(/^One-time \| None of \d$/.test(await kinds()), 'H7 household tasks to hear about, by kind: ' + await kinds()); await pick(M, 'One-time'); await shot(M, 'hear-list');
+  await M.locator('.gd-row', { hasText: 'Feed the dogs' }).click(); await says(M, 'Feed the dogs'); await shot(M, 'hear-item'); await pick(M, 'Done'); await waitFor(async () => (await picks(M)).includes('Done | On')); await pick(M, 'Late');
+  assert(await waitFor(async () => await kinds() === 'Done | On / Late | On') && await st(M, `const { householdFollows } = await import('./js/myReminders.js'); return householdFollows()[0].list.find((x) => x.title === 'Feed the dogs').kinds.join();`) === 'done,pastdue', 'H8 done and late turn on for one task'); await pick(M, 'Late'); await waitFor(async () => (await picks(M)).includes('Late | Off')); await pick(M, 'Done'); await waitFor(async () => (await picks(M)).includes('Done | Off')); await M.locator('.gd-tab', { hasText: 'I hear about' }).click();
+  assert(await waitFor(async () => /None of/.test(await kinds())), 'H9 and off again');
   await topicsOf(O); await pick(O, 'Reminders'); await pick(O, 'Morning list'); await answer(O, 'Save');
   assert(await st(O, `return T.getState().settings.dayLists.am;`) === '06:00' && (await picks(O)).some((x) => x === 'Morning list | 6 AM'), 'H6 the morning list has its time'); await pick(O, 'Morning list'); await answer(O, 'Turn off');
   await O.locator('.gd-home').click(); await M.locator('.gd-home').click(); await says(O, 'What do you need?');
