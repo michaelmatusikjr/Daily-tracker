@@ -16,9 +16,10 @@ import { dayTimes, setDayTimes } from '../dayLists.js';
 import { barOptions } from '../barbell.js';
 import { recordPrefs, strengthSpecs, distanceName, describeTime } from '../workouts.js';
 import { openReleaseNotes } from '../whatsNew.js';
-import { isStandalone } from '../pwa.js';
+import { canInstall, isIOS, isStandalone, promptInstall } from '../pwa.js';
 import { canSetAway, myAwayPick } from './away.js';
 import { ACCOUNT_SCREENS } from './account.js';
+import { recordList } from './list.js';
 import { setGuide } from './index.js';
 import { LOOKS, guideLook, setGuideLook } from './looks.js';
 
@@ -206,6 +207,14 @@ export const SETTINGS_SCREENS = {
   ...ACCOUNT_SCREENS,
   setAbout: () => ({ tab: 'About', title: `ToozDaily ${APP_VERSION}`, picks: [
     { label: 'What’s new', small: 'Last 10 versions', run: () => openReleaseNotes() },
-    page('Install the app', isStandalone() ? 'Installed' : 'Add it to your Home Screen', 'settings/general', 'set-install'),
+    { label: 'Install the app', small: isStandalone() ? 'Installed' : 'Add it to your Home Screen', to: { id: 'install' } },
   ] }),
+  install(step) {
+    const tab = 'Install';
+    if (isStandalone()) return { tab, title: 'It’s installed', say: 'You’re using the app from your Home Screen.' };
+    if (canInstall()) return { tab, title: 'Install ToozDaily?', say: 'It opens like any other app and works offline.', picks: [{ label: 'Install it', run: async () => { await promptInstall(); ctx.rerender(); } }] };
+    if (!isIOS()) return { tab, title: 'Use your browser’s menu', say: 'Choose “Install app” or “Add to Home screen” there. It shows up once the browser allows it.' };
+    return { tab, title: 'Add it to your Home Screen', list: recordList(step, [
+      { label: 'Open this page in Safari', value: '1' }, { label: 'Tap the Share button', value: '2' }, { label: 'Choose “Add to Home Screen”, then Add', value: '3' }]) };
+  },
 };

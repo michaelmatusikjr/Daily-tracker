@@ -91,7 +91,7 @@ function open(step) {
   if (at >= 0) stack = stack.slice(0, at + 1); else stack.push({ ...step });
 }
 // Full-app pages that have a card here, for links in shared forms and menus.
-const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
+const HERE = [[/^settings\/general$/, () => ({ id: 'install' })], [/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
   [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
   [/^settings\/account$/, () => ({ id: 'setAccount' })], [/^settings\/data$/, () => ({ id: 'setStorage' })], [/^settings\/ownserver$/, () => ({ id: 'setOwnServer' })],
   [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)]];

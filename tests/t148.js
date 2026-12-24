@@ -110,8 +110,10 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await topicsOf(p); await pick(p, 'Reminders'); assert((await picks(p)).length === 4 && await p.locator('.gd-say').count() === 1, 'S12 no account: no daily lists, and why reminders are off: ' + (await picks(p)).join(' / ')); await shot(p, 'settings-reminders');
   await topicsOf(p); await p.locator('.gd-next').click(); assert(/^ToozDaily \d/.test(await h1(p)), 'S13 About has the version');
   const guideWords = () => p.evaluate(() => document.querySelector('.view-settings').innerText.match(/.*\bguide\b.*/gi) || []);
-  await pick(p, 'Install the app'); await p.waitForSelector('#set-install'); assert(!(await guideWords()).length && await p.locator('.swatches').count() === 0, 'S13b its page has no full-app look and no Guide switch: ' + await guideWords());
-  await p.locator('.head-back').click(); await p.waitForSelector('.gd');
+  await pick(p, 'Install the app'); assert(await says(p, 'Use your browser’s menu') && await p.locator('.gd').count() === 1, 'S13b how to install stays in the Guide'); await shot(p, 'install');
+  await p.evaluate(() => { Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true }); Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true }); return import('./js/ctx.js').then((m) => m.ctx.rerender()); });
+  assert(await says(p, 'Add it to your Home Screen') && await p.locator('.gd-row').count() === 3, 'S13d on an iPhone or iPad: three steps'); await shot(p, 'install-ios');
+  await p.evaluate(() => { delete navigator.platform; delete navigator.maxTouchPoints; });
   for (const c of ['', '/general', '/today', '/reminders', '/workouts', '/sleep', '/account', '/data', '/advanced']) { await link(p, '#settings' + c); await sleep(150); const w = await guideWords(); assert(c === '/general' ? w.length === 2 : !w.length, `S13c the full Settings${c} mention the Guide only in its switch: ${w.join(' / ')}`); }
   await link(p, '#guide'); await p.waitForSelector('.gd');
   await topicsOf(p); await pick(p, 'Account and data'); await pick(p, 'Backup');
