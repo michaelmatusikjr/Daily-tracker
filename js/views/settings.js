@@ -106,7 +106,7 @@ export function renderSettings(arg = null) {
       : { label: 'Back to Settings', onclick: () => ctx.go('settings') };
   // A page opened from the Guide's settings goes back there; a person's page still goes back to Household.
   if (ctx.ui.guideBack !== arg?.split('/')[0]) ctx.ui.guideBack = null;
-  const toGuide = ctx.ui.guideBack && back.label !== 'Back to Household' ? { label: 'Back to the Guide', onclick: () => ctx.go('guide') } : null;
+  const toGuide = ctx.ui.guideBack && back.label !== 'Back to Household' ? { label: 'Back', onclick: () => ctx.go('guide') } : null;
   root.append(appHeader({ cls: 'detail', back: toGuide || back, title }));
 
   if (!isStorageOk() && (!sub || sub === 'all' || sub === 'data')) {
@@ -163,6 +163,8 @@ function settingsHome() {
     h('p.set-version', `ToozDaily ${APP_VERSION}`, !isStandalone() ? [' · ', h('button.link-btn', { type: 'button', onclick: () => ctx.go('settings/general') }, 'Install the app')] : null));
 }
 
+/** Opened from the Guide's settings: what changes only the full app is left out. */
+const fromGuide = () => !!ctx.ui.guideBack;
 function secGeneral() {
   const set = getState().settings;
   // Install
@@ -179,7 +181,7 @@ function secGeneral() {
   } else installCtl = row('Install app', 'Use your browser menu (“Install app” or “Add to Home screen”). The option appears once the browser allows it.', h('span.badge', icon('phone', { size: 14 }), 'Browser menu'));
   installCtl.id = 'set-install';
   return [
-    group('Appearance',
+    fromGuide() ? null : group('Appearance',
       row('Theme', null, segmented([
         { value: 'system', label: 'Auto', icon: 'monitor' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' },
       ], set.theme, (v) => setSetting('theme', v), { label: 'Theme', small: true })),
@@ -187,7 +189,7 @@ function secGeneral() {
       set.accent === 'custom' ? h('p.set-desc.pad', 'Your color is lightened or darkened automatically in light and dark mode so text on it stays readable.') : null),
     group('Preferences',
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
-    externalOpen() ? null : group('Guide',
+    externalOpen() || fromGuide() ? null : group('Guide',
       row('Guide tab', 'A few big cards that take you to what you need. When it’s on, the app opens to it on this device.', toggle(guideOn(), 'Guide tab', (on) => { setGuide(on); ctx.rebuildNav(); if (on) ctx.go('guide'); else ctx.rerender(); }))),
     group('App', installCtl),
     group('What’s new',
@@ -212,7 +214,7 @@ function secToday() {
   const infoRow = (label, info, desc, control) => h('div.set-row', h('div.set-text', h('span.set-label', label, info), desc ? h('span.set-desc', desc) : null), control);
   return [
     // Swipe actions on Today rows (v1.22: a mockup row; tap a button to choose its action).
-    group('Swipe actions', swipeMockup(set)),
+    fromGuide() ? null : group('Swipe actions', swipeMockup(set)),
     group('Defaults',
       infoRow('Default reminders for new tasks', infoBtn('Default reminders', ['New tasks with a time get a reminder at that time automatically.', 'You can still change or remove the reminder on any task. Tasks you already have are not changed.']),
         'New tasks with a time remind you at that time. You can change or remove it on any task. Existing tasks are not changed.',

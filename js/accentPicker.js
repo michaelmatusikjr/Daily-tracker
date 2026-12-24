@@ -1,4 +1,4 @@
-// The accent color choices: the ready-made colors and a free one. Used by Settings and the Guide.
+// The accent color choices: the ready-made colors and a free one.
 import { h } from './ui.js';
 import { getState, update } from './store.js';
 import { ACCENTS, setCustomAccentVars } from './theme.js';
@@ -14,13 +14,12 @@ function customAccent(set) {
   });
 }
 
-/** `onPick` runs after a ready-made color is saved. */
-export function accentPicker(onPick = null) {
+export function accentPicker() {
   const set = getState().settings;
   return h('div.swatches', { role: 'radiogroup', 'aria-label': 'Accent color' },
     ACCENTS.map((a) => h('button.swatch', {
       type: 'button', role: 'radio', 'aria-checked': String(set.accent === a.id), 'aria-label': a.name, title: a.name,
-      style: { '--c': a.color }, onclick: () => { update((s) => { s.settings.accent = a.id; }); onPick?.(); },
+      style: { '--c': a.color }, onclick: () => { update((s) => { s.settings.accent = a.id; }); },
     })),
     customAccent(set));
 }

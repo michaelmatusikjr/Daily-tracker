@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 286. Settings: the Guide's and the full app's kept apart – Done 4.10.1 (2026-12-24; tests t148 S4–S13c) (user, 2026-12-24)
+Mick: in the Guide's settings "only settings that are relevant to the guide app should be available"; the full app's settings keep only the switch that turns the Guide on. Left as is: What's new, which lists Guide releases too.
+
 ### 285. Guide: hand-offs and thank-yous as cards – Done 4.8.0 (2026-12-24; tests t148 F7–F10, unit guideRules) (user, 2026-12-24)
 Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
 
@@ -93,6 +96,3 @@ Mick picked the "Someone's away" card of three mockups. The list leaves the pers
 
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
-
-### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
-- User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.

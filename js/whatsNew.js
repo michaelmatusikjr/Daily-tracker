@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.10.1', date: '2026-12-24',
+    items: [
+      { kind: 'change', title: 'Settings: only what matters where you are', text: 'The Guide’s settings no longer have what changes only the full app: its theme, its color and the swipes on Today. Those are in the full app’s Settings, which now mention the Guide only in the switch that turns it on.' }],
+    fixes: [] },
   { version: '4.10.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: account and data', text: 'In the Guide, open Settings, then Account and data. Ways to sign in, your devices, storage, archived tasks, the server, friends and invites are now cards there instead of pages of the full app. Everything that asked first still does. This is a change to the Guide only; the full app stays as it was.' }],
@@ -42,10 +46,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Devices sign up for notifications by themselves', text: 'Opening the app signs the device up for notifications, as long as the device allows them and you haven’t switched them off in the app. A signed-in device that was never asked shows a Turn on notifications button on Today.' },
       { kind: 'change', title: 'Unused devices stop getting notifications', text: 'A device that hasn’t opened the app for 60 days is removed from notifications. A few days before, it gets one last alert. Opening the app keeps them on, and a removed device signs up again when you open the app there.' }],
-    fixes: [] },
-  { version: '4.3.1', date: '2026-12-23',
-    items: [
-      { kind: 'look', title: 'Guide: forms match the look', text: 'Forms, details and messages that open over the Guide now have the look you chose. The same ones opened from the full app keep the full app’s theme and color.' }],
     fixes: [] },
 ];
 
