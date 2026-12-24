@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.8.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: deeper stats', text: 'The Guide’s progress cards now go as deep as the Stats page. You can look at last week, last month, last year or any dates, read what stands out in your habits one at a time, compare records across exercises, see sleep averages, and see who did each household task. Owners can also see another person’s habits and tasks. This changes the Guide only; the full app is the same.' }],
+    fixes: [] },
   { version: '4.7.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: the days ahead', text: 'In the Guide, What’s next for me? now has Coming up: a card for each day ahead with its tasks and habits, where you can add a task, move one, skip one or finish it early. Done today lists what you finished or marked missed, and one tap puts it back. The order of items without a time is under Settings, then My day.' }],
@@ -41,10 +45,6 @@ export const RELEASES = [
   { version: '4.2.1', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'Guide: cards join their tabs', text: 'In the Guide, tabs now sit directly on the card, like a folder. The card stays in place and what’s on it scrolls inside, so its top is never cut off. Section names are full-width bands.' }],
-    fixes: [] },
-  { version: '4.2.0', date: '2026-12-23',
-    items: [
-      { kind: 'feature', title: 'Guide: a settings guide', text: 'Settings at the bottom of the Guide opens six topics: Look, Reminders, My day, Workouts, Household, and Account and data. Each card shows what is set now, and a tap changes it. No screen has more than six cards. Reminders, habits, categories and household tasks open their usual pages, and the back arrow there returns to the Guide.' }],
     fixes: [] },
 ];
 
