@@ -73,12 +73,13 @@ function open(step) {
 }
 // Full-app pages that have a card here, for links in shared forms and menus.
 const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
-  [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })]];
+  [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
+  [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)]];
 export function guideGo(route) {
   for (const [re, step] of HERE) {
-    const m = re.exec(route);
-    if (!m) continue;
-    closeAllSheets(); open(step(m[1])); how = 'open'; scrollTop = 0; ctx.rerender();
+    const m = re.exec(route), to = m && step(m[1]);
+    if (!to) continue;
+    closeAllSheets(); open(to); how = 'open'; scrollTop = 0; ctx.rerender();
     return true;
   }
   return false;

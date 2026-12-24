@@ -15,6 +15,7 @@ Mick (2026-12-23) asked for the Tooz app's Guide idea here: a few big cards that
 - Members see only what Today shows them. "Max did it" and Nudge are for owners.
 - I want to check progress (`progress.js`): a number card per area, then its chart and records. A bar zooms from a year to a month, a week and a day; the tabs zoom back out. The counting rules are the Stats page's own (`progressLogic.js` calls them), so the two always agree. Records open the app's own sheets. Pitched in goes from a card per person to that person's tasks, then to who did the task for whom and each time.
 - Exercises and past workouts (`work.js`): from Settings › Workouts and from Progress › Workouts. An exercise's card starts, logs or changes it; a past workout's card edits, repeats or deletes it. The forms are the app's own. A menu or form that would open an exercise's page in the full app opens its card here instead (`guideGo` in `index.js`, called by `ctx.go`).
+- Beyond today (`tasks.js`): from "What's next for me?", the days ahead with what each holds, one-time tasks further out, and what was done today with a tap to put it back. The order of items without a time is Today's own, changed under Settings › My day.
 - Habits (`habits.js`): from Settings › My day › Habits and from a habit under Progress. One card per habit: fill in days on its calendar, its chart, edit, link to workouts, reading plan, archive, delete. An order is dragged on a list card (`sortList` in `list.js`).
 - After 10 minutes away it starts over.
 

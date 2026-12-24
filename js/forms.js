@@ -415,7 +415,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     sheet.close();
     if (isNew && data.date !== ctx.ui.date) {
       toast(`Added to ${relativeLabel(data.date)}${data.time ? ' at ' + fmtTime(data.time, getState().settings.timeFormat) : ''}`,
-        { action: 'View', onAction: () => { ctx.setDate(data.date); ctx.go('today'); } });
+        { action: 'View', onAction: () => ctx.go('today/' + data.date) });
     }
   }
 

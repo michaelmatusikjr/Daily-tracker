@@ -12,9 +12,9 @@ export function recordList(step, rows) {
   left > 0 ? h('button.gd-row.gd-more', { type: 'button', onclick: () => { step.shown = shown + 30; ctx.rerender(); } }, `Show more (${left} left)`) : null);
 }
 
-/** rows: [{ id, label }], put in order by dragging a handle, or with the arrow keys on it. */
+/** rows: [{ id, label, small }], put in order by dragging a handle, or with the arrow keys on it. */
 export function sortList(rows, onReorder) {
-  const list = h('div.gd-list', rows.map((x) => h('div.gd-row', { dataset: { id: x.id } }, h('span', x.label),
+  const list = h('div.gd-list', rows.map((x) => h('div.gd-row', { dataset: { id: x.id } }, h('span', x.label, x.small ? h('small', x.small) : null),
     h('button.drag-handle', { type: 'button', 'data-fk': `gd-${x.id}`, 'aria-label': `Move ${x.label} (use arrow keys)` }, icon('grip', { size: 20 })))));
   makeSortable(list, { onReorder });
   return list;
