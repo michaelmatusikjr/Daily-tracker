@@ -23,10 +23,10 @@ export const loadDraft = (kind) => readAll()[keyOf(kind)] || null;
 
 /**
  * Keeps `read()` (null: nothing typed yet) while the form in `panel` is open and when it closes. Call `closed()` when it
- * closes and `done()` once it is saved. `restored`: the form opened with the draft, so emptying it drops the draft; a form
+ * closes and `done()` once it is saved, which calls `saved`. `restored`: the form opened with the draft, so emptying it drops the draft; a form
  * that didn't never drops one it hasn't replaced.
  */
-export function keepDraft(kind, panel, read, { restored = false } = {}) {
+export function keepDraft(kind, panel, read, { restored = false, saved } = {}) {
   const key = keyOf(kind); // fixed now: a switch of accounts closes the form after the switch
   let live = true, ours = restored;
   const save = () => {
@@ -44,7 +44,7 @@ export function keepDraft(kind, panel, read, { restored = false } = {}) {
   const stop = () => { live = false; document.removeEventListener('visibilitychange', hidden); };
   return {
     closed: () => { save(); stop(); },
-    done: () => { stop(); if (ours) put(key, null); },
+    done: () => { stop(); if (ours) put(key, null); saved?.(); },
     /** Empties the form, with Undo. */
     fresh: (close, reopen) => {
       const v = read();

@@ -179,7 +179,12 @@ export function toast(message, { action, onAction, duration, force = false } = {
 const openSheets = [];
 
 /** Bottom sheet. `at` = { x, y, top } makes it a small popover anchored there. */
-export function openSheet({ title, content, footer = null, onClose, cls = '', at = null }) {
+/** `cancel`: over the Guide, adds a Cancel button that closes like the X. */
+export function openSheet({ title, content, footer = null, onClose, cls = '', at = null, cancel = false }) {
+  if (cancel && document.body.classList.contains('guide-on')) {
+    const own = [footer].flat().filter((b) => b && b.tagName !== 'SPAN');
+    footer = [...own.slice(0, -1), h('button.btn.ghost.sheet-cancel', { type: 'button', onclick: () => close() }, 'Cancel'), ...own.slice(-1)];
+  }
   const prevFocus = document.activeElement;
   const titleId = 'sheet-t-' + Math.random().toString(36).slice(2, 7);
   const closeBtn = iconBtn('x', 'Close', () => close());

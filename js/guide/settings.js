@@ -46,14 +46,14 @@ const flip = (label, on, a, b, save) => ({ label, small: on ? a : b, run: () => 
 const onOff = (label, on, save) => flip(label, on, 'On', 'Off', save);
 /** One of a few: [[value, name]]. */
 const oneOf = (label, value, options, save) => ({ label, small: options.find(([v]) => v === value)?.[1], run: async () => {
-  const v = await choose(label, null, options.map(([x, name]) => ({ value: { x }, label: name, style: x === value ? 'primary' : 'secondary' })));
+  const v = await choose(label, null, options.map(([x, name]) => ({ value: { x }, label: name, style: x === value ? 'primary' : 'secondary' })).concat({ value: null, label: 'Cancel', style: 'ghost' }));
   if (v && v.x !== value) save(v.x);
 } });
 /** A time; `off` adds an Off button that saves null. */
 const clock = (label, value, first, save, off = true) => ({ label, small: value ? time(value) : 'Off', run: () => {
   const input = h('input.input', { type: 'time', value: value || first, 'aria-label': label });
   const done = (v) => { sheet.close(); if (v !== value) save(v); };
-  const sheet = openSheet({ title: label, content: input, footer: [
+  const sheet = openSheet({ title: label, content: input, cancel: true, footer: [
     off && value ? h('button.btn.secondary', { type: 'button', onclick: () => done(null) }, 'Turn off') : null,
     h('button.btn.primary', { type: 'button', onclick: () => { if (/^\d{2}:\d{2}$/.test(input.value)) done(input.value); } }, 'Save'),
   ] });
@@ -63,7 +63,7 @@ const clock = (label, value, first, save, off = true) => ({ label, small: value 
 const THEMES = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 const nameIn = (options, v) => options.find(([x]) => x === v)?.[1] || '';
 const colorName = () => ACCENTS.find((a) => a.id === now().accent)?.name || 'Your own';
-function pickColor() { const sheet = openSheet({ title: 'Full app color', content: accentPicker(() => sheet.close()) }); }
+function pickColor() { const sheet = openSheet({ title: 'Full app color', cancel: true, content: accentPicker(() => sheet.close()) }); }
 function openToToday() {
   const turn = (on) => { setGuide(on); ctx.rebuildNav(); ctx.go(on ? 'guide' : 'today'); };
   turn(false);

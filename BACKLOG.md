@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 282. Guide: Cancel at the bottom, no Settings button in the settings – Done 4.4.1 (2026-12-24; tests t148 K) (user, 2026-12-24)
+Mick: the Settings button "should only be there when I'm not in the settings", and "there should be a cancel button there when I'm in the middle of some kind of edit or workflow where it makes sense to dismiss the workflow and return to whatever the previous screen was." Guide only; the full app's forms keep the X.
+
 ### 281. Automatic notification sign-up, and removal after 60 quiet days – Done 4.4.0 (2026-12-23; tests t112 S1–S6, server worker) (user, 2026-12-23)
 Mick: "Yes, 60 days. Also do the same for the daily app and make sure the daily app automatically registers devices for notifications when it’s opened as well", with one last alert a few days before. A device already in use with notifications off when 4.4.0 arrives counts as switched off. Rules: `docs/sync/server-api.md` › Quiet devices.
 

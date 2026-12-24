@@ -25,7 +25,7 @@ function pickDays(aid, then) {
   const sheet = openSheet({
     title: isMe(aid) ? 'When are you away?' : `When is ${nameOf(aid)} away?`,
     content: h('div', h('div.handoff-dates', h('label.field-label', { for: 'gd-from' }, 'From'), from, h('label.field-label', { for: 'gd-to' }, 'Until'), to), status),
-    footer: [h('button.btn.primary', { type: 'button', onclick: () => {
+    cancel: true, footer: [h('button.btn.primary', { type: 'button', onclick: () => {
       status.textContent = daysError(from.value, to.value) || (from.value < today ? 'Pick today or later.' : '');
       if (!status.textContent) { sheet.close(); then(from.value, to.value); }
     } }, 'Next')],

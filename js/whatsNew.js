@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.4.1', date: '2026-12-24',
+    items: [
+      { kind: 'change', title: 'Guide: Cancel at the bottom', text: 'In the middle of something in the Guide, like setting days away or choosing who a new task is for, the bottom button is now Cancel. It drops what you started and goes back to the card before it. Forms that open over the Guide have Cancel too. In the Guide’s settings, the Settings button is gone from the bottom.' }],
+    fixes: [] },
   { version: '4.4.0', date: '2026-12-23',
     items: [
       { kind: 'feature', title: 'Devices sign up for notifications by themselves', text: 'Opening the app signs the device up for notifications, as long as the device allows them and you haven’t switched them off in the app. A signed-in device that was never asked shows a Turn on notifications button on Today.' },
@@ -40,10 +44,6 @@ export const RELEASES = [
   { version: '4.0.0', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'Version 4: the Guide', text: 'The Guide tab changes how you can use the app, so the version moves to 4. It asks “What do you need?” and takes you there, brings up what needs you one card at a time, sets days away, shows your progress, and opens tapped notifications. Nothing else changes in this release. The Guide is off until you turn it on in Settings › General.' }],
-    fixes: [] },
-  { version: '3.58.0', date: '2026-12-23',
-    items: [
-      { kind: 'feature', title: 'Guide: check your progress', text: 'A new “I want to check progress” card shows habits, tasks, workouts, sleep, the house and who pitched in, one number per card, for this week, month or year. Tap a card for its chart, tap a bar to zoom in to a month, a week or a day, and tap a record to open it. The tabs on top take you back out.' }],
     fixes: [] },
 ];
 

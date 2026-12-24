@@ -147,7 +147,7 @@ function pickWhose(e) {
   const people = openParts(e).map((a) => F.personOf(a)).filter(Boolean);
   const pick = (p) => () => { sheet.close(); openFamilyHandOff({ ...e, as: p.aid }); };
   const sheet = openSheet({
-    title: 'Hand off',
+    title: 'Hand off', cancel: true,
     content: h('div.handoff', h('p', h('strong', e.item.title)), h('p.field-hint', 'Whose part?'),
       h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-whose', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 36), h('span.assign-name', p.me ? 'You' : p.name))))),
   });
@@ -210,7 +210,7 @@ export function openFamilyHandOff(e) {
   if (how) how.onchange = sync;
   sync();
   const sheet = openSheet({
-    title: 'Hand off',
+    title: 'Hand off', cancel: true,
     content: h('div.handoff',
       h('p', h('strong', full.item.title)),
       owner && from !== m.me ? h('p.field-hint.handoff-from', `${nameOf(from)}’s part`) : null,

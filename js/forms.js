@@ -165,7 +165,7 @@ export function ensureCategory(name) {
 }
 
 // ---------------- Task form ----------------
-/** opts.onClose(result): called after the form closes. opts.family: the family entry being edited (`task` is its fields). opts.assign: who a new one starts with. */
+/** opts.onClose(result): called after the form closes. opts.family: the family entry being edited (`task` is its fields). opts.assign: who a new one starts with. opts.onSaved(): a new one was added. */
 export function openTaskForm(task, defaults = {}, opts = {}) {
   if (refused()) return;
   const st = getState();
@@ -427,7 +427,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Add task' : 'Save')),
   ];
   const sheet = openSheet({
-    title: isNew ? 'New task' : 'Edit task', content: form, footer,
+    title: isNew ? 'New task' : 'Edit task', content: form, footer, cancel: true,
     onClose: (r) => {
       keep?.closed();
       opts.onClose?.(r);
@@ -440,7 +440,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       data: { ...collect(true), newCategory: category === '__new' ? pendingCat : undefined }, dateSet: !!draft?.dateSet || date.value !== day0, daysSet: daysTouched, remindSet: touched,
       ...(a && !a.personal ? { assign: a, followers: follow?.value() } : {}), ask: ask?.value() || undefined,
     };
-  }, { restored: !!draft }) : null;
+  }, { restored: !!draft, saved: opts.onSaved }) : null;
 }
 
 // ---------------- Habit form ----------------
@@ -755,12 +755,12 @@ export function openHabitForm(habit, opts = {}) {
   }
 
   const footer = [h('span'), (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Create habit' : 'Save'))];
-  const sheet = openSheet({ title: isNew ? 'New habit' : 'Edit habit', content: form, footer, onClose: () => keep?.closed() });
+  const sheet = openSheet({ title: isNew ? 'New habit' : 'Edit habit', content: form, footer, cancel: true, onClose: () => keep?.closed() });
   const keep = isNew ? keepDraft('habit', sheet.panel, () => {
     if (!name.value.trim()) return null;
     const a = assign?.value();
     return { data: { ...collect(), schedule: { ...d.schedule } }, ...(a && !a.personal ? { assign: a, followers: follow?.value() } : {}) };
-  }, { restored: !!draft }) : null;
+  }, { restored: !!draft, saved: opts.onSaved }) : null;
 }
 
 export { todayKey };

@@ -40,6 +40,7 @@ const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
 const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
 const pill = (p, t) => p.locator('.gd-pill', { hasText: t }).click();
+const topicsOf = async (p) => { const back = p.locator('.gd-tab', { hasText: 'Settings' }); if (await back.count()) await back.click(); else await pill(p, 'Settings'); };
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
 const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
 const picks = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pick')].map((b) => b.innerText.replace(/\n/g, ' | ')));
@@ -85,6 +86,8 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Look'); await says(p, 'How should it look?');
   await pick(p, 'Clock');
   assert(await set('.timeFormat') === '24' && await small(p, 'Clock') === '24-hour', 'S2 a two-way card flips in place'); await pick(p, 'Clock');
+  assert(await pills(p) === 'Full app', 'K3 no Settings button in the settings: ' + await pills(p));
+  await pick(p, 'Full app theme'); await answer(p, 'Cancel'); assert(await set('.theme') === 'light', 'K4 Cancel in a list of choices keeps the setting');
   await pick(p, 'Full app theme'); await shot(p, 'form-choices'); await answer(p, 'Dark');
   assert(await set('.theme') === 'dark' && await small(p, 'Full app theme') === 'Dark', 'S3 more choices come up in a sheet'); await st(p, `T.update((s) => { s.settings.theme = 'light'; });`);
   await pick(p, 'Full app color'); await shot(p, 'settings-color'); await p.locator('.sheet-root.open .swatch[aria-label="Teal"]').click();
@@ -101,16 +104,16 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await p.locator('.head-back').click();
   assert(await says(p, 'How should your day work?'), 'S8 a page of the full settings goes back to the same card'); 
   await link(p, '#settings/today'); await p.waitForSelector('.view-settings'); assert(await p.locator('.head-back').getAttribute('aria-label') === 'Back to Settings', 'S9 but not when opened the usual way');
-  await link(p, '#guide'); await p.waitForSelector('.gd'); await pill(p, 'Settings'); await pick(p, 'Workouts'); await pick(p, 'Weight');
+  await link(p, '#guide'); await p.waitForSelector('.gd'); await topicsOf(p); await pick(p, 'Workouts'); await pick(p, 'Weight');
   assert(await set('.weightUnit') === 'kg' && /kg/.test(await small(p, 'Barbell')), 'S10 units flip, the bar with them'); await pick(p, 'Weight');
   await pick(p, 'Records'); await pick(p, '1-rep max'); assert(!(await st(p, `const W = await import('./js/workouts.js'); return W.recordPrefs(T.getState()).strength.includes('1rm');`)), 'S11 a record type turns off'); await pick(p, '1-rep max');
-  await pill(p, 'Settings'); await pick(p, 'Reminders'); assert((await picks(p)).length === 4 && await p.locator('.gd-say').count() === 1, 'S12 no account: no daily lists, and why reminders are off: ' + (await picks(p)).join(' / ')); await shot(p, 'settings-reminders');
-  await pill(p, 'Settings'); await p.locator('.gd-next').click(); assert(/^ToozDaily \d/.test(await h1(p)), 'S13 About has the version');
-  await pill(p, 'Settings'); await pick(p, 'Account and data'); await pick(p, 'Backup');
+  await topicsOf(p); await pick(p, 'Reminders'); assert((await picks(p)).length === 4 && await p.locator('.gd-say').count() === 1, 'S12 no account: no daily lists, and why reminders are off: ' + (await picks(p)).join(' / ')); await shot(p, 'settings-reminders');
+  await topicsOf(p); await p.locator('.gd-next').click(); assert(/^ToozDaily \d/.test(await h1(p)), 'S13 About has the version');
+  await topicsOf(p); await pick(p, 'Account and data'); await pick(p, 'Backup');
   const [dl] = await Promise.all([p.waitForEvent('download'), pick(p, 'Save a backup')]); assert(/^toozdaily-backup-/.test(dl.suggestedFilename()), 'S14 a backup saves');
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), pick(p, 'Bring in a backup')]); await fc.setFiles(await dl.path()); await p.waitForSelector('.sheet-root.open .dialog-actions'); await answer(p, 'Add to my data');
   assert(await waitFor(async () => /Backup added/.test(await toast(p))) && await st(p, 'return T.getState().tasks.length;') === 4, 'S15 and comes back in without copies');
-  await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Opens to'); await answer(p, 'Today'); await p.waitForSelector('.view-today');
+  await topicsOf(p); await pick(p, 'Look'); await pick(p, 'Opens to'); await answer(p, 'Today'); await p.waitForSelector('.view-today');
   assert(await p.locator('.nav-item[data-tab="guide"]').count() === 0, 'S16 Opens to Today turns the Guide off'); await p.locator('.toast-action').click();
   assert(await waitFor(() => p.locator('.gd').count()) && await says(p, 'What do you need?'), 'S17 Undo brings it back');
   // The look: five, chosen only here, kept on this device, and never in the synced settings.
@@ -143,6 +146,10 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'I can’t do'); await says(p, 'Which one can’t you do?');
   await pick(p, 'Buy stamps'); await says(p, 'What should happen to it?');
   assert((await p.locator('.gd-tab').allInnerTexts()).join() === 'Start,Can’t do,Not today', 'B5 tabs for the cards behind');
+  assert(await pills(p) === 'Cancel', 'K1 questions under way: only Cancel at the bottom: ' + await pills(p)); await shot(p, 'cancel-move');
+  await pill(p, 'Cancel');
+  assert(await says(p, 'Which one can’t you do?') && await pills(p) === 'Full app,Settings' && await st(p, `return T.getState().tasks.find((t) => t.id === 't3').date;`) === TODAY, 'K2 Cancel goes back to the list and changes nothing');
+  await pick(p, 'Buy stamps'); await says(p, 'What should happen to it?');
   await pick(p, 'Move to tomorrow');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').date === a;`, plus(1))) && await says(p, 'Which one can’t you do?'), 'B6 moved to tomorrow, back to the card before');
   await pick(p, 'Stretch'); await pick(p, 'Skip it this time');
@@ -229,16 +236,16 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await shot(O, 'home-household');
   assert(await pills(O) === 'Full app,Settings', 'F1b the same two with a household: ' + await pills(O));
   // Settings with an account and a household; no screen has more than six cards.
-  const topics = async (q) => { const out = {}; for (const [t, sub] of [['Look'], ['Reminders'], ['My day'], ['Workouts'], ['Household'], ['Account and data'], ['Account and data', 'Backup'], ['Account and data', 'Server and invites'], ['Account and data', 'Sign out or erase']]) { await pill(q, 'Settings'); await says(q, 'What do you want to change?'); await pick(q, t); if (sub) await pick(q, sub); await sleep(60); out[sub || t] = (await picks(q)).map((x) => x.split(' | ')[0]); await shot(q, `set-${q === O ? 'owner' : 'member'}-${sub || t}`); } return out; };
+  const topics = async (q) => { const out = {}; for (const [t, sub] of [['Look'], ['Reminders'], ['My day'], ['Workouts'], ['Household'], ['Account and data'], ['Account and data', 'Backup'], ['Account and data', 'Server and invites'], ['Account and data', 'Sign out or erase']]) { await topicsOf(q); await says(q, 'What do you want to change?'); await pick(q, t); if (sub) await pick(q, sub); await sleep(60); out[sub || t] = (await picks(q)).map((x) => x.split(' | ')[0]); await shot(q, `set-${q === O ? 'owner' : 'member'}-${sub || t}`); } return out; };
   await pill(O, 'Settings'); assert((await picks(O)).length === 6 && (await picks(O)).some((x) => x === 'Household | 2 people'), 'H1 all six topics: ' + (await picks(O)).join(' / ')); await shot(O, 'settings-household');
   const own = await topics(O), mem = await topics(M);
   assert([...Object.values(own), ...Object.values(mem)].every((l) => l.length >= 2 && l.length <= 6), 'H2 two to six cards on each: ' + JSON.stringify(own));
   assert(own.Household.includes('Owners can nudge me') && own.Household.includes('Someone’s away') && !mem.Household.includes('Owners can nudge me') && mem.Household.includes('I’ll be away'), 'H3 owners and members get their own household cards: ' + mem.Household.join());
-  await pill(O, 'Settings'); await pick(O, 'Household'); await waitFor(async () => (await picks(O)).some((x) => x === 'Owners can nudge me | On')); await pick(O, 'Owners can nudge me');
+  await topicsOf(O); await pick(O, 'Household'); await waitFor(async () => (await picks(O)).some((x) => x === 'Owners can nudge me | On')); await pick(O, 'Owners can nudge me');
   assert(await waitFor(() => st(O, `const W = await import('./js/watch.js'); return (await W.whoWatches()).muteNudges;`)) && await waitFor(async () => (await picks(O)).some((x) => x === 'Owners can nudge me | Off')), 'H4 the nudge switch reaches the server'); await pick(O, 'Owners can nudge me'); await waitFor(async () => (await picks(O)).some((x) => x === 'Owners can nudge me | On'));
   await pick(O, 'People'); await O.waitForSelector('.hh-people'); await O.locator('.hh-person.acct-nav').first().click(); await O.waitForSelector('#hh-role'); await O.locator('.head-back').click(); await O.waitForSelector('.hh-people'); await O.locator('.head-back').click();
   assert(await says(O, 'What about the household?'), 'H5 a person’s page goes back to People, and People to the Guide');
-  await pill(O, 'Settings'); await pick(O, 'Reminders'); await pick(O, 'Morning list'); await answer(O, 'Save');
+  await topicsOf(O); await pick(O, 'Reminders'); await pick(O, 'Morning list'); await answer(O, 'Save');
   assert(await st(O, `return T.getState().settings.dayLists.am;`) === '06:00' && (await picks(O)).some((x) => x === 'Morning list | 6 AM'), 'H6 the morning list has its time'); await pick(O, 'Morning list'); await answer(O, 'Turn off');
   await O.locator('.gd-home').click(); await M.locator('.gd-home').click(); await says(O, 'What do you need?');
   await pick(O, 'How’s the house'); await says(O, 'Who are you checking on?'); await pick(O, 'Max');
@@ -285,6 +292,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await link(O, `#open/hh/${oid}/po/task/own1/${TODAY}`);
   assert(await says(O, 'Pay the bill') && await O.locator('.gd').count() === 1, 'F17 a household link to one’s own item stays in the Guide');
   // Adding for someone
+  const formGone = () => waitFor(async () => await O.locator('.sheet-root').count() === 0);
   await fromStart(O, 'Add something'); await pick(O, 'A task'); await says(O, 'Who is it for?');
   await shot(O, 'who');
   await pick(O, 'Max'); await O.waitForSelector('.sheet-root.open .assign-field'); await shot(O, 'form-task-household');
@@ -293,8 +301,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'The household'); await O.waitForSelector('.sheet-root.open .assign-field');
   assert(await O.locator('.sheet-root.open #assign-help').getAttribute('aria-checked') === 'true', 'F13 The household starts as a household task');
 
+  await O.locator('.sheet-root.open .sheet-cancel').click(); await formGone();
+  assert(await says(O, 'Who is it for?') && await pills(O) === 'Cancel', 'K5 Cancel in the form goes back to the question before it');
+  await pill(O, 'Cancel'); assert(await says(O, 'What are you adding?'), 'K6 and Cancel there to what to add');
+  await pick(O, 'A habit'); await pick(O, 'Me'); await O.fill('.sheet-root.open input[placeholder^="e.g. Drink"]', 'Floss'); await answer(O, 'Create habit'); await formGone();
+  assert(await says(O, 'What are you adding?') && await st(O, `return T.getState().habits.some((x) => x.name === 'Floss') || [...F.model().items.values()].some((x) => x.fields.name === 'Floss');`), 'K7 once it is added, no Cancel is left behind');
+
   // Progress, with a household
-  await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
   await O.locator('.gd-home').click(); await pick(O, 'check progress');
   assert(await waitFor(async () => { const l = await picks(O); return l.some((x) => x === '2 | House | ▲ 2' || /^2 \| House/.test(x)) && l.includes('1 | Pitched in | 1 by you'); }), 'P1 progress has House and Pitched in: ' + (await picks(O)).join(' / '));
   await shot(O, 'progress-household');
@@ -336,6 +349,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Someone’s away'); await pick(O, 'Max'); await says(O, 'Is Max back?'); await pick(O, 'Max is back');
   assert(await waitFor(async () => (await says(O, 'Who’s away?')) && (await picks(O)).join() === 'Max'), 'G10 back again');
   await syncAll();
+
+  await pick(O, 'Max'); await pick(O, 'Other days'); await O.locator('.sheet-root.open .sheet-cancel').click(); await formGone(); await says(O, 'Away until when?');
+  await pick(O, 'Through tomorrow'); await waitFor(async () => (await picks(O)).length > 1); await O.locator('.gd-next').click(); await O.waitForFunction(() => /^What about/.test(document.querySelector('.gd h1')?.textContent));
+  await pill(O, 'Cancel');
+  assert(await says(O, 'Who’s away?') && !(await st(O, `return !!(await import('./js/away.js')).awayOf(a);`, mid)) && await pills(O) === 'Full app,Settings', 'K8 Cancel drops all the away questions at once, back to who, nothing saved: ' + await h1(O) + ' / ' + await pills(O));
 
   // A member's own days: hand-offs wait for an owner
   await st(M, `T.update((s) => { s.tasks.push(a); });`, task('mail', 'Mail the box', { date: plus(1) }));

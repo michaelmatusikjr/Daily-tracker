@@ -28,9 +28,9 @@ const lateIn = (l) => l.filter((x) => x.late).length;
 const leftText = (l) => (lateIn(l) ? { small: `${lateIn(l)} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
 
 function workout() { if (getActive()) openWorkoutScreen(); else openStartOrLog(); }
-function openNew(kind, assign) {
+function openNew(kind, assign, onSaved) {
   ctx.ui.date = todayKey();
-  if (kind === 'task') openTaskForm(null, {}, assign ? { assign } : {}); else openHabitForm(null, assign ? { assign } : {});
+  if (kind === 'task') openTaskForm(null, {}, { assign, onSaved }); else openHabitForm(null, { assign, onSaved });
 }
 
 export const SCREENS = {
@@ -142,8 +142,8 @@ export const SCREENS = {
     return {
       tab: 'Who', kicker: `New ${kind}`, title: 'Who is it for?',
       picks: [
-        ...people.map((p) => ({ label: p.me ? 'Me' : p.name, run: () => openNew(kind, { who: [p.aid], mode: 'only' }) })),
-        { label: 'The household', small: 'Anyone can do it', run: () => openNew(kind, { who: all, mode: 'anyone', hh: true }) },
+        ...people.map((p) => ({ label: p.me ? 'Me' : p.name, run: ({ quit }) => openNew(kind, { who: [p.aid], mode: 'only' }, quit) })),
+        { label: 'The household', small: 'Anyone can do it', run: ({ quit }) => openNew(kind, { who: all, mode: 'anyone', hh: true }, quit) },
       ],
     };
   },

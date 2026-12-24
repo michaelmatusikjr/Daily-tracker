@@ -17,6 +17,7 @@ import { guideLook, ringSpot } from './looks.js';
 import { icon } from '../icons.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
+const FLOW = new Set(['until', 'still', 'rest', 'who', 'move']); // steps that ask for something and save nothing yet
 const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];
@@ -82,8 +83,14 @@ export function renderGuide() {
   const go = (step, color = null) => { stack.push({ ...step }); redraw('open', color); };
   const home = () => { stack = [{ id: 'home' }]; redraw('back'); };
   const jump = (step) => { stack = step ? [{ id: 'home' }, step] : [{ id: 'home' }]; redraw('rise'); };
+  /** Drops the questions under way and goes back to the card they started from. */
+  const quit = () => {
+    if (!FLOW.has(stack.at(-1).id) || stack.at(-1).plan?.saving) return;
+    while (FLOW.has(stack.at(-1).id)) stack.pop();
+    redraw('back');
+  };
   const act = (p) => (e) => {
-    if (!p.to) { p.run({ go: (step) => go(step), jump, repaint: () => redraw('rise') }); return; }
+    if (!p.to) { p.run({ go: (step) => go(step), jump, quit, repaint: () => redraw('rise') }); return; }
     const here = stack.at(-1);
     leave(root, look, e.currentTarget).then((color) => { if (stack.at(-1) === here) go(p.to, color); });
   };
@@ -120,8 +127,9 @@ export function renderGuide() {
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
-      pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); }),
-      pill('Settings', () => jump({ id: 'settings' }))));
+      FLOW.has(stack.at(-1).id) ? pill('Cancel', quit) : [
+        pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); }),
+        stack.some((s) => s.id === 'settings') ? null : pill('Settings', () => jump({ id: 'settings' }))]));
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
   const motion = how, color = flood;

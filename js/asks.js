@@ -331,7 +331,7 @@ export function openHandOff(taskId, k = todayKey()) {
     } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; }
   };
   const sheet = openSheet({
-    title: 'Hand off',
+    title: 'Hand off', cancel: true,
     content: h('div.handoff',
       h('p', h('strong', t.title)),
       how ? h('div.field', h('label.field-label', { for: 'handoff-how' }, 'For how long'), how, dates) : null,
