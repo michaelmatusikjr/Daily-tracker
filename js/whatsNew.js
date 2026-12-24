@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.17.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: see what you follow on each person’s screen', text: 'When an owner taps How’s the house doing? and then a person, the screen now also lists that person’s own tasks and habits you follow, next to their household ones. Tap one to open it in their day.' },
+      { kind: 'change', title: 'Guide: Something needs me is only about you', text: 'Other people’s late items are no longer there. They are on that person’s screen, behind the new Needs attention tile at the bottom.' }],
+    fixes: [] },
   { version: '4.16.1', date: '2026-12-24', items: [],
     fixes: ['In the Guide’s Color fields look, the card under your thumb no longer comes to the top while you scroll. In the other looks, cards no longer react to a scroll either.'] },
   { version: '4.16.0', date: '2026-12-24',
@@ -41,10 +46,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: Missed yesterday', text: 'When habits or tasks from yesterday are still open, the Guide’s first screen has a Missed yesterday card. Tap what you did and it counts for yesterday, streaks included. A second tap takes it back.' },
       { kind: 'feature', title: 'Guide: go back up to seven days', text: 'Tap the date at the top of the Guide to choose one of the last seven days and check off what you did then. A bar shows which day you’re on, with Back to today.' }],
-    fixes: [] },
-  { version: '4.10.1', date: '2026-12-24',
-    items: [
-      { kind: 'change', title: 'Settings: only what matters where you are', text: 'The Guide’s settings no longer have what changes only the full app: its theme, its color and the swipes on Today. Those are in the full app’s Settings, which now mention the Guide only in the switch that turns it on.' }],
     fixes: [] },
 ];
 
