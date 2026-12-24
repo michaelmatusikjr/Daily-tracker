@@ -46,6 +46,9 @@ export function normTask(t, i) {
     ...(isObj(t.lateOf) && typeof t.lateOf.id === 'string' && isValidKey(t.lateOf.date) ? { lateOf: { id: t.lateOf.id.slice(0, 100), date: t.lateOf.date } } : {}),
     ...(isValidKey(t.clearedBefore) ? { clearedBefore: t.clearedBefore } : {}),
     ...(isValidKey(t.endsOn) && type !== 'none' ? { endsOn: t.endsOn } : {}),
+    ...(/^[A-Za-z0-9_-]{1,40}$/.test(t.coverOf) && type !== 'none' ? { coverOf: t.coverOf } : {}),
+    ...(type === 'perWeek' && dayKeys(t.alsoDone) ? { alsoDone: dayKeys(t.alsoDone) } : {}),
+    ...(type === 'perWeek' && dayKeys(t.lentDays) ? { lentDays: dayKeys(t.lentDays) } : {}),
     doneDates: isObj(t.doneDates) ? t.doneDates : {},
     exceptions: Array.isArray(t.exceptions) ? t.exceptions.filter(isValidKey) : [],
     ...(dateFlags(t.missedDates) ? { missedDates: dateFlags(t.missedDates) } : {}),
@@ -232,6 +235,10 @@ function dateTimes(v) {
   const out = {};
   for (const [k, val] of Object.entries(v).slice(0, 20000)) if (isValidKey(k) && Number.isFinite(val) && val > 0) out[k] = val;
   return Object.keys(out).length ? out : null;
+}
+function dayKeys(v) {
+  const out = Array.isArray(v) ? [...new Set(v.filter(isValidKey))].sort().slice(-200) : [];
+  return out.length ? out : null;
 }
 function dateFlags(v) {
   if (!isObj(v)) return null;

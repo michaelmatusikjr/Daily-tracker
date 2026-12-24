@@ -104,13 +104,16 @@ export function tasksOn(state, k, ws = weekStartDay()) {
 // ---------- Times a week (tasks) ----------
 export const isPerWeek = (t) => t?.recur?.type === 'perWeek';
 export const perWeekTimes = (t) => Math.min(6, Math.max(1, t.recur?.times || 1));
+// A hand-off for some days splits the week between two people. alsoDone: days the other one did it (they count here too);
+// lentDays: days the other one has it (it can still be done then).
+const weekDone = (t, d, done) => (d >= t.date && !!done(d)) || !!t.alsoDone?.includes(d);
 // hidden: count met and k isn't a done day. catchUp: days left only just cover the ticks still needed.
 export function taskWeek(t, k, done, wsDay = weekStartDay()) {
   if (!isPerWeek(t)) return null;
   const ws = startOfWeek(k, wsDay), end = addDays(ws, 6), times = perWeekTimes(t), doneK = !!done(k);
   let count = 0, days = 0;
-  for (let d = ws; d <= end; d = addDays(d, 1)) if (d >= t.date && done(d)) count++;
-  for (let d = doneK ? addDays(k, 1) : k; d <= end; d = addDays(d, 1)) if (occursOn(t, d)) days++;
+  for (let d = ws; d <= end; d = addDays(d, 1)) if (weekDone(t, d, done)) count++;
+  for (let d = doneK || t.alsoDone?.includes(k) ? addDays(k, 1) : k; d <= end; d = addDays(d, 1)) if (occursOn(t, d) || t.lentDays?.includes(d)) days++;
   const left = Math.max(0, times - count);
   return { times, count: Math.min(count, times), left, days, met: !left, hidden: !left && !doneK, catchUp: left > 0 && !doneK && left >= days };
 }
@@ -136,9 +139,9 @@ export function weekWarn(w) {
 export const weekText = (w) => `${w.count} of ${w.times} this week`;
 export function pastWeeks(t, k, done, n = 4) {
   const out = [];
-  for (let ws = addDays(startOfWeek(k), -7); out.length < n && addDays(ws, 6) >= t.date; ws = addDays(ws, -7)) {
+  for (let ws = addDays(startOfWeek(k), -7); out.length < n && addDays(ws, 6) >= (t.clearedBefore || t.date); ws = addDays(ws, -7)) {
     let c = 0;
-    for (let d = ws; d <= addDays(ws, 6); d = addDays(d, 1)) if (d >= t.date && done(d)) c++;
+    for (let d = ws; d <= addDays(ws, 6); d = addDays(d, 1)) if (weekDone(t, d, done)) c++;
     out.push(Math.min(c, perWeekTimes(t)));
   }
   return out;

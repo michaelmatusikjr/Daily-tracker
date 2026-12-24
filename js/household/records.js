@@ -19,6 +19,8 @@ export const ownersNow = async (h) => new Set((h?.members || []).filter((m) => m
 
 // ---------- household-space and other-account records ----------
 export function newSpace(desc) { return { id: desc.id, kind: desc.kind, aid: desc.aid || null, cursor: 0, full: true, pulled: false, recs: {}, pending: {} }; }
+/** Every kind of row in the done space; any other is neither sent nor read. */
+export const DONE_ROWS = /^(done|person|ask|hask|hoff|did|away|wk)\//;
 function validHh(kind, k, v) {
   return kind === 'items' && k === 'meta' && isObj(v) && typeof v.name === 'string' && v.name.length <= 40;
 }
@@ -43,7 +45,7 @@ export async function readRows(rows, kind, aid = null) {
       const f = famNorm(rec.k, v0, rec.sv);
       if (!f.ok) { skipped++; continue; }
       v = f.v;
-    } else if ((kind === 'items' && rec.k.startsWith('item/')) || (kind === 'done' && /^(done|person|ask|hask|hoff|did|away)\//.test(rec.k))) {
+    } else if ((kind === 'items' && rec.k.startsWith('item/')) || (kind === 'done' && DONE_ROWS.test(rec.k))) {
       const f = famNorm(rec.k, v0, rec.sv);
       if (!f.ok) { skipped++; continue; }
       v = f.v;

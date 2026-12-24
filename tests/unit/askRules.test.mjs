@@ -207,7 +207,7 @@ test('household hand-off requests: members ask, the first owner answer decides',
   assert.equal(normFask({ ...v, how: 'while' }), null, 'a while needs an end');
   assert.equal(normFask({ ...v, how: 'while', end: '2027-09-04' }), null, 'up to 3 months');
   assert.equal(normFask({ ...v, how: 'ever' }), null);
-  assert.equal(normFans({ a: 'accept', at: 1, h: 1 }), null, 'members don’t accept these');
+  assert.equal(normFans({ a: 'maybe', at: 1, h: 1 }), null);
   const rows = (answers) => [{ k, v, t: 100, author: M }, ...answers.map(([aid, a, t, h = 100]) => ({ k: faskKey.ans(M, id('a'), aid), v: { a, at: t, h }, t, author: aid }))];
   const two = new Set([O, X]), ppl = new Set([O, M, N, X]);
   const get = (answers, today = '2027-05-03') => buildFasks(rows(answers), ppl, two, today, 200).fasks.get(id('a'));

@@ -6,13 +6,18 @@ import * as S from './sync.js';
 import * as F from './family.js';
 import { personAvatar } from './assignUi.js';
 import { todayKey, fmtDateShort, fmtTime, addDays, toKey, pad } from './dates.js';
-import { COVER_MAX_DAYS, faskKey, WAIT_DAYS, KEEP_MS, hoffKey, shownHoffs } from './askRules.js';
-import { occursOn, isRecurring, isPerWeek } from './logic.js';
+import { COVER_MAX_DAYS, faskKey, WAIT_DAYS, KEEP_MS, hoffKey, shownHoffs, wkKey } from './askRules.js';
+import { isRecurring, isPerWeek } from './logic.js';
+import { copyFields, daysIn, itemDays, loneOf, maxKey, weeksOf, wkDays } from './lendPlan.js';
+import { daysField, pickPerson, sayNo } from './handOffParts.js';
 import { notice } from './asks.js';
 
 const nameOf = (aid) => F.personOf(aid)?.name || 'Someone';
 const spanText = (a, b) => (a === b ? fmtDateShort(a) : `${fmtDateShort(a)} to ${fmtDateShort(b)}`);
 const turnWord = (from) => (from === F.model()?.me ? 'your' : `${nameOf(from)}’s`);
+
+/** The item as stored: a yes that isn't written yet is already shown in the model's own (lendPlan.js applyAccepted). */
+const stored = (id) => { const m = F.model(); return m?.raw?.get(id) || m?.items.get(id) || null; };
 
 /** Whose parts are still to do on the day being looked at (no day: everyone's); a finished part can't be handed off. */
 function openParts(e) {
@@ -29,14 +34,18 @@ export function famHandOffFrom(e) {
   const from = e.as || (open.length === 1 ? open[0] : e.mode === 'rotate' ? e.turn : null);
   return from && e.who.includes(from) ? from : null;
 }
-/** asked: { by, at, id } when a member asked. The hand-off has already gone through, so this never fails it. */
+/**
+ * asked: { by, at, id, took, day } when a member asked. took: the person asked said yes, and their phone noted it.
+ * The hand-off has already gone through, so this never fails it.
+ */
 async function noteHoff(item, { from, to, start, end = null, turn = false }, asked = null) {
+  if (asked?.took) return;
   const v = { from, to, start, ...(end ? { end } : {}), at: Date.now(), ...(asked ? { ask: { by: asked.by, at: asked.at } } : {}), ...(turn ? { turn } : {}) };
   try { await write({ [hoffKey(F.model().me, item, asked?.id || rnd22())]: v }); } catch { }
 }
 /** Take turns: give days' turns to other people ({ day: aid }); a day's own turn person clears it. */
 export async function swapTurns(entry, map, asked = null) {
-  const m = F.model(), it = m.items.get(entry.id), given = new Map();
+  const m = F.model(), it = stored(entry.id), given = new Map();
   for (const d of Object.keys(map).sort()) {
     const from = it && F.turnOf(m, it, d), to = map[d];
     if (!from || from === to) continue;
@@ -51,21 +60,8 @@ export async function swapTurns(entry, map, asked = null) {
   if (id) for (const g of given.values()) { await noteHoff(id, g, asked); asked = asked && { ...asked, id: null }; }
   return id;
 }
-/** A rotation's next `aid` turns from `k` on, up to `to` (or the first `n`). */
-function turnsOf(full, aid, k, to, n = 999) {
-  const m = F.model(), it = m.items.get(full.id), out = [];
-  for (let d = k, i = 0; i < 400 && d <= to && out.length < n; d = addDays(d, 1), i++) if (occursOn(full.item, d) && F.turnOf(m, it, d) === aid && !F.doneBy(m, it, d).length) out.push(d);
-  return out;
-}
-/** A repeating task that is one person's alone can be handed off for some days: a copy for those days, skipped on theirs. */
-const lone = (full, from) => full.mode !== 'rotate' && full.who.length === 1 && full.who[0] === from && isRecurring(full.item) && !isPerWeek(full.item);
-/** `from`'s days in a..b: their turns, or (a task theirs alone) the days it happens and isn't done yet. */
-function daysOf(full, from, a, b, n = 999) {
-  if (full.mode === 'rotate') return turnsOf(full, from, a, b, n);
-  const m = F.model(), out = [];
-  for (let d = a, i = 0; i < 400 && d <= b && out.length < n; d = addDays(d, 1), i++) if (occursOn(full.item, d) && !m.done.get(full.id)?.get(d)) out.push(d);
-  return out;
-}
+const lone = (full, from) => loneOf(full.mode, full.who, full.item, from);
+const daysOf = (full, from, a, b, n) => { const it = stored(full.id); return it ? daysIn(F.model(), it, from, a, b, n) : []; };
 /** Owners hand off anyone's part of a household task; a member in it asks to hand off their own (an owner approves). */
 function mayHandOff(e) {
   const m = F.model();
@@ -81,31 +77,31 @@ export function canFamHandOff(e) {
 }
 /**
  * Makes the change: how = one (the turn on `first`), trade, while (from..until), all (from now on).
- * asked: { by, at, id } of the member's request being approved.
+ * asked: { by, at, id, took, day } of the member's request; took: the person asked said yes on `day`, and has heard.
  * Throws with a message the person can read. → { id, msg, note } (note: for the person it came from).
  */
 export async function applyHandOff(full, from, p, how, { first = null, from: a = null, until: b = null, asked = null } = {}) {
   const rot = full.mode === 'rotate';
-  const today = todayKey();
+  const today = asked?.day || todayKey(), tell = asked?.took ? () => {} : notice;
   if (!full.who.includes(from)) throw new Error(`${nameOf(from)} doesn’t have this task any more.`);
   let id, msg = `Handed off to ${p.name}`, note = `passed your task to ${p.name}`;
   if (how !== 'all' && !rot) return lendDays(full, from, p, how, { first, from: a, until: b, asked });
   if (how === 'all') {
     if (full.who.includes(p.aid)) throw new Error(`${p.name} already has it.`);
     const who = (rot ? full.order || full.who : full.who).map((x) => (x === from ? p.aid : x));
-    id = await F.saveItem({ entry: full, kind: 'task', data: full.item, who, mode: full.mode, also: full.also, followers: full.followers || undefined });
+    id = await F.saveItem({ entry: full, kind: 'task', data: full.item, who, mode: full.mode, also: full.also, followers: full.followers || undefined, turnsFrom: today, quiet: !!asked?.took });
     if (id) await noteHoff(id, { from, to: p.aid, start: today }, asked);
-    if (id) notice(p.aid, rot ? `gave you ${nameOf(from)}’s turns` : `gave you ${nameOf(from)}’s task`, full.item.title);
+    if (id) tell(p.aid, rot ? `gave you ${nameOf(from)}’s turns` : `gave you ${nameOf(from)}’s task`, full.item.title);
     return id ? { id, msg, note } : null;
   }
   if (!full.who.includes(p.aid)) throw new Error(`${p.name} doesn’t take turns on this task.`);
   const map = {};
-  const days = how === 'while' ? (a && b && b >= a && b <= addDays(a, COVER_MAX_DAYS - 1) ? turnsOf(full, from, a < today ? today : a, b) : null) : first && first >= today ? turnsOf(full, from, first, first) : [];
+  const days = how === 'while' ? (a && b && b >= a && b <= addDays(a, COVER_MAX_DAYS - 1) ? daysOf(full, from, a < today ? today : a, b) : null) : first && first >= today ? daysOf(full, from, first, first) : [];
   if (!days) throw new Error('Pick dates from today on, up to 3 months.');
   if (!days.length) throw new Error(how === 'while' ? `${nameOf(from)} has no turns on those days.` : `${first ? fmtDateShort(first) : 'That day'} isn’t ${nameOf(from)}’s turn any more, or it’s done.`);
   for (const d of days) map[d] = p.aid;
   if (how === 'trade') {
-    const back = turnsOf(full, p.aid, addDays(first, 1), addDays(first, 366), 1)[0];
+    const back = daysOf(full, p.aid, addDays(first, 1), addDays(first, 366), 1)[0];
     if (!back) throw new Error(`${p.name} has no turn coming up to trade.`);
     map[back] = from;
     msg = `${p.name} takes ${fmtDateShort(first)}, ${nameOf(from)} takes ${fmtDateShort(back)}`;
@@ -115,31 +111,37 @@ export async function applyHandOff(full, from, p, how, { first = null, from: a =
     note += days.length === 1 ? ` for ${fmtDateShort(days[0])}` : ` for ${spanText(days[0], days[days.length - 1])}`;
   }
   id = await swapTurns(full, map, asked);
-  if (id) notice(p.aid, how === 'trade' ? `traded turns with you: you do ${fmtDateShort(first)}` : `gave you ${nameOf(from)}’s turn`, full.item.title);
+  if (id) tell(p.aid, how === 'trade' ? `traded turns with you: you do ${fmtDateShort(first)}` : `gave you ${nameOf(from)}’s turn`, full.item.title);
   return id ? { id, msg, note } : null;
 }
 // The copy goes up first, so a failure between the two saves leaves the task twice, never on nobody's list.
 async function lendDays(full, from, p, how, { first, from: a, until: b, asked }) {
   if (!lone(full, from)) throw new Error('This task now has more than one person. Pick From now on, or ask again.');
   if (full.who.includes(p.aid)) throw new Error(`${p.name} already has it.`);
-  const today = todayKey();
+  const today = asked?.day || todayKey(), week = isPerWeek(full.item), m = F.model();
   const days = how === 'while' ? (a && b && b >= a && b <= addDays(a, COVER_MAX_DAYS - 1) ? daysOf(full, from, a < today ? today : a, b) : null) : first && first >= today ? daysOf(full, from, first, first) : [];
   if (!days) throw new Error('Pick dates from today on, up to 3 months.');
   if (!days.length) throw new Error(how === 'while' ? 'It doesn’t happen on those days, or they’re done.' : `It doesn’t happen on ${first ? fmtDateShort(first) : 'that day'}, or it’s done.`);
-  const first0 = days[0], last = days[days.length - 1];
-  const f = full.item;
-  const data = days.length === 1 && how === 'one'
-    ? { ...f, date: first0, recur: { type: 'none', days: [], interval: 2 }, endsOn: undefined }
-    : { ...f, date: first0, endsOn: last, skipDays: (f.exceptions || []).filter((d) => d >= first0 && d <= last) };
-  delete data.exceptions; delete data.id;
-  if (data.endsOn === undefined) delete data.endsOn;
-  const id = await F.saveItem({ kind: 'task', data, who: [p.aid], mode: full.mode, also: full.also, hh: full.hhSet, followers: full.followers || undefined });
+  const f = full.item, first0 = days[0], end = how === 'while' ? b : first, last = week ? end : days[days.length - 1];
+  const { exceptions, ...data } = copyFields(f, full.id, days, how === 'one', end);
+  if (exceptions) data.skipDays = exceptions;
+  // A shared copy when its id is already in use (a yes) or its check-offs must reach the giver's phone (a week's count).
+  const copyId = asked?.took ? asked.id : week ? asked?.id || rnd22() : null;
+  if (week && !asked?.took) await write({ [wkKey(m.me, copyId)]: { days: weekSoFar(full.id, first0, end), at: Date.now() } });
+  const id = await F.saveItem({ kind: 'task', data, who: [p.aid], mode: copyId ? 'anyone' : full.mode, also: full.also, hh: full.hhSet, followers: full.followers || undefined, copyId, quiet: !!asked?.took });
   if (!id) return null;
   if (!(await F.saveItem({ entry: full, kind: 'task', data: { ...f, skipDays: days }, who: full.who, mode: full.mode, also: full.also, followers: full.followers || undefined }))) return null;
   await noteHoff(id, { from, to: p.aid, start: first0, end: last }, asked);
   const span = days.length === 1 ? fmtDateShort(first0) : spanText(first0, last);
-  notice(p.aid, `gave you ${nameOf(from)}’s task for ${span}`, f.title);
+  if (!asked?.took) notice(p.aid, `gave you ${nameOf(from)}’s task for ${span}`, f.title);
   return { id, msg: `Handed off to ${p.name} for ${days.length === 1 ? span : `${days.length} days`}`, note: `passed your task to ${p.name} for ${span}` };
+}
+/** The days a times-a-week item was done in the weeks a..b touches, by its person or on any copy but `not`. */
+function weekSoFar(id, a, b, not = null) {
+  const m = F.model(), root = stored(id)?.fields.coverOf || id, days = new Set(weeksOf(a, b)), out = [];
+  for (const it of m.items.values()) if (it.id !== not && (it.id === root || it.fields.coverOf === root)) out.push(...itemDays(m, it.id));
+  if (id !== root) out.push(...wkDays(m, id, m.hoffs.get(id)?.[0]?.from));
+  return [...new Set(out)].filter((d) => days.has(d)).sort();
 }
 // ---------- ui ----------
 /** Owners, when it isn't plain whose part: pick the person first. */
@@ -165,7 +167,10 @@ export function openFamilyHandOff(e) {
   // Take turns: this turn, a trade, or a while, to anyone; from now on only to someone not taking turns yet.
   const span = rot || lone(full, from);
   const first = span ? daysOf(full, from, e.date > today ? e.date : today, addDays(today, 366), 1)[0] : null;
-  const how = span && first ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'one' }, rot ? 'Just this turn' : `Just ${fmtDateShort(first)}`), owner && rot ? h('option', { value: 'trade' }, 'Trade turns') : null, h('option', { value: 'while' }, 'For a while'), h('option', { value: 'all' }, 'From now on')) : null;
+  const week = !rot && !!span && isPerWeek(full.item);
+  const count = week && first ? daysField({ first, task: full.item, done: (d) => itemDays(m, full.id).includes(d), self: from === m.me }) : null;
+  const how = count ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'while' }, 'For some days'), h('option', { value: 'all' }, 'From now on'))
+    : span && first ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'one' }, rot ? 'Just this turn' : `Just ${fmtDateShort(first)}`), owner && rot ? h('option', { value: 'trade' }, 'Trade turns') : null, h('option', { value: 'while' }, 'For a while'), h('option', { value: 'all' }, 'From now on')) : null;
   const fromIn = h('input.input', { type: 'date', value: first || today, min: today, 'aria-label': 'From' });
   const toIn = h('input.input', { type: 'date', value: addDays(first || today, 13), min: today, 'aria-label': 'Until' });
   const dates = h('div.handoff-dates', h('label.field-label', 'From'), fromIn, h('label.field-label', 'Until'), toIn);
@@ -176,13 +181,13 @@ export function openFamilyHandOff(e) {
     status.textContent = '';
     try {
       const mode = v();
-      const sp = { first, from: fromIn.value, until: toIn.value };
+      const cv = count?.value(), sp = cv ? { first, from: cv.start, until: cv.end } : { first, from: fromIn.value, until: toIn.value };
       if (!owner) {
         if (mode === 'while' && !(sp.from && sp.until >= sp.from && sp.until <= addDays(sp.from, COVER_MAX_DAYS - 1))) throw new Error('Pick dates from today on, up to 3 months.');
         if (mode === 'while' && !daysOf(full, from, sp.from < today ? today : sp.from, sp.until).length) throw new Error(rot ? 'You have no turns on those days.' : 'It doesn’t happen on those days.');
-        await sendFamAsk({ item: full.id, title: full.item.title, to: p.aid, how: mode, start: mode === 'one' ? first : mode === 'while' ? (sp.from < today ? today : sp.from) : today, end: mode === 'while' ? sp.until : null });
+        await sendFamAsk({ item: full.id, title: full.item.title, task: full.item, to: p.aid, how: mode, start: mode === 'one' ? first : mode === 'while' ? (sp.from < today ? today : sp.from) : today, end: mode === 'while' ? sp.until : null });
         sheet.close();
-        toast(`Sent to an owner to approve. It stays yours until then.`);
+        toast(`Asked ${p.name}. It stays yours until they say yes.`);
         return;
       }
       const r = await applyHandOff(full, from, p, mode, sp);
@@ -194,17 +199,18 @@ export function openFamilyHandOff(e) {
   };
   const sync = () => {
     const mode = v();
-    dates.hidden = mode !== 'while';
+    dates.hidden = mode !== 'while' || !!count;
+    if (count) count.el.hidden = mode !== 'while';
     const people = F.assignees().filter((p) => p.aid !== from && (mode === 'all' || !rot ? !full.who.includes(p.aid) : full.who.includes(p.aid)));
     const tw = turnWord(from), stays = `Every other day stays with ${from === m.me ? 'you' : nameOf(from)}.`;
-    hint.textContent = (!rot && mode === 'one' ? `They do it on ${fmtDateShort(first)}. ${stays}`
+    hint.textContent = (count && mode === 'while' ? 'They do it on those days.' : !rot && mode === 'one' ? `They do it on ${fmtDateShort(first)}. ${stays}`
       : !rot && mode === 'while' ? `They do it on those days. ${stays}`
       : mode === 'one' ? `${fmtDateShort(first)} is ${tw} turn. They do it, and the turns carry on as before.`
       : mode === 'trade' ? `They do ${tw} turn on ${fmtDateShort(first)}, and ${nameOf(from)} does their next turn.`
       : mode === 'while' ? `They do ${tw} turns on those days. The turns carry on as before.`
       : owner ? `From ${nameOf(from)}. ${rot ? 'They take that person’s turns from today on.' : 'It moves to their list from today on.'}`
       : rot ? 'They take your turns from today on.' : 'It moves to their list from today on.')
-      + (owner ? ' It goes straight onto their list.' : ' An owner approves it first.');
+      + (owner ? ' It goes straight onto their list.' : ' They’re asked first. If they say no, an owner decides.');
     list.replaceChildren(...(people.length ? people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 36), h('span.assign-name', p.name))) : [h('p.field-hint', mode === 'all' && rot ? `Everyone else already takes turns. Pick Just this turn${owner ? ', Trade turns' : ''} or For a while.` : 'Everyone else already has it.')]));
   };
   if (how) how.onchange = sync;
@@ -214,7 +220,7 @@ export function openFamilyHandOff(e) {
     content: h('div.handoff',
       h('p', h('strong', full.item.title)),
       owner && from !== m.me ? h('p.field-hint.handoff-from', `${nameOf(from)}’s part`) : null,
-      how ? h('div.field', h('label.field-label', { for: 'handoff-how' }, 'For how long'), how, dates) : null,
+      how ? h('div.field', h('label.field-label', { for: 'handoff-how' }, 'For how long'), how, count?.el, dates) : null,
       hint, list, status),
   });
 }
@@ -225,38 +231,71 @@ const rnd22 = () => { const b = crypto.getRandomValues(new Uint8Array(16)); retu
 const write = (recs) => HH.famWrite(Object.entries(recs).map(([k, v]) => ({ space: 'done', k, v })));
 const whenOf = (x) => (x.how === 'all' ? 'From now on' : x.how === 'one' ? `Just ${fmtDateShort(x.start)}` : spanText(x.start, x.end));
 
-/** A member asks the owners to hand their part of a household task to `to`. Every owner gets a notice. */
-export async function sendFamAsk({ item, title, to, how, start, end = null }) {
+/** A member asks `to` to take their part of a household task. task: its fields, as `to` may not have the item. */
+export async function sendFamAsk({ item, title, task = null, to, how, start, end = null }) {
   const m = F.model();
   if (!m) throw new Error('You’re not in a household.');
-  const today = todayKey();
-  const exp = how === 'all' ? addDays(today, WAIT_DAYS) : how === 'while' ? end : start;
-  const x = { item, to, how, start, ...(end ? { end } : {}), exp, at: Date.now(), title };
-  await write({ [faskKey.ask(m.me, rnd22())]: x });
-  for (const o of m.owners) if (o !== m.me) notice(o, `asks to hand a task to ${nameOf(to)}`, `${title} · ${whenOf(x)}`);
+  const today = todayKey(), id = rnd22(), wait = addDays(today, WAIT_DAYS);
+  const exp = how === 'all' ? wait : how === 'while' ? (end < maxKey(wait, start) ? end : maxKey(wait, start)) : start;
+  const x = { item, to, how, start, ...(end ? { end } : {}), exp, at: Date.now(), title, ...(task ? { task } : {}) };
+  const wk = task && isPerWeek(task) && how !== 'all' ? { [wkKey(m.me, id)]: { days: weekSoFar(item, start, end || start), at: Date.now() } } : {};
+  await write({ ...wk, [faskKey.ask(m.me, id)]: x });
+  notice(to, 'asks if you can help with a task', `${title} · ${whenOf(x)}`);
 }
 
-/** a: approve | decline | cancel. Syncs first, so an answer from another owner that came in meanwhile wins. */
-export async function answerFamAsk(id, a) {
+/**
+ * a: accept (the member asked) | approve (an owner; `to`: someone else than was asked) | decline | cancel.
+ * Syncs first, so an answer that came in meanwhile wins.
+ */
+export async function answerFamAsk(id, a, to = null) {
   await S.syncNow().catch(() => false);
   const m = F.model();
   const x = m?.fasks?.get(id);
   if (!x || x.state !== 'open') { toast(x ? 'This request was already answered.' : 'This request is gone.', { force: true }); return false; }
+  const aid = to || x.to, today = todayKey(), start = maxKey(x.start, today);
   if (a === 'approve') {
     const full = F.itemById(x.item);
     if (!full) throw new Error('This task is gone.');
-    const p = F.personOf(x.to);
-    if (!p) throw new Error(`${nameOf(x.to)} isn’t in the household any more.`);
-    const today = todayKey();
-    const r = await applyHandOff(full, x.author, p, x.how, { first: x.start, from: x.start < today ? today : x.start, until: x.end || null, asked: { by: x.author, at: x.at, id: x.id } });
+    const p = F.personOf(aid);
+    if (!p) throw new Error(`${nameOf(aid)} isn’t in the household any more.`);
+    const r = await applyHandOff(full, x.author, p, x.how, { first: x.start, from: start, until: x.end || null, asked: { by: x.author, at: x.at, id: x.id } });
     if (!r) return false;
   }
-  await write({ [faskKey.ans(x.author, id, m.me)]: { a, at: Date.now(), h: x.t } });
-  if (a === 'approve') {
-    notice(x.author, `approved your hand-off to ${nameOf(x.to)}`, x.title);
-    toast(`Approved. It goes to ${nameOf(x.to)}.`);
-  } else if (a === 'decline') { notice(x.author, 'declined your hand-off', x.title); toast('Declined'); } else toast('Request canceled');
+  const rows = { [faskKey.ans(x.author, id, m.me)]: { a, at: Date.now(), h: x.t, ...(a === 'approve' && aid !== x.asked ? { to: aid } : {}) } };
+  if (a === 'accept') {
+    const it = m.items.get(x.item), rot = it?.mode === 'rotate' && x.how !== 'all', copy = !rot && x.how !== 'all';
+    rows[hoffKey(m.me, copy ? x.id : x.item, x.id)] = { from: x.author, to: m.me, start, ...(x.how === 'all' ? {} : { end: x.end || x.start }), at: Date.now(), ask: { by: x.author, at: x.at }, took: true, ...(rot ? { turn: true } : {}) };
+  }
+  await write(rows);
+  if (a === 'accept' || (a === 'approve' && aid === m.me)) { notice(x.author, 'said yes and takes your task', x.title); toast('It’s yours. Added to your list'); }
+  else if (a === 'approve') { notice(x.author, `gave your task to ${nameOf(aid)}`, x.title); toast(`It goes to ${nameOf(aid)}.`); }
+  else if (a === 'decline' && m.role !== 'owner') {
+    for (const o of m.owners) notice(o, `can’t take a task ${nameOf(x.author)} asked for help with`, `${x.title} · ${whenOf(x)}`);
+    toast('An owner decides what happens next');
+  } else if (a === 'decline') { notice(x.author, 'sent your task back to you', x.title); toast(`Sent back to ${nameOf(x.author)}`); } else toast('Request canceled');
   return true;
+}
+/** Owners: who takes it instead. A turn can only go to someone who takes turns. */
+function reassign(x) {
+  const it = F.model().items.get(x.item), turn = it?.mode === 'rotate' && x.how !== 'all';
+  const people = F.assignees().filter((p) => p.aid !== x.author && (!it || (turn ? it.who.includes(p.aid) : !it.who.includes(p.aid))));
+  pickPerson({ title: 'Who takes it?', task: x.title, hint: `From ${nameOf(x.author)}. ${whenOf(x)}. It goes straight onto their list.`, people, said: x.no ? { [x.no.by]: 'Said no' } : {}, onPick: (p) => answerFamAsk(x.id, 'approve', p.aid) });
+}
+/** An owner's phone writes what a yes changed: members can't. Each step can be repeated, by this phone or another owner's. */
+async function settleYes() {
+  const m = F.model();
+  if (m?.role !== 'owner') return;
+  for (const x of [...m.fasks.values()].filter((y) => y.state === 'accepted')) {
+    try {
+      const p = F.personOf(x.to), at = toKey(new Date(x.okAt)), start = maxKey(x.start, at);
+      if (m.due.has(x.id) && p) {
+        const it = m.raw.get(x.item) || m.items.get(x.item);
+        if (!(await applyHandOff(F.entryOf(it), x.author, p, x.how, { first: x.start, from: start, until: x.end || null, asked: { by: x.author, at: x.at, id: x.id, took: true, day: at } }))) continue;
+      } else if (!m.items.has(x.item) && !(await HH.famPulled(x.author))) continue; // not here yet: it may still need doing
+      await write({ [faskKey.ans(x.author, x.id, m.me)]: { a: 'approve', at: Date.now(), h: x.t } });
+      return; // the write changed the model: the next one is taken from the new model
+    } catch { /* tried again at the next change */ }
+  }
 }
 
 function seen() { try { const o = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
@@ -267,9 +306,10 @@ function dismiss(id, done) {
   done();
 }
 function outcome(x) {
-  if (x.state === 'approved') return `${nameOf(x.by)} approved it for ${nameOf(x.to)}`;
-  if (x.state === 'declined') return `${nameOf(x.by)} declined it`;
-  return 'No owner answered in time';
+  if (x.state === 'accepted' || x.yesAt) return `${nameOf(x.to)} said yes`;
+  if (x.state === 'approved') return x.by === x.to ? `${nameOf(x.to)} takes it` : `${nameOf(x.by)} gave it to ${nameOf(x.to)}`;
+  if (x.state === 'declined') return `${nameOf(x.by)} sent it back to you`;
+  return x.no ? 'No owner answered in time' : `${nameOf(x.to)} didn’t answer`;
 }
 
 /** Rows for the Requests card. button(label, cls, fn) is the card's own button maker. */
@@ -279,8 +319,11 @@ export function famAskRows(button, rerender) {
   const me = m.me, owner = m.role === 'owner', s = seen(), out = [];
   for (const x of [...m.fasks.values()].sort((a, b) => b.at - a.at)) {
     let line, btns, who;
-    if (x.state === 'open' && x.author === me) { line = `Waiting for an owner to approve it for ${nameOf(x.to)}`; who = x.to; btns = [button('Cancel', '.secondary', () => answerFamAsk(x.id, 'cancel'))]; }
-    else if (x.state === 'open' && owner) { line = `${nameOf(x.author)} asks to hand this to ${nameOf(x.to)}`; who = x.author; btns = [button('Approve', '.primary', () => answerFamAsk(x.id, 'approve')), button('Decline', '.secondary', () => answerFamAsk(x.id, 'decline'))]; }
+    const yes = (how) => button('I’ll do it', '.primary', () => answerFamAsk(x.id, how));
+    if (x.state === 'open' && x.author === me) { line = x.no ? `${nameOf(x.no.by)} can’t. Waiting for an owner to decide` : `Waiting for ${nameOf(x.to)}`; who = x.to; btns = [button('Cancel', '.secondary', () => answerFamAsk(x.id, 'cancel'))]; }
+    else if (x.state === 'open' && x.no && owner) { line = `${nameOf(x.no.by)} can’t do this for ${nameOf(x.author)}`; who = x.author; btns = [button('Pick someone', '.primary', () => reassign(x)), button('Send it back', '.secondary', () => answerFamAsk(x.id, 'decline'))]; }
+    else if (x.state === 'open' && x.to === me && owner) { line = `${nameOf(x.author)} asks if you can help`; who = x.author; btns = [yes('approve'), button('I can’t', '.secondary', () => sayNo({ task: x.title, name: nameOf(x.author), someoneElse: () => reassign(x), back: () => answerFamAsk(x.id, 'decline') }))]; }
+    else if (x.state === 'open' && x.to === me && !x.no) { line = `${nameOf(x.author)} asks if you can help`; who = x.author; btns = [yes('accept'), button('I can’t', '.secondary', () => answerFamAsk(x.id, 'decline'))]; }
     else if (x.state !== 'open' && x.state !== 'cancelled' && x.author === me && !s[x.id] && Date.now() - x.at < SHOW_MS) { line = outcome(x); who = x.to; btns = [button('OK', '.secondary', () => dismiss(x.id, rerender))]; }
     else continue;
     const p = F.personOf(who);
@@ -291,13 +334,28 @@ export function famAskRows(button, rerender) {
   return out;
 }
 
+/** The giver's phone keeps the week's count of a handed-off times-a-week item up to date for the person who has it. */
+function weekRows(m) {
+  const rows = {}, today = todayKey();
+  const put = (item, copy, a, b) => {
+    const wide = weeksOf(a, b);
+    if (addDays(wide[wide.length - 1], 7) < today || !stored(item)) return;
+    const days = weekSoFar(item, a, b, copy);
+    if (days.join() !== wkDays(m, copy, m.me).join()) rows[wkKey(m.me, copy)] = { days, at: Date.now() };
+  };
+  for (const it of m.items.values()) if (it.fields.coverOf && isPerWeek(it.fields) && m.hoffs.get(it.id)?.[0]?.from === m.me) put(it.fields.coverOf, it.id, it.fields.date, it.fields.endsOn || it.fields.date);
+  for (const x of m.fasks.values()) if (x.author === m.me && x.state === 'open' && x.how !== 'all' && x.task && isPerWeek(x.task)) put(x.item, x.id, x.start, x.end || x.start);
+  return rows;
+}
 /** Each phone tidies its own rows: a finished request a month on, and answers left without their request. */
 export async function tidyFamAsks() {
+  await settleYes();
   const m = F.model();
   if (!m?.fasks || getExternal()) return;
-  const rows = {};
+  const rows = weekRows(m);
   for (const x of m.fasks.values()) if (x.author === m.me && x.old && x.state !== 'open') rows[faskKey.ask(m.me, x.id)] = null;
   for (const o of m.faskOrphans || []) if (o.aid === m.me && Date.now() - o.t > KEEP_MS) { const [w, id] = o.hk.split('/'); rows[faskKey.ans(w, id, m.me)] = null; }
+  for (const x of m.wkOld || []) if (x.aid === m.me) rows[x.k] = null;
   for (const x of m.hoffStale || []) if (x.aid === m.me) rows[x.k] = null;
   if (Object.keys(rows).length) await write(rows);
 }

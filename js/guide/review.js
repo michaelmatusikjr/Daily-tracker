@@ -55,7 +55,7 @@ function itemCard(x, { go, aside }) {
 /** A request keeps its own buttons, so answering works exactly as on Today. */
 function askCard({ li }) {
   const text = (sel) => li.querySelector(sel)?.textContent || '';
-  const m = F.model(), { id } = li.dataset, notes = (m?.asks?.get(id)?.task || F.itemById(m?.fasks?.get(id)?.item || id)?.item)?.notes;
+  const m = F.model(), { id } = li.dataset, notes = (m?.asks?.get(id)?.task || F.itemById(m?.fasks?.get(id)?.item || id)?.item || m?.fasks?.get(id)?.task)?.notes;
   return { pic: li.querySelector('.ask-text')?.previousElementSibling, more: notes, kicker: text('.ask-line'), title: text('.ask-title'), say: text('.ask-when'),
     btns: [...li.querySelectorAll('.ask-btns .btn')].map((b) => { b.classList.remove('small'); b.classList.add('block'); return b; }) };
 }

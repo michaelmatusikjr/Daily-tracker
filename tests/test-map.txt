@@ -61,7 +61,7 @@ js/avatarPicker.js js/profiles.js: t61 t102 t114 t97
 
 # Family items (#149 stage 3)
 js/family.js js/turns.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/hhNudge.js js/familyDetails.js js/familyRemind.js: t118 t124 t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115 t131
-js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62 t118 t158
+js/householdHistory.js js/famHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62 t118 t158
 
 # Household Watch, notifications, Nudge (#149 stage 4b)
 js/watch.js js/pushKey.js: t103 t101 t17 t17-sw t96 t97 t54 t105 t106 t118
@@ -79,7 +79,7 @@ js/upcomingReminders.js: t112
 # 2.1 (#172 item 17): the sync gate holds every edit action while updating
 js/freshGate.js js/gateTimes.js: t114 t3 t54 t99 t101 t41 t40
 js/myReminders.js: t116 t109 t124
-js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js js/famHandOff.js: t118 unit
+js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js js/famHandOff.js js/handOffParts.js js/lendPlan.js js/weekShare.js: t118 unit
 js/views/hhStats.js: t124 t118 t10 t31 unit
 js/noticeLink.js server/src/notices.js: t119 t113
 js/repeatDelete.js: t124 t3 t16 t128

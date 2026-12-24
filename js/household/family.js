@@ -5,7 +5,8 @@ import { I, ID_RE, fail, hall, hget, isObj, readView } from './core.js';
 import { putRecords } from './flows.js';
 import { ownersNow } from './records.js';
 import { profilesCache, shownName } from './status.js';
-import { askNorm, askPlanted, buildAsks, buildDid, buildAway, buildFasks, buildHoffs, isAskKey } from './asks.js';
+import { askNorm, askPlanted, buildAsks, buildDid, buildAway, buildFasks, buildHoffs, buildWk, isAskKey } from './asks.js';
+import { applyAccepted, linkWeeks } from '../lendPlan.js';
 
 // Writers' rules are applied here on receipt (the server only knows spaces); every row's author is `writer`.
 // Record keys: famKey (the one place the formats are built).
@@ -54,6 +55,7 @@ function famNormItem(v, id, sv, items) {
   }
   if (rest.id !== id) return { ok: false };
   delete rest.attachments;
+  delete rest.alsoDone; delete rest.lentDays; // worked out from the household's rows (lendPlan.js linkWeeks), never stored
   const r = S.validateValue({ kind, id }, rest, sv);
   if (!r.ok || !r.v) return { ok: false };
   const helpers = items ? alsoOf(v) : null;
@@ -195,6 +197,9 @@ export async function rebuildFam() {
   const did = buildDid(askRows, members), away = buildAway(askRows, members, owners), fa = buildFasks(askRows, members, owners), ho = buildHoffs(askRows, asks, fa.fasks, members, owners);
   sig.push(`t${new Date().toDateString()}`); // a request can expire overnight
   const model = { hid: h.id, me, role: h.role, owners, people, items, done, asks, askOrphans: orphans, did, away, fasks: fa.fasks, faskOrphans: fa.orphans, hoffs: ho.hoffs, hoffStale: ho.stale };
+  const { wk, old } = buildWk(askRows, members);
+  Object.assign(model, { wk, wkOld: old }, applyAccepted(model));
+  linkWeeks(model);
   setFam(model, sig.sort().join('|'));
   return model;
 }
@@ -212,12 +217,13 @@ export function famModel() {
 }
 export const famAvailable = () => !!readView();
 /** A device with an empty model must never conclude an item was deleted. */
-export async function famPulled() {
+export async function famPulled(aid = null) {
   const h = readView();
   if (!h?.spaces?.items || !h.spaces.done) return false;
   const a = await hget('spaces', h.spaces.items).catch(() => null);
   const b = await hget('spaces', h.spaces.done).catch(() => null);
-  return !!a?.pulled && !!b?.pulled;
+  const c = !aid || aid === I().readState().accountId || (await hget('spaces', aid).catch(() => null))?.pulled;
+  return !!a?.pulled && !!b?.pulled && !!c;
 }
 /** Rejects NOT_ALLOWED for what the writer rules forbid. */
 export async function famWrite(ops) {

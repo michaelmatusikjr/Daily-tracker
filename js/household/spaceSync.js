@@ -3,7 +3,7 @@ import { SCHEMA_VERSION } from '../store.js';
 import * as C from '../syncCrypto.js';
 import * as S from '../sync.js';
 import { BLOB_MAX, I, PUSH_MAX, editSpace, hget, readView } from './core.js';
-import { newSpace, newerRec, ownersNow, readRows } from './records.js';
+import { DONE_ROWS, newSpace, newerRec, ownersNow, readRows } from './records.js';
 import { DONE_GEN, sinceOf, takeRows } from './ahead.js';
 import { donePassed } from './family.js';
 import { mergedMarker, openCtx, pidsOf, rebuild, redirectOwnerPending, refreshOpen } from './external.js';
@@ -81,7 +81,7 @@ function writable(sp, k) {
     return !!p && !!sp.recs[`${p.pid}/meta`]?.v && !sp.recs[`${p.pid}/meta`].v.merged;
   }
   if (sp.kind === 'items') return k === 'meta' || /^item\//.test(k);
-  if (sp.kind === 'done') return /^(done|person|ask|hask|hoff|did|away)\//.test(k);
+  if (sp.kind === 'done') return DONE_ROWS.test(k);
   return false;
 }
 export async function pushSpace(c, desc) {

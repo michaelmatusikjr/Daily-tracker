@@ -4,7 +4,7 @@ import { TIME_RE, isObj, str } from './normalize.js';
 
 
 // ---------- schema ----------
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 30;
 export const WORKOUT_TYPES = ['strength', 'bodyweight', 'cardio'];
 
 export let lastDropped = 0;
@@ -200,6 +200,8 @@ export const migrations = {
   25: (data) => data,
   26: (data) => data,
   27: (data) => data,
+  28: (data) => data,
+  29: (data) => data,
 };
 const TOD_TARGET = { morning: '12:00', afternoon: '17:00', evening: '21:00' };
 

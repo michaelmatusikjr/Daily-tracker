@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.22.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Hand off a times-a-week task for a number of days', text: 'Handing off a task like “4 times a week” now asks how many days. What’s already done that week goes with it, what the other person does counts too, and you carry on from there when it comes back.' },
+      { kind: 'change', title: 'Asking for help goes to that person first', text: 'When a member asks someone to do a task, the request goes straight to them, and a yes is enough. If a member says no, an owner picks someone else, or the same person after all, or sends it back. An owner who is asked can do the same.' }],
+    fixes: [] },
   { version: '4.21.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: I did something for someone else', text: 'A new shortcut on the first screen. Pick a person, then check off what you did for them. Household items count as done by you. Owners also see that person’s own tasks and habits, which always count as done by that person.' },
@@ -40,10 +45,6 @@ export const RELEASES = [
   { version: '4.14.1', date: '2026-12-24',
     items: [
       { kind: 'look', title: 'Guide: tiles instead of text links', text: 'Coming up, Habits, Done today and every other underlined text in the Guide is now a tile with an icon and a few words on what it does. Each look has its own shape for them, so they stand apart from the items you check off. Count something is now called Add one to a count, and What’s next for me? is now What’s on the schedule for today?' }],
-    fixes: [] },
-  { version: '4.14.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: run the household', text: 'In the Guide, Settings › Household now does it all: invite and add people, change a role, reset a password, link Google, follow someone, put people in order, see household tasks and history, set the picture and the first day of the week, and leave or delete the household. The same questions and warnings come up as in the full app, and nothing changes there.' }],
     fixes: [] },
 ];
 

@@ -24,3 +24,7 @@
 .away-row .away-pick { flex: 1 1 10rem; width: auto; }
 .hh-away { display: block; color: var(--accent); }
 .acct-backup { display: grid; gap: var(--s2); margin: var(--s2) 0 var(--s3); }
+.handoff-days { display: grid; gap: var(--s3); margin: var(--s3) 0 var(--s2); }
+.handoff-days[hidden] { display: none; }
+.handoff > .btn.block + .btn.block { margin-top: var(--s2); }
+.handoff .handoff-days + .field-hint, .handoff .field + .field-hint { margin-top: var(--s2); }

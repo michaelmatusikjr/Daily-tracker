@@ -326,7 +326,7 @@ await (async () => {
         ok: mk([good]).setTimes,
       };
     });
-    assert(r.v === 29, 'D2 SCHEMA_VERSION is 20');
+    assert(r.v === 30, 'D2 SCHEMA_VERSION is 30');
     assert(JSON.stringify(r.bad.setTimes) === JSON.stringify([{ w: true, wt: 45, r: 5, s: 40 }, { w: true, wt: 45, r: 5, skip: true }]), 'D3 invalid setTimes entries are dropped: ' + JSON.stringify(r.bad.setTimes));
     assert(r.none === false && r.cap === 60 && JSON.stringify(r.ok) === JSON.stringify([{ w: true, wt: 45, r: 5, s: 40 }]), 'D4 the field is omitted when empty, capped at 60: ' + JSON.stringify(r));
     // export → import round trip keeps it

@@ -11,6 +11,8 @@ import { ctx } from './ctx.js';
 import { isTaskDone } from './logic.js';
 import { askKey, awayKey, COVER_MAX_DAYS } from './askRules.js';
 import { sendRequest, canHandOff, swapTurns, openFamilyHandOff } from './asks.js';
+import { pickPerson } from './handOffParts.js';
+import { wkDays } from './lendPlan.js';
 import { awayRows, pickFor, nextTurn, famDays } from './awayPlan.js';
 
 const nameOf = (aid) => F.personOf(aid)?.name || 'Someone';
@@ -190,23 +192,14 @@ async function apply(rows, { me, owner, a, b, self = true, pid = null }) {
 export function findSomeone(x) {
   const m = F.model();
   if (!m || m.role !== 'owner') return;
-  const status = h('p.form-error', { role: 'alert' });
-  const pick = (p) => async () => {
-    status.textContent = '';
-    try {
+  pickPerson({
+    title: 'Find someone', task: x.task.title, hint: `${nameOf(x.from)} is away. It goes straight onto their list.`, people: F.assignees().filter((p) => p.aid !== x.from),
+    onPick: async (p) => {
       const start = x.start < todayKey() ? todayKey() : x.start;
-      await sendRequest({ to: p.aid, task: x.task, src: x.src, from: x.from, cover: x.end ? { start, end: x.end } : null });
+      await sendRequest({ to: p.aid, task: x.task, src: x.src, from: x.from, cover: x.end ? { start, end: x.end } : null, days: wkDays(m, x.id, x.from) });
       await write(askKey.ans(x.author, x.id, m.me), { a: 'decline', day: todayKey(), at: Date.now(), h: x.t });
-      sheet.close();
       toast(`Handed off to ${p.name}`);
-      ctx.rerender();
-    } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; }
-  };
-  const people = F.assignees().filter((p) => p.aid !== x.from);
-  const sheet = openSheet({
-    title: 'Find someone',
-    content: h('div.handoff', h('p', h('strong', x.task.title)), h('p.field-hint', `${nameOf(x.from)} is away. It goes straight onto their list.`),
-      h('div.assign-list', people.map((p) => h('button.task.assign-row.handoff-person', { type: 'button', onclick: pick(p), dataset: { aid: p.aid } }, personAvatar(p, 36), h('span.assign-name', p.name)))), status),
+    },
   });
 }
 

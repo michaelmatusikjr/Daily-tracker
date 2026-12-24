@@ -55,7 +55,7 @@ const row = (p, title) => p.locator('section:not(.future-section) .task', { hasT
   await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
   const nt = (await stored(p)).tasks.find((t) => t.title === 'Walk the dog');
   assert(nt && nt.recur.type === 'perWeek' && nt.recur.times === 4, 'D2 saved as 4 times a week: ' + JSON.stringify(nt && nt.recur));
-  assert((await stored(p)).version === 29, 'D3 stored at schema 29');
+  assert((await stored(p)).version === 30, 'D3 stored at schema 30');
   assert(!nt.fixedDay, 'D5 a box ticked before switching to Times a week is not saved');
 
   await ctx.close(); await browser.close();

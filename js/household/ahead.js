@@ -16,7 +16,7 @@ const early = (ask) => {
 function use(a) { a.clock.forEach(I().noteOffset); return a.v; }
 
 /** Raise when the done space gets a new kind of row: an older app passed those over, so the space is read again in full once. */
-export const DONE_GEN = 1;
+export const DONE_GEN = 2;
 export const sinceOf = (sp) => (!sp || sp.full || !(sp.cursor > 0) || (sp.kind === 'done' && sp.gen !== DONE_GEN) ? 0 : sp.cursor);
 export const othersOf = (h, me) => (h.members || []).filter((m) => m.accountId !== me);
 
