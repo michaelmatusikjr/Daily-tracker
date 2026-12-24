@@ -15,7 +15,7 @@ import { theirName } from './their.js';
 import { closeProfile } from '../household.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
-import { arrive, leave, fitTabs } from './motion.js';
+import { arrive, leave, fitTabs, pressable } from './motion.js';
 import { guideLook, ringSpot, TONES, PLAIN, cardTone } from './looks.js';
 import { icon } from '../icons.js';
 
@@ -197,6 +197,7 @@ export function renderGuide() {
   shownTop = top;
   if (dealt) scrollTop = 0;
   how = null; flood = null;
+  pressable(scene);
   scene.addEventListener('scroll', (e) => { if (scene.isConnected && e.target.matches('.gd-scene, .gd-rest')) scrollTop = e.target.scrollTop; }, { passive: true, capture: true });
   requestAnimationFrame(() => { if (!scene.isConnected) return; if (motion) arrive(root, scene, look, motion, color); else for (const el of [scene, scene.querySelector('.gd-rest')]) if (el) el.scrollTop = scrollTop; });
   return root;

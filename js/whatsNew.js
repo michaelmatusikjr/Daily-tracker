@@ -8,6 +8,8 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Each new set gets the whole screen', text: 'When you start a workout or move to a new set, the screen clears to show which set it is, how many reps and how much weight, in very large type. Tap to skip ahead. Sets you have already seen still flip.' }],
     fixes: ['The screen could stay on after a workout was finished.'] },
+  { version: '4.16.1', date: '2026-12-24', items: [],
+    fixes: ['In the Guide’s Color fields look, the card under your thumb no longer comes to the top while you scroll. In the other looks, cards no longer react to a scroll either.'] },
   { version: '4.16.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: a big moment when you finish something', text: 'Checking off a task or habit in the Guide now fills the screen for about a second, then shows what is left. Each look has its own: Color fields floods the screen with the card’s color, Bento pops up tiles, Editorial strikes the headline and stamps it, Conversation answers you, and Orbit turns the item into a sun. A tap skips it, and Undo works the whole time.' }],
@@ -43,10 +45,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: Missed yesterday', text: 'When habits or tasks from yesterday are still open, the Guide’s first screen has a Missed yesterday card. Tap what you did and it counts for yesterday, streaks included. A second tap takes it back.' },
       { kind: 'feature', title: 'Guide: go back up to seven days', text: 'Tap the date at the top of the Guide to choose one of the last seven days and check off what you did then. A bar shows which day you’re on, with Back to today.' }],
-    fixes: [] },
-  { version: '4.10.1', date: '2026-12-24',
-    items: [
-      { kind: 'change', title: 'Settings: only what matters where you are', text: 'The Guide’s settings no longer have what changes only the full app: its theme, its color and the swipes on Today. Those are in the full app’s Settings, which now mention the Guide only in the switch that turns it on.' }],
     fixes: [] },
 ];
 

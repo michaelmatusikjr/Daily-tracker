@@ -101,8 +101,25 @@ const cut = (p) => p.evaluate(() => {
   await p.locator('.gd-pill', { hasText: 'Full app' }).click(); await p.waitForSelector('.view-today'); await p.evaluate(async () => { (await import('./js/actions.js')).completeTaskEarly('early', (await import('./js/store.js')).getState().tasks.find((t) => t.id === 'early').date); }); await p.waitForTimeout(200);
   assert(await shown(p) === null, 'D3 the full app is as it was');
 
+  // Scrolling with a thumb on a tile: real touches, in every look.
+  const s = await openApp(browser, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 600 } }), cdp = await s.context().newCDPSession(s);
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] });
+  const face = (el) => { const c = getComputedStyle(el), next = el.nextElementSibling.getBoundingClientRect(); return [c.filter, c.transform, c.zIndex, c.backgroundImage, c.backgroundColor, c.color, document.elementFromPoint(next.left + next.width / 2, next.top + 4) === el].join(); };
+  for (const l of LOOKS) {
+    await setLook(s, l); await mine(s); await s.waitForTimeout(700);
+    const third = s.locator('.gd-pick').nth(l === 'talk' ? 1 : 2), b = await third.boundingBox(), y = Math.min(b.y + 20, 500), was = await third.evaluate(face), top = () => s.evaluate(() => Math.max(document.querySelector('.gd-scene').scrollTop, document.querySelector('.gd-rest').scrollTop)), from = await top();
+    await touch('touchStart', y); await new Promise((r) => setTimeout(r, l === 'fields' || l === 'bento' ? 200 : 40)); const seen = []; // a thumb that rests first, or not
+    for (let i = 1; i <= 6; i++) { await touch('touchMove', y - i * 15); await new Promise((r) => setTimeout(r, 60)); if (i > 3) seen.push(await third.evaluate(face)); } // a held tile takes 0.12 s to let go
+    assert(await top() > from + 20 && seen.every((x) => x === was), `F1 ${l}: the tile under the thumb stays as it is while the list scrolls: ${was} / ${seen.find((x) => x !== was)} (${await top()})`);
+    await touch('touchEnd');
+    await s.evaluate(() => { document.querySelectorAll('.gd-scene, .gd-rest').forEach((x) => { x.scrollTop = 0; }); });
+  }
+  await setLook(s, 'fields'); await mine(s); await s.waitForTimeout(700);
+  const b2 = await s.locator('.gd-pick').nth(1).boundingBox(); await touch('touchStart', b2.y + 20); await new Promise((r) => setTimeout(r, 160));
+  assert(await s.locator('.gd-pick.press').count() === 1 && await s.locator('.gd-pick').nth(1).evaluate((el) => { const c = getComputedStyle(el); return c.filter === 'none' && c.transform === 'none'; }), 'F2 a tile that is held shows it, without coming to the top'); await touch('touchEnd');
+
   const r = await openApp(browser, { reducedMotion: 'reduce' }); await mine(r); await tile(r, 'Undo me').click(); await r.waitForFunction(() => /Done: Undo me/.test(document.querySelector('#toasts')?.textContent));
   assert(await shown(r) === null, 'E1 with Reduce Motion only the message');
-  assert(!p.errs.length && !r.errs.length, 'no page errors: ' + [...p.errs, ...r.errs].join(' | '));
+  assert(!p.errs.length && !r.errs.length && !s.errs.length, 'no page errors: ' + [...p.errs, ...r.errs, ...s.errs].join(' | '));
   await browser.close();
 })().catch((e) => { console.log('FAIL: crashed: ' + e.stack); process.exit(1); });

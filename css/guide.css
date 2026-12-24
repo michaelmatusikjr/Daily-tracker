@@ -32,7 +32,8 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-pick[aria-pressed=true] small::before { content: "✓ "; }
 .gd .gd-next { width: 100%; margin: 14px 0 0; min-height: 54px; border-radius: 18px; background: var(--surface); color: var(--text); font-weight: 680; box-shadow: var(--shadow-md); }
 .gd-pick:last-child:nth-child(odd) { grid-column: span 2; }
-.gd .gd-pick:active, .gd .gd-pill:active { transform: scale(.97); }
+.gd .press, .gd .gd-pill:active { transform: scale(.97); }
+.gd-scene .btn:active:not(.press) { transform: none; }
 .gd-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
 .gd .gd-tool { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 60px; padding: 9px 12px; border-radius: 16px; background: var(--tool); color: var(--text); font-size: 15px; font-weight: 680; line-height: 1.2; text-align: left; overflow-wrap: anywhere; transition: transform .12s; }
 .gd-tool:last-child:nth-child(odd) { grid-column: span 2; }
@@ -40,7 +41,6 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-tool small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; }
 .gd-tool .icon { box-sizing: border-box; flex: none; width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--disc); color: var(--disc-ink); }
 .gd-tool.danger { --disc: var(--danger); }
-.gd .gd-tool:active { transform: scale(.97); }
 .gd-pick b { font-size: 27px; line-height: 1.1; letter-spacing: -.02em; font-weight: 740; }
 .gd-seg { display: flex; gap: 2px; margin-top: 16px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
 .gd .gd-seg button { flex: 1; min-height: 44px; padding: 0 4px; border-radius: 9px; background: none; color: var(--text-2); font-size: 14px; font-weight: 620; }
@@ -53,7 +53,7 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-chg .up { color: var(--success); } .gd-chg .dn { color: var(--danger); }
 .gd-bars { display: flex; height: 172px; margin-top: 14px; }
 .gd .gd-bars button { flex: 1; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr) 28px; justify-items: center; align-items: end; padding: 18px 0 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 13px; font-weight: 600; }
-.gd .gd-bars button:not(:disabled):active { background: var(--surface-2); }
+.gd .gd-bars button.press { transform: none; background: var(--surface-2); }
 .gd-bars i { position: relative; width: min(26px, 72%); border-radius: 4px 4px 0 0; background: var(--accent); }
 .gd-bars em { position: absolute; bottom: calc(100% + 1px); left: 50%; transform: translateX(-50%); font-style: normal; color: var(--text); white-space: nowrap; }
 .gd-bars span { align-self: stretch; width: 100%; padding-top: 5px; border-top: 1px solid var(--border); text-align: center; white-space: nowrap; }
