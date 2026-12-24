@@ -78,6 +78,21 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
 
   await fromStart(M, 'How’s the house'); await says(M, 'Who are you checking on?'); await M.locator('.gd-pick').first().click(); await waitFor(async () => (await h1(M)) !== 'Who are you checking on?');
   assert(!(await M.locator('.gd-tool', { hasText: 'Open' }).count()), 'O1 a member can’t open someone’s day');
+  // What an owner follows of Max's own
+  await toMax(); assert(!(await picks(O)).some((x) => /Walk the dog|Water/.test(x)), 'V1 nothing followed: only household items: ' + (await picks(O)).join(' / '));
+  const W = `const W = await import('./js/watch.js'); await waitFor2(() => W.available());`.replace('waitFor2(() => W.available())', '(async () => { for (let i = 0; i < 50 && !W.available(); i++) await new Promise((r) => setTimeout(r, 100)); })()');
+  await st(O, `${W} await W.toggleItem({ kind: 'task', id: 'walk', aid: a, pid: 'pm', title: 'Walk the dog', personName: 'Max' });`, mid);
+  await toMax(); assert(await waitFor(() => has('Walk the dog')) && !(await has('Mail the box')), 'V2 a task you follow is there, the others aren’t: ' + (await picks(O)).join(' / '));
+  await st(O, `${W} await W.setPersonFollow(a, 'Max', 'task', ['done']);`, mid);
+  await toMax(); assert(await waitFor(() => has('Mail the box')) && await has('Walk the dog') && !(await has('Water')), 'V3 following all of Max’s tasks shows them all, no habits: ' + (await picks(O)).join(' / ')); await shot(O, 'person-followed');
+  await st(M, `T.update((s) => { s.tasks.find((t) => t.id === 'mail').time = '00:00'; });`); await syncAll();
+  assert(await waitFor(async () => /1 late/.test(await O.evaluate(() => [...document.querySelectorAll('.gd-tool')].map((b) => b.innerText).join()))), 'V4 a late one is behind Needs attention, as soon as it syncs');
+  await go('Needs attention'); await says(O, 'Mail the box'); assert(/^Max’s own task/.test(await kicker()) && /Nudge/.test(await O.locator('.gd-card').innerText()), 'V5 its card: whose it is, and Nudge'); await shot(O, 'person-late');
+  await O.locator('.gd-card button', { hasText: 'Open it in Max’s day' }).click(); assert(await says(O, 'Mail the box') && await waitFor(async () => await open() === mid) && await has('Max did it'), 'V6 it opens in Max’s day');
+  await O.locator('.gd-tab', { hasText: 'Needs attention' }).click(); assert(await says(O, 'Mail the box') && await waitFor(async () => !(await open())), 'V7 and back closes the day');
+  await st(M, `T.update((s) => { s.tasks.find((t) => t.id === 'mail').time = null; });`); await syncAll();
+  await toMax(); await waitFor(() => has('Walk the dog')); await pick(O, 'Walk the dog'); assert(await says(O, 'Walk the dog') && await waitFor(async () => await open() === mid), 'V8 a tap opens it in Max’s day');
+  await O.locator('.gd-home').click(); await waitFor(async () => !(await open()));
   await maxDay();
   assert(await open() === mid && await says(O, 'Max has 4 left') && await kicker() === 'Max’s day', 'O2 an owner opens Max’s day: ' + await h1(O) + ' / ' + await kicker());
   const l = await picks(O); assert(['Walk the dog', 'Mail the box', 'Water', 'Dishes'].every((t) => l.some((x) => x.startsWith(t))) && !l.some((x) => /Pay the bill|Stretch/.test(x)), 'O3 Max’s own items and household ones, none of yours: ' + l.join(' / '));

@@ -1,7 +1,7 @@
 // Guide tab rules (js/guide/rules.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderItems, reviewCards, stillOn, linkItem, thankNotes } from '../../js/guide/rules.js';
+import { orderItems, reviewCards, theirCards, stillOn, linkItem, thankNotes } from '../../js/guide/rules.js';
 import { few } from '../../js/guide/few.js';
 
 const it = (key, o = {}) => ({ key, k: '2026-12-23', time: null, late: false, from: false, ...o });
@@ -11,12 +11,13 @@ test('order: late, earlier days (oldest first), by time, any time in its own ord
   assert.deepEqual(keys(orderItems([it('any1'), it('t9', { time: '09:00' }), it('mon', { from: true, k: '2026-12-21', time: '08:00' }), it('any2'), it('late', { late: true, time: '10:00' }), it('sun', { from: true, k: '2026-12-20' }), it('t7', { time: '07:00' })])),
     ['late', 'sun', 'mon', 't7', 't9', 'any1', 'any2']);
 });
-test('review: requests, my late and earlier items, others late only when I can act, thanks last', () => {
+test('review: requests, my late and earlier items, thanks last; someone else’s only when its notification was tapped', () => {
   const p = { asks: [{ id: 'a' }], mine: [it('m1', { late: true }), it('m2'), it('m3', { from: true })], others: [it('o1', { late: true, act: true }), it('o2', { late: true, act: false }), it('o3', { act: true })], thanks: [{ key: 'z' }] };
-  assert.deepEqual(keys(reviewCards(p)), ['ask:a', 'm1', 'm3', 'o1', 'thx:z']);
+  assert.deepEqual(keys(reviewCards(p)), ['ask:a', 'm1', 'm3', 'thx:z']);
+  assert.deepEqual(keys(theirCards(p.others)), ['o1']); // late, and only when I can act
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'o1' })), ['o1', 'ask:a', 'm1', 'm3', 'thx:z']);
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'm2' }))[0], 'm2'); // not due yet, but its notification was tapped
-  assert.equal(reviewCards({ ...p, focus: 'gone' }).length, 5);
+  assert.equal(reviewCards({ ...p, focus: 'gone' }).length, 4);
 });
 test('thank-you notes: from the history, newest first, once, until put away', () => {
   const e = (at, tag, title) => ({ at, tag, title, body: 'Thanks for Dishes', url: '' }), people = [{ aid: 'a', name: 'Max' }, { aid: 'b', name: 'Max: Jr' }];

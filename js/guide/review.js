@@ -10,11 +10,13 @@ import { openFamilyHandOff, canFamHandOff } from '../famHandOff.js';
 import { openFamilyDetails } from '../familyDetails.js';
 import { openTaskView } from '../taskView.js';
 import { openHabitView } from '../habitSheet.js';
-import { cards, subOf, whoseOf, canMove } from './data.js';
+import { cards, cardsOf, subOf, whoseOf, canMove } from './data.js';
+import * as W from '../watch.js';
 import { REPLIES, whenText, writeThanks } from '../thanks.js';
 import { ctx } from '../ctx.js';
 import { linkItem } from './rules.js';
 import { todayKey } from '../dates.js';
+import { nudgeTheirs, openTheirs } from './their.js';
 import { markDone, doneLabel, thank, noThanks, putAway } from './act.js';
 
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -27,6 +29,11 @@ function pic(x) {
 }
 function itemCard(x, { go, aside }) {
   const s = subOf(x), mine = x.own || x.e.mine;
+  if (x.their) {
+    const name = F.personOf(x.their.aid)?.name || 'Someone';
+    return { pic: pic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, btns: [
+      W.available() ? btn('Nudge', () => { aside(); nudgeTheirs(x); }, 'primary') : null, btn(`Open it in ${name}’s day`, () => openTheirs(x, go))] };
+  }
   const nudge = !mine && canNudge(x.e);
   return {
     pic: pic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
@@ -92,10 +99,10 @@ function draggable(card, away) {
 /** `step` is this review: what it was opened for (focus) and what was set aside. nav: { go, home, repaint }. */
 export function reviewDeck(step, nav) {
   const skipped = (step.skipped ||= new Set());
-  const list = step.loading ? [] : cards(step.focus).filter((c) => !skipped.has(c.key));
+  const list = step.loading ? [] : (step.aid ? cardsOf(step.aid) : cards(step.focus)).filter((c) => !skipped.has(c.key));
   if (!list.length) {
     step.top = null;
-    return h('div.gd-deck', h('div.gd-done', { role: 'status' }, h('p', step.loading ? 'Getting it…' : 'You’ve reviewed everything.'), step.loading ? null : h('button.btn.primary', { type: 'button', onclick: nav.home }, 'Back to start')));
+    return h('div.gd-deck', h('div.gd-done', { role: 'status' }, h('p', step.loading ? 'Getting it…' : 'You’ve reviewed everything.'), step.loading ? null : h('button.btn.primary', { type: 'button', onclick: step.aid ? nav.back : nav.home }, step.aid ? `Back to ${F.personOf(step.aid)?.name || 'them'}` : 'Back to start')));
   }
   // A sync can bring a new card: the one being read stays on top, so no button changes under a finger.
   const c = list.find((x) => x.key === step.top) || list[0];

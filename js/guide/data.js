@@ -11,7 +11,8 @@ import { requestRows } from '../asks.js';
 import { awayAsks } from '../away.js';
 import * as HH from '../household.js';
 import { pending } from '../thanks.js';
-import { orderItems, reviewCards, stillOn, thankNotes } from './rules.js';
+import { orderItems, reviewCards, stillOn, thankNotes, theirCards } from './rules.js';
+import { followsTheir, theirDays } from './followed.js';
 
 const clock = (t) => fmtTime(t, getState().settings.timeFormat);
 const dayName = (k) => (diffDays(k, todayKey()) < 7 ? fmt(k, { weekday: 'long' }) : fmtDateShort(k));
@@ -66,13 +67,16 @@ export function dayItems() {
     others: orderItems(open([...old.group, ...day.group]).map((x) => ({ ...x, act: F.canTick(x.e) || canNudge(x.e) }))),
   };
 }
-/** The other people at home, each with what they still have to do that this person can see. */
+/** Someone's own open items that you follow. `their`: whose data they are in, and their key once that day is open. */
+const followedOf = (aid, today) => theirDays().filter((p) => p.aid === aid).flatMap((p) => ownItems(p.st, today).filter((x) => followsTheir(aid, p.pid, x.kind, x.item))
+  .map((x) => ({ ...x, key: `their:${p.pid}:${x.key}`, act: true, their: { aid, pid: p.pid, key: x.key } })));
+/** The other people at home, each with what they still have to do that this person can see: household items, and their own that you follow. */
 export function household() {
   const m = F.model();
   if (!m || m.people.size < 2) return [];
   const today = todayKey(), day = F.dayEntries(today), old = carriedEntries(null, today);
   const all = [...old.mine, ...old.group, ...day.mine, ...day.group].filter((e) => !noGoal(e));
-  return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems(all.filter((e) => stillOn(e, p.aid)).map((e) => famItem(e, today))) }));
+  return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems([...all.filter((e) => stillOn(e, p.aid)).map((e) => ({ ...famItem(e, today), act: F.canTick(e) || canNudge(e) })), ...followedOf(p.aid, today)]) }));
 }
 export const counters = () => activeHabits(getState()).filter((hb) => isNoGoal(hb));
 export function countLink() {
@@ -90,6 +94,7 @@ export function subOf(x) {
 /** Who an item belongs to, for a card's top line. */
 export function whoseOf(x) {
   const kind = x.kind === 'habit' ? 'Habit' : 'Task';
+  if (x.their) return `${F.personOf(x.their.aid)?.name || 'Someone'}’s own ${kind.toLowerCase()}`;
   if (x.own) return kind;
   const e = x.e, hh = F.isFamily(e) ? `Household ${kind.toLowerCase()}` : kind;
   if (e.mode === 'rotate') { const p = F.personOf(e.turn); return `${hh} · ${p?.me ? 'your' : `${p?.name || 'someone'}’s`} turn`; }
@@ -107,6 +112,8 @@ export function unreadNotes() {
   const read = (HH.tabPrefs().thanked || []).filter((x) => x.k.startsWith('got:')).map((x) => x.k.slice(4));
   return thankNotes(getState().nlog, [...m.people.values()].filter((p) => !p.me), read, Date.now() - 7 * 86400000);
 }
+/** What is late for one person and you can do something about, for the review opened from that person's card. */
+export const cardsOf = (aid) => theirCards(household().find((p) => p.aid === aid)?.items || []);
 export function cards(focus = null) {
   const { mine, others } = dayItems();
   return reviewCards({ mine, others, asks: [...requestRows(), ...awayAsks()].filter((li) => li.dataset.kind !== 'sent').map((li) => ({ id: `${li.dataset.kind || 'away'}:${li.dataset.id}:${li.dataset.aid || ''}`, li })), thanks: pending(), notes: unreadNotes(), focus });

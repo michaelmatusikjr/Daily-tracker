@@ -40,7 +40,7 @@ function matchDay() {
   const ex = getExternal(), at = stack.findIndex(isTheirs);
   if (at >= 0 && stack[at].aid !== ex?.aid) stack = stack.slice(0, at);
   if (!ex || stack.some(isTheirs)) return;
-  if (!['person', 'news', 'upcoming'].includes(stack.at(-1).id)) stack = [{ id: 'home' }];
+  if (!['person', 'news', 'upcoming'].includes(stack.at(-1).id) && !(stack.at(-1).id === 'review' && stack.at(-1).aid)) stack = [{ id: 'home' }];
   stack.push({ id: 'their', aid: ex.aid, tone: stack.at(-1).tone }); how = 'open';
 }
 function goBackToMine() { if (getExternal() && !stack.some(isTheirs)) closeProfile(); }
@@ -146,7 +146,7 @@ export function renderGuide() {
   };
 
   const needs = cards().length;
-  const draw = (step) => (step.id === 'review' ? { tab: 'Needs you' } : SCREENS[step.id](step, needs, (to) => go(to)));
+  const draw = (step) => (step.id === 'review' ? { tab: step.aid ? 'Needs attention' : 'Needs you' } : SCREENS[step.id](step, needs, (to) => go(to)));
   let view = draw(stack.at(-1));
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
@@ -167,7 +167,7 @@ export function renderGuide() {
     return h(`button.gd-tool${l.danger ? '.danger' : ''}`, { type: 'button', onclick: act(l), dataset: fields ? { tone } : {}, style: fields ? { '--tool': TONES[tone] } : null }, icon(l.icon || 'arrowRight'), h('span', l.label, l.small ? h('small', l.small) : null));
   };
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
-  const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
+  const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, back: () => { stack.pop(); redraw('back'); }, repaint: () => redraw('rise') }) : [
     h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
     h('div.gd-rest', picks.length ? h(`div.gd-picks${ring ? '.gd-ring' : ''}`, picks.map(card)) : null,
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),

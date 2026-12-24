@@ -18,7 +18,7 @@ import { familyMenu } from '../views/familyRows.js';
 import { habitVal, isRecurring } from '../logic.js';
 import { getState } from '../store.js';
 import { addDays, todayKey } from '../dates.js';
-import { dayItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
+import { cardsOf, dayItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
 import { STATS_SCREENS } from './stats.js';
@@ -28,7 +28,7 @@ import { REMIND_SCREENS } from './remind.js';
 import { LIST_SCREENS } from './lists.js';
 import { TASK_SCREENS, doneLink } from './tasks.js';
 import { AHEAD_SCREENS } from './ahead.js';
-import { THEIR_SCREENS, canOpenDay, openDay } from './their.js';
+import { THEIR_SCREENS, canOpenDay, openDay, openTheirs } from './their.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
@@ -100,14 +100,14 @@ export const SCREENS = {
     ] } : null;
   },
   person({ aid }) {
-    const p = household().find((x) => x.aid === aid);
+    const p = household().find((x) => x.aid === aid), late = p && cardsOf(aid).length;
     if (!p) return null;
     return {
       tab: p.name,
-      kicker: 'Household items today',
+      kicker: p.items.some((x) => x.their) ? 'Household items and what you follow' : 'Household items today',
       title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`, say: awayText(aid),
-      picks: p.items.map((x) => pickOf(x, { to: { id: 'item', key: x.key, aid } })),
-      links: [canOpenDay(aid) && { label: `Open ${p.name}’s day`, small: 'See and change it all', icon: 'sun', run: () => openDay(aid) }, { label: `More about ${p.name}`, small: 'In the full app', icon: 'user', run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
+      picks: p.items.map((x) => (x.their ? { ...pickOf(x, { run: ({ go }) => openTheirs(x, go) }), menu: null } : pickOf(x, { to: { id: 'item', key: x.key, aid } }))),
+      links: [late && { label: 'Needs attention', small: `${late} late`, icon: 'bell', to: { id: 'review', aid } }, canOpenDay(aid) && { label: `Open ${p.name}’s day`, small: 'See and change it all', icon: 'sun', run: () => openDay(aid) }, { label: `More about ${p.name}`, small: 'Household settings', icon: 'user', run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
     };
   },
   item({ key, aid }) {

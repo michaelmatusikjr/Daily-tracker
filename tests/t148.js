@@ -270,10 +270,12 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert((await picks(O)).some((x) => x === 'Max did it') && (await picks(O)).some((x) => x === 'I did it'), 'F3 an owner’s choices: ' + (await picks(O)).join(' / '));
   await pick(O, 'Max did it'); assert(await waitFor(async () => /Max did it/i.test(await O.evaluate(() => document.querySelector('.gd-cheer')?.textContent ?? '')), 3000), 'F3b the big moment says who did it');
   assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 1 left'), 'F4 checked off as Max');
-  await fromStart(O, 'Something needs me'); await says(O, 'Feed the dogs');
+  assert(!(await st(O, `return (await import('./js/guide/data.js')).cards().map((c) => c.item?.title);`)).includes('Feed the dogs'), 'F5a someone else’s late chore isn’t under Something needs me');
+  await O.locator('.gd-tool', { hasText: 'Needs attention' }).click(); await says(O, 'Feed the dogs');
   assert(/Max/.test(await O.locator('.gd-kicker').innerText()), 'F5 someone else’s late chore comes to an owner, with whose it is');
   await shot(O, 'review-household');
   await cardBtn(O, 'I did it'); await waitFor(async () => /reviewed everything/.test(await O.locator('.gd-done').innerText()));
+  await O.locator('.gd-done button', { hasText: 'Back to Max' }).click(); assert(await says(O, 'Max is all done') && !(await O.locator('.gd-tool', { hasText: 'Needs attention' }).count()), 'F5b back on Max’s card, with nothing late left');
   // A member's request, answered from the Guide
   await st(M, `await X.sendRequest({ to: a, task: T.getState().tasks.find((t) => t.id === 'walk'), src: 'walk' });`, oid); await syncAll();
   assert(!/Walk the dog/.test((await st(M, `return (await import('./js/guide/data.js')).cards().map((c) => c.ask?.li.textContent || '').join();`))), 'F6 the asker isn’t shown their own waiting request');

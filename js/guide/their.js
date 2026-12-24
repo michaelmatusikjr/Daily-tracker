@@ -29,6 +29,12 @@ export async function openDay(aid, pid = profileOf(aid)) {
   return false;
 }
 
+/** Opens one of their own items (`x.their`) in their day, where every action on it is. */
+export async function openTheirs(x, go) {
+  if (await openDay(x.their.aid, x.their.pid)) go({ id: 'theirItem', key: x.their.key, tab: x.title });
+}
+export const nudgeTheirs = (x) => sendNudges([F.personOf(x.their.aid)], { id: x.id, title: x.title, url: W.ownItemLink(x.kind, x.their.pid, x.id, x.k) });
+
 function add(kind) {
   ctx.ui.date = todayKey();
   if (kind === 'task') openTaskForm(null, { date: todayKey() }); else openHabitForm(null);

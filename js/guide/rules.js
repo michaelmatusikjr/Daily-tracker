@@ -9,14 +9,13 @@ export function orderItems(items) {
 }
 
 /**
- * The review's cards: requests, my late and left-over items, late items of others that I can act on, thanks to send, thanks received.
+ * The review's cards: requests, my late and left-over items, thanks to send, thanks received. Other people's are on their own card (theirCards).
  * `focus` is the item a tapped notification was about: it comes first, even when nothing else would bring it up.
  */
 export function reviewCards({ asks = [], mine = [], others = [], thanks = [], notes = [], focus = null }) {
   const out = [
     ...asks.map((ask) => ({ key: `ask:${ask.id}`, ask })),
     ...mine.filter((x) => x.late || x.from).map((item) => ({ key: item.key, item })),
-    ...others.filter((x) => x.late && x.act).map((item) => ({ key: item.key, item })),
     ...thanks.map((thank) => ({ key: `thx:${thank.key}`, thank })),
     ...notes.map((note) => ({ key: `note:${note.tag}`, note })),
   ];
@@ -26,6 +25,9 @@ export function reviewCards({ asks = [], mine = [], others = [], thanks = [], no
   const item = [...mine, ...others].find((x) => x.key === focus);
   return item ? [{ key: focus, item }, ...out] : out;
 }
+
+/** Late items of someone else that I can act on. */
+export const theirCards = (items) => items.filter((x) => x.late && x.act).map((item) => ({ key: item.key, item }));
 
 /**
  * Thank-you notes in the notification history, newest first; titles are "<name>: <message>". A tag is the same on all of
