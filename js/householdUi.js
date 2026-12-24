@@ -2,7 +2,7 @@
 // another person's profile and the sign-out confirm. The data layer is js/household.js. All text goes through h() (never
 // innerHTML).
 import { openNotifications } from './notifyLog.js';
-import { h, openSheet, toast, confirmDialog, choose, segmented, tabs, makeSortable } from './ui.js';
+import { h, toast, confirmDialog, choose, tabs, makeSortable } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import * as S from './sync.js';
@@ -12,8 +12,6 @@ import * as F from './family.js';
 import { openWatchKindsSheet } from './familyDetails.js';
 import { avatarEl } from './profiles.js';
 import { zoomable } from './assignUi.js';
-import { askPassword, busy as busyBtn, field } from './acctUi.js';
-import { copyText } from './invites.js';
 import { getActiveProfile, PROFILE_COLORS } from './store.js';
 import { historyPage, resetHistory } from './householdHistory.js';
 import { sortPeople, saveOrder } from './householdOrder.js';
@@ -22,13 +20,11 @@ import { noticeDevices, noDeviceNote } from './noticeLink.js';
 import { openAway, awayNote, awayOn, awayOf } from './away.js';
 import { openResetPassword } from './householdReset.js';
 import { googleSection, googleSummary } from './householdGoogle.js';
-import { askGoogle, googleOnly, handlesShown } from './google.js';
+import { googleOnly, handlesShown } from './google.js';
 import { hhHead, hhWeekRow } from './householdPhoto.js';
+import { errText, roleName, article, expiryText, refreshSoon, startHousehold, leaveHousehold, deleteHousehold, addWaiting, refuseWaiting, revokeInvite, openInviteSheet, changeRole, removePerson, followPerson } from './householdActions.js';
 
 // ---------- small helpers ----------
-const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
-const roleName = (r) => (r === 'owner' ? 'Owner' : 'Member');
-const article = (r) => (r === 'owner' ? 'an owner' : 'a member');
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const shown = HH.shownName;
 const full = HH.withHandle;
@@ -46,7 +42,6 @@ export function avatarOf(p) {
 const personAvatar = (p, size = 40) => { const av = avatarOf(p); return zoomable(avatarEl({ name: p.username, avatar: av || { type: 'emoji', emoji: '', color: PROFILE_COLORS[hashOf(p.username) % PROFILE_COLORS.length] } }, size), av, shown(p)); };
 
 let pageError = '';
-let lastRefresh = 0;
 const setError = (e) => { pageError = e ? (typeof e === 'string' ? e : errText(e)) : ''; };
 
 async function act(fn) {
@@ -57,22 +52,6 @@ async function act(fn) {
     return r === undefined ? true : r;
   } catch (e) { setError(e); ctx.rerender?.(); return undefined; }
 }
-const two = async (t1, m1, ok1, t2, m2, ok2) => (await confirmDialog(t1, m1, { ok: ok1, danger: true })) && (await confirmDialog(t2, m2, { ok: ok2, danger: true }));
-
-function askName({ title, label, hint, value = '', ok, max = 40 }) {
-  return new Promise((resolve) => {
-    const input = h('input.input', { type: 'text', maxlength: max, value, autocomplete: 'off', 'aria-label': label, autofocus: true });
-    let out = null;
-    const go = h('button.btn.primary', { type: 'button', onclick: () => { out = input.value.trim(); sheet.close(); } }, ok);
-    const sheet = openSheet({
-      title, cls: 'acct',
-      content: h('form.form', { onsubmit: (e) => { e.preventDefault(); go.click(); }, novalidate: true }, field(label, input, hint), h('button', { type: 'submit', hidden: true })),
-      footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), go],
-      onClose: () => resolve(out),
-    });
-  });
-}
-
 // ---------- Settings home row ----------
 export function householdCat(onClick) {
   if (!S.hasAccount()) return null;
@@ -89,7 +68,7 @@ const errLine = () => h('p.form-error.hh-error', { role: 'alert', id: 'hh-error'
 
 export function householdPage(arg = null) {
   if (!S.hasAccount()) return [section('Household', h('p.set-desc.pad', 'Sign in to an account (Settings › Account) to start or join a household.'))];
-  if (Date.now() - lastRefresh > 20000) { lastRefresh = Date.now(); HH.refresh().then(() => { if (/^#settings\/household/.test(location.hash)) ctx.rerender?.(); }).catch(() => {}); }
+  refreshSoon(() => { if (/^#settings\/household/.test(location.hash)) ctx.rerender?.(); });
   const st = HH.status();
   // #171.5: tabs People | History | Habits & Tasks (neither word is an account id, those are 22 characters).
   if (arg === 'history') return st.household ? [hhTabBar('history'), ...historyPage()] : [section('History', h('p.set-desc.pad', 'Join or start a household to see its history.'))];
@@ -120,17 +99,11 @@ function noHousehold(st) {
         h('span.set-desc', `You accepted the invite as ${article(st.joining.role)}. ${st.joining.inviterName || st.joining.inviter} (or another owner) adds you from their Settings › Household. This page updates when they do.`)),
       errLine())];
   }
-  const start = async () => {
-    const name = await askName({ title: 'Start a household', label: 'Household name', hint: 'For example “Our family”. Only the people you invite see it.', ok: 'Start household', max: 60 });
-    if (name === null) return;
-    const r = await act(() => HH.createHousehold({ name }));
-    if (r) toast('Household started. Invite someone from this page.', { force: true });
-  };
   return [section('Household',
     h('div.set-row.col',
       h('div.set-text', h('span.set-label', 'Share your data with people you trust'),
         h('span.set-desc', 'A household is a group of accounts. Owners can see and edit everyone’s tasks and habits, members only see who the owners are. Everyone signs in on their own phone.')),
-      h('div.set-actions', h('button.btn.primary', { type: 'button', id: 'hh-start', onclick: start }, icon('plus', { size: 18 }), 'Start a household'))),
+      h('div.set-actions', h('button.btn.primary', { type: 'button', id: 'hh-start', onclick: () => startHousehold(act) }, icon('plus', { size: 18 }), 'Start a household'))),
     errLine(), st.error ? h('p.set-desc.pad', st.error) : null)];
 }
 
@@ -173,26 +146,22 @@ function inHousehold(st) {
       out.push(section('Waiting to join', ...st.waiting.map((w) => h('div.set-row.col.hh-waiting', { 'data-id': w.id },
         h('span.set-label', `${full(w)} accepted the invite${w.name ? ` for ${w.name}` : ''} as ${w.role}. Add?`),
         h('div.set-actions',
-          h('button.btn.primary.small', { type: 'button', class: 'hh-add', onclick: async () => { const r = await act(() => HH.confirmJoin(w.id)); if (r) toast(`${full(w)} was added`, { force: true }); } }, 'Add'),
-          h('button.btn.ghost.small', { type: 'button', class: 'hh-notthem', onclick: async () => { const r = await act(() => HH.rejectJoin(w.id)); if (r) toast('Not added', { force: true }); } }, 'Not them'))))));
+          h('button.btn.primary.small', { type: 'button', class: 'hh-add', onclick: () => addWaiting(w, act) }, 'Add'),
+          h('button.btn.ghost.small', { type: 'button', class: 'hh-notthem', onclick: () => refuseWaiting(w, act) }, 'Not them'))))));
     }
     if (st.invites.length) {
       out.push(section('Open invites', ...st.invites.map((i) => h('div.set-row.hh-invite', { 'data-id': i.id },
         h('span.set-text', h('span.set-label', i.name || 'Invite'), h('span.set-desc', `${roleName(i.role)} · ${expiryText(i.expiresAt)}`)),
-        h('button.btn.ghost.small', { type: 'button', class: 'hh-revoke', 'aria-label': `Revoke invite${i.name ? ' for ' + i.name : ''}`, onclick: async () => {
-          if (!(await confirmDialog('Revoke this invite?', 'The link stops working. Anyone who hasn’t used it yet can’t join with it.', { ok: 'Revoke', danger: true }))) return;
-          await act(() => HH.revokeInvite(i.id));
-        } }, 'Revoke')))));
+        h('button.btn.ghost.small', { type: 'button', class: 'hh-revoke', 'aria-label': `Revoke invite${i.name ? ' for ' + i.name : ''}`, onclick: () => revokeInvite(i, act) }, 'Revoke')))));
     }
     out.push(h('div.set-actions.hh-actions', h('button.btn.primary', { type: 'button', id: 'hh-invite', onclick: openInviteSheet }, icon('plus', { size: 18 }), 'Invite someone')));
   }
   out.push(errLine());
   if (st.error) out.push(h('p.set-desc.pad', st.error));
-  const ownerCount = st.people.filter((p) => p.role === 'owner').length;
   // Members can't leave (#165): only an owner removes them.
   out.push(owner ? h('div.set-actions.pad.hh-bottom',
-    h('button.btn.secondary.small', { type: 'button', id: 'hh-leave', onclick: () => leaveFlow(st, ownerCount) }, icon('logOut', { size: 16 }), 'Leave household'),
-    h('button.btn.danger-ghost.small', { type: 'button', id: 'hh-delete', onclick: () => deleteFlow(st) }, 'Delete household'))
+    h('button.btn.secondary.small', { type: 'button', id: 'hh-leave', onclick: async () => { if (await leaveHousehold(st, act)) ctx.go('settings'); } }, icon('logOut', { size: 16 }), 'Leave household'),
+    h('button.btn.danger-ghost.small', { type: 'button', id: 'hh-delete', onclick: async () => { if (await deleteHousehold(st, act)) ctx.go('settings'); } }, 'Delete household'))
     : h('p.set-desc.pad.hh-member-note', { id: 'hh-member-note' }, 'To leave the household, ask an owner to remove you.'));
   return out;
 }
@@ -223,50 +192,12 @@ function watchSection(isOwner) {
     isOwner ? h('div.set-row', h('span.set-text', h('span.set-label', 'Let owners nudge me'), h('span.set-desc', 'Another owner can send you a gentle reminder. Turn this off to stop them.')), sw) : null);
 }
 
-function expiryText(ms) {
-  const d = Math.ceil((ms - Date.now()) / 86400000);
-  return d <= 0 ? 'expires today' : d === 1 ? 'expires tomorrow' : `expires in ${d} days`;
-}
-
-async function leaveFlow(st, ownerCount) {
-  const ok = await two('Leave the household?', 'You will no longer see the household, and its owners will no longer see your data. Your own data stays yours.', 'Continue',
-    `Leave ${st.household.name || 'the household'}?`, 'You can only come back with a new invite.', 'Leave');
-  if (!ok) return;
-  const r = await act(() => HH.leave());
-  if (r) { toast('You left the household', { force: true }); ctx.go('settings'); }
-}
-async function deleteFlow(st) {
-  const names = st.people.filter((p) => !p.me).map(full);
-  const who = names.length ? `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} removed from it.` : 'Nobody else is in it.';
-  const ok = await two(`Delete ${st.household.name || 'the household'}?`, `${who} Everyone’s own data stays theirs. Shared household items are deleted for good.`, 'Continue',
-    'Are you absolutely sure?', 'This can’t be undone.', 'Delete household');
-  if (!ok) return;
-  // A fresh sign-in is proof enough; otherwise the server wants the password.
-  let r = S.freshSession() ? await act(() => HH.deleteHousehold({})) : undefined;
-  if (!r) {
-    setError('');
-    if (googleOnly()) {
-      const google = await askGoogle('Continue with Google to delete the household.');
-      if (!google) { ctx.rerender?.(); return; }
-      r = await act(() => HH.deleteHousehold({ google }));
-    } else {
-      const password = await askPassword('Enter your password to delete the household.');
-      if (!password) { ctx.rerender?.(); return; }
-      r = await act(() => HH.deleteHousehold({ password }));
-    }
-  }
-  if (r) { toast('Household deleted', { force: true }); ctx.go('settings'); }
-}
-
 // ---------- the person page ----------
 /** Follow habits / Follow tasks: per person, Done / Late / Both. Owners, with the 1.11.0 server. */
 function followSection(aid, name) {
   if (!W.available()) return null;
   const by = W.personBy(W.personWatch(aid));
-  const set = async (what, kinds, on) => {
-    try { await W.setPersonFollow(aid, name, what, kinds); toast(kinds ? `Following ${name}’s ${what === 'habit' ? 'habits' : 'tasks'}.${W.onNote()}` : `No longer following ${name}’s ${what === 'habit' ? 'habits' : 'tasks'}.`, { force: true }); } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); }
-    void on; ctx.rerender?.();
-  };
+  const set = (what, kinds) => followPerson(aid, name, what, kinds);
   const row = (what, label) => {
     const kinds = by[what];
     const on = !!kinds;
@@ -299,66 +230,13 @@ function personPage(st, aid) {
     out.push(section('Notifications', h('div.set-row', h('span.set-text', h('span.set-label', 'Notifications'), h('span.set-desc', `What ${name} got on their devices, last 7 days`)),
       h('button.btn.secondary.small', { type: 'button', id: 'hh-person-notifs', onclick: () => openNotifications({ aid, name }) }, 'View'))));
     const toOwner = p.role !== 'owner';
-    const change = async () => {
-      const ok = await confirmDialog(toOwner ? `Make ${name} an owner?` : `Make ${name} a member?`,
-        toOwner ? `Owners can see the synced data of everyone in the household (including sleep and workouts), and can edit tasks and habits. ${name} will see yours too.` : `${name} will no longer see other people’s data, and the copies on ${name}’s devices are removed.`,
-        { ok: toOwner ? 'Make owner' : 'Make member' });
-      if (!ok) return;
-      const r = await act(() => HH.setRole(aid, toOwner ? 'owner' : 'member'));
-      if (r) toast(`${name} is now ${article(toOwner ? 'owner' : 'member')}`, { force: true });
-    };
-    const remove = async () => {
-      const ok = await two(`Remove ${name}?`, `${name} will no longer see the household; ${name}’s own data stays theirs.`, 'Continue',
-        `Remove ${name} from the household?`, `${name}’s copies of the household are removed from their devices. You can invite them again later.`, 'Remove');
-      if (!ok) return;
-      const r = await act(() => HH.removeMember(aid));
-      if (r) { toast(`${name} was removed`, { force: true }); ctx.go('settings/household'); }
-    };
     out.push(h('div.set-actions.pad.hh-person-actions',
-      h('button.btn.secondary', { type: 'button', id: 'hh-role', onclick: change }, toOwner ? 'Make owner' : 'Make member'),
+      h('button.btn.secondary', { type: 'button', id: 'hh-role', onclick: () => changeRole(p, act) }, toOwner ? 'Make owner' : 'Make member'),
       toOwner && !googleOnly() ? h('button.btn.secondary', { type: 'button', id: 'hh-reset-pw', onclick: () => openResetPassword(aid, name) }, 'Reset password') : null,
-      h('button.btn.danger-ghost', { type: 'button', id: 'hh-remove', onclick: remove }, 'Remove from household')));
+      h('button.btn.danger-ghost', { type: 'button', id: 'hh-remove', onclick: async () => { if (await removePerson(p, act)) ctx.go('settings/household'); } }, 'Remove from household')));
   }
   out.push(errLine());
   return out;
-}
-
-// ---------- Invite sheet ----------
-function openInviteSheet() {
-  let role = 'member';
-  const name = h('input.input', { type: 'text', maxlength: 40, autocomplete: 'off', 'aria-label': 'Their name', autofocus: true, placeholder: 'For example Sam' });
-  const err = h('p.form-error', { role: 'alert' });
-  const body = h('div');
-  const go = h('button.btn.primary', { type: 'button', id: 'hh-invite-make' }, 'Make invite link');
-  const cancel = h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel');
-  const note = h('p.field-hint.hh-role-note');
-  const setNote = () => { note.textContent = role === 'owner' ? 'Owners can see the synced data of everyone in the household (including sleep and workouts) and edit their tasks and habits.' : 'Members only see who the owners are. Owners can see their data.'; };
-  setNote();
-  const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); go.click(); }, novalidate: true },
-    field('Their name', name, 'Only you and the other owners see it.'),
-    h('div.field', { role: 'group', 'aria-label': 'Role' }, h('span.field-label', 'Role'),
-      segmented([{ value: 'member', label: 'Member' }, { value: 'owner', label: 'Owner' }], role, (v) => { role = v; setNote(); }, { label: 'Role', small: true }), note),
-    err, h('button', { type: 'submit', hidden: true }));
-  body.append(form);
-  go.onclick = async () => {
-    const r = await busyBtn(go, 'Making…', err, () => HH.makeInvite({ name: name.value, role }));
-    if (!r) return;
-    ctx.rerender?.();
-    showLink(r);
-  };
-  const showLink = (r) => {
-    const who = name.value.trim();
-    const link = h('input.input.mono.hh-link', { type: 'text', readonly: true, value: r.link, 'aria-label': 'Invite link', id: 'hh-link', onfocus: (e) => e.target.select() });
-    const canShare = typeof navigator.share === 'function';
-    body.replaceChildren(
-      h('p.set-desc', `Send this link to ${who || 'them'}. It works once, for 7 days, and only the person you send it to can use it. They add the app to their Home Screen, open it, tap “I have an invite” and paste the link. You confirm before they’re added.`),
-      link,
-      h('div.set-actions',
-        canShare ? h('button.btn.primary', { type: 'button', id: 'hh-share', onclick: () => { navigator.share({ title: 'Join my household on ToozDaily', text: 'Join my household on ToozDaily. Add the app to your Home Screen first (Share › Add to Home Screen), open it, tap “I have an invite” and paste this link:', url: r.link }).catch(() => {}); } }, icon('share', { size: 16 }), 'Share') : null,
-        h('button.btn.secondary', { type: 'button', id: 'hh-copy', onclick: () => copyText(r.link, 'Link copied') }, icon('copy', { size: 16 }), 'Copy link')));
-    go.hidden = true; cancel.textContent = 'Done'; cancel.className = 'btn primary';
-  };
-  const sheet = openSheet({ title: 'Invite someone', cls: 'acct', content: body, footer: [cancel, go] });
 }
 
 // ---------- the invite link (#hh=…) ----------

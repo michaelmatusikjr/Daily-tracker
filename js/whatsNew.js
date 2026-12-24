@@ -4,11 +4,15 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
-  { version: '4.14.0', date: '2026-12-24',
+  { version: '4.15.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: Coming up shows tasks, not dates', text: 'In the Guide, Coming up now asks whose upcoming tasks you want: yours, your household’s, or both together. Each list has every one-time task ahead and the next time of each repeating task, in order. Tap one to finish it early, move it or skip it. Look at one day still opens a single day.' },
       { kind: 'change', title: 'Guide: how to install the app', text: 'Install the app, under About in the Guide’s settings, now shows the steps in the Guide instead of opening the full app.' }],
     fixes: ['The notice about tomorrow’s list, and reading ahead in a Bible plan, no longer leave the Guide.'] },
+  { version: '4.14.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: run the household', text: 'In the Guide, Settings › Household now does it all: invite and add people, change a role, reset a password, link Google, follow someone, put people in order, see household tasks and history, set the picture and the first day of the week, and leave or delete the household. The same questions and warnings come up as in the full app, and nothing changes there.' }],
+    fixes: [] },
   { version: '4.13.1', date: '2026-12-24',
     items: [
       { kind: 'look', title: 'Guide: the color you tap stays', text: 'In the Color fields look, the color of the card you tap fills the screen and stays as the background of the next one. The cards there use the other colors. Going back brings the earlier colors back.' }],
@@ -44,10 +48,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: hand-offs and thank-yous as cards', text: 'Something needs me in the Guide now deals out hand-offs to answer and thank-yous one card at a time. A hand-off shows the task’s notes. When someone did a task for you, a quick reply is one tap, or write your own message. A thank-you someone sent you gets a card too, and tapping its notification opens it. This is only in the Guide; the full app stays as it was.' },
     ],
-    fixes: [] },
-  { version: '4.7.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: the days ahead', text: 'In the Guide, What’s next for me? now has Coming up: a card for each day ahead with its tasks and habits, where you can add a task, move one, skip one or finish it early. Done today lists what you finished or marked missed, and one tap puts it back. The order of items without a time is under Settings, then My day.' }],
     fixes: [] },
 ];
 

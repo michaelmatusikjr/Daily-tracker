@@ -61,7 +61,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 288. Guide: Coming up asks whose tasks – Done 4.14.0 (2026-12-24; tests t155 T1–T8, t159 U, unit guideAhead) (user, 2026-12-24)
+### 288. Guide: Coming up asks whose tasks – Done 4.15.0 (2026-12-24; tests t155 T1–T8, t159 U, unit guideAhead) (user, 2026-12-24)
 Mick: "should show three options, my upcoming tasks, my households upcoming tasks, and mine and my households upcoming tasks. Then, Any one time tasks ahead should be displayed along with the next instance of any repeating tasks for the relevant party."
 
 ### 287. Guide: Missed yesterday and the last seven days – Done 4.11.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
@@ -73,8 +73,8 @@ Mick: in the Guide's settings "only settings that are relevant to the guide app 
 ### 285. Guide: hand-offs and thank-yous as cards – Done 4.8.0 (2026-12-24; tests t148 F7–F10, unit guideRules) (user, 2026-12-24)
 Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
 
-### 284. Guide: every workflow, in groups – Open (user, 2026-12-24)
-Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records (done 4.13.0, tests guideLists); household; someone else's day (done 4.12.0, t159); account and data (done 4.10.0, t167); deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
+### 284. Guide: every workflow, in groups – Done 4.5.0 to 4.15.0 (user, 2026-12-24)
+Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records (done 4.13.0, tests guideLists); household (done 4.14.0, t158); someone else's day (done 4.12.0, t159); account and data (done 4.10.0, t167); deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
 
 ### 283. Guide: Pitched in by task – Done 4.4.2 (2026-12-24; tests t148 P2b–P4, unit guideProgress) (user, 2026-12-24)
 Mick: inside a person "the stats should be by task, not by who did it for whom"; who did it for whom and how often sit inside each task. The full app's Stats already did this.
