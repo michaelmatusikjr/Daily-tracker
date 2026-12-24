@@ -7,7 +7,7 @@ import { takeover } from './takeover.js';
 import { icon, appMark } from './icons.js';
 import { applyTheme, showLook } from './theme.js';
 import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
-import { guideOn, guideShows, guideTakes, guideTakesEntry, guideWaits, hasRequests, openGuideNotice, openMine, openOwnNews, openReview, openTheirNews, renderGuide } from './guide/index.js';
+import { guideOn, guideShows, guideTakes, guideTakesEntry, guideWaits, hasRequests, openGuideNotice, openMine, openOwnNews, openReview, openTheirNews, renderGuide, reviewHas } from './guide/index.js';
 import { guideLook } from './guide/looks.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
@@ -106,7 +106,7 @@ function openDeepLink(hash = location.hash) {
     render();
     let focus = '';
     try { focus = decodeURIComponent(hash.slice('#open/notifs/'.length)); } catch { }
-    import('./notifyLog.js').then(async (mod) => { const to = await mod.itemLinkOf(focus).catch(() => null); if (to) openDeepLink(to); else if (guideShows() && hasRequests()) openReview(); else mod.openNotifications({ focus }); }).catch(() => {});
+    import('./notifyLog.js').then(async (mod) => { const to = await mod.itemLinkOf(focus).catch(() => null); if (to) openDeepLink(to); else if (guideShows() && (hasRequests() || reviewHas(focus))) openReview(`note:${focus}`); else mod.openNotifications({ focus }); }).catch(() => {});
     return;
   }
   if (/^#open\/hhf?\//.test(hash)) {

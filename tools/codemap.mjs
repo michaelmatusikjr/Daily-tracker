@@ -43,7 +43,7 @@ for (const f of files) {
     const e = l.match(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z0-9_$]+)/);
     if (e && !e[1].startsWith('set_')) exps.push(e[1]); // set_X: generated setters for a split module's shared state
   });
-  const items = secs.length ? secs : exps.length > 10 ? [...exps.slice(0, 10), `(+${exps.length - 10} more)`] : exps;
+  const items = secs.length ? secs : exps.length > 8 ? [...exps.slice(0, 8), `(+${exps.length - 8} more)`] : exps;
   let why = purpose(lines);
   if (why.length > 47) why = why.slice(0, 44).replace(/\s+\S*$/, '') + '…';
   const kb = (Buffer.byteLength(text) / 1024).toFixed(0);
