@@ -4,6 +4,8 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.16.1', date: '2026-12-24', items: [],
+    fixes: ['In the Guide’s Color fields look, the card under your thumb no longer comes to the top while you scroll. In the other looks, cards no longer react to a scroll either.'] },
   { version: '4.16.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: a big moment when you finish something', text: 'Checking off a task or habit in the Guide now fills the screen for about a second, then shows what is left. Each look has its own: Color fields floods the screen with the card’s color, Bento pops up tiles, Editorial strikes the headline and stamps it, Conversation answers you, and Orbit turns the item into a sun. A tap skips it, and Undo works the whole time.' }],
@@ -43,10 +45,6 @@ export const RELEASES = [
   { version: '4.10.1', date: '2026-12-24',
     items: [
       { kind: 'change', title: 'Settings: only what matters where you are', text: 'The Guide’s settings no longer have what changes only the full app: its theme, its color and the swipes on Today. Those are in the full app’s Settings, which now mention the Guide only in the switch that turns it on.' }],
-    fixes: [] },
-  { version: '4.10.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: account and data', text: 'In the Guide, open Settings, then Account and data. Ways to sign in, your devices, storage, archived tasks, the server, friends and invites are now cards there instead of pages of the full app. Everything that asked first still does. This is a change to the Guide only; the full app stays as it was.' }],
     fixes: [] },
 ];
 
