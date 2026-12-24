@@ -74,6 +74,16 @@ function dots(scene, lead) {
   return ms;
 }
 
+/** A held tile shows it. Not `:active`: that also marks the tile a scroll starts on. */
+export function pressable(scene) {
+  let timer = null, el = null, y = 0;
+  const off = () => { clearTimeout(timer); el?.classList.remove('press'); el = null; };
+  scene.addEventListener('pointerdown', (e) => { off(); const b = e.target.closest('.gd-pick, .gd-tool, .gd-bars button:not(:disabled), .btn'); if (!b || e.button) return; el = b; y = e.clientY; timer = setTimeout(() => el?.classList.add('press'), 90); });
+  scene.addEventListener('pointermove', (e) => { if (el && Math.abs(e.clientY - y) > 6) off(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'contextmenu']) scene.addEventListener(t, off);
+  scene.addEventListener('scroll', off, { passive: true, capture: true });
+}
+
 /** Shows the last tab, with no sliver of an older one. */
 export function fitTabs(tabs) {
   const last = tabs.lastChild, box = tabs.getBoundingClientRect();
