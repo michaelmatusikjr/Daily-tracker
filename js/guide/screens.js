@@ -18,7 +18,7 @@ import { familyMenu } from '../views/familyRows.js';
 import { habitVal, isRecurring } from '../logic.js';
 import { getState } from '../store.js';
 import { addDays, todayKey } from '../dates.js';
-import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.js';
+import { dayItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
 import { STATS_SCREENS } from './stats.js';
@@ -26,7 +26,7 @@ import { WORK_SCREENS } from './work.js';
 import { HABIT_SCREENS } from './habits.js';
 import { REMIND_SCREENS } from './remind.js';
 import { LIST_SCREENS } from './lists.js';
-import { TASK_SCREENS, finishedCount } from './tasks.js';
+import { TASK_SCREENS, doneLink } from './tasks.js';
 import { AHEAD_SCREENS } from './ahead.js';
 import { THEIR_SCREENS, canOpenDay, openDay } from './their.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
@@ -65,7 +65,7 @@ export const SCREENS = {
       tab: 'Start',
       title: 'What do you need?',
       picks: [
-        { label: 'What’s next for me?', icon: 'checklist', ...leftText(mine), to: { id: 'mine' } },
+        { label: 'What’s on the schedule for today?', icon: 'checklist', ...leftText(mine), to: { id: 'mine' } },
         missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         { label: 'Something needs me', icon: 'bell', small: needs ? `${needs} thing${needs === 1 ? '' : 's'}` : 'All clear', to: { id: 'review' } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
@@ -83,7 +83,7 @@ export const SCREENS = {
       title: mine.length ? 'Which one did you do?' : 'Nothing left today',
       say: mine.length ? 'One tap checks it off.' : null,
       picks: mine.map((x) => pickOf(x, { run: () => markDone(x) })),
-      links: [counters().length && { label: 'Count something', to: { id: 'count' } }, { label: 'Habits', to: { id: 'habits' } }, { label: 'Coming up', to: { id: 'coming' } }, finishedCount() && { label: `Done today (${finishedCount()})`, to: { id: 'finished' } }],
+      links: [countLink(), { label: 'Coming up', small: 'Every task ahead', icon: 'calendar', to: { id: 'coming' } }, { label: 'Habits', small: 'Change them or fill in days', icon: 'habits', to: { id: 'habits' } }, doneLink()],
     };
   },
   count: () => ({
@@ -107,7 +107,7 @@ export const SCREENS = {
       kicker: 'Household items today',
       title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`, say: awayText(aid),
       picks: p.items.map((x) => pickOf(x, { to: { id: 'item', key: x.key, aid } })),
-      links: [canOpenDay(aid) && { label: `Open ${p.name}’s day`, run: () => openDay(aid) }, { label: `More about ${p.name}`, run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
+      links: [canOpenDay(aid) && { label: `Open ${p.name}’s day`, small: 'See and change it all', icon: 'sun', run: () => openDay(aid) }, { label: `More about ${p.name}`, small: 'In the full app', icon: 'user', run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
     };
   },
   item({ key, aid }) {

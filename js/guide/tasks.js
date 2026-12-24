@@ -47,7 +47,7 @@ function finished() {
     ...habits.filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
   ];
 }
-export const finishedCount = () => finished().length;
+export const doneLink = () => { const n = finished().length; return n && { label: `Done today (${n})`, small: 'Put one back', icon: 'check', to: { id: 'finished' } }; };
 
 export const TASK_SCREENS = {
   day(step, _needs, go) {

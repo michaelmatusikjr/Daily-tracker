@@ -37,7 +37,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const texts = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.replace(/\n+/g, ' | ')), s);
   const settled = () => p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)'));
   const pick = async (t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await settled(); };
-  const link = async (t) => { await p.locator('.gd-links button', { hasText: t }).click(); await settled(); };
+  const link = async (t) => { await p.locator('.gd-tool', { hasText: t }).click(); await settled(); };
   const tab = (t) => p.locator('.gd-tab', { hasText: t }).first().click();
   const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p1')));
   const sheet = () => waitFor(() => p.locator('.sheet-root.open').count());

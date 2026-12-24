@@ -115,7 +115,7 @@ export const STATS_SCREENS = {
       tab: name, kicker: `${name} records`, title: on ? on.say : 'None are being tracked',
       body: kinds.length > 1 ? choose('Record', kinds, on, (k) => { step.kind = k.id; }) : null,
       list: on ? recordList(step, list.map((ex) => { const b = on.of(computeRecords(st, ex.id).summary); return { label: ex.name, small: b?.date ? fmtDateShort(b.date) : null, value: b ? b.text : '–', run: () => go({ id: 'exRecords', ex: ex.id }) }; })) : null,
-      links: [list.length > 1 && !getExternal() && { label: 'Change the order', to: { id: 'exerciseOrder', cat } }],
+      links: [list.length > 1 && !getExternal() && { label: 'Change the order', small: 'Move exercises up or down', icon: 'reorder', to: { id: 'exerciseOrder', cat } }],
     };
   },
   exerciseOrder({ cat }) {
@@ -162,7 +162,7 @@ export const STATS_SCREENS = {
       tab: step.tab, kicker: `${LABEL.house} · ${nameOf(step.r)}`, title: step.title, say: people.length ? null : 'Nobody did it in this period.',
       list: h('div', people.length ? group('Who did it', step, people.map((p) => ({ label: who(p.aid), value: times(d.by[p.aid] || 0) }))) : null,
         d.covered.map((c) => group(own(c.for), step, c.doers.map(([a, n]) => ({ label: `Done by ${lower(a)}`, value: times(n) }))))),
-      links: [F.entryById(step.task) && { label: 'Open the task', run: () => openHousehold(step.task, todayKey()) }],
+      links: [F.entryById(step.task) && { label: 'Open the task', small: 'Its details', icon: 'eye', run: () => openHousehold(step.task, todayKey()) }],
     };
   },
   covers(step, _needs, go) {

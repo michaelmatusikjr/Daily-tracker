@@ -38,7 +38,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const texts = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].map((b) => b.innerText.replace(/\n+/g, ' | ')), s);
   const says = (t) => waitFor(async () => (await text('.gd h1')) === t), at = (t) => waitFor(async () => (await text('.gd-kicker')).includes(t));
   const pick = async (t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
-  const link = async (t) => { await p.locator('.gd-links button', { hasText: t }).click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
+  const link = async (t) => { await p.locator('.gd-tool', { hasText: t }).click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
   const tab = (t) => p.locator('.gd-tab', { hasText: t }).first().click();
   const rows = () => texts('.gd-row');
   const looks = [], shot = async (n) => { looks.push(...await everyLook(p, n)); };

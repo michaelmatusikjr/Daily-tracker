@@ -68,7 +68,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'What do you need?'), 'A2 turning it on opens it');
   assert(!(await p.locator('.nav').isVisible()) && !(await p.locator('.fab').isVisible()), 'A3 the Guide has the whole screen');
   const m0 = await picks(p);
-  assert(m0.length === 7 && !m0.some((x) => /house/i.test(x)) && /What’s next for me\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && /2 things/.test(m0[2]), 'A4 no household: six cards and what was missed: ' + m0.join(' / '));
+  assert(m0.length === 7 && !m0.some((x) => /house/i.test(x)) && /What’s on the schedule for today\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && /2 things/.test(m0[2]), 'A4 no household: six cards and what was missed: ' + m0.join(' / '));
   await shot(p, 'home-alone');
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd');
   assert(await h1(p) === 'What do you need?', 'A5 a plain launch opens the Guide');
@@ -142,7 +142,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await link(p, '#today'); await p.waitForSelector('.view-today');
   await p.locator('.nav-item[data-tab="guide"]').click(); await p.waitForSelector('.gd');
 
-  await pick(p, 'What’s next'); await says(p, 'Which one did you do?');
+  await pick(p, 'What’s on the schedule'); await says(p, 'Which one did you do?');
   const l0 = await picks(p);
   assert(l0[0] === 'Trash <b>out</b> | Late · 12 AM' && /Call the dentist \| From /.test(l0[1]) && l0.some((x) => x === 'Water | 0 of 3 cups'), 'B1 late, earlier, then the rest; text is escaped: ' + l0.join(' / '));
   assert((await p.locator('.gd-pick small.warn').allInnerTexts()).length === 2, 'B1b an item left from an earlier day has a tag like a late one');
@@ -348,7 +348,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await O.locator('.gd-group').innerText({ timeout: 500 }) === 'You for Max: once', 'P3 the task shows who did it for whom, and how often'); await shot(O, 'pitched-task');
   await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens'); await shot(O, 'form-details');
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
-  const more = (t) => O.locator('.gd-links button', { hasText: t }).click(), rows = () => O.evaluate(() => [...document.querySelectorAll('.gd-row')].map((b) => b.innerText.replace(/\n+/g, ' | ')));
+  const more = (t) => O.locator('.gd-tool', { hasText: t }).click(), rows = () => O.evaluate(() => [...document.querySelectorAll('.gd-row')].map((b) => b.innerText.replace(/\n+/g, ' | ')));
   await O.locator('.gd-tab', { hasText: 'Pitched in' }).click(); await more('Who covered'); await says(O, 'Who covered for whom');
   assert((await rows()).join() === 'You for Max | once', 'P5 who covered for whom: ' + (await rows()).join(' / ')); await shot(O, 'covers');
   await O.locator('.gd-tab', { hasText: 'Progress' }).click(); await pick(O, 'House'); await more('Task by task'); await says(O, 'Who did each task');

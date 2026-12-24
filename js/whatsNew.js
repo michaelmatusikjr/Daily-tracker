@@ -9,6 +9,10 @@ export const RELEASES = [
       { kind: 'feature', title: 'Guide: Coming up shows tasks, not dates', text: 'In the Guide, Coming up now asks whose upcoming tasks you want: yours, your household’s, or both together. Each list has every one-time task ahead and the next time of each repeating task, in order. Tap one to finish it early, move it or skip it. Look at one day still opens a single day.' },
       { kind: 'change', title: 'Guide: how to install the app', text: 'Install the app, under About in the Guide’s settings, now shows the steps in the Guide instead of opening the full app.' }],
     fixes: ['The notice about tomorrow’s list, and reading ahead in a Bible plan, no longer leave the Guide.'] },
+  { version: '4.14.1', date: '2026-12-24',
+    items: [
+      { kind: 'look', title: 'Guide: tiles instead of text links', text: 'Coming up, Habits, Done today and every other underlined text in the Guide is now a tile with an icon and a few words on what it does. Each look has its own shape for them, so they stand apart from the items you check off. Count something is now called Add one to a count, and What’s next for me? is now What’s on the schedule for today?' }],
+    fixes: [] },
   { version: '4.14.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: run the household', text: 'In the Guide, Settings › Household now does it all: invite and add people, change a role, reset a password, link Google, follow someone, put people in order, see household tasks and history, set the picture and the first day of the week, and leave or delete the household. The same questions and warnings come up as in the full app, and nothing changes there.' }],
@@ -43,11 +47,6 @@ export const RELEASES = [
   { version: '4.9.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: deeper stats', text: 'The Guide’s progress cards now go as deep as the Stats page. You can look at last week, last month, last year or any dates, read what stands out in your habits one at a time, compare records across exercises, see sleep averages, and see who did each household task. Owners can also see another person’s habits and tasks. This changes the Guide only; the full app is the same.' }],
-    fixes: [] },
-  { version: '4.8.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: hand-offs and thank-yous as cards', text: 'Something needs me in the Guide now deals out hand-offs to answer and thank-yous one card at a time. A hand-off shows the task’s notes. When someone did a task for you, a quick reply is one tap, or write your own message. A thank-you someone sent you gets a card too, and tapping its notification opens it. This is only in the Guide; the full app stays as it was.' },
-    ],
     fixes: [] },
 ];
 

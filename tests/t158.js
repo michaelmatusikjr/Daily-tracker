@@ -38,7 +38,7 @@ const texts = (p, s = '.gd-pick') => p.evaluate((q) => [...document.querySelecto
 const has = (p, t) => waitFor(async () => (await texts(p)).includes(t));
 const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
 const tab = (p, t) => p.locator('.gd-tab', { hasText: t }).first().click();
-const under = (p, t) => p.locator('.gd-links button', { hasText: t }).click();
+const under = (p, t) => p.locator('.gd-tool', { hasText: t }).click();
 const sheet = (p) => p.locator('.sheet-root.open').last();
 const answer = async (p, t) => { await sheet(p).locator('button', { hasText: t }).first().click(); };
 const noSheet = (p) => waitFor(async () => await p.locator('.sheet-root').count() === 0);
@@ -115,7 +115,7 @@ const house = async (p) => { await p.locator('.gd-home').click(); await says(p, 
   await pick(O, 'Picture'); assert(await waitFor(() => O.locator('#hh-pic-save').count()), 'D4 the picture editor'); await answer(O, 'Cancel'); await noSheet(O);
   await pick(O, 'Who follows me'); assert(await says(O, 'No one follows you'), 'D5 who follows you'); await shot(O, 'followers');
   await house(N); await waitFor(async () => (await texts(N)).length > 3); const mem = await texts(N); assert(mem.length <= 6 && mem.some((x) => x.startsWith('I’ll be away')), 'D6 a member’s cards: ' + mem.join(' / ')); await shot(N, 'member');
-  await pick(N, 'This household'); assert(await waitFor(async () => /can see your synced data/.test(await say(N)) && /ask an owner to remove you/.test(await say(N))) && await N.locator('.gd-links button').count() === 0 && (await texts(N)).length === 1, 'D7 a member sees who sees their data, and can’t leave or delete: ' + await say(N)); await shot(N, 'member-household');
+  await pick(N, 'This household'); assert(await waitFor(async () => /can see your synced data/.test(await say(N)) && /ask an owner to remove you/.test(await say(N))) && await N.locator('.gd-tool').count() === 0 && (await texts(N)).length === 1, 'D7 a member sees who sees their data, and can’t leave or delete: ' + await say(N)); await shot(N, 'member-household');
   await tab(N, 'Household'); await pick(N, 'People'); assert(await waitFor(async () => (await texts(N, '.gd-row')).some((x) => /Owner/.test(x))) && await N.locator('.gd-next').count() === 0, 'D8 and the people, with nothing to change'); await shot(N, 'member-people');
 
   // ===== Google’s page reloads the app: back to the same person =====
@@ -123,7 +123,7 @@ const house = async (p) => { await p.locator('.gd-home').click(); await says(p, 
   await O.goto(APP + '?g=1#state=zz&error=access_denied'); assert(await says(O, 'Max') && await waitFor(async () => /canceled/.test(await toast(O))), 'E1 back from Google, on Max’s card');
 
   // ===== Removing, leaving, deleting =====
-  await O.locator('.gd-links button', { hasText: 'Remove from household' }).click(); await answer(O, 'Continue'); await waitFor(async () => /copies of the household/.test(await sheet(O).innerText())); await answer(O, 'Remove');
+  await O.locator('.gd-tool', { hasText: 'Remove from household' }).click(); await answer(O, 'Continue'); await waitFor(async () => /copies of the household/.test(await sheet(O).innerText())); await answer(O, 'Remove');
   assert(await waitFor(() => st(O, 'return H.status().people.length === 2;')) && await says(O, 'Who is it about?'), 'F1 removing asks twice, then goes back to People');
   await house(O); await pick(O, 'This household'); await under(O, 'Leave the household'); await answer(O, 'Continue'); await waitFor(async () => /new invite/.test(await sheet(O).innerText())); await answer(O, 'Leave');
   assert(await waitFor(async () => (await toast(O)).length > 5) && await st(O, 'return !!H.status().household;'), 'F2 the only owner can’t leave, and is told why: ' + await toast(O)); await noSheet(O);

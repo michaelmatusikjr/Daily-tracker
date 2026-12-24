@@ -114,7 +114,7 @@ export const PROGRESS = {
         const small = area === 'pitch' ? `${x.mine} by you` : !x ? 'Nothing yet' : c ? (c.by ? `${arrow(c)} ${amount(c)}` : 'No change') : area === 'sleep' ? 'a night' : area === 'habits' ? w.say : null;
         return { big: w.text, label: LABEL[area], small, to: { id: 'stat', area, r, it: null, tab: LABEL[area] } };
       }),
-      links: [{ label: step.r ? 'Other days' : 'Last week, last month or other days', to: { id: 'period' } }],
+      links: [{ label: step.r ? 'Other days' : 'Last week, last month or other days', icon: 'calendar', to: { id: 'period' } }],
     };
   },
   stat(step, _needs, go) {
@@ -127,11 +127,11 @@ export const PROGRESS = {
     const today = r.from <= d.today && r.to >= d.today;
     const picks = it === null && r.k !== 'day' ? narrower(d, area, r).filter(Boolean) : [];
     const links = {
-      habits: it === null ? [habitInsights(d.st, d.today).length && { label: 'What stands out', to: { id: 'insight' } }] : [{ label: `About ${name}`, to: { id: 'habit', hb: it, tab: name } }, { label: 'Streaks and totals', to: { id: 'streaks', of: it } }],
-      work: [it === null && { label: 'Records and more', to: { id: 'moreWork', r } }],
-      sleep: [today && !d.ex && d.st.settings.sleep?.on && { label: 'Record last night', run: () => openSleepCheckin(d.today) }, { label: 'Averages, and what sleep changes', to: { id: 'sleepMore', r } }],
-      house: [it === null ? { label: 'Task by task', to: { id: 'houseTasks', r } } : F.isOwner() && it !== d.me && { label: `${name}’s own habits and tasks`, to: { id: 'theirs', aid: it, r, tab: 'Habits and tasks' } }],
-      pitch: [{ label: 'Who covered for whom', to: { id: 'covers', r } }],
+      habits: it === null ? [habitInsights(d.st, d.today).length && { label: 'What stands out', small: 'One at a time', icon: 'sparkles', to: { id: 'insight' } }] : [{ label: `About ${name}`, small: 'Change it or fill in days', icon: 'habits', to: { id: 'habit', hb: it, tab: name } }, { label: 'Streaks and totals', small: 'Days in a row', icon: 'flag', to: { id: 'streaks', of: it } }],
+      work: [it === null && { label: 'Records and more', small: 'Best lifts, kinds, totals', icon: 'trophy', to: { id: 'moreWork', r } }],
+      sleep: [today && !d.ex && d.st.settings.sleep?.on && { label: 'Record last night', small: 'Your sleep', icon: 'moon', run: () => openSleepCheckin(d.today) }, { label: 'Averages, and what sleep changes', icon: 'stats', to: { id: 'sleepMore', r } }],
+      house: [it === null ? { label: 'Task by task', small: 'Who did what', icon: 'checklist', to: { id: 'houseTasks', r } } : F.isOwner() && it !== d.me && { label: `${name}’s own habits and tasks`, icon: 'user', to: { id: 'theirs', aid: it, r, tab: 'Habits and tasks' } }],
+      pitch: [{ label: 'Who covered for whom', small: 'Every pair', icon: 'layers', to: { id: 'covers', r } }],
     }[area] || [];
     return {
       tab: step.tab, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
@@ -179,7 +179,7 @@ export const PROGRESS = {
       tab: step.tab || ex.name, kicker: ex.name, title: best ? `Best: ${c.fmt(best.v)}` : 'Every session', big: !!best, say: best ? `${c.label}, ${fmtDateShort(best.date)}` : null,
       body: c ? h('div.gd-line', lineChart(c.points, c.fmt, c.markLabel)) : h('div'),
       list: recordList(step, rowsFor(d, 'work', { k: 'all', from: '0000-01-01', to: d.today }, ex.id, null, go)),
-      links: [!d.ex && { label: 'Records, or start or log it', to: { id: 'exercise', ex: ex.id, tab: ex.name } }],
+      links: [!d.ex && { label: 'Records, or start or log it', icon: 'dumbbell', to: { id: 'exercise', ex: ex.id, tab: ex.name } }],
     };
   },
 };

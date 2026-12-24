@@ -13,7 +13,7 @@ const flood = (color, cls = '') => {
 
 /** Before the next card opens. Color fields: the tapped band floods the screen; resolves with its color. */
 export function leave(root, look, button) {
-  if (look !== 'fields' || still() || !button.isConnected || !button.classList.contains('gd-pick')) return Promise.resolve();
+  if (look !== 'fields' || still() || !button.isConnected || !button.matches('.gd-pick, .gd-tool')) return Promise.resolve();
   const color = getComputedStyle(button).backgroundColor, b = root.getBoundingClientRect(), r = button.getBoundingClientRect(), el = flood(color);
   root.append(el);
   el.animate([{ clipPath: `inset(${r.top - b.top}px ${b.right - r.right}px ${b.bottom - r.bottom}px ${r.left - b.left}px round 24px)` }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: FLOOD_MS, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'both' });
@@ -26,7 +26,7 @@ export function arrive(root, scene, look, how, color) {
   const back = how === 'back';
   const one = scene.matches('.one'); // one panel with everything on it moves as one
   const lead = one ? scene : scene.querySelector('.gd-lead, .gd-card, .gd-done'), title = scene.querySelector('h1');
-  const items = one ? [] : [...scene.querySelectorAll('.gd-pick, .gd-row, .gd-next')].slice(0, 12);
+  const items = one ? [] : [...scene.querySelectorAll('.gd-pick, .gd-row, .gd-next, .gd-tool')].slice(0, 12);
   const each = (transform, base, gap, duration, easing = EASE) => items.forEach((c, i) => from(c, transform, { delay: base + i * gap, duration, easing }));
   if (color) {
     const el = flood(color, 'over');
