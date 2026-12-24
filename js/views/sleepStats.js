@@ -10,15 +10,14 @@ const stat = (label, value, unit) => h('div.js-stat', h('div.s', label), h('div.
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** "Sleep vs your day": how habit completion differs after 4★+ nights. */
-function sleepInsight(st, today) {
+export function sleepVsText(st, today) {
   const v = sleepVsDay(st, today);
-  let text;
-  if (!v.enough) text = 'Rate your sleep on a few more days (at least 3 nights of 4★+ and 3 others) to see how it shapes your habits.';
-  else if (v.diff >= 5) text = `After 4★+ nights you finish ${Math.round(v.good * 100)}% of your habits, vs ${Math.round(v.other * 100)}% after other nights.`;
-  else if (v.diff <= -5) text = `Your habits don’t follow your sleep: after 4★+ nights you finish ${Math.round(v.good * 100)}% of your habits, vs ${Math.round(v.other * 100)}% after other nights.`;
-  else text = `Sleep makes little difference to your habits so far (${Math.round(v.good * 100)}% after 4★+ nights, ${Math.round(v.other * 100)}% otherwise).`;
-  return h('div.card.sleep-insight', { id: 'sleep-insight' }, h('b', 'Sleep vs your day'), h('p.set-desc', text));
+  if (!v.enough) return 'Rate your sleep on a few more days (at least 3 nights of 4★+ and 3 others) to see how it shapes your habits.';
+  if (v.diff >= 5) return `After 4★+ nights you finish ${Math.round(v.good * 100)}% of your habits, vs ${Math.round(v.other * 100)}% after other nights.`;
+  if (v.diff <= -5) return `Your habits don’t follow your sleep: after 4★+ nights you finish ${Math.round(v.good * 100)}% of your habits, vs ${Math.round(v.other * 100)}% after other nights.`;
+  return `Sleep makes little difference to your habits so far (${Math.round(v.good * 100)}% after 4★+ nights, ${Math.round(v.other * 100)}% otherwise).`;
 }
+const sleepInsight = (st, today) => h('div.card.sleep-insight', { id: 'sleep-insight' }, h('b', 'Sleep vs your day'), h('p.set-desc', sleepVsText(st, today)));
 
 export function sleepStatsPanel() {
   const st = getState();

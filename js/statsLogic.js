@@ -43,32 +43,32 @@ const pct = (x) => Math.round(x * 100) + '%';
 const unitWord = (s) => (s.unit === 'week' ? 'week' : 'day');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/** Insights as [{ id, icon, title, text }], most useful first. */
+/** Insights as [{ id, icon, title, text, hb }] (hb: the habit it is about, if it is one), most useful first. */
 export function habitInsights(st, today = todayKey()) {
   const out = [];
   const habits = goalHabits(st);
   if (!habits.length) return out;
-  const add = (id, icon, title, text) => out.push({ id, icon, title, text });
+  const add = (id, icon, title, text, hb = null) => out.push({ id, icon, title, text, hb: hb && hb.id });
   const from30 = addDays(today, -29), prevFrom = addDays(today, -59), prevTo = addDays(today, -30);
   const rows = habits.map((hb) => ({ hb, c30: habitCounts(st, hb, from30, today, today), prev: habitCounts(st, hb, prevFrom, prevTo, today), sk: streaks(st, hb, today) }));
 
   for (const r of rows) {
     if (r.sk.current >= 3 && !isWeekly(r.hb) && isDailyHabit(r.hb) && isScheduled(r.hb, today) && !habitDone(st, r.hb, today)) {
-      add('risk', '⚠️', 'Streak at risk', `${r.hb.name}: your ${r.sk.current}-day streak ends tonight unless you do it today.`);
+      add('risk', '⚠️', 'Streak at risk', `${r.hb.name}: your ${r.sk.current}-day streak ends tonight unless you do it today.`, r.hb);
       break;
     }
   }
   for (const r of rows) {
     const gap = r.sk.best - r.sk.current;
     if (r.sk.current >= 3 && gap >= 1 && gap <= 2) {
-      add('record', '🏅', 'Near a record', `${r.hb.name}: ${plural(gap, unitWord(r.sk))} more beats your best streak this year, ${r.sk.best}.`);
+      add('record', '🏅', 'Near a record', `${r.hb.name}: ${plural(gap, unitWord(r.sk))} more beats your best streak this year, ${r.sk.best}.`, r.hb);
       break;
     }
   }
   for (const r of rows) {
     const tot = totalCompletions(st, r.hb, today.slice(0, 4) + '-01-01');
-    if ([10, 25, 50, 100, 250, 500, 1000].includes(tot) && habitVal(st, r.hb, today) >= 1) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: ${tot} check-ins this year.`); break; }
-    if ([7, 14, 30, 60, 100, 200, 365].includes(r.sk.current)) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: a ${r.sk.current}-${unitWord(r.sk)} streak.`); break; }
+    if ([10, 25, 50, 100, 250, 500, 1000].includes(tot) && habitVal(st, r.hb, today) >= 1) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: ${tot} check-ins this year.`, r.hb); break; }
+    if ([7, 14, 30, 60, 100, 200, 365].includes(r.sk.current)) { add('milestone', '🎉', 'Milestone', `${r.hb.name}: a ${r.sk.current}-${unitWord(r.sk)} streak.`, r.hb); break; }
   }
   const per = Array.from({ length: 7 }, () => ({ done: 0, total: 0, days: 0 }));
   for (let k = from30; k < today; k = addDays(k, 1)) {
@@ -90,13 +90,13 @@ export function habitInsights(st, today = todayKey()) {
   const solid = rows.filter((r) => enough(r, r.c30));
   if (solid.length) {
     const top = solid.reduce((a, b) => (ratio(b.c30) > ratio(a.c30) ? b : a));
-    if (ratio(top.c30) >= 0.5) add('consistent', '🎯', 'Most consistent', `${top.hb.name} leads the last 30 days at ${pct(ratio(top.c30))}.`);
+    if (ratio(top.c30) >= 0.5) add('consistent', '🎯', 'Most consistent', `${top.hb.name} leads the last 30 days at ${pct(ratio(top.c30))}.`, top.hb);
   }
   const moves = rows.filter((r) => enough(r, r.c30) && enough(r, r.prev)).map((r) => ({ r, d: ratio(r.c30) - ratio(r.prev) }));
   const slip = moves.filter((m) => m.d <= -0.2).sort((a, b) => a.d - b.d)[0];
-  if (slip) add('slipping', '📉', 'Slipping', `${slip.r.hb.name} is down to ${pct(ratio(slip.r.c30))} from ${pct(ratio(slip.r.prev))} the 30 days before.`);
+  if (slip) add('slipping', '📉', 'Slipping', `${slip.r.hb.name} is down to ${pct(ratio(slip.r.c30))} from ${pct(ratio(slip.r.prev))} the 30 days before.`, slip.r.hb);
   const up = moves.filter((m) => m.d >= 0.2).sort((a, b) => b.d - a.d)[0];
-  if (up) add('improved', '📈', 'Most improved', `${up.r.hb.name} is up to ${pct(ratio(up.r.c30))} from ${pct(ratio(up.r.prev))} the 30 days before.`);
+  if (up) add('improved', '📈', 'Most improved', `${up.r.hb.name} is up to ${pct(ratio(up.r.c30))} from ${pct(ratio(up.r.prev))} the 30 days before.`, up.r.hb);
   let perfect = 0;
   for (let k = from30; k < today; k = addDays(k, 1)) { const p = dayProgress(st, k).habits; if (p.total && p.done === p.total) perfect++; }
   if (perfect >= 1) add('perfect', '✨', 'Perfect days', `${plural(perfect, 'day')} in the last 30 with every habit done.`);
@@ -114,7 +114,7 @@ export function habitInsights(st, today = todayKey()) {
     const s = weekStatus(st, r.hb, habitWeekStart(st, today), today);
     if (s.met) continue;
     const left = 7 - diffDays(habitWeekStart(st, today), today);
-    if (left > 0) { add('pace', '🗓️', 'Weekly goal', `${r.hb.name}: ${s.done} of ${s.target} this week, ${plural(left, 'day')} left${s.left > left ? ' (not enough days left to reach it)' : ''}.`); break; }
+    if (left > 0) { add('pace', '🗓️', 'Weekly goal', `${r.hb.name}: ${s.done} of ${s.target} this week, ${plural(left, 'day')} left${s.left > left ? ' (not enough days left to reach it)' : ''}.`, r.hb); break; }
   }
   return out;
 }

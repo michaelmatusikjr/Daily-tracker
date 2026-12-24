@@ -5,7 +5,7 @@ import { getState } from '../store.js';
 import * as F from '../family.js';
 import { activeHabits, isNoGoal, isWeekly, streaks, habitTarget } from '../logic.js';
 import { todayKey, fmt, fmtDateShort, fmtTime, pad, weekdayShort, rangeLabel } from '../dates.js';
-import { goalHabits } from '../statsLogic.js';
+import { goalHabits, habitInsights } from '../statsLogic.js';
 import { inRange, personPitch } from '../pulseLogic.js';
 import { exerciseById, chartSeries } from '../workouts.js';
 import { orderedExercises, lineChart } from '../views/workouts.js';
@@ -16,16 +16,16 @@ import { recordList } from './list.js';
 import { sessionRows } from './work.js';
 import { rangeOf, partsOf, measure, change, headline, records, pitchTasks, sleepByTime, hasSleep } from './progressLogic.js';
 
-const LABEL = { habits: 'Habits', tasks: 'Tasks', work: 'Workouts', sleep: 'Sleep', house: 'House', pitch: 'Pitched in' };
+export const LABEL = { habits: 'Habits', tasks: 'Tasks', work: 'Workouts', sleep: 'Sleep', house: 'House', pitch: 'Pitched in' };
 const PERIODS = [['week', 'This week'], ['month', 'This month'], ['year', 'This year']];
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const dayName = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
-const nameOf = (r) => (r.k === 'year' ? r.from.slice(0, 4) : r.k === 'month' ? fmt(r.from, { month: 'short' }) : r.k === 'day' ? dayName(r.from) : r.from.slice(0, 7) === r.to.slice(0, 7) && r.from !== r.to ? `${fmtDateShort(r.from)}–${Number(r.to.slice(8))}` : rangeLabel(r.from, r.to));
+export const nameOf = (r) => (r.k === 'year' ? r.from.slice(0, 4) : r.k === 'month' ? fmt(r.from, { month: 'short' }) : r.k === 'day' ? dayName(r.from) : r.from.slice(0, 7) === r.to.slice(0, 7) && r.from !== r.to ? `${fmtDateShort(r.from)}–${Number(r.to.slice(8))}` : rangeLabel(r.from, r.to));
 const clock = (at) => { if (!(at > 1e12)) return ''; const d = new Date(at); return fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, getState().settings.timeFormat); };
-const who = (aid) => (F.personOf(aid)?.me ? 'You' : F.personOf(aid)?.name || 'Someone');
-const lower = (aid) => (F.personOf(aid)?.me ? 'you' : who(aid));
+export const who = (aid) => (F.personOf(aid)?.me ? 'You' : F.personOf(aid)?.name || 'Someone');
+export const lower = (aid) => (F.personOf(aid)?.me ? 'you' : who(aid));
 const pairName = (x) => `${who(x.doer)} for ${lower(x.for)}`;
-const times = (n) => (n === 1 ? 'once' : plural(n, 'time'));
+export const times = (n) => (n === 1 ? 'once' : plural(n, 'time'));
 
 function gather() {
   const st = getState(), m = F.model(), home = m && m.people.size > 1 ? houseData(m) : { hist: [], rows: [] };
@@ -59,7 +59,7 @@ function bars(d, area, r, it, go) {
   const now = list.findIndex((b) => b.p.from <= d.today && b.p.to >= d.today), top = Math.max(...list.map((b) => b.x?.v || 0));
   let peak = top ? list.findIndex((b) => b.x?.v === top) : -1;
   if (list.length > 7 && Math.abs(peak - now) === 1) peak = -1; // the two numbers would touch
-  const axis = (p) => (p.k === 'month' ? fmt(p.from, { month: 'narrow' }) : p.k === 'week' ? `${Number(p.from.slice(8))}${p.from === p.to ? '' : `–${Number(p.to.slice(8))}`}` : weekdayShort(p.from));
+  const axis = (p) => (p.unit === 'year' ? p.from.slice(0, 4) : p.k === 'month' || p.unit === 'month' ? fmt(p.from, { month: 'narrow' }) : p.k === 'week' || p.unit === 'week' ? `${Number(p.from.slice(8))}${p.from === p.to ? '' : `–${Number(p.to.slice(8))}`}` : weekdayShort(p.from));
   return h('div.gd-bars', list.map(({ p, x }, i) => {
     const t = words(d, area, x).text;
     return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x, 'aria-label': `${nameOf(p)}: ${x ? t : 'nothing'}`, title: `${nameOf(p)}: ${x ? t : 'nothing'}`, onclick: () => go({ id: 'stat', area, r: p, it: p.k === 'day' && area === 'habits' ? null : it, tab: nameOf(p) }) },
@@ -105,16 +105,16 @@ function narrower(d, area, r) {
 
 export const PROGRESS = {
   progress(step) {
-    const d = gather(), r = rangeOf(step.per, d.today);
+    const d = gather(), r = step.r || rangeOf(step.per, d.today);
     return {
-      tab: 'Progress', title: headline(d, r, d.areas),
-      body: h('div.gd-seg', { role: 'group', 'aria-label': 'Period' }, PERIODS.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(id === step.per), onclick: () => { step.per = id; ctx.rerender(); } }, label))),
+      tab: 'Progress', kicker: step.r ? nameOf(r) : null, title: headline(d, r, d.areas),
+      body: h('div.gd-seg', { role: 'group', 'aria-label': 'Period' }, PERIODS.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(id === step.per), onclick: () => { step.per = id; step.r = null; ctx.rerender(); } }, label))),
       picks: d.areas.map((area) => {
         const x = measure(d, area, r), w = words(d, area, x), c = area === 'pitch' ? null : change(d, area, r);
         const small = area === 'pitch' ? `${x.mine} by you` : !x ? 'Nothing yet' : c ? (c.by ? `${arrow(c)} ${amount(c)}` : 'No change') : area === 'sleep' ? 'a night' : area === 'habits' ? w.say : null;
         return { big: w.text, label: LABEL[area], small, to: { id: 'stat', area, r, it: null, tab: LABEL[area] } };
       }),
-      links: [{ label: 'More in Stats', run: () => ctx.go('stats') }],
+      links: [{ label: step.r ? 'Other days' : 'Last week, last month or other days', to: { id: 'period' } }],
     };
   },
   stat(step, _needs, go) {
@@ -124,11 +124,19 @@ export const PROGRESS = {
     if (!name) return null;
     const x = measure(d, area, r, it), w = words(d, area, x);
     const hb = area === 'habits' && it !== null && goalHabits(d.st).find((y) => y.id === it), s = hb ? streaks(d.st, hb, d.today) : null;
+    const today = r.from <= d.today && r.to >= d.today;
     const picks = it === null && r.k !== 'day' ? narrower(d, area, r).filter(Boolean) : [];
+    const links = {
+      habits: it === null ? [habitInsights(d.st, d.today).length && { label: 'What stands out', to: { id: 'insight' } }] : [{ label: `About ${name}`, to: { id: 'habit', hb: it, tab: name } }, { label: 'Streaks and totals', to: { id: 'streaks', of: it } }],
+      work: [it === null && { label: 'Records and more', to: { id: 'moreWork', r } }],
+      sleep: [today && d.st.settings.sleep?.on && { label: 'Record last night', run: () => openSleepCheckin(d.today) }, { label: 'Averages, and what sleep changes', to: { id: 'sleepMore', r } }],
+      house: [it === null ? { label: 'Task by task', to: { id: 'houseTasks', r } } : F.isOwner() && it !== d.me && { label: `${name}’s own habits and tasks`, to: { id: 'theirs', aid: it, r, tab: 'Habits and tasks' } }],
+      pitch: [{ label: 'Who covered for whom', to: { id: 'covers', r } }],
+    }[area] || [];
     return {
       tab: step.tab, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
       body: h('div', changeLine(r.k === 'day' ? null : change(d, area, r, it)), r.k === 'day' ? null : bars(d, area, r, it, go)),
-      picks, links: [area === 'habits' && it !== null && { label: `About ${name}`, to: { id: 'habit', hb: it, tab: name } }, area === 'work' && it === null && { label: 'All past workouts', to: { id: 'workouts' } }, area === 'work' && it === null && { label: 'Exercises', to: { id: 'exercises' } }],
+      picks, links: links.filter(Boolean),
       list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l, go)) : rowsFor(d, area, r, it, null, go)),
     };
   },
