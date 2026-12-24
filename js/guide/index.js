@@ -103,8 +103,8 @@ export function renderGuide() {
   const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
   const ring = look === 'orbit' && stack.length === 1;
   const card = (p, i, all) => {
-    const at = ring ? ringSpot(i, all.length) : null;
-    const b = h('button.gd-pick', { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), style: at ? { '--x': at.x, '--y': at.y } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+    const mid = all.findIndex((x) => x.mid), at = !ring ? null : p.mid ? { x: 0, y: 0 } : mid < 0 ? ringSpot(i, all.length) : ringSpot(i - (i > mid), all.length - 1);
+    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), style: at ? { '--x': at.x, '--y': at.y } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
@@ -117,14 +117,16 @@ export function renderGuide() {
     view.next ? h('button.btn.gd-next', { type: 'button', onclick: act(view.next) }, view.next.label) : null,
     links.length ? h('div.gd-links', links.map((l) => h('button', { type: 'button', onclick: act(l) }, l.label))) : null),
   ]);
-  const tabs = stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
+  const on = stack.at(-1).k && view.bar ? stack.at(-1).k : todayKey();
+  const tabs = view.bar ? h('div.gd-past', h('b', view.bar), h('button', { type: 'button', onclick: home }, 'Back to today')) : stack.length > 1 ? h('nav.gd-tabs', { 'aria-label': 'Cards you opened' }, stack.map((s, i) => h('button.gd-tab', {
     type: 'button', 'aria-current': i === stack.length - 1 ? 'page' : null, onclick: () => { if (i < stack.length - 1) { stack = stack.slice(0, i + 1); redraw('back'); } },
   }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
-  const stage = h('div.gd-stage', scene);
-  if (tabs) requestAnimationFrame(() => fitTabs(tabs));
+  const stage = h('div.gd-stage', scene), dated = fmt(on, { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'days') jump({ id: 'days' }); } }, h('span', dated), icon('chevronDown'));
+  if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
   const root = h(`div.gd.no-swipe.gd-${look}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s` } },
-    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), h('span', fmt(todayKey(), { weekday: 'short', month: 'short', day: 'numeric' }))),
+    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), dateBtn),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
       FLOW.has(stack.at(-1).id) ? pill('Cancel', quit) : [

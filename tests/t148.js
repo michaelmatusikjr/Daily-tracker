@@ -68,7 +68,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'What do you need?'), 'A2 turning it on opens it');
   assert(!(await p.locator('.nav').isVisible()) && !(await p.locator('.fab').isVisible()), 'A3 the Guide has the whole screen');
   const m0 = await picks(p);
-  assert(m0.length === 6 && !m0.some((x) => /house/i.test(x)) && /What’s next for me\? \| 1 late/.test(m0[0]) && /2 things/.test(m0[1]), 'A4 no household: six cards: ' + m0.join(' / '));
+  assert(m0.length === 7 && !m0.some((x) => /house/i.test(x)) && /What’s next for me\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && /2 things/.test(m0[2]), 'A4 no household: six cards and what was missed: ' + m0.join(' / '));
   await shot(p, 'home-alone');
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd');
   assert(await h1(p) === 'What do you need?', 'A5 a plain launch opens the Guide');
@@ -372,6 +372,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll();
   assert(await st(O, `return [...F.model().asks.values()].some((x) => x.task.title === 'Mail the box' && x.state === 'open');`), 'G14 the hand-off waits for the owner');
 
+  // A household item missed yesterday is checked off for that day.
+  await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Fold laundry'), date: plus(-1) }, oid]);
+  await O.locator('.gd-home').click(); await says(O, 'What do you need?'); await pick(O, 'Missed yesterday'); await waitFor(async () => (await picks(O)).some((x) => /^Fold laundry/.test(x))); await pick(O, 'Fold laundry');
+  assert(await waitFor(() => st(O, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Fold laundry')?.done;`, plus(-1))), 'Y1 a household item counts for yesterday'); await waitFor(async () => (await picks(O)).some((x) => /^Fold laundry \| Done/.test(x))); await pick(O, 'Fold laundry');
+  assert(await waitFor(() => st(O, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Fold laundry')?.done === false;`, plus(-1))), 'Y2 and a second tap takes it back');
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();
