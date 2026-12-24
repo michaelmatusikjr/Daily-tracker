@@ -1,5 +1,5 @@
 // The Guide tab: a few big cards over the app's own data (docs/guide.md).
-import { h, isSheetOpen } from '../ui.js';
+import { h, isSheetOpen, closeAllSheets } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getExternal, getLoadFailure, getActiveProfile } from '../store.js';
 import { fmt, todayKey } from '../dates.js';
@@ -72,6 +72,24 @@ export function guideTakesEntry(e) {
 }
 export const openOwnNews = (kind, id, k) => openNews({ id: 'news', about: 'own', kind, itemId: id, k });
 export function openTheirNews(hash) { const step = theirStep(hash); if (step) openNews(step); return !!step; }
+/** An exercise or habit already among the tabs is gone back to. */
+function open(step) {
+  const about = step.ex || step.hb, at = about ? stack.findIndex((s) => s.id === step.id && (s.ex || s.hb) === about) : -1;
+  if (at >= 0) stack = stack.slice(0, at + 1); else stack.push({ ...step });
+}
+// Full-app pages that have a card here, for links in shared forms and menus.
+const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
+  [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
+  [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)]];
+export function guideGo(route) {
+  for (const [re, step] of HERE) {
+    const m = re.exec(route), to = m && step(m[1]);
+    if (!to) continue;
+    closeAllSheets(); open(to); how = 'open'; scrollTop = 0; ctx.rerender();
+    return true;
+  }
+  return false;
+}
 export function openReview(focus = null) { startReview({ focus }); ctx.rerender(); }
 export const reviewHas = (tag) => cards().some((c) => c.key === `note:${tag}`);
 export function openMine() { stack = [{ id: 'home' }, { id: 'mine' }]; how = 'rise'; ctx.rerender(); }
@@ -87,7 +105,7 @@ export async function openGuideNotice() {
 export function renderGuide() {
   const look = guideLook().id;
   const redraw = (next, color = null) => { how = next; flood = color; scrollTop = 0; ctx.rerender(); };
-  const go = (step, color = null) => { stack.push({ ...step }); redraw('open', color); };
+  const go = (step, color = null) => { open(step); redraw('open', color); };
   const home = () => { stack = [{ id: 'home' }]; redraw('back'); };
   const jump = (step) => { stack = step ? [{ id: 'home' }, step] : [{ id: 'home' }]; redraw('rise'); };
   /** Drops the questions under way and goes back to the card they started from. */

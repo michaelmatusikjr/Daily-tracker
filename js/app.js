@@ -7,7 +7,7 @@ import { takeover } from './takeover.js';
 import { icon, appMark } from './icons.js';
 import { applyTheme, showLook } from './theme.js';
 import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
-import { guideOn, guideShows, guideTakes, guideTakesEntry, guideWaits, hasRequests, openGuideNotice, openMine, openOwnNews, openReview, openTheirNews, renderGuide, reviewHas } from './guide/index.js';
+import { guideOn, guideShows, guideGo, guideTakes, guideTakesEntry, guideWaits, hasRequests, openGuideNotice, openMine, openOwnNews, openReview, openTheirNews, renderGuide, reviewHas } from './guide/index.js';
 import { guideLook } from './guide/looks.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
@@ -394,6 +394,7 @@ ctx.rebuildNav = buildNav;
 ctx.openDeepLink = (hash) => openDeepLink(hash);
 ctx.setDate = (k) => { ctx.ui.date = k; if (parseRoute().name === 'today') render(); };
 ctx.go = (route) => {
+  if (parseRoute().name === 'guide' && guideShows() && guideGo(route)) return;
   if (location.hash === '#' + route) render(); else location.hash = '#' + route;
 };
 

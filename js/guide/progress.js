@@ -7,12 +7,13 @@ import { activeHabits, isNoGoal, isWeekly, streaks, habitTarget } from '../logic
 import { todayKey, fmt, fmtDateShort, fmtTime, pad, weekdayShort, rangeLabel } from '../dates.js';
 import { goalHabits } from '../statsLogic.js';
 import { inRange, personPitch } from '../pulseLogic.js';
-import { exerciseById, chartSeries, workoutSummary } from '../workouts.js';
+import { exerciseById, chartSeries } from '../workouts.js';
 import { orderedExercises, lineChart } from '../views/workouts.js';
 import { data as houseData, openHousehold } from '../views/hhStats.js';
 import { fmtHM, openSleepCheckin } from '../sleep.js';
 import { openTaskView } from '../taskView.js';
-import { openWorkoutDetails } from '../itemMenu.js';
+import { recordList } from './list.js';
+import { sessionRows } from './work.js';
 import { rangeOf, partsOf, measure, change, headline, records, pitchTasks, sleepByTime, hasSleep } from './progressLogic.js';
 
 const LABEL = { habits: 'Habits', tasks: 'Tasks', work: 'Workouts', sleep: 'Sleep', house: 'House', pitch: 'Pitched in' };
@@ -71,16 +72,7 @@ function changeLine(c) {
   return h('p.gd-chg', c.by ? [h(`b.${c.by > 0 ? 'up' : 'dn'}`, { 'aria-label': said(c) }, `${arrow(c)} ${amount(c)}`), ` vs ${c.vs}`] : `Same as ${c.vs}`);
 }
 
-/** Records, a few at a time. A row with something to open opens the app's own sheet. */
-function recordList(step, rows) {
-  if (!rows.length) return h('p.gd-none', 'Nothing here.');
-  const shown = step.shown || 8, left = rows.length - shown;
-  return h('div.gd-list', rows.slice(0, shown).map((x) => h(x.run ? 'button.gd-row' : 'div.gd-row', x.run ? { type: 'button', onclick: x.run } : {},
-    h('span', x.label, x.small ? h('small', x.small) : null), h(`b${x.warn ? '.warn' : ''}`, x.value || ''))),
-  left > 0 ? h('button.gd-row.gd-more', { type: 'button', onclick: () => { step.shown = shown + 30; ctx.rerender(); } }, `Show more (${left} left)`) : null);
-}
-
-function rowsFor(d, area, r, it, list) {
+function rowsFor(d, area, r, it, list, go) {
   const one = r.k === 'day', on = (k) => (one ? null : dayName(k));
   return records(d, area, r, it, list).map((x) => {
     if (area === 'habits') {
@@ -88,7 +80,7 @@ function rowsFor(d, area, r, it, list) {
       return { label: it === null ? x.hb.name : dayName(x.k), small: it === null ? on(x.k) : null, value: isNoGoal(x.hb) ? String(x.n) : n && !isWeekly(x.hb) ? `${x.n} of ${target}` : x.done ? 'Done' : x.open ? 'Not yet' : 'Missed', warn: !x.done && !x.open };
     }
     if (area === 'tasks') return { label: x.title || 'A task', small: [x.hh ? 'Household' : null, on(x.k)].filter(Boolean).join(' · '), value: list === 'done' ? clock(x.at) : list === 'missed' ? 'Missed' : 'Not yet', warn: list === 'missed', run: () => (x.hh ? openHousehold(x.id, x.k) : openTaskView(x.id, x.k)) };
-    if (area === 'work') { const ex = exerciseById(d.st, x.w.exerciseId); return { label: it === null ? ex?.name || 'Workout' : dayName(x.k), small: [it === null ? on(x.k) : null, workoutSummary(x.w, ex, d.st.settings)].filter(Boolean).join(' · '), value: '', run: () => openWorkoutDetails(x.w) }; }
+    if (area === 'work') return sessionRows(d.st, [x.w], go, it === null)[0];
     if (area === 'sleep') return { label: dayName(x.k), small: x.time !== null && x.rating ? `Rated ${x.rating} of 5` : null, value: x.time !== null ? fmtHM(x.time) : x.rating ? `${x.rating} of 5` : '–', run: () => openSleepCheckin(x.k) };
     const by = area === 'pitch' ? pairName(x) : who(x.doer);
     return { label: x.title || 'A task', small: [it === null ? by : null, on(x.k)].filter(Boolean).join(' · '), value: clock(x.at), run: F.entryById(x.id, x.k) || F.entryById(x.id) ? () => openHousehold(x.id, x.k) : null };
@@ -136,8 +128,8 @@ export const PROGRESS = {
     return {
       tab: step.tab, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
       body: h('div', changeLine(r.k === 'day' ? null : change(d, area, r, it)), r.k === 'day' ? null : bars(d, area, r, it, go)),
-      picks,
-      list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l)) : rowsFor(d, area, r, it)),
+      picks, links: [area === 'habits' && it !== null && { label: `About ${name}`, to: { id: 'habit', hb: it, tab: name } }, area === 'work' && it === null && { label: 'All past workouts', to: { id: 'workouts' } }, area === 'work' && it === null && { label: 'Exercises', to: { id: 'exercises' } }],
+      list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l, go)) : rowsFor(d, area, r, it, null, go)),
     };
   },
   /** One person: every task they did for someone else, or someone else did for them. */
@@ -170,16 +162,16 @@ export const PROGRESS = {
     return { tab: step.tab, kicker: `Tasks · ${nameOf(step.r)}`, title: step.tab, list: recordList(step, rowsFor(d, 'tasks', step.r, null, step.list)) };
   },
   /** One exercise over time: the same chart as Stats, then every session. */
-  lift(step) {
+  lift(step, _needs, go) {
     const d = gather(), ex = exerciseById(d.st, step.ex);
     if (!ex || !d.st.workouts.some((w) => w.exerciseId === ex.id)) return null;
     const all = chartSeries(d.st, ex.id), c = [all.primary, all.pace, all.time].find((x) => x?.points.length);
     const best = c && c !== all.pace ? c.points.reduce((a, b) => (b.v > a.v ? b : a)) : null;
     return {
-      tab: ex.name, kicker: ex.name, title: best ? `Best: ${c.fmt(best.v)}` : 'Every session', big: !!best, say: best ? `${c.label}, ${fmtDateShort(best.date)}` : null,
+      tab: step.tab || ex.name, kicker: ex.name, title: best ? `Best: ${c.fmt(best.v)}` : 'Every session', big: !!best, say: best ? `${c.label}, ${fmtDateShort(best.date)}` : null,
       body: c ? h('div.gd-line', lineChart(c.points, c.fmt, c.markLabel)) : h('div'),
-      list: recordList(step, rowsFor(d, 'work', { k: 'all', from: '0000-01-01', to: d.today }, ex.id)),
-      links: [{ label: 'Records and more', run: () => ctx.go('exercise/' + encodeURIComponent(ex.id)) }],
+      list: recordList(step, rowsFor(d, 'work', { k: 'all', from: '0000-01-01', to: d.today }, ex.id, null, go)),
+      links: [{ label: 'Records, or start or log it', to: { id: 'exercise', ex: ex.id, tab: ex.name } }],
     };
   },
 };

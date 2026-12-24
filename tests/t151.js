@@ -87,7 +87,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await tab('Progress'); await pick('Workouts'); await at('Workouts'); await shot('workouts');
   await pick('Bench press'); assert(await waitFor(async () => /^Best: 185/.test(await h1())) && await p.locator('.line-chart').count() === 1, 'D1 an exercise shows its best and the Stats chart'); await shot('lift');
   assert(await p.locator('.gd-row').count() === 9 && await fits(), 'D2 its sessions under it');
-  await p.locator('.gd-row').first().click(); assert(await waitFor(() => p.locator('.sheet-root.open').count()), 'D3 a session opens its details'); await closeSheet();
+  await p.locator('.gd-row').first().click(); assert(await at('Tue, Dec 22') && await h1() === 'Bench press', 'D3 a session opens its card');
 
   await tab('Progress'); await pick('Sleep'); assert(await at('Sleep') && /a night, rated/.test(await p.locator('.gd-say').innerText()), 'E1 sleep: ' + await h1()); await shot('sleep');
   await p.locator('.gd-row').first().click(); assert(await waitFor(() => p.locator('.sheet-root.open .sleep-rates').count()), 'E2 a night opens its check-in'); await closeSheet();
