@@ -128,6 +128,7 @@ function openDeepLink(hash = location.hash) {
     closeAllSheets();
     ctx.ui.date = todayKey();
     if (guideShows() && day[1] <= todayKey()) { openMine(); return; } // what's left from an earlier day is on that list too
+    if (guideShows() && isValidKey(day[1]) && guideGo(`today/${day[1]}`)) return;
     render();
     if (isValidKey(day[1])) openDayCard(day[1], { onToday: () => { ctx.ui.date = day[1]; ctx.go('today'); } });
     return;

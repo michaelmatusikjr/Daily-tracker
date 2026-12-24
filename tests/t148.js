@@ -190,8 +190,8 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'It’s not done yet');
   assert(await waitFor(() => st(p, `return !T.getState().logs.h2?.[a];`, TODAY)), 'D2c and it can be put back');
   await link(p, `#open/day/${TODAY}`); assert(await says(p, 'Which one did you do?') && await p.locator('.day-card').count() === 0, 'D3 the day’s list notice opens your list');
-  await link(p, `#open/day/${plus(1)}`); await p.waitForSelector('.day-card'); await p.locator('.dc-open').click();
-  assert(await waitFor(() => p.locator('.view-today').count()), 'D4 a later day has no place there: its card, and Open Today leaves for Today');
+  await link(p, `#open/day/${plus(1)}`); await waitFor(() => p.locator('.gd-next', { hasText: 'Add a task on this day' }).count());
+  assert(await p.locator('.gd').count() === 1 && await p.locator('.day-card').count() === 0, 'D4 a later day’s notice opens that day in the Guide');
   await st(p, `T.update((s) => { s.settings.sleep = { ...s.settings.sleep, on: true }; });`);
   await link(p, `#open/journal/p1/sr/${TODAY}`);
   assert(await waitFor(() => p.locator('.sheet-root.open').count()) && await p.locator('.gd').count() === 1, 'D5 the sleep check-in opens over the Guide'); await shot(p, 'form-sleep');

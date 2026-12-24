@@ -188,7 +188,7 @@ export function openBiblePlan(hid, k = todayKey(), { show = null } = {}) {
       if (!dayTicks(getState().bible[hid] || {}, hb.bible.plan, n)[i]) toggleBibleReading(hid, n, i, t);
       openBiblePlan(hid, t, { show: n });
     };
-    const onToday = ['', '#', '#today', '#calendar'].includes(location.hash);
+    const onToday = ['', '#', '#today', '#calendar', '#guide'].includes(location.hash);
     if (onToday) { ctx.setDate(t); finish(); return; }
     ctx.ui.date = t;
     window.addEventListener('hashchange', () => setTimeout(finish, 0), { once: true }); // after the route change closes sheets
