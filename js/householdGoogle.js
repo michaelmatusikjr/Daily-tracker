@@ -16,7 +16,7 @@ export const googleReturnUri = () => location.origin + location.pathname.replace
 async function toGoogle(aid, name) {
   const o = await S.googleOptions();
   const state = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  localStorage.setItem(KEY, JSON.stringify({ aid, name, challengeId: o.challengeId, state, at: Date.now() }));
+  localStorage.setItem(KEY, JSON.stringify({ aid, name, challengeId: o.challengeId, state, at: Date.now(), guide: location.hash === '#guide' }));
   const q = new URLSearchParams({ client_id: o.clientId || GOOGLE_CLIENT_ID, redirect_uri: googleReturnUri(), response_type: 'id_token', scope: 'openid', nonce: o.nonce, state, prompt: 'select_account' });
   location.assign(AUTH + '?' + q);
 }
@@ -45,16 +45,17 @@ export function takeGoogleReturn() {
   const q = new URLSearchParams(location.hash.slice(1));
   let p = null;
   try { p = JSON.parse(localStorage.getItem(KEY) || 'null'); localStorage.removeItem(KEY); } catch { /* ignore */ }
-  const back = p?.aid ? '#settings/household/' + p.aid : '#settings/household';
+  const back = p?.guide ? '#guide' : p?.aid ? '#settings/household/' + p.aid : '#settings/household';
   try { history.replaceState(null, '', location.pathname + location.search + back); } catch { location.hash = back; }
-  if (!p || q.get('state') !== p.state || Date.now() - p.at > MAX_MS) return { error: 'Google sign-in didn’t finish. Try again.' };
-  if (!q.get('id_token')) return { error: q.get('error') === 'access_denied' ? 'Google sign-in was canceled.' : 'Google sign-in didn’t work – try again.' };
+  if (!p || q.get('state') !== p.state || Date.now() - p.at > MAX_MS) return { aid: p?.aid, guide: p?.guide, error: 'Google sign-in didn’t finish. Try again.' };
+  if (!q.get('id_token')) return { aid: p.aid, guide: p.guide, error: q.get('error') === 'access_denied' ? 'Google sign-in was canceled.' : 'Google sign-in didn’t work – try again.' };
   return { ...p, idToken: q.get('id_token') };
 }
 
 // The challenge is used only once the owner's proof passes, so after a password the same Google answer is sent again.
 export async function finishGoogleReturn(r) {
   if (!r) return;
+  if (r.guide && r.aid) import('./guide/index.js').then((m) => m.openHousePerson(r.aid)).catch(() => {});
   if (r.error) { toast(r.error, { force: true, duration: 6000 }); return; }
   const google = { challengeId: r.challengeId, idToken: r.idToken };
   let password = null, owner = null;

@@ -579,7 +579,7 @@ function init() {
     if (!isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
   });
   HH.onChange(() => {
-    if (/^#settings\/household/.test(location.hash) && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
+    if (/^#(settings\/household|guide$)/.test(location.hash) && !isSheetOpen() && !document.activeElement?.matches?.('input, textarea')) render();
     maybeShowGone();
   });
   // A household change while a sheet was open (e.g. a request just sent from it) shows once the sheet closes.

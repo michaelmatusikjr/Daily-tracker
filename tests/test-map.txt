@@ -28,7 +28,7 @@ js/keepAwake.js: unit t84
 js/guide/past*: unit t148 t153
 js/guide/progress*: unit t148 t151 t155 t159
 js/guide/stats.js: unit t148 t160
-js/guide/* css/guide*.css: unit t148 t151 t153 t155 t159 t160 t167 guideLists
+js/guide/* css/guide*.css: unit t148 t151 t153 t155 t159 t160 t167 guideLists t158
 js/pushServer.js: t17 t18 t20 t54 t167
 js/trackPrefs.js: t10 t12 t14 t67 t69 t77 guideLists
 # Bible plans
@@ -55,13 +55,13 @@ js/pwa.js js/icons.js: t1 t58 nullcheck
 css/styles.css css/calendar.css: t1 t3 t51 t62 nullcheck
 
 # Households UI (#149 stage 2b)
-js/householdUi.js js/householdReset.js js/householdGoogle.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111 t115 t123 t145
+js/householdActions.js js/householdUi.js js/householdReset.js js/householdGoogle.js js/extGuard.js: t96 t97 t98 t92 t49 t58 t62 t111 t115 t123 t145 t158
 js/householdPhoto.js js/taskEmoji.js js/taskPicField.js: t134 t114 t126 t37 t35 t96
 js/avatarPicker.js js/profiles.js: t61 t102 t114 t97
 
 # Family items (#149 stage 3)
 js/family.js js/turns.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/hhNudge.js js/familyDetails.js js/familyRemind.js: t118 t124 t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115 t131
-js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62 t118
+js/householdHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62 t118 t158
 
 # Household Watch, notifications, Nudge (#149 stage 4b)
 js/watch.js js/pushKey.js: t103 t101 t17 t17-sw t96 t97 t54 t105 t106 t118
@@ -74,7 +74,7 @@ js/notifyLog.js: t110 t108 t17-sw t102
 js/hhRemind.js js/thanks.js js/thanksArt.js js/family.js js/familyRemind.js js/assignUi.js js/familyDetails.js: t113 t99 t101 t109 t114
 
 # Release 2.0.0 UI cluster (#171): personal order of people, Settings › Household › Habits & Tasks, upcoming reminders sheet
-js/householdOrder.js js/householdItems.js: t111 t97 t101 t107
+js/householdOrder.js js/householdItems.js: t111 t97 t101 t107 t158
 js/upcomingReminders.js: t112
 # 2.1 (#172 item 17): the sync gate holds every edit action while updating
 js/freshGate.js js/gateTimes.js: t114 t3 t54 t99 t101 t41 t40

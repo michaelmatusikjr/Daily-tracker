@@ -21,7 +21,7 @@ export const hhHabitMark = (habit) => h('span.task-icon.hh-mark', { 'aria-hidden
   h('span.emoji-bubble.hh-bubble', habitIcon(habit), h('span.hh-badge', hhPic(19))));
 export const hhTaskMark = (bubble) => { bubble.classList.add('hh-bubble'); bubble.append(h('span.hh-badge', hhPic(19))); return h('span.task-icon.hh-mark', { 'aria-hidden': 'true' }, bubble); };
 
-function openPictureEditor(name) {
+export function openPictureEditor(name) {
   const cur = HH.householdAvatar();
   const err = h('p.form-error', { role: 'alert' });
   const pic = avatarPicker(cur || { type: 'emoji', emoji: '', color: PROFILE_COLORS[0] }, { nameOf: () => name, err });
@@ -41,7 +41,7 @@ function openPictureEditor(name) {
     cur ? h('button.btn.ghost', { type: 'button', id: 'hh-pic-remove', onclick: () => save(null) }, 'Remove') : h('span'),
     h('button.btn.primary', { type: 'button', id: 'hh-pic-save', onclick: () => save(pic.value()) }, 'Save'),
   ];
-  const sheet = openSheet({ title: 'Household picture', content, footer });
+  const sheet = openSheet({ title: 'Household picture', content, footer, cancel: true });
 }
 export function hhHead(name, desc, owner) {
   const has = !!HH.householdAvatar();
@@ -50,7 +50,7 @@ export function hhHead(name, desc, owner) {
   owner ? h('button.btn.ghost.small.hh-photo-btn', { type: 'button', onclick: () => openPictureEditor(name) }, has ? 'Picture…' : 'Add picture') : null);
 }
 
-const DAY_NAMES = ['Sunday', 'Monday'];
+export const DAY_NAMES = ['Sunday', 'Monday'];
 /** Week starts on: owners pick it for everyone; members see it. */
 export function hhWeekRow(owner) {
   const ws = weekStartDay();

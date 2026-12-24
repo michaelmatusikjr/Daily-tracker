@@ -95,7 +95,12 @@ function open(step, tone = stack.at(-1).tone) {
 const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
   [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
   [/^settings\/account$/, () => ({ id: 'setAccount' })], [/^settings\/data$/, () => ({ id: 'setStorage' })], [/^settings\/ownserver$/, () => ({ id: 'setOwnServer' })],
-  [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)]];
+  [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)],
+  [/^settings\/household(?:\/(.+))?$/, (x) => (!x ? { id: 'setHouse' } : x === 'items' ? { id: 'hhItems' } : x === 'history' ? { id: 'hhHistory' } : { id: 'hhPerson', aid: decodeURIComponent(x) })]];
+/** Google's page reloads the app: back to that person. */
+export function openHousePerson(aid) {
+  stack = [{ id: 'home' }, { id: 'settings' }, { id: 'setHouse' }, { id: 'hhPeople' }, { id: 'hhPerson', aid }]; how = 'rise'; ctx.rerender();
+}
 export function guideGo(route) {
   for (const [re, step] of HERE) {
     const m = re.exec(route), to = m && step(m[1]);
